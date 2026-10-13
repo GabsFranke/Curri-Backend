@@ -23,7 +23,11 @@ import {
   trimString,
 } from '../../../dto/dto-transforms';
 import { JobListingDto } from '../../../dto/job-listing.dto';
-import { JobMatchScoreDto } from '../../../dto/job-match-score.dto';
+import {
+  JobMatchScoreDto,
+  OUTDATED_REASONS,
+  type OutdatedReason,
+} from '../../../dto/job-match-score.dto';
 import { JOB_SOURCE_PATTERN } from '../../../dto/job-ref.dto';
 import {
   CURRENCY_CODE_PATTERN,
@@ -430,9 +434,17 @@ export class FeedItemDto {
 
   @ApiProperty({
     description:
-      'The profile or the posting changed since scoring; always false when match is null',
+      'The score may be outdated (outdatedReason is not null); always false when match is null',
   })
   scoreOutdated: boolean;
+
+  @ApiProperty({
+    enum: [...OUTDATED_REASONS],
+    nullable: true,
+    description:
+      'Why the score may be outdated. profile: the profile changed since, or it was scored from the Skills section only and a profile reading now exists. description: the content scored changed (a pasted description). scorer: an older scorer or the old format. Null when it is not outdated or match is null.',
+  })
+  outdatedReason: OutdatedReason | null;
 
   @ApiProperty({
     description:

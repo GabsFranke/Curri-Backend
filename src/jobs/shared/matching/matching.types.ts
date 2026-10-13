@@ -1,5 +1,5 @@
 import { TokenUsage } from '../../../billing/dto/token-usage.dto';
-import { JobListing, MatchScore } from '../../types/job.types';
+import { JobListing } from '../../types/job.types';
 import type { ExtractionPriority } from '../extraction/requirement-extractor.service';
 import type { MatchV3Score } from './score-v3.util';
 
@@ -37,16 +37,11 @@ export interface UserMatchProfile {
 }
 
 /**
- * A scored job, extending the shared {@link MatchScore} sub-scores with the
- * evidence behind them.
- *
- * The extra fields exist because a bare {@link MatchScore} is not usable by a
- * caller: once the array is sorted by `overall` there is no way to tell which
- * listing a score belongs to. `jobId` and `source` restore that link, and the
- * matched and missing skill lists make the headline percentage explainable in
- * the UI rather than an opaque number.
+ * A scored job: the stored score ({@link MatchV3Score}) with the listing it
+ * belongs to, so a caller can tell which job a score is once the array is
+ * sorted by `overall`.
  */
-export interface JobMatchScore extends MatchScore {
+export interface JobMatchScore extends MatchV3Score {
   /** Identifier of the scored listing, from {@link JobListing.id}. */
   jobId: string;
   /** Provider of the scored listing, from {@link JobListing.source}. */
@@ -55,16 +50,11 @@ export interface JobMatchScore extends MatchScore {
   jobTitle: string;
   /** Company name, denormalized for the same reason. */
   company: string;
-  /** One-sentence, human-readable explanation of the fit (at most 240 chars). */
-  fitInsight: string;
-  /** Required skills the candidate demonstrably has. */
-  matchedMustHaveSkills: string[];
-  /** Required skills the candidate is missing: the gap to close. */
-  missingMustHaveSkills: string[];
-  /** Preferred skills the candidate has. */
-  matchedNiceToHaveSkills: string[];
-  /** Preferred skills the candidate is missing. */
-  missingNiceToHaveSkills: string[];
+  /**
+   * Fingerprint of the profile the reading read; null for a fallback
+   * reading, which read the profile as it was when the run started.
+   */
+  readingFingerprint: string | null;
 }
 
 /** Result of {@link MatchingService.matchJobs}. */
@@ -77,11 +67,17 @@ export interface MatchJobsResult {
    */
   failed: JobListing[];
   /**
-   * Tokens consumed by this request: one entry per extraction LLM call that
-   * returned a response (including unusable ones) plus one entry for the
-   * batched insight call when it returned a response.
+   * Tokens of the extraction LLM calls that returned a response (including
+   * unusable ones), one entry each, except the calls of the jobs in
+   * `MatchJobsHooks.unbilledJobIds`.
    */
   usage: TokenUsage[];
+  /**
+   * Tokens of the profile reading call this batch made while it waited for
+   * the reading, kept apart so the run decides whether it is billed; null
+   * when the batch made none.
+   */
+  readingUsage: TokenUsage | null;
   /** Scored jobs whose requirements came from the requirements cache. */
   cachedJobs: number;
   /** Scored jobs whose requirements were extracted during this request. */
@@ -91,22 +87,15 @@ export interface MatchJobsResult {
 /** One job of a {@link MatchingService.matchJobs} batch, just evaluated. */
 export interface JobEvaluatedEvent {
   job: JobListing;
-  /**
-   * A copy of the job's score with the provisional, deterministic fit
-   * insight; the batched insight call later replaces it in the result only.
-   * Null when the job could not be scored (it ends up in `failed`).
-   */
+  /** The job's score; null when it could not be scored (it ends up in `failed`). */
   score: JobMatchScore | null;
-  /** Tokens of the job's extraction call, null when none returned. */
+  /**
+   * Tokens of the job's extraction call; null when none returned, or the
+   * job is in `MatchJobsHooks.unbilledJobIds`.
+   */
   usage: TokenUsage | null;
   /** Whether the requirements came from the requirements cache. */
   fromCache: boolean;
-  /**
-   * The job's shadow v3 score, present only with `JOBS_SCORING_V3` on and
-   * for a scored job: null when the user has no profile reading yet or v3
-   * failed. Never shown or charged; stored next to today's score.
-   */
-  v3?: MatchV3Score | null;
 }
 
 /** Optional callbacks of {@link MatchingService.matchJobs}. */
@@ -118,10 +107,10 @@ export interface MatchJobsHooks {
    */
   onJobEvaluated?(event: JobEvaluatedEvent): Promise<void> | void;
   /**
-   * Cancels the match. It is checked before each job's evaluation and
-   * before the batched insight call: once aborted, no further job is
-   * evaluated, jobs already in flight finish (and are reported), and
-   * `matchJobs` rejects with the signal's reason instead of returning.
+   * Cancels the match. It is checked before each job's evaluation: once
+   * aborted, no further job is evaluated, jobs already in flight finish (and
+   * are reported), and `matchJobs` rejects with the signal's reason instead
+   * of returning.
    */
   signal?: AbortSignal;
   /**
@@ -131,13 +120,23 @@ export interface MatchJobsHooks {
    */
   priority?: ExtractionPriority;
   /**
-   * Epoch ms until which shadow scoring v3 (`JOBS_SCORING_V3`) may wait
-   * for a fresh profile reading, so v3 is written in this run rather than
-   * the next. Only the match run worker sets it: a match on an HTTP request
-   * path must never wait. Unset: no wait (a missing reading is only started
-   * in the background).
+   * Epoch ms until which the batch may wait for a fresh profile reading, so
+   * the scores of this run use it. Only the match run worker sets it: a
+   * match on an HTTP request path must never wait. Unset: no wait (a missing
+   * reading is only started in the background).
    */
-  v3ReadingDeadline?: number;
+  readingDeadline?: number;
+  /**
+   * Listing ids (`JobListing.id`) whose extraction usage is not reported:
+   * a refresh of scores made by an older scorer is a free platform upgrade.
+   */
+  unbilledJobIds?: ReadonlySet<string>;
+  /**
+   * Read the requirements cache whatever the age of its rows: a refresh
+   * rescores content already extracted, so only a missing row costs an
+   * extraction.
+   */
+  requirementsAnyAge?: boolean;
 }
 
 /**
@@ -148,25 +147,7 @@ export interface MatchJobsHooks {
 export const MAX_JOBS_PER_MATCH = 50;
 
 /**
- * Relative contribution of each sub-score to the overall percentage.
- *
- * Must sum to 1. Enforced by a unit test rather than at runtime, so a bad edit
- * fails the build instead of silently rescaling every match in production.
- */
-export const MATCH_WEIGHTS = {
-  mustHaveSkills: 0.5,
-  niceToHaveSkills: 0.15,
-  experience: 0.15,
-  domain: 0.1,
-  roleFit: 0.1,
-} as const;
-
-/**
- * Score used when a job states no requirement in a category.
- *
- * A job that names no domain cannot be a domain mismatch, so the category is
- * neutralized upward rather than scored as a failure. This mirrors
- * {@link SkillMatcherService.matchSkills}, which returns 100 for an empty
- * requirement list.
+ * Score used when a job states no requirement in a category: a job with no
+ * known role category is not a role mismatch (`roleCategoryFitScore`).
  */
 export const NO_REQUIREMENT_SCORE = 100;

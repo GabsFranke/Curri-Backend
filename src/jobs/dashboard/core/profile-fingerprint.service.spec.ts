@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
-import { ProfileItemStatus, SectionType } from '@prisma/client';
+import { ProfileItemStatus } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
+import { readingFingerprint } from '../../shared/profile-reading/profile-reading.service';
 import { ProfileFingerprintService } from './profile-fingerprint.service';
 
 const USER = 'auth0|user-1';
@@ -20,19 +21,23 @@ describe('ProfileFingerprintService', () => {
     );
   }
 
-  it('reads only ACTIVE SKILLS and EXPERIENCE version ids of the user', async () => {
+  it('reads the ACTIVE version ids of every section of the user, as the profile reading does', async () => {
     withIds([]);
 
     await service.compute(USER);
 
     expect(prisma.profileItemVersion.findMany).toHaveBeenCalledWith({
-      where: {
-        auth0_user_id: USER,
-        status: ProfileItemStatus.ACTIVE,
-        section_type: { in: [SectionType.SKILLS, SectionType.EXPERIENCE] },
-      },
+      where: { auth0_user_id: USER, status: ProfileItemStatus.ACTIVE },
       select: { id: true },
     });
+  });
+
+  it("is the reading fingerprint, so a score of the current profile's reading is not outdated", async () => {
+    withIds(['v-about', 'v-skill', 'v-exp']);
+
+    await expect(service.compute(USER)).resolves.toBe(
+      readingFingerprint(['v-exp', 'v-skill', 'v-about']),
+    );
   });
 
   it('is the first 32 hex chars of sha256 over the sorted ids', async () => {

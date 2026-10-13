@@ -1,11 +1,7 @@
 /**
- * Lightweight token overlap used by the domain sub-score.
- *
- * It compares short, noisy free text ("FinTech" against a candidate's
- * employment history). Exact string equality is far too strict, and full
- * semantic similarity would mean an embedding call per job. Token overlap
- * with a prefix rule sits between the two: cheap, deterministic, and good
- * enough to separate a real domain match from an unrelated one.
+ * Tokens of short, noisy free text (employers, role titles, experience
+ * descriptions): the profile's domain keywords
+ * (`UserMatchProfile.domainKeywords`), which the query builder reads.
  */
 
 /**
@@ -124,51 +120,4 @@ export function tokenize(text: string | null | undefined): string[] {
         !STOP_WORDS.has(token) &&
         !/^\d+$/.test(token),
     );
-}
-
-/**
- * Whether two tokens refer to the same concept.
- *
- * Equal tokens match. Beyond that, one token being a prefix of the other
- * counts as a match, which is what makes "engineer"/"engineering" and
- * "design"/"designer" line up: the single most common shape of near-miss
- * between a job's `roleCategory` and a candidate's job title. The prefix must
- * itself be at least {@link MIN_TOKEN_LENGTH} characters, so the rule cannot
- * fire on short fragments.
- */
-function tokensMatch(a: string, b: string): boolean {
-  if (a === b) return true;
-
-  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
-  if (shorter.length < MIN_TOKEN_LENGTH) return false;
-
-  return longer.startsWith(shorter);
-}
-
-/**
- * Fraction of `requiredTokens` present in `candidateTokens`, as a 0-100 score.
- *
- * Scoring is deliberately asymmetric: it measures how much of what the *job*
- * asks for the candidate covers, and is unaffected by how much extra the
- * candidate brings. A candidate with a long, varied history is neither
- * rewarded nor punished for breadth.
- *
- * @returns 0 when either side has no usable tokens: callers decide whether an
- *          empty requirement should instead be treated as neutral
- */
-export function tokenOverlapScore(
-  requiredTokens: string[],
-  candidateTokens: string[],
-): number {
-  if (!requiredTokens.length || !candidateTokens.length) return 0;
-
-  const candidateSet = new Set(candidateTokens);
-
-  const matchedCount = requiredTokens.filter(
-    (required) =>
-      candidateSet.has(required) ||
-      candidateTokens.some((candidate) => tokensMatch(required, candidate)),
-  ).length;
-
-  return Math.round((matchedCount / requiredTokens.length) * 100);
 }

@@ -790,16 +790,14 @@ model UserJobState {
   tailor_started_at             DateTime?  @map("tailor_started_at") // claim against duplicate tailors (2 min)
   match_overall                 Int?       @map("match_overall")
   match_tier                    String?    @map("match_tier") // 'strong' | 'moderate' | 'weak'
-  match_score                   Json?      @map("match_score") // domain JobMatchScore incl. skills and fitInsight
+  match_score                   Json?      @map("match_score") // MatchV3Score (version 2); older rows hold the old scorer's JSON
   match_scored_at               DateTime?  @map("match_scored_at")
   match_profile_fingerprint     String?    @map("match_profile_fingerprint")
   match_content_hash            String?    @map("match_content_hash")
   custom_description            String?    @map("custom_description") @db.Text // the full description the user pasted; replaces the posting's for scoring and tailoring
   custom_description_updated_at DateTime?  @map("custom_description_updated_at") @db.Timestamptz(3) // set and cleared with custom_description
-  match_v3_overall              Int?       @map("match_v3_overall") // shadow score v3 (JOBS_SCORING_V3), never shown or charged
-  match_v3_score                Json?      @map("match_v3_score") // MatchV3Score, version 1
-  match_v3_reading_id           String?    @map("match_v3_reading_id") // profile_readings.id the v3 score read
-  match_v3_scored_at            DateTime?  @map("match_v3_scored_at")
+  match_reading_id              String?    @map("match_reading_id") // profile_readings.id the score read; null for a skills-only fallback
+  match_scorer_version          Int?       @map("match_scorer_version") // MATCH_SCORER_VERSION of the rules; null for scores of the old scorer
   created_at                    DateTime   @default(now()) @map("created_at")
   updated_at                    DateTime   @updatedAt @map("updated_at")
 

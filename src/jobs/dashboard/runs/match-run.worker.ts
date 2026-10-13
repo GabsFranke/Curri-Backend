@@ -10,10 +10,7 @@ import {
   type JobMatchScore,
   type MatchJobsResult,
 } from '../../shared/matching/matching.types';
-import {
-  type MatchV3Score,
-  V3_READING_WAIT_MS,
-} from '../../shared/matching/score-v3.util';
+import { READING_WAIT_MS } from '../../shared/matching/score-v3.util';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import { postingKey } from '../../shared/postings/posting.mapper';
 import type { JobListing } from '../../types/job.types';
@@ -61,16 +58,11 @@ interface MatchRunContext {
   contentHashes: Map<string, string>;
   fingerprint: string;
   /**
-   * Shadow v3 scores of the evaluated jobs, by posting id
-   * (`JOBS_SCORING_V3`), written with each of their scores. Empty when off.
-   */
-  v3Scores: Map<string, MatchV3Score>;
-  /**
    * Until when (epoch ms) the run's chunks may wait for a fresh profile
-   * reading, {@link V3_READING_WAIT_MS} after the run started: once per run,
+   * reading, {@link READING_WAIT_MS} after the run started: once per run,
    * not once per chunk.
    */
-  v3ReadingDeadline: number;
+  readingDeadline: number;
   /** Aborted once the run's lease is lost. */
   controller: AbortController;
   /** The run's `skipped` after the start checks (before any extraction). */
@@ -143,15 +135,15 @@ function isServerResolved(run: JobMatchRun): boolean {
  *    `estimated_cost_cents` becomes the prefix's estimate; when nothing
  *    fits the run fails with that reason and makes no LLM call.
  * 2. The postings in run order, in chunks of {@link MAX_JOBS_PER_MATCH}:
- *    `MatchingService.matchJobs` per chunk (one insight call each). As each
- *    job is evaluated its score (with the provisional insight), the
- *    `scored` increment, its usage and an `EXTRACTION_FAILED` skip are
- *    written in one guarded transaction, so progress is visible while it
- *    runs. After each chunk, in one guarded transaction, the chunk's final
- *    scores (with the model's insight) and the run totals summed over every
- *    finished chunk (`usage` included, critic fix V2): totals only grow.
- *    The lease is checked between chunks. With `JOBS_SCORING_V3` on, both
- *    score writes also carry the job's shadow v3 score, when it has one.
+ *    `MatchingService.matchJobs` per chunk, which may wait for a fresh
+ *    profile reading until one deadline per run ({@link READING_WAIT_MS}).
+ *    As each job is evaluated its score, the `scored` increment, its usage
+ *    and an `EXTRACTION_FAILED` skip are written in one guarded
+ *    transaction, so progress is visible while it runs. After each chunk,
+ *    in one guarded transaction, the chunk's scores again and the run
+ *    totals summed over every finished chunk (`usage` included, with the
+ *    tokens of a profile reading the chunk made, critic fix V2): totals
+ *    only grow. The lease is checked between chunks.
  * 3. Paid: charges once (`MatchRunSettlementService.chargeOnce`), then the
  *    compare-and-set to `completed`; its winner settles.
  *
@@ -244,8 +236,7 @@ export class MatchRunWorker {
         check.jobs.map((job) => [job.posting.id, job.contentHash]),
       ),
       fingerprint: await this.fingerprints.compute(run.auth0_user_id),
-      v3Scores: new Map(),
-      v3ReadingDeadline: Date.now() + V3_READING_WAIT_MS,
+      readingDeadline: Date.now() + READING_WAIT_MS,
       controller,
       skippedAtStart: check.skipped,
     };
@@ -434,9 +425,9 @@ export class MatchRunWorker {
         signal: context.controller.signal,
         // A card scored on its own overtakes the extractions of bulk runs.
         priority: run.lane === 'single' ? 'high' : 'normal',
-        // A run is background work: with JOBS_SCORING_V3 on it may wait for
-        // a fresh profile reading, so v3 is written in this run.
-        v3ReadingDeadline: context.v3ReadingDeadline,
+        // A run is background work: it may wait for a fresh profile
+        // reading, so its scores use it.
+        readingDeadline: context.readingDeadline,
         onJobEvaluated: (event) => {
           writes = writes
             .then(() => this.recordEvaluation(context, event))
@@ -469,9 +460,6 @@ export class MatchRunWorker {
     );
     if (!posting) {
       return;
-    }
-    if (event.v3) {
-      context.v3Scores.set(posting.id, event.v3);
     }
 
     const now = new Date();
@@ -517,11 +505,12 @@ export class MatchRunWorker {
   }
 
   /**
-   * After a chunk's `matchJobs` returned: its final scores (the model's
-   * insight replaces the provisional one) and the run totals summed over
-   * every finished chunk (`totals`, updated here). `scored`, `skipped` and
-   * `usage` are recomputed, which reconciles any event write that failed;
-   * they only grow.
+   * After a chunk's `matchJobs` returned: its scores (again, which
+   * reconciles a job write that failed) and the run totals summed over
+   * every finished chunk (`totals`, updated here), with the tokens of a
+   * profile reading the chunk made. `scored`, `skipped` and `usage` are
+   * recomputed, which reconciles any event write that failed; they only
+   * grow.
    *
    * @returns false when the lease was lost (nothing written)
    */
@@ -541,7 +530,11 @@ export class MatchRunWorker {
           return posting ? [posting.id] : [];
         }),
       ],
-      usage: [...totals.usage, ...result.usage],
+      usage: [
+        ...totals.usage,
+        ...result.usage,
+        ...(result.readingUsage ? [result.readingUsage] : []),
+      ],
       cachedJobs: totals.cachedJobs + result.cachedJobs,
     };
 
@@ -599,7 +592,6 @@ export class MatchRunWorker {
     score: JobMatchScore,
     scoredAt: Date,
   ): Promise<void> {
-    const v3 = context.v3Scores.get(posting.id);
     return this.writer.writeScore(
       tx,
       context.run.auth0_user_id,
@@ -610,7 +602,6 @@ export class MatchRunWorker {
         contentHash:
           context.contentHashes.get(posting.id) ?? posting.content_hash,
         scoredAt,
-        ...(v3 ? { v3 } : {}),
       },
     );
   }

@@ -61,6 +61,16 @@ function expiryCutoff(): Date {
   return new Date(Date.now() - REQUIREMENTS_TTL_DAYS * DAY_MS);
 }
 
+/** Options of the cache reads. */
+export interface CacheReadOptions {
+  /**
+   * Also serve rows older than {@link REQUIREMENTS_TTL_DAYS}: a refresh
+   * rescores content already extracted, and its requirements do not change
+   * with age.
+   */
+  anyAge?: boolean;
+}
+
 @Injectable()
 export class JobCacheService {
   constructor(
@@ -72,10 +82,13 @@ export class JobCacheService {
 
   /**
    * Cached requirements for one job hash, or `null` on a miss. A row older
-   * than {@link REQUIREMENTS_TTL_DAYS} is a miss. Lookup errors are logged and
-   * treated as a miss.
+   * than {@link REQUIREMENTS_TTL_DAYS} is a miss unless `options.anyAge`.
+   * Lookup errors are logged and treated as a miss.
    */
-  async getByHash(jobHash: string): Promise<CachedJobRequirements | null> {
+  async getByHash(
+    jobHash: string,
+    options: CacheReadOptions = {},
+  ): Promise<CachedJobRequirements | null> {
     try {
       const row = await this.prisma.jobRequirementsCache.findUnique({
         where: { job_hash: jobHash },
@@ -88,7 +101,7 @@ export class JobCacheService {
         return null;
       }
 
-      if (row.extracted_at < expiryCutoff()) {
+      if (!options.anyAge && row.extracted_at < expiryCutoff()) {
         this.logger.log(
           `Cache entry expired for job hash: ${jobHash.substring(0, 16)}...`,
         );
@@ -109,14 +122,16 @@ export class JobCacheService {
   /**
    * Batch lookup in one query, through `client` (a caller's transaction,
    * for example one holding a lock) or the pool. The map holds only fresh
-   * rows, keyed by job hash; expired and unknown hashes are absent. Lookup
-   * errors are logged; through the pool they yield an empty map (every
-   * hash is a miss), through a transaction they are rethrown (the failed
-   * statement aborted it, so its next statement would fail anyway).
+   * rows (any age with `options.anyAge`), keyed by job hash; expired and
+   * unknown hashes are absent. Lookup errors are logged; through the pool
+   * they yield an empty map (every hash is a miss), through a transaction
+   * they are rethrown (the failed statement aborted it, so its next
+   * statement would fail anyway).
    */
   async getByHashes(
     jobHashes: string[],
     client?: Prisma.TransactionClient,
+    options: CacheReadOptions = {},
   ): Promise<Map<string, CachedJobRequirements>> {
     const unique = [...new Set(jobHashes.filter((hash) => !!hash))];
     const found = new Map<string, CachedJobRequirements>();
@@ -129,7 +144,7 @@ export class JobCacheService {
       const rows = await (client ?? this.prisma).jobRequirementsCache.findMany({
         where: {
           job_hash: { in: unique },
-          extracted_at: { gte: expiryCutoff() },
+          ...(options.anyAge ? {} : { extracted_at: { gte: expiryCutoff() } }),
         },
       });
 

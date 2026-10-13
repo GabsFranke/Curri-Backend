@@ -73,12 +73,12 @@ function makeTable(initial: Row[] = []) {
       async ({
         where,
       }: {
-        where: { job_hash: { in: string[] }; extracted_at: { gte: Date } };
+        where: { job_hash: { in: string[] }; extracted_at?: { gte: Date } };
       }) =>
         [...rows.values()].filter(
           (r) =>
             where.job_hash.in.includes(r.job_hash) &&
-            r.extracted_at >= where.extracted_at.gte,
+            (!where.extracted_at || r.extracted_at >= where.extracted_at.gte),
         ),
     ),
     upsert: jest.fn(
@@ -202,6 +202,17 @@ describe('JobCacheService', () => {
       await expect(service.getByHash('hash-1')).resolves.not.toBeNull();
     });
 
+    it('serves a row of any age when asked (a refresh of content already extracted)', async () => {
+      const { service, logger } = build([row({ extracted_at: daysAgo(400) })]);
+
+      await expect(
+        service.getByHash('hash-1', { anyAge: true }),
+      ).resolves.toMatchObject({ jobHash: 'hash-1' });
+      expect(logger.log).not.toHaveBeenCalledWith(
+        expect.stringContaining('expired'),
+      );
+    });
+
     it('logs and returns null when the lookup fails', async () => {
       const { service, table, logger } = build();
       table.findUnique.mockRejectedValueOnce(new Error('db down'));
@@ -278,6 +289,22 @@ describe('JobCacheService', () => {
           job_hash: { in: ['fresh', 'stale', 'unknown'] },
           extracted_at: { gte: daysAgo(30) },
         },
+      });
+    });
+
+    it('serves expired rows too when asked, with no age condition', async () => {
+      const { service, table } = build([
+        row({ id: 'r1', job_hash: 'fresh', extracted_at: daysAgo(1) }),
+        row({ id: 'r2', job_hash: 'stale', extracted_at: daysAgo(31) }),
+      ]);
+
+      const found = await service.getByHashes(['fresh', 'stale'], undefined, {
+        anyAge: true,
+      });
+
+      expect([...found.keys()].sort()).toEqual(['fresh', 'stale']);
+      expect(table.findMany).toHaveBeenCalledWith({
+        where: { job_hash: { in: ['fresh', 'stale'] } },
       });
     });
 

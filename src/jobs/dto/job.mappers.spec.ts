@@ -1,9 +1,11 @@
 import { JobMatchRun, JobSearchRun, Prisma } from '@prisma/client';
 import { JobMatchScore } from '../shared/matching/matching.types';
+import { MATCH_SCORE_VERSION } from '../shared/matching/score-v3.util';
 import { JobListing } from '../types/job.types';
 import {
   JobStateRow,
   jsonStringArray,
+  OLD_SCORE_SUMMARY,
   postingToJobListingDto,
   PostingListingRow,
   stateMatchToDto,
@@ -15,6 +17,7 @@ import {
   toMatchRunDto,
   toSearchFiltersDto,
   toSearchRunDto,
+  readStoredScore,
   toStoredScore,
 } from './job.mappers';
 
@@ -32,26 +35,100 @@ function listing(overrides: Partial<JobListing> = {}): JobListing {
   };
 }
 
+/** A scored job: every part stated, a met, a meaning-met and missing requirements. */
 function score(overrides: Partial<JobMatchScore> = {}): JobMatchScore {
   return {
     jobId: 'fx-01',
     source: 'fixture',
     jobTitle: 'Backend Engineer',
     company: 'Lumen Freight',
-    mustHaveSkills: 80,
-    niceToHaveSkills: 50,
-    experience: 100,
-    domain: 70,
-    roleFit: 90,
+    readingFingerprint: 'fingerprint-1',
+    version: MATCH_SCORE_VERSION,
+    readingId: 'reading-1',
+    threshold: 0.5,
     overall: 79,
-    fitInsight: 'You meet most of the required skills.',
-    matchedMustHaveSkills: ['Node.js'],
-    missingMustHaveSkills: ['Go'],
-    matchedNiceToHaveSkills: [],
-    missingNiceToHaveSkills: ['Kafka'],
+    parts: { must: 80, nice: 50, experience: 100, role: 90 },
+    requirements: [
+      {
+        text: 'Node.js',
+        kind: 'must',
+        core: true,
+        verdict: 'met',
+        via: 'exact',
+        similarity: null,
+        evidence: 'Built Node.js services',
+      },
+      {
+        text: 'Event streaming',
+        kind: 'must',
+        core: false,
+        verdict: 'met',
+        via: 'embedding',
+        similarity: 0.6123,
+        evidence: 'Ran message queues',
+      },
+      {
+        text: 'Go',
+        kind: 'must',
+        core: false,
+        verdict: 'missing',
+        via: null,
+        similarity: 0.3011,
+        evidence: null,
+      },
+      {
+        text: 'On-call rotation',
+        kind: 'other',
+        core: false,
+        verdict: 'missing',
+        via: null,
+        similarity: null,
+        evidence: null,
+      },
+      {
+        text: 'Kafka',
+        kind: 'nice',
+        core: false,
+        verdict: 'met',
+        via: 'exact',
+        similarity: null,
+        evidence: null,
+      },
+    ],
+    experience: {
+      years: 6.25,
+      statedYears: null,
+      datedYears: 6.25,
+      level: 'senior',
+      minYears: 5,
+      jobLevel: 'senior',
+    },
+    role: { category: 'backend', strength: 90, levelFit: 100 },
+    summary:
+      'You meet 2 of 4 must-have requirements (missing Go, On-call rotation); experience fits.',
+    basedOnSkillsOnly: false,
     ...overrides,
   };
 }
+
+/** A score as the old scorer stored it (no version). */
+const OLD_FORMAT_SCORE = {
+  jobId: 'fx-01',
+  source: 'fixture',
+  jobTitle: 'Backend Engineer',
+  company: 'Lumen Freight',
+  mustHaveSkills: 80,
+  niceToHaveSkills: 50,
+  experience: 100,
+  domain: 70,
+  roleFit: 90,
+  overall: 79,
+  fitInsight: 'You meet most of the required skills.',
+  matchedMustHaveSkills: ['Node.js'],
+  missingMustHaveSkills: ['Go'],
+  matchedNiceToHaveSkills: [],
+  missingNiceToHaveSkills: ['Kafka'],
+};
 
 describe('toDescriptionSnippet', () => {
   it('collapses whitespace and keeps short text whole', () => {
@@ -245,102 +322,298 @@ describe('descriptionComplete', () => {
 
 describe('toJobMatchScoreDto', () => {
   const scoredAt = new Date('2026-10-07T10:00:00.000Z');
+  const identity = {
+    jobId: 'fx-01',
+    source: 'fixture',
+    jobTitle: 'Backend Engineer',
+    company: 'Lumen Freight',
+  };
 
-  it('adds tier, the 5-item breakdown and scoredAt', () => {
-    const dto = toJobMatchScoreDto(score(), scoredAt);
-
-    expect(dto).toMatchObject({
+  it('maps every stated part, requirement, the experience, the role and the summary', () => {
+    expect(toJobMatchScoreDto(score(), identity, scoredAt)).toStrictEqual({
       jobId: 'fx-01',
       source: 'fixture',
+      jobTitle: 'Backend Engineer',
+      company: 'Lumen Freight',
       overall: 79,
       tier: 'moderate',
-      mustHaveSkills: 80,
+      parts: [
+        {
+          key: 'mustHave',
+          label: 'Must-have requirements',
+          weight: 0.5556,
+          score: 80,
+          points: 44.4,
+        },
+        {
+          key: 'niceToHave',
+          label: 'Nice-to-have skills',
+          weight: 0.1667,
+          score: 50,
+          points: 8.3,
+        },
+        {
+          key: 'experience',
+          label: 'Experience',
+          weight: 0.1667,
+          score: 100,
+          points: 16.7,
+        },
+        {
+          key: 'roleFit',
+          label: 'Role fit',
+          weight: 0.111,
+          score: 90,
+          points: 10,
+        },
+      ],
+      notStated: [],
+      requirements: [
+        {
+          text: 'Node.js',
+          kind: 'must',
+          core: true,
+          met: true,
+          via: 'name',
+          evidence: 'Built Node.js services',
+        },
+        {
+          text: 'Event streaming',
+          kind: 'must',
+          core: false,
+          met: true,
+          via: 'meaning',
+          evidence: 'Ran message queues',
+        },
+        {
+          text: 'Go',
+          kind: 'must',
+          core: false,
+          met: false,
+          via: null,
+          evidence: null,
+        },
+        {
+          text: 'On-call rotation',
+          kind: 'other',
+          core: false,
+          met: false,
+          via: null,
+          evidence: null,
+        },
+        {
+          text: 'Kafka',
+          kind: 'nice',
+          core: false,
+          met: true,
+          via: 'name',
+          evidence: null,
+        },
+      ],
+      experience: {
+        candidateYears: 6.3,
+        candidateLevel: 'senior',
+        requiredYears: 5,
+        requiredLevel: 'senior',
+      },
+      role: { category: 'backend', strength: 90, levelFit: 100 },
+      summary:
+        'You meet 2 of 4 must-have requirements (missing Go, On-call rotation); experience fits.',
+      basedOnSkillsOnly: false,
       scoredAt: '2026-10-07T10:00:00.000Z',
-      missingMustHaveSkills: ['Go'],
-      fitInsight: 'You meet most of the required skills.',
     });
-    expect(dto.breakdown).toEqual([
-      {
-        key: 'mustHaveSkills',
-        label: 'Must-have skills',
-        weight: 0.5,
-        maxPoints: 50,
-        score: 80,
-        points: 40,
-      },
-      {
-        key: 'niceToHaveSkills',
-        label: 'Nice-to-have skills',
-        weight: 0.15,
-        maxPoints: 15,
-        score: 50,
-        points: 7.5,
-      },
-      {
-        key: 'experience',
-        label: 'Experience',
-        weight: 0.15,
-        maxPoints: 15,
-        score: 100,
-        points: 15,
-      },
-      {
-        key: 'domain',
-        label: 'Domain',
-        weight: 0.1,
-        maxPoints: 10,
-        score: 70,
-        points: 7,
-      },
-      {
-        key: 'roleFit',
-        label: 'Role fit',
-        weight: 0.1,
-        maxPoints: 10,
-        score: 90,
-        points: 9,
-      },
-    ]);
-    const sum = dto.breakdown.reduce((total, item) => total + item.points, 0);
-    expect(Math.abs(sum - dto.overall)).toBeLessThanOrEqual(1);
   });
+
+  it('leaves unstated parts out and rescales the weights of the others to sum to 1', () => {
+    const dto = toJobMatchScoreDto(
+      score({ parts: { must: 80, nice: null, experience: 100, role: null } }),
+      identity,
+      scoredAt,
+    );
+
+    expect(dto.parts).toEqual([
+      expect.objectContaining({
+        key: 'mustHave',
+        weight: 0.7692,
+        points: 61.5,
+      }),
+      expect.objectContaining({
+        key: 'experience',
+        weight: 0.2308,
+        points: 23.1,
+      }),
+    ]);
+    expect(dto.notStated).toEqual(['niceToHave', 'roleFit']);
+  });
+
+  it.each([
+    { must: 80, nice: 50, experience: 100, role: 90 },
+    { must: 33, nice: 66, experience: null, role: 12 },
+    { must: 100, nice: null, experience: null, role: null },
+    { must: 0, nice: 7, experience: 41, role: null },
+  ])(
+    'gives weights summing to 1 and points summing to the overall: %p',
+    (parts) => {
+      const dto = toJobMatchScoreDto(score({ parts }), identity, scoredAt);
+
+      expect(dto.parts.reduce((sum, part) => sum + part.weight, 0)).toBeCloseTo(
+        1,
+        10,
+      );
+      const overall =
+        (parts.must * 0.5 +
+          (parts.nice ?? 0) * 0.15 +
+          (parts.experience ?? 0) * 0.15 +
+          (parts.role ?? 0) * 0.1) /
+        (0.5 +
+          (parts.nice === null ? 0 : 0.15) +
+          (parts.experience === null ? 0 : 0.15) +
+          (parts.role === null ? 0 : 0.1));
+      const points = dto.parts.reduce((sum, part) => sum + part.points, 0);
+      expect(Math.abs(points - overall)).toBeLessThanOrEqual(0.2);
+    },
+  );
 
   it.each([
     [80, 'strong'],
     [79, 'moderate'],
-    [60, 'moderate'],
-    [59, 'weak'],
+    [70, 'moderate'],
+    [69, 'weak'],
   ])('maps overall %i to tier %s', (overall, tier) => {
-    expect(toJobMatchScoreDto(score({ overall }), scoredAt).tier).toBe(tier);
-  });
-
-  it('rounds points to one decimal', () => {
-    const dto = toJobMatchScoreDto(score({ niceToHaveSkills: 33 }), scoredAt);
-
-    expect(dto.breakdown[1].points).toBe(5);
     expect(
-      toJobMatchScoreDto(score({ niceToHaveSkills: 37 }), scoredAt).breakdown[1]
-        .points,
-    ).toBe(5.6);
+      toJobMatchScoreDto(score({ overall }), identity, scoredAt).tier,
+    ).toBe(tier);
   });
 
-  it('clamps and rounds out-of-range scores', () => {
+  it('takes the overall given over the score, clamped and rounded', () => {
+    expect(toJobMatchScoreDto(score(), identity, scoredAt, 85.4).overall).toBe(
+      85,
+    );
+    expect(
+      toJobMatchScoreDto(score({ overall: 100.6 }), identity, scoredAt).overall,
+    ).toBe(100);
+    expect(
+      toJobMatchScoreDto(score({ overall: Number.NaN }), identity, scoredAt)
+        .overall,
+    ).toBe(0);
+  });
+
+  it('reports no required years when the posting asks none, and no role without a category', () => {
     const dto = toJobMatchScoreDto(
-      score({ overall: 100.6, mustHaveSkills: -4, roleFit: Number.NaN }),
+      score({
+        experience: {
+          years: 2,
+          statedYears: null,
+          datedYears: 2,
+          level: null,
+          minYears: 0,
+          jobLevel: 'mid',
+        },
+        role: { category: null, strength: null, levelFit: 100 },
+      }),
+      identity,
       scoredAt,
     );
 
-    expect(dto.overall).toBe(100);
-    expect(dto.mustHaveSkills).toBe(0);
-    expect(dto.roleFit).toBe(0);
+    expect(dto.experience).toEqual({
+      candidateYears: 2,
+      candidateLevel: null,
+      requiredYears: null,
+      requiredLevel: 'mid',
+    });
+    expect(dto.role).toBeNull();
   });
 
-  it('copies skill arrays instead of sharing them', () => {
-    const source = score();
-    const dto = toJobMatchScoreDto(source, scoredAt);
+  it('carries a fallback score as based on skills only', () => {
+    expect(
+      toJobMatchScoreDto(
+        score({ readingId: null, basedOnSkillsOnly: true }),
+        identity,
+        scoredAt,
+      ).basedOnSkillsOnly,
+    ).toBe(true);
+  });
+});
 
-    expect(dto.matchedMustHaveSkills).toEqual(source.matchedMustHaveSkills);
-    expect(dto.matchedMustHaveSkills).not.toBe(source.matchedMustHaveSkills);
+describe('toStoredScore and readStoredScore', () => {
+  it('stores the score without the listing identity or fingerprint, and reads it back', () => {
+    const stored = toStoredScore(score());
+
+    expect(Object.keys(stored).sort()).toEqual([
+      'basedOnSkillsOnly',
+      'experience',
+      'overall',
+      'parts',
+      'readingId',
+      'requirements',
+      'role',
+      'summary',
+      'threshold',
+      'version',
+    ]);
+    const {
+      jobId,
+      source,
+      jobTitle,
+      company,
+      readingFingerprint,
+      ...expected
+    } = score();
+    expect(readStoredScore(stored as Prisma.JsonValue)).toStrictEqual(expected);
+  });
+
+  it('reads the old format, another version and malformed JSON as null', () => {
+    expect(readStoredScore(OLD_FORMAT_SCORE as Prisma.JsonValue)).toBeNull();
+    expect(
+      readStoredScore({
+        ...(toStoredScore(score()) as Record<string, unknown>),
+        version: 1,
+      } as Prisma.JsonValue),
+    ).toBeNull();
+    expect(readStoredScore(['not', 'an', 'object'])).toBeNull();
+    expect(readStoredScore(null)).toBeNull();
+    expect(
+      readStoredScore({
+        version: MATCH_SCORE_VERSION,
+        parts: 'broken',
+      } as Prisma.JsonValue),
+    ).toBeNull();
+  });
+
+  it('reads unexpected values inside a stored score defensively', () => {
+    const stored = {
+      ...(toStoredScore(score()) as Record<string, unknown>),
+      requirements: [
+        'not an object',
+        { text: 'Go', kind: 'weird', verdict: 'maybe', via: 'telepathy' },
+      ],
+      experience: { years: 'six', level: 'wizard', jobLevel: 7 },
+      role: { category: 42, strength: 'high' },
+      summary: null,
+    };
+
+    expect(readStoredScore(stored as Prisma.JsonValue)).toMatchObject({
+      requirements: [
+        {
+          text: 'Go',
+          kind: 'must',
+          core: false,
+          verdict: 'missing',
+          via: null,
+          similarity: null,
+          evidence: null,
+        },
+      ],
+      experience: {
+        years: 0,
+        statedYears: null,
+        level: null,
+        minYears: 0,
+        jobLevel: 'mid',
+      },
+      role: { category: null, strength: null, levelFit: 0 },
+      summary: '',
+    });
   });
 });
 
@@ -643,6 +916,12 @@ describe('stateMatchToDto', () => {
     title: 'Backend Engineer',
     company: 'Lumen Freight',
   };
+  const identity = {
+    jobId: 'fx-01',
+    source: 'fixture',
+    jobTitle: 'Backend Engineer',
+    company: 'Lumen Freight',
+  };
 
   function stateRow(overrides: Partial<StateMatchRow> = {}): StateMatchRow {
     return {
@@ -655,20 +934,9 @@ describe('stateMatchToDto', () => {
   }
 
   it('round-trips a stored score to the same wire score', () => {
-    expect(stateMatchToDto(stateRow())).toEqual(
-      toJobMatchScoreDto(score(), scoredAt),
+    expect(stateMatchToDto(stateRow())).toStrictEqual(
+      toJobMatchScoreDto(score(), identity, scoredAt),
     );
-  });
-
-  it('drops the limited-description flag an older stored score may carry', () => {
-    const stored = {
-      ...(toStoredScore(score()) as Record<string, unknown>),
-      limitedDescription: true,
-    };
-
-    expect(
-      stateMatchToDto(stateRow({ match_score: stored as Prisma.JsonValue })),
-    ).not.toHaveProperty('limitedDescription');
   });
 
   it('returns null for an unscored posting', () => {
@@ -694,6 +962,40 @@ describe('stateMatchToDto', () => {
     });
   });
 
+  it('maps a score of the old scorer to its overall and tier only', () => {
+    expect(
+      stateMatchToDto(
+        stateRow({ match_score: OLD_FORMAT_SCORE as Prisma.JsonValue }),
+      ),
+    ).toStrictEqual({
+      jobId: 'fx-01',
+      source: 'fixture',
+      jobTitle: 'Backend Engineer',
+      company: 'Lumen Freight',
+      overall: 79,
+      tier: 'moderate',
+      parts: [],
+      notStated: [],
+      requirements: [],
+      experience: null,
+      role: null,
+      summary: OLD_SCORE_SUMMARY,
+      basedOnSkillsOnly: false,
+      scoredAt: '2026-10-08T09:00:00.000Z',
+    });
+  });
+
+  it('reads the overall of an old score from its JSON when the column is null', () => {
+    expect(
+      stateMatchToDto(
+        stateRow({
+          match_overall: null,
+          match_score: OLD_FORMAT_SCORE as Prisma.JsonValue,
+        }),
+      ),
+    ).toMatchObject({ overall: 79, tier: 'moderate' });
+  });
+
   it('tolerates a malformed score JSON', () => {
     const dto = stateMatchToDto(
       stateRow({ match_score: ['not', 'an', 'object'] }),
@@ -702,12 +1004,11 @@ describe('stateMatchToDto', () => {
     expect(dto).toMatchObject({
       jobTitle: 'Backend Engineer',
       company: 'Lumen Freight',
-      mustHaveSkills: 0,
-      matchedMustHaveSkills: [],
-      fitInsight: '',
       overall: 79,
+      parts: [],
+      requirements: [],
+      summary: OLD_SCORE_SUMMARY,
     });
-    expect(dto?.breakdown).toHaveLength(5);
   });
 });
 

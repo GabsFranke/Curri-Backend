@@ -2,51 +2,125 @@ import { ApiProperty } from '@nestjs/swagger';
 import type { MatchTier } from '../types/job-search.types';
 import { MATCH_TIERS } from './job-search-filters.dto';
 
-/** Sub-score keys, in the order every `breakdown` array uses. */
-export const MATCH_BREAKDOWN_KEYS = [
-  'mustHaveSkills',
-  'niceToHaveSkills',
+/** Part keys, in the order every `parts` array lists the stated ones. */
+export const MATCH_PART_KEYS = [
+  'mustHave',
+  'niceToHave',
   'experience',
-  'domain',
   'roleFit',
 ] as const;
 
-export type MatchBreakdownKey = (typeof MATCH_BREAKDOWN_KEYS)[number];
+export type MatchPartKey = (typeof MATCH_PART_KEYS)[number];
 
-/** Display label of each sub-score. */
-export const MATCH_BREAKDOWN_LABELS: Record<MatchBreakdownKey, string> = {
-  mustHaveSkills: 'Must-have skills',
-  niceToHaveSkills: 'Nice-to-have skills',
+/** Parts a posting may leave unstated (the must-have part is always there). */
+export const OPTIONAL_MATCH_PART_KEYS = [
+  'niceToHave',
+  'experience',
+  'roleFit',
+] as const;
+
+export type OptionalMatchPartKey = (typeof OPTIONAL_MATCH_PART_KEYS)[number];
+
+/** Display label of each part. */
+export const MATCH_PART_LABELS: Record<MatchPartKey, string> = {
+  mustHave: 'Must-have requirements',
+  niceToHave: 'Nice-to-have skills',
   experience: 'Experience',
-  domain: 'Domain',
   roleFit: 'Role fit',
 };
 
-/** One weighted sub-score of a match (contract 3.1 `MatchBreakdownItem`). */
-export class MatchBreakdownItemDto {
-  @ApiProperty({ enum: [...MATCH_BREAKDOWN_KEYS] })
-  key: MatchBreakdownKey;
+/** Kinds of a requirement. */
+export const MATCH_REQUIREMENT_KINDS = ['must', 'nice', 'other'] as const;
+export type MatchRequirementKind = (typeof MATCH_REQUIREMENT_KINDS)[number];
 
-  @ApiProperty({ example: 'Must-have skills' })
+/** How a met requirement was met: by name, or by meaning (embeddings). */
+export const MATCH_REQUIREMENT_VIAS = ['name', 'meaning'] as const;
+export type MatchRequirementVia = (typeof MATCH_REQUIREMENT_VIAS)[number];
+
+/** Why a stored score may be outdated (`FeedItem.outdatedReason`). */
+export const OUTDATED_REASONS = ['profile', 'description', 'scorer'] as const;
+export type OutdatedReason = (typeof OUTDATED_REASONS)[number];
+
+/** One part a posting states, with its effective weight. */
+export class MatchPartDto {
+  @ApiProperty({ enum: [...MATCH_PART_KEYS] })
+  key: MatchPartKey;
+
+  @ApiProperty({ example: 'Must-have requirements' })
   label: string;
 
-  @ApiProperty({ description: 'Share of the overall score', example: 0.5 })
+  @ApiProperty({
+    description:
+      'Effective weight after leaving unstated parts out, 0..1; the weights sum to 1',
+    example: 0.5556,
+  })
   weight: number;
 
-  @ApiProperty({ description: 'weight x 100', example: 50 })
-  maxPoints: number;
-
-  @ApiProperty({ description: 'Sub-score, integer 0-100', example: 80 })
+  @ApiProperty({ description: '0..100', example: 80 })
   score: number;
 
-  @ApiProperty({
-    description: 'score x weight, rounded to 1 decimal',
-    example: 40,
-  })
+  @ApiProperty({ description: 'score x weight, 1 decimal', example: 44.4 })
   points: number;
 }
 
-/** A stored match score on the wire (contract 3.1 `JobMatchScore`). */
+/** One requirement of the posting and its verdict. */
+export class MatchRequirementDto {
+  @ApiProperty({ description: 'The requirement as extracted' })
+  text: string;
+
+  @ApiProperty({ enum: [...MATCH_REQUIREMENT_KINDS] })
+  kind: MatchRequirementKind;
+
+  @ApiProperty({ description: 'A core skill (weighs double)' })
+  core: boolean;
+
+  @ApiProperty()
+  met: boolean;
+
+  @ApiProperty({
+    enum: [...MATCH_REQUIREMENT_VIAS],
+    nullable: true,
+    description:
+      'name: exact, synonym or implied match; meaning: embedding match; null when missing',
+  })
+  via: MatchRequirementVia | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The profile-reading evidence line that supports it',
+  })
+  evidence: string | null;
+}
+
+/** The candidate's experience against the posting's. */
+export class MatchExperienceDto {
+  @ApiProperty()
+  candidateYears: number;
+
+  @ApiProperty({ type: String, nullable: true })
+  candidateLevel: string | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  requiredYears: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  requiredLevel: string | null;
+}
+
+/** The posting's role category and the candidate's fit for it. */
+export class MatchRoleDto {
+  @ApiProperty()
+  category: string;
+
+  @ApiProperty({ description: '0..100' })
+  strength: number;
+
+  @ApiProperty({ description: '0..100' })
+  levelFit: number;
+}
+
+/** A stored match score on the wire (`JobMatchScore`). */
 export class JobMatchScoreDto {
   @ApiProperty()
   jobId: string;
@@ -60,50 +134,45 @@ export class JobMatchScoreDto {
   @ApiProperty()
   company: string;
 
-  @ApiProperty({ description: 'Integer 0-100' })
+  @ApiProperty({ description: '0..100' })
   overall: number;
 
   @ApiProperty({
     enum: [...MATCH_TIERS],
-    description: 'strong >= 80, moderate >= 60, weak < 60',
+    description: 'strong >= 80, moderate >= 70, else weak',
   })
   tier: MatchTier;
 
-  @ApiProperty({ description: '0-100' })
-  mustHaveSkills: number;
-
-  @ApiProperty({ description: '0-100' })
-  niceToHaveSkills: number;
-
-  @ApiProperty({ description: '0-100' })
-  experience: number;
-
-  @ApiProperty({ description: '0-100' })
-  domain: number;
-
-  @ApiProperty({ description: '0-100' })
-  roleFit: number;
+  @ApiProperty({
+    type: [MatchPartDto],
+    description: 'Only the parts the posting states, in MATCH_PART_KEYS order',
+  })
+  parts: MatchPartDto[];
 
   @ApiProperty({
-    type: [MatchBreakdownItemDto],
-    description: 'Always 5 items, in MATCH_BREAKDOWN_KEYS order',
+    enum: [...OPTIONAL_MATCH_PART_KEYS],
+    isArray: true,
+    description: 'Parts left out because the posting does not state them',
   })
-  breakdown: MatchBreakdownItemDto[];
+  notStated: OptionalMatchPartKey[];
 
-  @ApiProperty({ type: [String] })
-  matchedMustHaveSkills: string[];
+  @ApiProperty({ type: [MatchRequirementDto] })
+  requirements: MatchRequirementDto[];
 
-  @ApiProperty({ type: [String] })
-  missingMustHaveSkills: string[];
+  @ApiProperty({ type: MatchExperienceDto, nullable: true })
+  experience: MatchExperienceDto | null;
 
-  @ApiProperty({ type: [String] })
-  matchedNiceToHaveSkills: string[];
+  @ApiProperty({ type: MatchRoleDto, nullable: true })
+  role: MatchRoleDto | null;
 
-  @ApiProperty({ type: [String] })
-  missingNiceToHaveSkills: string[];
+  @ApiProperty({ description: 'One deterministic sentence' })
+  summary: string;
 
-  @ApiProperty({ description: 'One sentence, at most 240 chars' })
-  fitInsight: string;
+  @ApiProperty({
+    description:
+      'Scored with the fallback reading built from the Skills section',
+  })
+  basedOnSkillsOnly: boolean;
 
   @ApiProperty({ description: 'ISO 8601', format: 'date-time' })
   scoredAt: string;

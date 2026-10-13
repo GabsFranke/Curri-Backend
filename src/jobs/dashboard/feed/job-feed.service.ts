@@ -47,8 +47,8 @@ import {
   feedCountWheres,
   feedViewWhere,
   isNewState,
-  isScoreOutdated,
   isStalePosting,
+  scoreOutdatedReason,
   newCountWhere,
 } from './feed-query.builder';
 import { JobsStatusService } from './jobs-status.service';
@@ -151,6 +151,8 @@ export interface FeedItemContext {
   latestRunStartedAt: Date | null;
   /** The user's current profile fingerprint. */
   fingerprint: string;
+  /** The user has a done profile reading (see `scoreOutdatedReason`). */
+  hasReading: boolean;
   /** Ids among the rows' `tailored_cv_id` that are still CVs of the user. */
   existingCvIds: ReadonlySet<string>;
   /** true = description snippet (feed), false = full text (detail). */
@@ -195,22 +197,31 @@ export class JobFeedService {
     const feed = await this.feedWhere.resolve(userId, query, now);
     const counts = feedCountWheres(userId);
 
-    const [rows, total, saved, applied, hidden, latestRun, fingerprint] =
-      await Promise.all([
-        this.prisma.userJobState.findMany({
-          where: feed.where,
-          orderBy: feed.orderBy,
-          skip: feed.skip,
-          take: feed.take,
-          include: { posting: true },
-        }),
-        this.prisma.userJobState.count({ where: feed.where }),
-        this.prisma.userJobState.count({ where: counts.saved }),
-        this.prisma.userJobState.count({ where: counts.applied }),
-        this.prisma.userJobState.count({ where: counts.hidden }),
-        this.status.latestCompletedRun(userId),
-        this.fingerprints.compute(userId),
-      ]);
+    const [
+      rows,
+      total,
+      saved,
+      applied,
+      hidden,
+      latestRun,
+      fingerprint,
+      hasReading,
+    ] = await Promise.all([
+      this.prisma.userJobState.findMany({
+        where: feed.where,
+        orderBy: feed.orderBy,
+        skip: feed.skip,
+        take: feed.take,
+        include: { posting: true },
+      }),
+      this.prisma.userJobState.count({ where: feed.where }),
+      this.prisma.userJobState.count({ where: counts.saved }),
+      this.prisma.userJobState.count({ where: counts.applied }),
+      this.prisma.userJobState.count({ where: counts.hidden }),
+      this.status.latestCompletedRun(userId),
+      this.fingerprints.compute(userId),
+      this.hasReading(userId),
+    ]);
 
     const latestRunStartedAt = latestRun?.started_at ?? null;
     const [newCount, existingCvIds, requirements, scoring] = await Promise.all([
@@ -228,6 +239,7 @@ export class JobFeedService {
       now,
       latestRunStartedAt,
       fingerprint,
+      hasReading,
       existingCvIds,
       snippet: true,
       listingTerms: (source) => this.providers.getListingTerms(source),
@@ -287,7 +299,7 @@ export class JobFeedService {
     postingId: string,
   ): Promise<PostingDetailResponseDto> {
     const now = new Date();
-    const [row, latestRun, fingerprint] = await Promise.all([
+    const [row, latestRun, fingerprint, hasReading] = await Promise.all([
       this.prisma.userJobState.findUnique({
         where: {
           auth0_user_id_posting_id: {
@@ -299,6 +311,7 @@ export class JobFeedService {
       }),
       this.status.latestCompletedRun(userId),
       this.fingerprints.compute(userId),
+      this.hasReading(userId),
     ]);
     if (!row) {
       throw jobNotFoundError();
@@ -314,6 +327,7 @@ export class JobFeedService {
         now,
         latestRunStartedAt: latestRun?.started_at ?? null,
         fingerprint,
+        hasReading,
         existingCvIds,
         snippet: false,
         listingTerms: (source) => this.providers.getListingTerms(source),
@@ -337,6 +351,15 @@ export class JobFeedService {
         contentHashForUser(row.posting, row.custom_description),
       ),
     );
+  }
+
+  /** Whether the user has a done profile reading (one indexed read). */
+  private async hasReading(userId: string): Promise<boolean> {
+    const reading = await this.prisma.profileReading.findFirst({
+      where: { auth0_user_id: userId, status: 'done' },
+      select: { id: true },
+    });
+    return reading !== null;
   }
 
   /** {@link feedScoring} over the user's active runs (one indexed read). */
@@ -485,6 +508,7 @@ function topFacetValues(counts: Map<string, number>): FeedFacetValueDto[] {
 /** A state row with its posting as a wire `FeedItem` (contract 3.1). */
 export function toFeedItem(row: FeedRow, ctx: FeedItemContext): FeedItemDto {
   const match = stateMatchToDto(row);
+  const outdatedReason = match ? scoreOutdatedReason(row, ctx) : null;
   return {
     postingId: row.posting_id,
     job: postingToJobListingDto(row.posting, {
@@ -499,7 +523,8 @@ export function toFeedItem(row: FeedRow, ctx: FeedItemContext): FeedItemDto {
     isStale: isStalePosting(row.posting, ctx.now),
     providerLastSeenAt: row.posting.last_seen_at.toISOString(),
     match,
-    scoreOutdated: match !== null && isScoreOutdated(row, ctx.fingerprint),
+    scoreOutdated: outdatedReason !== null,
+    outdatedReason,
     scorable: isScorable(row),
     requirements: toJobRequirementsDto(
       ctx.requirements.get(

@@ -208,6 +208,11 @@ export type ExtractionPriority = 'high' | 'normal';
 export interface ExtractionOptions {
   /** Default `normal`. */
   priority?: ExtractionPriority;
+  /**
+   * Use a cached row whatever its age (`CacheReadOptions.anyAge`): only a
+   * missing row is extracted.
+   */
+  anyAge?: boolean;
 }
 
 /** Quality-model extraction calls in flight per process when the env is unset. */
@@ -361,7 +366,9 @@ export class RequirementExtractorService {
     if (running) {
       return this.join(running);
     }
-    const cached = await this.jobCacheService.getByHash(jobHash);
+    const cached = await this.jobCacheService.getByHash(jobHash, {
+      anyAge: options.anyAge,
+    });
     if (cached && cached.requirements.modelUsed !== KEYWORD_FALLBACK_MODEL) {
       this.logger.log('Cache hit, returning cached requirements');
       return {

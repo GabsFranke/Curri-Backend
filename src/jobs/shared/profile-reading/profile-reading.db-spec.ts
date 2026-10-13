@@ -1,8 +1,8 @@
 /**
  * Real-database checks of jobs scoring v3, phase 1: what mocks cannot
  * prove (the reading claim and rate limit across instances, the guarded
- * writes, the shadow columns written by a real match run next to today's
- * score, and the cascades of an account deletion).
+ * writes, the score a real match run writes from the reading it waited for,
+ * and the cascades of an account deletion).
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -44,7 +44,13 @@ import {
 import { MatchingService } from '../matching/matching.service';
 import { PhraseEmbeddingService } from '../matching/phrase-embedding.service';
 import { ScoreV3Service } from '../matching/score-v3.service';
-import type { MatchV3Score } from '../matching/score-v3.util';
+import {
+  MATCH_SCORE_VERSION,
+  MATCH_SCORER_VERSION,
+  type MatchV3Score,
+} from '../matching/score-v3.util';
+import { scoreOutdatedReason } from '../../dashboard/feed/feed-query.builder';
+import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { SkillMatcherService } from '../matching/skill-matcher.service';
 import { JobPostingsService } from '../postings/job-postings.service';
 import type { BillingService } from '../../../billing/billing.service';
@@ -148,7 +154,9 @@ const newReader = (client: PrismaService = prisma) =>
  */
 const probe = () => {
   const reader = newReader();
-  jest.spyOn(reader, 'ensureFresh').mockResolvedValue('busy');
+  jest
+    .spyOn(reader, 'ensureFresh')
+    .mockResolvedValue({ attempt: 'busy', usage: null });
   return reader;
 };
 
@@ -548,7 +556,7 @@ describe('profile readings on a real database (5899)', () => {
     }
   });
 
-  describe('shadow scores of a match run', () => {
+  describe('scores of a match run', () => {
     const MUST = ['TypeScript', `Kubernetes ${RUN}`, `Elixir ${RUN}`];
     const requirements = {
       mustHaveSkills: MUST,
@@ -560,6 +568,12 @@ describe('profile readings on a real database (5899)', () => {
       confidence: 0.9,
       extractedAt: new Date(),
       modelUsed: 'quality-model',
+    };
+    /** The tokens of the stubbed reading call (`replyWith`). */
+    const READING_USAGE: TokenUsage = {
+      model: 'quality-model',
+      promptTokens: 3300,
+      completionTokens: 3200,
     };
 
     function buildWorker() {
@@ -580,30 +594,10 @@ describe('profile readings on a real database (5899)', () => {
             }),
         ),
       };
-      const insightProxy = {
-        getChatModel: jest.fn(() => ({
-          invoke: jest.fn((messages: Array<{ content: unknown }>) => {
-            const block = /<jobs>\n([\s\S]*)\n<\/jobs>/.exec(
-              String(messages[1].content),
-            );
-            const ids = (
-              JSON.parse(block?.[1] ?? '[]') as Array<{ id: string }>
-            ).map((job) => job.id);
-            return Promise.resolve({
-              content: JSON.stringify({
-                insights: ids.map((id) => ({ id, sentence: 'Final insight.' })),
-              }),
-              usage_metadata: { input_tokens: 400, output_tokens: 60 },
-            });
-          }),
-          modelName: 'fast-model',
-        })),
-      };
       const phrases = new PhraseEmbeddingService(
         prisma,
         embeddingProxy as unknown as LlmProxyService,
       );
-      const matcher = new SkillMatcherService();
       const matching = new MatchingService(
         new ProfileVersionService(
           prisma,
@@ -611,10 +605,8 @@ describe('profile readings on a real database (5899)', () => {
           {} as ProfileEmbeddingService,
         ),
         extractor as unknown as RequirementExtractorService,
-        matcher,
-        insightProxy as unknown as LlmProxyService,
         logger,
-        new ScoreV3Service(newReader(), phrases, matcher),
+        new ScoreV3Service(newReader(), phrases, new SkillMatcherService()),
       );
       return new MatchRunWorker(
         prisma,
@@ -680,60 +672,47 @@ describe('profile readings on a real database (5899)', () => {
             posting_id: postingId,
           },
         },
+        include: { posting: true },
       });
 
-    /** Today's score columns, without the time it was written. */
-    const todayColumns = (state: Awaited<ReturnType<typeof stateOf>>) => ({
-      match_overall: state.match_overall,
-      match_tier: state.match_tier,
-      match_score: state.match_score,
-      match_profile_fingerprint: state.match_profile_fingerprint,
-      match_content_hash: state.match_content_hash,
-    });
+    /** Why the stored score is outdated now, as the feed says it. */
+    const outdatedReasonOf = async (userId: string, postingId: string) =>
+      scoreOutdatedReason(await stateOf(userId, postingId), {
+        fingerprint: await new ProfileFingerprintService(prisma).compute(
+          userId,
+        ),
+        hasReading:
+          (await prisma.profileReading.count({
+            where: { auth0_user_id: userId, status: 'done' },
+          })) > 0,
+      });
 
-    const withFlag = async <T>(value: string | undefined, run: () => T) => {
-      const previous = process.env.JOBS_SCORING_V3;
-      if (value === undefined) delete process.env.JOBS_SCORING_V3;
-      else process.env.JOBS_SCORING_V3 = value;
-      try {
-        return await run();
-      } finally {
-        if (previous === undefined) delete process.env.JOBS_SCORING_V3;
-        else process.env.JOBS_SCORING_V3 = previous;
-      }
-    };
-
-    it("writes v3 next to today's score, today's columns unchanged, and only with the flag", async () => {
+    it('writes the score of the current reading, with its id, the scorer version and its fingerprint', async () => {
       const userId = await userWithProfile();
       const postingId = await postingWithState(userId);
       await newReader().ensureFresh(userId);
       const [reading] = await readings(userId);
-
-      const off = await withFlag(undefined, () =>
-        runMatch(userId, [postingId]),
-      );
-      expect(off.status).toBe('completed');
-      const today = await stateOf(userId, postingId);
-      expect(today.match_overall).not.toBeNull();
-      expect(today).toMatchObject({
-        match_v3_overall: null,
-        match_v3_score: null,
-        match_v3_reading_id: null,
-        match_v3_scored_at: null,
-      });
-
       embeddingProxy.generateEmbeddings.mockClear();
-      const on = await withFlag('true', () => runMatch(userId, [postingId]));
-      expect(on.status).toBe('completed');
-      const shadow = await stateOf(userId, postingId);
 
-      expect(todayColumns(shadow)).toEqual(todayColumns(today));
-      expect(shadow.match_v3_reading_id).toBe(reading.id);
-      expect(shadow.match_v3_scored_at).toEqual(shadow.match_scored_at);
-      const v3 = shadow.match_v3_score as unknown as MatchV3Score;
-      expect(shadow.match_v3_overall).toBe(v3.overall);
-      expect(v3).toMatchObject({
-        version: 1,
+      const run = await runMatch(userId, [postingId]);
+
+      expect(run.status).toBe('completed');
+      // A fresh reading: no reading call, and cached requirements: no call.
+      expect(run.usage).toEqual([]);
+      expect(readingInvoke).toHaveBeenCalledTimes(1);
+      const state = await stateOf(userId, postingId);
+      const score = state.match_score as unknown as MatchV3Score;
+      expect(state).toMatchObject({
+        match_overall: Math.round(score.overall),
+        match_reading_id: reading.id,
+        match_scorer_version: MATCH_SCORER_VERSION,
+        match_profile_fingerprint: reading.fingerprint,
+      });
+      expect(reading.fingerprint).toBe(
+        await new ProfileFingerprintService(prisma).compute(userId),
+      );
+      expect(score).toMatchObject({
+        version: MATCH_SCORE_VERSION,
         readingId: reading.id,
         threshold: 0.4,
         experience: {
@@ -744,15 +723,22 @@ describe('profile readings on a real database (5899)', () => {
           jobLevel: 'mid',
         },
         role: { category: 'backend', strength: 90, levelFit: 100 },
+        summary: `You meet 1 of 3 must-have requirements (missing ${MUST[1]}, ${MUST[2]}); experience fits.`,
+        basedOnSkillsOnly: false,
       });
       expect(
-        v3.requirements.map(({ text, verdict, via }) => [text, verdict, via]),
+        score.requirements.map(({ text, verdict, via }) => [
+          text,
+          verdict,
+          via,
+        ]),
       ).toEqual([
         ['TypeScript', 'met', 'exact'],
         [MUST[1], 'missing', null],
         [MUST[2], 'missing', null],
         [`Go ${RUN}`, 'missing', null],
       ]);
+      expect(await outdatedReasonOf(userId, postingId)).toBeNull();
       // The requirement phrases were embedded once, as queries, and cached.
       expect(embeddingProxy.generateEmbeddings).toHaveBeenCalledWith(
         [MUST[1], MUST[2], `Go ${RUN}`],
@@ -768,47 +754,93 @@ describe('profile readings on a real database (5899)', () => {
       );
 
       embeddingProxy.generateEmbeddings.mockClear();
-      await withFlag('true', () => runMatch(userId, [postingId]));
+      await runMatch(userId, [postingId]);
       expect(embeddingProxy.generateEmbeddings).not.toHaveBeenCalled();
     });
 
-    it('a first run with no reading waits for one and writes today and v3 in that run, with one model call', async () => {
+    it('a first run with no reading waits for one and writes the score from it in that run, with one model call charged through the run', async () => {
       const userId = await userWithProfile();
       const postingId = await postingWithState(userId);
 
-      const run = await withFlag('true', () => runMatch(userId, [postingId]));
+      const run = await runMatch(userId, [postingId]);
 
       expect(run.status).toBe('completed');
       expect(readingInvoke).toHaveBeenCalledTimes(1);
+      expect(run.usage).toEqual([READING_USAGE]);
+      expect(run).toMatchObject({
+        prompt_tokens: READING_USAGE.promptTokens,
+        completion_tokens: READING_USAGE.completionTokens,
+      });
       const [reading] = await readings(userId);
       expect(reading.status).toBe('done');
       const state = await stateOf(userId, postingId);
       expect(state.match_overall).not.toBeNull();
-      expect(state.match_v3_overall).not.toBeNull();
-      expect(state.match_v3_reading_id).toBe(reading.id);
-      expect(state.match_v3_scored_at).toEqual(state.match_scored_at);
+      expect(state.match_reading_id).toBe(reading.id);
+      expect(
+        (state.match_score as unknown as MatchV3Score).basedOnSkillsOnly,
+      ).toBe(false);
+      expect(await outdatedReasonOf(userId, postingId)).toBeNull();
     });
 
-    it('after a profile change, one run writes v3 from the new reading', async () => {
+    it('after a profile change the score is outdated for the profile, and one run refreshes it from the new reading', async () => {
       const userId = await userWithProfile();
       const postingId = await postingWithState(userId);
-      await withFlag('true', () => runMatch(userId, [postingId]));
+      await runMatch(userId, [postingId]);
       const [first] = await readings(userId);
       // Past the 10 minute rate limit, the profile changes.
       await backdate(userId);
       await addItem(userId, SectionType.SKILLS, { skill_name: 'Go' });
 
-      await withFlag('true', () => runMatch(userId, [postingId]));
+      expect(await outdatedReasonOf(userId, postingId)).toBe('profile');
+
+      const run = await runMatch(userId, [postingId]);
 
       expect(readingInvoke).toHaveBeenCalledTimes(2);
+      expect(run.usage).toEqual([READING_USAGE]);
       const rows = await readings(userId);
       expect(rows).toHaveLength(1);
       expect(rows[0].id).not.toBe(first.id);
       const state = await stateOf(userId, postingId);
-      expect(state.match_v3_reading_id).toBe(rows[0].id);
-      expect((state.match_v3_score as unknown as MatchV3Score).readingId).toBe(
+      expect(state.match_reading_id).toBe(rows[0].id);
+      expect((state.match_score as unknown as MatchV3Score).readingId).toBe(
         rows[0].id,
       );
+      expect(await outdatedReasonOf(userId, postingId)).toBeNull();
+    });
+
+    it('scores from the Skills section when the reading fails, charging the failed call, and is outdated once a reading exists', async () => {
+      const userId = await userWithProfile();
+      const postingId = await postingWithState(userId);
+      readingInvoke.mockResolvedValue(replyWith('Not JSON at all.'));
+
+      const run = await runMatch(userId, [postingId]);
+
+      expect(run.status).toBe('completed');
+      expect(run.usage).toEqual([READING_USAGE]);
+      const state = await stateOf(userId, postingId);
+      const score = state.match_score as unknown as MatchV3Score;
+      expect(state).toMatchObject({
+        match_reading_id: null,
+        match_scorer_version: MATCH_SCORER_VERSION,
+        match_profile_fingerprint: await new ProfileFingerprintService(
+          prisma,
+        ).compute(userId),
+      });
+      expect(score).toMatchObject({ readingId: null, basedOnSkillsOnly: true });
+      // The listed skill is met by name, with the Skills section as evidence.
+      expect(score.requirements[0]).toMatchObject({
+        text: 'TypeScript',
+        verdict: 'met',
+        via: 'exact',
+        evidence: 'Listed in your Skills section',
+      });
+      expect(await outdatedReasonOf(userId, postingId)).toBeNull();
+
+      // A later reading succeeds: the fallback score is outdated.
+      readingInvoke.mockResolvedValue(replyWith(JSON.stringify(READING_REPLY)));
+      await backdate(userId);
+      await newReader().ensureFresh(userId);
+      expect(await outdatedReasonOf(userId, postingId)).toBe('profile');
     });
   });
 
@@ -852,7 +884,7 @@ describe('profile readings on a real database (5899)', () => {
     expect(JSON.stringify(jobs.profileReading)).not.toContain('embedding');
   });
 
-  it('deleting the account removes its readings, their items and its shadow scores', async () => {
+  it('deleting the account removes its readings, their items and its scores', async () => {
     const userId = await userWithProfile();
     await newReader().ensureFresh(userId);
     const [reading] = await readings(userId);
@@ -870,10 +902,11 @@ describe('profile readings on a real database (5899)', () => {
       data: {
         auth0_user_id: userId,
         posting_id: posting.id,
-        match_v3_overall: 70,
-        match_v3_score: { version: 1 },
-        match_v3_reading_id: reading.id,
-        match_v3_scored_at: new Date(),
+        match_overall: 70,
+        match_score: { version: MATCH_SCORE_VERSION },
+        match_reading_id: reading.id,
+        match_scorer_version: MATCH_SCORER_VERSION,
+        match_scored_at: new Date(),
       },
     });
     const itemCount = () => prisma.$queryRaw<Array<{ count: bigint }>>`

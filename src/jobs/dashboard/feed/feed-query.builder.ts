@@ -2,6 +2,9 @@ import { Prisma } from '@prisma/client';
 import type { JobPosting, UserJobState } from '@prisma/client';
 import { DATE_POSTED_DAYS } from '../../dto/job-search-filters.dto';
 import { unknownCurrencyError } from '../../dto/jobs-http-errors';
+import { readStoredScore } from '../../dto/job.mappers';
+import type { OutdatedReason } from '../../dto/job-match-score.dto';
+import { MATCH_SCORER_VERSION } from '../../shared/matching/score-v3.util';
 import { contentHashForUser } from '../core/custom-description.util';
 import type {
   DatePosted,
@@ -316,33 +319,65 @@ export function eligibilityCondition(
   return null;
 }
 
+/** What {@link scoreOutdatedReason} compares a stored score with. */
+export interface OutdatedContext {
+  /** The user's current profile fingerprint (`ProfileFingerprintService`). */
+  fingerprint: string;
+  /** The user has a done profile reading. */
+  hasReading: boolean;
+}
+
+/** The state and posting columns {@link scoreOutdatedReason} reads. */
+export type OutdatedRow = Pick<
+  UserJobState,
+  | 'match_score'
+  | 'match_scored_at'
+  | 'match_profile_fingerprint'
+  | 'match_content_hash'
+  | 'match_scorer_version'
+  | 'custom_description'
+> & {
+  posting: Pick<
+    JobPosting,
+    'title' | 'company' | 'description' | 'content_hash'
+  >;
+};
+
 /**
- * "Score may be outdated" (D13): the posting has a stored score and either
- * the profile fingerprint or the content scored changed since: the
- * posting's, or the description the user pasted
- * ({@link contentHashForUser}; pasting, changing or removing it counts).
- * Always false without a score.
+ * Why a stored score may be outdated (D13), or null when it is not (always
+ * null without a score), in this order:
+ * - `description`: the content scored changed, the posting's or the
+ *   description the user pasted ({@link contentHashForUser}; pasting,
+ *   changing or removing it counts); refreshing it needs the user;
+ * - `scorer`: made by an older scorer (`match_scorer_version` is not
+ *   {@link MATCH_SCORER_VERSION}) or in the old format; refreshed for free;
+ * - `profile`: the profile fingerprint changed since, or the score was made
+ *   from the Skills section only and a profile reading now exists.
  */
-export function isScoreOutdated(
-  row: Pick<
-    FeedFlagRow,
-    | 'match_score'
-    | 'match_scored_at'
-    | 'match_profile_fingerprint'
-    | 'match_content_hash'
-    | 'custom_description'
-    | 'posting'
-  >,
-  currentFingerprint: string,
-): boolean {
+export function scoreOutdatedReason(
+  row: OutdatedRow,
+  context: OutdatedContext,
+): OutdatedReason | null {
   if (row.match_score === null || row.match_scored_at === null) {
-    return false;
+    return null;
   }
-  return (
-    row.match_profile_fingerprint !== currentFingerprint ||
+  if (
     row.match_content_hash !==
-      contentHashForUser(row.posting, row.custom_description)
-  );
+    contentHashForUser(row.posting, row.custom_description)
+  ) {
+    return 'description';
+  }
+  const stored = readStoredScore(row.match_score);
+  if (!stored || row.match_scorer_version !== MATCH_SCORER_VERSION) {
+    return 'scorer';
+  }
+  if (
+    row.match_profile_fingerprint !== context.fingerprint ||
+    (stored.basedOnSkillsOnly && context.hasReading)
+  ) {
+    return 'profile';
+  }
+  return null;
 }
 
 /**

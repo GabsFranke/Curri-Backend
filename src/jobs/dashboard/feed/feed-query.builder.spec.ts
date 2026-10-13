@@ -1,6 +1,10 @@
 import { HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { jobContentHash } from '../../shared/extraction/requirement-extractor.service';
+import {
+  MATCH_SCORE_VERSION,
+  MATCH_SCORER_VERSION,
+} from '../../shared/matching/score-v3.util';
 import { FeedQueryDto } from './dto/feed.dto';
 import {
   FeedFlagRow,
@@ -10,10 +14,11 @@ import {
   feedCountWheres,
   feedViewWhere,
   isNewState,
-  isScoreOutdated,
   isStalePosting,
   newCountWhere,
+  type OutdatedRow,
   salaryMinInUsd,
+  scoreOutdatedReason,
   termPattern,
   termsPattern,
 } from './feed-query.builder';
@@ -785,23 +790,41 @@ describe('feed flags', () => {
     });
   });
 
-  describe('isScoreOutdated', () => {
-    type OutdatedRow = Parameters<typeof isScoreOutdated>[0];
+  describe('scoreOutdatedReason', () => {
+    const current = {
+      version: MATCH_SCORE_VERSION,
+      readingId: 'reading-1',
+      threshold: 0.4,
+      overall: 80,
+      parts: { must: 80, nice: null, experience: null, role: null },
+      requirements: [],
+      experience: {
+        years: 3,
+        statedYears: null,
+        datedYears: 3,
+        level: 'mid',
+        minYears: 0,
+        jobLevel: 'mid',
+      },
+      role: { category: null, strength: null, levelFit: 100 },
+      summary: 'You meet 1 of 1 must-have requirements.',
+      basedOnSkillsOnly: false,
+    };
     const scored: OutdatedRow = {
-      match_score: { overall: 80 },
+      match_score: current,
       match_scored_at: NOW,
       match_profile_fingerprint: 'fp-1',
       match_content_hash: 'hash-1',
+      match_scorer_version: MATCH_SCORER_VERSION,
       custom_description: null,
       posting: {
-        posted_at: NOW,
-        last_seen_at: NOW,
-        expires_at: null,
         content_hash: 'hash-1',
         title: 'Engineer',
         company: 'Acme',
+        description: 'A description.',
       },
     };
+    const context = { fingerprint: 'fp-1', hasReading: true };
     const PASTED = 'The full description the user pasted. '.repeat(10);
     const pastedHash = jobContentHash({
       title: 'Engineer',
@@ -809,35 +832,35 @@ describe('feed flags', () => {
       description: PASTED,
     });
 
-    it.each<[string, Partial<OutdatedRow>, boolean]>([
-      ['same fingerprint and content', {}, false],
-      ['profile changed', { match_profile_fingerprint: 'fp-0' }, true],
-      ['no stored fingerprint', { match_profile_fingerprint: null }, true],
+    it.each<[string, Partial<OutdatedRow>, string | null]>([
+      ['same fingerprint, content and scorer', {}, null],
+      ['profile changed', { match_profile_fingerprint: 'fp-0' }, 'profile'],
+      ['no stored fingerprint', { match_profile_fingerprint: null }, 'profile'],
       [
         'posting content changed',
         { posting: { ...scored.posting, content_hash: 'hash-2' } },
-        true,
+        'description',
       ],
       [
-        'both changed',
+        'content and profile changed: the content comes first',
         { match_profile_fingerprint: 'fp-0', match_content_hash: 'hash-0' },
-        true,
+        'description',
       ],
       [
         'not scored (even with other fields differing)',
         { match_score: null, match_profile_fingerprint: 'fp-0' },
-        false,
+        null,
       ],
-      ['no scored time', { match_scored_at: null }, false],
+      ['no scored time', { match_scored_at: null }, null],
       [
         'description pasted after scoring',
         { custom_description: PASTED },
-        true,
+        'description',
       ],
       [
         'scored with the pasted description',
         { custom_description: PASTED, match_content_hash: pastedHash },
-        false,
+        null,
       ],
       [
         'pasted description changed since scoring',
@@ -845,17 +868,50 @@ describe('feed flags', () => {
           custom_description: `${PASTED} Changed.`,
           match_content_hash: pastedHash,
         },
-        true,
+        'description',
       ],
       [
         'pasted description removed since scoring',
         { match_content_hash: pastedHash },
-        true,
+        'description',
       ],
-    ])('%s', (_label, overrides, expected) => {
-      expect(isScoreOutdated({ ...scored, ...overrides }, 'fp-1')).toBe(
+      [
+        'a score of the old scorer, whatever the fingerprint',
+        { match_score: { overall: 80, fitInsight: 'Fit.' } },
+        'scorer',
+      ],
+      [
+        'an older version of the rules',
+        { match_scorer_version: MATCH_SCORER_VERSION - 1 },
+        'scorer',
+      ],
+      ['no scorer version', { match_scorer_version: null }, 'scorer'],
+      [
+        'old scorer and profile changed: the scorer comes first',
+        { match_scorer_version: null, match_profile_fingerprint: 'fp-0' },
+        'scorer',
+      ],
+      [
+        'scored from the Skills section only, with a reading now',
+        { match_score: { ...current, basedOnSkillsOnly: true } },
+        'profile',
+      ],
+    ])('%s: %p', (_label, overrides, expected) => {
+      expect(scoreOutdatedReason({ ...scored, ...overrides }, context)).toBe(
         expected,
       );
+    });
+
+    it('keeps a score from the Skills section only while there is no reading', () => {
+      expect(
+        scoreOutdatedReason(
+          {
+            ...scored,
+            match_score: { ...current, basedOnSkillsOnly: true },
+          },
+          { fingerprint: 'fp-1', hasReading: false },
+        ),
+      ).toBeNull();
     });
   });
 });

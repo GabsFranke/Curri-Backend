@@ -33,11 +33,14 @@ import {
   TERMINAL_MATCH_RUN_STATUSES,
 } from '../dashboard/runs/dto/runs.dto';
 import { keepsFreeMatchClaim } from '../dashboard/runs/match-run-usage';
+import type { JobMatchScore } from '../shared/matching/matching.types';
 import {
-  JobMatchScore,
-  MATCH_WEIGHTS,
-} from '../shared/matching/matching.types';
+  MATCH_SCORE_VERSION,
+  type MatchV3Score,
+  V3_WEIGHTS,
+} from '../shared/matching/score-v3.util';
 import { dedupeSearchQueries } from '../shared/query-dedupe.util';
+import { SENIORITY_LEVELS } from '../shared/types/job-requirements.types';
 import { cleanFilterTerm } from './dto-transforms';
 import { isCountryCode } from '../shared/countries/countries.util';
 import { REMOTE_SCOPES, SALARY_PERIODS } from '../types/job.types';
@@ -51,9 +54,11 @@ import {
 import { JobListingDto } from './job-listing.dto';
 import {
   JobMatchScoreDto,
-  MATCH_BREAKDOWN_KEYS,
-  MATCH_BREAKDOWN_LABELS,
-  MatchBreakdownKey,
+  MATCH_PART_LABELS,
+  type MatchPartDto,
+  type MatchPartKey,
+  type MatchRequirementDto,
+  type OptionalMatchPartKey,
 } from './job-match-score.dto';
 import {
   CURRENCY_CODE_PATTERN,
@@ -295,70 +300,179 @@ export function postingToJobListingDto(
   return dto;
 }
 
+/** The posting identity a wire score carries. */
+export interface ScoreIdentity {
+  jobId: string;
+  source: string;
+  jobTitle: string;
+  company: string;
+}
+
+/** Summary of a score made by the old scorer, until it is refreshed. */
+export const OLD_SCORE_SUMMARY = 'Re-scoring with the new scoring...';
+
+/** Stored part key to wire part key, in wire order. */
+const PART_KEYS: Array<[keyof MatchV3Score['parts'], MatchPartKey]> = [
+  ['must', 'mustHave'],
+  ['nice', 'niceToHave'],
+  ['experience', 'experience'],
+  ['role', 'roleFit'],
+];
+
 /**
- * Domain match score to wire `JobMatchScore`: scores are rounded to integers
- * in 0..100, and `tier`, the 5-item `breakdown` (weights from
- * {@link MATCH_WEIGHTS}) and `scoredAt` are added.
+ * A score to wire `JobMatchScore`: the parts the posting states, with
+ * their weights rescaled to sum to 1 (4 decimals; the last takes the
+ * rounding rest) and their points (score x weight, 1 decimal, from the
+ * unrounded score); the parts left out; every requirement's verdict; the
+ * experience and role inputs; the summary.
  */
 export function toJobMatchScoreDto(
-  score: JobMatchScore,
+  score: MatchV3Score,
+  identity: ScoreIdentity,
   scoredAt: Date | string,
+  overall: number = score.overall,
 ): JobMatchScoreDto {
-  const overall = toPercent(score.overall);
-  const subScores: Record<MatchBreakdownKey, number> = {
-    mustHaveSkills: toPercent(score.mustHaveSkills),
-    niceToHaveSkills: toPercent(score.niceToHaveSkills),
-    experience: toPercent(score.experience),
-    domain: toPercent(score.domain),
-    roleFit: toPercent(score.roleFit),
-  };
+  const stated = PART_KEYS.filter(([part]) => score.parts[part] !== null);
+  const totalWeight = stated.reduce((sum, [part]) => sum + V3_WEIGHTS[part], 0);
+  let weightLeft = 1;
+  const parts = stated.map(([part, key], index): MatchPartDto => {
+    const value = score.parts[part] ?? 0;
+    const weight =
+      index === stated.length - 1
+        ? Math.round(weightLeft * 10_000) / 10_000
+        : Math.round((V3_WEIGHTS[part] / totalWeight) * 10_000) / 10_000;
+    weightLeft -= weight;
+    return {
+      key,
+      label: MATCH_PART_LABELS[key],
+      weight,
+      score: toPercent(value),
+      points: Math.round(value * (V3_WEIGHTS[part] / totalWeight) * 10) / 10,
+    };
+  });
+  const notStated = PART_KEYS.filter(
+    ([part, key]) => key !== 'mustHave' && score.parts[part] === null,
+  ).map(([, key]) => key as OptionalMatchPartKey);
+  const overallPercent = toPercent(overall);
 
   return {
-    jobId: score.jobId,
-    source: score.source,
-    jobTitle: score.jobTitle,
-    company: score.company,
-    overall,
-    tier: toMatchTier(overall),
-    ...subScores,
-    breakdown: MATCH_BREAKDOWN_KEYS.map((key) => {
-      const weight = MATCH_WEIGHTS[key];
-      return {
-        key,
-        label: MATCH_BREAKDOWN_LABELS[key],
-        weight,
-        maxPoints: Math.round(weight * 100),
-        score: subScores[key],
-        points: Math.round(subScores[key] * weight * 10) / 10,
-      };
-    }),
-    matchedMustHaveSkills: [...score.matchedMustHaveSkills],
-    missingMustHaveSkills: [...score.missingMustHaveSkills],
-    matchedNiceToHaveSkills: [...score.matchedNiceToHaveSkills],
-    missingNiceToHaveSkills: [...score.missingNiceToHaveSkills],
-    fitInsight: score.fitInsight,
+    ...identity,
+    overall: overallPercent,
+    tier: toMatchTier(overallPercent),
+    parts,
+    notStated,
+    requirements: score.requirements.map(
+      (requirement): MatchRequirementDto => ({
+        text: requirement.text,
+        kind: requirement.kind,
+        core: requirement.core,
+        met: requirement.verdict === 'met',
+        via:
+          requirement.via === 'exact'
+            ? 'name'
+            : requirement.via === 'embedding'
+              ? 'meaning'
+              : null,
+        evidence: requirement.evidence,
+      }),
+    ),
+    experience: {
+      candidateYears: Math.round(score.experience.years * 10) / 10,
+      candidateLevel: score.experience.level,
+      requiredYears:
+        score.experience.minYears > 0 ? score.experience.minYears : null,
+      requiredLevel: score.experience.jobLevel,
+    },
+    role: score.role.category
+      ? {
+          category: score.role.category,
+          strength: toPercent(score.role.strength ?? 0),
+          levelFit: toPercent(score.role.levelFit),
+        }
+      : null,
+    summary: score.summary,
+    basedOnSkillsOnly: score.basedOnSkillsOnly,
     scoredAt: toIsoString(scoredAt),
   };
 }
 
-/** The domain score as stored in `user_job_states.match_score`. */
-export function toStoredScore(match: JobMatchScore): Prisma.InputJsonObject {
+/** The score as stored in `user_job_states.match_score` (version 2). */
+export function toStoredScore(score: JobMatchScore): Prisma.InputJsonObject {
+  const stored: MatchV3Score = {
+    version: score.version,
+    readingId: score.readingId,
+    threshold: score.threshold,
+    overall: score.overall,
+    parts: score.parts,
+    requirements: score.requirements,
+    experience: score.experience,
+    role: score.role,
+    summary: score.summary,
+    basedOnSkillsOnly: score.basedOnSkillsOnly,
+  };
+  return stored as unknown as Prisma.InputJsonObject;
+}
+
+/**
+ * A stored `match_score` read as the current format (version 2), or null
+ * for the old scorer's JSON and anything malformed.
+ */
+export function readStoredScore(
+  value: Prisma.JsonValue | null,
+): MatchV3Score | null {
+  if (!isJsonObject(value) || value.version !== MATCH_SCORE_VERSION) {
+    return null;
+  }
+  const { parts, experience, role } = value;
+  if (
+    !isJsonObject(parts) ||
+    !isJsonObject(experience) ||
+    !isJsonObject(role) ||
+    !Array.isArray(value.requirements)
+  ) {
+    return null;
+  }
+  const requirements = value.requirements.filter(isJsonObject);
   return {
-    jobId: match.jobId,
-    source: match.source,
-    jobTitle: match.jobTitle,
-    company: match.company,
-    overall: match.overall,
-    mustHaveSkills: match.mustHaveSkills,
-    niceToHaveSkills: match.niceToHaveSkills,
-    experience: match.experience,
-    domain: match.domain,
-    roleFit: match.roleFit,
-    matchedMustHaveSkills: match.matchedMustHaveSkills,
-    missingMustHaveSkills: match.missingMustHaveSkills,
-    matchedNiceToHaveSkills: match.matchedNiceToHaveSkills,
-    missingNiceToHaveSkills: match.missingNiceToHaveSkills,
-    fitInsight: match.fitInsight,
+    version: MATCH_SCORE_VERSION,
+    readingId: typeof value.readingId === 'string' ? value.readingId : null,
+    threshold: jsonNumber(value.threshold),
+    overall: jsonNumber(value.overall),
+    parts: {
+      must: jsonNumberOrNull(parts.must),
+      nice: jsonNumberOrNull(parts.nice),
+      experience: jsonNumberOrNull(parts.experience),
+      role: jsonNumberOrNull(parts.role),
+    },
+    requirements: requirements.map((entry) => ({
+      text: jsonString(entry.text),
+      kind:
+        entry.kind === 'nice' || entry.kind === 'other' ? entry.kind : 'must',
+      core: entry.core === true,
+      verdict: entry.verdict === 'met' ? 'met' : 'missing',
+      via:
+        entry.via === 'exact' || entry.via === 'embedding' ? entry.via : null,
+      similarity: jsonNumberOrNull(entry.similarity),
+      evidence: typeof entry.evidence === 'string' ? entry.evidence : null,
+    })),
+    experience: {
+      years: jsonNumber(experience.years),
+      statedYears: jsonNumberOrNull(experience.statedYears),
+      datedYears: jsonNumber(experience.datedYears),
+      level: oneOf(SENIORITY_LEVELS, experience.level) ?? null,
+      minYears: jsonNumber(experience.minYears),
+      jobLevel: oneOf(SENIORITY_LEVELS, experience.jobLevel) ?? 'mid',
+    },
+    role: {
+      category:
+        typeof role.category === 'string'
+          ? (role.category as MatchV3Score['role']['category'])
+          : null,
+      strength: jsonNumberOrNull(role.strength),
+      levelFit: jsonNumber(role.levelFit),
+    },
+    summary: jsonString(value.summary),
+    basedOnSkillsOnly: value.basedOnSkillsOnly === true,
   };
 }
 
@@ -366,39 +480,46 @@ export function toStoredScore(match: JobMatchScore): Prisma.InputJsonObject {
  * The stored match of a `user_job_states` row on the wire; `null` when the
  * posting was never scored (`match_score` or `match_scored_at` is null).
  *
- * `jobId` and `source` come from the posting. `match_overall` is
- * authoritative for `overall`; every other field is read defensively from
- * the `match_score` JSON (written by {@link toStoredScore}), so a malformed
- * value yields zeros and empty lists rather than an exception.
+ * `jobId` and `source` come from the posting, and `match_overall` is
+ * authoritative for `overall`. A score of the current format maps in
+ * full; a score of the old scorer (or a malformed one) maps to its overall
+ * and tier only, with no parts or requirements and {@link OLD_SCORE_SUMMARY},
+ * until a refresh replaces it. Never throws.
  */
 export function stateMatchToDto(row: StateMatchRow): JobMatchScoreDto | null {
   if (row.match_score === null || row.match_scored_at === null) {
     return null;
   }
-  const stored: Prisma.JsonObject = isJsonObject(row.match_score)
-    ? row.match_score
-    : {};
-
-  return toJobMatchScoreDto(
-    {
-      jobId: row.posting.external_id,
-      source: row.posting.source,
-      jobTitle: jsonString(stored.jobTitle) || row.posting.title,
-      company: jsonString(stored.company) || row.posting.company,
-      overall: row.match_overall ?? jsonNumber(stored.overall),
-      mustHaveSkills: jsonNumber(stored.mustHaveSkills),
-      niceToHaveSkills: jsonNumber(stored.niceToHaveSkills),
-      experience: jsonNumber(stored.experience),
-      domain: jsonNumber(stored.domain),
-      roleFit: jsonNumber(stored.roleFit),
-      matchedMustHaveSkills: jsonStringArray(stored.matchedMustHaveSkills),
-      missingMustHaveSkills: jsonStringArray(stored.missingMustHaveSkills),
-      matchedNiceToHaveSkills: jsonStringArray(stored.matchedNiceToHaveSkills),
-      missingNiceToHaveSkills: jsonStringArray(stored.missingNiceToHaveSkills),
-      fitInsight: jsonString(stored.fitInsight),
-    },
-    row.match_scored_at,
-  );
+  const identity: ScoreIdentity = {
+    jobId: row.posting.external_id,
+    source: row.posting.source,
+    jobTitle: row.posting.title,
+    company: row.posting.company,
+  };
+  const stored = readStoredScore(row.match_score);
+  if (stored) {
+    return toJobMatchScoreDto(
+      stored,
+      identity,
+      row.match_scored_at,
+      row.match_overall ?? stored.overall,
+    );
+  }
+  const old = isJsonObject(row.match_score) ? row.match_score : {};
+  const overall = toPercent(row.match_overall ?? jsonNumber(old.overall));
+  return {
+    ...identity,
+    overall,
+    tier: toMatchTier(overall),
+    parts: [],
+    notStated: [],
+    requirements: [],
+    experience: null,
+    role: null,
+    summary: OLD_SCORE_SUMMARY,
+    basedOnSkillsOnly: false,
+    scoredAt: toIsoString(row.match_scored_at),
+  };
 }
 
 /**

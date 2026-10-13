@@ -232,10 +232,8 @@ describe('JobStatesService', () => {
       match_scored_at: null,
       match_profile_fingerprint: null,
       match_content_hash: null,
-      match_v3_overall: null,
-      match_v3_score: Prisma.DbNull,
-      match_v3_reading_id: null,
-      match_v3_scored_at: null,
+      match_reading_id: null,
+      match_scorer_version: null,
     };
     const where = {
       auth0_user_id: USER,
@@ -261,7 +259,7 @@ describe('JobStatesService', () => {
       });
     });
 
-    it('clears the shadow v3 score with it, so no v3 outlives the score it shadowed', async () => {
+    it('clears every match column with it, the reading and the scorer version included', async () => {
       prisma.userJobState.updateMany = jest
         .fn()
         .mockResolvedValue({ count: 1 });
@@ -277,19 +275,15 @@ describe('JobStatesService', () => {
         'match_content_hash',
         'match_overall',
         'match_profile_fingerprint',
+        'match_reading_id',
         'match_score',
         'match_scored_at',
+        'match_scorer_version',
         'match_tier',
-        'match_v3_overall',
-        'match_v3_reading_id',
-        'match_v3_score',
-        'match_v3_scored_at',
       ]);
       expect(data).toMatchObject({
-        match_v3_overall: null,
-        match_v3_score: Prisma.DbNull,
-        match_v3_reading_id: null,
-        match_v3_scored_at: null,
+        match_reading_id: null,
+        match_scorer_version: null,
       });
     });
 

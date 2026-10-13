@@ -129,25 +129,6 @@ export interface JobSearchResult {
 }
 
 /**
- * Decomposed match score for a job against a candidate profile.
- * Sub-scores and overall percentage (0-100).
- */
-export interface MatchScore {
-  /** Score for matched required skills (0-100) */
-  mustHaveSkills: number;
-  /** Score for matched nice-to-have skills (0-100) */
-  niceToHaveSkills: number;
-  /** Score for years of experience match (0-100) */
-  experience: number;
-  /** Score for domain/industry match (0-100) */
-  domain: number;
-  /** Score for role fit (0-100) */
-  roleFit: number;
-  /** Weighted overall match percentage (0-100) */
-  overall: number;
-}
-
-/**
  * Filters for narrowing job search results.
  */
 export interface JobSearchFilters {

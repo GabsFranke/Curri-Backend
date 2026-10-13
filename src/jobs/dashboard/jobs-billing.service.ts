@@ -18,11 +18,7 @@ import {
   CHARS_PER_TOKEN,
   resolveModelName,
 } from '../shared/llm/llm-usage.util';
-import { insightPromptChars } from '../shared/matching/matching.service';
-import {
-  MAX_JOBS_PER_MATCH,
-  type UserMatchProfile,
-} from '../shared/matching/matching.types';
+import type { UserMatchProfile } from '../shared/matching/matching.types';
 import type { JobListing } from '../types/job.types';
 import {
   MAX_SUGGESTIONS,
@@ -48,10 +44,12 @@ const ESTIMATE_HEADROOM = 1.25;
 const EXTRACTION_COMPLETION_TOKENS = 160;
 
 /**
- * Expected reply characters per job of the insight call: one sentence of at
- * most 30 words in its JSON entry.
+ * Tokens of one profile reading on the quality model: about 3.3k prompt and
+ * 3.5k completion tokens measured for a 35-item profile (they grow with the
+ * profile).
  */
-const INSIGHT_REPLY_CHARS_PER_JOB = 175;
+export const READING_PROMPT_TOKENS = 3_300;
+export const READING_COMPLETION_TOKENS = 3_500;
 
 /** `tokens` with {@link ESTIMATE_HEADROOM}. */
 function withHeadroom(tokens: number): number {
@@ -91,6 +89,20 @@ export interface PricedJob {
   listing: JobListing | null;
   /** Its requirements are cached (fresh, not a keyword fallback). */
   cached: boolean;
+  /**
+   * Scored for free: a refresh of a score made by an older scorer (a
+   * platform upgrade). Its extraction, if any, is not charged.
+   */
+  free?: boolean;
+}
+
+/** Options of {@link JobsBillingService.estimateRunCostCents}. */
+export interface RunPricingOptions {
+  /**
+   * The run will read the profile (the user has no fresh reading): one
+   * quality-model reading call, unless every job is free.
+   */
+  reading?: boolean;
 }
 
 /** {@link JobsBillingService.largestAffordablePrefix}'s answer. */
@@ -146,28 +158,38 @@ export class JobsBillingService {
    * {@link estimateRunCostCents} of the cached listings, then the uncached
    * ones, then the unresolved refs, in that order. Makes no LLM call.
    */
-  estimateMatchCostCents(jobs: MatchJobsToPrice): number {
-    return this.estimateRunCostCents([
-      ...jobs.cached.map((listing) => ({ listing, cached: true })),
-      ...jobs.uncached.map((listing) => ({ listing, cached: false })),
-      ...Array.from({ length: jobs.unresolved }, () => ({
-        listing: null,
-        cached: false,
-      })),
-    ]);
+  estimateMatchCostCents(
+    jobs: MatchJobsToPrice,
+    options: RunPricingOptions = {},
+  ): number {
+    return this.estimateRunCostCents(
+      [
+        ...jobs.cached.map((listing) => ({ listing, cached: true })),
+        ...jobs.uncached.map((listing) => ({ listing, cached: false })),
+        ...Array.from({ length: jobs.unresolved }, () => ({
+          listing: null,
+          cached: false,
+        })),
+      ],
+      options,
+    );
   }
 
   /**
    * Estimated cost of a paid match run over `jobs` in run order, as the
-   * worker runs it: one quality-model extraction per uncached job, sized
-   * from its listing (an unresolved ref at the extractor's field caps),
-   * plus, for each chunk of {@link MAX_JOBS_PER_MATCH} jobs, one batched
-   * fast-model insight call over that chunk's jobs. A listing the extractor
-   * skips for a short description costs nothing: it makes no call and is
-   * never scored, so it gets no insight. Never decreases as jobs are added.
-   * Makes no LLM call.
+   * worker runs it: one quality-model extraction per uncached job that is
+   * not free, sized from its listing (an unresolved ref at the extractor's
+   * field caps), plus one profile reading ({@link READING_PROMPT_TOKENS},
+   * {@link READING_COMPLETION_TOKENS}) when `options.reading` and some job
+   * is not free. Scoring itself makes no LLM call, so a run of cached jobs
+   * that needs no reading costs 0. A listing the extractor skips for a short
+   * description costs nothing: it makes no call and is never scored. Never
+   * decreases as jobs are added. Makes no LLM call.
    */
-  estimateRunCostCents(jobs: readonly PricedJob[]): number {
+  estimateRunCostCents(
+    jobs: readonly PricedJob[],
+    options: RunPricingOptions = {},
+  ): number {
     const quality = this.modelName('quality');
     // Priced call by call: a tiered price depends on one call's prompt size.
     const extractionCost = (promptChars: number): Decimal =>
@@ -182,6 +204,9 @@ export class JobsBillingService {
     let cost = new Decimal(0);
     let unresolved = 0;
     for (const job of jobs) {
+      if (job.free) {
+        continue;
+      }
       if (job.listing === null) {
         unresolved += 1;
       } else if (!job.cached && scored(job)) {
@@ -194,22 +219,14 @@ export class JobsBillingService {
       );
     }
 
-    for (let start = 0; start < jobs.length; start += MAX_JOBS_PER_MATCH) {
-      const insightJobs = jobs
-        .slice(start, start + MAX_JOBS_PER_MATCH)
-        .filter(scored)
-        .map((job) => job.listing);
-      if (insightJobs.length > 0) {
-        cost = cost.plus(
-          this.billingService.calculateCostInCents({
-            model: this.modelName('fast'),
-            promptTokens: tokensOf(insightPromptChars(insightJobs)),
-            completionTokens: tokensOf(
-              INSIGHT_REPLY_CHARS_PER_JOB * insightJobs.length,
-            ),
-          }),
-        );
-      }
+    if (options.reading && jobs.some((job) => !job.free && scored(job))) {
+      cost = cost.plus(
+        this.billingService.calculateCostInCents({
+          model: quality,
+          promptTokens: withHeadroom(READING_PROMPT_TOKENS),
+          completionTokens: withHeadroom(READING_COMPLETION_TOKENS),
+        }),
+      );
     }
 
     return cost.toDecimalPlaces(4).toNumber();
@@ -224,13 +241,14 @@ export class JobsBillingService {
     jobs: readonly PricedJob[],
     budgetCents: number,
     maxJobs: number,
+    options: RunPricingOptions = {},
   ): AffordablePrefix {
     let low = 0;
     let high = Math.max(0, Math.min(jobs.length, maxJobs));
     let lowCost = 0;
     while (low < high) {
       const middle = Math.ceil((low + high) / 2);
-      const cost = this.estimateRunCostCents(jobs.slice(0, middle));
+      const cost = this.estimateRunCostCents(jobs.slice(0, middle), options);
       if (cost <= budgetCents) {
         low = middle;
         lowCost = cost;

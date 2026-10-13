@@ -1,14 +1,18 @@
 import { SkillMatcherService } from './skill-matcher.service';
 import {
-  MATCH_V3_VERSION,
+  MATCH_SCORE_VERSION,
+  MATCH_SCORER_VERSION,
+  MAX_SUMMARY_CHARS,
+  type MatchV3Score,
   V3_MATCH_THRESHOLD,
   V3_WEIGHTS,
   type V3Candidate,
   type V3Requirements,
+  type V3RequirementVerdict,
   cosineSimilarity,
-  jobsScoringV3Enabled,
   requirementAlternatives,
   scoreJobV3,
+  scoreSummary,
   v3QueryPhrases,
 } from './score-v3.util';
 
@@ -19,6 +23,7 @@ const PG_EVIDENCE = 'Designed the PostgreSQL schema.';
 
 const candidate = (overrides: Partial<V3Candidate> = {}): V3Candidate => ({
   readingId: 'reading-1',
+  basedOnSkillsOnly: false,
   reading: {
     skills: [
       { name: 'TypeScript', aliases: ['TS'], evidence: TS_EVIDENCE },
@@ -77,23 +82,11 @@ const VECTORS = new Map<string, number[]>([
   ['experience in people management', [1, 0, 0.1]],
 ]);
 
-describe('jobsScoringV3Enabled', () => {
-  it.each<[string | undefined, boolean]>([
-    [undefined, false],
-    ['', false],
-    ['false', false],
-    ['1', false],
-    ['TRUE', false],
-    ['true', true],
-    [' true ', true],
-  ])('reads %p as %p', (raw, expected) => {
-    expect(jobsScoringV3Enabled(raw)).toBe(expected);
-  });
-});
-
 describe('score v3', () => {
-  it('has the frozen threshold and weights', () => {
+  it('has the frozen threshold and weights, and the current versions', () => {
     expect(V3_MATCH_THRESHOLD).toBe(0.4);
+    expect(MATCH_SCORE_VERSION).toBe(2);
+    expect(MATCH_SCORER_VERSION).toBe(1);
     expect(V3_WEIGHTS).toEqual({
       must: 0.5,
       nice: 0.15,
@@ -133,13 +126,13 @@ describe('score v3', () => {
     ).toEqual(['Kafka', 'RabbitMQ', 'React Native', 'experience in fintech']);
   });
 
-  it('stores the whole verdict, the parts and their inputs (version 1)', () => {
+  it('stores the whole verdict, the parts, their inputs and the summary (version 2)', () => {
     const score = scoreJobV3(candidate(), requirements(), VECTORS, matcher);
 
     // must 2 of 3 met, nice 1 of 2, experience min(3 / 4, level fit 100),
     // role 90 x 100 / 100: (66.7 x .5 + 50 x .15 + 75 x .15 + 90 x .1) / .9.
     expect(score).toStrictEqual({
-      version: MATCH_V3_VERSION,
+      version: MATCH_SCORE_VERSION,
       readingId: 'reading-1',
       threshold: 0.4,
       overall: 68,
@@ -201,8 +194,31 @@ describe('score v3', () => {
         jobLevel: 'senior',
       },
       role: { category: 'backend', strength: 90, levelFit: 100 },
+      summary:
+        'You meet 2 of 3 must-have requirements (missing Kubernetes); below the 4+ years asked.',
+      basedOnSkillsOnly: false,
     });
     expect(JSON.parse(JSON.stringify(score))).toStrictEqual(score);
+  });
+
+  it('scores a fallback reading: no reading id, no seniority, based on skills only', () => {
+    const score = scoreJobV3(
+      candidate({
+        readingId: null,
+        basedOnSkillsOnly: true,
+        reading: { ...candidate().reading, seniority: null, statedYears: null },
+      }),
+      requirements(),
+      VECTORS,
+      matcher,
+    );
+
+    expect(score).toMatchObject({
+      readingId: null,
+      basedOnSkillsOnly: true,
+      experience: { level: null, years: 1.5 },
+    });
+    expect(score.overall).toBeGreaterThan(0);
   });
 
   it('matches an alias exactly, with its skill evidence', () => {
@@ -443,5 +459,178 @@ describe('score v3', () => {
         matcher,
       ),
     ).toThrow('No embedding for a requirement phrase');
+  });
+});
+
+describe('scoreSummary', () => {
+  const verdict = (
+    text: string,
+    met: boolean,
+    kind: V3RequirementVerdict['kind'] = 'must',
+  ): V3RequirementVerdict => ({
+    text,
+    kind,
+    core: false,
+    verdict: met ? 'met' : 'missing',
+    via: met ? 'exact' : null,
+    similarity: null,
+    evidence: null,
+  });
+
+  /** A score with the given verdicts, parts and inputs. */
+  const summaryOf = (
+    requirements: V3RequirementVerdict[],
+    overrides: {
+      parts?: Partial<MatchV3Score['parts']>;
+      experience?: Partial<MatchV3Score['experience']>;
+      role?: Partial<MatchV3Score['role']>;
+    } = {},
+  ): string =>
+    scoreSummary({
+      version: MATCH_SCORE_VERSION,
+      readingId: 'reading-1',
+      threshold: 0.4,
+      overall: 70,
+      parts: {
+        must: 50,
+        nice: null,
+        experience: null,
+        role: null,
+        ...overrides.parts,
+      },
+      requirements,
+      experience: {
+        years: 5,
+        statedYears: null,
+        datedYears: 5,
+        level: 'senior',
+        minYears: 0,
+        jobLevel: 'senior',
+        ...overrides.experience,
+      },
+      role: {
+        category: null,
+        strength: null,
+        levelFit: 100,
+        ...overrides.role,
+      },
+      basedOnSkillsOnly: false,
+    });
+
+  it('counts the met must-have requirements, other requirements included', () => {
+    expect(
+      summaryOf([
+        verdict('TypeScript', true),
+        verdict('PostgreSQL', true),
+        verdict('Shipping to production', true, 'other'),
+        verdict('Figma', false, 'nice'),
+      ]),
+    ).toBe('You meet 3 of 3 must-have requirements.');
+  });
+
+  it('names at most 3 missing requirements and counts the rest', () => {
+    expect(
+      summaryOf([
+        verdict('TypeScript', true),
+        verdict('Go', false),
+        verdict('Kubernetes', false),
+      ]),
+    ).toBe('You meet 1 of 3 must-have requirements (missing Go, Kubernetes).');
+    expect(
+      summaryOf([
+        verdict('Go', false),
+        verdict('Rust', false),
+        verdict('Kafka', false),
+        verdict('On-call rotation', false, 'other'),
+        verdict('Terraform', false),
+      ]),
+    ).toBe(
+      'You meet 0 of 5 must-have requirements (missing Go, Rust, Kafka and 2 more).',
+    );
+  });
+
+  it('says the experience fits, or the years asked when they are short', () => {
+    const must = [verdict('TypeScript', true)];
+
+    expect(summaryOf(must, { parts: { experience: 100 } })).toBe(
+      'You meet 1 of 1 must-have requirements; experience fits.',
+    );
+    expect(
+      summaryOf(must, {
+        parts: { experience: 60 },
+        experience: { years: 3, minYears: 5 },
+      }),
+    ).toBe('You meet 1 of 1 must-have requirements; below the 5+ years asked.');
+    // Enough years, held back by the level only: nothing is said.
+    expect(
+      summaryOf(must, {
+        parts: { experience: 70 },
+        experience: { years: 6, minYears: 5 },
+      }),
+    ).toBe('You meet 1 of 1 must-have requirements.');
+  });
+
+  it('names the role category when the role fit is below 50', () => {
+    const must = [verdict('PyTorch', false)];
+
+    expect(
+      summaryOf(must, {
+        parts: { experience: 100, role: 30 },
+        role: { category: 'ml_ai', strength: 30 },
+      }),
+    ).toBe(
+      'You meet 0 of 1 must-have requirements (missing PyTorch); experience fits; the role (AI and machine learning) is outside your main work.',
+    );
+    expect(
+      summaryOf(must, {
+        parts: { role: 50 },
+        role: { category: 'ml_ai', strength: 50 },
+      }),
+    ).toBe('You meet 0 of 1 must-have requirements (missing PyTorch).');
+  });
+
+  it('lists the stated parts when the posting names no must-have requirement', () => {
+    expect(
+      summaryOf([verdict('Figma', true, 'nice')], {
+        parts: { must: null, nice: 100, experience: 100, role: 80 },
+        role: { category: 'design', strength: 80 },
+      }),
+    ).toBe('Matched on nice-to-have skills, experience and role fit.');
+    expect(summaryOf([], { parts: { must: null, experience: 100 } })).toBe(
+      'Matched on experience.',
+    );
+  });
+
+  it('cleans requirement names, caps each at 40 characters and counts one left empty', () => {
+    const long = 'Distributed systems design at very large scale';
+
+    expect(
+      summaryOf([
+        verdict('Go\u0000lang', false),
+        verdict(long, false),
+        verdict('\u0007', false),
+      ]),
+    ).toBe(
+      `You meet 0 of 3 must-have requirements (missing Golang, ${long.slice(0, 40).trimEnd()} and 1 more).`,
+    );
+  });
+
+  it('keeps the sentence within the cap, cut at a word', () => {
+    const names = Array.from(
+      { length: 3 },
+      (_, i) => `Requirement number ${i} with a long name`,
+    );
+    const summary = summaryOf(
+      names.map((name) => verdict(name, false)),
+      {
+        parts: { experience: 10, role: 10 },
+        experience: { years: 1, minYears: 12 },
+        role: { category: 'engineering_management', strength: 10 },
+      },
+    );
+
+    expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_CHARS);
+    expect(summary.endsWith('.')).toBe(true);
+    expect(summary).toMatch(/^You meet 0 of 3 must-have requirements/);
   });
 });

@@ -44,8 +44,19 @@ import type {
   RequirementExtractorService,
 } from '../../shared/extraction/requirement-extractor.service';
 import { MatchingService } from '../../shared/matching/matching.service';
-import type { ScoreV3Service } from '../../shared/matching/score-v3.service';
+import type { JobMatchScore } from '../../shared/matching/matching.types';
+import type { PhraseEmbeddingService } from '../../shared/matching/phrase-embedding.service';
+import { ScoreV3Service } from '../../shared/matching/score-v3.service';
+import {
+  MATCH_SCORE_VERSION,
+  MATCH_SCORER_VERSION,
+} from '../../shared/matching/score-v3.util';
 import { SkillMatcherService } from '../../shared/matching/skill-matcher.service';
+import type {
+  ProfileReadingService,
+  ReadingWait,
+  ReadingWithItems,
+} from '../../shared/profile-reading/profile-reading.service';
 import { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import { ProviderQueryLogService } from '../../shared/postings/provider-query-log.service';
@@ -107,7 +118,20 @@ const EXTRACTION_USAGE: TokenUsage = {
   promptTokens: 1000,
   completionTokens: 100,
 };
-const INSIGHT_USAGE = { input_tokens: 400, output_tokens: 60 };
+/** The tokens of a profile reading a run waited for. */
+const READING_USAGE: TokenUsage = {
+  model: 'quality-model',
+  promptTokens: 3300,
+  completionTokens: 3500,
+};
+
+/** The users here have no profile: a run's wait for a reading ends at once. */
+const NO_READING: ReadingWait = {
+  reading: null,
+  outcome: 'no_profile',
+  waitedMs: 0,
+  usage: null,
+};
 
 jest.setTimeout(60_000);
 
@@ -196,26 +220,16 @@ function buildHarness() {
     logger,
   );
 
-  const insightInvoke = jest.fn((messages: Array<{ content: unknown }>) => {
-    const block = /<jobs>\n([\s\S]*)\n<\/jobs>/.exec(
-      String(messages[1].content),
-    );
-    const ids = (JSON.parse(block?.[1] ?? '[]') as Array<{ id: string }>).map(
-      (job) => job.id,
-    );
-    return Promise.resolve({
-      content: JSON.stringify({
-        insights: ids.map((id) => ({ id, sentence: 'A final model insight.' })),
-      }),
-      usage_metadata: INSIGHT_USAGE,
-    });
-  });
+  // Model names for the estimates; scoring itself makes no LLM call.
   const llmProxy = {
-    getChatModel: jest.fn(() => ({
-      invoke: insightInvoke,
-      modelName: 'fast-model',
-    })),
+    getChatModel: jest.fn(() => ({ modelName: 'fast-model' })),
   } as unknown as LlmProxyService;
+  const readings = {
+    currentWithItems: jest.fn(() => Promise.resolve(null)),
+    awaitFreshWithItems: jest.fn(
+      (): Promise<ReadingWait> => Promise.resolve(NO_READING),
+    ),
+  };
   const extractor = {
     extractRequirementsWithUsage: jest.fn(
       (): Promise<RequirementExtraction> =>
@@ -248,14 +262,17 @@ function buildHarness() {
       getActiveProfile: jest.fn(() => Promise.resolve([])),
     } as unknown as ProfileVersionService,
     extractor as unknown as RequirementExtractorService,
-    new SkillMatcherService(),
-    llmProxy,
     logger,
-    // Shadow scoring v3 stays off (JOBS_SCORING_V3 unset) in these runs.
-    {
-      readingFor: jest.fn(() => Promise.reject(new Error('v3 is off here'))),
-      score: jest.fn(() => Promise.reject(new Error('v3 is off here'))),
-    } as unknown as ScoreV3Service,
+    // The real scorer, over a stubbed reading and embeddings.
+    new ScoreV3Service(
+      readings as unknown as ProfileReadingService,
+      {
+        embed: jest.fn((phrases: string[]) =>
+          Promise.resolve(phrases.map(() => [1, 0])),
+        ),
+      } as unknown as PhraseEmbeddingService,
+      new SkillMatcherService(),
+    ),
   );
 
   const billingService = new BillingService(
@@ -347,7 +364,7 @@ function buildHarness() {
     provider,
     jobSearch,
     postings,
-    insightInvoke,
+    readings,
     extractor,
     billingService,
     billing,
@@ -1078,9 +1095,29 @@ describe('job runs on a real database (5899)', () => {
       ).toBe(0);
     });
 
-    it('bills every LLM call including the insight call, exactly once', async () => {
+    it('bills every LLM call, the profile reading the run waited for included, exactly once', async () => {
       const userId = await createUser({ balanceCents: 1000 });
       const postingIds = await seedFeed(userId, 2);
+      h.readings.awaitFreshWithItems.mockResolvedValueOnce({
+        reading: {
+          id: 'reading-db',
+          fingerprint: 'fingerprint-of-reading',
+          fresh: true,
+          reading: {
+            skills: [],
+            industries: [],
+            roleStrengths: {} as ReadingWithItems['reading']['roleStrengths'],
+            seniority: 'mid',
+            statedYears: null,
+            professionalYears: null,
+            yearsNote: '',
+          },
+          items: [],
+        },
+        outcome: 'read',
+        waitedMs: 2_000,
+        usage: READING_USAGE,
+      });
 
       const queued = await h.matchRuns.start(userId, { postingIds });
       expect(queued).toMatchObject({
@@ -1095,11 +1132,7 @@ describe('job runs on a real database (5899)', () => {
       });
       const usage = run.usage as unknown as TokenUsage[];
       expect(usage).toHaveLength(3);
-      expect(usage).toContainEqual({
-        model: 'fast-model',
-        promptTokens: INSIGHT_USAGE.input_tokens,
-        completionTokens: INSIGHT_USAGE.output_tokens,
-      });
+      expect(usage).toContainEqual(READING_USAGE);
       const expected = costOf(usage);
       expect(expected).toBeGreaterThan(0);
 
@@ -1123,17 +1156,27 @@ describe('job runs on a real database (5899)', () => {
         freeMatchUsed: false,
         costCents: expected,
         jobsMatched: 2,
-        promptTokens: 2000 + INSIGHT_USAGE.input_tokens,
-        completionTokens: 200 + INSIGHT_USAGE.output_tokens,
+        promptTokens: 2000 + READING_USAGE.promptTokens,
+        completionTokens: 200 + READING_USAGE.completionTokens,
       });
 
       const states = await h.prisma.userJobState.findMany({
         where: { auth0_user_id: userId, posting_id: { in: postingIds } },
       });
+      expect(states).toHaveLength(2);
       for (const state of states) {
-        expect((state.match_score as { fitInsight?: string }).fitInsight).toBe(
-          'A final model insight.',
-        );
+        expect(state).toMatchObject({
+          match_reading_id: 'reading-db',
+          match_scorer_version: MATCH_SCORER_VERSION,
+          match_profile_fingerprint: 'fingerprint-of-reading',
+        });
+        const score = state.match_score as Record<string, unknown>;
+        expect(score).toMatchObject({
+          version: MATCH_SCORE_VERSION,
+          readingId: 'reading-db',
+          basedOnSkillsOnly: false,
+        });
+        expect(typeof score.summary).toBe('string');
       }
     });
 
@@ -1271,7 +1314,6 @@ describe('job runs on a real database (5899)', () => {
         if (calls === 2) await gate;
         return original!();
       });
-      const insightCalls = h.insightInvoke.mock.calls.length;
 
       try {
         const queued = await h.matchRuns.start(userId, { postingIds });
@@ -1303,7 +1345,6 @@ describe('job runs on a real database (5899)', () => {
         await worker;
 
         expect(calls).toBe(2);
-        expect(h.insightInvoke.mock.calls.length).toBe(insightCalls);
         const after = await h.prisma.jobMatchRun.findUniqueOrThrow({
           where: { id: queued.id },
         });
@@ -1427,12 +1468,10 @@ describe('job runs on a real database (5899)', () => {
     }
 
     describe('billing', () => {
-      it('a run of 120 postings makes 3 chunked matchJobs calls with 3 insight calls and one deduction of the sum', async () => {
+      it('a run of 120 postings makes 3 chunked matchJobs calls and one deduction of the sum', async () => {
         const userId = await createUser({ balanceCents: 100_000 });
         await seedMany(userId, 120);
         const matchJobs = jest.spyOn(h.matching, 'matchJobs');
-        const insights = h.insightInvoke.mock.calls.length;
-
         try {
           const queued = await h.matchRuns.start(userId, {
             selection: { kind: 'top', n: 120 },
@@ -1450,13 +1489,10 @@ describe('job runs on a real database (5899)', () => {
           expect(matchJobs.mock.calls.map(([, jobs]) => jobs.length)).toEqual([
             50, 50, 20,
           ]);
-          expect(h.insightInvoke.mock.calls.length - insights).toBe(3);
           const run = await runOf(queued.id);
           const usage = run.usage as unknown as TokenUsage[];
-          expect(usage).toHaveLength(123);
-          expect(
-            usage.filter((entry) => entry.model === 'fast-model'),
-          ).toHaveLength(3);
+          // One extraction each; scoring makes no call.
+          expect(usage).toHaveLength(120);
           const charges = await chargesOf(userId);
           expect(charges).toHaveLength(1);
           expect(charges[0].idempotency_key).toBe(matchRunChargeKey(run.id));
@@ -1572,9 +1608,13 @@ describe('job runs on a real database (5899)', () => {
       async function priceRiseAfterQueueing(count: number) {
         const userId = await createUser({ balanceCents: 1000 });
         const postingIds = await seedMany(userId, count);
+        // The first half is uncached when the user agrees to the estimate
+        // (scoring a cached job costs nothing), the rest is cached until the
+        // cache expires after queueing.
+        const uncachedAtEstimate = Math.floor(count / 2);
         const hashes = (
           await h.prisma.jobPosting.findMany({
-            where: { id: { in: postingIds } },
+            where: { id: { in: postingIds.slice(uncachedAtEstimate) } },
             select: { content_hash: true },
           })
         ).map((row) => row.content_hash);
@@ -1589,7 +1629,7 @@ describe('job runs on a real database (5899)', () => {
         });
         try {
           const estimate = await h.matchRuns.estimate(userId, { postingIds });
-          expect(estimate.cachedJobs).toBe(count);
+          expect(estimate.cachedJobs).toBe(count - uncachedAtEstimate);
           const queued = await h.matchRuns.start(userId, {
             postingIds,
             maxCostCents: estimate.estimatedCostCents,
@@ -1798,14 +1838,16 @@ describe('job runs on a real database (5899)', () => {
         await setBalance(userId, 0);
         const calls =
           h.extractor.extractRequirementsWithUsage.mock.calls.length;
-        const insights = h.insightInvoke.mock.calls.length;
+        const readingWaits = h.readings.awaitFreshWithItems.mock.calls.length;
 
         await h.scheduler.drain();
 
         expect(h.extractor.extractRequirementsWithUsage.mock.calls.length).toBe(
           calls,
         );
-        expect(h.insightInvoke.mock.calls.length).toBe(insights);
+        expect(h.readings.awaitFreshWithItems.mock.calls.length).toBe(
+          readingWaits,
+        );
         const dto = await h.matchRuns.get(userId, queued.id);
         expect(dto).toMatchObject({
           status: 'failed',
@@ -2072,9 +2114,8 @@ describe('job runs on a real database (5899)', () => {
         const all = await estimateOf(userId, postingIds);
         const rest = await estimateOf(userId, postingIds.slice(1));
         const one = await estimateOf(userId, [p]);
-        // Enough for the rest of the bulk run and the card as its own run
-        // (each run pays its own insight call), not for both runs whole.
-        expect(rest + one).toBeGreaterThan(all);
+        // Scoring makes no call per run: the two estimates add up.
+        expect(rest + one).toBeCloseTo(all, 4);
         await setBalance(userId, rest + one);
         const bulk = await h.matchRuns.start(userId, {
           postingIds,
@@ -2384,7 +2425,6 @@ describe('job runs on a real database (5899)', () => {
           return original();
         });
         const matchJobs = jest.spyOn(h.matching, 'matchJobs');
-        const insights = h.insightInvoke.mock.calls.length;
 
         try {
           const queued = await h.matchRuns.start(userId, {
@@ -2405,7 +2445,6 @@ describe('job runs on a real database (5899)', () => {
 
           expect(calls).toBe(2);
           expect(matchJobs).toHaveBeenCalledTimes(1);
-          expect(h.insightInvoke.mock.calls.length).toBe(insights);
           const after = await runOf(queued.id);
           expect(after).toMatchObject({
             status: 'failed',
@@ -3513,22 +3552,29 @@ describe('job runs on a real database (5899)', () => {
         where: key(userId, withPaste),
         data: pasted,
       });
-      const score = {
+      const score: JobMatchScore = {
         jobId: 'ext',
         source: SOURCE,
         jobTitle: 'Engineer',
         company: 'Acme',
+        readingFingerprint: null,
+        version: MATCH_SCORE_VERSION,
+        readingId: null,
+        threshold: 0.4,
         overall: 70,
-        mustHaveSkills: 70,
-        niceToHaveSkills: 70,
-        experience: 70,
-        domain: 70,
-        roleFit: 70,
-        matchedMustHaveSkills: [],
-        missingMustHaveSkills: [],
-        matchedNiceToHaveSkills: [],
-        missingNiceToHaveSkills: [],
-        fitInsight: 'Fit.',
+        parts: { must: 70, nice: null, experience: null, role: null },
+        requirements: [],
+        experience: {
+          years: 3,
+          statedYears: null,
+          datedYears: 3,
+          level: 'mid' as const,
+          minYears: 0,
+          jobLevel: 'mid' as const,
+        },
+        role: { category: null, strength: null, levelFit: 100 },
+        summary: 'You meet 1 of 1 must-have requirements.',
+        basedOnSkillsOnly: true,
       };
       const context = {
         fingerprint: 'fingerprint',

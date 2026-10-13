@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { ProfileReadingService } from '../profile-reading/profile-reading.service';
 import { PhraseEmbeddingService } from './phrase-embedding.service';
+import { describeCandidateRole } from './role-fit.util';
 import {
   type MatchV3Score,
   type V3Candidate,
@@ -12,7 +14,24 @@ import { SkillMatcherService } from './skill-matcher.service';
 import type { UserMatchProfile } from './matching.types';
 
 /** The reading part of a {@link V3Candidate}, loaded once per batch. */
-export type V3Reading = Pick<V3Candidate, 'readingId' | 'reading' | 'items'>;
+export type V3Reading = Pick<
+  V3Candidate,
+  'readingId' | 'basedOnSkillsOnly' | 'reading' | 'items'
+> & {
+  /**
+   * The fingerprint of the profile the reading read; null for a fallback
+   * reading, which reads the profile as it is now.
+   */
+  fingerprint: string | null;
+};
+
+/** {@link ScoreV3Service.readingFor}'s answer. */
+export interface BatchReading {
+  /** The reading (fresh or stale); null when the user has none. */
+  reading: V3Reading | null;
+  /** Tokens of a reading call this batch made while it waited. */
+  usage: TokenUsage | null;
+}
 
 /**
  * How long {@link ScoreV3Service.readingFor} may wait for a fresh reading:
@@ -23,12 +42,15 @@ export interface V3ReadingWait {
   signal?: AbortSignal;
 }
 
+/** Evidence of a fallback reading's skills. */
+export const FALLBACK_SKILL_EVIDENCE = 'Listed in your Skills section';
+
 /**
- * Score v3 for the shadow hook: loads the user's current profile reading
- * once per batch and scores each job with {@link scoreJobV3}, embedding the
- * requirement phrases through the phrase cache. Makes no LLM call; a
- * missing reading is started in the background by
- * `ProfileReadingService.currentWithItems`.
+ * Scores jobs: loads the user's profile reading once per batch (waiting for
+ * a fresh one in a match run), or builds a fallback reading from the SKILLS
+ * section, and scores each job with {@link scoreJobV3}, embedding the
+ * phrases it needs through the phrase cache. Makes no LLM call itself; the
+ * reading's call is made by `ProfileReadingService`.
  */
 @Injectable()
 export class ScoreV3Service {
@@ -44,35 +66,84 @@ export class ScoreV3Service {
    * for (`ProfileReadingService.awaitFreshWithItems`); without it, one is
    * only started in the background. A reading that lists skills but comes
    * without any skill item counts as none: scoring it would mark every
-   * requirement missing and store biased v3 scores, so the batch goes
-   * without v3.
+   * requirement missing.
    */
   async readingFor(
     userId: string,
     wait?: V3ReadingWait,
-  ): Promise<V3Reading | null> {
+  ): Promise<BatchReading> {
     // Only skill items: industry and narrative items are matched by other
     // requirements, which come with the posting reading v2.
-    const current = wait
-      ? (
-          await this.readings.awaitFreshWithItems(
-            userId,
-            ['skill'],
-            wait.deadline,
-            wait.signal,
-          )
-        ).reading
-      : await this.readings.currentWithItems(userId, ['skill']);
+    let usage: TokenUsage | null = null;
+    let current;
+    if (wait) {
+      const waited = await this.readings.awaitFreshWithItems(
+        userId,
+        ['skill'],
+        wait.deadline,
+        wait.signal,
+      );
+      current = waited.reading;
+      usage = waited.usage;
+    } else {
+      current = await this.readings.currentWithItems(userId, ['skill']);
+    }
     if (
       !current ||
       (current.reading.skills.length > 0 && current.items.length === 0)
     ) {
-      return null;
+      return { reading: null, usage };
     }
     return {
-      readingId: current.id,
-      reading: current.reading,
-      items: current.items,
+      reading: {
+        readingId: current.id,
+        fingerprint: current.fingerprint,
+        basedOnSkillsOnly: false,
+        reading: current.reading,
+        items: current.items,
+      },
+      usage,
+    };
+  }
+
+  /**
+   * A reading built in code when no profile reading is available: one
+   * skill per SKILLS name (with {@link FALLBACK_SKILL_EVIDENCE}), embedded
+   * through the phrase cache as `search_document`; role strengths from
+   * `describeCandidateRole`; seniority as inferred there; no stated years.
+   * When the embeddings fail, the skills still match by name.
+   */
+  async fallbackReading(profile: UserMatchProfile): Promise<V3Reading> {
+    const candidate = describeCandidateRole(profile);
+    const names = profile.skills;
+    let embeddings: number[][] = [];
+    try {
+      embeddings = names.length
+        ? await this.phrases.embed(names, 'search_document')
+        : [];
+    } catch {
+      embeddings = [];
+    }
+    return {
+      readingId: null,
+      fingerprint: null,
+      basedOnSkillsOnly: true,
+      reading: {
+        skills: names.map((name) => ({
+          name,
+          aliases: [],
+          evidence: FALLBACK_SKILL_EVIDENCE,
+        })),
+        roleStrengths: Object.fromEntries(candidate.categories),
+        seniority: candidate.level,
+        statedYears: null,
+      },
+      items: embeddings.map((embedding, index) => ({
+        kind: 'skill',
+        text: names[index],
+        evidence: FALLBACK_SKILL_EVIDENCE,
+        embedding,
+      })),
     };
   }
 
@@ -83,7 +154,10 @@ export class ScoreV3Service {
     requirements: V3Requirements,
   ): Promise<MatchV3Score> {
     const candidate: V3Candidate = {
-      ...reading,
+      readingId: reading.readingId,
+      basedOnSkillsOnly: reading.basedOnSkillsOnly,
+      reading: reading.reading,
+      items: reading.items,
       profileSkills: profile.skills,
       datedYears: profile.yearsOfExperience,
     };

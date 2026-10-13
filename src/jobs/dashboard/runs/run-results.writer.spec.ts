@@ -1,6 +1,9 @@
 import type { Prisma } from '@prisma/client';
 import type { JobMatchScore } from '../../shared/matching/matching.types';
-import type { MatchV3Score } from '../../shared/matching/score-v3.util';
+import {
+  MATCH_SCORE_VERSION,
+  MATCH_SCORER_VERSION,
+} from '../../shared/matching/score-v3.util';
 import { FEED_MAX_POSTINGS } from '../core/jobs-dashboard.constants';
 import { RunResultsWriter } from './run-results.writer';
 
@@ -310,31 +313,36 @@ describe('RunResultsWriter', () => {
   });
 
   describe('writeScore', () => {
-    it('stores the rounded overall, its tier, the score and what it was computed from', async () => {
-      const scoredAt = new Date('2026-10-08T11:00:00Z');
-      const score = {
-        jobId: 'ext-1',
-        source: 'fixture',
-        jobTitle: 'Engineer',
-        company: 'Acme',
-        overall: 79.6,
-        mustHaveSkills: 80,
-        niceToHaveSkills: 50,
-        experience: 100,
-        domain: 70,
-        roleFit: 60,
-        matchedMustHaveSkills: ['React'],
-        missingMustHaveSkills: [],
-        matchedNiceToHaveSkills: [],
-        missingNiceToHaveSkills: ['Go'],
-        fitInsight: 'Good fit.',
-      } as JobMatchScore;
+    const scoredAt = new Date('2026-10-08T11:00:00Z');
+    const score = (overrides: Partial<JobMatchScore> = {}): JobMatchScore => ({
+      jobId: 'ext-1',
+      source: 'fixture',
+      jobTitle: 'Engineer',
+      company: 'Acme',
+      readingFingerprint: 'reading-fp',
+      version: MATCH_SCORE_VERSION,
+      readingId: 'reading-1',
+      threshold: 0.4,
+      overall: 79.6,
+      parts: { must: 80, nice: 50, experience: null, role: null },
+      requirements: [],
+      experience: {
+        years: 4,
+        statedYears: null,
+        datedYears: 4,
+        level: 'mid',
+        minYears: 0,
+        jobLevel: 'mid',
+      },
+      role: { category: null, strength: null, levelFit: 100 },
+      summary: 'You meet 1 of 1 must-have requirements.',
+      basedOnSkillsOnly: false,
+      ...overrides,
+    });
+    const context = { fingerprint: 'run-fp', contentHash: 'hash', scoredAt };
 
-      await writer.writeScore(asTx(), USER, 'p1', score, {
-        fingerprint: 'fp',
-        contentHash: 'hash',
-        scoredAt,
-      });
+    it('stores the rounded overall, its tier, the score, the reading and what it was computed from', async () => {
+      await writer.writeScore(asTx(), USER, 'p1', score(), context);
 
       expect(tx.userJobState.updateMany).toHaveBeenCalledWith({
         // Never onto an excerpt whose pasted description was removed meanwhile.
@@ -349,43 +357,78 @@ describe('RunResultsWriter', () => {
         data: {
           match_overall: 80,
           match_tier: 'strong',
-          match_score: expect.objectContaining({
+          match_score: {
+            version: MATCH_SCORE_VERSION,
+            readingId: 'reading-1',
+            threshold: 0.4,
             overall: 79.6,
-            fitInsight: 'Good fit.',
-          }),
+            parts: { must: 80, nice: 50, experience: null, role: null },
+            requirements: [],
+            experience: {
+              years: 4,
+              statedYears: null,
+              datedYears: 4,
+              level: 'mid',
+              minYears: 0,
+              jobLevel: 'mid',
+            },
+            role: { category: null, strength: null, levelFit: 100 },
+            summary: 'You meet 1 of 1 must-have requirements.',
+            basedOnSkillsOnly: false,
+          },
           match_scored_at: scoredAt,
-          match_profile_fingerprint: 'fp',
+          // The fingerprint of the profile the reading read.
+          match_profile_fingerprint: 'reading-fp',
           match_content_hash: 'hash',
+          match_reading_id: 'reading-1',
+          match_scorer_version: MATCH_SCORER_VERSION,
         },
       });
     });
 
-    it("writes the shadow v3 score in the same update, today's columns as without it", async () => {
-      const scoredAt = new Date('2026-10-08T11:00:00Z');
-      const score = { overall: 55, fitInsight: 'Fit.' } as JobMatchScore;
-      const v3 = {
-        version: 1,
-        readingId: 'reading-1',
-        overall: 71,
-      } as MatchV3Score;
-      const context = { fingerprint: 'fp', contentHash: 'hash', scoredAt };
+    it("stores the run's fingerprint and no reading for a score made with the fallback reading", async () => {
+      await writer.writeScore(
+        asTx(),
+        USER,
+        'p1',
+        score({
+          readingId: null,
+          readingFingerprint: null,
+          basedOnSkillsOnly: true,
+        }),
+        context,
+      );
 
-      await writer.writeScore(asTx(), USER, 'p1', score, context);
-      await writer.writeScore(asTx(), USER, 'p1', score, { ...context, v3 });
+      expect(tx.userJobState.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            match_profile_fingerprint: 'run-fp',
+            match_reading_id: null,
+            match_score: expect.objectContaining({ basedOnSkillsOnly: true }),
+          }),
+        }),
+      );
+    });
 
-      const [[without], [withV3]] = tx.userJobState.updateMany.mock.calls as [
-        [{ where: unknown; data: Record<string, unknown> }],
-        [{ where: unknown; data: Record<string, unknown> }],
-      ];
-      expect(tx.userJobState.updateMany).toHaveBeenCalledTimes(2);
-      expect(withV3.where).toStrictEqual(without.where);
-      expect(withV3.data).toStrictEqual({
-        ...without.data,
-        match_v3_overall: 71,
-        match_v3_score: v3,
-        match_v3_reading_id: 'reading-1',
-        match_v3_scored_at: scoredAt,
+    it('writes a refresh only over the score it read (compare-and-set)', async () => {
+      const read = new Date('2026-10-01T09:00:00Z');
+
+      await writer.writeScore(asTx(), USER, 'p1', score(), context);
+      await writer.writeScore(asTx(), USER, 'p1', score(), {
+        ...context,
+        unchangedSince: { scoredAt: read, contentHash: 'old-hash' },
       });
+
+      const [[plain], [guarded]] = tx.userJobState.updateMany.mock.calls as [
+        [{ where: Record<string, unknown>; data: unknown }],
+        [{ where: Record<string, unknown>; data: unknown }],
+      ];
+      expect(guarded.where).toStrictEqual({
+        ...plain.where,
+        match_scored_at: read,
+        match_content_hash: 'old-hash',
+      });
+      expect(guarded.data).toStrictEqual(plain.data);
     });
   });
 });

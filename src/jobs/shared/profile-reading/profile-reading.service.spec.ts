@@ -4,11 +4,13 @@ import type { LlmProxyService } from '../../../llm-proxy/llm-proxy.service';
 import type { LoggerService } from '../../../logger/logger.service';
 import { ProfileChunkGeneratorService } from '../../../profile-data/services/profile-chunk-generator.service';
 import type { RequirementExtractorService } from '../extraction/requirement-extractor.service';
+import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { PROFILE_READING_PROMPT_VERSION } from './profile-reading.prompt';
 import {
   ProfileReadingService,
   READING_POLL_MS,
   type ReadingAttempt,
+  type ReadingResult,
   type ReadingWithItems,
   readingFingerprint,
 } from './profile-reading.service';
@@ -16,6 +18,13 @@ import {
 const USER = 'auth0|reader';
 const CLAIMED_AT = new Date('2026-10-13T10:00:00.000Z');
 const SECRET = 'Quillberry Payments';
+
+/** The tokens of a reading call. */
+const READ_USAGE: TokenUsage = {
+  promptTokens: 3300,
+  completionTokens: 3200,
+  model: 'quality-model',
+};
 
 const ITEMS = [
   {
@@ -202,14 +211,22 @@ describe('ProfileReadingService', () => {
   });
 
   describe('current', () => {
-    const stored = { id: 'reading-1', reading: REPLY };
+    const stored = {
+      id: 'reading-1',
+      fingerprint: 'fingerprint-1',
+      reading: REPLY,
+    };
 
     it('returns the reading of the current profile without starting another', async () => {
       prisma.profileReading.findFirst.mockResolvedValueOnce(stored);
 
       const current = await service.current(USER);
 
-      expect(current).toMatchObject({ id: 'reading-1', fresh: true });
+      expect(current).toMatchObject({
+        id: 'reading-1',
+        fingerprint: 'fingerprint-1',
+        fresh: true,
+      });
       expect(current?.reading.statedYears).toBe(3);
       expect(llmProxy.getChatModel).not.toHaveBeenCalled();
     });
@@ -233,7 +250,7 @@ describe('ProfileReadingService', () => {
       expect(prisma.profileReading.findFirst).toHaveBeenLastCalledWith({
         where: { auth0_user_id: USER, status: 'done' },
         orderBy: { created_at: 'desc' },
-        select: { id: true, reading: true },
+        select: { id: true, fingerprint: true, reading: true },
       });
       await new Promise((resolve) => setImmediate(resolve));
       expect(invoke).toHaveBeenCalledTimes(1);
@@ -301,7 +318,7 @@ describe('ProfileReadingService', () => {
       );
       const ensureFresh = jest
         .spyOn(service, 'ensureFresh')
-        .mockResolvedValue('busy');
+        .mockResolvedValue({ attempt: 'busy', usage: null });
 
       await expect(service.currentWithItems(USER)).resolves.toBeNull();
       expect(ensureFresh).toHaveBeenCalledWith(USER);
@@ -311,6 +328,7 @@ describe('ProfileReadingService', () => {
   describe('awaitFreshWithItems', () => {
     const asReading = (id: string, fresh: boolean): ReadingWithItems => ({
       id,
+      fingerprint: `fingerprint-of-${id}`,
       fresh,
       reading: {
         skills: [],
@@ -328,15 +346,16 @@ describe('ProfileReadingService', () => {
     let load: jest.SpyInstance;
     let ensure: jest.SpyInstance;
     /** Resolves the pending ensureFresh call with an outcome. */
-    let settle: (attempt: ReadingAttempt) => void;
+    let settle: (attempt: ReadingAttempt, usage?: TokenUsage) => void;
 
     beforeEach(() => {
       jest.useFakeTimers();
       load = jest.spyOn(service, 'loadWithItems');
       ensure = jest.spyOn(service, 'ensureFresh').mockImplementation(
         () =>
-          new Promise<ReadingAttempt>((resolve) => {
-            settle = resolve;
+          new Promise<ReadingResult>((resolve) => {
+            settle = (attempt, usage) =>
+              resolve({ attempt, usage: usage ?? null });
           }),
       );
     });
@@ -359,12 +378,17 @@ describe('ProfileReadingService', () => {
         Date.now() + 60_000,
       );
 
-      expect(wait).toEqual({ reading: FRESH, outcome: 'fresh', waitedMs: 0 });
+      expect(wait).toEqual({
+        reading: FRESH,
+        outcome: 'fresh',
+        waitedMs: 0,
+        usage: null,
+      });
       expect(ensure).not.toHaveBeenCalled();
       expect(waitLines()).toEqual([]);
     });
 
-    it("awaits this process's reading and returns it within the wait", async () => {
+    it("awaits this process's reading and returns it within the wait, with its tokens", async () => {
       load.mockResolvedValueOnce(STALE).mockResolvedValue(FRESH);
 
       const wait = service.awaitFreshWithItems(
@@ -373,12 +397,13 @@ describe('ProfileReadingService', () => {
         Date.now() + 60_000,
       );
       await jest.advanceTimersByTimeAsync(20_000);
-      settle('stored');
+      settle('stored', READ_USAGE);
 
-      await expect(wait).resolves.toMatchObject({
+      await expect(wait).resolves.toEqual({
         reading: FRESH,
         outcome: 'read',
         waitedMs: 20_000,
+        usage: READ_USAGE,
       });
       expect(ensure).toHaveBeenCalledWith(USER);
       expect(load).toHaveBeenCalledWith(USER, ['skill']);
@@ -387,7 +412,7 @@ describe('ProfileReadingService', () => {
       ]);
     });
 
-    it('falls back to the stale reading when the deadline passes', async () => {
+    it('falls back to the stale reading when the deadline passes, with no tokens to charge', async () => {
       load.mockResolvedValue(STALE);
 
       const wait = service.awaitFreshWithItems(
@@ -397,10 +422,32 @@ describe('ProfileReadingService', () => {
       );
       await jest.advanceTimersByTimeAsync(60_000);
 
-      await expect(wait).resolves.toMatchObject({
+      await expect(wait).resolves.toEqual({
         reading: STALE,
         outcome: 'timeout',
         waitedMs: 60_000,
+        usage: null,
+      });
+      // The call it outlasted ends later: its tokens are not this wait's.
+      settle('stored', READ_USAGE);
+    });
+
+    it('returns the tokens of a reading call that failed, with the stale reading', async () => {
+      load.mockResolvedValue(STALE);
+
+      const wait = service.awaitFreshWithItems(
+        USER,
+        ['skill'],
+        Date.now() + 60_000,
+      );
+      await jest.advanceTimersByTimeAsync(0);
+      settle('failed', READ_USAGE);
+
+      await expect(wait).resolves.toEqual({
+        reading: STALE,
+        outcome: 'failed',
+        waitedMs: 0,
+        usage: READ_USAGE,
       });
     });
 
@@ -420,10 +467,11 @@ describe('ProfileReadingService', () => {
       settle('busy');
       await jest.advanceTimersByTimeAsync(2 * READING_POLL_MS);
 
-      await expect(wait).resolves.toMatchObject({
+      await expect(wait).resolves.toEqual({
         reading: FRESH,
         outcome: 'polled',
         waitedMs: 2 * READING_POLL_MS,
+        usage: null,
       });
       // The first look, then one per poll until the fresh one.
       expect(load).toHaveBeenCalledTimes(4);
@@ -473,6 +521,37 @@ describe('ProfileReadingService', () => {
         outcome: 'aborted',
         waitedMs: 5_000,
       });
+    });
+  });
+
+  describe('needsReading', () => {
+    it.each<[string, { status: string; attempts: number } | null, boolean]>([
+      ['no reading of the current profile', null, true],
+      ['a running claim', { status: 'running', attempts: 0 }, true],
+      ['a failed reading to retry', { status: 'failed', attempts: 2 }, true],
+      ['a done reading', { status: 'done', attempts: 0 }, false],
+      ['a profile given up', { status: 'failed', attempts: 3 }, false],
+    ])('with %s: %p', async (_label, row, expected) => {
+      prisma.profileReading.findFirst.mockResolvedValue(row);
+
+      await expect(service.needsReading(USER)).resolves.toBe(expected);
+      expect(prisma.profileReading.findFirst).toHaveBeenCalledWith({
+        where: {
+          auth0_user_id: USER,
+          fingerprint: readingFingerprint(ITEMS.map(({ id }) => id)),
+          prompt_version: PROFILE_READING_PROMPT_VERSION,
+        },
+        select: { status: true, attempts: true },
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(invoke).not.toHaveBeenCalled();
+    });
+
+    it('needs none for a user without profile items', async () => {
+      prisma.profileItemVersion.findMany.mockResolvedValue([]);
+
+      await expect(service.needsReading(USER)).resolves.toBe(false);
+      expect(prisma.profileReading.findFirst).not.toHaveBeenCalled();
     });
   });
 
@@ -586,13 +665,20 @@ describe('ProfileReadingService', () => {
     ])('reports what it did: %s gives %s', async (_label, arrange, attempt) => {
       arrange();
 
-      await expect(service.ensureFresh(USER)).resolves.toBe(attempt);
+      await expect(service.ensureFresh(USER)).resolves.toEqual({
+        attempt,
+        // Only a call made here has tokens.
+        usage: attempt === 'stored' ? READ_USAGE : null,
+      });
     });
 
     it('reports no_profile for a user without profile items', async () => {
       prisma.profileItemVersion.findMany.mockResolvedValue([]);
 
-      await expect(service.ensureFresh(USER)).resolves.toBe('no_profile');
+      await expect(service.ensureFresh(USER)).resolves.toEqual({
+        attempt: 'no_profile',
+        usage: null,
+      });
     });
 
     it('makes no call when another instance inserted the claim first', async () => {
@@ -783,7 +869,14 @@ describe('ProfileReadingService', () => {
         usage_metadata: { input_tokens: 3300, output_tokens: 12 },
       });
 
-      await expect(service.ensureFresh(USER)).resolves.toBe('failed');
+      await expect(service.ensureFresh(USER)).resolves.toEqual({
+        attempt: 'failed',
+        usage: {
+          promptTokens: 3300,
+          completionTokens: 12,
+          model: 'quality-model',
+        },
+      });
 
       const [failed] = prisma.$executeRaw.mock.calls;
       expect(sqlOf(failed)).toContain("SET status = 'failed'");

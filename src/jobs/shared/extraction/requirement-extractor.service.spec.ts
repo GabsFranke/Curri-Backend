@@ -1135,6 +1135,26 @@ describe('RequirementExtractorService LLM budget', () => {
     expect(results.every((result) => result.usage !== null)).toBe(true);
   });
 
+  it('reads the cache at any age when asked: an expired row is served without a model call', async () => {
+    const service = build(2);
+    const old = job('old');
+    cache.getByHash.mockResolvedValue({
+      id: 'old',
+      jobHash: jobContentHash(old),
+      requirements: { modelUsed: 'quality-model' },
+    });
+
+    const result = await service.extractRequirementsWithUsage(old, {
+      anyAge: true,
+    });
+
+    expect(result).toMatchObject({ fromCache: true, usage: null });
+    expect(cache.getByHash).toHaveBeenCalledWith(jobContentHash(old), {
+      anyAge: true,
+    });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it('starts a waiting card extraction before waiting bulk ones', async () => {
     const service = build(1);
     const started: string[] = [];

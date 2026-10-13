@@ -314,11 +314,9 @@ describe('UsersService', () => {
         match_overall: 82,
         custom_description: 'The full description the user pasted.',
         custom_description_updated_at: foundAt,
-        // The shadow v3 columns (null while JOBS_SCORING_V3 is off).
-        match_v3_overall: null,
-        match_v3_score: null,
-        match_v3_reading_id: null,
-        match_v3_scored_at: null,
+        // The reading the score read and the scorer's version.
+        match_reading_id: 'reading-1',
+        match_scorer_version: 1,
         posting: {
           source: 'fixture',
           external_id: 'fx-01',
@@ -367,10 +365,8 @@ describe('UsersService', () => {
             match_overall: 82,
             custom_description: 'The full description the user pasted.',
             custom_description_updated_at: foundAt,
-            match_v3_overall: null,
-            match_v3_score: null,
-            match_v3_reading_id: null,
-            match_v3_scored_at: null,
+            match_reading_id: 'reading-1',
+            match_scorer_version: 1,
             posting: {
               source: 'fixture',
               externalId: 'fx-01',

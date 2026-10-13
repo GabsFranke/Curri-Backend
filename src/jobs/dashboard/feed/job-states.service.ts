@@ -8,7 +8,7 @@ import { JobStateResponseDto } from './dto/feed.dto';
 /** The user timestamps the state routes set and clear. */
 type StateTimestamp = 'seen_at' | 'saved_at' | 'hidden_at' | 'applied_at';
 
-/** A state with no score: every match field cleared, v3 included. */
+/** A state with no score: every match field cleared. */
 const NO_MATCH = {
   match_overall: null,
   match_tier: null,
@@ -16,11 +16,8 @@ const NO_MATCH = {
   match_scored_at: null,
   match_profile_fingerprint: null,
   match_content_hash: null,
-  // The shadow v3 score (JOBS_SCORING_V3) goes with today's.
-  match_v3_overall: null,
-  match_v3_score: Prisma.DbNull,
-  match_v3_reading_id: null,
-  match_v3_scored_at: null,
+  match_reading_id: null,
+  match_scorer_version: null,
 } satisfies Prisma.UserJobStateUpdateManyMutationInput;
 
 /**

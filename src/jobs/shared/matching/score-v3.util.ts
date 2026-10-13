@@ -1,8 +1,8 @@
 /**
- * Score v3 (jobs scoring v3, phase 1): requirements matched against a
- * profile reading, exactly first and then by embedding similarity, and a
- * score over the parts the job states. Pure functions; the embeddings come
- * in as arguments (see `ScoreV3Service`).
+ * The match score (jobs scoring v3): requirements matched against a profile
+ * reading, exactly first and then by embedding similarity, and a score over
+ * the parts the job states, with a one-sentence summary. Pure functions;
+ * the embeddings come in as arguments (see `ScoreV3Service`).
  */
 import {
   type ExtractedRequirements,
@@ -19,9 +19,22 @@ import {
   type SkillMatcherService,
   splitAlternatives,
 } from './skill-matcher.service';
+import { sanitizeUntrustedText } from '../llm/untrusted-text.util';
 
-/** Version of {@link MatchV3Score}. */
-export const MATCH_V3_VERSION = 1;
+/**
+ * Version of the stored JSON ({@link MatchV3Score}): 2 adds `summary` and
+ * `basedOnSkillsOnly`. Version 1 was only ever written to the shadow
+ * columns, now dropped.
+ */
+export const MATCH_SCORE_VERSION = 2;
+
+/**
+ * Version of the scoring rules, stored with every score
+ * (`user_job_states.match_scorer_version`). Bump it whenever the rules,
+ * the threshold or the reading prompt change: older scores then count as
+ * outdated for the reason `scorer` and are refreshed for free.
+ */
+export const MATCH_SCORER_VERSION = 1;
 
 /**
  * Cosine similarity at or above which a requirement is met by a reading
@@ -45,14 +58,7 @@ const CORE_WEIGHT = 2;
  * with the stale one (or none). A run already waits about 9 s per uncached
  * job; a reading takes about 20 s, once per profile change.
  */
-export const V3_READING_WAIT_MS = 60_000;
-
-/** Whether shadow scoring v3 runs (`JOBS_SCORING_V3=true`; default off). */
-export function jobsScoringV3Enabled(
-  raw: string | undefined = process.env.JOBS_SCORING_V3,
-): boolean {
-  return raw?.trim() === 'true';
-}
+export const READING_WAIT_MS = 60_000;
 
 export type V3ItemKind = 'skill' | 'industry' | 'narrative';
 
@@ -67,11 +73,15 @@ export interface V3ProfileItem {
 
 /** What score v3 knows about the candidate. */
 export interface V3Candidate {
-  readingId: string;
+  /** The profile reading's id; null for a skills-only fallback reading. */
+  readingId: string | null;
+  /** Built in code from the SKILLS section, not by a profile reading. */
+  basedOnSkillsOnly: boolean;
   reading: {
     skills: Array<{ name: string; aliases: string[]; evidence: string }>;
     roleStrengths: Partial<Record<RoleCategory, number>>;
-    seniority: SeniorityLevel;
+    /** Null when nothing in the profile tells it (a fallback reading). */
+    seniority: SeniorityLevel | null;
     statedYears: number | null;
   };
   items: V3ProfileItem[];
@@ -115,10 +125,11 @@ export interface V3RequirementVerdict {
   evidence: string | null;
 }
 
-/** The stored v3 score (`user_job_states.match_v3_score`), version 1. */
+/** The stored score (`user_job_states.match_score`), version 2. */
 export interface MatchV3Score {
-  version: typeof MATCH_V3_VERSION;
-  readingId: string;
+  version: typeof MATCH_SCORE_VERSION;
+  /** The profile reading's id; null for a skills-only fallback reading. */
+  readingId: string | null;
   threshold: number;
   overall: number;
   /** Each part 0 to 100, null when the job does not state it. */
@@ -134,7 +145,7 @@ export interface MatchV3Score {
     years: number;
     statedYears: number | null;
     datedYears: number;
-    level: SeniorityLevel;
+    level: SeniorityLevel | null;
     minYears: number;
     jobLevel: SeniorityLevel;
   };
@@ -144,6 +155,10 @@ export interface MatchV3Score {
     strength: number | null;
     levelFit: number;
   };
+  /** One sentence from the checklist ({@link scoreSummary}). */
+  summary: string;
+  /** Scored with a fallback reading built from the SKILLS section. */
+  basedOnSkillsOnly: boolean;
 }
 
 /** One requirement in score order, before its verdict. */
@@ -408,8 +423,8 @@ export function scoreJobV3(
     sum += value * V3_WEIGHTS[part];
   }
 
-  return {
-    version: MATCH_V3_VERSION,
+  const score: Omit<MatchV3Score, 'summary'> = {
+    version: MATCH_SCORE_VERSION,
     readingId: candidate.readingId,
     threshold: V3_MATCH_THRESHOLD,
     overall: weight > 0 ? Math.round(sum / weight) : 0,
@@ -424,5 +439,126 @@ export function scoreJobV3(
       jobLevel: requirements.seniorityLevel,
     },
     role: { category, strength, levelFit },
+    basedOnSkillsOnly: candidate.basedOnSkillsOnly,
   };
+  return { ...score, summary: scoreSummary(score) };
+}
+
+/** Display label of each part, in the order the parts are listed. */
+export const SCORE_PART_LABELS = {
+  must: 'Must-have requirements',
+  nice: 'Nice-to-have skills',
+  experience: 'Experience',
+  role: 'Role fit',
+} as const;
+
+/** Display label of each role category. */
+export const ROLE_CATEGORY_LABELS: Record<RoleCategory, string> = {
+  frontend: 'Frontend',
+  backend: 'Backend',
+  fullstack: 'Full stack',
+  mobile: 'Mobile',
+  data: 'Data',
+  ml_ai: 'AI and machine learning',
+  devops_platform: 'DevOps and platform',
+  security: 'Security',
+  qa: 'QA',
+  design: 'Design',
+  product: 'Product',
+  engineering_management: 'Engineering management',
+  other: 'Other',
+};
+
+/** Longest summary sentence. */
+export const MAX_SUMMARY_CHARS = 240;
+
+/** Missing requirements a summary names; the rest are counted. */
+const SUMMARY_MISSING_NAMES = 3;
+
+/** Longest requirement name in a summary. */
+const SUMMARY_NAME_CHARS = 40;
+
+/** `a`, `a and b`, `a, b and c`. */
+function listOf(items: string[]): string {
+  return items.length <= 1
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/**
+ * One deterministic sentence of at most {@link MAX_SUMMARY_CHARS}, from the
+ * checklist only (requirement names are the only free text, sanitized):
+ *
+ * - `You meet {m} of {n} must-have requirements`, plus
+ *   ` (missing {a}, {b}{ and k more})` naming at most 3 when some are
+ *   missing; must-have requirements are the must-have skills and the other
+ *   requirements;
+ * - then `; experience fits` when the experience part is 100, or
+ *   `; below the {y}+ years asked` when the years are short;
+ * - then `; the role ({category}) is outside your main work` when role fit
+ *   is below 50;
+ * - then `.`;
+ * - with no must-have requirement: `Matched on {parts}.`.
+ */
+export function scoreSummary(score: Omit<MatchV3Score, 'summary'>): string {
+  const pool = score.requirements.filter(
+    (requirement) => requirement.kind !== 'nice',
+  );
+  if (pool.length === 0) {
+    const stated = (
+      Object.keys(SCORE_PART_LABELS) as Array<keyof typeof SCORE_PART_LABELS>
+    )
+      .filter((part) => score.parts[part] !== null)
+      .map((part) => SCORE_PART_LABELS[part].toLowerCase());
+    return capSummary(
+      stated.length
+        ? `Matched on ${listOf(stated)}.`
+        : 'Matched on nothing the posting states.',
+    );
+  }
+
+  const missing = pool.filter(
+    (requirement) => requirement.verdict === 'missing',
+  );
+  let sentence = `You meet ${pool.length - missing.length} of ${pool.length} must-have requirements`;
+  // A name that sanitizes to nothing is counted, never named.
+  const named = missing
+    .map((requirement) =>
+      sanitizeUntrustedText(requirement.text, SUMMARY_NAME_CHARS),
+    )
+    .filter(Boolean)
+    .slice(0, SUMMARY_MISSING_NAMES);
+  if (named.length > 0) {
+    const more = missing.length - named.length;
+    sentence += ` (missing ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''})`;
+  }
+
+  const { experience } = score.parts;
+  if (experience !== null && experience >= 100) {
+    sentence += '; experience fits';
+  } else if (
+    experience !== null &&
+    score.experience.years < score.experience.minYears
+  ) {
+    sentence += `; below the ${score.experience.minYears}+ years asked`;
+  }
+
+  if (
+    score.parts.role !== null &&
+    score.parts.role < 50 &&
+    score.role.category
+  ) {
+    sentence += `; the role (${ROLE_CATEGORY_LABELS[score.role.category]}) is outside your main work`;
+  }
+  return capSummary(`${sentence}.`);
+}
+
+/** A sentence cut to {@link MAX_SUMMARY_CHARS} at a word, ending in a period. */
+function capSummary(sentence: string): string {
+  if (sentence.length <= MAX_SUMMARY_CHARS) {
+    return sentence;
+  }
+  const head = sentence.slice(0, MAX_SUMMARY_CHARS - 1);
+  const cut = head.lastIndexOf(' ');
+  return `${(cut > 0 ? head.slice(0, cut) : head).replace(/[\s,;:(]+$/, '')}.`;
 }

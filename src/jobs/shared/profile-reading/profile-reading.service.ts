@@ -82,6 +82,8 @@ const NARRATIVE_CHUNK_TYPES = new Set<ChunkType>([
 /** A usable reading of the user's profile. */
 export interface CurrentReading {
   id: string;
+  /** The fingerprint of the profile it read (see {@link readingFingerprint}). */
+  fingerprint: string;
   reading: ProfileReadingV1;
   /** False when the profile (or the prompt) changed since it was read. */
   fresh: boolean;
@@ -116,6 +118,16 @@ export type ReadingAttempt =
   /** The user has no ACTIVE profile item to read. */
   | 'no_profile';
 
+/** What one {@link ProfileReadingService.ensureFresh} call did and used. */
+export interface ReadingResult {
+  attempt: ReadingAttempt;
+  /**
+   * Tokens of the reading call this call made (also when its reply was
+   * unusable); null when it made none.
+   */
+  usage: TokenUsage | null;
+}
+
 /** How a wait for a fresh reading ended. */
 export type ReadingWaitOutcome =
   /** The reading was fresh already: no wait. */
@@ -138,6 +150,12 @@ export interface ReadingWait {
   reading: ReadingWithItems | null;
   outcome: ReadingWaitOutcome;
   waitedMs: number;
+  /**
+   * Tokens of the reading call this wait made and saw end (charged to the
+   * run that waited); null when another lane or instance read, or the call
+   * outlasted the wait.
+   */
+  usage: TokenUsage | null;
 }
 
 const ALL_ITEM_KINDS: ReadingItemKind[] = ['skill', 'industry', 'narrative'];
@@ -285,9 +303,10 @@ export class ProfileReadingService {
     const startedAt = Date.now();
     const first = await this.loadWithItems(userId, kinds);
     if (first?.fresh) {
-      return { reading: first, outcome: 'fresh', waitedMs: 0 };
+      return { reading: first, outcome: 'fresh', waitedMs: 0, usage: null };
     }
 
+    let usage: TokenUsage | null = null;
     const finish = (
       reading: ReadingWithItems | null,
       outcome: ReadingWaitOutcome,
@@ -296,14 +315,19 @@ export class ProfileReadingService {
       this.logger.log(
         `Waited ${waitedMs} ms for a fresh profile reading of user ${userId}: ${outcome}`,
       );
-      return { reading, outcome, waitedMs };
+      return { reading, outcome, waitedMs, usage };
     };
 
-    const attempt = await this.untilDeadline(
+    const result = await this.untilDeadline(
       this.ensureFresh(userId),
       deadline,
       signal,
     );
+    if (result === 'timeout' || result === 'aborted') {
+      return finish(first, result);
+    }
+    usage = result.usage;
+    const { attempt } = result;
     if (
       attempt !== 'stored' &&
       attempt !== 'already_read' &&
@@ -356,10 +380,10 @@ export class ProfileReadingService {
    * `signal` aborts; `attempt` itself goes on either way.
    */
   private async untilDeadline(
-    attempt: Promise<ReadingAttempt>,
+    attempt: Promise<ReadingResult>,
     deadline: number,
     signal?: AbortSignal,
-  ): Promise<ReadingAttempt | 'timeout' | 'aborted'> {
+  ): Promise<ReadingResult | 'timeout' | 'aborted'> {
     const stop = new AbortController();
     const relay = () => stop.abort();
     signal?.addEventListener('abort', relay, { once: true });
@@ -400,7 +424,7 @@ export class ProfileReadingService {
         prompt_version: PROFILE_READING_PROMPT_VERSION,
         status: 'done',
       },
-      select: { id: true, reading: true },
+      select: { id: true, fingerprint: true, reading: true },
     });
     const freshReading = fresh && this.usable(fresh, true);
     if (freshReading) {
@@ -410,7 +434,7 @@ export class ProfileReadingService {
     const stale = await client.profileReading.findFirst({
       where: { auth0_user_id: userId, status: 'done' },
       orderBy: { created_at: 'desc' },
-      select: { id: true, reading: true },
+      select: { id: true, fingerprint: true, reading: true },
     });
     return stale ? this.usable(stale, false) : null;
   }
@@ -464,22 +488,47 @@ export class ProfileReadingService {
    *   its failure count grows, and the last good reading stays in use.
    * - Success: the user's older done and failed readings are deleted.
    *
-   * @returns what this call did ({@link ReadingAttempt})
+   * @returns what this call did ({@link ReadingResult})
    */
-  async ensureFresh(userId: string): Promise<ReadingAttempt> {
+  async ensureFresh(userId: string): Promise<ReadingResult> {
     try {
       return await this.refresh(userId);
     } catch (error) {
       this.logger.error(
         `Profile reading for user ${userId} could not start: ${failureMessage(error)}`,
       );
-      return 'failed';
+      return { attempt: 'failed', usage: null };
     }
+  }
+
+  /**
+   * Whether a match run started now would make a reading call: the user
+   * has profile items, no done reading of the current profile and prompt
+   * version, and that profile has not been given up. For the cost estimate;
+   * starts nothing.
+   */
+  async needsReading(userId: string): Promise<boolean> {
+    const versionIds = await this.activeVersionIds(userId);
+    if (versionIds.length === 0) {
+      return false;
+    }
+    const row = await this.prisma.profileReading.findFirst({
+      where: {
+        auth0_user_id: userId,
+        fingerprint: readingFingerprint(versionIds),
+        prompt_version: PROFILE_READING_PROMPT_VERSION,
+      },
+      select: { status: true, attempts: true },
+    });
+    return !(
+      row?.status === 'done' ||
+      (row?.status === 'failed' && row.attempts >= MAX_READING_ATTEMPTS)
+    );
   }
 
   /** A stored reading, re-validated; null (logged) when it is unusable. */
   private usable(
-    row: { id: string; reading: Prisma.JsonValue },
+    row: { id: string; fingerprint: string; reading: Prisma.JsonValue },
     fresh: boolean,
   ): CurrentReading | null {
     const parsed = ProfileReadingSchema.safeParse(row.reading);
@@ -487,7 +536,12 @@ export class ProfileReadingService {
       this.logger.warn(`Profile reading ${row.id} is unusable; ignoring it`);
       return null;
     }
-    return { id: row.id, reading: parsed.data, fresh };
+    return {
+      id: row.id,
+      fingerprint: row.fingerprint,
+      reading: parsed.data,
+      fresh,
+    };
   }
 
   /** The ids of the user's ACTIVE profile versions, of every section. */
@@ -509,18 +563,18 @@ export class ProfileReadingService {
    * first, from the version ids alone; only a claimed reading loads the item
    * data and builds the chat model.
    */
-  private refresh(userId: string): Promise<ReadingAttempt> {
+  private refresh(userId: string): Promise<ReadingResult> {
     return this.readingSlot.run('normal', () => this.readInSlot(userId));
   }
 
-  private async readInSlot(userId: string): Promise<ReadingAttempt> {
+  private async readInSlot(userId: string): Promise<ReadingResult> {
     const versionIds = await this.activeVersionIds(userId);
     if (versionIds.length === 0) {
-      return 'no_profile';
+      return { attempt: 'no_profile', usage: null };
     }
     const claimed = await this.claim(userId, readingFingerprint(versionIds));
     if ('refused' in claimed) {
-      return claimed.refused;
+      return { attempt: claimed.refused, usage: null };
     }
     const { claim } = claimed;
 
@@ -570,12 +624,12 @@ export class ProfileReadingService {
           ? `Profile reading ${claim.id} done: ${reading.skills.length} skills (${droppedSkills} malformed dropped), ${drafts.length} items, ${usage.promptTokens} in / ${usage.completionTokens} out tokens`
           : `Profile reading ${claim.id} was taken over meanwhile; its result is dropped`,
       );
-      return stored ? 'stored' : 'busy';
+      return { attempt: stored ? 'stored' : 'busy', usage };
     } catch (error) {
       const message = failureMessage(error);
       await this.fail(claim, modelName, message, usage);
       this.logger.error(`Profile reading ${claim.id} failed: ${message}`);
-      return 'failed';
+      return { attempt: 'failed', usage };
     }
   }
 

@@ -38,6 +38,10 @@ import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import type { JobSearchService } from '../../shared/services/job-search.service';
 import { JobCacheService } from '../../shared/cache/job-cache.service';
 import { FeedWhereResolver } from '../core/feed-where.resolver';
+import {
+  MATCH_SCORE_VERSION,
+  MATCH_SCORER_VERSION,
+} from '../../shared/matching/score-v3.util';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
 import { FeedItemDto, FeedQueryDto } from './dto/feed.dto';
@@ -429,7 +433,31 @@ describe('jobs feed on a real database (5899)', () => {
             ? {
                 match_overall: seed.match.overall,
                 match_tier: seed.match.tier,
-                match_score: { overall: seed.match.overall, fitInsight: 'x' },
+                match_score: {
+                  version: MATCH_SCORE_VERSION,
+                  readingId: null,
+                  threshold: 0.4,
+                  overall: seed.match.overall,
+                  parts: {
+                    must: seed.match.overall,
+                    nice: null,
+                    experience: null,
+                    role: null,
+                  },
+                  requirements: [],
+                  experience: {
+                    years: 0,
+                    statedYears: null,
+                    datedYears: 0,
+                    level: null,
+                    minYears: 0,
+                    jobLevel: 'mid',
+                  },
+                  role: { category: null, strength: null, levelFit: 100 },
+                  summary: 'x',
+                  basedOnSkillsOnly: false,
+                },
+                match_scorer_version: MATCH_SCORER_VERSION,
                 match_scored_at: new Date(now - 1_800_000),
                 match_profile_fingerprint: seed.match.currentFingerprint
                   ? fingerprint
@@ -599,6 +627,8 @@ describe('jobs feed on a real database (5899)', () => {
 
       expect(flags(1)).toEqual([true, false, false]);
       expect(flags(2)).toEqual([true, true, true]);
+      expect(itemOf(items, 2).outdatedReason).toBe('profile');
+      expect(itemOf(items, 1).outdatedReason).toBeNull();
       expect(flags(3)).toEqual([false, true, false]);
       expect(flags(5)).toEqual([false, false, false]);
       expect(flags(6)).toEqual([false, false, false]);

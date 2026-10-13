@@ -18,8 +18,8 @@ import {
   reservedCents,
 } from '../jobs-user-state.service';
 import {
-  type MatchV3Score,
-  V3_READING_WAIT_MS,
+  MATCH_SCORE_VERSION,
+  READING_WAIT_MS,
 } from '../../shared/matching/score-v3.util';
 import type { MatchPricingService } from './match-pricing.service';
 import type { MatchRunSettlementService } from './match-run-settlement.service';
@@ -33,10 +33,11 @@ const EXTRACTION: TokenUsage = {
   promptTokens: 1000,
   completionTokens: 100,
 };
-const INSIGHT: TokenUsage = {
-  model: 'fast-model',
-  promptTokens: 300,
-  completionTokens: 50,
+/** The tokens of a profile reading a chunk made while it waited. */
+const READING: TokenUsage = {
+  model: 'quality-model',
+  promptTokens: 3300,
+  completionTokens: 3500,
 };
 const FINAL_WRITE =
   'update:cached_jobs,completion_tokens,prompt_tokens,scored,skipped,usage';
@@ -76,22 +77,30 @@ const posting = (id: string): JobPosting =>
     updated_at: new Date(),
   }) as JobPosting;
 
-const score = (job: JobListing, fitInsight: string): JobMatchScore => ({
+/** A score whose summary tells which write it came with. */
+const score = (job: JobListing, summary: string): JobMatchScore => ({
   jobId: job.id,
   source: job.source,
   jobTitle: job.title,
   company: job.company,
+  readingFingerprint: 'reading-fp',
+  version: MATCH_SCORE_VERSION,
+  readingId: 'reading-1',
+  threshold: 0.4,
   overall: 70,
-  mustHaveSkills: 70,
-  niceToHaveSkills: 70,
-  experience: 70,
-  domain: 70,
-  roleFit: 70,
-  matchedMustHaveSkills: [],
-  missingMustHaveSkills: [],
-  matchedNiceToHaveSkills: [],
-  missingNiceToHaveSkills: [],
-  fitInsight,
+  parts: { must: 70, nice: null, experience: null, role: null },
+  requirements: [],
+  experience: {
+    years: 3,
+    statedYears: null,
+    datedYears: 3,
+    level: 'mid',
+    minYears: 0,
+    jobLevel: 'mid',
+  },
+  role: { category: null, strength: null, levelFit: 100 },
+  summary,
+  basedOnSkillsOnly: false,
 });
 
 type RunRow = Record<string, unknown> & {
@@ -131,8 +140,8 @@ describe('MatchRunWorker', () => {
   let failing: Set<string>;
   /** Called after each reported job, before the next one. */
   let afterEvent: (index: number) => void;
-  /** The shadow v3 score the fake matcher reports per job (none when off). */
-  let v3Scores: Map<string, MatchV3Score | null>;
+  /** The reading tokens the fake matcher reports per chunk, in turn. */
+  let readingUsages: Array<TokenUsage | null>;
 
   /** A minimal in-memory `job_match_runs` row honouring the guards used. */
   const matches = (where: Record<string, unknown>): boolean => {
@@ -162,7 +171,7 @@ describe('MatchRunWorker', () => {
     events = [];
     failing = new Set();
     afterEvent = () => undefined;
-    v3Scores = new Map();
+    readingUsages = [];
     autoScore = null;
     autoLimit = 500;
     postings = [posting('p1'), posting('p2')];
@@ -246,6 +255,7 @@ describe('MatchRunWorker', () => {
             matches: [],
             failed: [],
             usage: [],
+            readingUsage: readingUsages.shift() ?? null,
             cachedJobs: 0,
             extractedJobs: 0,
           };
@@ -254,18 +264,16 @@ describe('MatchRunWorker', () => {
             const scored = !failing.has(job.id);
             await hooks.onJobEvaluated?.({
               job,
-              score: scored ? score(job, 'provisional') : null,
+              score: scored ? score(job, 'event') : null,
               usage: EXTRACTION,
               fromCache: false,
-              ...(v3Scores.has(job.id) ? { v3: v3Scores.get(job.id) } : {}),
             });
             result.usage.push(EXTRACTION);
-            if (scored) result.matches.push(score(job, 'final'));
+            if (scored) result.matches.push(score(job, 'chunk'));
             else result.failed.push(job);
             afterEvent(index);
           }
           hooks.signal?.throwIfAborted();
-          result.usage.push(INSIGHT);
           result.extractedJobs = result.matches.length;
           return result;
         },
@@ -274,7 +282,7 @@ describe('MatchRunWorker', () => {
     writer = {
       writeScore: jest.fn(
         (_tx: unknown, _user: string, postingId: string, s: JobMatchScore) => {
-          events.push(`score:${postingId}:${s.fitInsight}`);
+          events.push(`score:${postingId}:${s.summary}`);
           return Promise.resolve();
         },
       ),
@@ -343,17 +351,17 @@ describe('MatchRunWorker', () => {
     );
   });
 
-  it('checks, writes each score as it is evaluated, then the final insights, then charges and completes', async () => {
+  it("checks, writes each score as it is evaluated, then the chunk's scores again, then charges and completes", async () => {
     await executed();
 
     expect(events).toEqual([
       'start-check',
       'update:usage',
-      'score:p1:provisional',
+      'score:p1:event',
       'update:usage',
-      'score:p2:provisional',
-      'score:p1:final',
-      'score:p2:final',
+      'score:p2:event',
+      'score:p1:chunk',
+      'score:p2:chunk',
       FINAL_WRITE,
       'charge',
       'status:completed',
@@ -386,12 +394,12 @@ describe('MatchRunWorker', () => {
     await executed();
 
     const deadlines = matching.matchJobs.mock.calls.map(
-      (call: unknown[]) => (call[2] as MatchJobsHooks).v3ReadingDeadline,
+      (call: unknown[]) => (call[2] as MatchJobsHooks).readingDeadline,
     );
     expect(deadlines).toHaveLength(2);
     expect(deadlines[1]).toBe(deadlines[0]);
-    expect(deadlines[0]).toBeGreaterThanOrEqual(before + V3_READING_WAIT_MS);
-    expect(deadlines[0]).toBeLessThanOrEqual(Date.now() + V3_READING_WAIT_MS);
+    expect(deadlines[0]).toBeGreaterThanOrEqual(before + READING_WAIT_MS);
+    expect(deadlines[0]).toBeLessThanOrEqual(Date.now() + READING_WAIT_MS);
   });
 
   it('asks for the extraction slots first for a card run, in turn for a bulk run', async () => {
@@ -451,12 +459,12 @@ describe('MatchRunWorker', () => {
       prisma,
       USER,
       'p1',
-      expect.objectContaining({ fitInsight: 'provisional' }),
+      expect.objectContaining({ summary: 'event' }),
       { fingerprint: 'fp', contentHash: 'hash-p1', scoredAt: expect.any(Date) },
     );
   });
 
-  it('writes no v3 when the matcher reports none: the score context is as today', async () => {
+  it("writes each score with the run's fingerprint and the content hash it scored", async () => {
     await executed();
 
     expect(writer.writeScore).toHaveBeenCalledTimes(4);
@@ -469,44 +477,21 @@ describe('MatchRunWorker', () => {
     }
   });
 
-  it("writes a job's shadow v3 score with both of its score writes", async () => {
-    const v3 = { version: 1, readingId: 'r-1', overall: 64 } as MatchV3Score;
-    v3Scores.set('ext-p1', v3);
-    v3Scores.set('ext-p2', null);
-
+  it('persists every usage entry before charging; scoring adds no call', async () => {
     await executed();
 
-    const contexts = (postingId: string) =>
-      writer.writeScore.mock.calls
-        .filter((call: unknown[]) => call[2] === postingId)
-        .map((call: unknown[]) => call[4]);
-    expect(contexts('p1')).toStrictEqual([
-      {
-        fingerprint: 'fp',
-        contentHash: 'hash-p1',
-        scoredAt: expect.any(Date),
-        v3,
-      },
-      {
-        fingerprint: 'fp',
-        contentHash: 'hash-p1',
-        scoredAt: expect.any(Date),
-        v3,
-      },
-    ]);
-    // No reading yet (null): the v3 columns are left as they are.
-    expect(contexts('p2')).toStrictEqual([
-      { fingerprint: 'fp', contentHash: 'hash-p2', scoredAt: expect.any(Date) },
-      { fingerprint: 'fp', contentHash: 'hash-p2', scoredAt: expect.any(Date) },
-    ]);
-    expect(run.status).toBe('completed');
+    expect(run.usage).toEqual([EXTRACTION, EXTRACTION]);
+    expect(events.indexOf(FINAL_WRITE)).toBeLessThan(events.indexOf('charge'));
   });
 
-  it('persists every usage entry, including the insight call, before charging', async () => {
+  it('adds the tokens of a profile reading the chunk made to the usage it charges', async () => {
+    readingUsages = [READING];
+
     await executed();
 
-    expect(run.usage).toEqual([EXTRACTION, EXTRACTION, INSIGHT]);
+    expect(run.usage).toEqual([EXTRACTION, EXTRACTION, READING]);
     expect(events.indexOf(FINAL_WRITE)).toBeLessThan(events.indexOf('charge'));
+    expect(settlement.chargeOnce).toHaveBeenCalledTimes(1);
   });
 
   it('skips vanished postings and states as NOT_FOUND before any call, and failed extractions as EXTRACTION_FAILED', async () => {
@@ -587,7 +572,7 @@ describe('MatchRunWorker', () => {
     expect(events.slice(-2)).toEqual(['status:completed', 'settle']);
     expect(run.estimated_cost_cents).toBeNull();
     // The free run still reports what it used.
-    expect(run).toMatchObject({ prompt_tokens: 2300, completion_tokens: 250 });
+    expect(run).toMatchObject({ prompt_tokens: 2000, completion_tokens: 200 });
   });
 
   it('stops before the next job and writes nothing once the lease is lost', async () => {
@@ -665,6 +650,7 @@ describe('MatchRunWorker', () => {
     });
 
     it('scores 120 postings in chunks of 50, 50 and 20, in run order, with totals summed over the chunks', async () => {
+      readingUsages = [READING];
       const usageAfterChunk: number[] = [];
       const update = (prisma.jobMatchRun as { update: jest.Mock }).update;
       const write = update.getMockImplementation()!;
@@ -685,12 +671,15 @@ describe('MatchRunWorker', () => {
         postings.slice(50, 100).map((p) => p.external_id),
         postings.slice(100).map((p) => p.external_id),
       ]);
-      // Usage only grows: every chunk adds its extractions and its insight.
-      expect(usageAfterChunk).toEqual([51, 102, 123]);
+      // Usage only grows: every chunk adds its extractions, and the first
+      // the reading it waited for.
+      expect(usageAfterChunk).toEqual([51, 101, 121]);
       expect(run).toMatchObject({ status: 'completed', scored: 120 });
       expect(
-        (run.usage as TokenUsage[]).filter((u) => u.model === 'fast-model'),
-      ).toHaveLength(3);
+        (run.usage as TokenUsage[]).filter(
+          (u) => u.promptTokens === READING.promptTokens,
+        ),
+      ).toHaveLength(1);
       expect(settlement.chargeOnce).toHaveBeenCalledTimes(1);
       expect(events.filter((event) => event === FINAL_WRITE)).toHaveLength(3);
     });
