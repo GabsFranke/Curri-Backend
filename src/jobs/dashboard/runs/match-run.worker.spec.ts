@@ -17,7 +17,10 @@ import {
   type JobsUserStateService,
   reservedCents,
 } from '../jobs-user-state.service';
-import type { MatchV3Score } from '../../shared/matching/score-v3.util';
+import {
+  type MatchV3Score,
+  V3_READING_WAIT_MS,
+} from '../../shared/matching/score-v3.util';
 import type { MatchPricingService } from './match-pricing.service';
 import type { MatchRunSettlementService } from './match-run-settlement.service';
 import { MatchRunWorker } from './match-run.worker';
@@ -366,6 +369,29 @@ describe('MatchRunWorker', () => {
     expect(settlement.settleEnded).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'run-1', free: false }),
     );
+  });
+
+  it('lets every chunk of a run wait for a fresh reading until one deadline, 60 s after it started', async () => {
+    const ids = Array.from({ length: 60 }, (_v, index) => `p${index}`);
+    run.posting_ids = ids;
+    postings = ids.map((id) => posting(id));
+    states = postings.map((row) => ({
+      posting_id: row.id,
+      custom_description: null,
+      hidden_at: null,
+    }));
+    billing.getBalanceCents.mockResolvedValue(1_000);
+    const before = Date.now();
+
+    await executed();
+
+    const deadlines = matching.matchJobs.mock.calls.map(
+      (call: unknown[]) => (call[2] as MatchJobsHooks).v3ReadingDeadline,
+    );
+    expect(deadlines).toHaveLength(2);
+    expect(deadlines[1]).toBe(deadlines[0]);
+    expect(deadlines[0]).toBeGreaterThanOrEqual(before + V3_READING_WAIT_MS);
+    expect(deadlines[0]).toBeLessThanOrEqual(Date.now() + V3_READING_WAIT_MS);
   });
 
   it('asks for the extraction slots first for a card run, in turn for a bulk run', async () => {

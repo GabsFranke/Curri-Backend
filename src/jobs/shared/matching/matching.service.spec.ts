@@ -30,6 +30,7 @@ describe('matchConcurrency', () => {
 import { SkillMatcherService } from './skill-matcher.service';
 import {
   JobEvaluatedEvent,
+  MatchJobsHooks,
   MATCH_WEIGHTS,
   MAX_JOBS_PER_MATCH,
 } from './matching.types';
@@ -900,6 +901,88 @@ describe('MatchingService', () => {
       } finally {
         jest.useRealTimers();
       }
+    });
+
+    describe('waiting for a fresh reading', () => {
+      /** Match `batch()` with the flag on and the given hooks. */
+      const runWith = async (hooks: MatchJobsHooks) => {
+        const previous = process.env.JOBS_SCORING_V3;
+        process.env.JOBS_SCORING_V3 = 'true';
+        try {
+          const events: JobEvaluatedEvent[] = [];
+          await service.matchJobs(USER_ID, batch(), {
+            ...hooks,
+            onJobEvaluated: (event) => {
+              events.push(event);
+            },
+          });
+          return events;
+        } finally {
+          if (previous === undefined) delete process.env.JOBS_SCORING_V3;
+          else process.env.JOBS_SCORING_V3 = previous;
+        }
+      };
+
+      it('never waits without a deadline, as on an HTTP path: the reading is only loaded', async () => {
+        mockScoreV3.readingFor.mockResolvedValue(null);
+
+        await runWith({});
+
+        expect(mockScoreV3.readingFor).toHaveBeenCalledTimes(1);
+        expect(mockScoreV3.readingFor.mock.calls[0]).toEqual([USER_ID]);
+      });
+
+      it("passes the run's deadline, and stops the wait once the batch is evaluated", async () => {
+        mockScoreV3.readingFor.mockResolvedValue(READING);
+        mockScoreV3.score.mockResolvedValue(V3);
+        const deadline = Date.now() + 60_000;
+
+        await runWith({ v3ReadingDeadline: deadline });
+
+        const [userId, wait] = mockScoreV3.readingFor.mock.calls[0] as [
+          string,
+          { deadline: number; signal: AbortSignal },
+        ];
+        expect(userId).toBe(USER_ID);
+        expect(wait.deadline).toBe(deadline);
+        expect(wait.signal.aborted).toBe(true);
+      });
+
+      it('scores v3 in the same run when the reading arrives during the wait', async () => {
+        // The reading arrives 50 ms after the batch started, while it runs.
+        mockScoreV3.readingFor.mockReturnValue(
+          new Promise((resolve) => setTimeout(() => resolve(READING), 50)),
+        );
+        mockScoreV3.score.mockResolvedValue(V3);
+
+        const events = await runWith({
+          v3ReadingDeadline: Date.now() + 60_000,
+        });
+
+        const scoredEvent = events.find((event) => event.job.id === 'scored')!;
+        expect(scoredEvent.v3).toBe(V3);
+        expect(mockScoreV3.score).toHaveBeenCalledWith(
+          READING,
+          expect.anything(),
+          scoredRequirements,
+        );
+      });
+
+      it('scores no v3 when the wait ends without a reading, and today is unchanged', async () => {
+        const off = await run(undefined);
+        mockScoreV3.readingFor.mockResolvedValue(null);
+
+        const events = await runWith({
+          v3ReadingDeadline: Date.now() + 60_000,
+        });
+
+        const scoredEvent = events.find((event) => event.job.id === 'scored')!;
+        expect(scoredEvent).toStrictEqual({
+          ...off.eventOf('scored'),
+          v3: null,
+        });
+        expect(mockScoreV3.score).not.toHaveBeenCalled();
+      });
     });
 
     describe('circuit breaker', () => {

@@ -15,6 +15,15 @@ import type { UserMatchProfile } from './matching.types';
 export type V3Reading = Pick<V3Candidate, 'readingId' | 'reading' | 'items'>;
 
 /**
+ * How long {@link ScoreV3Service.readingFor} may wait for a fresh reading:
+ * until `deadline` (epoch ms), or until `signal` aborts. Match runs only.
+ */
+export interface V3ReadingWait {
+  deadline: number;
+  signal?: AbortSignal;
+}
+
+/**
  * Score v3 for the shadow hook: loads the user's current profile reading
  * once per batch and scores each job with {@link scoreJobV3}, embedding the
  * requirement phrases through the phrase cache. Makes no LLM call; a
@@ -31,14 +40,29 @@ export class ScoreV3Service {
 
   /**
    * The user's current reading (possibly stale) with its items, read
-   * together, or null. A reading that lists skills but comes without any
-   * skill item counts as none: scoring it would mark every requirement
-   * missing and store biased v3 scores, so the batch goes without v3.
+   * together, or null. With `wait`, a missing or stale reading is waited
+   * for (`ProfileReadingService.awaitFreshWithItems`); without it, one is
+   * only started in the background. A reading that lists skills but comes
+   * without any skill item counts as none: scoring it would mark every
+   * requirement missing and store biased v3 scores, so the batch goes
+   * without v3.
    */
-  async readingFor(userId: string): Promise<V3Reading | null> {
+  async readingFor(
+    userId: string,
+    wait?: V3ReadingWait,
+  ): Promise<V3Reading | null> {
     // Only skill items: industry and narrative items are matched by other
     // requirements, which come with the posting reading v2.
-    const current = await this.readings.currentWithItems(userId, ['skill']);
+    const current = wait
+      ? (
+          await this.readings.awaitFreshWithItems(
+            userId,
+            ['skill'],
+            wait.deadline,
+            wait.signal,
+          )
+        ).reading
+      : await this.readings.currentWithItems(userId, ['skill']);
     if (
       !current ||
       (current.reading.skills.length > 0 && current.items.length === 0)

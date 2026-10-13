@@ -92,8 +92,12 @@ const V3_SHADOW_TIMEOUT_MS = 2_000;
 
 /** Shadow scoring v3 of one `matchJobs` batch (`JOBS_SCORING_V3` on). */
 interface V3Batch {
-  /** The user's profile reading; null when there is none yet. */
-  reading: V3Reading | null;
+  /**
+   * The user's profile reading, loaded (and, with a deadline, waited for)
+   * while the batch's jobs are extracted; null when there is none. Never
+   * rejects.
+   */
+  reading: Promise<V3Reading | null>;
   /**
    * Set at the batch's first v3 failure or timeout: the rest of the batch
    * is recorded without v3, so a failing v3 costs one timeout, not one per
@@ -356,9 +360,21 @@ export class MatchingService {
     );
 
     const candidate = describeCandidateRole(profile);
-    // Shadow scoring v3: undefined when off.
+    // Shadow scoring v3: undefined when off. The reading is loaded, and
+    // waited for when the caller allows it, while the jobs are extracted;
+    // the wait stops once every job is evaluated or the match is cancelled.
+    const v3Stop = new AbortController();
+    const stopV3 = () => v3Stop.abort();
+    hooks.signal?.addEventListener('abort', stopV3, { once: true });
     const v3: V3Batch | undefined = jobsScoringV3Enabled()
-      ? { reading: await this.loadV3Reading(userId), tripped: false }
+      ? {
+          reading: this.loadV3Reading(
+            userId,
+            hooks.v3ReadingDeadline,
+            v3Stop.signal,
+          ),
+          tripped: false,
+        }
       : undefined;
 
     const outcomes = await this.mapWithConcurrency(
@@ -395,7 +411,10 @@ export class MatchingService {
         return outcome;
       },
       () => hooks.signal?.aborted === true,
-    );
+    ).finally(() => {
+      hooks.signal?.removeEventListener('abort', stopV3);
+      v3Stop.abort();
+    });
 
     // A cancelled match makes no insight call and returns no result.
     hooks.signal?.throwIfAborted();
@@ -707,11 +726,20 @@ export class MatchingService {
 
   /**
    * The user's profile reading for shadow scoring v3, or null when there is
-   * none yet or it cannot be loaded (logged; today's scoring goes on).
+   * none yet or it cannot be loaded (logged; today's scoring goes on). With
+   * a `deadline` (match runs only) a missing or stale reading is waited for
+   * until then, or until `signal` aborts; without one it is only started in
+   * the background.
    */
-  private async loadV3Reading(userId: string): Promise<V3Reading | null> {
+  private async loadV3Reading(
+    userId: string,
+    deadline: number | undefined,
+    signal: AbortSignal,
+  ): Promise<V3Reading | null> {
     try {
-      return await this.scoreV3.readingFor(userId);
+      return deadline === undefined
+        ? await this.scoreV3.readingFor(userId)
+        : await this.scoreV3.readingFor(userId, { deadline, signal });
     } catch (error) {
       this.logger.warn(
         `Shadow v3 reading for user ${userId} could not be loaded: ${(error as Error).message}`,
@@ -721,8 +749,9 @@ export class MatchingService {
   }
 
   /**
-   * The shadow v3 score of one scored job, from the same requirements. Null
-   * without a reading, and when v3 fails or takes longer than
+   * The shadow v3 score of one scored job, from the same requirements. It
+   * first awaits the batch's reading (bounded by the run's deadline). Null
+   * without a reading, and when scoring fails or takes longer than
    * {@link V3_SHADOW_TIMEOUT_MS}: a v3 failure never fails the job. The
    * first failure of a batch is logged and trips it ({@link V3Batch}); the
    * batch's later jobs get null without trying.
@@ -733,7 +762,7 @@ export class MatchingService {
     job: JobListing,
     requirements: ExtractedRequirements,
   ): Promise<MatchV3Score | null> {
-    const { reading } = batch;
+    const reading = await batch.reading;
     if (!reading || batch.tripped) return null;
 
     let timer: NodeJS.Timeout | undefined;

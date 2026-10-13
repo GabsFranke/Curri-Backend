@@ -60,6 +60,12 @@ export const PROFILE_READING_WINDOW_MINUTES = 10;
  */
 export const MAX_READING_ATTEMPTS = 3;
 
+/**
+ * How often {@link ProfileReadingService.awaitFreshWithItems} looks for a
+ * reading another lane or instance is making.
+ */
+export const READING_POLL_MS = 2_000;
+
 /** Output cap of the reading call; a reading takes about 3.2k tokens. */
 const PROFILE_READING_MAX_TOKENS = 12_000;
 
@@ -89,6 +95,51 @@ export interface ReadingItem {
   embedding: number[];
 }
 
+/** A usable reading with its items of the kinds asked for. */
+export type ReadingWithItems = CurrentReading & { items: ReadingItem[] };
+
+/** What one {@link ProfileReadingService.ensureFresh} call did. */
+export type ReadingAttempt =
+  /** It read the profile and stored the reading. */
+  | 'stored'
+  /** A done reading of the current profile already exists. */
+  | 'already_read'
+  /**
+   * Another lane or instance holds the claim, or the rate limit refused a
+   * new one (or this reading was taken over meanwhile).
+   */
+  | 'busy'
+  /** The current profile failed {@link MAX_READING_ATTEMPTS} times. */
+  | 'given_up'
+  /** Its reading failed, or it could not start. */
+  | 'failed'
+  /** The user has no ACTIVE profile item to read. */
+  | 'no_profile';
+
+/** How a wait for a fresh reading ended. */
+export type ReadingWaitOutcome =
+  /** The reading was fresh already: no wait. */
+  | 'fresh'
+  /** This process's reading (or one done meanwhile) arrived in time. */
+  | 'read'
+  /** Another holder's reading arrived in time, found by polling. */
+  | 'polled'
+  | 'given_up'
+  | 'failed'
+  | 'no_profile'
+  /** The deadline passed: the stale reading, if any, is used. */
+  | 'timeout'
+  /** The caller stopped waiting (its batch ended or was cancelled). */
+  | 'aborted';
+
+/** Result of {@link ProfileReadingService.awaitFreshWithItems}. */
+export interface ReadingWait {
+  /** Fresh when the wait succeeded, else the stale reading or null. */
+  reading: ReadingWithItems | null;
+  outcome: ReadingWaitOutcome;
+  waitedMs: number;
+}
+
 const ALL_ITEM_KINDS: ReadingItemKind[] = ['skill', 'industry', 'narrative'];
 
 /** What reads a reading: the client, or one of its transactions. */
@@ -109,6 +160,28 @@ interface Claim {
   id: string;
   /** Its `created_at` when claimed: the guard of every later write. */
   createdAt: Date;
+}
+
+/** A claim, or why there is none. */
+type ClaimResult =
+  | { claim: Claim }
+  | { refused: Extract<ReadingAttempt, 'already_read' | 'busy' | 'given_up'> };
+
+/** Resolves after `ms`, or as soon as `signal` aborts. */
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve();
+      return;
+    }
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener('abort', done, { once: true });
+  });
 }
 
 /**
@@ -142,8 +215,9 @@ function failureMessage(error: unknown): string {
  * Profile readings (jobs scoring v3): one quality-model call reads the
  * user's whole profile into skills with evidence, industries, role
  * strengths, seniority and stated years; its items are embedded and stored
- * with it. Readings run in the background only: {@link current} never waits
- * for one.
+ * with it. Readings run in the background: {@link current} and
+ * {@link currentWithItems} never wait for one; only a match run, itself in
+ * the background, waits ({@link awaitFreshWithItems}).
  */
 @Injectable()
 export class ProfileReadingService {
@@ -181,8 +255,89 @@ export class ProfileReadingService {
   async currentWithItems(
     userId: string,
     kinds: ReadingItemKind[] = ALL_ITEM_KINDS,
-  ): Promise<(CurrentReading & { items: ReadingItem[] }) | null> {
-    const found = await this.prisma.$transaction(
+  ): Promise<ReadingWithItems | null> {
+    const found = await this.loadWithItems(userId, kinds);
+    if (!found?.fresh) {
+      void this.ensureFresh(userId);
+    }
+    return found;
+  }
+
+  /**
+   * {@link currentWithItems}, but when the reading is not fresh it waits
+   * for a fresh one until `deadline` (epoch ms): it asks for a reading
+   * ({@link ensureFresh}) and awaits it when this process makes it; when
+   * another lane or instance holds the claim, or the rate limit refuses a
+   * new one, it looks for a done reading of the current profile every
+   * {@link READING_POLL_MS}. On a failure, a given-up profile, the deadline
+   * or `signal`, it returns the stale reading, if any. Logs one line with
+   * the wait and its outcome.
+   *
+   * For match runs only, which already run in the background: never call
+   * it on an HTTP request path.
+   */
+  async awaitFreshWithItems(
+    userId: string,
+    kinds: ReadingItemKind[],
+    deadline: number,
+    signal?: AbortSignal,
+  ): Promise<ReadingWait> {
+    const startedAt = Date.now();
+    const first = await this.loadWithItems(userId, kinds);
+    if (first?.fresh) {
+      return { reading: first, outcome: 'fresh', waitedMs: 0 };
+    }
+
+    const finish = (
+      reading: ReadingWithItems | null,
+      outcome: ReadingWaitOutcome,
+    ): ReadingWait => {
+      const waitedMs = Date.now() - startedAt;
+      this.logger.log(
+        `Waited ${waitedMs} ms for a fresh profile reading of user ${userId}: ${outcome}`,
+      );
+      return { reading, outcome, waitedMs };
+    };
+
+    const attempt = await this.untilDeadline(
+      this.ensureFresh(userId),
+      deadline,
+      signal,
+    );
+    if (
+      attempt !== 'stored' &&
+      attempt !== 'already_read' &&
+      attempt !== 'busy'
+    ) {
+      return finish(first, attempt);
+    }
+
+    for (;;) {
+      const now = await this.loadWithItems(userId, kinds);
+      if (now?.fresh) {
+        return finish(now, attempt === 'busy' ? 'polled' : 'read');
+      }
+      if (signal?.aborted) {
+        return finish(first, 'aborted');
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        return finish(first, 'timeout');
+      }
+      await pause(Math.min(READING_POLL_MS, remaining), signal);
+    }
+  }
+
+  /**
+   * The newest done reading of the current profile (fresh) or else of any
+   * profile (stale), with its items of `kinds`, read in one REPEATABLE READ
+   * transaction. Starts nothing.
+   */
+  loadWithItems(
+    userId: string,
+    kinds: ReadingItemKind[] = ALL_ITEM_KINDS,
+  ): Promise<ReadingWithItems | null> {
+    return this.prisma.$transaction(
       async (tx) => {
         const reading = await this.findCurrent(tx, userId);
         return (
@@ -194,10 +349,31 @@ export class ProfileReadingService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
-    if (!found?.fresh) {
-      void this.ensureFresh(userId);
+  }
+
+  /**
+   * `attempt`'s outcome, or `timeout` at `deadline`, or `aborted` when
+   * `signal` aborts; `attempt` itself goes on either way.
+   */
+  private async untilDeadline(
+    attempt: Promise<ReadingAttempt>,
+    deadline: number,
+    signal?: AbortSignal,
+  ): Promise<ReadingAttempt | 'timeout' | 'aborted'> {
+    const stop = new AbortController();
+    const relay = () => stop.abort();
+    signal?.addEventListener('abort', relay, { once: true });
+    try {
+      return await Promise.race([
+        attempt,
+        pause(Math.max(0, deadline - Date.now()), stop.signal).then(() =>
+          signal?.aborted ? ('aborted' as const) : ('timeout' as const),
+        ),
+      ]);
+    } finally {
+      signal?.removeEventListener('abort', relay);
+      stop.abort();
     }
-    return found;
   }
 
   /** The embedded items of a reading of the given kinds (all by default), in order. */
@@ -287,14 +463,17 @@ export class ProfileReadingService {
    * - Failure: the row turns `failed` with the reason (never profile text),
    *   its failure count grows, and the last good reading stays in use.
    * - Success: the user's older done and failed readings are deleted.
+   *
+   * @returns what this call did ({@link ReadingAttempt})
    */
-  async ensureFresh(userId: string): Promise<void> {
+  async ensureFresh(userId: string): Promise<ReadingAttempt> {
     try {
-      await this.refresh(userId);
+      return await this.refresh(userId);
     } catch (error) {
       this.logger.error(
         `Profile reading for user ${userId} could not start: ${failureMessage(error)}`,
       );
+      return 'failed';
     }
   }
 
@@ -330,19 +509,20 @@ export class ProfileReadingService {
    * first, from the version ids alone; only a claimed reading loads the item
    * data and builds the chat model.
    */
-  private refresh(userId: string): Promise<void> {
+  private refresh(userId: string): Promise<ReadingAttempt> {
     return this.readingSlot.run('normal', () => this.readInSlot(userId));
   }
 
-  private async readInSlot(userId: string): Promise<void> {
+  private async readInSlot(userId: string): Promise<ReadingAttempt> {
     const versionIds = await this.activeVersionIds(userId);
     if (versionIds.length === 0) {
-      return;
+      return 'no_profile';
     }
-    const claim = await this.claim(userId, readingFingerprint(versionIds));
-    if (!claim) {
-      return;
+    const claimed = await this.claim(userId, readingFingerprint(versionIds));
+    if ('refused' in claimed) {
+      return claimed.refused;
     }
+    const { claim } = claimed;
 
     this.logger.log(
       `Reading the profile of user ${userId} (${versionIds.length} items, reading ${claim.id})`,
@@ -390,21 +570,23 @@ export class ProfileReadingService {
           ? `Profile reading ${claim.id} done: ${reading.skills.length} skills (${droppedSkills} malformed dropped), ${drafts.length} items, ${usage.promptTokens} in / ${usage.completionTokens} out tokens`
           : `Profile reading ${claim.id} was taken over meanwhile; its result is dropped`,
       );
+      return stored ? 'stored' : 'busy';
     } catch (error) {
       const message = failureMessage(error);
       await this.fail(claim, modelName, message, usage);
       this.logger.error(`Profile reading ${claim.id} failed: ${message}`);
+      return 'failed';
     }
   }
 
   /**
-   * Claims the reading of (user, fingerprint) for this process, or returns
-   * null when it is read, being read, given up or rate limited (see
+   * Claims the reading of (user, fingerprint) for this process, or says why
+   * not: it is read, being read or rate limited (`busy`), or given up (see
    * {@link ensureFresh}). The model is not known yet: `model` is set when
    * the reading is stored or fails.
    */
-  private claim(userId: string, fingerprint: string): Promise<Claim | null> {
-    return this.prisma.$transaction(async (tx) => {
+  private claim(userId: string, fingerprint: string): Promise<ClaimResult> {
+    return this.prisma.$transaction(async (tx): Promise<ClaimResult> => {
       await tx.$executeRaw`
         SELECT pg_advisory_xact_lock(${PROFILE_READINGS_LOCK_NAMESPACE}::int, hashtext(${userId}))
       `;
@@ -423,14 +605,17 @@ export class ProfileReadingService {
           AND fingerprint = ${fingerprint}
           AND prompt_version = ${PROFILE_READING_PROMPT_VERSION}
       `;
+      if (existing?.status === 'done') {
+        return { refused: 'already_read' };
+      }
+      if (existing?.status === 'running' && !existing.lapsed) {
+        return { refused: 'busy' };
+      }
       if (
-        existing &&
-        (existing.status === 'done' ||
-          (existing.status === 'running' && !existing.lapsed) ||
-          (existing.status === 'failed' &&
-            existing.attempts >= MAX_READING_ATTEMPTS))
+        existing?.status === 'failed' &&
+        existing.attempts >= MAX_READING_ATTEMPTS
       ) {
-        return null;
+        return { refused: 'given_up' };
       }
 
       const [recent] = await tx.$queryRaw<Array<{ id: string }>>`
@@ -440,7 +625,7 @@ export class ProfileReadingService {
         LIMIT 1
       `;
       if (recent) {
-        return null;
+        return { refused: 'busy' };
       }
 
       const rows = existing
@@ -463,7 +648,10 @@ export class ProfileReadingService {
             ON CONFLICT (auth0_user_id, fingerprint, prompt_version) DO NOTHING
             RETURNING id, created_at
           `;
-      return rows[0] ? { id: rows[0].id, createdAt: rows[0].created_at } : null;
+      // Nothing returned: another instance claimed or took it over first.
+      return rows[0]
+        ? { claim: { id: rows[0].id, createdAt: rows[0].created_at } }
+        : { refused: 'busy' };
     });
   }
 

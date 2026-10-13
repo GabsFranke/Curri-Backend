@@ -10,7 +10,10 @@ import {
   type JobMatchScore,
   type MatchJobsResult,
 } from '../../shared/matching/matching.types';
-import type { MatchV3Score } from '../../shared/matching/score-v3.util';
+import {
+  type MatchV3Score,
+  V3_READING_WAIT_MS,
+} from '../../shared/matching/score-v3.util';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import { postingKey } from '../../shared/postings/posting.mapper';
 import type { JobListing } from '../../types/job.types';
@@ -62,6 +65,12 @@ interface MatchRunContext {
    * (`JOBS_SCORING_V3`), written with each of their scores. Empty when off.
    */
   v3Scores: Map<string, MatchV3Score>;
+  /**
+   * Until when (epoch ms) the run's chunks may wait for a fresh profile
+   * reading, {@link V3_READING_WAIT_MS} after the run started: once per run,
+   * not once per chunk.
+   */
+  v3ReadingDeadline: number;
   /** Aborted once the run's lease is lost. */
   controller: AbortController;
   /** The run's `skipped` after the start checks (before any extraction). */
@@ -236,6 +245,7 @@ export class MatchRunWorker {
       ),
       fingerprint: await this.fingerprints.compute(run.auth0_user_id),
       v3Scores: new Map(),
+      v3ReadingDeadline: Date.now() + V3_READING_WAIT_MS,
       controller,
       skippedAtStart: check.skipped,
     };
@@ -424,6 +434,9 @@ export class MatchRunWorker {
         signal: context.controller.signal,
         // A card scored on its own overtakes the extractions of bulk runs.
         priority: run.lane === 'single' ? 'high' : 'normal',
+        // A run is background work: with JOBS_SCORING_V3 on it may wait for
+        // a fresh profile reading, so v3 is written in this run.
+        v3ReadingDeadline: context.v3ReadingDeadline,
         onJobEvaluated: (event) => {
           writes = writes
             .then(() => this.recordEvaluation(context, event))

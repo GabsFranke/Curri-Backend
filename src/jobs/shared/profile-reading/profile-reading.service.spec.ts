@@ -7,6 +7,9 @@ import type { RequirementExtractorService } from '../extraction/requirement-extr
 import { PROFILE_READING_PROMPT_VERSION } from './profile-reading.prompt';
 import {
   ProfileReadingService,
+  READING_POLL_MS,
+  type ReadingAttempt,
+  type ReadingWithItems,
   readingFingerprint,
 } from './profile-reading.service';
 
@@ -298,10 +301,178 @@ describe('ProfileReadingService', () => {
       );
       const ensureFresh = jest
         .spyOn(service, 'ensureFresh')
-        .mockResolvedValue();
+        .mockResolvedValue('busy');
 
       await expect(service.currentWithItems(USER)).resolves.toBeNull();
       expect(ensureFresh).toHaveBeenCalledWith(USER);
+    });
+  });
+
+  describe('awaitFreshWithItems', () => {
+    const asReading = (id: string, fresh: boolean): ReadingWithItems => ({
+      id,
+      fresh,
+      reading: {
+        skills: [],
+        industries: [],
+        roleStrengths: {} as ReadingWithItems['reading']['roleStrengths'],
+        seniority: 'mid',
+        statedYears: null,
+        professionalYears: null,
+        yearsNote: '',
+      },
+      items: [],
+    });
+    const STALE = asReading('reading-old', false);
+    const FRESH = asReading('reading-new', true);
+    let load: jest.SpyInstance;
+    let ensure: jest.SpyInstance;
+    /** Resolves the pending ensureFresh call with an outcome. */
+    let settle: (attempt: ReadingAttempt) => void;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      load = jest.spyOn(service, 'loadWithItems');
+      ensure = jest.spyOn(service, 'ensureFresh').mockImplementation(
+        () =>
+          new Promise<ReadingAttempt>((resolve) => {
+            settle = resolve;
+          }),
+      );
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    const waitLines = () =>
+      logger.log.mock.calls
+        .map(([message]) => String(message))
+        .filter((message) => message.startsWith('Waited '));
+
+    it('returns a fresh reading at once, without asking for one', async () => {
+      load.mockResolvedValue(FRESH);
+
+      const wait = await service.awaitFreshWithItems(
+        USER,
+        ['skill'],
+        Date.now() + 60_000,
+      );
+
+      expect(wait).toEqual({ reading: FRESH, outcome: 'fresh', waitedMs: 0 });
+      expect(ensure).not.toHaveBeenCalled();
+      expect(waitLines()).toEqual([]);
+    });
+
+    it("awaits this process's reading and returns it within the wait", async () => {
+      load.mockResolvedValueOnce(STALE).mockResolvedValue(FRESH);
+
+      const wait = service.awaitFreshWithItems(
+        USER,
+        ['skill'],
+        Date.now() + 60_000,
+      );
+      await jest.advanceTimersByTimeAsync(20_000);
+      settle('stored');
+
+      await expect(wait).resolves.toMatchObject({
+        reading: FRESH,
+        outcome: 'read',
+        waitedMs: 20_000,
+      });
+      expect(ensure).toHaveBeenCalledWith(USER);
+      expect(load).toHaveBeenCalledWith(USER, ['skill']);
+      expect(waitLines()).toEqual([
+        `Waited 20000 ms for a fresh profile reading of user ${USER}: read`,
+      ]);
+    });
+
+    it('falls back to the stale reading when the deadline passes', async () => {
+      load.mockResolvedValue(STALE);
+
+      const wait = service.awaitFreshWithItems(
+        USER,
+        ['skill'],
+        Date.now() + 60_000,
+      );
+      await jest.advanceTimersByTimeAsync(60_000);
+
+      await expect(wait).resolves.toMatchObject({
+        reading: STALE,
+        outcome: 'timeout',
+        waitedMs: 60_000,
+      });
+    });
+
+    it('polls every 2 s while another lane or instance holds the claim', async () => {
+      load
+        .mockResolvedValueOnce(STALE)
+        .mockResolvedValueOnce(STALE)
+        .mockResolvedValueOnce(STALE)
+        .mockResolvedValue(FRESH);
+
+      const wait = service.awaitFreshWithItems(
+        USER,
+        ['skill'],
+        Date.now() + 60_000,
+      );
+      await jest.advanceTimersByTimeAsync(0);
+      settle('busy');
+      await jest.advanceTimersByTimeAsync(2 * READING_POLL_MS);
+
+      await expect(wait).resolves.toMatchObject({
+        reading: FRESH,
+        outcome: 'polled',
+        waitedMs: 2 * READING_POLL_MS,
+      });
+      // The first look, then one per poll until the fresh one.
+      expect(load).toHaveBeenCalledTimes(4);
+    });
+
+    it.each<[ReadingAttempt, string]>([
+      ['given_up', 'given_up'],
+      ['failed', 'failed'],
+      ['no_profile', 'no_profile'],
+    ])(
+      'does not wait when the reading is %s: the stale one is used',
+      async (attempt, outcome) => {
+        load.mockResolvedValue(STALE);
+
+        const wait = service.awaitFreshWithItems(
+          USER,
+          ['skill'],
+          Date.now() + 60_000,
+        );
+        await jest.advanceTimersByTimeAsync(0);
+        settle(attempt);
+
+        await expect(wait).resolves.toMatchObject({
+          reading: STALE,
+          outcome,
+          waitedMs: 0,
+        });
+        expect(load).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('stops waiting when its signal aborts', async () => {
+      load.mockResolvedValue(null);
+      const stop = new AbortController();
+
+      const wait = service.awaitFreshWithItems(
+        USER,
+        ['skill'],
+        Date.now() + 60_000,
+        stop.signal,
+      );
+      await jest.advanceTimersByTimeAsync(5_000);
+      stop.abort();
+
+      await expect(wait).resolves.toMatchObject({
+        reading: null,
+        outcome: 'aborted',
+        waitedMs: 5_000,
+      });
     });
   });
 
@@ -379,6 +550,49 @@ describe('ProfileReadingService', () => {
       await service.ensureFresh(USER);
 
       expect(invoke).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, () => void, ReadingAttempt]>([
+      [
+        'a done reading',
+        () =>
+          (existing = { id: 'r', status: 'done', lapsed: false, attempts: 0 }),
+        'already_read',
+      ],
+      [
+        'a running claim',
+        () =>
+          (existing = {
+            id: 'r',
+            status: 'running',
+            lapsed: false,
+            attempts: 0,
+          }),
+        'busy',
+      ],
+      ['a recent reading (rate limit)', () => (recent = true), 'busy'],
+      [
+        'a claim inserted first by another instance',
+        () => (conflict = true),
+        'busy',
+      ],
+      [
+        'a profile that failed 3 times',
+        () =>
+          (existing = { id: 'r', status: 'failed', lapsed: true, attempts: 3 }),
+        'given_up',
+      ],
+      ['nothing in the way', () => undefined, 'stored'],
+    ])('reports what it did: %s gives %s', async (_label, arrange, attempt) => {
+      arrange();
+
+      await expect(service.ensureFresh(USER)).resolves.toBe(attempt);
+    });
+
+    it('reports no_profile for a user without profile items', async () => {
+      prisma.profileItemVersion.findMany.mockResolvedValue([]);
+
+      await expect(service.ensureFresh(USER)).resolves.toBe('no_profile');
     });
 
     it('makes no call when another instance inserted the claim first', async () => {
@@ -569,7 +783,7 @@ describe('ProfileReadingService', () => {
         usage_metadata: { input_tokens: 3300, output_tokens: 12 },
       });
 
-      await expect(service.ensureFresh(USER)).resolves.toBeUndefined();
+      await expect(service.ensureFresh(USER)).resolves.toBe('failed');
 
       const [failed] = prisma.$executeRaw.mock.calls;
       expect(sqlOf(failed)).toContain("SET status = 'failed'");

@@ -40,6 +40,13 @@ export const V3_WEIGHTS = {
 /** Weight of a core skill in the must-have pool; other entries weigh 1. */
 const CORE_WEIGHT = 2;
 
+/**
+ * Longest a match run waits for a fresh profile reading before it scores v3
+ * with the stale one (or none). A run already waits about 9 s per uncached
+ * job; a reading takes about 20 s, once per profile change.
+ */
+export const V3_READING_WAIT_MS = 60_000;
+
 /** Whether shadow scoring v3 runs (`JOBS_SCORING_V3=true`; default off). */
 export function jobsScoringV3Enabled(
   raw: string | undefined = process.env.JOBS_SCORING_V3,

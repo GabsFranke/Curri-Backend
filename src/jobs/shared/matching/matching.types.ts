@@ -130,6 +130,14 @@ export interface MatchJobsHooks {
    * own, so it overtakes the waiting calls of bulk runs. Default `normal`.
    */
   priority?: ExtractionPriority;
+  /**
+   * Epoch ms until which shadow scoring v3 (`JOBS_SCORING_V3`) may wait
+   * for a fresh profile reading, so v3 is written in this run rather than
+   * the next. Only the match run worker sets it: a match on an HTTP request
+   * path must never wait. Unset: no wait (a missing reading is only started
+   * in the background).
+   */
+  v3ReadingDeadline?: number;
 }
 
 /**

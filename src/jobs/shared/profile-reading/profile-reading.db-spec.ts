@@ -148,7 +148,7 @@ const newReader = (client: PrismaService = prisma) =>
  */
 const probe = () => {
   const reader = newReader();
-  jest.spyOn(reader, 'ensureFresh').mockResolvedValue();
+  jest.spyOn(reader, 'ensureFresh').mockResolvedValue('busy');
   return reader;
 };
 
@@ -772,26 +772,43 @@ describe('profile readings on a real database (5899)', () => {
       expect(embeddingProxy.generateEmbeddings).not.toHaveBeenCalled();
     });
 
-    it('leaves the v3 columns null and starts a reading when the user has none', async () => {
+    it('a first run with no reading waits for one and writes today and v3 in that run, with one model call', async () => {
       const userId = await userWithProfile();
       const postingId = await postingWithState(userId);
 
       const run = await withFlag('true', () => runMatch(userId, [postingId]));
 
       expect(run.status).toBe('completed');
+      expect(readingInvoke).toHaveBeenCalledTimes(1);
+      const [reading] = await readings(userId);
+      expect(reading.status).toBe('done');
       const state = await stateOf(userId, postingId);
       expect(state.match_overall).not.toBeNull();
-      expect(state.match_v3_overall).toBeNull();
-      expect(state.match_v3_score).toBeNull();
-      // The reading runs in the background, never awaited by the run.
-      for (let attempt = 0; attempt < 100; attempt++) {
-        const rows = await readings(userId);
-        if (rows[0]?.status === 'done') break;
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-      expect((await readings(userId)).map((row) => row.status)).toEqual([
-        'done',
-      ]);
+      expect(state.match_v3_overall).not.toBeNull();
+      expect(state.match_v3_reading_id).toBe(reading.id);
+      expect(state.match_v3_scored_at).toEqual(state.match_scored_at);
+    });
+
+    it('after a profile change, one run writes v3 from the new reading', async () => {
+      const userId = await userWithProfile();
+      const postingId = await postingWithState(userId);
+      await withFlag('true', () => runMatch(userId, [postingId]));
+      const [first] = await readings(userId);
+      // Past the 10 minute rate limit, the profile changes.
+      await backdate(userId);
+      await addItem(userId, SectionType.SKILLS, { skill_name: 'Go' });
+
+      await withFlag('true', () => runMatch(userId, [postingId]));
+
+      expect(readingInvoke).toHaveBeenCalledTimes(2);
+      const rows = await readings(userId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].id).not.toBe(first.id);
+      const state = await stateOf(userId, postingId);
+      expect(state.match_v3_reading_id).toBe(rows[0].id);
+      expect((state.match_v3_score as unknown as MatchV3Score).readingId).toBe(
+        rows[0].id,
+      );
     });
   });
 

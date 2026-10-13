@@ -30,12 +30,12 @@ const REQUIREMENTS = {
 };
 
 describe('ScoreV3Service', () => {
-  let readings: { currentWithItems: jest.Mock };
+  let readings: { currentWithItems: jest.Mock; awaitFreshWithItems: jest.Mock };
   let phrases: { embed: jest.Mock };
   let service: ScoreV3Service;
 
   beforeEach(() => {
-    readings = { currentWithItems: jest.fn() };
+    readings = { currentWithItems: jest.fn(), awaitFreshWithItems: jest.fn() };
     phrases = {
       embed: jest.fn((list: string[]) =>
         Promise.resolve(list.map(() => [0.9, 0.1])),
@@ -61,6 +61,45 @@ describe('ScoreV3Service', () => {
     expect(readings.currentWithItems).toHaveBeenCalledWith('auth0|u', [
       'skill',
     ]);
+  });
+
+  it('waits for a fresh reading when given a deadline, with the same guard', async () => {
+    const signal = new AbortController().signal;
+    readings.awaitFreshWithItems.mockResolvedValue({
+      reading: {
+        id: 'reading-1',
+        reading: READING.reading,
+        fresh: true,
+        items: READING.items,
+      },
+      outcome: 'read',
+      waitedMs: 1_000,
+    });
+
+    await expect(
+      service.readingFor('auth0|u', { deadline: 123, signal }),
+    ).resolves.toEqual(READING);
+    expect(readings.awaitFreshWithItems).toHaveBeenCalledWith(
+      'auth0|u',
+      ['skill'],
+      123,
+      signal,
+    );
+    expect(readings.currentWithItems).not.toHaveBeenCalled();
+
+    readings.awaitFreshWithItems.mockResolvedValue({
+      reading: {
+        id: 'reading-1',
+        reading: READING.reading,
+        fresh: true,
+        items: [],
+      },
+      outcome: 'read',
+      waitedMs: 1_000,
+    });
+    await expect(
+      service.readingFor('auth0|u', { deadline: 123 }),
+    ).resolves.toBeNull();
   });
 
   it('has no reading before the first one is done', async () => {
