@@ -314,6 +314,11 @@ describe('UsersService', () => {
         match_overall: 82,
         custom_description: 'The full description the user pasted.',
         custom_description_updated_at: foundAt,
+        // The shadow v3 columns (null while JOBS_SCORING_V3 is off).
+        match_v3_overall: null,
+        match_v3_score: null,
+        match_v3_reading_id: null,
+        match_v3_scored_at: null,
         posting: {
           source: 'fixture',
           external_id: 'fx-01',
@@ -323,12 +328,27 @@ describe('UsersService', () => {
         },
       };
       const claim = { auth0_user_id: auth0UserId, claimed_at: new Date() };
+      const profileReading = {
+        reading: { skills: [{ name: 'TypeScript' }], seniority: 'mid' },
+        model: 'quality-model',
+        prompt_version: 2,
+        created_at: foundAt,
+        items: [
+          {
+            kind: 'skill',
+            text: 'TypeScript: Built the API.',
+            evidence: 'Built the API.',
+          },
+          { kind: 'industry', text: 'Fintech', evidence: null },
+        ],
+      };
       prisma.savedJobSearch.findMany.mockResolvedValue([savedSearch]);
       prisma.jobsUserSettings.findUnique.mockResolvedValue(settings);
       prisma.jobSearchRun.findMany.mockResolvedValue([searchRun]);
       prisma.jobMatchRun.findMany.mockResolvedValue([matchRun]);
       prisma.userJobState.findMany.mockResolvedValue([jobState]);
       prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue(claim);
+      prisma.profileReading.findFirst.mockResolvedValue(profileReading);
 
       const result = await service.exportUserData(auth0UserId);
 
@@ -347,6 +367,10 @@ describe('UsersService', () => {
             match_overall: 82,
             custom_description: 'The full description the user pasted.',
             custom_description_updated_at: foundAt,
+            match_v3_overall: null,
+            match_v3_score: null,
+            match_v3_reading_id: null,
+            match_v3_scored_at: null,
             posting: {
               source: 'fixture',
               externalId: 'fx-01',
@@ -357,6 +381,22 @@ describe('UsersService', () => {
           },
         ],
         freeMatchClaim: claim,
+        profileReading,
+      });
+      // The newest done reading, with its items but no embedding vectors.
+      expect(prisma.profileReading.findFirst).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId, status: 'done' },
+        orderBy: { created_at: 'desc' },
+        select: {
+          reading: true,
+          model: true,
+          prompt_version: true,
+          created_at: true,
+          items: {
+            select: { kind: true, text: true, evidence: true },
+            orderBy: { idx: 'asc' },
+          },
+        },
       });
       for (const model of [
         'savedJobSearch',
@@ -409,6 +449,7 @@ describe('UsersService', () => {
         matchRuns: [],
         jobStates: [],
         freeMatchClaim: null,
+        profileReading: null,
       });
     });
 

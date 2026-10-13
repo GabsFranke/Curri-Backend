@@ -47,6 +47,10 @@ import { ScoreV3Service } from '../matching/score-v3.service';
 import type { MatchV3Score } from '../matching/score-v3.util';
 import { SkillMatcherService } from '../matching/skill-matcher.service';
 import { JobPostingsService } from '../postings/job-postings.service';
+import type { BillingService } from '../../../billing/billing.service';
+import { UsersService } from '../../../users/users.service';
+import type { WelcomeBonusService } from '../../../users/welcome-bonus.service';
+import { PROFILE_READING_PROMPT_VERSION } from './profile-reading.prompt';
 import { ProfileReadingService } from './profile-reading.service';
 
 const DB_URL = process.env.PROFILE_READING_TEST_DATABASE_URL ?? '';
@@ -262,7 +266,7 @@ describe('profile readings on a real database (5899)', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       status: 'done',
-      prompt_version: 1,
+      prompt_version: PROFILE_READING_PROMPT_VERSION,
       model: 'quality-model',
       input_tokens: 3300,
       output_tokens: 3200,
@@ -614,6 +618,46 @@ describe('profile readings on a real database (5899)', () => {
         'done',
       ]);
     });
+  });
+
+  it('the GDPR export carries the newest done reading and its items, without vectors', async () => {
+    const userId = await userWithProfile();
+    await newReader().ensureFresh(userId);
+    const [reading] = await readings(userId);
+    const usersService = new UsersService(
+      prisma,
+      logger,
+      {} as BillingService,
+      {} as WelcomeBonusService,
+    );
+
+    const exported = await usersService.exportUserData(userId);
+
+    const jobs = exported.jobs as { profileReading: Record<string, unknown> };
+    const narrative = (text: string) => ({
+      kind: 'narrative',
+      text,
+      evidence: null,
+    });
+    expect(jobs.profileReading).toEqual({
+      reading: reading.reading,
+      model: 'quality-model',
+      prompt_version: PROFILE_READING_PROMPT_VERSION,
+      created_at: reading.created_at,
+      items: [
+        {
+          kind: 'skill',
+          text: 'TypeScript (TS): Built the billing API in TypeScript.',
+          evidence: 'Built the billing API in TypeScript.',
+        },
+        { kind: 'industry', text: 'Fintech', evidence: null },
+        narrative('3+ years building APIs.'),
+        narrative('Backend Engineer at Acme'),
+        narrative('Built the billing API in TypeScript.'),
+        narrative('Cut invoice time by half'),
+      ],
+    });
+    expect(JSON.stringify(jobs.profileReading)).not.toContain('embedding');
   });
 
   it('deleting the account removes its readings, their items and its shadow scores', async () => {

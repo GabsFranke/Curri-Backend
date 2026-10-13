@@ -441,8 +441,8 @@ export class UsersService {
         where: { auth0_user_id: auth0UserId },
       });
 
-      // Get Jobs For You data (job_postings and the provider query log
-      // hold no user data and are not exported)
+      // Get Jobs For You data (job_postings, the provider query log and the
+      // phrase embedding cache hold no user data and are not exported)
       const savedJobSearches = await this.prisma.savedJobSearch.findMany({
         where: { auth0_user_id: auth0UserId },
         orderBy: { updated_at: 'desc' },
@@ -477,6 +477,22 @@ export class UsersService {
         await this.prisma.jobsFreeMatchClaim.findUnique({
           where: { auth0_user_id: auth0UserId },
         });
+      // The newest done reading of the profile (jobs scoring v3) with its
+      // items, without their embedding vectors.
+      const profileReading = await this.prisma.profileReading.findFirst({
+        where: { auth0_user_id: auth0UserId, status: 'done' },
+        orderBy: { created_at: 'desc' },
+        select: {
+          reading: true,
+          model: true,
+          prompt_version: true,
+          created_at: true,
+          items: {
+            select: { kind: true, text: true, evidence: true },
+            orderBy: { idx: 'asc' },
+          },
+        },
+      });
 
       return {
         exportDate: new Date().toISOString(),
@@ -510,6 +526,7 @@ export class UsersService {
             },
           })),
           freeMatchClaim: jobsFreeMatchClaim,
+          profileReading,
         },
       };
     } catch (error) {
