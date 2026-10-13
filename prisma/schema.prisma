@@ -913,7 +913,7 @@ model ProfileReading {
   app_user       AppUser              @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
   fingerprint    String // sha256 of the sorted ACTIVE version ids of every section
   prompt_version Int                  @map("prompt_version")
-  model          String
+  model          String // '' while running; set when the reading is stored or fails
   status         String // 'running' | 'done' | 'failed'
   reading        Json? // ProfileReadingV1, sanitized; set when done
   error          String? // why it failed; never profile text

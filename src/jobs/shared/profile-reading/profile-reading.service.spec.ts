@@ -331,6 +331,102 @@ describe('ProfileReadingService', () => {
       expect(invoke).not.toHaveBeenCalled();
     });
 
+    it('claims from the version ids alone: no item data and no chat model without a claim', async () => {
+      conflict = true;
+
+      await service.ensureFresh(USER);
+
+      expect(prisma.profileItemVersion.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.profileItemVersion.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER, status: ProfileItemStatus.ACTIVE },
+        select: { id: true },
+      });
+      expect(llmProxy.getChatModel).not.toHaveBeenCalled();
+      // The claim names no model yet.
+      const insert = tx.$queryRaw.mock.calls
+        .map(sqlOf)
+        .find((sql) =>
+          sql.includes('INSERT INTO user_content.profile_readings'),
+        );
+      expect(insert).toContain("'', 'running'");
+    });
+
+    it('then reads the claimed versions and records the model with the result', async () => {
+      await service.ensureFresh(USER);
+
+      const order = (mock: jest.Mock) => mock.mock.invocationCallOrder[0];
+      expect(order(prisma.$transaction)).toBeLessThan(
+        order(llmProxy.getChatModel),
+      );
+      expect(prisma.profileItemVersion.findMany).toHaveBeenLastCalledWith({
+        where: { id: { in: ITEMS.map((item) => item.id) } },
+        select: { id: true, section_type: true, data: true },
+        orderBy: [
+          { section_type: 'asc' },
+          { created_at: 'asc' },
+          { id: 'asc' },
+        ],
+      });
+      const done = tx.$executeRaw.mock.calls.find((call) =>
+        sqlOf(call).includes("SET status = 'done'"),
+      )!;
+      expect(done[1]).toBe('quality-model');
+    });
+
+    it('runs one reading call at a time per process, inside the shared limiter', async () => {
+      let inFlight = 0;
+      let most = 0;
+      extractor.runQualityModelCall.mockImplementation(
+        async (_priority: string, task: () => Promise<unknown>) => {
+          inFlight++;
+          most = Math.max(most, inFlight);
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          try {
+            return await task();
+          } finally {
+            inFlight--;
+          }
+        },
+      );
+
+      await Promise.all([
+        service.ensureFresh('auth0|one'),
+        service.ensureFresh('auth0|two'),
+        service.ensureFresh('auth0|three'),
+      ]);
+
+      expect(extractor.runQualityModelCall).toHaveBeenCalledTimes(3);
+      expect(most).toBe(1);
+    });
+
+    it('loads the items of the asked kinds only', async () => {
+      prisma.$queryRaw.mockResolvedValue([
+        {
+          kind: 'skill',
+          text: 'Go: Built it.',
+          evidence: 'Built it.',
+          embedding: '[1,0]',
+        },
+      ]);
+
+      const items = await service.items('reading-1', ['skill']);
+      await service.items('reading-1');
+
+      expect(items).toEqual([
+        {
+          kind: 'skill',
+          text: 'Go: Built it.',
+          evidence: 'Built it.',
+          embedding: [1, 0],
+        },
+      ]);
+      const [[strings, ...first], [, ...all]] = prisma.$queryRaw.mock
+        .calls as Array<[TemplateStringsArray, ...unknown[]]>;
+      expect(strings.join('?')).toContain('kind = ANY(?::text[])');
+      expect(first).toEqual(['reading-1', ['skill']]);
+      expect(all).toEqual(['reading-1', ['skill', 'industry', 'narrative']]);
+    });
+
     it('makes no call when a reading of the user started within 10 minutes', async () => {
       recent = true;
 

@@ -57,7 +57,8 @@ describe('ScoreV3Service', () => {
     readings.items.mockResolvedValue(READING.items);
 
     await expect(service.readingFor('auth0|u')).resolves.toEqual(READING);
-    expect(readings.items).toHaveBeenCalledWith('reading-1');
+    // Skill items only, while there are no other requirements.
+    expect(readings.items).toHaveBeenCalledWith('reading-1', ['skill']);
   });
 
   it('has no reading before the first one is done', async () => {

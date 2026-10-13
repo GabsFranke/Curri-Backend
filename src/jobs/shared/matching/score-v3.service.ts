@@ -38,7 +38,9 @@ export class ScoreV3Service {
     return {
       readingId: current.id,
       reading: current.reading,
-      items: await this.readings.items(current.id),
+      // Only skill items: industry and narrative items are matched by other
+      // requirements, which come with the posting reading v2.
+      items: await this.readings.items(current.id, ['skill']),
     };
   }
 
