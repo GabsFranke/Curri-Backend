@@ -19,7 +19,7 @@ export type V3Reading = Pick<V3Candidate, 'readingId' | 'reading' | 'items'>;
  * once per batch and scores each job with {@link scoreJobV3}, embedding the
  * requirement phrases through the phrase cache. Makes no LLM call; a
  * missing reading is started in the background by
- * `ProfileReadingService.current`.
+ * `ProfileReadingService.currentWithItems`.
  */
 @Injectable()
 export class ScoreV3Service {
@@ -29,18 +29,26 @@ export class ScoreV3Service {
     private readonly matcher: SkillMatcherService,
   ) {}
 
-  /** The user's current reading (possibly stale) with its items, or null. */
+  /**
+   * The user's current reading (possibly stale) with its items, read
+   * together, or null. A reading that lists skills but comes without any
+   * skill item counts as none: scoring it would mark every requirement
+   * missing and store biased v3 scores, so the batch goes without v3.
+   */
   async readingFor(userId: string): Promise<V3Reading | null> {
-    const current = await this.readings.current(userId);
-    if (!current) {
+    // Only skill items: industry and narrative items are matched by other
+    // requirements, which come with the posting reading v2.
+    const current = await this.readings.currentWithItems(userId, ['skill']);
+    if (
+      !current ||
+      (current.reading.skills.length > 0 && current.items.length === 0)
+    ) {
       return null;
     }
     return {
       readingId: current.id,
       reading: current.reading,
-      // Only skill items: industry and narrative items are matched by other
-      // requirements, which come with the posting reading v2.
-      items: await this.readings.items(current.id, ['skill']),
+      items: current.items,
     };
   }
 

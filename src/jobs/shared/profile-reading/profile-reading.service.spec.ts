@@ -242,6 +242,69 @@ describe('ProfileReadingService', () => {
     });
   });
 
+  describe('currentWithItems', () => {
+    /** A transaction client serving `reading` and one skill item. */
+    const txClient = (reading: unknown) => ({
+      profileItemVersion: {
+        findMany: jest.fn().mockResolvedValue([{ id: 'v-skill' }]),
+      },
+      profileReading: { findFirst: jest.fn().mockResolvedValue(reading) },
+      $queryRaw: jest.fn().mockResolvedValue([
+        {
+          kind: 'skill',
+          text: 'TypeScript (TS): Built it.',
+          evidence: 'Built it.',
+          embedding: '[1,0]',
+        },
+      ]),
+    });
+
+    it('reads the reading and its items in one REPEATABLE READ transaction', async () => {
+      const client = txClient({ id: 'reading-1', reading: REPLY });
+      prisma.$transaction.mockImplementationOnce(
+        (fn: (c: unknown) => Promise<unknown>) => fn(client),
+      );
+
+      const found = await service.currentWithItems(USER, ['skill']);
+
+      expect(found).toMatchObject({
+        id: 'reading-1',
+        fresh: true,
+        items: [
+          {
+            kind: 'skill',
+            text: 'TypeScript (TS): Built it.',
+            evidence: 'Built it.',
+            embedding: [1, 0],
+          },
+        ],
+      });
+      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+        isolationLevel: 'RepeatableRead',
+      });
+      // Everything went through the transaction, nothing around it.
+      expect(client.$queryRaw.mock.calls[0].slice(1)).toEqual([
+        'reading-1',
+        ['skill'],
+      ]);
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(prisma.profileReading.findFirst).not.toHaveBeenCalled();
+      expect(llmProxy.getChatModel).not.toHaveBeenCalled();
+    });
+
+    it('starts a reading in the background when there is none', async () => {
+      prisma.$transaction.mockImplementationOnce(
+        (fn: (c: unknown) => Promise<unknown>) => fn(txClient(null)),
+      );
+      const ensureFresh = jest
+        .spyOn(service, 'ensureFresh')
+        .mockResolvedValue();
+
+      await expect(service.currentWithItems(USER)).resolves.toBeNull();
+      expect(ensureFresh).toHaveBeenCalledWith(USER);
+    });
+  });
+
   describe('ensureFresh', () => {
     it('claims with ON CONFLICT DO NOTHING under the user lock, reads once and stores the items', async () => {
       await service.ensureFresh(USER);

@@ -30,12 +30,12 @@ const REQUIREMENTS = {
 };
 
 describe('ScoreV3Service', () => {
-  let readings: { current: jest.Mock; items: jest.Mock };
+  let readings: { currentWithItems: jest.Mock };
   let phrases: { embed: jest.Mock };
   let service: ScoreV3Service;
 
   beforeEach(() => {
-    readings = { current: jest.fn(), items: jest.fn() };
+    readings = { currentWithItems: jest.fn() };
     phrases = {
       embed: jest.fn((list: string[]) =>
         Promise.resolve(list.map(() => [0.9, 0.1])),
@@ -48,24 +48,52 @@ describe('ScoreV3Service', () => {
     );
   });
 
-  it('loads the current reading (fresh or stale) with its items', async () => {
-    readings.current.mockResolvedValue({
+  it('loads the current reading (fresh or stale) together with its items', async () => {
+    readings.currentWithItems.mockResolvedValue({
       id: 'reading-1',
       reading: READING.reading,
       fresh: false,
+      items: READING.items,
     });
-    readings.items.mockResolvedValue(READING.items);
 
     await expect(service.readingFor('auth0|u')).resolves.toEqual(READING);
     // Skill items only, while there are no other requirements.
-    expect(readings.items).toHaveBeenCalledWith('reading-1', ['skill']);
+    expect(readings.currentWithItems).toHaveBeenCalledWith('auth0|u', [
+      'skill',
+    ]);
   });
 
   it('has no reading before the first one is done', async () => {
-    readings.current.mockResolvedValue(null);
+    readings.currentWithItems.mockResolvedValue(null);
 
     await expect(service.readingFor('auth0|u')).resolves.toBeNull();
-    expect(readings.items).not.toHaveBeenCalled();
+  });
+
+  it('treats a reading with skills but no skill items as no reading', async () => {
+    readings.currentWithItems.mockResolvedValue({
+      id: 'reading-1',
+      reading: READING.reading,
+      fresh: true,
+      items: [],
+    });
+
+    await expect(service.readingFor('auth0|u')).resolves.toBeNull();
+  });
+
+  it('keeps a reading that lists no skills, which has no skill items to find', async () => {
+    const noSkills = { ...READING.reading, skills: [] };
+    readings.currentWithItems.mockResolvedValue({
+      id: 'reading-1',
+      reading: noSkills,
+      fresh: true,
+      items: [],
+    });
+
+    await expect(service.readingFor('auth0|u')).resolves.toEqual({
+      readingId: 'reading-1',
+      reading: noSkills,
+      items: [],
+    });
   });
 
   it('embeds only the alternatives the exact pass leaves unmet, as queries', async () => {

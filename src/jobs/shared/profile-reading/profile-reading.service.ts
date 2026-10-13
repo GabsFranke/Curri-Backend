@@ -2,7 +2,7 @@ import { createHash } from 'crypto';
 import { Injectable } from '@nestjs/common';
 import {
   ChunkType,
-  type Prisma,
+  Prisma,
   ProfileItemStatus,
   type SectionType,
 } from '@prisma/client';
@@ -89,6 +89,14 @@ export interface ReadingItem {
   embedding: number[];
 }
 
+const ALL_ITEM_KINDS: ReadingItemKind[] = ['skill', 'industry', 'narrative'];
+
+/** What reads a reading: the client, or one of its transactions. */
+type ReadingClient = Pick<
+  Prisma.TransactionClient,
+  'profileItemVersion' | 'profileReading' | '$queryRaw'
+>;
+
 /** An ACTIVE profile item, as read. */
 interface ActiveItem {
   id: string;
@@ -157,9 +165,59 @@ export class ProfileReadingService {
    * ({@link ensureFresh}, not awaited).
    */
   async current(userId: string): Promise<CurrentReading | null> {
-    const fingerprint = readingFingerprint(await this.activeVersionIds(userId));
+    const found = await this.findCurrent(this.prisma, userId);
+    if (!found?.fresh) {
+      void this.ensureFresh(userId);
+    }
+    return found;
+  }
 
-    const fresh = await this.prisma.profileReading.findFirst({
+  /**
+   * {@link current} with the reading's items of `kinds`, read in one
+   * REPEATABLE READ transaction: a reading stored meanwhile by another
+   * instance, which deletes the older readings and their items, cannot
+   * leave the reading without its items.
+   */
+  async currentWithItems(
+    userId: string,
+    kinds: ReadingItemKind[] = ALL_ITEM_KINDS,
+  ): Promise<(CurrentReading & { items: ReadingItem[] }) | null> {
+    const found = await this.prisma.$transaction(
+      async (tx) => {
+        const reading = await this.findCurrent(tx, userId);
+        return (
+          reading && {
+            ...reading,
+            items: await this.readItems(tx, reading.id, kinds),
+          }
+        );
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    if (!found?.fresh) {
+      void this.ensureFresh(userId);
+    }
+    return found;
+  }
+
+  /** The embedded items of a reading of the given kinds (all by default), in order. */
+  items(
+    readingId: string,
+    kinds: ReadingItemKind[] = ALL_ITEM_KINDS,
+  ): Promise<ReadingItem[]> {
+    return this.readItems(this.prisma, readingId, kinds);
+  }
+
+  /** {@link current} without starting a reading, through `client`. */
+  private async findCurrent(
+    client: ReadingClient,
+    userId: string,
+  ): Promise<CurrentReading | null> {
+    const fingerprint = readingFingerprint(
+      await this.activeVersionIds(userId, client),
+    );
+
+    const fresh = await client.profileReading.findFirst({
       where: {
         auth0_user_id: userId,
         fingerprint,
@@ -173,9 +231,7 @@ export class ProfileReadingService {
       return freshReading;
     }
 
-    void this.ensureFresh(userId);
-
-    const stale = await this.prisma.profileReading.findFirst({
+    const stale = await client.profileReading.findFirst({
       where: { auth0_user_id: userId, status: 'done' },
       orderBy: { created_at: 'desc' },
       select: { id: true, reading: true },
@@ -183,12 +239,12 @@ export class ProfileReadingService {
     return stale ? this.usable(stale, false) : null;
   }
 
-  /** The embedded items of a reading of the given kinds (all by default), in order. */
-  async items(
+  private async readItems(
+    client: ReadingClient,
     readingId: string,
-    kinds: ReadingItemKind[] = ['skill', 'industry', 'narrative'],
+    kinds: ReadingItemKind[],
   ): Promise<ReadingItem[]> {
-    const rows = await this.prisma.$queryRaw<
+    const rows = await client.$queryRaw<
       Array<{
         kind: ReadingItemKind;
         text: string;
@@ -256,8 +312,11 @@ export class ProfileReadingService {
   }
 
   /** The ids of the user's ACTIVE profile versions, of every section. */
-  private async activeVersionIds(userId: string): Promise<string[]> {
-    const rows = await this.prisma.profileItemVersion.findMany({
+  private async activeVersionIds(
+    userId: string,
+    client: ReadingClient = this.prisma,
+  ): Promise<string[]> {
+    const rows = await client.profileItemVersion.findMany({
       where: { auth0_user_id: userId, status: ProfileItemStatus.ACTIVE },
       select: { id: true },
     });
