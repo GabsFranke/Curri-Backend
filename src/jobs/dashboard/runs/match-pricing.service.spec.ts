@@ -2,6 +2,7 @@ import type { JobPosting } from '@prisma/client';
 import type { JobCacheService } from '../../shared/cache/job-cache.service';
 import { KEYWORD_FALLBACK_MODEL } from '../../shared/cache/job-cache.service';
 import { jobContentHash } from '../../shared/extraction/requirement-extractor.service';
+import type { ProfileReadingService } from '../../shared/profile-reading/profile-reading.service';
 import { MatchPricingService } from './match-pricing.service';
 
 const posting = (n: number): JobPosting =>
@@ -53,6 +54,7 @@ describe('MatchPricingService', () => {
     };
     const service = new MatchPricingService(
       jobCache as unknown as JobCacheService,
+      {} as ProfileReadingService,
     );
 
     const priced = await service.price([
@@ -101,6 +103,7 @@ describe('MatchPricingService', () => {
     const jobCache = { getByHashes: jest.fn().mockResolvedValue(new Map()) };
     const service = new MatchPricingService(
       jobCache as unknown as JobCacheService,
+      {} as ProfileReadingService,
     );
     const tx = {};
 
@@ -118,10 +121,22 @@ describe('MatchPricingService', () => {
     expect(jobCache.getByHashes).toHaveBeenCalledWith(['hash-1'], tx);
   });
 
+  it('says whether a run would read the profile, as the reading service does', async () => {
+    const readings = { needsReading: jest.fn().mockResolvedValue(true) };
+    const service = new MatchPricingService(
+      {} as JobCacheService,
+      readings as unknown as ProfileReadingService,
+    );
+
+    await expect(service.readingNeeded('auth0|u')).resolves.toBe(true);
+    expect(readings.needsReading).toHaveBeenCalledWith('auth0|u');
+  });
+
   it('makes no query for no postings', async () => {
     const jobCache = { getByHashes: jest.fn() };
     const service = new MatchPricingService(
       jobCache as unknown as JobCacheService,
+      {} as ProfileReadingService,
     );
 
     expect(await service.price([])).toEqual([]);

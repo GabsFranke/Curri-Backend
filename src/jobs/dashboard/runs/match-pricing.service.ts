@@ -4,6 +4,7 @@ import {
   JobCacheService,
   KEYWORD_FALLBACK_MODEL,
 } from '../../shared/cache/job-cache.service';
+import { ProfileReadingService } from '../../shared/profile-reading/profile-reading.service';
 import type { JobListing } from '../../types/job.types';
 import {
   contentHashForUser,
@@ -29,11 +30,24 @@ export interface PricedPosting extends PricedJob {
  * (with the description the user pasted, when there is one), and whether
  * its requirements are cached under that content hash (fresh and not a
  * keyword fallback, which the extractor treats as a miss). One cache query
- * for the whole list. Makes no LLM call.
+ * for the whole list. Also says whether a run would read the profile, which
+ * the estimate prices once per run. Makes no LLM call.
  */
 @Injectable()
 export class MatchPricingService {
-  constructor(private readonly jobCache: JobCacheService) {}
+  constructor(
+    private readonly jobCache: JobCacheService,
+    private readonly readings: ProfileReadingService,
+  ) {}
+
+  /**
+   * Whether a match run of the user started now would make a profile
+   * reading call (`ProfileReadingService.needsReading`): the estimate's
+   * `reading` option. Starts nothing.
+   */
+  readingNeeded(userId: string): Promise<boolean> {
+    return this.readings.needsReading(userId);
+  }
 
   /**
    * `states` priced, in the same order. `client`: the transaction to read

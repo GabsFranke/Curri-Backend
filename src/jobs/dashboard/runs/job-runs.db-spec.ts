@@ -52,11 +52,14 @@ import {
   MATCH_SCORER_VERSION,
 } from '../../shared/matching/score-v3.util';
 import { SkillMatcherService } from '../../shared/matching/skill-matcher.service';
-import type {
+import {
   ProfileReadingService,
-  ReadingWait,
-  ReadingWithItems,
+  type ReadingWait,
+  type ReadingWithItems,
+  readingFingerprint,
 } from '../../shared/profile-reading/profile-reading.service';
+import { PROFILE_READING_PROMPT_VERSION } from '../../shared/profile-reading/profile-reading.prompt';
+import type { ProfileChunkGeneratorService } from '../../../profile-data/services/profile-chunk-generator.service';
 import { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import { ProviderQueryLogService } from '../../shared/postings/provider-query-log.service';
@@ -290,7 +293,18 @@ function buildHarness() {
     logger,
   );
   const scheduler = new TestScheduler();
-  const pricing = new MatchPricingService(new JobCacheService(prisma, logger));
+  // A real reader for needsReading only: these runs never read a profile.
+  const readingService = new ProfileReadingService(
+    prisma,
+    llmProxy,
+    {} as RequirementExtractorService,
+    {} as ProfileChunkGeneratorService,
+    logger,
+  );
+  const pricing = new MatchPricingService(
+    new JobCacheService(prisma, logger),
+    readingService,
+  );
   const feedWhere = new FeedWhereResolver(
     prisma,
     new ExchangeRatesService(prisma, logger),
@@ -365,6 +379,7 @@ function buildHarness() {
     jobSearch,
     postings,
     readings,
+    readingService,
     extractor,
     billingService,
     billing,
@@ -1468,6 +1483,135 @@ describe('job runs on a real database (5899)', () => {
     }
 
     describe('billing', () => {
+      /** Caches the requirements of the postings' current content. */
+      async function cacheRequirements(
+        postingIds: string[],
+      ): Promise<string[]> {
+        const hashes = (
+          await h.prisma.jobPosting.findMany({
+            where: { id: { in: postingIds } },
+            select: { content_hash: true },
+          })
+        ).map((row) => row.content_hash);
+        await h.prisma.jobRequirementsCache.createMany({
+          data: hashes.map((jobHash) => ({
+            job_hash: jobHash,
+            must_have_skills: ['React'],
+            nice_to_have_skills: [],
+            seniority_level: 'mid',
+            model_used: 'quality-model',
+          })),
+        });
+        return hashes;
+      }
+
+      /** The extractor serves the next `count` jobs from the cache. */
+      function cacheHits(count: number): void {
+        for (let i = 0; i < count; i++) {
+          h.extractor.extractRequirementsWithUsage.mockImplementationOnce(
+            (): Promise<RequirementExtraction> =>
+              Promise.resolve({
+                requirements: {
+                  id: 'cache',
+                  jobHash: 'hash',
+                  requirements: {
+                    mustHaveSkills: ['React'],
+                    niceToHaveSkills: [],
+                    minYearsExperience: 0,
+                    seniorityLevel: 'mid',
+                    domain: '',
+                    roleCategory: '',
+                    confidence: 0.9,
+                    extractedAt: new Date(),
+                    modelUsed: 'quality-model',
+                  },
+                  createdAt: new Date(),
+                  updatedAt: new Date(),
+                },
+                usage: null,
+                fallback: false,
+                fromCache: true,
+              }),
+          );
+        }
+      }
+
+      it('a run of cached jobs that needs no profile reading is estimated at 0, runs on a 0 balance and charges nothing', async () => {
+        const userId = await createUser({ balanceCents: 0 });
+        const postingIds = await seedMany(userId, 2);
+        const hashes = await cacheRequirements(postingIds);
+        try {
+          const estimate = await h.matchRuns.estimate(userId, { postingIds });
+          expect(estimate).toMatchObject({
+            free: false,
+            cachedJobs: 2,
+            estimatedCostCents: 0,
+            sufficientBalance: true,
+            affordableJobs: 2,
+          });
+
+          cacheHits(2);
+          const queued = await h.matchRuns.start(userId, {
+            postingIds,
+            maxCostCents: 0,
+          });
+          await h.scheduler.drain();
+
+          const run = await runOf(queued.id);
+          expect(run).toMatchObject({
+            status: 'completed',
+            scored: 2,
+            prompt_tokens: 0,
+            completion_tokens: 0,
+          });
+          expect(run.usage).toEqual([]);
+          expect(run.cost_cents?.toNumber() ?? 0).toBe(0);
+          expect(await chargesOf(userId)).toHaveLength(0);
+          expect(await balanceOf(userId)).toBe(0);
+        } finally {
+          await h.prisma.jobRequirementsCache.deleteMany({
+            where: { job_hash: { in: hashes } },
+          });
+        }
+      });
+
+      it('estimates one profile reading when the user has a profile and no reading of it', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
+        const postingIds = await seedMany(userId, 2);
+        const hashes = await cacheRequirements(postingIds);
+        try {
+          const before = await h.matchRuns.estimate(userId, { postingIds });
+          await h.prisma.profileItemVersion.create({
+            data: {
+              auth0_user_id: userId,
+              canonical_id: randomUUID(),
+              section_type: SectionType.SKILLS,
+              version: 1,
+              status: ProfileItemStatus.ACTIVE,
+              created_by: CreatorType.USER,
+              data: { skill_name: 'React' },
+            },
+          });
+          const after = await h.matchRuns.estimate(userId, { postingIds });
+
+          expect(before.estimatedCostCents).toBe(0);
+          expect(after.estimatedCostCents).toBe(
+            costOf([
+              {
+                model: 'fast-model',
+                promptTokens: Math.ceil(3_300 * 1.25),
+                completionTokens: Math.ceil(3_500 * 1.25),
+              },
+            ]),
+          );
+          expect(after.estimatedCostCents).toBeGreaterThan(0);
+        } finally {
+          await h.prisma.jobRequirementsCache.deleteMany({
+            where: { job_hash: { in: hashes } },
+          });
+        }
+      });
+
       it('a run of 120 postings makes 3 chunked matchJobs calls and one deduction of the sum', async () => {
         const userId = await createUser({ balanceCents: 100_000 });
         await seedMany(userId, 120);
@@ -2557,6 +2701,7 @@ describe('job runs on a real database (5899)', () => {
         );
         const pricing = new MatchPricingService(
           new JobCacheService(small, h.logger),
+          h.readingService,
         );
         const queue = new MatchQueueService(
           small,
@@ -2757,9 +2902,27 @@ describe('job runs on a real database (5899)', () => {
       new ScoreSettingsService(h.prisma, h.userState, h.settlement);
 
     /** A user with a filled profile who already used the free match. */
+    /**
+     * A user past the free match, with a done reading of their profile (the
+     * limits below are sized to extractions: no reading call to price).
+     */
     async function scorer(balanceCents = 1000): Promise<string> {
       const userId = await createUser({ balanceCents, freeEligible: true });
       await h.userState.claimFreeMatch(userId);
+      const ids = await h.prisma.profileItemVersion.findMany({
+        where: { auth0_user_id: userId, status: ProfileItemStatus.ACTIVE },
+        select: { id: true },
+      });
+      await h.prisma.profileReading.create({
+        data: {
+          auth0_user_id: userId,
+          fingerprint: readingFingerprint(ids.map((row) => row.id)),
+          prompt_version: PROFILE_READING_PROMPT_VERSION,
+          model: 'quality-model',
+          status: 'done',
+          reading: {},
+        },
+      });
       return userId;
     }
 

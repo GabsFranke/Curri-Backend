@@ -125,7 +125,7 @@ describe('MatchRunWorker', () => {
   let matching: { matchJobs: jest.Mock };
   let writer: { writeScore: jest.Mock };
   let settlement: { chargeOnce: jest.Mock; settleEnded: jest.Mock };
-  let pricing: { price: jest.Mock };
+  let pricing: { price: jest.Mock; readingNeeded: jest.Mock };
   let billing: {
     getBalanceCents: jest.Mock;
     largestAffordablePrefix: jest.Mock;
@@ -304,6 +304,7 @@ describe('MatchRunWorker', () => {
           list.map((item) => ({ listing: item.posting, cached: false })),
         ),
       ),
+      readingNeeded: jest.fn().mockResolvedValue(false),
     };
     billing = {
       getBalanceCents: jest.fn().mockResolvedValue(100),
@@ -802,6 +803,7 @@ describe('MatchRunWorker', () => {
         expect.any(Array),
         1,
         2,
+        { reading: false },
       );
       expect(run.skipped).toEqual([
         { postingId: 'gone', reason: 'NOT_FOUND' },
@@ -817,6 +819,20 @@ describe('MatchRunWorker', () => {
       ).toHaveLength(1);
     });
 
+    it('prices the profile reading the run will make in its prefix', async () => {
+      pricing.readingNeeded.mockResolvedValue(true);
+
+      await executed();
+
+      expect(pricing.readingNeeded).toHaveBeenCalledWith(USER);
+      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
+        expect.any(Array),
+        expect.any(Number),
+        expect.any(Number),
+        { reading: true },
+      );
+    });
+
     it('never goes above the estimate it was queued with: the rest is COST_LIMIT', async () => {
       run.estimated_cost_cents = new Prisma.Decimal(1);
 
@@ -826,6 +842,7 @@ describe('MatchRunWorker', () => {
         expect.any(Array),
         1,
         2,
+        { reading: false },
       );
       expect(run.skipped).toEqual([
         { postingId: 'gone', reason: 'NOT_FOUND' },
@@ -878,6 +895,7 @@ describe('MatchRunWorker', () => {
         expect.any(Array),
         10,
         12,
+        { reading: false },
       );
       expect(run).toMatchObject({ status: 'completed', scored: 10 });
       expect(

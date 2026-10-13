@@ -220,7 +220,10 @@ export class MatchQueueService {
    * 5. Inserts the queued run (no lease) with its reservation.
    */
   async enqueue(userId: string, input: EnqueueInput): Promise<QueuedRun> {
-    const priced = await this.pricing.price(input.states);
+    const [priced, reading] = await Promise.all([
+      this.pricing.price(input.states),
+      this.pricing.readingNeeded(userId),
+    ]);
     const queued = await this.userState.withBilledOperationLock(
       userId,
       async (tx) => {
@@ -266,7 +269,7 @@ export class MatchQueueService {
 
         let estimate: number | null = null;
         if (!free) {
-          estimate = this.billing.estimateRunCostCents(jobs);
+          estimate = this.billing.estimateRunCostCents(jobs, { reading });
           if (
             input.maxCostCents !== undefined &&
             estimate > input.maxCostCents
@@ -328,6 +331,7 @@ export class MatchQueueService {
     userId: string,
     input: AutoEnqueueInput,
   ): Promise<AutoEnqueueDecision> {
+    const reading = await this.pricing.readingNeeded(userId);
     let decision: AutoEnqueueDecision;
     try {
       decision = await this.userState.withBilledOperationLock(
@@ -401,6 +405,7 @@ export class MatchQueueService {
             jobs,
             budget,
             maxJobs,
+            { reading },
           );
           const amounts = {
             balanceCents,
@@ -409,6 +414,7 @@ export class MatchQueueService {
           if (prefix.jobs === 0) {
             const requiredCents = this.billing.estimateRunCostCents(
               jobs.slice(0, 1),
+              { reading },
             );
             return skipped(
               requiredCents > limitCents
@@ -424,6 +430,7 @@ export class MatchQueueService {
             const nextFits =
               this.billing.estimateRunCostCents(
                 jobs.slice(0, prefix.jobs + 1),
+                { reading },
               ) <= budget;
             stoppedBy =
               prefix.jobs === maxJobs && nextFits
@@ -534,8 +541,11 @@ export class MatchQueueService {
     if (!isScorable(state)) {
       throw descriptionTooShortError();
     }
-    const priced = await this.pricing.price([state]);
-    const estimate = this.billing.estimateRunCostCents(priced);
+    const [priced, reading] = await Promise.all([
+      this.pricing.price([state]),
+      this.pricing.readingNeeded(userId),
+    ]);
+    const estimate = this.billing.estimateRunCostCents(priced, { reading });
 
     const outcome = await this.userState.withBilledOperationLock(
       userId,
@@ -589,6 +599,7 @@ export class MatchQueueService {
                 rest.flatMap((id) => byId.get(id) ?? []),
                 tx,
               ),
+              { reading },
             );
             reserved = reserved.minus(
               Prisma.Decimal.min(

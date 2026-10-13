@@ -89,13 +89,19 @@ export class MatchRunsService {
   ): Promise<ScoreEstimateDto> {
     const selection = requestedSelection(request);
     await this.queue.recover(userId);
-    const [freeMatchUsed, profileSectionsFilled, balanceCents, active] =
-      await Promise.all([
-        this.userState.isFreeMatchUsed(userId),
-        this.userState.countFilledSections(userId),
-        this.billing.getBalanceCents(userId),
-        this.userState.activeRuns(this.prisma, userId),
-      ]);
+    const [
+      freeMatchUsed,
+      profileSectionsFilled,
+      balanceCents,
+      active,
+      reading,
+    ] = await Promise.all([
+      this.userState.isFreeMatchUsed(userId),
+      this.userState.countFilledSections(userId),
+      this.billing.getBalanceCents(userId),
+      this.userState.activeRuns(this.prisma, userId),
+      this.pricing.readingNeeded(userId),
+    ]);
     const freeMatchEligible =
       profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED;
     const free = !freeMatchUsed && freeMatchEligible;
@@ -108,7 +114,7 @@ export class MatchRunsService {
     const priced = await this.pricing.price(resolved.states);
     const estimatedCostCents = free
       ? 0
-      : this.billing.estimateRunCostCents(priced);
+      : this.billing.estimateRunCostCents(priced, { reading });
     const reserved = await this.userState.heldCents(
       this.prisma,
       userId,
@@ -154,6 +160,7 @@ export class MatchRunsService {
             priced,
             availableCents,
             priced.length,
+            { reading },
           ).jobs,
       queueAhead: {
         runs: bulk.length,

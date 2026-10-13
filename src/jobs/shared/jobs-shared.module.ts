@@ -85,6 +85,7 @@ import { JobSearchService } from './services/job-search.service';
     RequirementExtractorService,
     SkillMatcherService,
     MatchingService,
+    ProfileReadingService,
     JobPostingsService,
     ProviderQueryLogService,
     DeduplicationService,

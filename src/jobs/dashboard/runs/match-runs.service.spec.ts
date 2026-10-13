@@ -128,7 +128,7 @@ describe('MatchRunsService', () => {
     'getBalanceCents' | 'estimateRunCostCents' | 'largestAffordablePrefix',
     jest.Mock
   >;
-  let pricing: { price: jest.Mock };
+  let pricing: { price: jest.Mock; readingNeeded: jest.Mock };
   let selections: { resolve: jest.Mock };
   let queue: Record<'recover' | 'enqueue' | 'scoreCard' | 'cancel', jest.Mock>;
   let service: MatchRunsService;
@@ -171,6 +171,7 @@ describe('MatchRunsService', () => {
           })),
         ),
       ),
+      readingNeeded: jest.fn().mockResolvedValue(false),
     };
     selections = { resolve: jest.fn().mockResolvedValue(resolution()) };
     queue = {
@@ -238,6 +239,7 @@ describe('MatchRunsService', () => {
         expect.any(Array),
         59.5,
         2,
+        { reading: false },
       );
       expect(estimate).toEqual({
         selectionKind: 'filters',
@@ -303,6 +305,26 @@ describe('MatchRunsService', () => {
       });
     });
 
+    it('prices the profile reading when a run would read the profile', async () => {
+      pricing.readingNeeded.mockResolvedValue(true);
+
+      await service.estimate(USER, {
+        selection: { kind: 'filters', filters: {}, view: 'all' },
+      });
+
+      expect(pricing.readingNeeded).toHaveBeenCalledWith(USER);
+      expect(billing.estimateRunCostCents).toHaveBeenCalledWith(
+        expect.any(Array),
+        { reading: true },
+      );
+      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
+        expect.any(Array),
+        expect.any(Number),
+        expect.any(Number),
+        { reading: true },
+      );
+    });
+
     it('reports an available balance of 0 when the paid runs hold more than the balance', async () => {
       billing.getBalanceCents.mockResolvedValue(2);
       userState.activeRuns.mockResolvedValue([
@@ -321,6 +343,7 @@ describe('MatchRunsService', () => {
         expect.any(Array),
         0,
         expect.any(Number),
+        { reading: false },
       );
     });
 

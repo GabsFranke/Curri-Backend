@@ -109,7 +109,7 @@ describe('MatchQueueService', () => {
     'estimateRunCostCents' | 'getBalanceCents' | 'largestAffordablePrefix',
     jest.Mock
   >;
-  let pricing: { price: jest.Mock };
+  let pricing: { price: jest.Mock; readingNeeded: jest.Mock };
   let settlement: Record<'settleEnded' | 'recoverExpired', jest.Mock>;
   let worker: { execute: jest.Mock };
   let scheduler: { schedule: jest.Mock };
@@ -213,6 +213,7 @@ describe('MatchQueueService', () => {
           })),
         ),
       ),
+      readingNeeded: jest.fn().mockResolvedValue(false),
     };
     settlement = {
       settleEnded: jest.fn().mockResolvedValue(undefined),
@@ -244,6 +245,18 @@ describe('MatchQueueService', () => {
   });
 
   describe('enqueue', () => {
+    it('reserves the profile reading a paid run will make', async () => {
+      pricing.readingNeeded.mockResolvedValue(true);
+
+      await queue.enqueue(USER, input());
+
+      expect(pricing.readingNeeded).toHaveBeenCalledWith(USER);
+      expect(billing.estimateRunCostCents).toHaveBeenCalledWith(
+        expect.any(Array),
+        { reading: true },
+      );
+    });
+
     it('inserts a queued paid bulk run with its reservation, then schedules the pump', async () => {
       runs = [
         active({ id: 'older', posting_ids: ['x'], queue_seq: 3 }),
@@ -641,6 +654,7 @@ describe('MatchQueueService', () => {
         expect.any(Array),
         30,
         200,
+        { reading: false },
       );
       expect(decision).toMatchObject({
         limitCents: 30,

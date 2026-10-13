@@ -336,12 +336,15 @@ export class MatchRunWorker {
       'INSUFFICIENT_BALANCE' | 'COST_LIMIT'
     > = 'INSUFFICIENT_BALANCE';
     if (!run.free && candidates.length > 0) {
-      const priced = await this.pricing.price(
-        candidates.map((candidate) => ({
-          posting_id: candidate.posting.id,
-          ...candidate,
-        })),
-      );
+      const [priced, reading] = await Promise.all([
+        this.pricing.price(
+          candidates.map((candidate) => ({
+            posting_id: candidate.posting.id,
+            ...candidate,
+          })),
+        ),
+        this.pricing.readingNeeded(userId),
+      ]);
       // Only the running run of the other lane can be charged before this
       // one ends; queued runs start after it.
       const others = (
@@ -358,6 +361,7 @@ export class MatchRunWorker {
         priced,
         Math.min(available, costLimit),
         priced.length,
+        { reading },
       );
       scored = candidates.slice(0, prefix.jobs);
       estimate = prefix.costCents;
