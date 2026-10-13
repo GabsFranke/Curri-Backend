@@ -1,0 +1,243 @@
+/**
+ * Real-database checks of the profile chunk embeddings: the concurrency case
+ * mocks cannot prove (the advisory lock around the delete and insert).
+ *
+ * Not part of the default suite (the file name does not end in
+ * `.spec.ts`). Run it against the throwaway database only:
+ *
+ *   PROFILE_EMBEDDINGS_TEST_DATABASE_URL=postgresql://curri:curri@localhost:5899/curri_jobs_test \
+ *     npx jest src/profile-data --testRegex='db-spec\.ts$' --coverage=false --runInBand
+ *
+ * Every row it writes belongs to its own random users and is deleted
+ * afterwards. No model is called: the embedding proxy is a stub.
+ */
+import { randomUUID } from 'crypto';
+import {
+  CreatorType,
+  type Prisma,
+  PrismaClient,
+  ProfileItemStatus,
+  SectionType,
+} from '@prisma/client';
+import type { PrismaService } from '../database/prisma.service';
+import type { LlmProxyService } from '../llm-proxy/llm-proxy.service';
+import type { LoggerService } from '../logger/logger.service';
+import { ProfileChunkGeneratorService } from './services/profile-chunk-generator.service';
+import { ProfileEmbeddingService } from './services/profile-embedding.service';
+
+const DB_URL = process.env.PROFILE_EMBEDDINGS_TEST_DATABASE_URL ?? '';
+if (!/^postgresql:\/\/[^@\s]+@localhost:5899\/curri_jobs_test$/.test(DB_URL)) {
+  throw new Error(
+    'Set PROFILE_EMBEDDINGS_TEST_DATABASE_URL to the throwaway 5899 curri_jobs_test database',
+  );
+}
+
+jest.setTimeout(60_000);
+
+/** A 1024-dimension vector with `1` on the given axis. */
+const axis = (index: number): number[] => {
+  const vector = new Array<number>(1024).fill(0);
+  vector[index] = 1;
+  return vector;
+};
+
+const prisma = new PrismaClient({
+  datasources: { db: { url: DB_URL } },
+}) as unknown as PrismaService;
+const logger = {
+  log: jest.fn(),
+  warn: jest.fn(),
+  error: jest.fn(),
+  debug: jest.fn(),
+  setContext: jest.fn(),
+} as unknown as LoggerService;
+const proxy = {
+  generateEmbeddings: jest.fn((texts: string[]) =>
+    Promise.resolve(texts.map((_text, index) => axis(index))),
+  ),
+};
+const embeddings = new ProfileEmbeddingService(
+  prisma,
+  proxy as unknown as LlmProxyService,
+  logger,
+  new ProfileChunkGeneratorService(logger),
+);
+
+const users: string[] = [];
+
+async function newUser(): Promise<string> {
+  const userId = `profile-embeddings-test|${randomUUID()}`;
+  await prisma.appUser.create({
+    data: {
+      auth0_user_id: userId,
+      email: `${randomUUID()}@profile-embeddings-test.local`,
+    },
+  });
+  users.push(userId);
+  return userId;
+}
+
+async function createVersion(
+  userId: string,
+  options: {
+    canonicalId?: string;
+    version?: number;
+    status: ProfileItemStatus;
+    sectionType?: SectionType;
+    data: Prisma.InputJsonValue;
+  },
+): Promise<string> {
+  const created = await prisma.profileItemVersion.create({
+    data: {
+      auth0_user_id: userId,
+      canonical_id: options.canonicalId ?? randomUUID(),
+      section_type: options.sectionType ?? SectionType.EXPERIENCE,
+      version: options.version ?? 1,
+      status: options.status,
+      created_by: CreatorType.USER,
+      data: options.data,
+    },
+  });
+  return created.id;
+}
+
+/** The chunk rows of a version, in index order. */
+function chunkRows(versionId: string) {
+  return prisma.$queryRaw<
+    Array<{ chunk_index: number; chunk_text: string; embedded: boolean }>
+  >`
+    SELECT chunk_index, chunk_text, content_embedding IS NOT NULL AS embedded
+    FROM user_content.profile_item_chunks
+    WHERE version_id = ${versionId}
+    ORDER BY chunk_index, created_at
+  `;
+}
+
+const EXPERIENCE = {
+  job_title: 'Backend Engineer',
+  company_name: 'Acme',
+  description: 'Built the billing service in TypeScript',
+  highlights: ['Cut invoice time by half', 'Mentored two engineers'],
+};
+const EXPERIENCE_TEXTS = [
+  'Backend Engineer at Acme',
+  EXPERIENCE.description,
+  ...EXPERIENCE.highlights,
+];
+
+afterAll(async () => {
+  // Versions and their chunks cascade from the users.
+  await prisma.appUser.deleteMany({ where: { auth0_user_id: { in: users } } });
+  await prisma.$disconnect();
+});
+
+beforeEach(() => {
+  proxy.generateEmbeddings.mockClear();
+});
+
+describe('ProfileEmbeddingService.writeChunks', () => {
+  it('writes one embedded row per chunk of an ACTIVE version', async () => {
+    const userId = await newUser();
+    const versionId = await createVersion(userId, {
+      status: ProfileItemStatus.ACTIVE,
+      data: EXPERIENCE,
+    });
+
+    await expect(embeddings.writeChunks(versionId)).resolves.toBe(4);
+
+    expect(proxy.generateEmbeddings).toHaveBeenCalledTimes(1);
+    expect(await chunkRows(versionId)).toEqual(
+      EXPERIENCE_TEXTS.map((text, index) => ({
+        chunk_index: index,
+        chunk_text: text,
+        embedded: true,
+      })),
+    );
+  });
+
+  it('leaves exactly one chunk set when two writes of the same version overlap', async () => {
+    const userId = await newUser();
+    const versionId = await createVersion(userId, {
+      status: ProfileItemStatus.ACTIVE,
+      data: EXPERIENCE,
+    });
+    await embeddings.writeChunks(versionId);
+
+    // A SHARE lock on the chunks table holds both writers at their first
+    // statement on it until both are waiting, so their delete and insert
+    // would interleave without the advisory lock.
+    const gate = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+    let writes: Promise<number[]> | undefined;
+    try {
+      await gate.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`
+            LOCK TABLE user_content.profile_item_chunks IN SHARE MODE
+          `;
+          writes = Promise.all([
+            embeddings.writeChunks(versionId),
+            embeddings.writeChunks(versionId),
+          ]);
+          // Polled outside the gate's transaction, which would keep seeing
+          // the activity snapshot taken at its first read.
+          for (let attempt = 0; ; attempt++) {
+            const [{ waiting }] = await prisma.$queryRaw<[{ waiting: number }]>`
+              SELECT count(*)::int AS waiting
+              FROM pg_stat_activity
+              WHERE datname = current_database()
+                AND pid <> pg_backend_pid()
+                AND wait_event_type = 'Lock'
+                AND (query LIKE '%pg_advisory_xact_lock%'
+                  OR query LIKE '%profile_item_chunks%')
+            `;
+            if (waiting >= 2) {
+              break;
+            }
+            if (attempt === 200) {
+              throw new Error('The two writes never both waited');
+            }
+            await new Promise((resolve) => setTimeout(resolve, 25));
+          }
+        },
+        { timeout: 20_000 },
+      );
+    } finally {
+      await gate.$disconnect();
+      // Settled either way, so a failed gate leaves no rejection behind.
+      await writes?.catch(() => undefined);
+    }
+    await expect(writes).resolves.toEqual([4, 4]);
+
+    expect(proxy.generateEmbeddings).toHaveBeenCalledTimes(3);
+    expect(await chunkRows(versionId)).toEqual(
+      EXPERIENCE_TEXTS.map((text, index) => ({
+        chunk_index: index,
+        chunk_text: text,
+        embedded: true,
+      })),
+    );
+  });
+
+  it('does not call the model for a SUPERSEDED or DRAFT version', async () => {
+    const userId = await newUser();
+    const canonicalId = randomUUID();
+    const superseded = await createVersion(userId, {
+      canonicalId,
+      status: ProfileItemStatus.SUPERSEDED,
+      data: EXPERIENCE,
+    });
+    const draft = await createVersion(userId, {
+      canonicalId,
+      version: 2,
+      status: ProfileItemStatus.DRAFT,
+      data: EXPERIENCE,
+    });
+
+    await expect(embeddings.writeChunks(superseded)).resolves.toBe(0);
+    await expect(embeddings.writeChunks(draft)).resolves.toBe(0);
+
+    expect(proxy.generateEmbeddings).not.toHaveBeenCalled();
+    expect(await chunkRows(superseded)).toEqual([]);
+    expect(await chunkRows(draft)).toEqual([]);
+  });
+});

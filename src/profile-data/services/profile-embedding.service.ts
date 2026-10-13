@@ -1,9 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import { SectionType } from '@prisma/client';
+import { ProfileItemStatus, SectionType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../logger/logger.service';
 import { ProfileChunkGeneratorService } from './profile-chunk-generator.service';
+
+/**
+ * First key of the transaction-level advisory lock that serializes the chunk
+ * writes of one version (the second key is `hashtext(version id)`). Locks
+ * taken with two int keys never collide with locks taken with one bigint key.
+ */
+export const PROFILE_CHUNKS_LOCK_NAMESPACE = 41_207;
 
 /**
  * Service responsible for generating and storing embeddings for profile items
@@ -94,124 +101,113 @@ export class ProfileEmbeddingService {
   }
 
   /**
-   * Generate chunked embeddings for a profile item version (async, fire-and-forget)
-   * This is the new approach that creates multiple focused embeddings per item
+   * Writes the chunk embeddings of a version for callers that fire and forget
+   * it after a profile write: a failure is logged, never thrown.
    *
    * @param versionId - The ID of the ProfileItemVersion to generate chunked embeddings for
    */
   async generateChunkedEmbeddingsAsync(versionId: string): Promise<void> {
     try {
-      const version = await this.prisma.profileItemVersion.findUnique({
-        where: { id: versionId },
-      });
-
-      if (!version) {
-        this.logger.warn(
-          `Version ${versionId} not found for chunked embedding generation`,
-        );
-        return;
-      }
-
-      // Generate chunks from profile item data
-      const chunks = this.chunkGenerator.generateChunks(
-        version.data,
-        version.section_type,
+      await this.writeChunks(versionId);
+    } catch (error) {
+      this.logger.error(
+        `Failed to write chunked embeddings for version ${versionId}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        error instanceof Error ? error.stack : undefined,
       );
+    }
+  }
 
-      if (chunks.length === 0) {
-        this.logger.warn(
-          `No chunks generated for version ${versionId}, section type: ${version.section_type}`,
-        );
-        return;
-      }
+  /**
+   * Replaces the chunks of a version with freshly embedded ones. Chunks the
+   * item data, drops empty chunk texts, embeds the rest in batched Bedrock
+   * calls, then deletes the old chunks and inserts the new ones in one
+   * transaction under an advisory lock on the version, so writes of the same
+   * version that overlap (a save racing the backfill, two instances) leave
+   * exactly one chunk set.
+   *
+   * Does nothing, and calls no model, for a version that is missing or not
+   * ACTIVE when it starts, or that yields no chunks.
+   *
+   * @param versionId - The ID of the ProfileItemVersion to write chunks for
+   * @returns How many chunks were written
+   * @throws When the embedding call or the database write fails
+   */
+  async writeChunks(versionId: string): Promise<number> {
+    const version = await this.prisma.profileItemVersion.findUnique({
+      where: { id: versionId },
+    });
 
+    if (!version) {
+      this.logger.warn(
+        `Version ${versionId} not found for chunked embedding generation`,
+      );
+      return 0;
+    }
+
+    if (version.status !== ProfileItemStatus.ACTIVE) {
       this.logger.debug(
-        `Generated ${chunks.length} chunks for version ${versionId}`,
+        `Version ${versionId} is ${version.status}, skipping chunked embeddings`,
       );
+      return 0;
+    }
 
-      // Generate embeddings for all chunks in parallel
-      const embeddingPromises = chunks.map(async (chunk, index) => {
-        // Use 'search_document' input type for chunk embeddings
-        const embedding = await this.llmProxy.generateEmbedding(
-          chunk.text,
-          'search_document',
-        );
+    const chunks = this.chunkGenerator
+      .generateChunks(version.data, version.section_type)
+      .filter((chunk) => chunk.text.trim().length > 0);
 
-        // Validate embedding dimensions
-        if (embedding.length !== 1024) {
-          throw new Error(
-            `Invalid embedding dimension: ${embedding.length}, expected 1024`,
-          );
-        }
+    if (chunks.length === 0) {
+      this.logger.warn(
+        `No chunks generated for version ${versionId}, section type: ${version.section_type}`,
+      );
+      return 0;
+    }
 
-        return {
-          version_id: versionId,
-          canonical_id: version.canonical_id,
-          auth0_user_id: version.auth0_user_id,
-          section_type: version.section_type,
-          chunk_type: chunk.type,
-          chunk_index: index,
-          chunk_text: chunk.text,
-          embedding: embedding,
-        };
-      });
+    const embeddings = await this.llmProxy.generateEmbeddings(
+      chunks.map((chunk) => chunk.text),
+      'search_document',
+    );
 
-      const chunkData = await Promise.all(embeddingPromises);
+    const types = chunks.map((chunk) => chunk.type);
+    const indexes = chunks.map((_chunk, index) => index);
+    const texts = chunks.map((chunk) => chunk.text);
+    const vectors = embeddings.map((embedding) => `[${embedding.join(',')}]`);
 
-      // Delete old chunks for this version
-      await this.prisma.$executeRaw`
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(${PROFILE_CHUNKS_LOCK_NAMESPACE}::int, hashtext(${versionId}))
+      `;
+      await tx.$executeRaw`
         DELETE FROM user_content.profile_item_chunks
         WHERE version_id = ${versionId}
       `;
+      await tx.$executeRaw`
+        INSERT INTO user_content.profile_item_chunks (
+          id, version_id, canonical_id, auth0_user_id, section_type,
+          chunk_type, chunk_index, chunk_text, content_embedding
+        )
+        SELECT
+          gen_random_uuid(),
+          ${versionId},
+          ${version.canonical_id},
+          ${version.auth0_user_id},
+          ${version.section_type}::user_content."SectionType",
+          c.chunk_type::user_content."ChunkType",
+          c.chunk_index,
+          c.chunk_text,
+          c.embedding::vector
+        FROM unnest(
+          ${types}::text[],
+          ${indexes}::int[],
+          ${texts}::text[],
+          ${vectors}::text[]
+        ) AS c(chunk_type, chunk_index, chunk_text, embedding)
+      `;
+    });
 
-      // Insert new chunks
-      for (const chunk of chunkData) {
-        await this.prisma.$executeRaw`
-          INSERT INTO user_content.profile_item_chunks (
-            id, version_id, canonical_id, auth0_user_id, section_type,
-            chunk_type, chunk_index, chunk_text, content_embedding
-          ) VALUES (
-            gen_random_uuid(),
-            ${chunk.version_id},
-            ${chunk.canonical_id},
-            ${chunk.auth0_user_id},
-            ${chunk.section_type}::user_content."SectionType",
-            ${chunk.chunk_type}::user_content."ChunkType",
-            ${chunk.chunk_index},
-            ${chunk.chunk_text},
-            ${`[${chunk.embedding.join(',')}]`}::vector
-          )
-        `;
-      }
-
-      this.logger.debug(
-        `Successfully generated ${chunkData.length} chunked embeddings for version ${versionId}`,
-      );
-    } catch (error) {
-      // Fire-and-forget pattern: log error but don't throw
-      const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error';
-      const errorStack = error instanceof Error ? error.stack : undefined;
-
-      if (error instanceof Error && error.name === 'ThrottlingException') {
-        this.logger.warn(
-          `Throttled chunked embedding generation for version ${versionId}, will retry on next update`,
-        );
-      } else if (
-        error instanceof Error &&
-        error.name === 'ServiceUnavailableException'
-      ) {
-        this.logger.error(
-          `Bedrock unavailable for chunked embeddings (version ${versionId}): ${errorMessage}`,
-          errorStack,
-        );
-      } else {
-        this.logger.error(
-          `Unexpected error generating chunked embeddings for version ${versionId}: ${errorMessage}`,
-          errorStack,
-        );
-      }
-    }
+    this.logger.debug(
+      `Successfully generated ${chunks.length} chunked embeddings for version ${versionId}`,
+    );
+    return chunks.length;
   }
 
   /**

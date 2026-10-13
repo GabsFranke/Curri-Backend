@@ -448,7 +448,7 @@ export class ProfileVersionService {
 
     // Generate embedding asynchronously (fire-and-forget)
     this.embeddingService
-      .generateEmbeddingAsync(result.id)
+      .generateChunkedEmbeddingsAsync(result.id)
       .catch((err: unknown) =>
         this.logger.error(
           `Embedding generation failed for version ${result.id}`,
@@ -532,27 +532,15 @@ export class ProfileVersionService {
     // Archive old versions if needed
     await this.archiveOldVersions(canonicalId);
 
-    // Generate embedding if missing (old versions may not have embeddings)
-    // Check using raw query since content_embedding is Unsupported type
-    // Fire-and-forget pattern
-    const hasEmbedding = await this.prisma.$queryRaw<
-      Array<{ has_embedding: boolean }>
-    >`
-      SELECT content_embedding IS NOT NULL as has_embedding
-      FROM user_content.profile_item_versions
-      WHERE id = ${versionId}
-    `;
-
-    if (!hasEmbedding[0]?.has_embedding) {
-      this.embeddingService
-        .generateEmbeddingAsync(result.id)
-        .catch((err: unknown) =>
-          this.logger.error(
-            `Embedding generation failed for reverted version ${result.id}`,
-            err instanceof Error ? err.stack : String(err),
-          ),
-        );
-    }
+    // Generate embedding asynchronously (fire-and-forget)
+    this.embeddingService
+      .generateChunkedEmbeddingsAsync(result.id)
+      .catch((err: unknown) =>
+        this.logger.error(
+          `Embedding generation failed for reverted version ${result.id}`,
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
 
     this.logger.log(
       `Reverted canonical_id ${canonicalId} to version ${versionId}, created new version ${result.id}`,
@@ -790,7 +778,7 @@ export class ProfileVersionService {
     // Generate embedding asynchronously if ACTIVE (fire-and-forget)
     if (result.status === ProfileItemStatus.ACTIVE) {
       this.embeddingService
-        .generateEmbeddingAsync(result.id)
+        .generateChunkedEmbeddingsAsync(result.id)
         .catch((err: unknown) =>
           this.logger.error(
             `Embedding generation failed for version ${result.id}`,
@@ -913,7 +901,7 @@ export class ProfileVersionService {
     // Generate embedding asynchronously if ACTIVE (fire-and-forget)
     if (newVersion.status === ProfileItemStatus.ACTIVE) {
       this.embeddingService
-        .generateEmbeddingAsync(newVersion.id)
+        .generateChunkedEmbeddingsAsync(newVersion.id)
         .catch((err: unknown) =>
           this.logger.error(
             `Embedding generation failed for version ${newVersion.id}`,
@@ -1012,7 +1000,7 @@ export class ProfileVersionService {
     // Generate embedding asynchronously if ACTIVE (fire-and-forget)
     if (result.status === ProfileItemStatus.ACTIVE) {
       this.embeddingService
-        .generateEmbeddingAsync(result.id)
+        .generateChunkedEmbeddingsAsync(result.id)
         .catch((err: unknown) =>
           this.logger.error(
             `Embedding generation failed for version ${result.id}`,

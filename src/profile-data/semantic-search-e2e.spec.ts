@@ -2,7 +2,8 @@
  * End-to-End Tests for Profile Semantic Search Feature
  *
  * These tests validate the complete workflow from profile creation
- * through embedding generation to semantic search functionality.
+ * through chunk embedding generation, against a real database and Bedrock.
+ * They skip themselves when the database (DATABASE_URL) is not reachable.
  */
 
 import { Test, TestingModule } from '@nestjs/testing';
@@ -17,6 +18,7 @@ import { LlmProxyModule } from '../llm-proxy/llm-proxy.module';
 import { ConfigModule } from '@nestjs/config';
 import { ProfileItemStatus, CreatorType, SectionType } from '@prisma/client';
 import { LoggerModule } from '../logger/logger.module';
+import llmConfig from '../models-config/llm.config';
 
 describe('Semantic Search E2E Tests', () => {
   let module: TestingModule;
@@ -27,10 +29,21 @@ describe('Semantic Search E2E Tests', () => {
 
   const testUserId = 'test-user-semantic-search-e2e';
 
+  /** The chunk rows of a version, oldest index first. */
+  const chunksOf = (versionId: string) =>
+    prisma.$queryRaw<
+      Array<{ chunk_type: string; chunk_text: string; embedded: boolean }>
+    >`
+      SELECT chunk_type::text, chunk_text, content_embedding IS NOT NULL AS embedded
+      FROM user_content.profile_item_chunks
+      WHERE version_id = ${versionId}
+      ORDER BY chunk_index
+    `;
+
   beforeAll(async () => {
     module = await Test.createTestingModule({
       imports: [
-        ConfigModule.forRoot({ isGlobal: true }),
+        ConfigModule.forRoot({ isGlobal: true, load: [llmConfig] }),
         DatabaseModule,
         LlmProxyModule,
         LoggerModule,
@@ -60,13 +73,25 @@ describe('Semantic Search E2E Tests', () => {
       );
       dbAvailable = false;
     }
+
+    if (dbAvailable) {
+      // Profile items belong to an app user.
+      await prisma.appUser.upsert({
+        where: { auth0_user_id: testUserId },
+        create: {
+          auth0_user_id: testUserId,
+          email: `${testUserId}@e2e.local`,
+        },
+        update: {},
+      });
+    }
   });
 
   afterAll(async () => {
-    // Cleanup test data
-    if (dbAvailable && prisma?.profileItemVersion) {
+    // Cleanup test data (versions and their chunks cascade)
+    if (dbAvailable && prisma?.appUser) {
       try {
-        await prisma.profileItemVersion.deleteMany({
+        await prisma.appUser.deleteMany({
           where: { auth0_user_id: testUserId },
         });
       } catch (error) {
@@ -128,23 +153,14 @@ describe('Semantic Search E2E Tests', () => {
       expect(result).toBeDefined();
       expect(result.status).toBe(ProfileItemStatus.ACTIVE);
 
-      // Verify embedding was generated and stored
-      const itemVersion = await prisma.profileItemVersion.findUnique({
-        where: { id: result.id },
-      });
-
-      expect(itemVersion).toBeDefined();
-      // Access content_embedding using bracket notation since it's an Unsupported type
-      const embedding = (itemVersion as any).content_embedding as
-        | number[]
-        | null;
-      expect(embedding).toBeDefined();
-      expect(embedding).not.toBeNull();
-
-      // Verify embedding has correct dimensions (1024 for Amazon Titan)
-      expect(Array.isArray(embedding)).toBe(true);
-      expect(embedding!.length).toBe(1024);
-      expect(embedding!.every((val) => typeof val === 'number')).toBe(true);
+      // Verify one embedded chunk per piece of the item
+      const chunks = await chunksOf(result.id);
+      expect(chunks.map((chunk) => chunk.chunk_text)).toEqual([
+        'Tech Corp',
+        experienceData.description,
+        ...experienceData.highlights,
+      ]);
+      expect(chunks.every((chunk) => chunk.embedded)).toBe(true);
     }, 30000); // Increased timeout for async operations
 
     it('should generate embeddings when promoting draft to active', async () => {
@@ -170,12 +186,8 @@ describe('Semantic Search E2E Tests', () => {
         createdBy: CreatorType.AGENT,
       });
 
-      // Verify no embedding for draft
-      const itemVersion = await prisma.profileItemVersion.findUnique({
-        where: { id: draftResult.id },
-      });
-      const draftEmbedding = (itemVersion as any).content_embedding;
-      expect(draftEmbedding).toBeNull();
+      // Verify no chunks for draft
+      expect(await chunksOf(draftResult.id)).toEqual([]);
 
       // Promote to ACTIVE
       await profileVersionService.promoteDraftToActive({
@@ -185,19 +197,15 @@ describe('Semantic Search E2E Tests', () => {
       // Wait for async embedding generation
       await new Promise((resolve) => setTimeout(resolve, 5000));
 
-      // Verify embedding was generated after promotion
+      // Verify chunks were written after promotion
       const activeVersion = await prisma.profileItemVersion.findUnique({
         where: { id: draftResult.id },
       });
-
       expect(activeVersion!.status).toBe(ProfileItemStatus.ACTIVE);
-      const activeEmbedding = (activeVersion as any).content_embedding as
-        | number[]
-        | null;
-      expect(activeEmbedding).toBeDefined();
-      expect(activeEmbedding).not.toBeNull();
 
-      expect(activeEmbedding!.length).toBe(1024);
+      const chunks = await chunksOf(draftResult.id);
+      expect(chunks.length).toBeGreaterThan(0);
+      expect(chunks.every((chunk) => chunk.embedded)).toBe(true);
     }, 30000);
 
     it('should generate embeddings when updating an ACTIVE item', async () => {
@@ -225,14 +233,7 @@ describe('Semantic Search E2E Tests', () => {
 
       await new Promise((resolve) => setTimeout(resolve, 5000));
 
-      // Get initial embedding
-      const initialVersion = await prisma.profileItemVersion.findUnique({
-        where: { id: createResult.id },
-      });
-      const initialEmbedding = (initialVersion as any).content_embedding as
-        | number[]
-        | null;
-      expect(initialEmbedding).toBeDefined();
+      expect((await chunksOf(createResult.id)).length).toBeGreaterThan(0);
 
       // Update the item
       const updatedData = {
@@ -249,19 +250,12 @@ describe('Semantic Search E2E Tests', () => {
 
       await new Promise((resolve) => setTimeout(resolve, 5000));
 
-      // Verify new embedding was generated
-      const updatedVersion = await prisma.profileItemVersion.findUnique({
-        where: { id: updateResult.id },
-      });
-      const updatedEmbedding = (updatedVersion as any).content_embedding as
-        | number[]
-        | null;
-
-      expect(updatedEmbedding).toBeDefined();
-      expect(updatedEmbedding!.length).toBe(1024);
-
-      // Embeddings should be different (content changed)
-      expect(updatedEmbedding).not.toEqual(initialEmbedding);
+      // Verify the new version has its own chunks, with the new description
+      const updatedChunks = await chunksOf(updateResult.id);
+      expect(updatedChunks.map((chunk) => chunk.chunk_text)).toContain(
+        updatedData.description,
+      );
+      expect(updatedChunks.every((chunk) => chunk.embedded)).toBe(true);
     }, 40000);
 
     it('should handle embedding generation failures gracefully', async () => {
@@ -271,9 +265,8 @@ describe('Semantic Search E2E Tests', () => {
       }
 
       // Mock LLM service to throw an error
-      const originalGenerateEmbedding = llmProxyService.generateEmbedding;
-      jest
-        .spyOn(llmProxyService, 'generateEmbedding')
+      const spy = jest
+        .spyOn(llmProxyService, 'generateEmbeddings')
         .mockRejectedValue(new Error('Bedrock service unavailable'));
 
       // Create an ACTIVE item - should succeed despite embedding failure
@@ -285,29 +278,27 @@ describe('Semantic Search E2E Tests', () => {
         description: 'Test description',
       };
 
-      const result = await profileVersionService.createListItem({
-        userId: testUserId,
-        sectionType: 'EXPERIENCE',
-        data: experienceData,
-        createdBy: CreatorType.USER,
-      });
+      try {
+        const result = await profileVersionService.createListItem({
+          userId: testUserId,
+          sectionType: 'EXPERIENCE',
+          data: experienceData,
+          createdBy: CreatorType.USER,
+        });
 
-      // Wait for async embedding attempt
-      await new Promise((resolve) => setTimeout(resolve, 3000));
+        // Wait for async embedding attempt
+        await new Promise((resolve) => setTimeout(resolve, 3000));
 
-      // Verify item was created successfully
-      expect(result).toBeDefined();
-      expect(result.status).toBe(ProfileItemStatus.ACTIVE);
+        // Verify item was created successfully
+        expect(result).toBeDefined();
+        expect(result.status).toBe(ProfileItemStatus.ACTIVE);
 
-      // Verify embedding is null (generation failed)
-      const itemVersion = await prisma.profileItemVersion.findUnique({
-        where: { id: result.id },
-      });
-      const embedding = (itemVersion as any).content_embedding;
-      expect(embedding).toBeNull();
-
-      // Restore original method
-      llmProxyService.generateEmbedding = originalGenerateEmbedding;
+        // Verify no chunks were written (generation failed)
+        expect(spy).toHaveBeenCalled();
+        expect(await chunksOf(result.id)).toEqual([]);
+      } finally {
+        spy.mockRestore();
+      }
     }, 20000);
   });
 });
