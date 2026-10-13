@@ -221,6 +221,39 @@ describe('SkillMatcherService', () => {
         },
       );
 
+      describe.each([
+        ['off', {}],
+        ['on', { strictSubstring: true }],
+      ])('a version after a space (strictSubstring %s)', (_label, options) => {
+        it.each([
+          [['Python'], 'Python 3'],
+          [['Java'], 'Java 8+'],
+          [['Node.js'], 'Node.js 18'],
+          [['React'], 'React 18'],
+          [['Vue'], 'Vue 3'],
+          [['Python'], 'Python 3.11'],
+          [['Spring'], 'Spring 5.x'],
+        ])('credits %p for %p', (userSkills, required) => {
+          expect(
+            service.matchSkills(userSkills, [required], options).score,
+          ).toBe(100);
+        });
+
+        it.each([
+          [['React'], 'React Native', 0],
+          [['Linux'], 'Embedded Linux', 0],
+          [['AWS'], 'AWS Certified Developer', 0],
+          [['React'], 'React 18 Native', 0],
+        ])(
+          'credits %p for %p only without the option',
+          (userSkills, required, strictScore) => {
+            expect(
+              service.matchSkills(userSkills, [required], options).score,
+            ).toBe('strictSubstring' in options ? strictScore : 100);
+          },
+        );
+      });
+
       it('keeps exact, synonym, alternative and implied matches', () => {
         expect(
           service.matchSkills(

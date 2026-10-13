@@ -292,14 +292,20 @@ function containsAsWord(haystack: string, needle: string): boolean {
 }
 
 /**
- * Whether `requirement` is `skill` plus only a version or plural suffix
- * ("python3" or "apis" for "python" or "api"), both normalized.
+ * Version numbers after a space, one or more: " 3", " 8+", " 18", " 3.11",
+ * " 2.x", " v5", as {@link normalizeForLookup} leaves them.
+ */
+const SPACED_VERSIONS = /^(?:\s+v?\d+(?:\.(?:\d+|x))*\+?)+$/;
+
+/**
+ * Whether `requirement` is `skill` plus only a version or plural suffix,
+ * attached ("python3" or "apis" for "python" or "api") or as version
+ * numbers after a space ("java 8+" or "node.js 18"), both normalized.
  */
 function isVersionOrPluralOf(requirement: string, skill: string): boolean {
-  return (
-    requirement.startsWith(skill) &&
-    VERSION_OR_PLURAL_SUFFIX.test(requirement.slice(skill.length))
-  );
+  if (!requirement.startsWith(skill)) return false;
+  const rest = requirement.slice(skill.length);
+  return VERSION_OR_PLURAL_SUFFIX.test(rest) || SPACED_VERSIONS.test(rest);
 }
 
 /** Options of {@link SkillMatcherService.matchSkills}. */
@@ -310,8 +316,9 @@ export interface MatchSkillsOptions {
    * "React Native" is not met by "React", "Embedded Linux" by "Linux", or
    * "AWS Certified Developer" by "AWS". A profile skill that contains the
    * requirement still matches ("AWS Lambda" meets "AWS"), and so does a
-   * requirement that is the skill plus a version or plural suffix
-   * ("Python3" from "Python"). Default false: today's scorer is unchanged.
+   * requirement that is the skill plus a version or plural suffix, attached
+   * or spaced ("Python3" or "Python 3" from "Python", "Java 8+" from
+   * "Java"). Default false: today's scorer is unchanged.
    */
   strictSubstring?: boolean;
 }
