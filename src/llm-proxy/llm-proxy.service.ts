@@ -8,6 +8,7 @@ import { ChatBedrockConverse } from '@langchain/aws';
 import {
   BedrockRuntimeClient,
   InvokeModelCommand,
+  ValidationException,
 } from '@aws-sdk/client-bedrock-runtime';
 import {
   DEFAULT_LLM_SETTINGS,
@@ -39,6 +40,17 @@ export const EMBEDDING_BATCH_SIZE = 96;
  * instead of being shortened by `truncate: 'END'`, so texts are cut to it.
  */
 export const EMBEDDING_MAX_TEXT_LENGTH = 2048;
+
+/**
+ * An embedding request failed for a reason other than the texts it sent:
+ * Bedrock not configured or refusing the credentials, throttling or
+ * service errors that outlasted the retries, or a malformed response.
+ * Other texts would fail the same way for now. A request Bedrock rejected
+ * as invalid (a ValidationException) fails with a plain Error instead.
+ */
+export class EmbeddingUnavailableError extends Error {
+  override readonly name = 'EmbeddingUnavailableError';
+}
 
 /**
  * The first {@link EMBEDDING_MAX_TEXT_LENGTH} UTF-16 code units of `text`,
@@ -507,7 +519,8 @@ export class LlmProxyService {
    * @param texts - Texts to embed; none may be empty or whitespace-only
    * @param inputType - 'search_query' for queries, 'search_document' for documents (default: 'search_document')
    * @returns One 1024-dimensional float array per text, in the order of `texts`
-   * @throws Error if a text is empty, or a request fails after retries
+   * @throws Error if a text is empty or Bedrock rejects a request as invalid;
+   *   {@link EmbeddingUnavailableError} if a request fails for any other reason
    */
   async generateEmbeddings(
     texts: string[],
@@ -651,11 +664,16 @@ export class LlmProxyService {
           error instanceof Error ? error.stack : String(error),
         );
 
-        throw new Error(`Embedding generation failed: ${errorMessage}`);
+        const message = `Embedding generation failed: ${errorMessage}`;
+        throw error instanceof ValidationException
+          ? new Error(message)
+          : new EmbeddingUnavailableError(message);
       }
     }
 
     // Should never reach here due to throw in loop, but TypeScript needs this
-    throw new Error('Embedding generation failed: Maximum retries exceeded');
+    throw new EmbeddingUnavailableError(
+      'Embedding generation failed: Maximum retries exceeded',
+    );
   }
 }

@@ -1,7 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { InternalServerErrorException } from '@nestjs/common';
-import { LlmProxyService } from './llm-proxy.service';
+import {
+  EmbeddingUnavailableError,
+  LlmProxyService,
+} from './llm-proxy.service';
+import { ValidationException } from '@aws-sdk/client-bedrock-runtime';
 import { LoggerService } from '../logger/logger.service';
 import { NotificationService } from './notification.service';
 import { ChatOpenAI } from '@langchain/openai';
@@ -1196,6 +1200,78 @@ describe('LlmProxyService', () => {
         long.slice(0, 2048),
         'b'.repeat(2047),
       ]);
+    });
+
+    describe('failure types', () => {
+      it('fails with EmbeddingUnavailableError when throttling outlasts the retries', async () => {
+        jest.useFakeTimers();
+        try {
+          const throttlingError = new Error('Rate exceeded');
+          throttlingError.name = 'ThrottlingException';
+          send.mockRejectedValue(throttlingError);
+
+          const promise = service.generateEmbeddings(['text 1']);
+          const assertion = expect(promise).rejects.toBeInstanceOf(
+            EmbeddingUnavailableError,
+          );
+          await jest.advanceTimersByTimeAsync(3000);
+          await assertion;
+          expect(send).toHaveBeenCalledTimes(3);
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      it('fails with EmbeddingUnavailableError when there are no credentials', async () => {
+        const credentialsError = new Error(
+          'Could not load credentials from any providers',
+        );
+        credentialsError.name = 'CredentialsProviderError';
+        send.mockRejectedValue(credentialsError);
+
+        const failure = service.generateEmbeddings(['text 1']);
+
+        await expect(failure).rejects.toBeInstanceOf(EmbeddingUnavailableError);
+        await expect(failure).rejects.toThrow(
+          'Embedding generation failed: Could not load credentials from any providers',
+        );
+        expect(send).toHaveBeenCalledTimes(1);
+      });
+
+      it('fails with EmbeddingUnavailableError on a malformed response', async () => {
+        send.mockResolvedValueOnce({
+          body: new TextEncoder().encode(JSON.stringify({ embeddings: [] })),
+        });
+
+        await expect(
+          service.generateEmbeddings(['text 1']),
+        ).rejects.toBeInstanceOf(EmbeddingUnavailableError);
+      });
+
+      it('fails with a plain Error when Bedrock rejects the request as invalid', async () => {
+        send.mockRejectedValue(
+          new ValidationException({
+            message: 'Malformed input request',
+            $metadata: {},
+          }),
+        );
+
+        const failure = service.generateEmbeddings(['text 1']);
+
+        await expect(failure).rejects.toThrow(
+          'Embedding generation failed: Malformed input request',
+        );
+        await expect(failure).rejects.not.toBeInstanceOf(
+          EmbeddingUnavailableError,
+        );
+        expect(send).toHaveBeenCalledTimes(1);
+      });
+
+      it('fails with a plain Error for an empty text', async () => {
+        await expect(
+          service.generateEmbeddings(['']),
+        ).rejects.not.toBeInstanceOf(EmbeddingUnavailableError);
+      });
     });
 
     it('retries a throttled request and keeps the order', async () => {
