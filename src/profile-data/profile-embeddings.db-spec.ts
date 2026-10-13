@@ -24,7 +24,10 @@ import {
   SectionType,
 } from '@prisma/client';
 import type { PrismaService } from '../database/prisma.service';
-import type { LlmProxyService } from '../llm-proxy/llm-proxy.service';
+import {
+  EmbeddingUnavailableError,
+  type LlmProxyService,
+} from '../llm-proxy/llm-proxy.service';
 import type { LoggerService } from '../logger/logger.service';
 import { ProfileVersionService } from './profile-version.service';
 import { ProfileChunkBackfillService } from './services/profile-chunk-backfill.service';
@@ -503,14 +506,14 @@ describe('ProfileChunkBackfillService.backfill', () => {
         },
       ]);
       expect(log.log).toHaveBeenCalledWith(
-        'Profile chunk backfill: wrote chunks for 1 version(s), 1 version(s) left without chunks',
+        'Profile chunk backfill: wrote chunks for 1 version(s), 1 version(s) left without chunks, 0 version(s) failed',
       );
     } finally {
       await prisma.appUser.delete({ where: { auth0_user_id: userId } });
     }
   });
 
-  it('stops at the first embedding failure', async () => {
+  it('stops when embeddings are unavailable', async () => {
     const userId = await newUser();
     try {
       const first = await createVersion(userId, {
@@ -522,7 +525,7 @@ describe('ProfileChunkBackfillService.backfill', () => {
         data: EXPERIENCE,
       });
       proxy.generateEmbeddings.mockRejectedValueOnce(
-        new Error(
+        new EmbeddingUnavailableError(
           'Embedding generation failed: Could not load credentials from any providers',
         ),
       );
@@ -538,6 +541,46 @@ describe('ProfileChunkBackfillService.backfill', () => {
           /^Profile chunk backfill stopped after 0 version\(s\) at version .+: Embedding generation failed: Could not load credentials from any providers$/,
         ),
         expect.any(String),
+      );
+    } finally {
+      await prisma.appUser.delete({ where: { auth0_user_id: userId } });
+    }
+  });
+
+  it('logs a version whose texts Bedrock rejects and fills the next one', async () => {
+    const userId = await newUser();
+    try {
+      const rejected = await createVersion(userId, {
+        status: ProfileItemStatus.ACTIVE,
+        data: EXPERIENCE,
+      });
+      const next = await createVersion(userId, {
+        status: ProfileItemStatus.ACTIVE,
+        data: EXPERIENCE,
+      });
+      // What the proxy throws for a ValidationException: a plain Error.
+      proxy.generateEmbeddings.mockRejectedValueOnce(
+        new Error('Embedding generation failed: Malformed input request'),
+      );
+
+      await expect(backfill.backfill()).resolves.toBe(1);
+
+      expect(proxy.generateEmbeddings).toHaveBeenCalledTimes(2);
+      const [first, second] = (
+        await prisma.profileItemVersion.findMany({
+          where: { id: { in: [rejected, next] } },
+          orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+          select: { id: true },
+        })
+      ).map((version) => version.id);
+      expect(await chunkRows(first)).toEqual([]);
+      expect(await chunkRows(second)).toHaveLength(4);
+      expect(log.error).toHaveBeenCalledWith(
+        `Profile chunk backfill skipped version ${first}: Embedding generation failed: Malformed input request`,
+        expect.any(String),
+      );
+      expect(log.log).toHaveBeenCalledWith(
+        'Profile chunk backfill: wrote chunks for 1 version(s), 0 version(s) left without chunks, 1 version(s) failed',
       );
     } finally {
       await prisma.appUser.delete({ where: { auth0_user_id: userId } });

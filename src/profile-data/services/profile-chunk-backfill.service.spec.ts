@@ -1,4 +1,5 @@
 import { ProfileItemStatus } from '@prisma/client';
+import { EmbeddingUnavailableError } from '../../llm-proxy/llm-proxy.service';
 import {
   PROFILE_CHUNK_BACKFILL_BATCH_SIZE,
   ProfileChunkBackfillService,
@@ -80,7 +81,7 @@ describe('ProfileChunkBackfillService', () => {
       release([]);
       await new Promise((resolve) => setImmediate(resolve));
       expect(logger.log).toHaveBeenCalledWith(
-        'Profile chunk backfill: wrote chunks for 0 version(s), 0 version(s) left without chunks',
+        'Profile chunk backfill: wrote chunks for 0 version(s), 0 version(s) left without chunks, 0 version(s) failed',
       );
     });
   });
@@ -112,7 +113,7 @@ describe('ProfileChunkBackfillService', () => {
       });
       expect(order).toEqual(batch.map((row) => row.id));
       expect(logger.log).toHaveBeenCalledWith(
-        'Profile chunk backfill: wrote chunks for 3 version(s), 0 version(s) left without chunks',
+        'Profile chunk backfill: wrote chunks for 3 version(s), 0 version(s) left without chunks, 0 version(s) failed',
       );
     });
 
@@ -165,17 +166,19 @@ describe('ProfileChunkBackfillService', () => {
         id: { gt: chunkless[chunkless.length - 1].id },
       });
       expect(logger.log).toHaveBeenCalledWith(
-        `Profile chunk backfill: wrote chunks for 0 version(s), ${PROFILE_CHUNK_BACKFILL_BATCH_SIZE} version(s) left without chunks`,
+        `Profile chunk backfill: wrote chunks for 0 version(s), ${PROFILE_CHUNK_BACKFILL_BATCH_SIZE} version(s) left without chunks, 0 version(s) failed`,
       );
     });
 
-    it('stops at the first failed write with one log line', async () => {
+    it('stops when embeddings are unavailable, with one log line', async () => {
       const { service, prisma, embeddings, logger } = build();
       prisma.profileItemVersion.findMany.mockResolvedValueOnce(rows(4));
       embeddings.writeChunks
         .mockResolvedValueOnce(2)
         .mockRejectedValueOnce(
-          new Error('Embedding generation failed: Could not load credentials'),
+          new EmbeddingUnavailableError(
+            'Embedding generation failed: Could not load credentials',
+          ),
         );
 
       await expect(service.backfill()).resolves.toBeNull();
@@ -188,6 +191,31 @@ describe('ProfileChunkBackfillService', () => {
         expect.any(String),
       );
       expect(logger.log).not.toHaveBeenCalled();
+    });
+
+    it('logs a version whose write fails for that version and goes on', async () => {
+      const { service, prisma, embeddings, logger } = build();
+      prisma.profileItemVersion.findMany.mockResolvedValueOnce(rows(3));
+      embeddings.writeChunks
+        .mockResolvedValueOnce(2)
+        .mockRejectedValueOnce(
+          new Error(
+            'Foreign key constraint violated: profile_item_chunks_version_id_fkey',
+          ),
+        )
+        .mockResolvedValueOnce(4);
+
+      await expect(service.backfill()).resolves.toBe(2);
+
+      expect(embeddings.writeChunks).toHaveBeenCalledTimes(3);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        'Profile chunk backfill skipped version v-0001: Foreign key constraint violated: profile_item_chunks_version_id_fkey',
+        expect.any(String),
+      );
+      expect(logger.log).toHaveBeenCalledWith(
+        'Profile chunk backfill: wrote chunks for 2 version(s), 0 version(s) left without chunks, 1 version(s) failed',
+      );
     });
 
     it('logs a failed selection without a version', async () => {
