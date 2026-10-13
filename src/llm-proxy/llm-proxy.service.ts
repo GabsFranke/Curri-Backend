@@ -33,6 +33,25 @@ export interface LlmModelConfig {
 /** Texts per Cohere Embed v3 request: Bedrock rejects more than 96. */
 export const EMBEDDING_BATCH_SIZE = 96;
 
+/**
+ * Longest text Bedrock accepts for Cohere Embed v3: a longer one fails the
+ * whole request with a ValidationException ("expected maxLength: 2048")
+ * instead of being shortened by `truncate: 'END'`, so texts are cut to it.
+ */
+export const EMBEDDING_MAX_TEXT_LENGTH = 2048;
+
+/**
+ * The first {@link EMBEDDING_MAX_TEXT_LENGTH} UTF-16 code units of `text`,
+ * without a high surrogate left alone at the cut.
+ */
+function capEmbeddingText(text: string): string {
+  if (text.length <= EMBEDDING_MAX_TEXT_LENGTH) {
+    return text;
+  }
+  const cut = text.slice(0, EMBEDDING_MAX_TEXT_LENGTH);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
 @Injectable()
 export class LlmProxyService {
   private fallbackProvider: string | null = null;
@@ -482,7 +501,8 @@ export class LlmProxyService {
   /**
    * Generate embeddings for several texts with Cohere Embed English v3 (via
    * AWS Bedrock), {@link EMBEDDING_BATCH_SIZE} texts per request, one request
-   * at a time. Each request is retried like a single embedding.
+   * at a time. Each request is retried like a single embedding. A text longer
+   * than {@link EMBEDDING_MAX_TEXT_LENGTH} is embedded from its beginning.
    *
    * @param texts - Texts to embed; none may be empty or whitespace-only
    * @param inputType - 'search_query' for queries, 'search_document' for documents (default: 'search_document')
@@ -501,7 +521,9 @@ export class LlmProxyService {
 
     const embeddings: number[][] = [];
     for (let start = 0; start < texts.length; start += EMBEDDING_BATCH_SIZE) {
-      const batch = texts.slice(start, start + EMBEDDING_BATCH_SIZE);
+      const batch = texts
+        .slice(start, start + EMBEDDING_BATCH_SIZE)
+        .map(capEmbeddingText);
       embeddings.push(...(await this.embedBatch(batch, inputType)));
     }
     return embeddings;

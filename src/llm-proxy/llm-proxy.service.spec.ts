@@ -1171,6 +1171,33 @@ describe('LlmProxyService', () => {
       ).rejects.toThrow('Invalid embedding dimension: 512, expected 1024');
     });
 
+    it('cuts a text to the 2048 characters Bedrock accepts', async () => {
+      const long = `text 7 ${'a'.repeat(3000)}`;
+      // An emoji (two UTF-16 code units) across the cut is dropped whole.
+      const emojiAtCut = `${'b'.repeat(2047)}\u{1F600}c`;
+      send.mockResolvedValueOnce({
+        body: new TextEncoder().encode(
+          JSON.stringify({
+            embeddings: [1, 2, 3].map((n) => new Array(1024).fill(n)),
+          }),
+        ),
+      });
+
+      const result = await service.generateEmbeddings([
+        'text 1',
+        long,
+        emojiAtCut,
+      ]);
+
+      expect(result.map((vector) => vector[0])).toEqual([1, 2, 3]);
+
+      expect(sentTexts(send.mock.calls[0])).toEqual([
+        'text 1',
+        long.slice(0, 2048),
+        'b'.repeat(2047),
+      ]);
+    });
+
     it('retries a throttled request and keeps the order', async () => {
       jest.useFakeTimers();
       try {
