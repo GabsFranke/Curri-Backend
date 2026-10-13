@@ -3,6 +3,7 @@ import {
   SkillMatcherService,
   SKILL_IMPLICATIONS,
   SKILL_SYNONYMS,
+  splitAlternatives,
 } from './skill-matcher.service';
 
 /** The smoke-test profile: a senior frontend engineer's listed skills. */
@@ -160,9 +161,12 @@ describe('SkillMatcherService', () => {
       });
     });
 
-    describe('normalized substring match', () => {
+    describe.each([
+      ['off', {}],
+      ['on', { strictSubstring: true }],
+    ])('normalized substring match (strictSubstring %s)', (_label, options) => {
       it('should match when normalized forms are substrings', () => {
-        const result = service.matchSkills(['aws lambda'], ['aws']);
+        const result = service.matchSkills(['aws lambda'], ['aws'], options);
 
         expect(result.matched).toEqual(['aws lambda']);
         expect(result.missing).toEqual([]);
@@ -170,11 +174,61 @@ describe('SkillMatcherService', () => {
       });
 
       it('should match when required skill is substring of user skill', () => {
-        const result = service.matchSkills(['github actions'], ['github']);
+        const result = service.matchSkills(
+          ['github actions'],
+          ['github'],
+          options,
+        );
 
         expect(result.matched).toContain('github actions');
         expect(result.missing).toEqual([]);
         expect(result.score).toBe(100);
+      });
+    });
+
+    describe('strictSubstring', () => {
+      it.each([
+        [['React'], 'React Native'],
+        [['Linux'], 'Embedded Linux'],
+        [['AWS'], 'AWS Certified Developer'],
+      ])(
+        'does not credit %p for a requirement that contains it (%p)',
+        (userSkills, required) => {
+          expect(
+            service.matchSkills(userSkills, [required], {
+              strictSubstring: true,
+            }).missing,
+          ).toEqual([required]);
+          // Today's scorer, without the option, still credits it.
+          expect(service.matchSkills(userSkills, [required]).score).toBe(100);
+        },
+      );
+
+      it.each([
+        [['AWS Lambda'], 'AWS'],
+        [['React Native'], 'React'],
+        [['Python'], 'Python3'],
+        [['REST API'], 'REST APIs'],
+        [['Microservice'], 'Microservices'],
+      ])(
+        'still credits %p for %p (the skill contains it, or a version or plural)',
+        (userSkills, required) => {
+          expect(
+            service.matchSkills(userSkills, [required], {
+              strictSubstring: true,
+            }).score,
+          ).toBe(100);
+        },
+      );
+
+      it('keeps exact, synonym, alternative and implied matches', () => {
+        expect(
+          service.matchSkills(
+            ['React', 'Postgres', 'Zustand'],
+            ['react.js', 'PostgreSQL', 'Redux or Zustand', 'JavaScript'],
+            { strictSubstring: true },
+          ).score,
+        ).toBe(100);
       });
     });
 
@@ -342,23 +396,42 @@ describe('SkillMatcherService', () => {
         expect(result.missing).toEqual(['git']);
       });
 
-      it('should match across version suffixes', () => {
-        // CVs spell the same skill both ways; these are not different skills
-        expect(service.matchSkills(['Python3'], ['Python']).score).toBe(100);
-        expect(service.matchSkills(['Angular2'], ['angular']).score).toBe(100);
-        expect(service.matchSkills(['Python'], ['Python3']).score).toBe(100);
-      });
+      it.each([
+        ['off', {}],
+        ['on', { strictSubstring: true }],
+      ])(
+        'should match across version suffixes (strictSubstring %s)',
+        (_label, options) => {
+          // CVs spell the same skill both ways; these are not different skills
+          expect(
+            service.matchSkills(['Python3'], ['Python'], options).score,
+          ).toBe(100);
+          expect(
+            service.matchSkills(['Angular2'], ['angular'], options).score,
+          ).toBe(100);
+          expect(
+            service.matchSkills(['Python'], ['Python3'], options).score,
+          ).toBe(100);
+        },
+      );
 
-      it('should match across a trailing plural', () => {
-        expect(
-          service.matchSkills(['Microservices'], ['microservice']).score,
-        ).toBe(100);
-        // 'rest api' is an entry in SKILL_SYNONYMS: a trailing 's' must not
-        // defeat the synonym vocabulary the module ships with
-        expect(service.matchSkills(['REST APIs'], ['rest api']).score).toBe(
-          100,
-        );
-      });
+      it.each([
+        ['off', {}],
+        ['on', { strictSubstring: true }],
+      ])(
+        'should match across a trailing plural (strictSubstring %s)',
+        (_label, options) => {
+          expect(
+            service.matchSkills(['Microservices'], ['microservice'], options)
+              .score,
+          ).toBe(100);
+          // 'rest api' is an entry in SKILL_SYNONYMS: a trailing 's' must not
+          // defeat the synonym vocabulary the module ships with
+          expect(
+            service.matchSkills(['REST APIs'], ['rest api'], options).score,
+          ).toBe(100);
+        },
+      );
 
       it('should not treat an arbitrary suffix as a version or plural', () => {
         // Guards the suffix tolerance from swallowing the java/javascript case
@@ -538,6 +611,18 @@ describe('SkillMatcherService', () => {
       it('leaves a requirement without alternatives untouched', () => {
         // "CI/CD" is one skill, not "CI" or "CD".
         expect(service.matchSkills(['CD'], ['CI/CD']).score).toBe(0);
+      });
+
+      it('exports the splitter the matcher uses', () => {
+        expect(splitAlternatives('Kafka, RabbitMQ or SQS')).toEqual([
+          'Kafka',
+          'RabbitMQ',
+          'SQS',
+        ]);
+        expect(splitAlternatives('Celery or similar task queues')).toEqual([
+          'Celery',
+        ]);
+        expect(splitAlternatives('CI/CD')).toEqual([]);
       });
     });
 

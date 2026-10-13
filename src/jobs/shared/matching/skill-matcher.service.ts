@@ -203,7 +203,7 @@ const ALTERNATIVE_FILLER_WORDS = new Set([
  * or Zustand)" accepts State management, Redux or Zustand). A requirement
  * without " or " or parentheses is never split, so "CI/CD" stays one skill.
  */
-function splitAlternatives(skill: string): string[] {
+export function splitAlternatives(skill: string): string[] {
   const parts: string[] = [];
   let list = skill;
 
@@ -289,6 +289,31 @@ function containsAsWord(haystack: string, needle: string): boolean {
 
     from = index + 1;
   }
+}
+
+/**
+ * Whether `requirement` is `skill` plus only a version or plural suffix
+ * ("python3" or "apis" for "python" or "api"), both normalized.
+ */
+function isVersionOrPluralOf(requirement: string, skill: string): boolean {
+  return (
+    requirement.startsWith(skill) &&
+    VERSION_OR_PLURAL_SUFFIX.test(requirement.slice(skill.length))
+  );
+}
+
+/** Options of {@link SkillMatcherService.matchSkills}. */
+export interface MatchSkillsOptions {
+  /**
+   * When true, the substring pass no longer credits a requirement that
+   * CONTAINS a profile skill as a whole word with more words around it:
+   * "React Native" is not met by "React", "Embedded Linux" by "Linux", or
+   * "AWS Certified Developer" by "AWS". A profile skill that contains the
+   * requirement still matches ("AWS Lambda" meets "AWS"), and so does a
+   * requirement that is the skill plus a version or plural suffix
+   * ("Python3" from "Python"). Default false: today's scorer is unchanged.
+   */
+  strictSubstring?: boolean;
 }
 
 /** A user skill paired with its precomputed lookup forms. */
@@ -389,6 +414,7 @@ export class SkillMatcherService {
    *
    * @param userSkills - Skills from the user's profile inventory
    * @param requiredSkills - Skills required by the job posting
+   * @param options - see {@link MatchSkillsOptions}
    * @returns SkillMatchResult with matched, missing, and score percentage
    *
    * @example
@@ -398,6 +424,7 @@ export class SkillMatcherService {
   matchSkills(
     userSkills: string[],
     requiredSkills: string[],
+    options: MatchSkillsOptions = {},
   ): SkillMatchResult {
     // Handle empty inputs
     if (!requiredSkills.length) {
@@ -480,7 +507,9 @@ export class SkillMatcherService {
             !usedUserSkills.has(userSkill.index) &&
             userSkill.normalized.length >= MIN_SUBSTRING_LENGTH &&
             (containsAsWord(userSkill.normalized, form.normalized) ||
-              containsAsWord(form.normalized, userSkill.normalized)),
+              (options.strictSubstring
+                ? isVersionOrPluralOf(form.normalized, userSkill.normalized)
+                : containsAsWord(form.normalized, userSkill.normalized))),
         )?.index,
       );
     };
