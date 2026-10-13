@@ -2251,17 +2251,31 @@ describe('job runs on a real database (5899)', () => {
         h.scheduler.clear();
         expect(card).toMatchObject({ postingId: c, scoring: 'queued' });
         expect(card.run).toMatchObject({ lane: 'single', origin: 'card' });
-        // Another feature spends almost everything once both have started.
+        // Another feature spends almost everything once both have started
+        // (both lanes extract, so both passed their start checks): 2.5
+        // extractions are left for 3, so whichever run charges first, the
+        // other still pays part of its cost.
+        const { external_id: cardJob } =
+          await h.prisma.jobPosting.findUniqueOrThrow({ where: { id: c } });
         const extract = h.extractor.extractRequirementsWithUsage;
         const original = extract.getMockImplementation()!;
+        const lanes = new Set<string>();
+        let bothStarted!: () => void;
+        const started = new Promise<void>((resolve) => {
+          bothStarted = resolve;
+        });
         let drained = false;
-        extract.mockImplementation(async () => {
+        const gated = async (job: JobListing) => {
+          lanes.add(job.id === cardJob ? 'single' : 'bulk');
+          if (lanes.size === 2) bothStarted();
+          await started;
           if (!drained) {
             drained = true;
-            await setBalance(userId, costOf([EXTRACTION_USAGE]) * 1.5);
+            await setBalance(userId, costOf([EXTRACTION_USAGE]) * 2.5);
           }
           return original();
-        });
+        };
+        extract.mockImplementation(gated as unknown as typeof original);
 
         try {
           await Promise.all([
@@ -2281,7 +2295,7 @@ describe('job runs on a real database (5899)', () => {
           (sum, charge) => sum + -charge.amount_cents.toNumber(),
           0,
         );
-        expect(total).toBeCloseTo(costOf([EXTRACTION_USAGE]) * 1.5, 4);
+        expect(total).toBeCloseTo(costOf([EXTRACTION_USAGE]) * 2.5, 4);
         for (const id of [bulk.id, card.run.id]) {
           expect((await runOf(id)).charged_at).not.toBeNull();
         }

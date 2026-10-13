@@ -360,7 +360,15 @@ export class BillingService {
 
     try {
       await this.prisma.$transaction(async (tx) => {
-        // Get current balance with row lock
+        // Lock the user's row first: two deductions at once (two match run
+        // lanes charging together) would otherwise both pass the balance
+        // check on the same read and overdraw it.
+        await tx.$queryRaw`
+          SELECT 1 FROM "identity_billing"."app_users"
+          WHERE auth0_user_id = ${auth0UserId}
+          FOR UPDATE
+        `;
+        // Get current balance, under that lock
         const user = await tx.appUser.findUnique({
           where: { auth0_user_id: auth0UserId },
           select: {

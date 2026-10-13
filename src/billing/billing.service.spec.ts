@@ -162,6 +162,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             update: jest.fn().mockResolvedValue(updatedUser),
           },
@@ -192,6 +193,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             update: jest.fn().mockResolvedValue(updatedUser),
           },
@@ -223,6 +225,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             update: jest.fn().mockResolvedValue(updatedUser),
           },
@@ -270,6 +273,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             update: jest.fn().mockResolvedValue(updatedUser),
           },
@@ -298,6 +302,34 @@ describe('BillingService', () => {
   });
 
   describe('deductBalance', () => {
+    it('locks the user row before it reads the balance, so two deductions never both pass the check', async () => {
+      const tx = {
+        $queryRaw: jest.fn().mockResolvedValue([]),
+        appUser: {
+          findUnique: jest.fn().mockResolvedValue(mockUser),
+          update: jest.fn().mockResolvedValue(mockUser),
+        },
+        transaction: { create: jest.fn().mockResolvedValue({}) },
+      };
+      prismaService.$transaction.mockImplementation(async (callback: any) =>
+        callback(tx),
+      );
+
+      await service.deductBalance(mockUser.auth0_user_id, 10);
+
+      const [strings, userId] = tx.$queryRaw.mock.calls[0] as [
+        TemplateStringsArray,
+        string,
+      ];
+      expect(strings.join('?').replace(/\s+/g, ' ').trim()).toBe(
+        'SELECT 1 FROM "identity_billing"."app_users" WHERE auth0_user_id = ? FOR UPDATE',
+      );
+      expect(userId).toBe(mockUser.auth0_user_id);
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.appUser.findUnique.mock.invocationCallOrder[0],
+      );
+    });
+
     it('should deduct balance and create transaction record', async () => {
       const amountCents = 300;
       const updatedUser = {
@@ -307,6 +339,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue(updatedUser),
@@ -328,6 +361,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
           },
@@ -361,6 +395,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue(updatedUser),
@@ -397,6 +432,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue(updatedUser),
@@ -457,6 +493,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue({
@@ -500,6 +537,7 @@ describe('BillingService', () => {
         let captured: any;
         prismaService.$transaction.mockImplementation(async (callback: any) =>
           callback({
+            $queryRaw: jest.fn().mockResolvedValue([]),
             appUser: {
               findUnique: jest.fn().mockResolvedValue(mockUser),
               update: jest.fn().mockResolvedValue({
@@ -549,6 +587,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue(updatedUser),
@@ -568,6 +607,7 @@ describe('BillingService', () => {
     it('should throw NotFoundException when user does not exist', async () => {
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(null),
           },
@@ -593,6 +633,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue(updatedUser),
@@ -638,6 +679,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue(updatedUser),
@@ -680,6 +722,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(userWithLowBalance),
           },
@@ -714,6 +757,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue(updatedUser),
@@ -733,6 +777,7 @@ describe('BillingService', () => {
     it('should throw NotFoundException when user does not exist', async () => {
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(null),
           },
