@@ -31,6 +31,9 @@ export interface LlmModelConfig {
   [key: string]: unknown; // Allow other specific model params, but prefer unknown over any
 }
 
+/** The Bedrock model every embedding is made with. */
+export const EMBEDDING_MODEL_ID = 'cohere.embed-english-v3';
+
 /** Texts per Cohere Embed v3 request: Bedrock rejects more than 96. */
 export const EMBEDDING_BATCH_SIZE = 96;
 
@@ -551,7 +554,7 @@ export class LlmProxyService {
     texts: string[],
     inputType: 'search_query' | 'search_document',
   ): Promise<number[][]> {
-    const modelId = 'cohere.embed-english-v3';
+    const modelId = EMBEDDING_MODEL_ID;
     const maxRetries = 3;
     const baseDelay = 1000; // 1 second
 
