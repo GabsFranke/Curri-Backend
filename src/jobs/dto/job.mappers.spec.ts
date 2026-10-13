@@ -1477,6 +1477,9 @@ describe('toMatchRunDto', () => {
     expect(
       toMatchRunDto(matchRun({ origin: 'card', lane: 'single' })),
     ).toMatchObject({ origin: 'card', lane: 'single' });
+    expect(toMatchRunDto(matchRun({ origin: 'refresh' })).origin).toBe(
+      'refresh',
+    );
     expect(
       toMatchRunDto(
         matchRun({ free: true, estimated_cost_cents: new Prisma.Decimal(3) }),

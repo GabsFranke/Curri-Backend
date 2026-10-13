@@ -648,11 +648,21 @@ describe('profile readings on a real database (5899)', () => {
       return posting.id;
     }
 
-    async function runMatch(userId: string, postingIds: string[]) {
+    async function runMatch(
+      userId: string,
+      postingIds: string[],
+      origin: 'manual' | 'refresh' = 'manual',
+    ) {
       const run = await prisma.jobMatchRun.create({
         data: {
           auth0_user_id: userId,
           status: 'running',
+          origin,
+          ...(origin === 'refresh'
+            ? {
+                selection: { kind: 'outdated', reasons: ['profile', 'scorer'] },
+              }
+            : {}),
           free: true,
           posting_ids: postingIds,
           total: postingIds.length,
@@ -782,7 +792,7 @@ describe('profile readings on a real database (5899)', () => {
       expect(await outdatedReasonOf(userId, postingId)).toBeNull();
     });
 
-    it('after a profile change the score is outdated for the profile, and one run refreshes it from the new reading', async () => {
+    it('after a profile change the score is outdated for the profile, and one refresh run refreshes it with one model call', async () => {
       const userId = await userWithProfile();
       const postingId = await postingWithState(userId);
       await runMatch(userId, [postingId]);
@@ -792,10 +802,12 @@ describe('profile readings on a real database (5899)', () => {
       await addItem(userId, SectionType.SKILLS, { skill_name: 'Go' });
 
       expect(await outdatedReasonOf(userId, postingId)).toBe('profile');
+      readingInvoke.mockClear();
 
-      const run = await runMatch(userId, [postingId]);
+      const run = await runMatch(userId, [postingId], 'refresh');
 
-      expect(readingInvoke).toHaveBeenCalledTimes(2);
+      expect(run).toMatchObject({ status: 'completed', scored: 1 });
+      expect(readingInvoke).toHaveBeenCalledTimes(1);
       expect(run.usage).toEqual([READING_USAGE]);
       const rows = await readings(userId);
       expect(rows).toHaveLength(1);

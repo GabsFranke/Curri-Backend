@@ -20,6 +20,7 @@ import {
   isScorable,
 } from '../core/custom-description.util';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
+import { outdatedByScorer } from '../feed/feed-query.builder';
 import { JobsBillingService } from '../jobs-billing.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
 import {
@@ -63,6 +64,24 @@ interface MatchRunContext {
    * not once per chunk.
    */
   readingDeadline: number;
+  /**
+   * A refresh run (origin `refresh`): requirements cached at any age, and
+   * its scores written only over the score each job had at the start check
+   * (`unchangedSince`).
+   */
+  refresh: boolean;
+  /** Listing ids of the jobs refreshed for free: their calls are not billed. */
+  unbilledJobIds: Set<string>;
+  /** Refresh only: each job's score at the start check, by posting id. */
+  unchangedSince: Map<
+    string,
+    { scoredAt: Date | null; contentHash: string | null }
+  >;
+  /**
+   * Whether the tokens of a profile reading go into the run's usage: not
+   * when every job is refreshed for free (a platform upgrade).
+   */
+  readingBilled: boolean;
   /** Aborted once the run's lease is lost. */
   controller: AbortController;
   /** The run's `skipped` after the start checks (before any extraction). */
@@ -82,6 +101,10 @@ interface RunJob {
   posting: JobPosting;
   listing: JobListing;
   contentHash: string;
+  /** Refreshed for free (a refresh run's job outdated by the scorer). */
+  free: boolean;
+  /** Refresh only: its stored score at the start check. */
+  unchangedSince?: { scoredAt: Date | null; contentHash: string | null };
 }
 
 /** The start checks' outcome: the jobs to score, or a stop. */
@@ -100,7 +123,7 @@ type StartCheck =
  * left out. Postings the user listed by id are scored as asked.
  */
 function isServerResolved(run: JobMatchRun): boolean {
-  if (run.origin === 'auto') {
+  if (run.origin === 'auto' || run.origin === 'refresh') {
     return true;
   }
   const selection = run.selection;
@@ -237,6 +260,16 @@ export class MatchRunWorker {
       ),
       fingerprint: await this.fingerprints.compute(run.auth0_user_id),
       readingDeadline: Date.now() + READING_WAIT_MS,
+      refresh: run.origin === 'refresh',
+      unbilledJobIds: new Set(
+        check.jobs.filter((job) => job.free).map((job) => job.listing.id),
+      ),
+      unchangedSince: new Map(
+        check.jobs.flatMap((job) =>
+          job.unchangedSince ? [[job.posting.id, job.unchangedSince]] : [],
+        ),
+      ),
+      readingBilled: check.jobs.some((job) => !job.free),
       controller,
       skippedAtStart: check.skipped,
     };
@@ -295,9 +328,18 @@ export class MatchRunWorker {
       this.postings.findByIds(run.posting_ids),
       this.prisma.userJobState.findMany({
         where: { auth0_user_id: userId, posting_id: { in: run.posting_ids } },
-        select: { posting_id: true, custom_description: true, hidden_at: true },
+        select: {
+          posting_id: true,
+          custom_description: true,
+          hidden_at: true,
+          match_score: true,
+          match_scored_at: true,
+          match_content_hash: true,
+          match_scorer_version: true,
+        },
       }),
     ]);
+    const refresh = run.origin === 'refresh';
     const postingById = new Map(rows.map((row) => [row.id, row]));
     const stateById = new Map(states.map((state) => [state.posting_id, state]));
     const serverResolved = isServerResolved(run);
@@ -305,6 +347,8 @@ export class MatchRunWorker {
     const candidates: Array<{
       posting: JobPosting;
       custom_description: string | null;
+      free: boolean;
+      unchangedSince?: RunJob['unchangedSince'];
     }> = [];
     for (const postingId of run.posting_ids) {
       const posting = postingById.get(postingId);
@@ -325,8 +369,23 @@ export class MatchRunWorker {
         candidates.push({
           posting,
           custom_description: state.custom_description,
+          // A refresh is free while the job is still outdated by the
+          // scorer, and writes only over the score it read here.
+          free: refresh && outdatedByScorer({ ...state, posting }),
+          ...(refresh
+            ? {
+                unchangedSince: {
+                  scoredAt: state.match_scored_at,
+                  contentHash: state.match_content_hash,
+                },
+              }
+            : {}),
         });
       }
+    }
+    if (refresh) {
+      // Free jobs first, so the cost limit never leaves one out.
+      candidates.sort((a, b) => Number(b.free) - Number(a.free));
     }
 
     let scored = candidates;
@@ -342,6 +401,17 @@ export class MatchRunWorker {
             posting_id: candidate.posting.id,
             ...candidate,
           })),
+          undefined,
+          refresh
+            ? {
+                anyAge: true,
+                freePostingIds: new Set(
+                  candidates
+                    .filter((candidate) => candidate.free)
+                    .map((candidate) => candidate.posting.id),
+                ),
+              }
+            : {},
         ),
         this.pricing.readingNeeded(userId),
       ]);
@@ -391,11 +461,15 @@ export class MatchRunWorker {
     return {
       kind: 'score',
       skipped,
-      jobs: scored.map(({ posting, custom_description }) => ({
-        posting,
-        listing: listingForUser(posting, custom_description),
-        contentHash: contentHashForUser(posting, custom_description),
-      })),
+      jobs: scored.map(
+        ({ posting, custom_description, free, unchangedSince }) => ({
+          posting,
+          listing: listingForUser(posting, custom_description),
+          contentHash: contentHashForUser(posting, custom_description),
+          free,
+          ...(unchangedSince ? { unchangedSince } : {}),
+        }),
+      ),
     };
   }
 
@@ -432,6 +506,12 @@ export class MatchRunWorker {
         // A run is background work: it may wait for a fresh profile
         // reading, so its scores use it.
         readingDeadline: context.readingDeadline,
+        ...(context.refresh
+          ? {
+              requirementsAnyAge: true,
+              unbilledJobIds: context.unbilledJobIds,
+            }
+          : {}),
         onJobEvaluated: (event) => {
           writes = writes
             .then(() => this.recordEvaluation(context, event))
@@ -537,7 +617,9 @@ export class MatchRunWorker {
       usage: [
         ...totals.usage,
         ...result.usage,
-        ...(result.readingUsage ? [result.readingUsage] : []),
+        ...(result.readingUsage && context.readingBilled
+          ? [result.readingUsage]
+          : []),
       ],
       cachedJobs: totals.cachedJobs + result.cachedJobs,
     };
@@ -606,6 +688,9 @@ export class MatchRunWorker {
         contentHash:
           context.contentHashes.get(posting.id) ?? posting.content_hash,
         scoredAt,
+        ...(context.unchangedSince.has(posting.id)
+          ? { unchangedSince: context.unchangedSince.get(posting.id) }
+          : {}),
       },
     );
   }

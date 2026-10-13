@@ -74,10 +74,11 @@ export type ActiveRunStatus = (typeof ACTIVE_RUN_STATUSES)[number];
 
 /**
  * What queued a match run: the Score dialog (`manual`), a card's Score
- * button (`card`), or a search run (`auto`: its free match and its
- * auto-score run).
+ * button (`card`), a search run (`auto`: its free match and its
+ * auto-score run), or a refresh of outdated scores (`refresh`: an
+ * `outdated` selection).
  */
-export const MATCH_RUN_ORIGINS = ['manual', 'card', 'auto'] as const;
+export const MATCH_RUN_ORIGINS = ['manual', 'card', 'auto', 'refresh'] as const;
 export type MatchRunOrigin = (typeof MATCH_RUN_ORIGINS)[number];
 
 /**
@@ -226,7 +227,12 @@ export class FreeMatchOutcomeDto {
 }
 
 /** Kinds of a {@link ScoreSelection}. */
-export const SCORE_SELECTION_KINDS = ['ids', 'filters', 'top'] as const;
+export const SCORE_SELECTION_KINDS = [
+  'ids',
+  'filters',
+  'top',
+  'outdated',
+] as const;
 export type ScoreSelectionKind = (typeof SCORE_SELECTION_KINDS)[number];
 
 /** Common part of every {@link ScoreSelection}; an unknown kind fails here. */
@@ -309,11 +315,43 @@ export class TopSelectionDto {
   view?: FeedView;
 }
 
+/** Why a scored posting is refreshed by an `outdated` selection. */
+export const OUTDATED_SELECTION_REASONS = ['profile', 'scorer'] as const;
+export type OutdatedSelectionReason =
+  (typeof OUTDATED_SELECTION_REASONS)[number];
+
+/**
+ * Refresh the user's scored postings whose score is outdated for one of
+ * `reasons` (both when absent): `profile` (the profile changed since, or
+ * it was scored from the Skills section only and a reading now exists) or
+ * `scorer` (an older scorer or the old format; refreshed for free). Never
+ * a changed description, which needs the user. The view `all`, best
+ * relevance first, the free ones first, at most 200. A refresh never uses
+ * the free match, and `maxCostCents` caps it: it scores what fits.
+ */
+export class OutdatedSelectionDto {
+  @ApiProperty({ enum: ['outdated'] })
+  @IsIn(['outdated'])
+  kind: 'outdated';
+
+  @ApiPropertyOptional({
+    enum: [...OUTDATED_SELECTION_REASONS],
+    isArray: true,
+    description: 'Default: both',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsIn(OUTDATED_SELECTION_REASONS, { each: true })
+  reasons?: OutdatedSelectionReason[];
+}
+
 /** Which postings to score (wire `ScoreSelection`). */
 export type ScoreSelection =
   | IdsSelectionDto
   | FiltersSelectionDto
-  | TopSelectionDto;
+  | TopSelectionDto
+  | OutdatedSelectionDto;
 
 /**
  * `@Type` of a selection field: the subtype named by `kind`, and
@@ -328,6 +366,7 @@ function SelectionType() {
         { value: IdsSelectionDto, name: 'ids' },
         { value: FiltersSelectionDto, name: 'filters' },
         { value: TopSelectionDto, name: 'top' },
+        { value: OutdatedSelectionDto, name: 'outdated' },
       ],
     },
   });

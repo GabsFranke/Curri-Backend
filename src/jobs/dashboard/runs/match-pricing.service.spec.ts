@@ -84,6 +84,7 @@ describe('MatchPricingService', () => {
     expect(jobCache.getByHashes).toHaveBeenCalledWith(
       ['hash-1', pastedHash, 'hash-3', 'hash-4'],
       undefined,
+      { anyAge: false },
     );
     expect(
       priced.map(({ postingId, cached }) => ({ postingId, cached })),
@@ -118,7 +119,43 @@ describe('MatchPricingService', () => {
       tx as never,
     );
 
-    expect(jobCache.getByHashes).toHaveBeenCalledWith(['hash-1'], tx);
+    expect(jobCache.getByHashes).toHaveBeenCalledWith(['hash-1'], tx, {
+      anyAge: false,
+    });
+  });
+
+  it('prices a refresh from requirements cached at any age, its free postings free', async () => {
+    const jobCache = {
+      getByHashes: jest
+        .fn()
+        .mockResolvedValue(new Map([['hash-1', entry('quality-model')]])),
+    };
+    const service = new MatchPricingService(
+      jobCache as unknown as JobCacheService,
+      {} as ProfileReadingService,
+    );
+
+    const priced = await service.price(
+      [1, 2].map((n) => ({
+        posting_id: `posting-${n}`,
+        posting: posting(n),
+        custom_description: null,
+      })),
+      undefined,
+      { anyAge: true, freePostingIds: new Set(['posting-2']) },
+    );
+
+    expect(jobCache.getByHashes).toHaveBeenCalledWith(
+      ['hash-1', 'hash-2'],
+      undefined,
+      { anyAge: true },
+    );
+    expect(
+      priced.map(({ postingId, cached, free }) => [postingId, cached, free]),
+    ).toEqual([
+      ['posting-1', true, undefined],
+      ['posting-2', false, true],
+    ]);
   });
 
   it('says whether a run would read the profile, as the reading service does', async () => {

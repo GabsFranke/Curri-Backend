@@ -381,6 +381,22 @@ export function scoreOutdatedReason(
 }
 
 /**
+ * Whether refreshing the stored score is free: {@link scoreOutdatedReason}
+ * says `scorer` (an older scorer or the old format, on content that has
+ * not changed), which does not depend on the profile. A platform upgrade.
+ */
+export function outdatedByScorer(
+  row: Omit<OutdatedRow, 'match_profile_fingerprint'>,
+): boolean {
+  return (
+    scoreOutdatedReason(
+      { ...row, match_profile_fingerprint: null },
+      { fingerprint: '', hasReading: false },
+    ) === 'scorer'
+  );
+}
+
+/**
  * Free-text filter lists and how each matches (contract D9): the posting
  * columns it searches and whether a posting must match ANY term (include)
  * or NO term (exclude).

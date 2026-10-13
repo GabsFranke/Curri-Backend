@@ -45,8 +45,13 @@ import type { SelectedState } from './score-selection.resolver';
 
 /** What {@link MatchQueueService.enqueue} queues. */
 export interface EnqueueInput {
-  /** `manual` (Score dialog) or `auto` (a search run's free match). */
-  origin: 'manual' | 'auto';
+  /**
+   * `manual` (Score dialog), `auto` (a search run's free match) or
+   * `refresh` (an `outdated` selection: never the free match, requirements
+   * cached at any age, `freePostingIds` free, and `maxCostCents` caps
+   * what it scores instead of refusing it).
+   */
+  origin: 'manual' | 'auto' | 'refresh';
   /** The selected postings in run order, from `ScoreSelectionResolver`. */
   states: SelectedState[];
   /** Requested ids not in the feed: stored as `NOT_FOUND` skips. */
@@ -67,6 +72,8 @@ export interface EnqueueInput {
   maxCostCents?: number;
   /** The search run that queued it (`auto`). */
   searchRunId?: string;
+  /** `refresh`: the postings refreshed for free (outdated by the scorer). */
+  freePostingIds?: ReadonlySet<string>;
 }
 
 /**
@@ -216,12 +223,20 @@ export class MatchQueueService {
    *    `expectFree`, else the run is paid.
    * 4. Paid: 409 `ESTIMATE_CHANGED` (`details.estimatedCostCents`) when the
    *    estimate is above `maxCostCents`; 402 when it is above the balance
-   *    minus the reservations of the user's active paid runs.
+   *    minus the reservations of the user's active paid runs. A refresh
+   *    instead keeps the largest prefix (its free postings come first, so
+   *    they always fit) within the lower of `maxCostCents` and that
+   *    balance; only when nothing fits is it 409 (the cap binds) or 402.
    * 5. Inserts the queued run (no lease) with its reservation.
    */
   async enqueue(userId: string, input: EnqueueInput): Promise<QueuedRun> {
+    const refresh = input.origin === 'refresh';
     const [priced, reading] = await Promise.all([
-      this.pricing.price(input.states),
+      this.pricing.price(
+        input.states,
+        undefined,
+        refresh ? { anyAge: true, freePostingIds: input.freePostingIds } : {},
+      ),
       this.pricing.readingNeeded(userId),
     ]);
     const queued = await this.userState.withBilledOperationLock(
@@ -229,7 +244,7 @@ export class MatchQueueService {
       async (tx) => {
         const active = await this.userState.activeRuns(tx, userId);
         const pending = pendingPostings(active);
-        const jobs = priced.filter((job) => !pending.has(job.postingId));
+        let jobs = priced.filter((job) => !pending.has(job.postingId));
         if (jobs.length === 0) {
           throw nothingToScore(
             input.alreadyQueued + priced.length,
@@ -268,7 +283,27 @@ export class MatchQueueService {
         }
 
         let estimate: number | null = null;
-        if (!free) {
+        if (!free && refresh) {
+          const available = await this.availableCents(tx, userId, active);
+          const costLimit = input.maxCostCents ?? Number.POSITIVE_INFINITY;
+          const prefix = this.billing.largestAffordablePrefix(
+            jobs,
+            Math.min(costLimit, available),
+            jobs.length,
+            { reading },
+          );
+          if (prefix.jobs === 0) {
+            const required = this.billing.estimateRunCostCents(jobs, {
+              reading,
+            });
+            if (costLimit < available) {
+              throw estimateChanged(required);
+            }
+            await this.assertAvailable(tx, userId, active, required);
+          }
+          jobs = jobs.slice(0, prefix.jobs);
+          estimate = prefix.costCents;
+        } else if (!free) {
           estimate = this.billing.estimateRunCostCents(jobs, { reading });
           if (
             input.maxCostCents !== undefined &&
@@ -853,17 +888,26 @@ export class MatchQueueService {
     active: readonly ActiveMatchRun[],
     estimate: number,
   ): Promise<void> {
-    const balance = await this.billing.getBalanceCents(userId, tx);
-    const available = new Prisma.Decimal(balance)
-      .minus(await this.userState.heldCents(tx, userId, active))
-      .toDecimalPlaces(4)
-      .toNumber();
+    const available = await this.availableCents(tx, userId, active);
     if (estimate > available) {
       this.logger.warn(
         `Insufficient funds for user ${userId}: required ${estimate} cents, available ${available} cents after reservations`,
       );
       throw new InsufficientFundsException(estimate, Math.max(0, available));
     }
+  }
+
+  /** The balance minus what the user's active paid runs hold. */
+  private async availableCents(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    active: readonly ActiveMatchRun[],
+  ): Promise<number> {
+    const balance = await this.billing.getBalanceCents(userId, tx);
+    return new Prisma.Decimal(balance)
+      .minus(await this.userState.heldCents(tx, userId, active))
+      .toDecimalPlaces(4)
+      .toNumber();
   }
 
   /** A run of `active` read in full, with its queue position. */

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { JobPosting, Prisma } from '@prisma/client';
+import { type JobPosting, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import type { JobSearchFiltersDto } from '../../dto/job-search-filters.dto';
 import { toSearchFiltersDto } from '../../dto/job.mappers';
@@ -15,9 +15,19 @@ import {
   MAX_SELECTION_IDS,
   SELECTION_READ_SLACK,
 } from '../core/jobs-dashboard.constants';
+import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import type { FeedQueryDto, FeedView } from '../feed/dto/feed.dto';
-import { FEED_SORT_ORDERS } from '../feed/feed-query.builder';
-import type { ScoreSelection, ScoreSelectionKind } from './dto/runs.dto';
+import {
+  FEED_SORT_ORDERS,
+  outdatedByScorer,
+  scoreOutdatedReason,
+} from '../feed/feed-query.builder';
+import {
+  OUTDATED_SELECTION_REASONS,
+  type OutdatedSelectionReason,
+  type ScoreSelection,
+  type ScoreSelectionKind,
+} from './dto/runs.dto';
 
 /** A selected posting of the user's feed, as a run will score it. */
 export interface SelectedState {
@@ -54,6 +64,11 @@ export interface ResolvedSelection {
    * too short read before the cap was reached.
    */
   unscorableJobs: number;
+  /**
+   * `outdated` only: the selected postings whose refresh is free (outdated
+   * by the scorer); empty for the other kinds.
+   */
+  freePostingIds: ReadonlySet<string>;
   /** 50 for `ids`, 200 otherwise, 25 when the run would be free. */
   cap: number;
   /** More postings matched than the cap (or `n`) let in. */
@@ -77,6 +92,15 @@ const SELECTED_STATE_SELECT = {
   custom_description: true,
   match_scored_at: true,
   posting: true,
+} satisfies Prisma.UserJobStateSelect;
+
+/** {@link SELECTED_STATE_SELECT} and what tells why a score is outdated. */
+const OUTDATED_STATE_SELECT = {
+  ...SELECTED_STATE_SELECT,
+  match_score: true,
+  match_profile_fingerprint: true,
+  match_content_hash: true,
+  match_scorer_version: true,
 } satisfies Prisma.UserJobStateSelect;
 
 /**
@@ -103,6 +127,10 @@ export function selectionFeedQuery(
  * - `filters` and `top`: the unscored rows of the view passing the filters
  *   (`matchTiers` ignored), by the feed's `relevance` order, at most the
  *   cap (and `n`).
+ * - `outdated`: the scored rows of the view `all` whose score is outdated
+ *   for one of the reasons (`scoreOutdatedReason`; never `description`),
+ *   those outdated by the scorer (free) first, each by relevance, at most
+ *   200.
  *
  * Pending postings (already queued or scoring) and postings that cannot be
  * scored ({@link isScorable}) are left out and counted; excerpts are left
@@ -115,6 +143,7 @@ export class ScoreSelectionResolver {
   constructor(
     private readonly prisma: PrismaService,
     private readonly feedWhere: FeedWhereResolver,
+    private readonly fingerprints: ProfileFingerprintService,
   ) {}
 
   /**
@@ -129,12 +158,22 @@ export class ScoreSelectionResolver {
     if (selection.kind === 'ids') {
       return this.resolveIds(userId, selection.postingIds, options);
     }
+    if (selection.kind === 'outdated') {
+      return this.resolveOutdated(
+        userId,
+        selection.reasons?.length
+          ? [...new Set(selection.reasons)]
+          : [...OUTDATED_SELECTION_REASONS],
+        options,
+      );
+    }
     const query = selectionFeedQuery(selection.filters, selection.view);
     const n = selection.kind === 'top' ? selection.n : undefined;
     const resolved = await this.resolveQuery(userId, query, n, options);
     return {
       ...resolved,
       kind: selection.kind,
+      freePostingIds: new Set(),
       json: {
         kind: selection.kind,
         ...(n === undefined ? {} : { n }),
@@ -174,9 +213,81 @@ export class ScoreSelectionResolver {
       matchingJobs: known.length,
       alreadyQueuedJobs: known.length - notPending.length,
       unscorableJobs: notPending.length - states.length,
+      freePostingIds: new Set(),
       cap,
       capped: states.length > cap,
       json: { kind: 'ids', postingIds: requested },
+    };
+  }
+
+  /**
+   * The `outdated` selection (see the class comment). The feed holds at
+   * most 2000 rows per user, so its scored rows are read whole and their
+   * reasons computed here, as the feed computes them.
+   */
+  private async resolveOutdated(
+    userId: string,
+    reasons: OutdatedSelectionReason[],
+    options: ResolveSelectionOptions,
+  ): Promise<ResolvedSelection> {
+    const feed = await this.feedWhere.resolve(
+      userId,
+      selectionFeedQuery(undefined, 'all'),
+      options.now,
+    );
+    const [rows, fingerprint, reading] = await Promise.all([
+      this.prisma.userJobState.findMany({
+        where: {
+          AND: [
+            feed.where,
+            { match_scored_at: { not: null } },
+            { NOT: { match_score: { equals: Prisma.DbNull } } },
+          ],
+        },
+        orderBy: FEED_SORT_ORDERS.relevance(),
+        select: OUTDATED_STATE_SELECT,
+      }),
+      this.fingerprints.compute(userId),
+      this.prisma.profileReading.findFirst({
+        where: { auth0_user_id: userId, status: 'done' },
+        select: { id: true },
+      }),
+    ]);
+    const context = { fingerprint, hasReading: reading !== null };
+    const outdated = rows.filter((row) => {
+      const reason = scoreOutdatedReason(row, context);
+      return (
+        reason !== null && reason !== 'description' && reasons.includes(reason)
+      );
+    });
+    const free = outdated.filter((row) => outdatedByScorer(row));
+    const paid = outdated.filter((row) => !outdatedByScorer(row));
+    const notPending = [...free, ...paid].filter(
+      (row) => !options.pending.has(row.posting_id),
+    );
+    const scorable = notPending.filter((row) => isScorable(row));
+    const states: SelectedState[] = scorable
+      .slice(0, MAX_JOBS_PER_RUN)
+      .map(({ posting_id, custom_description, match_scored_at, posting }) => ({
+        posting_id,
+        custom_description,
+        match_scored_at,
+        posting,
+      }));
+    const freeIds = new Set(free.map((row) => row.posting_id));
+    return {
+      kind: 'outdated',
+      states,
+      notFound: [],
+      matchingJobs: outdated.length,
+      alreadyQueuedJobs: outdated.length - notPending.length,
+      unscorableJobs: notPending.length - scorable.length,
+      freePostingIds: new Set(
+        states.map((state) => state.posting_id).filter((id) => freeIds.has(id)),
+      ),
+      cap: MAX_JOBS_PER_RUN,
+      capped: scorable.length > states.length,
+      json: { kind: 'outdated', reasons },
     };
   }
 
@@ -185,7 +296,7 @@ export class ScoreSelectionResolver {
     query: FeedQueryDto,
     n: number | undefined,
     options: ResolveSelectionOptions,
-  ): Promise<Omit<ResolvedSelection, 'kind' | 'json'>> {
+  ): Promise<Omit<ResolvedSelection, 'kind' | 'json' | 'freePostingIds'>> {
     const feed = await this.feedWhere.resolve(userId, query, options.now);
     const base: Prisma.UserJobStateWhereInput = {
       AND: [feed.where, { match_scored_at: null }],

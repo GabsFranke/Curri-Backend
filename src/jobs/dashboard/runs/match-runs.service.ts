@@ -104,14 +104,20 @@ export class MatchRunsService {
     ]);
     const freeMatchEligible =
       profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED;
-    const free = !freeMatchUsed && freeMatchEligible;
+    // A refresh never uses the free match.
+    const refresh = selection.kind === 'outdated';
+    const free = !refresh && !freeMatchUsed && freeMatchEligible;
     const pending = pendingPostings(active);
 
     const resolved = await this.selections.resolve(userId, selection, {
       pending: new Set(pending.keys()),
       free,
     });
-    const priced = await this.pricing.price(resolved.states);
+    const priced = await this.pricing.price(
+      resolved.states,
+      undefined,
+      refresh ? { anyAge: true, freePostingIds: resolved.freePostingIds } : {},
+    );
     const estimatedCostCents = free
       ? 0
       : this.billing.estimateRunCostCents(priced, { reading });
@@ -171,8 +177,9 @@ export class MatchRunsService {
 
   /**
    * `POST match-runs` (202): resolves the selection again and queues it in
-   * the bulk lane (`MatchQueueService.enqueue`, origin `manual`). The free
-   * match is used when it is available (at most 25 postings).
+   * the bulk lane (`MatchQueueService.enqueue`, origin `manual`, or
+   * `refresh` for an `outdated` selection). The free match is used when
+   * it is available (at most 25 postings), never by a refresh.
    *
    * @throws 400 (one of selection and postingIds), `MATCH_LIMIT_EXCEEDED`
    * @throws 402 when the estimate is above the available balance
@@ -184,7 +191,7 @@ export class MatchRunsService {
     const selection = requestedSelection(input);
     await this.queue.recover(userId);
     const queued = await this.enqueueSelection(userId, selection, {
-      origin: 'manual',
+      origin: selection.kind === 'outdated' ? 'refresh' : 'manual',
       expectFree: input.expectFree,
       maxCostCents: input.maxCostCents,
     });
@@ -290,7 +297,7 @@ export class MatchRunsService {
     userId: string,
     selection: ScoreSelection,
     options: {
-      origin: 'manual' | 'auto';
+      origin: 'manual' | 'auto' | 'refresh';
       expectFree?: boolean;
       maxCostCents?: number;
       searchRunId?: string;
@@ -301,13 +308,18 @@ export class MatchRunsService {
       this.userState.countFilledSections(userId),
       this.userState.activeRuns(this.prisma, userId),
     ]);
+    const refresh = options.origin === 'refresh';
     const freeEligible =
-      !freeMatchUsed && profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED;
+      !refresh &&
+      !freeMatchUsed &&
+      profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED;
     if (options.expectFree && !freeEligible) {
       throw freeMatchUnavailable(
-        freeMatchUsed
-          ? 'The free match has already been used.'
-          : `Fill at least ${PROFILE_SECTIONS_REQUIRED} profile sections to unlock the free match.`,
+        refresh
+          ? 'A refresh never uses the free match.'
+          : freeMatchUsed
+            ? 'The free match has already been used.'
+            : `Fill at least ${PROFILE_SECTIONS_REQUIRED} profile sections to unlock the free match.`,
       );
     }
 
@@ -332,6 +344,7 @@ export class MatchRunsService {
       expectFree: options.expectFree,
       maxCostCents: options.maxCostCents,
       searchRunId: options.searchRunId,
+      freePostingIds: resolved.freePostingIds,
     });
   }
 

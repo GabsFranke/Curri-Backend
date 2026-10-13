@@ -12,6 +12,7 @@ import {
   FiltersSelectionDto,
   IdsSelectionDto,
   MatchEstimateRequestDto,
+  OutdatedSelectionDto,
   StartMatchRunRequestDto,
   StartSearchRunRequestDto,
   TopSelectionDto,
@@ -502,6 +503,23 @@ describe('StartMatchRunRequestDto', () => {
     expect(top.value.selection).toEqual({ kind: 'top', n: 200 });
   });
 
+  it('accepts an outdated selection, with or without reasons', async () => {
+    const all = await check(StartMatchRunRequestDto, {
+      selection: { kind: 'outdated' },
+      maxCostCents: 0,
+    });
+    const scorer = await check(StartMatchRunRequestDto, {
+      selection: { kind: 'outdated', reasons: ['scorer'] },
+    });
+
+    expect([all.errors, scorer.errors]).toEqual([[], []]);
+    expect(all.value.selection).toBeInstanceOf(OutdatedSelectionDto);
+    expect(scorer.value.selection).toEqual({
+      kind: 'outdated',
+      reasons: ['scorer'],
+    });
+  });
+
   it.each([
     ['an unknown kind', { kind: 'all' }],
     ['no kind', { postingIds: [UUID_A] }],
@@ -516,6 +534,11 @@ describe('StartMatchRunRequestDto', () => {
     ['an unknown filter', { kind: 'top', n: 5, filters: { colour: 'red' } }],
     ['no ids', { kind: 'ids', postingIds: [] }],
     ['too many ids', { kind: 'ids', postingIds: Array(51).fill(UUID_A) }],
+    [
+      'an unknown outdated reason',
+      { kind: 'outdated', reasons: ['description'] },
+    ],
+    ['no outdated reason', { kind: 'outdated', reasons: [] }],
   ])('rejects a selection with %s', async (_name, selection) => {
     expect(
       (await check(StartMatchRunRequestDto, { selection })).errors,

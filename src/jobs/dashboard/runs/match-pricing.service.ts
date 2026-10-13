@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { JobPosting, Prisma } from '@prisma/client';
 import {
+  type CacheReadOptions,
   JobCacheService,
   KEYWORD_FALLBACK_MODEL,
 } from '../../shared/cache/job-cache.service';
@@ -17,6 +18,12 @@ export interface PricingState {
   posting_id: string;
   posting: JobPosting;
   custom_description: string | null;
+}
+
+/** Options of {@link MatchPricingService.price}. */
+export interface PricingOptions extends CacheReadOptions {
+  /** Postings refreshed for free (outdated by the scorer). */
+  freePostingIds?: ReadonlySet<string>;
 }
 
 /** A posting as a match run will score and the estimate prices it. */
@@ -52,11 +59,13 @@ export class MatchPricingService {
   /**
    * `states` priced, in the same order. `client`: the transaction to read
    * the cache through (a caller holding the billed-operation lock), else
-   * the pool.
+   * the pool. A refresh reads cached requirements of any age
+   * (`options.anyAge`) and prices `options.freePostingIds` free.
    */
   async price(
     states: readonly PricingState[],
     client?: Prisma.TransactionClient,
+    options: PricingOptions = {},
   ): Promise<PricedPosting[]> {
     if (states.length === 0) {
       return [];
@@ -64,7 +73,9 @@ export class MatchPricingService {
     const hashes = states.map((state) =>
       contentHashForUser(state.posting, state.custom_description),
     );
-    const cache = await this.jobCache.getByHashes(hashes, client);
+    const cache = await this.jobCache.getByHashes(hashes, client, {
+      anyAge: options.anyAge ?? false,
+    });
     return states.map((state, index) => {
       const entry = cache.get(hashes[index]);
       return {
@@ -72,6 +83,9 @@ export class MatchPricingService {
         listing: listingForUser(state.posting, state.custom_description),
         cached:
           !!entry && entry.requirements.modelUsed !== KEYWORD_FALLBACK_MODEL,
+        ...(options.freePostingIds?.has(state.posting_id)
+          ? { free: true }
+          : {}),
       };
     });
   }

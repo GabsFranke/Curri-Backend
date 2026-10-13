@@ -19,6 +19,7 @@ import {
 } from '../jobs-user-state.service';
 import {
   MATCH_SCORE_VERSION,
+  MATCH_SCORER_VERSION,
   READING_WAIT_MS,
 } from '../../shared/matching/score-v3.util';
 import type { MatchPricingService } from './match-pricing.service';
@@ -116,6 +117,10 @@ type StateRow = {
   posting_id: string;
   custom_description: string | null;
   hidden_at: Date | null;
+  match_score?: unknown;
+  match_scored_at?: Date | null;
+  match_content_hash?: string | null;
+  match_scorer_version?: number | null;
 };
 
 describe('MatchRunWorker', () => {
@@ -443,10 +448,14 @@ describe('MatchRunWorker', () => {
       new Set([`p1:${pastedHash}`, 'p2:hash-p2']),
     );
     // The re-pricing reads the pasted text too.
-    expect(pricing.price).toHaveBeenCalledWith([
-      expect.objectContaining({ posting_id: 'p1', custom_description: text }),
-      expect.objectContaining({ posting_id: 'p2', custom_description: null }),
-    ]);
+    expect(pricing.price).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({ posting_id: 'p1', custom_description: text }),
+        expect.objectContaining({ posting_id: 'p2', custom_description: null }),
+      ],
+      undefined,
+      {},
+    );
   });
 
   it('scores progressively: scored grows with each recorded job', async () => {
@@ -554,9 +563,11 @@ describe('MatchRunWorker', () => {
       (call: unknown[]) => call[1] as JobListing[],
     );
     expect(jobs.map((job) => job.id)).toEqual(['ext-p1']);
-    expect(pricing.price).toHaveBeenCalledWith([
-      expect.objectContaining({ posting_id: 'p1' }),
-    ]);
+    expect(pricing.price).toHaveBeenCalledWith(
+      [expect.objectContaining({ posting_id: 'p1' })],
+      undefined,
+      {},
+    );
     expect(run.scored).toBe(1);
     expect(run.skipped).toEqual([
       { postingId: 'p2', reason: 'SHORT_DESCRIPTION' },
@@ -695,6 +706,124 @@ describe('MatchRunWorker', () => {
       expect(matching.matchJobs).toHaveBeenCalledTimes(1);
       expect(events).not.toContain(FINAL_WRITE);
       expect(settlement.chargeOnce).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('refresh runs', () => {
+    const SCORED_AT = new Date('2026-10-01T10:00:00.000Z');
+    /** A stored score of the current scorer. */
+    const stored = score(
+      {
+        id: 'ext-p1',
+        source: 'fixture',
+        title: 'Title p1',
+        company: 'Acme',
+      } as JobListing,
+      'stored',
+    );
+    const outdatedForProfile = (postingId: string): StateRow => ({
+      posting_id: postingId,
+      custom_description: null,
+      hidden_at: null,
+      match_score: stored,
+      match_scored_at: SCORED_AT,
+      match_content_hash: `hash-${postingId}`,
+      match_scorer_version: MATCH_SCORER_VERSION,
+    });
+    const outdatedForScorer = (postingId: string): StateRow => ({
+      ...outdatedForProfile(postingId),
+      match_score: { overall: 60, fitInsight: 'An old sentence.' },
+      match_scorer_version: null,
+    });
+
+    beforeEach(() => {
+      run.origin = 'refresh';
+      run.selection = { kind: 'outdated' };
+      run.posting_ids = ['p1', 'p2'];
+      // p1 outdated for the profile (paid), p2 by the scorer (free).
+      states = [outdatedForProfile('p1'), outdatedForScorer('p2')];
+    });
+
+    it('scores the free jobs first, from requirements cached at any age, their calls unbilled', async () => {
+      await executed();
+
+      expect(pricing.price).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({ posting_id: 'p2' }),
+          expect.objectContaining({ posting_id: 'p1' }),
+        ],
+        undefined,
+        { anyAge: true, freePostingIds: new Set(['p2']) },
+      );
+      const [, jobs, hooks] = matching.matchJobs.mock.calls[0] as [
+        string,
+        JobListing[],
+        MatchJobsHooks,
+      ];
+      expect(jobs.map((job) => job.id)).toEqual(['ext-p2', 'ext-p1']);
+      expect(hooks).toMatchObject({
+        requirementsAnyAge: true,
+        unbilledJobIds: new Set(['ext-p2']),
+      });
+      expect(run.status).toBe('completed');
+    });
+
+    it('writes each score only over the score it read at the start check', async () => {
+      await executed();
+
+      expect(writer.writeScore).toHaveBeenCalledWith(
+        prisma,
+        USER,
+        'p1',
+        expect.anything(),
+        {
+          fingerprint: 'fp',
+          contentHash: 'hash-p1',
+          scoredAt: expect.any(Date),
+          unchangedSince: { scoredAt: SCORED_AT, contentHash: 'hash-p1' },
+        },
+      );
+    });
+
+    it('bills the reading it waited for only when some job is paid', async () => {
+      readingUsages = [READING];
+      await executed();
+      expect(run.usage).toEqual([EXTRACTION, EXTRACTION, READING]);
+
+      states = [outdatedForScorer('p1'), outdatedForScorer('p2')];
+      readingUsages = [READING];
+      run.status = 'running';
+      run.usage = [];
+      run.estimated_cost_cents = null;
+      run.lease_expires_at = new Date(Date.now() + 60_000);
+      await executed();
+      expect(run.usage).toEqual([EXTRACTION, EXTRACTION]);
+    });
+
+    it('leaves out a job the user hid since it was queued', async () => {
+      states[0] = { ...states[0], hidden_at: new Date() };
+
+      await executed();
+
+      expect(run.skipped).toEqual([{ postingId: 'p1', reason: 'HIDDEN' }]);
+    });
+
+    it('is no refresh for any other origin: no free job, no compare-and-set', async () => {
+      run.origin = 'manual';
+      run.selection = { kind: 'ids', postingIds: ['p1', 'p2'] };
+
+      await executed();
+
+      const [, , hooks] = matching.matchJobs.mock.calls[0] as [
+        string,
+        JobListing[],
+        MatchJobsHooks,
+      ];
+      expect(hooks.requirementsAnyAge).toBeUndefined();
+      expect(hooks.unbilledJobIds).toBeUndefined();
+      for (const call of writer.writeScore.mock.calls) {
+        expect(call[4]).not.toHaveProperty('unchangedSince');
+      }
     });
   });
 

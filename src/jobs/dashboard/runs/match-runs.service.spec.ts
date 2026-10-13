@@ -80,6 +80,7 @@ const resolution = (
   matchingJobs: 2,
   alreadyQueuedJobs: 0,
   unscorableJobs: 0,
+  freePostingIds: new Set(),
   cap: 50,
   capped: false,
   json: { kind: 'ids', postingIds: [ID(1), ID(2)] },
@@ -368,6 +369,75 @@ describe('MatchRunsService', () => {
     });
   });
 
+  describe('outdated (a refresh)', () => {
+    beforeEach(() => {
+      // Eligible for the free match, which a refresh never uses.
+      userState.isFreeMatchUsed.mockResolvedValue(false);
+      selections.resolve.mockResolvedValue(
+        resolution({
+          kind: 'outdated',
+          freePostingIds: new Set([ID(1)]),
+          cap: 200,
+          json: { kind: 'outdated', reasons: ['scorer'] },
+        }),
+      );
+    });
+
+    it('estimates a paid run at the cache of any age, its scorer refreshes free, never the free match', async () => {
+      const estimate = await service.estimate(USER, {
+        selection: { kind: 'outdated', reasons: ['scorer'] },
+      });
+
+      const [, , options] = selections.resolve.mock.calls[0] as [
+        string,
+        unknown,
+        { free: boolean },
+      ];
+      expect(options.free).toBe(false);
+      expect(pricing.price).toHaveBeenCalledWith(
+        resolution().states,
+        undefined,
+        { anyAge: true, freePostingIds: new Set([ID(1)]) },
+      );
+      expect(estimate).toMatchObject({
+        selectionKind: 'outdated',
+        free: false,
+        freeMatchEligible: true,
+        estimatedCostCents: 2.5,
+      });
+    });
+
+    it('queues a refresh run that never touches the free match', async () => {
+      await service.start(USER, {
+        selection: { kind: 'outdated', reasons: ['scorer'] },
+        maxCostCents: 0,
+      });
+
+      expect(queue.enqueue).toHaveBeenCalledWith(
+        USER,
+        expect.objectContaining({
+          origin: 'refresh',
+          freeEligible: false,
+          maxCostCents: 0,
+          freePostingIds: new Set([ID(1)]),
+          selection: { kind: 'outdated', reasons: ['scorer'] },
+        }),
+      );
+    });
+
+    it('refuses a refresh asked to run as the free match', async () => {
+      const error = await service
+        .start(USER, { selection: { kind: 'outdated' }, expectFree: true })
+        .catch((caught: unknown) => caught);
+
+      expect((error as HttpException).getResponse()).toMatchObject({
+        code: 'FREE_MATCH_UNAVAILABLE',
+        message: 'A refresh never uses the free match.',
+      });
+      expect(queue.enqueue).not.toHaveBeenCalled();
+    });
+  });
+
   describe('start', () => {
     it('recovers, resolves against the pending postings and queues a manual run (202)', async () => {
       userState.activeRuns.mockResolvedValue([
@@ -398,6 +468,7 @@ describe('MatchRunsService', () => {
         expectFree: undefined,
         maxCostCents: 3,
         searchRunId: undefined,
+        freePostingIds: new Set(),
       });
       expect(dto).toMatchObject({
         id: 'run-new',
