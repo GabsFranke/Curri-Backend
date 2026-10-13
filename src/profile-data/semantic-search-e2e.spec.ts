@@ -3,7 +3,14 @@
  *
  * These tests validate the complete workflow from profile creation
  * through chunk embedding generation, against a real database and Bedrock.
- * They skip themselves when the database (DATABASE_URL) is not reachable.
+ * They create and delete an app user and call Bedrock, so they run only
+ * against the throwaway database named by PROFILE_SEARCH_E2E_DATABASE_URL
+ * (with the AWS variables set), and every test returns at once without it:
+ *
+ *   PROFILE_SEARCH_E2E_DATABASE_URL=postgresql://curri:curri@localhost:5899/curri_jobs_test \
+ *     npx jest src/profile-data/semantic-search-e2e.spec.ts --coverage=false
+ *
+ * DATABASE_URL is never used.
  */
 
 import { Test, TestingModule } from '@nestjs/testing';
@@ -20,12 +27,21 @@ import { ProfileItemStatus, CreatorType, SectionType } from '@prisma/client';
 import { LoggerModule } from '../logger/logger.module';
 import llmConfig from '../models-config/llm.config';
 
+const E2E_DB_URL = process.env.PROFILE_SEARCH_E2E_DATABASE_URL;
+if (
+  E2E_DB_URL !== undefined &&
+  !/^postgresql:\/\/[^@\s]+@localhost:5899\/curri_jobs_test$/.test(E2E_DB_URL)
+) {
+  throw new Error(
+    'PROFILE_SEARCH_E2E_DATABASE_URL must name the throwaway 5899 curri_jobs_test database',
+  );
+}
+
 describe('Semantic Search E2E Tests', () => {
-  let module: TestingModule;
+  let module: TestingModule | undefined;
   let profileVersionService: ProfileVersionService;
   let prisma: PrismaService;
   let llmProxyService: LlmProxyService;
-  let dbAvailable = false;
 
   const testUserId = 'test-user-semantic-search-e2e';
 
@@ -41,6 +57,10 @@ describe('Semantic Search E2E Tests', () => {
     `;
 
   beforeAll(async () => {
+    if (!E2E_DB_URL) {
+      return;
+    }
+
     module = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({ isGlobal: true, load: [llmConfig] }),
@@ -54,7 +74,10 @@ describe('Semantic Search E2E Tests', () => {
         ProfileSemanticSearchService,
         ProfileChunkGeneratorService,
       ],
-    }).compile();
+    })
+      .overrideProvider(PrismaService)
+      .useValue(new PrismaService({ datasources: { db: { url: E2E_DB_URL } } }))
+      .compile();
 
     profileVersionService = module.get<ProfileVersionService>(
       ProfileVersionService,
@@ -62,48 +85,35 @@ describe('Semantic Search E2E Tests', () => {
     prisma = module.get<PrismaService>(PrismaService);
     llmProxyService = module.get<LlmProxyService>(LlmProxyService);
 
-    // Check if database is available
-    try {
-      await prisma.$connect();
-      dbAvailable = true;
-    } catch (error) {
-      console.warn(
-        'Database not available, skipping E2E tests:',
-        error.message,
-      );
-      dbAvailable = false;
-    }
-
-    if (dbAvailable) {
-      // Profile items belong to an app user.
-      await prisma.appUser.upsert({
-        where: { auth0_user_id: testUserId },
-        create: {
-          auth0_user_id: testUserId,
-          email: `${testUserId}@e2e.local`,
-        },
-        update: {},
-      });
-    }
+    // Profile items belong to an app user.
+    await prisma.appUser.upsert({
+      where: { auth0_user_id: testUserId },
+      create: {
+        auth0_user_id: testUserId,
+        email: `${testUserId}@e2e.local`,
+      },
+      update: {},
+    });
   });
 
   afterAll(async () => {
-    // Cleanup test data (versions and their chunks cascade)
-    if (dbAvailable && prisma?.appUser) {
-      try {
-        await prisma.appUser.deleteMany({
-          where: { auth0_user_id: testUserId },
-        });
-      } catch (error) {
-        console.warn('Cleanup failed:', error.message);
-      }
+    if (!module) {
+      return;
     }
 
-    await module?.close();
+    // Cleanup test data (versions and their chunks cascade)
+    try {
+      await prisma.appUser.deleteMany({
+        where: { auth0_user_id: testUserId },
+      });
+    } finally {
+      await prisma.$disconnect();
+      await module.close();
+    }
   });
 
   beforeEach(async () => {
-    if (!dbAvailable) {
+    if (!E2E_DB_URL) {
       return;
     }
 
@@ -119,8 +129,7 @@ describe('Semantic Search E2E Tests', () => {
 
   describe('12.1 Complete Embedding Generation Flow', () => {
     it('should generate embeddings when creating a new ACTIVE profile item', async () => {
-      if (!dbAvailable) {
-        console.log('Skipping test: Database not available');
+      if (!E2E_DB_URL) {
         return;
       }
 
@@ -164,8 +173,7 @@ describe('Semantic Search E2E Tests', () => {
     }, 30000); // Increased timeout for async operations
 
     it('should generate embeddings when promoting draft to active', async () => {
-      if (!dbAvailable) {
-        console.log('Skipping test: Database not available');
+      if (!E2E_DB_URL) {
         return;
       }
 
@@ -209,8 +217,7 @@ describe('Semantic Search E2E Tests', () => {
     }, 30000);
 
     it('should generate embeddings when updating an ACTIVE item', async () => {
-      if (!dbAvailable) {
-        console.log('Skipping test: Database not available');
+      if (!E2E_DB_URL) {
         return;
       }
 
@@ -259,8 +266,7 @@ describe('Semantic Search E2E Tests', () => {
     }, 40000);
 
     it('should handle embedding generation failures gracefully', async () => {
-      if (!dbAvailable) {
-        console.log('Skipping test: Database not available');
+      if (!E2E_DB_URL) {
         return;
       }
 
