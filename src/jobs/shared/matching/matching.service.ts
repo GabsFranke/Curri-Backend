@@ -88,7 +88,19 @@ const MAX_DOMAIN_KEYWORDS = 200;
  * Longest a job waits for its shadow v3 score (phrase embeddings) before it
  * is recorded without one, so v3 can never hold up a run for long.
  */
-const V3_SHADOW_TIMEOUT_MS = 5_000;
+const V3_SHADOW_TIMEOUT_MS = 2_000;
+
+/** Shadow scoring v3 of one `matchJobs` batch (`JOBS_SCORING_V3` on). */
+interface V3Batch {
+  /** The user's profile reading; null when there is none yet. */
+  reading: V3Reading | null;
+  /**
+   * Set at the batch's first v3 failure or timeout: the rest of the batch
+   * is recorded without v3, so a failing v3 costs one timeout, not one per
+   * job.
+   */
+  tripped: boolean;
+}
 
 /** Domain sub-score when the job's industry is not in the candidate's history. */
 export const DOMAIN_MISMATCH_FLOOR = 40;
@@ -344,9 +356,9 @@ export class MatchingService {
     );
 
     const candidate = describeCandidateRole(profile);
-    // Shadow scoring v3: undefined when off, null when on without a reading.
-    const v3Reading = jobsScoringV3Enabled()
-      ? await this.loadV3Reading(userId)
+    // Shadow scoring v3: undefined when off.
+    const v3: V3Batch | undefined = jobsScoringV3Enabled()
+      ? { reading: await this.loadV3Reading(userId), tripped: false }
       : undefined;
 
     const outcomes = await this.mapWithConcurrency(
@@ -358,7 +370,7 @@ export class MatchingService {
           candidate,
           job,
           hooks.priority,
-          v3Reading,
+          v3,
         );
         if (!hooks.onJobEvaluated) return outcome;
 
@@ -644,7 +656,7 @@ export class MatchingService {
     candidate: CandidateRole,
     job: JobListing,
     priority: ExtractionPriority = 'normal',
-    v3Reading?: V3Reading | null,
+    v3?: V3Batch,
   ): Promise<JobOutcome> {
     let extraction: RequirementExtraction;
     try {
@@ -682,19 +694,14 @@ export class MatchingService {
       return { scored: null, usage, fromCache };
     }
 
-    if (v3Reading === undefined) {
+    if (v3 === undefined) {
       return { scored, usage, fromCache };
     }
     return {
       scored,
       usage,
       fromCache,
-      v3: await this.shadowScoreV3(
-        v3Reading,
-        profile,
-        job,
-        scored.requirements,
-      ),
+      v3: await this.shadowScoreV3(v3, profile, job, scored.requirements),
     };
   }
 
@@ -716,15 +723,18 @@ export class MatchingService {
   /**
    * The shadow v3 score of one scored job, from the same requirements. Null
    * without a reading, and when v3 fails or takes longer than
-   * {@link V3_SHADOW_TIMEOUT_MS} (logged): a v3 failure never fails the job.
+   * {@link V3_SHADOW_TIMEOUT_MS}: a v3 failure never fails the job. The
+   * first failure of a batch is logged and trips it ({@link V3Batch}); the
+   * batch's later jobs get null without trying.
    */
   private async shadowScoreV3(
-    reading: V3Reading | null,
+    batch: V3Batch,
     profile: UserMatchProfile,
     job: JobListing,
     requirements: ExtractedRequirements,
   ): Promise<MatchV3Score | null> {
-    if (!reading) return null;
+    const { reading } = batch;
+    if (!reading || batch.tripped) return null;
 
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
@@ -739,9 +749,13 @@ export class MatchingService {
         timeout,
       ]);
     } catch (error) {
-      this.logger.warn(
-        `Shadow v3 score of job "${job.title}" (${job.id}) failed: ${(error as Error).message}`,
-      );
+      // Jobs already in flight when the batch tripped fail quietly.
+      if (!batch.tripped) {
+        batch.tripped = true;
+        this.logger.warn(
+          `Shadow v3 score of job "${job.title}" (${job.id}) failed: ${(error as Error).message}; no v3 for the rest of this batch`,
+        );
+      }
       return null;
     } finally {
       clearTimeout(timer);

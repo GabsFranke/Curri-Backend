@@ -877,23 +877,115 @@ describe('MatchingService', () => {
       );
     });
 
-    it('stops waiting for a v3 score after 5 s', async () => {
+    it('stops waiting for a v3 score after 2 s', async () => {
       jest.useFakeTimers();
       try {
         mockScoreV3.readingFor.mockResolvedValue(READING);
         mockScoreV3.score.mockReturnValue(new Promise(() => undefined));
+        let settled = false;
 
-        const match = run('true');
-        await jest.advanceTimersByTimeAsync(5_000);
+        const match = run('true').then((done) => {
+          settled = true;
+          return done;
+        });
+        await jest.advanceTimersByTimeAsync(1_999);
+        expect(settled).toBe(false);
+        await jest.advanceTimersByTimeAsync(1);
         const { eventOf } = await match;
 
         expect(eventOf('scored').v3).toBeNull();
         expect(mockLogger.warn).toHaveBeenCalledWith(
-          expect.stringMatching(/timed out after 5000ms/),
+          expect.stringMatching(/timed out after 2000ms/),
         );
       } finally {
         jest.useRealTimers();
       }
+    });
+
+    describe('circuit breaker', () => {
+      /** Match scored jobs one at a time with the flag on. */
+      const runScored = async (ids: string[]) => {
+        const previous = {
+          flag: process.env.JOBS_SCORING_V3,
+          concurrency: process.env.JOBS_MATCH_CONCURRENCY,
+        };
+        process.env.JOBS_SCORING_V3 = 'true';
+        process.env.JOBS_MATCH_CONCURRENCY = '1';
+        try {
+          mockProfileVersion.getActiveProfile.mockResolvedValue(
+            skillItems('React'),
+          );
+          extractionsById(
+            Object.fromEntries(
+              ids.map((id) => [id, extraction(scoredRequirements)]),
+            ),
+          );
+          const events: JobEvaluatedEvent[] = [];
+          const result = await service.matchJobs(
+            USER_ID,
+            ids.map((id) => createJob({ id })),
+            {
+              onJobEvaluated: (event) => {
+                events.push(event);
+              },
+            },
+          );
+          return { result, events };
+        } finally {
+          for (const [key, value] of [
+            ['JOBS_SCORING_V3', previous.flag],
+            ['JOBS_MATCH_CONCURRENCY', previous.concurrency],
+          ] as const) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+          }
+        }
+      };
+      const shadowWarnings = () =>
+        mockLogger.warn.mock.calls.filter(([message]) =>
+          String(message).startsWith('Shadow v3 score'),
+        );
+
+      it('skips v3 for the rest of the batch after its first failure, logging once', async () => {
+        mockScoreV3.readingFor.mockResolvedValue(READING);
+        mockScoreV3.score
+          .mockRejectedValueOnce(new Error('embeddings down'))
+          .mockResolvedValue(V3);
+
+        const { result, events } = await runScored(['job-1', 'job-2', 'job-3']);
+
+        expect(mockScoreV3.score).toHaveBeenCalledTimes(1);
+        expect(events.map((event) => event.v3)).toEqual([null, null, null]);
+        expect(result.matches).toHaveLength(3);
+        expect(shadowWarnings()).toHaveLength(1);
+        expect(String(shadowWarnings()[0][0])).toMatch(
+          /embeddings down; no v3 for the rest of this batch/,
+        );
+      });
+
+      it('trips on a timeout too, and the next batch tries again', async () => {
+        jest.useFakeTimers();
+        try {
+          mockScoreV3.readingFor.mockResolvedValue(READING);
+          mockScoreV3.score
+            .mockReturnValueOnce(new Promise(() => undefined))
+            .mockResolvedValue(V3);
+
+          const first = runScored(['job-1', 'job-2']);
+          await jest.advanceTimersByTimeAsync(2_000);
+          const { events } = await first;
+
+          expect(events.map((event) => event.v3)).toEqual([null, null]);
+          expect(mockScoreV3.score).toHaveBeenCalledTimes(1);
+          expect(shadowWarnings()).toHaveLength(1);
+
+          const next = await runScored(['job-3']);
+          expect(next.events.map((event) => event.v3)).toEqual([V3]);
+          expect(mockScoreV3.score).toHaveBeenCalledTimes(2);
+        } finally {
+          jest.useRealTimers();
+        }
+      });
     });
   });
 
