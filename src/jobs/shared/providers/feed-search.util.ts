@@ -1,0 +1,55 @@
+/**
+ * The words of `text` for matching: accents dropped, lowercase, split on
+ * anything but `a-z`, digits, `+` and `#` (so "C++" and "C#" stay words),
+ * empty ones dropped.
+ */
+export function searchWords(text: string): string[] {
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .split(/[^a-z0-9+#]+/)
+    .filter((word) => word !== '');
+}
+
+/**
+ * Our search for sources that have none (a whole feed read at once): the
+ * rule Himalayas, Jobicy and Careerjet apply on their side. A job matches
+ * when every word of `query` ({@link searchWords}) matches a word of its
+ * `title` or of one of its `tags`, in any order, in one of these ways:
+ *
+ * - the words are equal;
+ * - they are equal once a final `s` is dropped from each one longer than
+ *   3 letters ("developers" matches `developer`);
+ * - the query word equals two adjacent words of the title, or of one tag,
+ *   joined ("front end" and "front-end" match `frontend`, "full stack"
+ *   matches `fullstack`).
+ *
+ * A blank query matches nothing.
+ */
+export function matchesSearch(
+  query: string,
+  title: string,
+  tags: readonly string[] = [],
+): boolean {
+  const wanted = searchWords(query);
+  if (wanted.length === 0) {
+    return false;
+  }
+  const words = new Set<string>();
+  for (const text of [title, ...tags]) {
+    const parts = searchWords(text);
+    parts.forEach((part, index) => {
+      words.add(singular(part));
+      if (index > 0) {
+        words.add(singular(parts[index - 1] + part));
+      }
+    });
+  }
+  return wanted.every((word) => words.has(singular(word)));
+}
+
+/** `word` without a final `s` when it is longer than 3 letters. */
+function singular(word: string): string {
+  return word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word;
+}

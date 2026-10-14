@@ -1,0 +1,190 @@
+import {
+  DEFAULT_FEED_FAILURE_TTL_MS,
+  DEFAULT_FEED_MISSING_TTL_MS,
+  FeedCache,
+  FeedMissingError,
+} from './feed-cache';
+
+const T0 = new Date('2026-10-14T12:00:00.000Z').getTime();
+const MINUTE = 60_000;
+
+/** A load whose promise the test settles by hand. */
+function deferredLoad<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const load = jest.fn(
+    () =>
+      new Promise<T>((onValue, onError) => {
+        resolve = onValue;
+        reject = onError;
+      }),
+  );
+  return {
+    load,
+    resolve: (value: T) => resolve(value),
+    reject: (error: unknown) => reject(error),
+  };
+}
+
+describe('FeedCache', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ now: T0 });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('shares one load in flight between callers', async () => {
+    const cache = new FeedCache<string[]>({ ttlMs: MINUTE });
+    const feed = deferredLoad<string[]>();
+
+    const first = cache.get('all', feed.load);
+    const second = cache.get('all', feed.load);
+    await jest.advanceTimersByTimeAsync(0);
+    feed.resolve(['job-1']);
+
+    await expect(first).resolves.toEqual(['job-1']);
+    await expect(second).resolves.toEqual(['job-1']);
+    expect(feed.load).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a feed per key', async () => {
+    const cache = new FeedCache<string>({ ttlMs: MINUTE });
+
+    await expect(cache.get('gitlab', async () => 'a')).resolves.toBe('a');
+    await expect(cache.get('stripe', async () => 'b')).resolves.toBe('b');
+    expect(cache.size).toBe(2);
+  });
+
+  it('answers from memory while fresh, and loads again once the TTL passed', async () => {
+    const cache = new FeedCache<number>({ ttlMs: MINUTE });
+    let version = 0;
+    const load = jest.fn(async () => ++version);
+
+    await expect(cache.get('all', load)).resolves.toBe(1);
+    jest.setSystemTime(T0 + MINUTE - 1);
+    await expect(cache.get('all', load)).resolves.toBe(1);
+    jest.setSystemTime(T0 + MINUTE);
+    await expect(cache.get('all', load)).resolves.toBe(2);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it(`remembers a failed load for failureTtlMs (default ${DEFAULT_FEED_FAILURE_TTL_MS / MINUTE} min)`, async () => {
+    const cache = new FeedCache<string>({ ttlMs: MINUTE });
+    const failure = new Error('HTTP 500');
+    const load = jest
+      .fn<Promise<string>, []>()
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValue('feed');
+
+    await expect(cache.get('all', load)).rejects.toBe(failure);
+    jest.setSystemTime(T0 + DEFAULT_FEED_FAILURE_TTL_MS - 1);
+    await expect(cache.get('all', load)).rejects.toBe(failure);
+    expect(load).toHaveBeenCalledTimes(1);
+
+    jest.setSystemTime(T0 + DEFAULT_FEED_FAILURE_TTL_MS);
+    await expect(cache.get('all', load)).resolves.toBe('feed');
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it(`remembers a missing feed for missingTtlMs (default ${DEFAULT_FEED_MISSING_TTL_MS / (60 * MINUTE)} h)`, async () => {
+    const cache = new FeedCache<string>({
+      ttlMs: MINUTE,
+      failureTtlMs: MINUTE,
+    });
+    const missing = new FeedMissingError('no board named "acme"');
+    const load = jest
+      .fn<Promise<string>, []>()
+      .mockRejectedValueOnce(missing)
+      .mockResolvedValue('feed');
+
+    await expect(cache.get('acme', load)).rejects.toBe(missing);
+    jest.setSystemTime(T0 + DEFAULT_FEED_MISSING_TTL_MS - 1);
+    await expect(cache.get('acme', load)).rejects.toBe(missing);
+    jest.setSystemTime(T0 + DEFAULT_FEED_MISSING_TTL_MS);
+    await expect(cache.get('acme', load)).resolves.toBe('feed');
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not cancel the load when a caller's signal aborts", async () => {
+    const cache = new FeedCache<string>({ ttlMs: MINUTE });
+    const feed = deferredLoad<string>();
+    const controller = new AbortController();
+
+    const impatient = cache.get('all', feed.load, {
+      signal: controller.signal,
+    });
+    const patient = cache.get('all', feed.load);
+    await jest.advanceTimersByTimeAsync(0);
+    controller.abort();
+
+    await expect(impatient).resolves.toBeUndefined();
+    feed.resolve('feed');
+    await expect(patient).resolves.toBe('feed');
+    await expect(cache.get('all', feed.load)).resolves.toBe('feed');
+    expect(feed.load).toHaveBeenCalledTimes(1);
+    expect(feed.load).toHaveBeenCalledWith();
+  });
+
+  it('stops waiting one second before the deadline, leaving the load running', async () => {
+    const cache = new FeedCache<string>({ ttlMs: MINUTE });
+    const feed = deferredLoad<string>();
+    let answer: string | undefined | null = null;
+
+    void cache.get('all', feed.load, { deadline: T0 + 3_000 }).then((value) => {
+      answer = value;
+    });
+    await jest.advanceTimersByTimeAsync(1_999);
+    expect(answer).toBeNull();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(answer).toBeUndefined();
+
+    feed.resolve('feed');
+    await expect(cache.get('all', feed.load)).resolves.toBe('feed');
+    expect(feed.load).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts the load even for a caller that cannot wait', async () => {
+    const cache = new FeedCache<string>({ ttlMs: MINUTE });
+    const controller = new AbortController();
+    controller.abort();
+    const load = jest.fn(async () => 'feed');
+
+    await expect(
+      cache.get('all', load, { deadline: T0 + 500 }),
+    ).resolves.toBeUndefined();
+    await expect(
+      cache.get('other', load, { signal: controller.signal }),
+    ).resolves.toBeUndefined();
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(load).toHaveBeenCalledTimes(2);
+    await expect(cache.get('all', load)).resolves.toBe('feed');
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers a failure to a caller that was waiting for the load', async () => {
+    const cache = new FeedCache<string>({ ttlMs: MINUTE });
+    const feed = deferredLoad<string>();
+    const failure = new Error('HTTP 502');
+
+    const waiting = cache.get('all', feed.load, { deadline: T0 + 10_000 });
+    await jest.advanceTimersByTimeAsync(0);
+    feed.reject(failure);
+
+    await expect(waiting).rejects.toBe(failure);
+  });
+
+  it('drops expired entries, those of other keys too, at most once per TTL', async () => {
+    const cache = new FeedCache<string>({ ttlMs: MINUTE });
+    await cache.get('a', async () => 'a');
+    await cache.get('b', async () => 'b');
+    expect(cache.size).toBe(2);
+
+    jest.setSystemTime(T0 + MINUTE);
+    await cache.get('c', async () => 'c');
+
+    expect(cache.size).toBe(1);
+  });
+});
