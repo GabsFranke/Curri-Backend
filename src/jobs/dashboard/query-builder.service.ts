@@ -36,6 +36,12 @@ export const MAX_QUERY_REASON_CHARS = 140;
 /** Shortest query a dashboard search accepts. */
 const MIN_QUERY_LENGTH = 2;
 
+/**
+ * Most completion tokens of one suggest or build call: a runaway reply
+ * stops there, so it never costs far more than its estimate.
+ */
+export const SUGGEST_MAX_TOKENS = 1500;
+
 /** Cap on each existing query that enters the prompt. */
 const PROMPT_QUERY_MAX_CHARS = 200;
 
@@ -290,7 +296,10 @@ export class QueryBuilderService {
       return { suggestions: [], usage: null };
     }
 
-    const model = this.llmProxyService.getChatModel('fast');
+    // No temperature, as the judge.
+    const model = this.llmProxyService.getChatModel('fast', undefined, {
+      maxTokens: SUGGEST_MAX_TOKENS,
+    });
     const modelName = resolveModelName(model);
     const message = buildSuggestMessage(
       profileInput,

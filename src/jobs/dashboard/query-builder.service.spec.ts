@@ -5,6 +5,7 @@ import {
   MAX_QUERY_LENGTH,
   MAX_QUERY_REASON_CHARS,
   QueryBuilderService,
+  SUGGEST_MAX_TOKENS,
   SUGGEST_SYSTEM_PROMPT,
   buildSuggestMessage,
   cleanQuery,
@@ -290,7 +291,11 @@ describe('QueryBuilderService', () => {
       TODAY,
     );
 
-    expect(llm.getChatModel).toHaveBeenCalledWith('fast');
+    // A runaway reply stops at 1500 tokens; no temperature is sent.
+    expect(llm.getChatModel).toHaveBeenCalledWith('fast', undefined, {
+      maxTokens: SUGGEST_MAX_TOKENS,
+    });
+    expect(SUGGEST_MAX_TOKENS).toBe(1500);
     const [system, human] = messages();
     expect(system).toBe(SUGGEST_SYSTEM_PROMPT);
     expect(human).toBe(
