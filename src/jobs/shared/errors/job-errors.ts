@@ -7,13 +7,17 @@
  * - `invalid_response`: the upstream answered, but not in the expected shape.
  * - `not_configured`: the provider is missing required configuration
  *   (for example an API key) and cannot make calls at all.
+ * - `quota_exhausted`: the provider's allowance (a monthly quota, or an
+ *   hourly or daily cap) is used up; it sits out until the allowance
+ *   refills. Never shown to the user.
  */
 export type JobProviderErrorKind =
   | 'rate_limited'
   | 'timeout'
   | 'http'
   | 'invalid_response'
-  | 'not_configured';
+  | 'not_configured'
+  | 'quota_exhausted';
 
 /**
  * Thrown by a {@link JobProvider} when a call fails.
