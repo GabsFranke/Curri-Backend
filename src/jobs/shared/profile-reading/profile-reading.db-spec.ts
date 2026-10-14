@@ -148,6 +148,17 @@ const newReader = (client: PrismaService = prisma) =>
     logger,
   );
 
+/** Resolves once `condition` holds, checking every 25 ms (10 s at most). */
+async function waitUntil(condition: () => Promise<boolean>): Promise<void> {
+  for (let attempt = 0; attempt < 400; attempt++) {
+    if (await condition()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error('Condition not met in time');
+}
+
 /** How many items a reading still has stored. */
 async function itemsOf(readingId: string): Promise<number> {
   const [{ count }] = await prisma.$queryRaw<Array<{ count: bigint }>>`
@@ -460,6 +471,42 @@ describe('profile readings on a real database (5899)', () => {
     // It is retried only after the window.
     await reader.ensureFresh(userId);
     expect(readingInvoke).toHaveBeenCalledTimes(2);
+  });
+
+  it('a wait without a claim uses the reading another instance makes, and never asks for one itself', async () => {
+    const userId = await userWithProfile();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    readingInvoke.mockImplementation(async () => {
+      await gate;
+      return replyWith(JSON.stringify(READING_REPLY));
+    });
+    // Another instance claims the reading and is calling the model.
+    const other = newReader().ensureFresh(userId);
+    await waitUntil(async () => (await readings(userId)).length === 1);
+
+    const waiter = newReader();
+    const asks = jest.spyOn(waiter, 'ensureFresh');
+    await expect(waiter.readingEstimate(userId)).resolves.toMatchObject({
+      underWay: true,
+    });
+    const wait = waiter.awaitFreshWithItems(
+      userId,
+      ['skill'],
+      Date.now() + 20_000,
+      undefined,
+      { claim: false },
+    );
+    release();
+    await other;
+    const result = await wait;
+
+    expect(result).toMatchObject({ outcome: 'polled', usage: null });
+    expect(result.reading).toMatchObject({ fresh: true });
+    expect(asks).not.toHaveBeenCalled();
+    expect(readingInvoke).toHaveBeenCalledTimes(1);
   });
 
   it('takes over a running claim older than 10 minutes, in place, without counting a failure', async () => {

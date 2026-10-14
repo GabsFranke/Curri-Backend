@@ -294,7 +294,7 @@ function buildHarness() {
     logger,
   );
   const scheduler = new TestScheduler();
-  // A real reader for needsReading only: these runs never read a profile.
+  // A real reader for readingEstimate only: these runs never read a profile.
   const readingService = new ProfileReadingService(
     prisma,
     llmProxy,

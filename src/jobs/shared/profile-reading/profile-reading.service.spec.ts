@@ -528,6 +528,53 @@ describe('ProfileReadingService', () => {
       },
     );
 
+    it('without a claim, only polls for the reading under way: it never asks for one', async () => {
+      load
+        .mockResolvedValueOnce(STALE)
+        .mockResolvedValueOnce(STALE)
+        .mockResolvedValue(FRESH);
+
+      const wait = service.awaitFreshWithItems(
+        USER,
+        ['skill'],
+        Date.now() + 60_000,
+        undefined,
+        { claim: false },
+      );
+      await jest.advanceTimersByTimeAsync(READING_POLL_MS);
+
+      // The first look, a look as the polling starts, then one per poll.
+      await expect(wait).resolves.toEqual({
+        reading: FRESH,
+        outcome: 'polled',
+        waitedMs: READING_POLL_MS,
+        usage: null,
+      });
+      expect(load).toHaveBeenCalledTimes(3);
+      expect(ensure).not.toHaveBeenCalled();
+    });
+
+    it('without a claim, returns the stale reading at the deadline, with no tokens', async () => {
+      load.mockResolvedValue(STALE);
+
+      const wait = service.awaitFreshWithItems(
+        USER,
+        ['skill'],
+        Date.now() + 60_000,
+        undefined,
+        { claim: false },
+      );
+      await jest.advanceTimersByTimeAsync(60_000);
+
+      await expect(wait).resolves.toEqual({
+        reading: STALE,
+        outcome: 'timeout',
+        waitedMs: 60_000,
+        usage: null,
+      });
+      expect(ensure).not.toHaveBeenCalled();
+    });
+
     it('stops waiting when its signal aborts', async () => {
       load.mockResolvedValue(null);
       const stop = new AbortController();
@@ -560,6 +607,7 @@ describe('ProfileReadingService', () => {
           PROFILE_READING_SYSTEM_PROMPT.length +
           buildProfileReadingInput(ITEMS).length,
         items: ITEMS.length,
+        underWay: false,
       });
       expect(prisma.profileItemVersion.findMany).toHaveBeenLastCalledWith({
         where: { auth0_user_id: USER, status: ProfileItemStatus.ACTIVE },
@@ -661,33 +709,74 @@ describe('ProfileReadingService', () => {
     });
   });
 
-  describe('needsReading', () => {
-    it.each<[string, { status: string; attempts: number } | null, boolean]>([
-      ['no reading of the current profile', null, true],
-      ['a running claim', { status: 'running', attempts: 0 }, true],
-      ['a failed reading to retry', { status: 'failed', attempts: 2 }, true],
-      ['a done reading', { status: 'done', attempts: 0 }, false],
-      ['a profile given up', { status: 'failed', attempts: 3 }, false],
-    ])('with %s: %p', async (_label, row, expected) => {
-      prisma.profileReading.findFirst.mockResolvedValue(row);
-
-      await expect(service.needsReading(USER)).resolves.toBe(expected);
-      expect(prisma.profileReading.findFirst).toHaveBeenCalledWith({
-        where: {
-          auth0_user_id: USER,
-          fingerprint: readingFingerprint(ITEMS.map(({ id }) => id)),
-          prompt_version: PROFILE_READING_PROMPT_VERSION,
+  describe('readingEstimate: when a call would be made', () => {
+    const MINUTE = 60_000;
+    it.each<
+      [
+        string,
+        { status: string; attempts: number; created_at: Date } | null,
+        boolean | null,
+      ]
+    >([
+      ['no reading of the current profile', null, false],
+      [
+        'a claim under way, younger than the window',
+        {
+          status: 'running',
+          attempts: 0,
+          created_at: new Date(Date.now() - 2 * MINUTE),
         },
-        select: { status: true, attempts: true },
-      });
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-      expect(invoke).not.toHaveBeenCalled();
-    });
+        true,
+      ],
+      [
+        'a lapsed claim, which a run would take over',
+        {
+          status: 'running',
+          attempts: 0,
+          created_at: new Date(Date.now() - 11 * MINUTE),
+        },
+        false,
+      ],
+      [
+        'a failed reading to retry',
+        { status: 'failed', attempts: 2, created_at: new Date() },
+        false,
+      ],
+      [
+        'a done reading',
+        { status: 'done', attempts: 0, created_at: new Date() },
+        null,
+      ],
+      [
+        'a profile given up',
+        { status: 'failed', attempts: 3, created_at: new Date() },
+        null,
+      ],
+    ])(
+      'with %s: under way %p (null: no call)',
+      async (_label, row, underWay) => {
+        prisma.profileReading.findFirst.mockResolvedValue(row);
 
-    it('needs none for a user without profile items', async () => {
+        const estimate = await service.readingEstimate(USER);
+
+        expect(estimate === null ? null : estimate.underWay).toBe(underWay);
+        expect(prisma.profileReading.findFirst).toHaveBeenCalledWith({
+          where: {
+            auth0_user_id: USER,
+            fingerprint: readingFingerprint(ITEMS.map(({ id }) => id)),
+            prompt_version: PROFILE_READING_PROMPT_VERSION,
+          },
+          select: { status: true, attempts: true, created_at: true },
+        });
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(invoke).not.toHaveBeenCalled();
+      },
+    );
+
+    it('is null for a user without profile items', async () => {
       prisma.profileItemVersion.findMany.mockResolvedValue([]);
 
-      await expect(service.needsReading(USER)).resolves.toBe(false);
+      await expect(service.readingEstimate(USER)).resolves.toBeNull();
       expect(prisma.profileReading.findFirst).not.toHaveBeenCalled();
     });
   });

@@ -127,6 +127,13 @@ export interface MatchJobsHooks {
    */
   readingDeadline?: number;
   /**
+   * With `readingDeadline`: only wait for a reading another lane or
+   * instance is making (one is under way), never ask for one, so no call
+   * is made or billed. Set when the run's agreed cost has no room for a
+   * reading call.
+   */
+  readingPollOnly?: boolean;
+  /**
    * Listing ids (`JobListing.id`) whose extraction usage is not reported:
    * a refresh of scores made by an older scorer is a free platform upgrade.
    */

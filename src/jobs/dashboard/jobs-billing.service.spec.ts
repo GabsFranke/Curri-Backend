@@ -24,7 +24,11 @@ import {
 const USER = 'auth0|user-1';
 
 /** A 30-item profile whose reading prompt has 8000 characters. */
-const READING: ReadingEstimate = { promptChars: 8_000, items: 30 };
+const READING: ReadingEstimate = {
+  promptChars: 8_000,
+  items: 30,
+  underWay: false,
+};
 /** Its prompt: ceil(8000 / 4) tokens plus 25%. */
 const READING_PROMPT = Math.ceil(2_000 * 1.25);
 /** Its completion: 300 + 100 per item, plus 25%. */
@@ -228,8 +232,8 @@ describe('JobsBillingService', () => {
 
     it('prices a bigger profile higher, its completion capped at the call limit', () => {
       for (const reading of [
-        { promptChars: 22_000, items: 50 },
-        { promptChars: 22_000, items: 500 },
+        { promptChars: 22_000, items: 50, underWay: false },
+        { promptChars: 22_000, items: 500, underWay: false },
       ]) {
         service.estimateMatchCostCents(
           { cached: [posting(800)], uncached: [], unresolved: 0 },

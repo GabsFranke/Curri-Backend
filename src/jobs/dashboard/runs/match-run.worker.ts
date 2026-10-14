@@ -67,6 +67,11 @@ interface MatchRunContext {
    */
   readingDeadline: number | undefined;
   /**
+   * The run only waits for a reading another lane or instance is making:
+   * it never asks for one, so it makes and bills no call.
+   */
+  readingPollOnly: boolean;
+  /**
    * A refresh run (origin `refresh`): requirements cached at any age, and
    * its scores written only over the score each job had at the start check
    * (`unchangedSince`).
@@ -119,10 +124,12 @@ interface RunJob {
 
 /**
  * What the start check allowed for the profile reading: `wait` for a fresh
- * one (and possibly read it), and whether its tokens are `billed`.
+ * one, `claim` it (make the call when nobody else is), and whether its
+ * tokens are `billed`.
  */
 interface ReadingPlan {
   wait: boolean;
+  claim: boolean;
   billed: boolean;
 }
 
@@ -295,6 +302,7 @@ export class MatchRunWorker {
           job.unchangedSince ? [[job.posting.id, job.unchangedSince]] : [],
         ),
       ),
+      readingPollOnly: check.reading.wait && !check.reading.claim,
       readingBilled: check.reading.billed,
       scoredPostings: new Set(),
       controller,
@@ -418,7 +426,7 @@ export class MatchRunWorker {
     let scored = candidates;
     // The free match waits for the reading and records its tokens (it is
     // never charged); a paid run decides below.
-    let reading: ReadingPlan = { wait: true, billed: true };
+    let reading: ReadingPlan = { wait: true, claim: true, billed: true };
     /** Nothing affordable is left: the run fails with `shortBy`. */
     let stopped = false;
     let estimate: number | null = null;
@@ -490,16 +498,21 @@ export class MatchRunWorker {
       // A reading call is made, and billed, only when the agreed cost has
       // room for it with every job (a run queued before a profile edit is
       // not refused for it), or when every job is free (so is the reading).
-      // Otherwise the run uses the stored reading and starts none: an edit
+      // Otherwise the run starts none: it waits, at no cost, for a reading
+      // another lane or instance is making, or uses the stored one; an edit
       // during it is read by a later run.
       const allFree = keptPriced.every((job) => job.free);
       const readingNeeded = readingCall !== null;
       let prefix = prefixOf(readingNeeded);
       if (readingNeeded && !allFree && prefix.jobs < keptPriced.length) {
         prefix = prefixOf(false);
-        reading = { wait: false, billed: false };
+        reading = { wait: readingCall.underWay, claim: false, billed: false };
       } else {
-        reading = { wait: readingNeeded, billed: readingNeeded };
+        reading = {
+          wait: readingNeeded,
+          claim: readingNeeded,
+          billed: readingNeeded,
+        };
       }
       if (kept.length > 0 && prefix.jobs === 0) {
         stopped = true;
@@ -507,7 +520,7 @@ export class MatchRunWorker {
       scored = kept.slice(0, prefix.jobs);
       estimate = prefix.costCents;
       reading = {
-        wait: reading.wait,
+        ...reading,
         billed: reading.billed && scored.some((candidate) => !candidate.free),
       };
       for (const candidate of kept.slice(prefix.jobs)) {
@@ -582,6 +595,7 @@ export class MatchRunWorker {
         // A run is background work: it may wait for a fresh profile
         // reading, so its scores use it.
         readingDeadline: context.readingDeadline,
+        ...(context.readingPollOnly ? { readingPollOnly: true } : {}),
         ...(context.refresh
           ? {
               cachedRequirementsOnly: true,

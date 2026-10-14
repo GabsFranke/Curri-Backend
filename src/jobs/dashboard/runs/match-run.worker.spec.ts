@@ -28,7 +28,7 @@ import { MatchRunWorker } from './match-run.worker';
 import type { RunResultsWriter } from './run-results.writer';
 
 /** The reading call a run would make, sized from the profile. */
-const READING_CALL = { promptChars: 8_000, items: 30 };
+const READING_CALL = { promptChars: 8_000, items: 30, underWay: false };
 const USER = 'auth0|worker';
 const CREATED = new Date('2026-10-10T10:00:00.000Z');
 const EXTRACTION: TokenUsage = {
@@ -960,6 +960,36 @@ describe('MatchRunWorker', () => {
       });
       expect(hooksOf().readingDeadline).toBeUndefined();
       expect(run.usage).toEqual([EXTRACTION, EXTRACTION]);
+    });
+
+    it('with no room for a reading call, still waits, unbilled and never claiming, for one under way', async () => {
+      // Queued before an edit; another lane is reading the edited profile.
+      run.estimated_cost_cents = new Prisma.Decimal(2);
+      pricing.readingEstimate.mockResolvedValue({
+        ...READING_CALL,
+        underWay: true,
+      });
+      readingUsages = [READING];
+
+      await executed();
+
+      const hooks = hooksOf();
+      expect(hooks.readingDeadline).toEqual(expect.any(Number));
+      expect(hooks.readingPollOnly).toBe(true);
+      expect(run).toMatchObject({ status: 'completed', scored: 2 });
+      expect(run.usage).toEqual([EXTRACTION, EXTRACTION]);
+    });
+
+    it('may claim and bill the reading when it fits, even with one under way', async () => {
+      pricing.readingEstimate.mockResolvedValue({
+        ...READING_CALL,
+        underWay: true,
+      });
+
+      await executed();
+
+      expect(hooksOf().readingDeadline).toEqual(expect.any(Number));
+      expect(hooksOf().readingPollOnly).toBeUndefined();
     });
 
     it("never refuses a free refresh for another lane's reservation", async () => {

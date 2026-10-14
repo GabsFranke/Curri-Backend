@@ -40,6 +40,11 @@ export interface BatchReading {
 export interface V3ReadingWait {
   deadline: number;
   signal?: AbortSignal;
+  /**
+   * Default true. False: only wait for a reading another lane or instance
+   * is making; never ask for one (no call, nothing billed).
+   */
+  claim?: boolean;
 }
 
 /** Evidence of a fallback reading's skills. */
@@ -83,6 +88,7 @@ export class ScoreV3Service {
         ['skill'],
         wait.deadline,
         wait.signal,
+        { claim: wait.claim ?? true },
       );
       current = waited.reading;
       usage = waited.usage;

@@ -150,6 +150,7 @@ export class MatchingService {
       profile,
       hooks.readingDeadline,
       readingStop.signal,
+      !hooks.readingPollOnly,
     );
 
     const outcomes = await this.mapWithConcurrency(
@@ -504,7 +505,8 @@ export class MatchingService {
   /**
    * The reading the batch scores with. With a `deadline` a missing or
    * stale reading is waited for until then, or until `signal` aborts, and
-   * may be read; without one the stored reading is used and no reading is
+   * may be read (with `claim` false, only one under way is waited for);
+   * without one the stored reading is used and no reading is
    * started (a run whose agreed cost has no room for one). Without any
    * reading, or when it cannot be loaded (logged), a fallback built from
    * the SKILLS section: a job never fails because of the reading. Never
@@ -515,13 +517,14 @@ export class MatchingService {
     profile: UserMatchProfile,
     deadline: number | undefined,
     signal: AbortSignal,
+    claim: boolean,
   ): Promise<ReadingForBatch> {
     let usage: TokenUsage | null = null;
     try {
       const found =
         deadline === undefined
           ? await this.scoreV3.readingFor(userId)
-          : await this.scoreV3.readingFor(userId, { deadline, signal });
+          : await this.scoreV3.readingFor(userId, { deadline, signal, claim });
       usage = found.usage;
       if (found.reading) {
         return { reading: found.reading, usage };

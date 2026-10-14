@@ -24,7 +24,7 @@ import type { MatchRunWorker } from './match-run.worker';
 import type { SelectedState } from './score-selection.resolver';
 
 /** The reading call a run would make, sized from the profile. */
-const READING_CALL = { promptChars: 8_000, items: 30 };
+const READING_CALL = { promptChars: 8_000, items: 30, underWay: false };
 const USER = 'auth0|queue';
 const HOUR = 60 * 60 * 1000;
 

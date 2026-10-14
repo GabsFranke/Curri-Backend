@@ -705,11 +705,24 @@ describe('MatchingService', () => {
 
       const [userId, wait] = mockScoreV3.readingFor.mock.calls[0] as [
         string,
-        { deadline: number; signal: AbortSignal },
+        { deadline: number; signal: AbortSignal; claim: boolean },
       ];
       expect(userId).toBe(USER_ID);
       expect(wait.deadline).toBe(deadline);
+      expect(wait.claim).toBe(true);
       expect(wait.signal.aborted).toBe(true);
+    });
+
+    it('only waits for a reading under way when the run may not make one', async () => {
+      await service.matchJobs(USER_ID, [createJob()], {
+        readingDeadline: Date.now() + 60_000,
+        readingPollOnly: true,
+      });
+
+      expect(mockScoreV3.readingFor).toHaveBeenCalledWith(
+        USER_ID,
+        expect.objectContaining({ claim: false }),
+      );
     });
 
     it('scores with the reading that arrives during the wait', async () => {

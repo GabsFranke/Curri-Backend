@@ -75,6 +75,22 @@ export interface ReadingEstimate {
   promptChars: number;
   /** The active profile items it reads. */
   items: number;
+  /**
+   * The current profile is being read now (a claim younger than
+   * {@link PROFILE_READING_WINDOW_MINUTES}, by another lane or instance):
+   * a run can wait for that reading without making a call.
+   */
+  underWay: boolean;
+}
+
+/** Options of {@link ProfileReadingService.awaitFreshWithItems}. */
+export interface ReadingWaitOptions {
+  /**
+   * Default true. False: only wait for a reading someone else is making
+   * (one under way): never ask for one, so no call is made and none is
+   * billed.
+   */
+  claim?: boolean;
 }
 
 /**
@@ -271,8 +287,9 @@ export class ProfileReadingService {
   /**
    * The stored reading with its items ({@link loadWithItems}), but when
    * it is not fresh it waits for a fresh one until `deadline` (epoch ms):
-   * it asks for a reading
-   * ({@link ensureFresh}) and awaits it when this process makes it; when
+   * it asks for a reading ({@link ensureFresh}; never with
+   * `options.claim` false, which only looks every {@link READING_POLL_MS}
+   * for the reading under way) and awaits it when this process makes it; when
    * another lane or instance holds the claim, or the rate limit refuses a
    * new one, it looks for a done reading of the current profile every
    * {@link READING_POLL_MS}. It also looks every {@link READING_POLL_MS}
@@ -289,6 +306,7 @@ export class ProfileReadingService {
     kinds: ReadingItemKind[],
     deadline: number,
     signal?: AbortSignal,
+    options: ReadingWaitOptions = {},
   ): Promise<ReadingWait> {
     const startedAt = Date.now();
     const first = await this.loadWithItems(userId, kinds);
@@ -308,34 +326,38 @@ export class ProfileReadingService {
       return { reading, outcome, waitedMs, usage };
     };
 
-    const polling = new AbortController();
-    const stopPolling = () => polling.abort();
-    signal?.addEventListener('abort', stopPolling, { once: true });
-    let result: ReadingResult | 'timeout' | 'aborted' | ReadingWithItems;
-    try {
-      result = await Promise.race([
-        this.untilDeadline(this.ensureFresh(userId), deadline, signal),
-        this.freshFromElsewhere(userId, kinds, polling.signal),
-      ]);
-    } finally {
-      signal?.removeEventListener('abort', stopPolling);
-      polling.abort();
-    }
-    if (result === 'timeout' || result === 'aborted') {
-      return finish(first, result);
-    }
-    if ('fresh' in result) {
-      // Read elsewhere while this process's request waited for its turn.
-      return finish(result, 'polled');
-    }
-    usage = result.usage;
-    const { attempt } = result;
-    if (
-      attempt !== 'stored' &&
-      attempt !== 'already_read' &&
-      attempt !== 'busy'
-    ) {
-      return finish(first, attempt);
+    // Without a claim, polled as when another holder has it.
+    let attempt: ReadingAttempt = 'busy';
+    if (options.claim !== false) {
+      const polling = new AbortController();
+      const stopPolling = () => polling.abort();
+      signal?.addEventListener('abort', stopPolling, { once: true });
+      let result: ReadingResult | 'timeout' | 'aborted' | ReadingWithItems;
+      try {
+        result = await Promise.race([
+          this.untilDeadline(this.ensureFresh(userId), deadline, signal),
+          this.freshFromElsewhere(userId, kinds, polling.signal),
+        ]);
+      } finally {
+        signal?.removeEventListener('abort', stopPolling);
+        polling.abort();
+      }
+      if (result === 'timeout' || result === 'aborted') {
+        return finish(first, result);
+      }
+      if ('fresh' in result) {
+        // Read elsewhere while this process's request waited for its turn.
+        return finish(result, 'polled');
+      }
+      usage = result.usage;
+      attempt = result.attempt;
+      if (
+        attempt !== 'stored' &&
+        attempt !== 'already_read' &&
+        attempt !== 'busy'
+      ) {
+        return finish(first, attempt);
+      }
     }
 
     for (;;) {
@@ -521,31 +543,6 @@ export class ProfileReadingService {
   }
 
   /**
-   * Whether a match run started now would make a reading call: the user
-   * has profile items, no done reading of the current profile and prompt
-   * version, and that profile has not been given up. For the cost estimate;
-   * starts nothing.
-   */
-  async needsReading(userId: string): Promise<boolean> {
-    const versionIds = await this.activeVersionIds(userId);
-    if (versionIds.length === 0) {
-      return false;
-    }
-    const row = await this.prisma.profileReading.findFirst({
-      where: {
-        auth0_user_id: userId,
-        fingerprint: readingFingerprint(versionIds),
-        prompt_version: PROFILE_READING_PROMPT_VERSION,
-      },
-      select: { status: true, attempts: true },
-    });
-    return !(
-      row?.status === 'done' ||
-      (row?.status === 'failed' && row.attempts >= MAX_READING_ATTEMPTS)
-    );
-  }
-
-  /**
    * Whether a match run started now could get a reading of the current
    * profile within its wait: one is done or being read, or a new one could
    * start now (the profile is not given up and no other reading of the user
@@ -591,24 +588,44 @@ export class ProfileReadingService {
   /**
    * The reading call a match run started now would make, sized from the
    * profile as `read` would send it (the system prompt and
-   * `buildProfileReadingInput` of the active items, in the same order);
-   * null when it would make none ({@link needsReading}). For the estimate;
-   * starts nothing.
+   * `buildProfileReadingInput` of the active items, in the same order),
+   * and whether a reading of the current profile is under way. Null when
+   * it would make none: the user has no profile items, the current profile
+   * and prompt version already have a done reading, or that profile was
+   * given up. For the estimate; starts nothing.
    */
   async readingEstimate(userId: string): Promise<ReadingEstimate | null> {
-    if (!(await this.needsReading(userId))) {
-      return null;
-    }
     const items = await this.prisma.profileItemVersion.findMany({
       where: { auth0_user_id: userId, status: ProfileItemStatus.ACTIVE },
       select: { id: true, section_type: true, data: true },
       orderBy: [{ section_type: 'asc' }, { created_at: 'asc' }, { id: 'asc' }],
     });
+    if (items.length === 0) {
+      return null;
+    }
+    const row = await this.prisma.profileReading.findFirst({
+      where: {
+        auth0_user_id: userId,
+        fingerprint: readingFingerprint(items.map((item) => item.id)),
+        prompt_version: PROFILE_READING_PROMPT_VERSION,
+      },
+      select: { status: true, attempts: true, created_at: true },
+    });
+    if (
+      row?.status === 'done' ||
+      (row?.status === 'failed' && row.attempts >= MAX_READING_ATTEMPTS)
+    ) {
+      return null;
+    }
     return {
       promptChars:
         PROFILE_READING_SYSTEM_PROMPT.length +
         buildProfileReadingInput(items).length,
       items: items.length,
+      underWay:
+        row?.status === 'running' &&
+        row.created_at.getTime() >
+          Date.now() - PROFILE_READING_WINDOW_MINUTES * 60_000,
     };
   }
 

@@ -16,7 +16,7 @@ import type {
 } from './score-selection.resolver';
 
 /** The reading call a run would make, sized from the profile. */
-const READING_CALL = { promptChars: 8_000, items: 30 };
+const READING_CALL = { promptChars: 8_000, items: 30, underWay: false };
 const USER = 'auth0|match-runs';
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

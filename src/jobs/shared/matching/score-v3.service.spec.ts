@@ -109,6 +109,7 @@ describe('ScoreV3Service', () => {
         ['skill'],
         123,
         signal,
+        { claim: true },
       );
       expect(readings.loadWithItems).not.toHaveBeenCalled();
 
@@ -121,6 +122,25 @@ describe('ScoreV3Service', () => {
       await expect(
         service.readingFor('auth0|u', { deadline: 123 }),
       ).resolves.toEqual({ reading: null, usage: READING_USAGE });
+    });
+
+    it('only waits for a reading under way when asked not to claim one', async () => {
+      readings.awaitFreshWithItems.mockResolvedValue({
+        reading: null,
+        outcome: 'timeout',
+        waitedMs: 60_000,
+        usage: null,
+      });
+
+      await service.readingFor('auth0|u', { deadline: 123, claim: false });
+
+      expect(readings.awaitFreshWithItems).toHaveBeenCalledWith(
+        'auth0|u',
+        ['skill'],
+        123,
+        undefined,
+        { claim: false },
+      );
     });
 
     it('has no reading before the first one is done', async () => {
