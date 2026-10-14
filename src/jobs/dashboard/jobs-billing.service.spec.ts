@@ -581,6 +581,26 @@ describe('JobsBillingService', () => {
         );
       });
 
+      it('covers a live suggest call within 2x (a 750-char profile, 5 queries, Argentina: 619 prompt and 228 completion tokens)', () => {
+        const live = `<profile>\n${'x'.repeat(729)}\n</profile>`;
+        const queries = [
+          'desarrollador frontend React',
+          'frontend developer React TypeScript',
+          'checkout flow React',
+          'frontend developer JavaScript CSS',
+          'React developer testing Jest',
+        ];
+
+        service.estimateSuggestCostCents(live, queries, ['AR'], 5);
+
+        const [estimate] = pricedOn('fast-model');
+        expect(live).toHaveLength(750);
+        expect(estimate.promptTokens).toBeGreaterThanOrEqual(619);
+        expect(estimate.promptTokens).toBeLessThanOrEqual(2 * 619);
+        expect(estimate.completionTokens).toBeGreaterThanOrEqual(228);
+        expect(estimate.completionTokens).toBeLessThanOrEqual(2 * 228);
+      });
+
       it('scales the completion estimate with the count (never under 3 queries), and doubles it for CJK languages', () => {
         service.estimateSuggestCostCents(profileInput, existing, [], 1);
         service.estimateSuggestCostCents(profileInput, existing, ['DE'], 6);
