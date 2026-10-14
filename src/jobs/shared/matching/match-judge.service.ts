@@ -91,6 +91,7 @@ export class MatchJudgeService {
     const message = buildJudgeUserMessage(
       profileInput,
       buildJudgeJobBlock(job, listed),
+      new Date(),
     );
     const usage: TokenUsage[] = [];
     for (let attempt = 1; attempt <= JUDGE_ATTEMPTS; attempt++) {

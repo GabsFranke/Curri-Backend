@@ -98,7 +98,7 @@ describe('match judge prompt', () => {
     expect(block.match(/<\/requirements>/g)).toHaveLength(1);
   });
 
-  it('sends the whole profile without its PII, then the job', () => {
+  it("sends today's date, the whole profile without its PII, then the job", () => {
     const profile = buildProfileInput([
       {
         section_type: 'ABOUT_ME',
@@ -109,10 +109,16 @@ describe('match judge prompt', () => {
         data: { job_title: 'Backend Engineer', email: 'ada@example.com' },
       },
     ]);
-    const message = buildJudgeUserMessage(profile, '<job>\n...\n</job>');
+    const message = buildJudgeUserMessage(
+      profile,
+      '<job>\n...\n</job>',
+      new Date('2026-10-14T12:00:00.000Z'),
+    );
 
     expect(message).toBe(
       [
+        'Today is 2026-10-14.',
+        '',
         '<profile>',
         '## ABOUT_ME',
         '{"description":"Engineer"}',
@@ -129,6 +135,13 @@ describe('match judge prompt', () => {
     expect(message).not.toMatch(/Ada|Lovelace|example\.com/);
   });
 
+  it('dates the message in UTC', () => {
+    // 23:30 in Sao Paulo is already the next day in UTC.
+    expect(
+      buildJudgeUserMessage('P', 'J', new Date('2026-10-14T23:30:00-03:00')),
+    ).toBe('Today is 2026-10-15.\n\nP\n\nJ');
+  });
+
   it('sizes a judge call for the estimate: rubric, profile, job block and the requirement allowance', () => {
     const job = {
       title: 'Engineer',
@@ -138,8 +151,11 @@ describe('match judge prompt', () => {
 
     expect(judgePromptChars(job, 1234)).toBe(
       JUDGE_RUBRIC.length +
-        buildJudgeUserMessage('p'.repeat(1234), buildJudgeJobBlock(job, []))
-          .length +
+        buildJudgeUserMessage(
+          'p'.repeat(1234),
+          buildJudgeJobBlock(job, []),
+          new Date('2026-10-14T12:00:00.000Z'),
+        ).length +
         JUDGE_REQUIREMENTS_ESTIMATE_CHARS,
     );
     // Room for the at most 18 requirements the extraction asks for.

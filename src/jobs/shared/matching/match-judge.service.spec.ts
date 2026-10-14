@@ -103,12 +103,14 @@ describe('MatchJudgeService', () => {
     else process.env.JOBS_JUDGE_MAX_INFLIGHT = previous;
   });
 
-  it('asks the fast model, without a temperature, with the rubric, the whole profile and the job', async () => {
+  it("asks the fast model, without a temperature, with the rubric, today's date, the whole profile and the job", async () => {
+    const before = new Date().toISOString().slice(0, 10);
     const outcome = await build().judge(
       '<profile>\nP\n</profile>',
       JOB,
       REQUIREMENTS,
     );
+    const after = new Date().toISOString().slice(0, 10);
 
     expect(llm.getChatModel).toHaveBeenCalledWith('fast', undefined, {
       maxTokens: JUDGE_MAX_TOKENS,
@@ -118,8 +120,12 @@ describe('MatchJudgeService', () => {
       [Array<{ content: string }>]
     >;
     expect(messages[0].content).toBe(JUDGE_RUBRIC);
+    // The UTC date of the call, on its own line before the profile.
+    expect([before, after]).toContain(
+      /^Today is (\d{4}-\d{2}-\d{2})\.\n\n/.exec(messages[1].content)?.[1],
+    );
     expect(messages[1].content).toMatch(
-      /^<profile>\nP\n<\/profile>\n\n<job>\nTitle: Senior Backend Engineer\n/,
+      /^Today is [^\n]+\n\n<profile>\nP\n<\/profile>\n\n<job>\nTitle: Senior Backend Engineer\n/,
     );
     expect(messages[1].content).toContain(
       'r1 [must have] TypeScript\nr2 [must have] Go',

@@ -83,12 +83,17 @@ export function buildJudgeJobBlock(
   return `${wrapUntrusted('job', posting)}\n\n${wrapUntrusted('requirements', numbered || '(none listed)')}`;
 }
 
-/** The judge's user message: the whole profile, then the job block. */
+/**
+ * The judge's user message: today's date (UTC) on its own line, so the
+ * judge can count the years of a role that runs to the present, then the
+ * whole profile, then the job block.
+ */
 export function buildJudgeUserMessage(
   profileInput: string,
   jobBlock: string,
+  today: Date,
 ): string {
-  return `${profileInput}\n\n${jobBlock}`;
+  return `Today is ${today.toISOString().slice(0, 10)}.\n\n${profileInput}\n\n${jobBlock}`;
 }
 
 /**
@@ -102,8 +107,9 @@ export const JUDGE_REQUIREMENTS_ESTIMATE_CHARS = 18 * 60;
 /**
  * Prompt characters of one judge call for `job` (null: a job not at hand,
  * at the field caps) against a profile block of `profileChars` characters
- * (`buildProfileInput(...).length`): the rubric, the profile, the job block
- * and {@link JUDGE_REQUIREMENTS_ESTIMATE_CHARS} for the requirement list.
+ * (`buildProfileInput(...).length`): the rubric, the date line, the
+ * profile, the job block and {@link JUDGE_REQUIREMENTS_ESTIMATE_CHARS} for
+ * the requirement list.
  * The billing estimate's size of the call.
  */
 export function judgePromptChars(
@@ -118,7 +124,9 @@ export function judgePromptChars(
   return (
     JUDGE_RUBRIC.length +
     profileChars +
-    buildJudgeUserMessage('', buildJudgeJobBlock(listing, [])).length +
+    // Every date of years 1000 to 9999 has the same length.
+    buildJudgeUserMessage('', buildJudgeJobBlock(listing, []), new Date(0))
+      .length +
     JUDGE_REQUIREMENTS_ESTIMATE_CHARS
   );
 }

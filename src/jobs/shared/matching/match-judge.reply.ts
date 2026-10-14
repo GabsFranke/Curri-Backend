@@ -123,9 +123,61 @@ export function parseJudgeReply(text: string): JudgeReply | null {
   }
 }
 
-/** A model string cleaned and capped, or '' for none. */
-const clean = (text: string | null | undefined, max: number): string =>
-  sanitizeUntrustedText(text ?? '', max);
+/** What a model string cut at its cap ends with. */
+const ELLIPSIS = '...';
+
+/**
+ * Share of the cap a cut at a word boundary keeps at least: with no
+ * whitespace past it, the text is cut hard instead.
+ */
+const MIN_WORD_CUT_SHARE = 0.6;
+
+/** Dropped from the end of a cut text, before the ellipsis. */
+const TRAILING_AT_CUT = /[\s,;:.-]+$/;
+
+/**
+ * A model string cleaned for display, at most `max` characters, or '' for
+ * none. `sanitizeUntrustedText` (without its cap), then an em dash, and an
+ * en dash between spaces, read as " - " with single spaces around it. A
+ * text still over `max` is cut at its last whitespace that leaves room for
+ * "...", when that keeps at least 60% of `max` (else hard, at that room),
+ * its trailing spaces and punctuation (`,` `;` `:` `.` `-`) dropped,
+ * and "..." appended. A text of exactly `max` characters is kept whole.
+ */
+export function cleanModelText(
+  text: string | null | undefined,
+  max: number,
+): string {
+  const cleaned = sanitizeUntrustedText(text ?? '', Number.MAX_SAFE_INTEGER)
+    .replace(/[ \t]*\u2014[ \t]*/g, ' - ')
+    .replace(/[ \t]+\u2013[ \t]+/g, ' - ')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+  if (cleaned.length <= max) {
+    return cleaned;
+  }
+  const room = max - ELLIPSIS.length;
+  if (room <= 0) {
+    return cleaned.slice(0, max);
+  }
+  let cut = -1;
+  for (let index = room; index >= 0; index--) {
+    if (/\s/.test(cleaned[index])) {
+      cut = index;
+      break;
+    }
+  }
+  let kept: string;
+  if (cut >= Math.ceil(max * MIN_WORD_CUT_SHARE)) {
+    kept = cleaned.slice(0, cut);
+  } else {
+    kept = cleaned.slice(0, room);
+    // Never split a surrogate pair.
+    const last = kept.charCodeAt(kept.length - 1);
+    if (last >= 0xd800 && last <= 0xdbff) kept = kept.slice(0, -1);
+  }
+  return kept.replace(TRAILING_AT_CUT, '') + ELLIPSIS;
+}
 
 /**
  * The stored score of a parsed reply: every requirement of `listed` in
@@ -133,8 +185,8 @@ const clean = (text: string | null | undefined, max: number): string =>
  * met one); a requirement the judge left out counts as not met
  * (`leftOut` counts them); the required years and level and the role
  * category from the posting reading; every model string cleaned and capped
- * (evidence 300 characters, notes 200, the summary 300); `overall` an
- * integer in 0..100.
+ * ({@link cleanModelText}: evidence 300 characters, notes 200, the summary
+ * 300); `overall` an integer in 0..100.
  */
 export function toJudgedScore(
   reply: JudgeReply,
@@ -154,7 +206,7 @@ export function toJudgedScore(
     const entry = byId.get(`r${index + 1}`);
     if (!entry) leftOut += 1;
     const met = entry?.met === true;
-    const evidence = met ? clean(entry?.evidence, EVIDENCE_CHARS) : '';
+    const evidence = met ? cleanModelText(entry?.evidence, EVIDENCE_CHARS) : '';
     return {
       text: requirement.text,
       kind: requirement.kind,
@@ -166,7 +218,7 @@ export function toJudgedScore(
   const experience = reply.experience
     ? {
         verdict: reply.experience.verdict,
-        note: clean(reply.experience.note, NOTE_CHARS),
+        note: cleanModelText(reply.experience.note, NOTE_CHARS),
         candidateYears:
           typeof reply.experience.candidateYears === 'number' &&
           Number.isFinite(reply.experience.candidateYears)
@@ -188,7 +240,7 @@ export function toJudgedScore(
   const role = reply.role
     ? {
         verdict: reply.role.verdict,
-        note: clean(reply.role.note, NOTE_CHARS),
+        note: cleanModelText(reply.role.note, NOTE_CHARS),
         category: normalizeRoleCategory(posting.roleCategory) || null,
       }
     : null;
@@ -201,7 +253,7 @@ export function toJudgedScore(
       requirements,
       experience,
       role,
-      summary: clean(reply.reason, SUMMARY_CHARS),
+      summary: cleanModelText(reply.reason, SUMMARY_CHARS),
     },
     leftOut,
   };

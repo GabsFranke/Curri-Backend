@@ -1150,13 +1150,15 @@ describe('job runs on a real database (5899)', () => {
       });
       await h.scheduler.drain();
 
-      // One judge call per job, each with the whole profile, PII stripped.
+      // One judge call per job, each with today's date and the whole
+      // profile, PII stripped.
       const calls = h.judgeModel.invoke.mock.calls.slice(
         judgeCalls,
       ) as unknown as Array<[Array<{ content: unknown }>]>;
       expect(calls).toHaveLength(2);
       for (const [messages] of calls) {
         const message = String(messages[1].content);
+        expect(message).toMatch(/^Today is \d{4}-\d{2}-\d{2}\.\n\n<profile>\n/);
         expect(message).toContain('## SKILLS');
         expect(message).toContain('"skill_name":"React"');
         expect(message).not.toContain('example.com');
