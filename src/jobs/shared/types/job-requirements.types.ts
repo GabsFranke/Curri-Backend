@@ -352,11 +352,12 @@ function normalizeLlmRequirements(raw: unknown): unknown {
 export const LlmExtractedRequirementsSchema = z.preprocess(
   normalizeLlmRequirements,
   z.object({
+    // Empty is valid: only concrete hard skills count, and a vague posting
+    // names none. The judge still reads the whole posting.
     mustHaveSkills: z
       .array(z.string().min(1))
-      .min(1, 'At least one must-have skill is required')
       .describe(
-        'Concrete hard skills the posting explicitly requires, by short canonical name.',
+        'Concrete hard skills the posting explicitly requires, by short canonical name; empty when it names none.',
       ),
     niceToHaveSkills: z
       .array(z.string().min(1))

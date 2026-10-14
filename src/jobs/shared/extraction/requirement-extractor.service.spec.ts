@@ -16,6 +16,7 @@ import { LlmProxyService } from '../../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../../logger/logger.service';
 import { PrismaService } from '../../../database/prisma.service';
 import { JobListing } from '../../types/job.types';
+import { MatchJudgeService } from '../matching/match-judge.service';
 import {
   CachedJobRequirements,
   ExtractedRequirements,
@@ -646,6 +647,78 @@ describe('RequirementExtractorService', () => {
       expect(mockPrisma.jobRequirementsCache.upsert).toHaveBeenCalledTimes(1);
     });
 
+    it('accepts a reading with no must-have skills: cached, served from the cache, then judged', async () => {
+      const invoke = useModel({
+        content: JSON.stringify({
+          mustHaveSkills: [],
+          niceToHaveSkills: [],
+          minYearsExperience: 0,
+          seniorityLevel: 'mid',
+          domain: '',
+          roleCategory: 'fullstack',
+          confidence: 0.4,
+        }),
+      });
+      const job = createMockJob({ title: 'Fullstack-Developer (100% Remote)' });
+
+      const first = await service.extractRequirementsWithUsage(job);
+
+      expect(first.fallback).toBe(false);
+      expect(first.requirements.requirements.mustHaveSkills).toEqual([]);
+      const [upsert] = mockPrisma.jobRequirementsCache.upsert.mock.calls[0] as [
+        { create: Record<string, unknown> },
+      ];
+      expect(upsert.create.must_have_skills).toEqual([]);
+
+      // The next reading of the posting is the cached row, with no call.
+      const row = await (mockPrisma.jobRequirementsCache.upsert.mock.results[0]
+        .value as Promise<unknown>);
+      mockPrisma.jobRequirementsCache.findUnique.mockResolvedValue(row);
+      const second = await service.extractRequirementsWithUsage(job);
+      expect(second).toEqual(
+        expect.objectContaining({
+          usage: null,
+          fallback: false,
+          fromCache: true,
+        }),
+      );
+      expect(second.requirements.requirements.mustHaveSkills).toEqual([]);
+      expect(invoke).toHaveBeenCalledTimes(1);
+
+      // The judge reads the posting with no requirement listed.
+      const judgeInvoke = jest.fn().mockResolvedValue({
+        content: JSON.stringify({
+          requirements: [],
+          experience: null,
+          role: { verdict: 'match', note: 'Full-stack work.' },
+          overall: 72,
+          reason: 'Your full-stack work fits this role.',
+        }),
+      });
+      mockLlmProxy.getChatModel.mockReturnValue({
+        invoke: judgeInvoke,
+        modelName: 'fast-model',
+      });
+      const judge = new MatchJudgeService(
+        mockLlmProxy as unknown as LlmProxyService,
+        mockLogger as unknown as LoggerService,
+      );
+
+      const judged = await judge.judge(
+        '<profile>\nFull-stack developer\n</profile>',
+        job,
+        second.requirements.requirements,
+      );
+
+      const [messages] = judgeInvoke.mock.calls[0] as [
+        Array<{ content: unknown }>,
+      ];
+      expect(String(messages[1].content)).toContain('(none listed)');
+      expect(judged.score).toEqual(
+        expect.objectContaining({ overall: 72, requirements: [] }),
+      );
+    });
+
     it('reports usage from usage_metadata', async () => {
       useModel(
         {
@@ -729,7 +802,10 @@ describe('RequirementExtractorService', () => {
 
     it.each([
       ['invalid JSON', 'This is not valid JSON'],
-      ['a Zod failure', JSON.stringify({ mustHaveSkills: [], confidence: 2 })],
+      [
+        'a Zod failure',
+        JSON.stringify({ mustHaveSkills: 'React', confidence: 0.8 }),
+      ],
     ])(
       'returns an uncached fallback but keeps the usage on %s',
       async (_label, content) => {

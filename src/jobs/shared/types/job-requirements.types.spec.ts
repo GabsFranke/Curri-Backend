@@ -175,10 +175,21 @@ describe('LlmExtractedRequirementsSchema', () => {
     ).toThrow();
   });
 
-  it('still rejects a reply with no must-have skills', () => {
-    expect(() =>
+  it('accepts a reply with no must-have skills: a vague posting names none', () => {
+    expect(
+      LlmExtractedRequirementsSchema.parse(reply({ mustHaveSkills: [] })),
+    ).toEqual(expect.objectContaining({ mustHaveSkills: [] }));
+    expect(
       LlmExtractedRequirementsSchema.parse(
         reply({ mustHaveSkills: ['  ', ''] }),
+      ),
+    ).toEqual(expect.objectContaining({ mustHaveSkills: [] }));
+  });
+
+  it('still rejects must-have skills that are missing or not a list', () => {
+    expect(() =>
+      LlmExtractedRequirementsSchema.parse(
+        reply({ mustHaveSkills: undefined }),
       ),
     ).toThrow();
     expect(() =>
