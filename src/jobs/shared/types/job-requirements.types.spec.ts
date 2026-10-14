@@ -177,13 +177,47 @@ describe('LlmExtractedRequirementsSchema', () => {
 
   it('accepts a reply with no must-have skills: a vague posting names none', () => {
     expect(
-      LlmExtractedRequirementsSchema.parse(reply({ mustHaveSkills: [] })),
-    ).toEqual(expect.objectContaining({ mustHaveSkills: [] }));
+      LlmExtractedRequirementsSchema.parse(
+        reply({ mustHaveSkills: [], niceToHaveSkills: [] }),
+      ),
+    ).toEqual(
+      expect.objectContaining({ mustHaveSkills: [], niceToHaveSkills: [] }),
+    );
+  });
+
+  it.each([
+    ['objects', [{ skill: 'Go' }]],
+    ['blank strings', ['  ', '']],
+    ['numbers and nulls', [42, null]],
+  ])(
+    'rejects a non-empty skill list of %s: a malformed reply, not a posting with no skills',
+    (_label, skills) => {
+      for (const field of ['mustHaveSkills', 'niceToHaveSkills']) {
+        const parsed = LlmExtractedRequirementsSchema.safeParse(
+          reply({ [field]: skills }),
+        );
+        expect(parsed.success).toBe(false);
+        expect(parsed.error?.issues).toEqual([
+          expect.objectContaining({
+            path: [field],
+            message: 'A non-empty list with no skill name',
+          }),
+        ]);
+      }
+    },
+  );
+
+  it('keeps a nice-to-have list that only repeats must-haves, as an empty list', () => {
     expect(
       LlmExtractedRequirementsSchema.parse(
-        reply({ mustHaveSkills: ['  ', ''] }),
+        reply({ mustHaveSkills: ['React'], niceToHaveSkills: ['react'] }),
       ),
-    ).toEqual(expect.objectContaining({ mustHaveSkills: [] }));
+    ).toEqual(
+      expect.objectContaining({
+        mustHaveSkills: ['React'],
+        niceToHaveSkills: [],
+      }),
+    );
   });
 
   it('still rejects must-have skills that are missing or not a list', () => {

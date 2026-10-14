@@ -872,6 +872,16 @@ describe('RequirementExtractorService', () => {
         'fails the schema',
         JSON.stringify({ mustHaveSkills: 'React', confidence: 0.8 }),
       ],
+      [
+        'lists must-haves with no skill name',
+        JSON.stringify({
+          mustHaveSkills: [{ skill: 'Go' }],
+          niceToHaveSkills: [],
+          minYearsExperience: 2,
+          seniorityLevel: 'mid',
+          confidence: 0.9,
+        }),
+      ],
     ])(
       'asks again once when the first reply %s, and caches the second with the tokens of both',
       async (_label, content) => {

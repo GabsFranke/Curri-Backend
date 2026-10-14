@@ -297,17 +297,41 @@ function cleanSkillList(
 }
 
 /**
+ * Whether a skill list is non-empty with no non-blank string in it (such as
+ * `[{"skill":"Go"}]`): a malformed reply, not a posting that names no
+ * skill, which is an empty array.
+ */
+function hasNoSkillName(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    !value.some((entry) => typeof entry === 'string' && entry.trim() !== '')
+  );
+}
+
+/**
  * Normalize a raw model reply before validation, so that near-misses are
  * repaired instead of discarding a paid extraction: enum fields are mapped
  * onto their allowed values, numeric fields are read from strings, and skill
  * lists are cleaned and capped. A seniority that cannot be recognized
- * becomes "mid" with lower confidence.
+ * becomes "mid" with lower confidence. A skill list with no skill name in it
+ * ({@link hasNoSkillName}) is an issue: the reply is unusable, so it is not
+ * cached as a posting with no skills.
  */
-function normalizeLlmRequirements(raw: unknown): unknown {
+function normalizeLlmRequirements(raw: unknown, ctx: z.RefinementCtx): unknown {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return raw;
   }
   const input = raw as Record<string, unknown>;
+  for (const field of ['mustHaveSkills', 'niceToHaveSkills'] as const) {
+    if (hasNoSkillName(input[field])) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [field],
+        message: 'A non-empty list with no skill name',
+      });
+    }
+  }
 
   const mustHaveSkills = cleanSkillList(
     input.mustHaveSkills,
