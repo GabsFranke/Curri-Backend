@@ -342,7 +342,9 @@ describe('RunResultsWriter', () => {
     const context = { fingerprint: 'run-fp', contentHash: 'hash', scoredAt };
 
     it('stores the rounded overall, its tier, the score, the reading and what it was computed from', async () => {
-      await writer.writeScore(asTx(), USER, 'p1', score(), context);
+      await expect(
+        writer.writeScore(asTx(), USER, 'p1', score(), context),
+      ).resolves.toBe(true);
 
       expect(tx.userJobState.updateMany).toHaveBeenCalledWith({
         // Never onto an excerpt whose pasted description was removed meanwhile.
@@ -408,6 +410,14 @@ describe('RunResultsWriter', () => {
           }),
         }),
       );
+    });
+
+    it('says when no row was written', async () => {
+      tx.userJobState.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(
+        writer.writeScore(asTx(), USER, 'p1', score(), context),
+      ).resolves.toBe(false);
     });
 
     it('writes a refresh only over the score it read (compare-and-set)', async () => {

@@ -238,6 +238,9 @@ export class RunResultsWriter {
    * user's feed, or no longer scorable, is skipped: an excerpt whose pasted
    * description was removed after the run's start check
    * ({@link EXCERPT_ONLY_WHERE}) gets no score.
+   *
+   * @returns whether the row was written (false: skipped, or a newer score
+   *   than the one the run read)
    */
   async writeScore(
     tx: Prisma.TransactionClient,
@@ -245,9 +248,9 @@ export class RunResultsWriter {
     postingId: string,
     score: JobMatchScore,
     context: ScoreContext,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const overall = Math.round(score.overall);
-    await tx.userJobState.updateMany({
+    const { count } = await tx.userJobState.updateMany({
       where: {
         auth0_user_id: userId,
         posting_id: postingId,
@@ -271,5 +274,6 @@ export class RunResultsWriter {
         match_scorer_version: MATCH_SCORER_VERSION,
       },
     });
+    return count > 0;
   }
 }

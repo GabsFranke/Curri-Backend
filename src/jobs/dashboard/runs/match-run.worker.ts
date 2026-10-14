@@ -86,6 +86,12 @@ interface MatchRunContext {
    * is refreshed for free (a platform upgrade).
    */
   readingBilled: boolean;
+  /**
+   * The postings a score write of this run updated: `scored` counts them,
+   * not a job whose write was skipped (a refresh that met a newer score,
+   * or a row gone).
+   */
+  scoredPostings: Set<string>;
   /** Aborted once the run's lease is lost. */
   controller: AbortController;
   /** The run's `skipped` after the start checks (before any extraction). */
@@ -290,6 +296,7 @@ export class MatchRunWorker {
         ),
       ),
       readingBilled: check.reading.billed,
+      scoredPostings: new Set(),
       controller,
       skippedAtStart: check.skipped,
     };
@@ -599,9 +606,10 @@ export class MatchRunWorker {
   }
 
   /**
-   * Writes one evaluated job: the `scored` increment and its score, or an
-   * `EXTRACTION_FAILED` skip, plus its usage, all after the lease guard in
-   * one transaction. A lost lease aborts the run instead.
+   * Writes one evaluated job: its score and, when that write updated the
+   * row, the `scored` increment, or an `EXTRACTION_FAILED` skip, plus its
+   * usage, all after the lease guard in one transaction. A lost lease
+   * aborts the run instead.
    */
   private async recordEvaluation(
     context: MatchRunContext,
@@ -616,24 +624,28 @@ export class MatchRunWorker {
     }
 
     const now = new Date();
+    let written = false;
     const owned = await this.prisma.$transaction(async (tx) => {
       const guard = await tx.jobMatchRun.updateMany({
         where: { id: run.id, ...leaseHeld(now) },
-        data: {
-          lease_expires_at: leaseExpiry(now),
-          ...(event.score ? { scored: { increment: 1 } } : {}),
-        },
+        data: { lease_expires_at: leaseExpiry(now) },
       });
       if (guard.count === 0) {
         return false;
       }
 
-      if (event.usage || !event.score) {
+      written = event.score
+        ? await this.writeScore(tx, context, posting, event.score, now)
+        : false;
+
+      if (written || event.usage || !event.score) {
         const current = await tx.jobMatchRun.findUniqueOrThrow({
           where: { id: run.id },
           select: { usage: true, skipped: true },
         });
-        const data: Prisma.JobMatchRunUpdateInput = {};
+        const data: Prisma.JobMatchRunUpdateInput = written
+          ? { scored: { increment: 1 } }
+          : {};
         if (event.usage) {
           data.usage = [...jsonArray(current.usage), toUsageJson(event.usage)];
         }
@@ -645,15 +657,13 @@ export class MatchRunWorker {
         }
         await tx.jobMatchRun.update({ where: { id: run.id }, data });
       }
-
-      if (event.score) {
-        await this.writeScore(tx, context, posting, event.score, now);
-      }
       return true;
     });
 
     if (!owned) {
       context.controller.abort(new RunLeaseLostError(run.id));
+    } else if (written) {
+      context.scoredPostings.add(posting.id);
     }
   }
 
@@ -674,8 +684,12 @@ export class MatchRunWorker {
   ): Promise<boolean> {
     const { run } = context;
     const now = new Date();
+    // The postings a score write updated, this chunk's final writes added
+    // below (a refresh's event write already moved the row, so its final
+    // write is a no-op).
+    const scoredPostings = new Set(context.scoredPostings);
     const next: ChunkTotals = {
-      scored: totals.scored + result.matches.length,
+      scored: totals.scored,
       failedIds: [
         ...totals.failedIds,
         ...result.failed.flatMap((job) => {
@@ -707,10 +721,14 @@ export class MatchRunWorker {
           const posting = context.postings.get(
             postingKey(match.source, match.jobId),
           );
-          if (posting) {
-            await this.writeScore(tx, context, posting, match, now);
+          if (
+            posting &&
+            (await this.writeScore(tx, context, posting, match, now))
+          ) {
+            scoredPostings.add(posting.id);
           }
         }
+        next.scored = scoredPostings.size;
 
         // Token totals are reported for free runs too; a paid run's charge
         // rewrites them with the same sums.
@@ -736,6 +754,7 @@ export class MatchRunWorker {
     );
     if (owned) {
       Object.assign(totals, next);
+      context.scoredPostings = scoredPostings;
     }
     return owned;
   }
@@ -746,7 +765,7 @@ export class MatchRunWorker {
     posting: JobPosting,
     score: JobMatchScore,
     scoredAt: Date,
-  ): Promise<void> {
+  ): Promise<boolean> {
     return this.writer.writeScore(
       tx,
       context.run.auth0_user_id,

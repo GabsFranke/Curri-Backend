@@ -292,7 +292,8 @@ describe('MatchRunWorker', () => {
       writeScore: jest.fn(
         (_tx: unknown, _user: string, postingId: string, s: JobMatchScore) => {
           events.push(`score:${postingId}:${s.summary}`);
-          return Promise.resolve();
+          // The row was written.
+          return Promise.resolve(true);
         },
       ),
     };
@@ -378,10 +379,10 @@ describe('MatchRunWorker', () => {
 
     expect(events).toEqual([
       'start-check',
-      'update:usage',
       'score:p1:event',
-      'update:usage',
+      'update:scored,usage',
       'score:p2:event',
+      'update:scored,usage',
       'score:p1:chunk',
       'score:p2:chunk',
       FINAL_WRITE,
@@ -894,6 +895,21 @@ describe('MatchRunWorker', () => {
         expect(call[4]).not.toHaveProperty('unchangedSince');
       }
     });
+  });
+
+  it('counts a job as scored only when a score write updated its row', async () => {
+    // p2's row took a newer score meanwhile: neither write of it applies.
+    writer.writeScore.mockImplementation(
+      (_tx: unknown, _user: string, postingId: string) =>
+        Promise.resolve(postingId !== 'p2'),
+    );
+    const seen: number[] = [];
+    afterEvent = () => seen.push(run.scored);
+
+    await executed();
+
+    expect(seen).toEqual([1, 1]);
+    expect(run).toMatchObject({ status: 'completed', scored: 1 });
   });
 
   describe('the profile reading', () => {
