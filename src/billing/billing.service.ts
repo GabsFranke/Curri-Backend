@@ -662,12 +662,20 @@ export class BillingService {
   /**
    * Calculate the cost in cents for LLM token usage
    * @param usage Token usage information including model name
+   * @param options.quiet Skip the two debug lines of the calculation (an
+   *   estimate that prices many calls logs once itself); warnings and
+   *   errors are always logged
    * @returns The cost in cents as Decimal for precision
    */
-  calculateCostInCents(usage: TokenUsage): Decimal {
-    this.logger.debug(
-      `Calculating cost for model ${usage.model}: ${usage.promptTokens} prompt tokens, ${usage.completionTokens} completion tokens`,
-    );
+  calculateCostInCents(
+    usage: TokenUsage,
+    options: { quiet?: boolean } = {},
+  ): Decimal {
+    if (!options.quiet) {
+      this.logger.debug(
+        `Calculating cost for model ${usage.model}: ${usage.promptTokens} prompt tokens, ${usage.completionTokens} completion tokens`,
+      );
+    }
 
     try {
       // Find the model costs
@@ -716,9 +724,11 @@ export class BillingService {
       // Convert to cents (multiply by 100) and round to 4 decimal places
       const costCents = totalCostDollars.times(100).toDecimalPlaces(4);
 
-      this.logger.debug(
-        `Cost calculation: base=$${baseCostDollars.toFixed(6)}, with ${this.markupPercentage}% markup=$${totalCostDollars.toFixed(6)}, final=${costCents.toString()} cents`,
-      );
+      if (!options.quiet) {
+        this.logger.debug(
+          `Cost calculation: base=${baseCostDollars.toFixed(6)}, with ${this.markupPercentage}% markup=${totalCostDollars.toFixed(6)}, final=${costCents.toString()} cents`,
+        );
+      }
 
       return costCents;
     } catch (error) {

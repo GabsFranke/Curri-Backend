@@ -914,6 +914,35 @@ describe('BillingService', () => {
       );
     });
 
+    it('logs both debug lines of a calculation by default', () => {
+      service.calculateCostInCents({
+        model: 'gpt-4o',
+        promptTokens: 1000,
+        completionTokens: 500,
+      });
+
+      expect(loggerService.debug).toHaveBeenCalledTimes(2);
+    });
+
+    it('logs no debug line for a quiet calculation, but still warns about a missing price', () => {
+      const quiet = service.calculateCostInCents(
+        { model: 'gpt-4o', promptTokens: 1000, completionTokens: 500 },
+        { quiet: true },
+      );
+      service.calculateCostInCents(
+        { model: 'unknown-model', promptTokens: 1000, completionTokens: 500 },
+        { quiet: true },
+      );
+
+      expect(quiet.toNumber()).toBe(1.5);
+      expect(loggerService.debug).not.toHaveBeenCalled();
+      expect(loggerService.warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'No cost information found for model: unknown-model',
+        ),
+      );
+    });
+
     it('should handle fractional cents accurately', async () => {
       const usage: TokenUsage = {
         model: 'gpt-4o',
