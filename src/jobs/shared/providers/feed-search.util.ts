@@ -23,7 +23,10 @@ export function searchWords(text: string): string[] {
  *   3 letters ("developers" matches `developer`);
  * - the query word equals two adjacent words of the title, or of one tag,
  *   joined ("front end" and "front-end" match `frontend`, "full stack"
- *   matches `fullstack`).
+ *   matches `fullstack`);
+ * - two adjacent query words, joined, equal a word of the title or of a
+ *   tag: both count as matched (the query "front end" matches "Frontend",
+ *   "full stack" matches "Fullstack").
  *
  * A blank query matches nothing.
  */
@@ -46,7 +49,14 @@ export function matchesSearch(
       }
     });
   }
-  return wanted.every((word) => words.has(singular(word)));
+  const matched = wanted.map((word) => words.has(singular(word)));
+  for (let index = 1; index < wanted.length; index += 1) {
+    if (words.has(singular(wanted[index - 1] + wanted[index]))) {
+      matched[index - 1] = true;
+      matched[index] = true;
+    }
+  }
+  return matched.every(Boolean);
 }
 
 /** `word` without a final `s` when it is longer than 3 letters. */

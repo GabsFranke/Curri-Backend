@@ -60,6 +60,29 @@ describe('matchesSearch', () => {
     expect(matchesSearch('fullstack', 'Full Stack Engineer')).toBe(true);
   });
 
+  it.each(['Frontend Developer', 'Front-End Developer'])(
+    'matches the split query "front end developer" with %p',
+    (title) => {
+      expect(matchesSearch('front end developer', title)).toBe(true);
+    },
+  );
+
+  it('matches the split query "full stack" with one title word', () => {
+    expect(matchesSearch('full stack', 'Fullstack Engineer')).toBe(true);
+  });
+
+  it('matches two query words joined into one tag word', () => {
+    expect(matchesSearch('front end', 'Engineer', ['frontend'])).toBe(true);
+  });
+
+  it('still needs every split query word', () => {
+    expect(matchesSearch('front end', 'Backend Engineer')).toBe(false);
+    expect(matchesSearch('end developer', 'Frontend Developer')).toBe(false);
+    expect(matchesSearch('front end developer', 'Frontend Engineer')).toBe(
+      false,
+    );
+  });
+
   it('matches Spanish titles with abbreviations and accents', () => {
     expect(matchesSearch('desarrollador', 'Desarrollador Sr.')).toBe(true);
     expect(matchesSearch('ingeniería de datos', 'Ingeniero de Datos')).toBe(
