@@ -499,6 +499,12 @@ function listOf(items: string[]): string {
  *   is below 50;
  * - then `.`;
  * - with no must-have requirement: `Matched on {parts}.`.
+ *
+ * Requirement names have their whitespace (new lines and tabs too)
+ * collapsed to single spaces. A sentence over the cap drops its last
+ * clauses (from the last `;`) whole, so it never stops inside a name or a
+ * parenthesis; the first clause always fits (3 names of at most 40
+ * characters).
  */
 export function scoreSummary(score: Omit<MatchV3Score, 'summary'>): string {
   const pool = score.requirements.filter(
@@ -520,27 +526,31 @@ export function scoreSummary(score: Omit<MatchV3Score, 'summary'>): string {
   const missing = pool.filter(
     (requirement) => requirement.verdict === 'missing',
   );
-  let sentence = `You meet ${pool.length - missing.length} of ${pool.length} must-have requirements`;
+  let first = `You meet ${pool.length - missing.length} of ${pool.length} must-have requirements`;
   // A name that sanitizes to nothing is counted, never named.
   const named = missing
     .map((requirement) =>
-      sanitizeUntrustedText(requirement.text, SUMMARY_NAME_CHARS),
+      sanitizeUntrustedText(
+        requirement.text.replace(/\s+/g, ' '),
+        SUMMARY_NAME_CHARS,
+      ),
     )
     .filter(Boolean)
     .slice(0, SUMMARY_MISSING_NAMES);
   if (named.length > 0) {
     const more = missing.length - named.length;
-    sentence += ` (missing ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''})`;
+    first += ` (missing ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''})`;
   }
+  const clauses = [first];
 
   const { experience } = score.parts;
   if (experience !== null && experience >= 100) {
-    sentence += '; experience fits';
+    clauses.push('; experience fits');
   } else if (
     experience !== null &&
     score.experience.years < score.experience.minYears
   ) {
-    sentence += `; below the ${score.experience.minYears}+ years asked`;
+    clauses.push(`; below the ${score.experience.minYears}+ years asked`);
   }
 
   if (
@@ -548,12 +558,24 @@ export function scoreSummary(score: Omit<MatchV3Score, 'summary'>): string {
     score.parts.role < 50 &&
     score.role.category
   ) {
-    sentence += `; the role (${ROLE_CATEGORY_LABELS[score.role.category]}) is outside your main work`;
+    clauses.push(
+      `; the role (${ROLE_CATEGORY_LABELS[score.role.category]}) is outside your main work`,
+    );
   }
-  return capSummary(`${sentence}.`);
+  // Whole clauses only: never a cut inside a name or a parenthesis.
+  while (
+    clauses.length > 1 &&
+    `${clauses.join('')}.`.length > MAX_SUMMARY_CHARS
+  ) {
+    clauses.pop();
+  }
+  return capSummary(`${clauses.join('')}.`);
 }
 
-/** A sentence cut to {@link MAX_SUMMARY_CHARS} at a word, ending in a period. */
+/**
+ * A sentence cut to {@link MAX_SUMMARY_CHARS} at a word, ending in a
+ * period: a safeguard only, as the clauses already fit.
+ */
 function capSummary(sentence: string): string {
   if (sentence.length <= MAX_SUMMARY_CHARS) {
     return sentence;

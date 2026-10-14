@@ -634,7 +634,7 @@ describe('scoreSummary', () => {
     );
   });
 
-  it('keeps the sentence within the cap, cut at a word', () => {
+  it('keeps the sentence within the cap by dropping whole clauses, never inside a parenthesis', () => {
     const names = Array.from(
       { length: 3 },
       (_, i) => `Requirement number ${i} with a long name`,
@@ -648,8 +648,16 @@ describe('scoreSummary', () => {
       },
     );
 
+    // The role clause would take it over 240 characters.
+    expect(summary).toBe(
+      `You meet 0 of 3 must-have requirements (missing ${names.join(', ')}); below the 12+ years asked.`,
+    );
     expect(summary.length).toBeLessThanOrEqual(MAX_SUMMARY_CHARS);
-    expect(summary.endsWith('.')).toBe(true);
-    expect(summary).toMatch(/^You meet 0 of 3 must-have requirements/);
+  });
+
+  it('collapses the whitespace of requirement names, new lines and tabs too', () => {
+    expect(summaryOf([verdict('Go\n\tservices  at\r\n scale', false)])).toBe(
+      'You meet 0 of 1 must-have requirements (missing Go services at scale).',
+    );
   });
 });
