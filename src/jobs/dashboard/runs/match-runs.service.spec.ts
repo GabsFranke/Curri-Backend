@@ -15,8 +15,8 @@ import type {
   ScoreSelectionResolver,
 } from './score-selection.resolver';
 
-/** The reading call a run would make, sized from the profile. */
-const READING_CALL = { promptChars: 8_000, items: 30, underWay: false };
+/** Characters of the profile block every judge call of a run reads. */
+const PROFILE_CHARS = 2_400;
 const USER = 'auth0|match-runs';
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -82,7 +82,6 @@ const resolution = (
   matchingJobs: 2,
   alreadyQueuedJobs: 0,
   unscorableJobs: 0,
-  freePostingIds: new Set(),
   cap: 50,
   capped: false,
   json: { kind: 'ids', postingIds: [ID(1), ID(2)] },
@@ -131,7 +130,7 @@ describe('MatchRunsService', () => {
     'getBalanceCents' | 'estimateRunCostCents' | 'largestAffordablePrefix',
     jest.Mock
   >;
-  let pricing: { price: jest.Mock; readingEstimate: jest.Mock };
+  let pricing: { price: jest.Mock; profileChars: jest.Mock };
   let selections: { resolve: jest.Mock };
   let queue: Record<'recover' | 'enqueue' | 'scoreCard' | 'cancel', jest.Mock>;
   let service: MatchRunsService;
@@ -174,7 +173,7 @@ describe('MatchRunsService', () => {
           })),
         ),
       ),
-      readingEstimate: jest.fn().mockResolvedValue(null),
+      profileChars: jest.fn().mockResolvedValue(PROFILE_CHARS),
     };
     selections = { resolve: jest.fn().mockResolvedValue(resolution()) };
     queue = {
@@ -242,7 +241,7 @@ describe('MatchRunsService', () => {
         expect.any(Array),
         59.5,
         2,
-        { reading: null },
+        { profileChars: PROFILE_CHARS },
       );
       expect(estimate).toEqual({
         selectionKind: 'filters',
@@ -308,23 +307,21 @@ describe('MatchRunsService', () => {
       });
     });
 
-    it('prices the profile reading when a run would read the profile', async () => {
-      pricing.readingEstimate.mockResolvedValue(READING_CALL);
-
+    it('sizes the judge calls from the profile the user has now', async () => {
       await service.estimate(USER, {
         selection: { kind: 'filters', filters: {}, view: 'all' },
       });
 
-      expect(pricing.readingEstimate).toHaveBeenCalledWith(USER);
+      expect(pricing.profileChars).toHaveBeenCalledWith(USER);
       expect(billing.estimateRunCostCents).toHaveBeenCalledWith(
         expect.any(Array),
-        { reading: READING_CALL },
+        { profileChars: PROFILE_CHARS },
       );
       expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
         expect.any(Array),
         expect.any(Number),
         expect.any(Number),
-        { reading: READING_CALL },
+        { profileChars: PROFILE_CHARS },
       );
     });
 
@@ -346,7 +343,7 @@ describe('MatchRunsService', () => {
         expect.any(Array),
         0,
         expect.any(Number),
-        { reading: null },
+        { profileChars: PROFILE_CHARS },
       );
     });
 
@@ -371,72 +368,69 @@ describe('MatchRunsService', () => {
     });
   });
 
-  describe('outdated (a refresh)', () => {
+  describe('outdated', () => {
     beforeEach(() => {
-      // Eligible for the free match, which a refresh never uses.
-      userState.isFreeMatchUsed.mockResolvedValue(false);
       selections.resolve.mockResolvedValue(
         resolution({
           kind: 'outdated',
-          freePostingIds: new Set([ID(1)]),
           cap: 200,
           json: { kind: 'outdated', reasons: ['scorer'] },
         }),
       );
     });
 
-    it('estimates a paid run at the cache of any age, its scorer refreshes free, never the free match', async () => {
+    it('estimates a normal paid run over the outdated scores, with the judge priced', async () => {
       const estimate = await service.estimate(USER, {
         selection: { kind: 'outdated', reasons: ['scorer'] },
       });
 
-      const [, , options] = selections.resolve.mock.calls[0] as [
-        string,
-        unknown,
-        { free: boolean },
-      ];
-      expect(options.free).toBe(false);
-      expect(pricing.price).toHaveBeenCalledWith(
-        resolution().states,
-        undefined,
-        { anyAge: true, freePostingIds: new Set([ID(1)]) },
+      expect(selections.resolve).toHaveBeenCalledWith(
+        USER,
+        { kind: 'outdated', reasons: ['scorer'] },
+        expect.objectContaining({ free: false }),
+      );
+      expect(pricing.price).toHaveBeenCalledWith(resolution().states);
+      expect(billing.estimateRunCostCents).toHaveBeenCalledWith(
+        expect.any(Array),
+        { profileChars: PROFILE_CHARS },
       );
       expect(estimate).toMatchObject({
         selectionKind: 'outdated',
         free: false,
-        freeMatchEligible: true,
         estimatedCostCents: 2.5,
       });
     });
 
-    it('queues a refresh run that never touches the free match', async () => {
+    it('queues a manual run the user agreed to pay for, never a refresh', async () => {
       await service.start(USER, {
         selection: { kind: 'outdated', reasons: ['scorer'] },
-        maxCostCents: 0,
+        maxCostCents: 3,
       });
 
       expect(queue.enqueue).toHaveBeenCalledWith(
         USER,
         expect.objectContaining({
-          origin: 'refresh',
+          origin: 'manual',
           freeEligible: false,
-          maxCostCents: 0,
-          freePostingIds: new Set([ID(1)]),
+          maxCostCents: 3,
           selection: { kind: 'outdated', reasons: ['scorer'] },
         }),
       );
     });
 
-    it('refuses a refresh asked to run as the free match', async () => {
-      const error = await service
-        .start(USER, { selection: { kind: 'outdated' }, expectFree: true })
-        .catch((caught: unknown) => caught);
+    it('uses the free match like any other run when it is available', async () => {
+      userState.isFreeMatchUsed.mockResolvedValue(false);
 
-      expect((error as HttpException).getResponse()).toMatchObject({
-        code: 'FREE_MATCH_UNAVAILABLE',
-        message: 'A refresh never uses the free match.',
+      const estimate = await service.estimate(USER, {
+        selection: { kind: 'outdated' },
       });
-      expect(queue.enqueue).not.toHaveBeenCalled();
+      await service.start(USER, { selection: { kind: 'outdated' } });
+
+      expect(estimate).toMatchObject({ free: true, estimatedCostCents: 0 });
+      expect(queue.enqueue).toHaveBeenCalledWith(
+        USER,
+        expect.objectContaining({ origin: 'manual', freeEligible: true }),
+      );
     });
   });
 
@@ -470,7 +464,6 @@ describe('MatchRunsService', () => {
         expectFree: undefined,
         maxCostCents: 3,
         searchRunId: undefined,
-        freePostingIds: new Set(),
       });
       expect(dto).toMatchObject({
         id: 'run-new',

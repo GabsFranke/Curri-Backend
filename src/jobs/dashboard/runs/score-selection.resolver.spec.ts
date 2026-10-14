@@ -1,16 +1,11 @@
 import { HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../../database/prisma.service';
-import {
-  type JobCacheService,
-  KEYWORD_FALLBACK_MODEL,
-} from '../../shared/cache/job-cache.service';
 import type { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
 import {
   MATCH_SCORE_VERSION,
   MATCH_SCORER_VERSION,
-} from '../../shared/matching/score-v3.util';
-import type { ProfileReadingService } from '../../shared/profile-reading/profile-reading.service';
+} from '../../shared/matching/match-judge.reply';
 import type { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { EXCERPT_ONLY_WHERE } from '../core/custom-description.util';
 import { FeedWhereResolver } from '../core/feed-where.resolver';
@@ -54,38 +49,14 @@ describe('ScoreSelectionResolver', () => {
   let prisma: {
     userJobState: { findMany: jest.Mock; count: jest.Mock };
     jobPosting: { findMany: jest.Mock };
-    profileReading: { findFirst: jest.Mock };
     $queryRaw: jest.Mock;
   };
   /** The postings `jobPosting.findMany` reads in full, by id. */
   let fullPostings: Map<string, unknown>;
-  let readings: { canReadSoon: jest.Mock };
   let resolver: ScoreSelectionResolver;
-  /** Model of the cached requirements by content hash; absent: not cached. */
-  let cachedModels: Map<string, string> | null;
-  let jobCache: { getByHashes: jest.Mock };
 
   beforeEach(() => {
-    cachedModels = null;
     fullPostings = new Map();
-    readings = { canReadSoon: jest.fn().mockResolvedValue(true) };
-    // Every hash cached unless `cachedModels` says otherwise.
-    jobCache = {
-      getByHashes: jest.fn((hashes: string[]) =>
-        Promise.resolve(
-          new Map(
-            hashes.flatMap((hash) => {
-              const model = cachedModels
-                ? cachedModels.get(hash)
-                : 'quality-model';
-              return model
-                ? [[hash, { requirements: { modelUsed: model } }]]
-                : [];
-            }),
-          ),
-        ),
-      ),
-    };
     prisma = {
       userJobState: {
         findMany: jest.fn().mockResolvedValue([]),
@@ -97,9 +68,6 @@ describe('ScoreSelectionResolver', () => {
             where.id.in.map((id) => fullPostings.get(id) ?? posting(id)),
           ),
         ),
-      },
-      profileReading: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'reading-1' }),
       },
       $queryRaw: jest.fn().mockResolvedValue([]),
     };
@@ -113,8 +81,6 @@ describe('ScoreSelectionResolver', () => {
       {
         compute: jest.fn().mockResolvedValue('fp-now'),
       } as unknown as ProfileFingerprintService,
-      jobCache as unknown as JobCacheService,
-      readings as unknown as ProfileReadingService,
     );
   });
 
@@ -225,25 +191,17 @@ describe('ScoreSelectionResolver', () => {
   });
 
   describe('outdated', () => {
-    /** A score of the current scorer, made with the reading of `fingerprint`. */
+    /** A score of the current judge. */
     const current = {
       version: MATCH_SCORE_VERSION,
-      readingId: 'reading-1',
-      threshold: 0.4,
+      model: 'fast-model',
       overall: 75,
-      parts: { must: 75, nice: null, experience: null, role: null },
-      requirements: [],
-      experience: {
-        years: 3,
-        statedYears: null,
-        datedYears: 3,
-        level: 'mid',
-        minYears: 0,
-        jobLevel: 'mid',
-      },
-      role: { category: null, strength: null, levelFit: 100 },
-      summary: 'You meet 1 of 1 must-have requirements.',
-      basedOnSkillsOnly: false,
+      requirements: [
+        { text: 'React', kind: 'must', met: true, evidence: 'Built in React' },
+      ],
+      experience: null,
+      role: null,
+      summary: 'A plausible fit.',
     };
     /** A scored row of the feed, its content unchanged unless overridden. */
     const scored = (id: string, overrides: Record<string, unknown> = {}) =>
@@ -277,7 +235,7 @@ describe('ScoreSelectionResolver', () => {
       ]);
     });
 
-    it('selects the scored rows outdated for the profile or the scorer, the free ones first, never a changed description', async () => {
+    it('selects the scored rows outdated for the profile or the scorer, by relevance, never a changed description', async () => {
       const resolved = await resolver.resolve(
         USER,
         { kind: 'outdated' },
@@ -285,10 +243,9 @@ describe('ScoreSelectionResolver', () => {
       );
 
       expect(resolved.states.map((state) => state.posting_id)).toEqual([
-        'p-scorer',
         'p-profile',
+        'p-scorer',
       ]);
-      expect([...resolved.freePostingIds]).toEqual(['p-scorer']);
       expect(resolved).toMatchObject({
         kind: 'outdated',
         notFound: [],
@@ -324,7 +281,6 @@ describe('ScoreSelectionResolver', () => {
         match_profile_fingerprint: true,
         match_content_hash: true,
         match_scorer_version: true,
-        match_reading_id: true,
         posting: {
           select: {
             title: true,
@@ -336,9 +292,9 @@ describe('ScoreSelectionResolver', () => {
       });
       // Only the postings taken are read in full.
       expect(prisma.jobPosting.findMany).toHaveBeenCalledWith({
-        where: { id: { in: ['p-scorer', 'p-profile'] } },
+        where: { id: { in: ['p-profile', 'p-scorer'] } },
       });
-      expect(resolved.states[0].posting).toEqual(posting('p-scorer'));
+      expect(resolved.states[0].posting).toEqual(posting('p-profile'));
     });
 
     it('counts a posting whose description is too short as unscorable', async () => {
@@ -355,41 +311,6 @@ describe('ScoreSelectionResolver', () => {
 
       expect(resolved.states).toEqual([]);
       expect(resolved.unscorableJobs).toBe(2);
-    });
-
-    it('leaves out a profile score already made with the newest reading while no fresh one can come soon', async () => {
-      prisma.userJobState.findMany.mockResolvedValue([
-        scored('p-newest', {
-          match_profile_fingerprint: 'fp-old',
-          match_reading_id: 'reading-1',
-        }),
-        scored('p-older', {
-          match_profile_fingerprint: 'fp-old',
-          match_reading_id: 'reading-0',
-        }),
-      ]);
-      const ids = async () =>
-        (
-          await resolver.resolve(
-            USER,
-            { kind: 'outdated' },
-            { pending: new Set(), free: false, now: NOW },
-          )
-        ).states.map((state) => state.posting_id);
-
-      readings.canReadSoon.mockResolvedValue(false);
-      // The newest done reading, by created_at.
-      expect(await ids()).toEqual(['p-older']);
-      expect(prisma.profileReading.findFirst).toHaveBeenLastCalledWith({
-        where: { auth0_user_id: USER, status: 'done' },
-        orderBy: { created_at: 'desc' },
-        select: { id: true },
-      });
-      expect(readings.canReadSoon).toHaveBeenCalledTimes(1);
-      expect(readings.canReadSoon).toHaveBeenCalledWith(USER);
-
-      readings.canReadSoon.mockResolvedValue(true);
-      expect(await ids()).toEqual(['p-newest', 'p-older']);
     });
 
     it('keeps only the reasons asked for', async () => {
@@ -412,64 +333,45 @@ describe('ScoreSelectionResolver', () => {
       expect(profile.states.map((state) => state.posting_id)).toEqual([
         'p-profile',
       ]);
-      expect(profile.freePostingIds.size).toBe(0);
       expect(profile.unscorableJobs).toBe(1);
     });
 
-    it('counts a score from the Skills section only as outdated for the profile once a reading exists', async () => {
+    it('counts a score of the code scorer (format version 2) as outdated for the scorer', async () => {
       prisma.userJobState.findMany.mockResolvedValue([
-        scored('p-skills', {
-          match_score: { ...current, basedOnSkillsOnly: true },
-        }),
-      ]);
-
-      const withReading = await resolver.resolve(
-        USER,
-        { kind: 'outdated' },
-        { pending: new Set(), free: false, now: NOW },
-      );
-      prisma.profileReading.findFirst.mockResolvedValue(null);
-      const withoutReading = await resolver.resolve(
-        USER,
-        { kind: 'outdated' },
-        { pending: new Set(), free: false, now: NOW },
-      );
-
-      expect(withReading.states.map((state) => state.posting_id)).toEqual([
-        'p-skills',
-      ]);
-      expect(withoutReading.states).toEqual([]);
-    });
-
-    it('takes only jobs whose requirements are cached, at any age: a refresh never extracts', async () => {
-      cachedModels = new Map([
-        ['hash-p-scorer', 'quality-model'],
-        ['hash-p-profile', KEYWORD_FALLBACK_MODEL],
+        scored('p-code', { match_score: { ...current, version: 2 } }),
+        scored('p-judged'),
       ]);
 
       const resolved = await resolver.resolve(
         USER,
-        { kind: 'outdated' },
+        { kind: 'outdated', reasons: ['scorer'] },
         { pending: new Set(), free: false, now: NOW },
       );
 
       expect(resolved.states.map((state) => state.posting_id)).toEqual([
-        'p-scorer',
+        'p-code',
       ]);
-      // The uncached ones stay outdated, out of every count.
-      expect(resolved).toMatchObject({
-        matchingJobs: 1,
-        alreadyQueuedJobs: 0,
-        unscorableJobs: 0,
-      });
-      expect(jobCache.getByHashes).toHaveBeenCalledWith(
-        expect.arrayContaining(['hash-p-scorer', 'hash-p-profile']),
-        undefined,
-        { anyAge: true },
-      );
     });
 
-    it('caps a refresh at 200 postings', async () => {
+    it('caps an outdated selection at 25 when the run would be the free match', async () => {
+      prisma.userJobState.findMany.mockResolvedValue(
+        Array.from({ length: 30 }, (_, index) =>
+          scored(`p-${index}`, { match_profile_fingerprint: 'fp-old' }),
+        ),
+      );
+
+      const resolved = await resolver.resolve(
+        USER,
+        { kind: 'outdated' },
+        { pending: new Set(), free: true, now: NOW },
+      );
+
+      expect(resolved.states).toHaveLength(25);
+      expect(resolved).toMatchObject({ cap: 25, capped: true });
+      expect(resolved.matchingJobs).toBe(30);
+    });
+
+    it('caps an outdated selection at 200 postings', async () => {
       prisma.userJobState.findMany.mockResolvedValue(
         Array.from({ length: 205 }, (_, index) =>
           scored(`p-${index}`, { match_profile_fingerprint: 'fp-old' }),

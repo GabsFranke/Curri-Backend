@@ -16,7 +16,6 @@ const NO_MATCH = {
   match_scored_at: null,
   match_profile_fingerprint: null,
   match_content_hash: null,
-  match_reading_id: null,
   match_scorer_version: null,
 } satisfies Prisma.UserJobStateUpdateManyMutationInput;
 

@@ -12,9 +12,9 @@ import {
   EXTRACTION_SYSTEM_PROMPT,
   extractionPromptChars,
 } from '../shared/extraction/requirement-extractor.service';
+import { judgePromptChars } from '../shared/matching/match-judge.prompt';
 import type { UserMatchProfile } from '../shared/matching/matching.types';
 import type { JobListing } from '../types/job.types';
-import type { ReadingEstimate } from '../shared/profile-reading/profile-reading.service';
 import { JobsBillingService, type PricedJob } from './jobs-billing.service';
 import {
   buildQueriesFromProfile,
@@ -23,16 +23,11 @@ import {
 
 const USER = 'auth0|user-1';
 
-/** A 30-item profile whose reading prompt has 8000 characters. */
-const READING: ReadingEstimate = {
-  promptChars: 8_000,
-  items: 30,
-  underWay: false,
-};
-/** Its prompt: ceil(8000 / 4) tokens plus 25%. */
-const READING_PROMPT = Math.ceil(2_000 * 1.25);
-/** Its completion: 300 + 100 per item, plus 25%. */
-const READING_COMPLETION = Math.ceil(3_300 * 1.25);
+/** A small profile block, as the judge reads it. */
+const PROFILE_CHARS = 2_000;
+const OPTIONS = { profileChars: PROFILE_CHARS };
+/** A judge call's completion: 1500 tokens plus 25%. */
+const JUDGE_COMPLETION = Math.ceil(1_500 * 1.25);
 
 describe('JobsBillingService', () => {
   let billing: {
@@ -121,11 +116,14 @@ describe('JobsBillingService', () => {
         '</job_posting>',
       ].join('\n');
 
-      service.estimateMatchCostCents({
-        cached: [],
-        uncached: [job],
-        unresolved: 0,
-      });
+      service.estimateMatchCostCents(
+        {
+          cached: [],
+          uncached: [job],
+          unresolved: 0,
+        },
+        OPTIONS,
+      );
 
       expect(pricedOn('quality-model')).toEqual([
         {
@@ -140,11 +138,14 @@ describe('JobsBillingService', () => {
     });
 
     it('prices a long description above a short one by its extra characters', () => {
-      service.estimateMatchCostCents({
-        cached: [],
-        uncached: [posting(800), posting(6000)],
-        unresolved: 0,
-      });
+      service.estimateMatchCostCents(
+        {
+          cached: [],
+          uncached: [posting(800), posting(6000)],
+          unresolved: 0,
+        },
+        OPTIONS,
+      );
 
       const [short, long] = pricedOn('quality-model');
       // 5200 more characters: 1300 tokens, 1625 with headroom, give or take
@@ -157,14 +158,20 @@ describe('JobsBillingService', () => {
     });
 
     it('prices an unresolved ref like a posting with every field over its cap', () => {
-      service.estimateMatchCostCents({
-        cached: [],
-        uncached: [
-          posting(20000, { title: 'T'.repeat(500), company: 'C'.repeat(500) }),
-          posting(6000),
-        ],
-        unresolved: 1,
-      });
+      service.estimateMatchCostCents(
+        {
+          cached: [],
+          uncached: [
+            posting(20000, {
+              title: 'T'.repeat(500),
+              company: 'C'.repeat(500),
+            }),
+            posting(6000),
+          ],
+          unresolved: 1,
+        },
+        OPTIONS,
+      );
 
       const [overCap, sixThousand, unresolved] = pricedOn('quality-model');
       expect(unresolved).toEqual(overCap);
@@ -172,11 +179,14 @@ describe('JobsBillingService', () => {
     });
 
     it('covers the smoke-test extraction of an 800-char posting (1050 prompt, 160 completion tokens) within 2x', () => {
-      service.estimateMatchCostCents({
-        cached: [],
-        uncached: [posting(800)],
-        unresolved: 0,
-      });
+      service.estimateMatchCostCents(
+        {
+          cached: [],
+          uncached: [posting(800)],
+          unresolved: 0,
+        },
+        OPTIONS,
+      );
 
       const [estimate] = pricedOn('quality-model');
       const observed: TokenUsage = {
@@ -198,95 +208,74 @@ describe('JobsBillingService', () => {
       expect(estimate.completionTokens).toBeLessThanOrEqual(320);
     });
 
-    it('prices cached jobs at nothing: scoring makes no LLM call', () => {
-      expect(
-        service.estimateMatchCostCents({
-          cached: [posting(800), posting(6000)],
-          uncached: [],
-          unresolved: 0,
-        }),
-      ).toBe(0);
-      expect(billing.calculateCostInCents).not.toHaveBeenCalled();
-    });
+    it('prices one fast-model judge call per cached job, sized from the rubric, the profile and the job', () => {
+      const job = posting(800);
 
-    it('adds one profile reading on the quality model, sized from the profile, when the run needs one', () => {
       const cents = service.estimateMatchCostCents(
-        { cached: [posting(800), posting(900)], uncached: [], unresolved: 0 },
-        { reading: READING },
+        { cached: [job], uncached: [], unresolved: 0 },
+        OPTIONS,
       );
 
-      expect(pricedOn('quality-model')).toEqual([
+      expect(pricedOn('quality-model')).toEqual([]);
+      expect(pricedOn('fast-model')).toEqual([
         {
-          model: 'quality-model',
-          promptTokens: READING_PROMPT,
-          completionTokens: READING_COMPLETION,
+          model: 'fast-model',
+          promptTokens: tokensOf(judgePromptChars(job, PROFILE_CHARS)),
+          completionTokens: JUDGE_COMPLETION,
         },
       ]);
-      expect(cents).toBe(
-        new Decimal(READING_PROMPT)
-          .dividedBy(1000)
-          .plus(new Decimal(READING_COMPLETION).dividedBy(100))
-          .toNumber(),
-      );
+      expect(cents).toBeGreaterThan(0);
     });
 
-    it('prices a bigger profile higher, its completion capped at the call limit', () => {
-      for (const reading of [
-        { promptChars: 22_000, items: 50, underWay: false },
-        { promptChars: 22_000, items: 500, underWay: false },
-      ]) {
+    it('prices a bigger profile higher by its extra characters', () => {
+      for (const profileChars of [2_000, 10_000]) {
         service.estimateMatchCostCents(
           { cached: [posting(800)], uncached: [], unresolved: 0 },
-          { reading },
+          { profileChars },
         );
       }
 
-      expect(pricedOn('quality-model')).toEqual([
-        {
-          model: 'quality-model',
-          // A live 5.5k-token prompt fits its 6875 estimate.
-          promptTokens: Math.ceil(5_500 * 1.25),
-          completionTokens: Math.ceil(5_300 * 1.25),
-        },
-        {
-          model: 'quality-model',
-          promptTokens: Math.ceil(5_500 * 1.25),
-          completionTokens: Math.ceil(12_000 * 1.25),
-        },
-      ]);
+      const [small, big] = pricedOn('fast-model');
+      // 8000 more characters: 2000 tokens, 2500 with headroom, give or take
+      // one token of rounding.
+      expect(big.promptTokens - small.promptTokens).toBeGreaterThanOrEqual(
+        2499,
+      );
+      expect(big.promptTokens - small.promptTokens).toBeLessThanOrEqual(2501);
+      expect(big.completionTokens).toBe(small.completionTokens);
     });
 
-    it('prices no reading for a null estimate', () => {
-      expect(
-        service.estimateMatchCostCents(
-          { cached: [posting(800)], uncached: [], unresolved: 0 },
-          { reading: null },
-        ),
-      ).toBe(0);
+    it('prices the judge call of a job not at hand at its field caps', () => {
+      service.estimateMatchCostCents(
+        { cached: [posting(800)], uncached: [], unresolved: 1 },
+        OPTIONS,
+      );
+
+      const [known, unresolved] = pricedOn('fast-model');
+      expect(unresolved.promptTokens).toBe(
+        tokensOf(judgePromptChars(null, PROFILE_CHARS)),
+      );
+      expect(unresolved.promptTokens).toBeGreaterThan(known.promptTokens);
     });
 
-    it('sums one extraction per uncached job and unresolved ref, and the reading', () => {
+    it('sums one extraction per uncached job and unresolved ref, and one judge call per job', () => {
       const cents = service.estimateMatchCostCents(
         {
           cached: [posting(800)],
           uncached: [posting(800), posting(6000)],
           unresolved: 2,
         },
-        { reading: READING },
+        OPTIONS,
       );
 
+      expect(pricedOn('quality-model')).toHaveLength(4);
+      expect(pricedOn('fast-model')).toHaveLength(5);
       const costs = billing.calculateCostInCents.mock.results.map(
         (result) => result.value as Decimal,
       );
-      // Two sized extractions, the unresolved default (priced once, counted
-      // twice), then the reading.
-      expect(costs).toHaveLength(4);
-      const [short, long, unresolved, reading] = costs;
       expect(cents).toBe(
-        short
-          .plus(long)
-          .plus(unresolved.times(2))
-          .plus(reading)
+        costs
+          .reduce((sum, cost) => sum.plus(cost), new Decimal(0))
           .toDecimalPlaces(4)
           .toNumber(),
       );
@@ -300,42 +289,43 @@ describe('JobsBillingService', () => {
       });
 
       expect(
-        service.estimateMatchCostCents({
-          cached: [posting(79)],
-          uncached: [placeholder],
-          unresolved: 0,
-        }),
+        service.estimateMatchCostCents(
+          { cached: [posting(79)], uncached: [placeholder], unresolved: 0 },
+          OPTIONS,
+        ),
       ).toBe(0);
       expect(billing.calculateCostInCents).not.toHaveBeenCalled();
     });
 
-    it('leaves skipped postings out of the extractions, and reads no profile for them alone', () => {
+    it('leaves skipped postings out of the extractions and the judge calls', () => {
       const extracted = posting(80);
 
-      service.estimateMatchCostCents({
-        cached: [posting(79)],
-        uncached: [extracted, posting(40)],
-        unresolved: 0,
-      });
+      service.estimateMatchCostCents(
+        {
+          cached: [posting(79)],
+          uncached: [extracted, posting(40)],
+          unresolved: 0,
+        },
+        OPTIONS,
+      );
 
       expect(pricedOn('quality-model')).toEqual([
         expect.objectContaining({
           promptTokens: tokensOf(extractionPromptChars(extracted)),
         }),
       ]);
-      expect(
-        service.estimateMatchCostCents(
-          { cached: [posting(79)], uncached: [posting(40)], unresolved: 0 },
-          { reading: READING },
-        ),
-      ).toBe(0);
+      expect(pricedOn('fast-model')).toEqual([
+        expect.objectContaining({
+          promptTokens: tokensOf(judgePromptChars(extracted, PROFILE_CHARS)),
+        }),
+      ]);
     });
 
-    it('is 0 for no jobs, with or without a reading', () => {
+    it('is 0 for no jobs', () => {
       expect(
         service.estimateMatchCostCents(
           { cached: [], uncached: [], unresolved: 0 },
-          { reading: READING },
+          OPTIONS,
         ),
       ).toBe(0);
       expect(billing.calculateCostInCents).not.toHaveBeenCalled();
@@ -349,36 +339,11 @@ describe('JobsBillingService', () => {
           cached,
         }));
 
-      it('prices one extraction per uncached job and at most one reading, however many chunks', () => {
-        service.estimateRunCostCents(run(120), { reading: READING });
+      it('prices one extraction and one judge call per uncached job, however many chunks', () => {
+        service.estimateRunCostCents(run(120), OPTIONS);
 
-        const quality = pricedOn('quality-model');
-        expect(quality).toHaveLength(121);
-        expect(
-          quality.filter((usage) => usage.promptTokens === READING_PROMPT),
-        ).toHaveLength(1);
-        expect(pricedOn('fast-model')).toEqual([]);
-      });
-
-      it('prices free jobs at nothing, and their reading too when every job is free', () => {
-        const free = run(3).map((job) => ({ ...job, free: true }));
-
-        expect(service.estimateRunCostCents(free, { reading: READING })).toBe(
-          0,
-        );
-        expect(billing.calculateCostInCents).not.toHaveBeenCalled();
-
-        const paid = { listing: posting(700), cached: true };
-        const withPaid = service.estimateRunCostCents([...free, paid], {
-          reading: READING,
-        });
-        // Only the reading: the paid job is cached.
-        expect(pricedOn('quality-model')).toEqual([
-          expect.objectContaining({
-            promptTokens: READING_PROMPT,
-          }),
-        ]);
-        expect(withPaid).toBeGreaterThan(0);
+        expect(pricedOn('quality-model')).toHaveLength(120);
+        expect(pricedOn('fast-model')).toHaveLength(120);
       });
 
       it('matches the unordered estimate for one chunk', () => {
@@ -386,21 +351,23 @@ describe('JobsBillingService', () => {
         const uncached = posting(1200);
 
         expect(
-          service.estimateRunCostCents([
-            { listing: cached, cached: true },
-            { listing: uncached, cached: false },
-            { listing: null, cached: false },
-          ]),
+          service.estimateRunCostCents(
+            [
+              { listing: cached, cached: true },
+              { listing: uncached, cached: false },
+              { listing: null, cached: false },
+            ],
+            OPTIONS,
+          ),
         ).toBe(
-          service.estimateMatchCostCents({
-            cached: [cached],
-            uncached: [uncached],
-            unresolved: 1,
-          }),
+          service.estimateMatchCostCents(
+            { cached: [cached], uncached: [uncached], unresolved: 1 },
+            OPTIONS,
+          ),
         );
       });
 
-      it.each([{}, { reading: READING }])(
+      it.each([{ profileChars: 0 }, OPTIONS])(
         'never decreases as jobs are added (%p)',
         (options) => {
           const jobs = [...run(5, true), ...run(105)];
@@ -416,7 +383,7 @@ describe('JobsBillingService', () => {
         },
       );
 
-      it.each([{}, { reading: READING }])(
+      it.each([{ profileChars: 0 }, OPTIONS])(
         'finds the largest affordable prefix, the same as a linear scan (%p)',
         (options) => {
           const jobs = [...run(30), ...run(40, true), ...run(60)];
@@ -465,16 +432,18 @@ describe('JobsBillingService', () => {
 
       it('fits nothing when the first job is over the budget, and everything within it', () => {
         const jobs = run(3);
-        const first = service.estimateRunCostCents(jobs.slice(0, 1));
+        const first = service.estimateRunCostCents(jobs.slice(0, 1), OPTIONS);
 
         expect(
-          service.largestAffordablePrefix(jobs, first - 0.0001, 200),
+          service.largestAffordablePrefix(jobs, first - 0.0001, 200, OPTIONS),
         ).toEqual({ jobs: 0, costCents: 0 });
-        expect(service.largestAffordablePrefix(jobs, 10_000, 200)).toEqual({
+        expect(
+          service.largestAffordablePrefix(jobs, 10_000, 200, OPTIONS),
+        ).toEqual({
           jobs: 3,
-          costCents: service.estimateRunCostCents(jobs),
+          costCents: service.estimateRunCostCents(jobs, OPTIONS),
         });
-        expect(service.largestAffordablePrefix([], 10, 200)).toEqual({
+        expect(service.largestAffordablePrefix([], 10, 200, OPTIONS)).toEqual({
           jobs: 0,
           costCents: 0,
         });

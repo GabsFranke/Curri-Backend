@@ -45,13 +45,8 @@ import type { SelectedState } from './score-selection.resolver';
 
 /** What {@link MatchQueueService.enqueue} queues. */
 export interface EnqueueInput {
-  /**
-   * `manual` (Score dialog), `auto` (a search run's free match) or
-   * `refresh` (an `outdated` selection: never the free match, requirements
-   * cached at any age, `freePostingIds` free, and `maxCostCents` caps
-   * what it scores instead of refusing it).
-   */
-  origin: 'manual' | 'auto' | 'refresh';
+  /** `manual` (Score dialog) or `auto` (a search run's free match). */
+  origin: 'manual' | 'auto';
   /** The selected postings in run order, from `ScoreSelectionResolver`. */
   states: SelectedState[];
   /** Requested ids not in the feed: stored as `NOT_FOUND` skips. */
@@ -72,8 +67,6 @@ export interface EnqueueInput {
   maxCostCents?: number;
   /** The search run that queued it (`auto`). */
   searchRunId?: string;
-  /** `refresh`: the postings refreshed for free (outdated by the scorer). */
-  freePostingIds?: ReadonlySet<string>;
 }
 
 /**
@@ -223,28 +216,20 @@ export class MatchQueueService {
    *    `expectFree`, else the run is paid.
    * 4. Paid: 409 `ESTIMATE_CHANGED` (`details.estimatedCostCents`) when the
    *    estimate is above `maxCostCents`; 402 when it is above the balance
-   *    minus the reservations of the user's active paid runs. A refresh
-   *    instead keeps the largest prefix (its free postings come first, so
-   *    they always fit) within the lower of `maxCostCents` and that
-   *    balance; only when nothing fits is it 409 (the cap binds) or 402.
+   *    minus the reservations of the user's active paid runs.
    * 5. Inserts the queued run (no lease) with its reservation.
    */
   async enqueue(userId: string, input: EnqueueInput): Promise<QueuedRun> {
-    const refresh = input.origin === 'refresh';
-    const [priced, reading] = await Promise.all([
-      this.pricing.price(
-        input.states,
-        undefined,
-        refresh ? { anyAge: true, freePostingIds: input.freePostingIds } : {},
-      ),
-      this.pricing.readingEstimate(userId),
+    const [priced, profileChars] = await Promise.all([
+      this.pricing.price(input.states),
+      this.pricing.profileChars(userId),
     ]);
     const queued = await this.userState.withBilledOperationLock(
       userId,
       async (tx) => {
         const active = await this.userState.activeRuns(tx, userId);
         const pending = pendingPostings(active);
-        let jobs = priced.filter((job) => !pending.has(job.postingId));
+        const jobs = priced.filter((job) => !pending.has(job.postingId));
         if (jobs.length === 0) {
           throw nothingToScore(
             input.alreadyQueued + priced.length,
@@ -283,28 +268,8 @@ export class MatchQueueService {
         }
 
         let estimate: number | null = null;
-        if (!free && refresh) {
-          const available = await this.availableCents(tx, userId, active);
-          const costLimit = input.maxCostCents ?? Number.POSITIVE_INFINITY;
-          const prefix = this.billing.largestAffordablePrefix(
-            jobs,
-            Math.min(costLimit, available),
-            jobs.length,
-            { reading },
-          );
-          if (prefix.jobs === 0) {
-            const required = this.billing.estimateRunCostCents(jobs, {
-              reading,
-            });
-            if (costLimit < available) {
-              throw estimateChanged(required);
-            }
-            await this.assertAvailable(tx, userId, active, required);
-          }
-          jobs = jobs.slice(0, prefix.jobs);
-          estimate = prefix.costCents;
-        } else if (!free) {
-          estimate = this.billing.estimateRunCostCents(jobs, { reading });
+        if (!free) {
+          estimate = this.billing.estimateRunCostCents(jobs, { profileChars });
           if (
             input.maxCostCents !== undefined &&
             estimate > input.maxCostCents
@@ -366,7 +331,7 @@ export class MatchQueueService {
     userId: string,
     input: AutoEnqueueInput,
   ): Promise<AutoEnqueueDecision> {
-    const reading = await this.pricing.readingEstimate(userId);
+    const profileChars = await this.pricing.profileChars(userId);
     let decision: AutoEnqueueDecision;
     try {
       decision = await this.userState.withBilledOperationLock(
@@ -440,7 +405,7 @@ export class MatchQueueService {
             jobs,
             budget,
             maxJobs,
-            { reading },
+            { profileChars },
           );
           const amounts = {
             balanceCents,
@@ -449,7 +414,7 @@ export class MatchQueueService {
           if (prefix.jobs === 0) {
             const requiredCents = this.billing.estimateRunCostCents(
               jobs.slice(0, 1),
-              { reading },
+              { profileChars },
             );
             return skipped(
               requiredCents > limitCents
@@ -465,7 +430,7 @@ export class MatchQueueService {
             const nextFits =
               this.billing.estimateRunCostCents(
                 jobs.slice(0, prefix.jobs + 1),
-                { reading },
+                { profileChars },
               ) <= budget;
             stoppedBy =
               prefix.jobs === maxJobs && nextFits
@@ -576,11 +541,13 @@ export class MatchQueueService {
     if (!isScorable(state)) {
       throw descriptionTooShortError();
     }
-    const [priced, reading] = await Promise.all([
+    const [priced, profileChars] = await Promise.all([
       this.pricing.price([state]),
-      this.pricing.readingEstimate(userId),
+      this.pricing.profileChars(userId),
     ]);
-    const estimate = this.billing.estimateRunCostCents(priced, { reading });
+    const estimate = this.billing.estimateRunCostCents(priced, {
+      profileChars,
+    });
 
     const outcome = await this.userState.withBilledOperationLock(
       userId,
@@ -634,7 +601,7 @@ export class MatchQueueService {
                 rest.flatMap((id) => byId.get(id) ?? []),
                 tx,
               ),
-              { reading },
+              { profileChars },
             );
             reserved = reserved.minus(
               Prisma.Decimal.min(

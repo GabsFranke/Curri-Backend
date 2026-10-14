@@ -7,7 +7,6 @@ import {
   jobContentHash,
   MAX_EXTRACTION_PROMPT_CHARS,
   RequirementExtractorService,
-  RequirementsNotCachedError,
 } from './requirement-extractor.service';
 import {
   JobCacheService,
@@ -1139,53 +1138,14 @@ describe('RequirementExtractorService LLM budget', () => {
     expect(results.every((result) => result.usage !== null)).toBe(true);
   });
 
-  it('serves a cached row of any age for a refresh, without a model call', async () => {
-    const service = build(2);
-    const old = job('old');
-    cache.getByHash.mockResolvedValue({
-      id: 'old',
-      jobHash: jobContentHash(old),
-      requirements: { modelUsed: 'quality-model' },
-    });
-
-    const result = await service.extractRequirementsWithUsage(old, {
-      cachedOnly: true,
-    });
-
-    expect(result).toMatchObject({ fromCache: true, usage: null });
-    expect(cache.getByHash).toHaveBeenCalledWith(jobContentHash(old), {
-      anyAge: true,
-    });
-    expect(invoke).not.toHaveBeenCalled();
-  });
-
-  it('never extracts for a refresh: no usable cached row throws, with no model call', async () => {
-    const service = build(2);
-    cache.getByHash.mockResolvedValueOnce(null).mockResolvedValueOnce({
-      id: 'fallback',
-      jobHash: 'hash',
-      requirements: { modelUsed: KEYWORD_FALLBACK_MODEL },
-    });
-
-    for (const id of ['missing', 'keywords']) {
-      await expect(
-        service.extractRequirementsWithUsage(job(id), { cachedOnly: true }),
-      ).rejects.toBeInstanceOf(RequirementsNotCachedError);
-    }
-    expect(invoke).not.toHaveBeenCalled();
-    expect(cache.set).not.toHaveBeenCalled();
-  });
-
-  it('reads the cache with the TTL otherwise', async () => {
+  it('reads the cache with the TTL', async () => {
     const service = build(2);
     const pending = service.extractRequirementsWithUsage(job('fresh'));
     await tick();
     gates.shift()!();
     await pending;
 
-    expect(cache.getByHash).toHaveBeenCalledWith(jobContentHash(job('fresh')), {
-      anyAge: false,
-    });
+    expect(cache.getByHash).toHaveBeenCalledWith(jobContentHash(job('fresh')));
   });
 
   it('starts a waiting card extraction before waiting bulk ones', async () => {

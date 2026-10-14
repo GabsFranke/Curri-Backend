@@ -10,7 +10,8 @@
  *     npx jest src/jobs/dashboard/runs --testRegex='db-spec\.ts$' --coverage=false --runInBand
  *
  * Every row it writes belongs to its own random users and its own provider
- * source, and is deleted afterwards. No LLM or job provider is called.
+ * source, and is deleted afterwards. No LLM or job provider is called: the
+ * match judge runs for real over a stubbed chat model.
  */
 import { randomUUID } from 'crypto';
 import { readFileSync } from 'fs';
@@ -46,21 +47,11 @@ import type {
 import { OLD_SCORE_SUMMARY } from '../../dto/job.mappers';
 import { MatchingService } from '../../shared/matching/matching.service';
 import type { JobMatchScore } from '../../shared/matching/matching.types';
-import type { PhraseEmbeddingService } from '../../shared/matching/phrase-embedding.service';
-import { ScoreV3Service } from '../../shared/matching/score-v3.service';
 import {
   MATCH_SCORE_VERSION,
   MATCH_SCORER_VERSION,
-} from '../../shared/matching/score-v3.util';
-import { SkillMatcherService } from '../../shared/matching/skill-matcher.service';
-import {
-  ProfileReadingService,
-  type ReadingWait,
-  type ReadingWithItems,
-  readingFingerprint,
-} from '../../shared/profile-reading/profile-reading.service';
-import { PROFILE_READING_PROMPT_VERSION } from '../../shared/profile-reading/profile-reading.prompt';
-import type { ProfileChunkGeneratorService } from '../../../profile-data/services/profile-chunk-generator.service';
+} from '../../shared/matching/match-judge.reply';
+import { MatchJudgeService } from '../../shared/matching/match-judge.service';
 import { ExchangeRatesService } from '../../shared/currency/exchange-rates.service';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import { ProviderQueryLogService } from '../../shared/postings/provider-query-log.service';
@@ -122,20 +113,29 @@ const EXTRACTION_USAGE: TokenUsage = {
   promptTokens: 1000,
   completionTokens: 100,
 };
-/** The tokens of a profile reading a run waited for. */
-const READING_USAGE: TokenUsage = {
-  model: 'quality-model',
-  promptTokens: 3300,
-  completionTokens: 3500,
+/** The tokens of one judge call, as the stubbed model reports them. */
+const JUDGE_USAGE: TokenUsage = {
+  model: 'fast-model',
+  promptTokens: 1500,
+  completionTokens: 500,
 };
 
-/** The users here have no profile: a run's wait for a reading ends at once. */
-const NO_READING: ReadingWait = {
-  reading: null,
-  outcome: 'no_profile',
-  waitedMs: 0,
-  usage: null,
-};
+/**
+ * The stubbed judge's reply: the first requirement met, the candidate's
+ * experience and role a match, a moderate score.
+ */
+const JUDGE_REPLY = JSON.stringify({
+  requirements: [{ id: 'r1', met: true, evidence: 'Built React dashboards' }],
+  experience: {
+    verdict: 'meets',
+    candidateYears: 4,
+    candidateLevel: 'mid',
+    note: 'Four years of frontend work.',
+  },
+  role: { verdict: 'match', note: 'Frontend product work, as before.' },
+  overall: 72,
+  reason: 'A plausible frontend fit.',
+});
 
 jest.setTimeout(60_000);
 
@@ -224,14 +224,31 @@ function buildHarness() {
     logger,
   );
 
-  // Model names for the estimates; scoring itself makes no LLM call.
+  // The fast model (the judge, which answers JUDGE_REPLY) at a Haiku-like
+  // price; the quality model (extraction) at the fallback price.
+  const judgeModel = {
+    modelName: 'fast-model',
+    invoke: jest.fn(() =>
+      Promise.resolve({
+        content: JUDGE_REPLY,
+        usage_metadata: {
+          input_tokens: JUDGE_USAGE.promptTokens,
+          output_tokens: JUDGE_USAGE.completionTokens,
+        },
+      }),
+    ),
+  };
   const llmProxy = {
-    getChatModel: jest.fn(() => ({ modelName: 'fast-model' })),
+    getChatModel: jest.fn((group: string) =>
+      group === 'fast' ? judgeModel : { modelName: 'quality-model' },
+    ),
   } as unknown as LlmProxyService;
-  const readings = {
-    loadWithItems: jest.fn(() => Promise.resolve(null)),
-    awaitFreshWithItems: jest.fn(
-      (): Promise<ReadingWait> => Promise.resolve(NO_READING),
+  // The user's ACTIVE profile items, read from the database.
+  const profiles = {
+    getActiveProfile: jest.fn((userId: string) =>
+      prisma.profileItemVersion.findMany({
+        where: { auth0_user_id: userId, status: ProfileItemStatus.ACTIVE },
+      }),
     ),
   };
   const extractor = {
@@ -262,26 +279,30 @@ function buildHarness() {
     ),
   };
   const matching = new MatchingService(
-    {
-      getActiveProfile: jest.fn(() => Promise.resolve([])),
-    } as unknown as ProfileVersionService,
+    profiles as unknown as ProfileVersionService,
     extractor as unknown as RequirementExtractorService,
     logger,
-    // The real scorer, over a stubbed reading and embeddings.
-    new ScoreV3Service(
-      readings as unknown as ProfileReadingService,
-      {
-        embed: jest.fn((phrases: string[]) =>
-          Promise.resolve(phrases.map(() => [1, 0])),
-        ),
-      } as unknown as PhraseEmbeddingService,
-      new SkillMatcherService(),
-    ),
+    // The real judge, over the stubbed chat model.
+    new MatchJudgeService(llmProxy, logger),
   );
 
   const billingService = new BillingService(
     prisma,
-    { get: () => undefined } as unknown as ConfigService,
+    {
+      get: (key: string) =>
+        key === 'llm'
+          ? {
+              costs: {
+                test: {
+                  'fast-model': {
+                    promptTokensPerDollar: 1_000_000,
+                    completionTokensPerDollar: 200_000,
+                  },
+                },
+              },
+            }
+          : undefined,
+    } as unknown as ConfigService,
     logger,
   );
   const billing = new JobsBillingService(billingService, llmProxy, logger);
@@ -294,17 +315,9 @@ function buildHarness() {
     logger,
   );
   const scheduler = new TestScheduler();
-  // A real reader for readingEstimate only: these runs never read a profile.
-  const readingService = new ProfileReadingService(
-    prisma,
-    llmProxy,
-    {} as RequirementExtractorService,
-    {} as ProfileChunkGeneratorService,
-    logger,
-  );
   const pricing = new MatchPricingService(
     new JobCacheService(prisma, logger),
-    readingService,
+    matching,
   );
   const feedWhere = new FeedWhereResolver(
     prisma,
@@ -314,7 +327,6 @@ function buildHarness() {
     prisma,
     matching,
     postings,
-    new ProfileFingerprintService(prisma),
     writer,
     settlement,
     pricing,
@@ -336,8 +348,6 @@ function buildHarness() {
     prisma,
     feedWhere,
     new ProfileFingerprintService(prisma),
-    new JobCacheService(prisma, logger),
-    readingService,
   );
   const matchRuns = new MatchRunsService(
     prisma,
@@ -385,8 +395,7 @@ function buildHarness() {
     provider,
     jobSearch,
     postings,
-    readings,
-    readingService,
+    judgeModel,
     extractor,
     billingService,
     billing,
@@ -1117,11 +1126,9 @@ describe('job runs on a real database (5899)', () => {
       ).toBe(0);
     });
 
-    it('bills every LLM call, the profile reading the run waited for included, exactly once', async () => {
+    it('judges each job against the whole profile, stores the judged score (version 3) and bills every LLM call exactly once', async () => {
       const userId = await createUser({ balanceCents: 1000 });
       const postingIds = await seedFeed(userId, 2);
-      // A profile with no reading of it: the run prices, waits for and
-      // bills one.
       await h.prisma.profileItemVersion.create({
         data: {
           auth0_user_id: userId,
@@ -1130,29 +1137,10 @@ describe('job runs on a real database (5899)', () => {
           version: 1,
           status: ProfileItemStatus.ACTIVE,
           created_by: CreatorType.USER,
-          data: { skill_name: 'React' },
+          data: { skill_name: 'React', email: 'someone@example.com' },
         },
       });
-      h.readings.awaitFreshWithItems.mockResolvedValueOnce({
-        reading: {
-          id: 'reading-db',
-          fingerprint: 'fingerprint-of-reading',
-          fresh: true,
-          reading: {
-            skills: [],
-            industries: [],
-            roleStrengths: {} as ReadingWithItems['reading']['roleStrengths'],
-            seniority: 'mid',
-            statedYears: null,
-            professionalYears: null,
-            yearsNote: '',
-          },
-          items: [],
-        },
-        outcome: 'read',
-        waitedMs: 2_000,
-        usage: READING_USAGE,
-      });
+      const judgeCalls = h.judgeModel.invoke.mock.calls.length;
 
       const queued = await h.matchRuns.start(userId, { postingIds });
       expect(queued).toMatchObject({
@@ -1162,12 +1150,29 @@ describe('job runs on a real database (5899)', () => {
       });
       await h.scheduler.drain();
 
+      // One judge call per job, each with the whole profile, PII stripped.
+      const calls = h.judgeModel.invoke.mock.calls.slice(
+        judgeCalls,
+      ) as unknown as Array<[Array<{ content: unknown }>]>;
+      expect(calls).toHaveLength(2);
+      for (const [messages] of calls) {
+        const message = String(messages[1].content);
+        expect(message).toContain('## SKILLS');
+        expect(message).toContain('"skill_name":"React"');
+        expect(message).not.toContain('example.com');
+        expect(message).toContain('r1 [must have] React');
+      }
+
       const run = await h.prisma.jobMatchRun.findUniqueOrThrow({
         where: { id: queued.id },
       });
       const usage = run.usage as unknown as TokenUsage[];
-      expect(usage).toHaveLength(3);
-      expect(usage).toContainEqual(READING_USAGE);
+      // Per job: its extraction and its judge call.
+      expect(usage).toHaveLength(4);
+      expect(usage.filter((entry) => entry.model === 'fast-model')).toEqual([
+        JUDGE_USAGE,
+        JUDGE_USAGE,
+      ]);
       const expected = costOf(usage);
       expect(expected).toBeGreaterThan(0);
 
@@ -1191,27 +1196,73 @@ describe('job runs on a real database (5899)', () => {
         freeMatchUsed: false,
         costCents: expected,
         jobsMatched: 2,
-        promptTokens: 2000 + READING_USAGE.promptTokens,
-        completionTokens: 200 + READING_USAGE.completionTokens,
+        promptTokens: 2 * (1000 + JUDGE_USAGE.promptTokens),
+        completionTokens: 2 * (100 + JUDGE_USAGE.completionTokens),
       });
 
+      const fingerprint = await new ProfileFingerprintService(h.prisma).compute(
+        userId,
+      );
       const states = await h.prisma.userJobState.findMany({
         where: { auth0_user_id: userId, posting_id: { in: postingIds } },
       });
       expect(states).toHaveLength(2);
       for (const state of states) {
         expect(state).toMatchObject({
-          match_reading_id: 'reading-db',
+          match_overall: 72,
+          match_tier: 'moderate',
           match_scorer_version: MATCH_SCORER_VERSION,
-          match_profile_fingerprint: 'fingerprint-of-reading',
+          match_profile_fingerprint: fingerprint,
         });
-        const score = state.match_score as Record<string, unknown>;
-        expect(score).toMatchObject({
+        expect(state.match_score).toEqual({
           version: MATCH_SCORE_VERSION,
-          readingId: 'reading-db',
-          basedOnSkillsOnly: false,
+          model: 'fast-model',
+          overall: 72,
+          requirements: [
+            {
+              text: 'React',
+              kind: 'must',
+              met: true,
+              evidence: 'Built React dashboards',
+            },
+          ],
+          experience: {
+            verdict: 'meets',
+            note: 'Four years of frontend work.',
+            candidateYears: 4,
+            candidateLevel: 'mid',
+            requiredYears: null,
+            requiredLevel: 'mid',
+          },
+          role: {
+            verdict: 'match',
+            note: 'Frontend product work, as before.',
+            category: null,
+          },
+          summary: 'A plausible frontend fit.',
         });
-        expect(typeof score.summary).toBe('string');
+      }
+
+      // The feed shows it in the wire format, current.
+      const items = (await h.feed.getFeed(userId, {})).items;
+      expect(items).toHaveLength(2);
+      for (const item of items) {
+        expect(item.outdatedReason).toBeNull();
+        expect(item.match).toMatchObject({
+          overall: 72,
+          tier: 'moderate',
+          requirements: [
+            {
+              text: 'React',
+              kind: 'must',
+              met: true,
+              evidence: 'Built React dashboards',
+            },
+          ],
+          experience: { verdict: 'meets', candidateYears: 4 },
+          role: { verdict: 'match', category: null },
+          summary: 'A plausible frontend fit.',
+        });
       }
     });
 
@@ -1399,10 +1450,11 @@ describe('job runs on a real database (5899)', () => {
         expect(
           statesBefore.filter((state) => state.match_score !== null),
         ).toHaveLength(1);
-        // Recovery charged the one recorded extraction, once.
+        // Recovery charged the recorded calls of job 1 (its extraction
+        // and its judge call), once.
         expect(await chargesOf(userId)).toHaveLength(1);
         expect(await balanceOf(userId)).toBeCloseTo(
-          1000 - costOf([EXTRACTION_USAGE]),
+          1000 - costOf([EXTRACTION_USAGE, JUDGE_USAGE]),
           4,
         );
       } finally {
@@ -1454,6 +1506,7 @@ describe('job runs on a real database (5899)', () => {
       const byId = new Map(states.map((state) => [state.posting_id, state]));
       return h.billing.estimateRunCostCents(
         await h.pricing.price(postingIds.map((id) => byId.get(id)!)),
+        { profileChars: await h.pricing.profileChars(userId) },
       );
     }
 
@@ -1503,22 +1556,6 @@ describe('job runs on a real database (5899)', () => {
     }
 
     describe('billing', () => {
-      /**
-       * The estimate of the user's reading call, sized from their profile:
-       * its prompt characters / 4 and 300 + 100 tokens per item, plus 25%.
-       */
-      async function readingCostOf(userId: string): Promise<number> {
-        const call = await h.readingService.readingEstimate(userId);
-        expect(call).not.toBeNull();
-        return costOf([
-          {
-            model: 'fast-model',
-            promptTokens: Math.ceil(Math.ceil(call!.promptChars / 4) * 1.25),
-            completionTokens: Math.ceil((300 + 100 * call!.items) * 1.25),
-          },
-        ]);
-      }
-
       /** Caches the requirements of the postings' current content. */
       async function cacheRequirements(
         postingIds: string[],
@@ -1572,8 +1609,8 @@ describe('job runs on a real database (5899)', () => {
         }
       }
 
-      it('a run of cached jobs that needs no profile reading is estimated at 0, runs on a 0 balance and charges nothing', async () => {
-        const userId = await createUser({ balanceCents: 0 });
+      it('a run of cached jobs is estimated at its judge calls alone, and charged the judge tokens it used', async () => {
+        const userId = await createUser({ balanceCents: 1000 });
         const postingIds = await seedMany(userId, 2);
         const hashes = await cacheRequirements(postingIds);
         try {
@@ -1581,15 +1618,19 @@ describe('job runs on a real database (5899)', () => {
           expect(estimate).toMatchObject({
             free: false,
             cachedJobs: 2,
-            estimatedCostCents: 0,
+            uncachedJobs: 0,
             sufficientBalance: true,
             affordableJobs: 2,
           });
+          expect(estimate.estimatedCostCents).toBeGreaterThan(0);
+          expect(estimate.estimatedCostCents).toBe(
+            await estimateOf(userId, postingIds),
+          );
 
           cacheHits(2);
           const queued = await h.matchRuns.start(userId, {
             postingIds,
-            maxCostCents: 0,
+            maxCostCents: estimate.estimatedCostCents,
           });
           await h.scheduler.drain();
 
@@ -1597,20 +1638,15 @@ describe('job runs on a real database (5899)', () => {
           expect(run).toMatchObject({
             status: 'completed',
             scored: 2,
-            prompt_tokens: 0,
-            completion_tokens: 0,
+            prompt_tokens: 2 * JUDGE_USAGE.promptTokens,
+            completion_tokens: 2 * JUDGE_USAGE.completionTokens,
           });
-          expect(run.usage).toEqual([]);
-          // Free by rule: settled as charged at 0, the free match untouched.
-          expect(run.charged_at).not.toBeNull();
-          expect(run.cost_cents?.toNumber()).toBe(0);
-          expect(await h.matchRuns.get(userId, queued.id)).toMatchObject({
-            free: false,
-            estimatedCostCents: 0,
-            charge: { free: false, costCents: 0 },
-          });
-          expect(await chargesOf(userId)).toHaveLength(0);
-          expect(await balanceOf(userId)).toBe(0);
+          expect(run.usage).toEqual([JUDGE_USAGE, JUDGE_USAGE]);
+          const charges = await chargesOf(userId);
+          expect(charges).toHaveLength(1);
+          expect(charges[0].amount_cents.toNumber()).toBe(
+            -costOf([JUDGE_USAGE, JUDGE_USAGE]),
+          );
         } finally {
           await h.prisma.jobRequirementsCache.deleteMany({
             where: { job_hash: { in: hashes } },
@@ -1618,7 +1654,7 @@ describe('job runs on a real database (5899)', () => {
         }
       });
 
-      it('estimates one profile reading when the user has a profile and no reading of it', async () => {
+      it('sizes the judge calls of an estimate from the profile: a bigger profile costs more', async () => {
         const userId = await createUser({ balanceCents: 1000 });
         const postingIds = await seedMany(userId, 2);
         const hashes = await cacheRequirements(postingIds);
@@ -1628,18 +1664,22 @@ describe('job runs on a real database (5899)', () => {
             data: {
               auth0_user_id: userId,
               canonical_id: randomUUID(),
-              section_type: SectionType.SKILLS,
+              section_type: SectionType.EXPERIENCE,
               version: 1,
               status: ProfileItemStatus.ACTIVE,
               created_by: CreatorType.USER,
-              data: { skill_name: 'React' },
+              data: { description: 'Built and ran services. '.repeat(200) },
             },
           });
           const after = await h.matchRuns.estimate(userId, { postingIds });
 
-          expect(before.estimatedCostCents).toBe(0);
-          expect(after.estimatedCostCents).toBe(await readingCostOf(userId));
-          expect(after.estimatedCostCents).toBeGreaterThan(0);
+          expect(before.estimatedCostCents).toBeGreaterThan(0);
+          expect(after.estimatedCostCents).toBeGreaterThan(
+            before.estimatedCostCents,
+          );
+          expect(after.estimatedCostCents).toBe(
+            await estimateOf(userId, postingIds),
+          );
         } finally {
           await h.prisma.jobRequirementsCache.deleteMany({
             where: { job_hash: { in: hashes } },
@@ -1647,36 +1687,7 @@ describe('job runs on a real database (5899)', () => {
         }
       });
 
-      describe('refresh of outdated scores', () => {
-        /** A stored score of the current scorer, read with `fingerprint`. */
-        const currentScore = (fingerprint: string) => ({
-          match_overall: 75,
-          match_tier: 'moderate',
-          match_score: {
-            version: MATCH_SCORE_VERSION,
-            readingId: 'reading-before',
-            threshold: 0.4,
-            overall: 75,
-            parts: { must: 75, nice: null, experience: null, role: null },
-            requirements: [],
-            experience: {
-              years: 3,
-              statedYears: null,
-              datedYears: 3,
-              level: 'mid',
-              minYears: 0,
-              jobLevel: 'mid',
-            },
-            role: { category: null, strength: null, levelFit: 100 },
-            summary: 'You meet 1 of 1 must-have requirements.',
-            basedOnSkillsOnly: false,
-          },
-          match_scored_at: new Date(Date.now() - 24 * HOUR),
-          match_profile_fingerprint: fingerprint,
-          match_reading_id: 'reading-before',
-          match_scorer_version: MATCH_SCORER_VERSION,
-        });
-
+      describe('outdated scores', () => {
         /** Writes `score` on the postings, on their current content. */
         async function storeScores(
           userId: string,
@@ -1701,120 +1712,227 @@ describe('job runs on a real database (5899)', () => {
           }
         }
 
+        /** The outdated reason of each item of the feed, by posting id. */
         const reasonsOf = async (userId: string) =>
-          (await h.feed.getFeed(userId, {})).items.map(
-            (item) => item.outdatedReason,
+          Object.fromEntries(
+            (await h.feed.getFeed(userId, {})).items.map((item) => [
+              item.postingId,
+              item.outdatedReason,
+            ]),
           );
 
-        it('refreshes old-format scores for free (cap 0, balance 0) from requirements cached at any age, never the free match', async () => {
-          // Eligible for the free match, with a profile and no reading of it.
-          const userId = await createUser({
-            balanceCents: 0,
-            freeEligible: true,
+        const addSkill = (userId: string, name: string) =>
+          h.prisma.profileItemVersion.create({
+            data: {
+              auth0_user_id: userId,
+              canonical_id: randomUUID(),
+              section_type: SectionType.SKILLS,
+              version: 1,
+              status: ProfileItemStatus.ACTIVE,
+              created_by: CreatorType.USER,
+              data: { skill_name: name },
+            },
           });
-          const postingIds = await seedMany(userId, 2);
-          await storeScores(userId, postingIds, {
-            match_overall: 64,
-            match_tier: 'weak',
-            match_score: { overall: 64, fitInsight: 'An old sentence.' },
-            match_scored_at: new Date(Date.now() - 40 * 24 * HOUR),
-            match_profile_fingerprint: 'old-fingerprint',
-          });
-          const hashes = await cacheRequirements(postingIds);
-          await h.prisma.jobRequirementsCache.updateMany({
-            where: { job_hash: { in: hashes } },
-            data: { extracted_at: new Date(Date.now() - 40 * 24 * HOUR) },
-          });
-          // The daily cleanup keeps them: the stored scores reference them.
-          await new JobCacheService(h.prisma, h.logger).cleanExpired();
-          expect(
-            await h.prisma.jobRequirementsCache.count({
-              where: { job_hash: { in: hashes } },
-            }),
-          ).toBe(2);
-          try {
-            const feed = await h.feed.getFeed(userId, {});
-            expect(feed.items.map((item) => item.match)).toEqual([
-              expect.objectContaining({
-                overall: 64,
-                tier: 'weak',
-                parts: [],
-                requirements: [],
-                summary: OLD_SCORE_SUMMARY,
-              }),
-              expect.objectContaining({ summary: OLD_SCORE_SUMMARY }),
-            ]);
-            expect(await reasonsOf(userId)).toEqual(['scorer', 'scorer']);
 
-            const selection = {
-              kind: 'outdated' as const,
-              reasons: ['scorer' as const],
-            };
-            const estimate = await h.matchRuns.estimate(userId, { selection });
-            expect(estimate).toMatchObject({
-              selectionKind: 'outdated',
-              selectedJobs: 2,
-              cachedJobs: 2,
-              estimatedCostCents: 0,
-              free: false,
-              sufficientBalance: true,
-            });
+        /** A score of the old scorer (no version). */
+        const oldFormat = {
+          match_overall: 64,
+          match_tier: 'moderate',
+          match_score: { overall: 64, fitInsight: 'An old sentence.' },
+          match_scored_at: new Date(Date.now() - 40 * 24 * HOUR),
+          match_profile_fingerprint: 'old-fingerprint',
+          match_scorer_version: null,
+        };
 
-            cacheHits(2);
-            const queued = await h.matchRuns.start(userId, {
-              selection,
-              maxCostCents: 0,
-            });
-            expect(queued).toMatchObject({
-              origin: 'refresh',
-              free: false,
-              estimatedCostCents: 0,
-            });
-            await h.scheduler.drain();
-
-            const run = await runOf(queued.id);
-            expect(run).toMatchObject({
-              status: 'completed',
-              scored: 2,
-              origin: 'refresh',
-            });
-            expect(run.usage).toEqual([]);
-            expect(run.charged_at).not.toBeNull();
-            expect(run.cost_cents?.toNumber()).toBe(0);
-            expect(await h.matchRuns.get(userId, queued.id)).toMatchObject({
-              origin: 'refresh',
-              free: false,
-              estimatedCostCents: 0,
-              charge: { free: false, costCents: 0, freeMatchUsed: false },
-            });
-            expect(
-              h.extractor.extractRequirementsWithUsage,
-            ).toHaveBeenLastCalledWith(expect.anything(), {
-              priority: 'normal',
-              cachedOnly: true,
-            });
-            expect(await chargesOf(userId)).toHaveLength(0);
-            expect(await balanceOf(userId)).toBe(0);
-            expect(await h.userState.isFreeMatchUsed(userId)).toBe(false);
-            const states = await h.prisma.userJobState.findMany({
-              where: { auth0_user_id: userId },
-            });
-            for (const state of states) {
-              expect(state.match_scorer_version).toBe(MATCH_SCORER_VERSION);
-              expect(
-                (state.match_score as Record<string, unknown>).version,
-              ).toBe(MATCH_SCORE_VERSION);
-            }
-            expect(await reasonsOf(userId)).toEqual([null, null]);
-          } finally {
-            await h.prisma.jobRequirementsCache.deleteMany({
-              where: { job_hash: { in: hashes } },
-            });
-          }
+        /** A score of the code scorer (format version 2, rules version 1). */
+        const codeScore = (fingerprint: string) => ({
+          match_overall: 75,
+          match_tier: 'moderate',
+          match_score: {
+            version: 2,
+            readingId: null,
+            overall: 75,
+            parts: { must: 75, nice: null, experience: null, role: null },
+            requirements: [],
+            summary: 'You meet 1 of 1 must-have requirements.',
+            basedOnSkillsOnly: true,
+          },
+          match_scored_at: new Date(Date.now() - 24 * HOUR),
+          match_profile_fingerprint: fingerprint,
+          match_scorer_version: 1,
         });
 
-        it('refreshes a saved job posted 70 days ago: no view or posted-date rule', async () => {
-          const userId = await createUser({ balanceCents: 0 });
+        /** A judged score of the profile of `fingerprint`. */
+        const judged = (fingerprint: string, scoredAt: Date) => ({
+          match_overall: 81,
+          match_tier: 'strong',
+          match_score: {
+            version: MATCH_SCORE_VERSION,
+            model: 'fast-model',
+            overall: 81,
+            requirements: [],
+            experience: null,
+            role: null,
+            summary: 'A strong fit.',
+          },
+          match_scored_at: scoredAt,
+          match_profile_fingerprint: fingerprint,
+          match_scorer_version: MATCH_SCORER_VERSION,
+        });
+
+        it('a profile edit marks the judged scores outdated for the profile, and nothing starts by itself', async () => {
+          const userId = await createUser({ balanceCents: 1000 });
+          await addSkill(userId, 'React');
+          const postingIds = await seedMany(userId, 2);
+          await h.matchRuns.start(userId, { postingIds });
+          await h.scheduler.drain();
+          expect(Object.values(await reasonsOf(userId))).toEqual([null, null]);
+          const scoredBefore = await h.prisma.userJobState.findMany({
+            where: { auth0_user_id: userId },
+            select: { posting_id: true, match_scored_at: true },
+          });
+          const runsBefore = await h.prisma.jobMatchRun.count({
+            where: { auth0_user_id: userId },
+          });
+          const judgeCalls = h.judgeModel.invoke.mock.calls.length;
+
+          await addSkill(userId, 'TypeScript');
+
+          expect(Object.values(await reasonsOf(userId))).toEqual([
+            'profile',
+            'profile',
+          ]);
+          // Reading the feed, an estimate, the runs and a sweep start nothing.
+          await h.matchRuns.estimate(userId, {
+            selection: { kind: 'outdated' },
+          });
+          await h.matchRuns.getActive(userId);
+          await h.sweeper.sweep();
+          await h.scheduler.drain();
+          expect(
+            await h.prisma.jobMatchRun.count({
+              where: { auth0_user_id: userId },
+            }),
+          ).toBe(runsBefore);
+          expect(h.judgeModel.invoke.mock.calls.length).toBe(judgeCalls);
+          expect(
+            await h.prisma.userJobState.findMany({
+              where: { auth0_user_id: userId },
+              select: { posting_id: true, match_scored_at: true },
+            }),
+          ).toEqual(expect.arrayContaining(scoredBefore));
+        });
+
+        it('an outdated run is a paid run the user starts: it re-judges the outdated scores, extracting as needed, and charges the calls it made', async () => {
+          const userId = await createUser({ balanceCents: 1000 });
+          await addSkill(userId, 'React');
+          const fingerprint = await new ProfileFingerprintService(
+            h.prisma,
+          ).compute(userId);
+          const [oldId, codeId, judgedId, editedId] = await seedMany(userId, 4);
+          const judgedAt = new Date(Date.now() - 2 * HOUR);
+          await storeScores(userId, [oldId], oldFormat);
+          await storeScores(userId, [codeId], codeScore(fingerprint));
+          await storeScores(userId, [judgedId], judged(fingerprint, judgedAt));
+          await storeScores(userId, [editedId], judged(fingerprint, judgedAt));
+          // The description scored changed: the user re-scores it from its card.
+          await h.prisma.userJobState.update({
+            where: {
+              auth0_user_id_posting_id: {
+                auth0_user_id: userId,
+                posting_id: editedId,
+              },
+            },
+            data: { match_content_hash: 'an-earlier-description' },
+          });
+          expect(await reasonsOf(userId)).toEqual({
+            [oldId]: 'scorer',
+            [codeId]: 'scorer',
+            [judgedId]: null,
+            [editedId]: 'description',
+          });
+          const feed = await h.feed.getFeed(userId, {});
+          expect(
+            feed.items.find((item) => item.postingId === codeId)?.match,
+          ).toMatchObject({
+            overall: 75,
+            tier: 'moderate',
+            requirements: [],
+            experience: null,
+            role: null,
+            summary: OLD_SCORE_SUMMARY,
+          });
+
+          const estimate = await h.matchRuns.estimate(userId, {
+            selection: { kind: 'outdated' },
+          });
+          expect(estimate).toMatchObject({
+            selectionKind: 'outdated',
+            selectedJobs: 2,
+            uncachedJobs: 2,
+            free: false,
+          });
+          expect(estimate.estimatedCostCents).toBe(
+            await estimateOf(userId, [oldId, codeId]),
+          );
+          expect(estimate.estimatedCostCents).toBeGreaterThan(0);
+
+          const judgeCalls = h.judgeModel.invoke.mock.calls.length;
+          const queued = await h.matchRuns.start(userId, {
+            selection: { kind: 'outdated' },
+            maxCostCents: estimate.estimatedCostCents,
+          });
+          expect(queued).toMatchObject({
+            origin: 'manual',
+            free: false,
+            estimatedCostCents: estimate.estimatedCostCents,
+          });
+          await h.scheduler.drain();
+
+          const run = await runOf(queued.id);
+          expect(run).toMatchObject({
+            status: 'completed',
+            scored: 2,
+            origin: 'manual',
+          });
+          expect(h.judgeModel.invoke.mock.calls.length - judgeCalls).toBe(2);
+          // An extraction and a judge call per job, charged once.
+          const usage = run.usage as unknown as TokenUsage[];
+          expect(usage).toHaveLength(4);
+          const charges = await chargesOf(userId);
+          expect(charges).toHaveLength(1);
+          expect(charges[0].amount_cents.toNumber()).toBe(-costOf(usage));
+          expect(await h.userState.isFreeMatchUsed(userId)).toBe(false);
+
+          const states = await h.prisma.userJobState.findMany({
+            where: { auth0_user_id: userId },
+          });
+          const stateOf = (postingId: string) =>
+            states.find((state) => state.posting_id === postingId)!;
+          for (const postingId of [oldId, codeId]) {
+            expect(stateOf(postingId)).toMatchObject({
+              match_overall: 72,
+              match_scorer_version: MATCH_SCORER_VERSION,
+              match_profile_fingerprint: fingerprint,
+            });
+            expect(
+              (stateOf(postingId).match_score as Record<string, unknown>)
+                .version,
+            ).toBe(MATCH_SCORE_VERSION);
+          }
+          // The current score and the changed description are left alone.
+          expect(stateOf(judgedId).match_scored_at).toEqual(judgedAt);
+          expect(stateOf(editedId).match_scored_at).toEqual(judgedAt);
+          expect(await reasonsOf(userId)).toEqual({
+            [oldId]: null,
+            [codeId]: null,
+            [judgedId]: null,
+            [editedId]: 'description',
+          });
+        });
+
+        it('re-judges a saved job posted 70 days ago: no view or posted-date rule', async () => {
+          const userId = await createUser({ balanceCents: 1000 });
           const [postingId] = await seedMany(userId, 1);
           const old = new Date(Date.now() - 70 * 24 * HOUR);
           await h.prisma.jobPosting.update({
@@ -1830,204 +1948,59 @@ describe('job runs on a real database (5899)', () => {
             },
             data: { first_found_at: old, last_found_at: old, saved_at: old },
           });
-          await storeScores(userId, [postingId], {
-            match_overall: 64,
-            match_tier: 'weak',
-            match_score: { overall: 64, fitInsight: 'An old sentence.' },
-            match_scored_at: old,
-            match_profile_fingerprint: 'old-fingerprint',
+          await storeScores(userId, [postingId], oldFormat);
+          // The default view leaves it out by its posted date.
+          expect(await reasonsOf(userId)).toEqual({});
+          const selection = {
+            kind: 'outdated' as const,
+            reasons: ['scorer' as const],
+          };
+          expect(
+            await h.matchRuns.estimate(userId, { selection }),
+          ).toMatchObject({ selectedJobs: 1 });
+
+          const queued = await h.matchRuns.start(userId, { selection });
+          await h.scheduler.drain();
+
+          expect(await runOf(queued.id)).toMatchObject({
+            status: 'completed',
+            scored: 1,
+            origin: 'manual',
           });
-          const hashes = await cacheRequirements([postingId]);
-          try {
-            // The default view leaves it out by its posted date.
-            expect(await reasonsOf(userId)).toEqual([]);
-            const selection = {
-              kind: 'outdated' as const,
-              reasons: ['scorer' as const],
-            };
-            expect(
-              await h.matchRuns.estimate(userId, { selection }),
-            ).toMatchObject({ selectedJobs: 1, estimatedCostCents: 0 });
-
-            cacheHits(1);
-            const queued = await h.matchRuns.start(userId, {
-              selection,
-              maxCostCents: 0,
-            });
-            await h.scheduler.drain();
-
-            expect(await runOf(queued.id)).toMatchObject({
-              status: 'completed',
-              scored: 1,
-              origin: 'refresh',
-            });
-            const state = await h.prisma.userJobState.findFirstOrThrow({
-              where: { auth0_user_id: userId, posting_id: postingId },
-            });
-            expect(state.match_scorer_version).toBe(MATCH_SCORER_VERSION);
-          } finally {
-            await h.prisma.jobRequirementsCache.deleteMany({
-              where: { job_hash: { in: hashes } },
-            });
-          }
+          const state = await h.prisma.userJobState.findFirstOrThrow({
+            where: { auth0_user_id: userId, posting_id: postingId },
+          });
+          expect(state.match_scorer_version).toBe(MATCH_SCORER_VERSION);
         });
 
-        it('leaves out a job whose requirements are not cached: it stays outdated for a manual Re-score', async () => {
-          const userId = await createUser({ balanceCents: 1000 });
+        it('uses the free match like any other run when it is available', async () => {
+          const userId = await createUser({
+            balanceCents: 0,
+            freeEligible: true,
+          });
           const postingIds = await seedMany(userId, 2);
-          await storeScores(
-            userId,
-            postingIds,
-            currentScore('old-fingerprint'),
-          );
-          const hashes = await cacheRequirements(postingIds.slice(0, 1));
-          try {
-            expect(await reasonsOf(userId)).toEqual(['profile', 'profile']);
-            const estimate = await h.matchRuns.estimate(userId, {
-              selection: { kind: 'outdated', reasons: ['profile'] },
-            });
-            expect(estimate).toMatchObject({
-              selectedJobs: 1,
-              matchingJobs: 1,
-              cachedJobs: 1,
-              uncachedJobs: 0,
-            });
+          await storeScores(userId, postingIds, oldFormat);
 
-            cacheHits(1);
-            const calls =
-              h.extractor.extractRequirementsWithUsage.mock.calls.length;
-            const queued = await h.matchRuns.start(userId, {
-              selection: { kind: 'outdated', reasons: ['profile'] },
-              maxCostCents: 500,
-            });
-            await h.scheduler.drain();
+          const estimate = await h.matchRuns.estimate(userId, {
+            selection: { kind: 'outdated' },
+          });
+          expect(estimate).toMatchObject({
+            selectedJobs: 2,
+            free: true,
+            estimatedCostCents: 0,
+          });
+          const queued = await h.matchRuns.start(userId, {
+            selection: { kind: 'outdated' },
+          });
+          expect(queued).toMatchObject({ free: true, origin: 'manual' });
+          await h.scheduler.drain();
 
-            expect(queued.postingIds).toEqual([postingIds[0]]);
-            expect(await runOf(queued.id)).toMatchObject({
-              status: 'completed',
-              scored: 1,
-            });
-            expect(
-              h.extractor.extractRequirementsWithUsage.mock.calls.length -
-                calls,
-            ).toBe(1);
-            const reasons = await h.prisma.userJobState.findMany({
-              where: { auth0_user_id: userId },
-              select: { posting_id: true, match_reading_id: true },
-            });
-            expect(
-              reasons.find((row) => row.posting_id === postingIds[1])
-                ?.match_reading_id,
-            ).toBe('reading-before');
-            expect((await reasonsOf(userId)).sort()).toEqual(
-              ['profile', null].sort(),
-            );
-          } finally {
-            await h.prisma.jobRequirementsCache.deleteMany({
-              where: { job_hash: { in: hashes } },
-            });
-          }
-        });
-
-        it('after a profile change, one outdated run refreshes the scores, billing its one reading call once', async () => {
-          const userId = await createUser({ balanceCents: 1000 });
-          const addSkill = (name: string) =>
-            h.prisma.profileItemVersion.create({
-              data: {
-                auth0_user_id: userId,
-                canonical_id: randomUUID(),
-                section_type: SectionType.SKILLS,
-                version: 1,
-                status: ProfileItemStatus.ACTIVE,
-                created_by: CreatorType.USER,
-                data: { skill_name: name },
-              },
-            });
-          await addSkill('React');
-          const fingerprints = new ProfileFingerprintService(h.prisma);
-          const postingIds = await seedMany(userId, 2);
-          await storeScores(
-            userId,
-            postingIds,
-            currentScore(await fingerprints.compute(userId)),
-          );
-          const hashes = await cacheRequirements(postingIds);
-          try {
-            expect(await reasonsOf(userId)).toEqual([null, null]);
-            await addSkill('TypeScript');
-            const now = await fingerprints.compute(userId);
-            expect(await reasonsOf(userId)).toEqual(['profile', 'profile']);
-
-            const estimate = await h.matchRuns.estimate(userId, {
-              selection: { kind: 'outdated' },
-            });
-            const readingCost = await readingCostOf(userId);
-            expect(estimate).toMatchObject({
-              selectedJobs: 2,
-              cachedJobs: 2,
-              estimatedCostCents: readingCost,
-            });
-
-            h.readings.awaitFreshWithItems.mockResolvedValueOnce({
-              reading: {
-                id: 'reading-after',
-                fingerprint: now,
-                fresh: true,
-                reading: {
-                  skills: [],
-                  industries: [],
-                  roleStrengths:
-                    {} as ReadingWithItems['reading']['roleStrengths'],
-                  seniority: 'mid',
-                  statedYears: null,
-                  professionalYears: null,
-                  yearsNote: '',
-                },
-                items: [],
-              },
-              outcome: 'read',
-              waitedMs: 3_000,
-              usage: READING_USAGE,
-            });
-            const waits = h.readings.awaitFreshWithItems.mock.calls.length;
-            cacheHits(2);
-            const queued = await h.matchRuns.start(userId, {
-              selection: { kind: 'outdated' },
-              maxCostCents: 500,
-            });
-            await h.scheduler.drain();
-
-            const run = await runOf(queued.id);
-            expect(run).toMatchObject({
-              status: 'completed',
-              scored: 2,
-              origin: 'refresh',
-            });
-            // One reading call, no extraction: its tokens are the charge.
-            expect(
-              h.readings.awaitFreshWithItems.mock.calls.length - waits,
-            ).toBe(1);
-            expect(run.usage).toEqual([READING_USAGE]);
-            const charges = await chargesOf(userId);
-            expect(charges).toHaveLength(1);
-            expect(charges[0].amount_cents.toNumber()).toBe(
-              -costOf([READING_USAGE]),
-            );
-            const states = await h.prisma.userJobState.findMany({
-              where: { auth0_user_id: userId },
-            });
-            for (const state of states) {
-              expect(state).toMatchObject({
-                match_reading_id: 'reading-after',
-                match_profile_fingerprint: now,
-              });
-            }
-            expect(await reasonsOf(userId)).toEqual([null, null]);
-          } finally {
-            await h.prisma.jobRequirementsCache.deleteMany({
-              where: { job_hash: { in: hashes } },
-            });
-          }
+          expect(await runOf(queued.id)).toMatchObject({
+            status: 'completed',
+            scored: 2,
+          });
+          expect(await chargesOf(userId)).toHaveLength(0);
+          expect(await h.userState.isFreeMatchUsed(userId)).toBe(true);
         });
       });
 
@@ -2035,6 +2008,7 @@ describe('job runs on a real database (5899)', () => {
         const userId = await createUser({ balanceCents: 100_000 });
         await seedMany(userId, 120);
         const matchJobs = jest.spyOn(h.matching, 'matchJobs');
+        const judgeCalls = h.judgeModel.invoke.mock.calls.length;
         try {
           const queued = await h.matchRuns.start(userId, {
             selection: { kind: 'top', n: 120 },
@@ -2054,8 +2028,9 @@ describe('job runs on a real database (5899)', () => {
           ]);
           const run = await runOf(queued.id);
           const usage = run.usage as unknown as TokenUsage[];
-          // One extraction each; scoring makes no call.
-          expect(usage).toHaveLength(120);
+          // One extraction and one judge call each.
+          expect(usage).toHaveLength(240);
+          expect(h.judgeModel.invoke).toHaveBeenCalledTimes(judgeCalls + 120);
           const charges = await chargesOf(userId);
           expect(charges).toHaveLength(1);
           expect(charges[0].idempotency_key).toBe(matchRunChargeKey(run.id));
@@ -2120,7 +2095,13 @@ describe('job runs on a real database (5899)', () => {
           sufficientBalance: false,
           affordableJobs: 0,
         });
-        expect(estimateDto.availableCents).toBeCloseTo(estimate * 0.5, 4);
+        // The balance is stored to 4 decimals: half the estimate, give or
+        // take that rounding.
+        expect(estimateDto.availableCents).toBeCloseTo(
+          (await balanceOf(userId)) - estimate,
+          4,
+        );
+        expect(estimateDto.availableCents).toBeCloseTo(estimate * 0.5, 3);
       });
 
       it('keeps holding the estimate of a paid run that ended but is not charged yet', async () => {
@@ -2427,16 +2408,14 @@ describe('job runs on a real database (5899)', () => {
         await setBalance(userId, 0);
         const calls =
           h.extractor.extractRequirementsWithUsage.mock.calls.length;
-        const readingWaits = h.readings.awaitFreshWithItems.mock.calls.length;
+        const judgeCalls = h.judgeModel.invoke.mock.calls.length;
 
         await h.scheduler.drain();
 
         expect(h.extractor.extractRequirementsWithUsage.mock.calls.length).toBe(
           calls,
         );
-        expect(h.readings.awaitFreshWithItems.mock.calls.length).toBe(
-          readingWaits,
-        );
+        expect(h.judgeModel.invoke.mock.calls.length).toBe(judgeCalls);
         const dto = await h.matchRuns.get(userId, queued.id);
         expect(dto).toMatchObject({
           status: 'failed',
@@ -3146,7 +3125,7 @@ describe('job runs on a real database (5899)', () => {
         );
         const pricing = new MatchPricingService(
           new JobCacheService(small, h.logger),
-          h.readingService,
+          h.matching,
         );
         const queue = new MatchQueueService(
           small,
@@ -3347,27 +3326,9 @@ describe('job runs on a real database (5899)', () => {
       new ScoreSettingsService(h.prisma, h.userState, h.settlement);
 
     /** A user with a filled profile who already used the free match. */
-    /**
-     * A user past the free match, with a done reading of their profile (the
-     * limits below are sized to extractions: no reading call to price).
-     */
     async function scorer(balanceCents = 1000): Promise<string> {
       const userId = await createUser({ balanceCents, freeEligible: true });
       await h.userState.claimFreeMatch(userId);
-      const ids = await h.prisma.profileItemVersion.findMany({
-        where: { auth0_user_id: userId, status: ProfileItemStatus.ACTIVE },
-        select: { id: true },
-      });
-      await h.prisma.profileReading.create({
-        data: {
-          auth0_user_id: userId,
-          fingerprint: readingFingerprint(ids.map((row) => row.id)),
-          prompt_version: PROFILE_READING_PROMPT_VERSION,
-          model: 'quality-model',
-          status: 'done',
-          reading: {},
-        },
-      });
       return userId;
     }
 
@@ -3519,7 +3480,9 @@ describe('job runs on a real database (5899)', () => {
         orderBy: { relevance_rank: 'asc' },
         select: { posting_id: true, custom_description: true, posting: true },
       });
-      return h.billing.estimateRunCostCents(await h.pricing.price(states));
+      return h.billing.estimateRunCostCents(await h.pricing.price(states), {
+        profileChars: await h.pricing.profileChars(userId),
+      });
     }
 
     /** The counts of `outcome` add up, and what stopped it is said. */
@@ -4165,30 +4128,16 @@ describe('job runs on a real database (5899)', () => {
         source: SOURCE,
         jobTitle: 'Engineer',
         company: 'Acme',
-        readingFingerprint: null,
+        profileFingerprint: 'fingerprint',
         version: MATCH_SCORE_VERSION,
-        readingId: null,
-        threshold: 0.4,
+        model: 'fast-model',
         overall: 70,
-        parts: { must: 70, nice: null, experience: null, role: null },
         requirements: [],
-        experience: {
-          years: 3,
-          statedYears: null,
-          datedYears: 3,
-          level: 'mid' as const,
-          minYears: 0,
-          jobLevel: 'mid' as const,
-        },
-        role: { category: null, strength: null, levelFit: 100 },
-        summary: 'You meet 1 of 1 must-have requirements.',
-        basedOnSkillsOnly: true,
+        experience: null,
+        role: null,
+        summary: 'A plausible fit.',
       };
-      const context = {
-        fingerprint: 'fingerprint',
-        contentHash: 'hash',
-        scoredAt: new Date(),
-      };
+      const context = { contentHash: 'hash', scoredAt: new Date() };
 
       for (const postingId of [excerpt, withPaste, complete]) {
         await h.prisma.$transaction((tx) =>
@@ -4205,70 +4154,6 @@ describe('job runs on a real database (5899)', () => {
       expect(await overall(excerpt)).toBeNull();
       expect(await overall(withPaste)).toBe(70);
       expect(await overall(complete)).toBe(70);
-    });
-
-    it('a refresh writes only over the score it read: a newer score is never overwritten', async () => {
-      const userId = await createUser();
-      const [postingId] = await seedFeed(userId, 1);
-      const first = new Date(Date.now() - 60_000);
-      await h.prisma.userJobState.update({
-        where: key(userId, postingId),
-        data: {
-          match_overall: 50,
-          match_score: { overall: 50 },
-          match_scored_at: first,
-          match_content_hash: 'hash-read',
-        },
-      });
-      const score = (overall: number): JobMatchScore => ({
-        jobId: 'ext',
-        source: SOURCE,
-        jobTitle: 'Engineer',
-        company: 'Acme',
-        readingFingerprint: 'fp',
-        version: MATCH_SCORE_VERSION,
-        readingId: 'reading-1',
-        threshold: 0.4,
-        overall,
-        parts: { must: overall, nice: null, experience: null, role: null },
-        requirements: [],
-        experience: {
-          years: 3,
-          statedYears: null,
-          datedYears: 3,
-          level: 'mid',
-          minYears: 0,
-          jobLevel: 'mid',
-        },
-        role: { category: null, strength: null, levelFit: 100 },
-        summary: 'x',
-        basedOnSkillsOnly: false,
-      });
-      const write = (overall: number, scoredAt: Date | null) =>
-        h.prisma.$transaction((tx) =>
-          h.writer.writeScore(tx, userId, postingId, score(overall), {
-            fingerprint: 'fp',
-            contentHash: 'hash-new',
-            scoredAt: new Date(),
-            unchangedSince: { scoredAt, contentHash: 'hash-read' },
-          }),
-        );
-      const overall = async () =>
-        (
-          await h.prisma.userJobState.findUniqueOrThrow({
-            where: key(userId, postingId),
-          })
-        ).match_overall;
-
-      // Written since the refresh read it: left alone.
-      await write(90, new Date(first.getTime() - 1));
-      expect(await overall()).toBe(50);
-      // Still the score it read: replaced.
-      await write(80, first);
-      expect(await overall()).toBe(80);
-      // And a second write of the same refresh no longer matches.
-      await write(70, first);
-      expect(await overall()).toBe(80);
     });
 
     it('the jobs_scoring_live migration re-tiers stored scores at 80 and 70, leaving unscored rows alone', async () => {
@@ -4315,6 +4200,91 @@ describe('job runs on a real database (5899)', () => {
         ),
       );
       expect(tiers).toEqual(['strong', 'moderate', 'moderate', 'weak', null]);
+    });
+
+    it('the jobs_scoring_judge migration dropped the reading tables and column, and re-tiers stored scores at 80 and 60', async () => {
+      const exists = await h.prisma.$queryRaw<
+        Array<{
+          readings: string | null;
+          items: string | null;
+          phrases: string | null;
+        }>
+      >`
+        SELECT to_regclass('user_content.profile_readings')::text AS readings,
+               to_regclass('user_content.profile_reading_items')::text AS items,
+               to_regclass('user_content.phrase_embeddings')::text AS phrases
+      `;
+      expect(exists).toEqual([{ readings: null, items: null, phrases: null }]);
+      const columns = await h.prisma.$queryRaw<Array<{ column_name: string }>>`
+        SELECT column_name FROM information_schema.columns
+        WHERE table_schema = 'user_content'
+          AND table_name = 'user_job_states'
+          AND column_name LIKE 'match_%'
+        ORDER BY column_name
+      `;
+      expect(columns.map((row) => row.column_name)).toEqual([
+        'match_content_hash',
+        'match_overall',
+        'match_profile_fingerprint',
+        'match_score',
+        'match_scored_at',
+        'match_scorer_version',
+        'match_tier',
+      ]);
+
+      const userId = await createUser();
+      // seedFeed adds at most 3 postings per call.
+      const postingIds = [
+        ...(await seedFeed(userId, 3)),
+        ...(await seedFeed(userId, 3)),
+      ];
+      // Tiers as an earlier cut stored them (80 and 70).
+      const seeded: Array<[number | null, string | null]> = [
+        [85, 'strong'],
+        [80, 'strong'],
+        [79, 'moderate'],
+        [65, 'weak'],
+        [59, 'weak'],
+        [null, null],
+      ];
+      for (const [index, [overall, tier]] of seeded.entries()) {
+        await h.prisma.userJobState.update({
+          where: key(userId, postingIds[index]),
+          data: { match_overall: overall, match_tier: tier },
+        });
+      }
+      const sql = readFileSync(
+        join(
+          __dirname,
+          '../../../../prisma/migrations/20261018100000_jobs_scoring_judge/migration.sql',
+        ),
+        'utf8',
+      );
+      // The drops already ran: only the tier recompute runs again.
+      const update = sql.slice(sql.indexOf('UPDATE'));
+      expect(update).toContain('"match_tier"');
+      expect(sql).toContain('DROP TABLE "user_content"."profile_readings"');
+
+      await h.prisma.$executeRawUnsafe(update);
+
+      const tiers = await Promise.all(
+        postingIds.map(
+          async (postingId) =>
+            (
+              await h.prisma.userJobState.findUniqueOrThrow({
+                where: key(userId, postingId),
+              })
+            ).match_tier,
+        ),
+      );
+      expect(tiers).toEqual([
+        'strong',
+        'strong',
+        'moderate',
+        'moderate',
+        'weak',
+        null,
+      ]);
     });
 
     it('the clear_excerpt_scores migration clears the scores of excerpts and the scores made from an excerpt before a paste, and touches no other row', async () => {

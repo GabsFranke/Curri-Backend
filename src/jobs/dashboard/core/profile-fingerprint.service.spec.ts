@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import { ProfileItemStatus } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
-import { readingFingerprint } from '../../shared/profile-reading/profile-reading.service';
+import { profileFingerprint } from '../../shared/matching/profile-input';
 import { ProfileFingerprintService } from './profile-fingerprint.service';
 
 const USER = 'auth0|user-1';
@@ -21,7 +21,7 @@ describe('ProfileFingerprintService', () => {
     );
   }
 
-  it('reads the ACTIVE version ids of every section of the user, as the profile reading does', async () => {
+  it('reads the ACTIVE version ids of every section of the user, as the match judge reads them', async () => {
     withIds([]);
 
     await service.compute(USER);
@@ -32,11 +32,11 @@ describe('ProfileFingerprintService', () => {
     });
   });
 
-  it("is the reading fingerprint, so a score of the current profile's reading is not outdated", async () => {
+  it('is the fingerprint a judged score stores, so a score of the current profile is not outdated', async () => {
     withIds(['v-about', 'v-skill', 'v-exp']);
 
     await expect(service.compute(USER)).resolves.toBe(
-      readingFingerprint(['v-exp', 'v-skill', 'v-about']),
+      profileFingerprint(['v-exp', 'v-skill', 'v-about']),
     );
   });
 

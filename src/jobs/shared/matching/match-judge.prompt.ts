@@ -90,3 +90,35 @@ export function buildJudgeUserMessage(
 ): string {
   return `${profileInput}\n\n${jobBlock}`;
 }
+
+/**
+ * Characters the billing estimate allows for a job's numbered requirement
+ * list, which is not known before its posting reading: the extraction asks
+ * for at most 10 must-haves and 8 nice-to-haves, at about 60 characters a
+ * line.
+ */
+export const JUDGE_REQUIREMENTS_ESTIMATE_CHARS = 18 * 60;
+
+/**
+ * Prompt characters of one judge call for `job` (null: a job not at hand,
+ * at the field caps) against a profile block of `profileChars` characters
+ * (`buildProfileInput(...).length`): the rubric, the profile, the job block
+ * and {@link JUDGE_REQUIREMENTS_ESTIMATE_CHARS} for the requirement list.
+ * The billing estimate's size of the call.
+ */
+export function judgePromptChars(
+  job: Pick<JobListing, 'title' | 'company' | 'description'> | null,
+  profileChars: number,
+): number {
+  const listing = job ?? {
+    title: 'x'.repeat(JUDGE_TITLE_CHARS),
+    company: 'x'.repeat(JUDGE_COMPANY_CHARS),
+    description: 'x'.repeat(JUDGE_DESCRIPTION_CHARS),
+  };
+  return (
+    JUDGE_RUBRIC.length +
+    profileChars +
+    buildJudgeUserMessage('', buildJudgeJobBlock(listing, [])).length +
+    JUDGE_REQUIREMENTS_ESTIMATE_CHARS
+  );
+}

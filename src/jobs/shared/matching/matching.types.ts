@@ -1,14 +1,13 @@
 import { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { JobListing } from '../../types/job.types';
 import type { ExtractionPriority } from '../extraction/requirement-extractor.service';
-import type { MatchV3Score } from './score-v3.util';
+import type { JudgedScore } from './match-judge.reply';
 
 /**
- * The slice of a user's profile that the matcher actually scores against.
- *
- * Built once per {@link MatchingService.matchJobs} call and reused for every
- * job in the batch, so the profile is read from the database exactly once
- * regardless of how many listings are being scored.
+ * A derived view of a user's profile (skills, years, role titles,
+ * employers, domain keywords) that the search query builder and the search
+ * draft read ({@link MatchingService.buildUserProfile}). Scoring reads the
+ * whole profile instead (the match judge).
  */
 export interface UserMatchProfile {
   /** Distinct skill names from the SKILLS section, in profile order. */
@@ -37,11 +36,11 @@ export interface UserMatchProfile {
 }
 
 /**
- * A scored job: the stored score ({@link MatchV3Score}) with the listing it
+ * A scored job: the stored score ({@link JudgedScore}) with the listing it
  * belongs to, so a caller can tell which job a score is once the array is
  * sorted by `overall`.
  */
-export interface JobMatchScore extends MatchV3Score {
+export interface JobMatchScore extends JudgedScore {
   /** Identifier of the scored listing, from {@link JobListing.id}. */
   jobId: string;
   /** Provider of the scored listing, from {@link JobListing.source}. */
@@ -51,10 +50,11 @@ export interface JobMatchScore extends MatchV3Score {
   /** Company name, denormalized for the same reason. */
   company: string;
   /**
-   * Fingerprint of the profile the reading read; null for a fallback
-   * reading, which read the profile as it was when the run started.
+   * Fingerprint of the profile the judge read (`profileFingerprint` of its
+   * ACTIVE version ids), stored with the score: a later profile edit makes
+   * it outdated for the reason `profile`.
    */
-  readingFingerprint: string | null;
+  profileFingerprint: string;
 }
 
 /** Result of {@link MatchingService.matchJobs}. */
@@ -62,22 +62,16 @@ export interface MatchJobsResult {
   /** Scored jobs, sorted by `overall`, highest first. */
   matches: JobMatchScore[];
   /**
-   * Jobs that could not be scored: the extraction threw, or it fell back to
-   * keyword extraction. They are never scored or persisted.
+   * Jobs that could not be scored: the extraction threw or fell back to
+   * keyword extraction, or the judge's reply could not be read. They are
+   * never scored or persisted.
    */
   failed: JobListing[];
   /**
-   * Tokens of the extraction LLM calls that returned a response (including
-   * unusable ones), one entry each, except the calls of the jobs in
-   * `MatchJobsHooks.unbilledJobIds`.
+   * Tokens of every LLM call that returned a response (including unusable
+   * ones), one entry each: extractions and judge calls.
    */
   usage: TokenUsage[];
-  /**
-   * Tokens of the profile reading call this batch made while it waited for
-   * the reading, kept apart so the run decides whether it is billed; null
-   * when the batch made none.
-   */
-  readingUsage: TokenUsage | null;
   /** Scored jobs whose requirements came from the requirements cache. */
   cachedJobs: number;
   /** Scored jobs whose requirements were extracted during this request. */
@@ -90,10 +84,10 @@ export interface JobEvaluatedEvent {
   /** The job's score; null when it could not be scored (it ends up in `failed`). */
   score: JobMatchScore | null;
   /**
-   * Tokens of the job's extraction call; null when none returned, or the
-   * job is in `MatchJobsHooks.unbilledJobIds`.
+   * Tokens of the job's LLM calls that returned a response: its extraction
+   * and its judge calls, one entry each; empty when none did.
    */
-  usage: TokenUsage | null;
+  usage: TokenUsage[];
   /** Whether the requirements came from the requirements cache. */
   fromCache: boolean;
 }
@@ -114,47 +108,17 @@ export interface MatchJobsHooks {
    */
   signal?: AbortSignal;
   /**
-   * Priority of this batch's extraction calls for the process-wide model
-   * slots (`RequirementExtractorService`): `high` for a card scored on its
+   * Priority of this batch's model calls for the process-wide slots (the
+   * extraction and the judge limiters): `high` for a card scored on its
    * own, so it overtakes the waiting calls of bulk runs. Default `normal`.
    */
   priority?: ExtractionPriority;
-  /**
-   * Epoch ms until which the batch may wait for a fresh profile reading,
-   * and make the reading call, so the scores of this run use it. Unset: the
-   * stored reading (or the fallback) is used and no reading is started, as
-   * when the run's agreed cost has no room for one.
-   */
-  readingDeadline?: number;
-  /**
-   * With `readingDeadline`: only wait for a reading another lane or
-   * instance is making (one is under way), never ask for one, so no call
-   * is made or billed. Set when the run's agreed cost has no room for a
-   * reading call.
-   */
-  readingPollOnly?: boolean;
-  /**
-   * Listing ids (`JobListing.id`) whose extraction usage is not reported:
-   * a refresh of scores made by an older scorer is a free platform upgrade.
-   */
-  unbilledJobIds?: ReadonlySet<string>;
-  /**
-   * Read the requirements cache whatever the age of its rows: a refresh
-   * rescores content already extracted, so only a missing row costs an
-   * extraction.
-   */
-  cachedRequirementsOnly?: boolean;
 }
 
 /**
- * Most jobs one {@link MatchingService.matchJobs} call accepts. Every uncached
- * job costs a quality-model extraction, so the batch size bounds the cost of a
- * single request. The match request DTO enforces the same limit.
+ * Most jobs one {@link MatchingService.matchJobs} call accepts. Every job
+ * costs a judge call and every uncached one an extraction, so the batch size
+ * bounds the cost of a single request. The match request DTO enforces the
+ * same limit.
  */
 export const MAX_JOBS_PER_MATCH = 50;
-
-/**
- * Score used when a job states no requirement in a category: a job with no
- * known role category is not a role mismatch (`roleCategoryFitScore`).
- */
-export const NO_REQUIREMENT_SCORE = 100;

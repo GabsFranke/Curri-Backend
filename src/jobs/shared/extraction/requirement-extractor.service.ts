@@ -208,23 +208,6 @@ export type ExtractionPriority = 'high' | 'normal';
 export interface ExtractionOptions {
   /** Default `normal`. */
   priority?: ExtractionPriority;
-  /**
-   * A refresh: serve a cached row whatever its age
-   * (`CacheReadOptions.anyAge`) and never call the model. Without a usable
-   * cached row (or a running extraction of the same content to join) it
-   * throws {@link RequirementsNotCachedError}.
-   */
-  cachedOnly?: boolean;
-}
-
-/** {@link ExtractionOptions.cachedOnly} found no cached requirements. */
-export class RequirementsNotCachedError extends Error {
-  constructor(jobHash: string) {
-    super(
-      `No cached requirements for job hash ${jobHash.substring(0, 16)}...; a refresh never extracts`,
-    );
-    this.name = 'RequirementsNotCachedError';
-  }
 }
 
 /** Quality-model extraction calls in flight per process when the env is unset. */
@@ -314,18 +297,6 @@ export class RequirementExtractorService {
     this.logger.log('RequirementExtractorService initialized');
   }
 
-  /**
-   * Runs another quality-model call in a slot of the same process-wide
-   * {@link ExtractionLimiter} as the extractions (the profile reading uses
-   * it), so the model's quota sees one cap, not two.
-   */
-  runQualityModelCall<T>(
-    priority: ExtractionPriority,
-    task: () => Promise<T>,
-  ): Promise<T> {
-    return this.limiter.run(priority, task);
-  }
-
   /** Requirements for one job, without usage details. */
   async extractRequirements(job: JobListing): Promise<CachedJobRequirements> {
     return (await this.extractRequirementsWithUsage(job)).requirements;
@@ -378,9 +349,7 @@ export class RequirementExtractorService {
     if (running) {
       return this.join(running);
     }
-    const cached = await this.jobCacheService.getByHash(jobHash, {
-      anyAge: options.cachedOnly ?? false,
-    });
+    const cached = await this.jobCacheService.getByHash(jobHash);
     if (cached && cached.requirements.modelUsed !== KEYWORD_FALLBACK_MODEL) {
       this.logger.log('Cache hit, returning cached requirements');
       return {
@@ -394,9 +363,6 @@ export class RequirementExtractorService {
     const started = this.inFlight.get(jobHash);
     if (started) {
       return this.join(started);
-    }
-    if (options.cachedOnly) {
-      throw new RequirementsNotCachedError(jobHash);
     }
 
     const leading = this.extractUncached(

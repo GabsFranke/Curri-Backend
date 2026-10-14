@@ -41,7 +41,7 @@ import { FeedWhereResolver } from '../core/feed-where.resolver';
 import {
   MATCH_SCORE_VERSION,
   MATCH_SCORER_VERSION,
-} from '../../shared/matching/score-v3.util';
+} from '../../shared/matching/match-judge.reply';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
 import { FeedItemDto, FeedQueryDto } from './dto/feed.dto';
@@ -435,27 +435,12 @@ describe('jobs feed on a real database (5899)', () => {
                 match_tier: seed.match.tier,
                 match_score: {
                   version: MATCH_SCORE_VERSION,
-                  readingId: null,
-                  threshold: 0.4,
+                  model: 'fast-model',
                   overall: seed.match.overall,
-                  parts: {
-                    must: seed.match.overall,
-                    nice: null,
-                    experience: null,
-                    role: null,
-                  },
                   requirements: [],
-                  experience: {
-                    years: 0,
-                    statedYears: null,
-                    datedYears: 0,
-                    level: null,
-                    minYears: 0,
-                    jobLevel: 'mid',
-                  },
-                  role: { category: null, strength: null, levelFit: 100 },
+                  experience: null,
+                  role: null,
                   summary: 'x',
-                  basedOnSkillsOnly: false,
                 },
                 match_scorer_version: MATCH_SCORER_VERSION,
                 match_scored_at: new Date(now - 1_800_000),

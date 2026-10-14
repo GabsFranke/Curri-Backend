@@ -2,28 +2,19 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { toStoredScore } from '../../dto/job.mappers';
 import type { JobMatchScore } from '../../shared/matching/matching.types';
-import { MATCH_SCORER_VERSION } from '../../shared/matching/score-v3.util';
+import { MATCH_SCORER_VERSION } from '../../shared/matching/match-judge.reply';
 import { toMatchTier } from '../../types/job-search.types';
 import { EXCERPT_ONLY_WHERE } from '../core/custom-description.util';
 import { FEED_MAX_POSTINGS } from '../core/jobs-dashboard.constants';
 
-/** What a stored score was computed from (D13 `scoreOutdated`). */
+/**
+ * What a stored score was computed from (D13 `scoreOutdated`), besides the
+ * profile fingerprint the score carries (`JobMatchScore.profileFingerprint`).
+ */
 export interface ScoreContext {
-  /**
-   * `ProfileFingerprintService.compute` when the run started: stored for a
-   * score made with a fallback reading, which read the profile as it was
-   * then. A score made with a profile reading stores that reading's
-   * fingerprint instead.
-   */
-  fingerprint: string;
   /** `job_postings.content_hash` of the scored posting. */
   contentHash: string;
   scoredAt: Date;
-  /**
-   * Compare-and-set (a refresh run): write only while the row's score is
-   * still the one the run read, so a newer score is never overwritten.
-   */
-  unchangedSince?: { scoredAt: Date | null; contentHash: string | null };
 }
 
 /**
@@ -232,15 +223,13 @@ export class RunResultsWriter {
   }
 
   /**
-   * Stores one posting's match score (overwriting any earlier one, or with
-   * `context.unchangedSince` only the score the run read), with the reading
-   * it read and the scoring rules' version. A posting no longer in the
-   * user's feed, or no longer scorable, is skipped: an excerpt whose pasted
-   * description was removed after the run's start check
-   * ({@link EXCERPT_ONLY_WHERE}) gets no score.
+   * Stores one posting's match score (overwriting any earlier one), with
+   * the fingerprint of the profile the judge read and the scorer's version.
+   * A posting no longer in the user's feed, or no longer scorable, is
+   * skipped: an excerpt whose pasted description was removed after the
+   * run's start check ({@link EXCERPT_ONLY_WHERE}) gets no score.
    *
-   * @returns whether the row was written (false: skipped, or a newer score
-   *   than the one the run read)
+   * @returns whether the row was written (false: skipped)
    */
   async writeScore(
     tx: Prisma.TransactionClient,
@@ -255,22 +244,14 @@ export class RunResultsWriter {
         auth0_user_id: userId,
         posting_id: postingId,
         NOT: EXCERPT_ONLY_WHERE,
-        ...(context.unchangedSince
-          ? {
-              match_scored_at: context.unchangedSince.scoredAt,
-              match_content_hash: context.unchangedSince.contentHash,
-            }
-          : {}),
       },
       data: {
         match_overall: overall,
         match_tier: toMatchTier(overall),
         match_score: toStoredScore(score),
         match_scored_at: context.scoredAt,
-        match_profile_fingerprint:
-          score.readingFingerprint ?? context.fingerprint,
+        match_profile_fingerprint: score.profileFingerprint,
         match_content_hash: context.contentHash,
-        match_reading_id: score.readingId,
         match_scorer_version: MATCH_SCORER_VERSION,
       },
     });

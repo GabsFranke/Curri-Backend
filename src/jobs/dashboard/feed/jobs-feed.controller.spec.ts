@@ -171,7 +171,6 @@ describe('JobsFeedController (HTTP)', () => {
     jobSearchRun: { findFirst: jest.Mock };
     jobsUserSettings: { findUnique: jest.Mock };
     currencyRate: { findMany: jest.Mock };
-    profileReading: { findFirst: jest.Mock };
     $queryRaw: jest.Mock;
   };
   let cv: { createCvDraft: jest.Mock; patchCvMetadata: jest.Mock };
@@ -201,7 +200,6 @@ describe('JobsFeedController (HTTP)', () => {
       jobSearchRun: { findFirst: jest.fn() },
       jobsUserSettings: { findUnique: jest.fn() },
       currencyRate: { findMany: jest.fn() },
-      profileReading: { findFirst: jest.fn().mockResolvedValue(null) },
       $queryRaw: jest.fn(),
     };
     cv = { createCvDraft: jest.fn(), patchCvMetadata: jest.fn() };

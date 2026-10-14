@@ -12,13 +12,13 @@ export type MatchTier = 'strong' | 'moderate' | 'weak';
 
 /**
  * Inclusive lower bounds (overall match percentage, 0-100) for each tier.
- * Anything below {@link MATCH_TIER_THRESHOLDS.moderate} is `weak`. Picked
- * to match a reviewer's distribution on 102 test jobs: 7% rated 80+ and 26%
- * rated 60+ correspond to scores of about 81 and 68.
+ * Anything below {@link MATCH_TIER_THRESHOLDS.moderate} is `weak`. The
+ * match judge's own anchors: 80 or more, a strong applicant who would
+ * likely get an interview; 60 to 79, plausible.
  */
 export const MATCH_TIER_THRESHOLDS = {
   strong: 80,
-  moderate: 70,
+  moderate: 60,
 } as const;
 
 /**

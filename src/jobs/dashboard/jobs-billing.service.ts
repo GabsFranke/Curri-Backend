@@ -18,11 +18,8 @@ import {
   CHARS_PER_TOKEN,
   resolveModelName,
 } from '../shared/llm/llm-usage.util';
+import { judgePromptChars } from '../shared/matching/match-judge.prompt';
 import type { UserMatchProfile } from '../shared/matching/matching.types';
-import {
-  type ReadingEstimate,
-  readingCompletionTokens,
-} from '../shared/profile-reading/profile-reading.service';
 import type { JobListing } from '../types/job.types';
 import {
   MAX_SUGGESTIONS,
@@ -46,6 +43,12 @@ const ESTIMATE_HEADROOM = 1.25;
  * for an 800-char posting (with 1050 prompt tokens).
  */
 const EXTRACTION_COMPLETION_TOKENS = 160;
+
+/**
+ * Expected completion tokens of one judge call: a verdict and evidence per
+ * requirement, the experience and role verdicts, the score and a reason.
+ */
+const JUDGE_COMPLETION_TOKENS = 1500;
 
 /** `tokens` with {@link ESTIMATE_HEADROOM}. */
 function withHeadroom(tokens: number): number {
@@ -85,21 +88,15 @@ export interface PricedJob {
   listing: JobListing | null;
   /** Its requirements are cached (fresh, not a keyword fallback). */
   cached: boolean;
-  /**
-   * Scored for free: a refresh of a score made by an older scorer (a
-   * platform upgrade). Its extraction, if any, is not charged.
-   */
-  free?: boolean;
 }
 
 /** Options of {@link JobsBillingService.estimateRunCostCents}. */
 export interface RunPricingOptions {
   /**
-   * The reading call the run will make (the user has no fresh reading),
-   * sized from the profile (`ProfileReadingService.readingEstimate`): one
-   * quality-model call, unless every job is free. Absent or null: none.
+   * Characters of the profile block every judge call of the run reads
+   * (`MatchPricingService.profileChars`).
    */
-  reading?: ReadingEstimate | null;
+  profileChars: number;
 }
 
 /** {@link JobsBillingService.largestAffordablePrefix}'s answer. */
@@ -157,7 +154,7 @@ export class JobsBillingService {
    */
   estimateMatchCostCents(
     jobs: MatchJobsToPrice,
-    options: RunPricingOptions = {},
+    options: RunPricingOptions,
   ): number {
     return this.estimateRunCostCents(
       [
@@ -174,21 +171,23 @@ export class JobsBillingService {
 
   /**
    * Estimated cost of a paid match run over `jobs` in run order, as the
-   * worker runs it: one quality-model extraction per uncached job that is
-   * not free, sized from its listing (an unresolved ref at the extractor's
-   * field caps), plus one profile reading sized from the profile (its
-   * prompt characters, and {@link readingCompletionTokens} of its items),
-   * each with the headroom, when `options.reading` and some job
-   * is not free. Scoring itself makes no LLM call, so a run of cached jobs
-   * that needs no reading costs 0. A listing the extractor skips for a short
-   * description costs nothing: it makes no call and is never scored. Never
-   * decreases as jobs are added. Makes no LLM call.
+   * worker runs it. Every job that will be scored makes one fast-model
+   * judge call, sized from the rubric, the profile
+   * (`options.profileChars`), its job block and an allowance for its
+   * requirement list (`judgePromptChars`; a job not at hand at the field
+   * caps), with {@link JUDGE_COMPLETION_TOKENS}. An uncached job also makes
+   * one quality-model extraction, sized from its listing (an unresolved ref
+   * at the extractor's field caps). Every token count gets the headroom. A
+   * listing the extractor skips for a short description costs nothing: it
+   * makes no call and is never scored. Never decreases as jobs are added.
+   * Makes no LLM call.
    */
   estimateRunCostCents(
     jobs: readonly PricedJob[],
-    options: RunPricingOptions = {},
+    options: RunPricingOptions,
   ): number {
     const quality = this.modelName('quality');
+    const fast = this.modelName('fast');
     // Priced call by call: a tiered price depends on one call's prompt size.
     const extractionCost = (promptChars: number): Decimal =>
       this.billingService.calculateCostInCents({
@@ -196,37 +195,27 @@ export class JobsBillingService {
         promptTokens: tokensOf(promptChars),
         completionTokens: withHeadroom(EXTRACTION_COMPLETION_TOKENS),
       });
-    const scored = (job: PricedJob): boolean =>
-      job.listing === null || hasExtractableDescription(job.listing);
+    const judgeCost = (job: PricedJob): Decimal =>
+      this.billingService.calculateCostInCents({
+        model: fast,
+        promptTokens: tokensOf(
+          judgePromptChars(job.listing, options.profileChars),
+        ),
+        completionTokens: withHeadroom(JUDGE_COMPLETION_TOKENS),
+      });
 
     let cost = new Decimal(0);
-    let unresolved = 0;
     for (const job of jobs) {
-      if (job.free) {
-        continue;
-      }
       if (job.listing === null) {
-        unresolved += 1;
-      } else if (!job.cached && scored(job)) {
-        cost = cost.plus(extractionCost(extractionPromptChars(job.listing)));
+        cost = cost
+          .plus(extractionCost(MAX_EXTRACTION_PROMPT_CHARS))
+          .plus(judgeCost(job));
+      } else if (hasExtractableDescription(job.listing)) {
+        if (!job.cached) {
+          cost = cost.plus(extractionCost(extractionPromptChars(job.listing)));
+        }
+        cost = cost.plus(judgeCost(job));
       }
-    }
-    if (unresolved > 0) {
-      cost = cost.plus(
-        extractionCost(MAX_EXTRACTION_PROMPT_CHARS).times(unresolved),
-      );
-    }
-
-    if (options.reading && jobs.some((job) => !job.free && scored(job))) {
-      cost = cost.plus(
-        this.billingService.calculateCostInCents({
-          model: quality,
-          promptTokens: tokensOf(options.reading.promptChars),
-          completionTokens: withHeadroom(
-            readingCompletionTokens(options.reading.items),
-          ),
-        }),
-      );
     }
 
     return cost.toDecimalPlaces(4).toNumber();
@@ -241,7 +230,7 @@ export class JobsBillingService {
     jobs: readonly PricedJob[],
     budgetCents: number,
     maxJobs: number,
-    options: RunPricingOptions = {},
+    options: RunPricingOptions,
   ): AffordablePrefix {
     let low = 0;
     let high = Math.max(0, Math.min(jobs.length, maxJobs));

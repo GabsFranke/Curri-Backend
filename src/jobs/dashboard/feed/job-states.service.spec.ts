@@ -232,7 +232,6 @@ describe('JobStatesService', () => {
       match_scored_at: null,
       match_profile_fingerprint: null,
       match_content_hash: null,
-      match_reading_id: null,
       match_scorer_version: null,
     };
     const where = {
@@ -259,7 +258,7 @@ describe('JobStatesService', () => {
       });
     });
 
-    it('clears every match column with it, the reading and the scorer version included', async () => {
+    it('clears every match column with it, the scorer version included', async () => {
       prisma.userJobState.updateMany = jest
         .fn()
         .mockResolvedValue({ count: 1 });
@@ -275,16 +274,12 @@ describe('JobStatesService', () => {
         'match_content_hash',
         'match_overall',
         'match_profile_fingerprint',
-        'match_reading_id',
         'match_score',
         'match_scored_at',
         'match_scorer_version',
         'match_tier',
       ]);
-      expect(data).toMatchObject({
-        match_reading_id: null,
-        match_scorer_version: null,
-      });
+      expect(data).toMatchObject({ match_scorer_version: null });
     });
 
     it('keeps the score of a complete posting (it shows as outdated)', async () => {

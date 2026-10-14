@@ -11,24 +11,19 @@ import type {
 import { jobContentHash } from '../../shared/extraction/requirement-extractor.service';
 import type { JobPostingsService } from '../../shared/postings/job-postings.service';
 import type { JobListing } from '../../types/job.types';
-import type { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import type { JobsBillingService, PricedJob } from '../jobs-billing.service';
 import {
   type JobsUserStateService,
   reservedCents,
 } from '../jobs-user-state.service';
-import {
-  MATCH_SCORE_VERSION,
-  MATCH_SCORER_VERSION,
-  READING_WAIT_MS,
-} from '../../shared/matching/score-v3.util';
+import { MATCH_SCORE_VERSION } from '../../shared/matching/match-judge.reply';
 import type { MatchPricingService } from './match-pricing.service';
 import type { MatchRunSettlementService } from './match-run-settlement.service';
 import { MatchRunWorker } from './match-run.worker';
 import type { RunResultsWriter } from './run-results.writer';
 
-/** The reading call a run would make, sized from the profile. */
-const READING_CALL = { promptChars: 8_000, items: 30, underWay: false };
+/** Characters of the profile block every judge call of a run reads. */
+const PROFILE_CHARS = 2_400;
 const USER = 'auth0|worker';
 const CREATED = new Date('2026-10-10T10:00:00.000Z');
 const EXTRACTION: TokenUsage = {
@@ -36,14 +31,12 @@ const EXTRACTION: TokenUsage = {
   promptTokens: 1000,
   completionTokens: 100,
 };
-/** The tokens of a profile reading a chunk made while it waited. */
-const READING: TokenUsage = {
-  model: 'quality-model',
-  promptTokens: 3300,
-  completionTokens: 3500,
+/** The tokens of one judge call. */
+const JUDGE: TokenUsage = {
+  model: 'fast-model',
+  promptTokens: 4000,
+  completionTokens: 700,
 };
-/** What the fake billing prices a profile reading at. */
-const READING_CENTS = 5;
 const FINAL_WRITE =
   'update:cached_jobs,completion_tokens,prompt_tokens,scored,skipped,usage';
 
@@ -88,24 +81,14 @@ const score = (job: JobListing, summary: string): JobMatchScore => ({
   source: job.source,
   jobTitle: job.title,
   company: job.company,
-  readingFingerprint: 'reading-fp',
+  profileFingerprint: 'judged-fp',
   version: MATCH_SCORE_VERSION,
-  readingId: 'reading-1',
-  threshold: 0.4,
+  model: 'fast-model',
   overall: 70,
-  parts: { must: 70, nice: null, experience: null, role: null },
-  requirements: [],
-  experience: {
-    years: 3,
-    statedYears: null,
-    datedYears: 3,
-    level: 'mid',
-    minYears: 0,
-    jobLevel: 'mid',
-  },
-  role: { category: null, strength: null, levelFit: 100 },
+  requirements: [{ text: 'React', kind: 'must', met: true, evidence: 'Used' }],
+  experience: null,
+  role: null,
   summary,
-  basedOnSkillsOnly: false,
 });
 
 type RunRow = Record<string, unknown> & {
@@ -121,10 +104,6 @@ type StateRow = {
   posting_id: string;
   custom_description: string | null;
   hidden_at: Date | null;
-  match_score?: unknown;
-  match_scored_at?: Date | null;
-  match_content_hash?: string | null;
-  match_scorer_version?: number | null;
 };
 
 describe('MatchRunWorker', () => {
@@ -134,7 +113,7 @@ describe('MatchRunWorker', () => {
   let matching: { matchJobs: jest.Mock };
   let writer: { writeScore: jest.Mock };
   let settlement: { chargeOnce: jest.Mock; settleEnded: jest.Mock };
-  let pricing: { price: jest.Mock; readingEstimate: jest.Mock };
+  let pricing: { price: jest.Mock; profileChars: jest.Mock };
   let billing: {
     getBalanceCents: jest.Mock;
     largestAffordablePrefix: jest.Mock;
@@ -149,8 +128,6 @@ describe('MatchRunWorker', () => {
   let failing: Set<string>;
   /** Called after each reported job, before the next one. */
   let afterEvent: (index: number) => void;
-  /** The reading tokens the fake matcher reports per chunk, in turn. */
-  let readingUsages: Array<TokenUsage | null>;
 
   /** A minimal in-memory `job_match_runs` row honouring the guards used. */
   const matches = (where: Record<string, unknown>): boolean => {
@@ -180,7 +157,6 @@ describe('MatchRunWorker', () => {
     events = [];
     failing = new Set();
     afterEvent = () => undefined;
-    readingUsages = [];
     autoScore = null;
     autoLimit = 500;
     postings = [posting('p1'), posting('p2')];
@@ -264,20 +240,20 @@ describe('MatchRunWorker', () => {
             matches: [],
             failed: [],
             usage: [],
-            readingUsage: readingUsages.shift() ?? null,
             cachedJobs: 0,
             extractedJobs: 0,
           };
           for (const [index, job] of jobs.entries()) {
             hooks.signal?.throwIfAborted();
             const scored = !failing.has(job.id);
+            // Each job: its extraction, then one judge call.
             await hooks.onJobEvaluated?.({
               job,
               score: scored ? score(job, 'event') : null,
-              usage: EXTRACTION,
+              usage: [EXTRACTION, JUDGE],
               fromCache: false,
             });
-            result.usage.push(EXTRACTION);
+            result.usage.push(EXTRACTION, JUDGE);
             if (scored) result.matches.push(score(job, 'chunk'));
             else result.failed.push(job);
             afterEvent(index);
@@ -314,24 +290,14 @@ describe('MatchRunWorker', () => {
           list.map((item) => ({ listing: item.posting, cached: false })),
         ),
       ),
-      readingEstimate: jest.fn().mockResolvedValue(null),
+      profileChars: jest.fn().mockResolvedValue(PROFILE_CHARS),
     };
     billing = {
       getBalanceCents: jest.fn().mockResolvedValue(100),
-      // One cent per job that is not free, plus a priced reading.
+      // One cent per job.
       largestAffordablePrefix: jest.fn(
-        (
-          jobs: PricedJob[],
-          budget: number,
-          max: number,
-          options: { reading?: boolean } = {},
-        ) => {
-          const cost = (count: number) => {
-            const paid = jobs.slice(0, count).filter((job) => !job.free);
-            return (
-              paid.length + (options.reading && paid.length ? READING_CENTS : 0)
-            );
-          };
+        (jobs: PricedJob[], budget: number, max: number) => {
+          const cost = (count: number) => Math.min(count, jobs.length);
           let fits = 0;
           for (let count = 1; count <= Math.min(jobs.length, max); count++) {
             if (cost(count) <= budget) fits = count;
@@ -358,9 +324,6 @@ describe('MatchRunWorker', () => {
       {
         findByIds: jest.fn(() => Promise.resolve(postings)),
       } as unknown as JobPostingsService,
-      {
-        compute: jest.fn(() => Promise.resolve('fp')),
-      } as unknown as ProfileFingerprintService,
       writer as unknown as RunResultsWriter,
       settlement as unknown as MatchRunSettlementService,
       pricing as unknown as MatchPricingService,
@@ -402,31 +365,22 @@ describe('MatchRunWorker', () => {
     );
   });
 
-  it('lets every chunk of a run wait for a fresh reading until one deadline, 60 s after it started', async () => {
-    pricing.readingEstimate.mockResolvedValue(READING_CALL);
-    const ids = Array.from({ length: 60 }, (_v, index) => `p${index}`);
-    run.posting_ids = ids;
-    postings = ids.map((id) => posting(id));
-    states = postings.map((row) => ({
-      posting_id: row.id,
-      custom_description: null,
-      hidden_at: null,
-    }));
-    billing.getBalanceCents.mockResolvedValue(1_000);
-    const before = Date.now();
-
+  it('asks the matcher for nothing but the cancel signal, the priority and the progress hook', async () => {
     await executed();
 
-    const deadlines = matching.matchJobs.mock.calls.map(
-      (call: unknown[]) => (call[2] as MatchJobsHooks).readingDeadline,
-    );
-    expect(deadlines).toHaveLength(2);
-    expect(deadlines[1]).toBe(deadlines[0]);
-    expect(deadlines[0]).toBeGreaterThanOrEqual(before + READING_WAIT_MS);
-    expect(deadlines[0]).toBeLessThanOrEqual(Date.now() + READING_WAIT_MS);
+    const [, , hooks] = matching.matchJobs.mock.calls[0] as [
+      string,
+      JobListing[],
+      MatchJobsHooks,
+    ];
+    expect(Object.keys(hooks).sort()).toEqual([
+      'onJobEvaluated',
+      'priority',
+      'signal',
+    ]);
   });
 
-  it('asks for the extraction slots first for a card run, in turn for a bulk run', async () => {
+  it('asks for the extraction and judge slots first for a card run, in turn for a bulk run', async () => {
     await executed();
     run.lane = 'single';
     run.status = 'running';
@@ -466,14 +420,10 @@ describe('MatchRunWorker', () => {
       new Set([`p1:${pastedHash}`, 'p2:hash-p2']),
     );
     // The re-pricing reads the pasted text too.
-    expect(pricing.price).toHaveBeenCalledWith(
-      [
-        expect.objectContaining({ posting_id: 'p1', custom_description: text }),
-        expect.objectContaining({ posting_id: 'p2', custom_description: null }),
-      ],
-      undefined,
-      {},
-    );
+    expect(pricing.price).toHaveBeenCalledWith([
+      expect.objectContaining({ posting_id: 'p1', custom_description: text }),
+      expect.objectContaining({ posting_id: 'p2', custom_description: null }),
+    ]);
   });
 
   it('scores progressively: scored grows with each recorded job', async () => {
@@ -488,38 +438,31 @@ describe('MatchRunWorker', () => {
       USER,
       'p1',
       expect.objectContaining({ summary: 'event' }),
-      { fingerprint: 'fp', contentHash: 'hash-p1', scoredAt: expect.any(Date) },
+      { contentHash: 'hash-p1', scoredAt: expect.any(Date) },
     );
   });
 
-  it("writes each score with the run's fingerprint and the content hash it scored", async () => {
+  it('writes each score with the content hash it scored; the score carries the fingerprint of the profile judged', async () => {
     await executed();
 
     expect(writer.writeScore).toHaveBeenCalledTimes(4);
     for (const call of writer.writeScore.mock.calls) {
+      expect((call[3] as JobMatchScore).profileFingerprint).toBe('judged-fp');
       expect(call[4]).toStrictEqual({
-        fingerprint: 'fp',
         contentHash: `hash-${call[2] as string}`,
         scoredAt: expect.any(Date),
       });
     }
   });
 
-  it('persists every usage entry before charging; scoring adds no call', async () => {
+  it('persists every usage entry, the extraction and judge call of each job, once, before charging once', async () => {
     await executed();
 
-    expect(run.usage).toEqual([EXTRACTION, EXTRACTION]);
-    expect(events.indexOf(FINAL_WRITE)).toBeLessThan(events.indexOf('charge'));
-  });
-
-  it('adds the tokens of a profile reading the chunk made to the usage it charges', async () => {
-    // The reading is priced within what the run may cost.
-    pricing.readingEstimate.mockResolvedValue(READING_CALL);
-    readingUsages = [READING];
-
-    await executed();
-
-    expect(run.usage).toEqual([EXTRACTION, EXTRACTION, READING]);
+    expect(run.usage).toEqual([EXTRACTION, JUDGE, EXTRACTION, JUDGE]);
+    expect(run).toMatchObject({
+      prompt_tokens: 10_000,
+      completion_tokens: 1_600,
+    });
     expect(events.indexOf(FINAL_WRITE)).toBeLessThan(events.indexOf('charge'));
     expect(settlement.chargeOnce).toHaveBeenCalledTimes(1);
   });
@@ -583,11 +526,9 @@ describe('MatchRunWorker', () => {
       (call: unknown[]) => call[1] as JobListing[],
     );
     expect(jobs.map((job) => job.id)).toEqual(['ext-p1']);
-    expect(pricing.price).toHaveBeenCalledWith(
-      [expect.objectContaining({ posting_id: 'p1' })],
-      undefined,
-      {},
-    );
+    expect(pricing.price).toHaveBeenCalledWith([
+      expect.objectContaining({ posting_id: 'p1' }),
+    ]);
     expect(run.scored).toBe(1);
     expect(run.skipped).toEqual([
       { postingId: 'p2', reason: 'SHORT_DESCRIPTION' },
@@ -604,7 +545,10 @@ describe('MatchRunWorker', () => {
     expect(events.slice(-2)).toEqual(['status:completed', 'settle']);
     expect(run.estimated_cost_cents).toBeNull();
     // The free run still reports what it used.
-    expect(run).toMatchObject({ prompt_tokens: 2000, completion_tokens: 200 });
+    expect(run).toMatchObject({
+      prompt_tokens: 10_000,
+      completion_tokens: 1_600,
+    });
   });
 
   it('stops before the next job and writes nothing once the lease is lost', async () => {
@@ -643,7 +587,7 @@ describe('MatchRunWorker', () => {
     await executed();
 
     expect(run).toMatchObject({ status: 'failed', error: 'INTERNAL' });
-    expect(run.usage).toEqual([EXTRACTION]);
+    expect(run.usage).toEqual([EXTRACTION, JUDGE]);
     expect(events.slice(-2)).toEqual(['status:failed', 'settle']);
   });
 
@@ -682,8 +626,6 @@ describe('MatchRunWorker', () => {
     });
 
     it('scores 120 postings in chunks of 50, 50 and 20, in run order, with totals summed over the chunks', async () => {
-      pricing.readingEstimate.mockResolvedValue(READING_CALL);
-      readingUsages = [READING];
       const usageAfterChunk: number[] = [];
       const update = (prisma.jobMatchRun as { update: jest.Mock }).update;
       const write = update.getMockImplementation()!;
@@ -704,15 +646,13 @@ describe('MatchRunWorker', () => {
         postings.slice(50, 100).map((p) => p.external_id),
         postings.slice(100).map((p) => p.external_id),
       ]);
-      // Usage only grows: every chunk adds its extractions, and the first
-      // the reading it waited for.
-      expect(usageAfterChunk).toEqual([51, 101, 121]);
+      // Usage only grows: every chunk adds the extraction and the judge
+      // call of each of its jobs.
+      expect(usageAfterChunk).toEqual([100, 200, 240]);
       expect(run).toMatchObject({ status: 'completed', scored: 120 });
       expect(
-        (run.usage as TokenUsage[]).filter(
-          (u) => u.promptTokens === READING.promptTokens,
-        ),
-      ).toHaveLength(1);
+        (run.usage as TokenUsage[]).filter((u) => u.model === JUDGE.model),
+      ).toHaveLength(120);
       expect(settlement.chargeOnce).toHaveBeenCalledTimes(1);
       expect(events.filter((event) => event === FINAL_WRITE)).toHaveLength(3);
     });
@@ -730,175 +670,65 @@ describe('MatchRunWorker', () => {
     });
   });
 
-  describe('refresh runs', () => {
-    const SCORED_AT = new Date('2026-10-01T10:00:00.000Z');
-    /** A stored score of the current scorer. */
-    const stored = score(
-      {
-        id: 'ext-p1',
-        source: 'fixture',
-        title: 'Title p1',
-        company: 'Acme',
-      } as JobListing,
-      'stored',
-    );
-    const outdatedForProfile = (postingId: string): StateRow => ({
-      posting_id: postingId,
-      custom_description: null,
-      hidden_at: null,
-      match_score: stored,
-      match_scored_at: SCORED_AT,
-      match_content_hash: `hash-${postingId}`,
-      match_scorer_version: MATCH_SCORER_VERSION,
-    });
-    const outdatedForScorer = (postingId: string): StateRow => ({
-      ...outdatedForProfile(postingId),
-      match_score: { overall: 60, fitInsight: 'An old sentence.' },
-      match_scorer_version: null,
-    });
-
+  describe('outdated runs', () => {
     beforeEach(() => {
-      run.origin = 'refresh';
-      run.selection = { kind: 'outdated' };
+      run.selection = { kind: 'outdated', reasons: ['profile', 'scorer'] };
       run.posting_ids = ['p1', 'p2'];
-      // p1 outdated for the profile (paid), p2 by the scorer (free).
-      states = [outdatedForProfile('p1'), outdatedForScorer('p2')];
-      // Their requirements are cached: a refresh never extracts.
-      pricing.price.mockImplementation((list: Array<{ posting: JobPosting }>) =>
-        Promise.resolve(
-          list.map((item) => ({ listing: item.posting, cached: true })),
-        ),
-      );
     });
 
-    it('leaves out a job whose requirements left the cache, unpriced, and fails none for it', async () => {
-      pricing.price.mockImplementation((list: Array<{ posting: JobPosting }>) =>
-        Promise.resolve(
-          list.map((item) => ({
-            listing: item.posting,
-            cached: item.posting.id !== 'p1',
-          })),
-        ),
-      );
-
+    it('prices, judges and charges an outdated run like any other, extracting what is not cached', async () => {
       await executed();
 
-      expect(run.skipped).toEqual([
-        { postingId: 'p1', reason: 'EXTRACTION_FAILED' },
+      expect(pricing.price).toHaveBeenCalledWith([
+        expect.objectContaining({ posting_id: 'p1' }),
+        expect.objectContaining({ posting_id: 'p2' }),
       ]);
       expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
-        [expect.objectContaining({ cached: true })],
-        expect.any(Number),
-        1,
-        { reading: null },
+        expect.any(Array),
+        100,
+        2,
+        { profileChars: PROFILE_CHARS },
       );
-      const [, jobs] = matching.matchJobs.mock.calls[0] as [
-        string,
-        JobListing[],
-      ];
-      expect(jobs.map((job) => job.id)).toEqual(['ext-p2']);
-      expect(run.status).toBe('completed');
-    });
-
-    it('completes scoring nothing when no job is cached any more', async () => {
-      pricing.price.mockImplementation((list: Array<{ posting: JobPosting }>) =>
-        Promise.resolve(
-          list.map((item) => ({ listing: item.posting, cached: false })),
-        ),
-      );
-
-      await executed();
-
-      expect(run).toMatchObject({ status: 'completed', scored: 0 });
-      expect(matching.matchJobs).not.toHaveBeenCalled();
-    });
-
-    it('scores the free jobs first, from requirements cached at any age, their calls unbilled', async () => {
-      await executed();
-
-      expect(pricing.price).toHaveBeenCalledWith(
-        [
-          expect.objectContaining({ posting_id: 'p2' }),
-          expect.objectContaining({ posting_id: 'p1' }),
-        ],
-        undefined,
-        { anyAge: true, freePostingIds: new Set(['p2']) },
-      );
-      const [, jobs, hooks] = matching.matchJobs.mock.calls[0] as [
-        string,
-        JobListing[],
-        MatchJobsHooks,
-      ];
-      expect(jobs.map((job) => job.id)).toEqual(['ext-p2', 'ext-p1']);
-      expect(hooks).toMatchObject({
-        cachedRequirementsOnly: true,
-        unbilledJobIds: new Set(['ext-p2']),
-      });
-      expect(run.status).toBe('completed');
-    });
-
-    it('writes each score only over the score it read at the start check', async () => {
-      await executed();
-
-      expect(writer.writeScore).toHaveBeenCalledWith(
-        prisma,
-        USER,
-        'p1',
-        expect.anything(),
-        {
-          fingerprint: 'fp',
-          contentHash: 'hash-p1',
-          scoredAt: expect.any(Date),
-          unchangedSince: { scoredAt: SCORED_AT, contentHash: 'hash-p1' },
-        },
-      );
-    });
-
-    it('bills the reading it waited for only when some job is paid', async () => {
-      pricing.readingEstimate.mockResolvedValue(READING_CALL);
-      readingUsages = [READING];
-      await executed();
-      expect(run.usage).toEqual([EXTRACTION, EXTRACTION, READING]);
-
-      states = [outdatedForScorer('p1'), outdatedForScorer('p2')];
-      readingUsages = [READING];
-      run.status = 'running';
-      run.usage = [];
-      run.estimated_cost_cents = null;
-      run.lease_expires_at = new Date(Date.now() + 60_000);
-      await executed();
-      expect(run.usage).toEqual([EXTRACTION, EXTRACTION]);
-    });
-
-    it('leaves out a job the user hid since it was queued', async () => {
-      states[0] = { ...states[0], hidden_at: new Date() };
-
-      await executed();
-
-      expect(run.skipped).toEqual([{ postingId: 'p1', reason: 'HIDDEN' }]);
-    });
-
-    it('is no refresh for any other origin: no free job, no compare-and-set', async () => {
-      run.origin = 'manual';
-      run.selection = { kind: 'ids', postingIds: ['p1', 'p2'] };
-
-      await executed();
-
       const [, , hooks] = matching.matchJobs.mock.calls[0] as [
         string,
         JobListing[],
         MatchJobsHooks,
       ];
-      expect(hooks.cachedRequirementsOnly).toBeUndefined();
-      expect(hooks.unbilledJobIds).toBeUndefined();
-      for (const call of writer.writeScore.mock.calls) {
-        expect(call[4]).not.toHaveProperty('unchangedSince');
-      }
+      expect(Object.keys(hooks).sort()).toEqual([
+        'onJobEvaluated',
+        'priority',
+        'signal',
+      ]);
+      expect(run).toMatchObject({
+        status: 'completed',
+        scored: 2,
+        estimated_cost_cents: 2,
+      });
+      expect(run.usage).toEqual([EXTRACTION, JUDGE, EXTRACTION, JUDGE]);
+      expect(settlement.chargeOnce).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves out a job the user hid since it was queued, as for any server-resolved selection', async () => {
+      states[0] = { ...states[0], hidden_at: new Date() };
+
+      await executed();
+
+      expect(run.skipped).toEqual([{ postingId: 'p1', reason: 'HIDDEN' }]);
+      expect(run.scored).toBe(1);
+    });
+
+    it("still runs a queued run of the earlier 'refresh' origin as a normal paid run", async () => {
+      run.origin = 'refresh';
+
+      await executed();
+
+      expect(run).toMatchObject({ status: 'completed', scored: 2 });
+      expect(settlement.chargeOnce).toHaveBeenCalledTimes(1);
     });
   });
 
   it('counts a job as scored only when a score write updated its row', async () => {
-    // p2's row took a newer score meanwhile: neither write of it applies.
+    // p2's row left the feed meanwhile: neither write of it applies.
     writer.writeScore.mockImplementation(
       (_tx: unknown, _user: string, postingId: string) =>
         Promise.resolve(postingId !== 'p2'),
@@ -910,140 +740,6 @@ describe('MatchRunWorker', () => {
 
     expect(seen).toEqual([1, 1]);
     expect(run).toMatchObject({ status: 'completed', scored: 1 });
-  });
-
-  describe('the profile reading', () => {
-    const hooksOf = (call = 0) =>
-      (matching.matchJobs.mock.calls[call] as unknown[])[2] as MatchJobsHooks;
-
-    it('waits for a reading, and bills it, when the agreed cost has room for it with every job', async () => {
-      pricing.readingEstimate.mockResolvedValue(READING_CALL);
-      readingUsages = [READING];
-
-      await executed();
-
-      expect(hooksOf().readingDeadline).toEqual(expect.any(Number));
-      expect(billing.largestAffordablePrefix).toHaveBeenCalledTimes(1);
-      expect(run.estimated_cost_cents).toBe(2 + READING_CENTS);
-      expect(run.usage).toEqual([EXTRACTION, EXTRACTION, READING]);
-    });
-
-    it('makes and bills no reading when none was needed at its start, even if the profile is edited during it', async () => {
-      // Needed none at the start check: a 0-cost run of cached jobs.
-      readingUsages = [READING];
-
-      await executed();
-
-      expect(hooksOf().readingDeadline).toBeUndefined();
-      expect(run.usage).toEqual([EXTRACTION, EXTRACTION]);
-      expect(run.status).toBe('completed');
-    });
-
-    it('still scores within its limit when queued before an edit: the stored reading, no reading billed', async () => {
-      // Agreed to 2 jobs at 1 cent; the edit since then asks for a reading.
-      run.estimated_cost_cents = new Prisma.Decimal(2);
-      pricing.readingEstimate.mockResolvedValue(READING_CALL);
-      readingUsages = [READING];
-
-      await executed();
-
-      expect(
-        billing.largestAffordablePrefix.mock.calls.map(
-          (call: unknown[]) => call[3],
-        ),
-      ).toEqual([{ reading: READING_CALL }, { reading: null }]);
-      expect(run).toMatchObject({
-        status: 'completed',
-        scored: 2,
-        skipped: [{ postingId: 'gone', reason: 'NOT_FOUND' }],
-        estimated_cost_cents: 2,
-      });
-      expect(hooksOf().readingDeadline).toBeUndefined();
-      expect(run.usage).toEqual([EXTRACTION, EXTRACTION]);
-    });
-
-    it('with no room for a reading call, still waits, unbilled and never claiming, for one under way', async () => {
-      // Queued before an edit; another lane is reading the edited profile.
-      run.estimated_cost_cents = new Prisma.Decimal(2);
-      pricing.readingEstimate.mockResolvedValue({
-        ...READING_CALL,
-        underWay: true,
-      });
-      readingUsages = [READING];
-
-      await executed();
-
-      const hooks = hooksOf();
-      expect(hooks.readingDeadline).toEqual(expect.any(Number));
-      expect(hooks.readingPollOnly).toBe(true);
-      expect(run).toMatchObject({ status: 'completed', scored: 2 });
-      expect(run.usage).toEqual([EXTRACTION, EXTRACTION]);
-    });
-
-    it('may claim and bill the reading when it fits, even with one under way', async () => {
-      pricing.readingEstimate.mockResolvedValue({
-        ...READING_CALL,
-        underWay: true,
-      });
-
-      await executed();
-
-      expect(hooksOf().readingDeadline).toEqual(expect.any(Number));
-      expect(hooksOf().readingPollOnly).toBeUndefined();
-    });
-
-    it("never refuses a free refresh for another lane's reservation", async () => {
-      run.origin = 'refresh';
-      run.selection = { kind: 'outdated', reasons: ['scorer'] };
-      run.posting_ids = ['p1', 'p2'];
-      run.estimated_cost_cents = new Prisma.Decimal(0);
-      states = ['p1', 'p2'].map((postingId) => ({
-        posting_id: postingId,
-        custom_description: null,
-        hidden_at: null,
-        match_score: { overall: 60, fitInsight: 'An old sentence.' },
-        match_scored_at: new Date('2026-10-01T10:00:00.000Z'),
-        match_content_hash: `hash-${postingId}`,
-        match_scorer_version: null,
-      }));
-      pricing.price.mockImplementation(
-        (
-          list: Array<{ posting: JobPosting }>,
-          _client: unknown,
-          options: { freePostingIds?: ReadonlySet<string> } = {},
-        ) =>
-          Promise.resolve(
-            list.map((item) => ({
-              listing: item.posting,
-              cached: true,
-              free: options.freePostingIds?.has(item.posting.id) ?? false,
-            })),
-          ),
-      );
-      // The other lane's running run holds more than the balance.
-      billing.getBalanceCents.mockResolvedValue(1);
-      userState.activeRuns.mockResolvedValue([
-        {
-          id: 'card',
-          lane: 'single',
-          status: 'running',
-          free: false,
-          posting_ids: ['x'],
-          skipped: [],
-          estimated_cost_cents: 50,
-        },
-      ]);
-
-      await executed();
-
-      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
-        expect.any(Array),
-        0,
-        2,
-        { reading: null },
-      );
-      expect(run).toMatchObject({ status: 'completed', scored: 2 });
-    });
   });
 
   describe('start checks', () => {
@@ -1151,7 +847,7 @@ describe('MatchRunWorker', () => {
         expect.any(Array),
         1,
         2,
-        { reading: null },
+        { profileChars: PROFILE_CHARS },
       );
       expect(run.skipped).toEqual([
         { postingId: 'gone', reason: 'NOT_FOUND' },
@@ -1167,18 +863,45 @@ describe('MatchRunWorker', () => {
       ).toHaveLength(1);
     });
 
-    it('prices the profile reading the run will make in its prefix', async () => {
-      pricing.readingEstimate.mockResolvedValue(READING_CALL);
-
+    it('sizes the judge calls of its prefix from the profile', async () => {
       await executed();
 
-      expect(pricing.readingEstimate).toHaveBeenCalledWith(USER);
+      expect(pricing.profileChars).toHaveBeenCalledWith(USER);
       expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
         expect.any(Array),
         expect.any(Number),
         expect.any(Number),
-        { reading: READING_CALL },
+        { profileChars: PROFILE_CHARS },
       );
+    });
+
+    it('counts nothing available when the running run of the other lane holds more than the balance', async () => {
+      billing.getBalanceCents.mockResolvedValue(1);
+      userState.activeRuns.mockResolvedValue([
+        {
+          id: 'card',
+          lane: 'single',
+          status: 'running',
+          free: false,
+          posting_ids: ['x'],
+          skipped: [],
+          estimated_cost_cents: 50,
+        },
+      ]);
+
+      await executed();
+
+      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
+        expect.any(Array),
+        0,
+        2,
+        { profileChars: PROFILE_CHARS },
+      );
+      expect(run).toMatchObject({
+        status: 'failed',
+        error: 'INSUFFICIENT_BALANCE',
+      });
+      expect(matching.matchJobs).not.toHaveBeenCalled();
     });
 
     it('never goes above the estimate it was queued with: the rest is COST_LIMIT', async () => {
@@ -1190,7 +913,7 @@ describe('MatchRunWorker', () => {
         expect.any(Array),
         1,
         2,
-        { reading: null },
+        { profileChars: PROFILE_CHARS },
       );
       expect(run.skipped).toEqual([
         { postingId: 'gone', reason: 'NOT_FOUND' },
@@ -1243,7 +966,7 @@ describe('MatchRunWorker', () => {
         expect.any(Array),
         10,
         12,
-        { reading: null },
+        { profileChars: PROFILE_CHARS },
       );
       expect(run).toMatchObject({ status: 'completed', scored: 10 });
       expect(

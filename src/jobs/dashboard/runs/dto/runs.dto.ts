@@ -73,10 +73,10 @@ export const ACTIVE_RUN_STATUSES = ['queued', 'running'] as const;
 export type ActiveRunStatus = (typeof ACTIVE_RUN_STATUSES)[number];
 
 /**
- * What queued a match run: the Score dialog (`manual`), a card's Score
- * button (`card`), a search run (`auto`: its free match and its
- * auto-score run), or a refresh of outdated scores (`refresh`: an
- * `outdated` selection).
+ * What queued a match run: the Score dialog (`manual`, an `outdated`
+ * selection too), a card's Score button (`card`) or a search run (`auto`:
+ * its free match and its auto-score run). `refresh` is only read: runs of
+ * an earlier automatic refresh of outdated scores; nothing queues one now.
  */
 export const MATCH_RUN_ORIGINS = ['manual', 'card', 'auto', 'refresh'] as const;
 export type MatchRunOrigin = (typeof MATCH_RUN_ORIGINS)[number];
@@ -161,8 +161,8 @@ export type FreeMatchUnavailableReason =
 /**
  * Why a requested posting was not scored (contract 3.1
  * `SkippedPosting.reason`): no longer in the feed (`NOT_FOUND`), no
- * requirements could be extracted, or for a refresh none are cached any
- * more, as a refresh never extracts (`EXTRACTION_FAILED`), not affordable
+ * requirements could be extracted or the judge's reply could not be read
+ * (`EXTRACTION_FAILED`), not affordable
  * when the run started (`INSUFFICIENT_BALANCE`), over the cost the user
  * agreed to when the run started (`COST_LIMIT`: see the error of that
  * name), hidden after a server-resolved selection chose it (`HIDDEN`), or
@@ -316,21 +316,20 @@ export class TopSelectionDto {
   view?: FeedView;
 }
 
-/** Why a scored posting is refreshed by an `outdated` selection. */
+/** Why a scored posting is selected by an `outdated` selection. */
 export const OUTDATED_SELECTION_REASONS = ['profile', 'scorer'] as const;
 export type OutdatedSelectionReason =
   (typeof OUTDATED_SELECTION_REASONS)[number];
 
 /**
- * Refresh the user's scored postings whose score is outdated for one of
- * `reasons` (both when absent): `profile` (the profile changed since, or
- * it was scored from the Skills section only and a reading now exists) or
- * `scorer` (an older scorer or the old format; refreshed for free). Never
- * a changed description, which needs the user. The view `all`, best
- * relevance first, the free ones first, at most 200. Only jobs whose
- * requirements are cached (at any age) are selected: a refresh never
- * extracts, so it costs at most the profile reading. A refresh never uses
- * the free match, and `maxCostCents` caps it: it scores what fits.
+ * Re-score the user's scored postings whose score is outdated for one of
+ * `reasons` (both when absent): `profile` (the profile changed since) or
+ * `scorer` (an earlier scorer or format). Never a changed description,
+ * which the user re-scores from its card. The view `all` and hidden
+ * postings left out, best relevance first, at most 200 (25 as the free
+ * match). A normal run started by the user: priced, estimated and charged
+ * like any other (the free match when it applies), its requirements read
+ * from the cache or extracted.
  */
 export class OutdatedSelectionDto {
   @ApiProperty({ enum: ['outdated'] })

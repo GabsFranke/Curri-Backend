@@ -2,7 +2,7 @@ import type { JobPosting } from '@prisma/client';
 import type { JobCacheService } from '../../shared/cache/job-cache.service';
 import { KEYWORD_FALLBACK_MODEL } from '../../shared/cache/job-cache.service';
 import { jobContentHash } from '../../shared/extraction/requirement-extractor.service';
-import type { ProfileReadingService } from '../../shared/profile-reading/profile-reading.service';
+import type { MatchingService } from '../../shared/matching/matching.service';
 import { MatchPricingService } from './match-pricing.service';
 
 const posting = (n: number): JobPosting =>
@@ -54,7 +54,7 @@ describe('MatchPricingService', () => {
     };
     const service = new MatchPricingService(
       jobCache as unknown as JobCacheService,
-      {} as ProfileReadingService,
+      {} as MatchingService,
     );
 
     const priced = await service.price([
@@ -84,7 +84,6 @@ describe('MatchPricingService', () => {
     expect(jobCache.getByHashes).toHaveBeenCalledWith(
       ['hash-1', pastedHash, 'hash-3', 'hash-4'],
       undefined,
-      { anyAge: false },
     );
     expect(
       priced.map(({ postingId, cached }) => ({ postingId, cached })),
@@ -104,7 +103,7 @@ describe('MatchPricingService', () => {
     const jobCache = { getByHashes: jest.fn().mockResolvedValue(new Map()) };
     const service = new MatchPricingService(
       jobCache as unknown as JobCacheService,
-      {} as ProfileReadingService,
+      {} as MatchingService,
     );
     const tx = {};
 
@@ -119,62 +118,30 @@ describe('MatchPricingService', () => {
       tx as never,
     );
 
-    expect(jobCache.getByHashes).toHaveBeenCalledWith(['hash-1'], tx, {
-      anyAge: false,
-    });
+    expect(jobCache.getByHashes).toHaveBeenCalledWith(['hash-1'], tx);
   });
 
-  it('prices a refresh from requirements cached at any age, its free postings free', async () => {
-    const jobCache = {
-      getByHashes: jest
+  it('sizes the profile block a judge call would read now', async () => {
+    const input = '<profile>\n## SKILL\n{}\n</profile>';
+    const matching = {
+      readProfile: jest
         .fn()
-        .mockResolvedValue(new Map([['hash-1', entry('quality-model')]])),
+        .mockResolvedValue({ input, fingerprint: 'fp', items: 1 }),
     };
     const service = new MatchPricingService(
-      jobCache as unknown as JobCacheService,
-      {} as ProfileReadingService,
-    );
-
-    const priced = await service.price(
-      [1, 2].map((n) => ({
-        posting_id: `posting-${n}`,
-        posting: posting(n),
-        custom_description: null,
-      })),
-      undefined,
-      { anyAge: true, freePostingIds: new Set(['posting-2']) },
-    );
-
-    expect(jobCache.getByHashes).toHaveBeenCalledWith(
-      ['hash-1', 'hash-2'],
-      undefined,
-      { anyAge: true },
-    );
-    expect(
-      priced.map(({ postingId, cached, free }) => [postingId, cached, free]),
-    ).toEqual([
-      ['posting-1', true, undefined],
-      ['posting-2', false, true],
-    ]);
-  });
-
-  it('sizes the reading a run would make, as the reading service does', async () => {
-    const size = { promptChars: 8_000, items: 30 };
-    const readings = { readingEstimate: jest.fn().mockResolvedValue(size) };
-    const service = new MatchPricingService(
       {} as JobCacheService,
-      readings as unknown as ProfileReadingService,
+      matching as unknown as MatchingService,
     );
 
-    await expect(service.readingEstimate('auth0|u')).resolves.toBe(size);
-    expect(readings.readingEstimate).toHaveBeenCalledWith('auth0|u');
+    await expect(service.profileChars('auth0|u')).resolves.toBe(input.length);
+    expect(matching.readProfile).toHaveBeenCalledWith('auth0|u');
   });
 
   it('makes no query for no postings', async () => {
     const jobCache = { getByHashes: jest.fn() };
     const service = new MatchPricingService(
       jobCache as unknown as JobCacheService,
-      {} as ProfileReadingService,
+      {} as MatchingService,
     );
 
     expect(await service.price([])).toEqual([]);

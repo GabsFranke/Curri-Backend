@@ -35,10 +35,11 @@ import {
 import { keepsFreeMatchClaim } from '../dashboard/runs/match-run-usage';
 import type { JobMatchScore } from '../shared/matching/matching.types';
 import {
+  EXPERIENCE_VERDICTS,
+  type JudgedScore,
   MATCH_SCORE_VERSION,
-  type MatchV3Score,
-  V3_WEIGHTS,
-} from '../shared/matching/score-v3.util';
+  ROLE_VERDICTS,
+} from '../shared/matching/match-judge.reply';
 import { dedupeSearchQueries } from '../shared/query-dedupe.util';
 import { SENIORITY_LEVELS } from '../shared/types/job-requirements.types';
 import { cleanFilterTerm } from './dto-transforms';
@@ -54,11 +55,7 @@ import {
 import { JobListingDto } from './job-listing.dto';
 import {
   JobMatchScoreDto,
-  MATCH_PART_LABELS,
-  type MatchPartDto,
-  type MatchPartKey,
   type MatchRequirementDto,
-  type OptionalMatchPartKey,
 } from './job-match-score.dto';
 import {
   CURRENCY_CODE_PATTERN,
@@ -308,171 +305,105 @@ export interface ScoreIdentity {
   company: string;
 }
 
-/** Summary of a score made by the old scorer, until it is refreshed. */
-export const OLD_SCORE_SUMMARY = 'Re-scoring with the new scoring...';
-
-/** Stored part key to wire part key, in wire order. */
-const PART_KEYS: Array<[keyof MatchV3Score['parts'], MatchPartKey]> = [
-  ['must', 'mustHave'],
-  ['nice', 'niceToHave'],
-  ['experience', 'experience'],
-  ['role', 'roleFit'],
-];
+/** Summary of a score made by an earlier scorer, until it is re-scored. */
+export const OLD_SCORE_SUMMARY =
+  'Scored with an earlier version. Re-score to see the details.';
 
 /**
- * A score to wire `JobMatchScore`: the parts the posting states, with
- * their weights rescaled to sum to 1 (4 decimals; the last takes the
- * rounding rest) and their points (score x weight, 1 decimal, from the
- * unrounded score); the parts left out; every requirement's verdict; the
- * experience and role inputs; the summary.
+ * A judged score to wire `JobMatchScore`: `overall` (the column's when
+ * given) and its tier, every requirement with its verdict and evidence,
+ * the experience and role verdicts, and the judge's reason as the summary.
  */
 export function toJobMatchScoreDto(
-  score: MatchV3Score,
+  score: JudgedScore,
   identity: ScoreIdentity,
   scoredAt: Date | string,
   overall: number = score.overall,
 ): JobMatchScoreDto {
-  const stated = PART_KEYS.filter(([part]) => score.parts[part] !== null);
-  const totalWeight = stated.reduce((sum, [part]) => sum + V3_WEIGHTS[part], 0);
-  let weightLeft = 1;
-  const parts = stated.map(([part, key], index): MatchPartDto => {
-    const value = score.parts[part] ?? 0;
-    const weight =
-      index === stated.length - 1
-        ? Math.round(weightLeft * 10_000) / 10_000
-        : Math.round((V3_WEIGHTS[part] / totalWeight) * 10_000) / 10_000;
-    weightLeft -= weight;
-    return {
-      key,
-      label: MATCH_PART_LABELS[key],
-      weight,
-      score: toPercent(value),
-      points: Math.round(value * (V3_WEIGHTS[part] / totalWeight) * 10) / 10,
-    };
-  });
-  const notStated = PART_KEYS.filter(
-    ([part, key]) => key !== 'mustHave' && score.parts[part] === null,
-  ).map(([, key]) => key as OptionalMatchPartKey);
   const overallPercent = toPercent(overall);
-
   return {
     ...identity,
     overall: overallPercent,
     tier: toMatchTier(overallPercent),
-    parts,
-    notStated,
     requirements: score.requirements.map(
       (requirement): MatchRequirementDto => ({
         text: requirement.text,
         kind: requirement.kind,
-        core: requirement.core,
-        met: requirement.verdict === 'met',
-        via:
-          requirement.via === 'exact'
-            ? 'name'
-            : requirement.via === 'embedding'
-              ? 'meaning'
-              : null,
+        met: requirement.met,
         evidence: requirement.evidence,
       }),
     ),
-    experience: {
-      candidateYears: Math.round(score.experience.years * 10) / 10,
-      candidateLevel: score.experience.level,
-      requiredYears:
-        score.experience.minYears > 0 ? score.experience.minYears : null,
-      requiredLevel: score.experience.jobLevel,
-    },
-    role: score.role.category
-      ? {
-          category: score.role.category,
-          strength: toPercent(score.role.strength ?? 0),
-          levelFit: toPercent(score.role.levelFit),
-        }
-      : null,
+    experience: score.experience && { ...score.experience },
+    role: score.role && { ...score.role },
     summary: score.summary,
-    basedOnSkillsOnly: score.basedOnSkillsOnly,
     scoredAt: toIsoString(scoredAt),
   };
 }
 
-/** The score as stored in `user_job_states.match_score` (version 2). */
+/** The score as stored in `user_job_states.match_score` (version 3). */
 export function toStoredScore(score: JobMatchScore): Prisma.InputJsonObject {
-  const stored: MatchV3Score = {
+  const stored: JudgedScore = {
     version: score.version,
-    readingId: score.readingId,
-    threshold: score.threshold,
+    model: score.model,
     overall: score.overall,
-    parts: score.parts,
     requirements: score.requirements,
     experience: score.experience,
     role: score.role,
     summary: score.summary,
-    basedOnSkillsOnly: score.basedOnSkillsOnly,
   };
   return stored as unknown as Prisma.InputJsonObject;
 }
 
 /**
- * A stored `match_score` read as the current format (version 2), or null
- * for the old scorer's JSON and anything malformed.
+ * A stored `match_score` read as the current format (version 3), or null
+ * for the JSON of an earlier scorer and anything malformed. Unknown values
+ * inside a version 3 score are read defensively.
  */
 export function readStoredScore(
   value: Prisma.JsonValue | null,
-): MatchV3Score | null {
-  if (!isJsonObject(value) || value.version !== MATCH_SCORE_VERSION) {
-    return null;
-  }
-  const { parts, experience, role } = value;
+): JudgedScore | null {
   if (
-    !isJsonObject(parts) ||
-    !isJsonObject(experience) ||
-    !isJsonObject(role) ||
+    !isJsonObject(value) ||
+    value.version !== MATCH_SCORE_VERSION ||
     !Array.isArray(value.requirements)
   ) {
     return null;
   }
-  const requirements = value.requirements.filter(isJsonObject);
+  const { experience, role } = value;
   return {
     version: MATCH_SCORE_VERSION,
-    readingId: typeof value.readingId === 'string' ? value.readingId : null,
-    threshold: jsonNumber(value.threshold),
+    model: jsonString(value.model),
     overall: jsonNumber(value.overall),
-    parts: {
-      must: jsonNumberOrNull(parts.must),
-      nice: jsonNumberOrNull(parts.nice),
-      experience: jsonNumberOrNull(parts.experience),
-      role: jsonNumberOrNull(parts.role),
-    },
-    requirements: requirements.map((entry) => ({
+    requirements: value.requirements.filter(isJsonObject).map((entry) => ({
       text: jsonString(entry.text),
-      kind:
-        entry.kind === 'nice' || entry.kind === 'other' ? entry.kind : 'must',
-      core: entry.core === true,
-      verdict: entry.verdict === 'met' ? 'met' : 'missing',
-      via:
-        entry.via === 'exact' || entry.via === 'embedding' ? entry.via : null,
-      similarity: jsonNumberOrNull(entry.similarity),
+      kind: entry.kind === 'nice' ? 'nice' : 'must',
+      met: entry.met === true,
       evidence: typeof entry.evidence === 'string' ? entry.evidence : null,
     })),
-    experience: {
-      years: jsonNumber(experience.years),
-      statedYears: jsonNumberOrNull(experience.statedYears),
-      datedYears: jsonNumber(experience.datedYears),
-      level: oneOf(SENIORITY_LEVELS, experience.level) ?? null,
-      minYears: jsonNumber(experience.minYears),
-      jobLevel: oneOf(SENIORITY_LEVELS, experience.jobLevel) ?? 'mid',
-    },
-    role: {
-      category:
-        typeof role.category === 'string'
-          ? (role.category as MatchV3Score['role']['category'])
-          : null,
-      strength: jsonNumberOrNull(role.strength),
-      levelFit: jsonNumber(role.levelFit),
-    },
+    experience: isJsonObject(experience)
+      ? {
+          verdict:
+            oneOf(EXPERIENCE_VERDICTS, experience.verdict) ?? 'not_stated',
+          note: jsonString(experience.note),
+          candidateYears: jsonNumberOrNull(experience.candidateYears),
+          candidateLevel:
+            oneOf(SENIORITY_LEVELS, experience.candidateLevel) ?? null,
+          requiredYears: jsonNumberOrNull(experience.requiredYears),
+          requiredLevel:
+            oneOf(SENIORITY_LEVELS, experience.requiredLevel) ?? null,
+        }
+      : null,
+    role: isJsonObject(role)
+      ? {
+          verdict: oneOf(ROLE_VERDICTS, role.verdict) ?? 'adjacent',
+          note: jsonString(role.note),
+          category:
+            typeof role.category === 'string' && role.category
+              ? role.category
+              : null,
+        }
+      : null,
     summary: jsonString(value.summary),
-    basedOnSkillsOnly: value.basedOnSkillsOnly === true,
   };
 }
 
@@ -481,10 +412,10 @@ export function readStoredScore(
  * posting was never scored (`match_score` or `match_scored_at` is null).
  *
  * `jobId` and `source` come from the posting, and `match_overall` is
- * authoritative for `overall`. A score of the current format maps in
- * full; a score of the old scorer (or a malformed one) maps to its overall
- * and tier only, with no parts or requirements and {@link OLD_SCORE_SUMMARY},
- * until a refresh replaces it. Never throws.
+ * authoritative for `overall`. A judged score (version 3) maps in full;
+ * the score of an earlier scorer (or a malformed one) maps to its overall
+ * and tier with no requirements, experience or role and
+ * {@link OLD_SCORE_SUMMARY}, until the user re-scores it. Never throws.
  */
 export function stateMatchToDto(row: StateMatchRow): JobMatchScoreDto | null {
   if (row.match_score === null || row.match_scored_at === null) {
@@ -511,13 +442,10 @@ export function stateMatchToDto(row: StateMatchRow): JobMatchScoreDto | null {
     ...identity,
     overall,
     tier: toMatchTier(overall),
-    parts: [],
-    notStated: [],
     requirements: [],
     experience: null,
     role: null,
     summary: OLD_SCORE_SUMMARY,
-    basedOnSkillsOnly: false,
     scoredAt: toIsoString(row.match_scored_at),
   };
 }

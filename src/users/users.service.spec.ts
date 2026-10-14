@@ -44,10 +44,8 @@ function userDataModelMocks() {
     'jobSearchRun',
     'jobMatchRun',
     'userJobState',
-    'profileReading',
     'jobPosting',
     'providerQueryFetch',
-    'phraseEmbedding',
   ] as const;
   return Object.fromEntries(
     models.map((model) => [
@@ -72,15 +70,10 @@ const JOBS_MODELS = [
   'jobsUserSettings',
   'savedJobSearch',
   'jobsFreeMatchClaim',
-  'profileReading',
 ] as const;
 
 /** Shared Jobs For You tables that hold no user data (spec D18). */
-const SHARED_JOBS_MODELS = [
-  'jobPosting',
-  'providerQueryFetch',
-  'phraseEmbedding',
-] as const;
+const SHARED_JOBS_MODELS = ['jobPosting', 'providerQueryFetch'] as const;
 
 // Mock BillingService
 const mockBillingService = {
@@ -314,9 +307,8 @@ describe('UsersService', () => {
         match_overall: 82,
         custom_description: 'The full description the user pasted.',
         custom_description_updated_at: foundAt,
-        // The reading the score read and the scorer's version.
-        match_reading_id: 'reading-1',
-        match_scorer_version: 1,
+        // The scorer's version.
+        match_scorer_version: 2,
         posting: {
           source: 'fixture',
           external_id: 'fx-01',
@@ -326,27 +318,12 @@ describe('UsersService', () => {
         },
       };
       const claim = { auth0_user_id: auth0UserId, claimed_at: new Date() };
-      const profileReading = {
-        reading: { skills: [{ name: 'TypeScript' }], seniority: 'mid' },
-        model: 'quality-model',
-        prompt_version: 2,
-        created_at: foundAt,
-        items: [
-          {
-            kind: 'skill',
-            text: 'TypeScript: Built the API.',
-            evidence: 'Built the API.',
-          },
-          { kind: 'industry', text: 'Fintech', evidence: null },
-        ],
-      };
       prisma.savedJobSearch.findMany.mockResolvedValue([savedSearch]);
       prisma.jobsUserSettings.findUnique.mockResolvedValue(settings);
       prisma.jobSearchRun.findMany.mockResolvedValue([searchRun]);
       prisma.jobMatchRun.findMany.mockResolvedValue([matchRun]);
       prisma.userJobState.findMany.mockResolvedValue([jobState]);
       prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue(claim);
-      prisma.profileReading.findFirst.mockResolvedValue(profileReading);
 
       const result = await service.exportUserData(auth0UserId);
 
@@ -365,8 +342,7 @@ describe('UsersService', () => {
             match_overall: 82,
             custom_description: 'The full description the user pasted.',
             custom_description_updated_at: foundAt,
-            match_reading_id: 'reading-1',
-            match_scorer_version: 1,
+            match_scorer_version: 2,
             posting: {
               source: 'fixture',
               externalId: 'fx-01',
@@ -377,22 +353,6 @@ describe('UsersService', () => {
           },
         ],
         freeMatchClaim: claim,
-        profileReading,
-      });
-      // The newest done reading, with its items but no embedding vectors.
-      expect(prisma.profileReading.findFirst).toHaveBeenCalledWith({
-        where: { auth0_user_id: auth0UserId, status: 'done' },
-        orderBy: { created_at: 'desc' },
-        select: {
-          reading: true,
-          model: true,
-          prompt_version: true,
-          created_at: true,
-          items: {
-            select: { kind: true, text: true, evidence: true },
-            orderBy: { idx: 'asc' },
-          },
-        },
       });
       for (const model of [
         'savedJobSearch',
@@ -445,7 +405,6 @@ describe('UsersService', () => {
         matchRuns: [],
         jobStates: [],
         freeMatchClaim: null,
-        profileReading: null,
       });
     });
 

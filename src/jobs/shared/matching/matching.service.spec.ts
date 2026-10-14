@@ -21,21 +21,14 @@ describe('matchConcurrency', () => {
     expect(matchConcurrency(raw)).toBe(expected);
   });
 
-  it('defaults to 2 so a low Bedrock quota is not flooded', () => {
-    expect(DEFAULT_MATCH_CONCURRENCY).toBe(2);
+  it('defaults to 4 so the judge, which every job calls, stays busy', () => {
+    expect(DEFAULT_MATCH_CONCURRENCY).toBe(4);
   });
 });
-import {
-  JobEvaluatedEvent,
-  MAX_JOBS_PER_MATCH,
-  UserMatchProfile,
-} from './matching.types';
-import {
-  type BatchReading,
-  ScoreV3Service,
-  type V3Reading,
-} from './score-v3.service';
-import { MATCH_SCORE_VERSION, type MatchV3Score } from './score-v3.util';
+import { JobEvaluatedEvent, MAX_JOBS_PER_MATCH } from './matching.types';
+import { MATCH_SCORE_VERSION, type JudgedScore } from './match-judge.reply';
+import { type JudgeOutcome, MatchJudgeService } from './match-judge.service';
+import { buildProfileInput, profileFingerprint } from './profile-input';
 import {
   RequirementExtraction,
   RequirementExtractorService,
@@ -58,6 +51,7 @@ let itemCounter = 0;
 const profileItem = (
   sectionType: SectionType,
   data: unknown,
+  createdAt = new Date('2026-01-01'),
 ): ProfileItemVersion => ({
   id: `item-${++itemCounter}`,
   auth0_user_id: USER_ID,
@@ -67,7 +61,7 @@ const profileItem = (
   parent_id: null,
   status: ProfileItemStatus.ACTIVE,
   created_by: CreatorType.USER,
-  created_at: new Date('2026-01-01'),
+  created_at: createdAt,
   user_approved: true,
   user_edited: false,
   data: data as JsonValue,
@@ -147,75 +141,31 @@ const extraction = (
   ...overrides,
 });
 
-/** A reading of the profile, as `ScoreV3Service.readingFor` loads it. */
-const READING: V3Reading = {
-  readingId: 'reading-1',
-  basedOnSkillsOnly: false,
-  fingerprint: 'fingerprint-of-reading',
-  reading: {
-    skills: [],
-    roleStrengths: {},
-    seniority: 'mid',
-    statedYears: null,
-  },
-  items: [],
-};
-
-/** A fallback reading built from the SKILLS section. */
-const FALLBACK: V3Reading = {
-  readingId: null,
-  basedOnSkillsOnly: true,
-  fingerprint: null,
-  reading: {
-    skills: [],
-    roleStrengths: {},
-    seniority: null,
-    statedYears: null,
-  },
-  items: [],
-};
-
-/** Tokens of a reading call made while a batch waited. */
-const readingCallUsage: TokenUsage = {
+/** Tokens of one judge call. */
+const judgeUsage: TokenUsage = {
   promptTokens: 3000,
-  completionTokens: 2500,
-  model: 'quality-model',
+  completionTokens: 600,
+  model: 'fast-model',
 };
 
 /**
- * A stand-in for `ScoreV3Service.score`: every must-have met, and the more
+ * A stand-in for the judge's score: every must-have met, and the more
  * must-haves a job lists the lower its overall, so each job of a batch can
  * get its own.
  */
-const fakeScore = (
-  reading: V3Reading,
-  requirements: ExtractedRequirements,
-): MatchV3Score => ({
+const fakeJudged = (requirements: ExtractedRequirements): JudgedScore => ({
   version: MATCH_SCORE_VERSION,
-  readingId: reading.readingId,
-  threshold: 0.5,
+  model: 'fast-model',
   overall: 100 - 10 * requirements.mustHaveSkills.length,
-  parts: { must: 100, nice: null, experience: null, role: null },
   requirements: requirements.mustHaveSkills.map((text) => ({
     text,
     kind: 'must',
-    core: false,
-    verdict: 'met',
-    via: 'exact',
-    similarity: null,
-    evidence: null,
+    met: true,
+    evidence: `Uses ${text}`,
   })),
-  experience: {
-    years: 0,
-    statedYears: null,
-    datedYears: 0,
-    level: reading.reading.seniority,
-    minYears: 0,
-    jobLevel: 'mid',
-  },
-  role: { category: null, strength: null, levelFit: 1 },
-  summary: `You meet all ${requirements.mustHaveSkills.length} must-haves.`,
-  basedOnSkillsOnly: reading.basedOnSkillsOnly,
+  experience: null,
+  role: null,
+  summary: `Meets all ${requirements.mustHaveSkills.length} must-haves.`,
 });
 
 describe('MatchingService', () => {
@@ -223,23 +173,13 @@ describe('MatchingService', () => {
   let mockProfileVersion: { getActiveProfile: jest.Mock };
   let mockExtractor: { extractRequirementsWithUsage: jest.Mock };
   let mockLogger: Record<'log' | 'error' | 'warn' | 'debug', jest.Mock>;
-  let mockScoreV3: {
-    readingFor: jest.Mock;
-    fallbackReading: jest.Mock;
-    score: jest.Mock;
-  };
+  let mockJudge: { judge: jest.Mock };
 
   /** Give each job id its own extractor result. */
   const extractionsById = (byId: Record<string, RequirementExtraction>) =>
     mockExtractor.extractRequirementsWithUsage.mockImplementation(
       (job: JobListing) => Promise.resolve(byId[job.id]),
     );
-
-  /** What `readingFor` answers. */
-  const readingFound = (
-    reading: V3Reading | null,
-    usage: TokenUsage | null = null,
-  ): BatchReading => ({ reading, usage });
 
   beforeEach(async () => {
     itemCounter = 0;
@@ -256,18 +196,18 @@ describe('MatchingService', () => {
       debug: jest.fn(),
     };
 
-    mockScoreV3 = {
-      readingFor: jest.fn().mockResolvedValue(readingFound(READING)),
-      fallbackReading: jest.fn().mockResolvedValue(FALLBACK),
-      score: jest
-        .fn()
-        .mockImplementation(
-          (
-            reading: V3Reading,
-            profile: UserMatchProfile,
-            requirements: ExtractedRequirements,
-          ) => Promise.resolve(fakeScore(reading, requirements)),
-        ),
+    mockJudge = {
+      judge: jest.fn(
+        (
+          _profile: string,
+          _job: JobListing,
+          requirements: ExtractedRequirements,
+        ): Promise<JudgeOutcome> =>
+          Promise.resolve({
+            score: fakeJudged(requirements),
+            usage: [judgeUsage],
+          }),
+      ),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -276,7 +216,7 @@ describe('MatchingService', () => {
         { provide: ProfileVersionService, useValue: mockProfileVersion },
         { provide: RequirementExtractorService, useValue: mockExtractor },
         { provide: LoggerService, useValue: mockLogger },
-        { provide: ScoreV3Service, useValue: mockScoreV3 },
+        { provide: MatchJudgeService, useValue: mockJudge },
       ],
     }).compile();
 
@@ -289,12 +229,11 @@ describe('MatchingService', () => {
         matches: [],
         failed: [],
         usage: [],
-        readingUsage: null,
         cachedJobs: 0,
         extractedJobs: 0,
       });
       expect(mockProfileVersion.getActiveProfile).not.toHaveBeenCalled();
-      expect(mockScoreV3.readingFor).not.toHaveBeenCalled();
+      expect(mockJudge.judge).not.toHaveBeenCalled();
     });
 
     it(`throws a RangeError for more than ${MAX_JOBS_PER_MATCH} jobs before any work`, async () => {
@@ -307,7 +246,7 @@ describe('MatchingService', () => {
       );
       expect(mockProfileVersion.getActiveProfile).not.toHaveBeenCalled();
       expect(mockExtractor.extractRequirementsWithUsage).not.toHaveBeenCalled();
-      expect(mockScoreV3.readingFor).not.toHaveBeenCalled();
+      expect(mockJudge.judge).not.toHaveBeenCalled();
     });
 
     it(`accepts exactly ${MAX_JOBS_PER_MATCH} jobs`, async () => {
@@ -320,7 +259,9 @@ describe('MatchingService', () => {
       expect(result.matches).toHaveLength(MAX_JOBS_PER_MATCH);
     });
 
-    it('returns one score per job with its listing, sorted by overall descending', async () => {
+    it('returns one judged score per job with its listing and the profile fingerprint, sorted by overall descending', async () => {
+      const items = skillItems('React');
+      mockProfileVersion.getActiveProfile.mockResolvedValue(items);
       const mustHavesByJob: Record<string, string[]> = {
         'job-1': ['React', 'TypeScript'],
         'job-2': ['React', 'Rust', 'Go', 'Haskell'],
@@ -348,12 +289,12 @@ describe('MatchingService', () => {
         ['job-2', 60],
       ]);
       expect(matches[0]).toStrictEqual({
-        ...fakeScore(READING, createRequirements({ mustHaveSkills: ['Rust'] })),
+        ...fakeJudged(createRequirements({ mustHaveSkills: ['Rust'] })),
         jobId: 'job-3',
         source: 'jsearch',
         jobTitle: 'Job job-3',
         company: 'Company job-3',
-        readingFingerprint: 'fingerprint-of-reading',
+        profileFingerprint: profileFingerprint(items.map((item) => item.id)),
       });
     });
 
@@ -373,7 +314,6 @@ describe('MatchingService', () => {
         ...skillItems('Quantum Knitting'),
         experienceSection({ job_title: 'Principal Quantum Wrangler' }),
       ]);
-      mockScoreV3.readingFor.mockResolvedValue(readingFound(null));
 
       await service.matchJobs(USER_ID, [createJob()]);
 
@@ -384,7 +324,7 @@ describe('MatchingService', () => {
       expect(logged.filter((line) => line.includes('Quantum'))).toEqual([]);
     });
 
-    it('reads the profile and the reading once for the whole batch', async () => {
+    it('reads the profile once for the whole batch and judges every job against it', async () => {
       mockProfileVersion.getActiveProfile.mockResolvedValue(
         skillItems('React'),
       );
@@ -397,14 +337,25 @@ describe('MatchingService', () => {
 
       expect(mockProfileVersion.getActiveProfile).toHaveBeenCalledTimes(1);
       expect(mockProfileVersion.getActiveProfile).toHaveBeenCalledWith(USER_ID);
-      expect(mockScoreV3.readingFor).toHaveBeenCalledTimes(1);
-      expect(mockScoreV3.score).toHaveBeenCalledTimes(3);
+      expect(mockJudge.judge).toHaveBeenCalledTimes(3);
+      const profiles = new Set(
+        mockJudge.judge.mock.calls.map(([profile]: [string]) => profile),
+      );
+      expect(profiles.size).toBe(1);
     });
 
-    it("scores each job with the batch's reading, the profile and the job's requirements", async () => {
+    it("judges each job with the whole profile (PII stripped), the listing and the job's requirements", async () => {
+      const about = profileItem(
+        SectionType.ABOUT_ME,
+        { name: 'Ada', email: 'ada@example.com', summary: 'Backend engineer' },
+        new Date('2026-01-03'),
+      );
+      const skills = skillItems('React', 'TypeScript');
+      const experience = experienceSection();
       mockProfileVersion.getActiveProfile.mockResolvedValue([
-        ...skillItems('React', 'TypeScript'),
-        experienceSection(),
+        experience,
+        ...skills,
+        about,
       ]);
       const requirements = createRequirements({
         mustHaveSkills: ['React', 'Kubernetes'],
@@ -413,18 +364,20 @@ describe('MatchingService', () => {
       mockExtractor.extractRequirementsWithUsage.mockResolvedValue(
         extraction(requirements),
       );
+      const job = createJob();
 
-      await service.matchJobs(USER_ID, [createJob()]);
+      await service.matchJobs(USER_ID, [job]);
 
-      expect(mockScoreV3.score).toHaveBeenCalledWith(
-        READING,
-        expect.objectContaining({
-          skills: ['React', 'TypeScript'],
-          roleTitles: ['Senior Software Engineer'],
-        }),
+      // Every section, in a stable order (section, then creation, then id).
+      expect(mockJudge.judge).toHaveBeenCalledWith(
+        buildProfileInput([about, experience, ...skills]),
+        job,
         requirements,
+        'normal',
       );
-      expect(mockScoreV3.fallbackReading).not.toHaveBeenCalled();
+      const [profile] = mockJudge.judge.mock.calls[0] as [string];
+      expect(profile).toContain('Backend engineer');
+      expect(profile).not.toMatch(/Ada|example\.com/);
     });
 
     it('puts a job whose extraction throws into failed, keeping the rest', async () => {
@@ -448,7 +401,7 @@ describe('MatchingService', () => {
       expect(result.failed.map((job) => job.id)).toEqual(['broken']);
     });
 
-    it('never scores a keyword-fallback extraction but still reports its usage', async () => {
+    it('never judges a keyword-fallback extraction but still reports its usage', async () => {
       const failedCallUsage: TokenUsage = {
         promptTokens: 900,
         completionTokens: 20,
@@ -470,13 +423,13 @@ describe('MatchingService', () => {
 
       expect(result.matches.map((r) => r.jobId)).toEqual(['ok']);
       expect(result.failed.map((job) => job.id)).toEqual(['fallback']);
-      expect(result.usage).toEqual([failedCallUsage]);
+      expect(result.usage).toEqual([judgeUsage, failedCallUsage]);
       expect(result.cachedJobs).toBe(1);
       expect(result.extractedJobs).toBe(0);
-      expect(mockScoreV3.score).toHaveBeenCalledTimes(1);
+      expect(mockJudge.judge).toHaveBeenCalledTimes(1);
     });
 
-    it('puts a job whose scoring fails into failed, logging it and keeping its usage', async () => {
+    it('puts a job whose judge reply cannot be read into failed, keeping the tokens of both attempts', async () => {
       const extractionUsage: TokenUsage = {
         promptTokens: 1000,
         completionTokens: 100,
@@ -484,45 +437,92 @@ describe('MatchingService', () => {
       };
       extractionsById({
         ok: extraction(),
-        unscorable: extraction(createRequirements(), {
+        unreadable: extraction(createRequirements(), {
           fromCache: false,
           usage: extractionUsage,
         }),
       });
-      mockScoreV3.score.mockImplementation(
+      mockJudge.judge.mockImplementation(
         (
-          reading: V3Reading,
-          profile: UserMatchProfile,
+          _profile: string,
+          job: JobListing,
           requirements: ExtractedRequirements,
-        ) =>
-          mockScoreV3.score.mock.calls.length === 2
-            ? Promise.reject(new Error('embeddings down'))
-            : Promise.resolve(fakeScore(reading, requirements)),
+        ): Promise<JudgeOutcome> =>
+          Promise.resolve(
+            job.id === 'unreadable'
+              ? { score: null, usage: [judgeUsage, judgeUsage] }
+              : { score: fakeJudged(requirements), usage: [judgeUsage] },
+          ),
       );
       const previous = process.env.JOBS_MATCH_CONCURRENCY;
       process.env.JOBS_MATCH_CONCURRENCY = '1';
       try {
         const result = await service.matchJobs(USER_ID, [
           createJob({ id: 'ok' }),
-          createJob({ id: 'unscorable' }),
+          createJob({ id: 'unreadable' }),
         ]);
 
         expect(result.matches.map((r) => r.jobId)).toEqual(['ok']);
-        expect(result.failed.map((job) => job.id)).toEqual(['unscorable']);
-        expect(result.usage).toEqual([extractionUsage]);
-        expect(mockLogger.error).toHaveBeenCalledWith(
-          expect.stringMatching(
-            /Failed to score job .*unscorable.*embeddings down/,
-          ),
-          expect.anything(),
-        );
+        expect(result.failed.map((job) => job.id)).toEqual(['unreadable']);
+        expect(result.usage).toEqual([
+          judgeUsage,
+          extractionUsage,
+          judgeUsage,
+          judgeUsage,
+        ]);
       } finally {
         if (previous === undefined) delete process.env.JOBS_MATCH_CONCURRENCY;
         else process.env.JOBS_MATCH_CONCURRENCY = previous;
       }
     });
 
-    it('counts cached and freshly extracted jobs and returns every usage entry', async () => {
+    it('puts a job whose judge call fails into failed, logging it and keeping its extraction usage', async () => {
+      const extractionUsage: TokenUsage = {
+        promptTokens: 1000,
+        completionTokens: 100,
+        model: 'quality-model',
+      };
+      extractionsById({
+        ok: extraction(),
+        unjudged: extraction(createRequirements(), {
+          fromCache: false,
+          usage: extractionUsage,
+        }),
+      });
+      mockJudge.judge.mockImplementation(
+        (
+          _profile: string,
+          job: JobListing,
+          requirements: ExtractedRequirements,
+        ): Promise<JudgeOutcome> =>
+          job.id === 'unjudged'
+            ? Promise.reject(new Error('model throttled'))
+            : Promise.resolve({
+                score: fakeJudged(requirements),
+                usage: [judgeUsage],
+              }),
+      );
+
+      const result = await service.matchJobs(USER_ID, [
+        createJob({ id: 'ok' }),
+        createJob({ id: 'unjudged' }),
+      ]);
+
+      expect(result.matches.map((r) => r.jobId)).toEqual(['ok']);
+      expect(result.failed.map((job) => job.id)).toEqual(['unjudged']);
+      expect(result.usage).toEqual(
+        expect.arrayContaining([judgeUsage, extractionUsage]),
+      );
+      expect(result.usage).toHaveLength(2);
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.stringMatching(
+          /Failed to judge job .*unjudged.*model throttled/,
+        ),
+        expect.anything(),
+      );
+    });
+
+    it('counts cached and freshly extracted jobs and returns every usage entry once', async () => {
       const extractionUsage: TokenUsage = {
         promptTokens: 1000,
         completionTokens: 100,
@@ -543,12 +543,17 @@ describe('MatchingService', () => {
 
       expect(result.cachedJobs).toBe(1);
       expect(result.extractedJobs).toBe(1);
-      // Scoring makes no LLM call: only the extraction's tokens.
-      expect(result.usage).toEqual([extractionUsage]);
-      expect(result.readingUsage).toBeNull();
+      // The extraction of the fresh job and one judge call per job.
+      expect(result.usage).toEqual(
+        expect.arrayContaining([extractionUsage, judgeUsage]),
+      );
+      expect(result.usage).toHaveLength(3);
+      expect(result.usage.filter((usage) => usage === judgeUsage)).toHaveLength(
+        2,
+      );
     });
 
-    it('passes the batch priority to every extraction, normal by default', async () => {
+    it('passes the batch priority to every extraction and judge call, normal by default', async () => {
       const jobs = ['job-1', 'job-2'].map((id) => createJob({ id }));
 
       await service.matchJobs(USER_ID, jobs, { priority: 'high' });
@@ -563,206 +568,18 @@ describe('MatchingService', () => {
         ['job-2', { priority: 'high' }],
         ['job-1', { priority: 'normal' }],
       ]);
-    });
-
-    it('reads only cached requirements, of any age, when the caller asks (a refresh)', async () => {
-      await service.matchJobs(USER_ID, [createJob({ id: 'job-1' })], {
-        cachedRequirementsOnly: true,
-      });
-
-      expect(mockExtractor.extractRequirementsWithUsage).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'job-1' }),
-        { priority: 'normal', cachedOnly: true },
-      );
-    });
-
-    it('bills no extraction of a job in unbilledJobIds, scored or not', async () => {
-      const usageOf = (promptTokens: number): TokenUsage => ({
-        promptTokens,
-        completionTokens: 10,
-        model: 'quality-model',
-      });
-      extractionsById({
-        billed: extraction(createRequirements(), {
-          fromCache: false,
-          usage: usageOf(100),
-        }),
-        free: extraction(createRequirements(), {
-          fromCache: false,
-          usage: usageOf(200),
-        }),
-        'free-fallback': extraction(createRequirements({ confidence: 0 }), {
-          fallback: true,
-          fromCache: false,
-          usage: usageOf(300),
-        }),
-      });
-      const events: JobEvaluatedEvent[] = [];
-
-      const result = await service.matchJobs(
-        USER_ID,
-        ['billed', 'free', 'free-fallback'].map((id) => createJob({ id })),
-        {
-          unbilledJobIds: new Set(['free', 'free-fallback']),
-          onJobEvaluated: (event) => {
-            events.push(event);
-          },
-        },
-      );
-
-      expect(result.usage).toEqual([usageOf(100)]);
       expect(
-        Object.fromEntries(events.map((event) => [event.job.id, event.usage])),
-      ).toEqual({ billed: usageOf(100), free: null, 'free-fallback': null });
-      expect(result.matches.map((match) => match.jobId).sort()).toEqual([
-        'billed',
-        'free',
-      ]);
-    });
-  });
-
-  describe('the reading', () => {
-    it('returns the tokens of the reading call the batch made apart from the jobs', async () => {
-      mockScoreV3.readingFor.mockResolvedValue(
-        readingFound(READING, readingCallUsage),
-      );
-
-      const result = await service.matchJobs(USER_ID, [createJob()]);
-
-      expect(result.readingUsage).toBe(readingCallUsage);
-      expect(result.usage).toEqual([]);
-    });
-
-    it('scores with a fallback reading built from the profile when there is no reading', async () => {
-      mockProfileVersion.getActiveProfile.mockResolvedValue(
-        skillItems('React', 'TypeScript'),
-      );
-      mockScoreV3.readingFor.mockResolvedValue(readingFound(null));
-
-      const { matches, readingUsage } = await service.matchJobs(USER_ID, [
-        createJob(),
-      ]);
-
-      expect(mockScoreV3.fallbackReading).toHaveBeenCalledTimes(1);
-      expect(mockScoreV3.fallbackReading).toHaveBeenCalledWith(
-        expect.objectContaining({ skills: ['React', 'TypeScript'] }),
-      );
-      expect(mockScoreV3.score).toHaveBeenCalledWith(
-        FALLBACK,
-        expect.anything(),
-        expect.anything(),
-      );
-      expect(matches[0]).toMatchObject({
-        readingId: null,
-        basedOnSkillsOnly: true,
-        readingFingerprint: null,
-      });
-      expect(readingUsage).toBeNull();
-      expect(mockLogger.log).toHaveBeenCalledWith(
-        `Scoring user ${USER_ID} with a fallback reading of 2 listed skills`,
-      );
-    });
-
-    it('still bills a reading call that failed, and scores with the fallback', async () => {
-      mockScoreV3.readingFor.mockResolvedValue(
-        readingFound(null, readingCallUsage),
-      );
-
-      const result = await service.matchJobs(USER_ID, [createJob()]);
-
-      expect(result.matches[0].basedOnSkillsOnly).toBe(true);
-      expect(result.readingUsage).toBe(readingCallUsage);
-    });
-
-    it('scores with the fallback and logs when the reading cannot be loaded', async () => {
-      mockScoreV3.readingFor.mockRejectedValue(new Error('database down'));
-
-      const result = await service.matchJobs(USER_ID, [createJob()]);
-
-      expect(result.matches).toHaveLength(1);
-      expect(result.matches[0].basedOnSkillsOnly).toBe(true);
-      expect(result.failed).toEqual([]);
-      expect(result.readingUsage).toBeNull();
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.stringMatching(
-          /profile reading .* could not be loaded: database down/,
+        mockJudge.judge.mock.calls.map(
+          ([, job, , priority]: [string, JobListing, unknown, string]) => [
+            job.id,
+            priority,
+          ],
         ),
-      );
-    });
-
-    it('never waits without a deadline: the stored reading is only loaded', async () => {
-      await service.matchJobs(USER_ID, [createJob()]);
-
-      expect(mockScoreV3.readingFor.mock.calls).toEqual([[USER_ID]]);
-    });
-
-    it("passes the run's deadline, and stops the wait once the batch is evaluated", async () => {
-      const deadline = Date.now() + 60_000;
-
-      await service.matchJobs(USER_ID, [createJob()], {
-        readingDeadline: deadline,
-      });
-
-      const [userId, wait] = mockScoreV3.readingFor.mock.calls[0] as [
-        string,
-        { deadline: number; signal: AbortSignal; claim: boolean },
-      ];
-      expect(userId).toBe(USER_ID);
-      expect(wait.deadline).toBe(deadline);
-      expect(wait.claim).toBe(true);
-      expect(wait.signal.aborted).toBe(true);
-    });
-
-    it('only waits for a reading under way when the run may not make one', async () => {
-      await service.matchJobs(USER_ID, [createJob()], {
-        readingDeadline: Date.now() + 60_000,
-        readingPollOnly: true,
-      });
-
-      expect(mockScoreV3.readingFor).toHaveBeenCalledWith(
-        USER_ID,
-        expect.objectContaining({ claim: false }),
-      );
-    });
-
-    it('scores with the reading that arrives during the wait', async () => {
-      jest.useFakeTimers();
-      try {
-        // The reading arrives 5 s after the batch started.
-        mockScoreV3.readingFor.mockReturnValue(
-          new Promise((resolve) =>
-            setTimeout(
-              () => resolve(readingFound(READING, readingCallUsage)),
-              5_000,
-            ),
-          ),
-        );
-        let settled = false;
-
-        const match = service
-          .matchJobs(USER_ID, [createJob()], {
-            readingDeadline: Date.now() + 60_000,
-          })
-          .then((result) => {
-            settled = true;
-            return result;
-          });
-        await jest.advanceTimersByTimeAsync(4_999);
-        expect(settled).toBe(false);
-        expect(mockScoreV3.score).not.toHaveBeenCalled();
-        await jest.advanceTimersByTimeAsync(1);
-        const result = await match;
-
-        expect(result.matches[0]).toMatchObject({
-          readingId: 'reading-1',
-          basedOnSkillsOnly: false,
-          readingFingerprint: 'fingerprint-of-reading',
-        });
-        expect(result.readingUsage).toBe(readingCallUsage);
-        expect(mockScoreV3.fallbackReading).not.toHaveBeenCalled();
-      } finally {
-        jest.useRealTimers();
-      }
+      ).toEqual([
+        ['job-1', 'high'],
+        ['job-2', 'high'],
+        ['job-1', 'normal'],
+      ]);
     });
   });
 
@@ -810,7 +627,7 @@ describe('MatchingService', () => {
       );
     };
 
-    it('reports each job once with its final score, usage and cache flag', async () => {
+    it('reports each job once with its final score, every usage entry and the cache flag', async () => {
       const jobs = mixedBatch();
       const events: JobEvaluatedEvent[] = [];
 
@@ -834,27 +651,31 @@ describe('MatchingService', () => {
       expect(eventOf('cached')).toStrictEqual({
         job: jobs[0],
         score: finalOf('cached'),
-        usage: null,
+        usage: [judgeUsage],
         fromCache: true,
       });
       expect(eventOf('extracted')).toStrictEqual({
         job: jobs[1],
         score: finalOf('extracted'),
-        usage: extractionUsage,
+        usage: [extractionUsage, judgeUsage],
         fromCache: false,
       });
       expect(eventOf('fallback')).toStrictEqual({
         job: jobs[2],
         score: null,
-        usage: fallbackUsage,
+        usage: [fallbackUsage],
         fromCache: false,
       });
       expect(eventOf('broken')).toStrictEqual({
         job: jobs[3],
         score: null,
-        usage: null,
+        usage: [],
         fromCache: false,
       });
+      // The events carry each token entry once; so does the result.
+      expect(result.usage).toHaveLength(
+        events.reduce((sum, event) => sum + event.usage.length, 0),
+      );
     });
 
     it('fires in completion order and resolves only after every hook settled', async () => {
@@ -902,6 +723,7 @@ describe('MatchingService', () => {
       const withHook = await service.matchJobs(USER_ID, jobs, {
         onJobEvaluated: (event) => {
           if (event.score) event.score.overall = 0;
+          event.usage.length = 0;
         },
       });
 
@@ -959,7 +781,7 @@ describe('MatchingService', () => {
       }
     };
 
-    it('stops extracting and stops the wait for the reading once aborted', async () => {
+    it('stops extracting and judging once aborted', async () => {
       await withConcurrency('1', async () => {
         const controller = new AbortController();
         const reason = new Error('lease lost');
@@ -971,7 +793,6 @@ describe('MatchingService', () => {
             ['job-1', 'job-2', 'job-3'].map((id) => createJob({ id })),
             {
               signal: controller.signal,
-              readingDeadline: Date.now() + 60_000,
               onJobEvaluated: ({ job }) => {
                 evaluated.push(job.id);
                 controller.abort(reason);
@@ -984,11 +805,7 @@ describe('MatchingService', () => {
         expect(
           mockExtractor.extractRequirementsWithUsage,
         ).toHaveBeenCalledTimes(1);
-        const [, wait] = mockScoreV3.readingFor.mock.calls[0] as [
-          string,
-          { signal: AbortSignal },
-        ];
-        expect(wait.signal.aborted).toBe(true);
+        expect(mockJudge.judge).toHaveBeenCalledTimes(1);
       });
     });
 
@@ -1041,6 +858,23 @@ describe('MatchingService', () => {
       });
 
       expect(withSignal).toStrictEqual(without);
+    });
+  });
+
+  describe('readProfile', () => {
+    it('reads the profile the judge would read now, with its fingerprint and size, making no call', async () => {
+      const items = [...skillItems('React'), experienceSection()];
+      mockProfileVersion.getActiveProfile.mockResolvedValue(items);
+
+      const profile = await service.readProfile(USER_ID);
+
+      expect(profile).toEqual({
+        input: buildProfileInput([items[1], items[0]]),
+        fingerprint: profileFingerprint(items.map((item) => item.id)),
+        items: 2,
+      });
+      expect(mockJudge.judge).not.toHaveBeenCalled();
+      expect(mockExtractor.extractRequirementsWithUsage).not.toHaveBeenCalled();
     });
   });
 

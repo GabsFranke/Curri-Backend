@@ -477,22 +477,6 @@ export class UsersService {
         await this.prisma.jobsFreeMatchClaim.findUnique({
           where: { auth0_user_id: auth0UserId },
         });
-      // The newest done reading of the profile (jobs scoring v3) with its
-      // items, without their embedding vectors.
-      const profileReading = await this.prisma.profileReading.findFirst({
-        where: { auth0_user_id: auth0UserId, status: 'done' },
-        orderBy: { created_at: 'desc' },
-        select: {
-          reading: true,
-          model: true,
-          prompt_version: true,
-          created_at: true,
-          items: {
-            select: { kind: true, text: true, evidence: true },
-            orderBy: { idx: 'asc' },
-          },
-        },
-      });
 
       return {
         exportDate: new Date().toISOString(),
@@ -526,7 +510,6 @@ export class UsersService {
             },
           })),
           freeMatchClaim: jobsFreeMatchClaim,
-          profileReading,
         },
       };
     } catch (error) {
@@ -611,10 +594,6 @@ export class UsersService {
         where: { auth0_user_id: auth0UserId },
       });
       await this.prisma.jobsFreeMatchClaim.deleteMany({
-        where: { auth0_user_id: auth0UserId },
-      });
-      // Profile readings (and their items, by cascade) hold profile text.
-      await this.prisma.profileReading.deleteMany({
         where: { auth0_user_id: auth0UserId },
       });
 

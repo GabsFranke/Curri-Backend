@@ -1,8 +1,10 @@
 import {
   JUDGE_DESCRIPTION_CHARS,
+  JUDGE_REQUIREMENTS_ESTIMATE_CHARS,
   JUDGE_RUBRIC,
   buildJudgeJobBlock,
   buildJudgeUserMessage,
+  judgePromptChars,
   judgeRequirements,
 } from './match-judge.prompt';
 import { buildProfileInput } from './profile-input';
@@ -125,5 +127,46 @@ describe('match judge prompt', () => {
       ].join('\n'),
     );
     expect(message).not.toMatch(/Ada|Lovelace|example\.com/);
+  });
+
+  it('sizes a judge call for the estimate: rubric, profile, job block and the requirement allowance', () => {
+    const job = {
+      title: 'Engineer',
+      company: 'Acme',
+      description: 'Build APIs in TypeScript. '.repeat(20),
+    };
+
+    expect(judgePromptChars(job, 1234)).toBe(
+      JUDGE_RUBRIC.length +
+        buildJudgeUserMessage('p'.repeat(1234), buildJudgeJobBlock(job, []))
+          .length +
+        JUDGE_REQUIREMENTS_ESTIMATE_CHARS,
+    );
+    // Room for the at most 18 requirements the extraction asks for.
+    expect(JUDGE_REQUIREMENTS_ESTIMATE_CHARS).toBeGreaterThanOrEqual(
+      buildJudgeJobBlock(
+        job,
+        Array.from({ length: 18 }, (_, index) => ({
+          text: `Requirement number ${index}`,
+          kind: index < 10 ? 'must' : 'nice',
+        })),
+      ).length - buildJudgeJobBlock(job, []).length,
+    );
+  });
+
+  it('sizes a job not at hand at the field caps', () => {
+    expect(judgePromptChars(null, 0)).toBe(
+      judgePromptChars(
+        {
+          title: 'x'.repeat(1000),
+          company: 'y'.repeat(1000),
+          description: 'z'.repeat(20_000),
+        },
+        0,
+      ),
+    );
+    expect(judgePromptChars(null, 0)).toBeGreaterThan(
+      JUDGE_RUBRIC.length + JUDGE_DESCRIPTION_CHARS,
+    );
   });
 });

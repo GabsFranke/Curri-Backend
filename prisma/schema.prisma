@@ -211,7 +211,6 @@ model AppUser {
   job_search_runs       JobSearchRun[]
   job_match_runs        JobMatchRun[]
   jobs_user_settings    JobsUserSettings?
-  profile_readings      ProfileReading[]
 
   @@index([welcome_bonus_granted])
   @@map("app_users")
@@ -790,13 +789,12 @@ model UserJobState {
   tailor_started_at             DateTime?  @map("tailor_started_at") // claim against duplicate tailors (2 min)
   match_overall                 Int?       @map("match_overall")
   match_tier                    String?    @map("match_tier") // 'strong' | 'moderate' | 'weak'
-  match_score                   Json?      @map("match_score") // MatchV3Score (version 2); older rows hold the old scorer's JSON
+  match_score                   Json?      @map("match_score") // JudgedScore (version 3); older rows hold earlier scorers' JSON
   match_scored_at               DateTime?  @map("match_scored_at")
   match_profile_fingerprint     String?    @map("match_profile_fingerprint")
   match_content_hash            String?    @map("match_content_hash")
   custom_description            String?    @map("custom_description") @db.Text // the full description the user pasted; replaces the posting's for scoring and tailoring
   custom_description_updated_at DateTime?  @map("custom_description_updated_at") @db.Timestamptz(3) // set and cleared with custom_description
-  match_reading_id              String?    @map("match_reading_id") // profile_readings.id the score read; null for a skills-only fallback
   match_scorer_version          Int?       @map("match_scorer_version") // MATCH_SCORER_VERSION of the rules; null for scores of the old scorer
   created_at                    DateTime   @default(now()) @map("created_at")
   updated_at                    DateTime   @updatedAt @map("updated_at")
@@ -899,62 +897,5 @@ model JobsUserSettings {
   updated_at                DateTime  @updatedAt @map("updated_at")
 
   @@map("jobs_user_settings")
-  @@schema("user_content")
-}
-
-/// One reading of a user's whole profile by the quality model (jobs scoring
-/// v3): skills with evidence, industries, role strengths, seniority. Also the
-/// claim row that keeps a second call from starting for the same profile.
-model ProfileReading {
-  id             String               @id @default(uuid())
-  auth0_user_id  String               @map("auth0_user_id")
-  app_user       AppUser              @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
-  fingerprint    String // sha256 of the sorted ACTIVE version ids of every section
-  prompt_version Int                  @map("prompt_version")
-  model          String // '' while running; set when the reading is stored or fails
-  status         String // 'running' | 'done' | 'failed'
-  reading        Json? // ProfileReadingV1, sanitized; set when done
-  error          String? // why it failed; never profile text
-  input_tokens   Int?                 @map("input_tokens")
-  output_tokens  Int?                 @map("output_tokens")
-  attempts       Int                  @default(0) // failed readings of this (user, fingerprint, prompt version); not retried after 3
-  created_at     DateTime             @default(now()) @map("created_at") // when this reading started (reset when a stale claim is taken over)
-  completed_at   DateTime?            @map("completed_at")
-  items          ProfileReadingItem[]
-
-  @@unique([auth0_user_id, fingerprint, prompt_version])
-  @@index([auth0_user_id, created_at(sort: Desc)])
-  @@map("profile_readings")
-  @@schema("user_content")
-}
-
-/// The embedded texts of a profile reading: its skills, industries and the
-/// narrative of the profile items (search_document embeddings).
-model ProfileReadingItem {
-  id         String                      @id @default(uuid())
-  reading_id String                      @map("reading_id")
-  reading    ProfileReading              @relation(fields: [reading_id], references: [id], onDelete: Cascade)
-  idx        Int
-  kind       String // 'skill' | 'industry' | 'narrative'
-  text       String
-  evidence   String?
-  embedding  Unsupported("vector(1024)")
-
-  @@unique([reading_id, idx])
-  @@map("profile_reading_items")
-  @@schema("user_content")
-}
-
-/// Global cache of phrase embeddings, keyed by the phrase (trimmed, whitespace
-/// collapsed, case kept), the input type and the embedding model.
-model PhraseEmbedding {
-  phrase     String
-  input_type String                      @map("input_type")
-  model      String
-  embedding  Unsupported("vector(1024)")
-  created_at DateTime                    @default(now()) @map("created_at")
-
-  @@id([phrase, input_type, model])
-  @@map("phrase_embeddings")
   @@schema("user_content")
 }

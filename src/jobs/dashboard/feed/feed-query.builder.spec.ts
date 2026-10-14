@@ -4,7 +4,7 @@ import { jobContentHash } from '../../shared/extraction/requirement-extractor.se
 import {
   MATCH_SCORE_VERSION,
   MATCH_SCORER_VERSION,
-} from '../../shared/matching/score-v3.util';
+} from '../../shared/matching/match-judge.reply';
 import { FeedQueryDto } from './dto/feed.dto';
 import {
   FeedFlagRow,
@@ -793,22 +793,14 @@ describe('feed flags', () => {
   describe('scoreOutdatedReason', () => {
     const current = {
       version: MATCH_SCORE_VERSION,
-      readingId: 'reading-1',
-      threshold: 0.4,
+      model: 'fast-model',
       overall: 80,
-      parts: { must: 80, nice: null, experience: null, role: null },
-      requirements: [],
-      experience: {
-        years: 3,
-        statedYears: null,
-        datedYears: 3,
-        level: 'mid',
-        minYears: 0,
-        jobLevel: 'mid',
-      },
-      role: { category: null, strength: null, levelFit: 100 },
-      summary: 'You meet 1 of 1 must-have requirements.',
-      basedOnSkillsOnly: false,
+      requirements: [
+        { text: 'TypeScript', kind: 'must', met: true, evidence: 'Built APIs' },
+      ],
+      experience: null,
+      role: null,
+      summary: 'A strong fit.',
     };
     const scored: OutdatedRow = {
       match_score: current,
@@ -823,7 +815,7 @@ describe('feed flags', () => {
         company: 'Acme',
       },
     };
-    const context = { fingerprint: 'fp-1', hasReading: true };
+    const context = { fingerprint: 'fp-1' };
     const PASTED = 'The full description the user pasted. '.repeat(10);
     const pastedHash = jobContentHash({
       title: 'Engineer',
@@ -891,26 +883,14 @@ describe('feed flags', () => {
         'scorer',
       ],
       [
-        'scored from the Skills section only, with a reading now',
-        { match_score: { ...current, basedOnSkillsOnly: true } },
-        'profile',
+        'a score of the code scorer (format version 2)',
+        { match_score: { ...current, version: 2 } },
+        'scorer',
       ],
     ])('%s: %p', (_label, overrides, expected) => {
       expect(scoreOutdatedReason({ ...scored, ...overrides }, context)).toBe(
         expected,
       );
-    });
-
-    it('keeps a score from the Skills section only while there is no reading', () => {
-      expect(
-        scoreOutdatedReason(
-          {
-            ...scored,
-            match_score: { ...current, basedOnSkillsOnly: true },
-          },
-          { fingerprint: 'fp-1', hasReading: false },
-        ),
-      ).toBeNull();
     });
   });
 });

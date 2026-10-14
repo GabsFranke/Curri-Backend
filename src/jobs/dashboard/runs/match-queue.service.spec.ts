@@ -23,8 +23,8 @@ import type { MatchRunSettlementService } from './match-run-settlement.service';
 import type { MatchRunWorker } from './match-run.worker';
 import type { SelectedState } from './score-selection.resolver';
 
-/** The reading call a run would make, sized from the profile. */
-const READING_CALL = { promptChars: 8_000, items: 30, underWay: false };
+/** Characters of the profile block every judge call of a run reads. */
+const PROFILE_CHARS = 2_400;
 const USER = 'auth0|queue';
 const HOUR = 60 * 60 * 1000;
 
@@ -111,7 +111,7 @@ describe('MatchQueueService', () => {
     'estimateRunCostCents' | 'getBalanceCents' | 'largestAffordablePrefix',
     jest.Mock
   >;
-  let pricing: { price: jest.Mock; readingEstimate: jest.Mock };
+  let pricing: { price: jest.Mock; profileChars: jest.Mock };
   let settlement: Record<'settleEnded' | 'recoverExpired', jest.Mock>;
   let worker: { execute: jest.Mock };
   let scheduler: { schedule: jest.Mock };
@@ -215,7 +215,7 @@ describe('MatchQueueService', () => {
           })),
         ),
       ),
-      readingEstimate: jest.fn().mockResolvedValue(null),
+      profileChars: jest.fn().mockResolvedValue(PROFILE_CHARS),
     };
     settlement = {
       settleEnded: jest.fn().mockResolvedValue(undefined),
@@ -247,15 +247,14 @@ describe('MatchQueueService', () => {
   });
 
   describe('enqueue', () => {
-    it('reserves the profile reading a paid run will make', async () => {
-      pricing.readingEstimate.mockResolvedValue(READING_CALL);
-
+    it('reserves the judge calls of a paid run, sized from the profile', async () => {
       await queue.enqueue(USER, input());
 
-      expect(pricing.readingEstimate).toHaveBeenCalledWith(USER);
+      expect(pricing.profileChars).toHaveBeenCalledWith(USER);
+      expect(pricing.price).toHaveBeenCalledWith(expect.any(Array));
       expect(billing.estimateRunCostCents).toHaveBeenCalledWith(
         expect.any(Array),
-        { reading: READING_CALL },
+        { profileChars: PROFILE_CHARS },
       );
     });
 
@@ -558,112 +557,6 @@ describe('MatchQueueService', () => {
     });
   });
 
-  describe('enqueue a refresh', () => {
-    /** 1.5 cents per job that is not free. */
-    const costOf = (jobs: Array<{ free?: boolean }>) =>
-      jobs.filter((job) => !job.free).length * 1.5;
-    const refresh = (overrides: Partial<EnqueueInput> = {}) =>
-      input({
-        origin: 'refresh',
-        selection: { kind: 'outdated', reasons: ['scorer'] },
-        freePostingIds: new Set(['a', 'b', 'c']),
-        ...overrides,
-      });
-    const created = () =>
-      (
-        tx.jobMatchRun.create.mock.calls[0] as [
-          { data: Record<string, unknown> },
-        ]
-      )[0].data;
-
-    beforeEach(() => {
-      pricing.price.mockImplementation(
-        (
-          states: SelectedState[],
-          _client: unknown,
-          options: { freePostingIds?: ReadonlySet<string> } = {},
-        ) =>
-          Promise.resolve(
-            states.map((s) => ({
-              postingId: s.posting_id,
-              listing: {},
-              cached: true,
-              ...(options.freePostingIds?.has(s.posting_id)
-                ? { free: true }
-                : {}),
-            })),
-          ),
-      );
-      billing.estimateRunCostCents.mockImplementation(
-        (jobs: Array<{ free?: boolean }>) => costOf(jobs),
-      );
-      billing.largestAffordablePrefix.mockImplementation(
-        (jobs: Array<{ free?: boolean }>, budget: number, max: number) => {
-          let fits = 0;
-          for (let k = 1; k <= Math.min(jobs.length, max); k++) {
-            if (costOf(jobs.slice(0, k)) <= budget) fits = k;
-          }
-          return { jobs: fits, costCents: costOf(jobs.slice(0, fits)) };
-        },
-      );
-    });
-
-    it('queues a refresh by the scorer at 0 within a cap of 0, with the cache of any age, never the free match', async () => {
-      await queue.enqueue(USER, refresh({ maxCostCents: 0 }));
-
-      expect(pricing.price).toHaveBeenCalledWith(expect.any(Array), undefined, {
-        anyAge: true,
-        freePostingIds: new Set(['a', 'b', 'c']),
-      });
-      expect(created()).toMatchObject({
-        origin: 'refresh',
-        free: false,
-        posting_ids: ['a', 'b', 'c'],
-        estimated_cost_cents: 0,
-        selection: { kind: 'outdated', reasons: ['scorer'] },
-      });
-      expect(userState.claimFreeMatchTx).not.toHaveBeenCalled();
-    });
-
-    it('scores what fits its cap, the free postings first, instead of refusing', async () => {
-      await queue.enqueue(
-        USER,
-        refresh({ freePostingIds: new Set(['a']), maxCostCents: 2 }),
-      );
-
-      expect(created()).toMatchObject({
-        posting_ids: ['a', 'b'],
-        total: 2,
-        estimated_cost_cents: 1.5,
-      });
-    });
-
-    it('answers 409 with the whole estimate when its cap leaves nothing, 402 when the balance does', async () => {
-      expect(
-        await failure(
-          queue.enqueue(
-            USER,
-            refresh({ freePostingIds: new Set(), maxCostCents: 1 }),
-          ),
-        ),
-      ).toMatchObject({
-        status: 409,
-        code: 'ESTIMATE_CHANGED',
-        details: { estimatedCostCents: 4.5 },
-      });
-
-      billing.getBalanceCents.mockResolvedValue(1);
-      const error = await queue
-        .enqueue(
-          USER,
-          refresh({ freePostingIds: new Set(), maxCostCents: 100 }),
-        )
-        .catch((caught: unknown) => caught);
-      expect(error).toBeInstanceOf(InsufficientFundsException);
-      expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
-    });
-  });
-
   describe('enqueueAuto', () => {
     const priced = (count: number, prefix = 'j') =>
       Array.from(
@@ -762,7 +655,7 @@ describe('MatchQueueService', () => {
         expect.any(Array),
         30,
         200,
-        { reading: null },
+        { profileChars: PROFILE_CHARS },
       );
       expect(decision).toMatchObject({
         limitCents: 30,

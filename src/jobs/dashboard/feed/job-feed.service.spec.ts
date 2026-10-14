@@ -9,7 +9,7 @@ import { jobContentHash } from '../../shared/extraction/requirement-extractor.se
 import {
   MATCH_SCORE_VERSION,
   MATCH_SCORER_VERSION,
-} from '../../shared/matching/score-v3.util';
+} from '../../shared/matching/match-judge.reply';
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import { FeedWhereResolver } from '../core/feed-where.resolver';
 import type { JobsUserStateService } from '../jobs-user-state.service';
@@ -59,7 +59,6 @@ function stateRow(overrides: Partial<FeedRow> = {}): FeedRow {
     match_content_hash: null,
     custom_description: null,
     custom_description_updated_at: null,
-    match_reading_id: null,
     match_scorer_version: null,
     created_at: daysAgo(0.5),
     updated_at: daysAgo(0.5),
@@ -100,67 +99,46 @@ function stateRow(overrides: Partial<FeedRow> = {}): FeedRow {
   };
 }
 
-const SUMMARY = 'You meet 2 of 2 must-have requirements; experience fits.';
+const SUMMARY = 'A strong frontend fit with the React and TypeScript asked.';
 
-/** A score of the current scorer, made with the reading of `fingerprint`. */
-function scoredOverrides(
-  fingerprint: string,
-  basedOnSkillsOnly = false,
-): Partial<FeedRow> {
+/** A score of the current judge, made from the profile of `fingerprint`. */
+function scoredOverrides(fingerprint: string): Partial<FeedRow> {
   return {
     match_overall: 82,
     match_tier: 'strong',
     match_score: {
       version: MATCH_SCORE_VERSION,
-      readingId: basedOnSkillsOnly ? null : 'reading-1',
-      threshold: 0.4,
+      model: 'fast-model',
       overall: 82,
-      parts: { must: 100, nice: 0, experience: 100, role: null },
       requirements: [
         {
           text: 'React',
           kind: 'must',
-          core: true,
-          verdict: 'met',
-          via: 'exact',
-          similarity: null,
+          met: true,
           evidence: 'Built the dashboard in React.',
         },
         {
           text: 'TypeScript',
           kind: 'must',
-          core: false,
-          verdict: 'met',
-          via: 'exact',
-          similarity: null,
-          evidence: null,
+          met: true,
+          evidence: 'Typed the API client.',
         },
-        {
-          text: 'GraphQL',
-          kind: 'nice',
-          core: false,
-          verdict: 'missing',
-          via: null,
-          similarity: 0.21,
-          evidence: null,
-        },
+        { text: 'GraphQL', kind: 'nice', met: false, evidence: null },
       ],
       experience: {
-        years: 4,
-        statedYears: null,
-        datedYears: 4,
-        level: 'mid',
-        minYears: 3,
-        jobLevel: 'mid',
+        verdict: 'meets',
+        note: 'Four years, three asked.',
+        candidateYears: 4,
+        candidateLevel: 'mid',
+        requiredYears: 3,
+        requiredLevel: 'mid',
       },
-      role: { category: null, strength: null, levelFit: 100 },
+      role: null,
       summary: SUMMARY,
-      basedOnSkillsOnly,
     },
     match_scored_at: daysAgo(0.2),
     match_profile_fingerprint: fingerprint,
     match_content_hash: 'hash-1',
-    match_reading_id: basedOnSkillsOnly ? null : 'reading-1',
     match_scorer_version: MATCH_SCORER_VERSION,
   };
 }
@@ -191,7 +169,6 @@ describe('JobFeedService', () => {
       findUnique: jest.Mock;
     };
     cvMetadata: { findMany: jest.Mock };
-    profileReading: { findFirst: jest.Mock };
     $queryRaw: jest.Mock;
   };
   let fingerprints: { compute: jest.Mock };
@@ -218,10 +195,6 @@ describe('JobFeedService', () => {
         findUnique: jest.fn().mockResolvedValue(null),
       },
       cvMetadata: { findMany: jest.fn().mockResolvedValue([]) },
-      // The user has a done profile reading.
-      profileReading: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'reading-1' }),
-      },
       $queryRaw: jest.fn().mockResolvedValue([]),
     };
     fingerprints = { compute: jest.fn().mockResolvedValue('fp-current') };
@@ -332,8 +305,8 @@ describe('JobFeedService', () => {
         overall: 82,
         tier: 'strong',
         summary: SUMMARY,
-        notStated: ['roleFit'],
-        basedOnSkillsOnly: false,
+        experience: { verdict: 'meets', candidateYears: 4, requiredYears: 3 },
+        role: null,
       });
       expect(item.match?.requirements.map((r) => [r.text, r.met])).toEqual([
         ['React', true],
@@ -431,7 +404,7 @@ describe('JobFeedService', () => {
       expect(item.isNew).toBe(false);
     });
 
-    it('maps a score of the old scorer to its overall and tier, outdated for the scorer', async () => {
+    it('maps a score of the old scorer to the neutral score, outdated for the scorer', async () => {
       prisma.userJobState.findMany.mockResolvedValue([
         stateRow({
           match_overall: 74,
@@ -454,31 +427,39 @@ describe('JobFeedService', () => {
       expect(item.match).toMatchObject({
         overall: 74,
         tier: 'moderate',
-        parts: [],
         requirements: [],
         experience: null,
+        role: null,
         summary: OLD_SCORE_SUMMARY,
       });
       expect(item.scoreOutdated).toBe(true);
       expect(item.outdatedReason).toBe('scorer');
     });
 
-    it('marks a score from the Skills section only outdated once a reading exists', async () => {
+    it('maps a score of the code scorer (version 2) to the neutral score, outdated for the scorer', async () => {
+      const judged = scoredOverrides('fp-current');
       prisma.userJobState.findMany.mockResolvedValue([
-        stateRow({ ...scoredOverrides('fp-current', true) }),
+        stateRow({
+          ...judged,
+          match_score: {
+            ...(judged.match_score as Prisma.JsonObject),
+            version: 2,
+          },
+          match_scorer_version: 1,
+        }),
       ]);
 
-      const [withReading] = (await service.getFeed(USER, {})).items;
-      prisma.profileReading.findFirst.mockResolvedValue(null);
-      const [withoutReading] = (await service.getFeed(USER, {})).items;
+      const [item] = (await service.getFeed(USER, {})).items;
 
-      expect(withReading.match?.basedOnSkillsOnly).toBe(true);
-      expect(withReading.outdatedReason).toBe('profile');
-      expect(withoutReading.outdatedReason).toBeNull();
-      expect(prisma.profileReading.findFirst).toHaveBeenCalledWith({
-        where: { auth0_user_id: USER, status: 'done' },
-        select: { id: true },
+      expect(item.match).toMatchObject({
+        overall: 82,
+        tier: 'strong',
+        requirements: [],
+        experience: null,
+        role: null,
+        summary: OLD_SCORE_SUMMARY,
       });
+      expect(item.outdatedReason).toBe('scorer');
     });
 
     it('flags a posting past its expiry date as stale', async () => {

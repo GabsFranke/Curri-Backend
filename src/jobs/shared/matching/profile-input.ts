@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { SectionType } from '@prisma/client';
 import { wrapUntrusted } from '../llm/untrusted-text.util';
 
@@ -62,4 +63,17 @@ export function buildProfileInput(items: ProfileInputItem[]): string {
     )
     .join('\n\n');
   return wrapUntrusted('profile', blocks);
+}
+
+/**
+ * The profile fingerprint: `sha256` of the sorted ids of the user's ACTIVE
+ * profile versions of every section, first 32 hex chars. ACTIVE versions
+ * are never edited in place, so it changes exactly when the profile does.
+ * Stored with each score (`match_profile_fingerprint`).
+ */
+export function profileFingerprint(versionIds: string[]): string {
+  return createHash('sha256')
+    .update([...versionIds].sort().join('\n'))
+    .digest('hex')
+    .slice(0, 32);
 }

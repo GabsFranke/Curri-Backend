@@ -442,7 +442,7 @@ export class FeedItemDto {
     enum: [...OUTDATED_REASONS],
     nullable: true,
     description:
-      'Why the score may be outdated. profile: the profile changed since, or it was scored from the Skills section only and a profile reading now exists. description: the content scored changed (a pasted description). scorer: an older scorer or the old format. Null when it is not outdated or match is null.',
+      'Why the score may be outdated. profile: the profile changed since. description: the content scored changed (a pasted description). scorer: an earlier scorer or format. Null when it is not outdated or match is null. Nothing re-scores by itself.',
   })
   outdatedReason: OutdatedReason | null;
 

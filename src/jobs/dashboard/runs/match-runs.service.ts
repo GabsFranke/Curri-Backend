@@ -94,33 +94,27 @@ export class MatchRunsService {
       profileSectionsFilled,
       balanceCents,
       active,
-      reading,
+      profileChars,
     ] = await Promise.all([
       this.userState.isFreeMatchUsed(userId),
       this.userState.countFilledSections(userId),
       this.billing.getBalanceCents(userId),
       this.userState.activeRuns(this.prisma, userId),
-      this.pricing.readingEstimate(userId),
+      this.pricing.profileChars(userId),
     ]);
     const freeMatchEligible =
       profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED;
-    // A refresh never uses the free match.
-    const refresh = selection.kind === 'outdated';
-    const free = !refresh && !freeMatchUsed && freeMatchEligible;
+    const free = !freeMatchUsed && freeMatchEligible;
     const pending = pendingPostings(active);
 
     const resolved = await this.selections.resolve(userId, selection, {
       pending: new Set(pending.keys()),
       free,
     });
-    const priced = await this.pricing.price(
-      resolved.states,
-      undefined,
-      refresh ? { anyAge: true, freePostingIds: resolved.freePostingIds } : {},
-    );
+    const priced = await this.pricing.price(resolved.states);
     const estimatedCostCents = free
       ? 0
-      : this.billing.estimateRunCostCents(priced, { reading });
+      : this.billing.estimateRunCostCents(priced, { profileChars });
     const reserved = await this.userState.heldCents(
       this.prisma,
       userId,
@@ -166,7 +160,7 @@ export class MatchRunsService {
             priced,
             availableCents,
             priced.length,
-            { reading },
+            { profileChars },
           ).jobs,
       queueAhead: {
         runs: bulk.length,
@@ -177,9 +171,9 @@ export class MatchRunsService {
 
   /**
    * `POST match-runs` (202): resolves the selection again and queues it in
-   * the bulk lane (`MatchQueueService.enqueue`, origin `manual`, or
-   * `refresh` for an `outdated` selection). The free match is used when
-   * it is available (at most 25 postings), never by a refresh.
+   * the bulk lane (`MatchQueueService.enqueue`, origin `manual`, an
+   * `outdated` selection too). The free match is used when it is available
+   * (at most 25 postings).
    *
    * @throws 400 (one of selection and postingIds), `MATCH_LIMIT_EXCEEDED`
    * @throws 402 when the estimate is above the available balance
@@ -191,7 +185,7 @@ export class MatchRunsService {
     const selection = requestedSelection(input);
     await this.queue.recover(userId);
     const queued = await this.enqueueSelection(userId, selection, {
-      origin: selection.kind === 'outdated' ? 'refresh' : 'manual',
+      origin: 'manual',
       expectFree: input.expectFree,
       maxCostCents: input.maxCostCents,
     });
@@ -297,7 +291,7 @@ export class MatchRunsService {
     userId: string,
     selection: ScoreSelection,
     options: {
-      origin: 'manual' | 'auto' | 'refresh';
+      origin: 'manual' | 'auto';
       expectFree?: boolean;
       maxCostCents?: number;
       searchRunId?: string;
@@ -308,18 +302,13 @@ export class MatchRunsService {
       this.userState.countFilledSections(userId),
       this.userState.activeRuns(this.prisma, userId),
     ]);
-    const refresh = options.origin === 'refresh';
     const freeEligible =
-      !refresh &&
-      !freeMatchUsed &&
-      profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED;
+      !freeMatchUsed && profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED;
     if (options.expectFree && !freeEligible) {
       throw freeMatchUnavailable(
-        refresh
-          ? 'A refresh never uses the free match.'
-          : freeMatchUsed
-            ? 'The free match has already been used.'
-            : `Fill at least ${PROFILE_SECTIONS_REQUIRED} profile sections to unlock the free match.`,
+        freeMatchUsed
+          ? 'The free match has already been used.'
+          : `Fill at least ${PROFILE_SECTIONS_REQUIRED} profile sections to unlock the free match.`,
       );
     }
 
@@ -344,7 +333,6 @@ export class MatchRunsService {
       expectFree: options.expectFree,
       maxCostCents: options.maxCostCents,
       searchRunId: options.searchRunId,
-      freePostingIds: resolved.freePostingIds,
     });
   }
 

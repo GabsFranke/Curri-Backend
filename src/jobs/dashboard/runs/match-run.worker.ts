@@ -10,7 +10,6 @@ import {
   type JobMatchScore,
   type MatchJobsResult,
 } from '../../shared/matching/matching.types';
-import { READING_WAIT_MS } from '../../shared/matching/score-v3.util';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import { postingKey } from '../../shared/postings/posting.mapper';
 import type { JobListing } from '../../types/job.types';
@@ -19,8 +18,6 @@ import {
   listingForUser,
   isScorable,
 } from '../core/custom-description.util';
-import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
-import { outdatedByScorer } from '../feed/feed-query.builder';
 import { JobsBillingService } from '../jobs-billing.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
 import {
@@ -57,44 +54,9 @@ interface MatchRunContext {
    * description the user pasted, when there is one.
    */
   contentHashes: Map<string, string>;
-  fingerprint: string;
-  /**
-   * Until when (epoch ms) the run's chunks may wait for a fresh profile
-   * reading, {@link READING_WAIT_MS} after the run started: once per run,
-   * not once per chunk. Undefined when the start check allowed no reading
-   * call: the stored reading (or the fallback) is used, and the scores stay
-   * outdated for the profile until a later run reads it.
-   */
-  readingDeadline: number | undefined;
-  /**
-   * The run only waits for a reading another lane or instance is making:
-   * it never asks for one, so it makes and bills no call.
-   */
-  readingPollOnly: boolean;
-  /**
-   * A refresh run (origin `refresh`): requirements cached at any age, and
-   * its scores written only over the score each job had at the start check
-   * (`unchangedSince`).
-   */
-  refresh: boolean;
-  /** Listing ids of the jobs refreshed for free: their calls are not billed. */
-  unbilledJobIds: Set<string>;
-  /** Refresh only: each job's score at the start check, by posting id. */
-  unchangedSince: Map<
-    string,
-    { scoredAt: Date | null; contentHash: string | null }
-  >;
-  /**
-   * Whether the tokens of a profile reading go into the run's usage (and
-   * so its charge, unless the run is the free match): only when the start
-   * check allowed the reading and some job is paid, never when every job
-   * is refreshed for free (a platform upgrade).
-   */
-  readingBilled: boolean;
   /**
    * The postings a score write of this run updated: `scored` counts them,
-   * not a job whose write was skipped (a refresh that met a newer score,
-   * or a row gone).
+   * not a job whose write was skipped (a row gone, or no longer scorable).
    */
   scoredPostings: Set<string>;
   /** Aborted once the run's lease is lost. */
@@ -116,21 +78,6 @@ interface RunJob {
   posting: JobPosting;
   listing: JobListing;
   contentHash: string;
-  /** Refreshed for free (a refresh run's job outdated by the scorer). */
-  free: boolean;
-  /** Refresh only: its stored score at the start check. */
-  unchangedSince?: { scoredAt: Date | null; contentHash: string | null };
-}
-
-/**
- * What the start check allowed for the profile reading: `wait` for a fresh
- * one, `claim` it (make the call when nobody else is), and whether its
- * tokens are `billed`.
- */
-interface ReadingPlan {
-  wait: boolean;
-  claim: boolean;
-  billed: boolean;
 }
 
 /** The start checks' outcome: the jobs to score, or a stop. */
@@ -139,7 +86,6 @@ type StartCheck =
       kind: 'score';
       jobs: RunJob[];
       skipped: Prisma.InputJsonValue[];
-      reading: ReadingPlan;
     }
   | {
       kind: 'stop';
@@ -149,12 +95,13 @@ type StartCheck =
   | { kind: 'lost' };
 
 /**
- * Whether the run's postings were chosen by the server (a `filters` or
- * `top` selection, or a search run), so a posting the user hid since is
- * left out. Postings the user listed by id are scored as asked.
+ * Whether the run's postings were chosen by the server (a `filters`,
+ * `top` or `outdated` selection, or a search run), so a posting the user
+ * hid since is left out. Postings the user listed by id are scored as
+ * asked.
  */
 function isServerResolved(run: JobMatchRun): boolean {
-  if (run.origin === 'auto' || run.origin === 'refresh') {
+  if (run.origin === 'auto') {
     return true;
   }
   const selection = run.selection;
@@ -162,7 +109,9 @@ function isServerResolved(run: JobMatchRun): boolean {
     typeof selection === 'object' &&
     selection !== null &&
     !Array.isArray(selection) &&
-    (selection.kind === 'filters' || selection.kind === 'top')
+    (selection.kind === 'filters' ||
+      selection.kind === 'top' ||
+      selection.kind === 'outdated')
   );
 }
 
@@ -189,15 +138,14 @@ function isServerResolved(run: JobMatchRun): boolean {
  *    `estimated_cost_cents` becomes the prefix's estimate; when nothing
  *    fits the run fails with that reason and makes no LLM call.
  * 2. The postings in run order, in chunks of {@link MAX_JOBS_PER_MATCH}:
- *    `MatchingService.matchJobs` per chunk, which may wait for a fresh
- *    profile reading until one deadline per run ({@link READING_WAIT_MS}).
- *    As each job is evaluated its score, the `scored` increment, its usage
- *    and an `EXTRACTION_FAILED` skip are written in one guarded
- *    transaction, so progress is visible while it runs. After each chunk,
- *    in one guarded transaction, the chunk's scores again and the run
- *    totals summed over every finished chunk (`usage` included, with the
- *    tokens of a profile reading the chunk made, critic fix V2): totals
- *    only grow. The lease is checked between chunks.
+ *    `MatchingService.matchJobs` per chunk (each job's posting reading,
+ *    then its judge call). As each job is evaluated its score, the
+ *    `scored` increment, its usage (extraction and judge calls) and an
+ *    `EXTRACTION_FAILED` skip are written in one guarded transaction, so
+ *    progress is visible while it runs. After each chunk, in one guarded
+ *    transaction, the chunk's scores again and the run totals summed over
+ *    every finished chunk (`usage` included, critic fix V2): totals only
+ *    grow. The lease is checked between chunks.
  * 3. Paid: charges once (`MatchRunSettlementService.chargeOnce`), then the
  *    compare-and-set to `completed`; its winner settles.
  *
@@ -212,7 +160,6 @@ export class MatchRunWorker {
     private readonly prisma: PrismaService,
     private readonly matching: MatchingService,
     private readonly postings: JobPostingsService,
-    private readonly fingerprints: ProfileFingerprintService,
     private readonly writer: RunResultsWriter,
     private readonly settlement: MatchRunSettlementService,
     private readonly pricing: MatchPricingService,
@@ -289,21 +236,6 @@ export class MatchRunWorker {
       contentHashes: new Map(
         check.jobs.map((job) => [job.posting.id, job.contentHash]),
       ),
-      fingerprint: await this.fingerprints.compute(run.auth0_user_id),
-      readingDeadline: check.reading.wait
-        ? Date.now() + READING_WAIT_MS
-        : undefined,
-      refresh: run.origin === 'refresh',
-      unbilledJobIds: new Set(
-        check.jobs.filter((job) => job.free).map((job) => job.listing.id),
-      ),
-      unchangedSince: new Map(
-        check.jobs.flatMap((job) =>
-          job.unchangedSince ? [[job.posting.id, job.unchangedSince]] : [],
-        ),
-      ),
-      readingPollOnly: check.reading.wait && !check.reading.claim,
-      readingBilled: check.reading.billed,
       scoredPostings: new Set(),
       controller,
       skippedAtStart: check.skipped,
@@ -367,14 +299,9 @@ export class MatchRunWorker {
           posting_id: true,
           custom_description: true,
           hidden_at: true,
-          match_score: true,
-          match_scored_at: true,
-          match_content_hash: true,
-          match_scorer_version: true,
         },
       }),
     ]);
-    const refresh = run.origin === 'refresh';
     const postingById = new Map(rows.map((row) => [row.id, row]));
     const stateById = new Map(states.map((state) => [state.posting_id, state]));
     const serverResolved = isServerResolved(run);
@@ -382,8 +309,6 @@ export class MatchRunWorker {
     const candidates: Array<{
       posting: JobPosting;
       custom_description: string | null;
-      free: boolean;
-      unchangedSince?: RunJob['unchangedSince'];
     }> = [];
     for (const postingId of run.posting_ids) {
       const posting = postingById.get(postingId);
@@ -404,29 +329,11 @@ export class MatchRunWorker {
         candidates.push({
           posting,
           custom_description: state.custom_description,
-          // A refresh is free while the job is still outdated by the
-          // scorer, and writes only over the score it read here.
-          free: refresh && outdatedByScorer({ ...state, posting }),
-          ...(refresh
-            ? {
-                unchangedSince: {
-                  scoredAt: state.match_scored_at,
-                  contentHash: state.match_content_hash,
-                },
-              }
-            : {}),
         });
       }
     }
-    if (refresh) {
-      // Free jobs first, so the cost limit never leaves one out.
-      candidates.sort((a, b) => Number(b.free) - Number(a.free));
-    }
 
     let scored = candidates;
-    // The free match waits for the reading and records its tokens (it is
-    // never charged); a paid run decides below.
-    let reading: ReadingPlan = { wait: true, claim: true, billed: true };
     /** Nothing affordable is left: the run fails with `shortBy`. */
     let stopped = false;
     let estimate: number | null = null;
@@ -435,25 +342,14 @@ export class MatchRunWorker {
       'INSUFFICIENT_BALANCE' | 'COST_LIMIT'
     > = 'INSUFFICIENT_BALANCE';
     if (!run.free && candidates.length > 0) {
-      const [priced, readingCall] = await Promise.all([
+      const [priced, profileChars] = await Promise.all([
         this.pricing.price(
           candidates.map((candidate) => ({
             posting_id: candidate.posting.id,
             ...candidate,
           })),
-          undefined,
-          refresh
-            ? {
-                anyAge: true,
-                freePostingIds: new Set(
-                  candidates
-                    .filter((candidate) => candidate.free)
-                    .map((candidate) => candidate.posting.id),
-                ),
-              }
-            : {},
         ),
-        this.pricing.readingEstimate(userId),
+        this.pricing.profileChars(userId),
       ]);
       // Only the running run of the other lane can be charged before this
       // one ends; queued runs start after it.
@@ -462,68 +358,25 @@ export class MatchRunWorker {
       ).filter(
         (other) => other.lane !== run.lane && other.status === 'running',
       );
-      // Never below 0: a free job always fits, whatever the other lane holds.
       const available = Math.max(
         0,
         (await this.billing.getBalanceCents(userId)) -
           (await this.userState.heldCents(this.prisma, userId, others)),
       );
-      // A refresh never extracts: a job whose requirements left the cache
-      // since it was queued is left out, never priced or charged.
-      const kept = refresh
-        ? candidates.filter((candidate, index) => {
-            if (priced[index].cached) {
-              return true;
-            }
-            skipped.push(
-              skippedJson({
-                postingId: candidate.posting.id,
-                reason: 'EXTRACTION_FAILED',
-              }),
-            );
-            return false;
-          })
-        : candidates;
-      const keptPriced = refresh ? priced.filter((job) => job.cached) : priced;
       const costLimit = Math.min(...costLimits);
       shortBy = costLimit < available ? 'COST_LIMIT' : 'INSUFFICIENT_BALANCE';
-      const budget = Math.min(available, costLimit);
-      const prefixOf = (withReading: boolean) =>
-        this.billing.largestAffordablePrefix(
-          keptPriced,
-          budget,
-          keptPriced.length,
-          { reading: withReading ? readingCall : null },
-        );
-      // A reading call is made, and billed, only when the agreed cost has
-      // room for it with every job (a run queued before a profile edit is
-      // not refused for it), or when every job is free (so is the reading).
-      // Otherwise the run starts none: it waits, at no cost, for a reading
-      // another lane or instance is making, or uses the stored one; an edit
-      // during it is read by a later run.
-      const allFree = keptPriced.every((job) => job.free);
-      const readingNeeded = readingCall !== null;
-      let prefix = prefixOf(readingNeeded);
-      if (readingNeeded && !allFree && prefix.jobs < keptPriced.length) {
-        prefix = prefixOf(false);
-        reading = { wait: readingCall.underWay, claim: false, billed: false };
-      } else {
-        reading = {
-          wait: readingNeeded,
-          claim: readingNeeded,
-          billed: readingNeeded,
-        };
-      }
-      if (kept.length > 0 && prefix.jobs === 0) {
+      const prefix = this.billing.largestAffordablePrefix(
+        priced,
+        Math.min(available, costLimit),
+        priced.length,
+        { profileChars },
+      );
+      if (prefix.jobs === 0) {
         stopped = true;
       }
-      scored = kept.slice(0, prefix.jobs);
+      scored = candidates.slice(0, prefix.jobs);
       estimate = prefix.costCents;
-      reading = {
-        ...reading,
-        billed: reading.billed && scored.some((candidate) => !candidate.free),
-      };
-      for (const candidate of kept.slice(prefix.jobs)) {
+      for (const candidate of candidates.slice(prefix.jobs)) {
         skipped.push(
           skippedJson({ postingId: candidate.posting.id, reason: shortBy }),
         );
@@ -549,16 +402,11 @@ export class MatchRunWorker {
     return {
       kind: 'score',
       skipped,
-      reading,
-      jobs: scored.map(
-        ({ posting, custom_description, free, unchangedSince }) => ({
-          posting,
-          listing: listingForUser(posting, custom_description),
-          contentHash: contentHashForUser(posting, custom_description),
-          free,
-          ...(unchangedSince ? { unchangedSince } : {}),
-        }),
-      ),
+      jobs: scored.map(({ posting, custom_description }) => ({
+        posting,
+        listing: listingForUser(posting, custom_description),
+        contentHash: contentHashForUser(posting, custom_description),
+      })),
     };
   }
 
@@ -592,16 +440,6 @@ export class MatchRunWorker {
         signal: context.controller.signal,
         // A card scored on its own overtakes the extractions of bulk runs.
         priority: run.lane === 'single' ? 'high' : 'normal',
-        // A run is background work: it may wait for a fresh profile
-        // reading, so its scores use it.
-        readingDeadline: context.readingDeadline,
-        ...(context.readingPollOnly ? { readingPollOnly: true } : {}),
-        ...(context.refresh
-          ? {
-              cachedRequirementsOnly: true,
-              unbilledJobIds: context.unbilledJobIds,
-            }
-          : {}),
         onJobEvaluated: (event) => {
           writes = writes
             .then(() => this.recordEvaluation(context, event))
@@ -652,7 +490,7 @@ export class MatchRunWorker {
         ? await this.writeScore(tx, context, posting, event.score, now)
         : false;
 
-      if (written || event.usage || !event.score) {
+      if (written || event.usage.length > 0 || !event.score) {
         const current = await tx.jobMatchRun.findUniqueOrThrow({
           where: { id: run.id },
           select: { usage: true, skipped: true },
@@ -660,8 +498,11 @@ export class MatchRunWorker {
         const data: Prisma.JobMatchRunUpdateInput = written
           ? { scored: { increment: 1 } }
           : {};
-        if (event.usage) {
-          data.usage = [...jsonArray(current.usage), toUsageJson(event.usage)];
+        if (event.usage.length > 0) {
+          data.usage = [
+            ...jsonArray(current.usage),
+            ...event.usage.map(toUsageJson),
+          ];
         }
         if (!event.score) {
           data.skipped = [
@@ -684,8 +525,8 @@ export class MatchRunWorker {
   /**
    * After a chunk's `matchJobs` returned: its scores (again, which
    * reconciles a job write that failed) and the run totals summed over
-   * every finished chunk (`totals`, updated here), with the tokens of a
-   * profile reading the chunk made. `scored`, `skipped` and `usage` are
+   * every finished chunk (`totals`, updated here). `scored`, `skipped`
+   * and `usage` are
    * recomputed, which reconciles any event write that failed; they only
    * grow.
    *
@@ -699,8 +540,7 @@ export class MatchRunWorker {
     const { run } = context;
     const now = new Date();
     // The postings a score write updated, this chunk's final writes added
-    // below (a refresh's event write already moved the row, so its final
-    // write is a no-op).
+    // below.
     const scoredPostings = new Set(context.scoredPostings);
     const next: ChunkTotals = {
       scored: totals.scored,
@@ -711,13 +551,7 @@ export class MatchRunWorker {
           return posting ? [posting.id] : [];
         }),
       ],
-      usage: [
-        ...totals.usage,
-        ...result.usage,
-        ...(result.readingUsage && context.readingBilled
-          ? [result.readingUsage]
-          : []),
-      ],
+      usage: [...totals.usage, ...result.usage],
       cachedJobs: totals.cachedJobs + result.cachedJobs,
     };
 
@@ -786,13 +620,9 @@ export class MatchRunWorker {
       posting.id,
       score,
       {
-        fingerprint: context.fingerprint,
         contentHash:
           context.contentHashes.get(posting.id) ?? posting.content_hash,
         scoredAt,
-        ...(context.unchangedSince.has(posting.id)
-          ? { unchangedSince: context.unchangedSince.get(posting.id) }
-          : {}),
       },
     );
   }

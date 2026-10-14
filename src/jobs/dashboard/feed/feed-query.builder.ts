@@ -4,7 +4,7 @@ import { DATE_POSTED_DAYS } from '../../dto/job-search-filters.dto';
 import { unknownCurrencyError } from '../../dto/jobs-http-errors';
 import { readStoredScore } from '../../dto/job.mappers';
 import type { OutdatedReason } from '../../dto/job-match-score.dto';
-import { MATCH_SCORER_VERSION } from '../../shared/matching/score-v3.util';
+import { MATCH_SCORER_VERSION } from '../../shared/matching/match-judge.reply';
 import { contentHashForUser } from '../core/custom-description.util';
 import type {
   DatePosted,
@@ -323,8 +323,6 @@ export function eligibilityCondition(
 export interface OutdatedContext {
   /** The user's current profile fingerprint (`ProfileFingerprintService`). */
   fingerprint: string;
-  /** The user has a done profile reading. */
-  hasReading: boolean;
 }
 
 /** The state and posting columns {@link scoreOutdatedReason} reads. */
@@ -343,11 +341,12 @@ export type OutdatedRow = Pick<
  * null without a score), in this order:
  * - `description`: the content scored changed, the posting's or the
  *   description the user pasted ({@link contentHashForUser}; pasting,
- *   changing or removing it counts); refreshing it needs the user;
- * - `scorer`: made by an older scorer (`match_scorer_version` is not
- *   {@link MATCH_SCORER_VERSION}) or in the old format; refreshed for free;
- * - `profile`: the profile fingerprint changed since, or the score was made
- *   from the Skills section only and a profile reading now exists.
+ *   changing or removing it counts); the `outdated` selection leaves it
+ *   out, for the user to re-score from its card;
+ * - `scorer`: made by an earlier scorer (`match_scorer_version` is not
+ *   {@link MATCH_SCORER_VERSION}) or in an earlier format;
+ * - `profile`: the profile fingerprint changed since.
+ * Nothing re-scores by itself: the user re-scores an outdated job.
  */
 export function scoreOutdatedReason(
   row: OutdatedRow,
@@ -366,29 +365,10 @@ export function scoreOutdatedReason(
   if (!stored || row.match_scorer_version !== MATCH_SCORER_VERSION) {
     return 'scorer';
   }
-  if (
-    row.match_profile_fingerprint !== context.fingerprint ||
-    (stored.basedOnSkillsOnly && context.hasReading)
-  ) {
+  if (row.match_profile_fingerprint !== context.fingerprint) {
     return 'profile';
   }
   return null;
-}
-
-/**
- * Whether refreshing the stored score is free: {@link scoreOutdatedReason}
- * says `scorer` (an older scorer or the old format, on content that has
- * not changed), which does not depend on the profile. A platform upgrade.
- */
-export function outdatedByScorer(
-  row: Omit<OutdatedRow, 'match_profile_fingerprint'>,
-): boolean {
-  return (
-    scoreOutdatedReason(
-      { ...row, match_profile_fingerprint: null },
-      { fingerprint: '', hasReading: false },
-    ) === 'scorer'
-  );
 }
 
 /**

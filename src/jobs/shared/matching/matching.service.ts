@@ -9,7 +9,6 @@ import {
   RequirementExtraction,
   RequirementExtractorService,
 } from '../extraction/requirement-extractor.service';
-import type { ExtractedRequirements } from '../types/job-requirements.types';
 import {
   JobMatchScore,
   MatchJobsHooks,
@@ -17,33 +16,29 @@ import {
   UserMatchProfile,
   MAX_JOBS_PER_MATCH,
 } from './matching.types';
+import { MatchJudgeService } from './match-judge.service';
+import { buildProfileInput, profileFingerprint } from './profile-input';
 import {
   calculateYearsOfExperience,
   parseProfileDate,
   ExperiencePeriod,
 } from './experience-duration.util';
 import { tokenize } from './text-similarity.util';
-import { ScoreV3Service, type V3Reading } from './score-v3.service';
 
 /**
- * How many jobs of one `matchJobs` batch have their requirements extracted
- * at once.
+ * How many jobs of one `matchJobs` batch are evaluated at once (each: its
+ * posting reading, then its judge call).
  *
- * Each uncached job costs one quality-model extraction call, so an unbounded
- * `Promise.all` over a large result set would open dozens of simultaneous LLM
- * requests and trip provider rate limits. Four in parallel already exceeded a
- * Bedrock account's per-minute quota for the quality model, so the default is
- * 2; set `JOBS_MATCH_CONCURRENCY` (1 to 8) for accounts with more headroom.
+ * The model calls of the whole process are capped apart from this: the
+ * quality-model extractions by `JOBS_EXTRACTION_MAX_INFLIGHT` (default 3;
+ * four in parallel once exceeded a Bedrock account's per-minute quota for
+ * that model) and the fast-model judge calls by `JOBS_JUDGE_MAX_INFLIGHT`
+ * (default 6), card batches first in both. The default of 4 per run keeps
+ * the judge, which every job calls, busy while cached jobs skip the
+ * extraction; set `JOBS_MATCH_CONCURRENCY` (1 to 8) to change it.
  * Throttled calls are retried with backoff either way.
- *
- * The bulk and single match lanes run batches side by side, so the calls of
- * the whole process are also capped, by `JOBS_EXTRACTION_MAX_INFLIGHT`
- * (default 3; see `extractionMaxInflight`), card batches first. A slot
- * takes about 9 s per extraction (measured), so 80 uncached jobs take about
- * 6 minutes at 2 per run and about 3 at 4. Raise both (4 per run, 6 per
- * process) only after confirming the quality model's quota.
  */
-export const DEFAULT_MATCH_CONCURRENCY = 2;
+export const DEFAULT_MATCH_CONCURRENCY = 4;
 const MAX_MATCH_CONCURRENCY = 8;
 
 /** Extraction parallelism from `JOBS_MATCH_CONCURRENCY`, clamped to 1..8. */
@@ -60,18 +55,23 @@ export function matchConcurrency(
 /** Cap on keywords retained for domain inference, to bound prompt/CPU cost. */
 const MAX_DOMAIN_KEYWORDS = 200;
 
-/** The reading a batch scores with, and the tokens it cost the batch. */
-interface ReadingForBatch {
-  reading: V3Reading;
-  usage: TokenUsage | null;
-}
-
-/** What extracting and scoring one job produced. */
+/** What extracting and judging one job produced. */
 interface JobOutcome {
   /** Null when the job could not be scored. */
   score: JobMatchScore | null;
-  usage: TokenUsage | null;
+  /** The tokens of its extraction and judge calls, one entry each. */
+  usage: TokenUsage[];
   fromCache: boolean;
+}
+
+/** The profile the judge reads ({@link MatchingService.readProfile}). */
+export interface JudgeProfile {
+  /** `buildProfileInput` of the ACTIVE items: the judge's profile block. */
+  input: string;
+  /** `profileFingerprint` of those items, stored with each score. */
+  fingerprint: string;
+  /** How many items it holds. */
+  items: number;
 }
 
 @Injectable()
@@ -80,7 +80,7 @@ export class MatchingService {
     private readonly profileVersionService: ProfileVersionService,
     private readonly requirementExtractor: RequirementExtractorService,
     private readonly logger: LoggerService,
-    private readonly scoreV3: ScoreV3Service,
+    private readonly judge: MatchJudgeService,
   ) {
     this.logger.log('MatchingService initialized');
   }
@@ -88,22 +88,22 @@ export class MatchingService {
   /**
    * Score a batch of job listings against a user's profile.
    *
-   * The profile is loaded once and reused across the batch, and so is the
-   * profile reading the scores read: loaded while the jobs' requirements
-   * are extracted (bounded by {@link matchConcurrency}), and waited for until
-   * `hooks.readingDeadline` when there is no fresh one. Without any
-   * reading, a fallback built from the SKILLS section is used. Each job is
-   * then scored in code (`ScoreV3Service.score`, no LLM call).
+   * The profile is read once for the batch. Each job's requirements come
+   * from the posting reading (cached, else extracted; bounded by
+   * {@link matchConcurrency}), then one judge call
+   * (`MatchJudgeService.judge`) reads the whole profile, the job and its
+   * requirement list and returns the score.
    *
    * A job whose extraction throws or falls back to keyword extraction, or
-   * whose scoring fails, is returned in `failed` rather than with a zero
-   * score, because a zero would be indistinguishable from a genuine "you
-   * match nothing here".
+   * whose judge reply cannot be read (after one retry) or whose judge call
+   * fails, is returned in `failed` rather than with a zero score, because a
+   * zero would be indistinguishable from a genuine "you match nothing here".
+   * The tokens of every call that returned are reported either way.
    *
    * @param userId - Auth0 user ID whose profile is scored
    * @param jobs - listings to score, at most {@link MAX_JOBS_PER_MATCH}
-   * @param hooks - progress callbacks, a cancel signal and the wait for the
-   *   reading; the scores are the same without them
+   * @param hooks - progress callbacks, a cancel signal and the priority;
+   *   the scores are the same without them
    * @throws RangeError when more than {@link MAX_JOBS_PER_MATCH} jobs are given
    * @throws the reason of `hooks.signal` once it is aborted
    */
@@ -124,46 +124,28 @@ export class MatchingService {
         matches: [],
         failed: [],
         usage: [],
-        readingUsage: null,
         cachedJobs: 0,
         extractedJobs: 0,
       };
     }
 
-    const profile = await this.buildUserProfile(userId);
-
-    // Counts only: profile text such as the role title stays out of logs
-    // that carry the user id.
+    const profile = await this.readProfile(userId);
+    // A count only: profile text stays out of logs that carry the user id.
     this.logger.log(
-      `Matching ${jobs.length} job(s) for user ${userId}: ` +
-        `${profile.skills.length} skills, ${profile.yearsOfExperience}y experience`,
-    );
-
-    // The reading is loaded, and waited for when the caller allows it,
-    // while the jobs are extracted; the wait stops once every job is
-    // evaluated or the match is cancelled.
-    const readingStop = new AbortController();
-    const stopReading = () => readingStop.abort();
-    hooks.signal?.addEventListener('abort', stopReading, { once: true });
-    const reading = this.loadReading(
-      userId,
-      profile,
-      hooks.readingDeadline,
-      readingStop.signal,
-      !hooks.readingPollOnly,
+      `Judging ${jobs.length} job(s) for user ${userId} against ${profile.items} profile item(s)`,
     );
 
     const outcomes = await this.mapWithConcurrency(
       jobs,
       matchConcurrency(),
       async (job) => {
-        const outcome = await this.evaluateJob(profile, job, reading, hooks);
+        const outcome = await this.evaluateJob(profile, job, hooks);
         if (!hooks.onJobEvaluated) return outcome;
         try {
           await hooks.onJobEvaluated({
             job,
             score: outcome.score && { ...outcome.score },
-            usage: outcome.usage,
+            usage: [...outcome.usage],
             fromCache: outcome.fromCache,
           });
         } catch (error) {
@@ -175,10 +157,7 @@ export class MatchingService {
         return outcome;
       },
       () => hooks.signal?.aborted === true,
-    ).finally(() => {
-      hooks.signal?.removeEventListener('abort', stopReading);
-      readingStop.abort();
-    });
+    );
 
     // A cancelled match returns no result.
     hooks.signal?.throwIfAborted();
@@ -189,7 +168,7 @@ export class MatchingService {
     let cachedJobs = 0;
 
     outcomes.forEach((outcome, index) => {
-      if (outcome.usage) usage.push(outcome.usage);
+      usage.push(...outcome.usage);
       if (!outcome.score) {
         failed.push(jobs[index]);
         return;
@@ -208,18 +187,37 @@ export class MatchingService {
       matches,
       failed,
       usage,
-      // Settled: every scored job awaited it, and the wait has stopped.
-      readingUsage: (await reading).usage,
       cachedJobs,
       extractedJobs: matches.length - cachedJobs,
     };
   }
 
   /**
-   * Assemble the scoring profile from the user's active profile items.
-   *
-   * Exposed for reuse by callers that need the same derived view (for example
-   * a query builder generating searches from the profile).
+   * The user's ACTIVE profile items as the judge reads them, in a stable
+   * order (section, then creation, then id), and their fingerprint: what
+   * a batch is judged against, read once per batch, and what the billing
+   * estimate sizes the judge calls from. Makes no LLM call.
+   */
+  async readProfile(userId: string): Promise<JudgeProfile> {
+    const items = [
+      ...(await this.profileVersionService.getActiveProfile(userId)),
+    ].sort(
+      (a, b) =>
+        a.section_type.localeCompare(b.section_type) ||
+        a.created_at.getTime() - b.created_at.getTime() ||
+        a.id.localeCompare(b.id),
+    );
+    return {
+      input: buildProfileInput(items),
+      fingerprint: profileFingerprint(items.map((item) => item.id)),
+      items: items.length,
+    };
+  }
+
+  /**
+   * A derived view of the user's active profile items, for callers that
+   * need it (the search query builder and the search draft). Scoring reads
+   * the whole profile instead.
    */
   async buildUserProfile(userId: string): Promise<UserMatchProfile> {
     const items = await this.profileVersionService.getActiveProfile(userId);
@@ -423,41 +421,32 @@ export class MatchingService {
   }
 
   /**
-   * Extract and score one job, converting any failure into an unscored
-   * outcome.
-   *
-   * Isolating failures per job keeps one unparseable listing, or one
-   * extraction outage, from discarding an entire page of otherwise good
-   * matches. Usage is kept even for a failed job, since the tokens were
-   * spent, except for a job in `hooks.unbilledJobIds`.
+   * Evaluate one job: its requirements from the posting reading, then the
+   * judge. Never throws: a failure leaves the job unscored (logged), with
+   * the tokens of the calls that returned, so one bad job cannot discard a
+   * page of otherwise good matches.
    */
   private async evaluateJob(
-    profile: UserMatchProfile,
+    profile: JudgeProfile,
     job: JobListing,
-    reading: Promise<ReadingForBatch>,
     hooks: MatchJobsHooks,
   ): Promise<JobOutcome> {
-    const billed = (usage: TokenUsage | null): TokenUsage | null =>
-      hooks.unbilledJobIds?.has(job.id) ? null : usage;
-
+    const priority = hooks.priority ?? 'normal';
     let extraction: RequirementExtraction;
     try {
       extraction = await this.requirementExtractor.extractRequirementsWithUsage(
         job,
-        {
-          priority: hooks.priority ?? 'normal',
-          ...(hooks.cachedRequirementsOnly ? { cachedOnly: true } : {}),
-        },
+        { priority },
       );
     } catch (error) {
       this.logger.error(
         `Failed to extract requirements for job "${job.title}" (${job.id}): ${(error as Error).message}`,
         (error as Error).stack,
       );
-      return { score: null, usage: null, fromCache: false };
+      return { score: null, usage: [], fromCache: false };
     }
 
-    const usage = billed(extraction.usage);
+    const usage = extraction.usage ? [extraction.usage] : [];
     const { fromCache } = extraction;
 
     if (extraction.fallback) {
@@ -468,76 +457,35 @@ export class MatchingService {
     }
 
     try {
-      const score = await this.scoreJob(
-        profile,
+      const judged = await this.judge.judge(
+        profile.input,
         job,
-        (await reading).reading,
         extraction.requirements.requirements,
+        priority,
       );
-      return { score, usage, fromCache };
+      usage.push(...judged.usage);
+      if (!judged.score) {
+        return { score: null, usage, fromCache };
+      }
+      return {
+        score: {
+          ...judged.score,
+          jobId: job.id,
+          source: job.source,
+          jobTitle: job.title,
+          company: job.company,
+          profileFingerprint: profile.fingerprint,
+        },
+        usage,
+        fromCache,
+      };
     } catch (error) {
       this.logger.error(
-        `Failed to score job "${job.title}" (${job.id}): ${(error as Error).message}`,
+        `Failed to judge job "${job.title}" (${job.id}): ${(error as Error).message}`,
         (error as Error).stack,
       );
       return { score: null, usage, fromCache };
     }
-  }
-
-  /** One job's score ({@link ScoreV3Service.score}) with its listing. */
-  private async scoreJob(
-    profile: UserMatchProfile,
-    job: JobListing,
-    reading: V3Reading,
-    requirements: ExtractedRequirements,
-  ): Promise<JobMatchScore> {
-    const score = await this.scoreV3.score(reading, profile, requirements);
-    return {
-      ...score,
-      jobId: job.id,
-      source: job.source,
-      jobTitle: job.title,
-      company: job.company,
-      readingFingerprint: reading.fingerprint,
-    };
-  }
-
-  /**
-   * The reading the batch scores with. With a `deadline` a missing or
-   * stale reading is waited for until then, or until `signal` aborts, and
-   * may be read (with `claim` false, only one under way is waited for);
-   * without one the stored reading is used and no reading is
-   * started (a run whose agreed cost has no room for one). Without any
-   * reading, or when it cannot be loaded (logged), a fallback built from
-   * the SKILLS section: a job never fails because of the reading. Never
-   * rejects.
-   */
-  private async loadReading(
-    userId: string,
-    profile: UserMatchProfile,
-    deadline: number | undefined,
-    signal: AbortSignal,
-    claim: boolean,
-  ): Promise<ReadingForBatch> {
-    let usage: TokenUsage | null = null;
-    try {
-      const found =
-        deadline === undefined
-          ? await this.scoreV3.readingFor(userId)
-          : await this.scoreV3.readingFor(userId, { deadline, signal, claim });
-      usage = found.usage;
-      if (found.reading) {
-        return { reading: found.reading, usage };
-      }
-    } catch (error) {
-      this.logger.warn(
-        `The profile reading of user ${userId} could not be loaded: ${(error as Error).message}`,
-      );
-    }
-    this.logger.log(
-      `Scoring user ${userId} with a fallback reading of ${profile.skills.length} listed skills`,
-    );
-    return { reading: await this.scoreV3.fallbackReading(profile), usage };
   }
 
   /**

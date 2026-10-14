@@ -3,7 +3,7 @@ import type { JobMatchScore } from '../../shared/matching/matching.types';
 import {
   MATCH_SCORE_VERSION,
   MATCH_SCORER_VERSION,
-} from '../../shared/matching/score-v3.util';
+} from '../../shared/matching/match-judge.reply';
 import { FEED_MAX_POSTINGS } from '../core/jobs-dashboard.constants';
 import { RunResultsWriter } from './run-results.writer';
 
@@ -314,34 +314,41 @@ describe('RunResultsWriter', () => {
 
   describe('writeScore', () => {
     const scoredAt = new Date('2026-10-08T11:00:00Z');
+    const requirements: JobMatchScore['requirements'] = [
+      { text: 'TypeScript', kind: 'must', met: true, evidence: 'Built APIs' },
+      { text: 'Kafka', kind: 'nice', met: false, evidence: null },
+    ];
+    const experience: JobMatchScore['experience'] = {
+      verdict: 'meets',
+      note: 'Four years, as asked.',
+      candidateYears: 4,
+      candidateLevel: 'mid',
+      requiredYears: 3,
+      requiredLevel: 'mid',
+    };
+    const role: JobMatchScore['role'] = {
+      verdict: 'match',
+      note: 'Backend work, as before.',
+      category: 'backend',
+    };
     const score = (overrides: Partial<JobMatchScore> = {}): JobMatchScore => ({
       jobId: 'ext-1',
       source: 'fixture',
       jobTitle: 'Engineer',
       company: 'Acme',
-      readingFingerprint: 'reading-fp',
+      profileFingerprint: 'judged-fp',
       version: MATCH_SCORE_VERSION,
-      readingId: 'reading-1',
-      threshold: 0.4,
+      model: 'fast-model',
       overall: 79.6,
-      parts: { must: 80, nice: 50, experience: null, role: null },
-      requirements: [],
-      experience: {
-        years: 4,
-        statedYears: null,
-        datedYears: 4,
-        level: 'mid',
-        minYears: 0,
-        jobLevel: 'mid',
-      },
-      role: { category: null, strength: null, levelFit: 100 },
-      summary: 'You meet 1 of 1 must-have requirements.',
-      basedOnSkillsOnly: false,
+      requirements,
+      experience,
+      role,
+      summary: 'A strong fit for this backend role.',
       ...overrides,
     });
-    const context = { fingerprint: 'run-fp', contentHash: 'hash', scoredAt };
+    const context = { contentHash: 'hash', scoredAt };
 
-    it('stores the rounded overall, its tier, the score, the reading and what it was computed from', async () => {
+    it('stores the rounded overall, its tier, the judged score and what it was computed from', async () => {
       await expect(
         writer.writeScore(asTx(), USER, 'p1', score(), context),
       ).resolves.toBe(true);
@@ -359,57 +366,41 @@ describe('RunResultsWriter', () => {
         data: {
           match_overall: 80,
           match_tier: 'strong',
+          // The section 1 fields plus the model; no identity, no fingerprint.
           match_score: {
             version: MATCH_SCORE_VERSION,
-            readingId: 'reading-1',
-            threshold: 0.4,
+            model: 'fast-model',
             overall: 79.6,
-            parts: { must: 80, nice: 50, experience: null, role: null },
-            requirements: [],
-            experience: {
-              years: 4,
-              statedYears: null,
-              datedYears: 4,
-              level: 'mid',
-              minYears: 0,
-              jobLevel: 'mid',
-            },
-            role: { category: null, strength: null, levelFit: 100 },
-            summary: 'You meet 1 of 1 must-have requirements.',
-            basedOnSkillsOnly: false,
+            requirements,
+            experience,
+            role,
+            summary: 'A strong fit for this backend role.',
           },
           match_scored_at: scoredAt,
-          // The fingerprint of the profile the reading read.
-          match_profile_fingerprint: 'reading-fp',
+          // The fingerprint of the profile the judge read.
+          match_profile_fingerprint: 'judged-fp',
           match_content_hash: 'hash',
-          match_reading_id: 'reading-1',
           match_scorer_version: MATCH_SCORER_VERSION,
         },
       });
     });
 
-    it("stores the run's fingerprint and no reading for a score made with the fallback reading", async () => {
-      await writer.writeScore(
-        asTx(),
-        USER,
-        'p1',
-        score({
-          readingId: null,
-          readingFingerprint: null,
-          basedOnSkillsOnly: true,
-        }),
-        context,
-      );
+    it('stores the 80/60 tiers', async () => {
+      for (const overall of [59.4, 59.6, 79.4]) {
+        await writer.writeScore(
+          asTx(),
+          USER,
+          'p1',
+          score({ overall }),
+          context,
+        );
+      }
 
-      expect(tx.userJobState.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            match_profile_fingerprint: 'run-fp',
-            match_reading_id: null,
-            match_score: expect.objectContaining({ basedOnSkillsOnly: true }),
-          }),
-        }),
-      );
+      expect(
+        tx.userJobState.updateMany.mock.calls.map(
+          ([{ data }]: [{ data: { match_tier: string } }]) => data.match_tier,
+        ),
+      ).toEqual(['weak', 'moderate', 'moderate']);
     });
 
     it('says when no row was written', async () => {
@@ -418,27 +409,6 @@ describe('RunResultsWriter', () => {
       await expect(
         writer.writeScore(asTx(), USER, 'p1', score(), context),
       ).resolves.toBe(false);
-    });
-
-    it('writes a refresh only over the score it read (compare-and-set)', async () => {
-      const read = new Date('2026-10-01T09:00:00Z');
-
-      await writer.writeScore(asTx(), USER, 'p1', score(), context);
-      await writer.writeScore(asTx(), USER, 'p1', score(), {
-        ...context,
-        unchangedSince: { scoredAt: read, contentHash: 'old-hash' },
-      });
-
-      const [[plain], [guarded]] = tx.userJobState.updateMany.mock.calls as [
-        [{ where: Record<string, unknown>; data: unknown }],
-        [{ where: Record<string, unknown>; data: unknown }],
-      ];
-      expect(guarded.where).toStrictEqual({
-        ...plain.where,
-        match_scored_at: read,
-        match_content_hash: 'old-hash',
-      });
-      expect(guarded.data).toStrictEqual(plain.data);
     });
   });
 });
