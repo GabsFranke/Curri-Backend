@@ -11,6 +11,10 @@ import { MatchingService } from './matching/matching.service';
 import { JobPostingsService } from './postings/job-postings.service';
 import { PostingBackfillService } from './postings/posting-backfill.service';
 import { ProviderQueryLogService } from './postings/provider-query-log.service';
+import { AshbyProvider } from './providers/ats/ashby.provider';
+import { GreenhouseProvider } from './providers/ats/greenhouse.provider';
+import { LeverProvider } from './providers/ats/lever.provider';
+import { SmartRecruitersProvider } from './providers/ats/smartrecruiters.provider';
 import { CareerjetProvider } from './providers/careerjet.provider';
 import { DeduplicationService } from './providers/deduplication.service';
 import { FantasticJobsProvider } from './providers/deprecated/fantastic-jobs.provider';
@@ -19,6 +23,10 @@ import { HimalayasProvider } from './providers/himalayas.provider';
 import { JobicyProvider } from './providers/jobicy.provider';
 import { ProviderRegistry } from './providers/provider-registry';
 import { createProviderRegistry } from './providers/provider-registry.factory';
+import { RemoteOkProvider } from './providers/remoteok.provider';
+import { SerpApiProvider } from './providers/serpapi.provider';
+import { TheirStackProvider } from './providers/theirstack.provider';
+import { WorkableProvider } from './providers/workable.provider';
 import { JobSearchService } from './services/job-search.service';
 
 /**
@@ -40,33 +48,65 @@ import { JobSearchService } from './services/job-search.service';
     PostingBackfillService,
     ProviderQueryLogService,
     DeduplicationService,
+    GreenhouseProvider,
+    LeverProvider,
+    AshbyProvider,
+    SmartRecruitersProvider,
     HimalayasProvider,
     JobicyProvider,
-    FantasticJobsProvider,
+    RemoteOkProvider,
+    WorkableProvider,
+    TheirStackProvider,
     CareerjetProvider,
+    SerpApiProvider,
+    FantasticJobsProvider,
     FixtureJobProvider,
     {
       // Registration rules (env-driven, ordered) live in the factory.
       provide: ProviderRegistry,
       useFactory: (
-        himalayasProvider: HimalayasProvider,
-        jobicyProvider: JobicyProvider,
-        fantasticProvider: FantasticJobsProvider,
-        careerjetProvider: CareerjetProvider,
-        fixtureProvider: FixtureJobProvider,
+        greenhouse: GreenhouseProvider,
+        lever: LeverProvider,
+        ashby: AshbyProvider,
+        smartRecruiters: SmartRecruitersProvider,
+        himalayas: HimalayasProvider,
+        jobicy: JobicyProvider,
+        remoteOk: RemoteOkProvider,
+        workable: WorkableProvider,
+        theirStack: TheirStackProvider,
+        careerjet: CareerjetProvider,
+        serpApi: SerpApiProvider,
+        fantastic: FantasticJobsProvider,
+        fixture: FixtureJobProvider,
       ) =>
-        createProviderRegistry(
-          himalayasProvider,
-          jobicyProvider,
-          fantasticProvider,
-          careerjetProvider,
-          fixtureProvider,
-        ),
+        createProviderRegistry({
+          greenhouse,
+          lever,
+          ashby,
+          smartRecruiters,
+          himalayas,
+          jobicy,
+          remoteOk,
+          workable,
+          theirStack,
+          careerjet,
+          serpApi,
+          fantastic,
+          fixture,
+        }),
       inject: [
+        GreenhouseProvider,
+        LeverProvider,
+        AshbyProvider,
+        SmartRecruitersProvider,
         HimalayasProvider,
         JobicyProvider,
-        FantasticJobsProvider,
+        RemoteOkProvider,
+        WorkableProvider,
+        TheirStackProvider,
         CareerjetProvider,
+        SerpApiProvider,
+        FantasticJobsProvider,
         FixtureJobProvider,
       ],
     },
