@@ -67,6 +67,8 @@ import { JobFeedService } from '../feed/job-feed.service';
 import { JobsStatusService } from '../feed/jobs-status.service';
 import { JobsBillingService } from '../jobs-billing.service';
 import { ScoreSettingsService } from '../settings/score-settings.service';
+import { SearchDraftService } from '../draft/search-draft.service';
+import { QueryBuilderService } from '../query-builder.service';
 import {
   JobsUserStateService,
   pendingPostingIds,
@@ -136,6 +138,23 @@ const JUDGE_REPLY = JSON.stringify({
   overall: 72,
   reason: 'A plausible frontend fit.',
 });
+
+/** The tokens of one suggest or build call, as the stubbed model reports them. */
+const SUGGEST_USAGE: TokenUsage = {
+  model: 'fast-model',
+  promptTokens: 900,
+  completionTokens: 160,
+};
+
+/** The stubbed model's searches for a suggest or build call. */
+const SUGGEST_REPLY = JSON.stringify([
+  {
+    query: 'frontend developer react',
+    reason: 'You built React interfaces.',
+  },
+  { query: 'web developer typescript', reason: 'You built the checkout.' },
+  { query: 'ui developer', reason: null },
+]);
 
 jest.setTimeout(60_000);
 
@@ -226,17 +245,22 @@ function buildHarness() {
 
   // The fast model (the judge, which answers JUDGE_REPLY) at a Haiku-like
   // price; the quality model (extraction) at the fallback price.
+  // A suggest or build call (by its system prompt) gets SUGGEST_REPLY.
   const judgeModel = {
     modelName: 'fast-model',
-    invoke: jest.fn(() =>
-      Promise.resolve({
-        content: JUDGE_REPLY,
+    invoke: jest.fn((messages: Array<{ content: unknown }>) => {
+      const suggest = String(messages[0]?.content).startsWith(
+        'You suggest job board',
+      );
+      const usage = suggest ? SUGGEST_USAGE : JUDGE_USAGE;
+      return Promise.resolve({
+        content: suggest ? SUGGEST_REPLY : JUDGE_REPLY,
         usage_metadata: {
-          input_tokens: JUDGE_USAGE.promptTokens,
-          output_tokens: JUDGE_USAGE.completionTokens,
+          input_tokens: usage.promptTokens,
+          output_tokens: usage.completionTokens,
         },
-      }),
-    ),
+      });
+    }),
   };
   const llmProxy = {
     getChatModel: jest.fn((group: string) =>
@@ -390,10 +414,21 @@ function buildHarness() {
     userState,
   );
 
+  const searchDraft = new SearchDraftService(
+    prisma,
+    userState,
+    billing,
+    new QueryBuilderService(llmProxy, logger),
+    matching,
+    jobSearch,
+    logger,
+  );
+
   return {
     prisma,
     provider,
     jobSearch,
+    searchDraft,
     postings,
     judgeModel,
     extractor,
@@ -4577,6 +4612,166 @@ describe('job runs on a real database (5899)', () => {
           where: { job_hash: { in: hashes } },
         });
       }
+    });
+  });
+
+  describe('search draft: AI queries and their reasons', () => {
+    const fingerprints = () => new ProfileFingerprintService(h.prisma);
+
+    /** A user with a small profile: one experience and one skill. */
+    async function withProfile(balanceCents: number): Promise<string> {
+      const userId = await createUser({ balanceCents });
+      for (const [section, data] of [
+        [
+          SectionType.EXPERIENCE,
+          {
+            job_title: 'Frontend Developer',
+            company_name: 'Synthetic Shop',
+            description: 'Built the checkout in React.',
+          },
+        ],
+        [SectionType.SKILLS, { skill_name: 'React' }],
+      ] as const) {
+        await h.prisma.profileItemVersion.create({
+          data: {
+            auth0_user_id: userId,
+            canonical_id: randomUUID(),
+            section_type: section,
+            version: 1,
+            status: ProfileItemStatus.ACTIVE,
+            created_by: CreatorType.USER,
+            data,
+          },
+        });
+      }
+      return userId;
+    }
+
+    const settingsOf = (userId: string) =>
+      h.prisma.jobsUserSettings.findUniqueOrThrow({
+        where: { auth0_user_id: userId },
+      });
+
+    const suggestCalls = () =>
+      h.judgeModel.invoke.mock.calls.filter(([messages]) =>
+        String((messages as Array<{ content: unknown }>)[0].content).startsWith(
+          'You suggest job board',
+        ),
+      ).length;
+
+    it('stores the reasons of a free build and of a suggestion, keeps them through PUT, and drops a reason with its query', async () => {
+      const userId = await withProfile(1000);
+
+      const built = await h.searchDraft.build(userId, 'seed');
+
+      expect(built.charge).toBeNull();
+      expect(built.built.queries).toEqual([
+        'frontend developer react',
+        'web developer typescript',
+        'ui developer',
+      ]);
+      let row = await settingsOf(userId);
+      expect(row.draft_queries).toEqual(built.built.queries);
+      expect(row.ai_query_keys).toEqual(built.built.queries);
+      expect(row.ai_query_reasons).toEqual({
+        'frontend developer react': 'You built React interfaces.',
+        'web developer typescript': 'You built the checkout.',
+      });
+      // Cached under the fingerprint the scores use.
+      const user = await h.prisma.appUser.findUniqueOrThrow({
+        where: { auth0_user_id: userId },
+        select: { preferences: true },
+      });
+      expect(
+        (user.preferences as Record<string, { fingerprint: string }>)
+          .jobs_initial_queries.fingerprint,
+      ).toBe(await fingerprints().compute(userId));
+      expect(await chargesOf(userId)).toHaveLength(0);
+
+      // The user removes one AI query and types one: its reason goes.
+      const put = await h.searchDraft.put(userId, {
+        queries: ['frontend developer react', 'ui developer', 'react jobs'],
+      });
+      expect(put.aiQueryReasons).toEqual({
+        'frontend developer react': 'You built React interfaces.',
+      });
+
+      // Suggest appends the new ones with their reasons, paid once.
+      const suggested = await h.searchDraft.suggest(userId);
+      expect(suggested.suggestions).toEqual(['web developer typescript']);
+      row = await settingsOf(userId);
+      expect(row.ai_query_reasons).toEqual({
+        'frontend developer react': 'You built React interfaces.',
+        'web developer typescript': 'You built the checkout.',
+      });
+      expect(row.suggest_started_at).toBeNull();
+      const charges = await chargesOf(userId);
+      expect(charges).toHaveLength(1);
+      expect(charges[0].amount_cents.toNumber()).toBe(-costOf([SUGGEST_USAGE]));
+      expect(suggested.charge.costCents).toBe(costOf([SUGGEST_USAGE]));
+    });
+
+    it('builds again for free while the free match is unused, then charges a build after it, and serves the cached list of the current profile with no call', async () => {
+      const userId = await withProfile(1000);
+      await h.searchDraft.build(userId, 'seed');
+      const before = suggestCalls();
+
+      // The same profile: the cached list, no call, no charge.
+      const cached = await h.searchDraft.build(userId, 'replace');
+      expect(suggestCalls()).toBe(before);
+      expect(cached.charge).toBeNull();
+
+      // A profile edit after the free match: a paid rebuild.
+      await h.userState.claimFreeMatch(userId);
+      await h.prisma.profileItemVersion.create({
+        data: {
+          auth0_user_id: userId,
+          canonical_id: randomUUID(),
+          section_type: SectionType.SKILLS,
+          version: 1,
+          status: ProfileItemStatus.ACTIVE,
+          created_by: CreatorType.USER,
+          data: { skill_name: 'TypeScript' },
+        },
+      });
+      const paid = await h.searchDraft.build(userId, 'replace');
+
+      expect(suggestCalls()).toBe(before + 1);
+      expect(paid.charge).toMatchObject({
+        free: false,
+        costCents: costOf([SUGGEST_USAGE]),
+      });
+      const charges = await chargesOf(userId);
+      expect(charges).toHaveLength(1);
+      expect(charges[0].description).toBe(
+        'Jobs For You: searches built from the profile',
+      );
+      expect(await balanceOf(userId)).toBeCloseTo(
+        1000 - costOf([SUGGEST_USAGE]),
+        4,
+      );
+      expect((await settingsOf(userId)).suggest_started_at).toBeNull();
+
+      // Built again for the same profile: cached, no call, no charge.
+      const again = await h.searchDraft.build(userId, 'replace');
+      expect(suggestCalls()).toBe(before + 1);
+      expect(again.charge).toBeNull();
+      expect(await chargesOf(userId)).toHaveLength(1);
+    });
+
+    it('refuses a paid build the balance does not cover with 402, and writes nothing', async () => {
+      const userId = await withProfile(0);
+      await h.userState.claimFreeMatch(userId);
+      const before = suggestCalls();
+
+      await expect(h.searchDraft.build(userId, 'seed')).rejects.toBeInstanceOf(
+        InsufficientFundsException,
+      );
+
+      expect(suggestCalls()).toBe(before);
+      const row = await settingsOf(userId);
+      expect(row.draft_queries).toEqual([]);
+      expect(row.suggest_started_at).toBeNull();
     });
   });
 
