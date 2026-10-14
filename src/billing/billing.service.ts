@@ -726,7 +726,7 @@ export class BillingService {
 
       if (!options.quiet) {
         this.logger.debug(
-          `Cost calculation: base=${baseCostDollars.toFixed(6)}, with ${this.markupPercentage}% markup=${totalCostDollars.toFixed(6)}, final=${costCents.toString()} cents`,
+          `Cost calculation: base=$${baseCostDollars.toFixed(6)}, with ${this.markupPercentage}% markup=$${totalCostDollars.toFixed(6)}, final=${costCents.toString()} cents`,
         );
       }
 
