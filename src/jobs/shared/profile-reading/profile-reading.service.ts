@@ -221,9 +221,10 @@ function pause(ms: number, signal?: AbortSignal): Promise<void> {
 
 /**
  * The reading fingerprint: `sha256` of the sorted ids of the user's ACTIVE
- * profile versions of every section, first 32 hex chars. Unlike
- * `ProfileFingerprintService` (SKILLS and EXPERIENCE only, for today's
- * scorer), every section counts, since the reading reads them all.
+ * profile versions of every section (the reading reads them all), first 32
+ * hex chars. It is also the profile fingerprint each score stores
+ * (`ProfileFingerprintService`), so a score made with the reading of the
+ * current profile is not outdated.
  */
 export function readingFingerprint(versionIds: string[]): string {
   return createHash('sha256')

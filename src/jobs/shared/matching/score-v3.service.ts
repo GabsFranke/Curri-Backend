@@ -112,7 +112,9 @@ export class ScoreV3Service {
    * skill per SKILLS name (with {@link FALLBACK_SKILL_EVIDENCE}), embedded
    * through the phrase cache as `search_document`; role strengths from
    * `describeCandidateRole`; seniority as inferred there; no stated years.
-   * When the embeddings fail, the skills still match by name.
+   * When the embeddings fail, the skills still match by name, but only by
+   * name: with embeddings down, the fallback helps only the jobs whose
+   * requirements name a listed skill (or its synonym), none by meaning.
    */
   async fallbackReading(profile: UserMatchProfile): Promise<V3Reading> {
     const candidate = describeCandidateRole(profile);
