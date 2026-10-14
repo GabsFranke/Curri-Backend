@@ -5,7 +5,7 @@
  * Every company name is invented and every URL uses a reserved example
  * domain (RFC 2606), so nothing here refers to a real employer or posting.
  * The set is deliberately varied so the Jobs For You UI and the matcher can be
- * exercised end to end without a JSearch key:
+ * exercised end to end without calling a real job board:
  *
  * - roles across frontend, backend, full stack, data, devops and product
  * - remote and on-site, full-time, part-time and contract

@@ -57,7 +57,7 @@ export interface JobListing {
   salaryPeriod?: SalaryPeriod;
   /** Date the job was posted */
   postedDate: Date;
-  /** Source provider identifier (e.g., "jsearch", "indeed") */
+  /** Source provider identifier (e.g., "himalayas", "jobicy") */
   source: string;
   /**
    * All source provider tags when listing is merged from multiple providers.

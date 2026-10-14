@@ -103,7 +103,7 @@ export function cleanFilterTerm(term: string): string {
  * Anything that is not a string (for example an array from a repeated query
  * parameter) passes through unchanged for the validators.
  *
- * @example `?sources=jsearch, fixture` becomes `['jsearch', 'fixture']`
+ * @example `?sources=himalayas, jobicy` becomes `['himalayas', 'jobicy']`
  */
 export function splitCommaList({ obj, key }: RawTransformParams): unknown {
   const raw = obj[key];

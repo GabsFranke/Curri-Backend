@@ -23,7 +23,7 @@ export type JobProviderErrorKind =
  * provider failures as `degraded` results.
  */
 export class JobProviderError extends Error {
-  /** Source id of the provider that failed (e.g. `"jsearch"`). */
+  /** Source id of the provider that failed (e.g. `"himalayas"`). */
   readonly provider: string;
   readonly kind: JobProviderErrorKind;
   /** Upstream HTTP status, when there was one. */

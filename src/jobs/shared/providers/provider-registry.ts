@@ -28,9 +28,9 @@ export function listingTermsOf(
  * @example
  * ```typescript
  * const registry = new ProviderRegistry();
- * registry.register(jsearchProvider);
+ * registry.register(himalayasProvider);
  * registry.register(fixtureProvider);
- * registry.getSources(); // ['jsearch', 'fixture']
+ * registry.getSources(); // ['himalayas', 'fixture']
  * registry.get('fixture'); // fixtureProvider
  * ```
  *

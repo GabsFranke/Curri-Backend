@@ -14,8 +14,8 @@ import {
   fantasticSeniority,
   mergeEndpoints,
 } from './fantastic-jobs.provider';
-import { REGION_COUNTRY_CODES } from '../countries/regions';
-import { JobProviderError } from '../errors/job-errors';
+import { REGION_COUNTRY_CODES } from '../../countries/regions';
+import { JobProviderError } from '../../errors/job-errors';
 
 // Mock axios: the real Fantastic.jobs API is never called.
 jest.mock('axios', () => ({
@@ -25,7 +25,7 @@ jest.mock('axios', () => ({
 }));
 
 const mockWarn = jest.fn();
-jest.mock('../../../logger/logger.service', () => ({
+jest.mock('../../../../logger/logger.service', () => ({
   LoggerService: jest.fn().mockImplementation(() => ({
     warn: mockWarn,
     log: jest.fn(),

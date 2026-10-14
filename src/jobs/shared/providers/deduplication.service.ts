@@ -47,13 +47,13 @@ const TRACKING_PARAMS = new Set([
  * ```typescript
  * const dedup = new DeduplicationService();
  * const listings = [
- *   { title: 'Senior Dev', url: 'https://example.com/jobs/123', source: 'jsearch', ... },
- *   { title: 'Senior Dev', url: 'https://example.com/jobs/123?utm_source=x', source: 'indeed', ... },
+ *   { title: 'Senior Dev', url: 'https://example.com/jobs/123', source: 'himalayas', ... },
+ *   { title: 'Senior Dev', url: 'https://example.com/jobs/123?utm_source=x', source: 'jobicy', ... },
  * ];
  * const result = dedup.deduplicate(listings);
  * // result.length === 1
- * // result[0].source === 'jsearch'
- * // result[0].sourceTags === ['jsearch', 'indeed']
+ * // result[0].source === 'himalayas'
+ * // result[0].sourceTags === ['himalayas', 'jobicy']
  * ```
  */
 @Injectable()

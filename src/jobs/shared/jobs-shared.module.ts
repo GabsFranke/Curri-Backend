@@ -13,7 +13,7 @@ import { PostingBackfillService } from './postings/posting-backfill.service';
 import { ProviderQueryLogService } from './postings/provider-query-log.service';
 import { CareerjetProvider } from './providers/careerjet.provider';
 import { DeduplicationService } from './providers/deduplication.service';
-import { FantasticJobsProvider } from './providers/fantastic-jobs.provider';
+import { FantasticJobsProvider } from './providers/deprecated/fantastic-jobs.provider';
 import { FixtureJobProvider } from './providers/fixture.provider';
 import { HimalayasProvider } from './providers/himalayas.provider';
 import { JobicyProvider } from './providers/jobicy.provider';

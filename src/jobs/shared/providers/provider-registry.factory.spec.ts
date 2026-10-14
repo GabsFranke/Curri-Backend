@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { createProviderRegistry } from './provider-registry.factory';
 import { CareerjetProvider } from './careerjet.provider';
-import { FantasticJobsProvider } from './fantastic-jobs.provider';
+import { FantasticJobsProvider } from './deprecated/fantastic-jobs.provider';
 import { FixtureJobProvider } from './fixture.provider';
 import { HimalayasProvider } from './himalayas.provider';
 import { JobicyProvider } from './jobicy.provider';
@@ -124,49 +124,8 @@ describe('createProviderRegistry', () => {
     });
   });
 
-  describe('Fantastic.jobs', () => {
-    it('is built but disabled by default, and says so at startup', () => {
-      const registry = createProviderRegistry(
-        himalayas,
-        jobicy,
-        fantastic,
-        careerjet,
-        fixture,
-        { FANTASTICJOBS_API_KEY: 'key' },
-      );
-
-      expect(registry.getSources()).toEqual(['himalayas', 'jobicy']);
-      expect(registry.get('fantastic')).toBeUndefined();
-      expect(registry.getListingTerms('fantastic')).toEqual({
-        attributionName: null,
-        syndicationAllowed: false,
-      });
-      expect(mockLog).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'Fantastic.jobs provider is built but disabled',
-        ),
-      );
-    });
-
-    it('stays disabled when enabled without a key', () => {
-      for (const key of [undefined, '', '  ']) {
-        const registry = createProviderRegistry(
-          himalayas,
-          jobicy,
-          fantastic,
-          careerjet,
-          fixture,
-          { JOBS_FANTASTIC_ENABLED: 'true', FANTASTICJOBS_API_KEY: key },
-        );
-
-        expect(registry.get('fantastic')).toBeUndefined();
-      }
-      expect(mockLog).toHaveBeenCalledWith(
-        expect.stringContaining('needs FANTASTICJOBS_API_KEY'),
-      );
-    });
-
-    it('is registered after Jobicy when enabled with a key', () => {
+  describe('Fantastic.jobs (deprecated)', () => {
+    it('is only described, keeping its listing terms, whatever the environment', () => {
       const registry = createProviderRegistry(
         himalayas,
         jobicy,
@@ -180,35 +139,22 @@ describe('createProviderRegistry', () => {
         },
       );
 
-      expect(registry.getSources()).toEqual([
-        'himalayas',
-        'jobicy',
-        'fantastic',
-        'fixture',
-      ]);
-      expect(mockLog).toHaveBeenCalledWith(
-        'Fantastic.jobs provider enabled (JOBS_FANTASTIC_ENABLED=true)',
-      );
+      expect(registry.getSources()).toEqual(['himalayas', 'jobicy', 'fixture']);
+      expect(registry.get('fantastic')).toBeUndefined();
+      expect(registry.getListingTerms('fantastic')).toEqual({
+        attributionName: null,
+        syndicationAllowed: false,
+      });
     });
 
-    it.each(['false', '1', 'TRUE', ''])(
-      'ignores JOBS_FANTASTIC_ENABLED=%s',
-      (value: string) => {
-        expect(
-          createProviderRegistry(
-            himalayas,
-            jobicy,
-            fantastic,
-            careerjet,
-            fixture,
-            {
-              JOBS_FANTASTIC_ENABLED: value,
-              FANTASTICJOBS_API_KEY: 'key',
-            },
-          ).getSources(),
-        ).toEqual(['himalayas', 'jobicy']);
-      },
-    );
+    it('logs nothing about it at startup', () => {
+      createProviderRegistry(himalayas, jobicy, fantastic, careerjet, fixture, {
+        FANTASTICJOBS_API_KEY: 'key',
+      });
+
+      expect(JSON.stringify(mockLog.mock.calls)).not.toMatch(/fantastic/i);
+      expect(mockWarn).not.toHaveBeenCalled();
+    });
   });
 
   it('registers Himalayas, then Jobicy, by default', () => {

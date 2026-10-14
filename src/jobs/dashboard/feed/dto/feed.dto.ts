@@ -322,7 +322,7 @@ export class FeedQueryDto {
   @ApiPropertyOptional({
     description: `Comma-separated provider source ids, at most ${MAX_FEED_SOURCES}`,
     type: String,
-    example: 'jsearch,fixture',
+    example: 'himalayas,jobicy',
   })
   @IsOptional()
   @Transform(splitCommaList)

@@ -23,7 +23,7 @@ const MAX_LOGGED_REFUSALS = 50;
 export interface ProviderHttpClientConfig {
   /** Provider source id: errors and the request spacer carry it. */
   source: string;
-  /** Name in messages and logs ("Himalayas API", "Fantastic.jobs"). */
+  /** Name in messages and logs ("Himalayas API", "Jobicy API"). */
   label: string;
   /** API origin. */
   baseURL: string;

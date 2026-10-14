@@ -112,7 +112,7 @@ export interface ProviderListingTerms {
  */
 export interface JobProvider {
   /**
-   * Lowercase source id, unique across registered providers (e.g. `"jsearch"`).
+   * Lowercase source id, unique across registered providers (e.g. `"himalayas"`).
    * Every listing the provider returns carries this value in `source`.
    */
   readonly source: string;

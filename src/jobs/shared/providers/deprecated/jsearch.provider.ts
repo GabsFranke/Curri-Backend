@@ -1,16 +1,28 @@
+/**
+ * Deprecated on 2026-10-14: JSearch returned no results for Argentina
+ * (`country=ar`). It searches one country per call and defaults to the US,
+ * so it only served US jobs. The postings it stored stay.
+ *
+ * It still compiles and its spec still runs, but it is in neither
+ * `JobsSharedModule` nor `createProviderRegistry`. To re-enable it, add
+ * `JSearchProvider` to the `JobsSharedModule` providers and to the
+ * registry factory's `inject` list, take it as a parameter of
+ * `createProviderRegistry` and register it when `JSEARCH_API_KEY` is set.
+ * See `README.md` in this folder.
+ */
 import axios, { AxiosInstance } from 'axios';
 import { Injectable } from '@nestjs/common';
-import { LoggerService } from '../../../logger/logger.service';
+import { LoggerService } from '../../../../logger/logger.service';
 import {
   JobProvider,
   ProviderCallOptions,
   ProviderSearchFilter,
-} from '../../interfaces/job-provider.interface';
-import { JobListing, SearchQuery } from '../../types/job.types';
-import { isCountryCode } from '../countries/countries.util';
-import { JobProviderError } from '../errors/job-errors';
-import { RequestSpacer } from './request-spacer';
-import { httpUrlOrEmpty } from './safe-url.util';
+} from '../../../interfaces/job-provider.interface';
+import { JobListing, SearchQuery } from '../../../types/job.types';
+import { isCountryCode } from '../../countries/countries.util';
+import { JobProviderError } from '../../errors/job-errors';
+import { RequestSpacer } from '../request-spacer';
+import { httpUrlOrEmpty } from '../safe-url.util';
 
 /**
  * Raw response shape from the JSearch API (RapidAPI).
@@ -102,8 +114,7 @@ const SALARY_PERIOD_TO_ANNUAL: Record<string, number> = {
  *
  * @remarks
  * Requires the following environment variables:
- * - `JSEARCH_API_KEY`: your RapidAPI API key (the provider is only registered
- *   when it is set)
+ * - `JSEARCH_API_KEY`: your RapidAPI API key (required)
  * - `JSEARCH_API_HOST`: the JSearch API host (default: jsearch.p.rapidapi.com)
  * - `JSEARCH_MIN_INTERVAL_MS`: minimum gap between request starts
  *   (default {@link DEFAULT_MIN_INTERVAL_MS}; 0 disables spacing)

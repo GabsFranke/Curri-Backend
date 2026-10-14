@@ -173,7 +173,7 @@ export type ProviderFailureReason =
 
 /** A single provider/query pair that failed during fan-out. */
 export interface JobSearchProviderFailure {
-  /** Provider source id (e.g. `"jsearch"`). */
+  /** Provider source id (e.g. `"himalayas"`). */
   provider: string;
   /** The query string that failed. */
   query: string;
@@ -221,16 +221,17 @@ export const MAX_PAGE_SIZE = 50;
 /**
  * Default per-provider-call timeout, counted from when the call is queued.
  * Kept short for callers that hold an HTTP request open (the public board,
- * one query). JSearch answers in 6 to 8 seconds.
+ * one query). JSearch (now deprecated) answered in 6 to 8 seconds.
  */
 export const DEFAULT_PROVIDER_TIMEOUT_MS = 30_000;
 
 /**
  * Per-provider-call timeout of a background search run, counted from when the
  * call is queued. Nobody waits on an open request (the run is polled), so the
- * budget fits one retry of a JSearch request that hung for its whole 20 s
- * attempt timeout: the last of 10 queries waits ~10 s for its request slot,
- * then 20 s, a 1 s backoff and a second 6 to 8 s attempt. With 30 s that
- * retry was always cut off and the run ended `partial`.
+ * budget fits one retry of a request to JSearch (now deprecated) that hung
+ * for its whole 20 s attempt timeout: the last of 10 queries waits ~10 s
+ * for its request slot, then 20 s, a 1 s backoff and a second 6 to 8 s
+ * attempt. With 30 s that retry was always cut off and the run ended
+ * `partial`.
  */
 export const SEARCH_RUN_PROVIDER_TIMEOUT_MS = 60_000;

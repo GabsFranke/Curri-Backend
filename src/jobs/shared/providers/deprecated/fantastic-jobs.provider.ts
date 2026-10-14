@@ -1,19 +1,29 @@
+/**
+ * Deprecated on 2026-10-14: Fantastic.jobs is a 7-day trial, metered and
+ * paid after that.
+ *
+ * It is still built, and `createProviderRegistry` only describes it (it is
+ * never searched), so the postings it stored keep their terms
+ * (`syndicationAllowed: false`). To re-enable it, register it in
+ * `createProviderRegistry` instead of describing it, when
+ * `FANTASTICJOBS_API_KEY` is set. See `README.md` in this folder.
+ */
 import { Injectable } from '@nestjs/common';
-import { LoggerService } from '../../../logger/logger.service';
+import { LoggerService } from '../../../../logger/logger.service';
 import {
   JobProvider,
   ProviderCallOptions,
   ProviderSearchFilter,
-} from '../../interfaces/job-provider.interface';
-import { JobListing, RemoteScope, SearchQuery } from '../../types/job.types';
-import { Seniority } from '../../types/job-search.types';
+} from '../../../interfaces/job-provider.interface';
+import { JobListing, RemoteScope, SearchQuery } from '../../../types/job.types';
+import { Seniority } from '../../../types/job-search.types';
 import {
   countryCodeFromName,
   countryName,
   isCountryCode,
-} from '../countries/countries.util';
-import { regionCountryCodes } from '../countries/regions';
-import { JobProviderError } from '../errors/job-errors';
+} from '../../countries/countries.util';
+import { regionCountryCodes } from '../../countries/regions';
+import { JobProviderError } from '../../errors/job-errors';
 import {
   MAX_LISTING_DESCRIPTION_LENGTH,
   annualizeSalary,
@@ -24,13 +34,13 @@ import {
   remoteLocationText,
   stringArray,
   stringOr,
-} from '../postings/listing-normalizers';
-import { htmlToText } from './html-text.util';
+} from '../../postings/listing-normalizers';
+import { htmlToText } from '../html-text.util';
 import {
   ProviderHttpClient,
   readNonNegativeInt,
-} from './http/provider-http-client';
-import { httpUrlOrEmpty } from './safe-url.util';
+} from '../http/provider-http-client';
+import { httpUrlOrEmpty } from '../safe-url.util';
 
 /**
  * One job of `GET /v1/active-ats` or `GET /v1/active-jb` (both answer a JSON
@@ -315,10 +325,10 @@ export function fantasticSeniority(
  * company career sites (`/v1/active-ats`, 58 ATS) and job boards
  * (`/v1/active-jb`: LinkedIn, Wellfound, Y Combinator).
  *
- * Built but switched off: the registry factory registers it only when
- * `JOBS_FANTASTIC_ENABLED=true` and the key is set. Every request spends a
- * metered quota, so `publicBoard` is false (the anonymous `/jobs` search
- * never calls it) and fetches stay fresh {@link queryLogTtlMs} long.
+ * Deprecated (see the note at the top of this file): the registry factory
+ * only describes it. Every request spends a metered quota, so
+ * `publicBoard` is false (the anonymous `/jobs` search never calls it) and
+ * fetches stay fresh {@link queryLogTtlMs} long.
  *
  * `search` calls both endpoints with `time_frame=7d`, `title` = the query
  * text, `location` = the English name of the query's country (no

@@ -1,6 +1,6 @@
 import { LoggerService } from '../../../logger/logger.service';
 import { CareerjetProvider } from './careerjet.provider';
-import { FantasticJobsProvider } from './fantastic-jobs.provider';
+import { FantasticJobsProvider } from './deprecated/fantastic-jobs.provider';
 import { FixtureJobProvider } from './fixture.provider';
 import { HimalayasProvider } from './himalayas.provider';
 import { JobicyProvider } from './jobicy.provider';
@@ -15,9 +15,8 @@ import { ProviderRegistry } from './provider-registry';
  *
  * 1. Himalayas, unless `JOBS_HIMALAYAS_DISABLED=true`.
  * 2. Jobicy, unless `JOBS_JOBICY_DISABLED=true`.
- * 3. Fantastic.jobs, built but switched off: only when
- *    `JOBS_FANTASTIC_ENABLED=true` and `FANTASTICJOBS_API_KEY` is set (a
- *    paid, metered API). Startup logs whether it is enabled.
+ * 3. Fantastic.jobs, deprecated (`deprecated/README.md`): only described,
+ *    never searched.
  * 4. Careerjet, when `CAREERJET_API_KEY` is set, unless
  *    `JOBS_CAREERJET_DISABLED=true`; it also needs `CAREERJET_REFERER` (the
  *    registered site), without which it is not registered and a warning is
@@ -26,13 +25,8 @@ import { ProviderRegistry } from './provider-registry';
  *    `NODE_ENV` is not `production` (in production the flag is ignored with a
  *    warning).
  *
- * A disabled job board is only described, so the postings it stored keep
- * their attribution.
- *
- * JSearch (`jsearch.provider.ts`) is kept but not wired in: it only covers
- * the US market for our users. To re-enable it, add `JSearchProvider` to the
- * `JobsSharedModule` providers and to this factory's `inject` list, take it
- * as a parameter here and register it when `JSEARCH_API_KEY` is set.
+ * A disabled or deprecated job board is only described, so the postings
+ * it stored keep their attribution and syndication terms.
  *
  * @param env - Defaults to `process.env`; injectable for tests.
  */
@@ -63,20 +57,7 @@ export function createProviderRegistry(
     registry.register(jobicyProvider);
   }
 
-  if (
-    env.JOBS_FANTASTIC_ENABLED === 'true' &&
-    !!env.FANTASTICJOBS_API_KEY?.trim()
-  ) {
-    registry.register(fantasticProvider);
-    logger.log('Fantastic.jobs provider enabled (JOBS_FANTASTIC_ENABLED=true)');
-  } else {
-    registry.describe(fantasticProvider);
-    logger.log(
-      env.JOBS_FANTASTIC_ENABLED === 'true'
-        ? 'Fantastic.jobs provider is built but disabled: JOBS_FANTASTIC_ENABLED=true needs FANTASTICJOBS_API_KEY'
-        : 'Fantastic.jobs provider is built but disabled (set JOBS_FANTASTIC_ENABLED=true and FANTASTICJOBS_API_KEY to enable it)',
-    );
-  }
+  registry.describe(fantasticProvider);
 
   if (env.JOBS_CAREERJET_DISABLED === 'true') {
     registry.describe(careerjetProvider);

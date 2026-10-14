@@ -46,10 +46,11 @@ function tokenize(text: string): string[] {
  * Dev-only provider serving static postings from {@link FIXTURE_JOBS}.
  *
  * Registered when `JOBS_FIXTURE_PROVIDER=true` outside production, so the
- * Jobs For You flow can be tested without a JSearch key. Search is a simple
- * token match: each distinct query token scores 3 points when it appears in
- * the title and 1 point when it appears in the description. Postings are
- * returned best score first; a query with no hits returns an empty list.
+ * Jobs For You flow can be tested without calling a real job board. Search
+ * is a simple token match: each distinct query token scores 3 points when it
+ * appears in the title and 1 point when it appears in the description.
+ * Postings are returned best score first; a query with no hits returns an
+ * empty list.
  * `filters.remote` narrows the results; a search Location is not a
  * supported filter (every Location would get the same postings), so it
  * never reaches this provider or splits its query-log entries.

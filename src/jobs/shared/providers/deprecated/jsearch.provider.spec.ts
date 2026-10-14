@@ -3,8 +3,8 @@ import {
   JSEARCH_MAX_DESCRIPTION_LENGTH,
   JSearchProvider,
 } from './jsearch.provider';
-import { SearchQuery } from '../../types/job.types';
-import { JobProviderError } from '../errors/job-errors';
+import { SearchQuery } from '../../../types/job.types';
+import { JobProviderError } from '../../errors/job-errors';
 
 // Mock axios: the real JSearch API is never called.
 jest.mock('axios', () => ({
@@ -17,7 +17,7 @@ jest.mock('axios', () => ({
 
 // Mock logger to capture warn calls
 const mockWarn = jest.fn();
-jest.mock('../../../logger/logger.service', () => ({
+jest.mock('../../../../logger/logger.service', () => ({
   LoggerService: jest.fn().mockImplementation(() => ({
     warn: mockWarn,
     log: jest.fn(),

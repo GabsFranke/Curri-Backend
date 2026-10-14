@@ -186,7 +186,7 @@ export type SkippedPostingReason = (typeof SKIPPED_POSTING_REASONS)[number];
 
 /** One provider/query task that failed during a search run (contract 3.1 `ProviderFailure`). */
 export class ProviderFailureDto {
-  @ApiProperty({ example: 'jsearch' })
+  @ApiProperty({ example: 'himalayas' })
   provider: string;
 
   @ApiProperty({ example: 'frontend engineer react' })
