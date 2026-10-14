@@ -57,9 +57,8 @@ function fixture<T>(name: string): T {
 
 /**
  * Real `GET /search.json?engine=google_jobs&q=frontend developer&location=
- * Argentina&gl=ar&hl=es` pages 1 and 2 (searched in Spanish before `hl=en`
- * was chosen; thumbnails and filters trimmed), and an Account API body
- * without the account's identity.
+ * Argentina&gl=ar&hl=es` pages 1 and 2 (thumbnails and filters trimmed),
+ * and an Account API body without the account's identity.
  */
 const PAGE_1 = fixture<SerpApiPage>('serpapi-search-ar');
 const PAGE_2 = fixture<SerpApiPage>('serpapi-search-ar-page2');
@@ -215,7 +214,7 @@ describe('SerpApiProvider', () => {
   });
 
   describe('search request', () => {
-    it('searches Google Jobs in English from the Location country', async () => {
+    it('searches Google Jobs from the Location country, in its market language', async () => {
       mockGet.mockResolvedValueOnce(response([]));
 
       await searchAr();
@@ -224,13 +223,33 @@ describe('SerpApiProvider', () => {
         params: {
           engine: 'google_jobs',
           q: 'frontend developer',
-          hl: 'en',
+          hl: 'es',
           api_key: KEY,
           location: 'Argentina',
           gl: 'ar',
         },
         signal: undefined,
       });
+    });
+
+    it.each([
+      ['AR', 'es'],
+      ['BR', 'pt'],
+      ['DE', 'de'],
+      ['US', 'en'],
+      [undefined, 'en'],
+    ])('searches %s in hl=%s', async (country, hl) => {
+      mockGet.mockResolvedValueOnce(response([]));
+
+      await provider.search({
+        query: 'frontend developer',
+        filters: country ? { country } : undefined,
+      });
+
+      const { params } = mockGet.mock.calls[0][1] as {
+        params: Record<string, string>;
+      };
+      expect(params.hl).toBe(hl);
     });
 
     it('sends gl only for a country Google Jobs supports', async () => {
@@ -330,16 +349,48 @@ describe('SerpApiProvider', () => {
       }
     });
 
-    it('dates jobs now when no extension reads in English (the saved page is Spanish)', async () => {
+    it('reads the ages and schedules of the Spanish extensions', async () => {
       mockGet.mockResolvedValueOnce({ data: PAGE_1 });
 
       const page = await searchAr();
 
-      for (const listing of page.listings) {
-        expect(listing.postedDate.getTime()).toBe(NOW);
-        expect(listing.employmentType).toBeUndefined();
-      }
-      expect(page.newestPostedAt).toBeUndefined();
+      // "hace N días" in page order; two jobs give no age and are dated now.
+      expect(page.listings.map((listing) => listing.postedDate)).toEqual(
+        [3, 28, 4, 10, 0, 4, 9, 0, 4, 6].map(
+          (days) => new Date(NOW - days * DAY),
+        ),
+      );
+      // "Tiempo completo", but "Contratista" for the fifth job.
+      expect(page.listings.map((listing) => listing.employmentType)).toEqual([
+        'FULLTIME',
+        'FULLTIME',
+        'FULLTIME',
+        'FULLTIME',
+        'CONTRACTOR',
+        'FULLTIME',
+        'FULLTIME',
+        'FULLTIME',
+        'FULLTIME',
+        'FULLTIME',
+      ]);
+      expect(page.newestPostedAt?.getTime()).toBe(NOW - 3 * DAY);
+    });
+
+    it('reads "Medio tiempo" of the second Spanish page as part-time', async () => {
+      mockGet.mockResolvedValueOnce({ data: PAGE_2 });
+
+      const { listings } = await searchAr();
+
+      expect(listings.map((listing) => listing.employmentType)).toEqual([
+        'FULLTIME',
+        'PARTTIME',
+        'FULLTIME',
+      ]);
+      expect(listings.map((listing) => listing.postedDate)).toEqual([
+        new Date(NOW - 5 * DAY),
+        new Date(NOW),
+        new Date(NOW - 4 * DAY),
+      ]);
     });
   });
 
@@ -360,20 +411,85 @@ describe('SerpApiProvider', () => {
 
     it.each([
       [['1 day ago'], NOW - DAY],
+      [['3 days ago'], NOW - 3 * DAY],
       [['3 weeks ago'], NOW - 21 * DAY],
       [['2 months ago'], NOW - 60 * DAY],
       [['30+ days ago', 'Part-time'], NOW - 30 * DAY],
-      [['hace 3 días'], undefined],
+      [['hace 3 días'], NOW - 3 * DAY],
+      [['Hace 3 dias'], NOW - 3 * DAY],
+      [['hace 1 hora'], NOW - HOUR],
+      [['hace 2 semanas'], NOW - 14 * DAY],
+      [['hace 1 mes'], NOW - 30 * DAY],
+      [['30+ días'], NOW - 30 * DAY],
+      [['há 2 dias'], NOW - 2 * DAY],
+      [['ha 1 dia'], NOW - DAY],
+      [['há 2 meses'], NOW - 60 * DAY],
+      [['il y a 5 heures'], NOW - 5 * HOUR],
+      [['il y a 1 jour'], NOW - DAY],
+      [['il y a 1 semaine'], NOW - 7 * DAY],
+      [['il y a 2 mois'], NOW - 60 * DAY],
+      [['vor 3 Tagen'], NOW - 3 * DAY],
+      [['vor 1 Stunde'], NOW - HOUR],
+      [['vor 2 Wochen'], NOW - 14 * DAY],
+      [['vor 1 Monat'], NOW - 30 * DAY],
+      [['2 settimane fa'], NOW - 14 * DAY],
+      [['1 giorno fa'], NOW - DAY],
+      [['5 ore fa'], NOW - 5 * HOUR],
+      [['2 mesi fa'], NOW - 60 * DAY],
+      [['3 dagen geleden'], NOW - 3 * DAY],
+      [['5 uur geleden'], NOW - 5 * HOUR],
+      [['1 week geleden'], NOW - 7 * DAY],
+      [['1 maand geleden'], NOW - 30 * DAY],
+      [['3 dni temu'], NOW - 3 * DAY],
+      [['1 dzień temu'], NOW - DAY],
+      [['2 godziny temu'], NOW - 2 * HOUR],
+      [['2 tygodnie temu'], NOW - 14 * DAY],
+      [['5 miesięcy temu'], NOW - 150 * DAY],
+      [['De $1 M a $1,4 M por año', 'hace 4 días'], NOW - 4 * DAY],
+      [['40 horas semanales'], undefined],
+      [['hace 3 años'], undefined],
+      [['Tiempo completo'], undefined],
       [[], undefined],
     ])('reads %j as posted at %p', (extensions, expected) => {
       expect(serpApiPostedDate(extensions, NOW)?.getTime()).toBe(expected);
     });
 
+    it('dates a job now when no extension gives its age', async () => {
+      const listing = await mapOne({ extensions: ['Publicado ayer'] });
+
+      expect(listing.postedDate.getTime()).toBe(NOW);
+    });
+
     it.each([
+      ['Full-time', 'FULLTIME'],
       ['Part-time', 'PARTTIME'],
       ['Contractor', 'CONTRACTOR'],
       ['Internship', 'INTERN'],
-      ['Tiempo completo', undefined],
+      ['Tiempo completo', 'FULLTIME'],
+      ['Jornada completa', 'FULLTIME'],
+      ['Medio tiempo', 'PARTTIME'],
+      ['Tiempo parcial', 'PARTTIME'],
+      ['Contratista', 'CONTRACTOR'],
+      ['Por contrato', 'CONTRACTOR'],
+      ['Con contrato', 'CONTRACTOR'],
+      ['Prácticas', 'INTERN'],
+      ['Pasantía', 'INTERN'],
+      ['Tempo integral', 'FULLTIME'],
+      ['Meio período', 'PARTTIME'],
+      ['Prestador de serviços', 'CONTRACTOR'],
+      ['Estágio', 'INTERN'],
+      ['Temps plein', 'FULLTIME'],
+      ['Temps partiel', 'PARTTIME'],
+      ['Prestataire', 'CONTRACTOR'],
+      ['Stage', 'INTERN'],
+      ['Vollzeit', 'FULLTIME'],
+      ['Teilzeit', 'PARTTIME'],
+      ['Auftragnehmer', 'CONTRACTOR'],
+      ['Praktikum', 'INTERN'],
+      ['Tempo pieno', 'FULLTIME'],
+      ['Collaboratore', 'CONTRACTOR'],
+      ['Tirocinio', 'INTERN'],
+      ['Seguro de salud', undefined],
     ])('maps the schedule %s to %p', async (label, expected) => {
       const listing = await mapOne({ extensions: ['5 days ago', label] });
 
@@ -382,6 +498,13 @@ describe('SerpApiProvider', () => {
 
     it.each([
       ['"Work from home"', { extensions: ['Work from home', 'Contractor'] }],
+      ['"Desde casa"', { extensions: ['hace 3 días', 'Desde casa'] }],
+      ['"Teletrabajo"', { extensions: ['Teletrabajo'] }],
+      ['"Remoto"', { extensions: ['Remoto'] }],
+      ['"Home office"', { extensions: ['Home office'] }],
+      ['"Trabalho remoto"', { extensions: ['Trabalho remoto'] }],
+      ['"Télétravail"', { extensions: ['Télétravail'] }],
+      ['"Homeoffice"', { extensions: ['Homeoffice'] }],
       ['work_from_home', { detected_extensions: { work_from_home: true } }],
       ['"Anywhere"', { location: 'Anywhere' }],
     ])(

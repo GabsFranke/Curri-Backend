@@ -16,6 +16,7 @@ import {
   isCountryCode,
   searchCountryName,
 } from '../countries/countries.util';
+import { marketLanguages } from '../countries/market-languages.util';
 import { JobProviderError } from '../errors/job-errors';
 import {
   capDescription,
@@ -136,27 +137,105 @@ const OUT_OF_SEARCHES = /run out of searches/i;
 /** The HTTP 200 `error` of an empty search: "Google hasn't returned any results for this query." */
 const NO_RESULTS = /hasn['’]t returned any results/i;
 
-/** An `extensions` entry with the posting's age ("22 hours ago", "25 days ago"). */
-const POSTED_AGO = /^(\d+)\+?\s+(hour|day|week|month)s?\s+ago$/i;
+/**
+ * A folded `extensions` entry (see {@link serpApiPostedDate}) with the
+ * posting's age: a number (a trailing "+" allowed, "30+ dias") and a unit
+ * word, with or without the language's "ago" words ("3 days ago", "hace 3
+ * dias", "ha 2 dias", "il y a 5 heures", "vor 3 tagen", "2 settimane fa",
+ * "3 dagen geleden", "3 dni temu").
+ */
+const POSTED_AGO =
+  /^(?:(?:hace|ha|il y a|vor) )?(\d+)\+? ([a-z]+)(?: (?:ago|atras|fa|geleden|temu))?$/;
 
-/** Milliseconds of each {@link POSTED_AGO} unit; a month is 30 days. */
-const AGE_UNIT_MS: Record<string, number> = {
-  hour: 60 * 60 * 1000,
-  day: 24 * 60 * 60 * 1000,
-  week: 7 * 24 * 60 * 60 * 1000,
-  month: 30 * 24 * 60 * 60 * 1000,
-};
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
-/** Employment types by normalized `extensions` label; any other maps to none. */
+/**
+ * Milliseconds of each folded {@link POSTED_AGO} unit word, singular and
+ * plural, in English, Spanish and Portuguese, French, German, Italian,
+ * Dutch and Polish (in that order on each line); a month is 30 days.
+ */
+const AGE_UNIT_MS: ReadonlyMap<string, number> = new Map(
+  (
+    [
+      [
+        HOUR_MS,
+        'hour hours hora horas heure heures stunde stunden ora ore uur uren godzina godzine godziny godzin',
+      ],
+      [
+        DAY_MS,
+        'day days dia dias jour jours tag tage tagen giorno giorni dag dagen dzien dni',
+      ],
+      [
+        7 * DAY_MS,
+        'week weeks semana semanas semaine semaines woche wochen settimana settimane weken tydzien tygodnie tygodni',
+      ],
+      [
+        30 * DAY_MS,
+        'month months mes meses mois monat monate monaten mese mesi maand maanden miesiac miesiace miesiecy',
+      ],
+    ] as const
+  ).flatMap(([ms, words]) =>
+    words.split(' ').map((word): [string, number] => [word, ms]),
+  ),
+);
+
+/**
+ * Employment types by normalized `extensions` label, in English, Spanish,
+ * Portuguese, French, German and Italian; any other maps to none.
+ */
 const EMPLOYMENT_TYPES: Record<string, string> = {
   fulltime: 'FULLTIME',
+  tiempocompleto: 'FULLTIME',
+  jornadacompleta: 'FULLTIME',
+  tempointegral: 'FULLTIME',
+  tempsplein: 'FULLTIME',
+  vollzeit: 'FULLTIME',
+  tempopieno: 'FULLTIME',
   parttime: 'PARTTIME',
+  mediotiempo: 'PARTTIME',
+  tiempoparcial: 'PARTTIME',
+  meioperiodo: 'PARTTIME',
+  tempspartiel: 'PARTTIME',
+  teilzeit: 'PARTTIME',
   contractor: 'CONTRACTOR',
+  contratista: 'CONTRACTOR',
+  porcontrato: 'CONTRACTOR',
+  concontrato: 'CONTRACTOR',
+  prestadordeservicos: 'CONTRACTOR',
+  prestataire: 'CONTRACTOR',
+  auftragnehmer: 'CONTRACTOR',
+  collaboratore: 'CONTRACTOR',
   internship: 'INTERN',
+  practicas: 'INTERN',
+  pasantia: 'INTERN',
+  estagio: 'INTERN',
+  stage: 'INTERN',
+  praktikum: 'INTERN',
+  tirocinio: 'INTERN',
 };
 
-/** The normalized `extensions` label of a remote job ("Work from home"). */
-const WORK_FROM_HOME = 'workfromhome';
+/**
+ * Normalized `extensions` labels read as a remote job: remote or home
+ * working in the languages of {@link AGE_UNIT_MS} ("Work from home",
+ * "Desde casa", "Home office", "Télétravail", "Homeoffice").
+ */
+const REMOTE_LABELS: ReadonlySet<string> = new Set([
+  'workfromhome',
+  'desdecasa',
+  'trabajodesdecasa',
+  'teletrabajo',
+  'remoto',
+  'trabajoremoto',
+  'homeoffice',
+  'trabalhoremoto',
+  'teletrabalho',
+  'teletravail',
+  'lavorodacasa',
+  'telelavoro',
+  'thuiswerken',
+  'pracazdalna',
+]);
 
 /**
  * The external id of a Google Jobs result. `job_id` is base64 JSON whose
@@ -183,21 +262,29 @@ export function serpApiJobId(jobId: string): string {
 }
 
 /**
- * When a result was posted, from the first `extensions` entry reading "N
- * hours ago", "N days ago", "N weeks ago" or "N months ago" (a month is 30
- * days); undefined when none does. Searches send `hl=en` so the entries
- * are in English.
+ * When a result was posted, from the first `extensions` entry giving its
+ * age in hours, days, weeks or months (a month is 30 days) in one of the
+ * languages of {@link AGE_UNIT_MS}: "3 days ago", "hace 3 días", "há 2
+ * dias", "il y a 5 heures", "vor 3 Tagen", "2 settimane fa", "3 dagen
+ * geleden", "3 dni temu", "30+ días". Entries are folded first (lowercase,
+ * accents dropped, spaces collapsed), as searches send `hl` in the
+ * country's market language. Undefined when no entry reads so.
  */
 export function serpApiPostedDate(
   extensions: unknown,
   now: number = Date.now(),
 ): Date | undefined {
   for (const entry of stringArray(extensions)) {
-    const match = POSTED_AGO.exec(entry.trim());
-    if (match) {
-      return new Date(
-        now - Number(match[1]) * AGE_UNIT_MS[match[2].toLowerCase()],
-      );
+    const folded = entry
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+    const match = POSTED_AGO.exec(folded);
+    const unitMs = match ? AGE_UNIT_MS.get(match[2]) : undefined;
+    if (match && unitMs !== undefined) {
+      return new Date(now - Number(match[1]) * unitMs);
     }
   }
   return undefined;
@@ -207,24 +294,30 @@ export function serpApiPostedDate(
  * Google Jobs through SerpApi (`SERPAPI_API_KEY`, metered: 1 search of the
  * monthly quota per request, so it is not on the public board).
  *
- * `search` calls `GET /search.json` with `engine=google_jobs`, `q` = the
- * query text and `hl=en` (dates read "N days ago"); with a Location,
- * `location` = its English country name ({@link searchCountryName}), plus
- * `gl` = its code when Google Jobs supports the country
- * ({@link GOOGLE_JOBS_COUNTRIES}). The remote
- * filter (`ltype`) is deprecated and had no effect live, so only `country`
- * is a search filter. `no_cache` is never sent: an identical search within
- * an hour is served from SerpApi's cache for free. Google has no page
- * offset: {@link searchPage} sends the `next_page_token` the previous page
- * returned, kept in memory for {@link SERPAPI_PAGE_TOKEN_TTL_MS} by query,
- * Location and page ({@link SERPAPI_PAGING}). `getJob` always returns null.
+ * `search` calls `GET /search.json` with `engine=google_jobs` and `q` = the
+ * query text; with a Location, `hl` = the country's first market language
+ * ({@link marketLanguages}; live on 2026-10-14, Google returned no results
+ * for `hl=en` in Argentina and 10 jobs for `hl=es`), `location` = its
+ * English country name ({@link searchCountryName}), plus `gl` = its code
+ * when Google Jobs supports the country ({@link GOOGLE_JOBS_COUNTRIES});
+ * without one, `hl=en`. The remote filter (`ltype`) is deprecated and had
+ * no effect live, so only `country` is a search filter. `no_cache` is
+ * never sent: an identical search within an hour is served from SerpApi's
+ * cache for free. Google has no page offset: {@link searchPage} sends the
+ * `next_page_token` the previous page returned, kept in memory for
+ * {@link SERPAPI_PAGE_TOKEN_TTL_MS} by query, Location and page
+ * ({@link SERPAPI_PAGING}). `getJob` always returns null.
  *
  * Results carry a full plain-text description, an apply link (its `utm_*`
- * parameters removed), the posting's age and schedule as English text
- * (`extensions`), and a free-text location: "Anywhere" or "Work from home"
- * is remote with an unknown reach, anything else is on-site in the country
- * its last comma part names, else the searched country. There is no salary
- * other than localized text, so none is read.
+ * parameters removed), the posting's age and schedule as text in the `hl`
+ * language (`extensions`, read in English, Spanish, Portuguese, French,
+ * German and Italian, and ages in Dutch and Polish too: see
+ * {@link serpApiPostedDate}), and a free-text location. A job is remote
+ * with an unknown reach when it is flagged `work_from_home`, an
+ * `extensions` entry says so ("Work from home", "Desde casa", "Home
+ * office", ...) or its location is "Anywhere"; anything else is on-site in
+ * the country its location's last comma part names, else the searched
+ * country. There is no salary other than localized text, so none is read.
  *
  * Quota: there is no limit of our own; the quota error pauses the source
  * through its {@link ProviderAllowance} (`canSearch` is false meanwhile,
@@ -323,7 +416,8 @@ export class SerpApiProvider implements JobProvider {
    * Search Google Jobs through SerpApi.
    *
    * @param query - Query text; `filters.country` (ISO code) searches from
-   *   that country (`location`, and `gl` when Google Jobs supports it)
+   *   that country in its market language (`location` and `hl`, and `gl`
+   *   when Google Jobs supports it)
    * @param options - Abort signal and deadline; an aborted call stops
    *   retrying, and a request that could not start by the deadline is not
    *   queued
@@ -363,7 +457,7 @@ export class SerpApiProvider implements JobProvider {
     const params: Record<string, string> = {
       engine: 'google_jobs',
       q: text,
-      hl: 'en',
+      hl: country ? marketLanguages(country)[0] : 'en',
       api_key: this.apiKey,
     };
     if (country) {
@@ -647,7 +741,7 @@ export class SerpApiProvider implements JobProvider {
     const extensions = stringArray(job.extensions);
     const remote =
       workFromHome(job.detected_extensions) ||
-      extensions.some((entry) => normalizeLabel(entry) === WORK_FROM_HOME) ||
+      extensions.some((entry) => REMOTE_LABELS.has(normalizeLabel(entry))) ||
       location.toLowerCase() === 'anywhere';
     const description = tidyText(stringOr(job.description, ''));
 
