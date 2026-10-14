@@ -1,0 +1,257 @@
+{
+  "title": "Workable",
+  "totalSize": 1418,
+  "nextPageToken": "eyJzZWFyY2hBdCI6IjIwMjYtMTAtMTRUMjE6NTk6NTkuOTk5WiIsIm9mZnNldCI6WzQ1LjIwMzYyLDAsMTc5MTI5NjA5NzYwNCwiY2NhMzAxYzMtYWZlYi00ZjA0LTkyMWUtNmU5ZWM0ZTNjNjE5Il19",
+  "jobs": [
+    {
+      "department": "Tech",
+      "id": "f64fc508-a7a1-425e-9f4f-168c6fc3ccfa",
+      "title": "Front-end Developer",
+      "state": "published",
+      "description": "<p>The Flexi Group is a collection of beautifully designed flexible workspace brands with spaces across Asia Pacific and Australia. Our brands include The Hive, Common Ground, and The Cluster, each bringing our community a unique member experience. We’re building the digital operating system for the future of work. From seamless booking platforms to community-driven app features, your code will directly improve the daily experience of thousands of members across Asia Pacific.</p><p>Our mission is to inspire meaningful connections by building a second home where members become friends, and ideas become reality.</p>",
+      "employmentType": "Full-time",
+      "benefitsSection": "<ul><li>Competitive salary reflective of your growth</li><li>Variety of discounts across our growing industry partners</li><li>A comprehensive training academy to support your growth and longevity with us</li><li>Comprehensive training academy and an education allowance for external training.</li><li>A fun, dynamic working environment, working with a diverse, world-class team</li>",
+      "requirementsSection": "<p></p><ul><li>1-2 years of professional experience in software development. We welcome candidates who are primarily frontend-focused but possess a strong interest and motivation to learn and expand into backend development.</li><li>Experience in designing and developing interactive applications with a focus on user experience.</li><li>Proficiency in programming languages such as Javascript, PHP and frameworks such as ReactJS and React Native.</li><li>Proficiency in developing frontend applications using frameworks such as React Native, React JS.</li>",
+      "url": "https://jobs.workable.com/view/wq76P5NfM6BmeR6RXoTer5/hybrid-front-end-developer-in-kuala-lumpur-at-the-flexi-group",
+      "language": "en",
+      "locations": [
+        "Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia"
+      ],
+      "location": {
+        "city": "Kuala Lumpur",
+        "subregion": "Federal Territory of Kuala Lumpur",
+        "countryName": "Malaysia"
+      },
+      "created": "2026-07-13T02:14:51.041Z",
+      "updated": "2026-07-13T02:14:51.041Z",
+      "isFeatured": false,
+      "workplace": "hybrid",
+      "company": {
+        "id": "dd6c039c-45b2-4729-95da-9a40da79b748",
+        "title": "The Flexi Group",
+        "website": "https://www.theflexigroup.com/",
+        "image": "https://workablehr.s3.amazonaws.com/uploads/account/logo/468619/logo",
+        "url": "https://jobs.workable.com/company/tkQUtKfvoT9T5yRBgXbcZS/jobs-at-the-flexi-group"
+      }
+    },
+    {
+      "department": "ADVANSYS",
+      "id": "b85426f4-8f39-4aab-a557-b1b73ff6b157",
+      "title": "Junior Frontend Developer",
+      "state": "published",
+      "description": "<p>We are looking for programmers with a keen eye for design for the position of front-end developer. Front end developers are responsible for ensuring the alignment of web design and user experience requirements, optimizing web pages for maximum efficiency, and maintaining brand consistency across all web pages, among other duties.</p><p>Front end developers are required to work in teams alongside back-end developers, graphic designers, and user experience designers to ensure all elements of web creation are consistent. This requires excellent communication and interpersonal skills.</p><p>Front End Developer Responsibilities:</p>",
+      "employmentType": "",
+      "benefitsSection": "",
+      "requirementsSection": "",
+      "url": "https://jobs.workable.com/view/oLbm3XTnTxWjufF89RGH14/hybrid-junior-frontend-developer-in-cairo-at-advansys",
+      "language": "en",
+      "locations": [
+        "Cairo, Cairo Governorate, Egypt"
+      ],
+      "location": {
+        "city": "Cairo",
+        "subregion": "Cairo Governorate",
+        "countryName": "Egypt"
+      },
+      "created": "2026-10-06T13:47:41.123Z",
+      "updated": "2026-10-06T13:47:41.123Z",
+      "isFeatured": false,
+      "workplace": "hybrid",
+      "company": {
+        "id": "7f67f2f1-db59-4497-9ed9-8ea0518f7a9e",
+        "title": "Advansys",
+        "website": "https://www.advansys-esc.com/",
+        "image": "https://workablehr.s3.amazonaws.com/uploads/account/logo/637087/logo",
+        "url": "https://jobs.workable.com/company/gJuBiNFMLE7eoxCqoDL9m7/jobs-at-advansys"
+      }
+    },
+    {
+      "id": "0ac30f0e-d8a0-440f-9f41-b0204db11df0",
+      "title": "Front-End Developer",
+      "state": "published",
+      "description": "<span> <span> <p>At EY, we’re all in to shape your future with confidence.</p> <p>We’ll help you succeed in a globally connected powerhouse of diverse teams and take your career wherever you want it to go.</p> <p>Being part of EY in Greece means being part of a continuously growing team, which has been announced as <strong>Top Employer</strong> for the fourth consecutive year, certified as a <strong>Great Place to Work</strong> for the third year in a row, and awarded as <strong>Best Workplace in Professional Services &amp; Consulting</strong> for the second consecutive time, for our <strong>almost 3,000 professionals</strong>!</p>",
+      "employmentType": "",
+      "benefitsSection": "",
+      "requirementsSection": "",
+      "url": "https://jobs.workable.com/view/2k5wry8w4LrMDfzo6Tw5bu/front-end-developer-in-patras-at-ey-greece",
+      "language": "",
+      "locations": [
+        "Patras, Greece"
+      ],
+      "location": {
+        "city": "Patras",
+        "countryName": "Greece"
+      },
+      "created": "2026-10-14T09:30:59.709Z",
+      "updated": "2026-10-14T09:30:59.709Z",
+      "isFeatured": false,
+      "workplace": "on_site",
+      "externalDomain": "https://www.igwork.gr",
+      "company": {
+        "id": "690c78194a9fcc41eb79b01f",
+        "title": "EY Greece",
+        "website": "https://www.ey.com/el_gr",
+        "image": "https://production-job-board-public.s3.amazonaws.com/logos/62fb6b56-2747-4cba-a00e-ab6cd0d65f97",
+        "url": "https://www.igwork.gr/company/690c78194a9fcc41eb79b01f/jobs-at-ey-greece"
+      }
+    },
+    {
+      "department": "PRD",
+      "id": "1f1fd994-8656-4efb-ae89-988b8432b25f",
+      "title": "Full stack Developer (Java)",
+      "state": "published",
+      "description": "<p></p><p>We currently have a vacancy for a <strong>Full stack Developer (Java)</strong> fluent in English, to offer his/her services as an expert who will be based <strong>remotely (within EU)</strong>. In the context of the first assignment, the successful candidate will be integrated in the Development team of the company that will closely cooperate with a major client’s IT team on site.</p><p><strong>Tasks:</strong></p><ul><li> Development of back-end website applications;</li>",
+      "employmentType": "Full-time",
+      "benefitsSection": "<p>If you are seeking a career in an exciting and dynamic company, where you will offer your services as part of a team of a major European Institution, operating in an international, multilingual and multicultural environment where you can expect real chances to make a difference, please send us your detailed CV in English, quoting reference: <strong>(20839/10/2026).</strong></p>",
+      "requirementsSection": "<ul><ul><li>University degree in IT combined with relevant IT professional experience of at least 12 years;</li><li>At least 7 years of professional software development experience;</li><li>At least 5 years of recent hands-on experience developing Java applications with IoC frameworks such as Spring;</li><li>At least 5 years of recent experience with relational databases and SQL;</li><li>At least 2 years of recent hands-on experience with a modern JavaScript/TypeScript framework such as Angular;</li><li>Demonstrated experience developing and integrating REST APIs;</li>",
+      "url": "https://jobs.workable.com/view/4QV7Dea92qBF2RGs6rzcNg/remote-full-stack-developer-(java)-in-brussels-at-european-dynamics",
+      "language": "en",
+      "locations": [
+        "TELECOMMUTE",
+        "Brussels, Brussels, Belgium"
+      ],
+      "location": {
+        "city": "Brussels",
+        "subregion": "Brussels",
+        "countryName": "Belgium"
+      },
+      "created": "2026-10-12T09:49:12.978Z",
+      "updated": "2026-10-12T09:49:12.978Z",
+      "isFeatured": false,
+      "workplace": "remote",
+      "company": {
+        "id": "76bb50c5-04fa-42dc-a813-7b1e377d324d",
+        "title": "EUROPEAN DYNAMICS",
+        "website": "http://www.eurodyn.com",
+        "image": "https://workablehr.s3.amazonaws.com/uploads/account/logo/5048/logo",
+        "url": "https://jobs.workable.com/company/fEngW8oPQVhXrenX1cLyBg/jobs-at-european-dynamics"
+      }
+    },
+    {
+      "id": "c06ea6f0-66b4-4c4d-b621-b9423de710e4",
+      "title": "Ruby on Rails/Frontend Developer - Remote",
+      "state": "published",
+      "description": "<p>Ruby on Rails Engineer – Frontend Experience &amp; Partner Integrations</p><p><strong>Location:</strong> Remote (U.S. Citizen Required)<br /><strong>Job Type:</strong> Full-Time</p><p>About the Role</p><p>We’re looking for a Ruby on Rails Engineer with strong frontend design and development skills to help build and enhance the <strong>Integration Experience for Login.gov partners</strong>. This team focuses on making it easier for partner agencies and organizations to onboard, integrate with Login.gov, and deliver secure, seamless identity verification experiences to their users.</p>",
+      "employmentType": "Full-time",
+      "benefitsSection": "<ul><li>Health Insurance</li><li>Paid Time Off</li><li>Dental Insurance</li><li>401k</li></ul>",
+      "requirementsSection": "<p>Required Qualifications</p><ul><li>3+ years of professional software development experience, including hands-on frontend development and backend application development.</li><li>MUST be a US Citizen</li><li>Professional experience developing applications with Ruby on Rails.</li><li>Strong proficiency in JavaScript (ES6+) and experience building modern, component-based user interfaces.</li><li>Hands-on experience with Vite.</li><li>Experience with Ember.js and Lit.</li><li>Experience building reusable Web Components using vanilla JavaScript and modern browser APIs.</li>",
+      "url": "https://jobs.workable.com/view/pLdyaEKhyDt6WhHgXpRvVo/ruby-on-rails%2Ffrontend-developer---remote-in-washington-at-lucky-rabbit",
+      "language": "en",
+      "locations": [
+        "TELECOMMUTE",
+        "Washington, District of Columbia, United States"
+      ],
+      "location": {
+        "city": "Washington",
+        "subregion": "District of Columbia",
+        "countryName": "United States"
+      },
+      "created": "2026-10-14T16:32:15.590Z",
+      "updated": "2026-10-14T16:32:15.590Z",
+      "isFeatured": false,
+      "workplace": "remote",
+      "company": {
+        "id": "82d02aea-b76c-4606-af52-58eeff7ff556",
+        "title": "Lucky Rabbit",
+        "website": "https://luckyrabbit.tech/",
+        "image": "",
+        "url": "https://jobs.workable.com/company/h9TVygSXyqCfUqZLT3g1c1/jobs-at-lucky-rabbit"
+      }
+    },
+    {
+      "id": "b4485c4e-8145-4c3b-b955-c4b6a838bd85",
+      "title": "Frontend Engineer",
+      "state": "published",
+      "description": "<h3><strong>About Checkmate and Mate. 🛍 📲</strong></h3><p>Checkmate is a multichannel offers network loved by 100M shoppers and hundreds of leading brands.</p><p>mate. is your AI growth teammate, the eCommerce data network that agentically turns customer intelligence into revenue.</p><p>mate finds it, Checkmate goes and gets it. Checkmate is the distribution network, with 100M+ shoppers and 12B+ live intent signals. mate is the AI layer built on top of it: it resolves anonymous visitors, spots the revenue a brand is missing, and builds and executes the campaigns to capture it. </p><p>The combination is rare: a consumer product shoppers love and an AI growth engine brands depend on.</p>",
+      "employmentType": "Full-time",
+      "benefitsSection": "<h3><strong>Compensation &amp; Benefits 💸</strong></h3><ul><li>Competitive base salary</li><li>Equity in a fast-growing, venture-backed company</li><li>Competitive medical/dental/vision/other healthcare coverage</li><li>4 weeks PTO + health days</li><li>401k plan</li><li>Monthly stipend for fitness/wellness activities</li><li>Company retreats and team get togethers 2x a year 🏝</li>",
+      "requirementsSection": "<h3><strong>Who You Are</strong> 🧬</h3><ul><li>You have a strong eye for UI, and you notice when something is a few pixels off, a beat too slow, or just doesn't feel right</li><li>You start with the user’s problem and you care deeply whether what you shipped works well and looks appealing</li><li>You'd rather ship a first version and iterate than spend weeks polishing a PR</li><li>You love building closely with designers and marketers, and people find you easy to work with</li><li>You use AI tools thoughtfully to move faster without dropping quality</li></ul><p></p>",
+      "url": "https://jobs.workable.com/view/ogcBfjM5CPTZaVhAsRD5yv/remote-frontend-engineer-in-united-states-at-mate.",
+      "language": "en",
+      "locations": [
+        "TELECOMMUTE",
+        "United States"
+      ],
+      "location": {
+        "city": "",
+        "subregion": null,
+        "countryName": "United States"
+      },
+      "created": "2026-09-30T18:44:21.949Z",
+      "updated": "2026-09-30T18:44:21.949Z",
+      "isFeatured": false,
+      "workplace": "remote",
+      "company": {
+        "id": "6bbe175b-a6f3-4185-8b74-d15977db2922",
+        "title": "Mate.",
+        "website": "https://usemate.ai/",
+        "image": "https://workablehr.s3.amazonaws.com/uploads/account/logo/720450/logo",
+        "url": "https://jobs.workable.com/company/eiEnhXNBdtzEE6BuCNGqms/jobs-at-mate."
+      }
+    },
+    {
+      "department": "PRD",
+      "id": "bd6e5441-ff73-479e-95c8-830a239cad1f",
+      "title": "Full Stack Developer (Python, React)",
+      "state": "published",
+      "description": "<p>We currently have a vacancy for a <strong>Full Stack developer </strong>fluent in English, to offer his/her services as an expert<strong> remotely (within EU)</strong>. In the context of the first assignment, the successful candidate will be integrated in the Development team of the company that will closely cooperate with a major client’s IT team.</p><p> </p><p><strong>Your tasks:</strong></p><ul><li>Designing and developing tools to interact with social media platforms and facilitate data collection workflows;</li><li>Creating user-friendly front-end interfaces for data annotation and analysis purposes using modern frameworks and technologies;</li>",
+      "employmentType": "",
+      "benefitsSection": "<p>If you are seeking a career in an exciting and dynamic company, where you will offer your services as part of a team of a major European Institution, operating in an international, multilingual and multicultural environment where you can expect real chances to make a difference, please send us your detailed CV in English, quoting reference: <strong>(20648/10/2026)</strong></p>",
+      "requirementsSection": "<ul><li>Master’s or PhD degree in Computer Science, Computer Engineering, or related field. with relevant IT professional experience of at least 7 years;</li><li>Minimum 3 years of experience in automation and scripting using languages such as Bash and Python to streamline development workflows and system administration tasks.Experience in Python, JavaScript, and web development technologies (HTML/CSS);</li><li>Minimum 3 years of professional experience in full-stack web development, including designing and developing tools and applications;</li>",
+      "url": "https://jobs.workable.com/view/poHPZanQ9LehEQB2K1wmL8/remote-full-stack-developer-(python%2C-react)-in-seville-at-european-dynamics",
+      "language": "en",
+      "locations": [
+        "TELECOMMUTE",
+        "Seville, Andalusia, Spain"
+      ],
+      "location": {
+        "city": "Seville",
+        "subregion": "Andalusia",
+        "countryName": "Spain"
+      },
+      "created": "2026-10-06T15:57:02.365Z",
+      "updated": "2026-10-06T15:57:02.365Z",
+      "isFeatured": false,
+      "workplace": "remote",
+      "company": {
+        "id": "76bb50c5-04fa-42dc-a813-7b1e377d324d",
+        "title": "EUROPEAN DYNAMICS",
+        "website": "http://www.eurodyn.com",
+        "image": "https://workablehr.s3.amazonaws.com/uploads/account/logo/5048/logo",
+        "url": "https://jobs.workable.com/company/fEngW8oPQVhXrenX1cLyBg/jobs-at-european-dynamics"
+      }
+    },
+    {
+      "department": "Government Solutions",
+      "id": "c1c1fbef-d01a-4790-b218-4a4cc25485e4",
+      "title": "Full Stack Developer - GS26025",
+      "state": "published",
+      "description": "<p>Activate Interactive Pte Ltd (“Activate”) is a leading technology consultancy headquartered in Singapore with a presence in Malaysia and Indonesia. Our clients are empowered with quality, cost-effective, and impactful end-to-end application development, like mobile and web applications, and cloud technology that remove technology roadblocks and increase their business efficiency.</p>",
+      "employmentType": "Contract",
+      "benefitsSection": "<p><strong>What do we offer in return?</strong></p><ul><li>Fun working environment</li><li>Employee Wellness Program</li><li>To work in Singapore Government Agencies projects</li><li>We provide structured development framework and growth opportunities. (We are a “SHRI 2025 Gold winner” in “Learning &amp; Development; Coaching &amp; Mentoring”)</li></ul><p></p>",
+      "requirementsSection": "<p><strong>Education and Experience</strong></p><ul><li>Degree or Diploma in Computer Science, Computer or Electronics Engineering, Information Technology, or related disciplines</li><li>Minimum 4 years of experience in full-stack web development with demonstrable project experience</li><li>Strong proficiency in both frontend and backend development</li><li>Experience with Git and modern branching workflows (GitFlow, trunk-based development)</li></ul><p> </p><p><strong>Frontend Technologies</strong></p><ul><li>Proficiency in JavaScript and TypeScript</li>",
+      "url": "https://jobs.workable.com/view/pVHbatRfAmqLWrGobzvZDE/full-stack-developer---gs26025-in-singapore-at-activate-interactive-pte-ltd",
+      "language": "en",
+      "locations": [
+        "Singapore, Singapore, Singapore"
+      ],
+      "location": {
+        "city": "Singapore",
+        "subregion": "Singapore",
+        "countryName": "Singapore"
+      },
+      "created": "2026-10-07T10:10:14.143Z",
+      "updated": "2026-10-07T10:10:14.143Z",
+      "isFeatured": false,
+      "workplace": "on_site",
+      "company": {
+        "id": "093fec60-9633-42f2-adf0-b464f0d15f16",
+        "title": "Activate Interactive Pte Ltd",
+        "website": "http://www.activate.sg",
+        "image": "https://workablehr.s3.amazonaws.com/uploads/account/logo/272926/logo",
+        "url": "https://jobs.workable.com/company/29fksqnD2WgLdzFgeqfg53/jobs-at-activate-interactive-pte-ltd"
+      }
+    }
+  ],
+  "autoAppliedFilters": {}
+}
