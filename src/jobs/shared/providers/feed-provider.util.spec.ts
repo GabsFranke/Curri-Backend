@@ -223,6 +223,54 @@ describe('searchFeeds', () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    [
+      'every feed is still loading',
+      ['slow-a', 'slow-b'],
+      '2 still loading, 0 failed',
+      ['slow-a-1', 'slow-b-1'],
+    ],
+    [
+      'the others failed',
+      ['slow-a', 'broken'],
+      '1 still loading, 1 failed',
+      ['slow-a-1'],
+    ],
+  ])(
+    'fails as timeout when no feed loaded by the deadline and %s; the next search reads them',
+    async (_case, keys, counts, laterIds) => {
+      const load = jest.fn((key: string) =>
+        key === 'broken'
+          ? Promise.reject(
+              new JobProviderError('board', 'http', 'Board error: HTTP 500'),
+            )
+          : new Promise<readonly FeedJob[]>((resolve) => {
+              setTimeout(() => resolve([job(`${key}-1`)]), 5_000);
+            }),
+      );
+
+      const pending = search(
+        {},
+        { query: 'frontend' },
+        { keys, load, options: { deadline: T0 + 2_000 } },
+      ).catch((e: unknown) => e);
+      await jest.advanceTimersByTimeAsync(1_000);
+      const error = await pending;
+
+      expect(error).toBeInstanceOf(JobProviderError);
+      expect(error).toMatchObject({
+        provider: 'board',
+        kind: 'timeout',
+        message: `Board: no feed loaded in time (${counts})`,
+      });
+
+      await jest.advanceTimersByTimeAsync(4_000);
+      const later = await search({}, { query: 'frontend' }, { keys, load });
+
+      expect(ids(later)).toEqual(laterIds);
+    },
+  );
+
   it('answers the feeds that loaded when others failed, logging each failure once', async () => {
     const load = jest.fn(async (key: string) => {
       if (key === 'broken') {

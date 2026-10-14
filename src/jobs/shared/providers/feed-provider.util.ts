@@ -58,8 +58,13 @@ export interface SearchFeedsArgs {
  * is not loaded again for a while); a missing feed says so. How many
  * feeds were skipped or failed is logged at debug.
  *
+ * With no feed ready by the deadline (every one still loading, or still
+ * loading and failed) there is no answer: it fails as `timeout`, so an
+ * empty result is never taken (and query-logged) as "nothing matched".
+ *
  * @returns copies of the matching listings
- * @throws JobProviderError `http` when every feed failed and none was read
+ * @throws JobProviderError `http` when every feed failed and none was read;
+ *   `timeout` when no feed was read and some are still loading
  */
 export async function searchFeeds({
   source,
@@ -118,6 +123,13 @@ export async function searchFeeds({
       'http',
       `${label}: every feed failed to load (${failed})`,
       { cause: firstFailure },
+    );
+  }
+  if (feeds.length === 0 && skipped > 0) {
+    throw new JobProviderError(
+      source,
+      'timeout',
+      `${label}: no feed loaded in time (${skipped} still loading, ${failed} failed)`,
     );
   }
 
