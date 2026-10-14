@@ -160,8 +160,12 @@ export function smartRecruitersDetailText(detail: unknown): string {
  * {@link SMARTRECRUITERS_DETAIL_TTL_MS} long in a second cache. A match
  * over the cap, or whose detail failed or is not loaded by the deadline,
  * is left out of the search (logged at debug); a detail still loading is
- * kept for the next search. `getJob` always returns null: the public
- * detail page reads the stored posting.
+ * kept for the next search. When there are matches but none of their
+ * details loaded (each still loading or failed), the search fails as
+ * `timeout` instead of answering nothing, so the empty answer is not
+ * query-logged as "nothing matched" and the next search tries again.
+ * `getJob` always returns null: the public detail page reads the stored
+ * posting.
  *
  * Who may apply: the posting's `location.country` when it has one, else
  * unknown. An unknown company answers 200 with no postings, so a wrong
@@ -241,7 +245,9 @@ export class SmartRecruitersProvider implements JobProvider {
    * @param options - Abort signal and deadline: companies and details not
    *   loaded by then are skipped this time and keep loading
    * @returns Matching listings with their details, newest first
-   * @throws JobProviderError (`http`) when every company failed to load
+   * @throws JobProviderError `http` when every company failed to load;
+   *   `timeout` when no company loaded in time, or when postings matched
+   *   but none of their details loaded in time
    */
   async search(
     query: SearchQuery,
@@ -285,6 +291,13 @@ export class SmartRecruitersProvider implements JobProvider {
     if (overCap + notLoaded + failed > 0) {
       this.logger.debug(
         `SmartRecruiters "${query.query}": ${overCap} matches over the cap of ${this.maxDetails} details, ${notLoaded} details not loaded yet and ${failed} failed; left out`,
+      );
+    }
+    if (picked.length > 0 && listings.length === 0) {
+      throw new JobProviderError(
+        SMARTRECRUITERS_SOURCE,
+        'timeout',
+        `SmartRecruiters: no posting detail loaded in time (${notLoaded} still loading, ${failed} failed)`,
       );
     }
     return listings;

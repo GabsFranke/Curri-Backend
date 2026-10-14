@@ -8,6 +8,7 @@ import {
   SmartRecruitersProvider,
   smartRecruitersDetailText,
 } from './smartrecruiters.provider';
+import { JobProviderError } from '../../errors/job-errors';
 
 // Mock axios: the real SmartRecruiters API is never called.
 jest.mock('axios', () => ({
@@ -342,38 +343,97 @@ describe('SmartRecruitersProvider', () => {
       );
     });
 
-    it('leaves out a match whose detail failed or has no posting URL', async () => {
+    it.each([
+      ['failed', axiosError(404)],
+      [
+        'has no posting URL',
+        { ...detailOf(GB_SALES), postingUrl: 'javascript:void(0)' },
+      ],
+    ])(
+      'leaves out a match whose detail %s, answering the others',
+      async (_label, detail) => {
+        answers[`${POSTINGS}/${GB_SALES}`] = detail;
+
+        const found = await provider.search({ query: 'armis' });
+
+        expect(found.map((l) => l.id)).toEqual([ES_ARCHITECT]);
+        expect(mockDebug).toHaveBeenCalledWith(
+          'SmartRecruiters "armis": 0 matches over the cap of 20 details, 0 details not loaded yet and 1 failed; left out',
+        );
+      },
+    );
+
+    it('fails as timeout, not as no jobs, when every matched detail failed', async () => {
       answers[`${POSTINGS}/${GB_SALES}`] = axiosError(404);
       answers[`${POSTINGS}/${ES_ARCHITECT}`] = {
         ...detailOf(ES_ARCHITECT),
         postingUrl: 'javascript:void(0)',
       };
 
-      const found = await provider.search({ query: 'armis' });
+      const error = await provider
+        .search({ query: 'armis' })
+        .catch((e: unknown) => e);
 
-      expect(found).toEqual([]);
-      expect(mockDebug).toHaveBeenCalledWith(
-        'SmartRecruiters "armis": 0 matches over the cap of 20 details, 0 details not loaded yet and 2 failed; left out',
-      );
+      expect(error).toBeInstanceOf(JobProviderError);
+      expect(error).toMatchObject({
+        provider: 'smartrecruiters',
+        kind: 'timeout',
+        message:
+          'SmartRecruiters: no posting detail loaded in time (0 still loading, 2 failed)',
+      });
     });
 
-    it('leaves out a match whose detail is not loaded by the deadline, keeping it for the next search', async () => {
+    it('fails as timeout when no matched detail is loaded by the deadline, keeping it for the next search', async () => {
       let answer: (value: { data: unknown }) => void = () => undefined;
       answers[`${POSTINGS}/${US_DIRECTOR}`] = new Promise((resolve) => {
         answer = resolve;
       });
 
-      const pending = provider.search(
-        { query: 'partnerships' },
-        { deadline: T0 + 2_000 },
-      );
+      const pending = provider
+        .search({ query: 'partnerships' }, { deadline: T0 + 2_000 })
+        .catch((e: unknown) => e);
       await jest.advanceTimersByTimeAsync(1_000);
 
-      expect(await pending).toEqual([]);
+      expect(await pending).toMatchObject({
+        kind: 'timeout',
+        message:
+          'SmartRecruiters: no posting detail loaded in time (1 still loading, 0 failed)',
+      });
       answer({ data: detailOf(US_DIRECTOR) });
       const [job] = await provider.search({ query: 'partnerships' });
       expect(job.id).toBe(US_DIRECTOR);
       expect(detailRequests()).toHaveLength(1);
+    });
+
+    it('fails as timeout when one matched detail is still loading and the other failed', async () => {
+      answers[`${POSTINGS}/${GB_SALES}`] = new Promise(() => undefined);
+      answers[`${POSTINGS}/${ES_ARCHITECT}`] = axiosError(404);
+
+      const pending = provider
+        .search({ query: 'armis' }, { deadline: T0 + 2_000 })
+        .catch((e: unknown) => e);
+      await jest.advanceTimersByTimeAsync(1_000);
+
+      expect(await pending).toMatchObject({
+        kind: 'timeout',
+        message:
+          'SmartRecruiters: no posting detail loaded in time (1 still loading, 1 failed)',
+      });
+    });
+
+    it('answers the loaded details while another is still loading', async () => {
+      answers[`${POSTINGS}/${GB_SALES}`] = new Promise(() => undefined);
+
+      const pending = provider.search(
+        { query: 'armis' },
+        { deadline: T0 + 2_000 },
+      );
+      await jest.advanceTimersByTimeAsync(1_000);
+
+      expect((await pending).map((l) => l.id)).toEqual([ES_ARCHITECT]);
+      expect(mockDebug).toHaveBeenCalledWith(
+        'SmartRecruiters "armis": 0 matches over the cap of 20 details, 1 details not loaded yet and 0 failed; left out',
+      );
     });
   });
 
