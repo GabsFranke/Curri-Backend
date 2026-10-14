@@ -220,7 +220,10 @@ export class JobCacheService {
   }
 
   /**
-   * Deletes rows older than {@link REQUIREMENTS_TTL_DAYS}.
+   * Deletes rows older than {@link REQUIREMENTS_TTL_DAYS} that no stored
+   * score still needs: a row whose hash is some user's
+   * `user_job_states.match_content_hash` is kept, because a refresh of that
+   * score reads it at any age and never extracts.
    *
    * Housekeeping only: expired rows are already ignored on read, so skipping
    * this never serves stale data.
@@ -228,9 +231,14 @@ export class JobCacheService {
    * @returns The number of deleted rows
    */
   async cleanExpired(): Promise<number> {
-    const { count } = await this.prisma.jobRequirementsCache.deleteMany({
-      where: { extracted_at: { lt: expiryCutoff() } },
-    });
+    const count = await this.prisma.$executeRaw`
+      DELETE FROM "user_content"."job_requirements_cache" c
+      WHERE c.extracted_at < ${expiryCutoff()}::timestamptz AT TIME ZONE 'UTC'
+        AND NOT EXISTS (
+          SELECT 1 FROM "user_content"."user_job_states" s
+          WHERE s.match_content_hash = c.job_hash
+        )
+    `;
     this.logger.log(`Removed ${count} expired job requirement cache entries`);
     return count;
   }

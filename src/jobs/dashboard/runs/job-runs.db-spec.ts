@@ -1703,6 +1703,13 @@ describe('job runs on a real database (5899)', () => {
             where: { job_hash: { in: hashes } },
             data: { extracted_at: new Date(Date.now() - 40 * 24 * HOUR) },
           });
+          // The daily cleanup keeps them: the stored scores reference them.
+          await new JobCacheService(h.prisma, h.logger).cleanExpired();
+          expect(
+            await h.prisma.jobRequirementsCache.count({
+              where: { job_hash: { in: hashes } },
+            }),
+          ).toBe(2);
           try {
             const feed = await h.feed.getFeed(userId, {});
             expect(feed.items.map((item) => item.match)).toEqual([
@@ -4603,6 +4610,66 @@ describe('job runs on a real database (5899)', () => {
       expect(left.map((row) => row.id).sort()).toEqual(
         [heldOld.id, unusedRecent.id].sort(),
       );
+    });
+
+    it('the cleanup keeps old cached requirements a stored score still needs, and deletes the others', async () => {
+      const userId = await createUser();
+      const [postingId] = await seedFeed(userId, 1);
+      const tag = randomUUID().slice(0, 8);
+      const referenced = `keep-${tag}`;
+      const unreferenced = `drop-${tag}`;
+      const fresh = `fresh-${tag}`;
+      const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
+      await h.prisma.jobRequirementsCache.createMany({
+        data: [
+          [referenced, 40],
+          [unreferenced, 40],
+          [fresh, 2],
+        ].map(([job_hash, age]) => ({
+          job_hash: job_hash as string,
+          must_have_skills: ['React'],
+          nice_to_have_skills: [],
+          seniority_level: 'mid',
+          model_used: 'quality-model',
+          extracted_at: daysAgo(age as number),
+        })),
+      });
+      // A stored score of content with the first hash (a pasted description).
+      await h.prisma.userJobState.update({
+        where: {
+          auth0_user_id_posting_id: {
+            auth0_user_id: userId,
+            posting_id: postingId,
+          },
+        },
+        data: {
+          match_overall: 70,
+          match_score: { overall: 70 },
+          match_scored_at: daysAgo(40),
+          match_content_hash: referenced,
+        },
+      });
+      const logger = {
+        log: jest.fn(),
+        error: jest.fn(),
+      } as unknown as LoggerService;
+      try {
+        expect(
+          await new JobCacheService(h.prisma, logger).cleanExpired(),
+        ).toBeGreaterThanOrEqual(1);
+
+        const left = await h.prisma.jobRequirementsCache.findMany({
+          where: { job_hash: { in: [referenced, unreferenced, fresh] } },
+          select: { job_hash: true },
+        });
+        expect(left.map((row) => row.job_hash).sort()).toEqual(
+          [fresh, referenced].sort(),
+        );
+      } finally {
+        await h.prisma.jobRequirementsCache.deleteMany({
+          where: { job_hash: { in: [referenced, unreferenced, fresh] } },
+        });
+      }
     });
   });
 
