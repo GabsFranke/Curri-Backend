@@ -502,9 +502,10 @@ export class MatchingService {
   }
 
   /**
-   * The reading the batch scores with. With a `deadline` (match runs only)
-   * a missing or stale reading is waited for until then, or until `signal`
-   * aborts; without one it is only started in the background. Without any
+   * The reading the batch scores with. With a `deadline` a missing or
+   * stale reading is waited for until then, or until `signal` aborts, and
+   * may be read; without one the stored reading is used and no reading is
+   * started (a run whose agreed cost has no room for one). Without any
    * reading, or when it cannot be loaded (logged), a fallback built from
    * the SKILLS section: a job never fails because of the reading. Never
    * rejects.

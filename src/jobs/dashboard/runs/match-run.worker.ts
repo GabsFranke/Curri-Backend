@@ -61,9 +61,11 @@ interface MatchRunContext {
   /**
    * Until when (epoch ms) the run's chunks may wait for a fresh profile
    * reading, {@link READING_WAIT_MS} after the run started: once per run,
-   * not once per chunk.
+   * not once per chunk. Undefined when the start check allowed no reading
+   * call: the stored reading (or the fallback) is used, and the scores stay
+   * outdated for the profile until a later run reads it.
    */
-  readingDeadline: number;
+  readingDeadline: number | undefined;
   /**
    * A refresh run (origin `refresh`): requirements cached at any age, and
    * its scores written only over the score each job had at the start check
@@ -78,8 +80,10 @@ interface MatchRunContext {
     { scoredAt: Date | null; contentHash: string | null }
   >;
   /**
-   * Whether the tokens of a profile reading go into the run's usage: not
-   * when every job is refreshed for free (a platform upgrade).
+   * Whether the tokens of a profile reading go into the run's usage (and
+   * so its charge, unless the run is the free match): only when the start
+   * check allowed the reading and some job is paid, never when every job
+   * is refreshed for free (a platform upgrade).
    */
   readingBilled: boolean;
   /** Aborted once the run's lease is lost. */
@@ -107,9 +111,23 @@ interface RunJob {
   unchangedSince?: { scoredAt: Date | null; contentHash: string | null };
 }
 
+/**
+ * What the start check allowed for the profile reading: `wait` for a fresh
+ * one (and possibly read it), and whether its tokens are `billed`.
+ */
+interface ReadingPlan {
+  wait: boolean;
+  billed: boolean;
+}
+
 /** The start checks' outcome: the jobs to score, or a stop. */
 type StartCheck =
-  | { kind: 'score'; jobs: RunJob[]; skipped: Prisma.InputJsonValue[] }
+  | {
+      kind: 'score';
+      jobs: RunJob[];
+      skipped: Prisma.InputJsonValue[];
+      reading: ReadingPlan;
+    }
   | {
       kind: 'stop';
       status: Extract<MatchRunStatus, 'failed' | 'cancelled'>;
@@ -259,7 +277,9 @@ export class MatchRunWorker {
         check.jobs.map((job) => [job.posting.id, job.contentHash]),
       ),
       fingerprint: await this.fingerprints.compute(run.auth0_user_id),
-      readingDeadline: Date.now() + READING_WAIT_MS,
+      readingDeadline: check.reading.wait
+        ? Date.now() + READING_WAIT_MS
+        : undefined,
       refresh: run.origin === 'refresh',
       unbilledJobIds: new Set(
         check.jobs.filter((job) => job.free).map((job) => job.listing.id),
@@ -269,7 +289,7 @@ export class MatchRunWorker {
           job.unchangedSince ? [[job.posting.id, job.unchangedSince]] : [],
         ),
       ),
-      readingBilled: check.jobs.some((job) => !job.free),
+      readingBilled: check.reading.billed,
       controller,
       skippedAtStart: check.skipped,
     };
@@ -389,6 +409,9 @@ export class MatchRunWorker {
     }
 
     let scored = candidates;
+    // The free match waits for the reading and records its tokens (it is
+    // never charged); a paid run decides below.
+    let reading: ReadingPlan = { wait: true, billed: true };
     /** Nothing affordable is left: the run fails with `shortBy`. */
     let stopped = false;
     let estimate: number | null = null;
@@ -397,7 +420,7 @@ export class MatchRunWorker {
       'INSUFFICIENT_BALANCE' | 'COST_LIMIT'
     > = 'INSUFFICIENT_BALANCE';
     if (!run.free && candidates.length > 0) {
-      const [priced, reading] = await Promise.all([
+      const [priced, readingNeeded] = await Promise.all([
         this.pricing.price(
           candidates.map((candidate) => ({
             posting_id: candidate.posting.id,
@@ -424,9 +447,12 @@ export class MatchRunWorker {
       ).filter(
         (other) => other.lane !== run.lane && other.status === 'running',
       );
-      const available =
+      // Never below 0: a free job always fits, whatever the other lane holds.
+      const available = Math.max(
+        0,
         (await this.billing.getBalanceCents(userId)) -
-        (await this.userState.heldCents(this.prisma, userId, others));
+          (await this.userState.heldCents(this.prisma, userId, others)),
+      );
       // A refresh never extracts: a job whose requirements left the cache
       // since it was queued is left out, never priced or charged.
       const kept = refresh
@@ -446,17 +472,36 @@ export class MatchRunWorker {
       const keptPriced = refresh ? priced.filter((job) => job.cached) : priced;
       const costLimit = Math.min(...costLimits);
       shortBy = costLimit < available ? 'COST_LIMIT' : 'INSUFFICIENT_BALANCE';
-      const prefix = this.billing.largestAffordablePrefix(
-        keptPriced,
-        Math.min(available, costLimit),
-        keptPriced.length,
-        { reading },
-      );
+      const budget = Math.min(available, costLimit);
+      const prefixOf = (withReading: boolean) =>
+        this.billing.largestAffordablePrefix(
+          keptPriced,
+          budget,
+          keptPriced.length,
+          { reading: withReading },
+        );
+      // A reading call is made, and billed, only when the agreed cost has
+      // room for it with every job (a run queued before a profile edit is
+      // not refused for it), or when every job is free (so is the reading).
+      // Otherwise the run uses the stored reading and starts none: an edit
+      // during it is read by a later run.
+      const allFree = keptPriced.every((job) => job.free);
+      let prefix = prefixOf(readingNeeded);
+      if (readingNeeded && !allFree && prefix.jobs < keptPriced.length) {
+        prefix = prefixOf(false);
+        reading = { wait: false, billed: false };
+      } else {
+        reading = { wait: readingNeeded, billed: readingNeeded };
+      }
       if (kept.length > 0 && prefix.jobs === 0) {
         stopped = true;
       }
       scored = kept.slice(0, prefix.jobs);
       estimate = prefix.costCents;
+      reading = {
+        wait: reading.wait,
+        billed: reading.billed && scored.some((candidate) => !candidate.free),
+      };
       for (const candidate of kept.slice(prefix.jobs)) {
         skipped.push(
           skippedJson({ postingId: candidate.posting.id, reason: shortBy }),
@@ -483,6 +528,7 @@ export class MatchRunWorker {
     return {
       kind: 'score',
       skipped,
+      reading,
       jobs: scored.map(
         ({ posting, custom_description, free, unchangedSince }) => ({
           posting,

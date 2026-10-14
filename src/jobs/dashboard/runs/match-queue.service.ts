@@ -897,17 +897,24 @@ export class MatchQueueService {
     }
   }
 
-  /** The balance minus what the user's active paid runs hold. */
+  /**
+   * The balance minus what the user's active paid runs hold, never below 0:
+   * a run that costs nothing is never refused for another run's
+   * reservation.
+   */
   private async availableCents(
     tx: Prisma.TransactionClient,
     userId: string,
     active: readonly ActiveMatchRun[],
   ): Promise<number> {
     const balance = await this.billing.getBalanceCents(userId, tx);
-    return new Prisma.Decimal(balance)
-      .minus(await this.userState.heldCents(tx, userId, active))
-      .toDecimalPlaces(4)
-      .toNumber();
+    return Math.max(
+      0,
+      new Prisma.Decimal(balance)
+        .minus(await this.userState.heldCents(tx, userId, active))
+        .toDecimalPlaces(4)
+        .toNumber(),
+    );
   }
 
   /** A run of `active` read in full, with its queue position. */

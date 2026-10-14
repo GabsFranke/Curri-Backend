@@ -62,12 +62,12 @@ const PROFILE: UserMatchProfile = {
 };
 
 describe('ScoreV3Service', () => {
-  let readings: { currentWithItems: jest.Mock; awaitFreshWithItems: jest.Mock };
+  let readings: { loadWithItems: jest.Mock; awaitFreshWithItems: jest.Mock };
   let phrases: { embed: jest.Mock };
   let service: ScoreV3Service;
 
   beforeEach(() => {
-    readings = { currentWithItems: jest.fn(), awaitFreshWithItems: jest.fn() };
+    readings = { loadWithItems: jest.fn(), awaitFreshWithItems: jest.fn() };
     phrases = {
       embed: jest.fn((list: string[]) =>
         Promise.resolve(list.map(() => [0.9, 0.1])),
@@ -81,17 +81,15 @@ describe('ScoreV3Service', () => {
   });
 
   describe('readingFor', () => {
-    it('loads the current reading (fresh or stale) together with its items', async () => {
-      readings.currentWithItems.mockResolvedValue({ ...STORED, fresh: false });
+    it('loads the stored reading (fresh or stale) with its items, starting none, without a wait', async () => {
+      readings.loadWithItems.mockResolvedValue({ ...STORED, fresh: false });
 
       await expect(service.readingFor('auth0|u')).resolves.toEqual({
         reading: READING,
         usage: null,
       });
       // Skill items only, while there are no other requirements.
-      expect(readings.currentWithItems).toHaveBeenCalledWith('auth0|u', [
-        'skill',
-      ]);
+      expect(readings.loadWithItems).toHaveBeenCalledWith('auth0|u', ['skill']);
     });
 
     it('waits for a fresh reading when given a deadline, with the same guard, and returns its tokens', async () => {
@@ -112,7 +110,7 @@ describe('ScoreV3Service', () => {
         123,
         signal,
       );
-      expect(readings.currentWithItems).not.toHaveBeenCalled();
+      expect(readings.loadWithItems).not.toHaveBeenCalled();
 
       readings.awaitFreshWithItems.mockResolvedValue({
         reading: { ...STORED, fresh: true, items: [] },
@@ -126,7 +124,7 @@ describe('ScoreV3Service', () => {
     });
 
     it('has no reading before the first one is done', async () => {
-      readings.currentWithItems.mockResolvedValue(null);
+      readings.loadWithItems.mockResolvedValue(null);
 
       await expect(service.readingFor('auth0|u')).resolves.toEqual({
         reading: null,
@@ -135,7 +133,7 @@ describe('ScoreV3Service', () => {
     });
 
     it('treats a reading with skills but no skill items as no reading', async () => {
-      readings.currentWithItems.mockResolvedValue({
+      readings.loadWithItems.mockResolvedValue({
         ...STORED,
         fresh: true,
         items: [],
@@ -149,7 +147,7 @@ describe('ScoreV3Service', () => {
 
     it('keeps a reading that lists no skills, which has no skill items to find', async () => {
       const noSkills = { ...READING.reading, skills: [] };
-      readings.currentWithItems.mockResolvedValue({
+      readings.loadWithItems.mockResolvedValue({
         ...STORED,
         fresh: true,
         reading: noSkills,

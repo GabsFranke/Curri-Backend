@@ -120,10 +120,10 @@ export interface MatchJobsHooks {
    */
   priority?: ExtractionPriority;
   /**
-   * Epoch ms until which the batch may wait for a fresh profile reading, so
-   * the scores of this run use it. Only the match run worker sets it: a
-   * match on an HTTP request path must never wait. Unset: no wait (a missing
-   * reading is only started in the background).
+   * Epoch ms until which the batch may wait for a fresh profile reading,
+   * and make the reading call, so the scores of this run use it. Unset: the
+   * stored reading (or the fallback) is used and no reading is started, as
+   * when the run's agreed cost has no room for one.
    */
   readingDeadline?: number;
   /**

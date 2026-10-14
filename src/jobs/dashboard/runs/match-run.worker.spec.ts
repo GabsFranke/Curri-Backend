@@ -40,6 +40,8 @@ const READING: TokenUsage = {
   promptTokens: 3300,
   completionTokens: 3500,
 };
+/** What the fake billing prices a profile reading at. */
+const READING_CENTS = 5;
 const FINAL_WRITE =
   'update:cached_jobs,completion_tokens,prompt_tokens,scored,skipped,usage';
 
@@ -313,13 +315,25 @@ describe('MatchRunWorker', () => {
     };
     billing = {
       getBalanceCents: jest.fn().mockResolvedValue(100),
+      // One cent per job that is not free, plus a priced reading.
       largestAffordablePrefix: jest.fn(
-        (jobs: PricedJob[], budget: number, max: number) => {
-          const fits = Math.max(
-            0,
-            Math.min(jobs.length, max, Math.floor(budget)),
-          );
-          return { jobs: fits, costCents: fits };
+        (
+          jobs: PricedJob[],
+          budget: number,
+          max: number,
+          options: { reading?: boolean } = {},
+        ) => {
+          const cost = (count: number) => {
+            const paid = jobs.slice(0, count).filter((job) => !job.free);
+            return (
+              paid.length + (options.reading && paid.length ? READING_CENTS : 0)
+            );
+          };
+          let fits = 0;
+          for (let count = 1; count <= Math.min(jobs.length, max); count++) {
+            if (cost(count) <= budget) fits = count;
+          }
+          return { jobs: fits, costCents: cost(fits) };
         },
       ),
     };
@@ -386,6 +400,7 @@ describe('MatchRunWorker', () => {
   });
 
   it('lets every chunk of a run wait for a fresh reading until one deadline, 60 s after it started', async () => {
+    pricing.readingNeeded.mockResolvedValue(true);
     const ids = Array.from({ length: 60 }, (_v, index) => `p${index}`);
     run.posting_ids = ids;
     postings = ids.map((id) => posting(id));
@@ -495,6 +510,8 @@ describe('MatchRunWorker', () => {
   });
 
   it('adds the tokens of a profile reading the chunk made to the usage it charges', async () => {
+    // The reading is priced within what the run may cost.
+    pricing.readingNeeded.mockResolvedValue(true);
     readingUsages = [READING];
 
     await executed();
@@ -662,6 +679,7 @@ describe('MatchRunWorker', () => {
     });
 
     it('scores 120 postings in chunks of 50, 50 and 20, in run order, with totals summed over the chunks', async () => {
+      pricing.readingNeeded.mockResolvedValue(true);
       readingUsages = [READING];
       const usageAfterChunk: number[] = [];
       const update = (prisma.jobMatchRun as { update: jest.Mock }).update;
@@ -834,6 +852,7 @@ describe('MatchRunWorker', () => {
     });
 
     it('bills the reading it waited for only when some job is paid', async () => {
+      pricing.readingNeeded.mockResolvedValue(true);
       readingUsages = [READING];
       await executed();
       expect(run.usage).toEqual([EXTRACTION, EXTRACTION, READING]);
@@ -872,6 +891,110 @@ describe('MatchRunWorker', () => {
       for (const call of writer.writeScore.mock.calls) {
         expect(call[4]).not.toHaveProperty('unchangedSince');
       }
+    });
+  });
+
+  describe('the profile reading', () => {
+    const hooksOf = (call = 0) =>
+      (matching.matchJobs.mock.calls[call] as unknown[])[2] as MatchJobsHooks;
+
+    it('waits for a reading, and bills it, when the agreed cost has room for it with every job', async () => {
+      pricing.readingNeeded.mockResolvedValue(true);
+      readingUsages = [READING];
+
+      await executed();
+
+      expect(hooksOf().readingDeadline).toEqual(expect.any(Number));
+      expect(billing.largestAffordablePrefix).toHaveBeenCalledTimes(1);
+      expect(run.estimated_cost_cents).toBe(2 + READING_CENTS);
+      expect(run.usage).toEqual([EXTRACTION, EXTRACTION, READING]);
+    });
+
+    it('makes and bills no reading when none was needed at its start, even if the profile is edited during it', async () => {
+      // Needed none at the start check: a 0-cost run of cached jobs.
+      readingUsages = [READING];
+
+      await executed();
+
+      expect(hooksOf().readingDeadline).toBeUndefined();
+      expect(run.usage).toEqual([EXTRACTION, EXTRACTION]);
+      expect(run.status).toBe('completed');
+    });
+
+    it('still scores within its limit when queued before an edit: the stored reading, no reading billed', async () => {
+      // Agreed to 2 jobs at 1 cent; the edit since then asks for a reading.
+      run.estimated_cost_cents = new Prisma.Decimal(2);
+      pricing.readingNeeded.mockResolvedValue(true);
+      readingUsages = [READING];
+
+      await executed();
+
+      expect(
+        billing.largestAffordablePrefix.mock.calls.map(
+          (call: unknown[]) => call[3],
+        ),
+      ).toEqual([{ reading: true }, { reading: false }]);
+      expect(run).toMatchObject({
+        status: 'completed',
+        scored: 2,
+        skipped: [{ postingId: 'gone', reason: 'NOT_FOUND' }],
+        estimated_cost_cents: 2,
+      });
+      expect(hooksOf().readingDeadline).toBeUndefined();
+      expect(run.usage).toEqual([EXTRACTION, EXTRACTION]);
+    });
+
+    it("never refuses a free refresh for another lane's reservation", async () => {
+      run.origin = 'refresh';
+      run.selection = { kind: 'outdated', reasons: ['scorer'] };
+      run.posting_ids = ['p1', 'p2'];
+      run.estimated_cost_cents = new Prisma.Decimal(0);
+      states = ['p1', 'p2'].map((postingId) => ({
+        posting_id: postingId,
+        custom_description: null,
+        hidden_at: null,
+        match_score: { overall: 60, fitInsight: 'An old sentence.' },
+        match_scored_at: new Date('2026-10-01T10:00:00.000Z'),
+        match_content_hash: `hash-${postingId}`,
+        match_scorer_version: null,
+      }));
+      pricing.price.mockImplementation(
+        (
+          list: Array<{ posting: JobPosting }>,
+          _client: unknown,
+          options: { freePostingIds?: ReadonlySet<string> } = {},
+        ) =>
+          Promise.resolve(
+            list.map((item) => ({
+              listing: item.posting,
+              cached: true,
+              free: options.freePostingIds?.has(item.posting.id) ?? false,
+            })),
+          ),
+      );
+      // The other lane's running run holds more than the balance.
+      billing.getBalanceCents.mockResolvedValue(1);
+      userState.activeRuns.mockResolvedValue([
+        {
+          id: 'card',
+          lane: 'single',
+          status: 'running',
+          free: false,
+          posting_ids: ['x'],
+          skipped: [],
+          estimated_cost_cents: 50,
+        },
+      ]);
+
+      await executed();
+
+      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
+        expect.any(Array),
+        0,
+        2,
+        { reading: false },
+      );
+      expect(run).toMatchObject({ status: 'completed', scored: 2 });
     });
   });
 

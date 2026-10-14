@@ -229,7 +229,7 @@ function buildHarness() {
     getChatModel: jest.fn(() => ({ modelName: 'fast-model' })),
   } as unknown as LlmProxyService;
   const readings = {
-    currentWithItems: jest.fn(() => Promise.resolve(null)),
+    loadWithItems: jest.fn(() => Promise.resolve(null)),
     awaitFreshWithItems: jest.fn(
       (): Promise<ReadingWait> => Promise.resolve(NO_READING),
     ),
@@ -1120,6 +1120,19 @@ describe('job runs on a real database (5899)', () => {
     it('bills every LLM call, the profile reading the run waited for included, exactly once', async () => {
       const userId = await createUser({ balanceCents: 1000 });
       const postingIds = await seedFeed(userId, 2);
+      // A profile with no reading of it: the run prices, waits for and
+      // bills one.
+      await h.prisma.profileItemVersion.create({
+        data: {
+          auth0_user_id: userId,
+          canonical_id: randomUUID(),
+          section_type: SectionType.SKILLS,
+          version: 1,
+          status: ProfileItemStatus.ACTIVE,
+          created_by: CreatorType.USER,
+          data: { skill_name: 'React' },
+        },
+      });
       h.readings.awaitFreshWithItems.mockResolvedValueOnce({
         reading: {
           id: 'reading-db',

@@ -690,7 +690,7 @@ describe('MatchingService', () => {
       );
     });
 
-    it('never waits without a deadline, as on an HTTP path: the reading is only loaded', async () => {
+    it('never waits without a deadline: the stored reading is only loaded', async () => {
       await service.matchJobs(USER_ID, [createJob()]);
 
       expect(mockScoreV3.readingFor.mock.calls).toEqual([[USER_ID]]);

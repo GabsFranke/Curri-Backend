@@ -63,10 +63,11 @@ export class ScoreV3Service {
   /**
    * The user's current reading (possibly stale) with its items, read
    * together, or null. With `wait`, a missing or stale reading is waited
-   * for (`ProfileReadingService.awaitFreshWithItems`); without it, one is
-   * only started in the background. A reading that lists skills but comes
-   * without any skill item counts as none: scoring it would mark every
-   * requirement missing.
+   * for (`ProfileReadingService.awaitFreshWithItems`), which may make a
+   * reading call; without it, the stored reading only: nothing is started
+   * (a run whose agreed cost has no room for a reading). A reading that
+   * lists skills but comes without any skill item counts as none: scoring
+   * it would mark every requirement missing.
    */
   async readingFor(
     userId: string,
@@ -86,7 +87,7 @@ export class ScoreV3Service {
       current = waited.reading;
       usage = waited.usage;
     } else {
-      current = await this.readings.currentWithItems(userId, ['skill']);
+      current = await this.readings.loadWithItems(userId, ['skill']);
     }
     if (
       !current ||
