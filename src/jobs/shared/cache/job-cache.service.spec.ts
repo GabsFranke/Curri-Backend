@@ -336,37 +336,23 @@ describe('JobCacheService', () => {
   });
 
   describe('cleanExpired', () => {
-    /** The service over a client whose raw delete answers `count`. */
-    const withRawDelete = (answer: Promise<number>) => {
-      const executeRaw = jest.fn().mockReturnValue(answer);
-      const logger = makeLogger();
-      const service = new JobCacheService(
-        { $executeRaw: executeRaw } as never,
-        logger as never,
-      );
-      return { service, executeRaw };
-    };
-
-    it('deletes rows older than the TTL that no stored score references, and returns the count', async () => {
-      const { service, executeRaw } = withRawDelete(Promise.resolve(2));
+    it('deletes rows older than the TTL and returns the count', async () => {
+      const { service, table, rows } = build([
+        row({ job_hash: 'fresh', extracted_at: daysAgo(2) }),
+        row({ job_hash: 'stale-1', extracted_at: daysAgo(31) }),
+        row({ job_hash: 'stale-2', extracted_at: daysAgo(400) }),
+      ]);
 
       await expect(service.cleanExpired()).resolves.toBe(2);
-      const [strings, cutoff] = executeRaw.mock.calls[0] as [
-        TemplateStringsArray,
-        Date,
-      ];
-      const sql = strings.join('?').replace(/\s+/g, ' ');
-      expect(sql).toContain(
-        'DELETE FROM "user_content"."job_requirements_cache" c WHERE c.extracted_at < ?::timestamptz',
-      );
-      expect(sql).toContain(
-        'AND NOT EXISTS ( SELECT 1 FROM "user_content"."user_job_states" s WHERE s.match_content_hash = c.job_hash )',
-      );
-      expect(cutoff).toEqual(daysAgo(30));
+      expect(table.deleteMany).toHaveBeenCalledWith({
+        where: { extracted_at: { lt: daysAgo(30) } },
+      });
+      expect([...rows.keys()]).toEqual(['fresh']);
     });
 
     it('propagates a delete failure to the caller', async () => {
-      const { service } = withRawDelete(Promise.reject(new Error('db down')));
+      const { service, table } = build();
+      table.deleteMany.mockRejectedValueOnce(new Error('db down'));
 
       await expect(service.cleanExpired()).rejects.toThrow('db down');
     });

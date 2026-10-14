@@ -4669,12 +4669,12 @@ describe('job runs on a real database (5899)', () => {
       );
     });
 
-    it('the cleanup keeps old cached requirements a stored score still needs, and deletes the others', async () => {
+    it('the cleanup deletes every cached requirements row past the TTL, one a stored score was made from too, and keeps fresh rows', async () => {
       const userId = await createUser();
       const [postingId] = await seedFeed(userId, 1);
       const tag = randomUUID().slice(0, 8);
-      const referenced = `keep-${tag}`;
-      const unreferenced = `drop-${tag}`;
+      const referenced = `scored-${tag}`;
+      const unreferenced = `unscored-${tag}`;
       const fresh = `fresh-${tag}`;
       const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
       await h.prisma.jobRequirementsCache.createMany({
@@ -4713,15 +4713,14 @@ describe('job runs on a real database (5899)', () => {
       try {
         expect(
           await new JobCacheService(h.prisma, logger).cleanExpired(),
-        ).toBeGreaterThanOrEqual(1);
+        ).toBeGreaterThanOrEqual(2);
 
         const left = await h.prisma.jobRequirementsCache.findMany({
           where: { job_hash: { in: [referenced, unreferenced, fresh] } },
           select: { job_hash: true },
         });
-        expect(left.map((row) => row.job_hash).sort()).toEqual(
-          [fresh, referenced].sort(),
-        );
+        // Reads ignore an expired row: nothing needs it any more.
+        expect(left.map((row) => row.job_hash)).toEqual([fresh]);
       } finally {
         await h.prisma.jobRequirementsCache.deleteMany({
           where: { job_hash: { in: [referenced, unreferenced, fresh] } },
