@@ -99,9 +99,8 @@ export const ASHBY_QUERY_LOG_TTL_MS = 60 * 60 * 1000;
 const BASE_URL = 'https://api.ashbyhq.com';
 
 /**
- * Default minimum gap between request starts. Ashby documents no rate
- * limit for the public posting API; override with `ASHBY_MIN_INTERVAL_MS`
- * (0 disables spacing).
+ * Default minimum gap between request starts; override with
+ * `ASHBY_MIN_INTERVAL_MS` (0 disables spacing).
  */
 const DEFAULT_MIN_INTERVAL_MS = 500;
 

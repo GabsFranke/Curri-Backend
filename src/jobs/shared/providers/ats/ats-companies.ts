@@ -25,7 +25,7 @@ export interface AtsCompany {
  * - SmartRecruiters: `jobs.smartrecruiters.com/<slug>` (any case).
  *
  * Every slug below was checked live on 2026-10-14: each board answered
- * with open jobs, many of them remote and open outside the US. Lever's
+ * with open jobs, at least one of them remote outside the US. Lever's
  * `jobgether` is left out on purpose: it is an aggregator that reposts
  * other companies' jobs.
  *

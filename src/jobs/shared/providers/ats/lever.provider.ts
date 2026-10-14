@@ -90,8 +90,7 @@ const GLOBAL_BASE_URL = 'https://api.lever.co';
 const EU_BASE_URL = 'https://api.eu.lever.co';
 
 /**
- * Default minimum gap between request starts, per host. Lever documents
- * no rate limit for the postings API; override with
+ * Default minimum gap between request starts, per host; override with
  * `LEVER_MIN_INTERVAL_MS` (0 disables spacing).
  */
 const DEFAULT_MIN_INTERVAL_MS = 500;
