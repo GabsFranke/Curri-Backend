@@ -603,6 +603,73 @@ describe('JobsBillingService', () => {
       });
     });
 
+    it('deducts the full cost when it is within the cap agreed to', async () => {
+      const summary = await service.chargeUsage(
+        USER,
+        usages,
+        'matching',
+        {},
+        {
+          idempotencyKey: 'key-1',
+          maxCostCents: 6,
+        },
+      );
+
+      const [, amount, metadata] = billing.deductBalance.mock.calls[0];
+      expect(new Decimal(amount).toNumber()).toBe(5.1);
+      expect(metadata.extra).not.toHaveProperty('uncappedCostCents');
+      expect(summary.costCents).toBe(5.1);
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('deducts the cap agreed to when the cost is above it, logging and storing the actual cost', async () => {
+      const summary = await service.chargeUsage(
+        USER,
+        usages,
+        'matching',
+        {},
+        {
+          idempotencyKey: 'key-1',
+          maxCostCents: 4.25,
+        },
+      );
+
+      expect(billing.deductBalance).toHaveBeenCalledTimes(1);
+      const [, amount, metadata] = billing.deductBalance.mock.calls[0];
+      expect(new Decimal(amount).toNumber()).toBe(4.25);
+      expect(metadata).toMatchObject({
+        promptTokens: 3500,
+        completionTokens: 250,
+        idempotencyKey: 'key-1',
+        extra: { uncappedCostCents: 5.1 },
+      });
+      // The tokens stay the actual ones.
+      expect(summary).toEqual({
+        free: false,
+        costCents: 4.25,
+        promptTokens: 3500,
+        completionTokens: 250,
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Actual cost 5.1 cents of key-1 for user auth0|user-1 is above the 4.25 cents agreed to; deducting 4.25 cents',
+      );
+    });
+
+    it('deducts nothing under a cap of 0', async () => {
+      const summary = await service.chargeUsage(
+        USER,
+        usages,
+        'matching',
+        {},
+        {
+          maxCostCents: 0,
+        },
+      );
+
+      expect(billing.deductBalance).not.toHaveBeenCalled();
+      expect(summary).toMatchObject({ costCents: 0, promptTokens: 3500 });
+    });
+
     it('deducts nothing when no tokens were consumed', async () => {
       const summary = await service.chargeUsage(USER, [], 'nothing');
 

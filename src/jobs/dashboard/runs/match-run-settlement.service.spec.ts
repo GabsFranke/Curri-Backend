@@ -26,6 +26,8 @@ const runRow = (overrides: Record<string, unknown> = {}) => ({
   scored: 2,
   cached_jobs: 1,
   usage: USAGE,
+  // The cost the user agreed to.
+  estimated_cost_cents: new Decimal(2.5),
   ...overrides,
 });
 
@@ -87,7 +89,7 @@ describe('MatchRunSettlementService', () => {
           searchRunId: 'search-1',
           jobsMatched: 2,
         }),
-        { idempotencyKey: 'jobs-match-run:run-1' },
+        { idempotencyKey: 'jobs-match-run:run-1', maxCostCents: 2.5 },
       );
       expect(prisma.jobMatchRun.updateMany).toHaveBeenCalledWith({
         where: { id: 'run-1', charged_at: null },
@@ -101,6 +103,53 @@ describe('MatchRunSettlementService', () => {
       });
       expect(billing.chargeUsage.mock.invocationCallOrder[0]).toBeLessThan(
         prisma.jobMatchRun.updateMany.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('caps the deduction at the estimate the user agreed to, recording the amount deducted and the actual tokens', async () => {
+      // The billing deducted the cap: the usage cost more than agreed.
+      billing.chargeUsage.mockResolvedValue({
+        free: false,
+        costCents: 2.5,
+        promptTokens: 1400,
+        completionTokens: 160,
+      });
+
+      await service.chargeOnce('run-1');
+
+      expect(billing.chargeUsage).toHaveBeenCalledWith(
+        USER,
+        USAGE,
+        MATCH_CHARGE_DESCRIPTION,
+        expect.anything(),
+        { idempotencyKey: 'jobs-match-run:run-1', maxCostCents: 2.5 },
+      );
+      expect(prisma.jobMatchRun.updateMany).toHaveBeenCalledWith({
+        where: { id: 'run-1', charged_at: null },
+        data: expect.objectContaining({
+          cost_cents: 2.5,
+          prompt_tokens: 1400,
+          completion_tokens: 160,
+        }),
+      });
+    });
+
+    it('charges a paid run with no estimate uncapped, with a warning', async () => {
+      prisma.jobMatchRun.findUnique.mockResolvedValue(
+        runRow({ estimated_cost_cents: null }),
+      );
+
+      await service.chargeOnce('run-1');
+
+      expect(billing.chargeUsage).toHaveBeenCalledWith(
+        USER,
+        USAGE,
+        MATCH_CHARGE_DESCRIPTION,
+        expect.anything(),
+        { idempotencyKey: 'jobs-match-run:run-1' },
+      );
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Paid match run run-1 has no estimate; charging its usage uncapped',
       );
     });
 
@@ -356,8 +405,8 @@ describe('MatchRunSettlementService', () => {
       expect(
         billing.chargeUsage.mock.calls.map(([, , , , options]) => options),
       ).toEqual([
-        { idempotencyKey: 'jobs-match-run:unpaid-1' },
-        { idempotencyKey: 'jobs-match-run:unpaid-2' },
+        { idempotencyKey: 'jobs-match-run:unpaid-1', maxCostCents: 2.5 },
+        { idempotencyKey: 'jobs-match-run:unpaid-2', maxCostCents: 2.5 },
       ]);
     });
   });

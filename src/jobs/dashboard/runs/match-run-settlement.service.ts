@@ -50,6 +50,10 @@ export class MatchRunSettlementService {
 
   /**
    * Charges a paid run's stored `usage` once, then records the charge.
+   * The deduction is never above the run's `estimated_cost_cents`, the
+   * cost the user agreed to (the reservation set when the run started): a
+   * higher actual cost is deducted at it, and logged. A paid run with no
+   * estimate is charged its actual cost, with a warning.
    *
    * Exactly-once comes from the transaction's unique idempotency key
    * ({@link matchRunChargeKey}), not from `charged_at`: the deduction is
@@ -197,6 +201,12 @@ export class MatchRunSettlementService {
       if (existing !== null) {
         costCents = existing;
       } else {
+        const capCents = run.estimated_cost_cents?.toNumber() ?? null;
+        if (capCents === null) {
+          this.logger.warn(
+            `Paid match run ${run.id} has no estimate; charging its usage uncapped`,
+          );
+        }
         try {
           const summary = await this.billing.chargeUsage(
             run.auth0_user_id,
@@ -210,7 +220,10 @@ export class MatchRunSettlementService {
               cachedJobs: run.cached_jobs,
               extractedJobs: Math.max(0, run.scored - run.cached_jobs),
             },
-            { idempotencyKey: key },
+            {
+              idempotencyKey: key,
+              ...(capCents === null ? {} : { maxCostCents: capCents }),
+            },
           );
           // 0 for real usage: nothing was deducted because the balance was
           // empty, possibly emptied by a concurrent charge of this run.

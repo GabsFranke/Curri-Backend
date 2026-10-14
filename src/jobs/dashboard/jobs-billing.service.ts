@@ -353,13 +353,17 @@ export class JobsBillingService {
    *   balance is already too low, in which case it deducts nothing and
    *   reports 0. The shortfall retry reuses it, since the failed first
    *   attempt rolled back.
+   * @param options.maxCostCents - the most the user agreed to pay: a cost
+   *   above it is deducted at this cap instead (logged, and stored as
+   *   `uncappedCostCents` in the metadata); the token counts stay the
+   *   actual ones.
    */
   async chargeUsage(
     userId: string,
     usages: TokenUsage[],
     description: string,
     extra: Prisma.InputJsonObject = {},
-    options: { idempotencyKey?: string } = {},
+    options: { idempotencyKey?: string; maxCostCents?: number } = {},
   ): Promise<ChargeSummary> {
     const byModel = new Map<string, ModelUsage>();
     let promptTokens = 0;
@@ -396,7 +400,18 @@ export class JobsBillingService {
       return summary;
     }
 
-    const amount = cost.toDecimalPlaces(4);
+    const actual = cost.toDecimalPlaces(4);
+    const cap =
+      options.maxCostCents === undefined
+        ? null
+        : Decimal.max(0, new Decimal(options.maxCostCents).toDecimalPlaces(4));
+    const capped = cap !== null && actual.greaterThan(cap);
+    const amount = capped ? cap : actual;
+    if (capped) {
+      this.logger.warn(
+        `Actual cost ${actual.toString()} cents of ${options.idempotencyKey ?? description} for user ${userId} is above the ${cap.toString()} cents agreed to; deducting ${cap.toString()} cents`,
+      );
+    }
     const modelName = [...byModel.keys()].join(',');
     const metadata = {
       description,
@@ -408,8 +423,12 @@ export class JobsBillingService {
         ...extra,
         model: modelName,
         usageByModel: Object.fromEntries(byModel),
+        ...(capped ? { uncappedCostCents: actual.toNumber() } : {}),
       },
     };
+    if (capped && amount.lessThanOrEqualTo(0)) {
+      return summary;
+    }
 
     try {
       await this.billingService.deductBalance(userId, amount, metadata);

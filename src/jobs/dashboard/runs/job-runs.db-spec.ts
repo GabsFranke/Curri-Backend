@@ -1268,6 +1268,54 @@ describe('job runs on a real database (5899)', () => {
       }
     });
 
+    it('never charges a run more than its estimate: usage that cost more drops the balance by the estimate only', async () => {
+      const userId = await createUser({ balanceCents: 1000 });
+      const [postingId] = await seedFeed(userId, 1);
+      // A judge retry: an extraction and two judge calls.
+      const usage = [EXTRACTION_USAGE, JUDGE_USAGE, JUDGE_USAGE];
+      const actual = costOf(usage);
+      const estimate = new Decimal(actual).dividedBy(2).toDecimalPlaces(4);
+      const run = await h.prisma.jobMatchRun.create({
+        data: {
+          auth0_user_id: userId,
+          status: 'completed',
+          posting_ids: [postingId],
+          total: 1,
+          scored: 1,
+          free: false,
+          usage: usage.map((entry) => ({ ...entry })),
+          estimated_cost_cents: estimate,
+        },
+      });
+
+      await Promise.all([
+        h.settlement.chargeOnce(run.id),
+        h.settlement.chargeOnce(run.id),
+      ]);
+
+      const charges = await chargesOf(userId);
+      expect(charges).toHaveLength(1);
+      expect(charges[0].amount_cents.toNumber()).toBe(-estimate.toNumber());
+      expect(JSON.stringify(charges[0].metadata)).toContain(
+        `"uncappedCostCents":${actual}`,
+      );
+      expect(await balanceOf(userId)).toBeCloseTo(
+        1000 - estimate.toNumber(),
+        4,
+      );
+      const settled = await h.prisma.jobMatchRun.findUniqueOrThrow({
+        where: { id: run.id },
+      });
+      expect(settled.cost_cents?.toNumber()).toBe(estimate.toNumber());
+      // The tokens and the usage stay the actual ones.
+      expect(settled).toMatchObject({
+        prompt_tokens: 1000 + 2 * JUDGE_USAGE.promptTokens,
+        completion_tokens: 100 + 2 * JUDGE_USAGE.completionTokens,
+      });
+      expect(settled.usage).toEqual(usage);
+      expect(actual).toBeGreaterThan(estimate.toNumber());
+    });
+
     it('charges once when several finishers race on a finished run', async () => {
       const userId = await createUser({ balanceCents: 1000 });
       const usage = [EXTRACTION_USAGE, EXTRACTION_USAGE];
