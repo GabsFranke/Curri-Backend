@@ -60,7 +60,7 @@ export interface ProviderPage {
   listings: JobListing[];
   /**
    * Whether the provider has results after this page, read from its raw
-   * response: before any provider-side filtering (a relevance guard, a
+   * response: before any provider-side filtering (a country check, a
    * skipped job type), so a filtered-out page still lets paging go on.
    */
   hasMore: boolean;

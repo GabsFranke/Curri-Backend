@@ -421,9 +421,8 @@ describe('JobicyProvider', () => {
     });
   });
 
-  describe('relevance guard', () => {
-    // The rules themselves are tested in title-relevance.util.spec.ts.
-    it('keeps the developer roles of the saved "developer" response', async () => {
+  describe('titles', () => {
+    it('keeps every job open to the country, whatever its title: there is no title filter', async () => {
       mockGet.mockResolvedValueOnce({ data: ARGENTINA_DEVELOPER });
 
       const listings = await provider.search({
@@ -431,50 +430,23 @@ describe('JobicyProvider', () => {
         filters: { country: 'AR' },
       });
 
-      expect(listings.map((listing) => listing.id)).toEqual([
-        '152807',
-        '154737',
-        '154682',
-        '152602',
-        '154594',
-        '154563',
-        '154542',
-        '152539',
-        '154501',
-        '152452',
-        '150052',
-        '149969',
-      ]);
+      // Every job of the response is open to Argentina (LATAM or anywhere).
+      expect(listings).toHaveLength(ARGENTINA_DEVELOPER.jobs.length);
       const titles = listings.map((listing) => listing.title);
-      expect(titles).not.toContain('Marketing Manager');
-      expect(titles).not.toContain('Engineering Manager');
-      expect(
-        ARGENTINA_DEVELOPER.jobs.some(
-          (raw) => raw.jobTitle === 'Marketing Manager',
-        ),
-      ).toBe(true);
+      expect(titles).toContain('Marketing Manager');
+      expect(titles).toContain('Engineering Manager');
+      expect(titles).toContain('1155 - General Manager (Hospitality)');
     });
 
-    it('requires a specific query word when the query has one', async () => {
+    it('keeps the jobs whose title shares no word with the query', async () => {
       mockGet.mockResolvedValueOnce({ data: ARGENTINA_DEVELOPER });
 
       const listings = await provider.search({ query: 'devops engineer' });
 
-      expect(listings.map((listing) => listing.title)).toEqual([
-        '1149 - Senior DevOps Engineer',
-        'Senior DevOps Engineer, Observability',
-      ]);
-    });
-
-    it('reads "software developer" as any developer role', async () => {
-      mockGet.mockResolvedValueOnce({ data: ARGENTINA_DEVELOPER });
-
-      const listings = await provider.search({ query: 'software developer' });
-
+      expect(listings).toHaveLength(ARGENTINA_DEVELOPER.jobs.length);
       expect(listings.map((listing) => listing.title)).toContain(
-        'RevTech Senior Salesforce Developer - LATAM',
+        'Marketing Manager',
       );
-      expect(listings).toHaveLength(12);
     });
   });
 

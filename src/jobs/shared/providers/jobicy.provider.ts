@@ -32,7 +32,6 @@ import {
   readNonNegativeInt,
 } from './http/provider-http-client';
 import { httpUrlOrEmpty } from './safe-url.util';
-import { titleMatchesQuery } from './title-relevance.util';
 
 /**
  * Top level of `GET /api/v2/remote-jobs`.
@@ -394,9 +393,10 @@ export function jobicyPubDate(value: unknown): Date {
  * (or a request in flight) is reused {@link JOBICY_RESPONSE_REUSE_MS} long
  * for the same `geo` and `tag`, then filtered per country: jobs restricted
  * to countries other than the Location's are dropped (a region search
- * returns them), and the rest pass the {@link titleMatchesQuery} relevance
- * guard. Every job is remote, so `filters.remote` is not a supported search
- * filter. `getJob` always returns null: the public detail page reads the
+ * returns them). Titles are not filtered: Jobicy matches every query word
+ * anywhere in the posting, and the user's own title and keyword filters
+ * decide what to keep. Every job is remote, so `filters.remote` is not a
+ * supported search filter. `getJob` always returns null: the public detail page reads the
  * stored posting.
  *
  * Who may apply comes from `jobGeo` ({@link jobicyReach}). The terms ask
@@ -504,13 +504,11 @@ export class JobicyProvider implements JobProvider {
 
     const listings = await this.fetchListings(params, options);
     const relevant = listings.filter(
-      (listing) =>
-        (!isCountryCode(country) || isOpenToCountry(listing, country)) &&
-        titleMatchesQuery(listing.title, query.query),
+      (listing) => !isCountryCode(country) || isOpenToCountry(listing, country),
     );
     if (relevant.length < listings.length) {
       this.logger.debug(
-        `Jobicy "${tag}" ${params.geo ?? ''}: ${listings.length - relevant.length} of ${listings.length} jobs dropped (not open to ${country ?? 'the country'}, or title unrelated to the query)`,
+        `Jobicy "${tag}" ${params.geo ?? ''}: ${listings.length - relevant.length} of ${listings.length} jobs dropped (not open to ${country ?? 'the country'})`,
       );
     }
     // Reused responses are shared between callers: hand out copies.
