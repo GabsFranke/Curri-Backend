@@ -117,13 +117,17 @@ export function atsSlugs(companies: readonly AtsCompany[]): string[] {
   ];
 }
 
-/** The display name of the company of `slug` in `companies`; the slug when unset. */
+/**
+ * The display name of the company of `slug` in `companies`; `fallback`
+ * (default the slug) when unset.
+ */
 export function atsCompanyName(
   companies: readonly AtsCompany[],
   slug: string,
+  fallback: string = slug,
 ): string {
   const name = companies
     .find((company) => company.slug.trim() === slug)
     ?.name?.trim();
-  return name ? name : slug;
+  return name ? name : fallback;
 }
