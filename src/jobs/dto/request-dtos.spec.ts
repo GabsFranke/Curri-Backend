@@ -521,6 +521,24 @@ describe('StartMatchRunRequestDto', () => {
     });
   });
 
+  it('accepts an outdated selection with the filters and the view, matchTiers included', async () => {
+    const filtered = await check(StartMatchRunRequestDto, {
+      selection: {
+        kind: 'outdated',
+        filters: { remote: true, matchTiers: ['strong', 'moderate'] },
+        view: 'saved',
+      },
+    });
+
+    expect(filtered.errors).toEqual([]);
+    expect(filtered.value.selection).toBeInstanceOf(OutdatedSelectionDto);
+    expect(filtered.value.selection).toEqual({
+      kind: 'outdated',
+      filters: { remote: true, matchTiers: ['strong', 'moderate'] },
+      view: 'saved',
+    });
+  });
+
   it.each([
     ['an unknown kind', { kind: 'all' }],
     ['no kind', { postingIds: [UUID_A] }],
@@ -540,6 +558,11 @@ describe('StartMatchRunRequestDto', () => {
       { kind: 'outdated', reasons: ['description'] },
     ],
     ['no outdated reason', { kind: 'outdated', reasons: [] }],
+    ['an unknown outdated view', { kind: 'outdated', view: 'mine' }],
+    [
+      'an invalid outdated filter',
+      { kind: 'outdated', filters: { remote: 'yes' } },
+    ],
   ])('rejects a selection with %s', async (_name, selection) => {
     expect(
       (await check(StartMatchRunRequestDto, { selection })).errors,

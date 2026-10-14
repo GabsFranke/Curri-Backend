@@ -254,7 +254,12 @@ describe('ScoreSelectionResolver', () => {
         unscorableJobs: 1,
         cap: 200,
         capped: false,
-        json: { kind: 'outdated', reasons: ['profile', 'scorer'] },
+        json: {
+          kind: 'outdated',
+          reasons: ['profile', 'scorer'],
+          view: 'all',
+          filters: {},
+        },
       });
       const [args] = prisma.userJobState.findMany.mock.calls[0] as [
         {
@@ -263,13 +268,20 @@ describe('ScoreSelectionResolver', () => {
           select: Record<string, unknown>;
         },
       ];
-      // Every scored row not hidden: saved, applied and old postings too,
-      // with no view or posted-date rule.
+      // Without filters and view: the scored rows of view `all` as the
+      // feed shows them (its own rules, such as the posted window).
+      const feed = buildFeedQuery(
+        { view: 'all', sort: 'relevance' },
+        { userId: USER, now: NOW },
+      );
       expect(args.where).toEqual({
-        auth0_user_id: USER,
-        hidden_at: null,
-        match_scored_at: { not: null },
-        NOT: { match_score: { equals: Prisma.DbNull } },
+        AND: [
+          feed.where,
+          {
+            match_scored_at: { not: null },
+            NOT: { match_score: { equals: Prisma.DbNull } },
+          },
+        ],
       });
       expect(args.orderBy).toEqual(FEED_SORT_ORDERS.relevance());
       // No description for the up to 2000 rows read.
@@ -295,6 +307,54 @@ describe('ScoreSelectionResolver', () => {
         where: { id: { in: ['p-profile', 'p-scorer'] } },
       });
       expect(resolved.states[0].posting).toEqual(posting('p-profile'));
+    });
+
+    it('selects the scored rows of the feed query for the filters and the view, matchTiers included', async () => {
+      const filters = {
+        remote: true,
+        matchTiers: ['strong' as const, 'moderate' as const],
+        keywordExcludes: ['senior'],
+      };
+
+      const resolved = await resolver.resolve(
+        USER,
+        { kind: 'outdated', filters, view: 'saved' },
+        { pending: new Set(['p-pending']), free: false, now: NOW },
+      );
+
+      const feed = buildFeedQuery(
+        { ...filters, view: 'saved', sort: 'relevance' },
+        { userId: USER, now: NOW, termMatchIds: [] },
+      );
+      const [args] = prisma.userJobState.findMany.mock.calls[0] as [
+        Prisma.UserJobStateFindManyArgs,
+      ];
+      expect(args.where).toEqual({
+        AND: [
+          feed.where,
+          {
+            match_scored_at: { not: null },
+            NOT: { match_score: { equals: Prisma.DbNull } },
+          },
+        ],
+      });
+      // The rows are scored: the tier filter applies.
+      expect(JSON.stringify(args.where)).toContain('match_tier');
+      expect(JSON.stringify(args.where)).toContain('saved_at');
+      // The outdated ones among the rows the query returns.
+      expect(resolved).toMatchObject({
+        matchingJobs: 4,
+        json: {
+          kind: 'outdated',
+          reasons: ['profile', 'scorer'],
+          view: 'saved',
+          filters: {
+            remote: true,
+            matchTiers: ['strong', 'moderate'],
+            keywordExcludes: ['senior'],
+          },
+        },
+      });
     });
 
     it('counts a posting whose description is too short as unscorable', async () => {
@@ -329,7 +389,12 @@ describe('ScoreSelectionResolver', () => {
         'p-scorer',
         'p-pending',
       ]);
-      expect(scorer.json).toEqual({ kind: 'outdated', reasons: ['scorer'] });
+      expect(scorer.json).toEqual({
+        kind: 'outdated',
+        reasons: ['scorer'],
+        view: 'all',
+        filters: {},
+      });
       expect(profile.states.map((state) => state.posting_id)).toEqual([
         'p-profile',
       ]);

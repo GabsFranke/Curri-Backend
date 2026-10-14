@@ -322,19 +322,37 @@ export type OutdatedSelectionReason =
   (typeof OUTDATED_SELECTION_REASONS)[number];
 
 /**
- * Re-score the user's scored postings whose score is outdated for one of
- * `reasons` (both when absent): `profile` (the profile changed since) or
- * `scorer` (an earlier scorer or format). Never a changed description,
- * which the user re-scores from its card. The view `all` and hidden
- * postings left out, best relevance first, at most 200 (25 as the free
- * match). A normal run started by the user: priced, estimated and charged
- * like any other (the free match when it applies), its requirements read
- * from the cache or extracted.
+ * Re-score the user's scored postings of the view passing the filters (as
+ * the feed shows them, `matchTiers` included; defaults: no filters, view
+ * `all`) whose score is outdated for one of `reasons` (both when absent):
+ * `profile` (the profile changed since) or `scorer` (an earlier scorer or
+ * format). Never a changed description, which the user re-scores from its
+ * card. Best relevance first, at most 200 (25 as the free match). A normal
+ * run started by the user: priced, estimated and charged like any other
+ * (the free match when it applies), its requirements read from the cache
+ * or extracted.
  */
 export class OutdatedSelectionDto {
   @ApiProperty({ enum: ['outdated'] })
   @IsIn(['outdated'])
   kind: 'outdated';
+
+  @ApiPropertyOptional({
+    type: JobSearchFiltersDto,
+    default: {},
+    description:
+      'The feed filters the selected rows pass, matchTiers included (the rows are scored)',
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => JobSearchFiltersDto)
+  filters?: JobSearchFiltersDto;
+
+  @ApiPropertyOptional({ enum: [...FEED_VIEWS], default: 'all' })
+  @IsOptional()
+  @IsIn(FEED_VIEWS)
+  view?: FeedView;
 
   @ApiPropertyOptional({
     enum: [...OUTDATED_SELECTION_REASONS],

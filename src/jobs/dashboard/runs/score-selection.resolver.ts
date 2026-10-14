@@ -125,6 +125,18 @@ export function selectionFeedQuery(
 }
 
 /**
+ * The feed request of an `outdated` selection: its filters, `matchTiers`
+ * included (the rows it selects are scored, so they have a tier), its view
+ * (default `all`) and the `relevance` sort.
+ */
+export function outdatedFeedQuery(
+  filters: JobSearchFiltersDto | undefined,
+  view: FeedView | undefined,
+): FeedQueryDto {
+  return { ...filters, view: view ?? 'all', sort: 'relevance' };
+}
+
+/**
  * Resolves a scoring selection on the server, through the feed query
  * ({@link FeedWhereResolver}), so a selection and the feed agree:
  *
@@ -134,12 +146,14 @@ export function selectionFeedQuery(
  * - `filters` and `top`: the unscored rows of the view passing the filters
  *   (`matchTiers` ignored), by the feed's `relevance` order, at most the
  *   cap (and `n`).
- * - `outdated`: every scored row the user has not hidden (saved, applied
- *   and old postings too: no view or posted-date rule) whose score is
- *   outdated for one of the reasons (`scoreOutdatedReason`; never
- *   `description`, which the user re-scores from its card), by relevance,
- *   at most the cap. A normal paid run re-judges them (the free match when
- *   it applies), extracting requirements no longer cached.
+ * - `outdated`: the scored rows of the view passing the filters
+ *   (`matchTiers` applies: the rows have tiers; no filters and view `all`
+ *   by default, so the feed's own rules apply, such as its 60-day posted
+ *   window), then those whose score is outdated for one of the reasons
+ *   (`scoreOutdatedReason`; never `description`, which the user
+ *   re-scores from its card), by relevance, at most the cap.
+ *   `matchingJobs` counts them. A normal paid run re-judges them (the
+ *   free match when it applies), extracting requirements no longer cached.
  *
  * Pending postings (already queued or scoring) and postings that cannot be
  * scored ({@link isScorable}) are left out and counted; excerpts are left
@@ -173,6 +187,8 @@ export class ScoreSelectionResolver {
         selection.reasons?.length
           ? [...new Set(selection.reasons)]
           : [...OUTDATED_SELECTION_REASONS],
+        selection.filters,
+        selection.view,
         options,
       );
     }
@@ -229,28 +245,35 @@ export class ScoreSelectionResolver {
 
   /**
    * The `outdated` selection (see the class comment). A user holds at most
-   * 2000 rows, so the scored ones are read whole (without descriptions) and
-   * their reasons computed here, as the feed computes them; the postings of
-   * the first rows that can be taken are read in full.
+   * 2000 rows, so the scored ones of the feed query are read whole (without
+   * descriptions) and their reasons computed here, as the feed computes
+   * them; the postings of the first rows that can be taken are read in full.
    */
   private async resolveOutdated(
     userId: string,
     reasons: OutdatedSelectionReason[],
+    filters: JobSearchFiltersDto | undefined,
+    view: FeedView | undefined,
     options: ResolveSelectionOptions,
   ): Promise<ResolvedSelection> {
-    const [rows, fingerprint] = await Promise.all([
-      this.prisma.userJobState.findMany({
-        where: {
-          auth0_user_id: userId,
-          hidden_at: null,
-          match_scored_at: { not: null },
-          NOT: { match_score: { equals: Prisma.DbNull } },
-        },
-        orderBy: FEED_SORT_ORDERS.relevance(),
-        select: OUTDATED_STATE_SELECT,
-      }),
+    const query = outdatedFeedQuery(filters, view);
+    const [feed, fingerprint] = await Promise.all([
+      this.feedWhere.resolve(userId, query, options.now),
       this.fingerprints.compute(userId),
     ]);
+    const rows = await this.prisma.userJobState.findMany({
+      where: {
+        AND: [
+          feed.where,
+          {
+            match_scored_at: { not: null },
+            NOT: { match_score: { equals: Prisma.DbNull } },
+          },
+        ],
+      },
+      orderBy: feed.orderBy,
+      select: OUTDATED_STATE_SELECT,
+    });
     const outdated = rows.filter((row) => {
       const reason = scoreOutdatedReason(row, { fingerprint });
       return (
@@ -308,7 +331,12 @@ export class ScoreSelectionResolver {
       unscorableJobs: notPending.length - notExcerpt.length + tooShort,
       cap,
       capped: read < notExcerpt.length,
-      json: { kind: 'outdated', reasons },
+      json: {
+        kind: 'outdated',
+        reasons,
+        view: query.view ?? 'all',
+        filters: { ...toSearchFiltersDto({ ...filters }) },
+      },
     };
   }
 

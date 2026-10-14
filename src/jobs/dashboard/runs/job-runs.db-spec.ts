@@ -2016,7 +2016,7 @@ describe('job runs on a real database (5899)', () => {
           });
         });
 
-        it('re-judges a saved job posted 70 days ago: no view or posted-date rule', async () => {
+        it('follows the view and its posted window: a saved job posted 70 days ago is in the saved view only', async () => {
           const userId = await createUser({ balanceCents: 1000 });
           const [postingId] = await seedMany(userId, 1);
           const old = new Date(Date.now() - 70 * 24 * HOUR);
@@ -2036,13 +2036,20 @@ describe('job runs on a real database (5899)', () => {
           await storeScores(userId, [postingId], oldFormat);
           // The default view leaves it out by its posted date.
           expect(await reasonsOf(userId)).toEqual({});
+          expect(
+            await h.matchRuns.estimate(userId, {
+              selection: { kind: 'outdated', reasons: ['scorer'] },
+            }),
+          ).toMatchObject({ selectedJobs: 0, matchingJobs: 0 });
           const selection = {
             kind: 'outdated' as const,
             reasons: ['scorer' as const],
+            filters: {},
+            view: 'saved' as const,
           };
           expect(
             await h.matchRuns.estimate(userId, { selection }),
-          ).toMatchObject({ selectedJobs: 1 });
+          ).toMatchObject({ selectedJobs: 1, matchingJobs: 1 });
 
           const queued = await h.matchRuns.start(userId, { selection });
           await h.scheduler.drain();
@@ -2056,6 +2063,71 @@ describe('job runs on a real database (5899)', () => {
             where: { auth0_user_id: userId, posting_id: postingId },
           });
           expect(state.match_scorer_version).toBe(MATCH_SCORER_VERSION);
+        });
+
+        it('selects only the outdated rows passing the filters, the tier filter included, and the estimate counts them', async () => {
+          const userId = await createUser({ balanceCents: 1000 });
+          const [strong, moderate, weak] = await seedMany(userId, 3);
+          await h.prisma.jobPosting.update({
+            where: { id: moderate },
+            data: { title: 'Senior Platform Engineer' },
+          });
+          for (const [postingId, overall, tier] of [
+            [strong, 85, 'strong'],
+            [moderate, 65, 'moderate'],
+            [weak, 30, 'weak'],
+          ] as const) {
+            await storeScores(userId, [postingId], {
+              ...oldFormat,
+              match_overall: overall,
+              match_tier: tier,
+            });
+          }
+
+          // The old shape: every outdated row of view all.
+          const all = await h.matchRuns.estimate(userId, {
+            selection: { kind: 'outdated' },
+          });
+          expect(all).toMatchObject({ selectedJobs: 3, matchingJobs: 3 });
+
+          const filtered = await h.matchRuns.estimate(userId, {
+            selection: {
+              kind: 'outdated',
+              filters: {
+                matchTiers: ['strong', 'moderate'],
+                titleExcludes: ['Senior'],
+              },
+              view: 'all',
+            },
+          });
+          // The weak one fails the tier filter; the moderate one the title.
+          expect(filtered).toMatchObject({
+            selectionKind: 'outdated',
+            selectedJobs: 1,
+            matchingJobs: 1,
+          });
+
+          const queued = await h.matchRuns.start(userId, {
+            selection: {
+              kind: 'outdated',
+              filters: {
+                matchTiers: ['strong', 'moderate'],
+                titleExcludes: ['Senior'],
+              },
+              view: 'all',
+            },
+          });
+          expect(queued.postingIds).toEqual([strong]);
+          await h.scheduler.drain();
+          expect(await runOf(queued.id)).toMatchObject({
+            status: 'completed',
+            scored: 1,
+          });
+          expect(await reasonsOf(userId)).toEqual({
+            [strong]: null,
+            [moderate]: 'scorer',
+            [weak]: 'scorer',
+          });
         });
 
         it('uses the free match like any other run when it is available', async () => {
