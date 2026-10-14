@@ -319,6 +319,11 @@ export function serpApiPostedDate(
  * the country its location's last comma part names, else the searched
  * country. There is no salary other than localized text, so none is read.
  *
+ * Its results are mostly other boards' postings (JobLeads, BeBee, Jooble
+ * and LinkedIn in a live search), and whether Google's terms allow
+ * re-displaying Google Jobs data is unverified, hence
+ * `syndicationAllowed: false`.
+ *
  * Quota: there is no limit of our own; the quota error pauses the source
  * through its {@link ProviderAllowance} (`canSearch` is false meanwhile,
  * logged once, never shown to the user):
@@ -348,6 +353,7 @@ export function serpApiPostedDate(
 @Injectable()
 export class SerpApiProvider implements JobProvider {
   readonly source = SERPAPI_SOURCE;
+  readonly syndicationAllowed = false;
   /** Every request spends the monthly quota: dashboard runs only. */
   readonly publicBoard = false;
   readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [

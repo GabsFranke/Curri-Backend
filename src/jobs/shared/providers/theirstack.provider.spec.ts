@@ -183,6 +183,10 @@ describe('TheirStackProvider', () => {
       expect(provider).not.toHaveProperty('attributionName');
     });
 
+    it('forbids syndication: its jobs repost other boards', () => {
+      expect(provider.syndicationAllowed).toBe(false);
+    });
+
     it('supports the country and remote search filters', () => {
       expect(provider.supportedSearchFilters).toEqual(['country', 'remote']);
     });

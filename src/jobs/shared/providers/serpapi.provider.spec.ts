@@ -152,6 +152,10 @@ describe('SerpApiProvider', () => {
       expect(provider).not.toHaveProperty('attributionName');
     });
 
+    it('forbids syndication: results repost other boards and Google terms are unverified', () => {
+      expect(provider.syndicationAllowed).toBe(false);
+    });
+
     it('supports the country search filter only (ltype is deprecated)', () => {
       expect(provider.supportedSearchFilters).toEqual(['country']);
     });

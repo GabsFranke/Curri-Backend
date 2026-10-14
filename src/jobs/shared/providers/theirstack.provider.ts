@@ -242,6 +242,9 @@ export function markdownToText(markdown: string): string {
  * salaries, a seniority and employment statuses. `hiring_team` (people's
  * names and profiles) is never read.
  *
+ * Its jobs are mostly other boards' postings (Indeed and LinkedIn in a
+ * live search), hence `syndicationAllowed: false`.
+ *
  * Credits: there is no limit of our own; running out pauses the source
  * through its {@link ProviderAllowance} (`canSearch` is false meanwhile,
  * logged once, never shown to the user):
@@ -273,6 +276,7 @@ export function markdownToText(markdown: string): string {
 @Injectable()
 export class TheirStackProvider implements JobProvider {
   readonly source = THEIRSTACK_SOURCE;
+  readonly syndicationAllowed = false;
   /** Every job returned costs a credit: dashboard runs only. */
   readonly publicBoard = false;
   readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [

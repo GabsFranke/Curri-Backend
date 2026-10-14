@@ -63,6 +63,7 @@ const providers: RegistryProviders = {
   } as WorkableProvider,
   theirStack: {
     source: 'theirstack',
+    syndicationAllowed: false,
     publicBoard: false,
   } as TheirStackProvider,
   careerjet: {
@@ -71,7 +72,11 @@ const providers: RegistryProviders = {
     syndicationAllowed: false,
     requiresClient: true,
   } as CareerjetProvider,
-  serpApi: { source: 'serpapi', publicBoard: false } as SerpApiProvider,
+  serpApi: {
+    source: 'serpapi',
+    syndicationAllowed: false,
+    publicBoard: false,
+  } as SerpApiProvider,
   fantastic: {
     source: 'fantastic',
     syndicationAllowed: false,
@@ -192,14 +197,14 @@ describe('createProviderRegistry', () => {
     });
 
     it.each([undefined, '', '  '])(
-      'is only described, without a warning, when the key is %p',
+      'is only described, keeping its listing terms, without a warning, when the key is %p',
       (key) => {
         const registry = build({ [keyVar]: key });
 
         expect(registry.get(source)).toBeUndefined();
         expect(registry.getListingTerms(source)).toEqual({
           attributionName: null,
-          syndicationAllowed: true,
+          syndicationAllowed: false,
         });
         expect(registry.getSources()).toEqual(FREE);
         expect(mockWarn).not.toHaveBeenCalled();
