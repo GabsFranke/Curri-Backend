@@ -79,7 +79,9 @@ export class MatchJudgeService {
    * Judges `job` for the profile `profileInput` (`buildProfileInput`) with
    * the requirements the posting reading extracted. A reply that cannot be
    * read is asked again once; still unreadable, the score is null (the
-   * tokens of both calls are reported). A call that throws propagates.
+   * tokens of both calls are reported). A first call that throws
+   * propagates; a retry that throws is logged and the score is null, with
+   * the tokens of the call before it, so every spent call is billed.
    */
   async judge(
     profileInput: string,
@@ -95,7 +97,19 @@ export class MatchJudgeService {
     );
     const usage: TokenUsage[] = [];
     for (let attempt = 1; attempt <= JUDGE_ATTEMPTS; attempt++) {
-      const call = await this.limiter.run(priority, () => this.call(message));
+      let call: Awaited<ReturnType<MatchJudgeService['call']>>;
+      try {
+        call = await this.limiter.run(priority, () => this.call(message));
+      } catch (error) {
+        if (usage.length === 0) {
+          throw error;
+        }
+        this.logger.error(
+          `The judge call for job ${job.id} failed (attempt ${attempt} of ${JUDGE_ATTEMPTS}): ${error instanceof Error ? error.message : String(error)}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+        return { score: null, usage };
+      }
       usage.push(call.usage);
       const reply = parseJudgeReply(call.text);
       if (reply) {

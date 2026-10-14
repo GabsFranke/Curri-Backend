@@ -189,12 +189,33 @@ describe('MatchJudgeService', () => {
     );
   });
 
-  it('lets a call that throws propagate', async () => {
+  it('lets a first call that throws propagate', async () => {
     invoke.mockRejectedValue(new Error('Bedrock down'));
 
     await expect(
       build().judge('<profile/>', JOB, REQUIREMENTS),
     ).rejects.toThrow('Bedrock down');
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives no score when the retry throws, reporting the tokens of the unreadable first reply', async () => {
+    invoke
+      .mockResolvedValueOnce(reply('Sorry, I am unsure.', 4000, 10))
+      .mockRejectedValueOnce(new Error('Bedrock down'));
+
+    const outcome = await build().judge('<profile/>', JOB, REQUIREMENTS);
+
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(outcome).toEqual({
+      score: null,
+      usage: [
+        { model: 'haiku-model', promptTokens: 4000, completionTokens: 10 },
+      ],
+    });
+    expect(logger.error).toHaveBeenCalledWith(
+      'The judge call for job job-1 failed (attempt 2 of 2): Bedrock down',
+      expect.any(String),
+    );
   });
 
   it('keeps at most JOBS_JUDGE_MAX_INFLIGHT calls in flight, card runs first', async () => {
