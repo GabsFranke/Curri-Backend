@@ -5,7 +5,10 @@ import {
   JobCacheService,
   KEYWORD_FALLBACK_MODEL,
 } from '../../shared/cache/job-cache.service';
-import { ProfileReadingService } from '../../shared/profile-reading/profile-reading.service';
+import {
+  ProfileReadingService,
+  type ReadingEstimate,
+} from '../../shared/profile-reading/profile-reading.service';
 import type { JobListing } from '../../types/job.types';
 import {
   contentHashForUser,
@@ -48,12 +51,13 @@ export class MatchPricingService {
   ) {}
 
   /**
-   * Whether a match run of the user started now would make a profile
-   * reading call (`ProfileReadingService.needsReading`): the estimate's
-   * `reading` option. Starts nothing.
+   * The profile reading call a match run of the user started now would
+   * make, sized from the profile, or null
+   * (`ProfileReadingService.readingEstimate`): the estimate's `reading`
+   * option. Starts nothing.
    */
-  readingNeeded(userId: string): Promise<boolean> {
-    return this.readings.needsReading(userId);
+  readingEstimate(userId: string): Promise<ReadingEstimate | null> {
+    return this.readings.readingEstimate(userId);
   }
 
   /**

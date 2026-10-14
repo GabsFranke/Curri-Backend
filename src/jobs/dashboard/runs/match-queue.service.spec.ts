@@ -23,6 +23,8 @@ import type { MatchRunSettlementService } from './match-run-settlement.service';
 import type { MatchRunWorker } from './match-run.worker';
 import type { SelectedState } from './score-selection.resolver';
 
+/** The reading call a run would make, sized from the profile. */
+const READING_CALL = { promptChars: 8_000, items: 30 };
 const USER = 'auth0|queue';
 const HOUR = 60 * 60 * 1000;
 
@@ -109,7 +111,7 @@ describe('MatchQueueService', () => {
     'estimateRunCostCents' | 'getBalanceCents' | 'largestAffordablePrefix',
     jest.Mock
   >;
-  let pricing: { price: jest.Mock; readingNeeded: jest.Mock };
+  let pricing: { price: jest.Mock; readingEstimate: jest.Mock };
   let settlement: Record<'settleEnded' | 'recoverExpired', jest.Mock>;
   let worker: { execute: jest.Mock };
   let scheduler: { schedule: jest.Mock };
@@ -213,7 +215,7 @@ describe('MatchQueueService', () => {
           })),
         ),
       ),
-      readingNeeded: jest.fn().mockResolvedValue(false),
+      readingEstimate: jest.fn().mockResolvedValue(null),
     };
     settlement = {
       settleEnded: jest.fn().mockResolvedValue(undefined),
@@ -246,14 +248,14 @@ describe('MatchQueueService', () => {
 
   describe('enqueue', () => {
     it('reserves the profile reading a paid run will make', async () => {
-      pricing.readingNeeded.mockResolvedValue(true);
+      pricing.readingEstimate.mockResolvedValue(READING_CALL);
 
       await queue.enqueue(USER, input());
 
-      expect(pricing.readingNeeded).toHaveBeenCalledWith(USER);
+      expect(pricing.readingEstimate).toHaveBeenCalledWith(USER);
       expect(billing.estimateRunCostCents).toHaveBeenCalledWith(
         expect.any(Array),
-        { reading: true },
+        { reading: READING_CALL },
       );
     });
 
@@ -760,7 +762,7 @@ describe('MatchQueueService', () => {
         expect.any(Array),
         30,
         200,
-        { reading: false },
+        { reading: null },
       );
       expect(decision).toMatchObject({
         limitCents: 30,

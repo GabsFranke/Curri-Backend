@@ -19,6 +19,10 @@ import {
   resolveModelName,
 } from '../shared/llm/llm-usage.util';
 import type { UserMatchProfile } from '../shared/matching/matching.types';
+import {
+  type ReadingEstimate,
+  readingCompletionTokens,
+} from '../shared/profile-reading/profile-reading.service';
 import type { JobListing } from '../types/job.types';
 import {
   MAX_SUGGESTIONS,
@@ -42,14 +46,6 @@ const ESTIMATE_HEADROOM = 1.25;
  * for an 800-char posting (with 1050 prompt tokens).
  */
 const EXTRACTION_COMPLETION_TOKENS = 160;
-
-/**
- * Tokens of one profile reading on the quality model: about 3.3k prompt and
- * 3.5k completion tokens measured for a 35-item profile (they grow with the
- * profile).
- */
-export const READING_PROMPT_TOKENS = 3_300;
-export const READING_COMPLETION_TOKENS = 3_500;
 
 /** `tokens` with {@link ESTIMATE_HEADROOM}. */
 function withHeadroom(tokens: number): number {
@@ -99,10 +95,11 @@ export interface PricedJob {
 /** Options of {@link JobsBillingService.estimateRunCostCents}. */
 export interface RunPricingOptions {
   /**
-   * The run will read the profile (the user has no fresh reading): one
-   * quality-model reading call, unless every job is free.
+   * The reading call the run will make (the user has no fresh reading),
+   * sized from the profile (`ProfileReadingService.readingEstimate`): one
+   * quality-model call, unless every job is free. Absent or null: none.
    */
-  reading?: boolean;
+  reading?: ReadingEstimate | null;
 }
 
 /** {@link JobsBillingService.largestAffordablePrefix}'s answer. */
@@ -179,8 +176,9 @@ export class JobsBillingService {
    * Estimated cost of a paid match run over `jobs` in run order, as the
    * worker runs it: one quality-model extraction per uncached job that is
    * not free, sized from its listing (an unresolved ref at the extractor's
-   * field caps), plus one profile reading ({@link READING_PROMPT_TOKENS},
-   * {@link READING_COMPLETION_TOKENS}) when `options.reading` and some job
+   * field caps), plus one profile reading sized from the profile (its
+   * prompt characters, and {@link readingCompletionTokens} of its items),
+   * each with the headroom, when `options.reading` and some job
    * is not free. Scoring itself makes no LLM call, so a run of cached jobs
    * that needs no reading costs 0. A listing the extractor skips for a short
    * description costs nothing: it makes no call and is never scored. Never
@@ -223,8 +221,10 @@ export class JobsBillingService {
       cost = cost.plus(
         this.billingService.calculateCostInCents({
           model: quality,
-          promptTokens: withHeadroom(READING_PROMPT_TOKENS),
-          completionTokens: withHeadroom(READING_COMPLETION_TOKENS),
+          promptTokens: tokensOf(options.reading.promptChars),
+          completionTokens: withHeadroom(
+            readingCompletionTokens(options.reading.items),
+          ),
         }),
       );
     }

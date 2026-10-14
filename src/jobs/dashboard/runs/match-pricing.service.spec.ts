@@ -158,15 +158,16 @@ describe('MatchPricingService', () => {
     ]);
   });
 
-  it('says whether a run would read the profile, as the reading service does', async () => {
-    const readings = { needsReading: jest.fn().mockResolvedValue(true) };
+  it('sizes the reading a run would make, as the reading service does', async () => {
+    const size = { promptChars: 8_000, items: 30 };
+    const readings = { readingEstimate: jest.fn().mockResolvedValue(size) };
     const service = new MatchPricingService(
       {} as JobCacheService,
       readings as unknown as ProfileReadingService,
     );
 
-    await expect(service.readingNeeded('auth0|u')).resolves.toBe(true);
-    expect(readings.needsReading).toHaveBeenCalledWith('auth0|u');
+    await expect(service.readingEstimate('auth0|u')).resolves.toBe(size);
+    expect(readings.readingEstimate).toHaveBeenCalledWith('auth0|u');
   });
 
   it('makes no query for no postings', async () => {

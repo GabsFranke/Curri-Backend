@@ -237,7 +237,7 @@ export class MatchQueueService {
         undefined,
         refresh ? { anyAge: true, freePostingIds: input.freePostingIds } : {},
       ),
-      this.pricing.readingNeeded(userId),
+      this.pricing.readingEstimate(userId),
     ]);
     const queued = await this.userState.withBilledOperationLock(
       userId,
@@ -366,7 +366,7 @@ export class MatchQueueService {
     userId: string,
     input: AutoEnqueueInput,
   ): Promise<AutoEnqueueDecision> {
-    const reading = await this.pricing.readingNeeded(userId);
+    const reading = await this.pricing.readingEstimate(userId);
     let decision: AutoEnqueueDecision;
     try {
       decision = await this.userState.withBilledOperationLock(
@@ -578,7 +578,7 @@ export class MatchQueueService {
     }
     const [priced, reading] = await Promise.all([
       this.pricing.price([state]),
-      this.pricing.readingNeeded(userId),
+      this.pricing.readingEstimate(userId),
     ]);
     const estimate = this.billing.estimateRunCostCents(priced, { reading });
 

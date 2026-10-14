@@ -420,7 +420,7 @@ export class MatchRunWorker {
       'INSUFFICIENT_BALANCE' | 'COST_LIMIT'
     > = 'INSUFFICIENT_BALANCE';
     if (!run.free && candidates.length > 0) {
-      const [priced, readingNeeded] = await Promise.all([
+      const [priced, readingCall] = await Promise.all([
         this.pricing.price(
           candidates.map((candidate) => ({
             posting_id: candidate.posting.id,
@@ -438,7 +438,7 @@ export class MatchRunWorker {
               }
             : {},
         ),
-        this.pricing.readingNeeded(userId),
+        this.pricing.readingEstimate(userId),
       ]);
       // Only the running run of the other lane can be charged before this
       // one ends; queued runs start after it.
@@ -478,7 +478,7 @@ export class MatchRunWorker {
           keptPriced,
           budget,
           keptPriced.length,
-          { reading: withReading },
+          { reading: withReading ? readingCall : null },
         );
       // A reading call is made, and billed, only when the agreed cost has
       // room for it with every job (a run queued before a profile edit is
@@ -486,6 +486,7 @@ export class MatchRunWorker {
       // Otherwise the run uses the stored reading and starts none: an edit
       // during it is read by a later run.
       const allFree = keptPriced.every((job) => job.free);
+      const readingNeeded = readingCall !== null;
       let prefix = prefixOf(readingNeeded);
       if (readingNeeded && !allFree && prefix.jobs < keptPriced.length) {
         prefix = prefixOf(false);

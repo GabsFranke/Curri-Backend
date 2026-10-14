@@ -27,6 +27,8 @@ import type { MatchRunSettlementService } from './match-run-settlement.service';
 import { MatchRunWorker } from './match-run.worker';
 import type { RunResultsWriter } from './run-results.writer';
 
+/** The reading call a run would make, sized from the profile. */
+const READING_CALL = { promptChars: 8_000, items: 30 };
 const USER = 'auth0|worker';
 const CREATED = new Date('2026-10-10T10:00:00.000Z');
 const EXTRACTION: TokenUsage = {
@@ -132,7 +134,7 @@ describe('MatchRunWorker', () => {
   let matching: { matchJobs: jest.Mock };
   let writer: { writeScore: jest.Mock };
   let settlement: { chargeOnce: jest.Mock; settleEnded: jest.Mock };
-  let pricing: { price: jest.Mock; readingNeeded: jest.Mock };
+  let pricing: { price: jest.Mock; readingEstimate: jest.Mock };
   let billing: {
     getBalanceCents: jest.Mock;
     largestAffordablePrefix: jest.Mock;
@@ -311,7 +313,7 @@ describe('MatchRunWorker', () => {
           list.map((item) => ({ listing: item.posting, cached: false })),
         ),
       ),
-      readingNeeded: jest.fn().mockResolvedValue(false),
+      readingEstimate: jest.fn().mockResolvedValue(null),
     };
     billing = {
       getBalanceCents: jest.fn().mockResolvedValue(100),
@@ -400,7 +402,7 @@ describe('MatchRunWorker', () => {
   });
 
   it('lets every chunk of a run wait for a fresh reading until one deadline, 60 s after it started', async () => {
-    pricing.readingNeeded.mockResolvedValue(true);
+    pricing.readingEstimate.mockResolvedValue(READING_CALL);
     const ids = Array.from({ length: 60 }, (_v, index) => `p${index}`);
     run.posting_ids = ids;
     postings = ids.map((id) => posting(id));
@@ -511,7 +513,7 @@ describe('MatchRunWorker', () => {
 
   it('adds the tokens of a profile reading the chunk made to the usage it charges', async () => {
     // The reading is priced within what the run may cost.
-    pricing.readingNeeded.mockResolvedValue(true);
+    pricing.readingEstimate.mockResolvedValue(READING_CALL);
     readingUsages = [READING];
 
     await executed();
@@ -679,7 +681,7 @@ describe('MatchRunWorker', () => {
     });
 
     it('scores 120 postings in chunks of 50, 50 and 20, in run order, with totals summed over the chunks', async () => {
-      pricing.readingNeeded.mockResolvedValue(true);
+      pricing.readingEstimate.mockResolvedValue(READING_CALL);
       readingUsages = [READING];
       const usageAfterChunk: number[] = [];
       const update = (prisma.jobMatchRun as { update: jest.Mock }).update;
@@ -787,7 +789,7 @@ describe('MatchRunWorker', () => {
         [expect.objectContaining({ cached: true })],
         expect.any(Number),
         1,
-        { reading: false },
+        { reading: null },
       );
       const [, jobs] = matching.matchJobs.mock.calls[0] as [
         string,
@@ -852,7 +854,7 @@ describe('MatchRunWorker', () => {
     });
 
     it('bills the reading it waited for only when some job is paid', async () => {
-      pricing.readingNeeded.mockResolvedValue(true);
+      pricing.readingEstimate.mockResolvedValue(READING_CALL);
       readingUsages = [READING];
       await executed();
       expect(run.usage).toEqual([EXTRACTION, EXTRACTION, READING]);
@@ -899,7 +901,7 @@ describe('MatchRunWorker', () => {
       (matching.matchJobs.mock.calls[call] as unknown[])[2] as MatchJobsHooks;
 
     it('waits for a reading, and bills it, when the agreed cost has room for it with every job', async () => {
-      pricing.readingNeeded.mockResolvedValue(true);
+      pricing.readingEstimate.mockResolvedValue(READING_CALL);
       readingUsages = [READING];
 
       await executed();
@@ -924,7 +926,7 @@ describe('MatchRunWorker', () => {
     it('still scores within its limit when queued before an edit: the stored reading, no reading billed', async () => {
       // Agreed to 2 jobs at 1 cent; the edit since then asks for a reading.
       run.estimated_cost_cents = new Prisma.Decimal(2);
-      pricing.readingNeeded.mockResolvedValue(true);
+      pricing.readingEstimate.mockResolvedValue(READING_CALL);
       readingUsages = [READING];
 
       await executed();
@@ -933,7 +935,7 @@ describe('MatchRunWorker', () => {
         billing.largestAffordablePrefix.mock.calls.map(
           (call: unknown[]) => call[3],
         ),
-      ).toEqual([{ reading: true }, { reading: false }]);
+      ).toEqual([{ reading: READING_CALL }, { reading: null }]);
       expect(run).toMatchObject({
         status: 'completed',
         scored: 2,
@@ -992,7 +994,7 @@ describe('MatchRunWorker', () => {
         expect.any(Array),
         0,
         2,
-        { reading: false },
+        { reading: null },
       );
       expect(run).toMatchObject({ status: 'completed', scored: 2 });
     });
@@ -1103,7 +1105,7 @@ describe('MatchRunWorker', () => {
         expect.any(Array),
         1,
         2,
-        { reading: false },
+        { reading: null },
       );
       expect(run.skipped).toEqual([
         { postingId: 'gone', reason: 'NOT_FOUND' },
@@ -1120,16 +1122,16 @@ describe('MatchRunWorker', () => {
     });
 
     it('prices the profile reading the run will make in its prefix', async () => {
-      pricing.readingNeeded.mockResolvedValue(true);
+      pricing.readingEstimate.mockResolvedValue(READING_CALL);
 
       await executed();
 
-      expect(pricing.readingNeeded).toHaveBeenCalledWith(USER);
+      expect(pricing.readingEstimate).toHaveBeenCalledWith(USER);
       expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
         expect.any(Array),
         expect.any(Number),
         expect.any(Number),
-        { reading: true },
+        { reading: READING_CALL },
       );
     });
 
@@ -1142,7 +1144,7 @@ describe('MatchRunWorker', () => {
         expect.any(Array),
         1,
         2,
-        { reading: false },
+        { reading: null },
       );
       expect(run.skipped).toEqual([
         { postingId: 'gone', reason: 'NOT_FOUND' },
@@ -1195,7 +1197,7 @@ describe('MatchRunWorker', () => {
         expect.any(Array),
         10,
         12,
-        { reading: false },
+        { reading: null },
       );
       expect(run).toMatchObject({ status: 'completed', scored: 10 });
       expect(

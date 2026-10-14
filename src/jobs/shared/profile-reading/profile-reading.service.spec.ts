@@ -5,13 +5,19 @@ import type { LoggerService } from '../../../logger/logger.service';
 import { ProfileChunkGeneratorService } from '../../../profile-data/services/profile-chunk-generator.service';
 import type { RequirementExtractorService } from '../extraction/requirement-extractor.service';
 import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
-import { PROFILE_READING_PROMPT_VERSION } from './profile-reading.prompt';
+import {
+  buildProfileReadingInput,
+  PROFILE_READING_PROMPT_VERSION,
+  PROFILE_READING_SYSTEM_PROMPT,
+} from './profile-reading.prompt';
 import {
   ProfileReadingService,
   READING_POLL_MS,
   type ReadingAttempt,
   type ReadingResult,
   type ReadingWithItems,
+  PROFILE_READING_MAX_TOKENS,
+  readingCompletionTokens,
   readingFingerprint,
 } from './profile-reading.service';
 
@@ -521,6 +527,47 @@ describe('ProfileReadingService', () => {
         outcome: 'aborted',
         waitedMs: 5_000,
       });
+    });
+  });
+
+  describe('readingEstimate', () => {
+    it('sizes the call from the system prompt and the input read sends, with the item count', async () => {
+      prisma.profileReading.findFirst.mockResolvedValue(null);
+
+      const estimate = await service.readingEstimate(USER);
+
+      expect(estimate).toEqual({
+        promptChars:
+          PROFILE_READING_SYSTEM_PROMPT.length +
+          buildProfileReadingInput(ITEMS).length,
+        items: ITEMS.length,
+      });
+      expect(prisma.profileItemVersion.findMany).toHaveBeenLastCalledWith({
+        where: { auth0_user_id: USER, status: ProfileItemStatus.ACTIVE },
+        select: { id: true, section_type: true, data: true },
+        orderBy: [
+          { section_type: 'asc' },
+          { created_at: 'asc' },
+          { id: 'asc' },
+        ],
+      });
+      expect(invoke).not.toHaveBeenCalled();
+    });
+
+    it('is null when no reading call would be made', async () => {
+      prisma.profileReading.findFirst.mockResolvedValue({
+        status: 'done',
+        attempts: 0,
+      });
+
+      await expect(service.readingEstimate(USER)).resolves.toBeNull();
+    });
+
+    it('expects 300 + 100 completion tokens per item, at most the output cap', () => {
+      expect(readingCompletionTokens(8)).toBe(1_100);
+      expect(readingCompletionTokens(35)).toBe(3_800);
+      expect(readingCompletionTokens(500)).toBe(PROFILE_READING_MAX_TOKENS);
+      expect(PROFILE_READING_MAX_TOKENS).toBe(12_000);
     });
   });
 

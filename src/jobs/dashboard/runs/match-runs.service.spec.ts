@@ -15,6 +15,8 @@ import type {
   ScoreSelectionResolver,
 } from './score-selection.resolver';
 
+/** The reading call a run would make, sized from the profile. */
+const READING_CALL = { promptChars: 8_000, items: 30 };
 const USER = 'auth0|match-runs';
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -129,7 +131,7 @@ describe('MatchRunsService', () => {
     'getBalanceCents' | 'estimateRunCostCents' | 'largestAffordablePrefix',
     jest.Mock
   >;
-  let pricing: { price: jest.Mock; readingNeeded: jest.Mock };
+  let pricing: { price: jest.Mock; readingEstimate: jest.Mock };
   let selections: { resolve: jest.Mock };
   let queue: Record<'recover' | 'enqueue' | 'scoreCard' | 'cancel', jest.Mock>;
   let service: MatchRunsService;
@@ -172,7 +174,7 @@ describe('MatchRunsService', () => {
           })),
         ),
       ),
-      readingNeeded: jest.fn().mockResolvedValue(false),
+      readingEstimate: jest.fn().mockResolvedValue(null),
     };
     selections = { resolve: jest.fn().mockResolvedValue(resolution()) };
     queue = {
@@ -240,7 +242,7 @@ describe('MatchRunsService', () => {
         expect.any(Array),
         59.5,
         2,
-        { reading: false },
+        { reading: null },
       );
       expect(estimate).toEqual({
         selectionKind: 'filters',
@@ -307,22 +309,22 @@ describe('MatchRunsService', () => {
     });
 
     it('prices the profile reading when a run would read the profile', async () => {
-      pricing.readingNeeded.mockResolvedValue(true);
+      pricing.readingEstimate.mockResolvedValue(READING_CALL);
 
       await service.estimate(USER, {
         selection: { kind: 'filters', filters: {}, view: 'all' },
       });
 
-      expect(pricing.readingNeeded).toHaveBeenCalledWith(USER);
+      expect(pricing.readingEstimate).toHaveBeenCalledWith(USER);
       expect(billing.estimateRunCostCents).toHaveBeenCalledWith(
         expect.any(Array),
-        { reading: true },
+        { reading: READING_CALL },
       );
       expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
         expect.any(Array),
         expect.any(Number),
         expect.any(Number),
-        { reading: true },
+        { reading: READING_CALL },
       );
     });
 
@@ -344,7 +346,7 @@ describe('MatchRunsService', () => {
         expect.any(Array),
         0,
         expect.any(Number),
-        { reading: false },
+        { reading: null },
       );
     });
 

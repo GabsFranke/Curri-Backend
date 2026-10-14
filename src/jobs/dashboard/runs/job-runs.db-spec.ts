@@ -1503,6 +1503,22 @@ describe('job runs on a real database (5899)', () => {
     }
 
     describe('billing', () => {
+      /**
+       * The estimate of the user's reading call, sized from their profile:
+       * its prompt characters / 4 and 300 + 100 tokens per item, plus 25%.
+       */
+      async function readingCostOf(userId: string): Promise<number> {
+        const call = await h.readingService.readingEstimate(userId);
+        expect(call).not.toBeNull();
+        return costOf([
+          {
+            model: 'fast-model',
+            promptTokens: Math.ceil(Math.ceil(call!.promptChars / 4) * 1.25),
+            completionTokens: Math.ceil((300 + 100 * call!.items) * 1.25),
+          },
+        ]);
+      }
+
       /** Caches the requirements of the postings' current content. */
       async function cacheRequirements(
         postingIds: string[],
@@ -1622,15 +1638,7 @@ describe('job runs on a real database (5899)', () => {
           const after = await h.matchRuns.estimate(userId, { postingIds });
 
           expect(before.estimatedCostCents).toBe(0);
-          expect(after.estimatedCostCents).toBe(
-            costOf([
-              {
-                model: 'fast-model',
-                promptTokens: Math.ceil(3_300 * 1.25),
-                completionTokens: Math.ceil(3_500 * 1.25),
-              },
-            ]),
-          );
+          expect(after.estimatedCostCents).toBe(await readingCostOf(userId));
           expect(after.estimatedCostCents).toBeGreaterThan(0);
         } finally {
           await h.prisma.jobRequirementsCache.deleteMany({
@@ -1953,13 +1961,7 @@ describe('job runs on a real database (5899)', () => {
             const estimate = await h.matchRuns.estimate(userId, {
               selection: { kind: 'outdated' },
             });
-            const readingCost = costOf([
-              {
-                model: 'fast-model',
-                promptTokens: Math.ceil(3_300 * 1.25),
-                completionTokens: Math.ceil(3_500 * 1.25),
-              },
-            ]);
+            const readingCost = await readingCostOf(userId);
             expect(estimate).toMatchObject({
               selectedJobs: 2,
               cachedJobs: 2,

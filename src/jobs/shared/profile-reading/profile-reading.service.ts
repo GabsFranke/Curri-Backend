@@ -67,7 +67,24 @@ export const MAX_READING_ATTEMPTS = 3;
 export const READING_POLL_MS = 2_000;
 
 /** Output cap of the reading call; a reading takes about 3.2k tokens. */
-const PROFILE_READING_MAX_TOKENS = 12_000;
+export const PROFILE_READING_MAX_TOKENS = 12_000;
+
+/** The reading call a match run would make now, sized for its estimate. */
+export interface ReadingEstimate {
+  /** Characters of the system prompt and the user message. */
+  promptChars: number;
+  /** The active profile items it reads. */
+  items: number;
+}
+
+/**
+ * Expected completion tokens of a reading of `items` profile items: about
+ * 100 per item on top of 300 (live: 1272 tokens for 8 items, 3.5k for a
+ * 35-item profile), at most the call's output cap.
+ */
+export function readingCompletionTokens(items: number): number {
+  return Math.min(PROFILE_READING_MAX_TOKENS, 300 + 100 * items);
+}
 
 /** Longest failure message stored. */
 const MAX_ERROR_CHARS = 500;
@@ -567,6 +584,30 @@ export class ProfileReadingService {
       return false;
     }
     return recent === null;
+  }
+
+  /**
+   * The reading call a match run started now would make, sized from the
+   * profile as `read` would send it (the system prompt and
+   * `buildProfileReadingInput` of the active items, in the same order);
+   * null when it would make none ({@link needsReading}). For the estimate;
+   * starts nothing.
+   */
+  async readingEstimate(userId: string): Promise<ReadingEstimate | null> {
+    if (!(await this.needsReading(userId))) {
+      return null;
+    }
+    const items = await this.prisma.profileItemVersion.findMany({
+      where: { auth0_user_id: userId, status: ProfileItemStatus.ACTIVE },
+      select: { id: true, section_type: true, data: true },
+      orderBy: [{ section_type: 'asc' }, { created_at: 'asc' }, { id: 'asc' }],
+    });
+    return {
+      promptChars:
+        PROFILE_READING_SYSTEM_PROMPT.length +
+        buildProfileReadingInput(items).length,
+      items: items.length,
+    };
   }
 
   /** A stored reading, re-validated; null (logged) when it is unusable. */

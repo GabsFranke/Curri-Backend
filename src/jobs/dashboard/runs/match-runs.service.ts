@@ -100,7 +100,7 @@ export class MatchRunsService {
       this.userState.countFilledSections(userId),
       this.billing.getBalanceCents(userId),
       this.userState.activeRuns(this.prisma, userId),
-      this.pricing.readingNeeded(userId),
+      this.pricing.readingEstimate(userId),
     ]);
     const freeMatchEligible =
       profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED;
