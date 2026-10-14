@@ -148,17 +148,14 @@ const newReader = (client: PrismaService = prisma) =>
     logger,
   );
 
-/**
- * A reader whose `current` starts no background reading, to look at what
- * it serves without racing the test's own `ensureFresh` calls.
- */
-const probe = () => {
-  const reader = newReader();
-  jest
-    .spyOn(reader, 'ensureFresh')
-    .mockResolvedValue({ attempt: 'busy', usage: null });
-  return reader;
-};
+/** How many items a reading still has stored. */
+async function itemsOf(readingId: string): Promise<number> {
+  const [{ count }] = await prisma.$queryRaw<Array<{ count: bigint }>>`
+    SELECT count(*) AS count FROM user_content.profile_reading_items
+    WHERE reading_id = ${readingId}
+  `;
+  return Number(count);
+}
 
 const users: string[] = [];
 
@@ -285,7 +282,10 @@ describe('profile readings on a real database (5899)', () => {
     });
     expect(rows[0].completed_at).not.toBeNull();
 
-    const items = await first.items(rows[0].id);
+    const read = await second.loadWithItems(userId);
+    expect(read).toMatchObject({ id: rows[0].id, fresh: true });
+    expect(read?.reading.statedYears).toBe(3);
+    const items = read!.items;
     expect(items.map(({ kind, text }) => ({ kind, text }))).toEqual([
       {
         kind: 'skill',
@@ -301,10 +301,6 @@ describe('profile readings on a real database (5899)', () => {
     expect(items[0].evidence).toBe('Built the billing API in TypeScript.');
     expect(items[1].evidence).toBeNull();
     expect(items[0].embedding).toEqual(axis(1));
-
-    const current = await second.current(userId);
-    expect(current).toMatchObject({ id: rows[0].id, fresh: true });
-    expect(current?.reading.statedYears).toBe(3);
   });
 
   it('two instances claiming different fingerprints at once make one model call', async () => {
@@ -392,7 +388,7 @@ describe('profile readings on a real database (5899)', () => {
     await reader.ensureFresh(userId);
     expect(readingInvoke).toHaveBeenCalledTimes(1);
     // The change is not read yet: the first reading is served as stale.
-    await expect(probe().current(userId)).resolves.toMatchObject({
+    await expect(reader.loadWithItems(userId)).resolves.toMatchObject({
       fresh: false,
     });
 
@@ -404,8 +400,8 @@ describe('profile readings on a real database (5899)', () => {
     const rows = await readings(userId);
     expect(rows.map((row) => row.status)).toEqual(['done']);
     expect(rows[0].id).not.toBe(first.id);
-    expect(await reader.items(first.id)).toEqual([]);
-    await expect(reader.current(userId)).resolves.toMatchObject({
+    expect(await itemsOf(first.id)).toBe(0);
+    await expect(reader.loadWithItems(userId)).resolves.toMatchObject({
       id: rows[0].id,
       fresh: true,
     });
@@ -457,7 +453,7 @@ describe('profile readings on a real database (5899)', () => {
       reading: null,
       input_tokens: 3300,
     });
-    await expect(probe().current(userId)).resolves.toMatchObject({
+    await expect(reader.loadWithItems(userId)).resolves.toMatchObject({
       id: good.id,
       fresh: false,
     });

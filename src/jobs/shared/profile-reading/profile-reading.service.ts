@@ -251,9 +251,9 @@ function failureMessage(error: unknown): string {
  * Profile readings (jobs scoring v3): one quality-model call reads the
  * user's whole profile into skills with evidence, industries, role
  * strengths, seniority and stated years; its items are embedded and stored
- * with it. Readings run in the background: {@link current} and
- * {@link currentWithItems} never wait for one; only a match run, itself in
- * the background, waits ({@link awaitFreshWithItems}).
+ * with it. Readings run in the background: a match run, itself in the
+ * background, waits for one ({@link awaitFreshWithItems}) or uses the stored
+ * one ({@link loadWithItems}, which starts nothing).
  */
 @Injectable()
 export class ProfileReadingService {
@@ -269,39 +269,9 @@ export class ProfileReadingService {
   ) {}
 
   /**
-   * The newest `done` reading of the user's current profile and prompt
-   * version. When there is none, the newest `done` reading of any profile
-   * (stale), or null; a fresh reading is then started in the background
-   * ({@link ensureFresh}, not awaited).
-   */
-  async current(userId: string): Promise<CurrentReading | null> {
-    const found = await this.findCurrent(this.prisma, userId);
-    if (!found?.fresh) {
-      void this.ensureFresh(userId);
-    }
-    return found;
-  }
-
-  /**
-   * {@link current} with the reading's items of `kinds`, read in one
-   * REPEATABLE READ transaction: a reading stored meanwhile by another
-   * instance, which deletes the older readings and their items, cannot
-   * leave the reading without its items.
-   */
-  async currentWithItems(
-    userId: string,
-    kinds: ReadingItemKind[] = ALL_ITEM_KINDS,
-  ): Promise<ReadingWithItems | null> {
-    const found = await this.loadWithItems(userId, kinds);
-    if (!found?.fresh) {
-      void this.ensureFresh(userId);
-    }
-    return found;
-  }
-
-  /**
-   * {@link currentWithItems}, but when the reading is not fresh it waits
-   * for a fresh one until `deadline` (epoch ms): it asks for a reading
+   * The stored reading with its items ({@link loadWithItems}), but when
+   * it is not fresh it waits for a fresh one until `deadline` (epoch ms):
+   * it asks for a reading
    * ({@link ensureFresh}) and awaits it when this process makes it; when
    * another lane or instance holds the claim, or the rate limit refuses a
    * new one, it looks for a done reading of the current profile every
@@ -453,15 +423,11 @@ export class ProfileReadingService {
     }
   }
 
-  /** The embedded items of a reading of the given kinds (all by default), in order. */
-  items(
-    readingId: string,
-    kinds: ReadingItemKind[] = ALL_ITEM_KINDS,
-  ): Promise<ReadingItem[]> {
-    return this.readItems(this.prisma, readingId, kinds);
-  }
-
-  /** {@link current} without starting a reading, through `client`. */
+  /**
+   * The newest done reading of the current profile and prompt version
+   * (fresh), else of any profile (stale), or null, through `client`.
+   * Starts nothing.
+   */
   private async findCurrent(
     client: ReadingClient,
     userId: string,

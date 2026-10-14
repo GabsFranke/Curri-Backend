@@ -195,106 +195,54 @@ describe('ProfileReadingService', () => {
       );
       expect(readingFingerprint(['a'])).toMatch(/^[0-9a-f]{32}$/);
     });
-
-    it('covers the ACTIVE versions of every section', async () => {
-      await service.current(USER);
-
-      expect(prisma.profileItemVersion.findMany).toHaveBeenCalledWith({
-        where: { auth0_user_id: USER, status: ProfileItemStatus.ACTIVE },
-        select: { id: true },
-      });
-      expect(prisma.profileReading.findFirst).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            auth0_user_id: USER,
-            fingerprint: readingFingerprint(ITEMS.map((item) => item.id)),
-            prompt_version: PROFILE_READING_PROMPT_VERSION,
-            status: 'done',
-          },
-        }),
-      );
-    });
   });
 
-  describe('current', () => {
+  describe('loadWithItems', () => {
     const stored = {
       id: 'reading-1',
       fingerprint: 'fingerprint-1',
       reading: REPLY,
     };
-
-    it('returns the reading of the current profile without starting another', async () => {
-      prisma.profileReading.findFirst.mockResolvedValueOnce(stored);
-
-      const current = await service.current(USER);
-
-      expect(current).toMatchObject({
-        id: 'reading-1',
-        fingerprint: 'fingerprint-1',
-        fresh: true,
-      });
-      expect(current?.reading.statedYears).toBe(3);
-      expect(llmProxy.getChatModel).not.toHaveBeenCalled();
-    });
-
-    it('returns the newest done reading as stale and starts a fresh one without waiting for it', async () => {
-      let release!: () => void;
-      invoke.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            release = () =>
-              resolve({ content: JSON.stringify(REPLY), usage_metadata: {} });
-          }),
-      );
-      prisma.profileReading.findFirst
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce(stored);
-
-      const current = await service.current(USER);
-
-      expect(current).toMatchObject({ id: 'reading-1', fresh: false });
-      expect(prisma.profileReading.findFirst).toHaveBeenLastCalledWith({
-        where: { auth0_user_id: USER, status: 'done' },
-        orderBy: { created_at: 'desc' },
-        select: { id: true, fingerprint: true, reading: true },
-      });
-      await new Promise((resolve) => setImmediate(resolve));
-      expect(invoke).toHaveBeenCalledTimes(1);
-      release();
-    });
-
-    it('returns null when the user has no reading at all', async () => {
-      await expect(service.current(USER)).resolves.toBeNull();
-    });
-  });
-
-  describe('currentWithItems', () => {
-    /** A transaction client serving `reading` and one skill item. */
-    const txClient = (reading: unknown) => ({
-      profileItemVersion: {
-        findMany: jest.fn().mockResolvedValue([{ id: 'v-skill' }]),
-      },
-      profileReading: { findFirst: jest.fn().mockResolvedValue(reading) },
-      $queryRaw: jest.fn().mockResolvedValue([
-        {
-          kind: 'skill',
-          text: 'TypeScript (TS): Built it.',
-          evidence: 'Built it.',
-          embedding: '[1,0]',
+    /**
+     * A transaction client serving the profile's version ids, `readings`
+     * in turn (fresh, then stale) and one skill item.
+     */
+    const txClient = (...found: unknown[]) => {
+      const findFirst = jest.fn();
+      for (const reading of found) findFirst.mockResolvedValueOnce(reading);
+      findFirst.mockResolvedValue(null);
+      return {
+        profileItemVersion: {
+          findMany: jest
+            .fn()
+            .mockResolvedValue(ITEMS.map(({ id }) => ({ id }))),
         },
-      ]),
-    });
-
-    it('reads the reading and its items in one REPEATABLE READ transaction', async () => {
-      const client = txClient({ id: 'reading-1', reading: REPLY });
+        profileReading: { findFirst },
+        $queryRaw: jest.fn().mockResolvedValue([
+          {
+            kind: 'skill',
+            text: 'TypeScript (TS): Built it.',
+            evidence: 'Built it.',
+            embedding: '[1,0]',
+          },
+        ]),
+      };
+    };
+    const through = (client: ReturnType<typeof txClient>) =>
       prisma.$transaction.mockImplementationOnce(
         (fn: (c: unknown) => Promise<unknown>) => fn(client),
       );
 
-      const found = await service.currentWithItems(USER, ['skill']);
+    it('reads the reading of the current profile and its items in one REPEATABLE READ transaction, starting nothing', async () => {
+      const client = txClient(stored);
+      through(client);
+      const ensureFresh = jest.spyOn(service, 'ensureFresh');
+
+      const found = await service.loadWithItems(USER, ['skill']);
 
       expect(found).toMatchObject({
         id: 'reading-1',
+        fingerprint: 'fingerprint-1',
         fresh: true,
         items: [
           {
@@ -305,29 +253,71 @@ describe('ProfileReadingService', () => {
           },
         ],
       });
+      expect(found?.reading.statedYears).toBe(3);
       expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
         isolationLevel: 'RepeatableRead',
       });
-      // Everything went through the transaction, nothing around it.
-      expect(client.$queryRaw.mock.calls[0].slice(1)).toEqual([
-        'reading-1',
-        ['skill'],
-      ]);
+      // The fingerprint covers the ACTIVE versions of every section.
+      expect(client.profileItemVersion.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER, status: ProfileItemStatus.ACTIVE },
+        select: { id: true },
+      });
+      expect(client.profileReading.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            auth0_user_id: USER,
+            fingerprint: readingFingerprint(ITEMS.map((item) => item.id)),
+            prompt_version: PROFILE_READING_PROMPT_VERSION,
+            status: 'done',
+          },
+        }),
+      );
+      // Items of the asked kinds, through the transaction only.
+      const [strings, ...values] = client.$queryRaw.mock.calls[0] as [
+        TemplateStringsArray,
+        ...unknown[],
+      ];
+      expect(strings.join('?')).toContain('kind = ANY(?::text[])');
+      expect(values).toEqual(['reading-1', ['skill']]);
       expect(prisma.$queryRaw).not.toHaveBeenCalled();
       expect(prisma.profileReading.findFirst).not.toHaveBeenCalled();
+      expect(ensureFresh).not.toHaveBeenCalled();
       expect(llmProxy.getChatModel).not.toHaveBeenCalled();
     });
 
-    it('starts a reading in the background when there is none', async () => {
-      prisma.$transaction.mockImplementationOnce(
-        (fn: (c: unknown) => Promise<unknown>) => fn(txClient(null)),
-      );
-      const ensureFresh = jest
-        .spyOn(service, 'ensureFresh')
-        .mockResolvedValue({ attempt: 'busy', usage: null });
+    it('reads every kind of item by default', async () => {
+      const client = txClient(stored);
+      through(client);
 
-      await expect(service.currentWithItems(USER)).resolves.toBeNull();
-      expect(ensureFresh).toHaveBeenCalledWith(USER);
+      await service.loadWithItems(USER);
+
+      expect(client.$queryRaw.mock.calls[0].slice(1)).toEqual([
+        'reading-1',
+        ['skill', 'industry', 'narrative'],
+      ]);
+    });
+
+    it('serves the newest done reading as stale when none is of the current profile, starting none', async () => {
+      const client = txClient(null, stored);
+      through(client);
+      const ensureFresh = jest.spyOn(service, 'ensureFresh');
+
+      const found = await service.loadWithItems(USER);
+
+      expect(found).toMatchObject({ id: 'reading-1', fresh: false });
+      expect(client.profileReading.findFirst).toHaveBeenLastCalledWith({
+        where: { auth0_user_id: USER, status: 'done' },
+        orderBy: { created_at: 'desc' },
+        select: { id: true, fingerprint: true, reading: true },
+      });
+      expect(ensureFresh).not.toHaveBeenCalled();
+      expect(invoke).not.toHaveBeenCalled();
+    });
+
+    it('returns null when the user has no reading at all', async () => {
+      through(txClient());
+
+      await expect(service.loadWithItems(USER)).resolves.toBeNull();
     });
   });
 
@@ -932,34 +922,6 @@ describe('ProfileReadingService', () => {
 
       expect(extractor.runQualityModelCall).toHaveBeenCalledTimes(3);
       expect(most).toBe(1);
-    });
-
-    it('loads the items of the asked kinds only', async () => {
-      prisma.$queryRaw.mockResolvedValue([
-        {
-          kind: 'skill',
-          text: 'Go: Built it.',
-          evidence: 'Built it.',
-          embedding: '[1,0]',
-        },
-      ]);
-
-      const items = await service.items('reading-1', ['skill']);
-      await service.items('reading-1');
-
-      expect(items).toEqual([
-        {
-          kind: 'skill',
-          text: 'Go: Built it.',
-          evidence: 'Built it.',
-          embedding: [1, 0],
-        },
-      ]);
-      const [[strings, ...first], [, ...all]] = prisma.$queryRaw.mock
-        .calls as Array<[TemplateStringsArray, ...unknown[]]>;
-      expect(strings.join('?')).toContain('kind = ANY(?::text[])');
-      expect(first).toEqual(['reading-1', ['skill']]);
-      expect(all).toEqual(['reading-1', ['skill', 'industry', 'narrative']]);
     });
 
     it('makes no call when a reading of the user started within 10 minutes', async () => {
