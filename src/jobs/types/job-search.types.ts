@@ -125,7 +125,8 @@ export interface FetchPostingsResult {
   failures: JobSearchProviderFailure[];
   /**
    * Provider/query pairs that succeeded: query-log hits and provider
-   * answers, with or without jobs.
+   * answers, with or without jobs. A pair skipped because its provider's
+   * allowance is used up is neither here nor in `failures`.
    */
   succeededTasks: number;
 }

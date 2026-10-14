@@ -683,6 +683,172 @@ describe('JobSearchService', () => {
     );
   });
 
+  describe('used-up allowance', () => {
+    const USER = 'auth0|allowance-user';
+
+    /** A provider whose every call finds its allowance used up. */
+    function spent(source: string): StubProvider {
+      return new StubProvider(source, async () => {
+        throw new JobProviderError(
+          source,
+          'quota_exhausted',
+          `${source} allowance used up: run out of searches`,
+        );
+      });
+    }
+
+    it('skips the task quietly: no failure, not degraded, not logged', async () => {
+      const healthy = new ProviderA(async () => [
+        listing({ id: 'ok-1', url: 'https://ok.com/1' }),
+      ]);
+      const { service, logger, db } = buildHarness([
+        healthy,
+        spent('provider-b'),
+      ]);
+
+      const result = await service.search([{ query: 'react' }]);
+
+      expect(result.jobs.map((job) => job.id)).toEqual(['ok-1']);
+      expect(result.failures).toEqual([]);
+      expect(result.degraded).toBe(false);
+      expect(result.unavailable).toBe(false);
+      expect(db.fetches.map((row) => row.source)).toEqual(['provider-a']);
+      expect(logger.debug).toHaveBeenCalledWith(
+        'provider-b skipped "react": allowance used up',
+      );
+      expect(logger.warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('provider-b'),
+      );
+    });
+
+    it('is not unavailable, and not a success, when it is the only task', async () => {
+      const { service } = buildHarness([spent('provider-a')]);
+
+      const board = await service.search([{ query: 'react' }]);
+      const fetched = await service.fetchPostings([{ query: 'react' }]);
+
+      expect(board).toMatchObject({
+        jobs: [],
+        failures: [],
+        degraded: false,
+        unavailable: false,
+      });
+      expect(fetched).toMatchObject({
+        postings: [],
+        failures: [],
+        succeededTasks: 0,
+      });
+    });
+
+    it('fetches the task on the next search, as nothing was logged for it', async () => {
+      let usedUp = true;
+      const provider = new ProviderA(async () => {
+        if (usedUp) {
+          throw new JobProviderError(
+            'provider-a',
+            'quota_exhausted',
+            'used up',
+          );
+        }
+        return [listing({ id: 'a-1' })];
+      });
+      const { service } = buildHarness([provider]);
+
+      await service.fetchPostings([{ query: 'react' }]);
+      usedUp = false;
+      const result = await service.fetchPostings([{ query: 'react' }]);
+
+      expect(provider.search).toHaveBeenCalledTimes(2);
+      expect(result.postings.map((row) => row.external_id)).toEqual(['a-1']);
+    });
+
+    it('keeps the pages read before a later page found it used up, leaving the task unlogged', async () => {
+      const provider = new PagedProvider(async (query, page) => {
+        if (page === 2) {
+          throw new JobProviderError(
+            'provider-a',
+            'quota_exhausted',
+            'used up',
+          );
+        }
+        return pageOf(query.query, page);
+      });
+      const { service, logger, db } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([{ query: 'react' }], {
+        budgetUserId: USER,
+      });
+
+      expect(result.postings).toHaveLength(2);
+      expect(result.failures).toEqual([]);
+      expect(result.succeededTasks).toBe(1);
+      expect(result.providerCalls).toBe(2);
+      expect(db.fetches).toEqual([]);
+      expect(logger.debug).toHaveBeenCalledWith(
+        'provider-a skipped "react" page 2: allowance used up; keeping the 1 fetched, unlogged',
+      );
+      expect(logger.warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('page 2'),
+      );
+    });
+
+    it('gives back the reservation of a later page the closed allowance did not send', async () => {
+      const provider = new PagedProvider(async (query, page) => {
+        if (page === 2) {
+          throw new JobProviderError(
+            'provider-a',
+            'quota_exhausted',
+            'not sent',
+            {
+              notSent: true,
+            },
+          );
+        }
+        return pageOf(query.query, page);
+      });
+      const { service } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([{ query: 'react' }], {
+        budgetUserId: USER,
+      });
+
+      expect(result.providerCalls).toBe(1);
+      expect(() =>
+        service.reserveProviderCalls(USER, {
+          'provider-a': PROVIDER_BUDGET_MAX_CALLS,
+        }),
+      ).not.toThrow();
+    });
+
+    it('makes no call and reports no failure for a provider whose canSearch is false (a paused allowance)', async () => {
+      const paused = Object.assign(
+        new ProviderB(async () => [
+          listing({ id: 'b-1', source: 'provider-b', url: 'https://b.com/1' }),
+        ]),
+        { canSearch: () => false },
+      );
+      const healthy = new ProviderA(async () => [listing({ id: 'a-1' })]);
+      const { service, db } = buildHarness([healthy, paused]);
+
+      const board = await service.search([{ query: 'react' }]);
+      const fetched = await service.fetchPostings([{ query: 'vue' }]);
+      const misses = await service.countProviderMissesBySource(['go'], null);
+
+      expect(paused.search).not.toHaveBeenCalled();
+      expect(board).toMatchObject({ failures: [], degraded: false });
+      expect(fetched).toMatchObject({
+        failures: [],
+        providerCalls: 1,
+        succeededTasks: 1,
+      });
+      expect(misses).toEqual({ 'provider-a': 1, 'provider-b': 0 });
+      expect(db.fetches.map((row) => row.source)).toEqual([
+        'provider-a',
+        'provider-a',
+      ]);
+    });
+  });
+
   describe('deduplication', () => {
     it('merges the same job returned by two providers into one listing', async () => {
       const shared = 'https://boards.example.com/jobs/42';

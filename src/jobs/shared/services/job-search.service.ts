@@ -147,6 +147,12 @@ interface TaskFetch {
   /** Epoch ms by which every page of the task must have answered. */
   deadline: number;
   pages: FetchedPage[];
+  /**
+   * Set when a later page found the provider's allowance used up: the
+   * pages fetched are kept but not logged, so the first search after the
+   * allowance refills fetches the task again.
+   */
+  allowanceUsedUp?: boolean;
 }
 
 /** A task's postings: fetched from the provider, or log-hit ids to load. */
@@ -217,7 +223,9 @@ export function searchesPerLocation(
  * 2. **Fetch**: the misses call the provider concurrently, each guarded by a
  *    timeout. Results are upserted into `job_postings` (bumping
  *    `last_seen_at`) and logged. A provider that throws or hangs is reported
- *    in `failures` and not logged, so the next search retries it.
+ *    in `failures` and not logged, so the next search retries it. A task
+ *    whose provider's allowance is used up (`quota_exhausted`) is skipped
+ *    quietly: neither failed nor succeeded, and not logged either.
  * 3. **Deduplication**: cross-provider duplicates are merged by
  *    {@link DeduplicationService} and mapped back to the surviving rows.
  *
@@ -289,8 +297,9 @@ export class JobSearchService {
    * the shared query log.
    *
    * Never throws for provider-level problems: a provider that fails, returns
-   * garbage or hangs is dropped and reported in `failures`. With no provider
-   * registered the result is empty with one `not_configured` failure.
+   * garbage or hangs is dropped and reported in `failures`; one whose
+   * allowance is used up is only skipped. With no provider registered the
+   * result is empty with one `not_configured` failure.
    *
    * @param queries - Blank queries are dropped and repeats (same text up to
    *   case and whitespace, same supported country and remote filter)
@@ -678,7 +687,9 @@ export class JobSearchService {
    * `options.client`, those that require one are left out) through the
    * query log, then deduplication. Each surviving posting comes with its
    * listing, which carries the merged `sourceTags`. `succeededTasks` counts
-   * the tasks that did not fail (query-log hits and provider answers).
+   * the tasks that did not fail (query-log hits and provider answers); a
+   * task skipped because its provider's allowance is used up counts as
+   * neither.
    */
   private async fetchEntries(
     queries: SearchQuery[],
@@ -810,9 +821,20 @@ export class JobSearchService {
 
     const pagesByTask: JobPosting[][][] = [];
     const failures: JobSearchProviderFailure[] = [];
+    let skippedTasks = 0;
 
     settled.forEach((outcome, index) => {
       const { provider, query } = tasks[index];
+
+      if (outcome.status === 'rejected' && isAllowanceUsedUp(outcome.reason)) {
+        // The provider's allowance logs the pause; nothing reaches the
+        // client, and the first search after the refill fetches it.
+        skippedTasks += 1;
+        this.logger.debug(
+          `${provider.source} skipped "${query.text}": allowance used up`,
+        );
+        return;
+      }
 
       if (outcome.status === 'rejected') {
         failures.push({
@@ -874,7 +896,7 @@ export class JobSearchService {
       entries,
       providerCalls,
       failures,
-      succeededTasks: tasks.length - failures.length,
+      succeededTasks: tasks.length - failures.length - skippedTasks,
     };
   }
 
@@ -989,7 +1011,9 @@ export class JobSearchService {
    * ({@link reservePage}); and the task's deadline has not passed. A page
    * that fails ends the paging without failing the task: what was fetched
    * is kept. A page the request queue refused before sending it gives its
-   * reservation back and is not counted.
+   * reservation back and is not counted. A page that found the provider's
+   * allowance used up also leaves the fetch unlogged
+   * (`TaskFetch.allowanceUsedUp`).
    *
    * @returns how many page requests were made
    */
@@ -1029,13 +1053,22 @@ export class JobSearchService {
       try {
         next = await this.fetchPage(task, page, fetched.deadline, client);
       } catch (error) {
-        if (error instanceof JobProviderError && error.notSent) {
+        const notSent = error instanceof JobProviderError && error.notSent;
+        if (notSent) {
           this.releasePage(userId, source, reservation);
-          this.logger.debug(
-            `${source} "${task.query.text}": page ${page} not sent (${error.message}); keeping the ${page - 1} fetched`,
-          );
         } else {
           calls += 1;
+        }
+        if (isAllowanceUsedUp(error)) {
+          fetched.allowanceUsedUp = true;
+          this.logger.debug(
+            `${source} skipped "${task.query.text}" page ${page}: allowance used up; keeping the ${page - 1} fetched, unlogged`,
+          );
+        } else if (notSent) {
+          this.logger.debug(
+            `${source} "${task.query.text}": page ${page} not sent (${this.describeError(error)}); keeping the ${page - 1} fetched`,
+          );
+        } else {
           this.logger.warn(
             `${source} "${task.query.text}": page ${page} failed (${this.describeError(error)}); keeping the ${page - 1} fetched`,
           );
@@ -1101,9 +1134,17 @@ export class JobSearchService {
   /**
    * Logs a task's fetch: the posting ids of every page, in order. Only a
    * successful first page gets here, so a failed task is retried next
-   * time.
+   * time. A fetch whose later page found the allowance used up is not
+   * logged either.
    */
-  private async logFetch({ task, pages }: TaskFetch): Promise<void> {
+  private async logFetch({
+    task,
+    pages,
+    allowanceUsedUp,
+  }: TaskFetch): Promise<void> {
+    if (allowanceUsedUp) {
+      return;
+    }
     const { provider, query } = task;
     try {
       await this.queryLog.record(
@@ -1372,6 +1413,14 @@ export class JobSearchService {
     }
     return 'Unknown error';
   }
+}
+
+/**
+ * Whether a provider call failed because the provider's allowance is used
+ * up (`quota_exhausted`): skipped quietly, never reported as a failure.
+ */
+function isAllowanceUsedUp(error: unknown): boolean {
+  return error instanceof JobProviderError && error.kind === 'quota_exhausted';
 }
 
 /**
