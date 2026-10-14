@@ -322,7 +322,7 @@ describe('BillingService', () => {
         string,
       ];
       expect(strings.join('?').replace(/\s+/g, ' ').trim()).toBe(
-        'SELECT 1 FROM "identity_billing"."app_users" WHERE auth0_user_id = ? FOR UPDATE',
+        'SELECT 1 FROM "identity_billing"."app_users" WHERE auth0_user_id = ? FOR NO KEY UPDATE',
       );
       expect(userId).toBe(mockUser.auth0_user_id);
       expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(

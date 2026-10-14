@@ -2325,62 +2325,74 @@ describe('job runs on a real database (5899)', () => {
         h.scheduler.clear();
       });
 
-      it('two lanes charging at once use two keys and never overdraw', async () => {
-        const userId = await createUser({ balanceCents: 1000 });
-        const [a, b, c] = await seedMany(userId, 3);
-        const bulk = await h.matchRuns.start(userId, { postingIds: [a, b] });
-        const card = await h.matchRuns.scoreCard(userId, c);
-        h.scheduler.clear();
-        expect(card).toMatchObject({ postingId: c, scoring: 'queued' });
-        expect(card.run).toMatchObject({ lane: 'single', origin: 'card' });
-        // Another feature spends almost everything once both have started
-        // (both lanes extract, so both passed their start checks): 2.5
-        // extractions are left for 3, so whichever run charges first, the
-        // other still pays part of its cost.
-        const { external_id: cardJob } =
-          await h.prisma.jobPosting.findUniqueOrThrow({ where: { id: c } });
-        const extract = h.extractor.extractRequirementsWithUsage;
-        const original = extract.getMockImplementation()!;
-        const lanes = new Set<string>();
-        let bothStarted!: () => void;
-        const started = new Promise<void>((resolve) => {
-          bothStarted = resolve;
+      it('a deduction waits for one under way on the same user, then sees the reduced balance; inserts referencing the user never wait', async () => {
+        const userId = await createUser({ balanceCents: 10 });
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => {
+          release = resolve;
         });
-        let drained = false;
-        const gated = async (job: JobListing) => {
-          lanes.add(job.id === cardJob ? 'single' : 'bulk');
-          if (lanes.size === 2) bothStarted();
-          await started;
-          if (!drained) {
-            drained = true;
-            await setBalance(userId, costOf([EXTRACTION_USAGE]) * 2.5);
-          }
-          return original();
-        };
-        extract.mockImplementation(gated as unknown as typeof original);
-
-        try {
-          await Promise.all([
-            h.queue.pump(userId, 'bulk'),
-            h.queue.pump(userId, 'single'),
-          ]);
-        } finally {
-          extract.mockImplementation(original);
-        }
-
-        const charges = await chargesOf(userId);
-        expect(charges.map((charge) => charge.idempotency_key).sort()).toEqual(
-          [matchRunChargeKey(bulk.id), matchRunChargeKey(card.run.id)].sort(),
+        let locked!: () => void;
+        const lockTaken = new Promise<void>((resolve) => {
+          locked = resolve;
+        });
+        // A deduction under way: the lock deductBalance takes, and its update.
+        const first = h.prisma.$transaction(
+          async (tx) => {
+            await tx.$queryRaw`
+              SELECT 1 FROM "identity_billing"."app_users"
+              WHERE auth0_user_id = ${userId}
+              FOR NO KEY UPDATE
+            `;
+            await tx.appUser.update({
+              where: { auth0_user_id: userId },
+              data: {
+                balance_usd_cents: { decrement: 8 },
+                purchased_balance_usd_cents: { decrement: 8 },
+              },
+            });
+            locked();
+            await held;
+          },
+          { timeout: 30_000 },
         );
-        expect(await balanceOf(userId)).toBeGreaterThanOrEqual(0);
-        const total = charges.reduce(
-          (sum, charge) => sum + -charge.amount_cents.toNumber(),
-          0,
-        );
-        expect(total).toBeCloseTo(costOf([EXTRACTION_USAGE]) * 2.5, 4);
-        for (const id of [bulk.id, card.run.id]) {
-          expect((await runOf(id)).charged_at).not.toBeNull();
-        }
+        await lockTaken;
+
+        // An insert into a table referencing app_users does not wait.
+        await h.prisma.jobsUserSettings.create({
+          data: { auth0_user_id: userId },
+        });
+
+        let settled = false;
+        const second = h.billingService
+          .deductBalance(userId, 5, { description: 'second deduction' })
+          .then(
+            () => {
+              settled = true;
+              return null;
+            },
+            (error: unknown) => {
+              settled = true;
+              return error;
+            },
+          );
+        // It blocks on the row lock until the first commits.
+        await waitFor(async () => {
+          const [{ waiting }] = await h.prisma.$queryRaw<
+            Array<{ waiting: number }>
+          >`
+            SELECT count(*)::int AS waiting FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'
+          `;
+          return waiting > 0;
+        });
+        expect(settled).toBe(false);
+
+        release();
+        await first;
+        // It read the balance after the first: 2 cents left, not 10.
+        expect(await second).toBeInstanceOf(InsufficientFundsException);
+        expect(await balanceOf(userId)).toBe(2);
+        expect(await chargesOf(userId)).toHaveLength(0);
       });
 
       it('a run whose balance dropped after it queued scores the affordable prefix and skips the rest', async () => {
