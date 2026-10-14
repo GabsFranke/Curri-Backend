@@ -35,6 +35,7 @@ function settings(overrides: Partial<JobsUserSettings> = {}): JobsUserSettings {
     draft_sort: 'match',
     draft_locations: ['AR'],
     ai_query_keys: ['ui engineer typescript'],
+    ai_query_reasons: {},
     suggest_started_at: null,
     auto_score: true,
     auto_score_limit_cents: 100,

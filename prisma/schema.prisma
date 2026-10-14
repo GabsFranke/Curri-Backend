@@ -889,6 +889,7 @@ model JobsUserSettings {
   draft_sort                String    @default("found") @map("draft_sort") // FeedSort
   draft_locations           Json      @default("[]") @map("draft_locations") // string[] of ISO 3166-1 alpha-2 codes
   ai_query_keys             Json      @default("[]") @map("ai_query_keys") // string[] of queryKey()
+  ai_query_reasons          Json      @default("{}") @map("ai_query_reasons") // { [queryKey]: reason } of AI queries; server-owned
   suggest_started_at        DateTime? @map("suggest_started_at") // billed suggestion in flight (2 min lease)
   auto_score                Boolean   @default(true) @map("auto_score") // score what each search run finds; snapshotted per search run
   auto_score_limit_cents    Int       @default(100) @map("auto_score_limit_cents") // per-search estimated spend cap, 10..500

@@ -68,6 +68,18 @@ export class SearchDraftDto {
   aiQueryKeys: string[];
 
   @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    description:
+      'The reason AI gave for an AI query, keyed by queryKey(); an AI query may have none. Server-owned: suggest and build write them, PUT keeps those of AI queries still in the draft, applying a saved search clears them.',
+    example: {
+      'ui engineer typescript':
+        'You built typed React interfaces in your last two roles.',
+    },
+  })
+  aiQueryReasons: Record<string, string>;
+
+  @ApiProperty({
     type: String,
     format: 'date-time',
     nullable: true,

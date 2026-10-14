@@ -26,6 +26,7 @@ function settings(overrides: Partial<JobsUserSettings> = {}): JobsUserSettings {
     draft_sort: 'found',
     draft_locations: [],
     ai_query_keys: [],
+    ai_query_reasons: {},
     suggest_started_at: null,
     auto_score: true,
     auto_score_limit_cents: 100,
@@ -162,6 +163,7 @@ describe('SearchDraftService', () => {
         sort: 'found',
         locations: [],
         aiQueryKeys: [],
+        aiQueryReasons: {},
         updatedAt: null,
         providerRequests: 0,
       });
@@ -177,6 +179,7 @@ describe('SearchDraftService', () => {
           draft_sort: 'posted',
           draft_locations: ['AR', 'BR'],
           ai_query_keys: ['vue developer'],
+          ai_query_reasons: { 'vue developer': 'You built Vue interfaces.' },
           updated_at: SAVED,
         }),
       );
@@ -188,6 +191,7 @@ describe('SearchDraftService', () => {
         sort: 'posted',
         locations: ['AR', 'BR'],
         aiQueryKeys: ['vue developer'],
+        aiQueryReasons: { 'vue developer': 'You built Vue interfaces.' },
         updatedAt: SAVED.toISOString(),
         providerRequests: 3,
       });
@@ -216,6 +220,7 @@ describe('SearchDraftService', () => {
             draft_sort: 'nonsense',
             draft_locations: 'AR',
             ai_query_keys: 'x',
+            ai_query_reasons: ['x'],
           }),
         ),
       ).toEqual({
@@ -224,7 +229,16 @@ describe('SearchDraftService', () => {
         sort: 'found',
         locations: [],
         aiQueryKeys: [],
+        aiQueryReasons: {},
       });
+      // Only non-empty string reasons are read.
+      expect(
+        toDraftFields(
+          settings({
+            ai_query_reasons: { a: 'Fits.', b: 42, c: '', d: null },
+          }),
+        ).aiQueryReasons,
+      ).toEqual({ a: 'Fits.' });
     });
 
     it('reads stored Locations as valid uppercase codes, each once, at most 3', () => {
@@ -326,6 +340,42 @@ describe('SearchDraftService', () => {
       });
       expect(dropped.aiQueryKeys).toEqual([]);
       expect(db.row?.ai_query_keys).toEqual([]);
+    });
+
+    it('keeps the reasons of AI queries still in the draft and drops the others', async () => {
+      setUp(
+        settings({
+          draft_queries: [
+            'react developer',
+            'ui engineer typescript',
+            'frontend architect',
+          ],
+          ai_query_keys: ['ui engineer typescript', 'frontend architect'],
+          ai_query_reasons: {
+            'ui engineer typescript': 'You typed React interfaces.',
+            'frontend architect': 'You led the frontend design.',
+          },
+        }),
+      );
+
+      const draft = await service.put(USER, {
+        queries: ['UI Engineer TypeScript', 'react developer'],
+      });
+
+      expect(draft.aiQueryReasons).toEqual({
+        'ui engineer typescript': 'You typed React interfaces.',
+      });
+      expect(db.row?.ai_query_reasons).toEqual({
+        'ui engineer typescript': 'You typed React interfaces.',
+      });
+
+      // A query the user typed again is no longer an AI query: no reason.
+      const typed = await service.put(USER, { queries: ['react developer'] });
+      await service.put(USER, {
+        queries: ['react developer', 'ui engineer typescript'],
+      });
+      expect(typed.aiQueryReasons).toEqual({});
+      expect(db.row?.ai_query_reasons).toEqual({});
     });
 
     it('resets absent filters, keeps the current sort when none is sent, and the last write wins', async () => {
@@ -875,6 +925,28 @@ describe('SearchDraftService', () => {
       );
       expect(db.row?.ai_query_keys).toEqual(['ui engineer typescript']);
       expect(db.row?.draft_locations).toEqual(['BR']);
+    });
+
+    it('drops every reason: saved searches store none', async () => {
+      setUp(
+        settings({
+          draft_queries: ['ui engineer typescript'],
+          ai_query_keys: ['ui engineer typescript'],
+          ai_query_reasons: { 'ui engineer typescript': 'You typed React.' },
+        }),
+      );
+
+      const draft = await service.applySearch(USER, {
+        queries: ['ui engineer typescript'],
+        filters: null,
+        sort: null,
+        locations: [],
+        aiQueryKeys: ['ui engineer typescript'],
+      });
+
+      expect(draft.aiQueryKeys).toEqual(['ui engineer typescript']);
+      expect(draft.aiQueryReasons).toEqual({});
+      expect(db.row?.ai_query_reasons).toEqual({});
     });
 
     it('keeps the current Locations for a search saved without any', async () => {

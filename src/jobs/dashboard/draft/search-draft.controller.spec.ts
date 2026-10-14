@@ -18,6 +18,7 @@ const DRAFT = {
   filters: {},
   sort: 'found',
   aiQueryKeys: [],
+  aiQueryReasons: {},
   updatedAt: null,
   providerRequests: 1,
 };

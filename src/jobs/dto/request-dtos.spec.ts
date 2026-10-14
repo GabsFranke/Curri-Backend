@@ -401,6 +401,7 @@ describe('PutSearchDraftRequestDto', () => {
     ['locations', { queries: [], locations: ['AR', 'BR', 'CL', 'PE'] }],
     ['locations', { queries: [], locations: [null] }],
     ['aiQueryKeys', { queries: [], aiQueryKeys: ['react'] }],
+    ['aiQueryReasons', { queries: [], aiQueryReasons: { react: 'Fits.' } }],
   ])('rejects an invalid %s', async (property, plain) => {
     expect((await check(PutSearchDraftRequestDto, plain)).errors).toContain(
       property,

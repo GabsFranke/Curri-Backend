@@ -45,6 +45,11 @@ export interface DraftFields {
   locations: string[];
   /** {@link queryKey} of the queries that came from AI. */
   aiQueryKeys: string[];
+  /**
+   * The reason AI gave for an AI query, by {@link queryKey}: server-owned,
+   * written by suggest and build, dropped with its query.
+   */
+  aiQueryReasons: Record<string, string>;
 }
 
 /** A saved search as it is copied into the draft. */
@@ -79,7 +84,23 @@ export function toDraftFields(row: JobsUserSettings | null): DraftFields {
       row && isFeedSort(row.draft_sort) ? row.draft_sort : DEFAULT_FEED_SORT,
     locations: toCountryList(row?.draft_locations, MAX_SEARCH_LOCATIONS),
     aiQueryKeys: jsonStringArray(row?.ai_query_keys),
+    aiQueryReasons: jsonStringRecord(row?.ai_query_reasons),
   };
+}
+
+/** The non-empty string entries of a stored JSON object; `{}` otherwise. */
+function jsonStringRecord(
+  value: Prisma.JsonValue | undefined,
+): Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, string] =>
+        typeof entry[1] === 'string' && entry[1].length > 0,
+    ),
+  );
 }
 
 /**
@@ -96,8 +117,8 @@ export function toFiltersJson(
 /**
  * The draft as stored: queries whitespace-collapsed, deduped and capped at
  * {@link MAX_DRAFT_QUERIES}, Locations valid uppercase codes, each once, at
- * most {@link MAX_SEARCH_LOCATIONS}, and AI keys deduped and limited to the
- * keys of those queries.
+ * most {@link MAX_SEARCH_LOCATIONS}, AI keys deduped and limited to the
+ * keys of those queries, and reasons limited to those AI keys.
  */
 function normalizeDraft(draft: DraftFields): DraftFields {
   const queries = dedupeSearchQueries(draft.queries).slice(
@@ -105,11 +126,19 @@ function normalizeDraft(draft: DraftFields): DraftFields {
     MAX_DRAFT_QUERIES,
   );
   const keys = new Set(queries.map(queryKey));
+  const aiQueryKeys = [...new Set(draft.aiQueryKeys)].filter((key) =>
+    keys.has(key),
+  );
   return {
     ...draft,
     queries,
     locations: toCountryList(draft.locations, MAX_SEARCH_LOCATIONS),
-    aiQueryKeys: [...new Set(draft.aiQueryKeys)].filter((key) => keys.has(key)),
+    aiQueryKeys,
+    aiQueryReasons: Object.fromEntries(
+      aiQueryKeys.flatMap((key) =>
+        draft.aiQueryReasons[key] ? [[key, draft.aiQueryReasons[key]]] : [],
+      ),
+    ),
   };
 }
 
@@ -135,7 +164,7 @@ function draftUpdatedAt(row: JobsUserSettings | null): string | null {
 /**
  * The server-side search draft (D7, contract 3.4): the queries, filters,
  * sort and Locations the next search run uses, with the keys of the queries
- * that came from AI.
+ * that came from AI and the reason AI gave for each.
  *
  * Every draft write (PUT, suggest, build, applying a saved search) runs under
  * the per-user settings row lock
@@ -167,7 +196,9 @@ export class SearchDraftService {
    * `PUT search-draft`: replaces the draft (last write wins). Absent filters
    * mean none; an absent sort or absent `locations` keeps the current one.
    * `aiQueryKeys` keeps only the previous keys of queries still in the
-   * draft, so a client can drop AI keys but never add one.
+   * draft, so a client can drop AI keys but never add one, and
+   * `aiQueryReasons` only the reasons of those keys (the client never sends
+   * them).
    */
   async put(
     userId: string,
@@ -179,14 +210,16 @@ export class SearchDraftService {
       sort: request.sort ?? current.sort,
       locations: request.locations ?? current.locations,
       aiQueryKeys: current.aiQueryKeys,
+      aiQueryReasons: current.aiQueryReasons,
     }));
     return this.toDraftDto(row);
   }
 
   /**
-   * Copies a saved search into the draft, AI keys included. A search with no
-   * stored sort keeps the current draft sort, and one with no Locations (saved
-   * before Locations existed) keeps the current draft Locations.
+   * Copies a saved search into the draft, AI keys included; reasons go
+   * (saved searches store none). A search with no stored sort keeps the
+   * current draft sort, and one with no Locations (saved before Locations
+   * existed) keeps the current draft Locations.
    */
   async applySearch(
     userId: string,
@@ -199,6 +232,7 @@ export class SearchDraftService {
       locations:
         search.locations.length > 0 ? search.locations : current.locations,
       aiQueryKeys: search.aiQueryKeys,
+      aiQueryReasons: {},
     }));
     return this.toDraftDto(row);
   }
@@ -447,6 +481,7 @@ export class SearchDraftService {
           draft_sort: stored.sort,
           draft_locations: stored.locations,
           ai_query_keys: stored.aiQueryKeys,
+          ai_query_reasons: stored.aiQueryReasons,
           updated_at: draftSavedAt(row),
         },
       });
