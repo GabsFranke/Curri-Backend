@@ -837,7 +837,64 @@ describe('ProviderHttpClient', () => {
       );
     });
 
-    it('keeps the cause when no parameter is sensitive', async () => {
+    it.each<[string, Error, Partial<ProviderHttpClientConfig>]>([
+      ['an HTTP error', axiosError('Bad Request', { status: 400 }), {}],
+      [
+        'a refusal',
+        axiosError('Unauthorized', {
+          status: 401,
+          data: { detail: 'Invalid token' },
+        }),
+        { refusalStatuses: [401] },
+      ],
+      [
+        'a timeout',
+        axiosError('timeout of 15000ms exceeded', { code: 'ECONNABORTED' }),
+        {},
+      ],
+      [
+        'a long throttle',
+        axiosError('Too Many Requests', {
+          status: 429,
+          headers: { 'retry-after': '3600' },
+        }),
+        {},
+      ],
+      [
+        'a used-up allowance',
+        axiosError('Payment Required', { status: 402 }),
+        {
+          classifyFailure: () => ({
+            kind: 'quota_exhausted',
+            reason: 'credits used up',
+          }),
+        },
+      ],
+    ])(
+      'keeps no cause when request headers are configured (%s), so credentials stay out',
+      async (_case, failure, overrides) => {
+        jest.useFakeTimers();
+        Object.assign(failure, {
+          config: { headers: { Authorization: 'Bearer secret-key' } },
+        });
+        mockPost.mockRejectedValue(failure);
+
+        const error = await settle(
+          client({
+            requestHeaders: () => ({ Authorization: 'Bearer secret-key' }),
+            ...overrides,
+          }).post('/v1/jobs/search', { job_title_or: ['react'] }),
+        );
+
+        expect(error).toBeInstanceOf(JobProviderError);
+        expect((error as Error).cause).toBeUndefined();
+        expect(inspect(error, { depth: 20, showHidden: true })).not.toContain(
+          'secret-key',
+        );
+      },
+    );
+
+    it('keeps the cause when no parameter is sensitive and no header is configured', async () => {
       const failure = axiosError('Bad Request', { status: 400 });
       mockGet.mockRejectedValue(failure);
 

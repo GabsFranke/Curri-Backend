@@ -94,7 +94,8 @@ export interface ProviderHttpClientConfig {
   maxThrottleRetries?: number;
   /**
    * Headers added to each request (credentials, `Referer`), read per
-   * request; none when unset.
+   * request; none when unset. When set, errors keep no `cause` (an axios
+   * error holds the request headers).
    */
   requestHeaders?: () => Record<string, string>;
   /**
@@ -165,6 +166,8 @@ type SendAttempt<T> = (
  * made. Failure log lines name the request path; values of sensitive
  * parameters are blanked out of every message and log line, and
  * parameters, request bodies and response headers are never logged.
+ * Errors keep the failed attempt as `cause` unless the request carries
+ * sensitive parameters or configured headers.
  */
 export class ProviderHttpClient {
   private readonly http: AxiosInstance;
@@ -560,9 +563,14 @@ export class ProviderHttpClient {
     );
   }
 
-  /** The error kept as cause: none when the request carries sensitive values. */
+  /**
+   * The error kept as cause: none when the request carries sensitive
+   * parameters or configured headers (credentials).
+   */
   private causeOf(error: unknown): { cause?: unknown } {
-    return this.config.sensitiveParams?.length || error === undefined
+    return this.config.sensitiveParams?.length ||
+      this.config.requestHeaders ||
+      error === undefined
       ? {}
       : { cause: error };
   }

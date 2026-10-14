@@ -253,9 +253,10 @@ export function markdownToText(markdown: string): string {
  * {@link theirStackWaitMs}); a used-up hourly or daily window pauses the
  * allowance quietly (see `ProviderHttpClient`). Other failures are thrown
  * as {@link JobProviderError}: 401 and 403 are `not_configured`, 400 and
- * 422 `http`. The key travels as `Authorization: Bearer` and errors keep
- * no cause (the request it would hold carries the key); the rate-limit
- * headers carry the account's email and are never logged.
+ * 422 `http`. The key travels as `Authorization: Bearer` (a request
+ * header, so the HTTP client keeps no cause in errors: the request it
+ * would hold carries the key); the rate-limit headers carry the account's
+ * email and are never logged.
  *
  * @remarks
  * Environment variables:
@@ -372,7 +373,11 @@ export class TheirStackProvider implements JobProvider {
       body.workplace_types_or = ['remote'];
     }
 
-    const response = await this.post(body, callOptions);
+    const response = await this.http.post<TheirStackSearchResponse>(
+      SEARCH_PATH,
+      body,
+      callOptions,
+    );
     const jobs = response?.data;
     if (!Array.isArray(jobs)) {
       this.logger.warn(
@@ -427,31 +432,6 @@ export class TheirStackProvider implements JobProvider {
         'not_configured',
         'THEIRSTACK_API_KEY is not set',
       );
-    }
-  }
-
-  /**
-   * POSTs a search. A failure is rethrown without its cause: the axios
-   * error it holds carries the request headers, the API key among them.
-   */
-  private async post(
-    body: TheirStackSearchBody,
-    options: ProviderCallOptions,
-  ): Promise<TheirStackSearchResponse> {
-    try {
-      return await this.http.post<TheirStackSearchResponse>(
-        SEARCH_PATH,
-        body,
-        options,
-      );
-    } catch (error) {
-      if (error instanceof JobProviderError && error.cause !== undefined) {
-        throw new JobProviderError(error.provider, error.kind, error.message, {
-          status: error.status,
-          notSent: error.notSent,
-        });
-      }
-      throw error;
     }
   }
 
