@@ -59,10 +59,19 @@ export function judgeRequirements(
 }
 
 /**
+ * The requirements block of a posting whose reading found no skill. Its
+ * wording is plain, since the judge echoes it into the reason the
+ * candidate reads.
+ */
+const NO_REQUIREMENTS_TEXT =
+  'The posting names no specific technical skills. Judge the fit from the posting text.';
+
+/**
  * The job as the judge reads it: title, company and description (cleaned,
  * the description capped at {@link JUDGE_DESCRIPTION_CHARS}) fenced in
  * `<job>` tags, then the numbered requirements fenced in `<requirements>`
- * tags (`r1 [must have] ...`, `r2 [nice to have] ...`).
+ * tags (`r1 [must have] ...`, `r2 [nice to have] ...`), or
+ * {@link NO_REQUIREMENTS_TEXT} when there is none.
  */
 export function buildJudgeJobBlock(
   job: Pick<JobListing, 'title' | 'company' | 'description'>,
@@ -80,7 +89,7 @@ export function buildJudgeJobBlock(
         `r${index + 1} [${requirement.kind === 'must' ? 'must have' : 'nice to have'}] ${requirement.text}`,
     )
     .join('\n');
-  return `${wrapUntrusted('job', posting)}\n\n${wrapUntrusted('requirements', numbered || '(none listed)')}`;
+  return `${wrapUntrusted('job', posting)}\n\n${wrapUntrusted('requirements', numbered || NO_REQUIREMENTS_TEXT)}`;
 }
 
 /**
@@ -108,8 +117,9 @@ export const JUDGE_REQUIREMENTS_ESTIMATE_CHARS = 18 * 60;
  * Prompt characters of one judge call for `job` (null: a job not at hand,
  * at the field caps) against a profile block of `profileChars` characters
  * (`buildProfileInput(...).length`): the rubric, the date line, the
- * profile, the job block and {@link JUDGE_REQUIREMENTS_ESTIMATE_CHARS} for
- * the requirement list.
+ * profile, the job block with no requirement (so with
+ * {@link NO_REQUIREMENTS_TEXT}, which covers an empty list) and
+ * {@link JUDGE_REQUIREMENTS_ESTIMATE_CHARS} for the requirement list.
  * The billing estimate's size of the call.
  */
 export function judgePromptChars(

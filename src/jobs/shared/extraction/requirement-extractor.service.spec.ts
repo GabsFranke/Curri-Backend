@@ -743,7 +743,9 @@ describe('RequirementExtractorService', () => {
       const [messages] = judgeInvoke.mock.calls[0] as [
         Array<{ content: unknown }>,
       ];
-      expect(String(messages[1].content)).toContain('(none listed)');
+      expect(String(messages[1].content)).toContain(
+        '<requirements>\nThe posting names no specific technical skills. Judge the fit from the posting text.\n</requirements>',
+      );
       expect(judged.score).toEqual(
         expect.objectContaining({ overall: 72, requirements: [] }),
       );

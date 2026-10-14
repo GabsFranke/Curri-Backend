@@ -81,7 +81,9 @@ describe('match judge prompt', () => {
     expect(JUDGE_DESCRIPTION_CHARS).toBe(8000);
     expect(block).toContain(`\n${'x'.repeat(8000)}\n</job>`);
     expect(block).not.toContain('x'.repeat(8001));
-    expect(block).toContain('<requirements>\n(none listed)\n</requirements>');
+    expect(block).toContain(
+      '<requirements>\nThe posting names no specific technical skills. Judge the fit from the posting text.\n</requirements>',
+    );
   });
 
   it('cannot close the job or requirements fence from inside the posting', () => {
