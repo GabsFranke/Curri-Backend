@@ -395,7 +395,9 @@ describe('ProfileReadingService', () => {
     });
 
     it("awaits this process's reading and returns it within the wait, with its tokens", async () => {
-      load.mockResolvedValueOnce(STALE).mockResolvedValue(FRESH);
+      // Fresh once this process stored it, not before.
+      let stored = false;
+      load.mockImplementation(() => Promise.resolve(stored ? FRESH : STALE));
 
       const wait = service.awaitFreshWithItems(
         USER,
@@ -403,6 +405,7 @@ describe('ProfileReadingService', () => {
         Date.now() + 60_000,
       );
       await jest.advanceTimersByTimeAsync(20_000);
+      stored = true;
       settle('stored', READ_USAGE);
 
       await expect(wait).resolves.toEqual({
@@ -455,6 +458,32 @@ describe('ProfileReadingService', () => {
         waitedMs: 0,
         usage: READ_USAGE,
       });
+    });
+
+    it("uses a reading made elsewhere while its own request waits for this process's reading slot", async () => {
+      // The request never gets its turn here; another instance reads.
+      load
+        .mockResolvedValueOnce(STALE)
+        .mockResolvedValueOnce(STALE)
+        .mockResolvedValue(FRESH);
+
+      const wait = service.awaitFreshWithItems(
+        USER,
+        ['skill'],
+        Date.now() + 60_000,
+      );
+      await jest.advanceTimersByTimeAsync(2 * READING_POLL_MS);
+
+      await expect(wait).resolves.toEqual({
+        reading: FRESH,
+        outcome: 'polled',
+        waitedMs: 2 * READING_POLL_MS,
+        usage: null,
+      });
+      expect(load).toHaveBeenCalledTimes(3);
+      // It looks no more once it has one.
+      await jest.advanceTimersByTimeAsync(10 * READING_POLL_MS);
+      expect(load).toHaveBeenCalledTimes(3);
     });
 
     it('polls every 2 s while another lane or instance holds the claim', async () => {
@@ -690,7 +719,8 @@ describe('ProfileReadingService', () => {
         maxTokens: 12_000,
       });
       expect(extractor.runQualityModelCall).toHaveBeenCalledTimes(1);
-      expect(extractor.runQualityModelCall.mock.calls[0][0]).toBe('normal');
+      // A match run waits on it: ahead of the bulk extractions.
+      expect(extractor.runQualityModelCall.mock.calls[0][0]).toBe('high');
       expect(invoke).toHaveBeenCalledTimes(1);
 
       // The prompt carries no PII key.

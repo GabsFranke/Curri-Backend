@@ -304,9 +304,11 @@ export class ProfileReadingService {
    * ({@link ensureFresh}) and awaits it when this process makes it; when
    * another lane or instance holds the claim, or the rate limit refuses a
    * new one, it looks for a done reading of the current profile every
-   * {@link READING_POLL_MS}. On a failure, a given-up profile, the deadline
-   * or `signal`, it returns the stale reading, if any. Logs one line with
-   * the wait and its outcome.
+   * {@link READING_POLL_MS}. It also looks every {@link READING_POLL_MS}
+   * while its own request waits for this process's reading slot, so a
+   * reading another instance makes meanwhile is used at once. On a
+   * failure, a given-up profile, the deadline or `signal`, it returns the
+   * stale reading, if any. Logs one line with the wait and its outcome.
    *
    * For match runs only, which already run in the background: never call
    * it on an HTTP request path.
@@ -335,13 +337,25 @@ export class ProfileReadingService {
       return { reading, outcome, waitedMs, usage };
     };
 
-    const result = await this.untilDeadline(
-      this.ensureFresh(userId),
-      deadline,
-      signal,
-    );
+    const polling = new AbortController();
+    const stopPolling = () => polling.abort();
+    signal?.addEventListener('abort', stopPolling, { once: true });
+    let result: ReadingResult | 'timeout' | 'aborted' | ReadingWithItems;
+    try {
+      result = await Promise.race([
+        this.untilDeadline(this.ensureFresh(userId), deadline, signal),
+        this.freshFromElsewhere(userId, kinds, polling.signal),
+      ]);
+    } finally {
+      signal?.removeEventListener('abort', stopPolling);
+      polling.abort();
+    }
     if (result === 'timeout' || result === 'aborted') {
       return finish(first, result);
+    }
+    if ('fresh' in result) {
+      // Read elsewhere while this process's request waited for its turn.
+      return finish(result, 'polled');
     }
     usage = result.usage;
     const { attempt } = result;
@@ -366,6 +380,27 @@ export class ProfileReadingService {
         return finish(first, 'timeout');
       }
       await pause(Math.min(READING_POLL_MS, remaining), signal);
+    }
+  }
+
+  /**
+   * A fresh reading with its items, looked for every
+   * {@link READING_POLL_MS} until `signal` aborts; never settles otherwise.
+   */
+  private async freshFromElsewhere(
+    userId: string,
+    kinds: ReadingItemKind[],
+    signal: AbortSignal,
+  ): Promise<ReadingWithItems> {
+    for (;;) {
+      await pause(READING_POLL_MS, signal);
+      if (signal.aborted) {
+        return new Promise<never>(() => undefined);
+      }
+      const found = await this.loadWithItems(userId, kinds);
+      if (found?.fresh) {
+        return found;
+      }
     }
   }
 
@@ -804,7 +839,8 @@ export class ProfileReadingService {
     items: ActiveItem[],
   ): Promise<{ text: string; usage: TokenUsage }> {
     const input = buildProfileReadingInput(items);
-    const response = await this.extractor.runQualityModelCall('normal', () =>
+    // A match run is waiting on it: ahead of the bulk extractions.
+    const response = await this.extractor.runQualityModelCall('high', () =>
       withThrottleRetry(
         () =>
           model.invoke([
