@@ -1,0 +1,253 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/canonical/jobs/5150422",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "education": "education_optional",
+      "internal_job_id": 2578258,
+      "location": {
+        "name": "Home based - Worldwide"
+      },
+      "metadata": [
+        {
+          "id": 186225,
+          "name": "People management responsibilities?",
+          "value": false,
+          "value_type": "yes_no"
+        },
+        {
+          "id": 149021,
+          "name": "Employment Length",
+          "value": "Permanent",
+          "value_type": "single_select"
+        },
+        {
+          "id": 675557,
+          "name": "Core skills",
+          "value": [
+            "Analysers",
+            "Contributor",
+            "Developer",
+            "Problem Solver",
+            "Technologist"
+          ],
+          "value_type": "multi_select"
+        },
+        {
+          "id": 2739136,
+          "name": "External Departments (website)",
+          "value": [
+            "Engineering"
+          ],
+          "value_type": "multi_select"
+        },
+        {
+          "id": 2739137,
+          "name": "One line job description",
+          "value": "Seeking a skilled Web Engineer proficient in JavaScript, CSS, and Flutter to design and implement innovative and user-friendly web applications.",
+          "value_type": "long_text"
+        },
+        {
+          "id": 3209541,
+          "name": "Canonical site",
+          "value": [],
+          "value_type": "multi_select"
+        },
+        {
+          "id": 3587161,
+          "name": "LinkedIn Posting Level",
+          "value": null,
+          "value_type": "single_select"
+        },
+        {
+          "id": 11961371,
+          "name": "Featured job (Talent Team to complete)",
+          "value": null,
+          "value_type": "yes_no"
+        },
+        {
+          "id": 54742858,
+          "name": "Business Unit Type",
+          "value": null,
+          "value_type": "single_select"
+        },
+        {
+          "id": 54743567,
+          "name": "Req Category",
+          "value": null,
+          "value_type": "single_select"
+        },
+        {
+          "id": 56835606,
+          "name": "Discipline/Track",
+          "value": null,
+          "value_type": "single_select"
+        }
+      ],
+      "id": 5150422,
+      "updated_at": "2026-08-05T18:23:33-04:00",
+      "requisition_id": "1089",
+      "title": "Web Frontend Engineer - JS, CSS, React, Flutter",
+      "company_name": "Canonical",
+      "first_published": "2023-10-11T13:32:38-04:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;p&gt;Canonical is a leading provider of open-source software and operating systems to the global enterprise and technology markets. Our platform, Ubuntu, is very widely used in breakthrough enterprise initiatives such as public cloud, data science, AI, engineering innovation and IoT. Our customers include the world&#39;s leading public cloud and silicon providers, and industry leaders in many sectors. The company is a pioneer of globally distributed collaboration, with 1100+ colleagues in 75+ countries and very few office-based roles. Teams meet two to four times yearly in person, in interesting locations around the world, to align on strategy and execution.&lt;/p&gt;\n&lt;p&gt;The company is founder-led, profitable and growing.&lt;/p&gt;\n&lt;p&gt;We are hiring a Web/UI Engineer to develop a data-rich and reliable user experience. These frontends are constructed using JS, CSS, React, and Flutter, and serve as Canonical’s enterprise products that act as the company&#39;s face to our users.&amp;nbsp;&lt;/p&gt;",
+      "departments": [
+        {
+          "id": 224932,
+          "name": "Engineering Fast Track",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 44282,
+          "name": "Home Based - Worldwide",
+          "location": null,
+          "child_ids": [],
+          "parent_id": 73277
+        }
+      ],
+      "ai_disclaimer": null,
+      "include_ai_disclaimer": null,
+      "ai_opt_out_request_url": null
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/canonical/jobs/2804965",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "education": "education_optional",
+      "internal_job_id": 1662652,
+      "location": {
+        "name": "Home based - EMEA"
+      },
+      "metadata": [
+        {
+          "id": 186225,
+          "name": "People management responsibilities?",
+          "value": false,
+          "value_type": "yes_no"
+        },
+        {
+          "id": 149021,
+          "name": "Employment Length",
+          "value": "Full-time",
+          "value_type": "single_select"
+        },
+        {
+          "id": 675557,
+          "name": "Core skills",
+          "value": [
+            "Analysers",
+            "Contributor",
+            "Developer",
+            "Problem Solver",
+            "Technologist"
+          ],
+          "value_type": "multi_select"
+        },
+        {
+          "id": 2739136,
+          "name": "External Departments (website)",
+          "value": [
+            "Web & Design"
+          ],
+          "value_type": "multi_select"
+        },
+        {
+          "id": 2739137,
+          "name": "One line job description",
+          "value": "An exceptional opportunity for a web developer to work within a large team of UX and visual designers and developers building websites and apps.",
+          "value_type": "long_text"
+        },
+        {
+          "id": 3209541,
+          "name": "Canonical site",
+          "value": [],
+          "value_type": "multi_select"
+        },
+        {
+          "id": 3587161,
+          "name": "LinkedIn Posting Level",
+          "value": "Mid-Senior",
+          "value_type": "single_select"
+        },
+        {
+          "id": 11961371,
+          "name": "Featured job (Talent Team to complete)",
+          "value": true,
+          "value_type": "yes_no"
+        },
+        {
+          "id": 54742858,
+          "name": "Business Unit Type",
+          "value": null,
+          "value_type": "single_select"
+        },
+        {
+          "id": 54743567,
+          "name": "Req Category",
+          "value": null,
+          "value_type": "single_select"
+        },
+        {
+          "id": 56835606,
+          "name": "Discipline/Track",
+          "value": null,
+          "value_type": "single_select"
+        }
+      ],
+      "id": 2804965,
+      "updated_at": "2026-08-05T18:23:33-04:00",
+      "requisition_id": "613",
+      "title": "Web Developer",
+      "company_name": "Canonical",
+      "first_published": "2021-03-05T12:03:58-05:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;p&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;Canonical is a leading provider of open source software and operating systems to the global enterprise and technology markets. Our platform, Ubuntu, is very widely used in breakthrough enterprise initiatives such as public cloud, data science, AI, engineering innovation, and IoT. Our customers include the world&#39;s leading public cloud and silicon providers, and industry leaders in many sectors. The company is a pioneer of global distributed collaboration, with 1200+ colleagues in 75+ countries and very few office-based roles. Teams meet two to four times yearly in person, in interesting locations around the world, to align on strategy and execution.&lt;/span&gt;&lt;/p&gt;\n&lt;p&gt;&lt;span style=&quot;font-weight: 400;&quot;&gt;The company is founder-led, profitable, and growing.&lt;/span&gt;&lt;/p&gt;\n&lt;h3&gt;&lt;strong&gt;Our mission is great open source&lt;/strong&gt;&lt;/h3&gt;",
+      "departments": [
+        {
+          "id": 91185,
+          "name": "Web Engineering",
+          "child_ids": [],
+          "parent_id": null
+        }
+      ],
+      "offices": [
+        {
+          "id": 44278,
+          "name": "Home Based - EMEA",
+          "location": null,
+          "child_ids": [],
+          "parent_id": 73277
+        }
+      ],
+      "ai_disclaimer": null,
+      "include_ai_disclaimer": null,
+      "ai_opt_out_request_url": null
+    }
+  ],
+  "meta": {
+    "total": 2
+  }
+}

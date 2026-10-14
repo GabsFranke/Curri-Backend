@@ -1,0 +1,187 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/gitlab/jobs/8698330002",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 6475727002,
+      "location": {
+        "name": "Remote, Canada; Remote, United States"
+      },
+      "metadata": [
+        {
+          "id": 4595831002,
+          "name": "Quota Coverage Type",
+          "value": "n/a",
+          "value_type": "single_select"
+        }
+      ],
+      "id": 8698330002,
+      "updated_at": "2026-09-29T10:38:50-04:00",
+      "requisition_id": "6801",
+      "title": "Fullstack Engineer (TypeScript), AI Engineering: Duo Client SDK",
+      "company_name": "GitLab",
+      "first_published": "2026-08-20T21:22:41-04:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;GitLab is the intelligent orchestration platform for DevSecOps. GitLab enables organizations to increase developer productivity, improve operational efficiency, reduce security and compliance risk, and accelerate digital transformation. More than 50 million registered users and more than 50% of the Fortune 100* trust GitLab to ship better, more secure software faster.&lt;/p&gt;&lt;/div&gt;&lt;h3&gt;&lt;strong&gt;An overview of this role&lt;/strong&gt;&lt;/h3&gt;\n&lt;p&gt;As a Fullstack Engineer on the Duo Client SDK team at GitLab, you&#39;ll build the shared foundation for every GitLab Duo client. Today, the logic that powers Duo in editors lives inside the GitLab Language Server. We&#39;re extracting it into a true software development kit (SDK): a set of well-versioned TypeScript packages that editor extensions, our web-based Duo Chat on GitLab.com, and eventually external applications can use.&lt;/p&gt;\n&lt;p&gt;You&#39;ll work in TypeScript across frontend and backend systems. You&#39;ll design the SDK&#39;s Node.js core and public application programming interface (API), and work in the clients that use it. The work rewards care about interfaces, versioning, and backward compatibility as much as features because other engineers will depend on what you build.&lt;/p&gt;",
+      "departments": [
+        {
+          "id": 4115238002,
+          "name": "AI Engineering",
+          "child_ids": [],
+          "parent_id": 4011044002
+        }
+      ],
+      "offices": [
+        {
+          "id": 4040901002,
+          "name": "Canada",
+          "location": null,
+          "child_ids": [],
+          "parent_id": 4019551002
+        },
+        {
+          "id": 4040904002,
+          "name": "United States of America",
+          "location": null,
+          "child_ids": [
+            4040902002
+          ],
+          "parent_id": 4019551002
+        }
+      ],
+      "ai_disclaimer": null,
+      "include_ai_disclaimer": null,
+      "ai_opt_out_request_url": null
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/gitlab/jobs/8826920002",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 6533155002,
+      "location": {
+        "name": "Bangalore, India"
+      },
+      "metadata": [
+        {
+          "id": 4595831002,
+          "name": "Quota Coverage Type",
+          "value": "n/a",
+          "value_type": "single_select"
+        }
+      ],
+      "id": 8826920002,
+      "updated_at": "2026-09-29T10:38:50-04:00",
+      "requisition_id": "7013",
+      "title": "Senior Frontend Engineer",
+      "company_name": "GitLab",
+      "first_published": "2026-09-24T01:24:21-04:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;GitLab is the intelligent orchestration platform for DevSecOps. GitLab enables organizations to increase developer productivity, improve operational efficiency, reduce security and compliance risk, and accelerate digital transformation. More than 50 million registered users and more than 50% of the Fortune 100* trust GitLab to ship better, more secure software faster.&lt;/p&gt;&lt;/div&gt;&lt;h1&gt;Senior Frontend Engineer&lt;/h1&gt;\n&lt;h2&gt;An overview of this role&lt;/h2&gt;\n&lt;p&gt;As a Senior Frontend Engineer, you&#39;ll solve high-scope frontend problems and influence your team&#39;s technical and product direction. You&#39;ll ship moderately sized features with minimal guidance, improve quality and performance, mentor other engineers, and help establish standards for a high-scale web environment. You&#39;ll partner across product, design, backend, and frontend to make sound trade-offs, communicate clearly, and improve how the team delivers software.&lt;/p&gt;",
+      "departments": [
+        {
+          "id": 4034706002,
+          "name": "DevOps Engineering",
+          "child_ids": [],
+          "parent_id": 4011044002
+        }
+      ],
+      "offices": [
+        {
+          "id": 4112140002,
+          "name": "India",
+          "location": null,
+          "child_ids": [],
+          "parent_id": 4019590002
+        }
+      ],
+      "ai_disclaimer": null,
+      "include_ai_disclaimer": null,
+      "ai_opt_out_request_url": null
+    },
+    {
+      "absolute_url": "https://job-boards.greenhouse.io/gitlab/jobs/8871406002",
+      "data_compliance": [
+        {
+          "type": "gdpr",
+          "requires_consent": false,
+          "requires_processing_consent": false,
+          "requires_retention_consent": false,
+          "retention_period": null,
+          "demographic_data_consent_applies": false
+        }
+      ],
+      "internal_job_id": 6552189002,
+      "location": {
+        "name": "Remote"
+      },
+      "metadata": [
+        {
+          "id": 4595831002,
+          "name": "Quota Coverage Type",
+          "value": "n/a",
+          "value_type": "single_select"
+        }
+      ],
+      "id": 8871406002,
+      "updated_at": "2026-10-07T12:49:26-04:00",
+      "requisition_id": "7143",
+      "title": "Senior CX Platform Engineer",
+      "company_name": "GitLab",
+      "first_published": "2026-10-07T12:49:26-04:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;GitLab is the intelligent orchestration platform for DevSecOps. GitLab enables organizations to increase developer productivity, improve operational efficiency, reduce security and compliance risk, and accelerate digital transformation. More than 50 million registered users and more than 50% of the Fortune 100* trust GitLab to ship better, more secure software faster.&lt;/p&gt;&lt;/div&gt;&lt;h2&gt;&lt;strong&gt;An overview of this role&lt;/strong&gt;&lt;/h2&gt;\n&lt;p&gt;As a Senior CX Platform Engineer, you&#39;ll help GitLab&#39;s Customer Experience (CX) teams hand real work to artificial intelligence (AI). You&#39;ll use Claude Code and GitLab Duo Agent Platform as your default development tools, designing agentic workflows and Model Context Protocol (MCP) servers with production testing, security, and shared ownership. This is a software engineering role, not ticket-taking internal IT, AI evangelism disconnected from shipped code, or customer-billable Professional Services delivery.&lt;/p&gt;\n&lt;h2&gt;&lt;strong&gt;What you&#39;ll do&lt;/strong&gt;&lt;/h2&gt;",
+      "departments": [
+        {
+          "id": 4052739002,
+          "name": "Practice Management",
+          "child_ids": [],
+          "parent_id": 4011049002
+        }
+      ],
+      "offices": [
+        {
+          "id": 4040901002,
+          "name": "Canada",
+          "location": null,
+          "child_ids": [],
+          "parent_id": 4019551002
+        },
+        {
+          "id": 4040904002,
+          "name": "United States of America",
+          "location": null,
+          "child_ids": [
+            4040902002
+          ],
+          "parent_id": 4019551002
+        }
+      ],
+      "ai_disclaimer": null,
+      "include_ai_disclaimer": null,
+      "ai_opt_out_request_url": null
+    }
+  ],
+  "meta": {
+    "total": 3
+  }
+}
