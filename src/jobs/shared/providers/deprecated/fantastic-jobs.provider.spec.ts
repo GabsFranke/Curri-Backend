@@ -630,7 +630,7 @@ describe('FantasticJobsProvider', () => {
       mockGet.mockRejectedValueOnce(
         axiosError('Too Many', {
           status: 429,
-          headers: { 'retry-after': '30' },
+          headers: { 'retry-after': '45' },
         }),
       );
       mockGet.mockResolvedValue({ data: [] });
@@ -646,7 +646,7 @@ describe('FantasticJobsProvider', () => {
       expect(mockGet).toHaveBeenCalledTimes(callsAfterFirst);
 
       const patient = provider.search({ query: 'three' });
-      await jest.advanceTimersByTimeAsync(29_999);
+      await jest.advanceTimersByTimeAsync(44_999);
       expect(mockGet).toHaveBeenCalledTimes(callsAfterFirst);
       await jest.advanceTimersByTimeAsync(1);
       // The second endpoint's turn comes 1 ms later: a timer set during a

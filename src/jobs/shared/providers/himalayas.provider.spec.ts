@@ -677,13 +677,13 @@ describe('HimalayasProvider', () => {
       mockGet.mockRejectedValueOnce(
         axiosError('Too Many', {
           status: 429,
-          headers: { 'retry-after': '30' },
+          headers: { 'retry-after': '45' },
         }),
       );
       await provider.search({ query: 'one' }).catch(() => undefined);
       mockGet.mockResolvedValue(response([]));
 
-      // A caller that cannot wait 30 s is refused without a request.
+      // A caller that cannot wait 45 s is refused without a request.
       const refused = await provider
         .search({ query: 'two' }, { deadline: Date.now() + 10_000 })
         .catch((e: unknown) => e);
@@ -691,14 +691,14 @@ describe('HimalayasProvider', () => {
       expect(mockGet).toHaveBeenCalledTimes(1);
 
       const patient = provider.search({ query: 'three' });
-      await jest.advanceTimersByTimeAsync(29_999);
+      await jest.advanceTimersByTimeAsync(44_999);
       expect(mockGet).toHaveBeenCalledTimes(1);
       await jest.advanceTimersByTimeAsync(1);
       await expect(patient).resolves.toEqual([]);
       expect(mockGet).toHaveBeenCalledTimes(2);
     });
 
-    it('pauses 60 s after a 429 without Retry-After and refuses the queued calls', async () => {
+    it('pauses 60 s after a 429 without Retry-After and refuses the queued calls that cannot wait', async () => {
       jest.useFakeTimers();
       process.env.HIMALAYAS_MIN_INTERVAL_MS = '1000';
       const spaced = new HimalayasProvider();
@@ -707,18 +707,20 @@ describe('HimalayasProvider', () => {
         .mockResolvedValue(response([]));
 
       const first = spaced.search({ query: 'one' }).catch((e: unknown) => e);
-      const queued = spaced.search({ query: 'two' }).catch((e: unknown) => e);
+      const hurried = spaced
+        .search({ query: 'two' }, { deadline: Date.now() + 10_000 })
+        .catch((e: unknown) => e);
+      const patient = spaced.search({ query: 'three' });
       await jest.advanceTimersByTimeAsync(0);
 
       expect(((await first) as JobProviderError).kind).toBe('rate_limited');
-      expect(((await queued) as JobProviderError).kind).toBe('rate_limited');
+      expect(((await hurried) as JobProviderError).kind).toBe('rate_limited');
       expect(mockGet).toHaveBeenCalledTimes(1);
 
-      const later = spaced.search({ query: 'three' });
       await jest.advanceTimersByTimeAsync(59_999);
       expect(mockGet).toHaveBeenCalledTimes(1);
       await jest.advanceTimersByTimeAsync(1);
-      await expect(later).resolves.toEqual([]);
+      await expect(patient).resolves.toEqual([]);
     });
 
     it('passes the abort signal and stops retrying once it is aborted', async () => {

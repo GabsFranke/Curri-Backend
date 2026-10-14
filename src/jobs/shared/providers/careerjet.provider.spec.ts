@@ -716,7 +716,7 @@ describe('CareerjetProvider', () => {
       mockGet.mockRejectedValueOnce(
         axiosError('Too Many', {
           status: 429,
-          headers: { 'retry-after': '30' },
+          headers: { 'retry-after': '45' },
         }),
       );
       mockGet.mockResolvedValue(response([]));

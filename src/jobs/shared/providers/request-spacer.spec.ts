@@ -106,25 +106,32 @@ describe('RequestSpacer', () => {
     expect(fits.at).toBe(2000);
   });
 
-  it('pauses after a rate limit: refuses the queued waiters and holds new starts', async () => {
+  it('pauses after a rate limit: refuses only the queued waiters that cannot start by their deadline, and holds new starts', async () => {
     const spacer = new RequestSpacer('board', 1000);
     await spacer.acquire();
-    const queued = [track(spacer.acquire()), track(spacer.acquire())];
+    const hurried = track(spacer.acquire({ deadline: T0 + 30_000 }));
+    const patient = track(spacer.acquire());
+    // Kept, it starts one interval after the pause end: just in time.
+    const fits = track(spacer.acquire({ deadline: T0 + 61_000 }));
+    const late = track(spacer.acquire({ deadline: T0 + 61_500 }));
 
     spacer.pauseUntil(T0 + 60_000);
     await jest.advanceTimersByTimeAsync(0);
 
-    for (const waiter of queued) {
-      expect(waiter.error?.kind).toBe('rate_limited');
-    }
+    expect(hurried.error?.kind).toBe('rate_limited');
+    expect(late.error?.kind).toBe('rate_limited');
+    expect(patient.error).toBeUndefined();
+    expect(fits.error).toBeUndefined();
+    expect(spacer.waiting).toBe(2);
     await expect(
       spacer.acquire({ deadline: T0 + 30_000 }),
     ).rejects.toMatchObject({ kind: 'rate_limited' });
-    const patient = track(spacer.acquire());
     await jest.advanceTimersByTimeAsync(59_999);
     expect(patient.at).toBeUndefined();
     await jest.advanceTimersByTimeAsync(1);
     expect(patient.at).toBe(60_000);
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(fits.at).toBe(61_000);
   });
 
   it('keeps the later of two pauses', async () => {

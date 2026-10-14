@@ -919,13 +919,13 @@ describe('JobicyProvider', () => {
       mockGet.mockRejectedValueOnce(
         axiosError('Too Many', {
           status: 429,
-          headers: { 'retry-after': '30' },
+          headers: { 'retry-after': '45' },
         }),
       );
       await provider.search({ query: 'one' }).catch(() => undefined);
       mockGet.mockResolvedValue(response([]));
 
-      // A caller that cannot wait 30 s gives up at its own deadline; its
+      // A caller that cannot wait 45 s gives up at its own deadline; its
       // request waits for the pause and is kept for reuse.
       const impatient = provider
         .search({ query: 'two' }, { deadline: Date.now() + 10_000 })
@@ -935,7 +935,7 @@ describe('JobicyProvider', () => {
       expect(mockGet).toHaveBeenCalledTimes(1);
 
       const patient = provider.search({ query: 'three' });
-      await jest.advanceTimersByTimeAsync(19_999);
+      await jest.advanceTimersByTimeAsync(34_999);
       expect(mockGet).toHaveBeenCalledTimes(1);
       await jest.advanceTimersByTimeAsync(1);
       await jest.advanceTimersByTimeAsync(1);
@@ -945,7 +945,7 @@ describe('JobicyProvider', () => {
       expect(mockGet).toHaveBeenCalledTimes(3);
     });
 
-    it('pauses 60 s after a 429 without Retry-After and refuses the queued calls', async () => {
+    it('pauses 60 s after a 429 without Retry-After; a queued shared request that can wait starts after it', async () => {
       jest.useFakeTimers();
       process.env.JOBICY_MIN_INTERVAL_MS = '2000';
       const spaced = new JobicyProvider();
@@ -954,18 +954,18 @@ describe('JobicyProvider', () => {
         .mockResolvedValue(response([]));
 
       const first = spaced.search({ query: 'one' }).catch((e: unknown) => e);
-      const queued = spaced.search({ query: 'two' }).catch((e: unknown) => e);
+      // Its shared request may wait 90 s, longer than the pause.
+      const queued = spaced.search({ query: 'two' });
       await jest.advanceTimersByTimeAsync(0);
 
       expect(((await first) as JobProviderError).kind).toBe('rate_limited');
-      expect(((await queued) as JobProviderError).kind).toBe('rate_limited');
       expect(mockGet).toHaveBeenCalledTimes(1);
 
-      const later = spaced.search({ query: 'three' });
       await jest.advanceTimersByTimeAsync(59_999);
       expect(mockGet).toHaveBeenCalledTimes(1);
       await jest.advanceTimersByTimeAsync(1);
-      await expect(later).resolves.toEqual([]);
+      await expect(queued).resolves.toEqual([]);
+      expect(mockGet).toHaveBeenCalledTimes(2);
     });
 
     it("gives a shared request its own signal; a caller's abort only stops that caller", async () => {

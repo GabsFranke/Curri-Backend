@@ -1,7 +1,9 @@
 /**
  * Why a provider call failed.
  *
- * - `rate_limited`: the upstream API answered HTTP 429.
+ * - `rate_limited`: the upstream API throttled the call (HTTP 429, a 503
+ *   with `Retry-After`, or the provider's own signal) for longer than the
+ *   HTTP client waits.
  * - `timeout`: the request (or the search service's per-call guard) timed out.
  * - `http`: any other transport or HTTP failure.
  * - `invalid_response`: the upstream answered, but not in the expected shape.

@@ -22,6 +22,8 @@ interface Waiter {
   reject: (error: JobProviderError) => void;
   signal?: AbortSignal;
   onAbort?: () => void;
+  /** Epoch ms by which it must have started, when the caller set one. */
+  deadline?: number;
 }
 
 /**
@@ -33,7 +35,8 @@ interface Waiter {
  * holds a turn. A waiter whose projected start would miss its deadline is
  * refused right away (`timeout`, or `rate_limited` while paused) instead of
  * queueing. {@link pauseUntil} stops every start until a time (after a
- * 429) and refuses the waiters already queued as `rate_limited`.
+ * 429) and refuses, as `rate_limited`, the queued waiters that could no
+ * longer start by their deadline; the others keep their place.
  *
  * Refusals are {@link JobProviderError}s of `source`.
  */
@@ -55,8 +58,8 @@ export class RequestSpacer {
    *
    * @throws JobProviderError `timeout` when `signal` is aborted (before or
    *   while waiting) or the projected start misses `deadline`;
-   *   `rate_limited` when a pause makes it miss `deadline`, or a pause
-   *   starts while it waits
+   *   `rate_limited` when a pause makes it miss `deadline`, including a
+   *   pause that starts while it waits
    */
   acquire(options: AcquireOptions = {}): Promise<void> {
     const { signal, deadline } = options;
@@ -86,7 +89,7 @@ export class RequestSpacer {
     }
 
     return new Promise<void>((resolve, reject) => {
-      const waiter: Waiter = { resolve, reject, signal };
+      const waiter: Waiter = { resolve, reject, signal, deadline };
       if (signal) {
         waiter.onAbort = () => {
           this.remove(waiter);
@@ -101,13 +104,26 @@ export class RequestSpacer {
 
   /**
    * Holds every request start until `until` (epoch ms; a later pause
-   * already in force is kept) and refuses the queued waiters as
-   * `rate_limited`.
+   * already in force is kept). A queued waiter whose projected start (the
+   * pause end plus its place among the waiters kept, times the interval)
+   * is after its deadline is refused as `rate_limited`. Waiters with no
+   * deadline, or one that still fits, keep their place.
    */
   pauseUntil(until: number): void {
     this.pausedUntil = Math.max(this.pausedUntil, until);
     this.nextStartAt = Math.max(this.nextStartAt, until);
-    const refused = this.queue.splice(0);
+    const start = Math.max(Date.now(), this.nextStartAt);
+    const kept: Waiter[] = [];
+    const refused: Waiter[] = [];
+    for (const waiter of this.queue) {
+      const projected = start + kept.length * this.minIntervalMs;
+      if (waiter.deadline !== undefined && projected > waiter.deadline) {
+        refused.push(waiter);
+      } else {
+        kept.push(waiter);
+      }
+    }
+    this.queue.splice(0, this.queue.length, ...kept);
     this.clearTimer();
     for (const waiter of refused) {
       this.detach(waiter);
@@ -115,6 +131,7 @@ export class RequestSpacer {
         this.error('rate_limited', 'refused by a rate-limit pause'),
       );
     }
+    this.schedule();
   }
 
   /** Number of waiters in the queue (for tests and logs). */

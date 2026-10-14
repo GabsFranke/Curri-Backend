@@ -2,6 +2,7 @@ import axios, { AxiosInstance } from 'axios';
 import { LoggerService } from '../../../../logger/logger.service';
 import { ProviderCallOptions } from '../../../interfaces/job-provider.interface';
 import { JobProviderError } from '../../errors/job-errors';
+import type { ProviderAllowance } from '../provider-allowance';
 import {
   DEFAULT_RATE_LIMIT_PAUSE_MS,
   MAX_RATE_LIMIT_PAUSE_MS,
@@ -16,8 +17,42 @@ export const PROVIDER_USER_AGENT =
 /** Per-attempt timeout when a provider sets none. */
 export const DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS = 15000;
 
+/** Longest throttle wait that is waited out and retried, by default. */
+export const DEFAULT_MAX_THROTTLE_WAIT_MS = 30_000;
+
+/** Throttle waits one call may make, by default. */
+export const DEFAULT_MAX_THROTTLE_RETRIES = 2;
+
+/**
+ * Shortest throttle wait read as a used-up rate window (an hourly or daily
+ * cap) rather than a burst: a provider with an allowance then sits out
+ * quietly (`quota_exhausted`) instead of failing as `rate_limited`.
+ */
+export const RATE_WINDOW_MIN_WAIT_MS = 5 * 60_000;
+
 /** Most distinct refusal reasons logged; later ones only fail. */
 const MAX_LOGGED_REFUSALS = 50;
+
+/** A failed response, as {@link ProviderHttpClientConfig.classifyFailure} reads it. */
+export interface FailedResponse {
+  /** HTTP status. */
+  status: number;
+  /** The response body. */
+  data: unknown;
+  /** The response headers (lowercase names). Never log them raw. */
+  headers: Record<string, unknown>;
+}
+
+/**
+ * A provider's reading of a failed response:
+ * - `quota_exhausted`: its allowance is used up, until `until` (epoch ms)
+ *   when known; never retried;
+ * - `throttled`: too many requests for now; `waitMs` is how long to wait,
+ *   when known.
+ */
+export type FailureVerdict =
+  | { kind: 'quota_exhausted'; reason: string; until?: number }
+  | { kind: 'throttled'; waitMs?: number };
 
 /** Configuration of a {@link ProviderHttpClient}. */
 export interface ProviderHttpClientConfig {
@@ -38,12 +73,25 @@ export interface ProviderHttpClientConfig {
   /** Wait before a retry (default 1000 ms). */
   retryDelayMs?: number;
   /**
-   * Pause after a 429 without a usable `Retry-After` (default
-   * {@link DEFAULT_RATE_LIMIT_PAUSE_MS}).
+   * Throttle wait (and pause) after a 429 without a usable `Retry-After`
+   * or verdict wait (default {@link DEFAULT_RATE_LIMIT_PAUSE_MS}).
    */
   rateLimitPauseMs?: number;
-  /** Longest pause a `Retry-After` may impose (default {@link MAX_RATE_LIMIT_PAUSE_MS}). */
+  /**
+   * Longest pause of every request a throttle may impose (default
+   * {@link MAX_RATE_LIMIT_PAUSE_MS}).
+   */
   maxRateLimitPauseMs?: number;
+  /**
+   * Longest throttle wait that is waited out and retried (default
+   * {@link DEFAULT_MAX_THROTTLE_WAIT_MS}).
+   */
+  maxThrottleWaitMs?: number;
+  /**
+   * Throttle waits one call may make (default
+   * {@link DEFAULT_MAX_THROTTLE_RETRIES}); they do not use up `maxRetries`.
+   */
+  maxThrottleRetries?: number;
   /**
    * Headers added to each request (credentials, `Referer`), read per
    * request; none when unset.
@@ -58,22 +106,54 @@ export interface ProviderHttpClientConfig {
   logRefusalsOnce?: boolean;
   /**
    * Query parameters whose values must never reach an error message, an
-   * error cause or a log line (an end user's IP). When set, errors keep no
-   * `cause` (an axios error holds the request parameters).
+   * error cause or a log line (an end user's IP, an API key). When set,
+   * errors keep no `cause` (an axios error holds the request parameters).
    */
   sensitiveParams?: readonly string[];
+  /**
+   * The provider's allowance gate. While it is closed no attempt is sent
+   * (`quota_exhausted`, `notSent`); a `quota_exhausted` verdict, or a
+   * throttle wait of {@link RATE_WINDOW_MIN_WAIT_MS} or more, pauses it.
+   */
+  allowance?: ProviderAllowance;
+  /**
+   * The provider's reading of a failed response (see
+   * {@link FailureVerdict}). Without it, or when it returns undefined, a
+   * 429 is `throttled` for its `Retry-After`, and so is a 503 with a
+   * `Retry-After` header.
+   */
+  classifyFailure?: (failure: FailedResponse) => FailureVerdict | undefined;
 }
 
+/** Sends one attempt: the axios call of a GET or a POST. */
+type SendAttempt<T> = (
+  signal: AbortSignal | undefined,
+  headers: Record<string, string> | undefined,
+) => Promise<{ data: T }>;
+
 /**
- * The HTTP side of a job provider: one GET at a time through a
+ * The HTTP side of a job provider: one GET or POST at a time through a
  * {@link RequestSpacer} shared by every caller of the provider, with a
- * per-attempt timeout, retries after network errors, timeouts and 5xx, a
- * pause of every request after a 429 (its `Retry-After`, see
- * {@link retryAfterMs}; queued callers fail fast as `rate_limited`), and
+ * per-attempt timeout, retries after network errors, timeouts and 5xx, and
  * failures mapped to {@link JobProviderError} reason codes:
  *
  * - aborted (the caller's signal) or no response in time: `timeout`;
- * - 429: `rate_limited`;
+ * - a `quota_exhausted` verdict (see
+ *   {@link ProviderHttpClientConfig.classifyFailure}): `quota_exhausted`,
+ *   never retried, pausing the allowance when there is one; while the
+ *   allowance is closed, attempts are not sent (`notSent`);
+ * - throttled (a 429, a 503 with `Retry-After`, or a `throttled` verdict),
+ *   waiting the verdict's wait, else the `Retry-After` (see
+ *   {@link retryAfterMs}), else `rateLimitPauseMs`:
+ *   1. a wait of at most `maxThrottleWaitMs` that ends before the
+ *      deadline pauses every request, is waited out and retried (at most
+ *      `maxThrottleRetries` times a call, not counted in `maxRetries`);
+ *   2. with an allowance, a wait of {@link RATE_WINDOW_MIN_WAIT_MS} or more
+ *      (a used-up hourly or daily window) pauses the allowance:
+ *      `quota_exhausted`;
+ *   3. otherwise every request is paused (at most `maxRateLimitPauseMs`;
+ *      queued callers that could no longer start by their deadline fail
+ *      fast as `rate_limited`): `rate_limited`;
  * - a refusal status (see {@link ProviderHttpClientConfig.refusalStatuses}):
  *   `not_configured`, with the reason from the body;
  * - anything else: `http`.
@@ -81,9 +161,10 @@ export interface ProviderHttpClientConfig {
  * Every attempt waits for its turn in the spacer, which refuses it when it
  * could not start before `deadline`; a call refused before its first
  * request was sent fails with `notSent`. Once `signal` is aborted the
- * request is cancelled and no further attempt is made. Failure log lines
- * name the request path; values of sensitive parameters are blanked out of
- * every message and log line, and parameters are never logged.
+ * request is cancelled, a throttle wait ends, and no further attempt is
+ * made. Failure log lines name the request path; values of sensitive
+ * parameters are blanked out of every message and log line, and
+ * parameters, request bodies and response headers are never logged.
  */
 export class ProviderHttpClient {
   private readonly http: AxiosInstance;
@@ -93,6 +174,8 @@ export class ProviderHttpClient {
   private readonly timeoutMs: number;
   private readonly rateLimitPauseMs: number;
   private readonly maxRateLimitPauseMs: number;
+  private readonly maxThrottleWaitMs: number;
+  private readonly maxThrottleRetries: number;
   /** Refusal reasons already logged. */
   private readonly loggedRefusals = new Set<string>();
 
@@ -104,6 +187,10 @@ export class ProviderHttpClient {
       config.rateLimitPauseMs ?? DEFAULT_RATE_LIMIT_PAUSE_MS;
     this.maxRateLimitPauseMs =
       config.maxRateLimitPauseMs ?? MAX_RATE_LIMIT_PAUSE_MS;
+    this.maxThrottleWaitMs =
+      config.maxThrottleWaitMs ?? DEFAULT_MAX_THROTTLE_WAIT_MS;
+    this.maxThrottleRetries =
+      config.maxThrottleRetries ?? DEFAULT_MAX_THROTTLE_RETRIES;
     this.spacer = new RequestSpacer(config.source, config.minIntervalMs);
     this.http = axios.create({
       baseURL: config.baseURL,
@@ -119,18 +206,68 @@ export class ProviderHttpClient {
    * GET `path` with `params`, as described on the class.
    *
    * @throws JobProviderError when the request fails after its retries, the
-   *   spacer refuses it, or the caller aborts it
+   *   spacer or the allowance refuses it, or the caller aborts it
    */
   async get<T>(
     path: string,
     params: Record<string, string>,
-    { signal, deadline }: ProviderCallOptions = {},
+    options: ProviderCallOptions = {},
+  ): Promise<T> {
+    return this.request<T>(
+      path,
+      params,
+      (signal, headers) =>
+        this.http.get<T>(
+          path,
+          headers ? { params, signal, headers } : { params, signal },
+        ),
+      options,
+    );
+  }
+
+  /**
+   * POST `body` (sent as JSON) to `path`, as described on the class. The
+   * body is never logged.
+   *
+   * @throws JobProviderError when the request fails after its retries, the
+   *   spacer or the allowance refuses it, or the caller aborts it
+   */
+  async post<T>(
+    path: string,
+    body: unknown,
+    options: ProviderCallOptions = {},
+  ): Promise<T> {
+    return this.request<T>(
+      path,
+      {},
+      (signal, headers) =>
+        this.http.post<T>(
+          path,
+          body,
+          headers ? { signal, headers } : { signal },
+        ),
+      options,
+    );
+  }
+
+  /**
+   * The attempt loop of {@link get} and {@link post}: `send` makes one
+   * attempt; `params` are only used to blank sensitive values out.
+   */
+  private async request<T>(
+    path: string,
+    params: Record<string, string>,
+    send: SendAttempt<T>,
+    { signal, deadline }: ProviderCallOptions,
   ): Promise<T> {
     const { label, logger } = this.config;
     let lastError: unknown;
     let sent = false;
+    let retries = 0;
+    let throttleWaits = 0;
 
-    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+    for (;;) {
+      this.assertAllowanceOpen(sent);
       try {
         await this.spacer.acquire({ signal, deadline });
       } catch (error) {
@@ -149,29 +286,52 @@ export class ProviderHttpClient {
       if (signal?.aborted) {
         break;
       }
+      // The allowance may have closed while this attempt waited its turn.
+      this.assertAllowanceOpen(sent);
       try {
         const headers = this.config.requestHeaders?.();
         sent = true;
-        const { data } = await this.http.get<T>(
-          path,
-          headers ? { params, signal, headers } : { params, signal },
-        );
+        const { data } = await send(signal, headers);
         return data;
       } catch (error) {
         lastError = error;
-        if (
-          signal?.aborted ||
-          attempt === this.maxRetries ||
-          !this.isRetryable(error)
-        ) {
+        if (signal?.aborted) {
+          break;
+        }
+        const verdict = this.verdictOf(error);
+        if (verdict?.kind === 'quota_exhausted') {
+          throw this.quotaExhausted(verdict, error, path, params);
+        }
+        if (verdict?.kind === 'throttled') {
+          const waitMs = this.throttleWaitMs(verdict, error);
+          if (
+            waitMs > this.maxThrottleWaitMs ||
+            throttleWaits >= this.maxThrottleRetries ||
+            (deadline !== undefined && Date.now() + waitMs >= deadline)
+          ) {
+            throw this.throttled(waitMs, error, path);
+          }
+          throttleWaits += 1;
+          this.spacer.pauseUntil(Date.now() + waitMs);
+          logger.warn(
+            `${label} ${path} throttled (HTTP ${statusOf(error) ?? 'unknown'}); waiting ${waitMs}ms and retrying`,
+          );
+          await delay(waitMs, signal);
+          if (signal?.aborted) {
+            break;
+          }
+          continue;
+        }
+        if (retries === this.maxRetries || !this.isRetryable(error)) {
           break;
         }
         logger.warn(
           this.redact(
-            `${label} ${path} request failed (attempt ${attempt + 1}/${this.maxRetries + 1}: ${this.describeFailure(error)}), retrying in ${this.retryDelayMs}ms...`,
+            `${label} ${path} request failed (attempt ${retries + 1}/${this.maxRetries + 1}: ${this.describeFailure(error)}), retrying in ${this.retryDelayMs}ms...`,
             params,
           ),
         );
+        retries += 1;
         await delay(this.retryDelayMs, signal);
         if (signal?.aborted) {
           break;
@@ -190,7 +350,122 @@ export class ProviderHttpClient {
     throw this.toProviderError(lastError, path, params);
   }
 
-  /** Network errors, timeouts and 5xx are retried; 4xx (429 too) are not. */
+  /**
+   * Refuses an attempt while the allowance is closed: `quota_exhausted`,
+   * `notSent` unless an earlier attempt of the call was sent.
+   */
+  private assertAllowanceOpen(sent: boolean): void {
+    const { allowance, source, label } = this.config;
+    if (allowance && !allowance.isOpen()) {
+      throw new JobProviderError(
+        source,
+        'quota_exhausted',
+        `${label} request not sent: its allowance is used up`,
+        { notSent: !sent },
+      );
+    }
+  }
+
+  /**
+   * The verdict on a failed attempt: the provider's
+   * {@link ProviderHttpClientConfig.classifyFailure}, else `throttled` for
+   * a 429, or a 503 with a `Retry-After` header. Undefined for any other
+   * failure, and for one without a response.
+   */
+  private verdictOf(error: unknown): FailureVerdict | undefined {
+    if (!axios.isAxiosError(error) || !error.response) {
+      return undefined;
+    }
+    const { status } = error.response;
+    const data: unknown = error.response.data;
+    const headers = headersOf(error);
+    const verdict = this.config.classifyFailure?.({ status, data, headers });
+    if (verdict) {
+      return verdict;
+    }
+    const retryAfter = headers['retry-after'];
+    const hasRetryAfter =
+      (typeof retryAfter === 'string' && retryAfter.trim() !== '') ||
+      typeof retryAfter === 'number';
+    return status === 429 || (status === 503 && hasRetryAfter)
+      ? { kind: 'throttled' }
+      : undefined;
+  }
+
+  /**
+   * How long a throttled attempt should wait: the verdict's wait, else the
+   * `Retry-After` header, else `rateLimitPauseMs`.
+   */
+  private throttleWaitMs(verdict: { waitMs?: number }, error: unknown): number {
+    const { waitMs } = verdict;
+    if (typeof waitMs === 'number' && Number.isFinite(waitMs) && waitMs > 0) {
+      return Math.ceil(waitMs);
+    }
+    return retryAfterMs(
+      headersOf(error)['retry-after'],
+      Date.now(),
+      this.rateLimitPauseMs,
+      Number.POSITIVE_INFINITY,
+    );
+  }
+
+  /**
+   * The error of a `quota_exhausted` verdict: the allowance's (which pauses
+   * it and logs), else one logged here.
+   */
+  private quotaExhausted(
+    verdict: { reason: string; until?: number },
+    error: unknown,
+    path: string,
+    params: Record<string, string>,
+  ): JobProviderError {
+    const { source, label, logger, allowance } = this.config;
+    const reason = this.redact(verdict.reason, params);
+    if (allowance) {
+      return allowance.exhausted(reason, verdict.until);
+    }
+    const status = statusOf(error);
+    logger.warn(
+      `${label} ${path} allowance used up (HTTP ${status ?? 'unknown'}): ${reason}`,
+    );
+    return new JobProviderError(
+      source,
+      'quota_exhausted',
+      `${label} allowance used up: ${reason}`,
+      { status, ...this.causeOf(error) },
+    );
+  }
+
+  /**
+   * The error of a throttle that is not waited out: with an allowance and
+   * a wait of {@link RATE_WINDOW_MIN_WAIT_MS} or more, the allowance pauses
+   * for it (`quota_exhausted`); otherwise every request pauses for it, at
+   * most `maxRateLimitPauseMs` (`rate_limited`).
+   */
+  private throttled(
+    waitMs: number,
+    error: unknown,
+    path: string,
+  ): JobProviderError {
+    const { source, label, logger, allowance } = this.config;
+    if (allowance && waitMs >= RATE_WINDOW_MIN_WAIT_MS) {
+      return allowance.exhausted('rate window used up', Date.now() + waitMs);
+    }
+    const status = statusOf(error);
+    const pauseMs = Math.min(waitMs, this.maxRateLimitPauseMs);
+    this.spacer.pauseUntil(Date.now() + pauseMs);
+    logger.warn(
+      `${label} ${path} rate limit exceeded (HTTP ${status ?? 'unknown'}); requests paused for ${pauseMs}ms`,
+    );
+    return new JobProviderError(
+      source,
+      'rate_limited',
+      `${label} rate limit exceeded (HTTP ${status ?? 'unknown'})`,
+      { status, ...this.causeOf(error) },
+    );
+  }
+
+  /** Network errors, timeouts and 5xx are retried; 4xx are not. */
   private isRetryable(error: unknown): boolean {
     if (!axios.isAxiosError(error)) {
       return false;
@@ -216,7 +491,8 @@ export class ProviderHttpClient {
 
   /**
    * Classify a request failure as a {@link JobProviderError} and log it
-   * (the log line names `path`, never the parameters).
+   * (the log line names `path`, never the parameters). Throttles and used
+   * up allowances never get here.
    */
   private toProviderError(
     error: unknown,
@@ -228,25 +504,6 @@ export class ProviderHttpClient {
 
     if (axios.isAxiosError(error)) {
       const status = error.response?.status;
-
-      if (status === 429) {
-        const pauseMs = retryAfterMs(
-          error.response?.headers?.['retry-after'],
-          Date.now(),
-          this.rateLimitPauseMs,
-          this.maxRateLimitPauseMs,
-        );
-        this.spacer.pauseUntil(Date.now() + pauseMs);
-        logger.warn(
-          `${label} ${path} rate limit exceeded (HTTP 429); requests paused for ${pauseMs}ms`,
-        );
-        return new JobProviderError(
-          source,
-          'rate_limited',
-          `${label} rate limit exceeded (HTTP 429)`,
-          { status, ...cause },
-        );
-      }
 
       if (
         status !== undefined &&
@@ -356,6 +613,18 @@ export function hostOf(url: string): string | undefined {
 
 function isTimeout(code: string | undefined): boolean {
   return code === 'ECONNABORTED' || code === 'ETIMEDOUT';
+}
+
+/** The HTTP status of a failed attempt, when it got a response. */
+function statusOf(error: unknown): number | undefined {
+  return axios.isAxiosError(error) ? error.response?.status : undefined;
+}
+
+/** The response headers of a failed attempt; none without a response. */
+function headersOf(error: unknown): Record<string, unknown> {
+  return axios.isAxiosError(error) && error.response?.headers
+    ? (error.response.headers as Record<string, unknown>)
+    : {};
 }
 
 /**

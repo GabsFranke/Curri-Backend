@@ -2,7 +2,10 @@ import axios from 'axios';
 import { inspect } from 'util';
 import { LoggerService } from '../../../../logger/logger.service';
 import { JobProviderError } from '../../errors/job-errors';
+import { ProviderAllowance } from '../provider-allowance';
 import {
+  FailedResponse,
+  FailureVerdict,
   PROVIDER_USER_AGENT,
   ProviderHttpClient,
   ProviderHttpClientConfig,
@@ -14,9 +17,11 @@ import {
 // Mock axios: no request leaves the test.
 jest.mock('axios', () => ({
   ...jest.requireActual('axios'),
-  create: jest.fn(() => ({ get: jest.fn() })),
+  create: jest.fn(() => ({ get: jest.fn(), post: jest.fn() })),
   isAxiosError: jest.fn(),
 }));
+
+const HOUR = 60 * 60 * 1000;
 
 const logger = {
   warn: jest.fn(),
@@ -60,6 +65,7 @@ async function settle(promise: Promise<unknown>): Promise<unknown> {
 
 describe('ProviderHttpClient', () => {
   let mockGet: jest.Mock;
+  let mockPost: jest.Mock;
 
   function client(
     overrides: Partial<ProviderHttpClientConfig> = {},
@@ -74,14 +80,29 @@ describe('ProviderHttpClient', () => {
     });
   }
 
+  /** An allowance gate of `board` that logs to the test logger. */
+  function allowanceGate(): ProviderAllowance {
+    return new ProviderAllowance(
+      'board',
+      'Board API',
+      logger as unknown as LoggerService,
+      HOUR,
+    );
+  }
+
   beforeEach(() => {
     mockGet = jest.fn();
-    (axios.create as jest.Mock).mockReturnValue({ get: mockGet });
+    mockPost = jest.fn();
+    (axios.create as jest.Mock).mockReturnValue({
+      get: mockGet,
+      post: mockPost,
+    });
     (axios.isAxiosError as unknown as jest.Mock).mockImplementation(
       (error: { isAxiosError?: boolean } | undefined) =>
         error?.isAxiosError === true,
     );
     logger.warn.mockClear();
+    logger.log.mockClear();
   });
 
   afterEach(() => {
@@ -125,6 +146,46 @@ describe('ProviderHttpClient', () => {
         },
       ],
     ]);
+  });
+
+  it('POSTs the body with the signal, adding the request headers when configured', async () => {
+    mockPost.mockResolvedValue({ data: { data: [] } });
+    const signal = new AbortController().signal;
+    const body = { job_title_or: ['react'], limit: 10 };
+
+    await expect(
+      client().post('/v1/jobs/search', body, { signal }),
+    ).resolves.toEqual({ data: [] });
+    await client({
+      requestHeaders: () => ({ Authorization: 'Bearer k' }),
+    }).post('/v1/jobs/search', body);
+
+    expect(mockPost.mock.calls).toEqual([
+      ['/v1/jobs/search', body, { signal }],
+      [
+        '/v1/jobs/search',
+        body,
+        { signal: undefined, headers: { Authorization: 'Bearer k' } },
+      ],
+    ]);
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('retries a POST like a GET and never logs its body', async () => {
+    jest.useFakeTimers();
+    mockPost
+      .mockRejectedValueOnce(axiosError('Bad Gateway', { status: 502 }))
+      .mockRejectedValueOnce(axiosError('Unprocessable', { status: 422 }));
+
+    const error = await settle(
+      client().post('/v1/jobs/search', { job_title_or: ['secret title'] }),
+    );
+
+    expect(error).toMatchObject({ kind: 'http', status: 422 });
+    expect(mockPost).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(
+      'secret title',
+    );
   });
 
   describe('retries', () => {
@@ -206,49 +267,58 @@ describe('ProviderHttpClient', () => {
   });
 
   describe('429', () => {
-    it('pauses every request for its Retry-After and fails queued callers fast', async () => {
+    it('pauses every request for a long Retry-After, failing fast only the callers that cannot wait', async () => {
       jest.useFakeTimers();
       const spaced = client({ minIntervalMs: 1000 });
       mockGet
         .mockRejectedValueOnce(
           axiosError('Too Many', {
             status: 429,
-            headers: { 'retry-after': '30' },
+            headers: { 'retry-after': '120' },
           }),
         )
         .mockResolvedValue({ data: 'ok' });
 
       const first = spaced.get('/search', { q: 'one' }).catch((e) => e);
-      const queued = spaced.get('/search', { q: 'two' }).catch((e) => e);
+      const hurried = spaced
+        .get('/search', { q: 'two' }, { deadline: Date.now() + 10_000 })
+        .catch((e) => e);
+      const patient = spaced.get('/search', { q: 'three' });
       await jest.advanceTimersByTimeAsync(0);
 
-      expect(((await first) as JobProviderError).kind).toBe('rate_limited');
-      expect(((await queued) as JobProviderError).kind).toBe('rate_limited');
-      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect((await first) as JobProviderError).toMatchObject({
+        kind: 'rate_limited',
+        notSent: false,
+        status: 429,
+      });
+      expect((await hurried) as JobProviderError).toMatchObject({
+        kind: 'rate_limited',
+        notSent: true,
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Board API /search rate limit exceeded (HTTP 429); requests paused for 120000ms',
+      );
 
       const impatient = await spaced
         .get('/search', {}, { deadline: Date.now() + 10_000 })
         .catch((e) => e);
       expect((impatient as JobProviderError).kind).toBe('rate_limited');
       expect((impatient as JobProviderError).notSent).toBe(true);
-      expect((await first) as JobProviderError).toMatchObject({
-        notSent: false,
-      });
 
-      const later = spaced.get('/search', {});
-      await jest.advanceTimersByTimeAsync(29_999);
+      await jest.advanceTimersByTimeAsync(119_999);
       expect(mockGet).toHaveBeenCalledTimes(1);
       await jest.advanceTimersByTimeAsync(1);
-      await expect(later).resolves.toBe('ok');
+      await expect(patient).resolves.toBe('ok');
     });
   });
 
   describe('per-client rate-limit pause', () => {
-    it('uses its own default and cap for Retry-After', async () => {
+    it('uses its own default and cap for Retry-After when it does not wait', async () => {
       jest.useFakeTimers();
       const paced = client({
         rateLimitPauseMs: 5_000,
         maxRateLimitPauseMs: 20_000,
+        maxThrottleWaitMs: 0,
       });
       mockGet
         .mockRejectedValueOnce(axiosError('Too Many', { status: 429 }))
@@ -268,6 +338,361 @@ describe('ProviderHttpClient', () => {
       await paced.get('/search', {}).catch(() => undefined);
       expect(logger.warn).toHaveBeenLastCalledWith(
         'Board API /search rate limit exceeded (HTTP 429); requests paused for 20000ms',
+      );
+    });
+  });
+
+  describe('throttles', () => {
+    it('waits out a short Retry-After and retries, pausing every request meanwhile', async () => {
+      jest.useFakeTimers();
+      const throttling = client();
+      mockGet
+        .mockRejectedValueOnce(
+          axiosError('Too Many', {
+            status: 429,
+            headers: { 'retry-after': '2' },
+          }),
+        )
+        .mockResolvedValue({ data: 'ok' });
+
+      const first = throttling.get('/search', { q: 'one' });
+      await jest.advanceTimersByTimeAsync(0);
+      const second = throttling.get('/search', { q: 'two' });
+      await jest.advanceTimersByTimeAsync(1_999);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      // Both start once the pause ends (the spacer's next turn is one
+      // fake-timer tick later).
+      await jest.advanceTimersByTimeAsync(2);
+
+      await expect(first).resolves.toBe('ok');
+      await expect(second).resolves.toBe('ok');
+      expect(mockGet).toHaveBeenCalledTimes(3);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Board API /search throttled (HTTP 429); waiting 2000ms and retrying',
+      );
+    });
+
+    it('does not use up maxRetries while waiting', async () => {
+      jest.useFakeTimers();
+      mockGet
+        .mockRejectedValueOnce(
+          axiosError('Too Many', {
+            status: 429,
+            headers: { 'retry-after': '1' },
+          }),
+        )
+        .mockRejectedValueOnce(axiosError('Bad Gateway', { status: 502 }))
+        .mockResolvedValueOnce({ data: 'ok' });
+
+      await expect(
+        settle(client({ maxRetries: 1 }).get('/search', {})),
+      ).resolves.toBe('ok');
+      expect(mockGet).toHaveBeenCalledTimes(3);
+    });
+
+    it('waits at most maxThrottleRetries times a call, then fails as rate_limited', async () => {
+      jest.useFakeTimers();
+      mockGet.mockRejectedValue(
+        axiosError('Too Many', {
+          status: 429,
+          headers: { 'retry-after': '1' },
+        }),
+      );
+
+      const error = await settle(
+        client({ maxThrottleRetries: 2 }).get('/search', {}),
+      );
+
+      expect(error).toMatchObject({
+        kind: 'rate_limited',
+        status: 429,
+        notSent: false,
+      });
+      expect(mockGet).toHaveBeenCalledTimes(3);
+    });
+
+    it('fails as rate_limited when the wait is longer than maxThrottleWaitMs', async () => {
+      jest.useFakeTimers();
+      mockGet.mockRejectedValue(
+        axiosError('Too Many', {
+          status: 429,
+          headers: { 'retry-after': '31' },
+        }),
+      );
+
+      const error = await settle(client().get('/search', {}));
+
+      expect(error).toMatchObject({ kind: 'rate_limited' });
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Board API /search rate limit exceeded (HTTP 429); requests paused for 31000ms',
+      );
+    });
+
+    it('waits only when the wait ends before the deadline', async () => {
+      jest.useFakeTimers();
+      const throttled = axiosError('Too Many', {
+        status: 429,
+        headers: { 'retry-after': '5' },
+      });
+      mockGet
+        .mockRejectedValueOnce(throttled)
+        .mockRejectedValueOnce(throttled)
+        .mockResolvedValueOnce({ data: 'ok' });
+
+      const tooClose = await settle(
+        client().get('/search', {}, { deadline: Date.now() + 5_000 }),
+      );
+      const inTime = await settle(
+        client().get('/search', {}, { deadline: Date.now() + 5_001 }),
+      );
+
+      expect(tooClose).toMatchObject({ kind: 'rate_limited' });
+      expect(inTime).toBe('ok');
+      expect(mockGet).toHaveBeenCalledTimes(3);
+    });
+
+    it('stops waiting, sending nothing more, when the signal is aborted', async () => {
+      jest.useFakeTimers();
+      const controller = new AbortController();
+      mockGet
+        .mockRejectedValueOnce(
+          axiosError('Too Many', {
+            status: 429,
+            headers: { 'retry-after': '10' },
+          }),
+        )
+        .mockResolvedValue({ data: 'ok' });
+
+      const pending = client()
+        .get('/search', {}, { signal: controller.signal })
+        .catch((e) => e);
+      await jest.advanceTimersByTimeAsync(1_000);
+      controller.abort();
+
+      expect(await pending).toMatchObject({
+        kind: 'timeout',
+        message: 'Board API request was aborted',
+        notSent: false,
+      });
+      await jest.advanceTimersByTimeAsync(10_000);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits out a 503 with a Retry-After header', async () => {
+      jest.useFakeTimers();
+      mockGet
+        .mockRejectedValueOnce(
+          axiosError('Unavailable', {
+            status: 503,
+            headers: { 'retry-after': '3' },
+          }),
+        )
+        .mockResolvedValue({ data: 'ok' });
+
+      const pending = client({ maxRetries: 0 }).get('/search', {});
+      await jest.advanceTimersByTimeAsync(2_999);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+
+      await expect(pending).resolves.toBe('ok');
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Board API /search throttled (HTTP 503); waiting 3000ms and retrying',
+      );
+    });
+
+    it("follows the provider's verdict and its wait", async () => {
+      jest.useFakeTimers();
+      const data = { error: { code: 'slow-down' } };
+      const classifyFailure = jest.fn(
+        (failure: FailedResponse): FailureVerdict | undefined =>
+          failure.status === 400
+            ? { kind: 'throttled', waitMs: 1_500 }
+            : undefined,
+      );
+      mockGet
+        .mockRejectedValueOnce(
+          axiosError('Bad Request', {
+            status: 400,
+            data,
+            headers: { ratelimit: '"per-minute";r=0;t=2' },
+          }),
+        )
+        .mockResolvedValue({ data: 'ok' });
+
+      const pending = client({ classifyFailure }).get('/search', {});
+      await jest.advanceTimersByTimeAsync(1_499);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+
+      await expect(pending).resolves.toBe('ok');
+      expect(classifyFailure).toHaveBeenCalledWith({
+        status: 400,
+        data,
+        headers: { ratelimit: '"per-minute";r=0;t=2' },
+      });
+    });
+
+    it('falls back to the defaults when the provider has no verdict', async () => {
+      jest.useFakeTimers();
+      const classifyFailure = jest.fn(() => undefined);
+      mockGet
+        .mockRejectedValueOnce(
+          axiosError('Too Many', {
+            status: 429,
+            headers: { 'retry-after': '1' },
+          }),
+        )
+        .mockRejectedValueOnce(axiosError('Bad Gateway', { status: 502 }))
+        .mockResolvedValueOnce({ data: 'ok' });
+
+      await expect(
+        settle(client({ classifyFailure }).get('/search', {})),
+      ).resolves.toBe('ok');
+      expect(classifyFailure).toHaveBeenCalledTimes(2);
+      expect(mockGet).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  describe('allowance and quota', () => {
+    /** SerpApi's reading of its own 429s. */
+    function serpApiVerdict(until: number) {
+      return (failure: FailedResponse): FailureVerdict | undefined =>
+        failure.status === 429 &&
+        /run out of searches/i.test(
+          String((failure.data as { error?: unknown } | undefined)?.error),
+        )
+          ? { kind: 'quota_exhausted', reason: 'run out of searches', until }
+          : undefined;
+    }
+
+    const outOfSearches = () =>
+      axiosError('Too Many', {
+        status: 429,
+        data: { error: 'Your account has run out of searches.' },
+      });
+
+    it('sends nothing while the allowance is closed', async () => {
+      const allowance = allowanceGate();
+      allowance.pauseUntil(Date.now() + HOUR, 'monthly searches used up');
+
+      const refused = [
+        await client({ allowance })
+          .get('/search', {})
+          .catch((e) => e),
+        await client({ allowance })
+          .post('/search', {})
+          .catch((e) => e),
+      ];
+
+      for (const error of refused) {
+        expect(error).toBeInstanceOf(JobProviderError);
+        expect(error).toMatchObject({
+          provider: 'board',
+          kind: 'quota_exhausted',
+          notSent: true,
+        });
+      }
+      expect(mockGet).not.toHaveBeenCalled();
+      expect(mockPost).not.toHaveBeenCalled();
+    });
+
+    it('pauses the allowance until the refill time on a quota_exhausted verdict, never retrying', async () => {
+      const allowance = allowanceGate();
+      const renewal = Date.now() + 10 * 24 * HOUR;
+      mockGet.mockRejectedValue(outOfSearches());
+      const metered = client({
+        allowance,
+        classifyFailure: serpApiVerdict(renewal),
+        maxRetries: 3,
+      });
+
+      const error = await metered.get('/search.json', {}).catch((e) => e);
+      const later = await metered.get('/search.json', {}).catch((e) => e);
+
+      expect(error).toMatchObject({ kind: 'quota_exhausted', notSent: false });
+      expect(later).toMatchObject({ kind: 'quota_exhausted', notSent: true });
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(allowance.isOpen(renewal - 1)).toBe(false);
+      expect(allowance.isOpen(renewal)).toBe(true);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Board API: run out of searches; searches paused until',
+        ),
+      );
+    });
+
+    it('fails a quota_exhausted verdict without an allowance, logging it', async () => {
+      mockGet.mockRejectedValue(outOfSearches());
+
+      const error = await client({
+        classifyFailure: serpApiVerdict(Date.now() + HOUR),
+      })
+        .get('/search.json', {})
+        .catch((e) => e);
+
+      expect(error).toMatchObject({
+        kind: 'quota_exhausted',
+        status: 429,
+        message: 'Board API allowance used up: run out of searches',
+      });
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Board API /search.json allowance used up (HTTP 429): run out of searches',
+      );
+    });
+
+    it('pauses the allowance quietly for a used-up rate window (a wait of 5 minutes or more)', async () => {
+      const allowance = allowanceGate();
+      const window = 2 * HOUR;
+      mockGet.mockRejectedValue(axiosError('Too Many', { status: 429 }));
+      const verdict = (): FailureVerdict => ({
+        kind: 'throttled',
+        waitMs: window,
+      });
+
+      const error = await client({ allowance, classifyFailure: verdict })
+        .get('/search', {})
+        .catch((e) => e);
+
+      expect(error).toMatchObject({ kind: 'quota_exhausted' });
+      expect(allowance.isOpen(Date.now() + window - 1_000)).toBe(false);
+      expect(allowance.isOpen(Date.now() + window + 1_000)).toBe(true);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Board API: rate window used up; searches paused until',
+        ),
+      );
+    });
+
+    it('fails a shorter throttle that is not waited out as rate_limited, even with an allowance', async () => {
+      const allowance = allowanceGate();
+      mockGet.mockRejectedValue(axiosError('Too Many', { status: 429 }));
+
+      const error = await client({
+        allowance,
+        classifyFailure: () => ({ kind: 'throttled', waitMs: 60_000 }),
+      })
+        .get('/search', {})
+        .catch((e) => e);
+
+      expect(error).toMatchObject({ kind: 'rate_limited' });
+      expect(allowance.isOpen()).toBe(true);
+    });
+
+    it('fails a used-up rate window as rate_limited without an allowance, pausing requests at most maxRateLimitPauseMs', async () => {
+      mockGet.mockRejectedValue(axiosError('Too Many', { status: 429 }));
+
+      const error = await client({
+        classifyFailure: () => ({ kind: 'throttled', waitMs: 2 * HOUR }),
+      })
+        .get('/search', {})
+        .catch((e) => e);
+
+      expect(error).toMatchObject({ kind: 'rate_limited' });
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Board API /search rate limit exceeded (HTTP 429); requests paused for 600000ms',
       );
     });
   });
