@@ -59,27 +59,72 @@ function closingBrace(text: string, start: number): number {
 }
 
 /**
- * The first complete JSON object of a model reply, parsed: from a `{` to
- * its matching `}` (braces inside strings ignored), so a code fence or text
- * before or after the object is ignored. A braced span that is not valid
- * JSON (a stray `{...}` in a sentence) is skipped whole. Undefined when the
- * reply holds no complete object, a truncated one included.
+ * Whether the `{` at `index` can start a JSON object: the next character
+ * that is not whitespace is `"` or `}`. A `{` in prose ("{ as asked",
+ * "{think") cannot.
  */
-export function readFirstJsonObject(
-  text: string,
-): Record<string, unknown> | undefined {
-  let start = text.indexOf('{');
-  while (start >= 0) {
+function startsJsonObject(text: string, index: number): boolean {
+  let i = index + 1;
+  while (i < text.length && ' \t\r\n'.includes(text[i])) {
+    i += 1;
+  }
+  return text[i] === '"' || text[i] === '}';
+}
+
+/**
+ * Most starts that never close ({@link firstObjectIn}) scanned before
+ * giving up: each scan runs to the end of the text, so the bound keeps the
+ * work linear in the reply length.
+ */
+const MAX_UNCLOSED_STARTS = 8;
+
+/**
+ * The first complete JSON object in `text`. A `{` that cannot start one is
+ * skipped; a start with no matching `}` (a stray `{"` in prose, or a
+ * truncated object) moves on to the next `{`, at most
+ * {@link MAX_UNCLOSED_STARTS} times; a matched span that is not valid JSON
+ * is skipped whole.
+ */
+function firstObjectIn(text: string): Record<string, unknown> | undefined {
+  let unclosed = 0;
+  let from = 0;
+  for (
+    let start = text.indexOf('{');
+    start >= 0;
+    start = text.indexOf('{', from)
+  ) {
+    from = start + 1;
+    if (!startsJsonObject(text, start)) {
+      continue;
+    }
     const end = closingBrace(text, start);
     if (end < 0) {
-      // Every later `{` is inside this unclosed one.
-      return undefined;
+      unclosed += 1;
+      if (unclosed >= MAX_UNCLOSED_STARTS) {
+        return undefined;
+      }
+      continue;
     }
     try {
       return JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>;
     } catch {
-      start = text.indexOf('{', end + 1);
+      from = end + 1;
     }
   }
   return undefined;
+}
+
+/**
+ * The first complete JSON object of a model reply, parsed: from a `{` to
+ * its matching `}` (braces inside strings ignored), so text before or after
+ * the object is ignored. The first code fence is read first, then the
+ * whole reply ({@link firstObjectIn}: a stray `{` or quote in prose before
+ * the object is passed over). Undefined when the reply holds no complete
+ * object.
+ */
+export function readFirstJsonObject(
+  text: string,
+): Record<string, unknown> | undefined {
+  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
+  return (fence ? firstObjectIn(fence[1]) : undefined) ?? firstObjectIn(text);
 }

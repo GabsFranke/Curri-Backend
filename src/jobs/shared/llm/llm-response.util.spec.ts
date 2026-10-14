@@ -59,6 +59,34 @@ describe('readFirstJsonObject', () => {
     );
   });
 
+  it.each([
+    ['a stray brace in prose', 'Here is the JSON { as asked:\n{"a":1}'],
+    ['a stray brace and quote in prose', 'I {think "it} is:\n{"a":1}'],
+    [
+      'a stray brace before a fence',
+      'Here is { the result:\n```json\n{"a":1}\n```',
+    ],
+    ['an unclosed JSON-like start in prose', 'Note: {"draft"\n{"a":1}'],
+    [
+      'a fence, read before an object outside it',
+      'Example: {"a":0}\n```json\n{"a":1}\n```',
+    ],
+  ])('reads the object after %s', (_label, text) => {
+    expect(readFirstJsonObject(text)).toEqual({ a: 1 });
+  });
+
+  it('passes over a few starts that never close, and gives up after 8', () => {
+    const unclosed = (count: number) => '{"a": [\n'.repeat(count) + '{"b":1}';
+    expect(readFirstJsonObject(unclosed(3))).toEqual({ b: 1 });
+    expect(readFirstJsonObject(unclosed(20))).toBeUndefined();
+  });
+
+  it('reads the complete object nested in a truncated one (the schema then rejects it)', () => {
+    expect(readFirstJsonObject('{"mustHaveSkills": ["Go", {"x": 1}')).toEqual({
+      x: 1,
+    });
+  });
+
   it('reads the reply that failed with text after the JSON', () => {
     // "Unexpected non-whitespace character after JSON" under JSON.parse.
     const text = `${JSON.stringify(OBJECT)}\n\nI listed only the explicitly required skills.`;
@@ -69,7 +97,8 @@ describe('readFirstJsonObject', () => {
   it.each([
     ['no object', 'This is not valid JSON'],
     ['an array only', '["Go"]'],
-    ['a truncated object', '{"mustHaveSkills": ["Go", {"x": 1}'],
+    ['a truncated object', '{"mustHaveSkills": ["Go", "Kafka"'],
+    ['a truncated fence', '```json\n{"mustHaveSkills": ["Go"'],
     ['an invalid braced span only', 'Requirements: {Go, Kafka}'],
     ['an empty reply', ''],
   ])('is undefined for %s', (_label, text) => {
