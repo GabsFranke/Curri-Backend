@@ -844,6 +844,7 @@ describe('SearchDraftService', () => {
       queries: ['frontend engineer react', 'web developer'],
       reasons: { 'frontend engineer react': 'You built React UIs.' },
       fingerprint: 'fp-current',
+      languages: [] as string[],
       builtAt: '2026-10-13T10:00:00.000Z',
     };
 
@@ -884,6 +885,7 @@ describe('SearchDraftService', () => {
         queries: ['frontend engineer react', 'ui engineer typescript'],
         reasons: { 'frontend engineer react': 'You built React UIs.' },
         fingerprint: 'fp-current',
+        languages: [],
         builtAt: expect.any(String),
       });
       expect(billing.assertSufficientBalance).not.toHaveBeenCalled();
@@ -925,10 +927,12 @@ describe('SearchDraftService', () => {
       );
     });
 
-    it('builds again once the profile changed, or from a cache of the earlier format', async () => {
+    it('builds again once the profile changed, or from a cache of an earlier format', async () => {
+      const { languages, ...withoutLanguages } = CACHE;
       for (const cached of [
         { ...CACHE, fingerprint: 'fp-before-the-edit' },
         { profileQueries: ['react'], aiQueries: ['vue developer'] },
+        withoutLanguages,
       ]) {
         setUp(settings());
         queryBuilder.suggestQueries.mockResolvedValue({
@@ -945,6 +949,97 @@ describe('SearchDraftService', () => {
           'ui engineer typescript',
         ]);
       }
+    });
+
+    it('builds fresh, with the new languages, once a Location adds a language since the cached list', async () => {
+      setUp(settings({ draft_locations: ['DE', 'AT', 'US'] }));
+      queryBuilder.suggestQueries.mockResolvedValue({
+        suggestions: BUILT,
+        usage: USAGE,
+      });
+      getPreferences.mockResolvedValue({ jobs_initial_queries: CACHE });
+
+      await service.build(USER, 'replace');
+
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
+        PROFILE.input,
+        [],
+        7,
+        ['DE', 'AT', 'US'],
+      );
+      // German once, for Germany and Austria; English is not a key.
+      expect(setPreference).toHaveBeenCalledWith(
+        USER,
+        'jobs_initial_queries',
+        expect.objectContaining({
+          fingerprint: 'fp-current',
+          languages: ['de'],
+        }),
+      );
+    });
+
+    it('serves the cached list when its languages are the draft ones, in any Location order', async () => {
+      setUp(settings({ draft_locations: ['BE', 'AR'] }));
+      getPreferences.mockResolvedValue({
+        jobs_initial_queries: { ...CACHE, languages: ['es', 'fr', 'nl'] },
+      });
+
+      const result = await service.build(USER, 'seed');
+
+      expect(queryBuilder.suggestQueries).not.toHaveBeenCalled();
+      expect(result.built.queries).toEqual(CACHE.queries);
+    });
+
+    it('caches an empty free build and serves it to the next free build with no call', async () => {
+      queryBuilder.suggestQueries.mockResolvedValue({
+        suggestions: [],
+        usage: USAGE,
+      });
+
+      const first = await service.build(USER, 'seed');
+
+      expect(first.built).toEqual({ queries: [], aiQueries: [] });
+      expect(setPreference).toHaveBeenCalledWith(
+        USER,
+        'jobs_initial_queries',
+        expect.objectContaining({
+          queries: [],
+          reasons: {},
+          fingerprint: 'fp-current',
+          languages: [],
+        }),
+      );
+
+      getPreferences.mockResolvedValue({
+        jobs_initial_queries: { ...CACHE, queries: [], reasons: {} },
+      });
+      const second = await service.build(USER, 'seed');
+
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledTimes(1);
+      expect(second).toEqual(
+        expect.objectContaining({
+          built: { queries: [], aiQueries: [] },
+          charge: null,
+        }),
+      );
+    });
+
+    it('ignores a cached empty list after the free match: a paid build calls the model again', async () => {
+      prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
+        auth0_user_id: USER,
+      });
+      getPreferences.mockResolvedValue({
+        jobs_initial_queries: { ...CACHE, queries: [], reasons: {} },
+      });
+
+      const result = await service.build(USER, 'seed');
+
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledTimes(1);
+      expect(billing.chargeUsage).toHaveBeenCalledTimes(1);
+      expect(result.built.queries).toEqual([
+        'frontend engineer react',
+        'ui engineer typescript',
+      ]);
     });
 
     it('after the free match, pre-checks the balance and charges the actual usage once, after the draft is written', async () => {

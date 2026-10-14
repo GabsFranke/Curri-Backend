@@ -36,6 +36,7 @@ import {
   type QuerySuggestion,
   QuerySuggestions,
   dedupeQueries,
+  localLanguages,
   maxSuggestionsFor,
 } from '../query-builder.service';
 import { dedupeSearchQueries, queryKey } from '../../shared/query-dedupe.util';
@@ -82,9 +83,21 @@ interface BuiltList {
   reasons: Record<string, string>;
 }
 
-/** A cached build: its list and the profile fingerprint it was built for. */
+/**
+ * A cached build: its list, and the profile fingerprint and the Location
+ * languages ({@link buildLanguages}) it was built for.
+ */
 interface CachedBuild extends BuiltList {
   fingerprint: string;
+  languages: string[];
+}
+
+/**
+ * The non-English Location languages a build asks queries in, each once,
+ * sorted: with the profile fingerprint, the key of the cached build.
+ */
+function buildLanguages(locations: readonly string[]): string[] {
+  return [...new Set(localLanguages(locations))].sort();
 }
 
 /** The queries of suggestions and the reasons of those that have one. */
@@ -103,7 +116,8 @@ function toBuiltList(suggestions: readonly QuerySuggestion[]): BuiltList {
 
 /**
  * The cached build in `preferences.jobs_initial_queries`, or null when none
- * is usable: an earlier format (no fingerprint) or malformed JSON.
+ * is usable: an earlier format (no fingerprint or no languages) or
+ * malformed JSON.
  */
 function readCachedBuild(
   value: Prisma.JsonValue | undefined,
@@ -111,7 +125,9 @@ function readCachedBuild(
   if (
     !isJsonObject(value) ||
     typeof value.fingerprint !== 'string' ||
-    !Array.isArray(value.queries)
+    !Array.isArray(value.queries) ||
+    !Array.isArray(value.languages) ||
+    !value.languages.every((language) => typeof language === 'string')
   ) {
     return null;
   }
@@ -125,6 +141,7 @@ function readCachedBuild(
       ),
     ),
     fingerprint: value.fingerprint,
+    languages: value.languages,
   };
 }
 
@@ -306,9 +323,12 @@ export class SearchDraftService {
    * `POST queries/build`: the AI builds the starter list from the whole
    * profile and writes it into the draft.
    *
-   * 1. The cached list of the current profile
+   * 1. The cached list of the current profile and Location languages
    *    (`preferences.jobs_initial_queries`, keyed by the profile
-   *    fingerprint the scores use) is returned with no call and no charge.
+   *    fingerprint the scores use and the sorted non-English Location
+   *    languages) is returned with no call and no charge. A cached empty
+   *    list counts only while the free match is unused: a paid build calls
+   *    again, so a user can always pay to retry.
    * 2. Without anything to build from (no experience, skills or about-me
    *    text), or for a `seed` into a draft that has queries: no call, and
    *    an empty list for the first.
@@ -320,8 +340,10 @@ export class SearchDraftService {
    *      billed);
    *    - after it, paid: the balance pre-check of suggest (402), and the
    *      actual usage charged once, after the draft is written.
-   *    A failed call is a 503: nothing is charged, cached or written. A
-   *    list with queries is cached with the fingerprint.
+   *    A failed call is a 503: nothing is charged, cached or written. The
+   *    list is cached with the fingerprint and the languages: a free one
+   *    even when empty (so an empty free build is not repeated for free), a
+   *    paid one only with queries.
    *
    * `seed` writes the list only into a draft with no queries; `replace`
    * overwrites the queries, keeping filters, sort and Locations. An empty
@@ -341,7 +363,13 @@ export class SearchDraftService {
       }),
     ]);
     const cached = readCachedBuild(preferences[INITIAL_QUERIES_PREFERENCE]);
-    if (cached && cached.fingerprint === profile.fingerprint) {
+    if (
+      cached &&
+      cached.fingerprint === profile.fingerprint &&
+      cached.languages.join(',') ===
+        buildLanguages(toDraftFields(settings).locations).join(',') &&
+      (cached.queries.length > 0 || !freeMatchUsed)
+    ) {
       return this.writeBuilt(userId, mode, cached);
     }
     if (
@@ -426,8 +454,11 @@ export class SearchDraftService {
     }
 
     const built = toBuiltList(result.suggestions);
-    if (built.queries.length > 0) {
-      await this.cacheBuild(userId, built, profile.fingerprint);
+    if (built.queries.length > 0 || !freeMatchUsed) {
+      await this.cacheBuild(userId, built, {
+        fingerprint: profile.fingerprint,
+        languages: buildLanguages(locations),
+      });
     }
     const response = await this.writeBuilt(userId, mode, built);
 
@@ -484,17 +515,21 @@ export class SearchDraftService {
     };
   }
 
-  /** Caches a built list for the profile of `fingerprint`; a failure is logged. */
+  /**
+   * Caches a built list for the profile and Location languages it was built
+   * for; a failure is logged.
+   */
   private async cacheBuild(
     userId: string,
     built: BuiltList,
-    fingerprint: string,
+    key: Pick<CachedBuild, 'fingerprint' | 'languages'>,
   ): Promise<void> {
     try {
       await this.userState.setPreference(userId, INITIAL_QUERIES_PREFERENCE, {
         queries: built.queries,
         reasons: built.reasons,
-        fingerprint,
+        fingerprint: key.fingerprint,
+        languages: key.languages,
         builtAt: new Date().toISOString(),
       });
     } catch (error) {
