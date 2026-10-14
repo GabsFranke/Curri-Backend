@@ -2,6 +2,7 @@ import { LlmProxyService } from '../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../logger/logger.service';
 import { buildProfileInput } from '../shared/matching/profile-input';
 import {
+  MAX_AI_QUERY_WORDS,
   MAX_QUERY_LENGTH,
   MAX_QUERY_REASON_CHARS,
   QueryBuilderService,
@@ -61,15 +62,32 @@ describe('cleanQuery and dedupeQueries', () => {
 });
 
 describe('the suggest prompt', () => {
+  it('asks for short English job titles, their synonyms and adjacent titles, never stacked skills', () => {
+    expect(SUGGEST_SYSTEM_PROMPT).toContain(
+      'Each query is a job title as it appears on job postings: 1 to 3 words, in English.',
+    );
+    expect(SUGGEST_SYSTEM_PROMPT).toContain(
+      'Suggest the common synonyms and adjacent titles of the candidate\'s main work, for example "frontend engineer" next to "frontend developer".',
+    );
+    expect(SUGGEST_SYSTEM_PROMPT).toContain(
+      'Use a technology word only when it forms a common job title, such as "React Developer", "Python Developer" or "Salesforce Developer".',
+    );
+    expect(SUGGEST_SYSTEM_PROMPT).toContain(
+      'Never append skills to a title: "frontend developer react typescript" is wrong.',
+    );
+    expect(SUGGEST_SYSTEM_PROMPT).toContain(
+      'No OR, quotes, boolean operators or locations.',
+    );
+    expect(SUGGEST_SYSTEM_PROMPT).toContain('why this title fits them');
+    expect(SUGGEST_SYSTEM_PROMPT).not.toContain('2 to 8');
+  });
+
   it('keeps titles at the candidate level and asks for a reason per query, as JSON', () => {
     expect(SUGGEST_SYSTEM_PROMPT).toContain(
       "Work out the candidate's level from their experience",
     );
     expect(SUGGEST_SYSTEM_PROMPT).toContain(
       'Use no seniority word above it (senior, staff, lead, principal, head, director) unless the profile shows the candidate at that level.',
-    );
-    expect(SUGGEST_SYSTEM_PROMPT).toContain(
-      'Each query is 2 to 8 plain keywords. No quotes, boolean operators or locations.',
     );
     expect(SUGGEST_SYSTEM_PROMPT).toContain(
       'Never repeat or trivially rephrase an existing query',
@@ -120,17 +138,17 @@ describe('the suggest prompt', () => {
     ).toMatch(/^Today is 2026-10-15\.\n/);
   });
 
-  it('asks for the local-language queries first, at most 3 per language, within the count', () => {
-    const message = buildSuggestMessage(PROFILE, [], ['nl', 'fr'], 9, TODAY);
+  it('asks for at most 1 local-language title per language, after the English ones, within the count', () => {
+    const message = buildSuggestMessage(PROFILE, [], ['nl', 'fr'], 5, TODAY);
 
     expect(message).toContain(
       'The candidate searches job markets whose languages are: Dutch (nl), French (fr).',
     );
-    expect(message).toContain('at most 3 queries in each of these languages');
     expect(message).toContain(
-      'Put the local-language queries first. Suggest at most 9 queries in total.',
+      "After the English titles, add the local-language title of the candidate's main role, as job seekers search for it in those markets: at most 1 title in each of these languages.",
     );
-    expect(message).not.toContain('Suggest at most 9 queries.\n');
+    expect(message).toContain('Suggest at most 5 queries in total.');
+    expect(message).not.toContain('first');
   });
 
   it('sizes the estimate prompt as the call sends it, whatever the date', () => {
@@ -151,10 +169,39 @@ describe('parseSuggestions', () => {
         [],
         3,
       ),
-    ).toEqual([
-      { query: 'UI Engineer', reason: 'You built the checkout UI.' },
-      { query: 'design systems engineer', reason: 'You like design systems.' },
-    ]);
+    ).toEqual({
+      suggestions: [
+        { query: 'UI Engineer', reason: 'You built the checkout UI.' },
+        {
+          query: 'design systems engineer',
+          reason: 'You like design systems.',
+        },
+      ],
+      tooLong: 0,
+    });
+  });
+
+  it('drops a query of more than 5 words and counts it; 5 words are kept', () => {
+    expect(MAX_AI_QUERY_WORDS).toBe(5);
+    expect(
+      parseSuggestions(
+        JSON.stringify([
+          { query: 'frontend developer react typescript nextjs jest' },
+          { query: 'frontend developer', reason: 'Your role.' },
+          { query: 'senior   frontend developer react typescript' },
+          { query: 'react developer' },
+        ]),
+        [],
+        3,
+      ),
+    ).toEqual({
+      suggestions: [
+        { query: 'frontend developer', reason: 'Your role.' },
+        { query: 'senior frontend developer react typescript', reason: null },
+        { query: 'react developer', reason: null },
+      ],
+      tooLong: 1,
+    });
   });
 
   it('never repeats an existing query or another suggestion, and caps the count', () => {
@@ -170,13 +217,16 @@ describe('parseSuggestions', () => {
         ]),
         ['frontend engineer REACT'],
         2,
-      ).map((suggestion) => suggestion.query),
+      ).suggestions.map((suggestion) => suggestion.query),
     ).toEqual(['UI Engineer', 'Web Performance Engineer']);
   });
 
   it('cleans each query and reason: control characters, length caps, dashes', () => {
-    const long = `frontend engineer ${'platform '.repeat(20)}`;
-    const [first, second] = parseSuggestions(
+    // Three words, but over the length cap.
+    const long = `frontend ${'a'.repeat(40)} ${'b'.repeat(40)}`;
+    const {
+      suggestions: [first, second],
+    } = parseSuggestions(
       JSON.stringify([
         {
           query: 'a\u0000b c',
@@ -193,7 +243,7 @@ describe('parseSuggestions', () => {
       reason: 'You built the checkout - a payments UI.',
     });
     expect(second.query.length).toBeLessThanOrEqual(MAX_QUERY_LENGTH);
-    expect(second.query.startsWith('frontend engineer platform')).toBe(true);
+    expect(second.query).toBe(`frontend ${'a'.repeat(40)}`);
     expect(second.reason!.length).toBeLessThanOrEqual(MAX_QUERY_REASON_CHARS);
     expect(second.reason).toMatch(/ word\.\.\.$/);
   });
@@ -211,7 +261,7 @@ describe('parseSuggestions', () => {
         ]),
         [],
         6,
-      ),
+      ).suggestions,
     ).toEqual([
       { query: 'ui engineer', reason: null },
       { query: 'web developer', reason: null },
@@ -228,11 +278,11 @@ describe('parseSuggestions', () => {
 });
 
 describe('maxSuggestionsFor', () => {
-  it('asks for 3 English queries plus 3 per non-English Location language', () => {
+  it('asks for 3 English titles plus 1 per non-English Location language', () => {
     expect(maxSuggestionsFor([])).toBe(3);
     expect(maxSuggestionsFor(['US', 'IN', 'GB'])).toBe(3);
-    expect(maxSuggestionsFor(['DE'])).toBe(6);
-    expect(maxSuggestionsFor(['BE', 'AR', 'US'])).toBe(12);
+    expect(maxSuggestionsFor(['DE'])).toBe(4);
+    expect(maxSuggestionsFor(['BE', 'AR', 'US'])).toBe(6);
   });
 });
 
@@ -312,10 +362,10 @@ describe('QueryBuilderService', () => {
   it('asks a non-English Location language for its local queries too', async () => {
     invoke.mockResolvedValue(reply('[]'));
 
-    await service.suggestQueries(PROFILE, [], 6, ['DE'], TODAY);
+    await service.suggestQueries(PROFILE, [], 4, ['DE'], TODAY);
 
     expect(messages()[1]).toContain('German (de)');
-    expect(messages()[1]).toContain('Suggest at most 6 queries in total.');
+    expect(messages()[1]).toContain('Suggest at most 4 queries in total.');
   });
 
   it('returns no suggestions but still reports the usage for unusable output', async () => {
@@ -339,6 +389,26 @@ describe('QueryBuilderService', () => {
     const { suggestions } = await service.suggestQueries(PROFILE, [], 3);
 
     expect(suggestions).toEqual([{ query: 'platform engineer', reason: null }]);
+  });
+
+  it('logs how many over-long queries it dropped', async () => {
+    invoke.mockResolvedValue(
+      reply(
+        JSON.stringify([
+          { query: 'frontend developer react typescript nextjs jest' },
+          { query: 'frontend developer' },
+        ]),
+      ),
+    );
+
+    const { suggestions } = await service.suggestQueries(PROFILE, [], 3);
+
+    expect(suggestions).toEqual([
+      { query: 'frontend developer', reason: null },
+    ]);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Dropped 1 suggested query over 5 words',
+    );
   });
 
   it('makes no call for a count of 0', async () => {

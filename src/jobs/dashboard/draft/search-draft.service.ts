@@ -333,7 +333,8 @@ export class SearchDraftService {
    *    text), or for a `seed` into a draft that has queries: no call, and
    *    an empty list for the first.
    * 3. Otherwise one fast-model call for up to {@link MAX_BUILT_QUERIES}
-   *    queries (local-language ones first, as suggest), each with a reason,
+   *    job titles (local-language ones after the English ones, as
+   *    suggest), each with a reason,
    *    holding the suggest lock (`suggest_started_at`: 409
    *    `MATCH_IN_PROGRESS` while a suggestion or another build runs):
    *    - free while the free match is unused (its tokens are logged, not
@@ -567,7 +568,7 @@ export class SearchDraftService {
    *    than `SUGGEST_LOCK_MS`). Otherwise claims it. Match runs do not
    *    block it: they queue, and auto-score would otherwise block "Suggest
    *    more" for minutes after every search.
-   * 2. `count = min(3, 10 - queries)`, plus 3 per non-English Location
+   * 2. `count = min(3, 10 - queries)`, plus 1 per non-English Location
    *    language in the first term (`maxSuggestionsFor`); 0 returns the
    *    draft with no model call and no charge.
    * 3. Pre-checks the estimated cost plus what the user's queued and running

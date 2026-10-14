@@ -556,27 +556,27 @@ describe('SearchDraftService', () => {
 
       await service.suggest(USER);
 
-      // 3 English plus 3 German.
+      // 3 English plus 1 German.
       expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
         PROFILE.input,
         ['react developer'],
-        6,
+        4,
         ['DE'],
       );
       expect(billing.estimateSuggestCostCents).toHaveBeenCalledWith(
         PROFILE.input,
         ['react developer'],
         ['DE'],
-        6,
+        4,
       );
 
-      const queries = tenQueries().slice(0, 6);
+      const queries = tenQueries().slice(0, 7);
       setUp(settings({ draft_queries: queries, draft_locations: ['DE'] }));
       await service.suggest(USER);
       expect(queryBuilder.suggestQueries).toHaveBeenLastCalledWith(
         PROFILE.input,
         queries,
-        4,
+        3,
         ['DE'],
       );
     });

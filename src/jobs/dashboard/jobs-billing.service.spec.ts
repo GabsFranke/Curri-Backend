@@ -16,7 +16,7 @@ import { judgePromptChars } from '../shared/matching/match-judge.prompt';
 import { buildProfileInput } from '../shared/matching/profile-input';
 import type { JobListing } from '../types/job.types';
 import { JobsBillingService, type PricedJob } from './jobs-billing.service';
-import { suggestPromptChars } from './query-builder.service';
+import { maxSuggestionsFor, suggestPromptChars } from './query-builder.service';
 
 const USER = 'auth0|user-1';
 
@@ -602,15 +602,27 @@ describe('JobsBillingService', () => {
       });
 
       it('scales the completion estimate with the count (never under 3 queries), and doubles it for CJK languages', () => {
+        // 3 English titles plus 1 per non-English Location language.
+        expect(maxSuggestionsFor(['DE'])).toBe(4);
         service.estimateSuggestCostCents(profileInput, existing, [], 1);
-        service.estimateSuggestCostCents(profileInput, existing, ['DE'], 6);
-        service.estimateSuggestCostCents(profileInput, existing, ['JP'], 6);
+        service.estimateSuggestCostCents(
+          profileInput,
+          existing,
+          ['DE'],
+          maxSuggestionsFor(['DE']),
+        );
+        service.estimateSuggestCostCents(
+          profileInput,
+          existing,
+          ['JP'],
+          maxSuggestionsFor(['JP']),
+        );
         service.estimateSuggestCostCents(profileInput, [], [], 7);
 
         const [one, german, japanese, build] = pricedOn('fast-model');
         expect(one.completionTokens).toBe(225);
-        expect(german.completionTokens).toBe(450);
-        expect(japanese.completionTokens).toBe(900);
+        expect(german.completionTokens).toBe(300);
+        expect(japanese.completionTokens).toBe(600);
         expect(build.completionTokens).toBe(525);
         expect(german.promptTokens).toBeGreaterThan(one.promptTokens);
       });

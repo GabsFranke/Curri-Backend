@@ -75,7 +75,7 @@ export class SearchDraftController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Append up to 3 AI query suggestions to the draft (billed per token)',
+      'Append up to 3 AI job titles to the draft, plus one per non-English Location language (billed per token)',
   })
   @ApiOkResponse({ type: SuggestQueriesResponseDto })
   @ApiPaymentRequiredResponse({

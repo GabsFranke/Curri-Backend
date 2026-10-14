@@ -99,7 +99,7 @@ export class BuiltQueriesDto {
   @ApiProperty({
     type: [String],
     description:
-      'The AI starter list built from the whole profile, at most 7 (local-language ones first); empty without anything to build from. Their reasons are in the draft (aiQueryReasons).',
+      'The AI starter list of job titles built from the whole profile, at most 7 (English first, then at most one per non-English Location language); empty without anything to build from. Their reasons are in the draft (aiQueryReasons).',
   })
   queries: string[];
 
@@ -131,7 +131,8 @@ export class BuildQueriesResponseDto {
 export class SuggestQueriesResponseDto {
   @ApiProperty({
     type: [String],
-    description: '0-3 suggestions, already appended to the draft',
+    description:
+      '0-3 job titles, plus at most one per non-English Location language, already appended to the draft',
   })
   suggestions: string[];
 
