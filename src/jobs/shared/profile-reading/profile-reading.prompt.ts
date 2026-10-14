@@ -1,9 +1,6 @@
-import { SectionType } from '@prisma/client';
-import { wrapUntrusted } from '../llm/untrusted-text.util';
-
 /**
  * Version of {@link PROFILE_READING_SYSTEM_PROMPT} and of the input built by
- * {@link buildProfileReadingInput}. Stored with every reading, so a reading
+ * `buildProfileInput`. Stored with every reading, so a reading
  * made with another version is stale and read again.
  *
  * - 1: the prompt tested in the scoring experiment, plus `statedYears` and
@@ -37,68 +34,3 @@ Rules:
 - roleStrengths: for EVERY category, 0 to 100, how well the candidate's actual work fits a job in that category (100 = their main work, 60 = substantial related work, 30 = some exposure, 0 = none).
 - statedYears: the total years of experience the profile itself claims (for example "3+ years" is 3), or null when it claims none.
 - Write every text in English.`;
-
-/** Keys removed from every profile item, at any depth, before the reading. */
-const PII_KEYS = new Set([
-  'email',
-  'phone',
-  'links',
-  'location',
-  'user_facing_msg',
-]);
-
-/**
- * Keys also removed, at any depth, from ABOUT_ME items: the person's name.
- * Elsewhere `name` names a certification, an award or a project and stays.
- */
-const ABOUT_ME_PII_KEYS = new Set([...PII_KEYS, 'name', 'lastName']);
-
-/** `value` without any of `keys`, at any depth. */
-function withoutKeys(value: unknown, keys: ReadonlySet<string>): unknown {
-  if (Array.isArray(value)) {
-    return value.map((child) => withoutKeys(child, keys));
-  }
-  if (typeof value === 'object' && value !== null) {
-    return Object.fromEntries(
-      Object.entries(value)
-        .filter(([key]) => !keys.has(key))
-        .map(([key, child]) => [key, withoutKeys(child, keys)]),
-    );
-  }
-  return value;
-}
-
-/**
- * The data of one item of `sectionType` without its PII: email, phone,
- * links, location and user_facing_msg at any depth in every item, and
- * `name` and `lastName` at any depth in an ABOUT_ME item.
- */
-export function stripPii(value: unknown, sectionType: string): unknown {
-  return withoutKeys(
-    value,
-    sectionType === SectionType.ABOUT_ME ? ABOUT_ME_PII_KEYS : PII_KEYS,
-  );
-}
-
-/** One ACTIVE profile item as the reading sees it. */
-export interface ProfileReadingSourceItem {
-  section_type: string;
-  data: unknown;
-}
-
-/**
- * The user message of the reading: one `## <SECTION_TYPE>` block per item
- * with its data as JSON (PII removed, {@link stripPii}), blocks separated by
- * a blank line, fenced in `<profile>` tags.
- */
-export function buildProfileReadingInput(
-  items: ProfileReadingSourceItem[],
-): string {
-  const blocks = items
-    .map(
-      (item) =>
-        `## ${item.section_type}\n${JSON.stringify(stripPii(item.data, item.section_type))}`,
-    )
-    .join('\n\n');
-  return wrapUntrusted('profile', blocks);
-}

@@ -5,8 +5,8 @@ import type { LoggerService } from '../../../logger/logger.service';
 import { ProfileChunkGeneratorService } from '../../../profile-data/services/profile-chunk-generator.service';
 import type { RequirementExtractorService } from '../extraction/requirement-extractor.service';
 import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
+import { buildProfileInput } from '../matching/profile-input';
 import {
-  buildProfileReadingInput,
   PROFILE_READING_PROMPT_VERSION,
   PROFILE_READING_SYSTEM_PROMPT,
 } from './profile-reading.prompt';
@@ -605,7 +605,7 @@ describe('ProfileReadingService', () => {
       expect(estimate).toEqual({
         promptChars:
           PROFILE_READING_SYSTEM_PROMPT.length +
-          buildProfileReadingInput(ITEMS).length,
+          buildProfileInput(ITEMS).length,
         items: ITEMS.length,
         underWay: false,
       });

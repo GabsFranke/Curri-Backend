@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { Injectable } from '@nestjs/common';
+import { buildProfileInput } from '../matching/profile-input';
 import {
   ChunkType,
   Prisma,
@@ -28,7 +29,6 @@ import {
 import {
   PROFILE_READING_PROMPT_VERSION,
   PROFILE_READING_SYSTEM_PROMPT,
-  buildProfileReadingInput,
 } from './profile-reading.prompt';
 import {
   type ProfileReadingV1,
@@ -588,7 +588,7 @@ export class ProfileReadingService {
   /**
    * The reading call a match run started now would make, sized from the
    * profile as `read` would send it (the system prompt and
-   * `buildProfileReadingInput` of the active items, in the same order),
+   * `buildProfileInput` of the active items, in the same order),
    * and whether a reading of the current profile is under way. Null when
    * it would make none: the user has no profile items, the current profile
    * and prompt version already have a done reading, or that profile was
@@ -619,8 +619,7 @@ export class ProfileReadingService {
     }
     return {
       promptChars:
-        PROFILE_READING_SYSTEM_PROMPT.length +
-        buildProfileReadingInput(items).length,
+        PROFILE_READING_SYSTEM_PROMPT.length + buildProfileInput(items).length,
       items: items.length,
       underWay:
         row?.status === 'running' &&
@@ -822,7 +821,7 @@ export class ProfileReadingService {
     modelName: string,
     items: ActiveItem[],
   ): Promise<{ text: string; usage: TokenUsage }> {
-    const input = buildProfileReadingInput(items);
+    const input = buildProfileInput(items);
     // A match run is waiting on it: ahead of the bulk extractions.
     const response = await this.extractor.runQualityModelCall('high', () =>
       withThrottleRetry(
