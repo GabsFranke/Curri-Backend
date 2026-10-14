@@ -32,10 +32,12 @@ import {
 import { isJsonObject } from '../json-object.util';
 import {
   MAX_BUILT_QUERIES,
+  QUERY_PROMPT_VERSION,
   QueryBuilderService,
   type QuerySuggestion,
   QuerySuggestions,
   dedupeQueries,
+  isTooLongAiQuery,
   localLanguages,
   maxSuggestionsFor,
 } from '../query-builder.service';
@@ -85,7 +87,8 @@ interface BuiltList {
 
 /**
  * A cached build: its list, and the profile fingerprint and the Location
- * languages ({@link buildLanguages}) it was built for.
+ * languages ({@link buildLanguages}) it was built for. It is stored with
+ * the {@link QUERY_PROMPT_VERSION} it was built with.
  */
 interface CachedBuild extends BuiltList {
   fingerprint: string;
@@ -116,14 +119,17 @@ function toBuiltList(suggestions: readonly QuerySuggestion[]): BuiltList {
 
 /**
  * The cached build in `preferences.jobs_initial_queries`, or null when none
- * is usable: an earlier format (no fingerprint or no languages) or
- * malformed JSON.
+ * is usable: built with another prompt version or none
+ * ({@link QUERY_PROMPT_VERSION}), an earlier format (no fingerprint or no
+ * languages) or malformed JSON. Its queries pass the word guard of fresh
+ * ones ({@link isTooLongAiQuery}): a longer one is dropped with its reason.
  */
 function readCachedBuild(
   value: Prisma.JsonValue | undefined,
 ): CachedBuild | null {
   if (
     !isJsonObject(value) ||
+    value.promptVersion !== QUERY_PROMPT_VERSION ||
     typeof value.fingerprint !== 'string' ||
     !Array.isArray(value.queries) ||
     !Array.isArray(value.languages) ||
@@ -131,7 +137,9 @@ function readCachedBuild(
   ) {
     return null;
   }
-  const queries = dedupeQueries(value.queries);
+  const queries = dedupeQueries(value.queries).filter(
+    (query) => !isTooLongAiQuery(query),
+  );
   const keys = new Set(queries.map(queryKey));
   return {
     queries,
@@ -323,12 +331,13 @@ export class SearchDraftService {
    * `POST queries/build`: the AI builds the starter list from the whole
    * profile and writes it into the draft.
    *
-   * 1. The cached list of the current profile and Location languages
-   *    (`preferences.jobs_initial_queries`, keyed by the profile
-   *    fingerprint the scores use and the sorted non-English Location
-   *    languages) is returned with no call and no charge. A cached empty
-   *    list counts only while the free match is unused: a paid build calls
-   *    again, so a user can always pay to retry.
+   * 1. The cached list of the current prompt, profile and Location
+   *    languages (`preferences.jobs_initial_queries`, keyed by
+   *    {@link QUERY_PROMPT_VERSION}, the profile fingerprint the scores use
+   *    and the sorted non-English Location languages; its queries pass the
+   *    word guard again) is returned with no call and no charge. A cached
+   *    empty list counts only while the free match is unused: a paid build
+   *    calls again, so a user can always pay to retry.
    * 2. Without anything to build from (no experience, skills or about-me
    *    text), or for a `seed` into a draft that has queries: no call, and
    *    an empty list for the first.
@@ -342,7 +351,8 @@ export class SearchDraftService {
    *    - after it, paid: the balance pre-check of suggest (402), and the
    *      actual usage charged once, after the draft is written.
    *    A failed call is a 503: nothing is charged, cached or written. The
-   *    list is cached with the fingerprint and the languages: a free one
+   *    list is cached with the prompt version, the fingerprint and the
+   *    languages: a free one
    *    even when empty (so an empty free build is not repeated for free), a
    *    paid one only with queries.
    *
@@ -529,6 +539,7 @@ export class SearchDraftService {
       await this.userState.setPreference(userId, INITIAL_QUERIES_PREFERENCE, {
         queries: built.queries,
         reasons: built.reasons,
+        promptVersion: QUERY_PROMPT_VERSION,
         fingerprint: key.fingerprint,
         languages: key.languages,
         builtAt: new Date().toISOString(),

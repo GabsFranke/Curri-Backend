@@ -14,7 +14,10 @@ import {
 } from '../core/jobs-dashboard.constants';
 import { JobsBillingService } from '../jobs-billing.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
-import { QueryBuilderService } from '../query-builder.service';
+import {
+  QUERY_PROMPT_VERSION,
+  QueryBuilderService,
+} from '../query-builder.service';
 import { SearchDraftService, toDraftFields } from './search-draft.service';
 
 const USER = 'auth0|user-a';
@@ -843,6 +846,7 @@ describe('SearchDraftService', () => {
     const CACHE = {
       queries: ['frontend engineer react', 'web developer'],
       reasons: { 'frontend engineer react': 'You built React UIs.' },
+      promptVersion: QUERY_PROMPT_VERSION,
       fingerprint: 'fp-current',
       languages: [] as string[],
       builtAt: '2026-10-13T10:00:00.000Z',
@@ -884,6 +888,7 @@ describe('SearchDraftService', () => {
       expect(setPreference).toHaveBeenCalledWith(USER, 'jobs_initial_queries', {
         queries: ['frontend engineer react', 'ui engineer typescript'],
         reasons: { 'frontend engineer react': 'You built React UIs.' },
+        promptVersion: QUERY_PROMPT_VERSION,
         fingerprint: 'fp-current',
         languages: [],
         builtAt: expect.any(String),
@@ -949,6 +954,64 @@ describe('SearchDraftService', () => {
           'ui engineer typescript',
         ]);
       }
+    });
+
+    it('builds again from a cached list of another prompt version or of none, an empty free one too', async () => {
+      const { promptVersion, ...withoutVersion } = CACHE;
+      for (const cached of [
+        { ...CACHE, promptVersion: promptVersion - 1 },
+        withoutVersion,
+        { ...withoutVersion, queries: [], reasons: {} },
+      ]) {
+        setUp(settings());
+        queryBuilder.suggestQueries.mockResolvedValue({
+          suggestions: BUILT,
+          usage: USAGE,
+        });
+        getPreferences.mockResolvedValue({ jobs_initial_queries: cached });
+
+        const result = await service.build(USER, 'seed');
+
+        expect(queryBuilder.suggestQueries).toHaveBeenCalledTimes(1);
+        expect(result.built.queries).toEqual([
+          'frontend engineer react',
+          'ui engineer typescript',
+        ]);
+        // Cached again under the current version.
+        expect(setPreference).toHaveBeenCalledWith(
+          USER,
+          'jobs_initial_queries',
+          expect.objectContaining({ promptVersion: QUERY_PROMPT_VERSION }),
+        );
+      }
+    });
+
+    it('drops a cached query over 5 words with its reason, and serves the rest with no call', async () => {
+      getPreferences.mockResolvedValue({
+        jobs_initial_queries: {
+          ...CACHE,
+          queries: [
+            'frontend developer react typescript nextjs jest',
+            ...CACHE.queries,
+          ],
+          reasons: {
+            ...CACHE.reasons,
+            'frontend developer react typescript nextjs jest':
+              'You know these tools.',
+          },
+        },
+      });
+
+      const result = await service.build(USER, 'seed');
+
+      expect(queryBuilder.suggestQueries).not.toHaveBeenCalled();
+      expect(result.built.queries).toEqual(CACHE.queries);
+      expect(result.draft).toEqual(
+        expect.objectContaining({
+          queries: CACHE.queries,
+          aiQueryReasons: CACHE.reasons,
+        }),
+      );
     });
 
     it('builds fresh, with the new languages, once a Location adds a language since the cached list', async () => {

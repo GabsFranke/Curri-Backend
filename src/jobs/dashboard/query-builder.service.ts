@@ -37,6 +37,14 @@ export const MAX_LOCAL_QUERIES_PER_LANGUAGE = 1;
  */
 export const MAX_AI_QUERY_WORDS = 5;
 
+/**
+ * Whether a cleaned AI query ({@link cleanQuery}) has more than
+ * {@link MAX_AI_QUERY_WORDS} words.
+ */
+export function isTooLongAiQuery(query: string): boolean {
+  return query.split(' ').length > MAX_AI_QUERY_WORDS;
+}
+
 /** Longest query this service produces, in characters. */
 export const MAX_QUERY_LENGTH = 80;
 
@@ -56,8 +64,17 @@ export const SUGGEST_MAX_TOKENS = 1500;
 const PROMPT_QUERY_MAX_CHARS = 200;
 
 /**
+ * Version of the suggest and build prompt: {@link SUGGEST_SYSTEM_PROMPT}
+ * and {@link buildSuggestMessage}. Bump it whenever either changes: a
+ * cached build of another version, or of none (the prompt before short
+ * English titles), is built again.
+ */
+export const QUERY_PROMPT_VERSION = 2;
+
+/**
  * System prompt of the suggest and build calls (fast model, no
- * temperature). The user message is {@link buildSuggestMessage}.
+ * temperature). The user message is {@link buildSuggestMessage}. A change
+ * here bumps {@link QUERY_PROMPT_VERSION}.
  */
 export const SUGGEST_SYSTEM_PROMPT = `You suggest job board searches for one candidate. Each search is one job title: job boards match every word of a search, so a short title finds the most relevant jobs.
 
@@ -266,7 +283,7 @@ export function parseSuggestions(
       continue;
     }
     const query = cleanQuery(item.query);
-    if (query.split(' ').length > MAX_AI_QUERY_WORDS) {
+    if (isTooLongAiQuery(query)) {
       tooLong += 1;
       continue;
     }
