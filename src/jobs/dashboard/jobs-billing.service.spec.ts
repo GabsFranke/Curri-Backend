@@ -430,6 +430,93 @@ describe('JobsBillingService', () => {
         },
       );
 
+      it('answers a prefix whose cost is the estimate of that prefix, on a mixed cached, uncached and unresolved list', () => {
+        const jobs: PricedJob[] = [
+          ...run(4, true),
+          { listing: null, cached: false },
+          ...run(5),
+          // Too short to extract: never scored, costs nothing.
+          { listing: posting(40), cached: false },
+          { listing: null, cached: false },
+          ...run(3, true),
+        ];
+        const full = service.estimateRunCostCents(jobs, OPTIONS);
+
+        for (const budget of [0, 1, full / 3, full / 2, full - 0.0001, full]) {
+          for (const max of [jobs.length, 7]) {
+            const prefix = service.largestAffordablePrefix(
+              jobs,
+              budget,
+              max,
+              OPTIONS,
+            );
+            expect(prefix.costCents).toBe(
+              service.estimateRunCostCents(jobs.slice(0, prefix.jobs), OPTIONS),
+            );
+            expect(prefix.costCents).toBeLessThanOrEqual(budget);
+            if (prefix.jobs < Math.min(jobs.length, max)) {
+              expect(
+                service.estimateRunCostCents(
+                  jobs.slice(0, prefix.jobs + 1),
+                  OPTIONS,
+                ),
+              ).toBeGreaterThan(budget);
+            }
+            expect(
+              service.estimateWithPrefix(jobs, budget, max, OPTIONS),
+            ).toEqual({ costCents: full, prefix });
+          }
+        }
+      });
+
+      it('prices each call once and quietly, however many prefixes it compares', () => {
+        // 57 jobs: 40 cached (a judge call each) and 17 uncached (an
+        // extraction and a judge call each): 74 priced calls.
+        const jobs = [...run(40, true), ...run(17)];
+
+        for (const estimate of [
+          () => service.estimateRunCostCents(jobs, OPTIONS),
+          () =>
+            service.largestAffordablePrefix(jobs, 1e9, jobs.length, OPTIONS),
+          () => service.estimateWithPrefix(jobs, 1e9, jobs.length, OPTIONS),
+        ]) {
+          billing.calculateCostInCents.mockClear();
+          estimate();
+          expect(billing.calculateCostInCents).toHaveBeenCalledTimes(74);
+          for (const [, options] of billing.calculateCostInCents.mock.calls) {
+            expect(options).toEqual({ quiet: true });
+          }
+        }
+        expect(pricedOn('fast-model')).toHaveLength(57);
+        expect(pricedOn('quality-model')).toHaveLength(17);
+
+        // A walk that stops early prices no job past the first over.
+        const tenJobs = service.estimateRunCostCents(
+          jobs.slice(0, 10),
+          OPTIONS,
+        );
+        billing.calculateCostInCents.mockClear();
+        expect(
+          service.largestAffordablePrefix(jobs, tenJobs, jobs.length, OPTIONS),
+        ).toEqual({ jobs: 10, costCents: tenJobs });
+        expect(billing.calculateCostInCents).toHaveBeenCalledTimes(11);
+      });
+
+      it('logs one line per estimate, none per priced call', () => {
+        const jobs = [...run(3, true), ...run(2)];
+        const cost = service.estimateRunCostCents(jobs, OPTIONS);
+        service.largestAffordablePrefix(jobs, 1e9, jobs.length, OPTIONS);
+        service.estimateWithPrefix(jobs, 1e9, jobs.length, OPTIONS);
+
+        expect((logger.debug as jest.Mock).mock.calls).toEqual([
+          [`Estimated 5 job(s) (2 uncached): ${cost} cents`],
+          [`Affordable: 5 of 5 job(s) within 1000000000 cents (${cost} cents)`],
+          [
+            `Estimated 5 job(s) (2 uncached): ${cost} cents; affordable: 5 within 1000000000 cents (${cost} cents)`,
+          ],
+        ]);
+      });
+
       it('fits nothing when the first job is over the budget, and everything within it', () => {
         const jobs = run(3);
         const first = service.estimateRunCostCents(jobs.slice(0, 1), OPTIONS);

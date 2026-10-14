@@ -50,6 +50,45 @@ const EXTRACTION_COMPLETION_TOKENS = 160;
  */
 const JUDGE_COMPLETION_TOKENS = 1500;
 
+/** The sum of `costs` as an estimate reports it: rounded to 4 places. */
+function roundedSum(costs: Iterable<Decimal>): number {
+  let total = new Decimal(0);
+  for (const cost of costs) {
+    total = total.plus(cost);
+  }
+  return total.toDecimalPlaces(4).toNumber();
+}
+
+/**
+ * The largest `k` whose first `k` costs sum, rounded as
+ * {@link roundedSum} rounds, to at most `budgetCents`, with that sum. The
+ * costs are never negative, so the walk stops (and reads no more costs) at
+ * the first prefix over.
+ */
+function affordablePrefix(
+  costs: Iterable<Decimal>,
+  budgetCents: number,
+): AffordablePrefix {
+  let running = new Decimal(0);
+  let jobs = 0;
+  let costCents = 0;
+  for (const cost of costs) {
+    running = running.plus(cost);
+    const rounded = running.toDecimalPlaces(4).toNumber();
+    if (!(rounded <= budgetCents)) {
+      break;
+    }
+    jobs += 1;
+    costCents = rounded;
+  }
+  return { jobs, costCents };
+}
+
+/** How many of `jobs` have no cached requirements. */
+function uncachedCount(jobs: readonly PricedJob[]): number {
+  return jobs.filter((job) => !job.cached).length;
+}
+
 /** `tokens` with {@link ESTIMATE_HEADROOM}. */
 function withHeadroom(tokens: number): number {
   return Math.ceil(tokens * ESTIMATE_HEADROOM);
@@ -105,6 +144,14 @@ export interface AffordablePrefix {
   jobs: number;
   /** The estimate of those jobs; 0 when none fit. */
   costCents: number;
+}
+
+/** {@link JobsBillingService.estimateWithPrefix}'s answer. */
+export interface EstimateWithPrefix {
+  /** {@link JobsBillingService.estimateRunCostCents} of every job. */
+  costCents: number;
+  /** {@link JobsBillingService.largestAffordablePrefix} of the jobs. */
+  prefix: AffordablePrefix;
 }
 
 /** What a request cost (contract 3.1 `ChargeSummary`). */
@@ -180,51 +227,24 @@ export class JobsBillingService {
    * at the extractor's field caps). Every token count gets the headroom. A
    * listing the extractor skips for a short description costs nothing: it
    * makes no call and is never scored. Never decreases as jobs are added.
-   * Makes no LLM call.
+   * Makes no LLM call; prices each call once, logging one line.
    */
   estimateRunCostCents(
     jobs: readonly PricedJob[],
     options: RunPricingOptions,
   ): number {
-    const quality = this.modelName('quality');
-    const fast = this.modelName('fast');
-    // Priced call by call: a tiered price depends on one call's prompt size.
-    const extractionCost = (promptChars: number): Decimal =>
-      this.billingService.calculateCostInCents({
-        model: quality,
-        promptTokens: tokensOf(promptChars),
-        completionTokens: withHeadroom(EXTRACTION_COMPLETION_TOKENS),
-      });
-    const judgeCost = (job: PricedJob): Decimal =>
-      this.billingService.calculateCostInCents({
-        model: fast,
-        promptTokens: tokensOf(
-          judgePromptChars(job.listing, options.profileChars),
-        ),
-        completionTokens: withHeadroom(JUDGE_COMPLETION_TOKENS),
-      });
-
-    let cost = new Decimal(0);
-    for (const job of jobs) {
-      if (job.listing === null) {
-        cost = cost
-          .plus(extractionCost(MAX_EXTRACTION_PROMPT_CHARS))
-          .plus(judgeCost(job));
-      } else if (hasExtractableDescription(job.listing)) {
-        if (!job.cached) {
-          cost = cost.plus(extractionCost(extractionPromptChars(job.listing)));
-        }
-        cost = cost.plus(judgeCost(job));
-      }
-    }
-
-    return cost.toDecimalPlaces(4).toNumber();
+    const costCents = roundedSum(this.jobCosts(jobs, options));
+    this.logger.debug(
+      `Estimated ${jobs.length} job(s) (${uncachedCount(jobs)} uncached): ${costCents} cents`,
+    );
+    return costCents;
   }
 
   /**
    * The largest `k <= min(jobs.length, maxJobs)` whose first `k` jobs have
    * an {@link estimateRunCostCents} within `budgetCents`, with that estimate.
-   * A binary search: the estimate never decreases as jobs are added.
+   * Each job of the walk is priced once; the running sum is rounded as the
+   * estimate rounds it, and the estimate never decreases as jobs are added.
    */
   largestAffordablePrefix(
     jobs: readonly PricedJob[],
@@ -232,20 +252,86 @@ export class JobsBillingService {
     maxJobs: number,
     options: RunPricingOptions,
   ): AffordablePrefix {
-    let low = 0;
-    let high = Math.max(0, Math.min(jobs.length, maxJobs));
-    let lowCost = 0;
-    while (low < high) {
-      const middle = Math.ceil((low + high) / 2);
-      const cost = this.estimateRunCostCents(jobs.slice(0, middle), options);
-      if (cost <= budgetCents) {
-        low = middle;
-        lowCost = cost;
+    const prefix = affordablePrefix(
+      this.jobCosts(jobs.slice(0, Math.max(0, maxJobs)), options),
+      budgetCents,
+    );
+    this.logger.debug(
+      `Affordable: ${prefix.jobs} of ${jobs.length} job(s) within ${budgetCents} cents (${prefix.costCents} cents)`,
+    );
+    return prefix;
+  }
+
+  /**
+   * {@link estimateRunCostCents} of `jobs` and their
+   * {@link largestAffordablePrefix}, pricing each job once for both: the
+   * estimate of a selection and how much of it the balance covers.
+   */
+  estimateWithPrefix(
+    jobs: readonly PricedJob[],
+    budgetCents: number,
+    maxJobs: number,
+    options: RunPricingOptions,
+  ): EstimateWithPrefix {
+    const costs = [...this.jobCosts(jobs, options)];
+    const costCents = roundedSum(costs);
+    const prefix = affordablePrefix(
+      costs.slice(0, Math.max(0, maxJobs)),
+      budgetCents,
+    );
+    this.logger.debug(
+      `Estimated ${jobs.length} job(s) (${uncachedCount(jobs)} uncached): ${costCents} cents; affordable: ${prefix.jobs} within ${budgetCents} cents (${prefix.costCents} cents)`,
+    );
+    return { costCents, prefix };
+  }
+
+  /**
+   * The estimated cost of each job of `jobs`, in order, unrounded (see
+   * {@link estimateRunCostCents}): its extraction when uncached, then its
+   * judge call; 0 for a listing the extractor skips. Each job is priced as
+   * it is read, so a walk that stops early prices no more; every call is
+   * priced quietly (`calculateCostInCents` logs no debug line).
+   */
+  private *jobCosts(
+    jobs: readonly PricedJob[],
+    options: RunPricingOptions,
+  ): Generator<Decimal> {
+    const quality = this.modelName('quality');
+    const fast = this.modelName('fast');
+    // Priced call by call: a tiered price depends on one call's prompt size.
+    const extractionCost = (promptChars: number): Decimal =>
+      this.billingService.calculateCostInCents(
+        {
+          model: quality,
+          promptTokens: tokensOf(promptChars),
+          completionTokens: withHeadroom(EXTRACTION_COMPLETION_TOKENS),
+        },
+        { quiet: true },
+      );
+    const judgeCost = (job: PricedJob): Decimal =>
+      this.billingService.calculateCostInCents(
+        {
+          model: fast,
+          promptTokens: tokensOf(
+            judgePromptChars(job.listing, options.profileChars),
+          ),
+          completionTokens: withHeadroom(JUDGE_COMPLETION_TOKENS),
+        },
+        { quiet: true },
+      );
+
+    for (const job of jobs) {
+      if (job.listing === null) {
+        yield extractionCost(MAX_EXTRACTION_PROMPT_CHARS).plus(judgeCost(job));
+      } else if (!hasExtractableDescription(job.listing)) {
+        yield new Decimal(0);
       } else {
-        high = middle - 1;
+        const extraction = job.cached
+          ? new Decimal(0)
+          : extractionCost(extractionPromptChars(job.listing));
+        yield extraction.plus(judgeCost(job));
       }
     }
-    return { jobs: low, costCents: lowCost };
   }
 
   /**

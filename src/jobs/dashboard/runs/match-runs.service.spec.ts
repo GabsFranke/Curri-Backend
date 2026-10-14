@@ -126,10 +126,7 @@ describe('MatchRunsService', () => {
     'isFreeMatchUsed' | 'countFilledSections' | 'activeRuns' | 'heldCents',
     jest.Mock
   >;
-  let billing: Record<
-    'getBalanceCents' | 'estimateRunCostCents' | 'largestAffordablePrefix',
-    jest.Mock
-  >;
+  let billing: Record<'getBalanceCents' | 'estimateWithPrefix', jest.Mock>;
   let pricing: { price: jest.Mock; profileChars: jest.Mock };
   let selections: { resolve: jest.Mock };
   let queue: Record<'recover' | 'enqueue' | 'scoreCard' | 'cancel', jest.Mock>;
@@ -158,10 +155,11 @@ describe('MatchRunsService', () => {
     };
     billing = {
       getBalanceCents: jest.fn().mockResolvedValue(100),
-      estimateRunCostCents: jest.fn().mockReturnValue(2.5),
-      largestAffordablePrefix: jest
-        .fn()
-        .mockReturnValue({ jobs: 2, costCents: 2.5 }),
+      // The estimate and the affordable prefix, each job priced once.
+      estimateWithPrefix: jest.fn().mockReturnValue({
+        costCents: 2.5,
+        prefix: { jobs: 2, costCents: 2.5 },
+      }),
     };
     pricing = {
       price: jest.fn((states: Array<{ posting_id: string }>) =>
@@ -237,7 +235,8 @@ describe('MatchRunsService', () => {
       ];
       expect([...options.pending].sort()).toEqual([ID(6), ID(7), ID(9)].sort());
       expect(options.free).toBe(false);
-      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
+      expect(billing.estimateWithPrefix).toHaveBeenCalledTimes(1);
+      expect(billing.estimateWithPrefix).toHaveBeenCalledWith(
         expect.any(Array),
         59.5,
         2,
@@ -288,14 +287,14 @@ describe('MatchRunsService', () => {
         sufficientBalance: true,
         affordableJobs: 2,
       });
-      expect(billing.estimateRunCostCents).not.toHaveBeenCalled();
+      expect(billing.estimateWithPrefix).not.toHaveBeenCalled();
     });
 
     it('reports an insufficient available balance', async () => {
       billing.getBalanceCents.mockResolvedValue(2);
-      billing.largestAffordablePrefix.mockReturnValue({
-        jobs: 1,
-        costCents: 1,
+      billing.estimateWithPrefix.mockReturnValue({
+        costCents: 2.5,
+        prefix: { jobs: 1, costCents: 1 },
       });
 
       expect(
@@ -313,11 +312,7 @@ describe('MatchRunsService', () => {
       });
 
       expect(pricing.profileChars).toHaveBeenCalledWith(USER);
-      expect(billing.estimateRunCostCents).toHaveBeenCalledWith(
-        expect.any(Array),
-        { profileChars: PROFILE_CHARS },
-      );
-      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
+      expect(billing.estimateWithPrefix).toHaveBeenCalledWith(
         expect.any(Array),
         expect.any(Number),
         expect.any(Number),
@@ -339,7 +334,7 @@ describe('MatchRunsService', () => {
         availableCents: 0,
         sufficientBalance: false,
       });
-      expect(billing.largestAffordablePrefix).toHaveBeenCalledWith(
+      expect(billing.estimateWithPrefix).toHaveBeenCalledWith(
         expect.any(Array),
         0,
         expect.any(Number),
@@ -390,8 +385,10 @@ describe('MatchRunsService', () => {
         expect.objectContaining({ free: false }),
       );
       expect(pricing.price).toHaveBeenCalledWith(resolution().states);
-      expect(billing.estimateRunCostCents).toHaveBeenCalledWith(
+      expect(billing.estimateWithPrefix).toHaveBeenCalledWith(
         expect.any(Array),
+        expect.any(Number),
+        expect.any(Number),
         { profileChars: PROFILE_CHARS },
       );
       expect(estimate).toMatchObject({

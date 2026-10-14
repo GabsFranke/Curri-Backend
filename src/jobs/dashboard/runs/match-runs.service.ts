@@ -112,9 +112,6 @@ export class MatchRunsService {
       free,
     });
     const priced = await this.pricing.price(resolved.states);
-    const estimatedCostCents = free
-      ? 0
-      : this.billing.estimateRunCostCents(priced, { profileChars });
     const reserved = await this.userState.heldCents(
       this.prisma,
       userId,
@@ -127,6 +124,13 @@ export class MatchRunsService {
         .toDecimalPlaces(4)
         .toNumber(),
     );
+    // The estimate and what the balance covers, each job priced once.
+    const paid = free
+      ? null
+      : this.billing.estimateWithPrefix(priced, availableCents, priced.length, {
+          profileChars,
+        });
+    const estimatedCostCents = paid?.costCents ?? 0;
     const cachedJobs = priced.filter((job) => job.cached).length;
     const bulk = active.filter((run) => run.lane === 'bulk');
 
@@ -154,14 +158,7 @@ export class MatchRunsService {
       reservedCents: reserved,
       availableCents,
       sufficientBalance: free || availableCents >= estimatedCostCents,
-      affordableJobs: free
-        ? priced.length
-        : this.billing.largestAffordablePrefix(
-            priced,
-            availableCents,
-            priced.length,
-            { profileChars },
-          ).jobs,
+      affordableJobs: paid?.prefix.jobs ?? priced.length,
       queueAhead: {
         runs: bulk.length,
         jobs: bulk.reduce((sum, run) => sum + pendingPostingIds(run).length, 0),
