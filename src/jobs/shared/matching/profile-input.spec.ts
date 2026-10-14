@@ -34,6 +34,54 @@ describe('profile input', () => {
     });
   });
 
+  it.each(['project_url', 'url', 'credential_url', 'credential_id'])(
+    'removes %s at the top and nested, in every section',
+    (key) => {
+      for (const section of ['PROJECTS', 'CERTIFICATIONS', 'ABOUT_ME']) {
+        expect(
+          stripPii(
+            {
+              [key]: 'https://example.com/ada',
+              description: 'Built a billing API',
+              items: [{ [key]: 'ABC-123', title: 'Kept' }],
+              meta: { inner: { [key]: 'x', kept: true } },
+            },
+            section,
+          ),
+        ).toEqual({
+          description: 'Built a billing API',
+          items: [{ title: 'Kept' }],
+          meta: { inner: { kept: true } },
+        });
+      }
+    },
+  );
+
+  it('leaves no URL or credential id in the profile the judge reads', () => {
+    const input = buildProfileInput([
+      {
+        section_type: 'PROJECTS',
+        data: {
+          project_name: 'Billing rewrite',
+          project_url: 'https://github.com/ada/billing',
+          links: [{ url: 'https://ada.dev' }],
+        },
+      },
+      {
+        section_type: 'CERTIFICATIONS',
+        data: {
+          name: 'AWS Certified Developer',
+          credential_id: 'AWS-ADA-42',
+          credential_url: 'https://aws.example/verify/42',
+        },
+      },
+    ]);
+
+    expect(input).toContain('Billing rewrite');
+    expect(input).toContain('AWS Certified Developer');
+    expect(input).not.toMatch(/https?:|AWS-ADA-42/);
+  });
+
   it('removes name and lastName at any depth from ABOUT_ME only', () => {
     expect(
       stripPii(

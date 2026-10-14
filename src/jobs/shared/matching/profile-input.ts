@@ -2,13 +2,21 @@ import { createHash } from 'crypto';
 import { SectionType } from '@prisma/client';
 import { wrapUntrusted } from '../llm/untrusted-text.util';
 
-/** Keys removed from every profile item, at any depth, before a model reads it. */
+/**
+ * Keys removed from every profile item, at any depth, before a model reads
+ * it: contact details, links and URLs (they can name the person), and a
+ * credential's id.
+ */
 const PII_KEYS = new Set([
   'email',
   'phone',
   'links',
   'location',
   'user_facing_msg',
+  'project_url',
+  'url',
+  'credential_url',
+  'credential_id',
 ]);
 
 /**
@@ -34,8 +42,9 @@ function withoutKeys(value: unknown, keys: ReadonlySet<string>): unknown {
 
 /**
  * The data of one item of `sectionType` without its PII: email, phone,
- * links, location and user_facing_msg at any depth in every item, and
- * `name` and `lastName` at any depth in an ABOUT_ME item.
+ * links, location, user_facing_msg, project_url, url, credential_url and
+ * credential_id at any depth in every item, and `name` and `lastName` at
+ * any depth in an ABOUT_ME item.
  */
 export function stripPii(value: unknown, sectionType: string): unknown {
   return withoutKeys(
