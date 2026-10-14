@@ -1,5 +1,6 @@
 import {
   buildProfileInput,
+  hasSearchSignal,
   profileFingerprint,
   stripPii,
 } from './profile-input';
@@ -161,4 +162,47 @@ describe('profile input', () => {
     );
     expect(profileFingerprint(['a'])).toMatch(/^[0-9a-f]{32}$/);
   });
+
+  it.each<[string, Array<{ section_type: string; data: unknown }>, boolean]>([
+    [
+      'an experience',
+      [{ section_type: 'EXPERIENCE', data: { job_title: 'Engineer' } }],
+      true,
+    ],
+    ['a skill', [{ section_type: 'SKILLS', data: { skill_name: 'Go' } }], true],
+    [
+      'about-me text',
+      [{ section_type: 'ABOUT_ME', data: { description: 'I build APIs.' } }],
+      true,
+    ],
+    [
+      'an about-me with only personal details',
+      [
+        {
+          section_type: 'ABOUT_ME',
+          data: { name: 'Ada', email: 'a@b.c', description: ' ' },
+        },
+      ],
+      false,
+    ],
+    [
+      'an empty experience',
+      [{ section_type: 'EXPERIENCE', data: { job_title: '' } }],
+      false,
+    ],
+    [
+      'education and projects only',
+      [
+        { section_type: 'EDUCATION', data: { degree_name: 'BSc' } },
+        { section_type: 'PROJECTS', data: { project_name: 'Site' } },
+      ],
+      false,
+    ],
+    ['no items', [], false],
+  ])(
+    'finds something to build searches from in %s: %p',
+    (_label, items, expected) => {
+      expect(hasSearchSignal(items)).toBe(expected);
+    },
+  );
 });

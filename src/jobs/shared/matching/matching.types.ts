@@ -4,38 +4,6 @@ import type { ExtractionPriority } from '../extraction/requirement-extractor.ser
 import type { JudgedScore } from './match-judge.reply';
 
 /**
- * A derived view of a user's profile (skills, years, role titles,
- * employers, domain keywords) that the search query builder and the search
- * draft read ({@link MatchingService.buildUserProfile}). Scoring reads the
- * whole profile instead (the match judge).
- */
-export interface UserMatchProfile {
-  /** Distinct skill names from the SKILLS section, in profile order. */
-  skills: string[];
-  /** Years of professional experience, overlapping roles merged. */
-  yearsOfExperience: number;
-  /**
-   * Title of the most recent role, falling back to a `target_job_title` on
-   * ABOUT_ME when one is present. Null when the profile has neither.
-   */
-  currentRoleTitle: string | null;
-  /**
-   * Distinct EXPERIENCE role titles, most recent role first (ongoing roles
-   * first, then by end date, then by start date).
-   */
-  roleTitles: string[];
-  /** Distinct EXPERIENCE employer names, in the same recency order. */
-  employers: string[];
-  /**
-   * Normalized keywords drawn from employers, role titles and experience
-   * descriptions. Stands in for the structured industry tags the design
-   * assumed: the profile schema has no industry field, so domain signal is
-   * inferred from experience text instead.
-   */
-  domainKeywords: string[];
-}
-
-/**
  * A scored job: the stored score ({@link JudgedScore}) with the listing it
  * belongs to, so a caller can tell which job a score is once the array is
  * sorted by `overall`.

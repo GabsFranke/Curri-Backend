@@ -86,3 +86,37 @@ export function profileFingerprint(versionIds: string[]): string {
     .digest('hex')
     .slice(0, 32);
 }
+
+/** Sections a search can be built from, when they hold any text. */
+const SEARCH_SIGNAL_SECTIONS = new Set<string>([
+  SectionType.EXPERIENCE,
+  SectionType.SKILLS,
+  SectionType.ABOUT_ME,
+]);
+
+/** Whether `value` holds a non-empty string at any depth. */
+function hasText(value: unknown): boolean {
+  if (typeof value === 'string') {
+    return value.trim().length > 0;
+  }
+  if (Array.isArray(value)) {
+    return value.some(hasText);
+  }
+  if (typeof value === 'object' && value !== null) {
+    return Object.values(value).some(hasText);
+  }
+  return false;
+}
+
+/**
+ * Whether the profile has something to build searches from: an EXPERIENCE,
+ * SKILLS or ABOUT_ME item with text once its personal details are removed
+ * ({@link stripPii}).
+ */
+export function hasSearchSignal(items: ProfileInputItem[]): boolean {
+  return items.some(
+    (item) =>
+      SEARCH_SIGNAL_SECTIONS.has(item.section_type) &&
+      hasText(stripPii(item.data, item.section_type)),
+  );
+}

@@ -13,16 +13,29 @@ import {
   toSearchFiltersDto,
 } from '../../dto/job.mappers';
 import { jobsHttpError } from '../../dto/jobs-http-errors';
-import { MatchingService } from '../../shared/matching/matching.service';
+import {
+  MatchingService,
+  type ModelProfile,
+} from '../../shared/matching/matching.service';
 import { JobSearchService } from '../../shared/services/job-search.service';
-import { SUGGEST_CHARGE_DESCRIPTION } from '../core/jobs-dashboard.constants';
+import {
+  BUILD_CHARGE_DESCRIPTION,
+  SUGGEST_CHARGE_DESCRIPTION,
+} from '../core/jobs-dashboard.constants';
 import { DEFAULT_FEED_SORT, isFeedSort } from '../feed/dto/feed.dto';
 import type { FeedSort } from '../feed/dto/feed.dto';
 import { ChargeSummary, JobsBillingService } from '../jobs-billing.service';
-import { JobsUserStateService } from '../jobs-user-state.service';
 import {
+  INITIAL_QUERIES_PREFERENCE,
+  JobsUserStateService,
+} from '../jobs-user-state.service';
+import { isJsonObject } from '../json-object.util';
+import {
+  MAX_BUILT_QUERIES,
   QueryBuilderService,
+  type QuerySuggestion,
   QuerySuggestions,
+  dedupeQueries,
   maxSuggestionsFor,
 } from '../query-builder.service';
 import { dedupeSearchQueries, queryKey } from '../../shared/query-dedupe.util';
@@ -61,6 +74,58 @@ export interface DraftSource {
   /** Empty keeps the current draft Locations. */
   locations: string[];
   aiQueryKeys: string[];
+}
+
+/** A built or suggested list: its queries, and their reasons by {@link queryKey}. */
+interface BuiltList {
+  queries: string[];
+  reasons: Record<string, string>;
+}
+
+/** A cached build: its list and the profile fingerprint it was built for. */
+interface CachedBuild extends BuiltList {
+  fingerprint: string;
+}
+
+/** The queries of suggestions and the reasons of those that have one. */
+function toBuiltList(suggestions: readonly QuerySuggestion[]): BuiltList {
+  return {
+    queries: suggestions.map((suggestion) => suggestion.query),
+    reasons: Object.fromEntries(
+      suggestions.flatMap((suggestion) =>
+        suggestion.reason
+          ? [[queryKey(suggestion.query), suggestion.reason]]
+          : [],
+      ),
+    ),
+  };
+}
+
+/**
+ * The cached build in `preferences.jobs_initial_queries`, or null when none
+ * is usable: an earlier format (no fingerprint) or malformed JSON.
+ */
+function readCachedBuild(
+  value: Prisma.JsonValue | undefined,
+): CachedBuild | null {
+  if (
+    !isJsonObject(value) ||
+    typeof value.fingerprint !== 'string' ||
+    !Array.isArray(value.queries)
+  ) {
+    return null;
+  }
+  const queries = dedupeQueries(value.queries);
+  const keys = new Set(queries.map(queryKey));
+  return {
+    queries,
+    reasons: Object.fromEntries(
+      Object.entries(jsonStringRecord(value.reasons)).filter(([key]) =>
+        keys.has(key),
+      ),
+    ),
+    fingerprint: value.fingerprint,
+  };
 }
 
 /** The charge of a suggest call that made no model call. */
@@ -238,64 +303,244 @@ export class SearchDraftService {
   }
 
   /**
-   * `POST queries/build` (free): builds the first-time queries (see
-   * {@link QueryBuilderService.buildInitialQueries}) and writes them into
-   * the draft.
+   * `POST queries/build`: the AI builds the starter list from the whole
+   * profile and writes it into the draft.
    *
-   * - `seed`: only when the draft has no queries (and something was built).
-   * - `replace`: overwrites the draft queries, keeping filters and sort.
+   * 1. The cached list of the current profile
+   *    (`preferences.jobs_initial_queries`, keyed by the profile
+   *    fingerprint the scores use) is returned with no call and no charge.
+   * 2. Without anything to build from (no experience, skills or about-me
+   *    text), or for a `seed` into a draft that has queries: no call, and
+   *    an empty list for the first.
+   * 3. Otherwise one fast-model call for up to {@link MAX_BUILT_QUERIES}
+   *    queries (local-language ones first, as suggest), each with a reason,
+   *    holding the suggest lock (`suggest_started_at`: 409
+   *    `MATCH_IN_PROGRESS` while a suggestion or another build runs):
+   *    - free while the free match is unused (its tokens are logged, not
+   *      billed);
+   *    - after it, paid: the balance pre-check of suggest (402), and the
+   *      actual usage charged once, after the draft is written.
+   *    A failed call is a 503: nothing is charged, cached or written. A
+   *    list with queries is cached with the fingerprint.
    *
-   * The draft Locations decide the languages of the AI queries.
-   *
-   * Either way the built AI queries that end up in the draft are marked as AI.
+   * `seed` writes the list only into a draft with no queries; `replace`
+   * overwrites the queries, keeping filters, sort and Locations. An empty
+   * list writes nothing. The written queries are marked as AI, with their
+   * reasons. `charge` is null when nothing was charged.
    */
   async build(
     userId: string,
     mode: BuildQueriesMode = 'seed',
   ): Promise<BuildQueriesResponseDto> {
-    const [freeMatchUsed, settings] = await Promise.all([
+    const [profile, freeMatchUsed, preferences, settings] = await Promise.all([
+      this.matchingService.readProfile(userId),
       this.userState.isFreeMatchUsed(userId),
+      this.userState.getPreferences(userId),
       this.prisma.jobsUserSettings.findUnique({
         where: { auth0_user_id: userId },
       }),
     ]);
-    const built = await this.queryBuilder.buildInitialQueries(
+    const cached = readCachedBuild(preferences[INITIAL_QUERIES_PREFERENCE]);
+    if (cached && cached.fingerprint === profile.fingerprint) {
+      return this.writeBuilt(userId, mode, cached);
+    }
+    if (
+      !profile.hasSearchSignal ||
+      (mode === 'seed' && toDraftFields(settings).queries.length > 0)
+    ) {
+      return this.writeBuilt(userId, mode, { queries: [], reasons: {} });
+    }
+
+    const startedAt = new Date();
+    const locations = await this.userState.withBilledOperationLock(
       userId,
-      freeMatchUsed,
-      toDraftFields(settings).locations,
+      async (tx) => {
+        const row = await tx.jobsUserSettings.findUniqueOrThrow({
+          where: { auth0_user_id: userId },
+        });
+        if (this.userState.suggestionInFlight(row, startedAt)) {
+          throw jobsHttpError(
+            'MATCH_IN_PROGRESS',
+            HttpStatus.CONFLICT,
+            'A query suggestion or build is already running for this account. Wait for it to finish.',
+          );
+        }
+        // Not a draft change, so updated_at is kept.
+        await tx.jobsUserSettings.update({
+          where: { auth0_user_id: userId },
+          data: { suggest_started_at: startedAt, updated_at: row.updated_at },
+        });
+        return toDraftFields(row).locations;
+      },
     );
 
-    const row = await this.writeDraft(userId, (current) =>
-      mode === 'seed' &&
-      (current.queries.length > 0 || built.queries.length === 0)
-        ? null
-        : {
-            ...current,
-            queries: built.queries,
-            aiQueryKeys: [
-              ...current.aiQueryKeys,
-              ...built.aiQueries.map(queryKey),
-            ],
-          },
+    try {
+      return await this.runBuild(
+        userId,
+        mode,
+        profile,
+        freeMatchUsed,
+        locations,
+      );
+    } finally {
+      await this.releaseSuggestion(userId, startedAt);
+    }
+  }
+
+  /** Step 3 of {@link build}, while holding `suggest_started_at`. */
+  private async runBuild(
+    userId: string,
+    mode: BuildQueriesMode,
+    profile: ModelProfile,
+    freeMatchUsed: boolean,
+    locations: string[],
+  ): Promise<BuildQueriesResponseDto> {
+    if (freeMatchUsed) {
+      await this.assertCanPay(
+        userId,
+        this.billing.estimateSuggestCostCents(
+          profile.input,
+          [],
+          locations,
+          MAX_BUILT_QUERIES,
+        ),
+      );
+    }
+
+    let result: QuerySuggestions;
+    try {
+      result = await this.queryBuilder.suggestQueries(
+        profile.input,
+        [],
+        MAX_BUILT_QUERIES,
+        locations,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Building queries failed for user ${userId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      throw new ServiceUnavailableException(
+        'Could not build searches from your profile. Try again later.',
+      );
+    }
+
+    const built = toBuiltList(result.suggestions);
+    if (built.queries.length > 0) {
+      await this.cacheBuild(userId, built, profile.fingerprint);
+    }
+    const response = await this.writeBuilt(userId, mode, built);
+
+    if (!freeMatchUsed) {
+      if (result.usage) {
+        this.logger.log(
+          `Free query build for user ${userId}: ${result.usage.promptTokens} prompt + ${result.usage.completionTokens} completion tokens (${result.usage.model}), not billed`,
+        );
+      }
+      return response;
+    }
+    const charge = await this.billing.chargeUsage(
+      userId,
+      result.usage ? [result.usage] : [],
+      BUILD_CHARGE_DESCRIPTION,
+      { queries: built.queries.length },
     );
-    return { built, draft: await this.toDraftDto(row) };
+    return { ...response, charge };
+  }
+
+  /**
+   * Writes a built list into the draft (see {@link build}) and answers it,
+   * with no charge.
+   */
+  private async writeBuilt(
+    userId: string,
+    mode: BuildQueriesMode,
+    built: BuiltList,
+  ): Promise<BuildQueriesResponseDto> {
+    const keys = built.queries.map(queryKey);
+    const row = await this.writeDraft(userId, (current) => {
+      if (
+        built.queries.length === 0 ||
+        (mode === 'seed' && current.queries.length > 0)
+      ) {
+        return null;
+      }
+      // The reasons of the built queries replace any older ones.
+      const reasons = { ...current.aiQueryReasons };
+      for (const key of keys) {
+        delete reasons[key];
+      }
+      return {
+        ...current,
+        queries: built.queries,
+        aiQueryKeys: [...current.aiQueryKeys, ...keys],
+        aiQueryReasons: { ...reasons, ...built.reasons },
+      };
+    });
+    return {
+      built: { queries: built.queries, aiQueries: built.queries },
+      charge: null,
+      draft: await this.toDraftDto(row),
+    };
+  }
+
+  /** Caches a built list for the profile of `fingerprint`; a failure is logged. */
+  private async cacheBuild(
+    userId: string,
+    built: BuiltList,
+    fingerprint: string,
+  ): Promise<void> {
+    try {
+      await this.userState.setPreference(userId, INITIAL_QUERIES_PREFERENCE, {
+        queries: built.queries,
+        reasons: built.reasons,
+        fingerprint,
+        builtAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      this.logger.error(
+        `Could not cache the built queries of user ${userId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+    }
+  }
+
+  /**
+   * 402 unless the balance covers `estimateCents` plus what the user's
+   * queued and running paid match runs, and the ended ones not charged yet,
+   * reserve.
+   */
+  private async assertCanPay(
+    userId: string,
+    estimateCents: number,
+  ): Promise<void> {
+    const active = await this.userState.activeRuns(this.prisma, userId);
+    await this.billing.assertSufficientBalance(
+      userId,
+      new Prisma.Decimal(estimateCents)
+        .plus(await this.userState.heldCents(this.prisma, userId, active))
+        .toDecimalPlaces(4)
+        .toNumber(),
+    );
   }
 
   /**
    * `POST search-draft/suggest` (billed, D7). In order:
    *
    * 1. Under the billed-operation lock: 409 `MATCH_IN_PROGRESS` while
-   *    another suggestion holds `suggest_started_at` (younger than
-   *    `SUGGEST_LOCK_MS`). Otherwise claims it. Match runs do not block it:
-   *    they queue, and auto-score would otherwise block "Suggest more" for
-   *    minutes after every search.
+   *    another suggestion or a build holds `suggest_started_at` (younger
+   *    than `SUGGEST_LOCK_MS`). Otherwise claims it. Match runs do not
+   *    block it: they queue, and auto-score would otherwise block "Suggest
+   *    more" for minutes after every search.
    * 2. `count = min(3, 10 - queries)`, plus 3 per non-English Location
    *    language in the first term (`maxSuggestionsFor`); 0 returns the
    *    draft with no model call and no charge.
    * 3. Pre-checks the estimated cost plus what the user's queued and running
    *    paid match runs reserve (402).
-   * 4. Calls the fast model. A failure is a 503 with no charge.
-   * 5. Appends the suggestions to the draft and marks them as AI.
+   * 4. Calls the fast model with the whole profile. A failure is a 503 with
+   *    no charge.
+   * 5. Appends the suggestions to the draft and marks them as AI, with
+   *    their reasons.
    * 6. Only then charges the actual usage, once.
    * 7. Releases `suggest_started_at` (also on any error) and returns the
    *    draft. A client that reloads mid-request finds the suggestions in
@@ -360,29 +605,21 @@ export class SearchDraftService {
     count: number,
     locations: string[],
   ): Promise<SuggestQueriesResponseDto> {
-    const [profile, active] = await Promise.all([
-      this.matchingService.buildUserProfile(userId),
-      this.userState.activeRuns(this.prisma, userId),
-    ]);
-    await this.billing.assertSufficientBalance(
+    const profile = await this.matchingService.readProfile(userId);
+    await this.assertCanPay(
       userId,
-      new Prisma.Decimal(
-        this.billing.estimateSuggestCostCents(
-          profile,
-          queries,
-          locations,
-          count,
-        ),
-      )
-        .plus(await this.userState.heldCents(this.prisma, userId, active))
-        .toDecimalPlaces(4)
-        .toNumber(),
+      this.billing.estimateSuggestCostCents(
+        profile.input,
+        queries,
+        locations,
+        count,
+      ),
     );
 
     let result: QuerySuggestions;
     try {
       result = await this.queryBuilder.suggestQueries(
-        profile,
+        profile.input,
         queries,
         count,
         locations,
@@ -399,16 +636,22 @@ export class SearchDraftService {
 
     // The draft may have changed during the model call: append to the
     // current one, skipping queries it already has.
-    let appended: string[] = [];
+    let appended: BuiltList = { queries: [], reasons: {} };
     const row = await this.writeDraft(userId, (current) => {
       const existing = new Set(current.queries.map(queryKey));
-      appended = dedupeSearchQueries(result.suggestions)
-        .filter((query) => !existing.has(queryKey(query)))
-        .slice(0, Math.max(0, MAX_DRAFT_QUERIES - current.queries.length));
+      appended = toBuiltList(
+        result.suggestions
+          .filter((suggestion) => !existing.has(queryKey(suggestion.query)))
+          .slice(0, Math.max(0, MAX_DRAFT_QUERIES - current.queries.length)),
+      );
       return {
         ...current,
-        queries: [...current.queries, ...appended],
-        aiQueryKeys: [...current.aiQueryKeys, ...appended.map(queryKey)],
+        queries: [...current.queries, ...appended.queries],
+        aiQueryKeys: [
+          ...current.aiQueryKeys,
+          ...appended.queries.map(queryKey),
+        ],
+        aiQueryReasons: { ...current.aiQueryReasons, ...appended.reasons },
       };
     });
 
@@ -416,10 +659,10 @@ export class SearchDraftService {
       userId,
       result.usage ? [result.usage] : [],
       SUGGEST_CHARGE_DESCRIPTION,
-      { suggestions: appended.length },
+      { suggestions: appended.queries.length },
     );
     return {
-      suggestions: appended,
+      suggestions: appended.queries,
       charge,
       draft: await this.toDraftDto(row),
     };

@@ -13,13 +13,10 @@ import {
   extractionPromptChars,
 } from '../shared/extraction/requirement-extractor.service';
 import { judgePromptChars } from '../shared/matching/match-judge.prompt';
-import type { UserMatchProfile } from '../shared/matching/matching.types';
+import { buildProfileInput } from '../shared/matching/profile-input';
 import type { JobListing } from '../types/job.types';
 import { JobsBillingService, type PricedJob } from './jobs-billing.service';
-import {
-  buildQueriesFromProfile,
-  suggestPromptChars,
-} from './query-builder.service';
+import { suggestPromptChars } from './query-builder.service';
 
 const USER = 'auth0|user-1';
 
@@ -538,75 +535,64 @@ describe('JobsBillingService', () => {
     });
 
     describe('suggestions', () => {
-      /** A profile at the suggest prompt's title and skill limits. */
-      const fullProfile: UserMatchProfile = {
-        skills: [
-          'TypeScript',
-          'React',
-          'Next.js',
-          'Node.js',
-          'GraphQL',
-          'PostgreSQL',
-          'Jest',
-          'Docker',
-          'AWS',
-          'Tailwind CSS',
-        ],
-        yearsOfExperience: 6,
-        currentRoleTitle: 'Senior Frontend Engineer',
-        roleTitles: [
-          'Senior Frontend Engineer',
-          'Frontend Engineer',
-          'Web Developer',
-        ],
-        employers: ['Acme Payments', 'Shopwise'],
-        domainKeywords: ['payments', 'banking'],
-      };
-      /** The five profile queries the user starts from. */
-      const existing = buildQueriesFromProfile(fullProfile);
+      /** A small whole profile, as the suggest and build calls read it. */
+      const profileInput = buildProfileInput([
+        {
+          section_type: 'EXPERIENCE',
+          data: {
+            job_title: 'Frontend Engineer',
+            company_name: 'Acme Payments',
+            description: 'Built the checkout in React and TypeScript.',
+          },
+        },
+        { section_type: 'SKILLS', data: { skill_name: 'React' } },
+        { section_type: 'SKILLS', data: { skill_name: 'TypeScript' } },
+      ]);
+      const existing = ['frontend engineer react', 'react developer remote'];
 
-      it('sizes a suggestion call from its prompt plus 80 completion tokens, each plus 25%', () => {
-        service.estimateSuggestCostCents(fullProfile, existing);
+      it('sizes a suggest call from its prompt plus 60 completion tokens per query, each plus 25%', () => {
+        service.estimateSuggestCostCents(profileInput, existing, [], 3);
 
         expect(pricedOn('fast-model')).toEqual([
           {
             model: 'fast-model',
-            promptTokens: tokensOf(suggestPromptChars(fullProfile, existing)),
-            completionTokens: 100,
+            promptTokens: tokensOf(
+              suggestPromptChars(profileInput, existing, [], 3),
+            ),
+            completionTokens: Math.ceil(3 * 60 * 1.25),
           },
         ]);
       });
 
-      it('grows with the existing queries', () => {
-        service.estimateSuggestCostCents(fullProfile, []);
-        service.estimateSuggestCostCents(fullProfile, existing);
+      it('grows with the profile and the existing queries', () => {
+        service.estimateSuggestCostCents(profileInput, [], [], 3);
+        service.estimateSuggestCostCents(profileInput, existing, [], 3);
+        service.estimateSuggestCostCents(
+          `${profileInput}${'x'.repeat(4000)}`,
+          existing,
+          [],
+          3,
+        );
 
-        const [none, five] = pricedOn('fast-model');
-        expect(five.promptTokens).toBeGreaterThan(none.promptTokens);
+        const [none, two, bigger] = pricedOn('fast-model');
+        expect(two.promptTokens).toBeGreaterThan(none.promptTokens);
+        expect(bigger.promptTokens - two.promptTokens).toBeGreaterThanOrEqual(
+          1249,
+        );
       });
 
-      it('scales the completion estimate with the requested count, and doubles it for CJK languages', () => {
-        service.estimateSuggestCostCents(fullProfile, existing, [], 1);
-        service.estimateSuggestCostCents(fullProfile, existing, ['DE'], 6);
-        service.estimateSuggestCostCents(fullProfile, existing, ['JP'], 6);
+      it('scales the completion estimate with the count (never under 3 queries), and doubles it for CJK languages', () => {
+        service.estimateSuggestCostCents(profileInput, existing, [], 1);
+        service.estimateSuggestCostCents(profileInput, existing, ['DE'], 6);
+        service.estimateSuggestCostCents(profileInput, existing, ['JP'], 6);
+        service.estimateSuggestCostCents(profileInput, [], [], 7);
 
-        const [one, german, japanese] = pricedOn('fast-model');
-        // Never below the estimate of a three-query reply.
-        expect(one.completionTokens).toBe(100);
-        expect(german.completionTokens).toBe(200);
-        expect(japanese.completionTokens).toBe(400);
+        const [one, german, japanese, build] = pricedOn('fast-model');
+        expect(one.completionTokens).toBe(225);
+        expect(german.completionTokens).toBe(450);
+        expect(japanese.completionTokens).toBe(900);
+        expect(build.completionTokens).toBe(525);
         expect(german.promptTokens).toBeGreaterThan(one.promptTokens);
-      });
-
-      it('keeps a full profile within 2x of the observed call (279 prompt, 64 completion tokens)', () => {
-        service.estimateSuggestCostCents(fullProfile, existing);
-
-        const [estimate] = pricedOn('fast-model');
-        expect(existing).toHaveLength(5);
-        expect(estimate.promptTokens).toBeGreaterThanOrEqual(279);
-        expect(estimate.promptTokens).toBeLessThanOrEqual(2 * 279);
-        expect(estimate.completionTokens).toBeGreaterThanOrEqual(64);
-        expect(estimate.completionTokens).toBeLessThanOrEqual(2 * 64);
       });
     });
   });

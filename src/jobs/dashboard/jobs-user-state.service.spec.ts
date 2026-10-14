@@ -157,7 +157,7 @@ describe('JobsUserStateService', () => {
 
   describe('setPreference', () => {
     it('merges one key atomically with parameterized jsonb', async () => {
-      const value = { profileQueries: ['react'], aiQueries: [] };
+      const value = { queries: ['react'], reasons: {}, fingerprint: 'fp' };
 
       await service.setPreference(USER, INITIAL_QUERIES_PREFERENCE, value);
 
@@ -178,63 +178,6 @@ describe('JobsUserStateService', () => {
       await service.setPreference(USER, INITIAL_QUERIES_PREFERENCE, {});
 
       expect(logger.warn).toHaveBeenCalled();
-    });
-  });
-
-  describe('claimPendingPreference', () => {
-    afterEach(() => {
-      jest.restoreAllMocks();
-    });
-
-    it('sets a pending marker with one conditional update and reports the claim', async () => {
-      jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 9, 7, 12, 0, 0));
-
-      const claimed = await service.claimPendingPreference(
-        USER,
-        INITIAL_QUERIES_PREFERENCE,
-        120_000,
-      );
-
-      expect(claimed).toBe(true);
-      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
-      const [strings, ...params] = prisma.$executeRaw.mock.calls[0];
-      const sql = (strings as string[]).join('?');
-      expect(sql).toContain('|| jsonb_build_object(?::text, ?::jsonb)');
-      // Only when the key is absent, or holds a stale pending marker.
-      expect(sql).toContain('preferences -> ?::text IS NULL');
-      expect(sql).toContain("->> 'pending' = 'true'");
-      expect(sql).toContain("->> 'pendingSince', '') < ?");
-      expect(params).toContain(USER);
-      expect(params).toContain(INITIAL_QUERIES_PREFERENCE);
-      expect(params).toContain('2026-10-07T11:58:00.000Z');
-      expect(params).toContain(
-        JSON.stringify({
-          pending: true,
-          pendingSince: '2026-10-07T12:00:00.000Z',
-        }),
-      );
-    });
-
-    it('reports a lost claim when no row was updated', async () => {
-      prisma.$executeRaw.mockResolvedValue(0);
-
-      await expect(
-        service.claimPendingPreference(USER, INITIAL_QUERIES_PREFERENCE, 1000),
-      ).resolves.toBe(false);
-    });
-  });
-
-  describe('releasePendingPreference', () => {
-    it('removes the key only while it holds a pending marker', async () => {
-      await service.releasePendingPreference(USER, INITIAL_QUERIES_PREFERENCE);
-
-      const [strings, ...params] = prisma.$executeRaw.mock.calls[0];
-      const sql = (strings as string[]).join('?');
-      expect(sql).toContain('SET preferences = preferences - ?::text');
-      expect(sql).toContain("->> 'pending' = 'true'");
-      expect(params).toEqual(
-        expect.arrayContaining([USER, INITIAL_QUERIES_PREFERENCE]),
-      );
     });
   });
 

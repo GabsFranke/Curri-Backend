@@ -74,6 +74,10 @@ export const MATCH_CHARGE_DESCRIPTION = 'Jobs For You: job matching';
 /** Transaction description of a query suggestion charge. */
 export const SUGGEST_CHARGE_DESCRIPTION = 'Jobs For You: query suggestions';
 
+/** Transaction description of a paid query build (after the free match). */
+export const BUILD_CHARGE_DESCRIPTION =
+  'Jobs For You: searches built from the profile';
+
 /** How long a billed suggestion holds `jobs_user_settings.suggest_started_at`. */
 export const SUGGEST_LOCK_MS = 120_000;
 

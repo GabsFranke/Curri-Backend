@@ -85,7 +85,7 @@ export class SearchDraftController {
   @ApiNotFoundResponse({ description: ACCOUNT_NOT_FOUND_DOC })
   @ApiConflictResponse({
     description:
-      'MATCH_IN_PROGRESS: another query suggestion is running (match runs never block it)',
+      'MATCH_IN_PROGRESS: another query suggestion or a build is running (match runs never block it)',
   })
   @ApiServiceUnavailableResponse({
     description: 'The model call failed; nothing was charged',
@@ -100,11 +100,22 @@ export class SearchDraftController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Build queries from the profile into the draft (free; AI queries generated once before the free match)',
+      'Build the starter queries from the whole profile with AI into the draft (free until the free match is used, then billed per token; the cached list of the current profile is free)',
   })
   @ApiOkResponse({ type: BuildQueriesResponseDto })
   @ApiBadRequestResponse({ description: 'Invalid body' })
+  @ApiPaymentRequiredResponse({
+    description:
+      'A paid build: insufficient balance for the estimate plus what queued and running match runs reserve',
+  })
   @ApiNotFoundResponse({ description: ACCOUNT_NOT_FOUND_DOC })
+  @ApiConflictResponse({
+    description:
+      'MATCH_IN_PROGRESS: a query suggestion or another build is running',
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'The model call failed; nothing was charged or written',
+  })
   build(
     @Req() req: AuthenticatedRequest,
     @Body() body: BuildQueriesRequestDto,

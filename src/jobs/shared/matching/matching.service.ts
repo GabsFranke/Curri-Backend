@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { SectionType } from '@prisma/client';
 import { LoggerService } from '../../../logger/logger.service';
 import { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
-import { ProfileItemVersion } from '../../../profile-data/types/profile-version.types';
 import { JobListing } from '../../types/job.types';
 import {
   RequirementExtraction,
@@ -13,17 +11,14 @@ import {
   JobMatchScore,
   MatchJobsHooks,
   MatchJobsResult,
-  UserMatchProfile,
   MAX_JOBS_PER_MATCH,
 } from './matching.types';
 import { MatchJudgeService } from './match-judge.service';
-import { buildProfileInput, profileFingerprint } from './profile-input';
 import {
-  calculateYearsOfExperience,
-  parseProfileDate,
-  ExperiencePeriod,
-} from './experience-duration.util';
-import { tokenize } from './text-similarity.util';
+  buildProfileInput,
+  hasSearchSignal,
+  profileFingerprint,
+} from './profile-input';
 
 /**
  * How many jobs of one `matchJobs` batch are evaluated at once (each: its
@@ -52,9 +47,6 @@ export function matchConcurrency(
   return Math.min(MAX_MATCH_CONCURRENCY, Math.max(1, parsed));
 }
 
-/** Cap on keywords retained for domain inference, to bound prompt/CPU cost. */
-const MAX_DOMAIN_KEYWORDS = 200;
-
 /** What extracting and judging one job produced. */
 interface JobOutcome {
   /** Null when the job could not be scored. */
@@ -64,14 +56,22 @@ interface JobOutcome {
   fromCache: boolean;
 }
 
-/** The profile the judge reads ({@link MatchingService.readProfile}). */
-export interface JudgeProfile {
-  /** `buildProfileInput` of the ACTIVE items: the judge's profile block. */
+/**
+ * The whole profile as the models read it ({@link MatchingService.readProfile}):
+ * the match judge and the search query calls.
+ */
+export interface ModelProfile {
+  /** `buildProfileInput` of the ACTIVE items: the models' profile block. */
   input: string;
   /** `profileFingerprint` of those items, stored with each score. */
   fingerprint: string;
   /** How many items it holds. */
   items: number;
+  /**
+   * It has something to build searches from: experience, skills or
+   * about-me text ({@link hasSearchSignal}).
+   */
+  hasSearchSignal: boolean;
 }
 
 @Injectable()
@@ -193,12 +193,13 @@ export class MatchingService {
   }
 
   /**
-   * The user's ACTIVE profile items as the judge reads them, in a stable
+   * The user's ACTIVE profile items as the models read them, in a stable
    * order (section, then creation, then id), and their fingerprint: what
-   * a batch is judged against, read once per batch, and what the billing
-   * estimate sizes the judge calls from. Makes no LLM call.
+   * a batch is judged against, read once per batch, what the billing
+   * estimate sizes the judge calls from, and what the search queries are
+   * built from. Makes no LLM call.
    */
-  async readProfile(userId: string): Promise<JudgeProfile> {
+  async readProfile(userId: string): Promise<ModelProfile> {
     const items = [
       ...(await this.profileVersionService.getActiveProfile(userId)),
     ].sort(
@@ -211,213 +212,8 @@ export class MatchingService {
       input: buildProfileInput(items),
       fingerprint: profileFingerprint(items.map((item) => item.id)),
       items: items.length,
+      hasSearchSignal: hasSearchSignal(items),
     };
-  }
-
-  /**
-   * A derived view of the user's active profile items, for callers that
-   * need it (the search query builder and the search draft). Scoring reads
-   * the whole profile instead.
-   */
-  async buildUserProfile(userId: string): Promise<UserMatchProfile> {
-    const items = await this.profileVersionService.getActiveProfile(userId);
-
-    const skills = this.extractSkills(items);
-    const experiences = this.extractExperienceItems(items);
-    const ranked = this.rankByRecency(experiences);
-    const roleTitles = this.distinctField(ranked, 'job_title');
-
-    const yearsOfExperience = calculateYearsOfExperience(
-      experiences as ExperiencePeriod[],
-    );
-
-    return {
-      skills,
-      yearsOfExperience,
-      currentRoleTitle: roleTitles[0] ?? this.readTargetJobTitle(items),
-      roleTitles,
-      employers: this.distinctField(ranked, 'company_name'),
-      domainKeywords: this.buildDomainKeywords(skills, experiences),
-    };
-  }
-
-  /** Read an item's JSON payload as a plain object, or null if unusable. */
-  private asRecord(data: unknown): Record<string, unknown> | null {
-    if (typeof data !== 'object' || data === null || Array.isArray(data)) {
-      return null;
-    }
-    return data as Record<string, unknown>;
-  }
-
-  /** Read a string field from a profile item payload. */
-  private readString(
-    record: Record<string, unknown> | null,
-    key: string,
-  ): string | null {
-    if (!record) return null;
-    const value = record[key];
-    return typeof value === 'string' && value.trim() ? value.trim() : null;
-  }
-
-  /**
-   * Collect the skill names from the SKILLS section.
-   *
-   * Each SKILLS profile item is one skill, `{ skill_name, category,
-   * proficiency }` (see `skillSchema` in `user-profile-for-import.schema.ts`).
-   * A `skill_list: string[]` payload, the categorized shape used by CV preview
-   * content, is also accepted so either shape yields skills.
-   */
-  private extractSkills(items: ProfileItemVersion[]): string[] {
-    const skills: string[] = [];
-    const seen = new Set<string>();
-
-    const add = (entry: unknown): void => {
-      if (typeof entry !== 'string') return;
-      const trimmed = entry.trim();
-      if (!trimmed) return;
-
-      // De-duplicate case-insensitively; the same skill often appears more
-      // than once and would otherwise be double-counted.
-      const key = trimmed.toLowerCase();
-      if (seen.has(key)) return;
-      seen.add(key);
-      skills.push(trimmed);
-    };
-
-    for (const item of items) {
-      if (item.section_type !== SectionType.SKILLS) continue;
-
-      const record = this.asRecord(item.data);
-      if (!record) continue;
-
-      add(record.skill_name);
-
-      const list = record.skill_list;
-      if (Array.isArray(list)) list.forEach(add);
-    }
-
-    return skills;
-  }
-
-  /** All EXPERIENCE item payloads, in profile order. */
-  private extractExperienceItems(
-    items: ProfileItemVersion[],
-  ): Record<string, unknown>[] {
-    return items
-      .filter((item) => item.section_type === SectionType.EXPERIENCE)
-      .map((item) => this.asRecord(item.data))
-      .filter((record): record is Record<string, unknown> => record !== null);
-  }
-
-  /**
-   * Experiences ordered most recent first.
-   *
-   * Ranked by end date, with ongoing roles (no end date) counting as "now",
-   * and start date breaking ties. The sort is stable, so exact ties keep their
-   * profile order.
-   */
-  private rankByRecency(
-    experiences: Record<string, unknown>[],
-  ): Record<string, unknown>[] {
-    const now = new Date();
-    const descending = (a: number, b: number): number =>
-      a === b ? 0 : a > b ? -1 : 1;
-
-    return experiences
-      .map((experience) => {
-        const rawEnd =
-          typeof experience.end_date === 'string' ? experience.end_date : '';
-        const parsedEnd = parseProfileDate(rawEnd, now);
-        // An absent end date means the role is ongoing, so it sorts as "now".
-        const end = rawEnd.trim()
-          ? (parsedEnd?.getTime() ?? Number.NEGATIVE_INFINITY)
-          : now.getTime();
-        const start =
-          parseProfileDate(
-            typeof experience.start_date === 'string'
-              ? experience.start_date
-              : null,
-            now,
-          )?.getTime() ?? Number.NEGATIVE_INFINITY;
-        return { experience, end, start };
-      })
-      .sort((a, b) => descending(a.end, b.end) || descending(a.start, b.start))
-      .map(({ experience }) => experience);
-  }
-
-  /** Distinct non-empty values of one string field, case-insensitively. */
-  private distinctField(
-    records: Record<string, unknown>[],
-    key: string,
-  ): string[] {
-    const seen = new Set<string>();
-    const values: string[] = [];
-
-    for (const record of records) {
-      const value = this.readString(record, key);
-      if (!value || seen.has(value.toLowerCase())) continue;
-      seen.add(value.toLowerCase());
-      values.push(value);
-    }
-
-    return values;
-  }
-
-  /**
-   * A `target_job_title` stated on ABOUT_ME, used as the current role title
-   * for a candidate with no recorded employment history.
-   */
-  private readTargetJobTitle(items: ProfileItemVersion[]): string | null {
-    for (const item of items) {
-      if (item.section_type !== SectionType.ABOUT_ME) continue;
-      const target = this.readString(
-        this.asRecord(item.data),
-        'target_job_title',
-      );
-      if (target) return target;
-    }
-    return null;
-  }
-
-  /**
-   * Build the keyword bag used for domain matching.
-   *
-   * The profile schema has no industry field, so the candidate's domain is
-   * inferred from the text they do have: employers, role titles, and the
-   * narrative of each role. Skills are included because they often carry the
-   * domain outright ("Solidity", "HIPAA", "AWS").
-   */
-  private buildDomainKeywords(
-    skills: string[],
-    experiences: Record<string, unknown>[],
-  ): string[] {
-    const keywords = new Set<string>();
-
-    const absorb = (text: string | null | undefined): void => {
-      // Skip tokenizing once the cap is reached; the tokens would be dropped.
-      if (keywords.size >= MAX_DOMAIN_KEYWORDS) return;
-      for (const token of tokenize(text)) {
-        if (keywords.size >= MAX_DOMAIN_KEYWORDS) return;
-        keywords.add(token);
-      }
-    };
-
-    for (const experience of experiences) {
-      absorb(this.readString(experience, 'company_name'));
-      absorb(this.readString(experience, 'job_title'));
-      absorb(this.readString(experience, 'description'));
-
-      const highlights = experience.highlights;
-      if (Array.isArray(highlights)) {
-        for (const highlight of highlights) {
-          if (typeof highlight === 'string') absorb(highlight);
-        }
-      }
-    }
-
-    for (const skill of skills) absorb(skill);
-
-    return [...keywords];
   }
 
   /**
@@ -427,7 +223,7 @@ export class MatchingService {
    * page of otherwise good matches.
    */
   private async evaluateJob(
-    profile: JudgeProfile,
+    profile: ModelProfile,
     job: JobListing,
     hooks: MatchJobsHooks,
   ): Promise<JobOutcome> {

@@ -3,10 +3,15 @@ import { type JobsUserSettings, Prisma } from '@prisma/client';
 import { InsufficientFundsException } from '../../../billing/billing.service';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
-import type { UserMatchProfile } from '../../shared/matching/matching.types';
-import { MatchingService } from '../../shared/matching/matching.service';
+import {
+  MatchingService,
+  type ModelProfile,
+} from '../../shared/matching/matching.service';
 import { JobSearchService } from '../../shared/services/job-search.service';
-import { SUGGEST_CHARGE_DESCRIPTION } from '../core/jobs-dashboard.constants';
+import {
+  BUILD_CHARGE_DESCRIPTION,
+  SUGGEST_CHARGE_DESCRIPTION,
+} from '../core/jobs-dashboard.constants';
 import { JobsBillingService } from '../jobs-billing.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
 import { QueryBuilderService } from '../query-builder.service';
@@ -15,7 +20,13 @@ import { SearchDraftService, toDraftFields } from './search-draft.service';
 const USER = 'auth0|user-a';
 const CREATED = new Date('2026-10-01T10:00:00.000Z');
 const SAVED = new Date('2026-10-02T10:00:00.000Z');
-const PROFILE = { skills: ['react'] } as unknown as UserMatchProfile;
+/** The whole profile as the calls read it. */
+const PROFILE: ModelProfile = {
+  input: '<profile>\n## SKILLS\n{"skill_name":"React"}\n</profile>',
+  fingerprint: 'fp-current',
+  items: 1,
+  hasSearchSignal: true,
+};
 const USAGE = { promptTokens: 300, completionTokens: 40, model: 'fast-model' };
 
 function settings(overrides: Partial<JobsUserSettings> = {}): JobsUserSettings {
@@ -107,11 +118,10 @@ describe('SearchDraftService', () => {
     assertSufficientBalance: jest.Mock;
     chargeUsage: jest.Mock;
   };
-  let queryBuilder: {
-    suggestQueries: jest.Mock;
-    buildInitialQueries: jest.Mock;
-  };
-  let matching: { buildUserProfile: jest.Mock };
+  let queryBuilder: { suggestQueries: jest.Mock };
+  let matching: { readProfile: jest.Mock };
+  let getPreferences: jest.SpyInstance;
+  let setPreference: jest.SpyInstance;
   let jobSearch: { countProviderMisses: jest.Mock };
   let logger: { log: jest.Mock; warn: jest.Mock; error: jest.Mock };
   let service: SearchDraftService;
@@ -131,17 +141,25 @@ describe('SearchDraftService', () => {
     };
     queryBuilder = {
       suggestQueries: jest.fn().mockResolvedValue({
-        suggestions: ['ui engineer typescript', 'frontend architect'],
+        suggestions: [
+          { query: 'ui engineer typescript', reason: 'You typed React.' },
+          { query: 'frontend architect', reason: null },
+        ],
         usage: USAGE,
       }),
-      buildInitialQueries: jest.fn(),
     };
-    matching = { buildUserProfile: jest.fn().mockResolvedValue(PROFILE) };
+    matching = { readProfile: jest.fn().mockResolvedValue(PROFILE) };
     jobSearch = { countProviderMisses: jest.fn().mockResolvedValue(0) };
     const userState = new JobsUserStateService(
       prisma as unknown as PrismaService,
       logger as unknown as LoggerService,
     );
+    getPreferences = jest
+      .spyOn(userState, 'getPreferences')
+      .mockResolvedValue({});
+    setPreference = jest
+      .spyOn(userState, 'setPreference')
+      .mockResolvedValue(undefined);
     service = new SearchDraftService(
       prisma as unknown as PrismaService,
       userState,
@@ -455,7 +473,7 @@ describe('SearchDraftService', () => {
       const result = await service.suggest(USER);
 
       expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
-        PROFILE,
+        PROFILE.input,
         ['react developer'],
         3,
         [],
@@ -490,7 +508,12 @@ describe('SearchDraftService', () => {
             'frontend architect',
           ],
           aiQueryKeys: ['ui engineer typescript', 'frontend architect'],
+          // A suggestion with no reason has none in the draft.
+          aiQueryReasons: { 'ui engineer typescript': 'You typed React.' },
         }),
+      });
+      expect(db.row?.ai_query_reasons).toEqual({
+        'ui engineer typescript': 'You typed React.',
       });
       expect(db.row?.suggest_started_at).toBeNull();
 
@@ -506,14 +529,14 @@ describe('SearchDraftService', () => {
       await service.suggest(USER);
 
       expect(billing.estimateSuggestCostCents).toHaveBeenCalledWith(
-        PROFILE,
+        PROFILE.input,
         queries,
         [],
         2,
       );
       expect(billing.assertSufficientBalance).toHaveBeenCalledWith(USER, 0.25);
       expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
-        PROFILE,
+        PROFILE.input,
         queries,
         2,
         [],
@@ -535,13 +558,13 @@ describe('SearchDraftService', () => {
 
       // 3 English plus 3 German.
       expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
-        PROFILE,
+        PROFILE.input,
         ['react developer'],
         6,
         ['DE'],
       );
       expect(billing.estimateSuggestCostCents).toHaveBeenCalledWith(
-        PROFILE,
+        PROFILE.input,
         ['react developer'],
         ['DE'],
         6,
@@ -551,7 +574,7 @@ describe('SearchDraftService', () => {
       setUp(settings({ draft_queries: queries, draft_locations: ['DE'] }));
       await service.suggest(USER);
       expect(queryBuilder.suggestQueries).toHaveBeenLastCalledWith(
-        PROFILE,
+        PROFILE.input,
         queries,
         4,
         ['DE'],
@@ -569,7 +592,7 @@ describe('SearchDraftService', () => {
       await service.suggest(USER);
 
       expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
-        PROFILE,
+        PROFILE.input,
         ['react developer'],
         3,
         ['US', 'IN'],
@@ -733,7 +756,10 @@ describe('SearchDraftService', () => {
           draft_queries: ['go developer', 'Frontend Architect'],
         };
         return Promise.resolve({
-          suggestions: ['ui engineer typescript', 'frontend architect'],
+          suggestions: [
+            { query: 'ui engineer typescript', reason: 'You typed React.' },
+            { query: 'frontend architect', reason: 'You led the frontend.' },
+          ],
           usage: USAGE,
         });
       });
@@ -741,6 +767,10 @@ describe('SearchDraftService', () => {
       const result = await service.suggest(USER);
 
       expect(result.suggestions).toEqual(['ui engineer typescript']);
+      // The query the user typed meanwhile is theirs: no reason for it.
+      expect(result.draft.aiQueryReasons).toEqual({
+        'ui engineer typescript': 'You typed React.',
+      });
       expect(result.draft.queries).toEqual([
         'go developer',
         'Frontend Architect',
@@ -806,97 +836,314 @@ describe('SearchDraftService', () => {
   });
 
   describe('build', () => {
-    const built = {
-      queries: [
-        'senior react engineer',
-        'react engineer remote',
-        'ui engineer typescript',
-      ],
-      profileQueries: ['senior react engineer', 'react engineer remote'],
-      aiQueries: ['ui engineer typescript'],
+    const BUILT = [
+      { query: 'frontend engineer react', reason: 'You built React UIs.' },
+      { query: 'ui engineer typescript', reason: null },
+    ];
+    const CACHE = {
+      queries: ['frontend engineer react', 'web developer'],
+      reasons: { 'frontend engineer react': 'You built React UIs.' },
+      fingerprint: 'fp-current',
+      builtAt: '2026-10-13T10:00:00.000Z',
     };
 
-    it('seeds an empty draft, marks the built AI queries and keeps filters and sort', async () => {
+    beforeEach(() => {
       setUp(
         settings({ draft_filters: { remote: true }, draft_sort: 'posted' }),
       );
-      queryBuilder.buildInitialQueries.mockResolvedValue(built);
+      queryBuilder.suggestQueries.mockResolvedValue({
+        suggestions: BUILT,
+        usage: USAGE,
+      });
+    });
+
+    it('builds a free list from the whole profile before the free match, seeds the draft with its reasons and caches it', async () => {
+      const result = await service.build(USER, 'seed');
+
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
+        PROFILE.input,
+        [],
+        7,
+        [],
+      );
+      expect(result).toEqual({
+        built: {
+          queries: ['frontend engineer react', 'ui engineer typescript'],
+          aiQueries: ['frontend engineer react', 'ui engineer typescript'],
+        },
+        charge: null,
+        draft: expect.objectContaining({
+          queries: ['frontend engineer react', 'ui engineer typescript'],
+          filters: { remote: true },
+          sort: 'posted',
+          aiQueryKeys: ['frontend engineer react', 'ui engineer typescript'],
+          aiQueryReasons: { 'frontend engineer react': 'You built React UIs.' },
+        }),
+      });
+      expect(setPreference).toHaveBeenCalledWith(USER, 'jobs_initial_queries', {
+        queries: ['frontend engineer react', 'ui engineer typescript'],
+        reasons: { 'frontend engineer react': 'You built React UIs.' },
+        fingerprint: 'fp-current',
+        builtAt: expect.any(String),
+      });
+      expect(billing.assertSufficientBalance).not.toHaveBeenCalled();
+      expect(billing.chargeUsage).not.toHaveBeenCalled();
+      expect(logger.log).toHaveBeenCalledWith(
+        `Free query build for user ${USER}: 300 prompt + 40 completion tokens (fast-model), not billed`,
+      );
+      expect(db.row?.suggest_started_at).toBeNull();
+    });
+
+    it('holds the suggest lock during the call', async () => {
+      let duringCall: Partial<JobsUserSettings> = {};
+      queryBuilder.suggestQueries.mockImplementation(() => {
+        duringCall = { ...db.row };
+        return Promise.resolve({ suggestions: BUILT, usage: USAGE });
+      });
+
+      await service.build(USER, 'seed');
+
+      expect(duringCall.suggest_started_at).toBeInstanceOf(Date);
+      expect(db.row?.suggest_started_at).toBeNull();
+    });
+
+    it('returns the cached list of the current profile with no call and no charge', async () => {
+      getPreferences.mockResolvedValue({ jobs_initial_queries: CACHE });
 
       const result = await service.build(USER, 'seed');
 
-      expect(queryBuilder.buildInitialQueries).toHaveBeenCalledWith(
-        USER,
-        false,
-        [],
-      );
-      expect(result.built).toEqual(built);
+      expect(queryBuilder.suggestQueries).not.toHaveBeenCalled();
+      expect(setPreference).not.toHaveBeenCalled();
+      expect(result.charge).toBeNull();
+      expect(result.built.queries).toEqual(CACHE.queries);
       expect(result.draft).toEqual(
         expect.objectContaining({
-          queries: built.queries,
-          filters: { remote: true },
-          sort: 'posted',
-          aiQueryKeys: ['ui engineer typescript'],
+          queries: CACHE.queries,
+          aiQueryKeys: ['frontend engineer react', 'web developer'],
+          aiQueryReasons: CACHE.reasons,
         }),
       );
-      expect(result.draft.updatedAt).not.toBeNull();
     });
 
-    it('seed leaves a draft that has queries unchanged', async () => {
-      setUp(settings({ draft_queries: ['go developer'], updated_at: SAVED }));
-      queryBuilder.buildInitialQueries.mockResolvedValue(built);
+    it('builds again once the profile changed, or from a cache of the earlier format', async () => {
+      for (const cached of [
+        { ...CACHE, fingerprint: 'fp-before-the-edit' },
+        { profileQueries: ['react'], aiQueries: ['vue developer'] },
+      ]) {
+        setUp(settings());
+        queryBuilder.suggestQueries.mockResolvedValue({
+          suggestions: BUILT,
+          usage: USAGE,
+        });
+        getPreferences.mockResolvedValue({ jobs_initial_queries: cached });
 
-      const result = await service.build(USER);
+        const result = await service.build(USER, 'seed');
 
-      expect(tx.jobsUserSettings.update).not.toHaveBeenCalled();
-      expect(result.draft.queries).toEqual(['go developer']);
-      expect(result.draft.aiQueryKeys).toEqual([]);
+        expect(queryBuilder.suggestQueries).toHaveBeenCalledTimes(1);
+        expect(result.built.queries).toEqual([
+          'frontend engineer react',
+          'ui engineer typescript',
+        ]);
+      }
     });
 
-    it('seed writes nothing when nothing was built, so the draft stays unsaved', async () => {
-      setUp(null);
-      queryBuilder.buildInitialQueries.mockResolvedValue({
-        queries: [],
-        profileQueries: [],
-        aiQueries: [],
+    it('after the free match, pre-checks the balance and charges the actual usage once, after the draft is written', async () => {
+      prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
+        auth0_user_id: USER,
+      });
+      let draftAtCharge: unknown;
+      billing.chargeUsage.mockImplementation(() => {
+        draftAtCharge = db.row?.draft_queries;
+        return Promise.resolve({
+          free: false,
+          costCents: 0.31,
+          promptTokens: 300,
+          completionTokens: 40,
+        });
       });
 
       const result = await service.build(USER, 'seed');
 
-      expect(tx.jobsUserSettings.update).not.toHaveBeenCalled();
-      expect(result.draft.updatedAt).toBeNull();
+      expect(billing.estimateSuggestCostCents).toHaveBeenCalledWith(
+        PROFILE.input,
+        [],
+        [],
+        7,
+      );
+      expect(billing.assertSufficientBalance).toHaveBeenCalledWith(USER, 0.25);
+      expect(
+        billing.assertSufficientBalance.mock.invocationCallOrder[0],
+      ).toBeLessThan(queryBuilder.suggestQueries.mock.invocationCallOrder[0]);
+      expect(billing.chargeUsage).toHaveBeenCalledTimes(1);
+      expect(billing.chargeUsage).toHaveBeenCalledWith(
+        USER,
+        [USAGE],
+        BUILD_CHARGE_DESCRIPTION,
+        { queries: 2 },
+      );
+      expect(draftAtCharge).toEqual([
+        'frontend engineer react',
+        'ui engineer typescript',
+      ]);
+      expect(result.charge).toEqual({
+        free: false,
+        costCents: 0.31,
+        promptTokens: 300,
+        completionTokens: 40,
+      });
+      // A paid list is cached too: building again is free.
+      expect(setPreference).toHaveBeenCalledTimes(1);
     });
 
-    it('replace overwrites the queries, keeps filters, sort and the AI keys of kept queries', async () => {
-      setUp(
-        settings({
-          draft_queries: ['frontend architect', 'react engineer remote'],
-          draft_filters: { salaryMin: 100000 },
-          draft_sort: 'match',
-          draft_locations: ['DE', 'AR'],
-          ai_query_keys: ['frontend architect', 'react engineer remote'],
-        }),
-      );
-      queryBuilder.buildInitialQueries.mockResolvedValue(built);
+    it('returns 402 for a paid build the balance does not cover, before the call, and releases the lock', async () => {
       prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
         auth0_user_id: USER,
+      });
+      billing.assertSufficientBalance.mockRejectedValue(
+        new InsufficientFundsException(0.25, 0.1),
+      );
+
+      const { status } = await httpError(service.build(USER, 'replace'));
+
+      expect(status).toBe(402);
+      expect(queryBuilder.suggestQueries).not.toHaveBeenCalled();
+      expect(billing.chargeUsage).not.toHaveBeenCalled();
+      expect(db.row?.suggest_started_at).toBeNull();
+    });
+
+    it.each(['seed', 'replace'] as const)(
+      'returns 503 on a failed %s call: nothing charged, cached or written, and the lock released',
+      async (mode) => {
+        setUp(
+          settings({ draft_queries: mode === 'seed' ? [] : ['go developer'] }),
+        );
+        prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
+          auth0_user_id: USER,
+        });
+        queryBuilder.suggestQueries.mockRejectedValue(new Error('model down'));
+
+        const { status, body } = await httpError(service.build(USER, mode));
+
+        expect(status).toBe(503);
+        expect(body).toEqual(
+          expect.objectContaining({
+            message:
+              'Could not build searches from your profile. Try again later.',
+          }),
+        );
+        expect(billing.chargeUsage).not.toHaveBeenCalled();
+        expect(setPreference).not.toHaveBeenCalled();
+        expect(db.row?.draft_queries).toEqual(
+          mode === 'seed' ? [] : ['go developer'],
+        );
+        expect(db.row?.suggest_started_at).toBeNull();
+      },
+    );
+
+    it('makes no call and returns an empty list without anything to build from', async () => {
+      matching.readProfile.mockResolvedValue({
+        ...PROFILE,
+        hasSearchSignal: false,
       });
 
       const result = await service.build(USER, 'replace');
 
-      // The draft Locations decide the languages of the AI queries.
-      expect(queryBuilder.buildInitialQueries).toHaveBeenCalledWith(
-        USER,
-        true,
+      expect(queryBuilder.suggestQueries).not.toHaveBeenCalled();
+      expect(result.built).toEqual({ queries: [], aiQueries: [] });
+      expect(result.charge).toBeNull();
+      expect(tx.jobsUserSettings.update).not.toHaveBeenCalled();
+    });
+
+    it('seed makes no call and leaves a draft that has queries unchanged', async () => {
+      setUp(settings({ draft_queries: ['go developer'], updated_at: SAVED }));
+
+      const result = await service.build(USER);
+
+      expect(queryBuilder.suggestQueries).not.toHaveBeenCalled();
+      expect(tx.jobsUserSettings.update).not.toHaveBeenCalled();
+      expect(result.draft.queries).toEqual(['go developer']);
+    });
+
+    it('replace overwrites the queries, keeps filters, sort and Locations, and keeps only the reasons of queries still there', async () => {
+      setUp(
+        settings({
+          draft_queries: ['frontend architect', 'ui engineer typescript'],
+          draft_filters: { salaryMin: 100000 },
+          draft_sort: 'match',
+          draft_locations: ['DE', 'AR'],
+          ai_query_keys: ['frontend architect', 'ui engineer typescript'],
+          ai_query_reasons: {
+            'frontend architect': 'You led the frontend.',
+            'ui engineer typescript': 'An older reason.',
+          },
+        }),
+      );
+      queryBuilder.suggestQueries.mockResolvedValue({
+        suggestions: BUILT,
+        usage: USAGE,
+      });
+
+      const result = await service.build(USER, 'replace');
+
+      // The draft Locations decide the languages of the queries.
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
+        PROFILE.input,
+        [],
+        7,
         ['DE', 'AR'],
       );
       expect(result.draft).toEqual(
         expect.objectContaining({
-          queries: built.queries,
+          queries: ['frontend engineer react', 'ui engineer typescript'],
           filters: { salaryMin: 100000 },
           sort: 'match',
-          aiQueryKeys: ['react engineer remote', 'ui engineer typescript'],
+          locations: ['DE', 'AR'],
+          aiQueryKeys: ['ui engineer typescript', 'frontend engineer react'],
+          // A rebuilt query gets its new reason, or none.
+          aiQueryReasons: { 'frontend engineer react': 'You built React UIs.' },
         }),
       );
+    });
+
+    it('writes and caches nothing for an unusable reply, and still charges a paid build its tokens', async () => {
+      setUp(settings({ draft_queries: ['go developer'] }));
+      prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
+        auth0_user_id: USER,
+      });
+      queryBuilder.suggestQueries.mockResolvedValue({
+        suggestions: [],
+        usage: USAGE,
+      });
+
+      const result = await service.build(USER, 'replace');
+
+      expect(result.built.queries).toEqual([]);
+      expect(db.row?.draft_queries).toEqual(['go developer']);
+      expect(setPreference).not.toHaveBeenCalled();
+      expect(billing.chargeUsage).toHaveBeenCalledWith(
+        USER,
+        [USAGE],
+        BUILD_CHARGE_DESCRIPTION,
+        { queries: 0 },
+      );
+    });
+
+    it('returns 409 MATCH_IN_PROGRESS while a suggestion or another build holds the lock', async () => {
+      const otherStart = new Date(Date.now() - 30_000);
+      setUp(settings({ suggest_started_at: otherStart }));
+
+      const { status, body } = await httpError(service.build(USER, 'seed'));
+
+      expect(status).toBe(409);
+      expect(body).toEqual(
+        expect.objectContaining({
+          code: 'MATCH_IN_PROGRESS',
+          message:
+            'A query suggestion or build is already running for this account. Wait for it to finish.',
+        }),
+      );
+      expect(queryBuilder.suggestQueries).not.toHaveBeenCalled();
+      expect(db.row?.suggest_started_at).toEqual(otherStart);
     });
   });
 

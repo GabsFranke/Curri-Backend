@@ -99,17 +99,13 @@ export class BuiltQueriesDto {
   @ApiProperty({
     type: [String],
     description:
-      'profileQueries then aiQueries, deduped case-insensitively, at most 7',
+      'The AI starter list built from the whole profile, at most 7 (local-language ones first); empty without anything to build from. Their reasons are in the draft (aiQueryReasons).',
   })
   queries: string[];
 
-  @ApiProperty({ type: [String], description: 'Deterministic, from profile' })
-  profileQueries: string[];
-
   @ApiProperty({
     type: [String],
-    description:
-      '0-3 fast-model suggestions, generated once before the free match is used',
+    description: 'The same list: every built query comes from AI',
   })
   aiQueries: string[];
 }
@@ -118,6 +114,14 @@ export class BuiltQueriesDto {
 export class BuildQueriesResponseDto {
   @ApiProperty({ type: BuiltQueriesDto })
   built: BuiltQueriesDto;
+
+  @ApiProperty({
+    type: ChargeSummaryDto,
+    nullable: true,
+    description:
+      'The charge of a paid build (after the free match is used); null when nothing was charged: a free build, the cached list of the current profile, or no call',
+  })
+  charge: ChargeSummaryDto | null;
 
   @ApiProperty({ type: SearchDraftDto })
   draft: SearchDraftDto;

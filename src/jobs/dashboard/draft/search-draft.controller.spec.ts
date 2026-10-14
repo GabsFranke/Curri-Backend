@@ -53,7 +53,8 @@ function createService() {
       draft: DRAFT,
     }),
     build: jest.fn().mockResolvedValue({
-      built: { queries: [], profileQueries: [], aiQueries: [] },
+      built: { queries: [], aiQueries: [] },
+      charge: null,
       draft: DRAFT,
     }),
   };

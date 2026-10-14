@@ -862,7 +862,7 @@ describe('MatchingService', () => {
   });
 
   describe('readProfile', () => {
-    it('reads the profile the judge would read now, with its fingerprint and size, making no call', async () => {
+    it('reads the profile the models would read now, with its fingerprint and size, making no call', async () => {
       const items = [...skillItems('React'), experienceSection()];
       mockProfileVersion.getActiveProfile.mockResolvedValue(items);
 
@@ -872,149 +872,19 @@ describe('MatchingService', () => {
         input: buildProfileInput([items[1], items[0]]),
         fingerprint: profileFingerprint(items.map((item) => item.id)),
         items: 2,
+        hasSearchSignal: true,
       });
       expect(mockJudge.judge).not.toHaveBeenCalled();
       expect(mockExtractor.extractRequirementsWithUsage).not.toHaveBeenCalled();
     });
-  });
 
-  describe('buildUserProfile', () => {
-    it('reads skill_name from real-shape SKILLS items', async () => {
-      mockProfileVersion.getActiveProfile.mockResolvedValue(
-        skillItems('React', 'TypeScript', 'Node.js'),
-      );
-
-      const profile = await service.buildUserProfile(USER_ID);
-
-      expect(profile.skills).toEqual(['React', 'TypeScript', 'Node.js']);
-    });
-
-    it('de-duplicates skills case-insensitively', async () => {
-      mockProfileVersion.getActiveProfile.mockResolvedValue(
-        skillItems('React', 'TypeScript', 'typescript', ' react '),
-      );
-
-      const profile = await service.buildUserProfile(USER_ID);
-
-      expect(profile.skills).toEqual(['React', 'TypeScript']);
-    });
-
-    it('also accepts a categorized skill_list payload', async () => {
+    it('has nothing to build searches from with no experience, skills or about-me text', async () => {
       mockProfileVersion.getActiveProfile.mockResolvedValue([
-        ...skillItems('React'),
-        profileItem(SectionType.SKILLS, {
-          category_name: 'Backend',
-          skill_list: ['Node.js', 'react'],
-        }),
+        profileItem(SectionType.EDUCATION, { degree_name: 'BSc Physics' }),
+        profileItem(SectionType.ABOUT_ME, { name: 'Ada', email: 'a@b.c' }),
       ]);
 
-      const profile = await service.buildUserProfile(USER_ID);
-
-      expect(profile.skills).toEqual(['React', 'Node.js']);
-    });
-
-    it('ignores malformed skill payloads without throwing', async () => {
-      mockProfileVersion.getActiveProfile.mockResolvedValue([
-        profileItem(SectionType.SKILLS, { category: 'Broken' }),
-        profileItem(SectionType.SKILLS, { skill_name: 42 }),
-        profileItem(SectionType.SKILLS, { skill_name: '   ' }),
-        profileItem(SectionType.SKILLS, { skill_list: 'not-an-array' }),
-        profileItem(SectionType.SKILLS, null),
-        profileItem(SectionType.SKILLS, ['React']),
-        ...skillItems('React'),
-      ]);
-
-      const profile = await service.buildUserProfile(USER_ID);
-
-      expect(profile.skills).toEqual(['React']);
-    });
-
-    it('uses the most recent role as the current title', async () => {
-      mockProfileVersion.getActiveProfile.mockResolvedValue([
-        experienceSection({
-          job_title: 'Junior Developer',
-          start_date: '2015-01-01',
-          end_date: '2018-01-01',
-        }),
-        experienceSection({
-          job_title: 'Staff Engineer',
-          start_date: '2018-01-01',
-          end_date: 'Present',
-        }),
-      ]);
-
-      const profile = await service.buildUserProfile(USER_ID);
-
-      expect(profile.currentRoleTitle).toBe('Staff Engineer');
-    });
-
-    it('lists role titles and employers most recent first, de-duplicated', async () => {
-      mockProfileVersion.getActiveProfile.mockResolvedValue([
-        experienceSection({
-          job_title: 'Junior Developer',
-          company_name: 'Initech',
-          start_date: '2012-01-01',
-          end_date: '2015-01-01',
-        }),
-        experienceSection({
-          job_title: 'Staff Engineer',
-          company_name: 'Globex',
-          start_date: '2020-01-01',
-          end_date: null,
-        }),
-        experienceSection({
-          job_title: 'Senior Engineer',
-          company_name: 'initech',
-          start_date: '2015-01-01',
-          end_date: '2020-01-01',
-        }),
-        experienceSection({
-          job_title: 'staff engineer',
-          company_name: 'Hooli',
-          start_date: '2019-01-01',
-          end_date: '2019-06-01',
-        }),
-      ]);
-
-      const profile = await service.buildUserProfile(USER_ID);
-
-      expect(profile.roleTitles).toEqual([
-        'Staff Engineer',
-        'Senior Engineer',
-        'Junior Developer',
-      ]);
-      expect(profile.employers).toEqual(['Globex', 'initech', 'Hooli']);
-      expect(profile.currentRoleTitle).toBe('Staff Engineer');
-    });
-
-    it('falls back to an ABOUT_ME target title when there is no employment history', async () => {
-      mockProfileVersion.getActiveProfile.mockResolvedValue([
-        profileItem(SectionType.ABOUT_ME, {
-          name: 'Ada',
-          lastName: 'Lovelace',
-          target_job_title: 'Machine Learning Engineer',
-        }),
-      ]);
-
-      const profile = await service.buildUserProfile(USER_ID);
-
-      expect(profile.currentRoleTitle).toBe('Machine Learning Engineer');
-      expect(profile.roleTitles).toEqual([]);
-    });
-
-    it('returns an empty profile for a user with no profile items', async () => {
-      mockProfileVersion.getActiveProfile.mockResolvedValue([]);
-
-      const profile = await service.buildUserProfile(USER_ID);
-
-      expect(profile).toEqual({
-        skills: [],
-        yearsOfExperience: 0,
-        currentRoleTitle: null,
-        roleTitles: [],
-        employers: [],
-        domainKeywords: [],
-      });
+      expect((await service.readProfile(USER_ID)).hasSearchSignal).toBe(false);
     });
   });
 });
