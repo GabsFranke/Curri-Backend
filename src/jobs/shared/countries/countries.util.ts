@@ -162,3 +162,43 @@ export function countryName(code: string): string {
     return code;
   }
 }
+
+/**
+ * Plain names for the codes whose English CLDR name is unusual in a search
+ * box ("St. Kitts & Nevis", "Congo - Kinshasa", "Hong Kong SAR China",
+ * "Côte d’Ivoire"): words instead of "&" and dashes, no diacritics.
+ */
+const SEARCH_COUNTRY_NAMES: Readonly<Record<string, string>> = {
+  AG: 'Antigua and Barbuda',
+  AX: 'Aland Islands',
+  BA: 'Bosnia and Herzegovina',
+  BL: 'Saint Barthelemy',
+  CD: 'Democratic Republic of the Congo',
+  CG: 'Republic of the Congo',
+  CI: "Cote d'Ivoire",
+  CW: 'Curacao',
+  HK: 'Hong Kong',
+  KN: 'Saint Kitts and Nevis',
+  MM: 'Myanmar',
+  MO: 'Macau',
+  PM: 'Saint Pierre and Miquelon',
+  PS: 'Palestine',
+  RE: 'Reunion',
+  ST: 'Sao Tome and Principe',
+  TC: 'Turks and Caicos Islands',
+  TL: 'Timor-Leste',
+  TR: 'Turkey',
+  TT: 'Trinidad and Tobago',
+  VC: 'Saint Vincent and the Grenadines',
+  WF: 'Wallis and Futuna',
+};
+
+/**
+ * The name of a country code as sent to a search API's location (SerpApi,
+ * Workable): its English name ({@link countryName}), or a plainer one
+ * where that name is unusual ("Saint Kitts and Nevis", not "St. Kitts &
+ * Nevis").
+ */
+export function searchCountryName(code: string): string {
+  return SEARCH_COUNTRY_NAMES[code] ?? countryName(code);
+}

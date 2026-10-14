@@ -14,6 +14,7 @@ import {
   countryCodeFromName,
   countryName,
   isCountryCode,
+  searchCountryName,
 } from '../countries/countries.util';
 import { JobProviderError } from '../errors/job-errors';
 import {
@@ -208,8 +209,9 @@ export function serpApiPostedDate(
  *
  * `search` calls `GET /search.json` with `engine=google_jobs`, `q` = the
  * query text and `hl=en` (dates read "N days ago"); with a Location,
- * `location` = its English country name, plus `gl` = its code when Google
- * Jobs supports the country ({@link GOOGLE_JOBS_COUNTRIES}). The remote
+ * `location` = its English country name ({@link searchCountryName}), plus
+ * `gl` = its code when Google Jobs supports the country
+ * ({@link GOOGLE_JOBS_COUNTRIES}). The remote
  * filter (`ltype`) is deprecated and had no effect live, so only `country`
  * is a search filter. `no_cache` is never sent: an identical search within
  * an hour is served from SerpApi's cache for free. Google has no page
@@ -365,7 +367,7 @@ export class SerpApiProvider implements JobProvider {
       api_key: this.apiKey,
     };
     if (country) {
-      params.location = countryName(country);
+      params.location = searchCountryName(country);
       const gl = country.toLowerCase();
       if (GOOGLE_JOBS_COUNTRY_SET.has(gl)) {
         params.gl = gl;

@@ -147,6 +147,7 @@ describe('WorkableProvider', () => {
       [{}, { query: 'react' }],
       [{ country: 'AR' }, { query: 'react', location: 'Argentina' }],
       [{ country: 'US' }, { query: 'react', location: 'United States' }],
+      [{ country: 'CI' }, { query: 'react', location: "Cote d'Ivoire" }],
       [{ country: 'ar' }, { query: 'react' }],
       [{ country: 'ZZ', remote: false }, { query: 'react' }],
       [{ remote: true }, { query: 'react', workplace: 'remote' }],

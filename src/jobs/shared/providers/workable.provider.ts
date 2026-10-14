@@ -11,8 +11,8 @@ import {
 import { JobListing, SearchQuery } from '../../types/job.types';
 import {
   countryCodeFromName,
-  countryName,
   isCountryCode,
+  searchCountryName,
 } from '../countries/countries.util';
 import { JobProviderError } from '../errors/job-errors';
 import {
@@ -134,7 +134,8 @@ export function workableCountryCodes(locations: unknown): string[] {
  * UNDOCUMENTED: the user chose it on 2026-10-14 over the documented
  * per-company widget, and it can change or disappear without notice. It
  * takes `query` (sent as typed; results are relevance-ranked, neither
- * strict AND nor plain OR), `location` (an English country name) for
+ * strict AND nor plain OR), `location` (an English country name, see
+ * {@link searchCountryName}) for
  * `filters.country` and `workplace=remote` for `filters.remote`, and
  * answers pages of 20 with a `nextPageToken`. `searchPage` reads later
  * pages ({@link WORKABLE_PAGING}) with the token the page before returned,
@@ -225,7 +226,7 @@ export class WorkableProvider implements JobProvider {
     const params: Record<string, string> = { query: query.query.trim() };
     const country = query.filters?.country;
     if (isCountryCode(country)) {
-      params.location = countryName(country);
+      params.location = searchCountryName(country);
     }
     if (query.filters?.remote === true) {
       params.workplace = 'remote';

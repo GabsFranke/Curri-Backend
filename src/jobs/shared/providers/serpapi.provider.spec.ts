@@ -248,6 +248,26 @@ describe('SerpApiProvider', () => {
       expect(params).not.toHaveProperty('gl');
     });
 
+    it.each([
+      ['CD', 'Democratic Republic of the Congo'],
+      ['KN', 'Saint Kitts and Nevis'],
+    ])(
+      'sends a plain name for %s where the English one is unusual',
+      async (country, name) => {
+        mockGet.mockResolvedValueOnce(response([]));
+
+        await provider.search({
+          query: 'frontend developer',
+          filters: { country },
+        });
+
+        const { params } = mockGet.mock.calls[0][1] as {
+          params: Record<string, string>;
+        };
+        expect(params.location).toBe(name);
+      },
+    );
+
     it('sends neither location nor gl without a Location, and never no_cache', async () => {
       mockGet.mockResolvedValueOnce(response([]));
 

@@ -6,6 +6,7 @@ import {
   countryName,
   isCountryCode,
   normalizeCountryName,
+  searchCountryName,
 } from './countries.util';
 
 /** Every distinct `locationRestrictions` name seen in real Himalayas responses. */
@@ -127,5 +128,36 @@ describe('countries util', () => {
     expect(countryName('AR')).toBe('Argentina');
     expect(countryName('BR')).toBe('Brazil');
     expect(countryName('not a code')).toBe('not a code');
+  });
+
+  describe('searchCountryName', () => {
+    it.each([
+      ['AG', 'Antigua and Barbuda'],
+      ['BA', 'Bosnia and Herzegovina'],
+      ['CG', 'Republic of the Congo'],
+      ['CD', 'Democratic Republic of the Congo'],
+      ['CI', "Cote d'Ivoire"],
+      ['CW', 'Curacao'],
+      ['HK', 'Hong Kong'],
+      ['MO', 'Macau'],
+      ['MM', 'Myanmar'],
+      ['RE', 'Reunion'],
+      ['KN', 'Saint Kitts and Nevis'],
+      ['VC', 'Saint Vincent and the Grenadines'],
+      ['ST', 'Sao Tome and Principe'],
+      ['TT', 'Trinidad and Tobago'],
+      ['TR', 'Turkey'],
+      ['TC', 'Turks and Caicos Islands'],
+      ['AX', 'Aland Islands'],
+      ['BL', 'Saint Barthelemy'],
+      ['PM', 'Saint Pierre and Miquelon'],
+      ['WF', 'Wallis and Futuna'],
+      ['PS', 'Palestine'],
+      ['TL', 'Timor-Leste'],
+      ['AR', 'Argentina'],
+      ['US', 'United States'],
+    ])('names %s "%s"', (code, name) => {
+      expect(searchCountryName(code)).toBe(name);
+    });
   });
 });
