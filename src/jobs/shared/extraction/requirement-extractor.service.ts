@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'crypto';
-import { z } from 'zod';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { LoggerService } from '../../../logger/logger.service';
 import { LlmProxyService } from '../../../llm-proxy/llm-proxy.service';
@@ -14,13 +13,15 @@ import {
   ExtractedRequirements,
   CachedJobRequirements,
   LlmExtractedRequirementsSchema,
-  LlmExtractedRequirements,
   ROLE_CATEGORIES,
   SENIORITY_LEVELS,
   SeniorityLevel,
 } from '../types/job-requirements.types';
 import { readTokenUsage, resolveModelName } from '../llm/llm-usage.util';
-import { readResponseText } from '../llm/llm-response.util';
+import {
+  readFirstJsonObject,
+  readResponseText,
+} from '../llm/llm-response.util';
 import { withThrottleRetry } from '../llm/llm-retry.util';
 import {
   sanitizeUntrustedText,
@@ -512,25 +513,22 @@ export class RequirementExtractorService {
       completion: responseText,
     });
 
-    const jsonMatch = responseText.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-    const jsonText = jsonMatch ? jsonMatch[1].trim() : responseText.trim();
-
-    let parsed: LlmExtractedRequirements;
-    try {
-      const rawParsed: unknown = JSON.parse(jsonText);
-      parsed = LlmExtractedRequirementsSchema.parse(rawParsed);
-    } catch (parseError) {
-      if (parseError instanceof z.ZodError) {
-        this.logger.error(
-          `LLM output failed Zod validation: ${parseError.errors.map((e) => `${e.path.join('.')}: ${e.message}`).join('; ')}`,
-        );
-      } else {
-        this.logger.error(
-          `Failed to parse LLM response for "${job.title}": ${(parseError as Error).message}`,
-        );
-      }
+    // The first complete object: a fence or text around it is ignored.
+    const raw = readFirstJsonObject(responseText);
+    if (raw === undefined) {
+      this.logger.error(
+        `Failed to parse LLM response for "${job.title}": no complete JSON object`,
+      );
       return { requirements: null, usage };
     }
+    const result = LlmExtractedRequirementsSchema.safeParse(raw);
+    if (!result.success) {
+      this.logger.error(
+        `LLM output failed Zod validation for "${job.title}": ${result.error.errors.map((e) => `${e.path.join('.')}: ${e.message}`).join('; ')}`,
+      );
+      return { requirements: null, usage };
+    }
+    const parsed = result.data;
 
     return {
       usage,

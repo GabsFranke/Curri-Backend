@@ -419,6 +419,36 @@ describe('RequirementExtractorService', () => {
       expect(result.requirements.confidence).toBe(0.75);
     });
 
+    it('reads the JSON object of a reply with text after it, and caches it', async () => {
+      mockLlmProxy.getChatModel.mockReturnValue({
+        invoke: jest.fn().mockResolvedValue({
+          content:
+            JSON.stringify({
+              mustHaveSkills: ['Python', 'LLM APIs'],
+              niceToHaveSkills: ['LangChain'],
+              minYearsExperience: 3,
+              seniorityLevel: 'mid',
+              domain: 'AI',
+              roleCategory: 'ml_ai',
+              confidence: 0.8,
+            }) +
+            '\n\nNote: I left out "prompt engineering" {a responsibility}.',
+        }),
+        model: 'test-model',
+      });
+
+      const extraction = await service.extractRequirementsWithUsage(
+        createMockJob({ title: 'LLM Application Engineer' }),
+      );
+
+      expect(extraction.fallback).toBe(false);
+      expect(extraction.requirements.requirements.mustHaveSkills).toEqual([
+        'Python',
+        'LLM APIs',
+      ]);
+      expect(mockPrisma.jobRequirementsCache.upsert).toHaveBeenCalledTimes(1);
+    });
+
     it('should fall back to keyword extraction on LLM failure', async () => {
       const mockChatModel = {
         invoke: jest
