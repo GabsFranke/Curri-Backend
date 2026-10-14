@@ -584,18 +584,40 @@ export class ProviderHttpClient {
   }
 }
 
-/** The reason in a refusal body (text, or JSON `message`/`error`/`detail`/`title`), short. */
+/**
+ * The reason in a refusal body, short: the text itself, else the JSON
+ * `message`, `error`, `detail` or `title`, else, when `error` is an object
+ * (TheirStack's `{error: {code, title, description}}`), its `title`,
+ * `description` or `message`; the first one with text wins.
+ */
 export function refusalReason(data: unknown): string | undefined {
   const raw =
     typeof data === 'string'
       ? data
-      : data && typeof data === 'object'
-        ? ['message', 'error', 'detail', 'title']
-            .map((key) => (data as Record<string, unknown>)[key])
-            .find((value): value is string => typeof value === 'string')
-        : undefined;
+      : (firstText(data, ['message', 'error', 'detail', 'title']) ??
+        firstText(fieldOf(data, 'error'), ['title', 'description', 'message']));
   const reason = raw?.replace(/\s+/g, ' ').trim().slice(0, 200);
   return reason ? reason : undefined;
+}
+
+/** The first of `keys` of `value` (an object) holding non-blank text. */
+function firstText(
+  value: unknown,
+  keys: readonly string[],
+): string | undefined {
+  return keys
+    .map((key) => fieldOf(value, key))
+    .find(
+      (field): field is string =>
+        typeof field === 'string' && field.trim() !== '',
+    );
+}
+
+/** `value[key]` when `value` is an object; undefined otherwise. */
+function fieldOf(value: unknown, key: string): unknown {
+  return value && typeof value === 'object'
+    ? (value as Record<string, unknown>)[key]
+    : undefined;
 }
 
 /** A non-negative integer from the environment, else `fallback`. */

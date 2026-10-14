@@ -913,6 +913,21 @@ describe('refusalReason', () => {
     [{ message: ' Undeclared   referrer ' }, 'Undeclared referrer'],
     [{ error: 'Unauthorized' }, 'Unauthorized'],
     [{ title: 'Forbidden', status: 403 }, 'Forbidden'],
+    [
+      {
+        request_id: null,
+        error: {
+          code: 'E-001',
+          title: 'Invalid token',
+          description: 'The API key is not valid',
+        },
+      },
+      'Invalid token',
+    ],
+    [{ error: { code: 'E-001', description: 'Key revoked' } }, 'Key revoked'],
+    [{ error: { title: ' ', message: 'Token expired' } }, 'Token expired'],
+    [{ message: 'Outer', error: { title: 'Inner' } }, 'Outer'],
+    [{ error: { code: 3 } }, undefined],
     [{ code: 3 }, undefined],
     ['', undefined],
     [null, undefined],
