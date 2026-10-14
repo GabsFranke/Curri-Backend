@@ -524,6 +524,77 @@ describe('ProfileReadingService', () => {
     });
   });
 
+  describe('canReadSoon', () => {
+    /** The reading of the current profile, and whether one started lately. */
+    const arrange = (
+      current: { status: string; attempts: number } | null,
+      recent: boolean,
+    ) =>
+      prisma.profileReading.findFirst.mockImplementation(
+        (args: { where: Record<string, unknown> }) =>
+          Promise.resolve(
+            'fingerprint' in args.where
+              ? current
+              : recent
+                ? { id: 'recent' }
+                : null,
+          ),
+      );
+
+    it.each<
+      [string, { status: string; attempts: number } | null, boolean, boolean]
+    >([
+      [
+        'a done reading of the current profile',
+        { status: 'done', attempts: 0 },
+        true,
+        true,
+      ],
+      [
+        'a reading of it under way',
+        { status: 'running', attempts: 0 },
+        true,
+        true,
+      ],
+      ['none, and nothing started lately', null, false, true],
+      ['none, another reading started within the window', null, true, false],
+      [
+        'a failure to retry, outside the window',
+        { status: 'failed', attempts: 1 },
+        false,
+        true,
+      ],
+      ['a profile given up', { status: 'failed', attempts: 3 }, false, false],
+    ])('with %s: %p', async (_label, current, recent, expected) => {
+      arrange(current, recent);
+
+      await expect(service.canReadSoon(USER)).resolves.toBe(expected);
+      expect(prisma.profileReading.findFirst).toHaveBeenCalledWith({
+        where: {
+          auth0_user_id: USER,
+          fingerprint: readingFingerprint(ITEMS.map(({ id }) => id)),
+          prompt_version: PROFILE_READING_PROMPT_VERSION,
+        },
+        select: { status: true, attempts: true },
+      });
+      expect(prisma.profileReading.findFirst).toHaveBeenCalledWith({
+        where: {
+          auth0_user_id: USER,
+          created_at: { gt: expect.any(Date) },
+        },
+        select: { id: true },
+      });
+      expect(invoke).not.toHaveBeenCalled();
+    });
+
+    it('cannot read a user without profile items', async () => {
+      prisma.profileItemVersion.findMany.mockResolvedValue([]);
+
+      await expect(service.canReadSoon(USER)).resolves.toBe(false);
+      expect(prisma.profileReading.findFirst).not.toHaveBeenCalled();
+    });
+  });
+
   describe('needsReading', () => {
     it.each<[string, { status: string; attempts: number } | null, boolean]>([
       ['no reading of the current profile', null, true],

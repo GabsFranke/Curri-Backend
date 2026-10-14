@@ -821,7 +821,6 @@ describe('feed flags', () => {
         content_hash: 'hash-1',
         title: 'Engineer',
         company: 'Acme',
-        description: 'A description.',
       },
     };
     const context = { fingerprint: 'fp-1', hasReading: true };

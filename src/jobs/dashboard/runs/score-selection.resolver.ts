@@ -20,6 +20,7 @@ import {
   MAX_SELECTION_IDS,
   SELECTION_READ_SLACK,
 } from '../core/jobs-dashboard.constants';
+import { ProfileReadingService } from '../../shared/profile-reading/profile-reading.service';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import type { FeedQueryDto, FeedView } from '../feed/dto/feed.dto';
 import {
@@ -99,13 +100,27 @@ const SELECTED_STATE_SELECT = {
   posting: true,
 } satisfies Prisma.UserJobStateSelect;
 
-/** {@link SELECTED_STATE_SELECT} and what tells why a score is outdated. */
+/**
+ * What tells why a stored score is outdated and whether the row can be
+ * refreshed, without the posting's description (up to 2000 rows are read).
+ */
 const OUTDATED_STATE_SELECT = {
-  ...SELECTED_STATE_SELECT,
+  posting_id: true,
+  custom_description: true,
+  match_scored_at: true,
   match_score: true,
   match_profile_fingerprint: true,
   match_content_hash: true,
   match_scorer_version: true,
+  match_reading_id: true,
+  posting: {
+    select: {
+      title: true,
+      company: true,
+      content_hash: true,
+      description_complete: true,
+    },
+  },
 } satisfies Prisma.UserJobStateSelect;
 
 /**
@@ -132,11 +147,16 @@ export function selectionFeedQuery(
  * - `filters` and `top`: the unscored rows of the view passing the filters
  *   (`matchTiers` ignored), by the feed's `relevance` order, at most the
  *   cap (and `n`).
- * - `outdated`: the scored rows of the view `all` whose score is outdated
- *   for one of the reasons (`scoreOutdatedReason`; never `description`)
- *   and whose requirements are cached at any age (a refresh never
- *   extracts; the others stay outdated for a manual Re-score), those
+ * - `outdated`: every scored row the user has not hidden (saved, applied
+ *   and old postings too: no view or posted-date rule) whose score is
+ *   outdated for one of the reasons (`scoreOutdatedReason`; never
+ *   `description`) and whose requirements are cached at any age (a refresh
+ *   never extracts; the others stay outdated for a manual Re-score), those
  *   outdated by the scorer (free) first, each by relevance, at most 200.
+ *   A `profile` row already scored with the newest reading is left out
+ *   while that reading is stale and no fresh one can come soon
+ *   (`ProfileReadingService.canReadSoon`): its refresh would change
+ *   nothing.
  *
  * Pending postings (already queued or scoring) and postings that cannot be
  * scored ({@link isScorable}) are left out and counted; excerpts are left
@@ -151,6 +171,7 @@ export class ScoreSelectionResolver {
     private readonly feedWhere: FeedWhereResolver,
     private readonly fingerprints: ProfileFingerprintService,
     private readonly jobCache: JobCacheService,
+    private readonly readings: ProfileReadingService,
   ) {}
 
   /**
@@ -228,28 +249,23 @@ export class ScoreSelectionResolver {
   }
 
   /**
-   * The `outdated` selection (see the class comment). The feed holds at
-   * most 2000 rows per user, so its scored rows are read whole and their
-   * reasons computed here, as the feed computes them.
+   * The `outdated` selection (see the class comment). A user holds at most
+   * 2000 rows, so the scored ones are read whole (without descriptions) and
+   * their reasons computed here, as the feed computes them; the postings of
+   * the first rows that can be taken are read in full.
    */
   private async resolveOutdated(
     userId: string,
     reasons: OutdatedSelectionReason[],
     options: ResolveSelectionOptions,
   ): Promise<ResolvedSelection> {
-    const feed = await this.feedWhere.resolve(
-      userId,
-      selectionFeedQuery(undefined, 'all'),
-      options.now,
-    );
-    const [rows, fingerprint, reading] = await Promise.all([
+    const [rows, fingerprint, newest] = await Promise.all([
       this.prisma.userJobState.findMany({
         where: {
-          AND: [
-            feed.where,
-            { match_scored_at: { not: null } },
-            { NOT: { match_score: { equals: Prisma.DbNull } } },
-          ],
+          auth0_user_id: userId,
+          hidden_at: null,
+          match_scored_at: { not: null },
+          NOT: { match_score: { equals: Prisma.DbNull } },
         },
         orderBy: FEED_SORT_ORDERS.relevance(),
         select: OUTDATED_STATE_SELECT,
@@ -257,16 +273,34 @@ export class ScoreSelectionResolver {
       this.fingerprints.compute(userId),
       this.prisma.profileReading.findFirst({
         where: { auth0_user_id: userId, status: 'done' },
+        orderBy: { created_at: 'desc' },
         select: { id: true },
       }),
     ]);
-    const context = { fingerprint, hasReading: reading !== null };
-    const withReason = rows.filter((row) => {
+    const context = { fingerprint, hasReading: newest !== null };
+    let readSoon: Promise<boolean> | undefined;
+    const withReason: typeof rows = [];
+    for (const row of rows) {
       const reason = scoreOutdatedReason(row, context);
-      return (
-        reason !== null && reason !== 'description' && reasons.includes(reason)
-      );
-    });
+      if (
+        reason === null ||
+        reason === 'description' ||
+        !reasons.includes(reason)
+      ) {
+        continue;
+      }
+      // Scored with the newest reading, which is stale: only a fresh
+      // reading would change it.
+      if (
+        reason === 'profile' &&
+        newest !== null &&
+        row.match_reading_id === newest.id &&
+        !(await (readSoon ??= this.readings.canReadSoon(userId)))
+      ) {
+        continue;
+      }
+      withReason.push(row);
+    }
     // A refresh never extracts: only jobs whose requirements are cached.
     const hashOf = (row: (typeof rows)[number]) =>
       contentHashForUser(row.posting, row.custom_description);
@@ -284,15 +318,44 @@ export class ScoreSelectionResolver {
     const notPending = [...free, ...paid].filter(
       (row) => !options.pending.has(row.posting_id),
     );
-    const scorable = notPending.filter((row) => isScorable(row));
-    const states: SelectedState[] = scorable
-      .slice(0, MAX_JOBS_PER_RUN)
-      .map(({ posting_id, custom_description, match_scored_at, posting }) => ({
-        posting_id,
-        custom_description,
-        match_scored_at,
+    // An excerpt is told without its description; a description too short
+    // is, like the other kinds, counted among the rows read for the cap.
+    const notExcerpt = notPending.filter(
+      (row) =>
+        row.custom_description !== null || row.posting.description_complete,
+    );
+    const window = notExcerpt.slice(0, MAX_JOBS_PER_RUN + SELECTION_READ_SLACK);
+    const postings = new Map(
+      (
+        await this.prisma.jobPosting.findMany({
+          where: { id: { in: window.map((row) => row.posting_id) } },
+        })
+      ).map((posting) => [posting.id, posting]),
+    );
+    const states: SelectedState[] = [];
+    let tooShort = 0;
+    let read = 0;
+    for (const row of window) {
+      if (states.length >= MAX_JOBS_PER_RUN) {
+        break;
+      }
+      read += 1;
+      const posting = postings.get(row.posting_id);
+      if (!posting) {
+        continue;
+      }
+      const state: SelectedState = {
+        posting_id: row.posting_id,
+        custom_description: row.custom_description,
+        match_scored_at: row.match_scored_at,
         posting,
-      }));
+      };
+      if (isScorable(state)) {
+        states.push(state);
+      } else {
+        tooShort += 1;
+      }
+    }
     const freeIds = new Set(free.map((row) => row.posting_id));
     return {
       kind: 'outdated',
@@ -300,12 +363,12 @@ export class ScoreSelectionResolver {
       notFound: [],
       matchingJobs: outdated.length,
       alreadyQueuedJobs: outdated.length - notPending.length,
-      unscorableJobs: notPending.length - scorable.length,
+      unscorableJobs: notPending.length - notExcerpt.length + tooShort,
       freePostingIds: new Set(
         states.map((state) => state.posting_id).filter((id) => freeIds.has(id)),
       ),
       cap: MAX_JOBS_PER_RUN,
-      capped: scorable.length > states.length,
+      capped: read < notExcerpt.length,
       json: { kind: 'outdated', reasons },
     };
   }

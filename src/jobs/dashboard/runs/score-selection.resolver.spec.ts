@@ -1,5 +1,5 @@
 import { HttpException } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../../database/prisma.service';
 import {
   type JobCacheService,
@@ -10,6 +10,7 @@ import {
   MATCH_SCORE_VERSION,
   MATCH_SCORER_VERSION,
 } from '../../shared/matching/score-v3.util';
+import type { ProfileReadingService } from '../../shared/profile-reading/profile-reading.service';
 import type { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { EXCERPT_ONLY_WHERE } from '../core/custom-description.util';
 import { FeedWhereResolver } from '../core/feed-where.resolver';
@@ -52,9 +53,13 @@ const excerpt = (id: string, overrides: Record<string, unknown> = {}) =>
 describe('ScoreSelectionResolver', () => {
   let prisma: {
     userJobState: { findMany: jest.Mock; count: jest.Mock };
+    jobPosting: { findMany: jest.Mock };
     profileReading: { findFirst: jest.Mock };
     $queryRaw: jest.Mock;
   };
+  /** The postings `jobPosting.findMany` reads in full, by id. */
+  let fullPostings: Map<string, unknown>;
+  let readings: { canReadSoon: jest.Mock };
   let resolver: ScoreSelectionResolver;
   /** Model of the cached requirements by content hash; absent: not cached. */
   let cachedModels: Map<string, string> | null;
@@ -62,6 +67,8 @@ describe('ScoreSelectionResolver', () => {
 
   beforeEach(() => {
     cachedModels = null;
+    fullPostings = new Map();
+    readings = { canReadSoon: jest.fn().mockResolvedValue(true) };
     // Every hash cached unless `cachedModels` says otherwise.
     jobCache = {
       getByHashes: jest.fn((hashes: string[]) =>
@@ -84,6 +91,13 @@ describe('ScoreSelectionResolver', () => {
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
       },
+      jobPosting: {
+        findMany: jest.fn(({ where }: { where: { id: { in: string[] } } }) =>
+          Promise.resolve(
+            where.id.in.map((id) => fullPostings.get(id) ?? posting(id)),
+          ),
+        ),
+      },
       profileReading: {
         findFirst: jest.fn().mockResolvedValue({ id: 'reading-1' }),
       },
@@ -100,6 +114,7 @@ describe('ScoreSelectionResolver', () => {
         compute: jest.fn().mockResolvedValue('fp-now'),
       } as unknown as ProfileFingerprintService,
       jobCache as unknown as JobCacheService,
+      readings as unknown as ProfileReadingService,
     );
   });
 
@@ -286,21 +301,95 @@ describe('ScoreSelectionResolver', () => {
       });
       const [args] = prisma.userJobState.findMany.mock.calls[0] as [
         {
-          where: { AND: unknown[] };
+          where: unknown;
           orderBy: unknown;
-          select: Record<string, boolean>;
+          select: Record<string, unknown>;
         },
       ];
-      expect(args.where.AND).toEqual(
-        expect.arrayContaining([{ match_scored_at: { not: null } }]),
-      );
+      // Every scored row not hidden: saved, applied and old postings too,
+      // with no view or posted-date rule.
+      expect(args.where).toEqual({
+        auth0_user_id: USER,
+        hidden_at: null,
+        match_scored_at: { not: null },
+        NOT: { match_score: { equals: Prisma.DbNull } },
+      });
       expect(args.orderBy).toEqual(FEED_SORT_ORDERS.relevance());
-      expect(args.select).toMatchObject({
+      // No description for the up to 2000 rows read.
+      expect(args.select).toEqual({
+        posting_id: true,
+        custom_description: true,
+        match_scored_at: true,
         match_score: true,
         match_profile_fingerprint: true,
         match_content_hash: true,
         match_scorer_version: true,
+        match_reading_id: true,
+        posting: {
+          select: {
+            title: true,
+            company: true,
+            content_hash: true,
+            description_complete: true,
+          },
+        },
       });
+      // Only the postings taken are read in full.
+      expect(prisma.jobPosting.findMany).toHaveBeenCalledWith({
+        where: { id: { in: ['p-scorer', 'p-profile'] } },
+      });
+      expect(resolved.states[0].posting).toEqual(posting('p-scorer'));
+    });
+
+    it('counts a posting whose description is too short as unscorable', async () => {
+      fullPostings.set(
+        'p-profile',
+        posting('p-profile', { description: 'Too short.' }),
+      );
+
+      const resolved = await resolver.resolve(
+        USER,
+        { kind: 'outdated', reasons: ['profile'] },
+        { pending: new Set(), free: false, now: NOW },
+      );
+
+      expect(resolved.states).toEqual([]);
+      expect(resolved.unscorableJobs).toBe(2);
+    });
+
+    it('leaves out a profile score already made with the newest reading while no fresh one can come soon', async () => {
+      prisma.userJobState.findMany.mockResolvedValue([
+        scored('p-newest', {
+          match_profile_fingerprint: 'fp-old',
+          match_reading_id: 'reading-1',
+        }),
+        scored('p-older', {
+          match_profile_fingerprint: 'fp-old',
+          match_reading_id: 'reading-0',
+        }),
+      ]);
+      const ids = async () =>
+        (
+          await resolver.resolve(
+            USER,
+            { kind: 'outdated' },
+            { pending: new Set(), free: false, now: NOW },
+          )
+        ).states.map((state) => state.posting_id);
+
+      readings.canReadSoon.mockResolvedValue(false);
+      // The newest done reading, by created_at.
+      expect(await ids()).toEqual(['p-older']);
+      expect(prisma.profileReading.findFirst).toHaveBeenLastCalledWith({
+        where: { auth0_user_id: USER, status: 'done' },
+        orderBy: { created_at: 'desc' },
+        select: { id: true },
+      });
+      expect(readings.canReadSoon).toHaveBeenCalledTimes(1);
+      expect(readings.canReadSoon).toHaveBeenCalledWith(USER);
+
+      readings.canReadSoon.mockResolvedValue(true);
+      expect(await ids()).toEqual(['p-newest', 'p-older']);
     });
 
     it('keeps only the reasons asked for', async () => {

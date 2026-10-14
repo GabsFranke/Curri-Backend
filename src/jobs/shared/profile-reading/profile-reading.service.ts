@@ -526,6 +526,49 @@ export class ProfileReadingService {
     );
   }
 
+  /**
+   * Whether a match run started now could get a reading of the current
+   * profile within its wait: one is done or being read, or a new one could
+   * start now (the profile is not given up and no other reading of the user
+   * started within the {@link PROFILE_READING_WINDOW_MINUTES} rate limit).
+   * Starts nothing.
+   */
+  async canReadSoon(userId: string): Promise<boolean> {
+    const versionIds = await this.activeVersionIds(userId);
+    if (versionIds.length === 0) {
+      return false;
+    }
+    const [current, recent] = await Promise.all([
+      this.prisma.profileReading.findFirst({
+        where: {
+          auth0_user_id: userId,
+          fingerprint: readingFingerprint(versionIds),
+          prompt_version: PROFILE_READING_PROMPT_VERSION,
+        },
+        select: { status: true, attempts: true },
+      }),
+      this.prisma.profileReading.findFirst({
+        where: {
+          auth0_user_id: userId,
+          created_at: {
+            gt: new Date(Date.now() - PROFILE_READING_WINDOW_MINUTES * 60_000),
+          },
+        },
+        select: { id: true },
+      }),
+    ]);
+    if (current?.status === 'done' || current?.status === 'running') {
+      return true;
+    }
+    if (
+      current?.status === 'failed' &&
+      current.attempts >= MAX_READING_ATTEMPTS
+    ) {
+      return false;
+    }
+    return recent === null;
+  }
+
   /** A stored reading, re-validated; null (logged) when it is unusable. */
   private usable(
     row: { id: string; fingerprint: string; reading: Prisma.JsonValue },

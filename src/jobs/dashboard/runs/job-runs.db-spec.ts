@@ -337,6 +337,7 @@ function buildHarness() {
     feedWhere,
     new ProfileFingerprintService(prisma),
     new JobCacheService(prisma, logger),
+    readingService,
   );
   const matchRuns = new MatchRunsService(
     prisma,
@@ -1784,6 +1785,65 @@ describe('job runs on a real database (5899)', () => {
               ).toBe(MATCH_SCORE_VERSION);
             }
             expect(await reasonsOf(userId)).toEqual([null, null]);
+          } finally {
+            await h.prisma.jobRequirementsCache.deleteMany({
+              where: { job_hash: { in: hashes } },
+            });
+          }
+        });
+
+        it('refreshes a saved job posted 70 days ago: no view or posted-date rule', async () => {
+          const userId = await createUser({ balanceCents: 0 });
+          const [postingId] = await seedMany(userId, 1);
+          const old = new Date(Date.now() - 70 * 24 * HOUR);
+          await h.prisma.jobPosting.update({
+            where: { id: postingId },
+            data: { posted_at: old, last_seen_at: old },
+          });
+          await h.prisma.userJobState.update({
+            where: {
+              auth0_user_id_posting_id: {
+                auth0_user_id: userId,
+                posting_id: postingId,
+              },
+            },
+            data: { first_found_at: old, last_found_at: old, saved_at: old },
+          });
+          await storeScores(userId, [postingId], {
+            match_overall: 64,
+            match_tier: 'weak',
+            match_score: { overall: 64, fitInsight: 'An old sentence.' },
+            match_scored_at: old,
+            match_profile_fingerprint: 'old-fingerprint',
+          });
+          const hashes = await cacheRequirements([postingId]);
+          try {
+            // The default view leaves it out by its posted date.
+            expect(await reasonsOf(userId)).toEqual([]);
+            const selection = {
+              kind: 'outdated' as const,
+              reasons: ['scorer' as const],
+            };
+            expect(
+              await h.matchRuns.estimate(userId, { selection }),
+            ).toMatchObject({ selectedJobs: 1, estimatedCostCents: 0 });
+
+            cacheHits(1);
+            const queued = await h.matchRuns.start(userId, {
+              selection,
+              maxCostCents: 0,
+            });
+            await h.scheduler.drain();
+
+            expect(await runOf(queued.id)).toMatchObject({
+              status: 'completed',
+              scored: 1,
+              origin: 'refresh',
+            });
+            const state = await h.prisma.userJobState.findFirstOrThrow({
+              where: { auth0_user_id: userId, posting_id: postingId },
+            });
+            expect(state.match_scorer_version).toBe(MATCH_SCORER_VERSION);
           } finally {
             await h.prisma.jobRequirementsCache.deleteMany({
               where: { job_hash: { in: hashes } },
