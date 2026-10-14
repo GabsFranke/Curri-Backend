@@ -13,6 +13,7 @@ import {
   ExtractedRequirements,
   CachedJobRequirements,
   LlmExtractedRequirementsSchema,
+  type LlmExtractedRequirements,
   ROLE_CATEGORIES,
   SENIORITY_LEVELS,
   SeniorityLevel,
@@ -77,6 +78,26 @@ const EXTRACTION_USER_PROMPT_PREFIX =
   'Extract the structured job requirements from the following job posting:';
 
 const LOW_CONFIDENCE_THRESHOLD = 0.5;
+
+/**
+ * Calls made for one posting: a reply that cannot be read or fails the
+ * schema is asked again once.
+ */
+const EXTRACTION_ATTEMPTS = 2;
+
+/**
+ * The tokens of the calls of one extraction, added. The calls share one
+ * model, and the prompt is capped, so the sum is priced as the calls are.
+ */
+function addUsage(total: TokenUsage | null, call: TokenUsage): TokenUsage {
+  return total
+    ? {
+        promptTokens: total.promptTokens + call.promptTokens,
+        completionTokens: total.completionTokens + call.completionTokens,
+        model: call.model,
+      }
+    : call;
+}
 
 /**
  * Length caps applied to each untrusted field before it enters the prompt,
@@ -184,9 +205,10 @@ export interface RequirementExtraction {
    */
   requirements: CachedJobRequirements;
   /**
-   * Tokens consumed by the extraction LLM call, read from the model response
-   * before parsing, so a call whose output was unusable is still billed.
-   * Null when no LLM call returned: a cache hit, or a call that threw.
+   * Tokens consumed by the extraction LLM calls (a retry's added), read from
+   * each model response before parsing, so a call whose output was unusable
+   * is still billed. Null when no LLM call returned: a cache hit, or a first
+   * call that threw.
    */
   usage: TokenUsage | null;
   /**
@@ -306,8 +328,9 @@ export class RequirementExtractorService {
   /**
    * Requirements for one job, plus what producing them cost.
    *
-   * Order: requirements cache, then the quality model, then keyword
-   * extraction. Only an LLM result is cached. A keyword fallback is flagged
+   * Order: requirements cache, then the quality model (an unusable reply is
+   * asked again once), then keyword extraction. Only an LLM result is
+   * cached. A keyword fallback is flagged
    * `fallback: true` and returned uncached, so the next request retries the
    * LLM instead of serving a confidence-0 result for the life of the cache
    * entry. A fallback row cached before this rule existed is treated as a
@@ -480,55 +503,67 @@ export class RequirementExtractorService {
   }
 
   /**
-   * Run the quality model over the job posting.
+   * Run the quality model over the job posting. A reply that cannot be read
+   * or fails the schema ({@link readReply}) is asked again once
+   * ({@link EXTRACTION_ATTEMPTS}); still unusable, `requirements` is null.
    *
-   * Usage is read from the response before parsing, so it is reported even
-   * when the output is unusable (`requirements: null`). A call that throws
-   * returns no response, and the error propagates.
+   * Usage is read from each response before parsing and the calls' tokens
+   * are added ({@link addUsage}), so every call is reported even when the
+   * output is unusable. A first call that throws propagates; a retry that
+   * throws is logged and gives `requirements: null` with the tokens of the
+   * call before it.
    */
   private async extractWithLlm(job: JobListing): Promise<{
     requirements: ExtractedRequirements | null;
-    usage: TokenUsage;
+    usage: TokenUsage | null;
   }> {
     const model = this.llmProxyService.getChatModel('quality');
     const modelName = resolveModelName(model);
 
     const userPrompt = buildUserPrompt(job);
-    const systemMessage = new SystemMessage(EXTRACTION_SYSTEM_PROMPT);
-    const userMessage = new HumanMessage(userPrompt);
+    const messages = [
+      new SystemMessage(EXTRACTION_SYSTEM_PROMPT),
+      new HumanMessage(userPrompt),
+    ];
 
-    const response = await withThrottleRetry(
-      () => model.invoke([systemMessage, userMessage]),
-      {
-        onRetry: (attempt, delayMs) =>
-          this.logger.warn(
-            `Extraction for "${job.title}" was throttled; retry ${attempt} in ${delayMs}ms`,
-          ),
-      },
-    );
-    const responseText = readResponseText(response.content);
-
-    const usage = readTokenUsage(response, modelName, {
-      prompt: `${EXTRACTION_SYSTEM_PROMPT}\n${userPrompt}`,
-      completion: responseText,
-    });
-
-    // The first complete object: a fence or text around it is ignored.
-    const raw = readFirstJsonObject(responseText);
-    if (raw === undefined) {
-      this.logger.error(
-        `Failed to parse LLM response for "${job.title}": no complete JSON object`,
+    let usage: TokenUsage | null = null;
+    let parsed: LlmExtractedRequirements | null = null;
+    for (
+      let attempt = 1;
+      attempt <= EXTRACTION_ATTEMPTS && !parsed;
+      attempt++
+    ) {
+      let response: Awaited<ReturnType<typeof model.invoke>>;
+      try {
+        response = await withThrottleRetry(() => model.invoke(messages), {
+          onRetry: (retry, delayMs) =>
+            this.logger.warn(
+              `Extraction for "${job.title}" was throttled; retry ${retry} in ${delayMs}ms`,
+            ),
+        });
+      } catch (error) {
+        if (!usage) {
+          throw error;
+        }
+        this.logger.error(
+          `The extraction call for "${job.title}" failed (attempt ${attempt} of ${EXTRACTION_ATTEMPTS}): ${(error as Error).message}`,
+          (error as Error).stack,
+        );
+        return { requirements: null, usage };
+      }
+      const responseText = readResponseText(response.content);
+      usage = addUsage(
+        usage,
+        readTokenUsage(response, modelName, {
+          prompt: `${EXTRACTION_SYSTEM_PROMPT}\n${userPrompt}`,
+          completion: responseText,
+        }),
       );
+      parsed = this.readReply(job, responseText, attempt);
+    }
+    if (!parsed) {
       return { requirements: null, usage };
     }
-    const result = LlmExtractedRequirementsSchema.safeParse(raw);
-    if (!result.success) {
-      this.logger.error(
-        `LLM output failed Zod validation for "${job.title}": ${result.error.errors.map((e) => `${e.path.join('.')}: ${e.message}`).join('; ')}`,
-      );
-      return { requirements: null, usage };
-    }
-    const parsed = result.data;
 
     return {
       usage,
@@ -544,6 +579,38 @@ export class RequirementExtractorService {
         modelUsed: modelName,
       },
     };
+  }
+
+  /**
+   * The requirements of one reply: its first complete JSON object (a fence
+   * or text around it is ignored) checked against the schema. Null when
+   * there is none or it fails, logged as a warning while a retry follows
+   * and as an error on the last attempt.
+   */
+  private readReply(
+    job: JobListing,
+    text: string,
+    attempt: number,
+  ): LlmExtractedRequirements | null {
+    const log = (message: string) =>
+      attempt < EXTRACTION_ATTEMPTS
+        ? this.logger.warn(`${message}; asking again`)
+        : this.logger.error(message);
+    const raw = readFirstJsonObject(text);
+    if (raw === undefined) {
+      log(
+        `Failed to parse LLM response for "${job.title}" (attempt ${attempt} of ${EXTRACTION_ATTEMPTS}): no complete JSON object`,
+      );
+      return null;
+    }
+    const result = LlmExtractedRequirementsSchema.safeParse(raw);
+    if (!result.success) {
+      log(
+        `LLM output failed Zod validation for "${job.title}" (attempt ${attempt} of ${EXTRACTION_ATTEMPTS}): ${result.error.errors.map((e) => `${e.path.join('.')}: ${e.message}`).join('; ')}`,
+      );
+      return null;
+    }
+    return result.data;
   }
 
   private extractWithKeywords(job: JobListing): ExtractedRequirements {

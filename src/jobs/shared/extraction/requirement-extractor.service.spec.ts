@@ -837,9 +837,9 @@ describe('RequirementExtractorService', () => {
         JSON.stringify({ mustHaveSkills: 'React', confidence: 0.8 }),
       ],
     ])(
-      'returns an uncached fallback but keeps the usage on %s',
+      'asks again once, then returns an uncached fallback with the tokens of both calls on %s',
       async (_label, content) => {
-        useModel({
+        const invoke = useModel({
           content,
           usage_metadata: { input_tokens: 900, output_tokens: 15 },
         });
@@ -847,15 +847,98 @@ describe('RequirementExtractorService', () => {
         const extraction =
           await service.extractRequirementsWithUsage(createMockJob());
 
+        expect(invoke).toHaveBeenCalledTimes(2);
         expect(extraction.fallback).toBe(true);
         expect(extraction.usage).toEqual({
-          promptTokens: 900,
-          completionTokens: 15,
+          promptTokens: 1800,
+          completionTokens: 30,
           model: 'quality-model',
         });
         expect(mockPrisma.jobRequirementsCache.upsert).not.toHaveBeenCalled();
+        expect(mockLogger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('(attempt 1 of 2)'),
+        );
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          expect.stringContaining('(attempt 2 of 2)'),
+        );
       },
     );
+
+    it.each([
+      ['cannot be read', 'Sure! The requirements are React and Go.'],
+      [
+        'fails the schema',
+        JSON.stringify({ mustHaveSkills: 'React', confidence: 0.8 }),
+      ],
+    ])(
+      'asks again once when the first reply %s, and caches the second with the tokens of both',
+      async (_label, content) => {
+        const invoke = jest
+          .fn()
+          .mockResolvedValueOnce({
+            content,
+            usage_metadata: { input_tokens: 900, output_tokens: 15 },
+          })
+          .mockResolvedValueOnce({
+            content: validLlmJson,
+            usage_metadata: { input_tokens: 900, output_tokens: 60 },
+          });
+        mockLlmProxy.getChatModel.mockReturnValue({
+          invoke,
+          modelName: 'quality-model',
+        });
+
+        const extraction =
+          await service.extractRequirementsWithUsage(createMockJob());
+
+        expect(invoke).toHaveBeenCalledTimes(2);
+        // The same prompt both times.
+        expect(invoke.mock.calls[1]).toEqual(invoke.mock.calls[0]);
+        expect(extraction).toEqual(
+          expect.objectContaining({ fallback: false, fromCache: false }),
+        );
+        expect(extraction.requirements.requirements.mustHaveSkills).toEqual([
+          'React',
+        ]);
+        expect(extraction.usage).toEqual({
+          promptTokens: 1800,
+          completionTokens: 75,
+          model: 'quality-model',
+        });
+        expect(mockPrisma.jobRequirementsCache.upsert).toHaveBeenCalledTimes(1);
+        expect(mockLogger.error).not.toHaveBeenCalled();
+      },
+    );
+
+    it('gives the uncached fallback with the first call tokens when the retry throws', async () => {
+      const invoke = jest
+        .fn()
+        .mockResolvedValueOnce({
+          content: 'not json',
+          usage_metadata: { input_tokens: 900, output_tokens: 15 },
+        })
+        .mockRejectedValueOnce(new Error('LLM service unavailable'));
+      mockLlmProxy.getChatModel.mockReturnValue({
+        invoke,
+        modelName: 'quality-model',
+      });
+
+      const extraction =
+        await service.extractRequirementsWithUsage(createMockJob());
+
+      expect(invoke).toHaveBeenCalledTimes(2);
+      expect(extraction.fallback).toBe(true);
+      expect(extraction.usage).toEqual({
+        promptTokens: 900,
+        completionTokens: 15,
+        model: 'quality-model',
+      });
+      expect(mockPrisma.jobRequirementsCache.upsert).not.toHaveBeenCalled();
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.stringContaining('failed (attempt 2 of 2)'),
+        expect.any(String),
+      );
+    });
 
     it.each([
       ['an empty description', ''],
@@ -1332,8 +1415,12 @@ describe('RequirementExtractorService LLM budget', () => {
     const second = service.extractRequirementsWithUsage(same);
     await tick();
     gates.shift()!();
+    await tick();
+    // The unreadable reply is asked again once.
+    gates.shift()!();
     const [lead, joined] = await Promise.all([first, second]);
 
+    expect(invoke).toHaveBeenCalledTimes(2);
     expect(lead.fallback).toBe(true);
     expect(lead.usage).not.toBeNull();
     expect(joined).toMatchObject({
