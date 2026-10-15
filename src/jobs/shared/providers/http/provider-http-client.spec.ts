@@ -489,6 +489,11 @@ describe('ProviderHttpClient', () => {
           { deadline: Date.now() + 5_000 + THROTTLE_RETRY_MARGIN_MS },
         ),
       );
+      // Failed at once: no wait, no retry.
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(logger.warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('and retrying'),
+      );
       const inTime = await settle(
         client().get(
           '/search',

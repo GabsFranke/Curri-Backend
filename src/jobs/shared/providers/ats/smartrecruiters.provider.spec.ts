@@ -420,7 +420,7 @@ describe('SmartRecruitersProvider', () => {
 
       expect(detailWarnings()).toEqual([
         `SmartRecruiters: posting ${POSTINGS}/${GB_SALES} not found (HTTP 404); left out until 2026-10-15T12:00:00.000Z`,
-        `SmartRecruiters: posting ${POSTINGS}/${ES_ARCHITECT} detail failed to load (SmartRecruiters posting ${POSTINGS}/${ES_ARCHITECT} has no posting URL); left out until 2026-10-14T12:10:00.000Z`,
+        `SmartRecruiters: posting ${POSTINGS}/${ES_ARCHITECT} detail failed to load (SmartRecruiters posting ${POSTINGS}/${ES_ARCHITECT} has no posting URL); next try after 2026-10-14T12:10:00.000Z`,
       ]);
       // The HTTP client leaves the expected 404 to the provider.
       expect(

@@ -482,7 +482,7 @@ export class SmartRecruitersProvider implements JobProvider {
       this.logger.warn(
         error instanceof FeedMissingError
           ? `SmartRecruiters: posting ${path} not found (${reason}); left out until ${new Date(Date.now() + this.details.missingTtlMs).toISOString()}`
-          : `SmartRecruiters: posting ${path} detail failed to load (${reason}); left out until ${new Date(Date.now() + this.details.failureTtlMs).toISOString()}`,
+          : `SmartRecruiters: posting ${path} detail failed to load (${reason}); next try after ${new Date(Date.now() + this.details.failureTtlMs).toISOString()}`,
       );
       throw error;
     }
