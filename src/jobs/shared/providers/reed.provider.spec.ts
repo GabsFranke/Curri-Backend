@@ -526,8 +526,21 @@ describe('ReedProvider', () => {
       expect(kingdom.salaryCurrency).toBeUndefined();
       expect(kingdom.postedDate.toISOString()).toBe('2026-10-05T00:00:00.000Z');
       expect(incomplete).toBe(true);
-      expect(mockWarn).toHaveBeenCalledWith(
+    });
+
+    it('warns once for the page, logging each failed or blank detail at debug', () => {
+      expect(
+        mockWarn.mock.calls.filter(([line]) =>
+          (line as string).startsWith('Reed: '),
+        ),
+      ).toEqual([
+        ['Reed: 1 of 6 job details failed to load; their snippets are kept'],
+      ]);
+      expect(mockDebug).toHaveBeenCalledWith(
         expect.stringContaining(`Reed: job ${KINGDOM} detail failed to load`),
+      );
+      expect(mockDebug).toHaveBeenCalledWith(
+        expect.stringContaining(`Reed: job ${MATCHTECH_COWES} not found`),
       );
     });
   });
@@ -616,6 +629,7 @@ describe('ReedProvider', () => {
       expect(page.newestPostedAt?.toISOString()).toBe(
         '2026-10-07T00:00:00.000Z',
       );
+      expect(mockWarn).not.toHaveBeenCalled();
     });
 
     it('keeps the snippet of a detail late for the deadline, which keeps loading', async () => {
@@ -807,6 +821,9 @@ describe('ReedProvider', () => {
 
       expect(page.incomplete).toBe(true);
       expect(page.listings[0].descriptionComplete).toBe(false);
+      expect(mockWarn).toHaveBeenCalledWith(
+        'Reed: 1 of 1 job details failed to load; their snippets are kept',
+      );
     });
   });
 });

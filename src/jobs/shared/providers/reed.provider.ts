@@ -395,9 +395,14 @@ export class ReedProvider implements JobProvider {
       }
       listings.push(this.normalizeJob(result, detail));
     });
-    if (notLoaded + failed > 0) {
+    if (failed > 0) {
+      this.logger.warn(
+        `${REED_LABEL}: ${failed} of ${recent.length} job details failed to load; their snippets are kept`,
+      );
+    }
+    if (notLoaded > 0) {
       this.logger.debug(
-        `${REED_LABEL} "${text}" page ${page}: ${notLoaded} details not loaded yet and ${failed} failed; their snippets kept`,
+        `${REED_LABEL} "${text}" page ${page}: ${notLoaded} details not loaded yet; their snippets kept`,
       );
     }
 
@@ -513,16 +518,18 @@ export class ReedProvider implements JobProvider {
   }
 
   /**
-   * {@link loadDetail}, logging a failure once at warn: the detail cache
-   * remembers it (a blank job for a day, another failure for 10 minutes),
-   * so the detail is not asked for again meanwhile.
+   * {@link loadDetail}, logging a failure once at debug (the HTTP client
+   * already warns on a failed request, and {@link searchPage} once per
+   * page): the detail cache remembers it (a blank job for a day, another
+   * failure for 10 minutes), so the detail is not asked for again
+   * meanwhile.
    */
   private async loadDetailLogged(id: string): Promise<ReedJobDetail> {
     try {
       return await this.loadDetail(id);
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'unknown error';
-      this.logger.warn(
+      this.logger.debug(
         error instanceof FeedMissingError
           ? `${REED_LABEL}: job ${id} not found (${reason}); its snippet is kept until ${new Date(Date.now() + this.details.missingTtlMs).toISOString()}`
           : `${REED_LABEL}: job ${id} detail failed to load (${reason}); next try after ${new Date(Date.now() + this.details.failureTtlMs).toISOString()}`,
