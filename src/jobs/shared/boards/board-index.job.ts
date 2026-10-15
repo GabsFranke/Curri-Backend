@@ -8,7 +8,9 @@ import {
   type LeaseGrant,
 } from './background-lease.service';
 import { BoardDiscoveryService } from './board-discovery.service';
+import { BoardRefresher } from './board-refresher.service';
 import { BoardRegistryService } from './board-registry.service';
+import { BOARD_SITES, type BoardSite } from './board-sites';
 
 /** Exit code of a run that finished, or found another run alive. */
 export const BOARD_JOB_EXIT_OK = 0;
@@ -27,10 +29,16 @@ function count(value: number): string {
   return value.toLocaleString('en-US');
 }
 
+/** The switch that keeps a site from being read (`JOBS_GREENHOUSE_DISABLED`, ...). */
+export function boardSiteSwitch(site: BoardSite): string {
+  return `JOBS_${site.toUpperCase()}_DISABLED`;
+}
+
 /**
  * One run of the board index job (`src/board-index.main.ts`, a Cloud Run
- * Job started once a day): takes the lease, seeds the registry, learns
- * boards from posting links, releases the lease.
+ * Job started once a day): takes the lease, seeds the registry, reads the
+ * boards of every enabled site in parallel ({@link BoardRefresher}),
+ * learns boards from posting links, releases the lease.
  *
  * - **Lease.** Waits up to 90 s for a lease another run holds; still
  *   held: another run is alive, so this one logs it and exits 0. A
@@ -49,6 +57,11 @@ function count(value: number): string {
  * Environment variables:
  * - `CLOUD_RUN_EXECUTION` (set by Cloud Run): the run key shared by every
  *   attempt of one execution; a random UUID when unset (a local run).
+ * - `JOBS_GREENHOUSE_DISABLED`, `JOBS_LEVER_DISABLED`, `JOBS_ASHBY_DISABLED`,
+ *   `JOBS_SMARTRECRUITERS_DISABLED`: `true` keeps that site's boards from
+ *   being read (the same switches keep the web service from searching it).
+ * - `JOBS_MAX_POSTING_AGE_DAYS`: the age within which jobs are described
+ *   first and counted for the warm latch (default 30).
  */
 @Injectable()
 export class BoardIndexJob {
@@ -59,6 +72,7 @@ export class BoardIndexJob {
     private readonly lease: BackgroundLeaseService,
     private readonly registry: BoardRegistryService,
     private readonly discovery: BoardDiscoveryService,
+    private readonly refresher: BoardRefresher,
   ) {}
 
   /**
@@ -86,7 +100,7 @@ export class BoardIndexJob {
       );
       const end = await this.steps(runKey, grant, signal);
       this.logger.log(
-        `Board index run ${end} in ${Math.round((Date.now() - startedAt) / 1000)} s (exit 0, peak RSS ${Math.round(process.resourceUsage().maxRSS / 1024)} MB)`,
+        `Board index run ${end} in ${Math.round((Date.now() - startedAt) / 1000)} s (exit 0, peak RSS ${Math.round(process.resourceUsage().maxRSS / 1024)} MB${await this.indexSize()})`,
       );
       return BOARD_JOB_EXIT_OK;
     } catch (error) {
@@ -119,6 +133,7 @@ export class BoardIndexJob {
   ): Promise<RunEnd> {
     const steps: Array<() => Promise<void>> = [
       () => this.seed(),
+      () => this.refreshSites(grant, signal),
       () => this.learnFromLinks(),
     ];
     for (const step of steps) {
@@ -144,6 +159,36 @@ export class BoardIndexJob {
     this.logger.log(
       `Board index seed: ${count(list.boards)} starter boards (${count(list.added)} new), ${count(crawl.boards)} crawl boards (${count(crawl.added)} new)`,
     );
+  }
+
+  /**
+   * Reads the boards of every enabled site, in parallel, until each site's
+   * pass ends or the stop time.
+   */
+  private async refreshSites(
+    grant: LeaseGrant,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    const sites = BOARD_SITES.filter((site) => {
+      const flag = boardSiteSwitch(site);
+      if (process.env[flag] === 'true') {
+        this.logger.log(`Board index ${site}: not read (${flag}=true)`);
+        return false;
+      }
+      return true;
+    });
+    if (sites.length > 0) {
+      await this.refresher.runSites(sites, { stopAt: grant.stopAt, signal });
+    }
+  }
+
+  /** `, board_jobs <size>` for the run's last line; empty when unknown. */
+  private async indexSize(): Promise<string> {
+    try {
+      return `, board_jobs ${((await this.refresher.indexBytes()) / 1e9).toFixed(2)} GB`;
+    } catch {
+      return '';
+    }
   }
 
   /** Learns boards from the links of stored postings. */

@@ -10,9 +10,11 @@ import {
   boardClaim,
 } from './board-schedule';
 import type { BoardSite } from './board-sites';
+import { boardSlugKey } from './board-url.util';
 import type {
   BoardJobInput,
   BoardRead,
+  BoardRef,
   DescriptionTarget,
   StoredBoardJob,
 } from './readers/board-reader';
@@ -414,14 +416,17 @@ export class BoardJobsStore {
    * finished two reads, and jobs whose description failed (a posting
    * closed between its list read and its detail call).
    *
-   * @returns The site's `warm_at` after the write
+   * @returns The site's `warm_at` after the write, and whether this write
+   *   set it
    */
   async finishSite(
     tx: Prisma.TransactionClient,
     site: BoardSite,
     cutoff: Date,
-  ): Promise<Date | null> {
-    const [row] = await tx.$queryRaw<Array<{ warm_at: Date | null }>>`
+  ): Promise<{ warmAt: Date | null; warmedNow: boolean }> {
+    const [row] = await tx.$queryRaw<
+      Array<{ warm_at: Date | null; warmed_now: boolean | null }>
+    >`
       INSERT INTO "user_content"."board_index_sites"
         (site, last_run_at, warm_at, updated_at)
       VALUES (
@@ -444,9 +449,42 @@ export class BoardJobsStore {
         last_run_at = EXCLUDED.last_run_at,
         warm_at = COALESCE(board_index_sites.warm_at, EXCLUDED.warm_at),
         updated_at = EXCLUDED.updated_at
-      RETURNING warm_at
+      RETURNING warm_at, warm_at = last_run_at AS warmed_now
     `;
-    return row?.warm_at ?? null;
+    return {
+      warmAt: row?.warm_at ?? null,
+      warmedNow: row?.warmed_now === true,
+    };
+  }
+
+  /** The board of `site` whose slug is `slug` in any case. */
+  async boardBySlug(
+    site: BoardSite,
+    slug: string,
+  ): Promise<BoardRef | undefined> {
+    const [row] = await this.prisma.$queryRaw<BoardRef[]>`
+      SELECT id, slug, status FROM "user_content"."company_boards"
+      WHERE site = ${site} AND slug_key = ${boardSlugKey(slug)}
+    `;
+    return row;
+  }
+
+  /** A board's jobs in the index, and those posted since `cutoff` or undated. */
+  async boardJobCounts(
+    boardId: string,
+    cutoff: Date,
+  ): Promise<{ jobs: number; recent: number }> {
+    const [row] = await this.prisma.$queryRaw<
+      Array<{ jobs: number; recent: number }>
+    >`
+      SELECT count(*)::int AS jobs,
+             (count(*) FILTER (
+               WHERE posted_at >= ${cutoff}::timestamptz OR posted_at IS NULL
+             ))::int AS recent
+      FROM "user_content"."board_jobs"
+      WHERE board_id = ${boardId}
+    `;
+    return row;
   }
 
   /** The jobs of `site` in the index. */

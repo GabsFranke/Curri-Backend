@@ -6,6 +6,7 @@ import {
 } from './background-lease.service';
 import type { BoardDiscoveryService } from './board-discovery.service';
 import { BoardIndexJob } from './board-index.job';
+import type { BoardRefresher } from './board-refresher.service';
 import type { BoardRegistryService } from './board-registry.service';
 
 const mockLog = jest.fn();
@@ -54,12 +55,17 @@ function setup() {
       { site: 'smartrecruiters', postings: 0, added: 0, revived: 0 },
     ]),
   };
+  const refresher = {
+    runSites: jest.fn().mockResolvedValue([]),
+    indexBytes: jest.fn().mockResolvedValue(1_234_000_000),
+  };
   const job = new BoardIndexJob(
     lease as unknown as BackgroundLeaseService,
     registry as unknown as BoardRegistryService,
     discovery as unknown as BoardDiscoveryService,
+    refresher as unknown as BoardRefresher,
   );
-  return { tx, lease, registry, discovery, job };
+  return { tx, lease, registry, discovery, refresher, job };
 }
 
 /** Every message logged at info level. */
@@ -78,9 +84,9 @@ describe('BoardIndexJob', () => {
     }
   });
 
-  it('takes the lease, seeds, scans links, releases the lease and exits 0', async () => {
+  it('takes the lease, seeds, reads the boards, scans links, releases the lease and exits 0', async () => {
     process.env.CLOUD_RUN_EXECUTION = 'curri-board-index-abc12';
-    const { tx, lease, registry, discovery, job } = setup();
+    const { tx, lease, registry, discovery, refresher, job } = setup();
 
     await expect(job.run()).resolves.toBe(0);
 
@@ -94,7 +100,14 @@ describe('BoardIndexJob', () => {
       registry.seedCrawlFile.mock.invocationCallOrder[0],
     );
     expect(registry.seedCrawlFile.mock.invocationCallOrder[0]).toBeLessThan(
+      refresher.runSites.mock.invocationCallOrder[0],
+    );
+    expect(refresher.runSites.mock.invocationCallOrder[0]).toBeLessThan(
       discovery.learnFromPostings.mock.invocationCallOrder[0],
+    );
+    expect(refresher.runSites).toHaveBeenCalledWith(
+      ['greenhouse', 'lever', 'ashby', 'smartrecruiters'],
+      { stopAt: expect.any(Date) as Date, signal: undefined },
     );
     expect(lease.guardedTransaction).toHaveBeenCalledTimes(2);
     expect(lease.release).toHaveBeenCalledTimes(1);
@@ -105,9 +118,87 @@ describe('BoardIndexJob', () => {
       ]),
     );
     expect(logged().at(-1)).toMatch(
-      /^Board index run finished in \d+ s \(exit 0, peak RSS \d+ MB\)$/,
+      /^Board index run finished in \d+ s \(exit 0, peak RSS \d+ MB, board_jobs 1\.23 GB\)$/,
     );
     expect(mockError).not.toHaveBeenCalled();
+  });
+
+  describe('site passes', () => {
+    const switches = [
+      'JOBS_GREENHOUSE_DISABLED',
+      'JOBS_LEVER_DISABLED',
+      'JOBS_ASHBY_DISABLED',
+      'JOBS_SMARTRECRUITERS_DISABLED',
+    ];
+    const saved = switches.map((name) => process.env[name]);
+
+    afterEach(() => {
+      switches.forEach((name, index) => {
+        if (saved[index] === undefined) {
+          delete process.env[name];
+        } else {
+          process.env[name] = saved[index];
+        }
+      });
+    });
+
+    it('reads only the sites not switched off, until the stop time', async () => {
+      process.env.JOBS_LEVER_DISABLED = 'true';
+      process.env.JOBS_ASHBY_DISABLED = 'false';
+      const { lease, refresher, job } = setup();
+      const grant = grantStarted(2);
+      lease.waitToAcquire.mockResolvedValueOnce(grant);
+
+      await expect(job.run()).resolves.toBe(0);
+
+      expect(refresher.runSites).toHaveBeenCalledWith(
+        ['greenhouse', 'ashby', 'smartrecruiters'],
+        { stopAt: grant.stopAt, signal: undefined },
+      );
+      expect(logged()).toContain(
+        'Board index lever: not read (JOBS_LEVER_DISABLED=true)',
+      );
+    });
+
+    it('reads nothing with every site switched off, and still scans links', async () => {
+      switches.forEach((name) => (process.env[name] = 'true'));
+      const { refresher, discovery, job } = setup();
+
+      await expect(job.run()).resolves.toBe(0);
+
+      expect(refresher.runSites).not.toHaveBeenCalled();
+      expect(discovery.learnFromPostings).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes the lease again once when a pass lost it, and repeats the passes', async () => {
+      const { lease, refresher, job } = setup();
+      refresher.runSites.mockRejectedValueOnce(new BoardLeaseLostError());
+
+      await expect(job.run()).resolves.toBe(0);
+
+      expect(lease.acquire).toHaveBeenCalledTimes(1);
+      expect(refresher.runSites).toHaveBeenCalledTimes(2);
+      expect(logged().at(-1)).toMatch(/^Board index run finished in/);
+    });
+
+    it('exits 1 when a pass crashes', async () => {
+      const { lease, refresher, discovery, job } = setup();
+      refresher.runSites.mockRejectedValueOnce(new Error('connection reset'));
+
+      await expect(job.run()).resolves.toBe(1);
+
+      expect(discovery.learnFromPostings).not.toHaveBeenCalled();
+      expect(lease.release).toHaveBeenCalledTimes(1);
+    });
+
+    it('ends its last line without the table size when it cannot be read', async () => {
+      const { refresher, job } = setup();
+      refresher.indexBytes.mockRejectedValueOnce(new Error('timeout'));
+
+      await expect(job.run()).resolves.toBe(0);
+
+      expect(logged().at(-1)).toMatch(/peak RSS \d+ MB\)$/);
+    });
   });
 
   it('uses a random run key outside Cloud Run', async () => {

@@ -1,0 +1,693 @@
+import { JobProviderError } from '../errors/job-errors';
+import { BoardLeaseLostError } from './background-lease.service';
+import type { BoardJobsStore, BoardWriteResult } from './board-jobs.store';
+import {
+  BOARD_FAILED_RETRY_AFTER_MS,
+  BoardRefresher,
+  formatDuration,
+} from './board-refresher.service';
+import type { BoardRegistryService, DueBoard } from './board-registry.service';
+import type { BoardSite } from './board-sites';
+import type { BoardWriteQueue } from './board-write-queue';
+import type {
+  BoardRead,
+  BoardReader,
+  BoardRef,
+  DescriptionTarget,
+} from './readers/board-reader';
+
+const mockLog = jest.fn();
+const mockWarn = jest.fn();
+const mockDebug = jest.fn();
+jest.mock('../../../logger/logger.service', () => ({
+  LoggerService: jest.fn().mockImplementation(() => ({
+    log: mockLog,
+    warn: mockWarn,
+    error: jest.fn(),
+    debug: mockDebug,
+  })),
+}));
+
+const T0 = new Date('2026-10-16T06:00:00Z').getTime();
+const MIN = 60 * 1000;
+const HOUR = 60 * MIN;
+
+/** A refresher whose pauses only move the fake clock, and record themselves. */
+class TestRefresher extends BoardRefresher {
+  readonly sleeps: number[] = [];
+  readersBySite: Partial<Record<BoardSite, BoardReader>> = {};
+
+  protected sleep(ms: number): Promise<void> {
+    this.sleeps.push(ms);
+    jest.setSystemTime(Date.now() + Math.max(ms, 0));
+    return Promise.resolve();
+  }
+
+  protected readerFor(site: BoardSite): BoardReader {
+    return this.readersBySite[site]!;
+  }
+}
+
+function due(slug: string, status: DueBoard['status'] = 'active'): DueBoard {
+  return {
+    id: `id-${slug}`,
+    slug,
+    status,
+    origin: 'crawl',
+    company_name: null,
+    company_name_source: null,
+    captures: null,
+    next_refresh_at: null,
+    last_read_had_jobs: false,
+    unfinished_reads: 0,
+    consecutive_missing: 0,
+    consecutive_failures: 0,
+  };
+}
+
+function written(
+  status: BoardWriteResult['status'],
+  more: Partial<BoardWriteResult> = {},
+): BoardWriteResult {
+  return {
+    status,
+    listed: 1,
+    added: 1,
+    rewritten: 0,
+    closed: 0,
+    shared: 0,
+    ...more,
+  };
+}
+
+const OK: BoardRead = { status: 'ok', listedIds: ['1'], jobs: [] };
+
+function throttle(retryAfterMs = 60_000): JobProviderError {
+  return new JobProviderError('greenhouse', 'rate_limited', 'slow down', {
+    status: 429,
+    retryAfterMs,
+  });
+}
+
+function setup(boards: DueBoard[] = [due('a'), due('b')]) {
+  const tx = { marker: 'tx' };
+  const registry = {
+    dueBoards: jest.fn().mockResolvedValue(boards),
+    addBoards: jest.fn().mockResolvedValue(1),
+  };
+  const store = {
+    quarantinedBoards: jest.fn().mockResolvedValue([]),
+    claim: jest.fn().mockResolvedValue(true),
+    releaseClaim: jest.fn().mockResolvedValue(undefined),
+    storedJobs: jest.fn().mockResolvedValue(new Map()),
+    writeBoardRead: jest.fn().mockResolvedValue(written('active')),
+    writeBoardFailure: jest.fn().mockResolvedValue(undefined),
+    nextDescriptionBatch: jest.fn().mockResolvedValue([]),
+    writeDescriptions: jest.fn().mockResolvedValue(undefined),
+    finishSite: jest.fn().mockResolvedValue({ warmAt: null, warmedNow: false }),
+    jobCount: jest.fn().mockResolvedValue(1_234),
+    undescribed: jest.fn().mockResolvedValue({ waiting: 5, recent: 2 }),
+    tableBytes: jest.fn().mockResolvedValue(0),
+    boardBySlug: jest.fn(),
+    boardJobCounts: jest.fn().mockResolvedValue({ jobs: 3, recent: 1 }),
+  };
+  const queue = {
+    run: jest.fn((fn: (client: unknown) => Promise<unknown>) => fn(tx)),
+  };
+  const reader = {
+    site: 'greenhouse' as const,
+    usage: { requests: 0, bytes: 0 },
+    readBoard: jest.fn((_board: BoardRef, _stored?: unknown) => {
+      reader.usage.requests += 1;
+      reader.usage.bytes += 250_000_000;
+      return Promise.resolve(OK);
+    }),
+    readDescription: undefined as
+      | undefined
+      | jest.Mock<Promise<{ description: string; url?: string }>>,
+  };
+  const refresher = new TestRefresher(
+    registry as unknown as BoardRegistryService,
+    store as unknown as BoardJobsStore,
+    queue as unknown as BoardWriteQueue,
+    ...([undefined, undefined, undefined, undefined] as unknown as [
+      never,
+      never,
+      never,
+      never,
+    ]),
+  );
+  refresher.readersBySite.greenhouse = reader as unknown as BoardReader;
+  return { tx, registry, store, queue, reader, refresher };
+}
+
+function options(stopInMs = 20 * HOUR, signal?: AbortSignal) {
+  return { stopAt: new Date(Date.now() + stopInMs), signal };
+}
+
+function target(id: string): DescriptionTarget {
+  return { id: `row-${id}`, externalId: id, slug: 'acme' };
+}
+
+function logged(mock: jest.Mock): string[] {
+  return mock.mock.calls.map(([message]) => String(message));
+}
+
+describe('BoardRefresher', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ now: T0 });
+    mockLog.mockClear();
+    mockWarn.mockClear();
+    mockDebug.mockClear();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('claims, reads and writes every due board in order, then ends the site', async () => {
+    const { tx, registry, store, reader, refresher } = setup([
+      due('pending-one', 'pending'),
+      due('a'),
+    ]);
+
+    const summary = await refresher.runSite('greenhouse', options());
+
+    expect(registry.dueBoards).toHaveBeenCalledWith('greenhouse', new Date(T0));
+    expect(reader.readBoard.mock.calls.map(([board]) => board)).toEqual([
+      { id: 'id-pending-one', slug: 'pending-one', status: 'pending' },
+      { id: 'id-a', slug: 'a', status: 'active' },
+    ]);
+    expect(store.claim.mock.invocationCallOrder[0]).toBeLessThan(
+      reader.readBoard.mock.invocationCallOrder[0],
+    );
+    expect(store.writeBoardRead).toHaveBeenCalledWith(
+      tx,
+      'greenhouse',
+      'id-a',
+      OK,
+      expect.any(Date),
+    );
+    expect(store.finishSite).toHaveBeenCalledTimes(1);
+    expect(summary).toMatchObject({
+      ended: 'finished',
+      boards: 2,
+      withJobs: 2,
+      added: 2,
+      jobs: 1_234,
+      requests: 2,
+      bytes: 500_000_000,
+    });
+  });
+
+  it('logs one summary line per site', async () => {
+    const { store, refresher } = setup([
+      due('a'),
+      due('b'),
+      due('c'),
+      due('d'),
+      due('e'),
+    ]);
+    store.writeBoardRead
+      .mockResolvedValueOnce(written('active', { added: 7_012, shared: 3 }))
+      .mockResolvedValueOnce(written('empty', { added: 0 }))
+      .mockResolvedValueOnce(written('missing', { added: 0, closed: 40 }))
+      .mockResolvedValueOnce(written('retired', { added: 0 }));
+    store.writeBoardFailure.mockResolvedValue(undefined);
+    const reads = (
+      refresher as unknown as {
+        readersBySite: { greenhouse: { readBoard: jest.Mock } };
+      }
+    ).readersBySite.greenhouse.readBoard;
+    reads
+      .mockImplementationOnce(() => Promise.resolve(OK))
+      .mockImplementationOnce(() => Promise.resolve(OK))
+      .mockImplementationOnce(() => Promise.resolve(OK))
+      .mockImplementationOnce(() => Promise.resolve(OK))
+      .mockImplementation(() => Promise.reject(new Error('HTTP 500')));
+
+    await refresher.runSite('greenhouse', options());
+
+    expect(logged(mockLog).at(-1)).toBe(
+      'Board index greenhouse: 5 boards in 15 min (1 with jobs, 1 empty, 1 not found, 1 retired, 1 failed); 1,234 jobs (+7,012 new, -40 closed, 3 shared with another board); 0 descriptions fetched, 5 waiting (2 within 30 days); 0 requests, 0.00 GB; paused 0 times for throttling',
+    );
+  });
+
+  it('logs and skips quarantined boards once per run', async () => {
+    const { store, refresher } = setup([]);
+    store.quarantinedBoards.mockResolvedValue(['stuck']);
+
+    await refresher.runSite('greenhouse', options());
+
+    expect(store.quarantinedBoards).toHaveBeenCalledWith('greenhouse', 2);
+    expect(logged(mockWarn)).toEqual([
+      `Board index greenhouse: board "stuck" skipped: two reads never finished; reset with UPDATE "user_content"."company_boards" SET unfinished_reads = 0 WHERE site = 'greenhouse' AND slug = 'stuck'`,
+    ]);
+  });
+
+  describe('throttles', () => {
+    it('pause the site 60 s doubling per throttle in a row, then read the same board again, never a failure', async () => {
+      const { store, reader, refresher } = setup([due('a'), due('b')]);
+      reader.readBoard
+        .mockRejectedValueOnce(throttle())
+        .mockRejectedValueOnce(throttle())
+        .mockRejectedValueOnce(throttle());
+
+      const summary = await refresher.runSite('greenhouse', options());
+
+      expect(refresher.sleeps).toEqual([MIN, 2 * MIN, 4 * MIN]);
+      expect(reader.readBoard.mock.calls.map(([board]) => board.slug)).toEqual([
+        'a',
+        'a',
+        'a',
+        'a',
+        'b',
+      ]);
+      expect(store.claim).toHaveBeenCalledTimes(2);
+      expect(store.writeBoardFailure).not.toHaveBeenCalled();
+      expect(summary).toMatchObject({ pauses: 3, failed: 0, withJobs: 2 });
+      expect(logged(mockWarn)).toEqual([
+        'Board index greenhouse: throttled on board "a"; pausing the site for 1 min',
+        'Board index greenhouse: throttled on board "a"; pausing the site for 2 min',
+        'Board index greenhouse: throttled on board "a"; pausing the site for 4 min',
+      ]);
+    });
+
+    it('wait a longer Retry-After, and double up to 30 min at most', async () => {
+      const { reader, refresher } = setup([due('a')]);
+      reader.readBoard.mockRejectedValueOnce(throttle(45 * MIN));
+      for (let index = 0; index < 6; index += 1) {
+        reader.readBoard.mockRejectedValueOnce(throttle(1_000));
+      }
+
+      await refresher.runSite('greenhouse', options());
+
+      expect(refresher.sleeps).toEqual([
+        45 * MIN,
+        2 * MIN,
+        4 * MIN,
+        8 * MIN,
+        16 * MIN,
+        30 * MIN,
+        30 * MIN,
+      ]);
+    });
+
+    it('stop the pass instead of pausing past the stop time, releasing the claim', async () => {
+      const { store, reader, refresher } = setup([due('a'), due('b')]);
+      reader.readBoard.mockRejectedValueOnce(throttle(2 * HOUR));
+
+      const summary = await refresher.runSite('greenhouse', options(HOUR));
+
+      expect(refresher.sleeps).toEqual([]);
+      expect(store.releaseClaim).toHaveBeenCalledWith(
+        expect.anything(),
+        'id-a',
+      );
+      expect(store.writeBoardFailure).not.toHaveBeenCalled();
+      expect(reader.readBoard).toHaveBeenCalledTimes(1);
+      expect(summary.ended).toBe('stop time reached');
+    });
+  });
+
+  describe('failures', () => {
+    it('keep the board, and read it once more at least 15 min later at the end', async () => {
+      const { store, reader, refresher } = setup([due('a'), due('b')]);
+      reader.readBoard.mockRejectedValueOnce(
+        new JobProviderError(
+          'greenhouse',
+          'http',
+          'Greenhouse API error: HTTP 500',
+        ),
+      );
+
+      const summary = await refresher.runSite('greenhouse', options());
+
+      expect(store.writeBoardFailure).toHaveBeenCalledWith(
+        expect.anything(),
+        'id-a',
+        'Greenhouse API error: HTTP 500',
+        expect.any(Date),
+      );
+      expect(reader.readBoard.mock.calls.map(([board]) => board.slug)).toEqual([
+        'a',
+        'b',
+        'a',
+      ]);
+      expect(refresher.sleeps).toHaveLength(1);
+      expect(refresher.sleeps[0]).toBeLessThanOrEqual(
+        BOARD_FAILED_RETRY_AFTER_MS,
+      );
+      expect(refresher.sleeps[0]).toBeGreaterThan(
+        BOARD_FAILED_RETRY_AFTER_MS - MIN,
+      );
+      expect(store.claim).toHaveBeenCalledTimes(3);
+      expect(summary).toMatchObject({ failed: 0, withJobs: 2 });
+    });
+
+    it('are retried only once in a run', async () => {
+      const { store, reader, refresher } = setup([due('a')]);
+      reader.readBoard.mockRejectedValue(new Error('shape changed'));
+
+      const summary = await refresher.runSite('greenhouse', options());
+
+      expect(reader.readBoard).toHaveBeenCalledTimes(2);
+      expect(store.writeBoardFailure).toHaveBeenCalledTimes(2);
+      expect(summary.failed).toBe(1);
+    });
+
+    it('include a write that fails on its data, which is logged', async () => {
+      const { store, refresher } = setup([due('a')]);
+      store.writeBoardRead.mockRejectedValue(new Error('invalid input syntax'));
+
+      const summary = await refresher.runSite('greenhouse', options());
+
+      expect(store.writeBoardFailure).toHaveBeenCalledWith(
+        expect.anything(),
+        'id-a',
+        'write failed: invalid input syntax',
+        expect.any(Date),
+      );
+      expect(summary.failed).toBe(1);
+      expect(logged(mockWarn)).toContain(
+        'Board index greenhouse: could not write board "a": invalid input syntax',
+      );
+    });
+
+    it('never log a URL', async () => {
+      const { reader, refresher } = setup([due('a')]);
+      reader.readBoard.mockRejectedValue(
+        new JobProviderError(
+          'greenhouse',
+          'http',
+          'Greenhouse API error: HTTP 502',
+        ),
+      );
+
+      await refresher.runSite('greenhouse', options());
+
+      for (const line of [
+        ...logged(mockLog),
+        ...logged(mockWarn),
+        ...logged(mockDebug),
+      ]) {
+        expect(line).not.toMatch(/https?:\/\//);
+      }
+    });
+  });
+
+  it('starts no board past the stop time', async () => {
+    const { reader, store, refresher } = setup([due('a'), due('b'), due('c')]);
+    const stopAt = new Date(T0 + 10 * MIN);
+    reader.readBoard.mockImplementation(() => {
+      jest.setSystemTime(Date.now() + 6 * MIN);
+      return Promise.resolve(OK);
+    });
+
+    const summary = await refresher.runSite('greenhouse', { stopAt });
+
+    expect(reader.readBoard).toHaveBeenCalledTimes(2);
+    expect(store.writeBoardRead).toHaveBeenCalledTimes(2);
+    expect(summary.ended).toBe('stop time reached');
+    expect(store.finishSite).toHaveBeenCalledTimes(1);
+    expect(logged(mockLog).at(-1)).toMatch(/\(pass stop time reached\)$/);
+  });
+
+  it('stops on abort: releases the board in flight and writes nothing more', async () => {
+    const { store, reader, refresher } = setup([due('a'), due('b')]);
+    const controller = new AbortController();
+    reader.readBoard.mockImplementationOnce(() => {
+      controller.abort();
+      return Promise.reject(
+        new JobProviderError('greenhouse', 'timeout', 'aborted'),
+      );
+    });
+
+    const summary = await refresher.runSite(
+      'greenhouse',
+      options(20 * HOUR, controller.signal),
+    );
+
+    expect(store.releaseClaim).toHaveBeenCalledWith(expect.anything(), 'id-a');
+    expect(store.writeBoardFailure).not.toHaveBeenCalled();
+    expect(store.writeBoardRead).not.toHaveBeenCalled();
+    expect(store.finishSite).not.toHaveBeenCalled();
+    expect(summary.ended).toBe('stopped');
+  });
+
+  describe('the description backlog', () => {
+    function withDescriptions() {
+      const parts = setup([]);
+      parts.reader.readDescription = jest.fn((job: DescriptionTarget) =>
+        Promise.resolve({
+          description: `Text of ${job.externalId}`,
+          url: `https://jobs.example/${job.externalId}`,
+        }),
+      );
+      return parts;
+    }
+
+    it('fetches batches until none is left, writing each, and parks failed ones', async () => {
+      const { tx, store, reader, refresher } = withDescriptions();
+      store.nextDescriptionBatch
+        .mockResolvedValueOnce([target('1'), target('2')])
+        .mockResolvedValueOnce([target('3')])
+        .mockResolvedValueOnce([]);
+      reader.readDescription!.mockRejectedValueOnce(
+        new JobProviderError('smartrecruiters', 'http', 'HTTP 404', {
+          status: 404,
+        }),
+      );
+
+      const summary = await refresher.runSite('greenhouse', options());
+
+      expect(store.nextDescriptionBatch).toHaveBeenCalledWith(
+        'greenhouse',
+        new Date(T0 - 30 * 24 * HOUR),
+        20,
+        undefined,
+      );
+      expect(store.writeDescriptions.mock.calls).toEqual([
+        [
+          tx,
+          [
+            { id: 'row-1', failed: true },
+            {
+              id: 'row-2',
+              description: 'Text of 2',
+              url: 'https://jobs.example/2',
+            },
+          ],
+        ],
+        [
+          tx,
+          [
+            {
+              id: 'row-3',
+              description: 'Text of 3',
+              url: 'https://jobs.example/3',
+            },
+          ],
+        ],
+      ]);
+      expect(summary).toMatchObject({
+        descriptions: 2,
+        descriptionFailures: 1,
+      });
+    });
+
+    it('pauses for a throttle and reads the same posting again', async () => {
+      const { store, reader, refresher } = withDescriptions();
+      store.nextDescriptionBatch
+        .mockResolvedValueOnce([target('1')])
+        .mockResolvedValueOnce([]);
+      reader.readDescription!.mockRejectedValueOnce(throttle());
+
+      await refresher.runSite('greenhouse', options());
+
+      expect(refresher.sleeps).toEqual([MIN]);
+      expect(reader.readDescription).toHaveBeenCalledTimes(2);
+      expect(store.writeDescriptions.mock.calls[0][1]).toEqual([
+        {
+          id: 'row-1',
+          description: 'Text of 1',
+          url: 'https://jobs.example/1',
+        },
+      ]);
+    });
+
+    it('writes what it fetched when the stop time comes', async () => {
+      const { store, reader, refresher } = withDescriptions();
+      store.nextDescriptionBatch.mockResolvedValue([
+        target('1'),
+        target('2'),
+        target('3'),
+      ]);
+      reader.readDescription!.mockImplementation((job: DescriptionTarget) => {
+        jest.setSystemTime(Date.now() + 6 * MIN);
+        return Promise.resolve({ description: job.externalId });
+      });
+
+      const summary = await refresher.runSite('greenhouse', {
+        stopAt: new Date(T0 + 10 * MIN),
+      });
+
+      expect(reader.readDescription).toHaveBeenCalledTimes(2);
+      expect(store.writeDescriptions.mock.calls[0][1]).toHaveLength(2);
+      expect(summary.ended).toBe('stop time reached');
+    });
+
+    it('is skipped by a reader whose list carries every text', async () => {
+      const { store, refresher } = setup([]);
+
+      await refresher.runSite('greenhouse', options());
+
+      expect(store.nextDescriptionBatch).not.toHaveBeenCalled();
+    });
+  });
+
+  it('logs once when the site turns warm', async () => {
+    const { store, refresher } = setup([]);
+    store.finishSite.mockResolvedValueOnce({
+      warmAt: new Date(T0),
+      warmedNow: true,
+    });
+
+    const summary = await refresher.runSite('greenhouse', options());
+
+    expect(summary.warmAt).toEqual(new Date(T0));
+    expect(logged(mockLog)).toContain(
+      'Board index greenhouse is warm: every starter and crawl board was read and every recent job described',
+    );
+  });
+
+  describe('runSites', () => {
+    it('runs the sites in parallel', async () => {
+      const { refresher } = setup([due('a')]);
+      const lever = {
+        site: 'lever' as const,
+        usage: { requests: 0, bytes: 0 },
+        readBoard: jest.fn().mockResolvedValue(OK),
+      };
+      refresher.readersBySite.lever = lever as unknown as BoardReader;
+
+      const summaries = await refresher.runSites(
+        ['greenhouse', 'lever'],
+        options(),
+      );
+
+      expect(summaries.map((summary) => summary.site)).toEqual([
+        'greenhouse',
+        'lever',
+      ]);
+    });
+
+    it('stops every site once one loses the lease, then throws it', async () => {
+      const { store, reader, refresher } = setup([due('a'), due('b')]);
+      let leverSignal: AbortSignal | undefined;
+      const lever = {
+        site: 'lever' as const,
+        usage: { requests: 0, bytes: 0 },
+        readBoard: jest.fn(
+          (_board: unknown, _stored: unknown, signal: AbortSignal) => {
+            leverSignal = signal;
+            return new Promise((_resolve, reject) =>
+              signal.addEventListener('abort', () =>
+                reject(new JobProviderError('lever', 'timeout', 'aborted')),
+              ),
+            );
+          },
+        ),
+      };
+      refresher.readersBySite.lever = lever as unknown as BoardReader;
+      store.writeBoardRead.mockRejectedValueOnce(new BoardLeaseLostError());
+
+      await expect(
+        refresher.runSites(['greenhouse', 'lever'], options()),
+      ).rejects.toBeInstanceOf(BoardLeaseLostError);
+
+      expect(leverSignal?.aborted).toBe(true);
+      expect(reader.readBoard).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('refreshBoard (dry run)', () => {
+    it('reads one board by the slug given, adding it when unknown, then its descriptions', async () => {
+      const { registry, store, reader, refresher } = setup();
+      reader.readDescription = jest.fn().mockResolvedValue({
+        description: 'Text',
+      });
+      store.boardBySlug.mockResolvedValueOnce(undefined).mockResolvedValueOnce({
+        id: 'id-new',
+        slug: 'gitlab',
+        status: 'pending',
+      });
+      store.nextDescriptionBatch
+        .mockResolvedValueOnce([target('1')])
+        .mockResolvedValueOnce([]);
+
+      const report = await refresher.refreshBoard(
+        'greenhouse',
+        'GitLab',
+        options(),
+      );
+
+      expect(registry.addBoards).toHaveBeenCalledWith(
+        expect.anything(),
+        'greenhouse',
+        [
+          {
+            slug: 'GitLab',
+            origin: 'link',
+            companyName: 'GitLab',
+            companyNameSource: 'slug',
+          },
+        ],
+      );
+      expect(reader.readBoard.mock.calls[0][0]).toEqual({
+        id: 'id-new',
+        slug: 'GitLab',
+        status: 'pending',
+      });
+      expect(store.nextDescriptionBatch).toHaveBeenCalledWith(
+        'greenhouse',
+        expect.any(Date),
+        20,
+        'id-new',
+      );
+      expect(report).toMatchObject({
+        status: 'active',
+        jobs: 3,
+        recent: 1,
+        descriptions: 1,
+        requests: 1,
+        bytes: 250_000_000,
+      });
+    });
+
+    it('reads only the list when asked to', async () => {
+      const { store, reader, refresher } = setup();
+      reader.readDescription = jest.fn();
+      store.boardBySlug.mockResolvedValue({
+        id: 'id-b',
+        slug: 'boschgroup',
+        status: 'active',
+      });
+
+      await refresher.refreshBoard('greenhouse', 'boschgroup', {
+        ...options(),
+        listsOnly: true,
+      });
+
+      expect(store.nextDescriptionBatch).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    [12_000, '12 s'],
+    [7 * MIN, '7 min'],
+    [3 * HOUR + 4 * MIN, '3 h 4 min'],
+  ])('formats %p ms as %p', (ms, text) => {
+    expect(formatDuration(ms)).toBe(text);
+  });
+});

@@ -1,0 +1,701 @@
+import { Injectable } from '@nestjs/common';
+import { LoggerService } from '../../../logger/logger.service';
+import { maxPostingAgeDays } from '../postings/posting.constants';
+import { BoardLeaseLostError } from './background-lease.service';
+import {
+  BOARD_DESCRIPTION_BATCH,
+  BoardJobsStore,
+  type BoardWriteResult,
+  type DescriptionOutcome,
+} from './board-jobs.store';
+import { BoardRegistryService } from './board-registry.service';
+import {
+  BOARD_QUARANTINE_AFTER_STARTS,
+  type BoardStatus,
+} from './board-schedule';
+import type { BoardSite } from './board-sites';
+import { boardDisplayName } from './board-url.util';
+import { BoardWriteQueue } from './board-write-queue';
+import { AshbyReader } from './readers/ashby.reader';
+import {
+  type BoardRead,
+  type BoardReader,
+  type BoardRef,
+  type DescriptionTarget,
+  isRateLimited,
+} from './readers/board-reader';
+import { GreenhouseReader } from './readers/greenhouse.reader';
+import { LeverReader } from './readers/lever.reader';
+import { SmartRecruitersReader } from './readers/smartrecruiters.reader';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A failed board is read once more this long after its failure, at the end of the site's board reads. */
+export const BOARD_FAILED_RETRY_AFTER_MS = 15 * 60 * 1000;
+
+/** The first throttle pause of a site without a longer `Retry-After`; doubles per throttle in a row. */
+export const BOARD_THROTTLE_PAUSE_MS = 60 * 1000;
+
+/** Longest doubled throttle pause. */
+export const BOARD_MAX_THROTTLE_PAUSE_MS = 30 * 60 * 1000;
+
+/** When a pass stops starting new work, and its abort signal. */
+export interface BoardPassOptions {
+  /** No request starts from then on; work in flight is written. */
+  stopAt: Date;
+  /** Aborts the requests in flight and stops the pass (SIGTERM, a lost lease). */
+  signal?: AbortSignal;
+}
+
+/** Why a pass ended. */
+export type BoardPassEnd = 'finished' | 'stop time reached' | 'stopped';
+
+/** What one site's pass did (its summary line). */
+export interface SitePassSummary {
+  site: BoardSite;
+  ended: BoardPassEnd;
+  /** Boards read, each counted once by its last outcome. */
+  boards: number;
+  withJobs: number;
+  empty: number;
+  notFound: number;
+  /** Boards retired by this read (a third 404 in a row). */
+  retired: number;
+  failed: number;
+  /** The site's jobs in the index after the pass. */
+  jobs: number;
+  added: number;
+  closed: number;
+  shared: number;
+  descriptions: number;
+  descriptionFailures: number;
+  waiting: number;
+  recentWaiting: number;
+  requests: number;
+  bytes: number;
+  pauses: number;
+  ms: number;
+  warmAt: Date | null;
+}
+
+/** What {@link BoardRefresher.refreshBoard} did for the dry run. */
+export interface BoardRefreshReport {
+  site: BoardSite;
+  slug: string;
+  /** The board's status after the read, or `failed`. */
+  status: BoardStatus | 'failed' | 'stopped';
+  /** The board's jobs in the index. */
+  jobs: number;
+  /** Of them, posted within the max posting age or undated. */
+  recent: number;
+  descriptions: number;
+  requests: number;
+  bytes: number;
+  ms: number;
+  error?: string;
+}
+
+/** One board's outcome in a pass. */
+type BoardOutcome =
+  | { kind: 'read'; result: BoardWriteResult }
+  | { kind: 'failed'; error: string }
+  | { kind: 'stopped'; reason: BoardPassEnd }
+  | { kind: 'gone' };
+
+/** The running state of one pass. */
+interface Pass {
+  site: BoardSite;
+  reader: BoardReader;
+  options: BoardPassOptions;
+  /** Throttles in a row (a read that got through resets it). */
+  throttles: number;
+  pauses: number;
+  descriptions: number;
+  descriptionFailures: number;
+  /** Last outcome per board id. */
+  outcomes: Map<string, BoardOutcome>;
+}
+
+function count(value: number): string {
+  return value.toLocaleString('en-US');
+}
+
+/** `ms` as "12 s", "7 min" or "3 h 4 min". */
+export function formatDuration(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) {
+    return `${seconds} s`;
+  }
+  const minutes = Math.round(ms / 60_000);
+  return minutes < 60
+    ? `${minutes} min`
+    : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+/** Why a pass stopped short: aborted, else its stop time came (or would come during a pause). */
+function stoppedBecause(options: BoardPassOptions): BoardPassEnd {
+  return options.signal?.aborted ? 'stopped' : 'stop time reached';
+}
+
+/** An error's message, short, for `last_error` and logs (no URL, no secret: the HTTP client never puts them in a message). */
+function describe(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error))
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+}
+
+/**
+ * The daily pass of the board index, one site at a time per call
+ * ({@link runSite}; {@link runSites} runs several in parallel):
+ *
+ * 1. every board due at the start (pending first, then oldest due; boards
+ *    whose last two reads never finished are skipped, and logged once),
+ *    each claimed, read and written in one transaction;
+ * 2. the boards that failed, once more, at least
+ *    {@link BOARD_FAILED_RETRY_AFTER_MS} after their failure;
+ * 3. the description backlog ({@link BoardJobsStore.nextDescriptionBatch}),
+ *    written {@link BOARD_DESCRIPTION_BATCH} at a time, until it is empty;
+ * 4. the site's end: `last_run_at`, the warm latch, and one summary line.
+ *
+ * Pacing is the readers' clients' (one request a second per host). A
+ * throttle the client did not wait out pauses the whole site for the
+ * longer of its `Retry-After` and {@link BOARD_THROTTLE_PAUSE_MS} doubled
+ * per throttle in a row (at most {@link BOARD_MAX_THROTTLE_PAUSE_MS}), then
+ * the same board or posting is read again; it is never a failure. Any
+ * other failed read keeps the board's status and counts a failure; a
+ * failed description call parks the job until the board's next list read.
+ * From the stop time on no request starts and work in flight is written;
+ * an abort (SIGTERM, a lost lease) stops the requests in flight. A board
+ * claimed but not read when the pass stops is released, so a stop never
+ * counts as a read that brought the process down. A lost lease is thrown
+ * ({@link BoardLeaseLostError}).
+ */
+@Injectable()
+export class BoardRefresher {
+  private readonly logger = new LoggerService(BoardRefresher.name);
+  private readonly readers: Readonly<Record<BoardSite, BoardReader>>;
+
+  constructor(
+    private readonly registry: BoardRegistryService,
+    private readonly store: BoardJobsStore,
+    private readonly queue: BoardWriteQueue,
+    greenhouse: GreenhouseReader,
+    lever: LeverReader,
+    ashby: AshbyReader,
+    smartRecruiters: SmartRecruitersReader,
+  ) {
+    this.readers = {
+      greenhouse,
+      lever,
+      ashby,
+      smartrecruiters: smartRecruiters,
+    };
+  }
+
+  /**
+   * The passes of `sites` in parallel. The first one to fail (a lost
+   * lease, a database error) stops the others, and its error is thrown
+   * once they have all stopped.
+   */
+  async runSites(
+    sites: readonly BoardSite[],
+    options: BoardPassOptions,
+  ): Promise<SitePassSummary[]> {
+    const controller = new AbortController();
+    const forward = (): void => controller.abort(options.signal?.reason);
+    if (options.signal?.aborted) {
+      forward();
+    }
+    options.signal?.addEventListener('abort', forward, { once: true });
+    let failure: { error: unknown } | undefined;
+    try {
+      const settled = await Promise.allSettled(
+        sites.map((site) =>
+          this.runSite(site, { ...options, signal: controller.signal }).catch(
+            (error: unknown) => {
+              failure ??= { error };
+              controller.abort(error);
+              throw error;
+            },
+          ),
+        ),
+      );
+      if (failure) {
+        throw failure.error;
+      }
+      return settled.map(
+        (outcome) => (outcome as PromiseFulfilledResult<SitePassSummary>).value,
+      );
+    } finally {
+      options.signal?.removeEventListener('abort', forward);
+    }
+  }
+
+  /** One site's pass, as described on the class. */
+  async runSite(
+    site: BoardSite,
+    options: BoardPassOptions,
+  ): Promise<SitePassSummary> {
+    const startedAt = Date.now();
+    const pass = this.newPass(site, options);
+    const usage = { ...pass.reader.usage };
+
+    for (const slug of await this.store.quarantinedBoards(
+      site,
+      BOARD_QUARANTINE_AFTER_STARTS,
+    )) {
+      this.logger.warn(
+        `Board index ${site}: board "${slug}" skipped: two reads never finished; reset with UPDATE "user_content"."company_boards" SET unfinished_reads = 0 WHERE site = '${site}' AND slug = '${slug}'`,
+      );
+    }
+
+    let ended: BoardPassEnd = 'finished';
+    const failed: Array<{ board: BoardRef; at: number }> = [];
+    for (const due of await this.registry.dueBoards(site, this.now())) {
+      const stop = this.stopReason(options);
+      if (stop) {
+        ended = stop;
+        break;
+      }
+      const board: BoardRef = {
+        id: due.id,
+        slug: due.slug,
+        status: due.status,
+      };
+      const outcome = await this.readBoard(pass, board);
+      if (outcome.kind === 'failed') {
+        failed.push({ board, at: Date.now() });
+      } else if (outcome.kind === 'stopped') {
+        ended = outcome.reason;
+        break;
+      }
+    }
+    for (const { board, at } of ended === 'finished' ? failed : []) {
+      const retryAt = at + BOARD_FAILED_RETRY_AFTER_MS;
+      if (retryAt >= options.stopAt.getTime()) {
+        ended = 'stop time reached';
+        break;
+      }
+      await this.sleep(retryAt - Date.now(), options.signal);
+      const stop = this.stopReason(options);
+      if (stop) {
+        ended = stop;
+        break;
+      }
+      const retried = await this.readBoard(pass, board);
+      if (retried.kind === 'stopped') {
+        ended = retried.reason;
+        break;
+      }
+    }
+    if (ended === 'finished') {
+      ended = await this.describeBacklog(pass);
+    }
+
+    const cutoff = this.cutoff();
+    const warm = options.signal?.aborted
+      ? { warmAt: null, warmedNow: false }
+      : await this.queue.run((tx) => this.store.finishSite(tx, site, cutoff));
+    if (warm.warmedNow) {
+      this.logger.log(
+        `Board index ${site} is warm: every starter and crawl board was read and every recent job described`,
+      );
+    }
+    const summary = await this.summarize(
+      pass,
+      ended,
+      startedAt,
+      usage,
+      warm.warmAt,
+    );
+    this.logSummary(summary);
+    return summary;
+  }
+
+  /**
+   * Reads one board by slug (as given, case kept) for the dry run, adding
+   * it as a `link` board when the registry does not have it; then, unless
+   * `listsOnly`, fetches the descriptions its jobs still need.
+   */
+  async refreshBoard(
+    site: BoardSite,
+    slug: string,
+    options: BoardPassOptions & { listsOnly?: boolean },
+  ): Promise<BoardRefreshReport> {
+    const startedAt = Date.now();
+    const pass = this.newPass(site, options);
+    const usage = { ...pass.reader.usage };
+    let found = await this.store.boardBySlug(site, slug);
+    if (!found) {
+      await this.queue.run((tx) =>
+        this.registry.addBoards(tx, site, [
+          {
+            slug,
+            origin: 'link',
+            companyName: boardDisplayName(slug),
+            companyNameSource: 'slug',
+          },
+        ]),
+      );
+      found = await this.store.boardBySlug(site, slug);
+    }
+    if (!found) {
+      throw new Error(`"${slug}" is not a ${site} board slug`);
+    }
+    const outcome = await this.readBoard(pass, { ...found, slug });
+    if (outcome.kind === 'read' && !options.listsOnly) {
+      await this.describeBacklog(pass, found.id);
+    }
+    const counts = await this.store.boardJobCounts(found.id, this.cutoff());
+    return {
+      site,
+      slug,
+      status:
+        outcome.kind === 'read'
+          ? outcome.result.status
+          : outcome.kind === 'failed'
+            ? 'failed'
+            : 'stopped',
+      jobs: counts.jobs,
+      recent: counts.recent,
+      descriptions: pass.descriptions,
+      requests: pass.reader.usage.requests - usage.requests,
+      bytes: pass.reader.usage.bytes - usage.bytes,
+      ms: Date.now() - startedAt,
+      error: outcome.kind === 'failed' ? outcome.error : undefined,
+    };
+  }
+
+  /** `pg_total_relation_size` of `board_jobs`, in bytes. */
+  indexBytes(): Promise<number> {
+    return this.store.tableBytes();
+  }
+
+  /** The current time (a seam for specs). */
+  protected now(): Date {
+    return new Date();
+  }
+
+  /** Resolves after `ms`, or at once when `signal` aborts (a seam for specs). */
+  protected sleep(ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+      if (signal?.aborted || ms <= 0) {
+        resolve();
+        return;
+      }
+      const done = (): void => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', done);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      signal?.addEventListener('abort', done, { once: true });
+    });
+  }
+
+  /** The reader of `site` (a seam for specs). */
+  protected readerFor(site: BoardSite): BoardReader {
+    return this.readers[site];
+  }
+
+  private newPass(site: BoardSite, options: BoardPassOptions): Pass {
+    return {
+      site,
+      reader: this.readerFor(site),
+      options,
+      throttles: 0,
+      pauses: 0,
+      descriptions: 0,
+      descriptionFailures: 0,
+      outcomes: new Map(),
+    };
+  }
+
+  /** The oldest posting date a search shows (`JOBS_MAX_POSTING_AGE_DAYS`). */
+  private cutoff(): Date {
+    return new Date(this.now().getTime() - maxPostingAgeDays() * DAY_MS);
+  }
+
+  /** Why no new request may start, if one may not. */
+  private stopReason(options: BoardPassOptions): BoardPassEnd | undefined {
+    if (options.signal?.aborted) {
+      return 'stopped';
+    }
+    return Date.now() >= options.stopAt.getTime()
+      ? 'stop time reached'
+      : undefined;
+  }
+
+  /**
+   * Claims, reads and writes one board; a throttle pauses the site and
+   * reads it again.
+   *
+   * @throws BoardLeaseLostError when a write finds the lease lost
+   */
+  private async readBoard(pass: Pass, board: BoardRef): Promise<BoardOutcome> {
+    const { site, reader } = pass;
+    const { signal } = pass.options;
+    if (
+      !(await this.queue.run((tx) =>
+        this.store.claim(tx, board.id, this.now()),
+      ))
+    ) {
+      return { kind: 'gone' };
+    }
+    const stored = await this.store.storedJobs(board.id);
+    let read: BoardRead | undefined;
+    while (!read) {
+      try {
+        read = await reader.readBoard(board, stored, signal);
+      } catch (error) {
+        if (signal?.aborted) {
+          return this.stopped(pass, board);
+        }
+        if (isRateLimited(error)) {
+          if (
+            !(await this.pauseForThrottle(
+              pass,
+              error.retryAfterMs,
+              `board "${board.slug}"`,
+            ))
+          ) {
+            return this.stopped(pass, board);
+          }
+          continue;
+        }
+        return this.failed(pass, board, describe(error));
+      }
+    }
+    pass.throttles = 0;
+    try {
+      const fetched = read;
+      const result = await this.queue.run((tx) =>
+        this.store.writeBoardRead(tx, site, board.id, fetched, this.now()),
+      );
+      const outcome: BoardOutcome = { kind: 'read', result };
+      pass.outcomes.set(board.id, outcome);
+      return outcome;
+    } catch (error) {
+      if (error instanceof BoardLeaseLostError) {
+        throw error;
+      }
+      this.logger.warn(
+        `Board index ${site}: could not write board "${board.slug}": ${describe(error)}`,
+      );
+      return this.failed(pass, board, `write failed: ${describe(error)}`);
+    }
+  }
+
+  /** Records a failed read of `board` (kept as `last_error`). */
+  private async failed(
+    pass: Pass,
+    board: BoardRef,
+    error: string,
+  ): Promise<BoardOutcome> {
+    this.logger.debug(
+      `Board index ${pass.site}: board "${board.slug}" failed: ${error}`,
+    );
+    await this.queue.run((tx) =>
+      this.store.writeBoardFailure(tx, board.id, error, this.now()),
+    );
+    const outcome: BoardOutcome = { kind: 'failed', error };
+    pass.outcomes.set(board.id, outcome);
+    return outcome;
+  }
+
+  /**
+   * Releases the claim of a board the pass stopped before reading (best
+   * effort): aborted, or a throttle pause that would pass the stop time.
+   */
+  private async stopped(pass: Pass, board: BoardRef): Promise<BoardOutcome> {
+    await this.queue
+      .run((tx) => this.store.releaseClaim(tx, board.id))
+      .catch(() => undefined);
+    return { kind: 'stopped', reason: stoppedBecause(pass.options) };
+  }
+
+  /**
+   * Pauses the site after a throttle (logged once), as described on the
+   * class.
+   *
+   * @returns false when the pause would pass the stop time, or the pass
+   *   was aborted: stop instead
+   */
+  private async pauseForThrottle(
+    pass: Pass,
+    retryAfterMs: number | undefined,
+    what: string,
+  ): Promise<boolean> {
+    pass.throttles += 1;
+    pass.pauses += 1;
+    const doubled = Math.min(
+      BOARD_THROTTLE_PAUSE_MS * 2 ** Math.min(pass.throttles - 1, 20),
+      BOARD_MAX_THROTTLE_PAUSE_MS,
+    );
+    const pauseMs = Math.max(retryAfterMs ?? 0, doubled);
+    if (Date.now() + pauseMs >= pass.options.stopAt.getTime()) {
+      this.logger.warn(
+        `Board index ${pass.site}: throttled on ${what}; a ${formatDuration(pauseMs)} pause would pass the stop time, so the pass stops`,
+      );
+      return false;
+    }
+    this.logger.warn(
+      `Board index ${pass.site}: throttled on ${what}; pausing the site for ${formatDuration(pauseMs)}`,
+    );
+    await this.sleep(pauseMs, pass.options.signal);
+    return !pass.options.signal?.aborted;
+  }
+
+  /** Fetches the backlog's descriptions until it is empty or the pass stops. */
+  private async describeBacklog(
+    pass: Pass,
+    boardId?: string,
+  ): Promise<BoardPassEnd> {
+    const { reader, options } = pass;
+    if (!reader.readDescription) {
+      return 'finished';
+    }
+    const cutoff = this.cutoff();
+    for (;;) {
+      const stop = this.stopReason(options);
+      if (stop) {
+        return stop;
+      }
+      const batch = await this.store.nextDescriptionBatch(
+        pass.site,
+        cutoff,
+        BOARD_DESCRIPTION_BATCH,
+        boardId,
+      );
+      if (batch.length === 0) {
+        return 'finished';
+      }
+      const outcomes: DescriptionOutcome[] = [];
+      let ended: BoardPassEnd | undefined;
+      for (const job of batch) {
+        ended = this.stopReason(options);
+        if (ended) {
+          break;
+        }
+        const outcome = await this.describeJob(pass, job);
+        if (!outcome) {
+          ended = stoppedBecause(options);
+          break;
+        }
+        outcomes.push(outcome);
+      }
+      if (outcomes.length > 0 && !options.signal?.aborted) {
+        await this.queue.run((tx) =>
+          this.store.writeDescriptions(tx, outcomes),
+        );
+      }
+      if (ended) {
+        return ended;
+      }
+    }
+  }
+
+  /**
+   * One job's description; a failed call parks the job. Null when the pass
+   * stops before it is read.
+   */
+  private async describeJob(
+    pass: Pass,
+    job: DescriptionTarget,
+  ): Promise<DescriptionOutcome | null> {
+    const { signal } = pass.options;
+    for (;;) {
+      try {
+        const read = await pass.reader.readDescription!(job, signal);
+        pass.throttles = 0;
+        pass.descriptions += 1;
+        return { id: job.id, description: read.description, url: read.url };
+      } catch (error) {
+        if (signal?.aborted) {
+          return null;
+        }
+        if (isRateLimited(error)) {
+          if (
+            !(await this.pauseForThrottle(
+              pass,
+              error.retryAfterMs,
+              `job ${job.externalId}`,
+            ))
+          ) {
+            return null;
+          }
+          continue;
+        }
+        this.logger.debug(
+          `Board index ${pass.site}: description of job ${job.externalId} on board "${job.slug}" failed: ${describe(error)}`,
+        );
+        pass.descriptionFailures += 1;
+        return { id: job.id, failed: true };
+      }
+    }
+  }
+
+  private async summarize(
+    pass: Pass,
+    ended: BoardPassEnd,
+    startedAt: number,
+    usage: { requests: number; bytes: number },
+    warmAt: Date | null,
+  ): Promise<SitePassSummary> {
+    const summary: SitePassSummary = {
+      site: pass.site,
+      ended,
+      boards: pass.outcomes.size,
+      withJobs: 0,
+      empty: 0,
+      notFound: 0,
+      retired: 0,
+      failed: 0,
+      jobs: await this.store.jobCount(pass.site),
+      added: 0,
+      closed: 0,
+      shared: 0,
+      descriptions: pass.descriptions,
+      descriptionFailures: pass.descriptionFailures,
+      waiting: 0,
+      recentWaiting: 0,
+      requests: pass.reader.usage.requests - usage.requests,
+      bytes: pass.reader.usage.bytes - usage.bytes,
+      pauses: pass.pauses,
+      ms: Date.now() - startedAt,
+      warmAt,
+    };
+    for (const outcome of pass.outcomes.values()) {
+      if (outcome.kind === 'failed') {
+        summary.failed += 1;
+      } else if (outcome.kind === 'read') {
+        const { result } = outcome;
+        summary.added += result.added;
+        summary.closed += result.closed;
+        summary.shared += result.shared;
+        if (result.status === 'active') {
+          summary.withJobs += 1;
+        } else if (result.status === 'empty') {
+          summary.empty += 1;
+        } else if (result.status === 'retired') {
+          summary.retired += 1;
+        } else {
+          summary.notFound += 1;
+        }
+      }
+    }
+    const waiting = await this.store.undescribed(pass.site, this.cutoff());
+    summary.waiting = waiting.waiting;
+    summary.recentWaiting = waiting.recent;
+    return summary;
+  }
+
+  private logSummary(summary: SitePassSummary): void {
+    const ended =
+      summary.ended === 'finished' ? '' : ` (pass ${summary.ended})`;
+    this.logger.log(
+      `Board index ${summary.site}: ${count(summary.boards)} boards in ${formatDuration(summary.ms)} (${count(summary.withJobs)} with jobs, ${count(summary.empty)} empty, ${count(summary.notFound)} not found, ${count(summary.retired)} retired, ${count(summary.failed)} failed); ${count(summary.jobs)} jobs (+${count(summary.added)} new, -${count(summary.closed)} closed, ${count(summary.shared)} shared with another board); ${count(summary.descriptions)} descriptions fetched, ${count(summary.waiting)} waiting (${count(summary.recentWaiting)} within ${maxPostingAgeDays()} days); ${count(summary.requests)} requests, ${(summary.bytes / 1e9).toFixed(2)} GB; paused ${count(summary.pauses)} times for throttling${ended}`,
+    );
+  }
+}

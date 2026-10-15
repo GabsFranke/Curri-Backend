@@ -675,7 +675,9 @@ describe('board index job storage on a real database (5899)', () => {
         ]),
       );
 
-      const warm = await queue.run((tx) => store.finishSite(tx, site, cutoff));
+      const warm = await queue
+        .run((tx) => store.finishSite(tx, site, cutoff))
+        .then((w) => w.warmAt);
 
       expect(warm).toEqual(expect.any(Date));
     });
@@ -689,7 +691,9 @@ describe('board index job storage on a real database (5899)', () => {
       `;
 
       expect(
-        await queue.run((tx) => store.finishSite(tx, site, cutoff)),
+        await queue
+          .run((tx) => store.finishSite(tx, site, cutoff))
+          .then((w) => w.warmAt),
       ).toEqual(expect.any(Date));
     });
 
@@ -698,7 +702,9 @@ describe('board index job storage on a real database (5899)', () => {
       const boardId = await board(site);
 
       expect(
-        await queue.run((tx) => store.finishSite(tx, site, cutoff)),
+        await queue
+          .run((tx) => store.finishSite(tx, site, cutoff))
+          .then((w) => w.warmAt),
       ).toBeNull();
 
       await write(
@@ -714,7 +720,9 @@ describe('board index job storage on a real database (5899)', () => {
         ]),
       );
       expect(
-        await queue.run((tx) => store.finishSite(tx, site, cutoff)),
+        await queue
+          .run((tx) => store.finishSite(tx, site, cutoff))
+          .then((w) => w.warmAt),
       ).toBeNull();
 
       const [, recent] = await jobs(site);
@@ -722,7 +730,8 @@ describe('board index job storage on a real database (5899)', () => {
         store.writeDescriptions(tx, [{ id: recent.id, description: 'Text.' }]),
       );
       const warm = await queue.run((tx) => store.finishSite(tx, site, cutoff));
-      expect(warm).toEqual(expect.any(Date));
+      expect(warm.warmAt).toBeInstanceOf(Date);
+      expect(warm.warmedNow).toBe(true);
 
       await write(
         site,
@@ -731,7 +740,7 @@ describe('board index job storage on a real database (5899)', () => {
       );
       expect(
         await queue.run((tx) => store.finishSite(tx, site, cutoff)),
-      ).toEqual(warm);
+      ).toEqual({ warmAt: warm.warmAt, warmedNow: false });
     });
   });
 
