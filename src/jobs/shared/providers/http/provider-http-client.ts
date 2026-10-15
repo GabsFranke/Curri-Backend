@@ -112,6 +112,18 @@ export interface ProviderHttpClientConfig {
    */
   sensitiveParams?: readonly string[];
   /**
+   * Secrets sent another way (an API key in a request header), read per
+   * call: their values are blanked out of every error message and log
+   * line, as a response body may echo them.
+   */
+  secretValues?: () => string[];
+  /**
+   * Statuses the provider expects and handles itself (a 404 for an unknown
+   * company board): failed as usual, but not logged here, so the provider
+   * logs them once in its own words.
+   */
+  expectedStatuses?: readonly number[];
+  /**
    * The provider's allowance gate. While it is closed no attempt is sent
    * (`quota_exhausted`, `notSent`); a `quota_exhausted` verdict, or a
    * throttle wait of {@link RATE_WINDOW_MIN_WAIT_MS} or more, pauses it.
@@ -163,9 +175,12 @@ type SendAttempt<T> = (
  * could not start before `deadline`; a call refused before its first
  * request was sent fails with `notSent`. Once `signal` is aborted the
  * request is cancelled, a throttle wait ends, and no further attempt is
- * made. Failure log lines name the request path; values of sensitive
- * parameters are blanked out of every message and log line, and
- * parameters, request bodies and response headers are never logged.
+ * made. Failure log lines name the request path, and for a 4xx the
+ * reason its body gives ({@link refusalReason}); a status the provider
+ * expects ({@link ProviderHttpClientConfig.expectedStatuses}) is not
+ * logged. Values of sensitive parameters and secrets are blanked out of
+ * every message and log line, and parameters, request bodies and
+ * response headers are never logged.
  * Errors keep the failed attempt as `cause` unless the request carries
  * sensitive parameters or configured headers.
  */
@@ -494,8 +509,9 @@ export class ProviderHttpClient {
 
   /**
    * Classify a request failure as a {@link JobProviderError} and log it
-   * (the log line names `path`, never the parameters). Throttles and used
-   * up allowances never get here.
+   * (the log line names `path`, never the parameters; a 4xx adds the
+   * reason its body gives). Throttles and used up allowances never get
+   * here; an expected status is not logged.
    */
   private toProviderError(
     error: unknown,
@@ -507,6 +523,9 @@ export class ProviderHttpClient {
 
     if (axios.isAxiosError(error)) {
       const status = error.response?.status;
+      const expected =
+        status !== undefined &&
+        !!this.config.expectedStatuses?.includes(status);
 
       if (
         status !== undefined &&
@@ -518,9 +537,10 @@ export class ProviderHttpClient {
         );
         const message = `${label} refused the request (HTTP ${status}): ${reason}`;
         const logLine = `${label} ${path} refused the request (HTTP ${status}): ${reason}`;
-        if (!this.config.logRefusalsOnce) {
+        if (!expected && !this.config.logRefusalsOnce) {
           logger.warn(logLine);
         } else if (
+          !expected &&
           !this.loggedRefusals.has(reason) &&
           this.loggedRefusals.size < MAX_LOGGED_REFUSALS
         ) {
@@ -544,7 +564,18 @@ export class ProviderHttpClient {
       }
 
       const detail = `HTTP ${status ?? 'unknown'}: ${error.message}`;
-      logger.warn(this.redact(`${label} ${path} error: ${detail}`, params));
+      const said =
+        status !== undefined && status >= 400 && status < 500
+          ? refusalReason(error.response?.data)
+          : undefined;
+      if (!expected) {
+        logger.warn(
+          this.redact(
+            `${label} ${path} error: ${detail}${said ? ` (${said})` : ''}`,
+            params,
+          ),
+        );
+      }
       return new JobProviderError(
         source,
         'http',
@@ -575,10 +606,15 @@ export class ProviderHttpClient {
       : { cause: error };
   }
 
-  /** `text` with the values of the sensitive parameters blanked out. */
+  /**
+   * `text` with the values of the sensitive parameters and of the secrets
+   * ({@link ProviderHttpClientConfig.secretValues}) blanked out.
+   */
   private redact(text: string, params: Record<string, string>): string {
-    return (this.config.sensitiveParams ?? [])
-      .map((name) => params[name])
+    return [
+      ...(this.config.sensitiveParams ?? []).map((name) => params[name]),
+      ...(this.config.secretValues?.() ?? []),
+    ]
       .filter((value): value is string => !!value)
       .reduce((result, value) => result.split(value).join('[redacted]'), text);
   }

@@ -226,7 +226,14 @@ export class AshbyProvider implements JobProvider {
         process.env.ASHBY_MIN_INTERVAL_MS,
         DEFAULT_MIN_INTERVAL_MS,
       ),
+      // An unknown board: logged once by the feed search.
+      expectedStatuses: [404],
     });
+    if (atsSlugs(this.companies).length === 0) {
+      this.logger.warn(
+        'Ashby: ATS_COMPANIES.ashby lists no company; its searches find nothing',
+      );
+    }
   }
 
   /**

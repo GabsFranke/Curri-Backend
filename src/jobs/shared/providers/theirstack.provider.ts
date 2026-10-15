@@ -26,6 +26,7 @@ import {
   FailureVerdict,
   ProviderHttpClient,
   readNonNegativeInt,
+  refusalReason,
 } from './http/provider-http-client';
 import { ProviderAllowance } from './provider-allowance';
 import { httpUrlOrEmpty } from './safe-url.util';
@@ -176,15 +177,20 @@ export function theirStackWaitMs(
 
 /**
  * The verdict on a failed TheirStack search: 402 is used-up credits
- * (`quota_exhausted`, no refill time known); 429 is `throttled` for
- * {@link theirStackWaitMs}.
+ * (`quota_exhausted`, no refill time known, with the reason the body
+ * gives); 429 is `throttled` for {@link theirStackWaitMs}.
  */
 export function theirStackVerdict({
   status,
+  data,
   headers,
 }: FailedResponse): FailureVerdict | undefined {
   if (status === 402) {
-    return { kind: 'quota_exhausted', reason: 'API credits used up' };
+    const said = refusalReason(data);
+    return {
+      kind: 'quota_exhausted',
+      reason: said ? `API credits used up: ${said}` : 'API credits used up',
+    };
   }
   if (status === 429) {
     const waitMs = theirStackWaitMs(headers);
@@ -260,8 +266,9 @@ export function markdownToText(markdown: string): string {
  * as {@link JobProviderError}: 401 and 403 are `not_configured`, 400 and
  * 422 `http`. The key travels as `Authorization: Bearer` (a request
  * header, so the HTTP client keeps no cause in errors: the request it
- * would hold carries the key); the rate-limit headers carry the account's
- * email and are never logged.
+ * would hold carries the key) and is blanked out of every message and log
+ * line; the rate-limit headers carry the account's email and are never
+ * logged.
  *
  * @remarks
  * Environment variables:
@@ -321,6 +328,8 @@ export class TheirStackProvider implements JobProvider {
         DEFAULT_MIN_INTERVAL_MS,
       ),
       requestHeaders: () => ({ Authorization: `Bearer ${this.apiKey}` }),
+      // A response body could echo the key.
+      secretValues: () => [this.apiKey],
       // A bad or revoked key.
       refusalStatuses: [401, 403],
       logRefusalsOnce: true,

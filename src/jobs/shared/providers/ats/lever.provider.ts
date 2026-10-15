@@ -210,6 +210,8 @@ export class LeverProvider implements JobProvider {
       baseURL: GLOBAL_BASE_URL,
       logger: this.logger,
       minIntervalMs,
+      // An unknown board: logged once by the feed search.
+      expectedStatuses: [404],
     });
     this.euHttp = new ProviderHttpClient({
       source: LEVER_SOURCE,
@@ -217,7 +219,14 @@ export class LeverProvider implements JobProvider {
       baseURL: EU_BASE_URL,
       logger: this.logger,
       minIntervalMs,
+      // An unknown board: logged once by the feed search.
+      expectedStatuses: [404],
     });
+    if (atsSlugs(this.companies).length === 0) {
+      this.logger.warn(
+        'Lever: ATS_COMPANIES.lever lists no company; its searches find nothing',
+      );
+    }
   }
 
   /**

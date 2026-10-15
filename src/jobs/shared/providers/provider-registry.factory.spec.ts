@@ -167,7 +167,9 @@ describe('createProviderRegistry', () => {
 
     it.each(['false', '1', 'TRUE', ''])('is ignored when %p', (value) => {
       expect(build({ [flag]: value }).getSources()).toEqual(FREE);
-      expect(mockLog).not.toHaveBeenCalled();
+      expect(mockLog).not.toHaveBeenCalledWith(
+        expect.stringContaining('disabled'),
+      );
     });
   });
 
@@ -197,7 +199,7 @@ describe('createProviderRegistry', () => {
     });
 
     it.each([undefined, '', '  '])(
-      'is only described, keeping its listing terms, without a warning, when the key is %p',
+      'is only described, keeping its listing terms, logged without a warning, when the key is %p',
       (key) => {
         const registry = build({ [keyVar]: key });
 
@@ -208,8 +210,19 @@ describe('createProviderRegistry', () => {
         });
         expect(registry.getSources()).toEqual(FREE);
         expect(mockWarn).not.toHaveBeenCalled();
+        expect(mockLog).toHaveBeenCalledWith(
+          `${label} not registered: ${keyVar} is not set`,
+        );
       },
     );
+
+    it('logs nothing about its key when the key is set', () => {
+      build({ [keyVar]: 'key' });
+
+      expect(mockLog).not.toHaveBeenCalledWith(
+        expect.stringContaining(`${label} not registered`),
+      );
+    });
 
     it(`is only described, and logged, when ${flag}=true even with its key`, () => {
       const registry = build({ [keyVar]: 'key', [flag]: 'true' });

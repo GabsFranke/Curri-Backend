@@ -9,6 +9,7 @@ import {
   GreenhouseProvider,
   greenhouseContentText,
 } from './greenhouse.provider';
+import { ATS_COMPANIES } from './ats-companies';
 
 // Mock axios: the real Greenhouse API is never called.
 jest.mock('axios', () => ({
@@ -133,6 +134,25 @@ describe('GreenhouseProvider', () => {
   }
 
   describe('configuration', () => {
+    it('warns at construction when ATS_COMPANIES.greenhouse lists no company', () => {
+      const lists = ATS_COMPANIES as unknown as Record<string, unknown>;
+      const listed = lists.greenhouse;
+      lists.greenhouse = [];
+      try {
+        new GreenhouseProvider();
+      } finally {
+        lists.greenhouse = listed;
+      }
+
+      expect(mockWarn).toHaveBeenCalledWith(
+        'Greenhouse: ATS_COMPANIES.greenhouse lists no company; its searches find nothing',
+      );
+    });
+
+    it('does not warn with companies listed', () => {
+      expect(mockWarn).not.toHaveBeenCalled();
+    });
+
     it('declares its source, terms, filters and query-log freshness', () => {
       expect(provider.source).toBe('greenhouse');
       expect(
@@ -214,6 +234,8 @@ describe('GreenhouseProvider', () => {
       expect(mockWarn).toHaveBeenCalledWith(
         'Greenhouse: feed "gitlab" not found (HTTP 404); skipped until 2026-10-15T12:00:00.000Z',
       );
+      // The HTTP client leaves the expected 404 to the feed search.
+      expect(mockWarn).toHaveBeenCalledTimes(1);
     });
 
     it('fails as http when every board failed', async () => {

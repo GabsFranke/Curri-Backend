@@ -715,6 +715,77 @@ describe('ProviderHttpClient', () => {
       );
       expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('secret q');
     });
+
+    it('add the reason a 4xx body gives, blanking sensitive values out', async () => {
+      const params = { q: 'react', key: 'k-123' };
+      mockGet.mockRejectedValue(
+        axiosError('Unprocessable', {
+          status: 422,
+          data: { error: { title: 'Bad filter for k-123' } },
+          params,
+        }),
+      );
+
+      await client({ sensitiveParams: ['key'] })
+        .get('/search', params)
+        .catch(() => undefined);
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Board API /search error: HTTP 422: Unprocessable (Bad filter for [redacted])',
+      );
+    });
+
+    it('add no reason for a 5xx', async () => {
+      mockGet.mockRejectedValue(
+        axiosError('Bad Gateway', {
+          status: 502,
+          data: { message: 'upstream down' },
+        }),
+      );
+
+      await client({ maxRetries: 0 })
+        .get('/search', {})
+        .catch(() => undefined);
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Board API /search error: HTTP 502: Bad Gateway',
+      );
+    });
+
+    it('blank the secrets out of every message and log line', async () => {
+      const secret = 'ts-secret-123';
+      mockPost.mockRejectedValue(
+        axiosError(`Bad Request for ${secret}`, {
+          status: 400,
+          data: { error: { title: `Invalid token ${secret}` } },
+        }),
+      );
+
+      const error = await client({ secretValues: () => [secret, ''] })
+        .post('/search', {})
+        .catch((e) => e);
+
+      expect((error as Error).message).toBe(
+        'Board API error: HTTP 400: Bad Request for [redacted]',
+      );
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Board API /search error: HTTP 400: Bad Request for [redacted] (Invalid token [redacted])',
+      );
+      expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(secret);
+    });
+
+    it('stay out of the logs for an expected status, which still fails', async () => {
+      mockGet.mockRejectedValue(
+        axiosError('Not Found', { status: 404, data: { message: 'No board' } }),
+      );
+
+      const error = await client({ expectedStatuses: [404] })
+        .get('/v1/boards/acme/jobs', {})
+        .catch((e) => e);
+
+      expect(error).toMatchObject({ kind: 'http', status: 404 });
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
   });
 
   describe('abort and deadline', () => {

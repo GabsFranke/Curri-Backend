@@ -63,9 +63,10 @@ export interface RegistryProviders {
  * Fantastic.jobs is deprecated (`deprecated/README.md`): only described,
  * never searched.
  *
- * A disabled (logged once at startup), unconfigured or deprecated source
- * is only described, so the postings it stored keep their attribution and
- * syndication terms.
+ * A disabled, unconfigured or deprecated source is only described, so the
+ * postings it stored keep their attribution and syndication terms. A
+ * disabled source, and SerpApi or TheirStack without its key ("SerpApi
+ * not registered: SERPAPI_API_KEY is not set"), is logged once at startup.
  *
  * @param env - Defaults to `process.env`; injectable for tests.
  */
@@ -77,22 +78,24 @@ export function createProviderRegistry(
   const registry = new ProviderRegistry();
 
   /**
-   * Registers `provider` unless `env[flag]` is `true` (logged) or it is not
-   * `configured`; then it is only described.
+   * Registers `provider` unless `env[flag]` is `true` or its `keyVar` (when
+   * it needs a key) is not set; then it is only described, and that is
+   * logged.
    */
   const add = (
     provider: JobProvider,
     label: string,
     flag: string,
-    configured = true,
+    keyVar?: string,
   ): void => {
     if (env[flag] === 'true') {
       registry.describe(provider);
       logger.log(`${label} job provider disabled (${flag}=true)`);
-    } else if (configured) {
+    } else if (keyVar === undefined || env[keyVar]?.trim()) {
       registry.register(provider);
     } else {
       registry.describe(provider);
+      logger.log(`${label} not registered: ${keyVar} is not set`);
     }
   };
 
@@ -114,7 +117,7 @@ export function createProviderRegistry(
     providers.theirStack,
     'TheirStack',
     'JOBS_THEIRSTACK_DISABLED',
-    !!env.THEIRSTACK_API_KEY?.trim(),
+    'THEIRSTACK_API_KEY',
   );
 
   if (env.JOBS_CAREERJET_DISABLED === 'true') {
@@ -133,12 +136,7 @@ export function createProviderRegistry(
     registry.register(providers.careerjet);
   }
 
-  add(
-    providers.serpApi,
-    'SerpApi',
-    'JOBS_SERPAPI_DISABLED',
-    !!env.SERPAPI_API_KEY?.trim(),
-  );
+  add(providers.serpApi, 'SerpApi', 'JOBS_SERPAPI_DISABLED', 'SERPAPI_API_KEY');
 
   registry.describe(providers.fantastic);
 

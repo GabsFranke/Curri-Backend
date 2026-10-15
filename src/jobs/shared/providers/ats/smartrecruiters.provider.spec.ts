@@ -8,6 +8,7 @@ import {
   SmartRecruitersProvider,
   smartRecruitersDetailText,
 } from './smartrecruiters.provider';
+import { ATS_COMPANIES } from './ats-companies';
 import { JobProviderError } from '../../errors/job-errors';
 
 // Mock axios: the real SmartRecruiters API is never called.
@@ -170,6 +171,25 @@ describe('SmartRecruitersProvider', () => {
   });
 
   describe('configuration', () => {
+    it('warns at construction when ATS_COMPANIES.smartrecruiters lists no company', () => {
+      const lists = ATS_COMPANIES as unknown as Record<string, unknown>;
+      const listed = lists.smartrecruiters;
+      lists.smartrecruiters = [];
+      try {
+        new SmartRecruitersProvider();
+      } finally {
+        lists.smartrecruiters = listed;
+      }
+
+      expect(mockWarn).toHaveBeenCalledWith(
+        'SmartRecruiters: ATS_COMPANIES.smartrecruiters lists no company; its searches find nothing',
+      );
+    });
+
+    it('does not warn with companies listed', () => {
+      expect(mockWarn).not.toHaveBeenCalled();
+    });
+
     it('declares its source, terms, filters and query-log freshness', () => {
       expect(provider.source).toBe('smartrecruiters');
       expect(
@@ -287,6 +307,26 @@ describe('SmartRecruitersProvider', () => {
       );
     });
 
+    it('warns once per feed TTL about a company without remote postings (unknown or empty)', async () => {
+      const emptyWarnings = () =>
+        mockWarn.mock.calls.filter(([line]) =>
+          String(line).includes('no remote postings'),
+        );
+
+      await provider.search({ query: 'armis' });
+      await provider.search({ query: 'armis' });
+      expect(emptyWarnings()).toEqual([
+        [
+          'SmartRecruiters company "Canva": no remote postings (unknown or empty); read again after 2026-10-14T18:00:00.000Z',
+        ],
+      ]);
+
+      jest.setSystemTime(T0 + DEFAULT_SMARTRECRUITERS_FEED_TTL_MS);
+      await provider.search({ query: 'armis' });
+      await jest.advanceTimersByTimeAsync(0);
+      expect(emptyWarnings()).toHaveLength(2);
+    });
+
     it('counts a page of unexpected shape as failed', async () => {
       answers[CANVA] = { message: 'nope' };
 
@@ -362,6 +402,33 @@ describe('SmartRecruitersProvider', () => {
         );
       },
     );
+
+    it('logs a failed detail once at warn while the failure is remembered', async () => {
+      answers[`${POSTINGS}/${GB_SALES}`] = axiosError(404);
+      answers[`${POSTINGS}/${ES_ARCHITECT}`] = {
+        ...detailOf(ES_ARCHITECT),
+        postingUrl: 'javascript:void(0)',
+      };
+      answers[`${POSTINGS}/${US_DIRECTOR}`] = detailOf(US_DIRECTOR);
+      const detailWarnings = () =>
+        mockWarn.mock.calls
+          .map(([line]) => String(line))
+          .filter((line) => line.startsWith('SmartRecruiters: posting'));
+
+      await provider.search({ query: 'armis' }).catch(() => undefined);
+      await provider.search({ query: 'armis' }).catch(() => undefined);
+
+      expect(detailWarnings()).toEqual([
+        `SmartRecruiters: posting ${POSTINGS}/${GB_SALES} not found (HTTP 404); left out until 2026-10-15T12:00:00.000Z`,
+        `SmartRecruiters: posting ${POSTINGS}/${ES_ARCHITECT} detail failed to load (SmartRecruiters posting ${POSTINGS}/${ES_ARCHITECT} has no posting URL); left out until 2026-10-14T12:10:00.000Z`,
+      ]);
+      // The HTTP client leaves the expected 404 to the provider.
+      expect(
+        mockWarn.mock.calls.filter(([line]) =>
+          String(line).includes('HTTP 404:'),
+        ),
+      ).toEqual([]);
+    });
 
     it('fails as timeout, not as no jobs, when every matched detail failed', async () => {
       answers[`${POSTINGS}/${GB_SALES}`] = axiosError(404);

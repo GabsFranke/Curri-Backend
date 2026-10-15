@@ -161,8 +161,9 @@ export function smartRecruitersDetailText(detail: unknown): string {
  * description and the posting page URL), kept
  * {@link SMARTRECRUITERS_DETAIL_TTL_MS} long in a second cache. A match
  * over the cap, or whose detail failed or is not loaded by the deadline,
- * is left out of the search (logged at debug); a detail still loading is
- * kept for the next search. When there are matches but none of their
+ * is left out of the search (logged at debug, and a failed detail once at
+ * warn); a detail still loading is kept for the next search. When there
+ * are matches but none of their
  * details loaded (each still loading or failed), the search fails as
  * `timeout` instead of answering nothing, so the empty answer is not
  * query-logged as "nothing matched" and the next search tries again.
@@ -171,7 +172,8 @@ export function smartRecruitersDetailText(detail: unknown): string {
  *
  * Who may apply: the posting's `location.country` when it has one, else
  * unknown. An unknown company answers 200 with no postings, so a wrong
- * slug cannot be told from a company without remote jobs. The terms name
+ * slug cannot be told from a company without remote jobs: either is
+ * logged at warn, once per feed TTL ("unknown or empty"). The terms name
  * no attribution and say nothing about syndication, hence
  * `syndicationAllowed: false`.
  *
@@ -236,7 +238,14 @@ export class SmartRecruitersProvider implements JobProvider {
         process.env.SMARTRECRUITERS_MIN_INTERVAL_MS,
         DEFAULT_MIN_INTERVAL_MS,
       ),
+      // A posting or company that is gone: logged once by this provider.
+      expectedStatuses: [404],
     });
+    if (atsSlugs(this.companies).length === 0) {
+      this.logger.warn(
+        'SmartRecruiters: ATS_COMPANIES.smartrecruiters lists no company; its searches find nothing',
+      );
+    }
   }
 
   /**
@@ -290,10 +299,11 @@ export class SmartRecruitersProvider implements JobProvider {
     const { signal, deadline } = callOptions;
     const outcomes = await Promise.allSettled(
       picked.map((listing) =>
-        this.details.get(listing.url, () => this.loadDetail(listing.url), {
-          signal,
-          deadline,
-        }),
+        this.details.get(
+          listing.url,
+          () => this.loadDetailLogged(listing.url),
+          { signal, deadline },
+        ),
       ),
     );
 
@@ -377,6 +387,12 @@ export class SmartRecruitersProvider implements JobProvider {
         `SmartRecruiters company "${company}": ${postings.length} of ${total} remote postings read`,
       );
     }
+    if (postings.length === 0) {
+      // Read once per feed TTL, so logged once per TTL.
+      this.logger.warn(
+        `SmartRecruiters company "${company}": no remote postings (unknown or empty); read again after ${new Date(Date.now() + this.feeds.ttlMs).toISOString()}`,
+      );
+    }
 
     const name = atsCompanyName(this.companies, company);
     const feed: FeedJob[] = [];
@@ -439,6 +455,25 @@ export class SmartRecruitersProvider implements JobProvider {
       postedDate: isoDate(posting.releasedDate),
       source: SMARTRECRUITERS_SOURCE,
     };
+  }
+
+  /**
+   * {@link loadDetail}, logging a failure once at warn: the detail cache
+   * remembers it (a missing posting for a day, another failure for 10
+   * minutes), so the detail is not asked for again meanwhile.
+   */
+  private async loadDetailLogged(path: string): Promise<PostingDetail> {
+    try {
+      return await this.loadDetail(path);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'unknown error';
+      this.logger.warn(
+        error instanceof FeedMissingError
+          ? `SmartRecruiters: posting ${path} not found (${reason}); left out until ${new Date(Date.now() + this.details.missingTtlMs).toISOString()}`
+          : `SmartRecruiters: posting ${path} detail failed to load (${reason}); left out until ${new Date(Date.now() + this.details.failureTtlMs).toISOString()}`,
+      );
+      throw error;
+    }
   }
 
   /**

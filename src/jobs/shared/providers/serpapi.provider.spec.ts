@@ -606,6 +606,32 @@ describe('SerpApiProvider', () => {
       expect(listings[0].id).toBe('abc123==');
     });
 
+    it('warns once per process when job_ids fall back to a hash', async () => {
+      Reflect.set(SerpApiProvider, 'hashedIdsWarned', false);
+      mockGet.mockResolvedValue(
+        response([
+          job({ job_id: 'not base64 json' }),
+          job({ job_id: jobIdOf({ job_title: 'Dev' }) }),
+        ]),
+      );
+
+      await searchAr();
+      await new SerpApiProvider().search({
+        query: 'frontend developer',
+        filters: { country: 'AR' },
+      });
+
+      expect(
+        mockWarn.mock.calls.filter(([line]) =>
+          String(line).includes('fall back to a hash'),
+        ),
+      ).toEqual([
+        [
+          'Google Jobs (SerpApi): a job_id did not decode to an htidocid; such ids fall back to a hash of job_id, which changes between searches (warned once)',
+        ],
+      ]);
+    });
+
     it('hashes a job_id that holds no htidocid', () => {
       const sha1 = (text: string) =>
         createHash('sha1').update(text).digest('hex').slice(0, 32);
@@ -740,6 +766,9 @@ describe('SerpApiProvider', () => {
         hasMore: false,
       });
       expect(mockWarn).not.toHaveBeenCalled();
+      expect(mockLog).toHaveBeenCalledWith(
+        'Google Jobs (SerpApi): no results for "frontend developer" in AR (page 1)',
+      );
     });
 
     it.each([
@@ -895,7 +924,7 @@ describe('SerpApiProvider', () => {
       expect(mockGet).toHaveBeenCalledTimes(1);
       expect(mockWarn).toHaveBeenCalledWith(
         expect.stringContaining(
-          'Google Jobs (SerpApi): hourly search limit reached; searches paused until',
+          'Google Jobs (SerpApi): hourly search limit reached: Too many requests this hour.; searches paused until',
         ),
       );
       expect(provider.canSearch()).toBe(false);

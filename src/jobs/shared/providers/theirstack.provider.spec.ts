@@ -566,7 +566,9 @@ describe('TheirStackProvider', () => {
       expect(next).toMatchObject({ kind: 'quota_exhausted', notSent: true });
       expect(mockPost).toHaveBeenCalledTimes(1);
       expect(mockWarn).toHaveBeenCalledWith(
-        expect.stringContaining('TheirStack: API credits used up'),
+        expect.stringContaining(
+          'TheirStack: API credits used up: Payment required; searches paused until',
+        ),
       );
       expect(provider.canSearch()).toBe(false);
       jest.setSystemTime(NOW + DEFAULT_QUOTA_RECHECK_MS);
@@ -757,6 +759,28 @@ describe('TheirStackProvider', () => {
         );
       },
     );
+
+    it('logs the reason a 4xx body gives, with the key blanked out', async () => {
+      mockPost.mockRejectedValueOnce(
+        axiosError('Request failed with status code 400', {
+          status: 400,
+          data: {
+            error: {
+              code: 'E-001',
+              title: `Bad filter for token ${KEY}`,
+            },
+          },
+        }),
+      );
+
+      const error = await searchRemote().catch((e: unknown) => e);
+
+      expect(error).toMatchObject({ kind: 'http', status: 400 });
+      expect(mockWarn).toHaveBeenCalledWith(
+        'TheirStack /v1/jobs/search error: HTTP 400: Request failed with status code 400 (Bad filter for token [redacted])',
+      );
+      expect(allLogs()).not.toContain(KEY);
+    });
 
     it('fails invalid_response when data is not an array', async () => {
       mockPost.mockResolvedValueOnce({ data: { metadata: {}, data: null } });

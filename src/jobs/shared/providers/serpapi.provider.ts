@@ -244,6 +244,14 @@ const REMOTE_LABELS: ReadonlySet<string> = new Set([
  * first 32 hex characters of the SHA-1 of `job_id`.
  */
 export function serpApiJobId(jobId: string): string {
+  return (
+    htidocidOf(jobId) ??
+    createHash('sha1').update(jobId).digest('hex').slice(0, 32)
+  );
+}
+
+/** The `htidocid` of a base64 JSON `job_id`; undefined when it holds none. */
+function htidocidOf(jobId: string): string | undefined {
   try {
     const decoded: unknown = JSON.parse(
       Buffer.from(jobId, 'base64').toString('utf8'),
@@ -256,9 +264,9 @@ export function serpApiJobId(jobId: string): string {
       return htidocid.trim();
     }
   } catch {
-    // Not base64 JSON: hashed below.
+    // Not base64 JSON.
   }
-  return createHash('sha1').update(jobId).digest('hex').slice(0, 32);
+  return undefined;
 }
 
 /**
@@ -361,6 +369,12 @@ export class SerpApiProvider implements JobProvider {
   ];
   readonly queryLogTtlMs: number;
   readonly paging = SERPAPI_PAGING;
+
+  /**
+   * Whether a `job_id` without an `htidocid` was warned about: once per
+   * process, as SerpApi changing its id format affects every result.
+   */
+  private static hashedIdsWarned = false;
 
   private readonly logger = new LoggerService(SerpApiProvider.name);
   private readonly apiKey: string;
@@ -487,6 +501,9 @@ export class SerpApiProvider implements JobProvider {
     const response = await this.fetchSearch(params, callOptions);
     const errorText = this.errorText(response?.error);
     if (errorText && NO_RESULTS.test(errorText)) {
+      this.logger.log(
+        `${SERPAPI_LABEL}: no results for "${text}" ${country ? `in ${country}` : 'without a Location'} (page ${page})`,
+      );
       return { listings: [], hasMore: false };
     }
     if (errorText || searchStatus(response) === 'Error') {
@@ -564,13 +581,16 @@ export class SerpApiProvider implements JobProvider {
     if (status !== 429) {
       return undefined;
     }
-    if (OUT_OF_SEARCHES.test(this.errorText(data))) {
+    const said = this.errorText(data);
+    if (OUT_OF_SEARCHES.test(said)) {
       this.renewalLookupDue = true;
       return { kind: 'quota_exhausted', reason: 'monthly searches used up' };
     }
     return {
       kind: 'quota_exhausted',
-      reason: 'hourly search limit reached',
+      reason: said
+        ? `hourly search limit reached: ${said}`
+        : 'hourly search limit reached',
       until: Date.now() + SERPAPI_HOURLY_CAP_PAUSE_MS,
     };
   }
@@ -751,8 +771,16 @@ export class SerpApiProvider implements JobProvider {
       location.toLowerCase() === 'anywhere';
     const description = tidyText(stringOr(job.description, ''));
 
+    const htidocid = htidocidOf(jobId);
+    if (htidocid === undefined && !SerpApiProvider.hashedIdsWarned) {
+      SerpApiProvider.hashedIdsWarned = true;
+      this.logger.warn(
+        `${SERPAPI_LABEL}: a job_id did not decode to an htidocid; such ids fall back to a hash of job_id, which changes between searches (warned once)`,
+      );
+    }
+
     const listing: JobListing = {
-      id: serpApiJobId(jobId),
+      id: htidocid ?? serpApiJobId(jobId),
       title,
       company: stringOr(job.company_name, '').trim() || 'Unknown Company',
       description: capDescription(description || 'No description available.'),

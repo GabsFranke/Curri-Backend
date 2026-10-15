@@ -8,6 +8,7 @@ import {
   DEFAULT_ASHBY_FEED_TTL_MS,
   ashbySalary,
 } from './ashby.provider';
+import { ATS_COMPANIES } from './ats-companies';
 
 // Mock axios: the real Ashby API is never called.
 jest.mock('axios', () => ({
@@ -174,6 +175,25 @@ describe('AshbyProvider', () => {
   }
 
   describe('configuration', () => {
+    it('warns at construction when ATS_COMPANIES.ashby lists no company', () => {
+      const lists = ATS_COMPANIES as unknown as Record<string, unknown>;
+      const listed = lists.ashby;
+      lists.ashby = [];
+      try {
+        new AshbyProvider();
+      } finally {
+        lists.ashby = listed;
+      }
+
+      expect(mockWarn).toHaveBeenCalledWith(
+        'Ashby: ATS_COMPANIES.ashby lists no company; its searches find nothing',
+      );
+    });
+
+    it('does not warn with companies listed', () => {
+      expect(mockWarn).not.toHaveBeenCalled();
+    });
+
     it('declares its source, terms, filters and query-log freshness', () => {
       expect(provider.source).toBe('ashby');
       expect(
@@ -239,6 +259,8 @@ describe('AshbyProvider', () => {
       expect(mockWarn).toHaveBeenCalledWith(
         'Ashby: feed "posthog" not found (HTTP 404); skipped until 2026-10-15T12:00:00.000Z',
       );
+      // The HTTP client leaves the expected 404 to the feed search.
+      expect(mockWarn).toHaveBeenCalledTimes(1);
     });
 
     it('counts a board of unexpected shape as failed', async () => {
