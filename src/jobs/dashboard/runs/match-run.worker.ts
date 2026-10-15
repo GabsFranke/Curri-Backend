@@ -96,9 +96,9 @@ type StartCheck =
 
 /**
  * Whether the run's postings were chosen by the server (a `filters`,
- * `top` or `outdated` selection, or a search run), so a posting the user
- * hid since is left out. Postings the user listed by id are scored as
- * asked.
+ * `top`, `outdated` or `stacks` selection, or a search run), so a posting
+ * the user hid since is left out. Postings the user listed by id are
+ * scored as asked.
  */
 function isServerResolved(run: JobMatchRun): boolean {
   if (run.origin === 'auto') {
@@ -111,7 +111,8 @@ function isServerResolved(run: JobMatchRun): boolean {
     !Array.isArray(selection) &&
     (selection.kind === 'filters' ||
       selection.kind === 'top' ||
-      selection.kind === 'outdated')
+      selection.kind === 'outdated' ||
+      selection.kind === 'stacks')
   );
 }
 

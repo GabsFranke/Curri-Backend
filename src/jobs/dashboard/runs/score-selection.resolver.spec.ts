@@ -606,6 +606,195 @@ describe('ScoreSelectionResolver', () => {
     });
   });
 
+  describe('stacks', () => {
+    /** An unscored row of `company`, read without its description. */
+    const stacked = (
+      id: string,
+      company: string,
+      overrides: Record<string, unknown> = {},
+    ) =>
+      row(id, {
+        posting: { company, description_complete: true },
+        ...overrides,
+      });
+    const stacks = (stackKeys: string[], overrides = {}) => ({
+      kind: 'stacks' as const,
+      stackKeys,
+      filters: {},
+      view: 'all' as const,
+      sort: 'found' as const,
+      ...overrides,
+    });
+    const ids = (resolved: { states: Array<{ posting_id: string }> }) =>
+      resolved.states.map((state) => state.posting_id);
+
+    it('selects every unscored job of the listed stacks, in key order, the feed sort inside each', async () => {
+      prisma.userJobState.findMany.mockResolvedValue([
+        stacked('a1', 'Acme'),
+        stacked('g1', 'Globex'),
+        stacked('a2', 'ACME, Inc.'),
+        stacked('u1', 'Unknown Company'),
+        stacked('x1', 'Initech'),
+        stacked('a3', 'acme'),
+        stacked('g2', 'Globex'),
+        stacked('u2', 'Unknown Company'),
+        stacked('l1', 'Acme Labs'),
+        ...['a4', 'a5', 'a6', 'a7'].map((id) => stacked(id, 'Acme')),
+      ]);
+
+      const resolved = await resolver.resolve(
+        USER,
+        stacks(['globex', 'acme', 'posting:u2', 'globex']),
+        { pending: new Set(), free: false, now: NOW },
+      );
+
+      // Every Acme job, not only the 5 a feed page holds; a placeholder
+      // company only by its posting key; a longer name is another stack.
+      expect(ids(resolved)).toEqual([
+        'g1',
+        'g2',
+        'a1',
+        'a2',
+        'a3',
+        'a4',
+        'a5',
+        'a6',
+        'a7',
+        'u2',
+      ]);
+      expect(resolved).toMatchObject({
+        kind: 'stacks',
+        notFound: [],
+        matchingJobs: 10,
+        alreadyQueuedJobs: 0,
+        unscorableJobs: 0,
+        cap: 200,
+        capped: false,
+        json: {
+          kind: 'stacks',
+          stackKeys: ['globex', 'acme', 'posting:u2'],
+          view: 'all',
+          sort: 'found',
+          filters: {},
+        },
+      });
+      const [args] = prisma.userJobState.findMany.mock.calls[0] as [
+        Prisma.UserJobStateFindManyArgs,
+      ];
+      // The unscored rows of the user's feed, in the feed order, without
+      // descriptions.
+      const feed = buildFeedQuery(
+        { view: 'all', sort: 'found' },
+        { userId: USER, now: NOW },
+      );
+      expect(args.where).toEqual({
+        AND: [feed.where, { match_scored_at: null }],
+      });
+      expect(args.orderBy).toEqual(FEED_SORT_ORDERS.found());
+      expect(args.select).toEqual({
+        posting_id: true,
+        custom_description: true,
+        match_scored_at: true,
+        posting: { select: { company: true, description_complete: true } },
+      });
+      // Only the postings taken are read in full.
+      expect(prisma.jobPosting.findMany).toHaveBeenCalledWith({
+        where: { id: { in: ids(resolved) } },
+      });
+    });
+
+    it('applies the filters as the feed does, matchTiers included, and the sort', async () => {
+      const filters = {
+        remote: true,
+        matchTiers: ['unscored' as const, 'strong' as const],
+        keywordExcludes: ['senior'],
+      };
+
+      const resolved = await resolver.resolve(
+        USER,
+        stacks(['acme'], { filters, sort: 'posted' }),
+        { pending: new Set(), free: false, now: NOW },
+      );
+
+      const feed = buildFeedQuery(
+        { ...filters, view: 'all', sort: 'posted' },
+        { userId: USER, now: NOW, termMatchIds: [] },
+      );
+      const [args] = prisma.userJobState.findMany.mock.calls[0] as [
+        Prisma.UserJobStateFindManyArgs,
+      ];
+      expect(args.where).toEqual({
+        AND: [feed.where, { match_scored_at: null }],
+      });
+      expect(JSON.stringify(args.where)).toContain('match_tier');
+      expect(args.orderBy).toEqual(FEED_SORT_ORDERS.posted());
+      expect(resolved).toMatchObject({
+        states: [],
+        matchingJobs: 0,
+        capped: false,
+        json: { kind: 'stacks', sort: 'posted', filters },
+      });
+    });
+
+    it('leaves out pending, excerpt and too-short jobs and counts them', async () => {
+      prisma.userJobState.findMany.mockResolvedValue([
+        stacked('ok', 'Acme'),
+        stacked('pending', 'Acme'),
+        stacked('excerpt', 'Acme', {
+          posting: { company: 'Acme', description_complete: false },
+        }),
+        stacked('short', 'Acme'),
+        stacked('pasted', 'Acme', {
+          custom_description: LONG,
+          posting: { company: 'Acme', description_complete: false },
+        }),
+      ]);
+      fullPostings.set('short', posting('short', { description: 'Short.' }));
+      fullPostings.set(
+        'pasted',
+        posting('pasted', { description: '', description_complete: false }),
+      );
+
+      const resolved = await resolver.resolve(USER, stacks(['acme']), {
+        pending: new Set(['pending']),
+        free: false,
+        now: NOW,
+      });
+
+      expect(ids(resolved)).toEqual(['ok', 'pasted']);
+      expect(resolved).toMatchObject({
+        matchingJobs: 5,
+        alreadyQueuedJobs: 1,
+        unscorableJobs: 2,
+        capped: false,
+      });
+    });
+
+    it('caps at 200 postings, and at 25 when the run would be the free match', async () => {
+      prisma.userJobState.findMany.mockResolvedValue(
+        Array.from({ length: 205 }, (_, index) =>
+          stacked(`p-${index}`, 'Acme'),
+        ),
+      );
+
+      const paid = await resolver.resolve(USER, stacks(['acme']), {
+        pending: new Set(),
+        free: false,
+        now: NOW,
+      });
+      const free = await resolver.resolve(USER, stacks(['acme']), {
+        pending: new Set(),
+        free: true,
+        now: NOW,
+      });
+
+      expect(paid.states).toHaveLength(200);
+      expect(paid).toMatchObject({ matchingJobs: 205, cap: 200, capped: true });
+      expect(ids(free)).toEqual(ids(paid).slice(0, 25));
+      expect(free).toMatchObject({ matchingJobs: 205, cap: 25, capped: true });
+    });
+  });
+
   it('builds the selection feed query without matchTiers, by relevance', () => {
     expect(
       selectionFeedQuery({ matchTiers: ['weak'], remote: false }, undefined),

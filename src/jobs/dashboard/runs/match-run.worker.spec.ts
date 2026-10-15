@@ -756,6 +756,25 @@ describe('MatchRunWorker', () => {
       expect(run.scored).toBe(1);
     });
 
+    it('skips postings hidden since a stacks selection queued them', async () => {
+      run.selection = {
+        kind: 'stacks',
+        stackKeys: ['acme'],
+        view: 'all',
+        sort: 'found',
+        filters: {},
+      };
+      states[1].hidden_at = new Date(CREATED.getTime() + 1000);
+
+      await executed();
+
+      expect(run.skipped).toEqual([
+        { postingId: 'p2', reason: 'HIDDEN' },
+        { postingId: 'gone', reason: 'NOT_FOUND' },
+      ]);
+      expect(run.scored).toBe(1);
+    });
+
     it('scores hidden postings the user listed by id, and those hidden before an auto run queued', async () => {
       states[1].hidden_at = new Date(CREATED.getTime() + 1000);
 

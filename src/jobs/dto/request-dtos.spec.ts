@@ -13,6 +13,7 @@ import {
   IdsSelectionDto,
   MatchEstimateRequestDto,
   OutdatedSelectionDto,
+  StacksSelectionDto,
   StartMatchRunRequestDto,
   StartSearchRunRequestDto,
   TopSelectionDto,
@@ -556,9 +557,112 @@ describe('StartMatchRunRequestDto', () => {
     });
   });
 
+  it('accepts a stacks selection of 1 to 50 keys with the filters and the sort', async () => {
+    const one = await check(StartMatchRunRequestDto, {
+      selection: {
+        kind: 'stacks',
+        stackKeys: ['mercado libre'],
+        filters: { remote: 'true', matchTiers: ['unscored'] },
+        view: 'all',
+        sort: 'posted',
+      },
+    });
+    const fifty = await check(MatchEstimateRequestDto, {
+      selection: {
+        kind: 'stacks',
+        stackKeys: Array.from({ length: 50 }, (_v, i) => `company ${i}`),
+        filters: {},
+        view: 'all',
+        sort: 'found',
+      },
+    });
+
+    expect([one.errors, fifty.errors]).toEqual([[], []]);
+    expect(one.value.selection).toBeInstanceOf(StacksSelectionDto);
+    expect(one.value.selection).toEqual({
+      kind: 'stacks',
+      stackKeys: ['mercado libre'],
+      filters: { remote: true, matchTiers: ['unscored'] },
+      view: 'all',
+      sort: 'posted',
+    });
+  });
+
   it.each([
     ['an unknown kind', { kind: 'all' }],
     ['no kind', { postingIds: [UUID_A] }],
+    [
+      'no stack key',
+      {
+        kind: 'stacks',
+        stackKeys: [],
+        filters: {},
+        view: 'all',
+        sort: 'found',
+      },
+    ],
+    [
+      'more stack keys than a feed page',
+      {
+        kind: 'stacks',
+        stackKeys: Array.from({ length: 51 }, (_v, i) => `company ${i}`),
+        filters: {},
+        view: 'all',
+        sort: 'found',
+      },
+    ],
+    [
+      'a stacks view other than all',
+      {
+        kind: 'stacks',
+        stackKeys: ['acme'],
+        filters: {},
+        view: 'saved',
+        sort: 'found',
+      },
+    ],
+    [
+      'an empty stack key',
+      {
+        kind: 'stacks',
+        stackKeys: [''],
+        filters: {},
+        view: 'all',
+        sort: 'found',
+      },
+    ],
+    [
+      'a stack key that is not a string',
+      {
+        kind: 'stacks',
+        stackKeys: [7],
+        filters: {},
+        view: 'all',
+        sort: 'found',
+      },
+    ],
+    [
+      'stacks without a sort',
+      { kind: 'stacks', stackKeys: ['acme'], filters: {}, view: 'all' },
+    ],
+    [
+      'stacks with an unknown sort',
+      {
+        kind: 'stacks',
+        stackKeys: ['acme'],
+        filters: {},
+        view: 'all',
+        sort: 'date',
+      },
+    ],
+    [
+      'stacks without filters',
+      { kind: 'stacks', stackKeys: ['acme'], view: 'all', sort: 'found' },
+    ],
+    [
+      'stacks without a view',
+      { kind: 'stacks', stackKeys: ['acme'], filters: {}, sort: 'found' },
+    ],
     ['n of 0', { kind: 'top', n: 0 }],
     ['n above 200', { kind: 'top', n: 201 }],
     ['a fractional n', { kind: 'top', n: 2.5 }],

@@ -16,9 +16,11 @@ import {
   IsInt,
   IsObject,
   IsOptional,
+  IsString,
   IsUUID,
   Max,
   Min,
+  MinLength,
   ValidateBy,
   ValidateNested,
 } from 'class-validator';
@@ -30,8 +32,12 @@ import {
   MAX_JOBS_PER_RUN,
   MAX_SELECTION_IDS,
 } from '../../core/jobs-dashboard.constants';
-import { FEED_VIEWS } from '../../feed/dto/feed.dto';
-import type { FeedView } from '../../feed/dto/feed.dto';
+import {
+  FEED_SORTS,
+  FEED_VIEWS,
+  MAX_FEED_LIMIT,
+} from '../../feed/dto/feed.dto';
+import type { FeedSort, FeedView } from '../../feed/dto/feed.dto';
 
 /** Search run statuses (contract 3.1 `SearchRunStatus`). */
 export const SEARCH_RUN_STATUSES = [
@@ -233,6 +239,7 @@ export const SCORE_SELECTION_KINDS = [
   'filters',
   'top',
   'outdated',
+  'stacks',
 ] as const;
 export type ScoreSelectionKind = (typeof SCORE_SELECTION_KINDS)[number];
 
@@ -366,12 +373,63 @@ export class OutdatedSelectionDto {
   reasons?: OutdatedSelectionReason[];
 }
 
+/**
+ * Every unscored posting of the listed company stacks of the feed (the
+ * `stack=true` page's `stacks[].key`, including the jobs not loaded yet):
+ * the rows of view `all` passing `filters` as the feed applies them
+ * (`matchTiers` included), whose stack key is listed (a `posting:<id>` key
+ * is that one posting). In the order of `stackKeys`, then `sort` inside
+ * each stack; at most 200 (25 as the free match).
+ */
+export class StacksSelectionDto {
+  @ApiProperty({ enum: ['stacks'] })
+  @IsIn(['stacks'])
+  kind: 'stacks';
+
+  @ApiProperty({
+    type: [String],
+    minItems: 1,
+    maxItems: MAX_FEED_LIMIT,
+    description:
+      'Stack keys of the stacked feed (stacks[].key); duplicates are collapsed server-side',
+    example: ['mercado libre', 'posting:0b6f0b8e-3a2c-4d1e-9f00-000000000001'],
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_FEED_LIMIT)
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  stackKeys: string[];
+
+  @ApiProperty({
+    type: JobSearchFiltersDto,
+    description:
+      'The feed filters the selected rows pass, matchTiers included (as the stacked feed applies them)',
+  })
+  @IsObject()
+  @ValidateNested()
+  @Type(() => JobSearchFiltersDto)
+  filters: JobSearchFiltersDto;
+
+  @ApiProperty({ enum: ['all'] })
+  @IsIn(['all'])
+  view: 'all';
+
+  @ApiProperty({
+    enum: [...FEED_SORTS],
+    description: 'The feed sort: the order inside each stack',
+  })
+  @IsIn(FEED_SORTS)
+  sort: FeedSort;
+}
+
 /** Which postings to score (wire `ScoreSelection`). */
 export type ScoreSelection =
   | IdsSelectionDto
   | FiltersSelectionDto
   | TopSelectionDto
-  | OutdatedSelectionDto;
+  | OutdatedSelectionDto
+  | StacksSelectionDto;
 
 /**
  * `@Type` of a selection field: the subtype named by `kind`, and
@@ -387,6 +445,7 @@ function SelectionType() {
         { value: FiltersSelectionDto, name: 'filters' },
         { value: TopSelectionDto, name: 'top' },
         { value: OutdatedSelectionDto, name: 'outdated' },
+        { value: StacksSelectionDto, name: 'stacks' },
       ],
     },
   });
@@ -807,7 +866,8 @@ export class MatchEstimateDto {
   profileSectionsFilled: number;
 
   @ApiProperty({
-    description: '25 when free, else 50 for ids and 200 for filters and top',
+    description:
+      '25 when free, else 50 for ids and 200 for filters, top, outdated and stacks',
   })
   maxJobs: number;
 
@@ -837,7 +897,7 @@ export class ScoreEstimateDto extends MatchEstimateDto {
 
   @ApiProperty({
     description:
-      'ids: distinct ids in the feed. filters and top: unscored postings passing the filters and view, before the queued ones and the cap are taken out',
+      'ids: distinct ids in the feed. filters and top: unscored postings passing the filters and view, before the queued ones and the cap are taken out. stacks: likewise, in the listed stacks',
   })
   matchingJobs: number;
 
@@ -906,13 +966,19 @@ export class StartSearchRunRequestDto {
  * `POST /dashboard/jobs/match-runs/estimate` body: exactly one of
  * `selection` and the legacy `postingIds` (read as an `ids` selection).
  */
-@ApiExtraModels(IdsSelectionDto, FiltersSelectionDto, TopSelectionDto)
+@ApiExtraModels(
+  IdsSelectionDto,
+  FiltersSelectionDto,
+  TopSelectionDto,
+  StacksSelectionDto,
+)
 export class MatchEstimateRequestDto {
   @ApiPropertyOptional({
     oneOf: [
       { $ref: getSchemaPath(IdsSelectionDto) },
       { $ref: getSchemaPath(FiltersSelectionDto) },
       { $ref: getSchemaPath(TopSelectionDto) },
+      { $ref: getSchemaPath(StacksSelectionDto) },
     ],
     description: 'Which postings to score, by kind',
   })

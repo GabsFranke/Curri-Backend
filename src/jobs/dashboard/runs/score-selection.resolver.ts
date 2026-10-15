@@ -19,6 +19,7 @@ import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import type { FeedQueryDto, FeedView } from '../feed/dto/feed.dto';
 import {
   FEED_SORT_ORDERS,
+  feedStackKey,
   scoreOutdatedReason,
 } from '../feed/feed-query.builder';
 import {
@@ -26,6 +27,7 @@ import {
   type OutdatedSelectionReason,
   type ScoreSelection,
   type ScoreSelectionKind,
+  type StacksSelectionDto,
 } from './dto/runs.dto';
 
 /** A selected posting of the user's feed, as a run will score it. */
@@ -41,16 +43,17 @@ export interface ResolvedSelection {
   kind: ScoreSelectionKind;
   /**
    * The postings a run would hold now, in run order: request order for
-   * `ids`, best relevance first otherwise. Postings pending in the user's
-   * active runs, and postings that cannot be scored
-   * ({@link isScorable}), are left out.
+   * `ids`, by stack then the feed sort for `stacks`, best relevance first
+   * otherwise. Postings pending in the user's active runs, and postings
+   * that cannot be scored ({@link isScorable}), are left out.
    */
   states: SelectedState[];
   /** `ids` only: requested ids with no state row, skipped as `NOT_FOUND`. */
   notFound: string[];
   /**
    * `ids`: distinct ids in the feed. `filters` and `top`: unscored postings
-   * passing the filters and view, before the pending ones and the cap.
+   * passing the filters and view, before the pending ones and the cap;
+   * `stacks` likewise, in the listed stacks.
    */
   matchingJobs: number;
   /** Matching postings pending in the user's active runs (left out). */
@@ -111,6 +114,23 @@ const OUTDATED_STATE_SELECT = {
 } satisfies Prisma.UserJobStateSelect;
 
 /**
+ * What places a row in its stack and tells whether it can be scored,
+ * without the posting's description (up to 2000 rows are read).
+ */
+const STACK_STATE_SELECT = {
+  posting_id: true,
+  custom_description: true,
+  match_scored_at: true,
+  posting: { select: { company: true, description_complete: true } },
+} satisfies Prisma.UserJobStateSelect;
+
+/** A row a run may take, read without its posting's description. */
+type CandidateRow = Pick<
+  SelectedState,
+  'posting_id' | 'custom_description' | 'match_scored_at'
+> & { posting: Pick<JobPosting, 'description_complete'> };
+
+/**
  * The feed request of a `filters` or `top` selection: its filters without
  * `matchTiers` (unscored postings have no tier, so a tier filter would
  * select nothing), its view (default `all`) and the `relevance` sort.
@@ -154,6 +174,12 @@ export function outdatedFeedQuery(
  *   re-scores from its card), by relevance, at most the cap.
  *   `matchingJobs` counts them. A normal paid run re-judges them (the
  *   free match when it applies), extracting requirements no longer cached.
+ * - `stacks`: the unscored rows of view `all` passing the filters as the
+ *   feed applies them (`matchTiers` included), whose stack key
+ *   (`feedStackKey`: the company key, or `posting:<id>` for a placeholder
+ *   company) is listed, every job of each stack and not only the ones a
+ *   feed page holds; in the order of the keys, the feed sort inside each
+ *   stack, at most the cap.
  *
  * Pending postings (already queued or scoring) and postings that cannot be
  * scored ({@link isScorable}) are left out and counted; excerpts are left
@@ -191,6 +217,9 @@ export class ScoreSelectionResolver {
         selection.view,
         options,
       );
+    }
+    if (selection.kind === 'stacks') {
+      return this.resolveStacks(userId, selection, options);
     }
     const query = selectionFeedQuery(selection.filters, selection.view);
     const n = selection.kind === 'top' ? selection.n : undefined;
@@ -280,12 +309,79 @@ export class ScoreSelectionResolver {
         reason !== null && reason !== 'description' && reasons.includes(reason)
       );
     });
-    const notPending = outdated.filter(
+    return {
+      kind: 'outdated',
+      ...(await this.takeRows(outdated, options)),
+      json: {
+        kind: 'outdated',
+        reasons,
+        view: query.view ?? 'all',
+        filters: { ...toSearchFiltersDto({ ...filters }) },
+      },
+    };
+  }
+
+  /**
+   * The `stacks` selection (see the class comment). Like `outdated`, the
+   * unscored rows of the feed query are read whole (without descriptions),
+   * kept by their stack key and ordered by the listed keys, the feed sort
+   * inside each.
+   */
+  private async resolveStacks(
+    userId: string,
+    selection: StacksSelectionDto,
+    options: ResolveSelectionOptions,
+  ): Promise<ResolvedSelection> {
+    const stackKeys = [...new Set(selection.stackKeys)];
+    const place = new Map(stackKeys.map((key, index) => [key, index]));
+    const feed = await this.feedWhere.resolve(
+      userId,
+      { ...selection.filters, view: 'all', sort: selection.sort },
+      options.now,
+    );
+    const rows = await this.prisma.userJobState.findMany({
+      where: { AND: [feed.where, { match_scored_at: null }] },
+      orderBy: feed.orderBy,
+      select: STACK_STATE_SELECT,
+    });
+    const matching = rows
+      .flatMap((row) => {
+        const index = place.get(
+          feedStackKey(row.posting_id, row.posting.company),
+        );
+        return index === undefined ? [] : [{ row, index }];
+      })
+      // Stable: the feed order stays inside each stack.
+      .sort((a, b) => a.index - b.index)
+      .map(({ row }) => row);
+    return {
+      kind: 'stacks',
+      ...(await this.takeRows(matching, options)),
+      json: {
+        kind: 'stacks',
+        stackKeys,
+        view: 'all',
+        sort: selection.sort,
+        filters: { ...toSearchFiltersDto({ ...selection.filters }) },
+      },
+    };
+  }
+
+  /**
+   * What a run takes of `matching` (rows read without descriptions, in run
+   * order): the rows not pending and not an excerpt, the postings of the
+   * first of them read in full, at most the cap; a description too short
+   * is, like the other kinds, counted among the rows read for the cap.
+   */
+  private async takeRows(
+    matching: ReadonlyArray<CandidateRow>,
+    options: ResolveSelectionOptions,
+  ): Promise<Omit<ResolvedSelection, 'kind' | 'json'>> {
+    const notPending = matching.filter(
       (row) => !options.pending.has(row.posting_id),
     );
     const cap = options.free ? FREE_MATCH_JOB_LIMIT : MAX_JOBS_PER_RUN;
-    // An excerpt is told without its description; a description too short
-    // is, like the other kinds, counted among the rows read for the cap.
+    // An excerpt is told without its description.
     const notExcerpt = notPending.filter(
       (row) =>
         row.custom_description !== null || row.posting.description_complete,
@@ -323,20 +419,13 @@ export class ScoreSelectionResolver {
       }
     }
     return {
-      kind: 'outdated',
       states,
       notFound: [],
-      matchingJobs: outdated.length,
-      alreadyQueuedJobs: outdated.length - notPending.length,
+      matchingJobs: matching.length,
+      alreadyQueuedJobs: matching.length - notPending.length,
       unscorableJobs: notPending.length - notExcerpt.length + tooShort,
       cap,
       capped: read < notExcerpt.length,
-      json: {
-        kind: 'outdated',
-        reasons,
-        view: query.view ?? 'all',
-        filters: { ...toSearchFiltersDto({ ...filters }) },
-      },
     };
   }
 
