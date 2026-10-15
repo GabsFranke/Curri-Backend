@@ -136,6 +136,17 @@ describe('listing normalizers', () => {
     expect(capped.endsWith('…')).toBe(true);
   });
 
+  it('never cuts an emoji in half when it caps a description', () => {
+    const capped = capDescription('x'.repeat(11998) + '\u{1F600}' + 'tail');
+
+    // The high surrogate the cut kept is dropped before the ellipsis.
+    expect(capped.length).toBe(11999);
+    expect(capped.slice(-3)).toBe('xx…');
+    expect(capped.length).toBeLessThanOrEqual(MAX_LISTING_DESCRIPTION_LENGTH);
+    // No lone surrogate: every UTF-16 surrogate is half of a pair.
+    expect(/\p{Cs}/u.test(capped)).toBe(false);
+  });
+
   it('reads numeric job ids', () => {
     expect(numericJobId(152539)).toBe('152539');
     expect(numericJobId(' 42 ')).toBe('42');

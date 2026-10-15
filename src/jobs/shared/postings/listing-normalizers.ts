@@ -157,15 +157,19 @@ export function newestDate(
 
 /**
  * Cap a description at {@link MAX_LISTING_DESCRIPTION_LENGTH} characters,
- * including the trailing ellipsis when it is cut.
+ * including the trailing ellipsis when it is cut. A cut that would keep
+ * only the first half of a surrogate pair (an emoji) drops that half, so
+ * the text stays well formed.
  */
 export function capDescription(description: string): string {
   if (description.length <= MAX_LISTING_DESCRIPTION_LENGTH) {
     return description;
   }
-  return (
-    description.substring(0, MAX_LISTING_DESCRIPTION_LENGTH - 1).trimEnd() + '…'
-  );
+  let kept = description.substring(0, MAX_LISTING_DESCRIPTION_LENGTH - 1);
+  if (/[\uD800-\uDBFF]$/.test(kept)) {
+    kept = kept.slice(0, -1);
+  }
+  return kept.trimEnd() + '…';
 }
 
 /** A provider job id (a positive integer, or digits) as a string; null otherwise. */
