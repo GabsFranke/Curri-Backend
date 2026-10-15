@@ -734,6 +734,67 @@ describe('board index job storage on a real database (5899)', () => {
         url: 'https://jobs.example/�',
       });
     });
+
+    it('is written as U+FFFD in a board name from the feed', async () => {
+      const site = newSite();
+      const boardId = await board(site);
+
+      await write(site, boardId, listed(site, [{ id: '1' }], 'Acme \ud83d'));
+
+      const [row] = await prisma.$queryRaw<
+        Array<{ company_name: string; company_name_source: string }>
+      >`
+        SELECT company_name, company_name_source
+        FROM "user_content"."company_boards" WHERE id = ${boardId}
+      `;
+      expect(row).toEqual({
+        company_name: 'Acme �',
+        company_name_source: 'feed',
+      });
+    });
+
+    it('in a job id, still matches the stored job: listed, parked, never closed', async () => {
+      const site = newSite();
+      const boardId = await board(site);
+      const id = 'job-\ud83d';
+      await posting(site, 'job-�', new Date('2026-10-01T00:00:00Z'));
+
+      for (let read = 0; read < 3; read += 1) {
+        await write(
+          site,
+          boardId,
+          listed(site, [{ id, failed: true, description: null }]),
+        );
+      }
+
+      const [row] = await jobs(site);
+      expect(row).toMatchObject({
+        external_id: 'job-�',
+        missed_reads: 0,
+        description_failures: 3,
+      });
+      expect((await postingRow(site, 'job-�')).expires_at).toBeNull();
+    });
+
+    it('is written as U+FFFD in a failure message', async () => {
+      const site = newSite();
+      const boardId = await board(site);
+
+      await queue.run((tx) =>
+        store.writeBoardFailure(
+          tx,
+          boardId,
+          'HTTP 500: Bad \ud83d',
+          new Date(),
+        ),
+      );
+
+      const [row] = await prisma.$queryRaw<Array<{ last_error: string }>>`
+        SELECT last_error FROM "user_content"."company_boards"
+        WHERE id = ${boardId}
+      `;
+      expect(row.last_error).toBe('HTTP 500: Bad �');
+    });
   });
 
   describe('warm latch', () => {

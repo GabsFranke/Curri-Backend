@@ -182,13 +182,15 @@ export class BoardJobsStore {
     now: Date,
   ): Promise<BoardWriteResult> {
     const state = await this.lockBoard(tx, boardId);
+    // Ids as stored (boardJobRow), so a feed's id matches its row.
     const unique = new Map<string, BoardJobInput>();
     for (const job of read.jobs) {
-      if (!unique.has(job.listing.id)) {
-        unique.set(job.listing.id, job);
+      const id = storableText(job.listing.id);
+      if (!unique.has(id)) {
+        unique.set(id, job);
       }
     }
-    const listed = [...new Set(read.listedIds)];
+    const listed = [...new Set(read.listedIds.map(storableText))];
     const rows = [...unique.values()].map(boardJobRow);
     let added = 0;
     let rewritten = 0;
@@ -203,9 +205,9 @@ export class BoardJobsStore {
       rewritten += written.filter((row) => !row.inserted).length;
     }
 
-    const failed = [...unique.values()]
-      .filter((job) => job.descriptionFailed)
-      .map((job) => job.listing.id);
+    const failed = [...unique.entries()]
+      .filter(([, job]) => job.descriptionFailed)
+      .map(([id]) => id);
     if (failed.length > 0) {
       await tx.$executeRaw`
         UPDATE "user_content"."board_jobs"
@@ -258,7 +260,7 @@ export class BoardJobsStore {
         : { kind: 'listed', openJobs: listed.length };
     const after = state ? boardAfterRead(state, outcome, now) : undefined;
     if (after) {
-      const feedName = read.companyName?.trim() || null;
+      const feedName = storableText(read.companyName ?? '').trim() || null;
       await tx.$executeRaw`
         UPDATE "user_content"."company_boards"
         SET status = ${after.status},
@@ -266,7 +268,7 @@ export class BoardJobsStore {
             unfinished_reads = ${after.unfinished_reads},
             consecutive_missing = ${after.consecutive_missing},
             consecutive_failures = ${after.consecutive_failures},
-            last_error = ${after.last_error},
+            last_error = ${after.last_error === null ? null : storableText(after.last_error)},
             last_read_at = ${after.last_read_at ?? now}::timestamptz,
             last_read_had_jobs = ${after.last_read_had_jobs ?? false},
             open_jobs = ${after.open_jobs ?? listed.length},
@@ -313,7 +315,7 @@ export class BoardJobsStore {
       SET next_refresh_at = ${after.next_refresh_at}::timestamptz,
           unfinished_reads = ${after.unfinished_reads},
           consecutive_failures = ${after.consecutive_failures},
-          last_error = ${after.last_error},
+          last_error = ${after.last_error === null ? null : storableText(after.last_error)},
           updated_at = ${UTC_NOW}
       WHERE id = ${boardId}
     `;
