@@ -304,6 +304,30 @@ describe('board index job storage on a real database (5899)', () => {
       );
     });
 
+    it('writes its times in UTC whatever the session time zone', async () => {
+      const site = newSite();
+      const boardId = await board(site);
+
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL TIME ZONE 'America/Argentina/Buenos_Aires'`;
+        await store.writeBoardRead(
+          tx,
+          site,
+          boardId,
+          listed(site, [{ id: '1' }]),
+          new Date(),
+        );
+      });
+
+      const [row] = await jobs(site);
+      expect(Math.abs(row.updated_at.getTime() - Date.now())).toBeLessThan(
+        60_000,
+      );
+      expect(Math.abs(row.first_seen_at.getTime() - Date.now())).toBeLessThan(
+        60_000,
+      );
+    });
+
     it('does not rewrite an unchanged job, even when the same text is sent again', async () => {
       const site = newSite();
       const boardId = await board(site);

@@ -85,8 +85,10 @@ const UTC_NOW = Prisma.sql`now() AT TIME ZONE 'UTC'`;
  * posting is seen now and no longer expired. A 404 or an empty read lists
  * nothing.
  *
- * Raw inserts supply what Prisma would (`id`, `updated_at`), and every
- * raw update sets `updated_at`.
+ * Raw inserts supply what Prisma would (`id`, `updated_at`) and set
+ * `first_seen_at` themselves; every raw update sets `updated_at`. Columns
+ * without a time zone are written as `now() AT TIME ZONE 'UTC'`, whatever
+ * the session's time zone.
  */
 @Injectable()
 export class BoardJobsStore {

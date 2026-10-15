@@ -260,10 +260,10 @@ export class BoardRegistryService {
     const rows = await tx.$queryRaw<Array<{ inserted: boolean }>>`
       INSERT INTO "user_content"."company_boards" AS b
         (id, site, slug, slug_key, origin, company_name, company_name_source,
-         captures, crawl_id, updated_at)
+         captures, crawl_id, created_at, updated_at)
       SELECT gen_random_uuid()::text, ${this.rowSite(site)}, r.slug, r.slug_key, r.origin,
              r.company_name, r.company_name_source, r.captures, r.crawl_id,
-             now() AT TIME ZONE 'UTC'
+             now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
       FROM unnest(
         ${batch.map(([, board]) => board.slug)}::text[],
         ${batch.map(([key]) => key)}::text[],

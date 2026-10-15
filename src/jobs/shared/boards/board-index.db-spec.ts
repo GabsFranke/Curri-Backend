@@ -269,21 +269,33 @@ describe('board index registry on a real database (5899)', () => {
       await expect(outcome).rejects.toBeInstanceOf(Rollback);
     });
 
-    it('give raw inserts an id and updated_at', async () => {
+    it('give raw inserts an id, and created_at and updated_at in UTC whatever the session time zone', async () => {
       const slug = `${PREFIX}-ids`;
-      await add('greenhouse', [
-        {
-          slug,
-          origin: 'crawl',
-          companyName: 'Ids',
-          companyNameSource: 'slug',
-        },
-      ]);
+      await prisma.$transaction(async (tx) => {
+        // created_at and updated_at have no time zone: a database default
+        // of CURRENT_TIMESTAMP would store the session's local time.
+        await tx.$executeRaw`SET LOCAL TIME ZONE 'America/Argentina/Buenos_Aires'`;
+        await registry.addBoards(tx, 'greenhouse', [
+          {
+            slug,
+            origin: 'crawl',
+            companyName: 'Ids',
+            companyNameSource: 'slug',
+          },
+        ]);
+      });
       const row = await board('greenhouse', slug);
+      const [{ created_at }] = await prisma.$queryRaw<
+        Array<{ created_at: Date }>
+      >`
+        SELECT created_at FROM "user_content"."company_boards"
+        WHERE site = 'greenhouse' AND slug_key = ${slug}
+      `;
       expect(row?.id).toMatch(/^[0-9a-f-]{36}$/);
       expect(Math.abs(row!.updated_at.getTime() - Date.now())).toBeLessThan(
         60_000,
       );
+      expect(Math.abs(created_at.getTime() - Date.now())).toBeLessThan(60_000);
     });
   });
 
