@@ -413,9 +413,10 @@ describe('ProviderHttpClient', () => {
       jest.useFakeTimers();
       const spaced = client({ minIntervalMs: 1_000 });
       const sent: string[] = [];
+      const start = Date.now();
       mockGet.mockImplementation(
         (_path: string, config: { params: { q: string } }) => {
-          sent.push(`${config.params.q}@${Date.now() % 100_000}`);
+          sent.push(`${config.params.q}@${Date.now() - start}`);
           return sent.length === 1
             ? Promise.reject(
                 axiosError('Too Many', {
@@ -426,8 +427,6 @@ describe('ProviderHttpClient', () => {
             : Promise.resolve({ data: config.params.q });
         },
       );
-      const start = Date.now() % 100_000;
-
       const throttled = spaced.get('/search', { q: 'one' });
       await jest.advanceTimersByTimeAsync(500);
       const queued = spaced.get('/search', { q: 'two' });
@@ -435,11 +434,7 @@ describe('ProviderHttpClient', () => {
 
       await expect(throttled).resolves.toBe('one');
       await expect(queued).resolves.toBe('two');
-      expect(sent).toEqual([
-        `one@${start}`,
-        `one@${start + 2_000}`,
-        `two@${start + 3_000}`,
-      ]);
+      expect(sent).toEqual(['one@0', 'one@2000', 'two@3000']);
     });
 
     it('does not use up maxRetries while waiting', async () => {
