@@ -433,11 +433,11 @@ describe('BoardRefresher', () => {
 
     it('exclude a write that fails on the connection, which ends the pass', async () => {
       const { store, refresher } = setup([due('a'), due('b')]);
-      const dropped = requestError('P1017');
-      store.writeBoardRead.mockRejectedValueOnce(dropped);
+      const down = requestError('P1001');
+      store.writeBoardRead.mockRejectedValueOnce(down);
 
       await expect(refresher.runSite('greenhouse', options())).rejects.toBe(
-        dropped,
+        down,
       );
       expect(store.writeBoardFailure).not.toHaveBeenCalled();
       expect(store.writeBoardRead).toHaveBeenCalledTimes(1);
@@ -516,7 +516,7 @@ describe('BoardRefresher', () => {
 
     it('is tried again 5 s later; once it goes through the pass carries on', async () => {
       const { store, reader, refresher } = withQueue();
-      store.writeBoardRead.mockRejectedValueOnce(requestError('P1017'));
+      store.writeBoardRead.mockRejectedValueOnce(requestError('P2024'));
 
       const running = refresher.runSite('greenhouse', options());
       await jest.advanceTimersByTimeAsync(4_999);
@@ -540,14 +540,14 @@ describe('BoardRefresher', () => {
         failed: 0,
       });
       expect(logged(mockWarn)).toEqual([
-        'Board index write failed on the database connection (P1017); trying it again in 5 s',
+        'Board index write failed on the database connection (P2024); trying it again in 5 s',
       ]);
     });
 
     it('ends the pass when it still fails after two more tries, 5 s and 15 s apart', async () => {
       const { store, reader, refresher } = withQueue();
-      const dropped = requestError('P1017');
-      store.writeBoardRead.mockRejectedValue(dropped);
+      const down = requestError('P1001');
+      store.writeBoardRead.mockRejectedValue(down);
 
       const outcome = refresher.runSite('greenhouse', options()).then(
         () => undefined,
@@ -559,7 +559,7 @@ describe('BoardRefresher', () => {
       expect(store.writeBoardRead).toHaveBeenCalledTimes(2);
       await jest.advanceTimersByTimeAsync(1);
 
-      await expect(outcome).resolves.toBe(dropped);
+      await expect(outcome).resolves.toBe(down);
       expect(store.writeBoardRead).toHaveBeenCalledTimes(3);
       expect(reader.readBoard).toHaveBeenCalledTimes(1);
       expect(store.writeBoardFailure).not.toHaveBeenCalled();
@@ -586,6 +586,24 @@ describe('BoardRefresher', () => {
       expect(store.writeBoardRead).toHaveBeenCalledTimes(1);
     });
 
+    it('never tries again a write whose connection closed (P1017), as its commit may have gone through', async () => {
+      const { store, refresher } = withQueue();
+      const dropped = requestError('P1017');
+      store.writeBoardRead.mockRejectedValueOnce(dropped);
+
+      const outcome = refresher.runSite('greenhouse', options()).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      await jest.advanceTimersByTimeAsync(20_000);
+
+      await expect(outcome).resolves.toBe(dropped);
+      expect(store.writeBoardRead).toHaveBeenCalledTimes(1);
+      expect(store.writeBoardFailure).not.toHaveBeenCalled();
+      expect(store.finishSite).not.toHaveBeenCalled();
+      expect(mockWarn).not.toHaveBeenCalled();
+    });
+
     it('never tries a lost lease again', async () => {
       const { store, refresher } = withQueue();
       store.writeBoardRead.mockRejectedValueOnce(new BoardLeaseLostError());
@@ -597,7 +615,7 @@ describe('BoardRefresher', () => {
       expect(mockWarn).not.toHaveBeenCalled();
     });
 
-    it('tells a connection error from an expired transaction', () => {
+    it('tells a connection error before any statement from a dropped connection and an expired transaction', () => {
       const notStarted = transactionError(
         'Unable to start a transaction in the given time.',
       );
@@ -606,9 +624,14 @@ describe('BoardRefresher', () => {
       );
       const errors = [
         requestError('P1001'),
-        requestError('P1017'),
         requestError('P2024'),
         notStarted,
+        new Prisma.PrismaClientInitializationError(
+          'Server has closed the connection.',
+          '6.19.0',
+          'P1017',
+        ),
+        requestError('P1017'),
         expiredTransaction(),
         commitExpired,
         rawQueryError('22P02', 'invalid input syntax'),
@@ -624,8 +647,10 @@ describe('BoardRefresher', () => {
         false,
         false,
         false,
+        false,
       ]);
       expect(errors.map(isExpiredTransactionError)).toEqual([
+        false,
         false,
         false,
         false,
@@ -855,18 +880,18 @@ describe('BoardRefresher', () => {
 
       it('on the connection in a single write: does not park the job, and ends the pass', async () => {
         const { store, refresher } = withDescriptions();
-        const dropped = requestError('P1017');
+        const noConnection = requestError('P2024');
         store.nextDescriptionBatch.mockResolvedValueOnce([
           target('1'),
           target('2'),
         ]);
         store.writeDescriptions
           .mockRejectedValueOnce(dataError)
-          .mockRejectedValueOnce(dropped)
+          .mockRejectedValueOnce(noConnection)
           .mockResolvedValue(undefined);
 
         await expect(refresher.runSite('greenhouse', options())).rejects.toBe(
-          dropped,
+          noConnection,
         );
         expect(
           store.writeDescriptions.mock.calls.map(([, outcomes]) => outcomes),

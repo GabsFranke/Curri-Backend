@@ -11,11 +11,16 @@ import { BackgroundLeaseService, pause } from './background-lease.service';
 export const BOARD_WRITE_RETRY_WAITS_MS: readonly number[] = [5_000, 15_000];
 
 /**
- * Whether a failed write failed on the database connection, so the same
- * write may go through a little later: the server unreachable (P1001) or
- * closing the connection (P1017), no pooled connection in time (P2024),
- * or no transaction started in time (P2028 "Unable to start a
- * transaction").
+ * Whether a failed write failed on the database connection before any of
+ * its statements could run, so the same write may go through a little
+ * later: the server unreachable (P1001), no pooled connection in time
+ * (P2024), no transaction started in time (P2028 "Unable to start a
+ * transaction"), or the client failing while it connects (an
+ * initialization error, P1001 or P1017). A request that ends in P1017
+ * (the server closed the connection) is never tried again: Prisma throws
+ * it too when the acknowledgement of a COMMIT the server already applied
+ * is lost, and the writes are not idempotent (a second run would count
+ * a miss or a failure twice).
  */
 export function isConnectionWriteError(error: unknown): boolean {
   if (error instanceof Prisma.PrismaClientInitializationError) {
@@ -27,7 +32,7 @@ export function isConnectionWriteError(error: unknown): boolean {
   if (error.code === 'P2028') {
     return error.message.includes('Unable to start a transaction');
   }
-  return ['P1001', 'P1017', 'P2024'].includes(error.code);
+  return error.code === 'P1001' || error.code === 'P2024';
 }
 
 /**
@@ -52,10 +57,12 @@ export function isExpiredTransactionError(error: unknown): boolean {
  * Each write is one transaction that starts with the lease guard
  * ({@link BackgroundLeaseService.guardedTransaction}, 30 s timeout), so a
  * run that lost its lease never writes. A write that failed on the
- * database connection ({@link isConnectionWriteError}) rolled back, and is
- * tried again after each of {@link BOARD_WRITE_RETRY_WAITS_MS}; a lost
- * lease and an aborted caller are never tried again. A failed write does
- * not stop the ones queued after it.
+ * database connection before any statement ran
+ * ({@link isConnectionWriteError}) is tried again after each of
+ * {@link BOARD_WRITE_RETRY_WAITS_MS}; a dropped connection mid request
+ * (P1017, which may follow a commit), a lost lease and an aborted caller
+ * are never tried again. A failed write does not stop the ones queued
+ * after it.
  */
 @Injectable()
 export class BoardWriteQueue {

@@ -146,7 +146,12 @@ function stoppedBecause(options: BoardPassOptions): BoardPassEnd {
  * such as 22P02 or 22021, which Prisma reports as P2010 for a raw query)
  * or a bound value Prisma refuses (a validation error, such as a lone
  * surrogate). A connection, pool or transaction error (P1001, P1017,
- * P2024, P2028), a lost lease and anything else is not.
+ * P2024, P2028), a lost lease and anything else is not. A request that
+ * ends in P1017 (the server closed the connection) is not tried again
+ * by the write queue ({@link BoardWriteQueue}): Prisma throws it too
+ * when a COMMIT went through but its acknowledgement was lost, and
+ * running the write again would count its misses and failures twice; it
+ * ends the pass.
  */
 export function isDataWriteError(error: unknown): boolean {
   if (error instanceof Prisma.PrismaClientValidationError) {
@@ -202,8 +207,9 @@ function describe(error: unknown): string {
  * failed description call parks the job until the board's next list read.
  * A write that fails on its data or runs past its transaction timeout
  * counts as a failure of its board or job ({@link failedOnItsOwn}); one
- * that fails on the database connection was tried again by the write
- * queue ({@link BoardWriteQueue}), and ends the pass.
+ * that fails on the database connection ends the pass, after the write
+ * queue's tries when none of its statements can have run
+ * ({@link BoardWriteQueue}).
  * From the stop time on no request starts and work in flight is written;
  * an abort (SIGTERM, a lost lease) stops the requests in flight. A board
  * claimed but not read when the pass stops is released, so a stop never
@@ -652,9 +658,9 @@ export class BoardRefresher {
    * one job at a time, and a job whose own write still fails that way is
    * parked like a failed description call, with one warn line, so the
    * pass carries on and the job is not picked again before its board's
-   * next list read. Any other error (a lost lease, a dropped connection
-   * or a pool timeout after the write queue's tries) ends the pass, and
-   * no job is parked for it.
+   * next list read. Any other error (a lost lease, a dropped connection,
+   * or the database unreachable or a pool timeout after the write
+   * queue's tries) ends the pass, and no job is parked for it.
    *
    * @throws BoardLeaseLostError when a write finds the lease lost; any
    *   other write error that does not count as the job's failure
