@@ -1,0 +1,306 @@
+{
+  "data": [
+    {
+      "id": "ff774c0f-b904-4ab4-9c71-404b23a1ac17",
+      "title": "Software Development Engineer",
+      "descriptionPlain": "Amazon Web Services (AWS) is building a central pipeline of Software Development Engineer (SDE) talent for anticipated roles in 2026. This requisition supports hiring across all AWS SDE positions, from fungible SDE roles to specialized engineering positions in areas including:\n\n- Embedded Systems\n- Game Development\n- Compiler Engineering\n- Artificial Intelligence/Machine Learning\n- Healthcare AI\n- Infrastructure Services\n- Firmware Development\n- Cloud Computing\n- Distributed Systems\n- Security Engineering\n- Video Processing and Streaming\n- Content Delivery Network (CDN)\nWhen you apply to this",
+      "summary": "Amazon Web Services is building a pipeline of Software Development Engineer candidates for current and anticipated openings across AWS. The role involves designing, developing, and maintaining software; building complex systems; and collaborating on system architecture, performance, reliability, and feature delivery. Engineers may work across specialties such as cloud computing, distributed systems, embedded systems, security, and machine learning.",
+      "locations": [
+        {
+          "workLocation": "onsite",
+          "addressRegion": "New York",
+          "addressCountry": "US",
+          "addressLocality": "New York City"
+        },
+        {
+          "workLocation": "onsite",
+          "addressRegion": "Washington",
+          "addressCountry": "US",
+          "addressLocality": "Seattle"
+        },
+        {
+          "workLocation": "onsite",
+          "addressRegion": "Virginia",
+          "addressCountry": "US",
+          "addressLocality": "Arlington"
+        },
+        {
+          "workLocation": "onsite",
+          "addressRegion": "California",
+          "addressCountry": "US",
+          "addressLocality": "Santa Clara"
+        },
+        {
+          "workLocation": "onsite",
+          "addressRegion": "New York",
+          "addressCountry": "US",
+          "addressLocality": "New York"
+        },
+        {
+          "workLocation": "onsite",
+          "addressRegion": "New York",
+          "addressCountry": "US",
+          "addressLocality": "Astoria"
+        },
+        {
+          "workLocation": "onsite",
+          "addressRegion": "New York",
+          "addressCountry": "US",
+          "addressLocality": "Brooklyn"
+        },
+        {
+          "workLocation": "onsite",
+          "addressRegion": "New York",
+          "addressCountry": "US",
+          "addressLocality": "Carle Place"
+        }
+      ],
+      "remoteType": "onsite",
+      "skills": {
+        "soft_skills": ["Communication", "Mentoring", "Collaboration"],
+        "primary_skills": [
+          "Software Development",
+          "System Design",
+          "Software Architecture",
+          "C",
+          "Java",
+          "Perl",
+          "Distributed Systems",
+          "Embedded Systems",
+          "Multithreading"
+        ],
+        "secondary_skills": [
+          "JAX",
+          "PyTorch",
+          "vLLM",
+          "SGLang",
+          "Dynamo",
+          "TorchXLA",
+          "TensorRT",
+          "Machine Learning",
+          "Large Language Models",
+          "Python"
+        ]
+      },
+      "benefits": [
+        "health_insurance",
+        "dental_insurance",
+        "vision_care",
+        "prescription_drug_coverage",
+        "mental_health_support",
+        "life_insurance",
+        "pensions_401k",
+        "pension_contribution_matching",
+        "paid_time_off_vacation_personal_days",
+        "parental_leave",
+        "other_benefits"
+      ],
+      "salary": {
+        "max": 223600,
+        "min": 143700,
+        "period": "annual",
+        "currency": "USD"
+      },
+      "experienceLevel": "mid",
+      "employmentType": "full_time",
+      "minYearsExperience": 2,
+      "educationRequirement": {
+        "required": ["bachelor_degree"],
+        "preferred": []
+      },
+      "industry": ["technology_software"],
+      "inLanguage": ["en"],
+      "hasVisaSponsorship": null,
+      "hasRelocation": null,
+      "requiresTravel": null,
+      "travelPercentage": null,
+      "postedAt": 1792022400,
+      "expiresAt": null,
+      "listedAt": 1792030730,
+      "closedAt": null,
+      "applyUrl": "https://www.amazon.jobs/en/jobs/10579435/software-development-engineer",
+      "status": "active",
+      "companies": [
+        {
+          "name": "Amazon",
+          "website": "amazon.com"
+        }
+      ]
+    },
+    {
+      "id": "8e08ecdd-e6a9-47a8-8a25-142115abfa45",
+      "title": "Software Development Engineer II",
+      "descriptionPlain": "Do you want to build AI agents that help customers make sense of their data? We're applying large language models and agentic systems to a real, high-scale problem - turning large volumes of signals into fast, accurate responses customers can act on - and we're looking for engineers who want to shape it from the ground up.\n\nWe're looking for a software engineer to join the team to design and build the agent end to end - the reasoning and orchestration layer, the tools and skills it uses to retrieve and analyze data, the quality of the answers it produces, and the experience of interacting with",
+      "summary": "The Software Development Engineer II will design and build components of an AI agent, including orchestration, tools for retrieving and analyzing data, answer quality, and customer interaction. The role focuses on applied generative AI and large-scale data systems, with responsibility for delivering features and improving latency, accuracy, and cost.",
+      "locations": [
+        {
+          "workLocation": "onsite",
+          "addressRegion": "Ontario",
+          "addressCountry": "CA",
+          "addressLocality": "Toronto"
+        }
+      ],
+      "remoteType": "onsite",
+      "skills": {
+        "soft_skills": [
+          "Problem-Solving",
+          "Analytical Skills",
+          "Customer Focus",
+          "Innovation",
+          "Simplifying Complex Problems"
+        ],
+        "primary_skills": [
+          "Software Development",
+          "System Design",
+          "System Architecture",
+          "Programming",
+          "Large Language Models",
+          "Agentic Systems",
+          "Data Retrieval",
+          "Linux",
+          "Agile Software Development"
+        ],
+        "secondary_skills": [
+          "Software Development Life Cycle",
+          "Coding Standards",
+          "Code Review",
+          "Source Control Management",
+          "Build Processes",
+          "Software Testing",
+          "Software Operations",
+          "Streaming Systems",
+          "Analytics Pipelines"
+        ]
+      },
+      "benefits": [
+        "health_insurance",
+        "dental_insurance",
+        "vision_care",
+        "prescription_drug_coverage",
+        "life_insurance",
+        "pension_rrsp",
+        "pension_dpsp",
+        "paid_time_off_vacation_personal_days",
+        "other_benefits"
+      ],
+      "salary": {
+        "max": 191800,
+        "min": 114800,
+        "period": "annual",
+        "currency": "CAD"
+      },
+      "experienceLevel": "mid",
+      "employmentType": "full_time",
+      "minYearsExperience": 3,
+      "educationRequirement": {
+        "required": [],
+        "preferred": ["bachelor_degree"]
+      },
+      "industry": ["technology_software"],
+      "inLanguage": ["en"],
+      "hasVisaSponsorship": null,
+      "hasRelocation": null,
+      "requiresTravel": null,
+      "travelPercentage": null,
+      "postedAt": 1792022400,
+      "expiresAt": null,
+      "listedAt": 1792030645,
+      "closedAt": null,
+      "applyUrl": "https://www.amazon.jobs/en/jobs/10579452/software-development-engineer-ii",
+      "status": "active",
+      "companies": [
+        {
+          "name": "Amazon",
+          "website": "amazon.com"
+        }
+      ]
+    },
+    {
+      "id": "6d0c5413-f903-41a6-9c9c-71718dcff937",
+      "title": "Software/ Hardware Integration Engineer - Submarines",
+      "descriptionPlain": "Job Description\n\nJob Title: Software/ Hardware Integration Engineer - Submarines\n\nWorking Pattern: Mon-Fri, 37 hours, days (Full time)\n\nWorking location:\n\n\nAn exciting opportunity has arisen for a Software/Hardware Integration Engineer to join the Dreadnought team based in Glasgow. Working as part of this high-profile engineering programme, you will play a key role in the integration, verification and validation of complex systems, bringing together software, FPGA and hardware components.\n\n\nAs a Software/Hardware Integration Engineer, you will be responsible for validating complex sub-systems",
+      "summary": "The Software/Hardware Integration Engineer will integrate, verify, and validate complex submarine systems, including software, FPGA, and hardware components. Responsibilities include developing test plans and automated tests, testing subsystems, investigating failures, maintaining configuration and requirements traceability, and supporting audits and design reviews.",
+      "locations": [
+        {
+          "workLocation": "flexible",
+          "addressCountry": "GB",
+          "addressLocality": "Derby"
+        },
+        {
+          "workLocation": "flexible",
+          "addressRegion": "Scotland",
+          "addressCountry": "GB",
+          "addressLocality": "Glasgow"
+        }
+      ],
+      "remoteType": "flexible",
+      "skills": {
+        "soft_skills": [
+          "Problem-Solving",
+          "Self-Motivation",
+          "Enthusiasm",
+          "Adaptability"
+        ],
+        "primary_skills": [
+          "FPGA",
+          "Systems Integration",
+          "System Verification and Validation",
+          "Test Documentation",
+          "Automated Testing",
+          "Test Equipment Development",
+          "Failure Investigation",
+          "Root Cause Analysis",
+          "Configuration Management",
+          "Timing Analysis"
+        ],
+        "secondary_skills": [
+          "Digital Electronics Design and Verification",
+          "Programmable Logic Device Design and Verification",
+          "Software Design and Verification",
+          "Real-Time Systems",
+          "Safety-Critical Systems",
+          "DOORS"
+        ]
+      },
+      "benefits": [
+        "paid_time_off_vacation_personal_days",
+        "disability_insurance",
+        "life_insurance",
+        "mental_health_support"
+      ],
+      "salary": null,
+      "experienceLevel": "mid",
+      "employmentType": "full_time",
+      "minYearsExperience": null,
+      "educationRequirement": {
+        "required": ["bachelor_degree"],
+        "preferred": []
+      },
+      "industry": ["manufacturing"],
+      "inLanguage": ["en"],
+      "hasVisaSponsorship": null,
+      "hasRelocation": null,
+      "requiresTravel": null,
+      "travelPercentage": null,
+      "postedAt": 1792022400,
+      "expiresAt": 1793318399,
+      "listedAt": 1792028284,
+      "closedAt": null,
+      "applyUrl": "https://rollsroyce.wd3.myworkdayjobs.com/en-US/professional/job/Derby/Software--Hardware-Integration-Engineer---Submarines_JR6141342-3",
+      "status": "active",
+      "companies": [
+        {
+          "name": "Rolls-Royce Holdings",
+          "website": "rolls-royce.com"
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "count": 3,
+    "nextCursor": "eyJpZCI6IjI1NTNjNmVhLTg0MjItNGMwMS1hNTcwLTlhYjExMzVjOWM5NSIsInNvcnRWYWx1ZSI6IjE3OTIwMTkxMzQiLCJ0aWVCcmVha2VyIjoiMjAyNi0xMC0xNVQwMTozMjowOS42NzYwMTMifQ==",
+    "hasMore": true,
+    "requestTimeMs": 9645,
+    "lastUpdatedAt": "2026-10-15T02:18:50.862Z"
+  }
+}
