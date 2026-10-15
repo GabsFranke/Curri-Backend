@@ -586,12 +586,57 @@ export class BoardRefresher {
         outcomes.push(outcome);
       }
       if (outcomes.length > 0 && !options.signal?.aborted) {
-        await this.queue.run((tx) =>
-          this.store.writeDescriptions(tx, outcomes),
-        );
+        await this.writeDescriptions(pass, batch, outcomes);
       }
       if (ended) {
         return ended;
+      }
+    }
+  }
+
+  /**
+   * Writes one batch of the backlog. A write that fails on its data (any
+   * error but a lost lease, as a board write classifies it) is retried one
+   * job at a time, and a job whose own write still fails is parked like a
+   * failed description call, with one warn line, so the pass carries on
+   * and the job is not picked again before its board's next list read. A
+   * lost lease ends the pass; so does a database that cannot be written
+   * at all, as the parking write then fails too.
+   *
+   * @throws BoardLeaseLostError when a write finds the lease lost
+   */
+  private async writeDescriptions(
+    pass: Pass,
+    batch: readonly DescriptionTarget[],
+    outcomes: readonly DescriptionOutcome[],
+  ): Promise<void> {
+    try {
+      await this.queue.run((tx) => this.store.writeDescriptions(tx, outcomes));
+      return;
+    } catch (error) {
+      if (error instanceof BoardLeaseLostError) {
+        throw error;
+      }
+    }
+    for (const outcome of outcomes) {
+      if (pass.options.signal?.aborted) {
+        return;
+      }
+      try {
+        await this.queue.run((tx) =>
+          this.store.writeDescriptions(tx, [outcome]),
+        );
+      } catch (error) {
+        if (error instanceof BoardLeaseLostError) {
+          throw error;
+        }
+        const job = batch.find((target) => target.id === outcome.id);
+        this.logger.warn(
+          `Board index ${pass.site}: could not write the description of job ${job?.externalId ?? outcome.id} on board "${job?.slug ?? ''}": ${describe(error)}; parked until the board's next list read`,
+        );
+        await this.queue.run((tx) =>
+          this.store.writeDescriptions(tx, [{ id: outcome.id, failed: true }]),
+        );
       }
     }
   }

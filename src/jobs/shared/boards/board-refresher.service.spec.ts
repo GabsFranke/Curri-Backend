@@ -1,6 +1,10 @@
 import { JobProviderError } from '../errors/job-errors';
 import { BoardLeaseLostError } from './background-lease.service';
-import type { BoardJobsStore, BoardWriteResult } from './board-jobs.store';
+import type {
+  BoardJobsStore,
+  BoardWriteResult,
+  DescriptionOutcome,
+} from './board-jobs.store';
 import {
   BOARD_FAILED_RETRY_AFTER_MS,
   BoardRefresher,
@@ -535,6 +539,84 @@ describe('BoardRefresher', () => {
       expect(reader.readDescription).toHaveBeenCalledTimes(2);
       expect(store.writeDescriptions.mock.calls[0][1]).toHaveLength(2);
       expect(summary.ended).toBe('stop time reached');
+    });
+
+    describe('a batch write that fails', () => {
+      const text = (id: string) => ({
+        id: `row-${id}`,
+        description: `Text of ${id}`,
+        url: `https://jobs.example/${id}`,
+      });
+      const dataError = new Error(
+        'Raw query failed. Code: `22P02`. Message: `ERROR: invalid input syntax for type json`',
+      );
+
+      it('on its data: writes the jobs one at a time, parks the one whose own write fails, and carries on', async () => {
+        const { store, refresher } = withDescriptions();
+        store.nextDescriptionBatch
+          .mockResolvedValueOnce([target('1'), target('2'), target('3')])
+          .mockResolvedValueOnce([target('4')])
+          .mockResolvedValueOnce([]);
+        store.writeDescriptions.mockImplementation(
+          (_tx: unknown, outcomes: DescriptionOutcome[]) =>
+            outcomes.some(
+              (outcome) => outcome.id === 'row-2' && 'description' in outcome,
+            )
+              ? Promise.reject(dataError)
+              : Promise.resolve(),
+        );
+
+        const summary = await refresher.runSite('greenhouse', options());
+
+        expect(
+          store.writeDescriptions.mock.calls.map(([, outcomes]) => outcomes),
+        ).toEqual([
+          [text('1'), text('2'), text('3')],
+          [text('1')],
+          [text('2')],
+          [{ id: 'row-2', failed: true }],
+          [text('3')],
+          [text('4')],
+        ]);
+        expect(logged(mockWarn)).toEqual([
+          'Board index greenhouse: could not write the description of job 2 on board "acme": Raw query failed. Code: `22P02`. Message: `ERROR: invalid input syntax for type json`; parked until the board\'s next list read',
+        ]);
+        expect(summary).toMatchObject({ ended: 'finished', descriptions: 4 });
+        expect(store.finishSite).toHaveBeenCalledTimes(1);
+      });
+
+      it('on a lost lease: ends the pass at once', async () => {
+        const { store, refresher } = withDescriptions();
+        store.nextDescriptionBatch.mockResolvedValueOnce([target('1')]);
+        store.writeDescriptions.mockRejectedValue(new BoardLeaseLostError());
+
+        await expect(
+          refresher.runSite('greenhouse', options()),
+        ).rejects.toBeInstanceOf(BoardLeaseLostError);
+        expect(store.writeDescriptions).toHaveBeenCalledTimes(1);
+      });
+
+      it('on the database itself: ends the pass once parking fails too', async () => {
+        const { store, refresher } = withDescriptions();
+        const down = new Error("Can't reach database server");
+        store.nextDescriptionBatch.mockResolvedValueOnce([
+          target('1'),
+          target('2'),
+        ]);
+        store.writeDescriptions.mockRejectedValue(down);
+
+        await expect(refresher.runSite('greenhouse', options())).rejects.toBe(
+          down,
+        );
+        expect(
+          store.writeDescriptions.mock.calls.map(([, outcomes]) => outcomes),
+        ).toEqual([
+          [text('1'), text('2')],
+          [text('1')],
+          [{ id: 'row-1', failed: true }],
+        ]);
+        expect(store.finishSite).not.toHaveBeenCalled();
+      });
     });
 
     it('is skipped by a reader whose list carries every text', async () => {
