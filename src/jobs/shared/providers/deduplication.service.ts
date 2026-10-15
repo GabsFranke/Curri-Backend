@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from '../../../logger/logger.service';
 import { JobListing, RemoteScope } from '../../types/job.types';
+import { comparableText, UNKNOWN_COMPANY } from '../postings/company-key.util';
 
 /**
  * Query parameters that only track where a click came from. They are dropped
@@ -384,24 +385,6 @@ function reachMatch(kept: JobListing, duplicate: JobListing): number {
     return codes.every((code) => keptCodes.has(code)) ? codes.length : -1;
   }
   return -1;
-}
-
-/** Placeholder company of a listing without one, as compared. */
-const UNKNOWN_COMPANY = 'unknown company';
-
-/**
- * Text lowercased, accents removed, every run of characters other than
- * letters, digits, `+` and `#` one space, trimmed.
- */
-function comparableText(text: unknown): string {
-  return typeof text === 'string'
-    ? text
-        .normalize('NFD')
-        .replace(/\p{M}/gu, '')
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}+#]+/gu, ' ')
-        .trim()
-    : '';
 }
 
 /** Whether a lowercased `name=value` query pair is a tracking parameter. */
