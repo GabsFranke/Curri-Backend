@@ -299,11 +299,14 @@ export class RemoteOkProvider implements JobProvider {
    *   `filters.country` (ISO code) keeps the jobs open to that country,
    *   worldwide and unknown ones included
    * @param options - Abort signal and deadline: how long to wait for the
-   *   feed (a load not done by then goes on for the next search)
-   * @returns Matching listings, newest first; empty while the feed is not
-   *   loaded yet
-   * @throws JobProviderError (`http`) when the feed failed to load, now or
-   *   recently
+   *   feed (a load not done by then goes on for the next search); an
+   *   expired feed is answered stale at once while it reloads
+   * @returns Matching listings, newest first: always the whole answer
+   *   (the one page of {@link searchPage} is never `incomplete`)
+   * @throws JobProviderError `http` when the feed failed to load, now or
+   *   recently (a feed of unexpected shape, or with no job item, included);
+   *   `timeout` when it was not loaded by the deadline (it keeps loading
+   *   for the next search)
    */
   async search(
     query: SearchQuery,

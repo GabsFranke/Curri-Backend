@@ -630,6 +630,29 @@ describe('ProviderHttpClient', () => {
       expect(mockPost).not.toHaveBeenCalled();
     });
 
+    it('sends nothing for a call that was queued when the allowance closed', async () => {
+      jest.useFakeTimers();
+      const allowance = allowanceGate();
+      const spaced = client({ allowance, minIntervalMs: 1_000 });
+      mockGet.mockResolvedValue({ data: 'ok' });
+      await spaced.get('/search', { q: 'one' });
+
+      // Its turn is one interval after the first request.
+      const queued = spaced.get('/search', { q: 'two' }).catch((e) => e);
+      await jest.advanceTimersByTimeAsync(500);
+      allowance.pauseUntil(Date.now() + HOUR, 'monthly searches used up');
+      await jest.advanceTimersByTimeAsync(500);
+
+      const error = await queued;
+      expect(error).toBeInstanceOf(JobProviderError);
+      expect(error).toMatchObject({
+        provider: 'board',
+        kind: 'quota_exhausted',
+        notSent: true,
+      });
+      expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+
     it('pauses the allowance until the refill time on a quota_exhausted verdict, never retrying', async () => {
       const allowance = allowanceGate();
       const renewal = Date.now() + 10 * 24 * HOUR;

@@ -202,9 +202,15 @@ export class GreenhouseProvider implements JobProvider {
    * @param query - Query text; `filters.country` keeps remote jobs open to
    *   that country and on-site jobs in it, `filters.remote` remote jobs
    * @param options - Abort signal and deadline: boards not loaded by then
-   *   are skipped this time and keep loading
-   * @returns Matching listings, newest first
-   * @throws JobProviderError (`http`) when every board failed to load
+   *   are skipped this time and keep loading; an expired board is answered
+   *   stale at once while it reloads
+   * @returns Matching listings, newest first. Through {@link searchPage}
+   *   the answer is `incomplete` when a board still loading or failed was
+   *   left out (a missing one, answering 404, does not count), so the
+   *   search service keeps it unlogged
+   * @throws JobProviderError `http` when every board failed to load;
+   *   `timeout` when no board was loaded by the deadline (they keep
+   *   loading for the next search)
    */
   async search(
     query: SearchQuery,
