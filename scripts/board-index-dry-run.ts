@@ -4,7 +4,10 @@
  * store, and prints per board its status, jobs, the share posted within
  * the max posting age, descriptions fetched, requests, bytes, time and the
  * process's peak RSS. The `GitLab` and `Linear` pairs below tell whether
- * those sites care about the case of a board name.
+ * those sites care about the case of a board name. Then, for each site
+ * named, it searches that site's index for "software engineer" with
+ * `{country: 'AR'}` and with `{remote: true}`, whatever the site's warm
+ * state, and prints the hits and the first 3 titles and companies.
  *
  *   DATABASE_URL=postgresql://curri:curri@localhost:5899/curri_jobs_test \
  *     npx ts-node scripts/board-index-dry-run.ts \
@@ -16,8 +19,8 @@
  * Arguments: `site:slug` (a Lever EU board is `lever:eu:<slug>`), read in
  * the order given with the slug's case as written; `--lists-only=site:slug`
  * (comma-separated, may repeat) reads those boards' lists without fetching
- * descriptions. The index search (phase 3) and the Common Crawl client
- * (phase 4, `--crawl`) are not part of this build.
+ * descriptions. The Common Crawl client (phase 4, `--crawl`) is not part
+ * of this build.
  *
  * It refuses to run unless `DATABASE_URL` is set in the shell and points
  * at port 5899, and prints only that port. It takes the board index lease
@@ -26,12 +29,14 @@
  */
 import { randomUUID } from 'crypto';
 import { NestFactory } from '@nestjs/core';
+import { PrismaService } from '../src/database/prisma.service';
 import { startHeartbeat } from '../src/jobs/dashboard/runs/run-lease';
 import {
   BOARD_JOB_STOP_AFTER_MS,
   BackgroundLeaseService,
 } from '../src/jobs/shared/boards/background-lease.service';
 import { BoardIndexJobModule } from '../src/jobs/shared/boards/board-index-job.module';
+import { BoardIndexSearchService } from '../src/jobs/shared/boards/board-index-search.service';
 import {
   type BoardRefreshReport,
   BoardRefresher,
@@ -41,6 +46,7 @@ import {
   BOARD_SITES,
   type BoardSite,
 } from '../src/jobs/shared/boards/board-sites';
+import type { JobListing, SearchQuery } from '../src/jobs/types/job.types';
 import { LoggerService } from '../src/logger/logger.service';
 
 /** The only database port this script writes to. */
@@ -118,6 +124,44 @@ function parseArgs(argv: readonly string[]): DryRunArgs {
   return args;
 }
 
+/** The searches made of each named site's index after the reads. */
+const DRY_RUN_SEARCHES: readonly SearchQuery[] = [
+  { query: 'software engineer', filters: { country: 'AR' } },
+  { query: 'software engineer', filters: { remote: true } },
+];
+
+/**
+ * Every hit of each {@link DRY_RUN_SEARCHES} in `site`'s index (all its
+ * pages), whatever the site's warm state, as printable lines.
+ */
+async function searchLines(
+  index: BoardIndexSearchService,
+  site: BoardSite,
+): Promise<string[]> {
+  const lines: string[] = [];
+  for (const query of DRY_RUN_SEARCHES) {
+    const hits: JobListing[] = [];
+    for (let page = 1; ; page += 1) {
+      const found = await index.searchPage(site, query, {
+        page,
+        dryRunIgnoresWarmState: true,
+      });
+      hits.push(...(found?.listings ?? []));
+      if (!found?.hasMore) {
+        break;
+      }
+    }
+    const filter = query.filters?.country
+      ? `country ${query.filters.country}`
+      : 'remote';
+    lines.push(
+      `${site} index search "${query.query}" (${filter}): ${hits.length} hits`,
+      ...hits.slice(0, 3).map((hit) => `  ${hit.title}  (${hit.company})`),
+    );
+  }
+  return lines;
+}
+
 function megabytes(bytes: number): string {
   return `${(bytes / 1e6).toFixed(2)} MB`;
 }
@@ -151,6 +195,9 @@ async function main(): Promise<number> {
   app.useLogger(new LoggerService('BoardIndexDryRun'));
   const lease = app.get(BackgroundLeaseService);
   const refresher = app.get(BoardRefresher);
+  // The index search of the web service, built here: the job's module
+  // does not provide it.
+  const index = new BoardIndexSearchService(app.get(PrismaService));
   const stop = new AbortController();
   const onInterrupt = (): void => stop.abort();
   process.once('SIGINT', onInterrupt);
@@ -179,6 +226,14 @@ async function main(): Promise<number> {
         listsOnly,
       });
       print(reportLine(report, listsOnly));
+    }
+    for (const site of [...new Set(args.boards.map((board) => board.site))]) {
+      if (stop.signal.aborted) {
+        break;
+      }
+      for (const line of await searchLines(index, site)) {
+        print(line);
+      }
     }
     return 0;
   } finally {
