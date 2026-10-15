@@ -79,9 +79,9 @@ steps:
 
   # The board index: a Cloud Run Job on the same image, started daily by
   # Cloud Scheduler (set up once by hand). Each build updates its image.
-  # The job runs as the account it was created with: the Compute Engine
-  # default account, unless the job is first created by hand with
-  # another one. Later builds keep that account. A JOBS_ variable set on
+  # Without --service-account, the job runs as the project's default
+  # compute account. If the backend service runs as another account, add
+  # --service-account=<that address> to this step. A JOBS_ variable set on
   # the service goes here too, in the same commit.
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: gcloud
