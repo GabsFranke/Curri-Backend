@@ -39,7 +39,8 @@ export function namesGeorgia(place: string): boolean {
  *   Georgia").
  *
  * @param text - The location text that names "Georgia": the whole text,
- *   or, for a text read in `;` parts, the part that names it
+ *   or, for a text read in `;` parts, the part that names it when a place
+ *   comes before it there
  * @param previousPlace - The place right before "Georgia" in it, if any
  */
 export function georgiaIsCountry(

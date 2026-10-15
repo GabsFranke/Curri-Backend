@@ -299,7 +299,7 @@ describe('searchFeeds', () => {
     expect(load).toHaveBeenCalledTimes(2);
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
-      'Board: feed "broken" failed to load (Board error: HTTP 500); skipped until 2026-10-14T12:10:00.000Z',
+      'Board: feed "broken" failed to load (Board error: HTTP 500); next try after 2026-10-14T12:10:00.000Z',
     );
     expect(logger.debug).toHaveBeenCalledWith(
       'Board "frontend": 0 of 2 feeds not loaded yet, 1 failed',

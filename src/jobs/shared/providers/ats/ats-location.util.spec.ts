@@ -145,9 +145,10 @@ describe('readAtsLocation', () => {
     ['Office Based - Atlanta, Georgia', []],
     ['Atlanta, Georgia, United States', ['US']],
     ['Atlanta, Georgia, USA', ['US']],
-    // Each `;` part is read on its own.
+    // After a place, only its own `;` part counts; alone, the whole text.
     ['Tbilisi, Georgia; Austin, TX, USA', ['GE', 'US']],
-    ['Remote, US; Georgia', ['GE', 'US']],
+    ['Remote, US; Georgia', ['US']],
+    ['Remote, Brazil; Georgia', ['BR', 'GE']],
   ])(
     'reads "Georgia" in %p as the country only when it is one',
     (text, codes) => {

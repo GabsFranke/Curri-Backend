@@ -104,7 +104,7 @@ export async function searchFeeds({
       logger.warn(
         error instanceof FeedMissingError
           ? `${label}: feed "${key}" not found (${reason}); skipped until ${new Date(Date.now() + cache.missingTtlMs).toISOString()}`
-          : `${label}: feed "${key}" failed to load (${reason}); skipped until ${new Date(Date.now() + cache.failureTtlMs).toISOString()}`,
+          : `${label}: feed "${key}" failed to load (${reason}); next try after ${new Date(Date.now() + cache.failureTtlMs).toISOString()}`,
       );
       throw error;
     }
