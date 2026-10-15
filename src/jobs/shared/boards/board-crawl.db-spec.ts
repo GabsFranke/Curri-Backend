@@ -500,15 +500,17 @@ describe('Common Crawl re-seed on a real database (5899)', () => {
     const bolt = 'https://jobs.lever.co/bolt/1';
     const core = 'https://jobs.lever.co/core/1';
     const dune = 'https://jobs.lever.co/dune/1';
-    // Four reads that never agree in the older crawl; then full reads.
-    index.hosts.set('jobs.lever.co', [
-      [
-        page(acme),
-        page(acme, bolt),
-        page(acme, bolt, core),
-        page(acme, bolt, core, dune),
-      ],
-    ]);
+    /** Four reads of a page that never agree. */
+    const unstable = (): string[] => [
+      page(acme),
+      page(acme, bolt),
+      page(acme, bolt, core),
+      page(acme, bolt, core, dune),
+    ];
+    const leverAsked = (): string[] =>
+      index.asked.filter((asked) => asked.startsWith('jobs.lever.co '));
+    // The older crawl: page 0 agrees, page 1 never does.
+    index.hosts.set('jobs.lever.co', [[page(acme)], unstable()]);
     index.crawls = [OLDER_CRAWL];
     await discovery.reseedFromCrawls();
     expect(await siteRow('lever')).toEqual({
@@ -516,20 +518,38 @@ describe('Common Crawl re-seed on a real database (5899)', () => {
       crawl_state: {
         crawlId: OLDER_CRAWL,
         hosts: {
-          'jobs.lever.co': { pages: 1, agreed: [] },
+          'jobs.lever.co': { pages: 2, agreed: [0] },
           'jobs.eu.lever.co': { pages: 0, agreed: [] },
         },
       },
     });
 
+    // The newer crawl: page 0 never agrees, page 1 does.
+    index.hosts.set('jobs.lever.co', [unstable(), [page(bolt)]]);
     index.crawls = [OLDER_CRAWL, CRAWL];
     index.asked.length = 0;
     await discovery.reseedFromCrawls();
 
-    expect(index.asked).toContain('jobs.lever.co 0');
+    // The page agreed in the older crawl is read again under the newer one.
+    expect(leverAsked()).toEqual([
+      'jobs.lever.co count',
+      'jobs.lever.co 0',
+      'jobs.lever.co 0',
+      'jobs.lever.co 0',
+      'jobs.lever.co 0',
+      'jobs.lever.co 1',
+      'jobs.lever.co 1',
+    ]);
+    // The older crawl's agreed list is gone: only the newer crawl's page.
     expect(await siteRow('lever')).toEqual({
-      last_crawl_id: CRAWL,
-      crawl_state: {},
+      last_crawl_id: null,
+      crawl_state: {
+        crawlId: CRAWL,
+        hosts: {
+          'jobs.lever.co': { pages: 2, agreed: [1] },
+          'jobs.eu.lever.co': { pages: 0, agreed: [] },
+        },
+      },
     });
   });
 
