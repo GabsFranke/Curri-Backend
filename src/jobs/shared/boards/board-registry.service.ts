@@ -100,6 +100,15 @@ export interface DueBoard {
 export class BoardRegistryService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * The `site` value of the rows of `site`: the site itself; another name
+   * only in tests, so a spec seeds rows of its own (the slug rules stay
+   * those of `site`).
+   */
+  protected rowSite(site: BoardSite): string {
+    return site;
+  }
+
   /** Seeds the boards of `ATS_COMPANIES` (origin `list`, names authoritative). */
   async seedStarterList(tx: Prisma.TransactionClient): Promise<SeedResult> {
     const result: SeedResult = { boards: 0, added: 0 };
@@ -202,7 +211,7 @@ export class BoardRegistryService {
         ${links.map((link) => link.slugKey)}::text[],
         ${links.map((link) => link.foundAt.toISOString())}::timestamptz[]
       ) AS l(slug_key, found_at)
-      WHERE b.site = ${site}
+      WHERE b.site = ${this.rowSite(site)}
         AND b.slug_key = l.slug_key
         AND b.status = 'retired'
         AND (b.last_read_at IS NULL OR l.found_at > b.last_read_at)
@@ -222,7 +231,7 @@ export class BoardRegistryService {
              captures, next_refresh_at, last_read_had_jobs, unfinished_reads,
              consecutive_missing, consecutive_failures
       FROM "user_content"."company_boards"
-      WHERE site = ${site}
+      WHERE site = ${this.rowSite(site)}
         AND status <> 'retired'
         AND unfinished_reads < ${BOARD_QUARANTINE_AFTER_STARTS}
         AND (next_refresh_at IS NULL OR next_refresh_at <= ${now}::timestamptz)
@@ -252,7 +261,7 @@ export class BoardRegistryService {
       INSERT INTO "user_content"."company_boards" AS b
         (id, site, slug, slug_key, origin, company_name, company_name_source,
          captures, crawl_id, updated_at)
-      SELECT gen_random_uuid()::text, ${site}, r.slug, r.slug_key, r.origin,
+      SELECT gen_random_uuid()::text, ${this.rowSite(site)}, r.slug, r.slug_key, r.origin,
              r.company_name, r.company_name_source, r.captures, r.crawl_id,
              now() AT TIME ZONE 'UTC'
       FROM unnest(

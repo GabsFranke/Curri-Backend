@@ -12,9 +12,10 @@
  *     npx jest src/jobs/shared/boards --testRegex='db-spec\.ts$' --coverage=false --runInBand
  *
  * Every board, posting and lease it writes has its own random slug,
- * source or name, and is deleted afterwards; the seed checks run inside a
- * transaction that is rolled back, and the per-site link scan state is
- * restored. No job board is called.
+ * source or name, and is deleted afterwards; the seed checks write under
+ * site names of their own inside a transaction that is rolled back, so no
+ * other board row is touched or locked; the link scan cursors the scan
+ * checks move are put back in a `finally`. No job board is called.
  */
 import { randomUUID } from 'crypto';
 import { Prisma, PrismaClient } from '@prisma/client';
@@ -28,7 +29,7 @@ import {
   LINK_SCAN_OVERLAP_MS,
 } from './board-discovery.service';
 import { BoardRegistryService, type NewBoard } from './board-registry.service';
-import type { BoardSite } from './board-sites';
+import { BOARD_SITES, type BoardSite } from './board-sites';
 
 jest.mock('../../../logger/logger.service', () => ({
   LoggerService: jest.fn().mockImplementation(() => ({
@@ -56,6 +57,16 @@ const HOUR = 60 * 60 * 1000;
 /** Thrown to roll a checking transaction back. */
 class Rollback extends Error {}
 
+/** The prefix of the site names the seed checks write under. */
+const SEED_SITE_PREFIX = `zz-seed-test-${RUN}`;
+
+/** A registry that writes each site's rows under a site name of this file. */
+class SeedRegistry extends BoardRegistryService {
+  protected rowSite(site: BoardSite): string {
+    return `${SEED_SITE_PREFIX}-${site}`;
+  }
+}
+
 /** A lease service on its own row, as one process of the job. */
 class TestLease extends BackgroundLeaseService {
   protected readonly leaseName = `board-index-test-${RUN}`;
@@ -79,7 +90,6 @@ describe('board index registry on a real database (5899)', () => {
   const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
   const asService = prisma as unknown as PrismaService;
   const registry = new BoardRegistryService(asService);
-  let savedSites: Array<{ site: string; link_scan_at: Date | null }> = [];
 
   async function board(
     site: BoardSite,
@@ -98,12 +108,6 @@ describe('board index registry on a real database (5899)', () => {
     return prisma.$transaction((tx) => registry.addBoards(tx, site, boards));
   }
 
-  beforeAll(async () => {
-    savedSites = await prisma.$queryRaw`
-      SELECT site, link_scan_at FROM "user_content"."board_index_sites"
-    `;
-  });
-
   afterAll(async () => {
     await prisma.$executeRaw`
       DELETE FROM "user_content"."company_boards"
@@ -117,28 +121,17 @@ describe('board index registry on a real database (5899)', () => {
       DELETE FROM "user_content"."background_leases"
       WHERE name = ${`board-index-test-${RUN}`}
     `;
-    await prisma.$executeRaw`
-      DELETE FROM "user_content"."board_index_sites"
-      WHERE site <> ALL (${savedSites.map((row) => row.site)}::text[])
-    `;
-    for (const row of savedSites) {
-      await prisma.$executeRaw`
-        UPDATE "user_content"."board_index_sites"
-        SET link_scan_at = ${row.link_scan_at}::timestamptz
-        WHERE site = ${row.site}
-      `;
-    }
     await prisma.$disconnect();
   });
 
   describe('seeds', () => {
     it('fill the registry once: a second seed adds and rewrites nothing', async () => {
+      const seeds = new SeedRegistry(asService);
+      const seedSites = `${SEED_SITE_PREFIX}-%`;
       const outcome = prisma.$transaction(
         async (tx) => {
-          await tx.$executeRaw`DELETE FROM "user_content"."company_boards"`;
-
-          const list = await registry.seedStarterList(tx);
-          const crawl = await registry.seedCrawlFile(tx);
+          const list = await seeds.seedStarterList(tx);
+          const crawl = await seeds.seedCrawlFile(tx);
           expect(list).toEqual({ boards: 60, added: 60 });
           expect(crawl).toEqual({ boards: 7519, added: 7475 });
 
@@ -151,11 +144,13 @@ describe('board index registry on a real database (5899)', () => {
               with_captures: number;
             }>
           >`
-            SELECT site, origin, count(*)::int AS n,
+            SELECT substr(site, ${SEED_SITE_PREFIX.length + 2}::int) AS site,
+                   origin, count(*)::int AS n,
                    count(*) FILTER (WHERE company_name_source = origin
                      OR (origin = 'crawl' AND company_name_source = 'slug'))::int AS named,
                    count(captures)::int AS with_captures
             FROM "user_content"."company_boards"
+            WHERE site LIKE ${seedSites}
             GROUP BY site, origin ORDER BY site, origin
           `;
           expect(counts).toEqual([
@@ -223,7 +218,8 @@ describe('board index registry on a real database (5899)', () => {
             SELECT slug, slug_key, status, origin, company_name,
                    company_name_source, captures, crawl_id
             FROM "user_content"."company_boards"
-            WHERE site = 'smartrecruiters' AND slug_key = 'servicenow'
+            WHERE site = ${`${SEED_SITE_PREFIX}-smartrecruiters`}
+              AND slug_key = 'servicenow'
           `;
           expect(serviceNow).toMatchObject({
             slug: 'ServiceNow',
@@ -238,7 +234,8 @@ describe('board index registry on a real database (5899)', () => {
           const [spaced] = await tx.$queryRaw<BoardRow[]>`
             SELECT company_name, company_name_source, origin
             FROM "user_content"."company_boards"
-            WHERE site = 'ashby' AND slug_key = 'hippocratic ai'
+            WHERE site = ${`${SEED_SITE_PREFIX}-ashby`}
+              AND slug_key = 'hippocratic ai'
           `;
           expect(spaced).toEqual({
             company_name: 'Hippocratic',
@@ -249,18 +246,20 @@ describe('board index registry on a real database (5899)', () => {
           // An UPDATE writes a new row version (a new ctid), even one that
           // sets the same values.
           const before = await tx.$queryRaw<Array<{ ctid: string }>>`
-            SELECT ctid::text AS ctid FROM "user_content"."company_boards" ORDER BY id
+            SELECT ctid::text AS ctid FROM "user_content"."company_boards"
+            WHERE site LIKE ${seedSites} ORDER BY id
           `;
-          expect(await registry.seedStarterList(tx)).toEqual({
+          expect(await seeds.seedStarterList(tx)).toEqual({
             boards: 60,
             added: 0,
           });
-          expect(await registry.seedCrawlFile(tx)).toEqual({
+          expect(await seeds.seedCrawlFile(tx)).toEqual({
             boards: 7519,
             added: 0,
           });
           const after = await tx.$queryRaw<Array<{ ctid: string }>>`
-            SELECT ctid::text AS ctid FROM "user_content"."company_boards" ORDER BY id
+            SELECT ctid::text AS ctid FROM "user_content"."company_boards"
+            WHERE site LIKE ${seedSites} ORDER BY id
           `;
           expect(after).toEqual(before);
           throw new Rollback();
@@ -684,6 +683,35 @@ describe('board index registry on a real database (5899)', () => {
       `;
     }
 
+    /**
+     * Runs `check`, then puts the sites' link scan cursors back as they
+     * were, even when it fails: a check moves them far into the future.
+     */
+    async function keepingCursors(check: () => Promise<void>): Promise<void> {
+      const saved = await prisma.$queryRaw<
+        Array<{ site: string; link_scan_at: Date | null }>
+      >`
+        SELECT site, link_scan_at FROM "user_content"."board_index_sites"
+        WHERE site = ANY(${[...BOARD_SITES]}::text[])
+      `;
+      try {
+        await check();
+      } finally {
+        await prisma.$executeRaw`
+          DELETE FROM "user_content"."board_index_sites"
+          WHERE site = ANY(${[...BOARD_SITES]}::text[])
+            AND site <> ALL(${saved.map((row) => row.site)}::text[])
+        `;
+        for (const row of saved) {
+          await prisma.$executeRaw`
+            UPDATE "user_content"."board_index_sites"
+            SET link_scan_at = ${row.link_scan_at}::timestamptz
+            WHERE site = ${row.site}
+          `;
+        }
+      }
+    }
+
     async function setCursor(site: BoardSite, at: Date | null): Promise<void> {
       await prisma.$executeRaw`
         INSERT INTO "user_content"."board_index_sites" (site, link_scan_at, updated_at)
@@ -700,212 +728,220 @@ describe('board index registry on a real database (5899)', () => {
       await discoveryLease.release();
     });
 
-    it('reads postings updated since the last scan minus one hour, and moves the cursor', async () => {
-      // Far in the future, so no other posting of the database is newer.
-      const cursor = new Date('2099-01-01T00:00:00.000Z');
-      for (const site of [
-        'greenhouse',
-        'lever',
-        'ashby',
-        'smartrecruiters',
-      ] as const) {
-        await setCursor(site, cursor);
-      }
-      const at = (offsetMs: number) => new Date(cursor.getTime() + offsetMs);
+    it('reads postings updated since the last scan minus one hour, and moves the cursor', () =>
+      keepingCursors(async () => {
+        // Far in the future, so no other posting of the database is newer.
+        const cursor = new Date('2099-01-01T00:00:00.000Z');
+        for (const site of [
+          'greenhouse',
+          'lever',
+          'ashby',
+          'smartrecruiters',
+        ] as const) {
+          await setCursor(site, cursor);
+        }
+        const at = (offsetMs: number) => new Date(cursor.getTime() + offsetMs);
 
-      await posting(
-        SOURCE,
-        `https://job-boards.greenhouse.io/${PREFIX}-overlap/jobs/1`,
-        'Overlap Co',
-        at(-LINK_SCAN_OVERLAP_MS / 2),
-      );
-      await posting(
-        SOURCE,
-        `https://boards.greenhouse.io/${PREFIX}-too-old/jobs/2`,
-        'Too Old Co',
-        at(-LINK_SCAN_OVERLAP_MS - HOUR / 2),
-      );
-      await posting(
-        SOURCE,
-        `https://jobs.eu.lever.co/${PREFIX}-EuBoard/abc`,
-        'Euro Co',
-        at(HOUR),
-      );
-      await posting(
-        SOURCE,
-        `https://jobs.ashbyhq.com/${PREFIX}%20spaced/123`,
-        '',
-        at(HOUR),
-      );
-      await posting(
-        SOURCE,
-        `https://jobs.smartrecruiters.com/${PREFIX}-Sr/744000155611429`,
-        'SR Brand',
-        at(HOUR),
-      );
-      // The site's own postings name boards it already reads.
-      await posting(
-        'greenhouse',
-        `https://job-boards.greenhouse.io/${PREFIX}-own/jobs/3`,
-        'Own Co',
-        at(HOUR),
-      );
+        await posting(
+          SOURCE,
+          `https://job-boards.greenhouse.io/${PREFIX}-overlap/jobs/1`,
+          'Overlap Co',
+          at(-LINK_SCAN_OVERLAP_MS / 2),
+        );
+        await posting(
+          SOURCE,
+          `https://boards.greenhouse.io/${PREFIX}-too-old/jobs/2`,
+          'Too Old Co',
+          at(-LINK_SCAN_OVERLAP_MS - HOUR / 2),
+        );
+        await posting(
+          SOURCE,
+          `https://jobs.eu.lever.co/${PREFIX}-EuBoard/abc`,
+          'Euro Co',
+          at(HOUR),
+        );
+        await posting(
+          SOURCE,
+          `https://jobs.ashbyhq.com/${PREFIX}%20spaced/123`,
+          '',
+          at(HOUR),
+        );
+        await posting(
+          SOURCE,
+          `https://jobs.smartrecruiters.com/${PREFIX}-Sr/744000155611429`,
+          'SR Brand',
+          at(HOUR),
+        );
+        // The site's own postings name boards it already reads.
+        await posting(
+          'greenhouse',
+          `https://job-boards.greenhouse.io/${PREFIX}-own/jobs/3`,
+          'Own Co',
+          at(HOUR),
+        );
 
-      const scanAt = at(2 * HOUR);
-      const results = await discovery.learnFromPostings(scanAt);
+        const scanAt = at(2 * HOUR);
+        const results = await discovery.learnFromPostings(scanAt);
 
-      expect(results).toEqual([
-        { site: 'greenhouse', postings: 1, added: 1, revived: 0 },
-        { site: 'lever', postings: 1, added: 1, revived: 0 },
-        { site: 'ashby', postings: 1, added: 1, revived: 0 },
-        { site: 'smartrecruiters', postings: 1, added: 1, revived: 0 },
-      ]);
-      expect(await board('greenhouse', `${PREFIX}-overlap`)).toMatchObject({
-        status: 'pending',
-        origin: 'link',
-        company_name: 'Overlap Co',
-        company_name_source: 'link',
-      });
-      expect(await board('greenhouse', `${PREFIX}-too-old`)).toBeUndefined();
-      expect(await board('greenhouse', `${PREFIX}-own`)).toBeUndefined();
-      expect(await board('lever', `eu:${PREFIX}-euboard`)).toMatchObject({
-        slug: `eu:${PREFIX}-EuBoard`,
-        company_name: 'Euro Co',
-      });
-      expect(await board('ashby', `${PREFIX} spaced`)).toMatchObject({
-        slug: `${PREFIX} spaced`,
-        company_name_source: 'slug',
-      });
-      expect(await board('smartrecruiters', `${PREFIX}-sr`)).toMatchObject({
-        slug: `${PREFIX}-Sr`,
-        company_name: 'SR Brand',
-      });
+        expect(results).toEqual([
+          { site: 'greenhouse', postings: 1, added: 1, revived: 0 },
+          { site: 'lever', postings: 1, added: 1, revived: 0 },
+          { site: 'ashby', postings: 1, added: 1, revived: 0 },
+          { site: 'smartrecruiters', postings: 1, added: 1, revived: 0 },
+        ]);
+        expect(await board('greenhouse', `${PREFIX}-overlap`)).toMatchObject({
+          status: 'pending',
+          origin: 'link',
+          company_name: 'Overlap Co',
+          company_name_source: 'link',
+        });
+        expect(await board('greenhouse', `${PREFIX}-too-old`)).toBeUndefined();
+        expect(await board('greenhouse', `${PREFIX}-own`)).toBeUndefined();
+        expect(await board('lever', `eu:${PREFIX}-euboard`)).toMatchObject({
+          slug: `eu:${PREFIX}-EuBoard`,
+          company_name: 'Euro Co',
+        });
+        expect(await board('ashby', `${PREFIX} spaced`)).toMatchObject({
+          slug: `${PREFIX} spaced`,
+          company_name_source: 'slug',
+        });
+        expect(await board('smartrecruiters', `${PREFIX}-sr`)).toMatchObject({
+          slug: `${PREFIX}-Sr`,
+          company_name: 'SR Brand',
+        });
 
-      const cursors = await prisma.$queryRaw<
-        Array<{ site: string; link_scan_at: Date }>
-      >`SELECT site, link_scan_at FROM "user_content"."board_index_sites" ORDER BY site`;
-      expect(cursors.map((row) => row.link_scan_at)).toEqual(
-        Array(4).fill(scanAt),
-      );
+        const cursors = await prisma.$queryRaw<
+          Array<{ site: string; link_scan_at: Date }>
+        >`
+          SELECT site, link_scan_at FROM "user_content"."board_index_sites"
+          WHERE site = ANY(${[...BOARD_SITES]}::text[]) ORDER BY site
+        `;
+        expect(cursors.map((row) => row.link_scan_at)).toEqual(
+          Array(4).fill(scanAt),
+        );
 
-      // The next scan re-reads the last hour only, and adds nothing twice.
-      await posting(
-        SOURCE,
-        `https://job-boards.greenhouse.io/${PREFIX}-late/jobs/4`,
-        'Late Co',
-        at(2 * HOUR - LINK_SCAN_OVERLAP_MS / 2),
-      );
-      const again = await discovery.learnFromPostings(at(3 * HOUR));
-      expect(again[0]).toEqual({
-        site: 'greenhouse',
-        postings: 1,
-        added: 1,
-        revived: 0,
-      });
-      expect(again.slice(1).map((result) => result.added)).toEqual([0, 0, 0]);
-      expect(await board('greenhouse', `${PREFIX}-late`)).toBeDefined();
-    });
+        // The next scan re-reads the last hour only, and adds nothing twice.
+        await posting(
+          SOURCE,
+          `https://job-boards.greenhouse.io/${PREFIX}-late/jobs/4`,
+          'Late Co',
+          at(2 * HOUR - LINK_SCAN_OVERLAP_MS / 2),
+        );
+        const again = await discovery.learnFromPostings(at(3 * HOUR));
+        expect(again[0]).toEqual({
+          site: 'greenhouse',
+          postings: 1,
+          added: 1,
+          revived: 0,
+        });
+        expect(again.slice(1).map((result) => result.added)).toEqual([0, 0, 0]);
+        expect(await board('greenhouse', `${PREFIX}-late`)).toBeDefined();
+      }));
 
-    it('names a retired lowercase seed board in the case a new link gives, as it brings it back', async () => {
-      const cursor = new Date('2099-03-01T00:00:00.000Z');
-      await setCursor('ashby', cursor);
-      const key = `${PREFIX}-linear`;
-      await add('ashby', [
-        {
-          slug: key,
-          origin: 'crawl',
-          companyName: 'Linear',
-          companyNameSource: 'slug',
-        },
-      ]);
-      const lastRead = new Date('2099-02-15T00:00:00.000Z');
-      await prisma.$executeRaw`
-        UPDATE "user_content"."company_boards"
-        SET status = 'retired', consecutive_missing = 3,
-            last_read_at = ${lastRead}::timestamptz
-        WHERE site = 'ashby' AND slug_key = ${key}
-      `;
-      await posting(
-        SOURCE,
-        `https://jobs.ashbyhq.com/${PREFIX}-Linear/abc`,
-        'Linear',
-        new Date(cursor.getTime() + HOUR),
-        new Date(lastRead.getTime() + HOUR),
-      );
-
-      const results = await discovery.learnFromPostings(
-        new Date(cursor.getTime() + 2 * HOUR),
-      );
-
-      expect(results.find((result) => result.site === 'ashby')).toMatchObject({
-        added: 0,
-        revived: 1,
-      });
-      expect(await board('ashby', key)).toMatchObject({
-        slug: `${PREFIX}-Linear`,
-        status: 'pending',
-      });
-    });
-
-    it('brings back a retired board only for a posting stored after its last read', async () => {
-      const cursor = new Date('2099-02-01T00:00:00.000Z');
-      await setCursor('greenhouse', cursor);
-      const lastRead = new Date('2099-01-15T00:00:00.000Z');
-      for (const name of ['revived', 'still-retired']) {
-        await add('greenhouse', [
+    it('names a retired lowercase seed board in the case a new link gives, as it brings it back', () =>
+      keepingCursors(async () => {
+        const cursor = new Date('2099-03-01T00:00:00.000Z');
+        await setCursor('ashby', cursor);
+        const key = `${PREFIX}-linear`;
+        await add('ashby', [
           {
-            slug: `${PREFIX}-${name}`,
+            slug: key,
             origin: 'crawl',
-            companyName: name,
+            companyName: 'Linear',
             companyNameSource: 'slug',
           },
         ]);
+        const lastRead = new Date('2099-02-15T00:00:00.000Z');
         await prisma.$executeRaw`
           UPDATE "user_content"."company_boards"
           SET status = 'retired', consecutive_missing = 3,
               last_read_at = ${lastRead}::timestamptz
-          WHERE site = 'greenhouse' AND slug_key = ${`${PREFIX}-${name}`}
+          WHERE site = 'ashby' AND slug_key = ${key}
         `;
-      }
-      const updatedAt = new Date(cursor.getTime() + HOUR);
-      await posting(
-        SOURCE,
-        `https://job-boards.greenhouse.io/${PREFIX}-revived/jobs/5`,
-        'Revived Co',
-        updatedAt,
-        new Date(lastRead.getTime() + HOUR),
-      );
-      await posting(
-        SOURCE,
-        `https://job-boards.greenhouse.io/${PREFIX}-still-retired/jobs/6`,
-        'Old Link Co',
-        updatedAt,
-        new Date(lastRead.getTime() - HOUR),
-      );
+        await posting(
+          SOURCE,
+          `https://jobs.ashbyhq.com/${PREFIX}-Linear/abc`,
+          'Linear',
+          new Date(cursor.getTime() + HOUR),
+          new Date(lastRead.getTime() + HOUR),
+        );
 
-      const [greenhouse] = await discovery.learnFromPostings(
-        new Date(cursor.getTime() + 2 * HOUR),
-      );
+        const results = await discovery.learnFromPostings(
+          new Date(cursor.getTime() + 2 * HOUR),
+        );
 
-      expect(greenhouse).toEqual({
-        site: 'greenhouse',
-        postings: 2,
-        added: 0,
-        revived: 1,
-      });
-      expect(await board('greenhouse', `${PREFIX}-revived`)).toMatchObject({
-        status: 'pending',
-        company_name: 'Revived Co',
-      });
-      const stillRetired = await prisma.$queryRaw<
-        Array<{ status: string; consecutive_missing: number }>
-      >`
-        SELECT status, consecutive_missing FROM "user_content"."company_boards"
-        WHERE site = 'greenhouse' AND slug_key = ${`${PREFIX}-still-retired`}
-      `;
-      expect(stillRetired).toEqual([
-        { status: 'retired', consecutive_missing: 3 },
-      ]);
-    });
+        expect(results.find((result) => result.site === 'ashby')).toMatchObject(
+          {
+            added: 0,
+            revived: 1,
+          },
+        );
+        expect(await board('ashby', key)).toMatchObject({
+          slug: `${PREFIX}-Linear`,
+          status: 'pending',
+        });
+      }));
+
+    it('brings back a retired board only for a posting stored after its last read', () =>
+      keepingCursors(async () => {
+        const cursor = new Date('2099-02-01T00:00:00.000Z');
+        await setCursor('greenhouse', cursor);
+        const lastRead = new Date('2099-01-15T00:00:00.000Z');
+        for (const name of ['revived', 'still-retired']) {
+          await add('greenhouse', [
+            {
+              slug: `${PREFIX}-${name}`,
+              origin: 'crawl',
+              companyName: name,
+              companyNameSource: 'slug',
+            },
+          ]);
+          await prisma.$executeRaw`
+            UPDATE "user_content"."company_boards"
+            SET status = 'retired', consecutive_missing = 3,
+                last_read_at = ${lastRead}::timestamptz
+            WHERE site = 'greenhouse' AND slug_key = ${`${PREFIX}-${name}`}
+          `;
+        }
+        const updatedAt = new Date(cursor.getTime() + HOUR);
+        await posting(
+          SOURCE,
+          `https://job-boards.greenhouse.io/${PREFIX}-revived/jobs/5`,
+          'Revived Co',
+          updatedAt,
+          new Date(lastRead.getTime() + HOUR),
+        );
+        await posting(
+          SOURCE,
+          `https://job-boards.greenhouse.io/${PREFIX}-still-retired/jobs/6`,
+          'Old Link Co',
+          updatedAt,
+          new Date(lastRead.getTime() - HOUR),
+        );
+
+        const [greenhouse] = await discovery.learnFromPostings(
+          new Date(cursor.getTime() + 2 * HOUR),
+        );
+
+        expect(greenhouse).toEqual({
+          site: 'greenhouse',
+          postings: 2,
+          added: 0,
+          revived: 1,
+        });
+        expect(await board('greenhouse', `${PREFIX}-revived`)).toMatchObject({
+          status: 'pending',
+          company_name: 'Revived Co',
+        });
+        const stillRetired = await prisma.$queryRaw<
+          Array<{ status: string; consecutive_missing: number }>
+        >`
+          SELECT status, consecutive_missing FROM "user_content"."company_boards"
+          WHERE site = 'greenhouse' AND slug_key = ${`${PREFIX}-still-retired`}
+        `;
+        expect(stillRetired).toEqual([
+          { status: 'retired', consecutive_missing: 3 },
+        ]);
+      }));
   });
 });
