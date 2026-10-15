@@ -39,6 +39,7 @@ import {
   UnknownJobSourceError,
 } from '../errors/job-errors';
 import { JobPostingsService } from '../postings/job-postings.service';
+import { maxPostingAgeDays } from '../postings/posting.constants';
 import {
   normalizeSource,
   postingKey,
@@ -67,12 +68,6 @@ export const PROVIDER_BUDGET_WINDOW_MS = 10 * 60 * 1000;
  * lower.
  */
 export const DEFAULT_MAX_PAGES_PER_QUERY = 3;
-
-/**
- * Default age (`JOBS_MAX_POSTING_AGE_DAYS`) past which a fetched listing is
- * dropped before it is stored; undated listings are kept.
- */
-export const DEFAULT_MAX_POSTING_AGE_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -292,11 +287,7 @@ export class JobSearchService {
       Number.isInteger(pages) && pages > 0
         ? pages
         : DEFAULT_MAX_PAGES_PER_QUERY;
-    const days = Number(process.env.JOBS_MAX_POSTING_AGE_DAYS);
-    this.maxPostingAgeMs =
-      (Number.isFinite(days) && days > 0
-        ? days
-        : DEFAULT_MAX_POSTING_AGE_DAYS) * DAY_MS;
+    this.maxPostingAgeMs = maxPostingAgeDays() * DAY_MS;
   }
 
   /**

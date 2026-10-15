@@ -1,7 +1,6 @@
 import type { JobPosting, ProviderQueryFetch } from '@prisma/client';
 import {
   DEFAULT_MAX_PAGES_PER_QUERY,
-  DEFAULT_MAX_POSTING_AGE_DAYS,
   JobSearchService,
   PROVIDER_BUDGET_MAX_CALLS,
   PROVIDER_BUDGET_MAX_USERS,
@@ -30,7 +29,10 @@ import {
 } from '../errors/job-errors';
 import { jobContentHash } from '../extraction/requirement-extractor.service';
 import { JobPostingsService } from '../postings/job-postings.service';
-import { QUERY_LOG_TTL_MS } from '../postings/posting.constants';
+import {
+  DEFAULT_MAX_POSTING_AGE_DAYS,
+  QUERY_LOG_TTL_MS,
+} from '../postings/posting.constants';
 import type { PostingData } from '../postings/posting.mapper';
 import { ProviderQueryLogService } from '../postings/provider-query-log.service';
 

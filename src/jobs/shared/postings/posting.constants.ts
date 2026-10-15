@@ -35,6 +35,31 @@ export function queryLogTtlMs(
   return minutes > 0 ? minutes * 60 * 1000 : QUERY_LOG_TTL_MS;
 }
 
+/**
+ * Default age (`JOBS_MAX_POSTING_AGE_DAYS`) past which a fetched listing is
+ * dropped before it is stored; undated listings are kept.
+ */
+export const DEFAULT_MAX_POSTING_AGE_DAYS = 30;
+
+/**
+ * The age in days past which a fetched listing is dropped before it is
+ * stored: `JOBS_MAX_POSTING_AGE_DAYS` (a positive number), else
+ * {@link DEFAULT_MAX_POSTING_AGE_DAYS}. Shared by the search service and
+ * the providers that spend no request on jobs it would drop.
+ *
+ * Read when a service or provider is constructed rather than at import, so
+ * a value from `.env` (loaded by `ConfigModule` after the imports run)
+ * counts.
+ */
+export function maxPostingAgeDays(
+  raw: string | undefined = process.env.JOBS_MAX_POSTING_AGE_DAYS,
+): number {
+  const days = Number(raw);
+  return Number.isFinite(days) && days > 0
+    ? days
+    : DEFAULT_MAX_POSTING_AGE_DAYS;
+}
+
 /** Query-log rows older than this are deleted by the daily maintenance job. */
 export const QUERY_LOG_RETENTION_DAYS = 7;
 

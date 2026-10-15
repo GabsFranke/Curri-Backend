@@ -21,6 +21,7 @@ import {
   remoteLocationText,
   stringOr,
 } from '../postings/listing-normalizers';
+import { maxPostingAgeDays } from '../postings/posting.constants';
 import {
   FailedResponse,
   FailureVerdict,
@@ -96,13 +97,6 @@ export const DEFAULT_JOBVEN_QUERY_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** How long the cursor of a next page is kept for {@link JobvenProvider.searchPage}. */
 export const JOBVEN_CURSOR_TTL_MS = 30 * 60 * 1000;
-
-/**
- * Oldest posting searched, in days, when `JOBS_MAX_POSTING_AGE_DAYS` is
- * unset or invalid: the search service's own default, past which it drops
- * a listing anyway.
- */
-const DEFAULT_MAX_POSTING_AGE_DAYS = 30;
 
 const BASE_URL = 'https://api.jobven.com';
 const SEARCH_PATH = '/v1/public/jobs';
@@ -277,8 +271,7 @@ export function jobvenVerdict({
  * - `JOBVEN_QUERY_TTL_MS`: query-log freshness
  *   (default {@link DEFAULT_JOBVEN_QUERY_TTL_MS})
  * - `JOBS_MAX_POSTING_AGE_DAYS`: oldest posting searched, in days
- *   (default {@link DEFAULT_MAX_POSTING_AGE_DAYS}), shared with the search
- *   service
+ *   ({@link maxPostingAgeDays}, shared with the search service)
  * - `JOBS_PROVIDER_QUOTA_RECHECK_MS`: pause when the allowance is used up
  *   and no reset time is given (see {@link ProviderAllowance})
  */
@@ -311,9 +304,7 @@ export class JobvenProvider implements JobProvider {
 
   constructor() {
     this.apiKey = process.env.JOBVEN_API_KEY?.trim() ?? '';
-    const days = Number(process.env.JOBS_MAX_POSTING_AGE_DAYS);
-    this.maxAgeDays =
-      Number.isFinite(days) && days > 0 ? days : DEFAULT_MAX_POSTING_AGE_DAYS;
+    this.maxAgeDays = maxPostingAgeDays();
     const ttl = readNonNegativeInt(
       process.env.JOBVEN_QUERY_TTL_MS,
       DEFAULT_JOBVEN_QUERY_TTL_MS,

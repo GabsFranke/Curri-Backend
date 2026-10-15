@@ -194,6 +194,9 @@ describe('ReedProvider', () => {
     process.env.REED_API_KEY = KEY;
     // Request spacing has its own tests; keep the rest immediate.
     process.env.REED_MIN_INTERVAL_MS = '0';
+    // The saved search has a job posted 37 days before NOW; results past
+    // the max posting age have their own tests.
+    process.env.JOBS_MAX_POSTING_AGE_DAYS = '60';
     jest.useFakeTimers({ now: NOW });
     mockWarn.mockClear();
     mockLog.mockClear();
@@ -645,6 +648,43 @@ describe('ReedProvider', () => {
       const next = await searchGb();
       expect(next).not.toHaveProperty('incomplete');
       expect(detailRequests()).toHaveLength(2);
+    });
+
+    it('asks no detail for a result past the max posting age, which leaves the page complete', async () => {
+      // The default 30 days: Luton was posted on 08/09/2026, 37 days ago.
+      delete process.env.JOBS_MAX_POSTING_AGE_DAYS;
+      const fresh = new ReedProvider();
+      answers[SEARCH_PATH] = only(MATCHTECH_LUTON, SPECSAVERS);
+
+      const page = await fresh.searchPage(
+        { query: 'software engineer', filters: { country: 'GB' } },
+        { page: 1 },
+      );
+
+      expect(detailRequests()).toEqual([detailPath(SPECSAVERS)]);
+      expect(page).not.toHaveProperty('incomplete');
+      const luton = byId(page.listings, MATCHTECH_LUTON);
+      expect(luton).toMatchObject({
+        location: 'Luton',
+        descriptionComplete: false,
+      });
+      expect(luton.description).toMatch(/^C# Software Engineer/);
+      expect(luton.salaryMin).toBeUndefined();
+      expect(luton.postedDate.toISOString()).toBe('2026-09-08T00:00:00.000Z');
+    });
+
+    it('reads the max posting age from JOBS_MAX_POSTING_AGE_DAYS', async () => {
+      // Specsavers was posted 8 days ago, Exeter 21 days ago.
+      process.env.JOBS_MAX_POSTING_AGE_DAYS = '10';
+      const strict = new ReedProvider();
+      answers[SEARCH_PATH] = only(SPECSAVERS, REED_EXETER);
+
+      await strict.searchPage(
+        { query: 'software engineer', filters: { country: 'GB' } },
+        { page: 1 },
+      );
+
+      expect(detailRequests()).toEqual([detailPath(SPECSAVERS)]);
     });
 
     it('starts no detail once the deadline is within its margin, keeping every snippet', async () => {

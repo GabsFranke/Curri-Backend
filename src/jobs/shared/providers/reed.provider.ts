@@ -21,6 +21,7 @@ import {
   remoteLocationText,
   stringOr,
 } from '../postings/listing-normalizers';
+import { DAY_MS, maxPostingAgeDays } from '../postings/posting.constants';
 import { FEED_WAIT_MARGIN_MS, FeedCache, FeedMissingError } from './feed-cache';
 import { htmlToText } from './html-text.util';
 import {
@@ -211,7 +212,10 @@ export function reedIsRemote(
  * `descriptionComplete: false`) and no salary; so does one whose detail
  * failed or was not loaded by the deadline, and its page is then
  * `incomplete`, so the next search asks again (a detail still loading is
- * kept for it; a failed one is asked again after 10 minutes).
+ * kept for it; a failed one is asked again after 10 minutes). A result
+ * posted before the max posting age (its search `date`) gets no detail
+ * request, as the search service drops it anyway; it keeps its snippet
+ * and leaves the page complete.
  *
  * The salary comes from the detail only, annualized from its `salaryType`
  * (search amounts have no period); the `yearly*` fields are not read, as
@@ -236,6 +240,8 @@ export function reedIsRemote(
  * - `REED_API_KEY`: the API key (required)
  * - `REED_MIN_INTERVAL_MS`: minimum gap between request starts
  *   (default {@link DEFAULT_MIN_INTERVAL_MS}; 0 disables spacing)
+ * - `JOBS_MAX_POSTING_AGE_DAYS`: results posted longer ago get no detail
+ *   request ({@link maxPostingAgeDays}, shared with the search service)
  */
 @Injectable()
 export class ReedProvider implements JobProvider {
@@ -251,6 +257,8 @@ export class ReedProvider implements JobProvider {
 
   private readonly logger = new LoggerService(ReedProvider.name);
   private readonly apiKey: string;
+  /** Results posted longer ago get no detail request (`JOBS_MAX_POSTING_AGE_DAYS`). */
+  private readonly maxPostingAgeMs: number;
   private readonly http: ProviderHttpClient;
   /** Job details by job id. */
   private readonly details = new FeedCache<ReedJobDetail>({
@@ -259,6 +267,7 @@ export class ReedProvider implements JobProvider {
 
   constructor() {
     this.apiKey = process.env.REED_API_KEY?.trim() ?? '';
+    this.maxPostingAgeMs = maxPostingAgeDays() * DAY_MS;
     this.http = new ProviderHttpClient({
       source: REED_SOURCE,
       label: 'Reed API',
@@ -301,6 +310,8 @@ export class ReedProvider implements JobProvider {
    * One page of {@link search} (`page` 1 to 3). `hasMore` reads the raw
    * `totalResults`; `newestPostedAt` is the newest raw search `date`; the
    * page is `incomplete` when a detail failed or was not loaded in time.
+   * A result whose search `date` is past the max posting age keeps its
+   * snippet without a detail request, and leaves the page complete.
    */
   async searchPage(
     query: SearchQuery,
@@ -361,19 +372,28 @@ export class ReedProvider implements JobProvider {
       );
     }
 
-    const outcomes = await this.loadDetails([...ids], callOptions);
+    // The search service drops a job posted before the max age: no detail for it.
+    const cutoff = Date.now() - this.maxPostingAgeMs;
+    const jobIds = [...ids];
+    const recent = jobIds.filter((_, index) => {
+      const posted = reedDate(readable[index].date);
+      return posted === undefined || posted.getTime() >= cutoff;
+    });
+    const loaded = await this.loadDetails(recent, callOptions);
+    const outcomes = new Map(recent.map((id, index) => [id, loaded[index]]));
     const listings: JobListing[] = [];
     let notLoaded = 0;
     let failed = 0;
-    outcomes.forEach((outcome, index) => {
+    readable.forEach((result, index) => {
+      const outcome = outcomes.get(jobIds[index]);
       let detail: ReedJobDetail | undefined;
-      if (outcome.status === 'fulfilled') {
+      if (outcome?.status === 'fulfilled') {
         detail = outcome.value;
         notLoaded += detail === undefined ? 1 : 0;
-      } else if (!(outcome.reason instanceof FeedMissingError)) {
+      } else if (outcome && !(outcome.reason instanceof FeedMissingError)) {
         failed += 1;
       }
-      listings.push(this.normalizeJob(readable[index], detail));
+      listings.push(this.normalizeJob(result, detail));
     });
     if (notLoaded + failed > 0) {
       this.logger.debug(
