@@ -38,13 +38,17 @@ import {
   FeedQueryDto,
   FeedResponseDto,
   FeedScoringState,
+  FeedStackDto,
   FeedView,
   JobRequirementsDto,
   MAX_FACET_VALUES,
   PostingDetailResponseDto,
+  STACK_HELD_ITEMS,
 } from './dto/feed.dto';
 import {
   feedCountWheres,
+  type FeedQuery,
+  feedStackKey,
   feedViewWhere,
   isNewState,
   isStalePosting,
@@ -72,6 +76,56 @@ export type FacetRow = Pick<UserJobState, 'match_tier'> & {
     | 'remote_scope'
   >;
 };
+
+/** The columns {@link stackFeedRows} reads. */
+export type StackRow = Pick<UserJobState, 'posting_id'> & {
+  posting: Pick<JobPosting, 'company'>;
+};
+
+/** One company's rows of the feed (see {@link stackFeedRows}). */
+export interface FeedStack {
+  /** {@link feedStackKey} of its rows. */
+  key: string;
+  /** The first row's company, as posted. */
+  company: string;
+  /** Every row of the stack, in feed order. */
+  postingIds: string[];
+}
+
+/** The rows of one feed page as read, and its paging. */
+interface FeedPage {
+  rows: FeedRow[];
+  /** Rows matching view and filters. */
+  total: number;
+  hasMore: boolean;
+  /** Stacked only: the page's stacks. */
+  stacks?: FeedStackDto[];
+  /** Stacked only: every matching stack. */
+  stackTotal?: number;
+}
+
+/**
+ * Feed rows, in feed order, grouped by {@link feedStackKey}: a stack sits
+ * where its first row appears (its best job under the sort) and keeps its
+ * rows in order.
+ */
+export function stackFeedRows(rows: readonly StackRow[]): FeedStack[] {
+  const stacks = new Map<string, FeedStack>();
+  for (const row of rows) {
+    const key = feedStackKey(row.posting_id, row.posting.company);
+    const stack = stacks.get(key);
+    if (stack) {
+      stack.postingIds.push(row.posting_id);
+    } else {
+      stacks.set(key, {
+        key,
+        company: row.posting.company,
+        postingIds: [row.posting_id],
+      });
+    }
+  }
+  return [...stacks.values()];
+}
 
 /** Locations the facets leave out (compared trimmed and lowercased). */
 const UNINFORMATIVE_LOCATIONS = new Set([
@@ -189,22 +243,25 @@ export class JobFeedService {
    * The query comes from {@link FeedWhereResolver}, which first resolves
    * the free-text filters and converts the salary minimum to annual USD:
    * 400 `UNKNOWN_CURRENCY` for a currency with no exchange rate.
+   *
+   * In view `all`, `stackKey` reads one stack flat
+   * ({@link readStackKeyPage}); otherwise `stack` without a `companies`
+   * filter pages over company stacks ({@link readStackedPage}). Any other
+   * request is the flat page.
    */
   async getFeed(userId: string, query: FeedQueryDto): Promise<FeedResponseDto> {
     const now = new Date();
     const feed = await this.feedWhere.resolve(userId, query, now);
     const counts = feedCountWheres(userId);
+    const all = (query.view ?? 'all') === 'all';
 
-    const [rows, total, saved, applied, hidden, latestRun, fingerprint] =
+    const [read, saved, applied, hidden, latestRun, fingerprint] =
       await Promise.all([
-        this.prisma.userJobState.findMany({
-          where: feed.where,
-          orderBy: feed.orderBy,
-          skip: feed.skip,
-          take: feed.take,
-          include: { posting: true },
-        }),
-        this.prisma.userJobState.count({ where: feed.where }),
+        all && query.stackKey !== undefined
+          ? this.readStackKeyPage(userId, feed, query.stackKey)
+          : all && query.stack === true && !query.companies?.length
+            ? this.readStackedPage(userId, feed)
+            : this.readFlatPage(feed),
         this.prisma.userJobState.count({ where: counts.saved }),
         this.prisma.userJobState.count({ where: counts.applied }),
         this.prisma.userJobState.count({ where: counts.hidden }),
@@ -212,6 +269,7 @@ export class JobFeedService {
         this.fingerprints.compute(userId),
       ]);
 
+    const { rows } = read;
     const latestRunStartedAt = latestRun?.started_at ?? null;
     const [newCount, existingCvIds, requirements, scoring] = await Promise.all([
       latestRunStartedAt
@@ -236,12 +294,116 @@ export class JobFeedService {
     };
     return {
       items: rows.map((row) => toFeedItem(row, context)),
-      total,
+      total: read.total,
       page: feed.page,
       limit: feed.limit,
-      hasMore: feed.skip + rows.length < total,
+      hasMore: read.hasMore,
+      ...(read.stacks
+        ? { stacks: read.stacks, stackTotal: read.stackTotal }
+        : {}),
       counts: { new: newCount, saved, applied, hidden },
     };
+  }
+
+  /** One page of rows, with a `count` of the matching rows. */
+  private async readFlatPage(feed: FeedQuery): Promise<FeedPage> {
+    const [rows, total] = await Promise.all([
+      this.prisma.userJobState.findMany({
+        where: feed.where,
+        orderBy: feed.orderBy,
+        skip: feed.skip,
+        take: feed.take,
+        include: { posting: true },
+      }),
+      this.prisma.userJobState.count({ where: feed.where }),
+    ]);
+    return { rows, total, hasMore: feed.skip + rows.length < total };
+  }
+
+  /**
+   * One page of company stacks ({@link stackFeedRows} over every matching
+   * row, read with its company only): `skip` and `take` count stacks, and
+   * the first {@link STACK_HELD_ITEMS} jobs of each are read in full.
+   * `total` is the rows read, so no `count` is made.
+   */
+  private async readStackedPage(
+    userId: string,
+    feed: FeedQuery,
+  ): Promise<FeedPage> {
+    const stacks = stackFeedRows(await this.readStackRows(feed));
+    const page = stacks
+      .slice(feed.skip, feed.skip + feed.take)
+      .map((stack) => ({
+        ...stack,
+        held: stack.postingIds.slice(0, STACK_HELD_ITEMS),
+      }));
+    const rows = await this.readRows(
+      userId,
+      page.flatMap((stack) => stack.held),
+    );
+    const loaded = new Set(rows.map((row) => row.posting_id));
+    return {
+      rows,
+      total: stacks.reduce((sum, stack) => sum + stack.postingIds.length, 0),
+      hasMore: feed.skip + page.length < stacks.length,
+      stacks: page.map((stack) => ({
+        key: stack.key,
+        company: stack.company,
+        total: stack.postingIds.length,
+        postingIds: stack.held.filter((id) => loaded.has(id)),
+      })),
+      stackTotal: stacks.length,
+    };
+  }
+
+  /**
+   * One page of the matching rows whose {@link feedStackKey} is
+   * `stackKey`, in feed order; `skip` and `take` count those rows.
+   */
+  private async readStackKeyPage(
+    userId: string,
+    feed: FeedQuery,
+    stackKey: string,
+  ): Promise<FeedPage> {
+    const ids = (await this.readStackRows(feed))
+      .filter(
+        (row) => feedStackKey(row.posting_id, row.posting.company) === stackKey,
+      )
+      .map((row) => row.posting_id);
+    const pageIds = ids.slice(feed.skip, feed.skip + feed.take);
+    return {
+      rows: await this.readRows(userId, pageIds),
+      total: ids.length,
+      hasMore: feed.skip + pageIds.length < ids.length,
+    };
+  }
+
+  /** Every row of the feed query in order, with only its company. */
+  private readStackRows(feed: FeedQuery): Promise<StackRow[]> {
+    return this.prisma.userJobState.findMany({
+      where: feed.where,
+      orderBy: feed.orderBy,
+      select: { posting_id: true, posting: { select: { company: true } } },
+    });
+  }
+
+  /** The user's rows of `postingIds` with their postings, in that order. */
+  private async readRows(
+    userId: string,
+    postingIds: string[],
+  ): Promise<FeedRow[]> {
+    if (postingIds.length === 0) {
+      return [];
+    }
+    const rows = await this.prisma.userJobState.findMany({
+      where: { auth0_user_id: userId, posting_id: { in: postingIds } },
+      include: { posting: true },
+    });
+    const byId = new Map(rows.map((row) => [row.posting_id, row]));
+    return postingIds.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [row] : [];
+    });
   }
 
   /**

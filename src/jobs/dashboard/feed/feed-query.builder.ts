@@ -5,6 +5,7 @@ import { unknownCurrencyError } from '../../dto/jobs-http-errors';
 import { readStoredScore } from '../../dto/job.mappers';
 import type { OutdatedReason } from '../../dto/job-match-score.dto';
 import { MATCH_SCORER_VERSION } from '../../shared/matching/match-judge.reply';
+import { companyStackKey } from '../../shared/postings/company-key.util';
 import { contentHashForUser } from '../core/custom-description.util';
 import type {
   DatePosted,
@@ -198,6 +199,16 @@ export const FEED_SORT_ORDERS: Record<
     { id: 'asc' },
   ],
 };
+
+/**
+ * The stack of a feed row: the {@link companyStackKey} of its posting's
+ * company, or `posting:<postingId>` (a stack of one) when the company is
+ * blank or a placeholder. A company key never holds a `:`, so the two never
+ * meet.
+ */
+export function feedStackKey(postingId: string, company: string): string {
+  return companyStackKey(company) ?? `posting:${postingId}`;
+}
 
 /**
  * `where` of every row of the user's `view`, with no filter and no date

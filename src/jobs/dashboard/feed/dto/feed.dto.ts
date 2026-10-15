@@ -13,6 +13,7 @@ import {
   Matches,
   Max,
   Min,
+  MinLength,
 } from 'class-validator';
 import {
   emptyAsAbsent,
@@ -84,6 +85,9 @@ export const MAX_FEED_LIMIT = 50;
 
 /** Feed page size when `limit` is absent. */
 export const DEFAULT_FEED_LIMIT = 20;
+
+/** Jobs of each stack a stacked feed page holds (the first ones). */
+export const STACK_HELD_ITEMS = 5;
 
 /** Most sources one feed request may filter on. */
 export const MAX_FEED_SOURCES = MAX_FILTER_SOURCES;
@@ -334,6 +338,26 @@ export class FeedQueryDto {
     message: 'each source must be a lowercase provider id',
   })
   sources?: string[];
+
+  @ApiPropertyOptional({
+    description: `'true' = stack the jobs by company (view all without a companies filter; ignored otherwise, and with stackKey): page, limit and hasMore count stacks, each holding its first ${STACK_HELD_ITEMS} jobs (see stacks and stackTotal)`,
+    type: String,
+    enum: ['true', 'false'],
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  stack?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      "The rest of one stack (view all only; ignored otherwise): the jobs whose stack key is this stacks[].key, as a flat page (no stacks) under the same filters, sort and paging. Exact key match: 'EPAM Systems, Inc.' and 'EPAM Systems' share one key, 'EPAM Systems Poland' has its own.",
+    example: 'epam systems',
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  stackKey?: string;
 }
 
 /** The user's state of one posting (contract 3.1 `JobState`). */
@@ -492,9 +516,38 @@ export class FeedCountsDto {
   hidden: number;
 }
 
+/** One company's jobs on a stacked feed page. */
+export class FeedStackDto {
+  @ApiProperty({
+    description:
+      "The company key (case, accents, punctuation and trailing legal words ignored), or posting:<postingId> for a job whose company is blank or a placeholder such as 'Unknown Company' (a stack of one). Pass it as stackKey to read the rest of the stack.",
+    example: 'mercado libre',
+  })
+  key: string;
+
+  @ApiProperty({ description: "The first job's company, as posted" })
+  company: string;
+
+  @ApiProperty({
+    description: "The stack's jobs matching view and filters, held or not",
+  })
+  total: number;
+
+  @ApiProperty({
+    type: [String],
+    format: 'uuid',
+    description: `The stack's first jobs in sort order, at most ${STACK_HELD_ITEMS}; each is in items`,
+  })
+  postingIds: string[];
+}
+
 /** `GET /dashboard/jobs/feed` response (contract 3.1 `FeedResponse`). */
 export class FeedResponseDto {
-  @ApiProperty({ type: [FeedItemDto] })
+  @ApiProperty({
+    type: [FeedItemDto],
+    description:
+      "Stacked: every held job of the page's stacks, each stack's jobs together and in order",
+  })
   items: FeedItemDto[];
 
   @ApiProperty({ description: 'Rows matching view and filters, before paging' })
@@ -506,8 +559,21 @@ export class FeedResponseDto {
   @ApiProperty()
   limit: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Stacked: more stacks after this page' })
   hasMore: boolean;
+
+  @ApiPropertyOptional({
+    type: [FeedStackDto],
+    description:
+      'Only when stacked (stack=true): the stacks of the page, each placed where its first job falls under the sort',
+  })
+  stacks?: FeedStackDto[];
+
+  @ApiPropertyOptional({
+    description:
+      'Only when stacked (stack=true): stacks matching view and filters',
+  })
+  stackTotal?: number;
 
   @ApiProperty({ type: FeedCountsDto })
   counts: FeedCountsDto;

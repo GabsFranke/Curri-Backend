@@ -15,11 +15,13 @@ import { FeedWhereResolver } from '../core/feed-where.resolver';
 import type { JobsUserStateService } from '../jobs-user-state.service';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { buildFeedQuery, buildTermMatchQuery } from './feed-query.builder';
+import type { FeedQueryDto } from './dto/feed.dto';
 import {
   FacetRow,
   feedScoring,
   FeedRow,
   JobFeedService,
+  stackFeedRows,
   toFeedFacets,
   toJobRequirementsDto,
 } from './job-feed.service';
@@ -698,6 +700,242 @@ describe('JobFeedService', () => {
     });
   });
 
+  describe('getFeed stacked by company', () => {
+    /** The matching rows in feed order: posting id and company. */
+    const FEED: Array<[string, string]> = [
+      ['p1', 'Acme'],
+      ['p2', 'Globex'],
+      ['p3', 'ACME, Inc.'],
+      ['p4', 'Unknown Company'],
+      ['p5', 'Unknown Company'],
+      ['p6', 'acme'],
+      ['p7', 'Acme'],
+      ['p8', 'Acme'],
+      ['p9', 'Acme Labs'],
+      ['p10', 'Acme'],
+    ];
+
+    beforeEach(() => {
+      prisma.userJobState.findMany.mockImplementation(
+        (args: Prisma.UserJobStateFindManyArgs) => {
+          if (args.select) {
+            return Promise.resolve(
+              FEED.map(([postingId, company]) => ({
+                posting_id: postingId,
+                posting: { company },
+              })),
+            );
+          }
+          const companies = new Map(FEED);
+          const ids = (args.where?.posting_id as { in: string[] }).in;
+          // Reversed: the service restores the order.
+          return Promise.resolve(
+            [...ids].reverse().map((postingId) =>
+              stateRow({
+                posting_id: postingId,
+                posting: {
+                  company: companies.get(postingId),
+                } as FeedRow['posting'],
+              }),
+            ),
+          );
+        },
+      );
+    });
+
+    const ids = (items: Array<{ postingId: string }>) =>
+      items.map((item) => item.postingId);
+    /** Whether the matching rows were counted (the flat page does). */
+    const countedFeedRows = () =>
+      prisma.userJobState.count.mock.calls.some(
+        ([args]: [CountArgs]) => 'AND' in args.where,
+      );
+
+    it('pages over stacks, each where its first row falls, holding its first 5 jobs in order', async () => {
+      const response = await service.getFeed(USER, {
+        stack: true,
+        page: 1,
+        limit: 2,
+      });
+
+      const expected = buildFeedQuery(
+        { stack: true, page: 1, limit: 2 },
+        { userId: USER, now: new Date() },
+      );
+      const [read, held] = prisma.userJobState.findMany.mock.calls.map(
+        ([args]: [Prisma.UserJobStateFindManyArgs]) => args,
+      );
+      // Every matching row, by the same where and order, with its company only.
+      expect(read).toEqual({
+        where: { auth0_user_id: USER, AND: expect.any(Array) },
+        orderBy: expected.orderBy,
+        select: { posting_id: true, posting: { select: { company: true } } },
+      });
+      expect(read.where?.AND).toHaveLength(
+        (expected.where.AND as unknown[]).length,
+      );
+      expect(held).toEqual({
+        where: {
+          auth0_user_id: USER,
+          posting_id: { in: ['p1', 'p3', 'p6', 'p7', 'p8', 'p2'] },
+        },
+        include: { posting: true },
+      });
+      expect(ids(response.items)).toEqual(['p1', 'p3', 'p6', 'p7', 'p8', 'p2']);
+      expect(response).toMatchObject({
+        total: 10,
+        page: 1,
+        limit: 2,
+        hasMore: true,
+        stackTotal: 5,
+        stacks: [
+          {
+            key: 'acme',
+            company: 'Acme',
+            total: 6,
+            postingIds: ['p1', 'p3', 'p6', 'p7', 'p8'],
+          },
+          { key: 'globex', company: 'Globex', total: 1, postingIds: ['p2'] },
+        ],
+      });
+      // total comes from the rows read.
+      expect(countedFeedRows()).toBe(false);
+    });
+
+    it('never groups placeholder companies, and the last page has no more', async () => {
+      const response = await service.getFeed(USER, {
+        stack: true,
+        page: 2,
+        limit: 4,
+      });
+
+      expect(response.stacks).toEqual([
+        {
+          key: 'acme labs',
+          company: 'Acme Labs',
+          total: 1,
+          postingIds: ['p9'],
+        },
+      ]);
+      expect(response).toMatchObject({ stackTotal: 5, hasMore: false });
+
+      const first = await service.getFeed(USER, { stack: true });
+      expect(first.stacks?.map((stack) => stack.key)).toEqual([
+        'acme',
+        'globex',
+        'posting:p4',
+        'posting:p5',
+        'acme labs',
+      ]);
+      expect(first.hasMore).toBe(false);
+    });
+
+    it('a page past the last stack holds nothing and reads no posting', async () => {
+      const response = await service.getFeed(USER, {
+        stack: true,
+        page: 3,
+        limit: 5,
+      });
+
+      expect(prisma.userJobState.findMany).toHaveBeenCalledTimes(1);
+      expect(response).toMatchObject({
+        items: [],
+        stacks: [],
+        stackTotal: 5,
+        total: 10,
+        hasMore: false,
+      });
+    });
+
+    it('drops a held job whose row is gone before it was read in full', async () => {
+      const findMany = prisma.userJobState.findMany.getMockImplementation() as (
+        args: Prisma.UserJobStateFindManyArgs,
+      ) => Promise<FeedRow[]>;
+      prisma.userJobState.findMany.mockImplementation(
+        async (args: Prisma.UserJobStateFindManyArgs) =>
+          args.select
+            ? findMany(args)
+            : (await findMany(args)).filter((row) => row.posting_id !== 'p3'),
+      );
+
+      const response = await service.getFeed(USER, { stack: true, limit: 1 });
+
+      expect(ids(response.items)).toEqual(['p1', 'p6', 'p7', 'p8']);
+      expect(response.stacks?.[0]).toMatchObject({
+        total: 6,
+        postingIds: ['p1', 'p6', 'p7', 'p8'],
+      });
+    });
+
+    it.each<[string, FeedQueryDto]>([
+      ['view saved', { stack: true, view: 'saved' }],
+      ['view hidden', { stack: true, view: 'hidden' }],
+      ['a companies filter', { stack: true, companies: ['Acme'] }],
+      ['stack false', { stack: false }],
+    ])('is flat with %s', async (_name, query) => {
+      prisma.userJobState.findMany.mockResolvedValue([stateRow()]);
+
+      const response = await service.getFeed(USER, query);
+
+      expect(prisma.userJobState.findMany.mock.calls[0][0]).toMatchObject({
+        skip: 0,
+        take: 20,
+        include: { posting: true },
+      });
+      expect(countedFeedRows()).toBe(true);
+      expect(response).not.toHaveProperty('stacks');
+      expect(response).not.toHaveProperty('stackTotal');
+    });
+
+    it('stackKey reads that stack flat: only its rows, in order, paged over them', async () => {
+      const second = await service.getFeed(USER, {
+        stackKey: 'acme',
+        page: 2,
+        limit: 4,
+      });
+
+      expect(ids(second.items)).toEqual(['p8', 'p10']);
+      expect(second).toMatchObject({
+        total: 6,
+        page: 2,
+        limit: 4,
+        hasMore: false,
+      });
+      expect(second).not.toHaveProperty('stacks');
+      expect(countedFeedRows()).toBe(false);
+
+      const first = await service.getFeed(USER, {
+        stackKey: 'acme',
+        limit: 4,
+        // Ignored with stackKey.
+        stack: true,
+      });
+      expect(ids(first.items)).toEqual(['p1', 'p3', 'p6', 'p7']);
+      expect(first).toMatchObject({ total: 6, hasMore: true });
+      expect(first).not.toHaveProperty('stacks');
+
+      const placeholder = await service.getFeed(USER, {
+        stackKey: 'posting:p5',
+      });
+      expect(ids(placeholder.items)).toEqual(['p5']);
+
+      const none = await service.getFeed(USER, { stackKey: 'unknown company' });
+      expect(none).toMatchObject({ items: [], total: 0, hasMore: false });
+    });
+
+    it('ignores stackKey outside view all', async () => {
+      prisma.userJobState.findMany.mockResolvedValue([stateRow()]);
+
+      await service.getFeed(USER, { stackKey: 'acme', view: 'saved' });
+
+      expect(prisma.userJobState.findMany.mock.calls[0][0]).toMatchObject({
+        skip: 0,
+        take: 20,
+      });
+      expect(countedFeedRows()).toBe(true);
+    });
+  });
+
   describe('getFacets', () => {
     it('reads the view rows (view condition only) with the faceted columns', async () => {
       prisma.userJobState.findMany.mockResolvedValue([stateRow()]);
@@ -831,6 +1069,60 @@ describe('JobFeedService', () => {
         scoringRunId: 'run-r',
       });
     });
+  });
+});
+
+describe('stackFeedRows', () => {
+  const rows = (pairs: Array<[string, string]>) =>
+    pairs.map(([postingId, company]) => ({
+      posting_id: postingId,
+      posting: { company },
+    }));
+
+  it('places each stack at its first row and keeps its rows in order', () => {
+    expect(
+      stackFeedRows(
+        rows([
+          ['a1', 'EPAM Systems, Inc.'],
+          ['b1', 'Globex'],
+          ['a2', 'EPAM Systems'],
+          ['c1', 'EPAM Systems Poland'],
+          ['b2', 'globex'],
+          ['a3', 'epam systems'],
+        ]),
+      ),
+    ).toEqual([
+      {
+        key: 'epam systems',
+        company: 'EPAM Systems, Inc.',
+        postingIds: ['a1', 'a2', 'a3'],
+      },
+      { key: 'globex', company: 'Globex', postingIds: ['b1', 'b2'] },
+      {
+        key: 'epam systems poland',
+        company: 'EPAM Systems Poland',
+        postingIds: ['c1'],
+      },
+    ]);
+  });
+
+  it('gives a blank or placeholder company a stack of one per posting', () => {
+    expect(
+      stackFeedRows(
+        rows([
+          ['u1', 'Unknown Company'],
+          ['u2', 'Unknown Company'],
+          ['c1', 'Confidential'],
+          ['e1', ''],
+        ]),
+      ).map((stack) => [stack.key, stack.postingIds]),
+    ).toEqual([
+      ['posting:u1', ['u1']],
+      ['posting:u2', ['u2']],
+      ['posting:c1', ['c1']],
+      ['posting:e1', ['e1']],
+    ]);
+    expect(stackFeedRows([])).toEqual([]);
   });
 });
 

@@ -6,8 +6,9 @@
  * upsert classification, the flags and counts, the state mutations and the
  * tailor claim on real timestamps, and who can apply (location contract
  * 1.6: eligibility filters, reach facets, stale by expiry, the reach
- * columns' types), and salaries in USD (the exchange-rate recompute and
- * the USD salary filter).
+ * columns' types), salaries in USD (the exchange-rate recompute and the
+ * USD salary filter), and the company stacks (stacked pages and the rest
+ * of one stack, timed over 2,000 rows).
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -44,7 +45,7 @@ import {
 } from '../../shared/matching/match-judge.reply';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
-import { FeedItemDto, FeedQueryDto } from './dto/feed.dto';
+import { FeedItemDto, FeedQueryDto, FeedSort } from './dto/feed.dto';
 import { buildTermMatchQuery } from './feed-query.builder';
 import { JobFeedService } from './job-feed.service';
 import { JobStatesService } from './job-states.service';
@@ -2052,6 +2053,495 @@ describe('jobs feed on a real database (5899)', () => {
       } finally {
         server.close();
       }
+    });
+  });
+
+  describe('company stacks', () => {
+    const STACK = `auth0|feed-db-stack-${TAG}`;
+    const PAGES = `auth0|feed-db-pages-${TAG}`;
+    const TIMED = `auth0|feed-db-timed-${TAG}`;
+    const SRC_S = `fdb-${TAG}-s`;
+    const stackIds: Record<string, string> = {};
+    const pageIds: string[] = [];
+    /** `last_found_at` of the two searches that found STACK's postings. */
+    const SEARCHED = {
+      old: new Date(now - 10 * DAY),
+      new: new Date(now - DAY),
+    };
+
+    /**
+     * STACK's feed: the company, found and posted (days ago), the stored
+     * overall match, and the search (and rank in it) that last found it.
+     * Stacks: Acme (A1 to A3, case and suffix variants, H1 hidden), Acme
+     * Labs (A4, a longer name), Beta (B1, B2), Gamma (C1) and two
+     * placeholder companies (U1, U2). A1 and A3 are remote.
+     */
+    const STACK_SEEDS: Record<
+      string,
+      {
+        company: string;
+        found: number;
+        posted: number | null;
+        match: number | null;
+        search: 'old' | 'new';
+        rank: number;
+        remote?: boolean;
+        mark?: 'saved_at' | 'applied_at' | 'hidden_at';
+      }
+    > = {
+      A1: {
+        company: 'Acme',
+        found: 1,
+        posted: 10,
+        match: 50,
+        search: 'old',
+        rank: 0,
+        remote: true,
+      },
+      A2: {
+        company: 'ACME, Inc.',
+        found: 5,
+        posted: 1,
+        match: null,
+        search: 'new',
+        rank: 3,
+      },
+      A3: {
+        company: 'acme',
+        found: 6,
+        posted: 20,
+        match: 90,
+        search: 'old',
+        rank: 1,
+        remote: true,
+        mark: 'saved_at',
+      },
+      A4: {
+        company: 'Acme Labs',
+        found: 8,
+        posted: 30,
+        match: null,
+        search: 'old',
+        rank: 4,
+      },
+      B1: {
+        company: 'Beta',
+        found: 2,
+        posted: 3,
+        match: 70,
+        search: 'new',
+        rank: 0,
+      },
+      B2: {
+        company: 'Beta',
+        found: 3,
+        posted: null,
+        match: null,
+        search: 'new',
+        rank: 1,
+        mark: 'applied_at',
+      },
+      C1: {
+        company: 'Gamma S.A.',
+        found: 4,
+        posted: 2,
+        match: 95,
+        search: 'old',
+        rank: 2,
+      },
+      U1: {
+        company: 'Unknown Company',
+        found: 2.5,
+        posted: 4,
+        match: null,
+        search: 'new',
+        rank: 2,
+      },
+      U2: {
+        company: 'Unknown Company',
+        found: 7,
+        posted: 5,
+        match: 60,
+        search: 'old',
+        rank: 3,
+      },
+      H1: {
+        company: 'Acme',
+        found: 0.5,
+        posted: 1,
+        match: null,
+        search: 'new',
+        rank: 4,
+        mark: 'hidden_at',
+      },
+    };
+    const stackName = (postingId: string): string =>
+      Object.keys(stackIds).find((key) => stackIds[key] === postingId) ?? '?';
+    const stackNames = (items: FeedItemDto[]): string[] =>
+      items.map((item) => stackName(item.postingId));
+
+    /** One feed row of `userId` per company, found a minute apart in this order. */
+    async function seedRows(
+      userId: string,
+      companies: string[],
+      prefix: string,
+    ): Promise<string[]> {
+      await prisma.jobPosting.createMany({
+        data: companies.map((company, index) => ({
+          source: SRC_S,
+          external_id: `${TAG}-${prefix}-${index}`,
+          title: `Role ${index}`,
+          company,
+          description: `Stacked posting ${index}.`,
+          posted_at: new Date(now - DAY),
+          content_hash: `hash-${prefix}-${index}`,
+        })),
+      });
+      const postings = await prisma.jobPosting.findMany({
+        where: {
+          source: SRC_S,
+          external_id: { startsWith: `${TAG}-${prefix}-` },
+        },
+        select: { id: true, external_id: true },
+      });
+      const byExternalId = new Map(
+        postings.map((posting) => [posting.external_id, posting.id]),
+      );
+      const ids = companies.map(
+        (_company, index) =>
+          byExternalId.get(`${TAG}-${prefix}-${index}`) as string,
+      );
+      await prisma.userJobState.createMany({
+        data: ids.map((postingId, index) => {
+          const foundAt = new Date(now - (index + 1) * 60_000);
+          return {
+            auth0_user_id: userId,
+            posting_id: postingId,
+            first_found_at: foundAt,
+            last_found_at: foundAt,
+            relevance_rank: index,
+          };
+        }),
+      });
+      return ids;
+    }
+
+    beforeAll(async () => {
+      await prisma.appUser.createMany({
+        data: [STACK, PAGES, TIMED].map((userId, index) => ({
+          auth0_user_id: userId,
+          email: `${TAG}-stack-${index}@feed-db.invalid`,
+        })),
+      });
+      for (const [key, seed] of Object.entries(STACK_SEEDS)) {
+        const posting = await prisma.jobPosting.create({
+          data: {
+            source: SRC_S,
+            external_id: `${TAG}-${key}`,
+            title: `Stack ${key}`,
+            company: seed.company,
+            description: `Stack posting ${key}.`,
+            is_remote: seed.remote ?? false,
+            posted_at:
+              seed.posted === null ? null : new Date(now - seed.posted * DAY),
+            content_hash: `hash-stack-${key}`,
+          },
+        });
+        stackIds[key] = posting.id;
+        await prisma.userJobState.create({
+          data: {
+            auth0_user_id: STACK,
+            posting_id: posting.id,
+            first_found_at: new Date(now - seed.found * DAY),
+            last_found_at: SEARCHED[seed.search],
+            relevance_rank: seed.rank,
+            match_overall: seed.match,
+            ...(seed.mark ? { [seed.mark]: new Date(now - DAY) } : {}),
+          },
+        });
+      }
+
+      // PAGES: 25 companies found in turn, then 7 more of the first and 2
+      // more of the second (some spelled with a legal suffix).
+      const company = (n: number) => `Pages Co ${String(n).padStart(2, '0')}`;
+      pageIds.push(
+        ...(await seedRows(
+          PAGES,
+          [
+            ...Array.from({ length: 25 }, (_v, index) => company(index + 1)),
+            ...Array.from({ length: 7 }, (_v, index) =>
+              index % 2 === 0 ? `${company(1)}, Inc.` : company(1),
+            ),
+            `${company(2)} LLC`,
+            company(2),
+          ],
+          'pages',
+        )),
+      );
+
+      // TIMED: 2,000 rows of 500 companies, 100 of them placeholders.
+      await seedRows(
+        TIMED,
+        Array.from({ length: 2000 }, (_v, index) =>
+          index % 20 === 19 ? 'Unknown Company' : `Timed ${index % 500}`,
+        ),
+        'timed',
+      );
+    });
+
+    afterAll(async () => {
+      await prisma.userJobState.deleteMany({
+        where: { auth0_user_id: { in: [STACK, PAGES, TIMED] } },
+      });
+      await prisma.jobPosting.deleteMany({ where: { source: SRC_S } });
+      await prisma.appUser.deleteMany({
+        where: { auth0_user_id: { in: [STACK, PAGES, TIMED] } },
+      });
+    });
+
+    it.each<[FeedSort, string[][]]>([
+      [
+        'found',
+        [['A1', 'A2', 'A3'], ['B1', 'B2'], ['U1'], ['C1'], ['U2'], ['A4']],
+      ],
+      [
+        'posted',
+        [['A2', 'A1', 'A3'], ['C1'], ['B1', 'B2'], ['U1'], ['U2'], ['A4']],
+      ],
+      [
+        'match',
+        [['C1'], ['A3', 'A1', 'A2'], ['B1', 'B2'], ['U2'], ['U1'], ['A4']],
+      ],
+      [
+        'relevance',
+        [['B1', 'B2'], ['U1'], ['A2', 'A1', 'A3'], ['C1'], ['U2'], ['A4']],
+      ],
+    ])(
+      'sort %s: each stack sits at its best job and keeps its jobs in order',
+      async (sort, expected) => {
+        const stacked = await feed.getFeed(STACK, { stack: true, sort });
+        const flat = await feed.getFeed(STACK, { sort });
+
+        expect(
+          stacked.stacks?.map((stack) => stack.postingIds.map(stackName)),
+        ).toEqual(expected);
+        expect(stackNames(stacked.items)).toEqual(expected.flat());
+        // The flat feed of the same sort, grouped in its order.
+        const order = stackNames(flat.items);
+        const byOrder = (names: string[]) =>
+          [...names].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+        expect(byOrder(expected.map((names) => names[0]))).toEqual(
+          expected.map((names) => names[0]),
+        );
+        expect(expected.map(byOrder)).toEqual(expected);
+        // A stack is named after its first job's company, as posted.
+        const acmeFirst = expected.find((names) => names.includes('A1'))?.[0];
+        expect(
+          stacked.stacks?.find((stack) => stack.key === 'acme')?.company,
+        ).toBe(STACK_SEEDS[acmeFirst ?? '']?.company);
+      },
+    );
+
+    it('never groups placeholder companies: one stack per posting', async () => {
+      const { stacks } = await feed.getFeed(STACK, { stack: true });
+
+      expect(stacks?.map((stack) => stack.key)).toEqual([
+        'acme',
+        'beta',
+        `posting:${stackIds.U1}`,
+        'gamma',
+        `posting:${stackIds.U2}`,
+        'acme labs',
+      ]);
+      expect(stacks?.[2]).toEqual({
+        key: `posting:${stackIds.U1}`,
+        company: 'Unknown Company',
+        total: 1,
+        postingIds: [stackIds.U1],
+      });
+    });
+
+    it('total counts jobs, stackTotal stacks and hasMore the stacks after the page; hidden and filtered-out jobs are not counted', async () => {
+      const first = await feed.getFeed(STACK, { stack: true, limit: 4 });
+      const second = await feed.getFeed(STACK, {
+        stack: true,
+        limit: 4,
+        page: 2,
+      });
+
+      expect(first).toMatchObject({
+        total: 9,
+        stackTotal: 6,
+        page: 1,
+        limit: 4,
+        hasMore: true,
+      });
+      // H1 (Acme, hidden) is not in view all.
+      expect(first.stacks?.[0]).toMatchObject({ key: 'acme', total: 3 });
+      expect(second.stacks?.map((stack) => stack.key)).toEqual([
+        `posting:${stackIds.U2}`,
+        'acme labs',
+      ]);
+      expect(second).toMatchObject({ total: 9, stackTotal: 6, hasMore: false });
+
+      const remote = await feed.getFeed(STACK, { stack: true, remote: true });
+      expect(remote.stacks).toEqual([
+        {
+          key: 'acme',
+          company: 'Acme',
+          total: 2,
+          postingIds: [stackIds.A1, stackIds.A3],
+        },
+      ]);
+      expect(remote).toMatchObject({ total: 2, stackTotal: 1, hasMore: false });
+
+      const notApplied = await feed.getFeed(STACK, {
+        stack: true,
+        hideApplied: true,
+      });
+      expect(
+        notApplied.stacks?.find((stack) => stack.key === 'beta'),
+      ).toMatchObject({ total: 1, postingIds: [stackIds.B1] });
+      expect(notApplied).toMatchObject({ total: 8, stackTotal: 6 });
+    });
+
+    it.each<[string, FeedQueryDto, string[]]>([
+      ['view saved', { view: 'saved' }, ['A3']],
+      ['view applied', { view: 'applied' }, ['B2']],
+      ['view hidden', { view: 'hidden' }, ['H1']],
+      ['a companies filter', { companies: ['Acme'] }, ['A1', 'A2', 'A3', 'A4']],
+    ])(
+      'stack is ignored with %s: the flat page',
+      async (_name, query, names) => {
+        const response = await feed.getFeed(STACK, { ...query, stack: true });
+
+        expect(stackNames(response.items)).toEqual(names);
+        expect(response).toMatchObject({ total: names.length, hasMore: false });
+        expect(response).not.toHaveProperty('stacks');
+        expect(response).not.toHaveProperty('stackTotal');
+      },
+    );
+
+    it('stackKey returns that key flat: case and suffix variants in, a longer name out, filters and sort applied', async () => {
+      const acme = await feed.getFeed(STACK, { stackKey: 'acme' });
+      expect(stackNames(acme.items)).toEqual(['A1', 'A2', 'A3']);
+      expect(acme).toMatchObject({ total: 3, page: 1, hasMore: false });
+      expect(acme).not.toHaveProperty('stacks');
+
+      const posted = await feed.getFeed(STACK, {
+        stackKey: 'acme',
+        sort: 'posted',
+      });
+      expect(stackNames(posted.items)).toEqual(['A2', 'A1', 'A3']);
+
+      const remoteByMatch = await feed.getFeed(STACK, {
+        stackKey: 'acme',
+        remote: true,
+        sort: 'match',
+      });
+      expect(stackNames(remoteByMatch.items)).toEqual(['A3', 'A1']);
+      expect(remoteByMatch.total).toBe(2);
+
+      const paged = await feed.getFeed(STACK, {
+        stackKey: 'acme',
+        limit: 2,
+        page: 2,
+      });
+      expect(stackNames(paged.items)).toEqual(['A3']);
+      expect(paged).toMatchObject({ total: 3, hasMore: false });
+
+      expect(
+        stackNames(
+          (await feed.getFeed(STACK, { stackKey: 'acme labs' })).items,
+        ),
+      ).toEqual(['A4']);
+      expect(
+        stackNames(
+          (await feed.getFeed(STACK, { stackKey: `posting:${stackIds.U1}` }))
+            .items,
+        ),
+      ).toEqual(['U1']);
+      // Another user's stack key reads only this user's rows.
+      expect((await feed.getFeed(PAGES, { stackKey: 'acme' })).items).toEqual(
+        [],
+      );
+    });
+
+    it('page 2 starts at stack 21, no company split across pages; each stack holds its first 5 jobs and counts them all', async () => {
+      const first = await feed.getFeed(PAGES, { stack: true });
+      const second = await feed.getFeed(PAGES, { stack: true, page: 2 });
+      const whole = await feed.getFeed(PAGES, { stack: true, limit: 50 });
+      const keys = (stacks: typeof first.stacks) =>
+        (stacks ?? []).map((stack) => stack.key);
+
+      expect(first).toMatchObject({
+        total: 34,
+        stackTotal: 25,
+        limit: 20,
+        hasMore: true,
+      });
+      expect(first.stacks).toHaveLength(20);
+      expect(second).toMatchObject({
+        total: 34,
+        stackTotal: 25,
+        page: 2,
+        hasMore: false,
+      });
+      expect(keys(second.stacks)).toEqual(keys(whole.stacks).slice(20));
+      expect(keys(second.stacks)[0]).toBe('pages co 21');
+      expect(
+        keys(first.stacks).filter((key) => keys(second.stacks).includes(key)),
+      ).toEqual([]);
+
+      // Pages Co 01: 8 jobs, the first 5 held, in order.
+      const first01 = [0, 25, 26, 27, 28].map((index) => pageIds[index]);
+      expect(first.stacks?.[0]).toEqual({
+        key: 'pages co 01',
+        company: 'Pages Co 01',
+        total: 8,
+        postingIds: first01,
+      });
+      expect(first.stacks?.[1]).toMatchObject({
+        key: 'pages co 02',
+        total: 3,
+        postingIds: [1, 32, 33].map((index) => pageIds[index]),
+      });
+      expect(first.items.map((item) => item.postingId)).toEqual(
+        first.stacks?.flatMap((stack) => stack.postingIds),
+      );
+      expect(first.items).toHaveLength(5 + 3 + 18);
+      // Page 2 holds no job of a page-1 company, though the flat feed
+      // lists the later Pages Co 01 jobs after Pages Co 21 to 25.
+      expect(second.items.map((item) => item.postingId)).toEqual(
+        [20, 21, 22, 23, 24].map((index) => pageIds[index]),
+      );
+    });
+
+    it('stacks 2,000 rows in about the time of a flat page', async () => {
+      const time = async (query: FeedQueryDto): Promise<number> => {
+        const runs: number[] = [];
+        for (let run = 0; run < 5; run++) {
+          const start = performance.now();
+          await feed.getFeed(TIMED, query);
+          runs.push(performance.now() - start);
+        }
+        return runs.sort((a, b) => a - b)[2];
+      };
+
+      const stacked = await feed.getFeed(TIMED, { stack: true });
+      expect(stacked).toMatchObject({
+        total: 2000,
+        // 475 companies (25 have only placeholder rows), and 100 placeholders.
+        stackTotal: 475 + 100,
+        hasMore: true,
+      });
+      expect(stacked.stacks?.[0]).toMatchObject({ key: 'timed 0', total: 4 });
+      // Timed 0 to 18 (4 jobs each), then a placeholder.
+      expect(stacked.items).toHaveLength(19 * 4 + 1);
+
+      const flatMs = await time({});
+      const stackedMs = await time({ stack: true });
+      expect(stackedMs).toBeLessThan(Math.max(1000, flatMs * 10));
     });
   });
 });

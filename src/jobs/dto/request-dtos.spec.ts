@@ -304,6 +304,19 @@ describe('FeedQueryDto', () => {
     expect((await check(FeedQueryDto, {})).errors).toEqual([]);
   });
 
+  it('parses stack and keeps stackKey as sent', async () => {
+    const { value, errors } = await check(FeedQueryDto, {
+      stack: 'true',
+      stackKey: 'epam systems',
+    });
+
+    expect(errors).toEqual([]);
+    expect(value).toEqual({ stack: true, stackKey: 'epam systems' });
+    expect((await check(FeedQueryDto, { stack: 'false' })).value.stack).toBe(
+      false,
+    );
+  });
+
   it.each([
     ['view', 'archived'],
     ['sort', 'date'],
@@ -334,6 +347,10 @@ describe('FeedQueryDto', () => {
     ['eligibleCountries', 'AR,ZZ'],
     ['eligibleCountries', 'AR,BR,CL,PE,UY,PY,BO,CO,EC,VE,MX'],
     ['excludeWorldwide', '1'],
+    ['stack', 'yes'],
+    ['stack', '1'],
+    ['stackKey', ''],
+    ['stackKey', ['acme', 'globex']],
     ['matchTier', 'strong'],
     ['age', 'all'],
     ['postingId', UUID_A],

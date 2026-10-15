@@ -12,6 +12,7 @@ import {
   buildTermMatchQuery,
   eligibilityCondition,
   feedCountWheres,
+  feedStackKey,
   feedViewWhere,
   isNewState,
   isStalePosting,
@@ -625,6 +626,16 @@ describe('feedViewWhere', () => {
       auth0_user_id: USER,
       ...condition,
     });
+  });
+});
+
+describe('feedStackKey', () => {
+  it('is the company key, or posting:<id> for a blank or placeholder company', () => {
+    expect(feedStackKey('p1', 'EPAM Systems, Inc.')).toBe('epam systems');
+    expect(feedStackKey('p2', 'Unknown Company')).toBe('posting:p2');
+    expect(feedStackKey('p3', '  ')).toBe('posting:p3');
+    // A company key never holds a colon.
+    expect(feedStackKey('p4', 'posting:p2')).toBe('posting p2');
   });
 });
 
