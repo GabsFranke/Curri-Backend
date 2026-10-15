@@ -28,7 +28,10 @@ export interface FeedCacheOptions {
    * reloads, for at most one more `ttlMs`.
    */
   ttlMs: number;
-  /** How long a failed load is remembered (default {@link DEFAULT_FEED_FAILURE_TTL_MS}). */
+  /**
+   * How long a failed load is remembered, and how long after a failed
+   * reload the next one may start (default {@link DEFAULT_FEED_FAILURE_TTL_MS}).
+   */
   failureTtlMs?: number;
   /** How long a missing feed is remembered (default {@link DEFAULT_FEED_MISSING_TTL_MS}). */
   missingTtlMs?: number;
@@ -47,7 +50,14 @@ export interface FeedWaitOptions {
 
 type FeedEntry<T> =
   | { state: 'loading'; promise: Promise<T> }
-  | { state: 'ready'; value: T; expiresAt: number; reloading?: boolean }
+  | {
+      state: 'ready';
+      value: T;
+      expiresAt: number;
+      reloading?: boolean;
+      /** After a failed reload: when the next one may start (epoch ms). */
+      retryAt?: number;
+    }
   | { state: 'failed'; error: unknown; expiresAt: number };
 
 /**
@@ -64,11 +74,14 @@ type FeedEntry<T> =
  * one dropped) makes a caller wait. A stale feed is served for at most one
  * more `ttlMs`; past that it is dropped and loaded cold.
  *
- * A load that throws, the first one or a reload, is remembered for
- * `failureTtlMs` (its error is thrown again meanwhile, and a stale feed is
- * no longer served), so a failing feed is not hammered; one that throws
- * {@link FeedMissingError} for `missingTtlMs`. Spent entries are dropped
- * when touched, and all of them at most once per `ttlMs`.
+ * A load that throws is remembered for `failureTtlMs` (its error is
+ * thrown again meanwhile), so a failing feed is not hammered; one that
+ * throws {@link FeedMissingError} for `missingTtlMs`. A reload that throws
+ * anything else keeps the stale feed served up to its limit, and the next
+ * reload starts no earlier than `failureTtlMs` later; a reload that finds
+ * the feed missing, or fails past that limit, is remembered like a first
+ * load. Spent entries are dropped when touched, and all of them at most
+ * once per `ttlMs`.
  */
 export class FeedCache<T> {
   readonly ttlMs: number;
@@ -107,7 +120,11 @@ export class FeedCache<T> {
       entry = undefined;
     }
     if (entry?.state === 'ready') {
-      if (entry.expiresAt <= now && !entry.reloading) {
+      if (
+        entry.expiresAt <= now &&
+        !entry.reloading &&
+        (entry.retryAt === undefined || entry.retryAt <= now)
+      ) {
         entry.reloading = true;
         void this.start(key, load, entry);
       }
@@ -130,7 +147,9 @@ export class FeedCache<T> {
   /**
    * Starts the load of `key` and records its outcome when it settles. A
    * reload of `stale` leaves it in place (served meanwhile) and replaces
-   * it when it settles; a first load is recorded as loading.
+   * it when it settles, except when it fails, not as missing, before the
+   * stale feed's limit: the stale feed then stays, and its next reload
+   * waits `failureTtlMs`. A first load is recorded as loading.
    */
   private start(
     key: string,
@@ -153,17 +172,28 @@ export class FeedCache<T> {
         }
       },
       (error: unknown) => {
-        if (this.entries.get(key) === entry) {
-          this.entries.set(key, {
-            state: 'failed',
-            error,
-            expiresAt:
-              Date.now() +
-              (error instanceof FeedMissingError
-                ? this.missingTtlMs
-                : this.failureTtlMs),
-          });
+        if (this.entries.get(key) !== entry) {
+          return;
         }
+        const now = Date.now();
+        if (
+          entry.state === 'ready' &&
+          !(error instanceof FeedMissingError) &&
+          now < entry.expiresAt + this.ttlMs
+        ) {
+          entry.reloading = false;
+          entry.retryAt = now + this.failureTtlMs;
+          return;
+        }
+        this.entries.set(key, {
+          state: 'failed',
+          error,
+          expiresAt:
+            now +
+            (error instanceof FeedMissingError
+              ? this.missingTtlMs
+              : this.failureTtlMs),
+        });
       },
     );
     return promise;

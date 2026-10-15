@@ -93,18 +93,86 @@ describe('FeedCache', () => {
     expect(reload.load).toHaveBeenCalledTimes(1);
   });
 
-  it('remembers a failed reload like a failed load, no longer serving the stale feed', async () => {
+  describe('after a failed reload', () => {
+    const FAILURE_TTL_MS = 10_000;
+
+    /** A cache whose feed "old" loaded at T0 and failed to reload at T0 + MINUTE. */
+    async function failedReload(error: unknown = new Error('HTTP 503')) {
+      const cache = new FeedCache<string>({
+        ttlMs: MINUTE,
+        failureTtlMs: FAILURE_TTL_MS,
+      });
+      await cache.get('all', async () => 'old');
+      jest.setSystemTime(T0 + MINUTE);
+      const reload = jest.fn<Promise<string>, []>().mockRejectedValue(error);
+      await expect(cache.get('all', reload)).resolves.toBe('old');
+      await jest.advanceTimersByTimeAsync(0);
+      expect(reload).toHaveBeenCalledTimes(1);
+      return { cache, reload };
+    }
+
+    it('keeps serving the stale feed', async () => {
+      const { cache, reload } = await failedReload();
+
+      await expect(cache.get('all', reload)).resolves.toBe('old');
+      await expect(cache.get('all', reload)).resolves.toBe('old');
+    });
+
+    it('tries no other reload for failureTtlMs, then reloads', async () => {
+      const { cache, reload } = await failedReload();
+
+      jest.setSystemTime(T0 + MINUTE + FAILURE_TTL_MS - 1);
+      await expect(cache.get('all', reload)).resolves.toBe('old');
+      await jest.advanceTimersByTimeAsync(0);
+      expect(reload).toHaveBeenCalledTimes(1);
+
+      jest.setSystemTime(T0 + MINUTE + FAILURE_TTL_MS);
+      reload.mockResolvedValue('new');
+      await expect(cache.get('all', reload)).resolves.toBe('old');
+      await jest.advanceTimersByTimeAsync(0);
+      expect(reload).toHaveBeenCalledTimes(2);
+      await expect(cache.get('all', reload)).resolves.toBe('new');
+    });
+
+    it('drops the stale feed when the reload finds the feed missing', async () => {
+      const missing = new FeedMissingError('no board named "acme"');
+      const { cache, reload } = await failedReload(missing);
+
+      await expect(cache.get('all', reload)).rejects.toBe(missing);
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('loads cold past the stale limit (one more TTL)', async () => {
+      const { cache } = await failedReload();
+      jest.setSystemTime(T0 + 2 * MINUTE);
+      const feed = deferredLoad<string>();
+
+      const cold = cache.get('all', feed.load);
+      await jest.advanceTimersByTimeAsync(0);
+      feed.resolve('new');
+
+      await expect(cold).resolves.toBe('new');
+      expect(feed.load).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('remembers a reload that fails past the stale limit like a failed load', async () => {
     const cache = new FeedCache<string>({ ttlMs: MINUTE });
     const failure = new Error('HTTP 503');
     await cache.get('all', async () => 'old');
     jest.setSystemTime(T0 + MINUTE);
-    const reload = jest.fn<Promise<string>, []>().mockRejectedValue(failure);
-
-    await expect(cache.get('all', reload)).resolves.toBe('old');
+    const reload = deferredLoad<string>();
+    await expect(cache.get('all', reload.load)).resolves.toBe('old');
     await jest.advanceTimersByTimeAsync(0);
 
-    await expect(cache.get('all', reload)).rejects.toBe(failure);
-    expect(reload).toHaveBeenCalledTimes(1);
+    jest.setSystemTime(T0 + 2 * MINUTE);
+    // Still reloading: served, and not dropped.
+    await expect(cache.get('all', reload.load)).resolves.toBe('old');
+    reload.reject(failure);
+    await jest.advanceTimersByTimeAsync(0);
+
+    await expect(cache.get('all', reload.load)).rejects.toBe(failure);
+    expect(reload.load).toHaveBeenCalledTimes(1);
   });
 
   it('serves a stale feed for at most one more TTL, then loads it cold', async () => {
