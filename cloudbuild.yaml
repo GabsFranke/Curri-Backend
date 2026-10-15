@@ -77,6 +77,34 @@ steps:
         LANGSMITH_API_KEY=curri-backend-langsmith-api-key:latest,
         LANGSMITH_PROJECT=curri-backend-langsmith-project:latest
 
+  # The board index: a Cloud Run Job on the same image, started daily by
+  # Cloud Scheduler (set up once by hand). Each build updates its image.
+  # It runs as the service's own account; RUNTIME_SA is that account's
+  # address. A JOBS_ variable set on the service goes here too, in the
+  # same commit.
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'jobs'
+      - 'deploy'
+      - 'curri-board-index'
+      - '--image=us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
+      - '--region=us-central1'
+      - '--command=node'
+      - '--args=dist/src/board-index.main.js'
+      - '--cpu=1'
+      - '--memory=1Gi'
+      - '--task-timeout=24h'
+      - '--max-retries=1'
+      - '--parallelism=1'
+      - '--tasks=1'
+      - '--vpc-connector=curri-vpc-connector'
+      - '--vpc-egress=private-ranges-only'
+      - '--set-cloudsql-instances=curri-vertex:us-central1:curri-db'
+      - '--set-secrets=NODE_ENV=curri-backend-node-env:latest,DATABASE_URL=curri-backend-database-url:latest,LOG_LEVEL=curri-backend-log-level:latest'
+      - '--service-account=RUNTIME_SA'
+
 images:
   - 'us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
 
