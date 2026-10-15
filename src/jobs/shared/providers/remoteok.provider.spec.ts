@@ -105,11 +105,10 @@ describe('RemoteOkProvider', () => {
       expect(provider.supportedSearchFilters).toEqual(['country']);
     });
 
-    it('keeps query-log entries 1 hour and has no paging', () => {
+    it('keeps query-log entries 1 hour and answers one page', () => {
       expect(provider.queryLogTtlMs).toBe(REMOTEOK_QUERY_LOG_TTL_MS);
       expect(REMOTEOK_QUERY_LOG_TTL_MS).toBe(60 * 60 * 1000);
-      expect('paging' in provider).toBe(false);
-      expect('searchPage' in provider).toBe(false);
+      expect(provider.paging).toEqual({ pageSize: 60, maxPages: 1 });
     });
 
     it('calls the public API with a descriptive User-Agent and a 15 s timeout', () => {

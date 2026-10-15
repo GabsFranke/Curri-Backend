@@ -3,6 +3,8 @@ import { LoggerService } from '../../../../logger/logger.service';
 import {
   JobProvider,
   ProviderCallOptions,
+  ProviderPage,
+  ProviderPageOptions,
   ProviderSearchFilter,
 } from '../../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../../types/job.types';
@@ -14,7 +16,7 @@ import {
   stringOr,
 } from '../../postings/listing-normalizers';
 import { FeedCache, FeedMissingError } from '../feed-cache';
-import { FeedJob, searchFeeds } from '../feed-provider.util';
+import { FEED_PAGING, FeedJob, searchFeeds } from '../feed-provider.util';
 import { htmlToText } from '../html-text.util';
 import {
   ProviderHttpClient,
@@ -160,6 +162,7 @@ export class GreenhouseProvider implements JobProvider {
     'remote',
   ];
   readonly queryLogTtlMs = GREENHOUSE_QUERY_LOG_TTL_MS;
+  readonly paging = FEED_PAGING;
 
   private readonly logger = new LoggerService(GreenhouseProvider.name);
   private readonly http: ProviderHttpClient;
@@ -196,10 +199,25 @@ export class GreenhouseProvider implements JobProvider {
    * @returns Matching listings, newest first
    * @throws JobProviderError (`http`) when every board failed to load
    */
-  search(
+  async search(
     query: SearchQuery,
     options: ProviderCallOptions = {},
   ): Promise<JobListing[]> {
+    return (await this.searchPage(query, { ...options, page: 1 })).listings;
+  }
+
+  /**
+   * {@link search} as its one page ({@link FEED_PAGING}): `incomplete`
+   * when it left out boards still loading or failed. A later page is empty.
+   */
+  async searchPage(
+    query: SearchQuery,
+    options: ProviderPageOptions,
+  ): Promise<ProviderPage> {
+    const { page, ...callOptions } = options;
+    if (page > FEED_PAGING.maxPages) {
+      return { listings: [], hasMore: false };
+    }
     return searchFeeds({
       source: GREENHOUSE_SOURCE,
       label: 'Greenhouse',
@@ -207,7 +225,7 @@ export class GreenhouseProvider implements JobProvider {
       cache: this.feeds,
       load: (token) => this.loadBoard(token),
       query,
-      options,
+      options: callOptions,
       logger: this.logger,
     });
   }

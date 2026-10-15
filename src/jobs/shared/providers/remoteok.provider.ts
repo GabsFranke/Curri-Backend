@@ -3,6 +3,8 @@ import { LoggerService } from '../../../logger/logger.service';
 import {
   JobProvider,
   ProviderCallOptions,
+  ProviderPage,
+  ProviderPageOptions,
   ProviderSearchFilter,
 } from '../../interfaces/job-provider.interface';
 import { JobListing, RemoteScope, SearchQuery } from '../../types/job.types';
@@ -18,7 +20,7 @@ import {
   stringOr,
 } from '../postings/listing-normalizers';
 import { FeedCache } from './feed-cache';
-import { FeedJob, searchFeeds } from './feed-provider.util';
+import { FEED_PAGING, FeedJob, searchFeeds } from './feed-provider.util';
 import { htmlToText } from './html-text.util';
 import {
   ProviderHttpClient,
@@ -227,7 +229,8 @@ export function remoteOkPostedDate(date: unknown, epoch: unknown): Date {
  * shared by every search, at most once per feed TTL, and searched on our
  * side ({@link searchFeeds}): a job matches when its title or its `tags`
  * hold every word of the query, and with `filters.country` it must be
- * open to that country. There is no paging. Every job is remote, so
+ * open to that country. The answer is one page ({@link FEED_PAGING}).
+ * Every job is remote, so
  * `filters.remote` is not a supported search filter. `getJob` always
  * returns null: the public detail page reads the stored posting.
  *
@@ -259,6 +262,7 @@ export class RemoteOkProvider implements JobProvider {
     'country',
   ];
   readonly queryLogTtlMs = REMOTEOK_QUERY_LOG_TTL_MS;
+  readonly paging = FEED_PAGING;
 
   private readonly logger = new LoggerService(RemoteOkProvider.name);
   private readonly http: ProviderHttpClient;
@@ -297,10 +301,26 @@ export class RemoteOkProvider implements JobProvider {
    * @throws JobProviderError (`http`) when the feed failed to load, now or
    *   recently
    */
-  search(
+  async search(
     query: SearchQuery,
     options: ProviderCallOptions = {},
   ): Promise<JobListing[]> {
+    return (await this.searchPage(query, { ...options, page: 1 })).listings;
+  }
+
+  /**
+   * {@link search} as its one page ({@link FEED_PAGING}); a later page is
+   * empty. With one feed, the page is never `incomplete`: the search fails
+   * instead when the feed is not read.
+   */
+  async searchPage(
+    query: SearchQuery,
+    options: ProviderPageOptions,
+  ): Promise<ProviderPage> {
+    const { page, ...callOptions } = options;
+    if (page > FEED_PAGING.maxPages) {
+      return { listings: [], hasMore: false };
+    }
     return searchFeeds({
       source: REMOTEOK_SOURCE,
       label: 'RemoteOK',
@@ -308,7 +328,7 @@ export class RemoteOkProvider implements JobProvider {
       cache: this.feeds,
       load: () => this.loadFeed(),
       query,
-      options,
+      options: callOptions,
       logger: this.logger,
     });
   }

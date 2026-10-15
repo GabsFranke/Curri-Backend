@@ -139,6 +139,11 @@ interface FetchedPage {
   current: boolean;
   /** Ids of the listings the provider returned, before any filtering. */
   listingIds: string[];
+  /**
+   * Whether the provider said the page is not its whole answer
+   * (`ProviderPage.incomplete`): the rows are kept, the task not logged.
+   */
+  incomplete: boolean;
 }
 
 /** A task's fetch so far: its pages and when it must be done. */
@@ -225,7 +230,9 @@ export function searchesPerLocation(
  *    `last_seen_at`) and logged. A provider that throws or hangs is reported
  *    in `failures` and not logged, so the next search retries it. A task
  *    whose provider's allowance is used up (`quota_exhausted`) is skipped
- *    quietly: neither failed nor succeeded, and not logged either.
+ *    quietly: neither failed nor succeeded, and not logged either. A task
+ *    with a page its provider marked `incomplete` keeps its postings but
+ *    is not logged, on the first page or a later one.
  * 3. **Deduplication**: cross-provider duplicates are merged by
  *    {@link DeduplicationService} and mapped back to the surviving rows.
  *
@@ -990,6 +997,7 @@ export class JobSearchService {
           ? newest >= cutoff
           : present.length === 0 || recent.length > 0,
       listingIds: present.map((listing) => listing.id),
+      incomplete: result.incomplete === true,
     };
   }
 
@@ -1013,7 +1021,8 @@ export class JobSearchService {
    * is kept. A page the request queue refused before sending it gives its
    * reservation back and is not counted. A page that found the provider's
    * allowance used up also leaves the fetch unlogged
-   * (`TaskFetch.allowanceUsedUp`).
+   * (`TaskFetch.allowanceUsedUp`), and so does an `incomplete` page (see
+   * {@link logFetch}).
    *
    * @returns how many page requests were made
    */
@@ -1135,7 +1144,8 @@ export class JobSearchService {
    * Logs a task's fetch: the posting ids of every page, in order. Only a
    * successful first page gets here, so a failed task is retried next
    * time. A fetch whose later page found the allowance used up is not
-   * logged either.
+   * logged either, nor one with a page the provider marked `incomplete`
+   * (its postings are kept and returned; the next search asks again).
    */
   private async logFetch({
     task,
@@ -1146,6 +1156,12 @@ export class JobSearchService {
       return;
     }
     const { provider, query } = task;
+    if (pages.some((page) => page.incomplete)) {
+      this.logger.debug(
+        `${provider.source} "${query.text}": answer incomplete; keeping its ${pages.length} page(s), unlogged`,
+      );
+      return;
+    }
     try {
       await this.queryLog.record(
         provider.source,

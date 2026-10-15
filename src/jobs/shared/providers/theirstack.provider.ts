@@ -250,7 +250,9 @@ export function markdownToText(markdown: string): string {
  * logged once, never shown to the user):
  * - a 402 pauses it for the recheck wait;
  * - a 200 with `metadata.truncated_results` above 0 (jobs withheld for
- *   lack of credits) returns the jobs it got, then pauses it the same way.
+ *   lack of credits) pauses it the same way, returning the jobs it got as
+ *   an `incomplete` page (kept, not query-logged), or failing as
+ *   `quota_exhausted` when it got none.
  *
  * A 429 waits out a short window (`RateLimit` headers, see
  * {@link theirStackWaitMs}); a used-up hourly or daily window pauses the
@@ -351,7 +353,8 @@ export class TheirStackProvider implements JobProvider {
   /**
    * One page of {@link search} (`page` 1 to 3, sent as `page - 1`).
    * `hasMore` is whether a full page came back with no job withheld for
-   * lack of credits; `newestPostedAt` is the newest raw posting date.
+   * lack of credits; `newestPostedAt` is the newest raw posting date; the
+   * page is `incomplete` when jobs were withheld.
    */
   async searchPage(
     query: SearchQuery,
@@ -397,6 +400,9 @@ export class TheirStackProvider implements JobProvider {
     const listings = this.transformJobs(jobs as unknown[]);
     const truncated = truncatedResults(response.metadata);
     if (truncated > 0) {
+      if (listings.length === 0) {
+        throw this.allowance.exhausted('credits ran out');
+      }
       this.allowance.pauseUntil(
         Date.now() + this.allowance.recheckMs,
         'credits ran out',
@@ -411,9 +417,10 @@ export class TheirStackProvider implements JobProvider {
           : undefined,
       ),
     );
-    return newestPostedAt
+    const answer: ProviderPage = newestPostedAt
       ? { listings, hasMore, newestPostedAt }
       : { listings, hasMore };
+    return truncated > 0 ? { ...answer, incomplete: true } : answer;
   }
 
   /** Whether a search may be sent: false while the credits are used up. */

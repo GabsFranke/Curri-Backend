@@ -57,7 +57,7 @@ describe('FeedCache', () => {
     expect(cache.size).toBe(2);
   });
 
-  it('answers from memory while fresh, and loads again once the TTL passed', async () => {
+  it('answers from memory while fresh, and reloads once the TTL passed', async () => {
     const cache = new FeedCache<number>({ ttlMs: MINUTE });
     let version = 0;
     const load = jest.fn(async () => ++version);
@@ -65,9 +65,59 @@ describe('FeedCache', () => {
     await expect(cache.get('all', load)).resolves.toBe(1);
     jest.setSystemTime(T0 + MINUTE - 1);
     await expect(cache.get('all', load)).resolves.toBe(1);
+    expect(load).toHaveBeenCalledTimes(1);
     jest.setSystemTime(T0 + MINUTE);
+    await expect(cache.get('all', load)).resolves.toBe(1);
+    await jest.advanceTimersByTimeAsync(0);
     await expect(cache.get('all', load)).resolves.toBe(2);
     expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('serves an expired feed at once while one reload runs, and replaces it when the reload succeeds', async () => {
+    const cache = new FeedCache<string>({ ttlMs: MINUTE });
+    await cache.get('all', async () => 'old');
+    jest.setSystemTime(T0 + MINUTE + 1);
+    const reload = deferredLoad<string>();
+
+    // A caller with no time to wait still gets the stale feed.
+    await expect(
+      cache.get('all', reload.load, { deadline: Date.now() }),
+    ).resolves.toBe('old');
+    await expect(cache.get('all', reload.load)).resolves.toBe('old');
+    await jest.advanceTimersByTimeAsync(0);
+    expect(reload.load).toHaveBeenCalledTimes(1);
+
+    reload.resolve('new');
+    await jest.advanceTimersByTimeAsync(0);
+    await expect(cache.get('all', reload.load)).resolves.toBe('new');
+    expect(reload.load).toHaveBeenCalledTimes(1);
+  });
+
+  it('remembers a failed reload like a failed load, no longer serving the stale feed', async () => {
+    const cache = new FeedCache<string>({ ttlMs: MINUTE });
+    const failure = new Error('HTTP 503');
+    await cache.get('all', async () => 'old');
+    jest.setSystemTime(T0 + MINUTE);
+    const reload = jest.fn<Promise<string>, []>().mockRejectedValue(failure);
+
+    await expect(cache.get('all', reload)).resolves.toBe('old');
+    await jest.advanceTimersByTimeAsync(0);
+
+    await expect(cache.get('all', reload)).rejects.toBe(failure);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('serves a stale feed for at most one more TTL, then loads it cold', async () => {
+    const cache = new FeedCache<string>({ ttlMs: MINUTE });
+    await cache.get('all', async () => 'old');
+    jest.setSystemTime(T0 + 2 * MINUTE);
+    const feed = deferredLoad<string>();
+
+    const cold = cache.get('all', feed.load);
+    await jest.advanceTimersByTimeAsync(0);
+    feed.resolve('new');
+
+    await expect(cold).resolves.toBe('new');
   });
 
   it(`remembers a failed load for failureTtlMs (default ${DEFAULT_FEED_FAILURE_TTL_MS / MINUTE} min)`, async () => {
@@ -176,15 +226,20 @@ describe('FeedCache', () => {
     await expect(waiting).rejects.toBe(failure);
   });
 
-  it('drops expired entries, those of other keys too, at most once per TTL', async () => {
+  it('drops spent entries, those of other keys too, at most once per TTL', async () => {
     const cache = new FeedCache<string>({ ttlMs: MINUTE });
     await cache.get('a', async () => 'a');
     await cache.get('b', async () => 'b');
     expect(cache.size).toBe(2);
 
+    // Expired but still served stale for one more TTL: kept.
     jest.setSystemTime(T0 + MINUTE);
     await cache.get('c', async () => 'c');
+    expect(cache.size).toBe(3);
 
-    expect(cache.size).toBe(1);
+    jest.setSystemTime(T0 + 2 * MINUTE);
+    await cache.get('d', async () => 'd');
+
+    expect(cache.size).toBe(2);
   });
 });

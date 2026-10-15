@@ -573,18 +573,46 @@ describe('TheirStackProvider', () => {
       expect(provider.canSearch()).toBe(true);
     });
 
-    it('returns the jobs of a truncated answer, then pauses', async () => {
+    it('returns the jobs of a truncated answer as an incomplete page, then pauses', async () => {
       mockPost.mockResolvedValueOnce(response(jobs(25), 4));
 
       const page = await searchRemote();
 
       expect(page.listings).toHaveLength(25);
       expect(page.hasMore).toBe(false);
+      expect(page.incomplete).toBe(true);
       expect(mockWarn).toHaveBeenCalledWith(
         expect.stringContaining('TheirStack: credits ran out; searches paused'),
       );
       expect(provider.canSearch()).toBe(false);
       jest.setSystemTime(NOW + DEFAULT_QUOTA_RECHECK_MS);
+      expect(provider.canSearch()).toBe(true);
+    });
+
+    it('fails a truncated answer without jobs as quota_exhausted, then pauses', async () => {
+      mockPost.mockResolvedValueOnce(response([], 25));
+
+      const error = await searchRemote().catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(JobProviderError);
+      expect(error).toMatchObject({
+        kind: 'quota_exhausted',
+        message: 'TheirStack allowance used up: credits ran out',
+      });
+      expect(mockWarn).toHaveBeenCalledWith(
+        expect.stringContaining('TheirStack: credits ran out; searches paused'),
+      );
+      expect(provider.canSearch()).toBe(false);
+      jest.setSystemTime(NOW + DEFAULT_QUOTA_RECHECK_MS);
+      expect(provider.canSearch()).toBe(true);
+    });
+
+    it('is a complete page when no job was withheld', async () => {
+      mockPost.mockResolvedValueOnce(response(jobs(3)));
+
+      const page = await searchRemote();
+
+      expect(page).not.toHaveProperty('incomplete');
       expect(provider.canSearch()).toBe(true);
     });
   });

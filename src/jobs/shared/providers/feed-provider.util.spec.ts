@@ -1,9 +1,11 @@
 import { LoggerService } from '../../../logger/logger.service';
+import { ProviderPage } from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
 import { JobProviderError } from '../errors/job-errors';
 import { FeedCache, FeedMissingError } from './feed-cache';
 import {
   DEFAULT_FEED_MAX_MATCHES,
+  FEED_PAGING,
   FeedJob,
   SearchFeedsArgs,
   searchFeeds,
@@ -52,11 +54,11 @@ describe('searchFeeds', () => {
   let cache: FeedCache<readonly FeedJob[]>;
 
   /** Searches `feeds` (by key) for `query`, through the shared cache. */
-  function search(
+  function searchPage(
     feeds: Record<string, readonly FeedJob[]>,
     query: SearchQuery,
     overrides: Partial<SearchFeedsArgs> = {},
-  ): Promise<JobListing[]> {
+  ): Promise<ProviderPage> {
     return searchFeeds({
       source: 'board',
       label: 'Board',
@@ -67,6 +69,15 @@ describe('searchFeeds', () => {
       logger: logger as unknown as LoggerService,
       ...overrides,
     });
+  }
+
+  /** The listings of {@link searchPage}. */
+  async function search(
+    feeds: Record<string, readonly FeedJob[]>,
+    query: SearchQuery,
+    overrides: Partial<SearchFeedsArgs> = {},
+  ): Promise<JobListing[]> {
+    return (await searchPage(feeds, query, overrides)).listings;
   }
 
   beforeEach(() => {
@@ -336,6 +347,105 @@ describe('searchFeeds', () => {
   });
 
   it('answers nothing, without failing, when there is no feed to search', async () => {
-    await expect(search({}, { query: 'frontend' })).resolves.toEqual([]);
+    await expect(searchPage({}, { query: 'frontend' })).resolves.toEqual({
+      listings: [],
+      hasMore: false,
+    });
+  });
+
+  describe('incomplete answers', () => {
+    it('is one complete page, with no more, when every feed loaded', async () => {
+      const page = await searchPage(
+        { a: [job('a-1')], b: [job('b-1')] },
+        { query: 'frontend' },
+      );
+
+      expect(page).toEqual({ listings: expect.any(Array), hasMore: false });
+      expect(ids(page.listings).sort()).toEqual(['a-1', 'b-1']);
+      expect(FEED_PAGING).toEqual({
+        pageSize: DEFAULT_FEED_MAX_MATCHES,
+        maxPages: 1,
+      });
+    });
+
+    it('is incomplete while one feed is still loading', async () => {
+      const load = jest.fn((key: string) =>
+        key === 'slow'
+          ? new Promise<readonly FeedJob[]>((resolve) => {
+              setTimeout(() => resolve([job('slow-1')]), 5_000);
+            })
+          : Promise.resolve([job('fast-1')]),
+      );
+
+      const pending = searchPage(
+        {},
+        { query: 'frontend' },
+        { keys: ['fast', 'slow'], load, options: { deadline: T0 + 2_000 } },
+      );
+      await jest.advanceTimersByTimeAsync(1_000);
+
+      expect(await pending).toEqual({
+        listings: [expect.objectContaining({ id: 'fast-1' })],
+        hasMore: false,
+        incomplete: true,
+      });
+    });
+
+    it('is incomplete when one feed failed', async () => {
+      const load = jest.fn(async (key: string) => {
+        if (key === 'broken') {
+          throw new JobProviderError('board', 'http', 'Board error: HTTP 500');
+        }
+        return [job('ok-1')];
+      });
+
+      const page = await searchPage(
+        {},
+        { query: 'frontend' },
+        { keys: ['ok', 'broken'], load },
+      );
+
+      expect(page.incomplete).toBe(true);
+      expect(ids(page.listings)).toEqual(['ok-1']);
+    });
+
+    it('is complete when the feed left out is missing (an unknown company)', async () => {
+      const load = jest.fn(async (key: string) => {
+        if (key === 'acme') {
+          throw new FeedMissingError('HTTP 404');
+        }
+        return [job('ok-1')];
+      });
+
+      const page = await searchPage(
+        {},
+        { query: 'frontend' },
+        { keys: ['ok', 'acme'], load },
+      );
+
+      expect(page).toEqual({
+        listings: [expect.objectContaining({ id: 'ok-1' })],
+        hasMore: false,
+      });
+    });
+
+    it('is complete when an expired feed is served stale while it reloads', async () => {
+      let version = 0;
+      const load = jest.fn(async () => [job(`v${++version}`)]);
+      const args = { keys: ['all'], load };
+
+      await searchPage({}, { query: 'frontend' }, args);
+      jest.setSystemTime(T0 + 60 * 60 * 1000);
+      const stale = await searchPage({}, { query: 'frontend' }, args);
+      await jest.advanceTimersByTimeAsync(0);
+      const fresh = await searchPage({}, { query: 'frontend' }, args);
+
+      expect(stale).toEqual({
+        listings: [expect.objectContaining({ id: 'v1' })],
+        hasMore: false,
+      });
+      expect(ids(fresh.listings)).toEqual(['v2']);
+      expect(load).toHaveBeenCalledTimes(2);
+    });
   });
 });

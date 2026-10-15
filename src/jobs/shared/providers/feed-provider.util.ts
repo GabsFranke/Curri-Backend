@@ -1,5 +1,9 @@
 import { LoggerService } from '../../../logger/logger.service';
-import { ProviderCallOptions } from '../../interfaces/job-provider.interface';
+import {
+  ProviderCallOptions,
+  ProviderPage,
+  ProviderPaging,
+} from '../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../types/job.types';
 import { isOpenToCountry } from '../countries/eligibility.util';
 import { JobProviderError } from '../errors/job-errors';
@@ -8,6 +12,16 @@ import { matchesSearch } from './feed-search.util';
 
 /** Most listings one {@link searchFeeds} returns by default. */
 export const DEFAULT_FEED_MAX_MATCHES = 60;
+
+/**
+ * Paging of a provider searched with {@link searchFeeds}: its whole answer
+ * is one page, so the page can say when it is incomplete
+ * (`ProviderPage.incomplete`).
+ */
+export const FEED_PAGING: ProviderPaging = {
+  pageSize: DEFAULT_FEED_MAX_MATCHES,
+  maxPages: 1,
+};
 
 /** One job of a whole feed: its listing, and the tags it is matched on too. */
 export interface FeedJob {
@@ -61,8 +75,13 @@ export interface SearchFeedsArgs {
  * With no feed ready by the deadline (every one still loading, or still
  * loading and failed) there is no answer: it fails as `timeout`, so an
  * empty result is never taken (and query-logged) as "nothing matched".
+ * An answer that left out a feed still loading or failed is `incomplete`
+ * (its listings are kept, but not query-logged); a missing feed (an
+ * unknown company, {@link FeedMissingError}) does not make it so, as it
+ * stays missing.
  *
- * @returns copies of the matching listings
+ * @returns one page ({@link FEED_PAGING}) of copies of the matching
+ *   listings, with no more after it
  * @throws JobProviderError `http` when every feed failed and none was read;
  *   `timeout` when no feed was read and some are still loading
  */
@@ -76,7 +95,7 @@ export async function searchFeeds({
   options = {},
   logger,
   maxMatches = DEFAULT_FEED_MAX_MATCHES,
-}: SearchFeedsArgs): Promise<JobListing[]> {
+}: SearchFeedsArgs): Promise<ProviderPage> {
   const loadLogged = async (key: string): Promise<readonly FeedJob[]> => {
     try {
       return await load(key);
@@ -102,10 +121,14 @@ export async function searchFeeds({
   let skipped = 0;
   let firstFailure: unknown;
   let failed = 0;
+  let missing = 0;
   for (const outcome of outcomes) {
     if (outcome.status === 'rejected') {
       failed += 1;
       firstFailure ??= outcome.reason;
+      if (outcome.reason instanceof FeedMissingError) {
+        missing += 1;
+      }
     } else if (outcome.value === undefined) {
       skipped += 1;
     } else {
@@ -148,10 +171,13 @@ export async function searchFeeds({
     )
     .map(({ listing }) => listing);
 
-  return matches
+  const listings = matches
     .sort(newestFirst)
     .slice(0, maxMatches)
     .map((listing) => ({ ...listing }));
+  return skipped + failed - missing > 0
+    ? { listings, hasMore: false, incomplete: true }
+    : { listings, hasMore: false };
 }
 
 /** Newest `postedDate` first; undated or invalid dates last. */

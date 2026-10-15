@@ -70,6 +70,13 @@ export interface ProviderPage {
    * enough to read the next one is judged on it.
    */
   newestPostedAt?: Date;
+  /**
+   * true when the provider knows the page is not its whole answer (a feed
+   * still loading or failed, details left out, jobs withheld for lack of
+   * credits). Its listings are kept, but the search is not query-logged,
+   * so the next search asks again.
+   */
+  incomplete?: boolean;
 }
 
 /**

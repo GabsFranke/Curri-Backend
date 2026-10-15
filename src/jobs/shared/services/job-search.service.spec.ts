@@ -683,6 +683,86 @@ describe('JobSearchService', () => {
     );
   });
 
+  describe('incomplete answers', () => {
+    const USER = 'auth0|incomplete-user';
+
+    it('keeps the rows of an incomplete first page but logs nothing, on the public board', async () => {
+      let incomplete = true;
+      const provider = new PagedProvider(async (query, page) => ({
+        ...pageOf(query.query, page, { hasMore: false }),
+        ...(incomplete ? { incomplete: true } : {}),
+      }));
+      const { service, logger, db } = buildHarness([provider]);
+
+      const first = await service.search([{ query: 'react' }]);
+      incomplete = false;
+      const second = await service.search([{ query: 'react' }]);
+      const third = await service.search([{ query: 'react' }]);
+
+      expect(first.jobs.map((job) => job.id)).toEqual([
+        'react-1-1',
+        'react-1-2',
+      ]);
+      expect(first).toMatchObject({
+        failures: [],
+        degraded: false,
+        unavailable: false,
+      });
+      expect(logger.debug).toHaveBeenCalledWith(
+        'provider-a "react": answer incomplete; keeping its 1 page(s), unlogged',
+      );
+      // Asked again after the incomplete answer, then logged and reused.
+      expect(second.jobs).toHaveLength(2);
+      expect(third.jobs).toHaveLength(2);
+      expect(provider.searchPage).toHaveBeenCalledTimes(2);
+      expect(db.fetches).toHaveLength(1);
+    });
+
+    it("keeps the rows of an incomplete first page but logs nothing, in a user's run", async () => {
+      const provider = new PagedProvider(async (query, page) => ({
+        ...pageOf(query.query, page, { hasMore: false }),
+        incomplete: true,
+      }));
+      const { service, db } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([{ query: 'react' }], {
+        budgetUserId: USER,
+      });
+
+      expect(result.postings).toHaveLength(2);
+      expect(result).toMatchObject({ failures: [], succeededTasks: 1 });
+      expect(db.fetches).toEqual([]);
+    });
+
+    it('keeps every page read when a later page is incomplete, logging nothing', async () => {
+      const provider = new PagedProvider(async (query, page) =>
+        page === 2
+          ? {
+              ...pageOf(query.query, page, { hasMore: false }),
+              incomplete: true,
+            }
+          : pageOf(query.query, page),
+      );
+      const { service, logger, db } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([{ query: 'react' }], {
+        budgetUserId: USER,
+      });
+
+      expect(result.postings.map((row) => row.external_id)).toEqual([
+        'react-1-1',
+        'react-1-2',
+        'react-2-1',
+        'react-2-2',
+      ]);
+      expect(result.providerCalls).toBe(2);
+      expect(db.fetches).toEqual([]);
+      expect(logger.debug).toHaveBeenCalledWith(
+        'provider-a "react": answer incomplete; keeping its 2 page(s), unlogged',
+      );
+    });
+  });
+
   describe('used-up allowance', () => {
     const USER = 'auth0|allowance-user';
 

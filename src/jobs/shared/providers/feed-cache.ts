@@ -23,7 +23,10 @@ export class FeedMissingError extends Error {
 
 /** Configuration of a {@link FeedCache}. */
 export interface FeedCacheOptions {
-  /** How long a loaded feed stays fresh. */
+  /**
+   * How long a loaded feed stays fresh; it is then served stale while it
+   * reloads, for at most one more `ttlMs`.
+   */
   ttlMs: number;
   /** How long a failed load is remembered (default {@link DEFAULT_FEED_FAILURE_TTL_MS}). */
   failureTtlMs?: number;
@@ -44,7 +47,7 @@ export interface FeedWaitOptions {
 
 type FeedEntry<T> =
   | { state: 'loading'; promise: Promise<T> }
-  | { state: 'ready'; value: T; expiresAt: number }
+  | { state: 'ready'; value: T; expiresAt: number; reloading?: boolean }
   | { state: 'failed'; error: unknown; expiresAt: number };
 
 /**
@@ -54,10 +57,18 @@ type FeedEntry<T> =
  * {@link get} answers a fresh feed from memory, or waits for the one load
  * in flight. A load runs on its own, never on one caller's signal, so a
  * caller that gives up cancels nothing and the next caller finds the
- * result. A load that throws is remembered for `failureTtlMs` (its error
- * is thrown again meanwhile), so a failing feed is not hammered; one that
- * throws {@link FeedMissingError} for `missingTtlMs`. Expired entries are
- * dropped when touched, and all of them at most once per `ttlMs`.
+ * result.
+ *
+ * An expired feed is served stale while one reload runs, and replaced
+ * when the reload succeeds, so only a cold start (a key never loaded, or
+ * one dropped) makes a caller wait. A stale feed is served for at most one
+ * more `ttlMs`; past that it is dropped and loaded cold.
+ *
+ * A load that throws, the first one or a reload, is remembered for
+ * `failureTtlMs` (its error is thrown again meanwhile, and a stale feed is
+ * no longer served), so a failing feed is not hammered; one that throws
+ * {@link FeedMissingError} for `missingTtlMs`. Spent entries are dropped
+ * when touched, and all of them at most once per `ttlMs`.
  */
 export class FeedCache<T> {
   readonly ttlMs: number;
@@ -74,10 +85,11 @@ export class FeedCache<T> {
   }
 
   /**
-   * The feed of `key`: fresh from memory, else from the load in flight,
-   * else from a new `load()`. The caller waits for a load until its
-   * `signal` aborts or its `deadline` minus {@link FEED_WAIT_MARGIN_MS}
-   * passes; then it gets undefined while the load goes on.
+   * The feed of `key`: from memory (fresh, or stale while `load()` reloads
+   * it), else from the load in flight, else from a new `load()`. The caller
+   * waits for a load until its `signal` aborts or its `deadline` minus
+   * {@link FEED_WAIT_MARGIN_MS} passes; then it gets undefined while the
+   * load goes on.
    *
    * @returns the feed, or undefined when the caller stopped waiting first
    * @throws the error of the load, also while it is remembered
@@ -90,11 +102,15 @@ export class FeedCache<T> {
     const now = Date.now();
     this.sweep(now);
     let entry = this.entries.get(key);
-    if (entry && entry.state !== 'loading' && entry.expiresAt <= now) {
+    if (entry && this.isSpent(entry, now)) {
       this.entries.delete(key);
       entry = undefined;
     }
     if (entry?.state === 'ready') {
+      if (entry.expiresAt <= now && !entry.reloading) {
+        entry.reloading = true;
+        void this.start(key, load, entry);
+      }
       return entry.value;
     }
     if (entry?.state === 'failed') {
@@ -111,11 +127,21 @@ export class FeedCache<T> {
     return this.entries.size;
   }
 
-  /** Starts the load of `key` and records its outcome when it settles. */
-  private start(key: string, load: () => Promise<T>): Promise<T> {
+  /**
+   * Starts the load of `key` and records its outcome when it settles. A
+   * reload of `stale` leaves it in place (served meanwhile) and replaces
+   * it when it settles; a first load is recorded as loading.
+   */
+  private start(
+    key: string,
+    load: () => Promise<T>,
+    stale?: FeedEntry<T>,
+  ): Promise<T> {
     const promise = Promise.resolve().then(() => load());
-    const entry: FeedEntry<T> = { state: 'loading', promise };
-    this.entries.set(key, entry);
+    const entry: FeedEntry<T> = stale ?? { state: 'loading', promise };
+    if (!stale) {
+      this.entries.set(key, entry);
+    }
     promise.then(
       (value) => {
         if (this.entries.get(key) === entry) {
@@ -182,14 +208,29 @@ export class FeedCache<T> {
     }
   }
 
-  /** Drops every expired entry, at most once per `ttlMs`. */
+  /**
+   * Whether `entry` is no longer served at `now`: a failure past its
+   * memory, or a feed stale for more than one `ttlMs` and not reloading.
+   */
+  private isSpent(entry: FeedEntry<T>, now: number): boolean {
+    switch (entry.state) {
+      case 'loading':
+        return false;
+      case 'failed':
+        return entry.expiresAt <= now;
+      case 'ready':
+        return !entry.reloading && entry.expiresAt + this.ttlMs <= now;
+    }
+  }
+
+  /** Drops every spent entry, at most once per `ttlMs`. */
   private sweep(now: number): void {
     if (now - this.lastSweep < this.ttlMs) {
       return;
     }
     this.lastSweep = now;
     for (const [key, entry] of this.entries) {
-      if (entry.state !== 'loading' && entry.expiresAt <= now) {
+      if (this.isSpent(entry, now)) {
         this.entries.delete(key);
       }
     }

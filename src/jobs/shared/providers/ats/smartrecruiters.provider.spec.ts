@@ -437,6 +437,65 @@ describe('SmartRecruitersProvider', () => {
     });
   });
 
+  describe('incomplete answers', () => {
+    const pageOf = (options: { deadline?: number } = {}) =>
+      provider.searchPage({ query: 'armis' }, { ...options, page: 1 });
+
+    it('answers one complete page when every match has its detail', async () => {
+      expect(provider.paging).toEqual({ pageSize: 60, maxPages: 1 });
+      const page = await pageOf();
+
+      expect(page.listings.map((l) => l.id)).toEqual([GB_SALES, ES_ARCHITECT]);
+      expect(page).not.toHaveProperty('incomplete');
+      await expect(
+        provider.searchPage({ query: 'armis' }, { page: 2 }),
+      ).resolves.toEqual({ listings: [], hasMore: false });
+    });
+
+    it('is incomplete when a match is over the cap of details', async () => {
+      process.env.SMARTRECRUITERS_MAX_DETAILS = '1';
+      provider = new SmartRecruitersProvider();
+
+      expect(await pageOf()).toMatchObject({
+        listings: [expect.objectContaining({ id: GB_SALES })],
+        incomplete: true,
+      });
+    });
+
+    it('is incomplete when a detail is still loading', async () => {
+      answers[`${POSTINGS}/${GB_SALES}`] = new Promise(() => undefined);
+
+      const pending = pageOf({ deadline: T0 + 2_000 });
+      await jest.advanceTimersByTimeAsync(1_000);
+
+      expect(await pending).toMatchObject({
+        listings: [expect.objectContaining({ id: ES_ARCHITECT })],
+        incomplete: true,
+      });
+    });
+
+    it('is incomplete when a detail failed, but not when its posting is gone (404)', async () => {
+      answers[`${POSTINGS}/${GB_SALES}`] = axiosError(400);
+      expect(await pageOf()).toMatchObject({ incomplete: true });
+
+      provider = new SmartRecruitersProvider();
+      answers[`${POSTINGS}/${GB_SALES}`] = axiosError(404);
+      expect(await pageOf()).not.toHaveProperty('incomplete');
+    });
+
+    it('is incomplete when a company feed failed', async () => {
+      answers[CANVA] = axiosError(400);
+
+      expect(await pageOf()).toMatchObject({
+        listings: [
+          expect.objectContaining({ id: GB_SALES }),
+          expect.objectContaining({ id: ES_ARCHITECT }),
+        ],
+        incomplete: true,
+      });
+    });
+  });
+
   describe('search', () => {
     it('reads who may apply from the country, unknown without one', async () => {
       answers[POSTINGS] = {

@@ -3,6 +3,8 @@ import { LoggerService } from '../../../../logger/logger.service';
 import {
   JobProvider,
   ProviderCallOptions,
+  ProviderPage,
+  ProviderPageOptions,
   ProviderSearchFilter,
 } from '../../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../../types/job.types';
@@ -15,7 +17,7 @@ import {
   stringOr,
 } from '../../postings/listing-normalizers';
 import { FeedCache, FeedMissingError } from '../feed-cache';
-import { FeedJob, searchFeeds } from '../feed-provider.util';
+import { FEED_PAGING, FeedJob, searchFeeds } from '../feed-provider.util';
 import { htmlToText } from '../html-text.util';
 import {
   ProviderHttpClient,
@@ -194,6 +196,7 @@ export class SmartRecruitersProvider implements JobProvider {
     'remote',
   ];
   readonly queryLogTtlMs = SMARTRECRUITERS_QUERY_LOG_TTL_MS;
+  readonly paging = FEED_PAGING;
 
   private readonly logger = new LoggerService(SmartRecruitersProvider.name);
   private readonly http: ProviderHttpClient;
@@ -253,19 +256,38 @@ export class SmartRecruitersProvider implements JobProvider {
     query: SearchQuery,
     options: ProviderCallOptions = {},
   ): Promise<JobListing[]> {
-    const matches = await searchFeeds({
+    return (await this.searchPage(query, { ...options, page: 1 })).listings;
+  }
+
+  /**
+   * {@link search} as its one page ({@link FEED_PAGING}): `incomplete`
+   * when it left out a company still loading or failed, or a match over
+   * the cap of details, or whose detail failed or is still loading (a
+   * posting whose detail answers 404 is gone, and does not count). A later
+   * page is empty.
+   */
+  async searchPage(
+    query: SearchQuery,
+    options: ProviderPageOptions,
+  ): Promise<ProviderPage> {
+    const { page, ...callOptions } = options;
+    if (page > FEED_PAGING.maxPages) {
+      return { listings: [], hasMore: false };
+    }
+    const feedPage = await searchFeeds({
       source: SMARTRECRUITERS_SOURCE,
       label: 'SmartRecruiters',
       keys: atsSlugs(this.companies),
       cache: this.feeds,
       load: (company) => this.loadCompany(company),
       query,
-      options,
+      options: callOptions,
       logger: this.logger,
     });
+    const matches = feedPage.listings;
 
     const picked = matches.slice(0, this.maxDetails);
-    const { signal, deadline } = options;
+    const { signal, deadline } = callOptions;
     const outcomes = await Promise.allSettled(
       picked.map((listing) =>
         this.details.get(listing.url, () => this.loadDetail(listing.url), {
@@ -278,9 +300,13 @@ export class SmartRecruitersProvider implements JobProvider {
     const listings: JobListing[] = [];
     let notLoaded = 0;
     let failed = 0;
+    let gone = 0;
     outcomes.forEach((outcome, index) => {
       if (outcome.status === 'rejected') {
         failed += 1;
+        if (outcome.reason instanceof FeedMissingError) {
+          gone += 1;
+        }
       } else if (outcome.value === undefined) {
         notLoaded += 1;
       } else {
@@ -300,7 +326,9 @@ export class SmartRecruitersProvider implements JobProvider {
         `SmartRecruiters: no posting detail loaded in time (${notLoaded} still loading, ${failed} failed)`,
       );
     }
-    return listings;
+    return feedPage.incomplete || overCap + notLoaded + failed - gone > 0
+      ? { listings, hasMore: false, incomplete: true }
+      : { listings, hasMore: false };
   }
 
   /** SmartRecruiters postings are searched through their lists: always null. */
