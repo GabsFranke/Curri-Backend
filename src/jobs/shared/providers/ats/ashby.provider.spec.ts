@@ -263,6 +263,33 @@ describe('AshbyProvider', () => {
       expect(mockWarn).toHaveBeenCalledTimes(1);
     });
 
+    it('counts a board none of whose listed jobs can be read as failed', async () => {
+      boards['/posting-api/job-board/zapier'] = {
+        jobs: [
+          { id: 'x', title: ' ' },
+          { ...ZAPIER.jobs[0], isListed: false },
+        ],
+      };
+
+      const found = await provider.search({ query: 'manager' });
+
+      expect(found.map((l) => l.id)).toEqual([US_OR_EU]);
+      expect(mockWarn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Ashby: feed "zapier" failed to load (Ashby board "zapier": none of its 1 listed jobs could be read)',
+        ),
+      );
+    });
+
+    it('reads a board of unlisted jobs only as an empty board, not a failure', async () => {
+      const found = await searchJobs([{ ...ZAPIER.jobs[0], isListed: false }]);
+
+      expect(found).toEqual([]);
+      expect(mockWarn).not.toHaveBeenCalledWith(
+        expect.stringContaining('failed to load'),
+      );
+    });
+
     it('counts a board of unexpected shape as failed', async () => {
       boards['/posting-api/job-board/zapier'] = { apiVersion: '1' };
 

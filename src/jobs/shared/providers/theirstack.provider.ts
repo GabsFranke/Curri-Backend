@@ -417,6 +417,16 @@ export class TheirStackProvider implements JobProvider {
         'credits ran out',
       );
     }
+    if (jobs.length > 0 && listings.length === 0) {
+      // A changed job shape, not "nothing matched": fail, so it is not query-logged.
+      const reason = `none of the ${jobs.length} jobs of the page could be read`;
+      this.logger.warn(`${THEIRSTACK_LABEL}: ${reason}`);
+      throw new JobProviderError(
+        THEIRSTACK_SOURCE,
+        'invalid_response',
+        `${THEIRSTACK_LABEL}: ${reason}`,
+      );
+    }
     const hasMore =
       truncated === 0 && jobs.length >= THEIRSTACK_PAGING.pageSize;
     const newestPostedAt = newestDate(

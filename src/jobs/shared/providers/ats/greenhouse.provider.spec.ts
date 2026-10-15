@@ -253,6 +253,21 @@ describe('GreenhouseProvider', () => {
       expect(error).toMatchObject({ provider: 'greenhouse', kind: 'http' });
     });
 
+    it('counts a board none of whose jobs can be read as failed', async () => {
+      boards['/v1/boards/gitlab/jobs'] = {
+        jobs: [{ id: 1, title: ' ' }, { title: 'No id' }],
+      };
+
+      const found = await provider.search({ query: 'web' });
+
+      expect(found).toHaveLength(2);
+      expect(mockWarn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Greenhouse: feed "gitlab" failed to load (Greenhouse board "gitlab": none of its 2 jobs could be read)',
+        ),
+      );
+    });
+
     it('counts a board of unexpected shape as failed', async () => {
       boards['/v1/boards/gitlab/jobs'] = { jobs: 'nope' } as unknown as Board;
 

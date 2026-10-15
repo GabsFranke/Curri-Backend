@@ -281,7 +281,7 @@ export class LeverProvider implements JobProvider {
    *
    * @throws FeedMissingError when the company answers 404
    * @throws JobProviderError when the request fails, or (`invalid_response`)
-   *   when the response is not an array
+   *   when the response is not an array or none of its postings can be read
    */
   private async loadCompany(entry: string): Promise<readonly FeedJob[]> {
     const eu = entry.toLowerCase().startsWith(LEVER_EU_PREFIX);
@@ -316,6 +316,14 @@ export class LeverProvider implements JobProvider {
       if (listing) {
         feed.push({ listing });
       }
+    }
+    if (postings.length > 0 && feed.length === 0) {
+      // A changed posting shape, not an empty board.
+      throw new JobProviderError(
+        LEVER_SOURCE,
+        'invalid_response',
+        `Lever company "${entry}": none of its ${postings.length} postings could be read`,
+      );
     }
     return feed;
   }

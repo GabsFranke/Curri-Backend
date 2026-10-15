@@ -793,6 +793,32 @@ describe('SerpApiProvider', () => {
       expect(allLogs()).not.toContain(KEY);
     });
 
+    it('fails invalid_response, warning, when no job of a page can be read', async () => {
+      mockGet.mockResolvedValueOnce(
+        response([job({ title: ' ' }), job({ job_id: undefined })]),
+      );
+
+      const error = await searchAr().catch((e: unknown) => e);
+
+      expect(error).toMatchObject({
+        kind: 'invalid_response',
+        message:
+          'Google Jobs (SerpApi): none of the 2 jobs of the page could be read',
+      });
+      expect(mockWarn).toHaveBeenCalledWith(
+        'Google Jobs (SerpApi): none of the 2 jobs of the page could be read',
+      );
+    });
+
+    it('answers an empty page when the search found no job', async () => {
+      mockGet.mockResolvedValueOnce(response([]));
+
+      await expect(searchAr()).resolves.toEqual({
+        listings: [],
+        hasMore: false,
+      });
+    });
+
     it('fails invalid_response when jobs_results is not an array', async () => {
       mockGet.mockResolvedValueOnce({
         data: { search_metadata: { status: 'Success' }, jobs_results: {} },

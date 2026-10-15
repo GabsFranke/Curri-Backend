@@ -329,15 +329,47 @@ describe('WorkableProvider', () => {
     it('reads hasMore and the newest date before skipping jobs', async () => {
       mockGet.mockResolvedValueOnce(
         page(
-          [job({ url: '', created: '2026-10-20T00:00:00Z' }), job({ id: '' })],
+          [
+            job({ url: '', created: '2026-10-20T00:00:00Z' }),
+            job({ id: '' }),
+            job({ id: 'kept', created: '2026-10-01T00:00:00Z' }),
+          ],
           'token-2',
         ),
       );
 
       await expect(provider.searchPage(query, { page: 1 })).resolves.toEqual({
-        listings: [],
+        listings: [expect.objectContaining({ id: 'kept' })],
         hasMore: true,
         newestPostedAt: new Date('2026-10-20T00:00:00Z'),
+      });
+    });
+
+    it('fails invalid_response, warning, when no job of a page can be read', async () => {
+      mockGet.mockResolvedValueOnce(
+        page([job({ url: '' }), job({ id: '' })], 'token-2'),
+      );
+
+      const error = await provider
+        .searchPage(query, { page: 1 })
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(JobProviderError);
+      expect(error).toMatchObject({
+        kind: 'invalid_response',
+        message: 'Workable API: none of the 2 jobs of the page could be read',
+      });
+      expect(mockWarn).toHaveBeenCalledWith(
+        'Workable API: none of the 2 jobs of the page could be read',
+      );
+    });
+
+    it('answers an empty page when the search found no job', async () => {
+      mockGet.mockResolvedValueOnce(page([]));
+
+      await expect(provider.searchPage(query, { page: 1 })).resolves.toEqual({
+        listings: [],
+        hasMore: false,
       });
     });
   });

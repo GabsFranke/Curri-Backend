@@ -529,6 +529,16 @@ export class SerpApiProvider implements JobProvider {
 
     const now = Date.now();
     const listings = this.transformJobs(jobs as unknown[], country, now);
+    if (jobs.length > 0 && listings.length === 0) {
+      // A changed job shape, not "nothing matched": fail, so it is not query-logged.
+      const reason = `none of the ${jobs.length} jobs of the page could be read`;
+      this.logger.warn(`${SERPAPI_LABEL}: ${reason}`);
+      throw new JobProviderError(
+        SERPAPI_SOURCE,
+        'invalid_response',
+        `${SERPAPI_LABEL}: ${reason}`,
+      );
+    }
     const next = nextPageToken(response);
     if (next && page < SERPAPI_PAGING.maxPages) {
       this.keepPageToken(this.pageTokenKey(text, country, page + 1), next);

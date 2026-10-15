@@ -228,6 +228,35 @@ describe('RemoteOkProvider', () => {
         'RemoteOK API returned unexpected response structure',
       );
     });
+
+    it.each([
+      ['has only the legal notice', [], 'RemoteOK feed has no job items'],
+      [
+        'has no job that can be read',
+        [job({ position: ' ' }), job({ url: 'https://example.com/jobs/1' })],
+        'RemoteOK feed: none of its 2 jobs could be read',
+      ],
+    ])(
+      'fails, not answering nothing, when the feed %s',
+      async (_case, items, reason) => {
+        feed(items);
+
+        const error = (await provider
+          .search({ query: 'frontend engineer' })
+          .catch((caught: unknown) => caught)) as JobProviderError;
+
+        expect(error).toMatchObject({ provider: 'remoteok', kind: 'http' });
+        expect(error.cause).toMatchObject({
+          kind: 'invalid_response',
+          message: reason,
+        });
+        expect(mockWarn).toHaveBeenCalledWith(
+          expect.stringContaining(
+            `RemoteOK: feed "default" failed to load (${reason})`,
+          ),
+        );
+      },
+    );
   });
 
   describe('search', () => {

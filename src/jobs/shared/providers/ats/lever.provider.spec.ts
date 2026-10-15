@@ -252,6 +252,19 @@ describe('LeverProvider', () => {
       expect(mockWarn).toHaveBeenCalledTimes(1);
     });
 
+    it('counts a company none of whose postings can be read as failed', async () => {
+      companies['/v0/postings/spotify'] = [{ id: 'x' }, { text: 'No id' }];
+
+      const found = await provider.search({ query: 'specialist' });
+
+      expect(found.map((l) => l.id)).toEqual([SALARIED]);
+      expect(mockWarn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Lever: feed "spotify" failed to load (Lever company "spotify": none of its 2 postings could be read)',
+        ),
+      );
+    });
+
     it('counts a response that is not a list as failed', async () => {
       companies['/v0/postings/spotify'] = { ok: true };
 

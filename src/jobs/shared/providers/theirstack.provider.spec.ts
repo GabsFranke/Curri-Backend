@@ -782,6 +782,23 @@ describe('TheirStackProvider', () => {
       expect(allLogs()).not.toContain(KEY);
     });
 
+    it('fails invalid_response, warning, when no job of a page can be read', async () => {
+      mockPost.mockResolvedValueOnce(
+        response([job({ job_title: '' }), job({ id: null })]),
+      );
+
+      const error = await searchRemote().catch((e: unknown) => e);
+
+      expect(error).toMatchObject({
+        kind: 'invalid_response',
+        message: 'TheirStack: none of the 2 jobs of the page could be read',
+      });
+      expect(mockWarn).toHaveBeenCalledWith(
+        'TheirStack: none of the 2 jobs of the page could be read',
+      );
+      expect(provider.canSearch()).toBe(true);
+    });
+
     it('fails invalid_response when data is not an array', async () => {
       mockPost.mockResolvedValueOnce({ data: { metadata: {}, data: null } });
 

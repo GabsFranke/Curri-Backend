@@ -288,7 +288,7 @@ export class AshbyProvider implements JobProvider {
    *
    * @throws FeedMissingError when the board answers 404
    * @throws JobProviderError when the request fails, or (`invalid_response`)
-   *   when `jobs` is not an array
+   *   when `jobs` is not an array or none of its listed jobs can be read
    */
   private async loadBoard(name: string): Promise<readonly FeedJob[]> {
     let response: AshbyBoardResponse;
@@ -314,14 +314,28 @@ export class AshbyProvider implements JobProvider {
     }
     const company = atsCompanyName(this.companies, name);
     const feed: FeedJob[] = [];
+    let listed = 0;
     for (const job of jobs as unknown[]) {
-      const listing =
-        job && typeof job === 'object' && (job as AshbyJob).isListed !== false
-          ? this.normalizeJob(job as AshbyJob, company)
-          : null;
+      if (!job || typeof job !== 'object') {
+        listed += 1;
+        continue;
+      }
+      if ((job as AshbyJob).isListed === false) {
+        continue;
+      }
+      listed += 1;
+      const listing = this.normalizeJob(job as AshbyJob, company);
       if (listing) {
         feed.push({ listing });
       }
+    }
+    if (listed > 0 && feed.length === 0) {
+      // A changed job shape, not an empty board (unlisted jobs aside).
+      throw new JobProviderError(
+        ASHBY_SOURCE,
+        'invalid_response',
+        `Ashby board "${name}": none of its ${listed} listed jobs could be read`,
+      );
     }
     return feed;
   }

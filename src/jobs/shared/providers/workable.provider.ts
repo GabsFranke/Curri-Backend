@@ -271,6 +271,16 @@ export class WorkableProvider implements JobProvider {
         }
       }
     }
+    if (jobs.length > 0 && listings.length === 0) {
+      // A changed job shape, not "nothing matched": fail, so it is not query-logged.
+      const reason = `none of the ${jobs.length} jobs of the page could be read`;
+      this.logger.warn(`Workable API: ${reason}`);
+      throw new JobProviderError(
+        WORKABLE_SOURCE,
+        'invalid_response',
+        `Workable API: ${reason}`,
+      );
+    }
     const newestPostedAt = newestDate(
       (jobs as unknown[]).map((job) =>
         job && typeof job === 'object'

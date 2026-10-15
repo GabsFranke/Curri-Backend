@@ -594,7 +594,7 @@ describe('SmartRecruitersProvider', () => {
       expect(await ids({ country: 'AR' })).toEqual([]);
     });
 
-    it('skips postings without an id or a name', async () => {
+    it('skips postings without an id or a name, failing a feed with none left', async () => {
       answers[POSTINGS] = {
         ...REMOTE_PAGE,
         content: [
@@ -606,6 +606,12 @@ describe('SmartRecruitersProvider', () => {
 
       expect(await provider.search({ query: 'partnerships' })).toEqual([]);
       expect(detailRequests()).toEqual([]);
+      // None of them could be read: a failed feed, not an empty company.
+      expect(mockWarn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'SmartRecruiters: feed "ServiceNow" failed to load (SmartRecruiters company "ServiceNow": none of its 3 postings could be read)',
+        ),
+      );
     });
   });
 });

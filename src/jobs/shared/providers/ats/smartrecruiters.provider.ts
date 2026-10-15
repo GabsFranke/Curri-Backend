@@ -352,7 +352,8 @@ export class SmartRecruitersProvider implements JobProvider {
    *
    * @throws FeedMissingError when the company answers 404
    * @throws JobProviderError when a request fails, or (`invalid_response`)
-   *   when a page has no `content` array
+   *   when a page has no `content` array or none of the postings can be
+   *   read
    */
   private async loadCompany(company: string): Promise<readonly FeedJob[]> {
     const path = `/v1/companies/${encodeURIComponent(company)}/postings`;
@@ -404,6 +405,14 @@ export class SmartRecruitersProvider implements JobProvider {
       if (listing) {
         feed.push({ listing });
       }
+    }
+    if (postings.length > 0 && feed.length === 0) {
+      // A changed posting shape, not a company without remote jobs.
+      throw new JobProviderError(
+        SMARTRECRUITERS_SOURCE,
+        'invalid_response',
+        `SmartRecruiters company "${company}": none of its ${postings.length} postings could be read`,
+      );
     }
     return feed;
   }

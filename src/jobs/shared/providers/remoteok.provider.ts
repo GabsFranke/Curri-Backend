@@ -343,8 +343,9 @@ export class RemoteOkProvider implements JobProvider {
    * title or a RemoteOK job page URL. Runs on its own (no caller's signal):
    * the HTTP client's timeouts bound it.
    *
-   * @throws JobProviderError when the request fails or the body is not an
-   *   array (`invalid_response`)
+   * @throws JobProviderError when the request fails, or
+   *   (`invalid_response`) when the body is not an array, has no job item
+   *   (only the legal notice), or none of its jobs can be read
    */
   private async loadFeed(): Promise<readonly FeedJob[]> {
     const items = await this.http.get<unknown>(FEED_PATH, {});
@@ -373,6 +374,17 @@ export class RemoteOkProvider implements JobProvider {
       } else {
         skipped += 1;
       }
+    }
+    if (jobs.length === 0) {
+      // No job item at all (only the legal notice), or none readable: a
+      // changed feed, not an empty board.
+      throw new JobProviderError(
+        REMOTEOK_SOURCE,
+        'invalid_response',
+        skipped > 0
+          ? `RemoteOK feed: none of its ${skipped} jobs could be read`
+          : 'RemoteOK feed has no job items',
+      );
     }
     this.logger.debug(
       `RemoteOK feed loaded: ${jobs.length} jobs, ${skipped} skipped`,

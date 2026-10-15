@@ -248,7 +248,7 @@ export class GreenhouseProvider implements JobProvider {
    *
    * @throws FeedMissingError when the board answers 404
    * @throws JobProviderError when the request fails, or (`invalid_response`)
-   *   when `jobs` is not an array
+   *   when `jobs` is not an array or none of its jobs can be read
    */
   private async loadBoard(token: string): Promise<readonly FeedJob[]> {
     let response: GreenhouseBoardResponse;
@@ -282,6 +282,14 @@ export class GreenhouseProvider implements JobProvider {
       if (listing) {
         feed.push({ listing });
       }
+    }
+    if (jobs.length > 0 && feed.length === 0) {
+      // A changed job shape, not an empty board.
+      throw new JobProviderError(
+        GREENHOUSE_SOURCE,
+        'invalid_response',
+        `Greenhouse board "${token}": none of its ${jobs.length} jobs could be read`,
+      );
     }
     return feed;
   }
