@@ -285,6 +285,34 @@ describe('CommonCrawlClient', () => {
       ]);
     });
 
+    it('skips the captures that answered 4xx, and keeps 2xx, 3xx and those without a status', async () => {
+      const body = [
+        { url: 'https://jobs.lever.co/gone/1', status: '404' },
+        { url: 'https://jobs.lever.co/gone/2', status: '410' },
+        { url: 'https://jobs.lever.co/mixed/1', status: '404' },
+        { url: 'https://jobs.lever.co/mixed/2', status: '200' },
+        { url: 'https://jobs.lever.co/moved/1', status: '301' },
+        { url: 'https://jobs.lever.co/unknown/1' },
+        { url: 'https://jobs.lever.co/revisit/1', status: '-' },
+      ]
+        .map((line) => `${JSON.stringify(line)}\n`)
+        .join('');
+      answer(body, body);
+
+      const read = await settle(
+        new CommonCrawlClient().readHostPage(CRAWL, 'jobs.lever.co', 0),
+      );
+
+      expect(read.reads).toEqual([7, 7]);
+      expect(read.stable).toBe(true);
+      expect(read.slugs).toEqual([
+        { slug: 'mixed', captures: 1 },
+        { slug: 'moved', captures: 1 },
+        { slug: 'unknown', captures: 1 },
+        { slug: 'revisit', captures: 1 },
+      ]);
+    });
+
     it('counts a one-line page the HTTP client parsed as one line', async () => {
       const line = {
         url: 'https://jobs.smartrecruiters.com/BoschGroup/1',
