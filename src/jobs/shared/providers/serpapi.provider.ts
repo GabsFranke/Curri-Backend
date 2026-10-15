@@ -124,6 +124,25 @@ export const GOOGLE_JOBS_COUNTRIES: readonly string[] = (
 
 const GOOGLE_JOBS_COUNTRY_SET = new Set(GOOGLE_JOBS_COUNTRIES);
 
+/**
+ * Codes whose {@link searchCountryName} matches no Country-type location
+ * in SerpApi's Locations API (`GET https://serpapi.com/locations.json?q=
+ * <name>`, checked 2026-10-14): Hong Kong, Macau, Palestine, Reunion and
+ * Turks and Caicos Islands match only a Region-type location, Aland
+ * Islands none. Their searches send no `location`, only `gl` where Google
+ * Jobs supports it (HK, PS); for the others nothing would place the
+ * search in the country, so {@link SerpApiProvider.canSearch} declines
+ * them.
+ */
+export const NO_SERPAPI_COUNTRY_LOCATION: ReadonlySet<string> = new Set([
+  'AX',
+  'HK',
+  'MO',
+  'PS',
+  'RE',
+  'TC',
+]);
+
 const BASE_URL = 'https://serpapi.com';
 const SEARCH_PATH = '/search.json';
 const ACCOUNT_PATH = '/account.json';
@@ -312,9 +331,11 @@ export function serpApiPostedDate(
  * query text; with a Location, `hl` = the country's first market language
  * ({@link marketLanguages}; live on 2026-10-14, Google returned no results
  * for `hl=en` in Argentina and 10 jobs for `hl=es`), `location` = its
- * English country name ({@link searchCountryName}), plus `gl` = its code
- * when Google Jobs supports the country ({@link GOOGLE_JOBS_COUNTRIES});
- * without one, `hl=en`. The remote filter (`ltype`) is deprecated and had
+ * English country name ({@link searchCountryName}) unless SerpApi has no
+ * Country location for it ({@link NO_SERPAPI_COUNTRY_LOCATION}), plus `gl`
+ * = its code when Google Jobs supports the country
+ * ({@link GOOGLE_JOBS_COUNTRIES}); a Location neither places is not
+ * searched. Without a Location, `hl=en`. The remote filter (`ltype`) is deprecated and had
  * no effect live, so only `country` is a search filter. `no_cache` is
  * never sent: an identical search within an hour is served from SerpApi's
  * cache for free. Google has no page offset: {@link searchPage} sends the
@@ -330,8 +351,10 @@ export function serpApiPostedDate(
  * with an unknown reach when it is flagged `work_from_home`, an
  * `extensions` entry says so ("Work from home", "Desde casa", "Home
  * office", ...) or its location is "Anywhere"; anything else is on-site in
- * the country its location's last comma part names, else the searched
- * country. There is no salary other than localized text, so none is read.
+ * the country its location's last comma part names, in no country when
+ * that part is a state or province code ("Austin, TX"), else in the
+ * searched country. A result whose age no extension gives is undated.
+ * There is no salary other than localized text, so none is read.
  *
  * Its results are mostly other boards' postings (JobLeads, BeBee, Jooble
  * and LinkedIn in a live search), and whether Google's terms allow
@@ -483,19 +506,20 @@ export class SerpApiProvider implements JobProvider {
     const text = query.query.trim();
     const requested = query.filters?.country;
     const country = isCountryCode(requested) ? requested : undefined;
+    const target = country ? countryTarget(country) : {};
+    if (country && Object.keys(target).length === 0) {
+      this.logger.debug(
+        `${SERPAPI_LABEL}: no location or gl places a search in ${country}: not searched`,
+      );
+      return { listings: [], hasMore: false };
+    }
     const params: Record<string, string> = {
       engine: 'google_jobs',
       q: text,
       hl: country ? marketLanguages(country)[0] : 'en',
       api_key: this.apiKey,
+      ...target,
     };
-    if (country) {
-      params.location = searchCountryName(country);
-      const gl = country.toLowerCase();
-      if (GOOGLE_JOBS_COUNTRY_SET.has(gl)) {
-        params.gl = gl;
-      }
-    }
     if (page > 1) {
       const token = this.pageToken(this.pageTokenKey(text, country, page));
       if (!token) {
@@ -564,8 +588,19 @@ export class SerpApiProvider implements JobProvider {
       : { listings, hasMore: !!next };
   }
 
-  /** Whether a search may be sent: false while the quota is used up. */
-  canSearch(): boolean {
+  /**
+   * Whether a search may be sent: false while the quota is used up, and
+   * for a Location that neither `location` nor `gl` can place the search
+   * in ({@link NO_SERPAPI_COUNTRY_LOCATION}).
+   */
+  canSearch(query?: SearchQuery): boolean {
+    const country = query?.filters?.country;
+    if (
+      isCountryCode(country) &&
+      Object.keys(countryTarget(country)).length === 0
+    ) {
+      return false;
+    }
     return this.allowance.isOpen();
   }
 
@@ -828,13 +863,13 @@ export class SerpApiProvider implements JobProvider {
       location: remote ? remoteLocationText('unknown', []) : location,
       isRemote: remote,
       employmentType: firstKnownLabel(extensions, EMPLOYMENT_TYPES),
-      postedDate: serpApiPostedDate(extensions, now) ?? new Date(now),
+      postedDate: serpApiPostedDate(extensions, now) ?? new Date(Number.NaN),
       source: SERPAPI_SOURCE,
     };
     if (remote) {
       listing.remoteScope = 'unknown';
     } else {
-      const onSite = locationCountry(location) ?? country;
+      const onSite = onSiteCountry(location, country);
       if (onSite) {
         listing.country = onSite;
         listing.location = location || countryName(onSite);
@@ -905,13 +940,40 @@ function withoutUtmParams(url: string): string {
 }
 
 /**
- * The country named by the last comma part of a location ("Lima, Peru" is
- * PE). Only names count: a two-letter part ("Austin, TX", "Los Angeles,
- * CA") is a state code more often than a country code.
+ * The `location` and `gl` that place a search in `country`: its plain
+ * English name ({@link searchCountryName}) unless SerpApi has no Country
+ * location for it ({@link NO_SERPAPI_COUNTRY_LOCATION}), and its code when
+ * Google Jobs supports it ({@link GOOGLE_JOBS_COUNTRIES}); empty when
+ * neither applies.
  */
-function locationCountry(location: string): string | undefined {
+function countryTarget(country: string): { location?: string; gl?: string } {
+  const gl = country.toLowerCase();
+  return {
+    ...(NO_SERPAPI_COUNTRY_LOCATION.has(country)
+      ? {}
+      : { location: searchCountryName(country) }),
+    ...(GOOGLE_JOBS_COUNTRY_SET.has(gl) ? { gl } : {}),
+  };
+}
+
+/**
+ * The country of an on-site job, from the last comma part of its
+ * location: the country it names ("Lima, Peru" is PE); none for a
+ * two-letter part, a state or province code ("Austin, TX", "Toronto, ON"),
+ * except "US" and "UK"; else the searched `country` (a town name, or no
+ * location).
+ */
+function onSiteCountry(
+  location: string,
+  country: string | undefined,
+): string | undefined {
   const last = location.split(',').pop()?.trim() ?? '';
-  return last.length > 2 ? (countryCodeFromName(last) ?? undefined) : undefined;
+  if (/^\p{L}{2}$/u.test(last)) {
+    return /^(?:US|UK)$/i.test(last)
+      ? (countryCodeFromName(last) ?? undefined)
+      : undefined;
+  }
+  return countryCodeFromName(last) ?? country;
 }
 
 /** Plain text tidied: line ends trimmed, at most one blank line in a row. */

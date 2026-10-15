@@ -6,6 +6,7 @@ import { inspect } from 'util';
 import {
   DEFAULT_SERPAPI_QUERY_TTL_MS,
   GOOGLE_JOBS_COUNTRIES,
+  NO_SERPAPI_COUNTRY_LOCATION,
   SERPAPI_ACCOUNT_TIMEOUT_MS,
   SERPAPI_HOURLY_CAP_PAUSE_MS,
   SERPAPI_PAGE_TOKEN_TTL_MS,
@@ -80,6 +81,12 @@ function response(jobs: unknown[], nextPageToken?: string) {
         : {}),
     },
   };
+}
+
+/** How many days before NOW a listing was posted; undefined when undated. */
+function ageInDays(listing: { postedDate: Date }): number | undefined {
+  const time = listing.postedDate.getTime();
+  return Number.isNaN(time) ? undefined : (NOW - time) / DAY;
 }
 
 /** A base64 `job_id` as SerpApi builds it. */
@@ -292,6 +299,49 @@ describe('SerpApiProvider', () => {
       },
     );
 
+    it.each([
+      ['HK', 'hk'],
+      ['PS', 'ps'],
+    ])(
+      'sends only gl for %s, which SerpApi has no Country location for',
+      async (country, gl) => {
+        mockGet.mockResolvedValueOnce(response([]));
+
+        await provider.search({
+          query: 'frontend developer',
+          filters: { country },
+        });
+
+        const { params } = mockGet.mock.calls[0][1] as {
+          params: Record<string, string>;
+        };
+        expect(params).not.toHaveProperty('location');
+        expect(params.gl).toBe(gl);
+        expect(NO_SERPAPI_COUNTRY_LOCATION.has(country)).toBe(true);
+      },
+    );
+
+    it.each(['AX', 'MO', 'RE', 'TC'])(
+      'declines %s, which neither location nor gl can place a search in',
+      async (country) => {
+        const query = { query: 'frontend developer', filters: { country } };
+
+        expect(provider.canSearch(query)).toBe(false);
+        await expect(provider.searchPage(query, { page: 1 })).resolves.toEqual({
+          listings: [],
+          hasMore: false,
+        });
+        expect(mockGet).not.toHaveBeenCalled();
+        expect(provider.canSearch({ query: 'frontend developer' })).toBe(true);
+        expect(
+          provider.canSearch({
+            query: 'frontend developer',
+            filters: { country: 'AR' },
+          }),
+        ).toBe(true);
+      },
+    );
+
     it('sends neither location nor gl without a Location, and never no_cache', async () => {
       mockGet.mockResolvedValueOnce(response([]));
 
@@ -359,12 +409,19 @@ describe('SerpApiProvider', () => {
 
       const page = await searchAr();
 
-      // "hace N días" in page order; two jobs give no age and are dated now.
-      expect(page.listings.map((listing) => listing.postedDate)).toEqual(
-        [3, 28, 4, 10, 0, 4, 9, 0, 4, 6].map(
-          (days) => new Date(NOW - days * DAY),
-        ),
-      );
+      // "hace N días" in page order; two jobs give no age and are undated.
+      expect(page.listings.map((listing) => ageInDays(listing))).toEqual([
+        3,
+        28,
+        4,
+        10,
+        undefined,
+        4,
+        9,
+        undefined,
+        4,
+        6,
+      ]);
       // "Tiempo completo", but "Contratista" for the fifth job.
       expect(page.listings.map((listing) => listing.employmentType)).toEqual([
         'FULLTIME',
@@ -391,10 +448,10 @@ describe('SerpApiProvider', () => {
         'PARTTIME',
         'FULLTIME',
       ]);
-      expect(listings.map((listing) => listing.postedDate)).toEqual([
-        new Date(NOW - 5 * DAY),
-        new Date(NOW),
-        new Date(NOW - 4 * DAY),
+      expect(listings.map((listing) => ageInDays(listing))).toEqual([
+        5,
+        undefined,
+        4,
       ]);
     });
   });
@@ -459,10 +516,10 @@ describe('SerpApiProvider', () => {
       expect(serpApiPostedDate(extensions, NOW)?.getTime()).toBe(expected);
     });
 
-    it('dates a job now when no extension gives its age', async () => {
+    it('leaves a job undated, as other sources do, when no extension gives its age', async () => {
       const listing = await mapOne({ extensions: ['Publicado ayer'] });
 
-      expect(listing.postedDate.getTime()).toBe(NOW);
+      expect(Number.isNaN(listing.postedDate.getTime())).toBe(true);
     });
 
     it.each([
@@ -531,8 +588,22 @@ describe('SerpApiProvider', () => {
         country: 'PE',
         location: 'Lima, Peru',
       });
-      // A two-letter part is a state code ("CA" is California, not Canada).
-      expect(await mapOne({ location: 'Los Angeles, CA' })).toMatchObject({
+      // A two-letter part is a state or province code ("CA" is California,
+      // not Canada): no country, not the searched one.
+      for (const location of ['Los Angeles, CA', 'Toronto, ON', 'TX']) {
+        const listing = await mapOne({ location });
+        expect(listing.country).toBeUndefined();
+        expect(listing.location).toBe(location);
+      }
+      // But "UK" and "US" are not state codes.
+      expect(await mapOne({ location: 'London, UK' })).toMatchObject({
+        country: 'GB',
+      });
+      expect(await mapOne({ location: 'Springfield, US' })).toMatchObject({
+        country: 'US',
+      });
+      // A longer unknown name (a town) is in the searched country.
+      expect(await mapOne({ location: 'Perú, La Pampa' })).toMatchObject({
         country: 'AR',
       });
       expect(await mapOne({ location: '' })).toMatchObject({
