@@ -39,12 +39,22 @@ export class JobProviderError extends Error {
    * the call, or the caller gave up before its turn); false otherwise.
    */
   readonly notSent: boolean;
+  /**
+   * For `rate_limited`: how long the throttle asked to wait (its
+   * `Retry-After`, else the HTTP client's default pause), in ms.
+   */
+  readonly retryAfterMs?: number;
 
   constructor(
     provider: string,
     kind: JobProviderErrorKind,
     message: string,
-    options: { status?: number; cause?: unknown; notSent?: boolean } = {},
+    options: {
+      status?: number;
+      cause?: unknown;
+      notSent?: boolean;
+      retryAfterMs?: number;
+    } = {},
   ) {
     super(
       message,
@@ -55,6 +65,7 @@ export class JobProviderError extends Error {
     this.kind = kind;
     this.status = options.status;
     this.notSent = options.notSent === true;
+    this.retryAfterMs = options.retryAfterMs;
   }
 }
 

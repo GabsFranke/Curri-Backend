@@ -75,6 +75,14 @@ export interface ProviderHttpClientConfig {
   logger: LoggerService;
   /** Minimum gap between request starts (0 disables spacing). */
   minIntervalMs: number;
+  /** User-Agent of every request (default {@link PROVIDER_USER_AGENT}). */
+  userAgent?: string;
+  /**
+   * Called with the decoded size in bytes of every response body received,
+   * whatever its status, before it is parsed (the board index counts its
+   * downloads); nothing is counted when unset.
+   */
+  onResponse?: (bytes: number) => void;
   /** Per-attempt timeout (default {@link DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS}). */
   timeoutMs?: number;
   /** Retries after a network error, a timeout or a 5xx (default 1). */
@@ -223,13 +231,25 @@ export class ProviderHttpClient {
     this.maxThrottleRetries =
       config.maxThrottleRetries ?? DEFAULT_MAX_THROTTLE_RETRIES;
     this.spacer = new RequestSpacer(config.source, config.minIntervalMs);
+    const { onResponse } = config;
     this.http = axios.create({
       baseURL: config.baseURL,
       timeout: this.timeoutMs,
       headers: {
-        'User-Agent': PROVIDER_USER_AGENT,
+        'User-Agent': config.userAgent ?? PROVIDER_USER_AGENT,
         Accept: 'application/json',
       },
+      ...(onResponse
+        ? {
+            transformResponse: [
+              (data: unknown): unknown => {
+                onResponse(bodyBytes(data));
+                return data;
+              },
+              ...[axios.defaults.transformResponse ?? []].flat(),
+            ],
+          }
+        : {}),
     });
   }
 
@@ -511,7 +531,7 @@ export class ProviderHttpClient {
       source,
       'rate_limited',
       `${label} rate limit exceeded (HTTP ${status ?? 'unknown'})`,
-      { status, ...this.causeOf(error) },
+      { status, retryAfterMs: waitMs, ...this.causeOf(error) },
     );
   }
 
@@ -732,6 +752,14 @@ export function hostOf(url: string): string | undefined {
 
 function isTimeout(code: string | undefined): boolean {
   return code === 'ECONNABORTED' || code === 'ETIMEDOUT';
+}
+
+/** The size in bytes of a response body as received (text or bytes). */
+function bodyBytes(data: unknown): number {
+  if (typeof data === 'string') {
+    return Buffer.byteLength(data);
+  }
+  return Buffer.isBuffer(data) ? data.length : 0;
 }
 
 /** The HTTP status of a failed attempt, when it got a response. */

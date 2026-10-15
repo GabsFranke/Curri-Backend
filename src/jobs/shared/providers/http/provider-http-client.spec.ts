@@ -131,6 +131,35 @@ describe('ProviderHttpClient', () => {
     });
   });
 
+  it('sends its own User-Agent when one is configured', () => {
+    client({ userAgent: 'Curri-BoardIndex/1.0 (+https://curri-ai.com)' });
+
+    expect(axios.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        headers: {
+          'User-Agent': 'Curri-BoardIndex/1.0 (+https://curri-ai.com)',
+          Accept: 'application/json',
+        },
+      }),
+    );
+  });
+
+  it('reports the decoded size of every body received before the default parsing', () => {
+    const onResponse = jest.fn();
+    client({ onResponse });
+
+    const { transformResponse } = (axios.create as jest.Mock).mock
+      .calls[0][0] as { transformResponse: Array<(data: unknown) => unknown> };
+    expect(transformResponse.slice(1)).toEqual(
+      [axios.defaults.transformResponse].flat(),
+    );
+    expect(transformResponse[0]('{"name":"Zoë"}')).toBe('{"name":"Zoë"}');
+    expect(transformResponse[0](Buffer.from('abcd'))).toEqual(
+      Buffer.from('abcd'),
+    );
+    expect(onResponse.mock.calls).toEqual([[15], [4]]);
+  });
+
   it('GETs with the params and signal, adding the request headers when configured', async () => {
     mockGet.mockResolvedValue({ data: { ok: true } });
     const signal = new AbortController().signal;
@@ -463,7 +492,10 @@ describe('ProviderHttpClient', () => {
 
       const error = await settle(client().get('/search', {}));
 
-      expect(error).toMatchObject({ kind: 'rate_limited' });
+      expect(error).toMatchObject({
+        kind: 'rate_limited',
+        retryAfterMs: 31_000,
+      });
       expect(mockGet).toHaveBeenCalledTimes(1);
       expect(logger.warn).toHaveBeenCalledWith(
         'Board API /search rate limit exceeded (HTTP 429); requests paused for 31000ms',
