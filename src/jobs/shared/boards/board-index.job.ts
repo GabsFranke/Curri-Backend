@@ -43,9 +43,11 @@ export function boardSiteSwitch(site: BoardSite): string {
  * - **Lease.** Waits up to 90 s for a lease another run holds; still
  *   held: another run is alive, so this one logs it and exits 0. A
  *   heartbeat renews the lease every 15 s, and every write transaction
- *   starts with its guard. When the lease is lost, the run tries to take
- *   it again once and repeats the step it was in (every step is
- *   idempotent); only if that fails does it stop, with exit 0.
+ *   starts with its guard. When a renewal or a write finds the lease
+ *   lost, the step in flight is aborted (the site passes and their
+ *   requests stop at once), the run tries to take the lease again once
+ *   and repeats that step (every step is idempotent); only if that fails
+ *   does it stop, with exit 0.
  * - **Stop time.** 22 hours after the first attempt of the execution
  *   started (a retry keeps that start), no new step begins.
  * - **SIGTERM** stops the run between steps; the lease is released.
@@ -67,6 +69,12 @@ export function boardSiteSwitch(site: BoardSite): string {
 export class BoardIndexJob {
   private readonly logger = new LoggerService(BoardIndexJob.name);
   private heartbeat?: Heartbeat;
+  /**
+   * Aborts the step in flight: on SIGTERM, or with a
+   * {@link BoardLeaseLostError} when the heartbeat finds the lease gone.
+   * A new one is made each time the lease is taken.
+   */
+  private holding = new AbortController();
 
   constructor(
     private readonly lease: BackgroundLeaseService,
@@ -94,7 +102,7 @@ export class BoardIndexJob {
         );
         return BOARD_JOB_EXIT_OK;
       }
-      this.startHeartbeat();
+      this.startHolding(signal);
       this.logger.log(
         `Board index run started: lease taken, stops by ${grant.stopAt.toISOString()}`,
       );
@@ -131,9 +139,9 @@ export class BoardIndexJob {
     grant: LeaseGrant,
     signal: AbortSignal | undefined,
   ): Promise<RunEnd> {
-    const steps: Array<() => Promise<void>> = [
+    const steps: Array<(holding: AbortSignal) => Promise<void>> = [
       () => this.seed(),
-      () => this.refreshSites(grant, signal),
+      (holding) => this.refreshSites(grant, holding),
       () => this.learnFromLinks(),
     ];
     for (const step of steps) {
@@ -143,9 +151,9 @@ export class BoardIndexJob {
       if (Date.now() >= grant.stopAt.getTime()) {
         return 'stop time reached';
       }
-      await this.withLease(runKey, step);
+      await this.withLease(runKey, step, signal);
     }
-    return 'finished';
+    return signal?.aborted ? 'stopped by SIGTERM' : 'finished';
   }
 
   /** Seeds the starter list, then the Common Crawl seed (idempotent). */
@@ -167,7 +175,7 @@ export class BoardIndexJob {
    */
   private async refreshSites(
     grant: LeaseGrant,
-    signal: AbortSignal | undefined,
+    signal: AbortSignal,
   ): Promise<void> {
     const sites = BOARD_SITES.filter((site) => {
       const flag = boardSiteSwitch(site);
@@ -206,17 +214,19 @@ export class BoardIndexJob {
   }
 
   /**
-   * Runs `step`; when it lost the lease, takes the lease again once and
-   * repeats it.
+   * Runs `step` with the signal of the lease held; when it lost the lease
+   * (a write found it gone, or the heartbeat aborted the step), takes the
+   * lease again once and repeats it.
    *
    * @throws BoardLeaseLostError when the lease cannot be taken again
    */
   private async withLease(
     runKey: string,
-    step: () => Promise<void>,
+    step: (holding: AbortSignal) => Promise<void>,
+    signal: AbortSignal | undefined,
   ): Promise<void> {
     try {
-      await step();
+      await this.runHolding(step);
     } catch (error) {
       if (!(error instanceof BoardLeaseLostError)) {
         throw error;
@@ -228,19 +238,57 @@ export class BoardIndexJob {
       if (!(await this.lease.acquire(runKey))) {
         throw error;
       }
-      this.startHeartbeat();
-      await step();
+      this.startHolding(signal);
+      await this.runHolding(step);
     }
   }
 
-  /** Renews the lease every 15 s until stopped or lost. */
-  private startHeartbeat(): void {
+  /**
+   * Runs `step` with the current holding signal.
+   *
+   * @throws BoardLeaseLostError when the heartbeat aborted it for a lost
+   *   lease, even when the step itself ended quietly
+   */
+  private async runHolding(
+    step: (holding: AbortSignal) => Promise<void>,
+  ): Promise<void> {
+    const holding = this.holding.signal;
+    try {
+      await step(holding);
+    } catch (error) {
+      if (holding.reason instanceof BoardLeaseLostError) {
+        throw holding.reason;
+      }
+      throw error;
+    }
+    if (holding.reason instanceof BoardLeaseLostError) {
+      throw holding.reason;
+    }
+  }
+
+  /**
+   * Holds the lease just taken: a new holding signal (aborted by SIGTERM
+   * too) and a heartbeat renewing the lease every 15 s, which aborts that
+   * signal when it finds the lease gone.
+   */
+  private startHolding(signal: AbortSignal | undefined): void {
+    const holding = new AbortController();
+    this.holding = holding;
+    if (signal?.aborted) {
+      holding.abort(signal.reason);
+    } else {
+      signal?.addEventListener('abort', () => holding.abort(signal.reason), {
+        once: true,
+      });
+    }
     this.heartbeat?.stop();
     this.heartbeat = startHeartbeat(() => this.lease.renew(), {
-      onLost: () =>
+      onLost: () => {
         this.logger.warn(
-          'Board index lease renewal found the lease gone; the next write will try to take it again',
-        ),
+          'Board index lease renewal found the lease gone; stopping the step in flight',
+        );
+        holding.abort(new BoardLeaseLostError());
+      },
       onError: (error) =>
         this.logger.warn(
           `Could not renew the board index lease: ${describe(error)}`,

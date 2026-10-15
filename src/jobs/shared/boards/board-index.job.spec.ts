@@ -5,9 +5,13 @@ import {
   type LeaseGrant,
 } from './background-lease.service';
 import type { BoardDiscoveryService } from './board-discovery.service';
+import { JobProviderError } from '../errors/job-errors';
 import { BoardIndexJob } from './board-index.job';
-import type { BoardRefresher } from './board-refresher.service';
-import type { BoardRegistryService } from './board-registry.service';
+import type { BoardJobsStore } from './board-jobs.store';
+import { BoardRefresher } from './board-refresher.service';
+import type { BoardRegistryService, DueBoard } from './board-registry.service';
+import type { BoardWriteQueue } from './board-write-queue';
+import type { BoardReader, BoardRef } from './readers/board-reader';
 
 const mockLog = jest.fn();
 const mockWarn = jest.fn();
@@ -107,7 +111,10 @@ describe('BoardIndexJob', () => {
     );
     expect(refresher.runSites).toHaveBeenCalledWith(
       ['greenhouse', 'lever', 'ashby', 'smartrecruiters'],
-      { stopAt: expect.any(Date) as Date, signal: undefined },
+      {
+        stopAt: expect.any(Date) as Date,
+        signal: expect.any(AbortSignal) as AbortSignal,
+      },
     );
     expect(lease.guardedTransaction).toHaveBeenCalledTimes(2);
     expect(lease.release).toHaveBeenCalledTimes(1);
@@ -153,11 +160,32 @@ describe('BoardIndexJob', () => {
 
       expect(refresher.runSites).toHaveBeenCalledWith(
         ['greenhouse', 'ashby', 'smartrecruiters'],
-        { stopAt: grant.stopAt, signal: undefined },
+        {
+          stopAt: grant.stopAt,
+          signal: expect.any(AbortSignal) as AbortSignal,
+        },
       );
       expect(logged()).toContain(
         'Board index lever: not read (JOBS_LEVER_DISABLED=true)',
       );
+    });
+
+    it('passes the sites a signal that SIGTERM aborts', async () => {
+      const { refresher, job } = setup();
+      const controller = new AbortController();
+      let passSignal: AbortSignal | undefined;
+      refresher.runSites.mockImplementationOnce(
+        (_sites: unknown, options: { signal: AbortSignal }) => {
+          passSignal = options.signal;
+          controller.abort();
+          return Promise.resolve([]);
+        },
+      );
+
+      await expect(job.run(controller.signal)).resolves.toBe(0);
+
+      expect(passSignal?.aborted).toBe(true);
+      expect(logged().at(-1)).toMatch(/^Board index run stopped by SIGTERM in/);
     });
 
     it('reads nothing with every site switched off, and still scans links', async () => {
@@ -372,5 +400,150 @@ describe('BoardIndexJob', () => {
     expect(mockWarn).toHaveBeenCalledWith(
       'Could not release the board index lease (it expires on its own): connection closed',
     );
+  });
+
+  describe('when the heartbeat finds the lease gone', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    /**
+     * A job whose site pass is the real refresher, over 100 due boards a
+     * fake reader reads one a second (fake timers), with mocked writes.
+     */
+    function withRealPass() {
+      const parts = setup();
+      const boards: DueBoard[] = Array.from({ length: 100 }, (_, index) => ({
+        id: `id-${index}`,
+        slug: `board-${index}`,
+        status: 'active',
+        origin: 'crawl',
+        company_name: null,
+        company_name_source: null,
+        captures: null,
+        next_refresh_at: null,
+        last_read_had_jobs: true,
+        unfinished_reads: 0,
+        consecutive_missing: 0,
+        consecutive_failures: 0,
+      }));
+      const store = {
+        quarantinedBoards: jest.fn().mockResolvedValue([]),
+        claim: jest.fn().mockResolvedValue(true),
+        releaseClaim: jest.fn().mockResolvedValue(undefined),
+        storedJobs: jest.fn().mockResolvedValue(new Map()),
+        writeBoardRead: jest.fn().mockResolvedValue({
+          status: 'active',
+          listed: 1,
+          added: 0,
+          rewritten: 0,
+          closed: 0,
+          shared: 0,
+        }),
+        writeBoardFailure: jest.fn().mockResolvedValue(undefined),
+        finishSite: jest
+          .fn()
+          .mockResolvedValue({ warmAt: null, warmedNow: false }),
+        jobCount: jest.fn().mockResolvedValue(0),
+        undescribed: jest.fn().mockResolvedValue({ waiting: 0, recent: 0 }),
+        tableBytes: jest.fn().mockResolvedValue(0),
+      };
+      const reads: string[] = [];
+      const reader = {
+        site: 'greenhouse',
+        usage: { requests: 0, bytes: 0 },
+        readBoard: jest.fn(
+          (board: BoardRef, _stored: unknown, signal?: AbortSignal) => {
+            reads.push(board.slug);
+            return new Promise((resolve, reject) => {
+              const timer = setTimeout(
+                () => resolve({ status: 'ok', listedIds: ['1'], jobs: [] }),
+                1_000,
+              );
+              signal?.addEventListener('abort', () => {
+                clearTimeout(timer);
+                reject(
+                  new JobProviderError('greenhouse', 'timeout', 'aborted'),
+                );
+              });
+            });
+          },
+        ),
+      } as unknown as BoardReader;
+      const refresher = new BoardRefresher(
+        {
+          dueBoards: jest.fn().mockResolvedValue(boards),
+        } as unknown as BoardRegistryService,
+        store as unknown as BoardJobsStore,
+        {
+          run: (fn: (tx: unknown) => Promise<unknown>) => fn({}),
+        } as unknown as BoardWriteQueue,
+        reader as never,
+        reader as never,
+        reader as never,
+        reader as never,
+      );
+      const job = new BoardIndexJob(
+        parts.lease as unknown as BackgroundLeaseService,
+        parts.registry as unknown as BoardRegistryService,
+        parts.discovery as unknown as BoardDiscoveryService,
+        refresher,
+      );
+      return { ...parts, job, reads, store };
+    }
+
+    const switches = [
+      'JOBS_LEVER_DISABLED',
+      'JOBS_ASHBY_DISABLED',
+      'JOBS_SMARTRECRUITERS_DISABLED',
+    ];
+
+    beforeEach(() => {
+      switches.forEach((name) => (process.env[name] = 'true'));
+    });
+
+    afterEach(() => {
+      switches.forEach((name) => delete process.env[name]);
+    });
+
+    it('starts no further board request and exits 0 once the lease cannot be taken again', async () => {
+      jest.useFakeTimers();
+      const { lease, discovery, job, reads, store } = withRealPass();
+      lease.renew.mockResolvedValue(0);
+      lease.acquire.mockResolvedValue(null);
+
+      const run = job.run();
+      // The heartbeat renews every 15 s and finds the lease gone.
+      await jest.advanceTimersByTimeAsync(15_000);
+      const readsAtLoss = reads.length;
+      await jest.advanceTimersByTimeAsync(60_000);
+
+      await expect(run).resolves.toBe(0);
+      expect(readsAtLoss).toBeGreaterThan(0);
+      expect(readsAtLoss).toBeLessThan(100);
+      expect(reads).toHaveLength(readsAtLoss);
+      expect(store.writeBoardRead.mock.calls.length).toBeLessThan(readsAtLoss);
+      expect(lease.acquire).toHaveBeenCalledTimes(1);
+      expect(discovery.learnFromPostings).not.toHaveBeenCalled();
+      expect(mockWarn).toHaveBeenLastCalledWith(
+        'Board index run stopped: it lost its lease (exit 0)',
+      );
+    });
+
+    it('carries on with the next boards once the lease is taken again', async () => {
+      jest.useFakeTimers();
+      const { lease, discovery, job, reads } = withRealPass();
+      lease.renew.mockResolvedValueOnce(0).mockResolvedValue(1);
+
+      const run = job.run();
+      await jest.advanceTimersByTimeAsync(15_000);
+      await jest.advanceTimersByTimeAsync(200_000);
+
+      await expect(run).resolves.toBe(0);
+      expect(lease.acquire).toHaveBeenCalledTimes(1);
+      // Both passes read from the same due list (mocked); the second one ran.
+      expect(reads.length).toBeGreaterThan(100);
+      expect(discovery.learnFromPostings).toHaveBeenCalledTimes(1);
+    });
   });
 });
