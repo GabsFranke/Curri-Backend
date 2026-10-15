@@ -68,9 +68,7 @@ export function greenhouseContentText(content: unknown): string {
       if (code !== undefined) {
         // Half of a surrogate pair would be a lone surrogate, which no
         // database write accepts: left as written, like an invalid code.
-        return code > 0 &&
-          code <= 0x10ffff &&
-          (code < 0xd800 || code > 0xdfff)
+        return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
           ? String.fromCodePoint(code)
           : entity;
       }
