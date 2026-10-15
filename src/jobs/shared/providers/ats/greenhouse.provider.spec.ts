@@ -74,6 +74,17 @@ describe('greenhouseContentText', () => {
   it('is empty for anything but a string', () => {
     expect(greenhouseContentText(undefined)).toBe('');
   });
+
+  it('leaves an entity for half of a surrogate pair as written, like an invalid code, never a lone surrogate', () => {
+    // Left as written by the first pass; the HTML reader then decodes it
+    // as HTML says, to U+FFFD, as it does an out-of-range code.
+    const text = greenhouseContentText(
+      '&lt;p&gt;Hi &#55357; and &#xD83D;&#xDE00; there &#128512; &#1114112;&lt;/p&gt;',
+    );
+
+    expect(text).toBe('Hi � and �� there \u{1F600} �');
+    expect(/\p{Cs}/u.test(text)).toBe(false);
+  });
 });
 
 describe('GreenhouseProvider', () => {
