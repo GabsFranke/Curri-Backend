@@ -58,6 +58,62 @@ function setup() {
       { site: 'ashby', postings: 1, added: 1, revived: 1 },
       { site: 'smartrecruiters', postings: 0, added: 0, revived: 0 },
     ]),
+    reseedFromCrawls: jest.fn().mockResolvedValue({
+      crawlId: 'CC-MAIN-2026-39',
+      sites: [
+        {
+          site: 'greenhouse',
+          upToDate: false,
+          hosts: [
+            {
+              host: 'job-boards.greenhouse.io',
+              pages: 5,
+              read: 5,
+              unstable: 1,
+              failed: 0,
+            },
+            {
+              host: 'boards.greenhouse.io',
+              pages: null,
+              read: 0,
+              unstable: 0,
+              failed: 0,
+            },
+          ],
+          slugs: 3402,
+          added: 12,
+          revived: 3,
+          finished: false,
+        },
+        {
+          site: 'lever',
+          upToDate: true,
+          hosts: [],
+          slugs: 0,
+          added: 0,
+          revived: 0,
+          finished: true,
+        },
+        {
+          site: 'ashby',
+          upToDate: false,
+          hosts: [
+            {
+              host: 'jobs.ashbyhq.com',
+              pages: 2,
+              read: 2,
+              unstable: 0,
+              failed: 1,
+            },
+          ],
+          slugs: 2716,
+          added: 4,
+          revived: 0,
+          finished: false,
+        },
+      ],
+      ended: 'finished',
+    }),
   };
   const refresher = {
     runSites: jest.fn().mockResolvedValue([]),
@@ -88,7 +144,7 @@ describe('BoardIndexJob', () => {
     }
   });
 
-  it('takes the lease, seeds, reads the boards, scans links, releases the lease and exits 0', async () => {
+  it('takes the lease, seeds, scans links, checks the crawl, reads the boards, releases the lease and exits 0', async () => {
     process.env.CLOUD_RUN_EXECUTION = 'curri-board-index-abc12';
     const { tx, lease, registry, discovery, refresher, job } = setup();
 
@@ -103,12 +159,20 @@ describe('BoardIndexJob', () => {
     expect(registry.seedStarterList.mock.invocationCallOrder[0]).toBeLessThan(
       registry.seedCrawlFile.mock.invocationCallOrder[0],
     );
+    // The discovery steps run before the site passes.
     expect(registry.seedCrawlFile.mock.invocationCallOrder[0]).toBeLessThan(
-      refresher.runSites.mock.invocationCallOrder[0],
-    );
-    expect(refresher.runSites.mock.invocationCallOrder[0]).toBeLessThan(
       discovery.learnFromPostings.mock.invocationCallOrder[0],
     );
+    expect(
+      discovery.learnFromPostings.mock.invocationCallOrder[0],
+    ).toBeLessThan(discovery.reseedFromCrawls.mock.invocationCallOrder[0]);
+    expect(discovery.reseedFromCrawls.mock.invocationCallOrder[0]).toBeLessThan(
+      refresher.runSites.mock.invocationCallOrder[0],
+    );
+    expect(discovery.reseedFromCrawls).toHaveBeenCalledWith({
+      stopAt: expect.any(Date) as Date,
+      signal: expect.any(AbortSignal) as AbortSignal,
+    });
     expect(refresher.runSites).toHaveBeenCalledWith(
       ['greenhouse', 'lever', 'ashby', 'smartrecruiters'],
       {
@@ -122,6 +186,7 @@ describe('BoardIndexJob', () => {
       expect.arrayContaining([
         'Board index seed: 60 starter boards (60 new), 7,519 crawl boards (7,475 new)',
         'Board index links: 4 postings with a board link, 3 new boards (greenhouse 2, ashby 1), 1 retired boards back',
+        'Board index crawl CC-MAIN-2026-39: job-boards.greenhouse.io 5 of 5 pages read (1 unstable, 0 failed), boards.greenhouse.io pages not counted, jobs.ashbyhq.com 2 of 2 pages read (0 unstable, 1 failed); 6,118 slugs seen, 16 new boards, 3 boards revived; lever already read it',
       ]),
     );
     expect(logged().at(-1)).toMatch(
@@ -209,13 +274,14 @@ describe('BoardIndexJob', () => {
       expect(logged().at(-1)).toMatch(/^Board index run finished in/);
     });
 
-    it('exits 1 when a pass crashes', async () => {
+    it('exits 1 when a pass crashes, after the discovery steps ran', async () => {
       const { lease, refresher, discovery, job } = setup();
       refresher.runSites.mockRejectedValueOnce(new Error('connection reset'));
 
       await expect(job.run()).resolves.toBe(1);
 
-      expect(discovery.learnFromPostings).not.toHaveBeenCalled();
+      expect(discovery.learnFromPostings).toHaveBeenCalledTimes(1);
+      expect(discovery.reseedFromCrawls).toHaveBeenCalledTimes(1);
       expect(lease.release).toHaveBeenCalledTimes(1);
     });
 
@@ -292,6 +358,7 @@ describe('BoardIndexJob', () => {
 
     expect(registry.seedStarterList).not.toHaveBeenCalled();
     expect(discovery.learnFromPostings).not.toHaveBeenCalled();
+    expect(discovery.reseedFromCrawls).not.toHaveBeenCalled();
     expect(lease.release).toHaveBeenCalledTimes(1);
     expect(logged().at(-1)).toMatch(/^Board index run stop time reached in/);
   });
@@ -400,6 +467,92 @@ describe('BoardIndexJob', () => {
     expect(mockWarn).toHaveBeenCalledWith(
       'Could not release the board index lease (it expires on its own): connection closed',
     );
+  });
+
+  describe('crawl check', () => {
+    it('carries on to the passes with one warn when the check fails', async () => {
+      const { discovery, refresher, job } = setup();
+      discovery.reseedFromCrawls.mockRejectedValueOnce(
+        new Error('Common Crawl index request timed out'),
+      );
+
+      await expect(job.run()).resolves.toBe(0);
+
+      expect(refresher.runSites).toHaveBeenCalledTimes(1);
+      expect(mockWarn).toHaveBeenCalledTimes(1);
+      expect(mockWarn).toHaveBeenCalledWith(
+        'Board index crawl check failed; the run carries on: Common Crawl index request timed out',
+      );
+      expect(mockError).not.toHaveBeenCalled();
+      expect(logged().at(-1)).toMatch(/^Board index run finished in/);
+    });
+
+    it('takes the lease again once after the check lost it, and repeats the check', async () => {
+      const { lease, discovery, refresher, job } = setup();
+      discovery.reseedFromCrawls.mockRejectedValueOnce(
+        new BoardLeaseLostError(),
+      );
+
+      await expect(job.run()).resolves.toBe(0);
+
+      expect(lease.acquire).toHaveBeenCalledTimes(1);
+      expect(discovery.reseedFromCrawls).toHaveBeenCalledTimes(2);
+      expect(refresher.runSites).toHaveBeenCalledTimes(1);
+    });
+
+    it('logs no warn for a check SIGTERM stopped, and reads no board', async () => {
+      const { discovery, refresher, job } = setup();
+      const controller = new AbortController();
+      discovery.reseedFromCrawls.mockImplementationOnce(() => {
+        controller.abort();
+        return Promise.reject(
+          new JobProviderError(
+            'common-crawl',
+            'timeout',
+            'Common Crawl index request was aborted',
+          ),
+        );
+      });
+
+      await expect(job.run(controller.signal)).resolves.toBe(0);
+
+      expect(mockWarn).not.toHaveBeenCalled();
+      expect(refresher.runSites).not.toHaveBeenCalled();
+      expect(logged().at(-1)).toMatch(/^Board index run stopped by SIGTERM in/);
+    });
+
+    it('says when the check stopped at the stop time', async () => {
+      const { discovery, job } = setup();
+      discovery.reseedFromCrawls.mockResolvedValueOnce({
+        crawlId: 'CC-MAIN-2026-39',
+        sites: [
+          {
+            site: 'greenhouse',
+            upToDate: false,
+            hosts: [
+              {
+                host: 'job-boards.greenhouse.io',
+                pages: 5,
+                read: 2,
+                unstable: 0,
+                failed: 0,
+              },
+            ],
+            slugs: 1400,
+            added: 0,
+            revived: 0,
+            finished: false,
+          },
+        ],
+        ended: 'stop time reached',
+      });
+
+      await job.run();
+
+      expect(logged()).toContain(
+        'Board index crawl CC-MAIN-2026-39: job-boards.greenhouse.io 2 of 5 pages read (0 unstable, 0 failed); 1,400 slugs seen, 0 new boards, 0 boards revived; stop time reached',
+      );
+    });
   });
 
   describe('when the heartbeat finds the lease gone', () => {
@@ -524,7 +677,8 @@ describe('BoardIndexJob', () => {
       expect(reads).toHaveLength(readsAtLoss);
       expect(store.writeBoardRead.mock.calls.length).toBeLessThan(readsAtLoss);
       expect(lease.acquire).toHaveBeenCalledTimes(1);
-      expect(discovery.learnFromPostings).not.toHaveBeenCalled();
+      // The link scan ran once, before the passes.
+      expect(discovery.learnFromPostings).toHaveBeenCalledTimes(1);
       expect(mockWarn).toHaveBeenLastCalledWith(
         'Board index run stopped: it lost its lease (exit 0)',
       );

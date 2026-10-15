@@ -7,7 +7,11 @@ import {
   BoardLeaseLostError,
   type LeaseGrant,
 } from './background-lease.service';
-import { BoardDiscoveryService } from './board-discovery.service';
+import {
+  BoardDiscoveryService,
+  type CrawlCheckResult,
+  type CrawlHostResult,
+} from './board-discovery.service';
 import { BoardRefresher } from './board-refresher.service';
 import { BoardRegistryService } from './board-registry.service';
 import { BOARD_SITES, boardSiteSwitch } from './board-sites';
@@ -29,12 +33,64 @@ function count(value: number): string {
   return value.toLocaleString('en-US');
 }
 
+/** One host of {@link crawlLine}. */
+function crawlHostPart(host: CrawlHostResult): string {
+  return host.pages === null
+    ? `${host.host} pages not counted`
+    : `${host.host} ${count(host.read)} of ${count(host.pages)} pages read (${count(host.unstable)} unstable, ${count(host.failed)} failed)`;
+}
+
+/**
+ * The run's crawl line: the crawl, per host the pages read, unstable and
+ * failed, the slugs seen, the new and revived boards, the sites that had
+ * read the crawl already, and why the check stopped early.
+ */
+function crawlLine(result: CrawlCheckResult): string {
+  if (result.crawlId === null) {
+    return `Board index crawl: ${result.ended} before the crawls were listed`;
+  }
+  const parts: string[] = [];
+  const reading = result.sites.filter((site) => !site.upToDate);
+  if (reading.length > 0) {
+    let slugs = 0;
+    let added = 0;
+    let revived = 0;
+    for (const site of reading) {
+      slugs += site.slugs;
+      added += site.added;
+      revived += site.revived;
+    }
+    parts.push(
+      reading
+        .flatMap((site) => site.hosts)
+        .map(crawlHostPart)
+        .join(', '),
+      `${count(slugs)} slugs seen, ${count(added)} new boards, ${count(revived)} boards revived`,
+    );
+  }
+  const upToDate = result.sites
+    .filter((site) => site.upToDate)
+    .map((site) => site.site);
+  if (upToDate.length > 0) {
+    parts.push(`${upToDate.join(', ')} already read it`);
+  }
+  if (result.ended !== 'finished') {
+    parts.push(result.ended);
+  }
+  return `Board index crawl ${result.crawlId}: ${parts.join('; ') || 'no site to check'}`;
+}
+
 /**
  * One run of the board index job (`src/board-index.main.ts`, a Cloud Run
- * Job started once a day): takes the lease, seeds the registry, reads the
- * boards of every enabled site in parallel ({@link BoardRefresher}),
- * learns boards from posting links, releases the lease.
+ * Job started once a day): takes the lease, seeds the registry, learns
+ * boards from posting links and from the newest Common Crawl crawl, reads
+ * the boards of every enabled site in parallel ({@link BoardRefresher}),
+ * releases the lease. The discovery steps come before the passes, so
+ * they run even when the passes reach the stop time, and the boards they
+ * find are read in the same run.
  *
+ * - **Crawl check.** A failed check (Common Crawl down) logs one warn and
+ *   the run carries on to the passes; it never fails the run.
  * - **Lease.** Waits up to 90 s for a lease another run holds; still
  *   held: another run is alive, so this one logs it and exits 0. A
  *   heartbeat renews the lease every 15 s, and every write transaction
@@ -136,8 +192,9 @@ export class BoardIndexJob {
   ): Promise<RunEnd> {
     const steps: Array<(holding: AbortSignal) => Promise<void>> = [
       () => this.seed(),
-      (holding) => this.refreshSites(grant, holding),
       () => this.learnFromLinks(),
+      (holding) => this.checkCrawls(grant, holding),
+      (holding) => this.refreshSites(grant, holding),
     ];
     for (const step of steps) {
       if (signal?.aborted) {
@@ -206,6 +263,35 @@ export class BoardIndexJob {
     this.logger.log(
       `Board index links: ${count(postings)} postings with a board link, ${count(added)} new boards${perSite.length > 0 ? ` (${perSite.join(', ')})` : ''}, ${count(revived)} retired boards back`,
     );
+  }
+
+  /**
+   * Re-seeds the registry from the newest Common Crawl crawl until the
+   * stop time. Any failure but a lost lease is one warn, and the run
+   * carries on.
+   */
+  private async checkCrawls(
+    grant: LeaseGrant,
+    signal: AbortSignal,
+  ): Promise<void> {
+    let result: CrawlCheckResult;
+    try {
+      result = await this.discovery.reseedFromCrawls({
+        stopAt: grant.stopAt,
+        signal,
+      });
+    } catch (error) {
+      if (error instanceof BoardLeaseLostError) {
+        throw error;
+      }
+      if (!signal.aborted) {
+        this.logger.warn(
+          `Board index crawl check failed; the run carries on: ${describe(error)}`,
+        );
+      }
+      return;
+    }
+    this.logger.log(crawlLine(result));
   }
 
   /**
