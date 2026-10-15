@@ -1,17 +1,26 @@
+import axios from 'axios';
 import {
   type BackgroundLeaseService,
   BOARD_JOB_STOP_AFTER_MS,
   BoardLeaseLostError,
   type LeaseGrant,
 } from './background-lease.service';
-import type { BoardDiscoveryService } from './board-discovery.service';
+import { BoardDiscoveryService } from './board-discovery.service';
 import { JobProviderError } from '../errors/job-errors';
 import { BoardIndexJob } from './board-index.job';
 import type { BoardJobsStore } from './board-jobs.store';
 import { BoardRefresher } from './board-refresher.service';
 import type { BoardRegistryService, DueBoard } from './board-registry.service';
 import type { BoardWriteQueue } from './board-write-queue';
+import { CommonCrawlClient } from './common-crawl.client';
 import type { BoardReader, BoardRef } from './readers/board-reader';
+
+// Mock axios: no request leaves the test.
+jest.mock('axios', () => ({
+  ...jest.requireActual('axios'),
+  create: jest.fn(() => ({ get: jest.fn(), post: jest.fn() })),
+  isAxiosError: jest.fn(),
+}));
 
 const mockLog = jest.fn();
 const mockWarn = jest.fn();
@@ -552,6 +561,117 @@ describe('BoardIndexJob', () => {
       expect(logged()).toContain(
         'Board index crawl CC-MAIN-2026-39: job-boards.greenhouse.io 2 of 5 pages read (0 unstable, 0 failed); 1,400 slugs seen, 0 new boards, 0 boards revived; stop time reached',
       );
+    });
+
+    it('says when the check used its time budget, and runs the passes', async () => {
+      const { discovery, refresher, job } = setup();
+      discovery.reseedFromCrawls.mockResolvedValueOnce({
+        crawlId: 'CC-MAIN-2026-39',
+        sites: [],
+        ended: 'budget used',
+      });
+
+      await job.run();
+
+      expect(logged()).toContain(
+        'Board index crawl CC-MAIN-2026-39: 30 min budget used; the crawl check continues next run',
+      );
+      expect(mockWarn).not.toHaveBeenCalled();
+      expect(refresher.runSites).toHaveBeenCalledTimes(1);
+    });
+
+    describe('over an index that throttles forever', () => {
+      const MIN = 60 * 1000;
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      /**
+       * A job whose crawl check is the real one, over a Common Crawl index
+       * that answers every request 503 (a throttle the client waits out
+       * and retries until the check aborts it).
+       */
+      function withThrottlingIndex() {
+        const parts = setup();
+        (axios.isAxiosError as unknown as jest.Mock).mockImplementation(
+          (error: { isAxiosError?: boolean } | undefined) =>
+            error?.isAxiosError === true,
+        );
+        const get = jest.fn(() =>
+          Promise.reject(
+            Object.assign(new Error('Service Unavailable'), {
+              isAxiosError: true,
+              config: {},
+              response: { status: 503, data: '', headers: {} },
+            }),
+          ),
+        );
+        (axios.create as jest.Mock).mockReturnValue({ get, post: jest.fn() });
+        const discovery = new BoardDiscoveryService(
+          {} as never,
+          {} as never,
+          {} as never,
+          {} as never,
+          new CommonCrawlClient(),
+        );
+        jest.spyOn(discovery, 'learnFromPostings').mockResolvedValue([]);
+        const job = new BoardIndexJob(
+          parts.lease as unknown as BackgroundLeaseService,
+          parts.registry as unknown as BoardRegistryService,
+          discovery,
+          parts.refresher as unknown as BoardRefresher,
+        );
+        return { ...parts, job, get };
+      }
+
+      it('ends the check at its 30 min budget with one info line, then runs the passes', async () => {
+        jest.useFakeTimers();
+        const { refresher, job, get } = withThrottlingIndex();
+
+        const run = job.run();
+        await jest.advanceTimersByTimeAsync(30 * MIN - 1);
+        expect(refresher.runSites).not.toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(1_000);
+
+        expect(refresher.runSites).toHaveBeenCalledTimes(1);
+        await expect(run).resolves.toBe(0);
+        expect(get.mock.calls.length).toBeGreaterThan(1);
+        expect(
+          logged().filter((line) => line.startsWith('Board index crawl')),
+        ).toEqual([
+          'Board index crawl: 30 min budget used before the crawls were listed; the crawl check continues next run',
+        ]);
+        expect(
+          mockWarn.mock.calls.filter(([line]) =>
+            String(line).startsWith('Board index'),
+          ),
+        ).toEqual([]);
+        expect(logged().at(-1)).toMatch(/^Board index run finished in/);
+      });
+
+      it('still skips the passes when the check reaches the run stop time', async () => {
+        jest.useFakeTimers();
+        const { lease, refresher, job } = withThrottlingIndex();
+        lease.waitToAcquire.mockResolvedValueOnce({
+          runStartedAt: new Date(
+            Date.now() - BOARD_JOB_STOP_AFTER_MS + 6 * MIN,
+          ),
+          stopAt: new Date(Date.now() + 6 * MIN),
+        });
+
+        const run = job.run();
+        await jest.advanceTimersByTimeAsync(6 * MIN);
+
+        await expect(run).resolves.toBe(0);
+        expect(refresher.runSites).not.toHaveBeenCalled();
+        expect(logged()).toContain(
+          'Board index crawl: stop time reached before the crawls were listed',
+        );
+        expect(logged().at(-1)).toMatch(
+          /^Board index run stop time reached in/,
+        );
+      });
     });
   });
 

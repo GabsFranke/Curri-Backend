@@ -24,6 +24,13 @@ import { CommonCrawlClient } from './common-crawl.client';
  */
 export const LINK_SCAN_OVERLAP_MS = 60 * 60 * 1000;
 
+/**
+ * Longest a crawl check runs in one run, so a Common Crawl index that
+ * throttles or fails all day never holds back the site passes; the pages
+ * not agreed yet are read on the next run.
+ */
+export const CRAWL_CHECK_BUDGET_MS = 30 * 60 * 1000;
+
 /** What one site's link scan found ({@link BoardDiscoveryService.learnFromPostings}). */
 export interface LinkScanResult {
   site: BoardSite;
@@ -37,14 +44,24 @@ export interface LinkScanResult {
 
 /** Options of {@link BoardDiscoveryService.reseedFromCrawls}. */
 export interface CrawlCheckOptions {
-  /** From then on no request starts, and the one in flight is aborted. */
+  /**
+   * The run's stop time: from then on no request starts, and the one in
+   * flight is aborted.
+   */
   stopAt?: Date;
   /** Aborts the check (SIGTERM, a lost lease). */
   signal?: AbortSignal;
 }
 
-/** Why a crawl check ended. */
-export type CrawlCheckEnd = 'finished' | 'stop time reached' | 'stopped';
+/**
+ * Why a crawl check ended: `budget used` when {@link CRAWL_CHECK_BUDGET_MS}
+ * ran out before the run's stop time.
+ */
+export type CrawlCheckEnd =
+  | 'finished'
+  | 'stop time reached'
+  | 'budget used'
+  | 'stopped';
 
 /** What a crawl check read of one host. */
 export interface CrawlHostResult {
@@ -98,9 +115,6 @@ interface HostProgress {
   pages: number;
   agreed: number[];
 }
-
-/** Longest delay `setTimeout` takes. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
  * The stored progress of crawl `crawlId`, cleaned; an empty one when the
@@ -236,8 +250,10 @@ export class BoardDiscoveryService {
    * agreed. A host whose pages cannot be counted is tried again on the
    * next run.
    *
-   * From `stopAt`, or once `signal` aborts, no request starts and the one
-   * in flight is aborted; what was written stays.
+   * The check stops at `stopAt` or {@link CRAWL_CHECK_BUDGET_MS} after it
+   * started, whichever comes first, or once `signal` aborts: no request
+   * starts and the one in flight is aborted; what was written stays, and
+   * the pages not agreed yet are read on the next run.
    *
    * @throws JobProviderError when the crawls cannot be listed
    * @throws BoardLeaseLostError when the lease was lost; the write in
@@ -248,22 +264,18 @@ export class BoardDiscoveryService {
   ): Promise<CrawlCheckResult> {
     const stop = new AbortController();
     const forward = (): void => stop.abort();
-    const stopAt = options.stopAt?.getTime();
-    if (
-      options.signal?.aborted ||
-      (stopAt !== undefined && stopAt <= Date.now())
-    ) {
+    const runStopAt = options.stopAt?.getTime() ?? Number.POSITIVE_INFINITY;
+    const budgetEnd = Date.now() + CRAWL_CHECK_BUDGET_MS;
+    const stopAt = Math.min(runStopAt, budgetEnd);
+    if (options.signal?.aborted || stopAt <= Date.now()) {
       stop.abort();
     } else {
       options.signal?.addEventListener('abort', forward, { once: true });
     }
-    const timer =
-      stopAt === undefined
-        ? undefined
-        : setTimeout(
-            () => stop.abort(),
-            Math.min(Math.max(stopAt - Date.now(), 0), MAX_TIMER_MS),
-          );
+    const timer = setTimeout(
+      () => stop.abort(),
+      Math.max(stopAt - Date.now(), 0),
+    );
     const result: CrawlCheckResult = {
       crawlId: null,
       sites: [],
@@ -274,7 +286,11 @@ export class BoardDiscoveryService {
       if (!stop.signal.aborted) {
         return false;
       }
-      result.ended = options.signal?.aborted ? 'stopped' : 'stop time reached';
+      result.ended = options.signal?.aborted
+        ? 'stopped'
+        : runStopAt <= budgetEnd
+          ? 'stop time reached'
+          : 'budget used';
       return true;
     };
     try {

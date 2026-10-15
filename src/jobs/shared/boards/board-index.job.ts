@@ -9,6 +9,7 @@ import {
 } from './background-lease.service';
 import {
   BoardDiscoveryService,
+  CRAWL_CHECK_BUDGET_MS,
   type CrawlCheckResult,
   type CrawlHostResult,
 } from './board-discovery.service';
@@ -43,11 +44,18 @@ function crawlHostPart(host: CrawlHostResult): string {
 /**
  * The run's crawl line: the crawl, per host the pages read, unstable and
  * failed, the slugs seen, the new and revived boards, the sites that had
- * read the crawl already, and why the check stopped early.
+ * read the crawl already, and why the check stopped early (its time
+ * budget used: it continues on the next run).
  */
 function crawlLine(result: CrawlCheckResult): string {
+  const ended =
+    result.ended === 'budget used'
+      ? `${CRAWL_CHECK_BUDGET_MS / 60_000} min budget used`
+      : result.ended;
+  const next =
+    result.ended === 'budget used' ? 'the crawl check continues next run' : '';
   if (result.crawlId === null) {
-    return `Board index crawl: ${result.ended} before the crawls were listed`;
+    return `Board index crawl: ${ended} before the crawls were listed${next ? `; ${next}` : ''}`;
   }
   const parts: string[] = [];
   const reading = result.sites.filter((site) => !site.upToDate);
@@ -75,7 +83,10 @@ function crawlLine(result: CrawlCheckResult): string {
     parts.push(`${upToDate.join(', ')} already read it`);
   }
   if (result.ended !== 'finished') {
-    parts.push(result.ended);
+    parts.push(ended);
+  }
+  if (next) {
+    parts.push(next);
   }
   return `Board index crawl ${result.crawlId}: ${parts.join('; ') || 'no site to check'}`;
 }
@@ -89,8 +100,10 @@ function crawlLine(result: CrawlCheckResult): string {
  * they run even when the passes reach the stop time, and the boards they
  * find are read in the same run.
  *
- * - **Crawl check.** A failed check (Common Crawl down) logs one warn and
- *   the run carries on to the passes; it never fails the run.
+ * - **Crawl check.** It runs for {@link CRAWL_CHECK_BUDGET_MS} at most
+ *   (one info line when that ends it; it continues on the next run), and
+ *   a failed check (Common Crawl down) logs one warn; either way the run
+ *   carries on to the passes, and the check never fails the run.
  * - **Lease.** Waits up to 90 s for a lease another run holds; still
  *   held: another run is alive, so this one logs it and exits 0. A
  *   heartbeat renews the lease every 15 s, and every write transaction
@@ -267,8 +280,9 @@ export class BoardIndexJob {
 
   /**
    * Re-seeds the registry from the newest Common Crawl crawl until the
-   * stop time. Any failure but a lost lease is one warn, and the run
-   * carries on.
+   * stop time or the end of its time budget
+   * ({@link CRAWL_CHECK_BUDGET_MS}). Any failure but a lost lease is one
+   * warn, and the run carries on.
    */
   private async checkCrawls(
     grant: LeaseGrant,
