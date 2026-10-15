@@ -21,7 +21,7 @@ import {
   remoteLocationText,
   stringOr,
 } from '../postings/listing-normalizers';
-import { FeedCache, FeedMissingError } from './feed-cache';
+import { FEED_WAIT_MARGIN_MS, FeedCache, FeedMissingError } from './feed-cache';
 import { htmlToText } from './html-text.util';
 import {
   ProviderHttpClient,
@@ -197,7 +197,8 @@ export function reedIsRemote(
  * type and hours), kept {@link REED_DETAIL_TTL_MS} long in a
  * {@link FeedCache} by job id. Details load concurrently, at most
  * {@link REED_DETAIL_CONCURRENCY} waited for at once, through the same
- * spaced requests as searches. A job whose detail is blank (`jobId: 0`,
+ * spaced requests as searches; none starts once the call is aborted or its
+ * deadline is near. A job whose detail is blank (`jobId: 0`,
  * Reed's "not found") keeps its snippet (entities decoded,
  * `descriptionComplete: false`) and no salary; so does one whose detail
  * failed or was not loaded by the deadline, and its page is then
@@ -271,7 +272,8 @@ export class ReedProvider implements JobProvider {
    *
    * @param query - Query text; `filters.country` must be GB
    * @param options - Abort signal and deadline: details not loaded by
-   *   then leave their job with its snippet and keep loading
+   *   then leave their job with its snippet (a started one keeps loading,
+   *   no other starts)
    * @returns Normalized listings; empty, without a request, for another
    *   Location
    * @throws JobProviderError when the key is missing (`not_configured`),
@@ -436,16 +438,27 @@ export class ReedProvider implements JobProvider {
    * The details of the jobs `ids`, in order, at most
    * {@link REED_DETAIL_CONCURRENCY} waited for at once: each one's detail,
    * undefined when it was not loaded by the deadline (it keeps loading),
-   * or the error it failed with.
+   * or the error it failed with. Once `signal` aborts or the deadline is
+   * {@link FEED_WAIT_MARGIN_MS} away, no other detail is started (the rest
+   * are undefined too), so no request queued for a page already answered
+   * holds the request spacing that later searches wait for.
    */
   private async loadDetails(
     ids: readonly string[],
     { signal, deadline }: ProviderCallOptions,
   ): Promise<PromiseSettledResult<ReedJobDetail | undefined>[]> {
-    const outcomes: PromiseSettledResult<ReedJobDetail | undefined>[] = [];
+    const outcomes = ids.map(
+      (): PromiseSettledResult<ReedJobDetail | undefined> => ({
+        status: 'fulfilled',
+        value: undefined,
+      }),
+    );
+    const stopped = (): boolean =>
+      signal?.aborted === true ||
+      (deadline !== undefined && deadline - FEED_WAIT_MARGIN_MS <= Date.now());
     let next = 0;
     const worker = async (): Promise<void> => {
-      while (next < ids.length) {
+      while (next < ids.length && !stopped()) {
         const index = next;
         next += 1;
         try {

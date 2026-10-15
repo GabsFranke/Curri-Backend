@@ -9,6 +9,7 @@ import {
   reedDate,
   reedIsRemote,
 } from './reed.provider';
+import { FEED_WAIT_MARGIN_MS } from './feed-cache';
 import { JobProviderError } from '../errors/job-errors';
 import { JobListing } from '../../types/job.types';
 
@@ -549,6 +550,38 @@ describe('ReedProvider', () => {
       const next = await searchGb();
       expect(next).not.toHaveProperty('incomplete');
       expect(detailRequests()).toHaveLength(2);
+    });
+
+    it('starts no detail once the deadline is within its margin, keeping every snippet', async () => {
+      const page = await searchGb(1, NOW + FEED_WAIT_MARGIN_MS / 2);
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(detailRequests()).toEqual([]);
+      expect(page.incomplete).toBe(true);
+      expect(page.listings).toHaveLength(6);
+      expect(
+        page.listings.every((listing) => listing.descriptionComplete === false),
+      ).toBe(true);
+    });
+
+    it('starts no further detail once the deadline comes while details load', async () => {
+      const pending: Array<() => void> = [];
+      mockGet.mockImplementation((path: string) =>
+        path === SEARCH_PATH
+          ? Promise.resolve({ data: SEARCH })
+          : new Promise((resolve) => {
+              pending.push(() => resolve({ data: DETAILS.blank }));
+            }),
+      );
+
+      const page = searchGb(1, NOW + 5000);
+      await jest.advanceTimersByTimeAsync(10);
+      expect(detailRequests()).toHaveLength(REED_DETAIL_CONCURRENCY);
+      await jest.advanceTimersByTimeAsync(5000 - FEED_WAIT_MARGIN_MS);
+
+      await expect(page).resolves.toMatchObject({ incomplete: true });
+      expect(detailRequests()).toHaveLength(REED_DETAIL_CONCURRENCY);
+      pending.forEach((resolve) => resolve());
     });
   });
 
