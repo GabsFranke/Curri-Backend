@@ -9,6 +9,7 @@ import {
   PROVIDER_USER_AGENT,
   ProviderHttpClient,
   ProviderHttpClientConfig,
+  THROTTLE_RETRY_MARGIN_MS,
   hostOf,
   readNonNegativeInt,
   refusalReason,
@@ -469,7 +470,8 @@ describe('ProviderHttpClient', () => {
       );
     });
 
-    it('waits only when the wait ends before the deadline', async () => {
+    it('waits only when the wait leaves THROTTLE_RETRY_MARGIN_MS before the deadline for the retry', async () => {
+      expect(THROTTLE_RETRY_MARGIN_MS).toBe(5_000);
       jest.useFakeTimers();
       const throttled = axiosError('Too Many', {
         status: 429,
@@ -481,10 +483,18 @@ describe('ProviderHttpClient', () => {
         .mockResolvedValueOnce({ data: 'ok' });
 
       const tooClose = await settle(
-        client().get('/search', {}, { deadline: Date.now() + 5_000 }),
+        client().get(
+          '/search',
+          {},
+          { deadline: Date.now() + 5_000 + THROTTLE_RETRY_MARGIN_MS },
+        ),
       );
       const inTime = await settle(
-        client().get('/search', {}, { deadline: Date.now() + 5_001 }),
+        client().get(
+          '/search',
+          {},
+          { deadline: Date.now() + 5_000 + THROTTLE_RETRY_MARGIN_MS + 1 },
+        ),
       );
 
       expect(tooClose).toMatchObject({ kind: 'rate_limited' });

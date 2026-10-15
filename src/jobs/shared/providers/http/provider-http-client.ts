@@ -24,6 +24,12 @@ export const DEFAULT_MAX_THROTTLE_WAIT_MS = 30_000;
 export const DEFAULT_MAX_THROTTLE_RETRIES = 2;
 
 /**
+ * Room a throttle wait must leave before the caller's deadline for the
+ * retry itself; a wait that leaves less is not waited out.
+ */
+export const THROTTLE_RETRY_MARGIN_MS = 5_000;
+
+/**
  * Shortest throttle wait read as a used-up rate window (an hourly or daily
  * cap) rather than a burst: a provider with an allowance then sits out
  * quietly (`quota_exhausted`) instead of failing as `rate_limited`.
@@ -161,8 +167,9 @@ type SendAttempt<T> = (
  * - throttled (a 429, a 503 with `Retry-After`, or a `throttled` verdict),
  *   waiting the verdict's wait, else the `Retry-After` (see
  *   {@link retryAfterMs}), else `rateLimitPauseMs`:
- *   1. a wait of at most `maxThrottleWaitMs` that ends before the
- *      deadline pauses every request, is waited out and retried (at most
+ *   1. a wait of at most `maxThrottleWaitMs` that ends more than
+ *      {@link THROTTLE_RETRY_MARGIN_MS} before the deadline (room for the
+ *      retry) pauses every request, is waited out and retried (at most
  *      `maxThrottleRetries` times a call, not counted in `maxRetries`); the
  *      retry takes the first slot after the pause, ahead of the callers
  *      queued meanwhile, so the wait is not lost behind them;
@@ -339,7 +346,8 @@ export class ProviderHttpClient {
           if (
             waitMs > this.maxThrottleWaitMs ||
             throttleWaits >= this.maxThrottleRetries ||
-            (deadline !== undefined && Date.now() + waitMs >= deadline)
+            (deadline !== undefined &&
+              Date.now() + waitMs + THROTTLE_RETRY_MARGIN_MS >= deadline)
           ) {
             throw this.throttled(waitMs, error, path, reading.mayPauseQuietly);
           }
