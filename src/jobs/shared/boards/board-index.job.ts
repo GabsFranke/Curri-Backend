@@ -55,7 +55,9 @@ function crawlLine(result: CrawlCheckResult): string {
   const next =
     result.ended === 'budget used' ? 'the crawl check continues next run' : '';
   if (result.crawlId === null) {
-    return `Board index crawl: ${ended} before the crawls were listed${next ? `; ${next}` : ''}`;
+    return result.ended === 'finished'
+      ? 'Board index crawl: no site to check'
+      : `Board index crawl: ${ended} before the crawls were listed${next ? `; ${next}` : ''}`;
   }
   const parts: string[] = [];
   const reading = result.sites.filter((site) => !site.upToDate);

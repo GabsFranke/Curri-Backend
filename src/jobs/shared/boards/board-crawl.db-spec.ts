@@ -550,6 +550,20 @@ describe('Common Crawl re-seed on a real database (5899)', () => {
     expect(await siteRow('lever')).toBeUndefined();
   });
 
+  it('asks the index nothing with every site switched off', async () => {
+    SWITCHES.forEach((name) => (process.env[name] = 'true'));
+    const { discovery, index, siteRow } = check('all-off');
+    index.hosts.set('jobs.lever.co', [[page('https://jobs.lever.co/a/1')]]);
+
+    const result = await discovery.reseedFromCrawls();
+
+    expect(index.asked).toEqual([]);
+    expect(result).toEqual({ crawlId: null, sites: [], ended: 'finished' });
+    for (const site of BOARD_SITES) {
+      expect(await siteRow(site)).toBeUndefined();
+    }
+  });
+
   it('reads and writes nothing once the stop time has passed', async () => {
     const { discovery, index, siteRow } = check('stop');
     index.hosts.set('jobs.ashbyhq.com', [

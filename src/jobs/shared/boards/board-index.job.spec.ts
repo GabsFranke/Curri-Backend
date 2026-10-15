@@ -265,11 +265,17 @@ describe('BoardIndexJob', () => {
     it('reads nothing with every site switched off, and still scans links', async () => {
       switches.forEach((name) => (process.env[name] = 'true'));
       const { refresher, discovery, job } = setup();
+      discovery.reseedFromCrawls.mockResolvedValueOnce({
+        crawlId: null,
+        sites: [],
+        ended: 'finished',
+      });
 
       await expect(job.run()).resolves.toBe(0);
 
       expect(refresher.runSites).not.toHaveBeenCalled();
       expect(discovery.learnFromPostings).toHaveBeenCalledTimes(1);
+      expect(logged()).toContain('Board index crawl: no site to check');
     });
 
     it('takes the lease again once when a pass lost it, and repeats the passes', async () => {

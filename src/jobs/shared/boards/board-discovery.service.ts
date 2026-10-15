@@ -94,7 +94,10 @@ export interface CrawlSiteResult {
 
 /** What {@link BoardDiscoveryService.reseedFromCrawls} did. */
 export interface CrawlCheckResult {
-  /** The newest crawl; null when the check stopped before it knew it. */
+  /**
+   * The newest crawl; null when the check stopped before it knew it, or
+   * no site is enabled (the index was not asked).
+   */
   crawlId: string | null;
   /** The enabled sites checked, in order. */
   sites: CrawlSiteResult[];
@@ -238,8 +241,9 @@ export class BoardDiscoveryService {
   /**
    * Re-seeds the registry from the newest Common Crawl crawl. Per enabled
    * site (a site switched off by `JOBS_<NAME>_DISABLED=true` is not
-   * crawled) whose `last_crawl_id` is another crawl, every index page of
-   * the site's hosts not agreed yet is read
+   * crawled; with every site off the index is not asked at all) whose
+   * `last_crawl_id` is another crawl, every index page of the site's
+   * hosts not agreed yet is read
    * ({@link CommonCrawlClient.readHostPage}), and its slugs are written at
    * once with the site's progress, in one guarded transaction of the
    * write queue ({@link BoardRegistryService.mergeCrawlBoards}): new
@@ -294,7 +298,10 @@ export class BoardDiscoveryService {
       return true;
     };
     try {
-      if (stopped()) {
+      const sites = BOARD_SITES.filter(
+        (site) => process.env[boardSiteSwitch(site)] !== 'true',
+      );
+      if (stopped() || sites.length === 0) {
         return result;
       }
       let crawlId: string | undefined;
@@ -311,10 +318,7 @@ export class BoardDiscoveryService {
         throw new Error('The Common Crawl index lists no crawl');
       }
       result.crawlId = crawlId;
-      for (const site of BOARD_SITES) {
-        if (process.env[boardSiteSwitch(site)] === 'true') {
-          continue;
-        }
+      for (const site of sites) {
         if (stopped()) {
           break;
         }
