@@ -215,11 +215,13 @@ export function reedIsRemote(
  *
  * The salary comes from the detail only, annualized from its `salaryType`
  * (search amounts have no period); the `yearly*` fields are not read, as
- * for a non-GBP job they are converted to pounds. A job is in the United
- * Kingdom when it is paid in GBP, else in the country its location names
- * ("USA"), else in none. A remote job is restricted to its country, the
- * United Kingdom when none is known: the remote posts read say "UK
- * remote". Dates are `dd/mm/yyyy`, read as UTC ({@link reedDate}).
+ * for a non-GBP job they are converted to pounds. A job is in the country
+ * its location names ("USA"), else in none when it is paid in another
+ * currency than GBP, else in the United Kingdom (paid in GBP, or its
+ * salary hidden, which leaves no currency). A remote job is restricted to
+ * that country (the remote posts read say "UK remote"); without one its
+ * reach is unknown. Dates are `dd/mm/yyyy`, read as UTC
+ * ({@link reedDate}).
  *
  * Its jobs link to reed.co.uk and credit Reed ({@link attributionName}).
  * No API terms were found and the website terms forbid commercial copying,
@@ -567,8 +569,10 @@ export class ReedProvider implements JobProvider {
     const currency =
       detail?.currency ??
       (stringOr(result.currency, '').trim().toUpperCase() || undefined);
+    // A hidden salary has no currency: only another currency rules out GB.
     const country =
-      currency === 'GBP' ? 'GB' : (countryCodeFromName(location) ?? undefined);
+      countryCodeFromName(location) ??
+      (currency !== undefined && currency !== 'GBP' ? undefined : 'GB');
     const hasSalary =
       detail?.salaryMin !== undefined || detail?.salaryMax !== undefined;
 
@@ -598,10 +602,11 @@ export class ReedProvider implements JobProvider {
       listing.descriptionComplete = false;
     }
     if (listing.isRemote) {
-      const codes = [country ?? 'GB'];
-      listing.remoteScope = 'restricted';
+      const codes = country ? [country] : [];
+      const scope = country ? 'restricted' : 'unknown';
+      listing.remoteScope = scope;
       listing.locationRestrictions = codes;
-      listing.location = remoteLocationText('restricted', codes);
+      listing.location = remoteLocationText(scope, codes);
     } else if (country) {
       listing.country = country;
     }

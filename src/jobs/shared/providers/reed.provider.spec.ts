@@ -503,7 +503,8 @@ describe('ReedProvider', () => {
       expect(cowes.description).not.toContain('&amp;');
       expect(cowes.salaryMin).toBeUndefined();
       expect(cowes.salaryPeriod).toBeUndefined();
-      expect(cowes.country).toBeUndefined();
+      // A hidden salary has no currency: a UK job all the same.
+      expect(cowes.country).toBe('GB');
       // The search result's dates, "16/09/2026" and "28/10/2026".
       expect(cowes.postedDate.toISOString()).toBe('2026-09-16T00:00:00.000Z');
       expect(cowes.expiresAt?.toISOString()).toBe('2026-10-28T00:00:00.000Z');
@@ -525,6 +526,71 @@ describe('ReedProvider', () => {
       expect(mockWarn).toHaveBeenCalledWith(
         expect.stringContaining(`Reed: job ${KINGDOM} detail failed to load`),
       );
+    });
+  });
+
+  describe('country', () => {
+    /**
+     * The listing of one result with `overrides`: the "Cowes" one, whose
+     * detail is blank, so only its search fields count.
+     */
+    const listingOf = async (overrides: Record<string, unknown>) => {
+      const cowes = SEARCH.results.find(
+        (result) => String(result.jobId) === MATCHTECH_COWES,
+      );
+      answers[SEARCH_PATH] = {
+        ...SEARCH,
+        results: [{ ...cowes, ...overrides }],
+      };
+      return (await searchGb()).listings[0];
+    };
+
+    it('is the United Kingdom for a hidden salary (no currency)', async () => {
+      await expect(listingOf({ currency: null })).resolves.toMatchObject({
+        country: 'GB',
+      });
+    });
+
+    it('is the country the location names, whatever the currency', async () => {
+      await expect(
+        listingOf({ locationName: 'Ireland', currency: 'GBP' }),
+      ).resolves.toMatchObject({ country: 'IE' });
+    });
+
+    it('is none for another currency in a place that names no country', async () => {
+      const listing = await listingOf({
+        locationName: 'Amsterdam',
+        currency: 'EUR',
+      });
+
+      expect(listing.country).toBeUndefined();
+    });
+
+    it('restricts a remote job with a hidden salary to the United Kingdom', async () => {
+      await expect(
+        listingOf({ jobTitle: 'Remote Engineer', currency: null }),
+      ).resolves.toMatchObject({
+        isRemote: true,
+        remoteScope: 'restricted',
+        locationRestrictions: ['GB'],
+        location: 'Remote: United Kingdom',
+      });
+    });
+
+    it('leaves the reach of a remote job unknown without a country', async () => {
+      const listing = await listingOf({
+        jobTitle: 'Remote Engineer',
+        locationName: 'Amsterdam',
+        currency: 'EUR',
+      });
+
+      expect(listing).toMatchObject({
+        isRemote: true,
+        remoteScope: 'unknown',
+        locationRestrictions: [],
+        location: 'Remote',
+      });
+      expect(listing.country).toBeUndefined();
     });
   });
 
