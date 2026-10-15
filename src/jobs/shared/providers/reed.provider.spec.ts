@@ -133,6 +133,35 @@ describe('reedIsRemote', () => {
     );
   });
 
+  it('does not read "not fully remote" or "isn\'t fully remote" as remote', () => {
+    expect(
+      reedIsRemote('Developer', 'Exeter', 'This role is not fully remote.'),
+    ).toBe(false);
+    expect(
+      reedIsRemote('Developer', 'Exeter', "The role isn't fully remote."),
+    ).toBe(false);
+    expect(
+      reedIsRemote('Developer', 'Exeter', 'The role isn’t fully-remote.'),
+    ).toBe(false);
+    expect(
+      reedIsRemote(
+        'Developer',
+        'Exeter',
+        'Not fully remote: our other team is fully remote.',
+      ),
+    ).toBe(true);
+  });
+
+  it('does not read "Remote Sensing" in a title as remote', () => {
+    expect(reedIsRemote('Remote Sensing Scientist', 'Farnborough', '')).toBe(
+      false,
+    );
+    expect(reedIsRemote('Remote-Sensing Analyst', 'Leeds', '')).toBe(false);
+    expect(
+      reedIsRemote('Remote Sensing Scientist (Remote)', 'Farnborough', ''),
+    ).toBe(true);
+  });
+
   it('does not read the remote days of a hybrid job as remote', () => {
     expect(
       reedIsRemote(

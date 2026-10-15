@@ -131,14 +131,21 @@ const SALARY_TYPES: Record<string, number> = {
   perhour: SALARY_PERIOD_MULTIPLIERS.hour,
 };
 
-/** "Remote" as a word, in a title or a location. */
-const REMOTE_WORD = /\bremote\b/i;
+/**
+ * "Remote" as a word, in a title or a location; not "Remote Sensing" (a
+ * field of work, not a way of working).
+ */
+const REMOTE_WORD = /\bremote\b(?![\s-]+sensing\b)/i;
 
 /** "Hybrid" as a word: a title or location with it is not remote. */
 const HYBRID_WORD = /\bhybrid\b/i;
 
-/** Description phrases of a fully remote job: the "#LI-Remote" tag, "fully remote". */
-const REMOTE_PHRASE = /#li-remote\b|\bfully[\s-]+remote\b/i;
+/**
+ * Description phrases of a fully remote job: the "#LI-Remote" tag, "fully
+ * remote" unless after "not" or "isn't" ("This role is not fully remote").
+ */
+const REMOTE_PHRASE =
+  /#li-remote\b|(?<!\b(?:not|isn['’]?t)\s+)\bfully[\s-]+remote\b/i;
 
 /** A `dd/mm/yyyy` date. */
 const DAY_MONTH_YEAR = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
@@ -162,9 +169,10 @@ export function reedDate(value: unknown): Date | undefined {
 
 /**
  * Whether a Reed job is remote (Reed has no remote field): its title or
- * location says "remote" without "hybrid", or its description says
- * "#LI-Remote" or "fully remote". Remote days of a hybrid job ("1 day
- * remote") do not count.
+ * location says "remote" without "hybrid" ("Remote Sensing" does not
+ * count), or its description says "#LI-Remote" or "fully remote" (not
+ * "not fully remote" or "isn't fully remote"). Remote days of a hybrid job
+ * ("1 day remote") do not count.
  */
 export function reedIsRemote(
   title: string,
