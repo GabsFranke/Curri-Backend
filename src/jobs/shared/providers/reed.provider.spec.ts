@@ -713,6 +713,27 @@ describe('ReedProvider', () => {
       ).toBe(true);
     });
 
+    it('still answers from memory the details it already holds once the deadline is within its margin', async () => {
+      answers[SEARCH_PATH] = only(SPECSAVERS, REED_EXETER, MATCHTECH_COWES);
+      await searchGb(1);
+      mockGet.mockClear();
+
+      const page = await searchGb(1, NOW + FEED_WAIT_MARGIN_MS / 2);
+
+      expect(detailRequests()).toEqual([]);
+      expect(page.incomplete).toBeFalsy();
+      expect(byId(page.listings, SPECSAVERS).descriptionComplete).not.toBe(
+        false,
+      );
+      expect(byId(page.listings, REED_EXETER).descriptionComplete).not.toBe(
+        false,
+      );
+      // The blank job's remembered "not found" keeps its snippet.
+      expect(byId(page.listings, MATCHTECH_COWES).descriptionComplete).toBe(
+        false,
+      );
+    });
+
     it('starts no further detail once the deadline comes while details load', async () => {
       const pending: Array<() => void> = [];
       mockGet.mockImplementation((path: string) =>

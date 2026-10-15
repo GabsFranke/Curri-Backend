@@ -474,9 +474,10 @@ export class ReedProvider implements JobProvider {
    * {@link REED_DETAIL_CONCURRENCY} waited for at once: each one's detail,
    * undefined when it was not loaded by the deadline (it keeps loading),
    * or the error it failed with. Once `signal` aborts or the deadline is
-   * {@link FEED_WAIT_MARGIN_MS} away, no other detail is started (the rest
-   * are undefined too), so no request queued for a page already answered
-   * holds the request spacing that later searches wait for.
+   * {@link FEED_WAIT_MARGIN_MS} away, no other detail is started, so no
+   * request queued for a page already answered holds the request spacing
+   * that later searches wait for: the rest get what memory already holds
+   * ({@link FeedCache.peek}), else undefined.
    */
   private async loadDetails(
     ids: readonly string[],
@@ -514,6 +515,9 @@ export class ReedProvider implements JobProvider {
         worker,
       ),
     );
+    for (let index = next; index < ids.length; index += 1) {
+      outcomes[index] = this.details.peek(ids[index]) ?? outcomes[index];
+    }
     return outcomes;
   }
 

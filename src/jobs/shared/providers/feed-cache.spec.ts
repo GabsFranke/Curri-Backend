@@ -57,6 +57,28 @@ describe('FeedCache', () => {
     expect(cache.size).toBe(2);
   });
 
+  it('peeks at what memory holds without starting a load or a reload', async () => {
+    const cache = new FeedCache<number>({ ttlMs: MINUTE });
+    const load = jest.fn(async () => 1);
+    const pending = deferredLoad<number>();
+
+    expect(cache.peek('all')).toBeUndefined();
+    await cache.get('all', load);
+    void cache.get('slow', pending.load);
+    await expect(
+      cache.get('gone', () => Promise.reject(new FeedMissingError('404'))),
+    ).rejects.toThrow('404');
+    jest.setSystemTime(T0 + MINUTE);
+
+    expect(cache.peek('all')).toEqual({ status: 'fulfilled', value: 1 });
+    expect(cache.peek('slow')).toBeUndefined();
+    expect(cache.peek('gone')).toMatchObject({ status: 'rejected' });
+    expect(load).toHaveBeenCalledTimes(1);
+    jest.setSystemTime(T0 + 2 * MINUTE);
+    expect(cache.peek('all')).toBeUndefined();
+    pending.resolve(2);
+  });
+
   it('answers from memory while fresh, and reloads once the TTL passed', async () => {
     const cache = new FeedCache<number>({ ttlMs: MINUTE });
     let version = 0;

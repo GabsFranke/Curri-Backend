@@ -139,6 +139,25 @@ export class FeedCache<T> {
     );
   }
 
+  /**
+   * What memory holds for `key`, starting no load and no reload: the feed
+   * (fresh, or stale within its limit) or the remembered failure.
+   *
+   * @returns undefined when nothing is held, or while a first load runs
+   */
+  peek(key: string): PromiseSettledResult<T> | undefined {
+    const entry = this.entries.get(key);
+    if (!entry || this.isSpent(entry, Date.now())) {
+      return undefined;
+    }
+    if (entry.state === 'ready') {
+      return { status: 'fulfilled', value: entry.value };
+    }
+    return entry.state === 'failed'
+      ? { status: 'rejected', reason: entry.error }
+      : undefined;
+  }
+
   /** Number of entries held, expired ones not dropped yet included (for tests and logs). */
   get size(): number {
     return this.entries.size;
