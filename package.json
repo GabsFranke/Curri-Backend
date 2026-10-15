@@ -45,6 +45,7 @@
     "users:export": "ts-node prisma/scripts/export-users.ts export",
     "get:chat": "ts-node scripts/get-chat-history.ts",
     "analyze:usage": "ts-node scripts/analyze-usage.ts",
+    "jobs:board-index": "ts-node src/board-index.main.ts",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",

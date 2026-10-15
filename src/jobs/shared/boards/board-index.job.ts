@@ -1,0 +1,205 @@
+import { randomUUID } from 'crypto';
+import { Injectable } from '@nestjs/common';
+import { LoggerService } from '../../../logger/logger.service';
+import { type Heartbeat, startHeartbeat } from '../../dashboard/runs/run-lease';
+import {
+  BackgroundLeaseService,
+  BoardLeaseLostError,
+  type LeaseGrant,
+} from './background-lease.service';
+import { BoardDiscoveryService } from './board-discovery.service';
+import { BoardRegistryService } from './board-registry.service';
+
+/** Exit code of a run that finished, or found another run alive. */
+export const BOARD_JOB_EXIT_OK = 0;
+
+/** Exit code of a run that could not start or crashed: Cloud Run retries it once. */
+export const BOARD_JOB_EXIT_FAILED = 1;
+
+/** Why a run ended, for its last log line. */
+type RunEnd = 'finished' | 'stop time reached' | 'stopped by SIGTERM';
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function count(value: number): string {
+  return value.toLocaleString('en-US');
+}
+
+/**
+ * One run of the board index job (`src/board-index.main.ts`, a Cloud Run
+ * Job started once a day): takes the lease, seeds the registry, learns
+ * boards from posting links, releases the lease.
+ *
+ * - **Lease.** Waits up to 90 s for a lease another run holds; still
+ *   held: another run is alive, so this one logs it and exits 0. A
+ *   heartbeat renews the lease every 15 s, and every write transaction
+ *   starts with its guard. When the lease is lost, the run tries to take
+ *   it again once and repeats the step it was in (every step is
+ *   idempotent); only if that fails does it stop, with exit 0.
+ * - **Stop time.** 22 hours after the first attempt of the execution
+ *   started (a retry keeps that start), no new step begins.
+ * - **SIGTERM** stops the run between steps; the lease is released.
+ * - **Exit codes.** 0 once the run ends, also when another run holds the
+ *   lease or the lease is lost; 1 when it cannot start or crashes
+ *   (database unreachable, unexpected error), so Cloud Run retries once.
+ *
+ * @remarks
+ * Environment variables:
+ * - `CLOUD_RUN_EXECUTION` (set by Cloud Run): the run key shared by every
+ *   attempt of one execution; a random UUID when unset (a local run).
+ */
+@Injectable()
+export class BoardIndexJob {
+  private readonly logger = new LoggerService(BoardIndexJob.name);
+  private heartbeat?: Heartbeat;
+
+  constructor(
+    private readonly lease: BackgroundLeaseService,
+    private readonly registry: BoardRegistryService,
+    private readonly discovery: BoardDiscoveryService,
+  ) {}
+
+  /**
+   * Runs once and resolves to the process exit code. Never throws.
+   *
+   * @param signal - Aborted on SIGTERM (`board-index.main.ts`)
+   */
+  async run(signal?: AbortSignal): Promise<number> {
+    const startedAt = Date.now();
+    const runKey = process.env.CLOUD_RUN_EXECUTION?.trim() || randomUUID();
+    let grant: LeaseGrant | null = null;
+    try {
+      grant = await this.lease.waitToAcquire(runKey, signal);
+      if (!grant) {
+        this.logger.log(
+          signal?.aborted
+            ? 'Board index run stopped by SIGTERM before it took the lease'
+            : 'Board index run skipped: the lease is held by another run',
+        );
+        return BOARD_JOB_EXIT_OK;
+      }
+      this.startHeartbeat();
+      this.logger.log(
+        `Board index run started: lease taken, stops by ${grant.stopAt.toISOString()}`,
+      );
+      const end = await this.steps(runKey, grant, signal);
+      this.logger.log(
+        `Board index run ${end} in ${Math.round((Date.now() - startedAt) / 1000)} s (exit 0, peak RSS ${Math.round(process.resourceUsage().maxRSS / 1024)} MB)`,
+      );
+      return BOARD_JOB_EXIT_OK;
+    } catch (error) {
+      if (error instanceof BoardLeaseLostError) {
+        this.logger.warn('Board index run stopped: it lost its lease (exit 0)');
+        return BOARD_JOB_EXIT_OK;
+      }
+      this.logger.error(
+        `Board index run failed (exit 1): ${describe(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      return BOARD_JOB_EXIT_FAILED;
+    } finally {
+      this.heartbeat?.stop();
+      if (grant) {
+        await this.lease.release().catch((error: unknown) => {
+          this.logger.warn(
+            `Could not release the board index lease (it expires on its own): ${describe(error)}`,
+          );
+        });
+      }
+    }
+  }
+
+  /** The run's steps, in order; returns why they ended. */
+  private async steps(
+    runKey: string,
+    grant: LeaseGrant,
+    signal: AbortSignal | undefined,
+  ): Promise<RunEnd> {
+    const steps: Array<() => Promise<void>> = [
+      () => this.seed(),
+      () => this.learnFromLinks(),
+    ];
+    for (const step of steps) {
+      if (signal?.aborted) {
+        return 'stopped by SIGTERM';
+      }
+      if (Date.now() >= grant.stopAt.getTime()) {
+        return 'stop time reached';
+      }
+      await this.withLease(runKey, step);
+    }
+    return 'finished';
+  }
+
+  /** Seeds the starter list, then the Common Crawl seed (idempotent). */
+  private async seed(): Promise<void> {
+    const list = await this.lease.guardedTransaction((tx) =>
+      this.registry.seedStarterList(tx),
+    );
+    const crawl = await this.lease.guardedTransaction((tx) =>
+      this.registry.seedCrawlFile(tx),
+    );
+    this.logger.log(
+      `Board index seed: ${count(list.boards)} starter boards (${count(list.added)} new), ${count(crawl.boards)} crawl boards (${count(crawl.added)} new)`,
+    );
+  }
+
+  /** Learns boards from the links of stored postings. */
+  private async learnFromLinks(): Promise<void> {
+    const results = await this.discovery.learnFromPostings();
+    const postings = results.reduce((sum, result) => sum + result.postings, 0);
+    const added = results.reduce((sum, result) => sum + result.added, 0);
+    const revived = results.reduce((sum, result) => sum + result.revived, 0);
+    const perSite = results
+      .filter((result) => result.added > 0)
+      .map((result) => `${result.site} ${count(result.added)}`);
+    this.logger.log(
+      `Board index links: ${count(postings)} postings with a board link, ${count(added)} new boards${perSite.length > 0 ? ` (${perSite.join(', ')})` : ''}, ${count(revived)} retired boards back`,
+    );
+  }
+
+  /**
+   * Runs `step`; when it lost the lease, takes the lease again once and
+   * repeats it.
+   *
+   * @throws BoardLeaseLostError when the lease cannot be taken again
+   */
+  private async withLease(
+    runKey: string,
+    step: () => Promise<void>,
+  ): Promise<void> {
+    try {
+      await step();
+    } catch (error) {
+      if (!(error instanceof BoardLeaseLostError)) {
+        throw error;
+      }
+      this.logger.warn(
+        'Board index run lost its lease; trying to take it again',
+      );
+      this.heartbeat?.stop();
+      if (!(await this.lease.acquire(runKey))) {
+        throw error;
+      }
+      this.startHeartbeat();
+      await step();
+    }
+  }
+
+  /** Renews the lease every 15 s until stopped or lost. */
+  private startHeartbeat(): void {
+    this.heartbeat?.stop();
+    this.heartbeat = startHeartbeat(() => this.lease.renew(), {
+      onLost: () =>
+        this.logger.warn(
+          'Board index lease renewal found the lease gone; the next write will try to take it again',
+        ),
+      onError: (error) =>
+        this.logger.warn(
+          `Could not renew the board index lease: ${describe(error)}`,
+        ),
+    });
+  }
+}
