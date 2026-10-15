@@ -9,7 +9,9 @@ import { FantasticJobsProvider } from './deprecated/fantastic-jobs.provider';
 import { FixtureJobProvider } from './fixture.provider';
 import { HimalayasProvider } from './himalayas.provider';
 import { JobicyProvider } from './jobicy.provider';
+import { JobvenProvider } from './jobven.provider';
 import { ProviderRegistry } from './provider-registry';
+import { ReedProvider } from './reed.provider';
 import { RemoteOkProvider } from './remoteok.provider';
 import { SerpApiProvider } from './serpapi.provider';
 import { TheirStackProvider } from './theirstack.provider';
@@ -27,6 +29,8 @@ export interface RegistryProviders {
   workable: WorkableProvider;
   theirStack: TheirStackProvider;
   careerjet: CareerjetProvider;
+  jobven: JobvenProvider;
+  reed: ReedProvider;
   serpApi: SerpApiProvider;
   fantastic: FantasticJobsProvider;
   fixture: FixtureJobProvider;
@@ -54,6 +58,10 @@ export interface RegistryProviders {
  *      `JOBS_CAREERJET_DISABLED=true`; it also needs `CAREERJET_REFERER`
  *      (the registered site), without which it is not registered and a
  *      warning is logged;
+ *    - Jobven, when `JOBVEN_API_KEY` is set, unless
+ *      `JOBS_JOBVEN_DISABLED=true`;
+ *    - Reed (UK searches only), when `REED_API_KEY` is set, unless
+ *      `JOBS_REED_DISABLED=true`;
  *    - SerpApi (Google Jobs), when `SERPAPI_API_KEY` is set, unless
  *      `JOBS_SERPAPI_DISABLED=true`.
  * 4. The dev fixture provider, only when `JOBS_FIXTURE_PROVIDER=true` and
@@ -65,8 +73,9 @@ export interface RegistryProviders {
  *
  * A disabled, unconfigured or deprecated source is only described, so the
  * postings it stored keep their attribution and syndication terms. A
- * disabled source, and SerpApi or TheirStack without its key ("SerpApi
- * not registered: SERPAPI_API_KEY is not set"), is logged once at startup.
+ * disabled source, and TheirStack, Jobven, Reed or SerpApi without its key
+ * ("SerpApi not registered: SERPAPI_API_KEY is not set"), is logged once
+ * at startup.
  *
  * @param env - Defaults to `process.env`; injectable for tests.
  */
@@ -136,6 +145,8 @@ export function createProviderRegistry(
     registry.register(providers.careerjet);
   }
 
+  add(providers.jobven, 'Jobven', 'JOBS_JOBVEN_DISABLED', 'JOBVEN_API_KEY');
+  add(providers.reed, 'Reed', 'JOBS_REED_DISABLED', 'REED_API_KEY');
   add(providers.serpApi, 'SerpApi', 'JOBS_SERPAPI_DISABLED', 'SERPAPI_API_KEY');
 
   registry.describe(providers.fantastic);
@@ -155,7 +166,7 @@ export function createProviderRegistry(
 
   if (registry.getSources().length === 0) {
     logger.warn(
-      'No job providers registered: unset the JOBS_<NAME>_DISABLED switch of a free source (Greenhouse, Lever, Ashby, SmartRecruiters, Himalayas, Jobicy, RemoteOK, Workable), set THEIRSTACK_API_KEY, SERPAPI_API_KEY or CAREERJET_API_KEY with CAREERJET_REFERER, or set JOBS_FIXTURE_PROVIDER=true outside production',
+      'No job providers registered: unset the JOBS_<NAME>_DISABLED switch of a free source (Greenhouse, Lever, Ashby, SmartRecruiters, Himalayas, Jobicy, RemoteOK, Workable), set THEIRSTACK_API_KEY, JOBVEN_API_KEY, REED_API_KEY, SERPAPI_API_KEY or CAREERJET_API_KEY with CAREERJET_REFERER, or set JOBS_FIXTURE_PROVIDER=true outside production',
     );
   }
 

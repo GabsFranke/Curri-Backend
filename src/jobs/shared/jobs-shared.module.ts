@@ -21,8 +21,10 @@ import { FantasticJobsProvider } from './providers/deprecated/fantastic-jobs.pro
 import { FixtureJobProvider } from './providers/fixture.provider';
 import { HimalayasProvider } from './providers/himalayas.provider';
 import { JobicyProvider } from './providers/jobicy.provider';
+import { JobvenProvider } from './providers/jobven.provider';
 import { ProviderRegistry } from './providers/provider-registry';
 import { createProviderRegistry } from './providers/provider-registry.factory';
+import { ReedProvider } from './providers/reed.provider';
 import { RemoteOkProvider } from './providers/remoteok.provider';
 import { SerpApiProvider } from './providers/serpapi.provider';
 import { TheirStackProvider } from './providers/theirstack.provider';
@@ -58,6 +60,8 @@ import { JobSearchService } from './services/job-search.service';
     WorkableProvider,
     TheirStackProvider,
     CareerjetProvider,
+    JobvenProvider,
+    ReedProvider,
     SerpApiProvider,
     FantasticJobsProvider,
     FixtureJobProvider,
@@ -75,6 +79,8 @@ import { JobSearchService } from './services/job-search.service';
         workable: WorkableProvider,
         theirStack: TheirStackProvider,
         careerjet: CareerjetProvider,
+        jobven: JobvenProvider,
+        reed: ReedProvider,
         serpApi: SerpApiProvider,
         fantastic: FantasticJobsProvider,
         fixture: FixtureJobProvider,
@@ -90,6 +96,8 @@ import { JobSearchService } from './services/job-search.service';
           workable,
           theirStack,
           careerjet,
+          jobven,
+          reed,
           serpApi,
           fantastic,
           fixture,
@@ -105,6 +113,8 @@ import { JobSearchService } from './services/job-search.service';
         WorkableProvider,
         TheirStackProvider,
         CareerjetProvider,
+        JobvenProvider,
+        ReedProvider,
         SerpApiProvider,
         FantasticJobsProvider,
         FixtureJobProvider,

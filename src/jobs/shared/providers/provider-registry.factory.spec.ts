@@ -13,6 +13,8 @@ import { FantasticJobsProvider } from './deprecated/fantastic-jobs.provider';
 import { FixtureJobProvider } from './fixture.provider';
 import { HimalayasProvider } from './himalayas.provider';
 import { JobicyProvider } from './jobicy.provider';
+import { JobvenProvider } from './jobven.provider';
+import { ReedProvider } from './reed.provider';
 import { RemoteOkProvider } from './remoteok.provider';
 import { SerpApiProvider } from './serpapi.provider';
 import { TheirStackProvider } from './theirstack.provider';
@@ -72,6 +74,17 @@ const providers: RegistryProviders = {
     syndicationAllowed: false,
     requiresClient: true,
   } as CareerjetProvider,
+  jobven: {
+    source: 'jobven',
+    syndicationAllowed: false,
+    publicBoard: false,
+  } as JobvenProvider,
+  reed: {
+    source: 'reed',
+    attributionName: 'Reed',
+    syndicationAllowed: false,
+    publicBoard: false,
+  } as ReedProvider,
   serpApi: {
     source: 'serpapi',
     syndicationAllowed: false,
@@ -136,6 +149,8 @@ describe('createProviderRegistry', () => {
       THEIRSTACK_API_KEY: 'key',
       CAREERJET_API_KEY: 'key',
       CAREERJET_REFERER: 'https://curri-ai.com/jobs',
+      JOBVEN_API_KEY: 'key',
+      REED_API_KEY: 'key',
       SERPAPI_API_KEY: 'key',
       JOBS_FIXTURE_PROVIDER: 'true',
     });
@@ -144,11 +159,15 @@ describe('createProviderRegistry', () => {
       ...FREE,
       'theirstack',
       'careerjet',
+      'jobven',
+      'reed',
       'serpapi',
       'fixture',
     ]);
     expect(registry.get('serpapi')).toBe(providers.serpApi);
     expect(registry.get('theirstack')).toBe(providers.theirStack);
+    expect(registry.get('jobven')).toBe(providers.jobven);
+    expect(registry.get('reed')).toBe(providers.reed);
   });
 
   describe.each(FREE_SOURCES)('%s', (flag, source, label) => {
@@ -183,14 +202,17 @@ describe('createProviderRegistry', () => {
   });
 
   describe.each([
-    ['SerpApi', 'serpapi', 'SERPAPI_API_KEY', 'JOBS_SERPAPI_DISABLED'],
+    ['SerpApi', 'serpapi', 'SERPAPI_API_KEY', 'JOBS_SERPAPI_DISABLED', null],
     [
       'TheirStack',
       'theirstack',
       'THEIRSTACK_API_KEY',
       'JOBS_THEIRSTACK_DISABLED',
+      null,
     ],
-  ])('%s', (label, source, keyVar, flag) => {
+    ['Jobven', 'jobven', 'JOBVEN_API_KEY', 'JOBS_JOBVEN_DISABLED', null],
+    ['Reed', 'reed', 'REED_API_KEY', 'JOBS_REED_DISABLED', 'Reed'],
+  ])('%s', (label, source, keyVar, flag, attributionName) => {
     it('is registered after the free sources when its key is set', () => {
       expect(build({ [keyVar]: 'key' }).getSources()).toEqual([
         ...FREE,
@@ -205,7 +227,7 @@ describe('createProviderRegistry', () => {
 
         expect(registry.get(source)).toBeUndefined();
         expect(registry.getListingTerms(source)).toEqual({
-          attributionName: null,
+          attributionName,
           syndicationAllowed: false,
         });
         expect(registry.getSources()).toEqual(FREE);
@@ -386,6 +408,8 @@ describe('createProviderRegistry', () => {
       'Greenhouse',
       'Workable',
       'THEIRSTACK_API_KEY',
+      'JOBVEN_API_KEY',
+      'REED_API_KEY',
       'SERPAPI_API_KEY',
       'CAREERJET_API_KEY',
       'JOBS_FIXTURE_PROVIDER=true',
