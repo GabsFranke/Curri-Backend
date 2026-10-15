@@ -12,6 +12,7 @@ import { BoardJobsStore } from './board-jobs.store';
 import { BoardRefresher } from './board-refresher.service';
 import { BoardRegistryService } from './board-registry.service';
 import { BoardWriteQueue } from './board-write-queue';
+import { CommonCrawlClient } from './common-crawl.client';
 import { AshbyReader } from './readers/ashby.reader';
 import { GreenhouseReader } from './readers/greenhouse.reader';
 import { LeverReader } from './readers/lever.reader';
@@ -44,6 +45,7 @@ describe('BoardIndexJobModule', () => {
       BoardJobsStore,
       BoardWriteQueue,
       BoardRefresher,
+      CommonCrawlClient,
     ]) {
       expect(moduleRef.get(token)).toBeInstanceOf(token);
     }

@@ -8,6 +8,7 @@ import { BoardJobsStore } from './board-jobs.store';
 import { BoardRefresher } from './board-refresher.service';
 import { BoardRegistryService } from './board-registry.service';
 import { BoardWriteQueue } from './board-write-queue';
+import { CommonCrawlClient } from './common-crawl.client';
 import { AshbyReader } from './readers/ashby.reader';
 import {
   BOARD_INDEX_CLIENTS,
@@ -41,6 +42,7 @@ import { SmartRecruitersReader } from './readers/smartrecruiters.reader';
     BoardJobsStore,
     BoardWriteQueue,
     BoardRefresher,
+    CommonCrawlClient,
     BoardIndexJob,
   ],
 })
