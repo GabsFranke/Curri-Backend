@@ -15,6 +15,12 @@ export interface AcquireOptions {
    * projected start is later is refused at once instead of queueing.
    */
   deadline?: number;
+  /**
+   * Queue ahead of the waiters already queued (behind earlier `first`
+   * waiters only): for a caller that waited out a throttle and retries,
+   * so it takes the first slot after the pause.
+   */
+  first?: boolean;
 }
 
 interface Waiter {
@@ -24,15 +30,18 @@ interface Waiter {
   onAbort?: () => void;
   /** Epoch ms by which it must have started, when the caller set one. */
   deadline?: number;
+  /** Whether it queued ahead of the others ({@link AcquireOptions.first}). */
+  first?: boolean;
 }
 
 /**
  * Spaces one provider's request starts at least `minIntervalMs` apart
  * across every concurrent caller, first come first served.
  *
- * Waiters queue in call order and a start time is assigned only when a
- * waiter leaves the queue, so an aborted waiter (removed at once) never
- * holds a turn. A waiter whose projected start would miss its deadline is
+ * Waiters queue in call order, except that a `first` waiter (a caller
+ * retrying after it waited out a throttle) goes ahead of the others. A
+ * start time is assigned only when a waiter leaves the queue, so an
+ * aborted waiter (removed at once) never holds a turn. A waiter whose projected start would miss its deadline is
  * refused right away (`timeout`, or `rate_limited` while paused) instead of
  * queueing. {@link pauseUntil} stops every start until a time (after a
  * 429) and refuses, as `rate_limited`, the queued waiters that could no
@@ -62,15 +71,16 @@ export class RequestSpacer {
    *   pause that starts while it waits
    */
   acquire(options: AcquireOptions = {}): Promise<void> {
-    const { signal, deadline } = options;
+    const { signal, deadline, first } = options;
     if (signal?.aborted) {
       return Promise.reject(this.error('timeout', 'aborted before its turn'));
     }
 
     const now = Date.now();
+    const position = first ? this.firstWaiters() : this.queue.length;
     const projected =
-      Math.max(now, this.nextStartAt) + this.queue.length * this.minIntervalMs;
-    if (this.queue.length === 0 && projected <= now) {
+      Math.max(now, this.nextStartAt) + position * this.minIntervalMs;
+    if (position === 0 && projected <= now) {
       this.nextStartAt = now + this.minIntervalMs;
       return Promise.resolve();
     }
@@ -89,7 +99,7 @@ export class RequestSpacer {
     }
 
     return new Promise<void>((resolve, reject) => {
-      const waiter: Waiter = { resolve, reject, signal, deadline };
+      const waiter: Waiter = { resolve, reject, signal, deadline, first };
       if (signal) {
         waiter.onAbort = () => {
           this.remove(waiter);
@@ -97,7 +107,7 @@ export class RequestSpacer {
         };
         signal.addEventListener('abort', waiter.onAbort, { once: true });
       }
-      this.queue.push(waiter);
+      this.queue.splice(position, 0, waiter);
       this.schedule();
     });
   }
@@ -137,6 +147,15 @@ export class RequestSpacer {
   /** Number of waiters in the queue (for tests and logs). */
   get waiting(): number {
     return this.queue.length;
+  }
+
+  /** How many waiters at the head of the queue queued `first`. */
+  private firstWaiters(): number {
+    let count = 0;
+    while (count < this.queue.length && this.queue[count].first) {
+      count += 1;
+    }
+    return count;
   }
 
   /** Sets the timer that starts the head of the queue, if none is set. */

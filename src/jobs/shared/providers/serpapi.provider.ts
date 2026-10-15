@@ -100,6 +100,12 @@ export const DEFAULT_SERPAPI_QUERY_TTL_MS = 24 * 60 * 60 * 1000;
  */
 export const SERPAPI_HOURLY_CAP_PAUSE_MS = 15 * 60 * 1000;
 
+/**
+ * Timeout of the Account API lookup of the plan renewal date, which runs
+ * detached from the search that found the quota used up.
+ */
+export const SERPAPI_ACCOUNT_TIMEOUT_MS = 10_000;
+
 /** How long the token of a next page is kept for {@link SerpApiProvider.searchPage}. */
 export const SERPAPI_PAGE_TOKEN_TTL_MS = 30 * 60 * 1000;
 
@@ -337,7 +343,7 @@ export function serpApiPostedDate(
  * logged once, never shown to the user):
  * - a 429 "run out of searches" pauses it until the plan renews, read
  *   from the free Account API (`plan_renewal_date`), else for the recheck
- *   wait;
+ *   wait; the search fails at once, as the lookup runs on its own;
  * - any other 429 (the hourly throughput cap, no wait given) pauses it for
  *   {@link SERPAPI_HOURLY_CAP_PAUSE_MS}.
  *
@@ -389,6 +395,8 @@ export class SerpApiProvider implements JobProvider {
   >();
   /** A "run out of searches" answer waits for its Account API lookup. */
   private renewalLookupDue = false;
+  /** The Account API lookup running, if any (one at a time). */
+  private renewalLookup: Promise<void> | undefined;
 
   constructor() {
     this.apiKey = process.env.SERPAPI_API_KEY?.trim() ?? '';
@@ -425,6 +433,7 @@ export class SerpApiProvider implements JobProvider {
       baseURL: BASE_URL,
       logger: this.logger,
       minIntervalMs: 0,
+      timeoutMs: SERPAPI_ACCOUNT_TIMEOUT_MS,
       maxRetries: 0,
       refusalStatuses: [401, 403],
       logRefusalsOnce: true,
@@ -607,7 +616,9 @@ export class SerpApiProvider implements JobProvider {
 
   /**
    * GETs a search; when it fails because the monthly searches ran out,
-   * looks up the renewal date before rethrowing.
+   * starts the renewal date lookup ({@link pauseUntilRenewal}) on its own
+   * and rethrows at once, so the search fails as `quota_exhausted`
+   * whatever the lookup takes.
    */
   private async fetchSearch(
     params: Record<string, string>,
@@ -626,10 +637,31 @@ export class SerpApiProvider implements JobProvider {
         error.kind === 'quota_exhausted'
       ) {
         this.renewalLookupDue = false;
-        await this.pauseUntilRenewal(options);
+        this.startRenewalLookup();
       }
       throw error;
     }
+  }
+
+  /**
+   * Runs {@link pauseUntilRenewal} detached (no caller's signal, its own
+   * {@link SERPAPI_ACCOUNT_TIMEOUT_MS} timeout), one at a time: a lookup
+   * already running is not started again.
+   */
+  private startRenewalLookup(): void {
+    if (this.renewalLookup) {
+      return;
+    }
+    this.renewalLookup = this.pauseUntilRenewal()
+      .catch((error: unknown) => {
+        // Detached: an error must not become an unhandled rejection.
+        this.logger.debug(
+          `${SERPAPI_LABEL}: renewal lookup failed (${error instanceof Error ? error.message : 'unknown error'}); the recheck pause stands`,
+        );
+      })
+      .finally(() => {
+        this.renewalLookup = undefined;
+      });
   }
 
   /**
@@ -640,14 +672,12 @@ export class SerpApiProvider implements JobProvider {
    * are left, or the date is unusable, the recheck pause stands. Only the
    * two fields are read; the body echoes the API key and is never logged.
    */
-  private async pauseUntilRenewal(options: ProviderCallOptions): Promise<void> {
+  private async pauseUntilRenewal(): Promise<void> {
     let account: SerpApiAccount | undefined;
     try {
-      account = await this.accountHttp.get<SerpApiAccount>(
-        ACCOUNT_PATH,
-        { api_key: this.apiKey },
-        options,
-      );
+      account = await this.accountHttp.get<SerpApiAccount>(ACCOUNT_PATH, {
+        api_key: this.apiKey,
+      });
     } catch (error) {
       this.logger.debug(
         `${SERPAPI_LABEL}: account lookup failed (${error instanceof Error ? error.message : 'unknown error'}); the recheck pause stands`,

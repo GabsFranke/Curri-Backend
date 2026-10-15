@@ -372,6 +372,39 @@ describe('ProviderHttpClient', () => {
       );
     });
 
+    it('retries in the first slot after the pause, ahead of the callers queued meanwhile', async () => {
+      jest.useFakeTimers();
+      const spaced = client({ minIntervalMs: 1_000 });
+      const sent: string[] = [];
+      mockGet.mockImplementation(
+        (_path: string, config: { params: { q: string } }) => {
+          sent.push(`${config.params.q}@${Date.now() % 100_000}`);
+          return sent.length === 1
+            ? Promise.reject(
+                axiosError('Too Many', {
+                  status: 429,
+                  headers: { 'retry-after': '2' },
+                }),
+              )
+            : Promise.resolve({ data: config.params.q });
+        },
+      );
+      const start = Date.now() % 100_000;
+
+      const throttled = spaced.get('/search', { q: 'one' });
+      await jest.advanceTimersByTimeAsync(500);
+      const queued = spaced.get('/search', { q: 'two' });
+      await jest.advanceTimersByTimeAsync(3_000);
+
+      await expect(throttled).resolves.toBe('one');
+      await expect(queued).resolves.toBe('two');
+      expect(sent).toEqual([
+        `one@${start}`,
+        `one@${start + 2_000}`,
+        `two@${start + 3_000}`,
+      ]);
+    });
+
     it('does not use up maxRetries while waiting', async () => {
       jest.useFakeTimers();
       mockGet
@@ -664,6 +697,43 @@ describe('ProviderHttpClient', () => {
           'Board API: rate window used up; searches paused until',
         ),
       );
+    });
+
+    it('fails a 503 with a Retry-After of 5 minutes or more as rate_limited, even with an allowance', async () => {
+      const allowance = allowanceGate();
+      mockGet.mockRejectedValue(
+        axiosError('Service Unavailable', {
+          status: 503,
+          headers: { 'retry-after': '3600' },
+        }),
+      );
+
+      const error = await client({ allowance, maxRetries: 0 })
+        .get('/search', {})
+        .catch((e) => e);
+
+      expect(error).toMatchObject({ kind: 'rate_limited', status: 503 });
+      expect(allowance.isOpen()).toBe(true);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Board API /search rate limit exceeded (HTTP 503); requests paused for 600000ms',
+      );
+    });
+
+    it('pauses the allowance quietly for a plain 429 with a Retry-After of 5 minutes or more', async () => {
+      const allowance = allowanceGate();
+      mockGet.mockRejectedValue(
+        axiosError('Too Many', {
+          status: 429,
+          headers: { 'retry-after': '3600' },
+        }),
+      );
+
+      const error = await client({ allowance })
+        .get('/search', {})
+        .catch((e) => e);
+
+      expect(error).toMatchObject({ kind: 'quota_exhausted' });
+      expect(allowance.isOpen()).toBe(false);
     });
 
     it('fails a shorter throttle that is not waited out as rate_limited, even with an allowance', async () => {

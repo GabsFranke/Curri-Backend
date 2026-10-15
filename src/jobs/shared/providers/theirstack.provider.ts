@@ -108,6 +108,12 @@ export const DEFAULT_THEIRSTACK_QUERY_TTL_MS = 24 * 60 * 60 * 1000;
  */
 export const DEFAULT_THEIRSTACK_MAX_AGE_DAYS = 30;
 
+/**
+ * Longest throttle wait that is waited out and retried: a used-up
+ * per-minute window (up to 60 s), when the caller's deadline allows it.
+ */
+export const THEIRSTACK_MAX_THROTTLE_WAIT_MS = 60_000;
+
 const BASE_URL = 'https://api.theirstack.com';
 const SEARCH_PATH = '/v1/jobs/search';
 
@@ -260,11 +266,14 @@ export function markdownToText(markdown: string): string {
  *   an `incomplete` page (kept, not query-logged), or failing as
  *   `quota_exhausted` when it got none.
  *
- * A 429 waits out a short window (`RateLimit` headers, see
- * {@link theirStackWaitMs}); a used-up hourly or daily window pauses the
- * allowance quietly (see `ProviderHttpClient`). Other failures are thrown
- * as {@link JobProviderError}: 401 and 403 are `not_configured`, 400 and
- * 422 `http`. The key travels as `Authorization: Bearer` (a request
+ * A 429 waits out a window of up to a minute
+ * ({@link THEIRSTACK_MAX_THROTTLE_WAIT_MS}; `RateLimit` headers, see
+ * {@link theirStackWaitMs}) when the caller's deadline allows it, and
+ * fails as `rate_limited` otherwise; a used-up hourly or daily window
+ * pauses the allowance quietly (see `ProviderHttpClient`). Other failures
+ * are thrown as {@link JobProviderError}: 401 and 403 are
+ * `not_configured`, 400 and 422 `http`. The key travels as
+ * `Authorization: Bearer` (a request
  * header, so the HTTP client keeps no cause in errors: the request it
  * would hold carries the key) and is blanked out of every message and log
  * line; the rate-limit headers carry the account's email and are never
@@ -330,6 +339,9 @@ export class TheirStackProvider implements JobProvider {
       requestHeaders: () => ({ Authorization: `Bearer ${this.apiKey}` }),
       // A response body could echo the key.
       secretValues: () => [this.apiKey],
+      // The free plan's per-minute window can need about 50 s; the caller's
+      // deadline still decides whether it is waited out.
+      maxThrottleWaitMs: THEIRSTACK_MAX_THROTTLE_WAIT_MS,
       // A bad or revoked key.
       refusalStatuses: [401, 403],
       logRefusalsOnce: true,

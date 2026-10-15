@@ -160,10 +160,12 @@ type SendAttempt<T> = (
  *   {@link retryAfterMs}), else `rateLimitPauseMs`:
  *   1. a wait of at most `maxThrottleWaitMs` that ends before the
  *      deadline pauses every request, is waited out and retried (at most
- *      `maxThrottleRetries` times a call, not counted in `maxRetries`);
- *   2. with an allowance, a wait of {@link RATE_WINDOW_MIN_WAIT_MS} or more
- *      (a used-up hourly or daily window) pauses the allowance:
- *      `quota_exhausted`;
+ *      `maxThrottleRetries` times a call, not counted in `maxRetries`); the
+ *      retry takes the first slot after the pause, ahead of the callers
+ *      queued meanwhile, so the wait is not lost behind them;
+ *   2. with an allowance, a 429 or a provider's verdict whose wait is
+ *      {@link RATE_WINDOW_MIN_WAIT_MS} or more (a used-up hourly or daily
+ *      window) pauses the allowance: `quota_exhausted` (a 503 never does);
  *   3. otherwise every request is paused (at most `maxRateLimitPauseMs`;
  *      queued callers that could no longer start by their deadline fail
  *      fast as `rate_limited`): `rate_limited`;
@@ -283,12 +285,18 @@ export class ProviderHttpClient {
     let sent = false;
     let retries = 0;
     let throttleWaits = 0;
+    /** Whether this attempt retries after a throttle wait (first slot). */
+    let afterThrottle = false;
 
     for (;;) {
       this.assertAllowanceOpen(sent);
       try {
-        await this.spacer.acquire({ signal, deadline });
+        await this.spacer.acquire({ signal, deadline, first: afterThrottle });
       } catch (error) {
+        if (sent && signal?.aborted) {
+          // Aborted while waiting for a retry's turn.
+          break;
+        }
         if (!sent && error instanceof JobProviderError) {
           throw new JobProviderError(
             error.provider,
@@ -301,6 +309,7 @@ export class ProviderHttpClient {
         }
         throw error;
       }
+      afterThrottle = false;
       if (signal?.aborted) {
         break;
       }
@@ -316,28 +325,28 @@ export class ProviderHttpClient {
         if (signal?.aborted) {
           break;
         }
-        const verdict = this.verdictOf(error);
+        const reading = this.verdictOf(error);
+        const verdict = reading?.verdict;
         if (verdict?.kind === 'quota_exhausted') {
           throw this.quotaExhausted(verdict, error, path, params);
         }
-        if (verdict?.kind === 'throttled') {
+        if (reading && verdict?.kind === 'throttled') {
           const waitMs = this.throttleWaitMs(verdict, error);
           if (
             waitMs > this.maxThrottleWaitMs ||
             throttleWaits >= this.maxThrottleRetries ||
             (deadline !== undefined && Date.now() + waitMs >= deadline)
           ) {
-            throw this.throttled(waitMs, error, path);
+            throw this.throttled(waitMs, error, path, reading.mayPauseQuietly);
           }
           throttleWaits += 1;
           this.spacer.pauseUntil(Date.now() + waitMs);
           logger.warn(
             `${label} ${path} throttled (HTTP ${statusOf(error) ?? 'unknown'}); waiting ${waitMs}ms and retrying`,
           );
-          await delay(waitMs, signal);
-          if (signal?.aborted) {
-            break;
-          }
+          // The wait is the retry's turn in the spacer: the first slot
+          // after the pause, ahead of the callers queued meanwhile.
+          afterThrottle = true;
           continue;
         }
         if (retries === this.maxRetries || !this.isRetryable(error)) {
@@ -388,9 +397,13 @@ export class ProviderHttpClient {
    * The verdict on a failed attempt: the provider's
    * {@link ProviderHttpClientConfig.classifyFailure}, else `throttled` for
    * a 429, or a 503 with a `Retry-After` header. Undefined for any other
-   * failure, and for one without a response.
+   * failure, and for one without a response. Only the provider's verdict
+   * or a 429 may pause the allowance quietly; a 503 says the server is
+   * down, not that an allowance is used up, so it stays `rate_limited`.
    */
-  private verdictOf(error: unknown): FailureVerdict | undefined {
+  private verdictOf(
+    error: unknown,
+  ): { verdict: FailureVerdict; mayPauseQuietly: boolean } | undefined {
     if (!axios.isAxiosError(error) || !error.response) {
       return undefined;
     }
@@ -399,14 +412,17 @@ export class ProviderHttpClient {
     const headers = headersOf(error);
     const verdict = this.config.classifyFailure?.({ status, data, headers });
     if (verdict) {
-      return verdict;
+      return { verdict, mayPauseQuietly: true };
     }
     const retryAfter = headers['retry-after'];
     const hasRetryAfter =
       (typeof retryAfter === 'string' && retryAfter.trim() !== '') ||
       typeof retryAfter === 'number';
-    return status === 429 || (status === 503 && hasRetryAfter)
-      ? { kind: 'throttled' }
+    if (status === 429) {
+      return { verdict: { kind: 'throttled' }, mayPauseQuietly: true };
+    }
+    return status === 503 && hasRetryAfter
+      ? { verdict: { kind: 'throttled' }, mayPauseQuietly: false }
       : undefined;
   }
 
@@ -455,18 +471,20 @@ export class ProviderHttpClient {
   }
 
   /**
-   * The error of a throttle that is not waited out: with an allowance and
-   * a wait of {@link RATE_WINDOW_MIN_WAIT_MS} or more, the allowance pauses
-   * for it (`quota_exhausted`); otherwise every request pauses for it, at
-   * most `maxRateLimitPauseMs` (`rate_limited`).
+   * The error of a throttle that is not waited out: with an allowance, a
+   * wait of {@link RATE_WINDOW_MIN_WAIT_MS} or more and a throttle that
+   * `mayPauseQuietly` (a 429 or the provider's verdict), the allowance
+   * pauses for it (`quota_exhausted`); otherwise every request pauses for
+   * it, at most `maxRateLimitPauseMs` (`rate_limited`).
    */
   private throttled(
     waitMs: number,
     error: unknown,
     path: string,
+    mayPauseQuietly: boolean,
   ): JobProviderError {
     const { source, label, logger, allowance } = this.config;
-    if (allowance && waitMs >= RATE_WINDOW_MIN_WAIT_MS) {
+    if (allowance && mayPauseQuietly && waitMs >= RATE_WINDOW_MIN_WAIT_MS) {
       return allowance.exhausted('rate window used up', Date.now() + waitMs);
     }
     const status = statusOf(error);

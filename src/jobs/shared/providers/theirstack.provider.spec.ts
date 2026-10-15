@@ -5,6 +5,7 @@ import { inspect } from 'util';
 import {
   DEFAULT_THEIRSTACK_MAX_AGE_DAYS,
   DEFAULT_THEIRSTACK_QUERY_TTL_MS,
+  THEIRSTACK_MAX_THROTTLE_WAIT_MS,
   THEIRSTACK_PAGING,
   TheirStackProvider,
   markdownToText,
@@ -640,13 +641,46 @@ describe('TheirStackProvider', () => {
       expect(allLogs()).not.toContain(PK);
     });
 
-    it('fails a used-up per-minute window as rate_limited, without waiting', async () => {
-      mockPost.mockRejectedValueOnce(
-        axiosError('Request failed with status code 429', {
-          status: 429,
-          headers: { ratelimit: rateLimit([3, 1], [0, 45]) },
-        }),
+    /** The remote search, given up at `deadline`. */
+    const searchBy = (deadline: number) =>
+      provider.searchPage(
+        { query: 'frontend developer', filters: { remote: true } },
+        { page: 1, deadline },
       );
+
+    const perMinute = (seconds: number) =>
+      axiosError('Request failed with status code 429', {
+        status: 429,
+        headers: { ratelimit: rateLimit([3, 1], [0, seconds]) },
+      });
+
+    it(`waits out a used-up per-minute window of up to ${THEIRSTACK_MAX_THROTTLE_WAIT_MS / 1000} s when the deadline allows`, async () => {
+      expect(THEIRSTACK_MAX_THROTTLE_WAIT_MS).toBe(60_000);
+      mockPost
+        .mockRejectedValueOnce(perMinute(45))
+        .mockResolvedValueOnce({ data: SEARCH_REMOTE });
+
+      const result = await settleWithTimers(searchBy(NOW + 60_000));
+
+      expect(result).toMatchObject({ hasMore: false });
+      expect(mockPost).toHaveBeenCalledTimes(2);
+      expect(mockWarn).toHaveBeenCalledWith(
+        'TheirStack /v1/jobs/search throttled (HTTP 429); waiting 45000ms and retrying',
+      );
+    });
+
+    it('fails a used-up per-minute window as rate_limited when the deadline is too close', async () => {
+      mockPost.mockRejectedValueOnce(perMinute(45));
+
+      const error = await settleWithTimers(searchBy(NOW + 30_000));
+
+      expect((error as JobProviderError).kind).toBe('rate_limited');
+      expect(mockPost).toHaveBeenCalledTimes(1);
+      expect(provider.canSearch()).toBe(true);
+    });
+
+    it('fails a wait over a minute as rate_limited, without waiting', async () => {
+      mockPost.mockRejectedValueOnce(perMinute(61));
 
       const error = await settleWithTimers(searchRemote());
 

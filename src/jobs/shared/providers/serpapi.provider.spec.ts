@@ -6,6 +6,7 @@ import { inspect } from 'util';
 import {
   DEFAULT_SERPAPI_QUERY_TTL_MS,
   GOOGLE_JOBS_COUNTRIES,
+  SERPAPI_ACCOUNT_TIMEOUT_MS,
   SERPAPI_HOURLY_CAP_PAUSE_MS,
   SERPAPI_PAGE_TOKEN_TTL_MS,
   SERPAPI_PAGING,
@@ -875,6 +876,8 @@ describe('SerpApiProvider', () => {
       serve(OUT_OF_SEARCHES);
 
       const error = await searchAr().catch((e: unknown) => e);
+      // The renewal lookup runs on its own, after the search failed.
+      await jest.advanceTimersByTimeAsync(0);
 
       expect((error as JobProviderError).kind).toBe('quota_exhausted');
       expect(mockGet).toHaveBeenLastCalledWith('/account.json', {
@@ -926,6 +929,7 @@ describe('SerpApiProvider', () => {
         serve(OUT_OF_SEARCHES, account);
 
         await searchAr().catch(() => undefined);
+        await jest.advanceTimersByTimeAsync(0);
 
         expect(provider.canSearch()).toBe(false);
         jest.setSystemTime(NOW + DEFAULT_QUOTA_RECHECK_MS);
@@ -935,6 +939,51 @@ describe('SerpApiProvider', () => {
         );
       },
     );
+
+    it('looks the renewal date up on its own, once at a time: a slow lookup never makes the search a timeout', async () => {
+      let answer: (value: unknown) => void = () => undefined;
+      serve(
+        OUT_OF_SEARCHES,
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+      const controller = new AbortController();
+      const search = () =>
+        provider
+          .searchPage(
+            { query: 'frontend developer', filters: { country: 'AR' } },
+            { page: 1, signal: controller.signal, deadline: NOW + 1_000 },
+          )
+          .catch((e: unknown) => e);
+      const accountCalls = () =>
+        mockGet.mock.calls.filter(([path]) => path === '/account.json');
+
+      const errors = await Promise.all([search(), search()]);
+      controller.abort();
+
+      for (const error of errors) {
+        expect(error).toBeInstanceOf(JobProviderError);
+        expect(error).toMatchObject({ kind: 'quota_exhausted' });
+      }
+      // No caller's signal: the lookup outlives the search that started it.
+      expect(accountCalls()).toEqual([
+        ['/account.json', { params: { api_key: KEY }, signal: undefined }],
+      ]);
+      expect(axios.create).toHaveBeenCalledWith(
+        expect.objectContaining({ timeout: SERPAPI_ACCOUNT_TIMEOUT_MS }),
+      );
+      expect(SERPAPI_ACCOUNT_TIMEOUT_MS).toBe(10_000);
+
+      answer({ data: { ...ACCOUNT, total_searches_left: 0 } });
+      await jest.advanceTimersByTimeAsync(0);
+      expect(mockLog).toHaveBeenCalledWith(
+        'Google Jobs (SerpApi): the plan renews on 2026-11-14T00:00:00.000Z; searches stay paused at least until then',
+      );
+      jest.setSystemTime(NOW + DEFAULT_QUOTA_RECHECK_MS + HOUR);
+      expect(provider.canSearch()).toBe(false);
+    });
 
     it('pauses 15 minutes for any other 429 (the hourly cap)', async () => {
       serve(

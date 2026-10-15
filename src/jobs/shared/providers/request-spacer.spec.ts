@@ -134,6 +134,36 @@ describe('RequestSpacer', () => {
     expect(fits.at).toBe(61_000);
   });
 
+  it('queues a first waiter ahead of the others, behind earlier first waiters only', async () => {
+    const spacer = new RequestSpacer('board', 1000);
+    await spacer.acquire();
+    spacer.pauseUntil(T0 + 5_000);
+    const queued = track(spacer.acquire());
+    const retry = track(spacer.acquire({ first: true }));
+    const laterRetry = track(spacer.acquire({ first: true }));
+    const last = track(spacer.acquire());
+
+    await jest.advanceTimersByTimeAsync(8_000);
+
+    expect([retry.at, laterRetry.at, queued.at, last.at]).toEqual([
+      5_000, 6_000, 7_000, 8_000,
+    ]);
+  });
+
+  it('refuses a first waiter whose first slot is after its deadline', async () => {
+    const spacer = new RequestSpacer('board', 1000);
+    spacer.pauseUntil(T0 + 5_000);
+    track(spacer.acquire());
+
+    await expect(
+      spacer.acquire({ first: true, deadline: T0 + 4_999 }),
+    ).rejects.toMatchObject({ kind: 'rate_limited' });
+    const inTime = track(spacer.acquire({ first: true, deadline: T0 + 5_000 }));
+    await jest.advanceTimersByTimeAsync(5_000);
+
+    expect(inTime).toEqual({ at: 5_000 });
+  });
+
   it('keeps the later of two pauses', async () => {
     const spacer = new RequestSpacer('board', 0);
     spacer.pauseUntil(T0 + 10_000);
