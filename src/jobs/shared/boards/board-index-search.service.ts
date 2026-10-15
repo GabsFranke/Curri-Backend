@@ -128,6 +128,8 @@ export class BoardIndexSearchService {
    * (its provider then answers from the live path). A query without
    * words finds nothing. `newestPostedAt` is the page's first date; the
    * page holds jobs posted within `JOBS_MAX_POSTING_AGE_DAYS` or undated.
+   * The search runs in a transaction that first sets `plan_cache_mode` to
+   * `force_custom_plan`, so it is never run on a generic plan.
    *
    * @throws JobProviderError `http` when the database read fails
    */
@@ -145,17 +147,23 @@ export class BoardIndexSearchService {
         return { listings: [], hasMore: false };
       }
       const { pageSize } = BOARD_INDEX_PAGING;
-      const rows = await this.prisma.$queryRaw<BoardSearchRow[]>(
-        buildBoardSearchQuery({
-          site,
-          groups,
-          remote: query.filters?.remote === true,
-          country: query.filters?.country?.trim().toUpperCase() || undefined,
-          cutoff: new Date(Date.now() - maxPostingAgeDays() * DAY_MS),
-          page: options.page,
-          pageSize,
-        }),
-      );
+      // The engine keeps one prepared statement per connection; after five
+      // runs Postgres may give it a generic plan, which walks the ordering
+      // index for a rare word. Each search is planned for its own values.
+      const [, rows] = await this.prisma.$transaction([
+        this.prisma.$executeRaw`SET LOCAL plan_cache_mode = force_custom_plan`,
+        this.prisma.$queryRaw<BoardSearchRow[]>(
+          buildBoardSearchQuery({
+            site,
+            groups,
+            remote: query.filters?.remote === true,
+            country: query.filters?.country?.trim().toUpperCase() || undefined,
+            cutoff: new Date(Date.now() - maxPostingAgeDays() * DAY_MS),
+            page: options.page,
+            pageSize,
+          }),
+        ),
+      ]);
       const pageRows = rows.slice(0, pageSize);
       return {
         listings: pageRows.map((row) => boardJobListing(site, row)),

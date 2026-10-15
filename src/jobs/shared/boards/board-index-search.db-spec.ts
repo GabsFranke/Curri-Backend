@@ -704,6 +704,44 @@ describe('board index search on a real database (5899)', () => {
     });
   });
 
+  describe('the plan cache', () => {
+    it('plans every search for its own values, even where Postgres would reuse a generic plan', async () => {
+      // One connection: the session setting and the engine's prepared
+      // statement are those of every search below.
+      const single = new PrismaClient({
+        datasources: { db: { url: `${DB_URL}?connection_limit=1` } },
+      });
+      try {
+        // What Postgres may choose for the shared statement after five runs.
+        await single.$executeRawUnsafe(
+          'SET plan_cache_mode = force_generic_plan',
+        );
+        const index = new BoardIndexSearchService(
+          single as unknown as PrismaService,
+        );
+        const site = newSite();
+        for (let run = 0; run < 7; run += 1) {
+          await index.searchPage(
+            site,
+            { query: 'kotlin' },
+            { page: 1, dryRunIgnoresWarmState: true },
+          );
+        }
+
+        const plans = await single.$queryRaw<
+          Array<{ generic_plans: number; custom_plans: number }>
+        >`
+          SELECT generic_plans::int, custom_plans::int
+          FROM pg_prepared_statements
+          WHERE statement LIKE ${'%"board_jobs"%UNION ALL%'}
+        `;
+        expect(plans).toEqual([{ generic_plans: 0, custom_plans: 7 }]);
+      } finally {
+        await single.$disconnect();
+      }
+    });
+  });
+
   describe('JobSearchService.fetchPostings', () => {
     it('creates the posting of an indexed job on a warm site, and searches a cold one live', async () => {
       process.env.JOBS_MAX_POSTING_AGE_DAYS = '30';

@@ -80,8 +80,17 @@ function setup(warm: boolean | Error = true) {
       return Promise.resolve([row('1')]);
     },
   );
+  const executeRaw = jest.fn((sql: TemplateStringsArray) => ({
+    executed: sql.join('?'),
+  }));
+  // A batch transaction: its statements, already made, settle in order.
+  const transaction = jest.fn((statements: unknown[]) =>
+    Promise.all(statements),
+  );
   const index = new BoardIndexSearchService({
     $queryRaw: queryRaw,
+    $executeRaw: executeRaw,
+    $transaction: transaction,
   } as unknown as PrismaService);
   const provider = new TestProvider(index);
   /** The search statements run, as Prisma.Sql. */
@@ -91,7 +100,15 @@ function setup(warm: boolean | Error = true) {
       .filter((sql): sql is Prisma.Sql => 'sql' in sql);
   const warmReads = () =>
     queryRaw.mock.calls.filter(([sql]) => !('sql' in sql)).length;
-  return { queryRaw, index, provider, searches, warmReads };
+  return {
+    queryRaw,
+    executeRaw,
+    transaction,
+    index,
+    provider,
+    searches,
+    warmReads,
+  };
 }
 
 describe('BoardIndexProvider', () => {
@@ -125,7 +142,14 @@ describe('BoardIndexProvider', () => {
       .mockResolvedValue([]);
     const moduleRef = await Test.createTestingModule({
       providers: [
-        { provide: PrismaService, useValue: { $queryRaw: queryRaw } },
+        {
+          provide: PrismaService,
+          useValue: {
+            $queryRaw: queryRaw,
+            $executeRaw: jest.fn(),
+            $transaction: (statements: unknown[]) => Promise.all(statements),
+          },
+        },
         BoardIndexSearchService,
         GreenhouseProvider,
         LeverProvider,
@@ -279,6 +303,36 @@ describe('BoardIndexProvider', () => {
       expect(
         await index.searchPage('greenhouse', { query: 'x' }, { page: 3 }),
       ).toMatchObject({ hasMore: false });
+    });
+
+    it('plans every search for its own values: SET LOCAL plan_cache_mode, then the query, in one transaction', async () => {
+      const { index, queryRaw, executeRaw, transaction } = setup(true);
+
+      await index.searchPage('greenhouse', { query: 'kotlin' }, { page: 1 });
+
+      expect(transaction).toHaveBeenCalledTimes(1);
+      const [statements] = transaction.mock.calls[0];
+      expect(statements).toHaveLength(2);
+      expect(executeRaw).toHaveBeenCalledTimes(1);
+      expect(executeRaw.mock.calls[0][0].join('?')).toBe(
+        'SET LOCAL plan_cache_mode = force_custom_plan',
+      );
+      expect(statements[0]).toBe(executeRaw.mock.results[0].value);
+      const search = queryRaw.mock.calls.findIndex(([sql]) => 'sql' in sql);
+      expect(statements[1]).toBe(queryRaw.mock.results[search].value);
+    });
+
+    it('fails as http when the search transaction fails', async () => {
+      const { index, transaction } = setup(true);
+      transaction.mockRejectedValueOnce(new Error('canceling statement'));
+
+      await expect(
+        index.searchPage('greenhouse', { query: 'engineer' }, { page: 1 }),
+      ).rejects.toMatchObject({
+        constructor: JobProviderError,
+        kind: 'http',
+        provider: 'greenhouse',
+      });
     });
 
     it('finds nothing for a query without words, without a search', async () => {
