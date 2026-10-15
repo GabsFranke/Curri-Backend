@@ -136,6 +136,22 @@ describe('readAtsLocation', () => {
     });
   });
 
+  it.each<[string, string[]]>([
+    ['Remote, Georgia', ['GE']],
+    ['Remote - Georgia', ['GE']],
+    ['Tbilisi, Georgia', ['GE']],
+    ['Armenia, Georgia', ['AM', 'GE']],
+    ['Atlanta, Georgia', []],
+    ['Office Based - Atlanta, Georgia', []],
+    ['Atlanta, Georgia, United States', ['US']],
+    ['Remote, US; Georgia', ['US']],
+  ])(
+    'reads "Georgia" in %p as the country only when it is one',
+    (text, codes) => {
+      expect(readAtsLocation([text]).codes).toEqual(codes);
+    },
+  );
+
   it('skips texts that are not strings', () => {
     expect(readAtsLocation([undefined, 42, null]).codes).toEqual([]);
   });

@@ -9,6 +9,7 @@ import {
 } from '../../interfaces/job-provider.interface';
 import { JobListing, RemoteScope, SearchQuery } from '../../types/job.types';
 import { countryCodeFromName } from '../countries/countries.util';
+import { georgiaIsCountry, namesGeorgia } from '../countries/georgia.util';
 import { regionCountryCodes } from '../countries/regions';
 import { JobProviderError } from '../errors/job-errors';
 import {
@@ -144,20 +145,20 @@ export function fixMojibake(text: string): string {
  *   ("Remote - US", "Ciudad de México, Mexico", "LATAM"). A two-letter
  *   part counts as a country code only when it is the whole location:
  *   after a city it is a state or province ("Columbus, IN" is Indiana, not
- *   India);
+ *   India). "Georgia" is the country only as {@link georgiaIsCountry}
+ *   reads it ("Tbilisi, Georgia"), not the US state ("Atlanta, Georgia,
+ *   USA") nor after a city ("Atlanta, Georgia");
  * - anything else ("Remote", "Boston"): `unknown`.
  *
  * The location line is that of {@link remoteLocationText}, with the
  * words RemoteOK wrote when it named a region ("Remote: LATAM").
  */
 export function remoteOkReach(location: unknown): RemoteOkReach {
-  const parts =
-    typeof location === 'string'
-      ? location
-          .split(LOCATION_SEPARATORS)
-          .map((part) => part.replace(REMOTE_AFFIX, '').trim())
-          .filter((part) => part !== '')
-      : [];
+  const text = typeof location === 'string' ? location : '';
+  const parts = text
+    .split(LOCATION_SEPARATORS)
+    .map((part) => part.replace(REMOTE_AFFIX, '').trim())
+    .filter((part) => part !== '');
   if (parts.some((part) => WORLDWIDE_WORDS.has(part.toLowerCase()))) {
     return {
       remoteScope: 'worldwide',
@@ -169,7 +170,7 @@ export function remoteOkReach(location: unknown): RemoteOkReach {
   const codes = new Set<string>();
   const named: string[] = [];
   let regionListed = false;
-  for (const part of parts) {
+  for (const [index, part] of parts.entries()) {
     const region = regionCountryCodes(part);
     if (region) {
       regionListed = true;
@@ -179,7 +180,10 @@ export function remoteOkReach(location: unknown): RemoteOkReach {
     }
     const code =
       part.length > 2 || parts.length === 1 ? countryCodeFromName(part) : null;
-    if (code) {
+    if (
+      code &&
+      !(namesGeorgia(part) && !georgiaIsCountry(text, parts[index - 1]))
+    ) {
       codes.add(code);
       named.push(part);
     }

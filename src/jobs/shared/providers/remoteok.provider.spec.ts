@@ -577,6 +577,14 @@ describe('remoteOkReach', () => {
     ['SIHO - Columbus, IN', 'unknown', [], 'Remote'],
     ['Little Rock, AR', 'unknown', [], 'Remote'],
     ['Vancouver, BC, Canada', 'restricted', ['CA'], 'Remote: Canada'],
+    ['Georgia', 'restricted', ['GE'], 'Remote: Georgia'],
+    ['Remote - Georgia', 'restricted', ['GE'], 'Remote: Georgia'],
+    ['Tbilisi, Georgia', 'restricted', ['GE'], 'Remote: Georgia'],
+    ['Atlanta, Georgia', 'unknown', [], 'Remote'],
+    ['Atlanta, Georgia, USA', 'restricted', ['US'], 'Remote: United States'],
+    // The US state; "US" after a place is read as a state code here.
+    ['Georgia, US', 'unknown', [], 'Remote'],
+    ['Georgia, United States', 'restricted', ['US'], 'Remote: United States'],
   ])('reads %p', (location, scope, codes, line) => {
     expect(remoteOkReach(location)).toEqual({
       remoteScope: scope,

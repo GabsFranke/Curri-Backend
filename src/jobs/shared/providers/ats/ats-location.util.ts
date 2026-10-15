@@ -5,6 +5,7 @@ import {
   isCountryCode,
   normalizeCountryName,
 } from '../../countries/countries.util';
+import { georgiaIsCountry, namesGeorgia } from '../../countries/georgia.util';
 import {
   M49_SUBREGIONS,
   REGION_COUNTRY_CODES,
@@ -108,6 +109,9 @@ const LOCAL_PLACES: Readonly<Record<string, readonly string[]>> = {
  * States", "USA", "UK") or one of the {@link LOCAL_PLACES}; a place that
  * names none is split on `-` and each piece looked up. A two-letter place
  * only counts as "US" or "UK" (see {@link TWO_LETTER_COUNTRIES}).
+ * "Georgia" is the country only as {@link georgiaIsCountry} reads it
+ * ("Tbilisi, Georgia"), not the US state ("Atlanta, Georgia, USA") nor
+ * after a city ("Atlanta, Georgia").
  */
 export function readAtsLocation(
   texts: readonly unknown[],
@@ -134,7 +138,7 @@ export function readAtsLocation(
     }
     for (const part of text.split(';')) {
       remote ||= REMOTE_WORD.test(part);
-      const places = placesOf(part);
+      const places = placesOf(part, text);
       worldwide ||= places.length === 0 && WORLDWIDE_WORDS.test(part);
       places.forEach(([word, placeCodes]) => addPlace(word, placeCodes));
     }
@@ -195,24 +199,32 @@ export function atsSingleCountry(location: AtsLocation): string | undefined {
   return location.codes.length === 1 ? location.codes[0] : undefined;
 }
 
-/** The places one `;` part names: each as written, with its codes. */
-function placesOf(part: string): [string, readonly string[]][] {
+/**
+ * The places one `;` part of `text` names: each as written, with its
+ * codes. "Georgia" counts as the country only as {@link georgiaIsCountry}
+ * reads it, after the place before it.
+ */
+function placesOf(part: string, text: string): [string, readonly string[]][] {
   const places: [string, readonly string[]][] = [];
+  let previous: string | undefined;
+  const keep = (place: string, codes: readonly string[] | null): void => {
+    if (codes && (!namesGeorgia(place) || georgiaIsCountry(text, previous))) {
+      places.push([place, codes]);
+    }
+    if (place !== '') {
+      previous = place;
+    }
+  };
   for (const piece of part.split(PLACE_SEPARATORS)) {
     const place = cleanPlace(piece);
     const codes = placeCodes(place);
-    if (codes) {
-      places.push([place, codes]);
+    if (codes || !place.includes('-')) {
+      keep(place, codes);
       continue;
     }
-    if (place.includes('-')) {
-      for (const subpiece of place.split('-')) {
-        const subplace = cleanPlace(subpiece);
-        const subcodes = placeCodes(subplace);
-        if (subcodes) {
-          places.push([subplace, subcodes]);
-        }
-      }
+    for (const subpiece of place.split('-')) {
+      const subplace = cleanPlace(subpiece);
+      keep(subplace, placeCodes(subplace));
     }
   }
   return places;
