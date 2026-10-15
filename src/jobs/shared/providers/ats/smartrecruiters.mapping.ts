@@ -1,5 +1,5 @@
 import { JobListing } from '../../../types/job.types';
-import { isCountryCode } from '../../countries/countries.util';
+import { countryName, isCountryCode } from '../../countries/countries.util';
 import {
   capDescription,
   firstKnownLabel,
@@ -146,6 +146,77 @@ export function smartRecruitersRemoteListing(
     ),
     postedDate: isoDate(posting.releasedDate),
     source: SMARTRECRUITERS_SOURCE,
+  };
+}
+
+/**
+ * One posting of a list of every location type as a listing without its
+ * detail (no description, an empty `url`), or null for a posting without
+ * an id or a name: the board index reads every posting.
+ *
+ * - `location.remote` true: remote, open to its `location.country` when
+ *   it has a valid one, else to unknown places (as
+ *   {@link smartRecruitersRemoteListing});
+ * - `location.hybrid` true, or neither: not remote, in its
+ *   `location.country`, at its `fullLocation` (empty parts dropped).
+ *
+ * @param companyName - The company when the posting names none
+ */
+export function smartRecruitersPostingListing(
+  posting: SmartRecruitersPosting,
+  companyName: string,
+): JobListing | null {
+  const id = stringOr(posting.id, '').trim();
+  const title = stringOr(posting.name, '').trim();
+  if (!id || !title) {
+    return null;
+  }
+
+  const location = (
+    posting.location && typeof posting.location === 'object'
+      ? posting.location
+      : {}
+  ) as { country?: unknown; remote?: unknown; fullLocation?: unknown };
+  const code = stringOr(location.country, '').trim().toUpperCase();
+  const country = isCountryCode(code) ? code : undefined;
+  const common = {
+    id,
+    title,
+    company:
+      stringOr(
+        (posting.company as { name?: unknown } | null)?.name,
+        '',
+      ).trim() || companyName,
+    description: '',
+    url: '',
+    employmentType: firstKnownLabel(
+      (posting.typeOfEmployment as { label?: unknown } | null)?.label,
+      EMPLOYMENT_TYPES,
+    ),
+    postedDate: isoDate(posting.releasedDate),
+    source: SMARTRECRUITERS_SOURCE,
+  };
+  if (location.remote === true) {
+    const restrictions = country ? [country] : [];
+    const remoteScope = country ? 'restricted' : 'unknown';
+    return {
+      ...common,
+      location: remoteLocationText(remoteScope, restrictions),
+      isRemote: true,
+      remoteScope,
+      locationRestrictions: restrictions,
+    };
+  }
+  const place = stringOr(location.fullLocation, '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part !== '')
+    .join(', ');
+  return {
+    ...common,
+    location: place || (country ? countryName(country) : ''),
+    isRemote: false,
+    country,
   };
 }
 

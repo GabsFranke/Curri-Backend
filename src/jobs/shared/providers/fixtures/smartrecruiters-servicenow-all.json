@@ -1,0 +1,487 @@
+{
+  "offset": 0,
+  "limit": 100,
+  "totalFound": 24,
+  "content": [
+    {
+      "id": "744000155611429",
+      "name": "Resell Partner Manager ",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T20:43:17.478Z",
+      "location": {
+        "city": "Staines",
+        "country": "gb",
+        "remote": false,
+        "hybrid": false,
+        "fullLocation": "Staines, , United Kingdom"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155611259",
+      "name": "Sr Director, Build Partnerships",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T20:41:54.931Z",
+      "location": {
+        "city": "Santa Clara",
+        "country": "us",
+        "remote": true,
+        "hybrid": false,
+        "fullLocation": "Santa Clara, CALIFORNIA, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155608479",
+      "name": "Senior Director, Portfolio Naming",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T20:21:38.031Z",
+      "location": {
+        "city": "Santa Clara",
+        "country": "us",
+        "remote": true,
+        "hybrid": false,
+        "fullLocation": "Santa Clara, CALIFORNIA, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155602689",
+      "name": "Sr. Staff Product Designer, Mobile Experience Strategy & Systems ",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T19:53:08.448Z",
+      "location": {
+        "city": "Santa Clara",
+        "country": "us",
+        "remote": false,
+        "hybrid": false,
+        "fullLocation": "Santa Clara, CALIFORNIA, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155597590",
+      "name": "Staff Research Scientist",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T19:14:29.239Z",
+      "location": {
+        "city": "Montreal",
+        "country": "ca",
+        "remote": false,
+        "hybrid": true,
+        "fullLocation": "Montreal, QUEBEC, Canada"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155597390",
+      "name": "Sr Staff Outbound Product Manager - AI Assistant ",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T19:14:10.136Z",
+      "location": {
+        "city": "Mountain View",
+        "country": "us",
+        "remote": true,
+        "hybrid": false,
+        "fullLocation": "Mountain View, California, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155595247",
+      "name": "Senior Staff Machine Learning Engineer - DevOps",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T19:00:43.351Z",
+      "location": {
+        "city": "Santa Clara",
+        "country": "us",
+        "remote": false,
+        "hybrid": true,
+        "fullLocation": "Santa Clara, CALIFORNIA, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155594899",
+      "name": "Staff Research Scientist",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T18:55:58.473Z",
+      "location": {
+        "city": "Santa Clara",
+        "country": "us",
+        "remote": false,
+        "hybrid": false,
+        "fullLocation": "Santa Clara, California, United States"
+      },
+      "typeOfEmployment": {
+        "id": "intern",
+        "label": "Intern"
+      }
+    },
+    {
+      "id": "744000155594219",
+      "name": "Sr Software Engineer",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T18:52:19.653Z",
+      "location": {
+        "city": "San Diego",
+        "country": "us",
+        "remote": false,
+        "hybrid": false,
+        "fullLocation": "San Diego, CALIFORNIA, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155593094",
+      "name": "Staff Research Scientist",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T18:48:43.375Z",
+      "location": {
+        "city": "Montreal",
+        "country": "ca",
+        "remote": false,
+        "hybrid": true,
+        "fullLocation": "Montreal, QUEBEC, Canada"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155588309",
+      "name": "Finance Intern - Undergrad Summer 2027",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T18:19:33.665Z",
+      "location": {
+        "city": "Santa Clara",
+        "country": "us",
+        "remote": false,
+        "hybrid": true,
+        "fullLocation": "Santa Clara, CALIFORNIA, United States"
+      },
+      "typeOfEmployment": {
+        "id": "intern",
+        "label": "Intern"
+      }
+    },
+    {
+      "id": "744000155587276",
+      "name": "Finance Intern - Undergrad Summer 2027",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T18:17:17.546Z",
+      "location": {
+        "city": "West Palm Beach",
+        "country": "us",
+        "remote": false,
+        "hybrid": true,
+        "fullLocation": "West Palm Beach, Florida, United States"
+      },
+      "typeOfEmployment": {
+        "id": "intern",
+        "label": "Intern"
+      }
+    },
+    {
+      "id": "744000155587179",
+      "name": "Staff Machine Learning Engineer",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T18:10:17.935Z",
+      "location": {
+        "city": "Santa Clara",
+        "country": "us",
+        "remote": false,
+        "hybrid": true,
+        "fullLocation": "Santa Clara, California, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155584859",
+      "name": "Senior Staff Software Engineer",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T17:59:06.016Z",
+      "location": {
+        "city": "San Diego",
+        "country": "us",
+        "remote": false,
+        "hybrid": false,
+        "fullLocation": "San Diego, California, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155584389",
+      "name": "Finance Development Rotation Program (FDRP)",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T17:57:06.610Z",
+      "location": {
+        "city": "Santa Clara",
+        "country": "us",
+        "remote": false,
+        "hybrid": true,
+        "fullLocation": "Santa Clara, CALIFORNIA, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155582891",
+      "name": "Data Platform Software Engineer",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T17:51:07.806Z",
+      "location": {
+        "city": "Santa Clara",
+        "country": "us",
+        "remote": false,
+        "hybrid": true,
+        "fullLocation": "Santa Clara, CALIFORNIA, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155565727",
+      "name": "Staff Software Engineer",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T16:25:24.511Z",
+      "location": {
+        "city": "Santa Clara",
+        "country": "us",
+        "remote": false,
+        "hybrid": false,
+        "fullLocation": "Santa Clara, California, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155547840",
+      "name": "Principal AI Strategist",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T15:23:35.154Z",
+      "location": {
+        "city": "Austin",
+        "country": "us",
+        "remote": true,
+        "hybrid": false,
+        "fullLocation": "Austin, Texas, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155545980",
+      "name": "New Logo Account Executive - Retail - IL/OH",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T15:20:25.793Z",
+      "location": {
+        "city": "Chicago",
+        "country": "us",
+        "remote": false,
+        "hybrid": false,
+        "fullLocation": "Chicago, Illinois, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155543569",
+      "name": "Sr Principal Platform Architect",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T15:03:16.449Z",
+      "location": {
+        "city": "Orlando",
+        "country": "us",
+        "remote": true,
+        "hybrid": false,
+        "fullLocation": "Orlando, Florida, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155499139",
+      "name": "Sales Director, Retail",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T12:30:38.255Z",
+      "location": {
+        "city": "Amsterdam",
+        "country": "nl",
+        "remote": false,
+        "hybrid": false,
+        "fullLocation": "Amsterdam, , Netherlands"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155472964",
+      "name": "Director, Product Management, Microsoft Product Partnership",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T10:32:16.391Z",
+      "location": {
+        "city": "Kirkland",
+        "country": "us",
+        "remote": true,
+        "hybrid": false,
+        "fullLocation": "Kirkland, Washington, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155447490",
+      "name": "Sr Advisory Solution Consultant ( Armis / Veza )",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-14T08:56:23.547Z",
+      "location": {
+        "city": "Warsaw",
+        "country": "pl",
+        "remote": true,
+        "hybrid": false,
+        "fullLocation": "Warsaw, , Poland"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    },
+    {
+      "id": "744000155353317",
+      "name": "Implementation Manager - Moveworks",
+      "company": {
+        "identifier": "ServiceNow",
+        "name": "ServiceNow"
+      },
+      "releasedDate": "2026-10-13T20:12:40.297Z",
+      "location": {
+        "city": "San Diego",
+        "country": "us",
+        "remote": true,
+        "hybrid": false,
+        "fullLocation": "San Diego, California, United States"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      }
+    }
+  ]
+}
