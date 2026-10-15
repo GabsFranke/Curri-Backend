@@ -9,6 +9,7 @@ import {
 } from './ashby.provider';
 import { ashbySalary } from './ashby.mapping';
 import { ATS_COMPANIES } from './ats-companies';
+import type { BoardIndexSearchService } from '../../boards/board-index-search.service';
 
 // Mock axios: the real Ashby API is never called.
 jest.mock('axios', () => ({
@@ -65,6 +66,11 @@ function axiosError(status: number): Error {
     response: { status, headers: {}, data: 'Not Found' },
   });
 }
+
+/** A board index whose site is not warm: every search takes the live path. */
+const COLD_INDEX = {
+  searchPage: () => Promise.resolve(null),
+} as unknown as BoardIndexSearchService;
 
 describe('ashbySalary', () => {
   const salary = (interval: string, currencyCode: string | null = 'USD') => ({
@@ -142,7 +148,7 @@ describe('AshbyProvider', () => {
         error?.isAxiosError === true,
     );
 
-    provider = new AshbyProvider();
+    provider = new AshbyProvider(COLD_INDEX);
   });
 
   afterEach(() => {
@@ -166,7 +172,7 @@ describe('AshbyProvider', () => {
 
   /** Searches one board made of `jobs` (the zapier key) for "zz", with a fresh cache. */
   async function searchJobs(jobs: Array<Record<string, unknown>>) {
-    provider = new AshbyProvider();
+    provider = new AshbyProvider(COLD_INDEX);
     boards['/posting-api/job-board/zapier'] = {
       jobs: jobs.map((job) => ({ ...job, title: `${String(job.title)} zz` })),
     };
@@ -180,7 +186,7 @@ describe('AshbyProvider', () => {
       const listed = lists.ashby;
       lists.ashby = [];
       try {
-        new AshbyProvider();
+        new AshbyProvider(COLD_INDEX);
       } finally {
         lists.ashby = listed;
       }
@@ -214,6 +220,25 @@ describe('AshbyProvider', () => {
     it('has no single-job endpoint', async () => {
       await expect(provider.getJob()).resolves.toBeNull();
     });
+
+    it('answers from the board index once the site is warm, reading no board', async () => {
+      const indexed = { listings: [], hasMore: true };
+      const searchPage = jest.fn().mockResolvedValue(indexed);
+      provider = new AshbyProvider({
+        searchPage,
+      } as unknown as BoardIndexSearchService);
+
+      await expect(
+        provider.searchPage({ query: 'engineer' }, { page: 2 }),
+      ).resolves.toBe(indexed);
+      expect(searchPage).toHaveBeenCalledWith(
+        'ashby',
+        { query: 'engineer' },
+        { page: 2 },
+      );
+      expect(mockGet).not.toHaveBeenCalled();
+      expect(provider.paging).toEqual({ pageSize: 60, maxPages: 3 });
+    });
   });
 
   describe('board requests', () => {
@@ -237,7 +262,7 @@ describe('AshbyProvider', () => {
       expect(mockGet).toHaveBeenCalledTimes(4);
 
       process.env.ASHBY_FEED_TTL_MS = '60000';
-      provider = new AshbyProvider();
+      provider = new AshbyProvider(COLD_INDEX);
       await provider.search({ query: 'manager' });
       jest.setSystemTime(T0 + DEFAULT_ASHBY_FEED_TTL_MS + 60_002);
       await provider.search({ query: 'manager' });

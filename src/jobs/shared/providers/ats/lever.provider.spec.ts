@@ -9,6 +9,7 @@ import {
 } from './lever.provider';
 import { leverPostingText } from './lever.mapping';
 import { ATS_COMPANIES } from './ats-companies';
+import type { BoardIndexSearchService } from '../../boards/board-index-search.service';
 
 // Mock axios: the real Lever API is never called.
 jest.mock('axios', () => ({
@@ -69,6 +70,11 @@ function axiosError(status: number): Error {
     },
   });
 }
+
+/** A board index whose site is not warm: every search takes the live path. */
+const COLD_INDEX = {
+  searchPage: () => Promise.resolve(null),
+} as unknown as BoardIndexSearchService;
 
 describe('leverPostingText', () => {
   it('joins the description, each list and the closing text', () => {
@@ -138,7 +144,7 @@ describe('LeverProvider', () => {
         error?.isAxiosError === true,
     );
 
-    provider = new LeverProvider();
+    provider = new LeverProvider(COLD_INDEX);
   });
 
   afterEach(() => {
@@ -165,7 +171,7 @@ describe('LeverProvider', () => {
       const listed = lists.lever;
       lists.lever = [];
       try {
-        new LeverProvider();
+        new LeverProvider(COLD_INDEX);
       } finally {
         lists.lever = listed;
       }
@@ -202,6 +208,26 @@ describe('LeverProvider', () => {
     it('has no single-job endpoint', async () => {
       await expect(provider.getJob()).resolves.toBeNull();
     });
+
+    it('answers from the board index once the site is warm, reading no board', async () => {
+      const indexed = { listings: [], hasMore: true };
+      const searchPage = jest.fn().mockResolvedValue(indexed);
+      provider = new LeverProvider({
+        searchPage,
+      } as unknown as BoardIndexSearchService);
+
+      await expect(
+        provider.searchPage({ query: 'engineer' }, { page: 2 }),
+      ).resolves.toBe(indexed);
+      expect(searchPage).toHaveBeenCalledWith(
+        'lever',
+        { query: 'engineer' },
+        { page: 2 },
+      );
+      expect(globalGet).not.toHaveBeenCalled();
+      expect(euGet).not.toHaveBeenCalled();
+      expect(provider.paging).toEqual({ pageSize: 60, maxPages: 3 });
+    });
   });
 
   describe('company requests', () => {
@@ -230,7 +256,7 @@ describe('LeverProvider', () => {
       expect(globalGet).toHaveBeenCalledTimes(2);
 
       process.env.LEVER_FEED_TTL_MS = '60000';
-      provider = new LeverProvider();
+      provider = new LeverProvider(COLD_INDEX);
       await provider.search({ query: 'engineer' });
       jest.setSystemTime(T0 + DEFAULT_LEVER_FEED_TTL_MS + 60_002);
       await provider.search({ query: 'engineer' });

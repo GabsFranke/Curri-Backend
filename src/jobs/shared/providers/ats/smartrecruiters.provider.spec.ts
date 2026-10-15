@@ -10,6 +10,7 @@ import {
 import { smartRecruitersDetailText } from './smartrecruiters.mapping';
 import { ATS_COMPANIES } from './ats-companies';
 import { JobProviderError } from '../../errors/job-errors';
+import type { BoardIndexSearchService } from '../../boards/board-index-search.service';
 
 // Mock axios: the real SmartRecruiters API is never called.
 jest.mock('axios', () => ({
@@ -93,6 +94,11 @@ function detailOf(id: string): Record<string, unknown> {
   };
 }
 
+/** A board index whose site is not warm: every search takes the live path. */
+const COLD_INDEX = {
+  searchPage: () => Promise.resolve(null),
+} as unknown as BoardIndexSearchService;
+
 describe('smartRecruitersDetailText', () => {
   it('joins the job description, qualifications and additional information', () => {
     const text = smartRecruitersDetailText(DETAIL);
@@ -161,7 +167,7 @@ describe('SmartRecruitersProvider', () => {
         error?.isAxiosError === true,
     );
 
-    provider = new SmartRecruitersProvider();
+    provider = new SmartRecruitersProvider(COLD_INDEX);
   });
 
   afterEach(() => {
@@ -176,7 +182,7 @@ describe('SmartRecruitersProvider', () => {
       const listed = lists.smartrecruiters;
       lists.smartrecruiters = [];
       try {
-        new SmartRecruitersProvider();
+        new SmartRecruitersProvider(COLD_INDEX);
       } finally {
         lists.smartrecruiters = listed;
       }
@@ -211,6 +217,25 @@ describe('SmartRecruitersProvider', () => {
 
     it('has no single-job endpoint', async () => {
       await expect(provider.getJob()).resolves.toBeNull();
+    });
+
+    it('answers from the board index once the site is warm, reading no board', async () => {
+      const indexed = { listings: [], hasMore: true };
+      const searchPage = jest.fn().mockResolvedValue(indexed);
+      provider = new SmartRecruitersProvider({
+        searchPage,
+      } as unknown as BoardIndexSearchService);
+
+      await expect(
+        provider.searchPage({ query: 'engineer' }, { page: 2 }),
+      ).resolves.toBe(indexed);
+      expect(searchPage).toHaveBeenCalledWith(
+        'smartrecruiters',
+        { query: 'engineer' },
+        { page: 2 },
+      );
+      expect(mockGet).not.toHaveBeenCalled();
+      expect(provider.paging).toEqual({ pageSize: 60, maxPages: 3 });
     });
   });
 
@@ -285,7 +310,7 @@ describe('SmartRecruitersProvider', () => {
       expect(listRequests()).toBe(2);
 
       process.env.SMARTRECRUITERS_FEED_TTL_MS = '60000';
-      provider = new SmartRecruitersProvider();
+      provider = new SmartRecruitersProvider(COLD_INDEX);
       await provider.search({ query: 'armis' });
       jest.setSystemTime(T0 + DEFAULT_SMARTRECRUITERS_FEED_TTL_MS + 60_002);
       await provider.search({ query: 'armis' });
@@ -372,7 +397,7 @@ describe('SmartRecruitersProvider', () => {
 
     it('reads at most SMARTRECRUITERS_MAX_DETAILS details, the newest matches', async () => {
       process.env.SMARTRECRUITERS_MAX_DETAILS = '1';
-      provider = new SmartRecruitersProvider();
+      provider = new SmartRecruitersProvider(COLD_INDEX);
 
       const found = await provider.search({ query: 'armis' });
 
@@ -509,7 +534,7 @@ describe('SmartRecruitersProvider', () => {
       provider.searchPage({ query: 'armis' }, { ...options, page: 1 });
 
     it('answers one complete page when every match has its detail', async () => {
-      expect(provider.paging).toEqual({ pageSize: 60, maxPages: 1 });
+      expect(provider.paging).toEqual({ pageSize: 60, maxPages: 3 });
       const page = await pageOf();
 
       expect(page.listings.map((l) => l.id)).toEqual([GB_SALES, ES_ARCHITECT]);
@@ -521,7 +546,7 @@ describe('SmartRecruitersProvider', () => {
 
     it('is complete when a match is over the cap of details, as asking again reads the same ones', async () => {
       process.env.SMARTRECRUITERS_MAX_DETAILS = '1';
-      provider = new SmartRecruitersProvider();
+      provider = new SmartRecruitersProvider(COLD_INDEX);
 
       const page = await pageOf();
 
@@ -552,7 +577,7 @@ describe('SmartRecruitersProvider', () => {
       answers[`${POSTINGS}/${GB_SALES}`] = axiosError(400);
       expect(await pageOf()).toMatchObject({ incomplete: true });
 
-      provider = new SmartRecruitersProvider();
+      provider = new SmartRecruitersProvider(COLD_INDEX);
       answers[`${POSTINGS}/${GB_SALES}`] = axiosError(404);
       expect(await pageOf()).not.toHaveProperty('incomplete');
     });

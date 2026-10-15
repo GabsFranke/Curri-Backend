@@ -6,7 +6,7 @@ import {
   LeverPosting,
   leverPostingListing,
 } from '../../providers/ats/lever.mapping';
-import { LEVER_EU_PREFIX } from '../../providers/ats/lever.provider';
+import { LEVER_EU_PREFIX } from '../../providers/ats/ats-companies';
 import {
   BOARD_INDEX_CLIENTS,
   type BoardHttpClient,

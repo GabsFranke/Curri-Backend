@@ -1,4 +1,4 @@
-import { LEVER_EU_PREFIX } from '../providers/ats/lever.provider';
+import { LEVER_EU_PREFIX } from '../providers/ats/ats-companies';
 import {
   BOARD_HOSTS,
   BOARD_SITES,

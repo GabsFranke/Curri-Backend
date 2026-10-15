@@ -1,13 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from '../../../../logger/logger.service';
 import {
-  JobProvider,
-  ProviderCallOptions,
   ProviderPage,
   ProviderPageOptions,
-  ProviderSearchFilter,
 } from '../../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../../types/job.types';
+import { BoardIndexProvider } from '../../boards/board-index.provider';
+import { BoardIndexSearchService } from '../../boards/board-index-search.service';
 import { JobProviderError } from '../../errors/job-errors';
 import { FeedCache, FeedMissingError } from '../feed-cache';
 import { FEED_PAGING, FeedJob, searchFeeds } from '../feed-provider.util';
@@ -80,8 +79,11 @@ const BASE_URL = 'https://api.smartrecruiters.com';
 const DEFAULT_MIN_INTERVAL_MS = 1000;
 
 /**
- * SmartRecruiters job board provider (free public API, no key): the remote
- * postings of the companies in `ATS_COMPANIES.smartrecruiters`.
+ * SmartRecruiters job board provider (free public API, no key). Once the
+ * site is warm it answers from the board index
+ * ({@link BoardIndexProvider}), every location type included; until then,
+ * from the remote postings of the companies in
+ * `ATS_COMPANIES.smartrecruiters`, read live as below.
  *
  * Only remote postings are read: on-site ones are many (Bosch lists about
  * 5,000) and each description costs a request. Each company's remote
@@ -127,15 +129,9 @@ const DEFAULT_MIN_INTERVAL_MS = 1000;
  *   (default {@link DEFAULT_MIN_INTERVAL_MS}; 0 disables spacing)
  */
 @Injectable()
-export class SmartRecruitersProvider implements JobProvider {
+export class SmartRecruitersProvider extends BoardIndexProvider {
   readonly source = SMARTRECRUITERS_SOURCE;
-  readonly syndicationAllowed = false;
-  readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [
-    'country',
-    'remote',
-  ];
   readonly queryLogTtlMs = SMARTRECRUITERS_QUERY_LOG_TTL_MS;
-  readonly paging = FEED_PAGING;
 
   private readonly logger = new LoggerService(SmartRecruitersProvider.name);
   private readonly http: ProviderHttpClient;
@@ -152,7 +148,8 @@ export class SmartRecruitersProvider implements JobProvider {
   });
   private readonly maxDetails: number;
 
-  constructor() {
+  constructor(index: BoardIndexSearchService) {
+    super(index);
     const ttl = readNonNegativeInt(
       process.env.SMARTRECRUITERS_FEED_TTL_MS,
       DEFAULT_SMARTRECRUITERS_FEED_TTL_MS,
@@ -186,8 +183,14 @@ export class SmartRecruitersProvider implements JobProvider {
   }
 
   /**
-   * Search the remote postings of every configured company, and complete
-   * the matches from their details.
+   * The live search: the remote postings of every configured company, the
+   * matches completed from their details, as one page
+   * ({@link FEED_PAGING}); a later page is empty. `incomplete` when it
+   * left out a company still loading or failed, or a match whose detail
+   * failed or is still loading (a posting whose detail answers 404 is
+   * gone, and does not count). A match over the cap of details does not
+   * count either: the newest matches are always the ones read, so asking
+   * again would not complete the answer.
    *
    * @param query - Query text; `filters.country` keeps postings open to
    *   that country (every posting is remote, so `filters.remote` keeps all)
@@ -199,22 +202,7 @@ export class SmartRecruitersProvider implements JobProvider {
    *   but none of their details loaded in time (unless every one of them
    *   is gone)
    */
-  async search(
-    query: SearchQuery,
-    options: ProviderCallOptions = {},
-  ): Promise<JobListing[]> {
-    return (await this.searchPage(query, { ...options, page: 1 })).listings;
-  }
-
-  /**
-   * {@link search} as its one page ({@link FEED_PAGING}): `incomplete`
-   * when it left out a company still loading or failed, or a match whose
-   * detail failed or is still loading (a posting whose detail answers 404
-   * is gone, and does not count). A match over the cap of details does not
-   * count either: the newest matches are always the ones read, so asking
-   * again would not complete the answer. A later page is empty.
-   */
-  async searchPage(
+  protected async liveSearchPage(
     query: SearchQuery,
     options: ProviderPageOptions,
   ): Promise<ProviderPage> {
@@ -278,11 +266,6 @@ export class SmartRecruitersProvider implements JobProvider {
     return feedPage.incomplete || notLoaded + failed - gone > 0
       ? { listings, hasMore: false, incomplete: true }
       : { listings, hasMore: false };
-  }
-
-  /** SmartRecruiters postings are searched through their lists: always null. */
-  getJob(): Promise<JobListing | null> {
-    return Promise.resolve(null);
   }
 
   /**

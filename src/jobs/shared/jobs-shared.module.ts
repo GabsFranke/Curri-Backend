@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { LlmProxyModule } from '../../llm-proxy/llm-proxy.module';
 import { DatabaseModule } from '../../database/database.module';
 import { ProfileDataModule } from '../../profile-data/profile-data.module';
+import { BoardIndexSearchService } from './boards/board-index-search.service';
 import { JobCacheService } from './cache/job-cache.service';
 import { JobsMaintenanceService } from './cache/jobs-maintenance.service';
 import { ExchangeRatesService } from './currency/exchange-rates.service';
@@ -50,6 +51,9 @@ import { JobSearchService } from './services/job-search.service';
     PostingBackfillService,
     ProviderQueryLogService,
     DeduplicationService,
+    // The board index's search side, for the four board providers; the
+    // board index job's own module never imports this one.
+    BoardIndexSearchService,
     GreenhouseProvider,
     LeverProvider,
     AshbyProvider,

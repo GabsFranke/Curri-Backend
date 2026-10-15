@@ -1,13 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from '../../../../logger/logger.service';
 import {
-  JobProvider,
-  ProviderCallOptions,
   ProviderPage,
   ProviderPageOptions,
-  ProviderSearchFilter,
 } from '../../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../../types/job.types';
+import { BoardIndexProvider } from '../../boards/board-index.provider';
+import { BoardIndexSearchService } from '../../boards/board-index-search.service';
 import { JobProviderError } from '../../errors/job-errors';
 import { FeedCache, FeedMissingError } from '../feed-cache';
 import { FEED_PAGING, FeedJob, searchFeeds } from '../feed-provider.util';
@@ -59,8 +58,10 @@ const BASE_URL = 'https://boards-api.greenhouse.io';
 const DEFAULT_MIN_INTERVAL_MS = 500;
 
 /**
- * Greenhouse job board provider (free public API, no key): the boards of
- * the companies in `ATS_COMPANIES.greenhouse`.
+ * Greenhouse job board provider (free public API, no key). Once the site
+ * is warm it answers from the board index ({@link BoardIndexProvider});
+ * until then, from the boards of the companies in
+ * `ATS_COMPANIES.greenhouse`, read live as below.
  *
  * Greenhouse has no search across companies, so each board is read whole,
  * descriptions included (`GET /v1/boards/{token}/jobs?content=true`), into
@@ -91,22 +92,17 @@ const DEFAULT_MIN_INTERVAL_MS = 500;
  *   (default {@link DEFAULT_MIN_INTERVAL_MS}; 0 disables spacing)
  */
 @Injectable()
-export class GreenhouseProvider implements JobProvider {
+export class GreenhouseProvider extends BoardIndexProvider {
   readonly source = GREENHOUSE_SOURCE;
-  readonly syndicationAllowed = false;
-  readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [
-    'country',
-    'remote',
-  ];
   readonly queryLogTtlMs = GREENHOUSE_QUERY_LOG_TTL_MS;
-  readonly paging = FEED_PAGING;
 
   private readonly logger = new LoggerService(GreenhouseProvider.name);
   private readonly http: ProviderHttpClient;
   private readonly companies: readonly AtsCompany[] = ATS_COMPANIES.greenhouse;
   private readonly feeds: FeedCache<readonly FeedJob[]>;
 
-  constructor() {
+  constructor(index: BoardIndexSearchService) {
+    super(index);
     const ttl = readNonNegativeInt(
       process.env.GREENHOUSE_FEED_TTL_MS,
       DEFAULT_GREENHOUSE_FEED_TTL_MS,
@@ -134,33 +130,22 @@ export class GreenhouseProvider implements JobProvider {
   }
 
   /**
-   * Search the jobs of every configured board.
+   * The live search: the jobs of every configured board, as one page
+   * ({@link FEED_PAGING}); a later page is empty.
    *
    * @param query - Query text; `filters.country` keeps remote jobs open to
    *   that country and on-site jobs in it, `filters.remote` remote jobs
    * @param options - Abort signal and deadline: boards not loaded by then
    *   are skipped this time and keep loading; an expired board is answered
    *   stale at once while it reloads
-   * @returns Matching listings, newest first. Through {@link searchPage}
-   *   the answer is `incomplete` when a board still loading or failed was
-   *   left out (a missing one, answering 404, does not count), so the
-   *   search service keeps it unlogged
+   * @returns Matching listings, newest first; `incomplete` when a board
+   *   still loading or failed was left out (a missing one, answering 404,
+   *   does not count), so the search service keeps it unlogged
    * @throws JobProviderError `http` when every board failed to load;
    *   `timeout` when no board was loaded by the deadline (they keep
    *   loading for the next search)
    */
-  async search(
-    query: SearchQuery,
-    options: ProviderCallOptions = {},
-  ): Promise<JobListing[]> {
-    return (await this.searchPage(query, { ...options, page: 1 })).listings;
-  }
-
-  /**
-   * {@link search} as its one page ({@link FEED_PAGING}): `incomplete`
-   * when it left out boards still loading or failed. A later page is empty.
-   */
-  async searchPage(
+  protected async liveSearchPage(
     query: SearchQuery,
     options: ProviderPageOptions,
   ): Promise<ProviderPage> {
@@ -178,11 +163,6 @@ export class GreenhouseProvider implements JobProvider {
       options: callOptions,
       logger: this.logger,
     });
-  }
-
-  /** Greenhouse boards are read whole: always null. */
-  getJob(): Promise<JobListing | null> {
-    return Promise.resolve(null);
   }
 
   /**

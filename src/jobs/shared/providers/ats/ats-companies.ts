@@ -1,6 +1,9 @@
 /** The applicant tracking systems whose public job boards are read. */
 export type AtsSite = 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters';
 
+/** Prefix of a company in `ATS_COMPANIES.lever` whose account is on Lever's EU site. */
+export const LEVER_EU_PREFIX = 'eu:';
+
 /** One company whose job board is read. */
 export interface AtsCompany {
   /** Its board slug: see {@link ATS_COMPANIES}. */

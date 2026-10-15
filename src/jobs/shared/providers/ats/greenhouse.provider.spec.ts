@@ -10,6 +10,7 @@ import {
 } from './greenhouse.provider';
 import { greenhouseContentText } from './greenhouse.mapping';
 import { ATS_COMPANIES } from './ats-companies';
+import type { BoardIndexSearchService } from '../../boards/board-index-search.service';
 
 // Mock axios: the real Greenhouse API is never called.
 jest.mock('axios', () => ({
@@ -61,6 +62,11 @@ function axiosError(status: number): Error {
     response: { status, headers: {}, data: { status, error: 'Job not found' } },
   });
 }
+
+/** A board index whose site is not warm: every search takes the live path. */
+const COLD_INDEX = {
+  searchPage: () => Promise.resolve(null),
+} as unknown as BoardIndexSearchService;
 
 describe('greenhouseContentText', () => {
   it('undoes the entity escaping once, then reads the HTML', () => {
@@ -118,7 +124,7 @@ describe('GreenhouseProvider', () => {
         error?.isAxiosError === true,
     );
 
-    provider = new GreenhouseProvider();
+    provider = new GreenhouseProvider(COLD_INDEX);
   });
 
   afterEach(() => {
@@ -150,7 +156,7 @@ describe('GreenhouseProvider', () => {
       const listed = lists.greenhouse;
       lists.greenhouse = [];
       try {
-        new GreenhouseProvider();
+        new GreenhouseProvider(COLD_INDEX);
       } finally {
         lists.greenhouse = listed;
       }
@@ -190,6 +196,25 @@ describe('GreenhouseProvider', () => {
       await expect(provider.getJob()).resolves.toBeNull();
       expect(mockGet).not.toHaveBeenCalled();
     });
+
+    it('answers from the board index once the site is warm, reading no board', async () => {
+      const indexed = { listings: [], hasMore: true };
+      const searchPage = jest.fn().mockResolvedValue(indexed);
+      provider = new GreenhouseProvider({
+        searchPage,
+      } as unknown as BoardIndexSearchService);
+
+      await expect(
+        provider.searchPage({ query: 'engineer' }, { page: 2 }),
+      ).resolves.toBe(indexed);
+      expect(searchPage).toHaveBeenCalledWith(
+        'greenhouse',
+        { query: 'engineer' },
+        { page: 2 },
+      );
+      expect(mockGet).not.toHaveBeenCalled();
+      expect(provider.paging).toEqual({ pageSize: 60, maxPages: 3 });
+    });
   });
 
   describe('board requests', () => {
@@ -219,7 +244,7 @@ describe('GreenhouseProvider', () => {
 
     it('reads the board freshness from GREENHOUSE_FEED_TTL_MS', async () => {
       process.env.GREENHOUSE_FEED_TTL_MS = '60000';
-      provider = new GreenhouseProvider();
+      provider = new GreenhouseProvider(COLD_INDEX);
       await provider.search({ query: 'engineer' });
 
       jest.setSystemTime(T0 + 60_001);

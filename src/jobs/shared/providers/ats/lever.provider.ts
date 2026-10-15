@@ -1,13 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from '../../../../logger/logger.service';
 import {
-  JobProvider,
-  ProviderCallOptions,
   ProviderPage,
   ProviderPageOptions,
-  ProviderSearchFilter,
 } from '../../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../../types/job.types';
+import { BoardIndexProvider } from '../../boards/board-index.provider';
+import { BoardIndexSearchService } from '../../boards/board-index-search.service';
 import { JobProviderError } from '../../errors/job-errors';
 import { FeedCache, FeedMissingError } from '../feed-cache';
 import { FEED_PAGING, FeedJob, searchFeeds } from '../feed-provider.util';
@@ -18,6 +17,7 @@ import {
 import {
   ATS_COMPANIES,
   AtsCompany,
+  LEVER_EU_PREFIX,
   atsCompanyName,
   atsSlugs,
 } from './ats-companies';
@@ -39,9 +39,6 @@ export const DEFAULT_LEVER_FEED_TTL_MS = 6 * 60 * 60 * 1000;
  */
 export const LEVER_QUERY_LOG_TTL_MS = 60 * 60 * 1000;
 
-/** Prefix of a company in `ATS_COMPANIES.lever` whose account is on Lever's EU site. */
-export const LEVER_EU_PREFIX = 'eu:';
-
 const GLOBAL_BASE_URL = 'https://api.lever.co';
 const EU_BASE_URL = 'https://api.eu.lever.co';
 
@@ -52,8 +49,10 @@ const EU_BASE_URL = 'https://api.eu.lever.co';
 const DEFAULT_MIN_INTERVAL_MS = 500;
 
 /**
- * Lever job board provider (free public API, no key): the postings of the
- * companies in `ATS_COMPANIES.lever`.
+ * Lever job board provider (free public API, no key). Once the site is
+ * warm it answers from the board index ({@link BoardIndexProvider}); until
+ * then, from the postings of the companies in `ATS_COMPANIES.lever`, read
+ * live as below.
  *
  * Lever has no search across companies, so each company's postings are
  * read whole, descriptions included (`GET /v0/postings/{company}?mode=json`,
@@ -82,15 +81,9 @@ const DEFAULT_MIN_INTERVAL_MS = 500;
  *   (default {@link DEFAULT_MIN_INTERVAL_MS}; 0 disables spacing)
  */
 @Injectable()
-export class LeverProvider implements JobProvider {
+export class LeverProvider extends BoardIndexProvider {
   readonly source = LEVER_SOURCE;
-  readonly syndicationAllowed = false;
-  readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [
-    'country',
-    'remote',
-  ];
   readonly queryLogTtlMs = LEVER_QUERY_LOG_TTL_MS;
-  readonly paging = FEED_PAGING;
 
   private readonly logger = new LoggerService(LeverProvider.name);
   /** The global site's client. */
@@ -100,7 +93,8 @@ export class LeverProvider implements JobProvider {
   private readonly companies: readonly AtsCompany[] = ATS_COMPANIES.lever;
   private readonly feeds: FeedCache<readonly FeedJob[]>;
 
-  constructor() {
+  constructor(index: BoardIndexSearchService) {
+    super(index);
     const ttl = readNonNegativeInt(
       process.env.LEVER_FEED_TTL_MS,
       DEFAULT_LEVER_FEED_TTL_MS,
@@ -138,33 +132,22 @@ export class LeverProvider implements JobProvider {
   }
 
   /**
-   * Search the postings of every configured company.
+   * The live search: the postings of every configured company, as one
+   * page ({@link FEED_PAGING}); a later page is empty.
    *
    * @param query - Query text; `filters.country` keeps remote jobs open to
    *   that country and on-site jobs in it, `filters.remote` remote jobs
    * @param options - Abort signal and deadline: companies not loaded by
    *   then are skipped this time and keep loading; an expired company is
    *   answered stale at once while it reloads
-   * @returns Matching listings, newest first. Through {@link searchPage}
-   *   the answer is `incomplete` when a company still loading or failed was
-   *   left out (a missing one, answering 404, does not count), so the
-   *   search service keeps it unlogged
+   * @returns Matching listings, newest first; `incomplete` when a company
+   *   still loading or failed was left out (a missing one, answering 404,
+   *   does not count), so the search service keeps it unlogged
    * @throws JobProviderError `http` when every company failed to load;
    *   `timeout` when no company was loaded by the deadline (they keep
    *   loading for the next search)
    */
-  async search(
-    query: SearchQuery,
-    options: ProviderCallOptions = {},
-  ): Promise<JobListing[]> {
-    return (await this.searchPage(query, { ...options, page: 1 })).listings;
-  }
-
-  /**
-   * {@link search} as its one page ({@link FEED_PAGING}): `incomplete`
-   * when it left out companies still loading or failed. A later page is empty.
-   */
-  async searchPage(
+  protected async liveSearchPage(
     query: SearchQuery,
     options: ProviderPageOptions,
   ): Promise<ProviderPage> {
@@ -182,11 +165,6 @@ export class LeverProvider implements JobProvider {
       options: callOptions,
       logger: this.logger,
     });
-  }
-
-  /** Lever postings are read whole: always null. */
-  getJob(): Promise<JobListing | null> {
-    return Promise.resolve(null);
   }
 
   /**
