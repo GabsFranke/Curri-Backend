@@ -586,6 +586,21 @@ describe('BoardRefresher', () => {
       expect(store.writeBoardRead).toHaveBeenCalledTimes(1);
     });
 
+    it('does not wait to try again when the pass was aborted during the write', async () => {
+      const { store, refresher } = withQueue();
+      const down = requestError('P1001');
+      const controller = new AbortController();
+      store.writeBoardRead.mockImplementationOnce(() => {
+        controller.abort();
+        return Promise.reject(down);
+      });
+
+      await expect(
+        refresher.runSite('greenhouse', options(20 * HOUR, controller.signal)),
+      ).rejects.toBe(down);
+      expect(store.writeBoardRead).toHaveBeenCalledTimes(1);
+    });
+
     it('never tries again a write whose connection closed (P1017), as its commit may have gone through', async () => {
       const { store, refresher } = withQueue();
       const dropped = requestError('P1017');

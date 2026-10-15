@@ -7,6 +7,7 @@ import {
   BOARD_LEASE_POLL_MS,
   BOARD_LEASE_WAIT_MS,
   BoardLeaseLostError,
+  pause,
 } from './background-lease.service';
 
 const mockLog = jest.fn();
@@ -252,6 +253,23 @@ describe('BackgroundLeaseService', () => {
       expect(text).toContain('WHERE name = $ AND holder = $');
       expect(text).not.toMatch(/DELETE|run_key|run_started_at/);
       expect(values).toEqual([BOARD_INDEX_LEASE, lease.holder]);
+    });
+  });
+
+  describe('pause', () => {
+    it('resolves at once when the signal has already aborted', async () => {
+      jest.useFakeTimers({ now: T0 });
+      const controller = new AbortController();
+      controller.abort();
+
+      let resolved = false;
+      void pause(5_000, controller.signal).then(() => {
+        resolved = true;
+      });
+      await Promise.resolve();
+
+      expect(resolved).toBe(true);
+      expect(jest.getTimerCount()).toBe(0);
     });
   });
 });
