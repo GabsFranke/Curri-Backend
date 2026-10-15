@@ -60,16 +60,20 @@ export interface CrawlSlug {
 export interface CrawlPageRead {
   host: string;
   page: number;
-  /** The line count of each read, in order. */
+  /** The line count of each read, in order; 0 for a failed read (404, no line). */
   reads: number[];
   /**
    * Whether two reads returned the same line count and none returned more:
-   * a page comes back short with HTTP 200, never long.
+   * a page comes back short with HTTP 200, never long. A read that
+   * answered 404 or no line never counts.
    */
   stable: boolean;
   /** The slugs of every read, merged: one per slug key. */
   slugs: CrawlSlug[];
-  /** Why the last read failed (after its retries); the page is not stable. */
+  /**
+   * Why the page failed: its last read failed after its retries, or every
+   * read answered 404 or no line. The page is not stable.
+   */
   error?: string;
 }
 
@@ -164,11 +168,12 @@ function slugsOfRead(
 /**
  * Whether the reads of a page agree: two of them returned the same line
  * count, and none returned more (a longer read proves the equal ones
- * short).
+ * short). A read of no line failed (a page inside the page count holds
+ * captures), so it never counts.
  */
 function readsAgree(reads: readonly number[]): boolean {
   const most = Math.max(...reads);
-  return reads.filter((count) => count === most).length >= 2;
+  return most > 0 && reads.filter((count) => count === most).length >= 2;
 }
 
 function describe(error: unknown): string {
@@ -202,8 +207,9 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
  * {@link BOARD_REQUEST_TIMEOUT_MS} per attempt. A request that fails on
  * the network, times out or gets a 5xx is retried after each of
  * {@link COMMON_CRAWL_RETRY_WAITS_MS}; a 503 or a 429 is a throttle,
- * waited out and the same request retried until the caller aborts; a 404
- * means the index holds no capture for the request. Request parameters
+ * waited out and the same request retried until the caller aborts. A 404
+ * to the page count means the index holds no capture of the host; a page
+ * read that answers 404 or no line is a failed read. Request parameters
  * are never logged.
  */
 @Injectable()
@@ -296,10 +302,12 @@ export class CommonCrawlClient {
    * Reads page `page` of `host` in crawl `crawlId` until two reads return
    * the same line count and none returned more, at most
    * {@link CRAWL_PAGE_MAX_READS} times, and merges the slugs of every
-   * read: the index answers short pages with HTTP 200. A page whose reads
-   * never agree is not {@link CrawlPageRead.stable}. A read that fails
-   * after its retries ends the reads (`error`); the slugs of the reads
-   * before it are kept.
+   * read: the index answers short pages with HTTP 200. A read that
+   * answers 404 or no line failed (the page is inside the page count) and
+   * never counts toward agreement; when every read failed so, the page
+   * has an `error`. A page whose reads never agree is not
+   * {@link CrawlPageRead.stable}. A read that fails after its retries
+   * ends the reads (`error`); the slugs of the reads before it are kept.
    *
    * @throws JobProviderError when the caller aborted during a read, or a
    *   read could not start before the caller's deadline
@@ -349,6 +357,9 @@ export class CommonCrawlClient {
       if (readsAgree(reads)) {
         break;
       }
+    }
+    if (error === undefined && reads.every((count) => count === 0)) {
+      error = 'every read of the page answered 404 or no line';
     }
     return {
       host,

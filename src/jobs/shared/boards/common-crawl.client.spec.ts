@@ -304,10 +304,12 @@ describe('CommonCrawlClient', () => {
       expect(read.slugs).toEqual([{ slug: 'BoschGroup', captures: 1 }]);
     });
 
-    it('reads a 404 page as a page without captures', async () => {
+    it('counts a read that answers 404 or no line as failed: such reads never agree', async () => {
       answer(
         axiosError('No Captures found', { status: 404 }),
+        '',
         axiosError('No Captures found', { status: 404 }),
+        '',
       );
 
       const read = await settle(
@@ -317,11 +319,41 @@ describe('CommonCrawlClient', () => {
       expect(read).toEqual<CrawlPageRead>({
         host: 'jobs.lever.co',
         page: 0,
-        reads: [0, 0],
-        stable: true,
+        reads: [0, 0, 0, 0],
+        stable: false,
         slugs: [],
+        error: 'every read of the page answered 404 or no line',
       });
+      expect(mockGet).toHaveBeenCalledTimes(4);
       expect(mockWarn).not.toHaveBeenCalled();
+    });
+
+    it('agrees on two equal reads around a failed one', async () => {
+      const body = page('https://jobs.lever.co/a/1');
+      answer(body, axiosError('No Captures found', { status: 404 }), body);
+
+      const read = await settle(
+        new CommonCrawlClient().readHostPage(CRAWL, 'jobs.lever.co', 0),
+      );
+
+      expect(read.reads).toEqual([1, 0, 1]);
+      expect(read.stable).toBe(true);
+      expect(read.error).toBeUndefined();
+      expect(read.slugs).toEqual([{ slug: 'a', captures: 1 }]);
+    });
+
+    it('keeps the slugs of reads that never agree, and no error when one read had lines', async () => {
+      const body = page('https://jobs.lever.co/a/1');
+      answer(body, '', '', '');
+
+      const read = await settle(
+        new CommonCrawlClient().readHostPage(CRAWL, 'jobs.lever.co', 0),
+      );
+
+      expect(read.reads).toEqual([1, 0, 0, 0]);
+      expect(read.stable).toBe(false);
+      expect(read.error).toBeUndefined();
+      expect(read.slugs).toEqual([{ slug: 'a', captures: 1 }]);
     });
 
     it('waits 5, 10 and 15 s after network errors, then fails the page', async () => {
