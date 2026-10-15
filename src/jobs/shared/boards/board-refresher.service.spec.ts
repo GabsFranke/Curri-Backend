@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { JobProviderError } from '../errors/job-errors';
 import { BoardLeaseLostError } from './background-lease.service';
 import type {
@@ -9,6 +10,7 @@ import {
   BOARD_FAILED_RETRY_AFTER_MS,
   BoardRefresher,
   formatDuration,
+  isDataWriteError,
 } from './board-refresher.service';
 import type { BoardRegistryService, DueBoard } from './board-registry.service';
 import type { BoardSite } from './board-sites';
@@ -155,6 +157,29 @@ function target(id: string): DescriptionTarget {
 
 function logged(mock: jest.Mock): string[] {
   return mock.mock.calls.map(([message]) => String(message));
+}
+
+/** A raw query that Postgres refused with SQLSTATE `sqlState`, as Prisma reports it. */
+function rawQueryError(
+  sqlState: string,
+  message: string,
+): Prisma.PrismaClientKnownRequestError {
+  return new Prisma.PrismaClientKnownRequestError(
+    `Raw query failed. Code: \`${sqlState}\`. Message: \`${message}\``,
+    {
+      code: 'P2010',
+      clientVersion: '6.19.0',
+      meta: { code: sqlState, message },
+    },
+  );
+}
+
+/** A Prisma request error of `code` (a connection, pool or transaction error). */
+function requestError(code: string): Prisma.PrismaClientKnownRequestError {
+  return new Prisma.PrismaClientKnownRequestError(`Prisma ${code}`, {
+    code,
+    clientVersion: '6.19.0',
+  });
 }
 
 describe('BoardRefresher', () => {
@@ -362,20 +387,35 @@ describe('BoardRefresher', () => {
 
     it('include a write that fails on its data, which is logged', async () => {
       const { store, refresher } = setup([due('a')]);
-      store.writeBoardRead.mockRejectedValue(new Error('invalid input syntax'));
+      store.writeBoardRead.mockRejectedValue(
+        rawQueryError('22P02', 'ERROR: invalid input syntax'),
+      );
 
       const summary = await refresher.runSite('greenhouse', options());
 
       expect(store.writeBoardFailure).toHaveBeenCalledWith(
         expect.anything(),
         'id-a',
-        'write failed: invalid input syntax',
+        'write failed: Raw query failed. Code: `22P02`. Message: `ERROR: invalid input syntax`',
         expect.any(Date),
       );
       expect(summary.failed).toBe(1);
       expect(logged(mockWarn)).toContain(
-        'Board index greenhouse: could not write board "a": invalid input syntax',
+        'Board index greenhouse: could not write board "a": Raw query failed. Code: `22P02`. Message: `ERROR: invalid input syntax`',
       );
+    });
+
+    it('exclude a write that fails on the connection, which ends the pass', async () => {
+      const { store, refresher } = setup([due('a'), due('b')]);
+      const dropped = requestError('P1017');
+      store.writeBoardRead.mockRejectedValueOnce(dropped);
+
+      await expect(refresher.runSite('greenhouse', options())).rejects.toBe(
+        dropped,
+      );
+      expect(store.writeBoardFailure).not.toHaveBeenCalled();
+      expect(store.writeBoardRead).toHaveBeenCalledTimes(1);
+      expect(store.finishSite).not.toHaveBeenCalled();
     });
 
     it('never log a URL', async () => {
@@ -547,8 +587,9 @@ describe('BoardRefresher', () => {
         description: `Text of ${id}`,
         url: `https://jobs.example/${id}`,
       });
-      const dataError = new Error(
-        'Raw query failed. Code: `22P02`. Message: `ERROR: invalid input syntax for type json`',
+      const dataError = rawQueryError(
+        '22P02',
+        'ERROR: invalid input syntax for type json',
       );
 
       it('on its data: writes the jobs one at a time, parks the one whose own write fails, and carries on', async () => {
@@ -596,9 +637,9 @@ describe('BoardRefresher', () => {
         expect(store.writeDescriptions).toHaveBeenCalledTimes(1);
       });
 
-      it('on the database itself: ends the pass once parking fails too', async () => {
+      it('on the database itself: ends the pass at once', async () => {
         const { store, refresher } = withDescriptions();
-        const down = new Error("Can't reach database server");
+        const down = requestError('P1001');
         store.nextDescriptionBatch.mockResolvedValueOnce([
           target('1'),
           target('2'),
@@ -610,12 +651,65 @@ describe('BoardRefresher', () => {
         );
         expect(
           store.writeDescriptions.mock.calls.map(([, outcomes]) => outcomes),
-        ).toEqual([
-          [text('1'), text('2')],
-          [text('1')],
-          [{ id: 'row-1', failed: true }],
-        ]);
+        ).toEqual([[text('1'), text('2')]]);
         expect(store.finishSite).not.toHaveBeenCalled();
+      });
+
+      it('on the connection in a single write: does not park the job, and ends the pass', async () => {
+        const { store, refresher } = withDescriptions();
+        const dropped = requestError('P1017');
+        store.nextDescriptionBatch.mockResolvedValueOnce([
+          target('1'),
+          target('2'),
+        ]);
+        store.writeDescriptions
+          .mockRejectedValueOnce(dataError)
+          .mockRejectedValueOnce(dropped)
+          .mockResolvedValue(undefined);
+
+        await expect(refresher.runSite('greenhouse', options())).rejects.toBe(
+          dropped,
+        );
+        expect(
+          store.writeDescriptions.mock.calls.map(([, outcomes]) => outcomes),
+        ).toEqual([[text('1'), text('2')], [text('1')]]);
+        expect(mockWarn).not.toHaveBeenCalled();
+        expect(store.finishSite).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('isDataWriteError', () => {
+      it('is true only for a data exception or a bound value Prisma refuses', () => {
+        const validation = new Prisma.PrismaClientValidationError(
+          'Invalid value for argument `parameters`: unexpected end of hex escape',
+          { clientVersion: '6.19.0' },
+        );
+        expect(
+          [
+            rawQueryError('22P02', 'invalid input syntax'),
+            rawQueryError('22021', 'invalid byte sequence'),
+            rawQueryError('22003', 'out of range'),
+            validation,
+          ].map(isDataWriteError),
+        ).toEqual([true, true, true, true]);
+        expect(
+          [
+            requestError('P1001'),
+            requestError('P1017'),
+            requestError('P2024'),
+            requestError('P2028'),
+            rawQueryError('40P01', 'deadlock detected'),
+            rawQueryError('57014', 'canceling statement'),
+            rawQueryError('08006', 'connection failure'),
+            new Prisma.PrismaClientInitializationError(
+              "Can't reach database server",
+              '6.19.0',
+              'P1001',
+            ),
+            new BoardLeaseLostError(),
+            new Error('invalid input syntax'),
+          ].map(isDataWriteError),
+        ).toEqual(Array(10).fill(false));
       });
     });
 

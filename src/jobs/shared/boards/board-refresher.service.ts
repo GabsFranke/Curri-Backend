@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { LoggerService } from '../../../logger/logger.service';
 import { maxPostingAgeDays } from '../postings/posting.constants';
-import { BoardLeaseLostError } from './background-lease.service';
 import {
   BOARD_DESCRIPTION_BATCH,
   BoardJobsStore,
@@ -135,6 +135,28 @@ export function formatDuration(ms: number): string {
 /** Why a pass stopped short: aborted, else its stop time came (or would come during a pause). */
 function stoppedBecause(options: BoardPassOptions): BoardPassEnd {
   return options.signal?.aborted ? 'stopped' : 'stop time reached';
+}
+
+/**
+ * Whether a failed write failed on its own data, so it would fail again
+ * however often it ran: a Postgres data exception (SQLSTATE class 22,
+ * such as 22P02 or 22021, which Prisma reports as P2010 for a raw query)
+ * or a bound value Prisma refuses (a validation error, such as a lone
+ * surrogate). A connection, pool or transaction error (P1001, P1017,
+ * P2024, P2028), a lost lease and anything else is not.
+ */
+export function isDataWriteError(error: unknown): boolean {
+  if (error instanceof Prisma.PrismaClientValidationError) {
+    return true;
+  }
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2010'
+  ) {
+    const sqlState = (error.meta as { code?: unknown } | undefined)?.code;
+    return typeof sqlState === 'string' && sqlState.startsWith('22');
+  }
+  return false;
 }
 
 /** An error's message, short, for `last_error` and logs (no URL, no secret: the HTTP client never puts them in a message). */
@@ -429,9 +451,12 @@ export class BoardRefresher {
 
   /**
    * Claims, reads and writes one board; a throttle pauses the site and
-   * reads it again.
+   * reads it again. A write that fails on its data
+   * ({@link isDataWriteError}) counts as a failed read of the board.
    *
-   * @throws BoardLeaseLostError when a write finds the lease lost
+   * @throws BoardLeaseLostError when a write finds the lease lost; any
+   *   other write error that is not a data error (the database
+   *   unreachable), which ends the pass
    */
   private async readBoard(pass: Pass, board: BoardRef): Promise<BoardOutcome> {
     const { site, reader } = pass;
@@ -477,7 +502,7 @@ export class BoardRefresher {
       pass.outcomes.set(board.id, outcome);
       return outcome;
     } catch (error) {
-      if (error instanceof BoardLeaseLostError) {
+      if (!isDataWriteError(error)) {
         throw error;
       }
       this.logger.warn(
@@ -595,15 +620,16 @@ export class BoardRefresher {
   }
 
   /**
-   * Writes one batch of the backlog. A write that fails on its data (any
-   * error but a lost lease, as a board write classifies it) is retried one
-   * job at a time, and a job whose own write still fails is parked like a
-   * failed description call, with one warn line, so the pass carries on
-   * and the job is not picked again before its board's next list read. A
-   * lost lease ends the pass; so does a database that cannot be written
-   * at all, as the parking write then fails too.
+   * Writes one batch of the backlog. A write that fails on its data
+   * ({@link isDataWriteError}) is retried one job at a time, and a job
+   * whose own write still fails on its data is parked like a failed
+   * description call, with one warn line, so the pass carries on and the
+   * job is not picked again before its board's next list read. Any other
+   * error (a lost lease, a dropped connection, a pool or transaction
+   * timeout) ends the pass, and no job is parked for it.
    *
-   * @throws BoardLeaseLostError when a write finds the lease lost
+   * @throws BoardLeaseLostError when a write finds the lease lost; any
+   *   other write error that is not a data error
    */
   private async writeDescriptions(
     pass: Pass,
@@ -614,7 +640,7 @@ export class BoardRefresher {
       await this.queue.run((tx) => this.store.writeDescriptions(tx, outcomes));
       return;
     } catch (error) {
-      if (error instanceof BoardLeaseLostError) {
+      if (!isDataWriteError(error)) {
         throw error;
       }
     }
@@ -627,7 +653,7 @@ export class BoardRefresher {
           this.store.writeDescriptions(tx, [outcome]),
         );
       } catch (error) {
-        if (error instanceof BoardLeaseLostError) {
+        if (!isDataWriteError(error)) {
           throw error;
         }
         const job = batch.find((target) => target.id === outcome.id);
