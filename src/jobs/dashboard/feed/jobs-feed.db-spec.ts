@@ -2517,7 +2517,7 @@ describe('jobs feed on a real database (5899)', () => {
       );
     });
 
-    it('stacks 2,000 rows in about the time of a flat page', async () => {
+    it('stacks 2,000 rows in under max(1 s, 10 times a flat page), printing both median times', async () => {
       const time = async (query: FeedQueryDto): Promise<number> => {
         const runs: number[] = [];
         for (let run = 0; run < 5; run++) {
@@ -2541,6 +2541,9 @@ describe('jobs feed on a real database (5899)', () => {
 
       const flatMs = await time({});
       const stackedMs = await time({ stack: true });
+      console.info(
+        `Feed over 2,000 rows, median of 5: flat ${flatMs.toFixed(1)} ms, stacked ${stackedMs.toFixed(1)} ms`,
+      );
       expect(stackedMs).toBeLessThan(Math.max(1000, flatMs * 10));
     });
   });
