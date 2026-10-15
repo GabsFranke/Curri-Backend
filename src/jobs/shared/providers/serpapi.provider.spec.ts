@@ -602,8 +602,12 @@ describe('SerpApiProvider', () => {
       expect(await mapOne({ location: 'Springfield, US' })).toMatchObject({
         country: 'US',
       });
-      // A longer unknown name (a town) is in the searched country.
+      // A longer unknown name (a town) is in the searched country, and so
+      // is a two-character name in another script.
       expect(await mapOne({ location: 'Perú, La Pampa' })).toMatchObject({
+        country: 'AR',
+      });
+      expect(await mapOne({ location: '上海' })).toMatchObject({
         country: 'AR',
       });
       expect(await mapOne({ location: '' })).toMatchObject({

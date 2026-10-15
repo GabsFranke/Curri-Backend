@@ -958,17 +958,17 @@ function countryTarget(country: string): { location?: string; gl?: string } {
 
 /**
  * The country of an on-site job, from the last comma part of its
- * location: the country it names ("Lima, Peru" is PE); none for a
- * two-letter part, a state or province code ("Austin, TX", "Toronto, ON"),
- * except "US" and "UK"; else the searched `country` (a town name, or no
- * location).
+ * location: the country it names ("Lima, Peru" is PE); none for a part
+ * of two Latin letters, a state or province code ("Austin, TX", "Toronto,
+ * ON"), except "US" and "UK"; else the searched `country` (a town name,
+ * or no location).
  */
 function onSiteCountry(
   location: string,
   country: string | undefined,
 ): string | undefined {
   const last = location.split(',').pop()?.trim() ?? '';
-  if (/^\p{L}{2}$/u.test(last)) {
+  if (/^[a-z]{2}$/i.test(last)) {
     return /^(?:US|UK)$/i.test(last)
       ? (countryCodeFromName(last) ?? undefined)
       : undefined;
