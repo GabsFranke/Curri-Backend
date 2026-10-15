@@ -79,9 +79,10 @@ steps:
 
   # The board index: a Cloud Run Job on the same image, started daily by
   # Cloud Scheduler (set up once by hand). Each build updates its image.
-  # It runs as the service's own account; RUNTIME_SA is that account's
-  # address. A JOBS_ variable set on the service goes here too, in the
-  # same commit.
+  # The job runs as the account it was created with: the Compute Engine
+  # default account, unless the job is first created by hand with
+  # another one. Later builds keep that account. A JOBS_ variable set on
+  # the service goes here too, in the same commit.
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: gcloud
     args:
@@ -103,7 +104,6 @@ steps:
       - '--vpc-egress=private-ranges-only'
       - '--set-cloudsql-instances=curri-vertex:us-central1:curri-db'
       - '--set-secrets=NODE_ENV=curri-backend-node-env:latest,DATABASE_URL=curri-backend-database-url:latest,LOG_LEVEL=curri-backend-log-level:latest'
-      - '--service-account=RUNTIME_SA'
 
 images:
   - 'us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
