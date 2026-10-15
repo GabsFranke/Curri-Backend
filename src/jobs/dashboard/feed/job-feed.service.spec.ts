@@ -867,6 +867,32 @@ describe('JobFeedService', () => {
       });
     });
 
+    it('leaves out a stack whose held rows are all gone before they were read in full, paging as first read', async () => {
+      const findMany = prisma.userJobState.findMany.getMockImplementation() as (
+        args: Prisma.UserJobStateFindManyArgs,
+      ) => Promise<FeedRow[]>;
+      // Globex's only job (p2) is pruned between the two reads.
+      prisma.userJobState.findMany.mockImplementation(
+        async (args: Prisma.UserJobStateFindManyArgs) =>
+          args.select
+            ? findMany(args)
+            : (await findMany(args)).filter((row) => row.posting_id !== 'p2'),
+      );
+
+      const response = await service.getFeed(USER, { stack: true, limit: 2 });
+
+      expect(response.stacks?.map((stack) => stack.key)).toEqual(['acme']);
+      expect(ids(response.items)).toEqual(['p1', 'p3', 'p6', 'p7', 'p8']);
+      expect(response.items.map((item) => item.postingId)).toEqual(
+        response.stacks?.flatMap((stack) => stack.postingIds),
+      );
+      expect(response).toMatchObject({
+        total: 10,
+        stackTotal: 5,
+        hasMore: true,
+      });
+    });
+
     it.each<[string, FeedQueryDto]>([
       ['view saved', { stack: true, view: 'saved' }],
       ['view hidden', { stack: true, view: 'hidden' }],

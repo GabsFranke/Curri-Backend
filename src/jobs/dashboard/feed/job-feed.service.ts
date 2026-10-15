@@ -324,7 +324,10 @@ export class JobFeedService {
    * One page of company stacks ({@link stackFeedRows} over every matching
    * row, read with its company only): `skip` and `take` count stacks, and
    * the first {@link STACK_HELD_ITEMS} jobs of each are read in full.
-   * `total` is the rows read, so no `count` is made.
+   * `total` is the rows read, so no `count` is made. A stack whose held
+   * rows are all gone by the full read (a prune in between) is left out of
+   * the page; `total`, `stackTotal` and `hasMore` stay as first read, so
+   * the next page starts where this one ends.
    */
   private async readStackedPage(
     userId: string,
@@ -346,12 +349,19 @@ export class JobFeedService {
       rows,
       total: stacks.reduce((sum, stack) => sum + stack.postingIds.length, 0),
       hasMore: feed.skip + page.length < stacks.length,
-      stacks: page.map((stack) => ({
-        key: stack.key,
-        company: stack.company,
-        total: stack.postingIds.length,
-        postingIds: stack.held.filter((id) => loaded.has(id)),
-      })),
+      stacks: page.flatMap((stack) => {
+        const postingIds = stack.held.filter((id) => loaded.has(id));
+        return postingIds.length === 0
+          ? []
+          : [
+              {
+                key: stack.key,
+                company: stack.company,
+                total: stack.postingIds.length,
+                postingIds,
+              },
+            ];
+      }),
       stackTotal: stacks.length,
     };
   }

@@ -54,14 +54,21 @@ describe('companyStackKey', () => {
     expect(companyStackKey(company)).toBe(key);
   });
 
-  it('keeps a legal word inside the name or making up the whole name', () => {
+  it('keeps a legal word inside the name', () => {
     expect(companyStackKey('The Group Agency')).toBe('the group agency');
     expect(companyStackKey('Inc Magazine')).toBe('inc magazine');
     expect(companyStackKey('Sa Pa Travel')).toBe('sa pa travel');
     expect(companyStackKey('Visa')).toBe('visa');
-    expect(companyStackKey('Group')).toBe('group');
+    expect(companyStackKey('Acme Group')).toBe('acme');
     expect(companyStackKey('Unknown Company Group')).toBeNull();
   });
+
+  it.each(['Inc.', 'S.A.', 'Group', 'LLC', 'Group Inc', 'S.A.S.', 'Ltd. Co.'])(
+    'never stacks %p, a name made only of legal words (null)',
+    (company) => {
+      expect(companyStackKey(company)).toBeNull();
+    },
+  );
 
   it.each([
     'Unknown Company',

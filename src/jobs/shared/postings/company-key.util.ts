@@ -64,9 +64,10 @@ const PLACEHOLDER_COMPANIES = new Set([
  * {@link comparableText} (case, accents and punctuation ignored), then,
  * while it ends with a legal-form word after another word, without that
  * word ("EPAM Systems, Inc." and "EPAM Systems" share one key; a legal word
- * inside the name, or making up the whole name, stays). Null (never
- * stacked) for an empty key and for a placeholder such as "Unknown
- * Company" or "Confidential".
+ * inside the name stays). Null (never stacked) for an empty key, for a
+ * placeholder such as "Unknown Company" or "Confidential", and for a name
+ * made only of legal-form words ("Inc.", "S.A.", "Group Inc"), which names
+ * no company either.
  */
 export function companyStackKey(company: string): string | null {
   const legalSuffix = (text: string) =>
@@ -75,5 +76,10 @@ export function companyStackKey(company: string): string | null {
   for (let suffix = legalSuffix(key); suffix; suffix = legalSuffix(key)) {
     key = key.slice(0, -suffix.length - 1);
   }
-  return key === '' || PLACEHOLDER_COMPANIES.has(key) ? null : key;
+  // What is left is only legal words when it is one legal form.
+  return key === '' ||
+    PLACEHOLDER_COMPANIES.has(key) ||
+    LEGAL_SUFFIXES.includes(key)
+    ? null
+    : key;
 }
