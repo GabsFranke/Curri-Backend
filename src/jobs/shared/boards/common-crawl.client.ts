@@ -137,10 +137,8 @@ function pageRecords(data: unknown): unknown[] {
  * lines naming each: the first path part of each line's `url`,
  * percent-decoded (a malformed escape skips the line), case kept, `eu:`
  * on Lever's EU host, reserved names and anything else that is no board
- * slug dropped ({@link boardRefFromUrl}). A line whose `status` is a 4xx
- * is skipped: a capture of a board that answered 404 must not bring a
- * retired board back. A cased form of a slug replaces its all-lowercase
- * form.
+ * slug dropped ({@link boardRefFromUrl}). A cased form of a slug replaces
+ * its all-lowercase form.
  */
 function slugsOfRead(
   site: BoardSite,
@@ -148,16 +146,7 @@ function slugsOfRead(
 ): Map<string, CrawlSlug> {
   const found = new Map<string, CrawlSlug>();
   for (const record of records) {
-    const { url, status } = (record ?? {}) as {
-      url?: unknown;
-      status?: unknown;
-    };
-    if (
-      (typeof status === 'string' || typeof status === 'number') &&
-      String(status).startsWith('4')
-    ) {
-      continue;
-    }
+    const url = (record as { url?: unknown } | null)?.url;
     const ref = typeof url === 'string' ? boardRefFromUrl(url) : null;
     if (ref?.site !== site) {
       continue;
