@@ -29,25 +29,45 @@ export function searchWords(text: string): string[] {
  *   "full stack" matches "Fullstack").
  *
  * A blank query matches nothing.
+ *
+ * Computed as: every group of {@link queryWordAlternatives} shares a word
+ * with the job's {@link matchWordSet}. The board index's search runs the
+ * same test in SQL on the stored words, so the two cannot drift.
  */
 export function matchesSearch(
   query: string,
   title: string,
   tags: readonly string[] = [],
 ): boolean {
-  const wanted = searchWords(query);
-  if (wanted.length === 0) {
+  const groups = queryWordAlternatives(query);
+  if (groups.length === 0) {
     return false;
   }
   const words = matchWordSet(title, tags);
-  const matched = wanted.map((word) => words.has(singular(word)));
-  for (let index = 1; index < wanted.length; index += 1) {
-    if (words.has(singular(wanted[index - 1] + wanted[index]))) {
-      matched[index - 1] = true;
-      matched[index] = true;
+  return groups.every((group) => group.some((word) => words.has(word)));
+}
+
+/**
+ * What each word of `query` ({@link searchWords}) may match, one group per
+ * word, in order: the word, and its pair with the word before and with
+ * the word after where they exist, each joined and without a final `s`
+ * when longer than 3 letters ("front end": `[front, frontend]`,
+ * `[end, frontend]`). A job matches the query when every group shares a
+ * word with its {@link matchWordSet} ({@link matchesSearch}). Empty for a
+ * query without words.
+ */
+export function queryWordAlternatives(query: string): string[][] {
+  const wanted = searchWords(query);
+  return wanted.map((word, index) => {
+    const group = new Set([singular(word)]);
+    if (index > 0) {
+      group.add(singular(wanted[index - 1] + word));
     }
-  }
-  return matched.every(Boolean);
+    if (index < wanted.length - 1) {
+      group.add(singular(word + wanted[index + 1]));
+    }
+    return [...group];
+  });
 }
 
 /**
