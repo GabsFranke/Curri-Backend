@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma.service';
+import { LoggerService } from '../../../logger/logger.service';
 import type {
   ProviderPage,
   ProviderPaging,
@@ -96,6 +97,7 @@ export function boardJobListing(
  */
 @Injectable()
 export class BoardIndexSearchService {
+  private readonly logger = new LoggerService(BoardIndexSearchService.name);
   private readonly warmStates = new Map<
     string,
     { until: number; warm: Promise<boolean> }
@@ -105,7 +107,10 @@ export class BoardIndexSearchService {
 
   /**
    * Whether `site` answers from the index, read at most once a
-   * {@link BOARD_INDEX_WARM_CACHE_MS} (a failed read is not kept).
+   * {@link BOARD_INDEX_WARM_CACHE_MS}. A read that fails (the table not
+   * migrated yet, the database down) counts as not warm, so the site's
+   * live path answers, which needs no index; it is logged once and not
+   * kept, so the next search reads again.
    */
   isWarm(site: BoardSite): Promise<boolean> {
     const now = Date.now();
@@ -113,13 +118,18 @@ export class BoardIndexSearchService {
     if (cached && cached.until > now) {
       return cached.warm;
     }
-    const warm = this.readWarm(site);
+    const warm: Promise<boolean> = this.readWarm(site).catch(
+      (error: unknown) => {
+        if (this.warmStates.get(site)?.warm === warm) {
+          this.warmStates.delete(site);
+        }
+        this.logger.warn(
+          `Board index ${site}: could not read the warm state, so the live path answers: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        return false;
+      },
+    );
     this.warmStates.set(site, { until: now + BOARD_INDEX_WARM_CACHE_MS, warm });
-    warm.catch(() => {
-      if (this.warmStates.get(site)?.warm === warm) {
-        this.warmStates.delete(site);
-      }
-    });
     return warm;
   }
 
@@ -131,7 +141,8 @@ export class BoardIndexSearchService {
    * The search runs in a transaction that first sets `plan_cache_mode` to
    * `force_custom_plan`, so it is never run on a generic plan.
    *
-   * @throws JobProviderError `http` when the database read fails
+   * @throws JobProviderError `http` when the index search fails (a warm
+   *   state that cannot be read only means not warm, {@link isWarm})
    */
   async searchPage(
     site: BoardSite,

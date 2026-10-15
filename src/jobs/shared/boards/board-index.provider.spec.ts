@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import type {
   ProviderPage,
@@ -19,6 +19,17 @@ import {
   BoardIndexSearchService,
   boardJobListing,
 } from './board-index-search.service';
+
+const mockWarn = jest.fn();
+jest.mock('../../../logger/logger.service', () => ({
+  LoggerService: jest.fn().mockImplementation(() => ({
+    log: jest.fn(),
+    warn: mockWarn,
+    error: jest.fn(),
+    debug: jest.fn(),
+    verbose: jest.fn(),
+  })),
+}));
 
 const T0 = new Date('2026-10-16T12:00:00Z').getTime();
 const DAY = 24 * 60 * 60 * 1000;
@@ -230,21 +241,46 @@ describe('BoardIndexProvider', () => {
       expect(warmReads()).toBe(2);
     });
 
-    it('fails as http when the index cannot be read, and reads it again next time', async () => {
-      const { provider, warmReads } = setup(new Error('connection refused'));
+    it('answers from the live path when the warm state cannot be read, warns, and reads it again next time', async () => {
+      // The web service deployed before `prisma migrate deploy`.
+      const { provider, warmReads, searches } = setup(
+        new Prisma.PrismaClientKnownRequestError(
+          'The table `user_content.board_index_sites` does not exist in the current database.',
+          { code: 'P2021', clientVersion: '6.19.0' },
+        ),
+      );
 
       await expect(
         provider.searchPage({ query: 'engineer' }, { page: 1 }),
-      ).rejects.toMatchObject({
-        constructor: JobProviderError,
-        kind: 'http',
-        provider: 'greenhouse',
-      });
-      await expect(provider.search({ query: 'engineer' })).rejects.toThrow(
-        JobProviderError,
+      ).resolves.toEqual({ listings: [], hasMore: false });
+      expect(provider.live).toHaveBeenCalledWith(
+        { query: 'engineer' },
+        { page: 1 },
       );
+      expect(mockWarn).toHaveBeenCalledTimes(1);
+      expect(mockWarn).toHaveBeenCalledWith(
+        'Board index greenhouse: could not read the warm state, so the live path answers: The table `user_content.board_index_sites` does not exist in the current database.',
+      );
+
+      // Not kept for the minute: the next search reads it again.
+      await provider.search({ query: 'engineer' });
       expect(warmReads()).toBe(2);
-      expect(provider.live).not.toHaveBeenCalled();
+      expect(mockWarn).toHaveBeenCalledTimes(2);
+      expect(provider.live).toHaveBeenCalledTimes(2);
+      expect(searches()).toEqual([]);
+    });
+
+    it('warns once for a failed warm read that two searches share', async () => {
+      const { provider, warmReads } = setup(new Error('connection refused'));
+
+      await Promise.all([
+        provider.searchPage({ query: 'engineer' }, { page: 1 }),
+        provider.searchPage({ query: 'designer' }, { page: 1 }),
+      ]);
+
+      expect(warmReads()).toBe(1);
+      expect(mockWarn).toHaveBeenCalledTimes(1);
+      expect(provider.live).toHaveBeenCalledTimes(2);
     });
   });
 
