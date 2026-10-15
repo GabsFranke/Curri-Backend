@@ -1,0 +1,203 @@
+/**
+ * Board index dry run (the lead only): reads the boards named, live, into
+ * the throwaway 5899 database, through the job's own readers, clients and
+ * store, and prints per board its status, jobs, the share posted within
+ * the max posting age, descriptions fetched, requests, bytes, time and the
+ * process's peak RSS. The `GitLab` and `Linear` pairs below tell whether
+ * those sites care about the case of a board name.
+ *
+ *   DATABASE_URL=postgresql://curri:curri@localhost:5899/curri_jobs_test \
+ *     npx ts-node scripts/board-index-dry-run.ts \
+ *       greenhouse:gitlab greenhouse:GitLab greenhouse:canonical \
+ *       ashby:linear ashby:Linear ashby:openai lever:spotify \
+ *       smartrecruiters:endava smartrecruiters:boschgroup \
+ *       --lists-only=smartrecruiters:boschgroup greenhouse:curri-no-such-board
+ *
+ * Arguments: `site:slug` (a Lever EU board is `lever:eu:<slug>`), read in
+ * the order given with the slug's case as written; `--lists-only=site:slug`
+ * (comma-separated, may repeat) reads those boards' lists without fetching
+ * descriptions. The index search (phase 3) and the Common Crawl client
+ * (phase 4, `--crawl`) are not part of this build.
+ *
+ * It refuses to run unless `DATABASE_URL` is set in the shell and points
+ * at port 5899, and prints only that port. It takes the board index lease
+ * like the job (another run holding it stops it) and releases it at the
+ * end; Ctrl-C stops the read in flight.
+ */
+import { randomUUID } from 'crypto';
+import { NestFactory } from '@nestjs/core';
+import { startHeartbeat } from '../src/jobs/dashboard/runs/run-lease';
+import {
+  BOARD_JOB_STOP_AFTER_MS,
+  BackgroundLeaseService,
+} from '../src/jobs/shared/boards/background-lease.service';
+import { BoardIndexJobModule } from '../src/jobs/shared/boards/board-index-job.module';
+import {
+  type BoardRefreshReport,
+  BoardRefresher,
+  formatDuration,
+} from '../src/jobs/shared/boards/board-refresher.service';
+import {
+  BOARD_SITES,
+  type BoardSite,
+} from '../src/jobs/shared/boards/board-sites';
+import { LoggerService } from '../src/logger/logger.service';
+
+/** The only database port this script writes to. */
+const TEST_DATABASE_PORT = '5899';
+
+interface DryRunArgs {
+  boards: Array<{ site: BoardSite; slug: string }>;
+  listsOnly: Set<string>;
+}
+
+function print(line: string): void {
+  process.stdout.write(`${line}\n`);
+}
+
+/** The port of `DATABASE_URL`; refuses anything but 5899. */
+function testDatabasePort(): string {
+  const raw = process.env.DATABASE_URL;
+  if (!raw) {
+    throw new Error(
+      `Set DATABASE_URL in the shell to the throwaway database on port ${TEST_DATABASE_PORT}`,
+    );
+  }
+  let port: string;
+  try {
+    port = new URL(raw).port;
+  } catch {
+    throw new Error('DATABASE_URL is not a URL');
+  }
+  if (port !== TEST_DATABASE_PORT) {
+    throw new Error(
+      `Refusing to run: DATABASE_URL is on port ${port || '(default)'}, not ${TEST_DATABASE_PORT}`,
+    );
+  }
+  return port;
+}
+
+/** `site:slug` as a board to read. */
+function boardArg(arg: string): { site: BoardSite; slug: string } {
+  const colon = arg.indexOf(':');
+  const site = arg.slice(0, colon) as BoardSite;
+  const slug = arg.slice(colon + 1).trim();
+  if (colon < 0 || !BOARD_SITES.includes(site) || !slug) {
+    throw new Error(
+      `"${arg}" is not site:slug (sites: ${BOARD_SITES.join(', ')})`,
+    );
+  }
+  return { site, slug };
+}
+
+function parseArgs(argv: readonly string[]): DryRunArgs {
+  const args: DryRunArgs = { boards: [], listsOnly: new Set() };
+  for (const arg of argv) {
+    if (arg.startsWith('--lists-only=')) {
+      for (const item of arg.slice('--lists-only='.length).split(',')) {
+        const { site, slug } = boardArg(item.trim());
+        args.listsOnly.add(`${site}:${slug.toLowerCase()}`);
+      }
+    } else if (
+      arg === '--crawl' ||
+      arg.startsWith('--crawl=') ||
+      arg.startsWith('--host')
+    ) {
+      throw new Error(
+        'The Common Crawl client is not part of this build (phase 4)',
+      );
+    } else if (arg.startsWith('--')) {
+      throw new Error(`Unknown option ${arg}`);
+    } else {
+      args.boards.push(boardArg(arg));
+    }
+  }
+  if (args.boards.length === 0) {
+    throw new Error('Name at least one board as site:slug');
+  }
+  return args;
+}
+
+function megabytes(bytes: number): string {
+  return `${(bytes / 1e6).toFixed(2)} MB`;
+}
+
+function reportLine(report: BoardRefreshReport, listsOnly: boolean): string {
+  const share =
+    report.jobs > 0 ? Math.round((100 * report.recent) / report.jobs) : 0;
+  return [
+    `${report.site}:${report.slug}`,
+    `status ${report.status}`,
+    `jobs ${report.jobs}`,
+    `recent ${share}% (${report.recent})`,
+    listsOnly ? 'descriptions skipped' : `descriptions ${report.descriptions}`,
+    `requests ${report.requests}`,
+    megabytes(report.bytes),
+    formatDuration(report.ms),
+    `peak RSS ${Math.round(process.resourceUsage().maxRSS / 1024)} MB`,
+    ...(report.error ? [`error: ${report.error}`] : []),
+  ].join('  ');
+}
+
+async function main(): Promise<number> {
+  const port = testDatabasePort();
+  const args = parseArgs(process.argv.slice(2));
+  print(`Board index dry run against the database on port ${port}`);
+
+  const app = await NestFactory.createApplicationContext(BoardIndexJobModule, {
+    bufferLogs: true,
+    abortOnError: false,
+  });
+  app.useLogger(new LoggerService('BoardIndexDryRun'));
+  const lease = app.get(BackgroundLeaseService);
+  const refresher = app.get(BoardRefresher);
+  const stop = new AbortController();
+  const onInterrupt = (): void => stop.abort();
+  process.once('SIGINT', onInterrupt);
+  process.once('SIGTERM', onInterrupt);
+  const grant = await lease.acquire(`dry-run-${randomUUID()}`);
+  if (!grant) {
+    print('The board index lease is held by another run; try again later');
+    await app.close();
+    return 1;
+  }
+  const heartbeat = startHeartbeat(() => lease.renew(), {
+    onLost: () => {
+      print('The board index lease was lost; stopping');
+      stop.abort();
+    },
+  });
+  try {
+    for (const { site, slug } of args.boards) {
+      if (stop.signal.aborted) {
+        break;
+      }
+      const listsOnly = args.listsOnly.has(`${site}:${slug.toLowerCase()}`);
+      const report = await refresher.refreshBoard(site, slug, {
+        stopAt: new Date(Date.now() + BOARD_JOB_STOP_AFTER_MS),
+        signal: stop.signal,
+        listsOnly,
+      });
+      print(reportLine(report, listsOnly));
+    }
+    return 0;
+  } finally {
+    heartbeat.stop();
+    process.removeListener('SIGINT', onInterrupt);
+    process.removeListener('SIGTERM', onInterrupt);
+    await lease.release();
+    await app.close();
+  }
+}
+
+main().then(
+  (code) => {
+    process.exitCode = code;
+  },
+  (error: unknown) => {
+    process.stderr.write(
+      `Board index dry run failed: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    process.exitCode = 1;
+  },
+);
