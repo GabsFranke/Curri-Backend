@@ -138,7 +138,7 @@ export function readAtsLocation(
     }
     for (const part of text.split(';')) {
       remote ||= REMOTE_WORD.test(part);
-      const places = placesOf(part, text);
+      const places = placesOf(part);
       worldwide ||= places.length === 0 && WORLDWIDE_WORDS.test(part);
       places.forEach(([word, placeCodes]) => addPlace(word, placeCodes));
     }
@@ -200,15 +200,17 @@ export function atsSingleCountry(location: AtsLocation): string | undefined {
 }
 
 /**
- * The places one `;` part of `text` names: each as written, with its
- * codes. "Georgia" counts as the country only as {@link georgiaIsCountry}
- * reads it, after the place before it.
+ * The places one `;` part of a location text names: each as written, with
+ * its codes. "Georgia" counts as the country only as
+ * {@link georgiaIsCountry} reads it in that part, after the place before
+ * it, so another part naming the United States does not make it the state
+ * ("Tbilisi, Georgia; Austin, TX, USA" names GE and US).
  */
-function placesOf(part: string, text: string): [string, readonly string[]][] {
+function placesOf(part: string): [string, readonly string[]][] {
   const places: [string, readonly string[]][] = [];
   let previous: string | undefined;
   const keep = (place: string, codes: readonly string[] | null): void => {
-    if (codes && (!namesGeorgia(place) || georgiaIsCountry(text, previous))) {
+    if (codes && (!namesGeorgia(place) || georgiaIsCountry(part, previous))) {
       places.push([place, codes]);
     }
     if (place !== '') {
