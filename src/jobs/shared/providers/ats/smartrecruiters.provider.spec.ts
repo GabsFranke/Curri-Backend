@@ -519,14 +519,21 @@ describe('SmartRecruitersProvider', () => {
       ).resolves.toEqual({ listings: [], hasMore: false });
     });
 
-    it('is incomplete when a match is over the cap of details', async () => {
+    it('is complete when a match is over the cap of details, as asking again reads the same ones', async () => {
       process.env.SMARTRECRUITERS_MAX_DETAILS = '1';
       provider = new SmartRecruitersProvider();
 
-      expect(await pageOf()).toMatchObject({
-        listings: [expect.objectContaining({ id: GB_SALES })],
-        incomplete: true,
-      });
+      const page = await pageOf();
+
+      expect(page.listings.map((l) => l.id)).toEqual([GB_SALES]);
+      expect(page).not.toHaveProperty('incomplete');
+    });
+
+    it('answers an empty, complete page when every matched posting is gone (404)', async () => {
+      answers[`${POSTINGS}/${GB_SALES}`] = axiosError(404);
+      answers[`${POSTINGS}/${ES_ARCHITECT}`] = axiosError(404);
+
+      await expect(pageOf()).resolves.toEqual({ listings: [], hasMore: false });
     });
 
     it('is incomplete when a detail is still loading', async () => {

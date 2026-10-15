@@ -166,9 +166,10 @@ export function smartRecruitersDetailText(detail: unknown): string {
  * are matches but none of their
  * details loaded (each still loading or failed), the search fails as
  * `timeout` instead of answering nothing, so the empty answer is not
- * query-logged as "nothing matched" and the next search tries again.
- * `getJob` always returns null: the public detail page reads the stored
- * posting.
+ * query-logged as "nothing matched" and the next search tries again. When
+ * every match is gone (its detail answers 404), the answer is empty and
+ * complete. `getJob` always returns null: the public detail page reads
+ * the stored posting.
  *
  * Who may apply: the posting's `location.country` when it has one, else
  * unknown. An unknown company answers 200 with no postings, so a wrong
@@ -259,7 +260,8 @@ export class SmartRecruitersProvider implements JobProvider {
    * @returns Matching listings with their details, newest first
    * @throws JobProviderError `http` when every company failed to load;
    *   `timeout` when no company loaded in time, or when postings matched
-   *   but none of their details loaded in time
+   *   but none of their details loaded in time (unless every one of them
+   *   is gone)
    */
   async search(
     query: SearchQuery,
@@ -270,10 +272,11 @@ export class SmartRecruitersProvider implements JobProvider {
 
   /**
    * {@link search} as its one page ({@link FEED_PAGING}): `incomplete`
-   * when it left out a company still loading or failed, or a match over
-   * the cap of details, or whose detail failed or is still loading (a
-   * posting whose detail answers 404 is gone, and does not count). A later
-   * page is empty.
+   * when it left out a company still loading or failed, or a match whose
+   * detail failed or is still loading (a posting whose detail answers 404
+   * is gone, and does not count). A match over the cap of details does not
+   * count either: the newest matches are always the ones read, so asking
+   * again would not complete the answer. A later page is empty.
    */
   async searchPage(
     query: SearchQuery,
@@ -329,14 +332,14 @@ export class SmartRecruitersProvider implements JobProvider {
         `SmartRecruiters "${query.query}": ${overCap} matches over the cap of ${this.maxDetails} details, ${notLoaded} details not loaded yet and ${failed} failed; left out`,
       );
     }
-    if (picked.length > 0 && listings.length === 0) {
+    if (picked.length > gone && listings.length === 0) {
       throw new JobProviderError(
         SMARTRECRUITERS_SOURCE,
         'timeout',
         `SmartRecruiters: no posting detail loaded in time (${notLoaded} still loading, ${failed} failed)`,
       );
     }
-    return feedPage.incomplete || overCap + notLoaded + failed - gone > 0
+    return feedPage.incomplete || notLoaded + failed - gone > 0
       ? { listings, hasMore: false, incomplete: true }
       : { listings, hasMore: false };
   }
