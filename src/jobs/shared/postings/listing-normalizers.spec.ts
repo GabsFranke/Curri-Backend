@@ -12,6 +12,7 @@ import {
   remoteLocationText,
   stringArray,
   stringOr,
+  wellFormedText,
 } from './listing-normalizers';
 
 describe('listing normalizers', () => {
@@ -145,6 +146,13 @@ describe('listing normalizers', () => {
     expect(capped.length).toBeLessThanOrEqual(MAX_LISTING_DESCRIPTION_LENGTH);
     // No lone surrogate: every UTF-16 surrogate is half of a pair.
     expect(/\p{Cs}/u.test(capped)).toBe(false);
+  });
+
+  it('replaces every lone surrogate with U+FFFD and keeps whole pairs', () => {
+    expect(wellFormedText('a\ud83d b \ude00 c \u{1F600}')).toBe(
+      'a� b � c \u{1F600}',
+    );
+    expect(wellFormedText('plain')).toBe('plain');
   });
 
   it('reads numeric job ids', () => {

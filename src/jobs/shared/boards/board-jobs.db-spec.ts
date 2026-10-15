@@ -679,6 +679,63 @@ describe('board index job storage on a real database (5899)', () => {
     });
   });
 
+  describe('a lone surrogate (half an emoji) in a text', () => {
+    it('is written as U+FFFD by a board write and by a description write', async () => {
+      const site = newSite();
+      const boardId = await board(site);
+      const half = '\ud83d';
+      const read = listed(site, [
+        {
+          id: '1',
+          title: `Engineer ${half} Lead`,
+          company: `Acme ${half}`,
+          description: `Text ${half} end \u{1F600}`,
+        },
+        { id: '2', description: null },
+      ]);
+      read.jobs[0].listing.employmentType = `FULL${half}TIME`;
+      read.jobs[0].officeNames = [`Office ${half}`];
+
+      await write(site, boardId, read);
+      const [, second] = await jobs(site);
+      await queue.run((tx) =>
+        store.writeDescriptions(tx, [
+          {
+            id: second.id,
+            description: `Detail ${half}`,
+            url: `https://jobs.example/${half}`,
+          },
+        ]),
+      );
+
+      const rows = await prisma.$queryRaw<
+        Array<{
+          title: string;
+          company: string;
+          description: string;
+          url: string;
+          office_names: string[];
+          details: Record<string, unknown>;
+        }>
+      >`
+        SELECT title, company, description, url, office_names, details
+        FROM "user_content"."board_jobs" WHERE site = ${site}
+        ORDER BY external_id
+      `;
+      expect(rows[0]).toMatchObject({
+        title: 'Engineer � Lead',
+        company: 'Acme �',
+        description: 'Text � end \u{1F600}',
+        office_names: ['Office �'],
+      });
+      expect(rows[0].details.employmentType).toBe('FULL�TIME');
+      expect(rows[1]).toMatchObject({
+        description: 'Detail �',
+        url: 'https://jobs.example/�',
+      });
+    });
+  });
+
   describe('warm latch', () => {
     const cutoff = new Date('2026-09-15T00:00:00Z');
 

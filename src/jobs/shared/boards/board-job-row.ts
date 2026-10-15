@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import { wellFormedText } from '../postings/listing-normalizers';
 import { matchWordSet } from '../providers/feed-search.util';
 import type { BoardJobInput } from './readers/board-reader';
 
@@ -56,26 +57,28 @@ export function boardJobRow(input: BoardJobInput): BoardJobRow {
   for (const key of Object.keys(listing).sort()) {
     const value = (listing as unknown as Record<string, unknown>)[key];
     if (!COLUMN_FIELDS.has(key) && value !== undefined) {
-      details[key] = value instanceof Date ? isoOrNull(value) : value;
+      details[key] = storableValue(value);
     }
   }
-  const title = withoutNul(listing.title);
+  const title = storableText(listing.title);
   const row: Omit<BoardJobRow, 'row_hash'> = {
-    external_id: listing.id,
+    external_id: storableText(listing.id),
     title,
-    company: withoutNul(listing.company) || null,
-    url: listing.url,
-    location: withoutNul(listing.location),
+    company: storableText(listing.company) || null,
+    url: storableText(listing.url),
+    location: storableText(listing.location),
     is_remote: listing.isRemote === true,
     remote_scope: listing.remoteScope ?? null,
-    location_restrictions: listing.locationRestrictions ?? [],
-    country: listing.country ?? null,
+    location_restrictions: (listing.locationRestrictions ?? []).map(
+      storableText,
+    ),
+    country: listing.country == null ? null : storableText(listing.country),
     posted_at: isoOrNull(listing.postedDate),
     source_updated_at: isoOrNull(input.sourceUpdatedAt),
-    office_names: input.officeNames.map(withoutNul),
+    office_names: input.officeNames.map(storableText),
     details,
     description:
-      input.description === null ? null : withoutNul(input.description),
+      input.description === null ? null : storableText(input.description),
     search_words: [...matchWordSet(title)],
   };
   const hashed = [
@@ -103,7 +106,32 @@ function isoOrNull(date: Date | null | undefined): string | null {
   return date && !Number.isNaN(date.getTime()) ? date.toISOString() : null;
 }
 
-/** `text` without NUL characters, which Postgres text cannot hold. */
-function withoutNul(text: string): string {
-  return text.includes('\u0000') ? text.split('\u0000').join('') : text;
+/**
+ * `text` as the database takes it: without NUL characters, which Postgres
+ * text cannot hold, and with every lone surrogate as U+FFFD
+ * ({@link wellFormedText}).
+ */
+export function storableText(text: string): string {
+  return wellFormedText(
+    text.includes('\u0000') ? text.split('\u0000').join('') : text,
+  );
+}
+
+/** A listing value for `details`: dates as ISO strings, every text storable. */
+function storableValue(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return storableText(value);
+  }
+  if (value instanceof Date) {
+    return isoOrNull(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(storableValue);
+  }
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, storableValue(item)]),
+    );
+  }
+  return value;
 }

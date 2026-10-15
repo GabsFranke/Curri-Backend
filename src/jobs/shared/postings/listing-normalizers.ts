@@ -172,6 +172,15 @@ export function capDescription(description: string): string {
   return kept.trimEnd() + '…';
 }
 
+/**
+ * `text` with every lone UTF-16 surrogate (half of an emoji) replaced by
+ * U+FFFD: Postgres rejects one inside jsonb and Prisma inside a `text[]`
+ * parameter. A well-formed text comes back unchanged.
+ */
+export function wellFormedText(text: string): string {
+  return text.replace(/\p{Cs}/gu, '�');
+}
+
 /** A provider job id (a positive integer, or digits) as a string; null otherwise. */
 export function numericJobId(value: unknown): string | null {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
-import { type BoardJobRow, boardJobRow } from './board-job-row';
+import { type BoardJobRow, boardJobRow, storableText } from './board-job-row';
 import {
   type BoardReadOutcome,
   type BoardScheduleState,
@@ -393,8 +393,8 @@ export class BoardJobsStore {
             updated_at = ${UTC_NOW}
         FROM unnest(
           ${done.map((outcome) => outcome.id)}::text[],
-          ${done.map((outcome) => outcome.description.split('\u0000').join(''))}::text[],
-          ${done.map((outcome) => outcome.url ?? '')}::text[]
+          ${done.map((outcome) => storableText(outcome.description))}::text[],
+          ${done.map((outcome) => storableText(outcome.url ?? ''))}::text[]
         ) AS d(id, description, url)
         WHERE j.id = d.id
       `;
