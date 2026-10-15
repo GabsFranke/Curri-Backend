@@ -794,6 +794,42 @@ describe('JobvenProvider', () => {
     });
   });
 
+  describe('request spacing', () => {
+    it('starts requests a second apart by default', async () => {
+      delete process.env.JOBVEN_MIN_INTERVAL_MS;
+      const spaced = new JobvenProvider();
+      mockGet.mockResolvedValue({ data: EMPTY });
+
+      const first = spaced.search({ query: 'one' });
+      const second = spaced.search({ query: 'two' });
+
+      await jest.advanceTimersByTimeAsync(0);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(999);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+
+      await Promise.all([first, second]);
+    });
+
+    it('honours JOBVEN_MIN_INTERVAL_MS', async () => {
+      process.env.JOBVEN_MIN_INTERVAL_MS = '250';
+      const spaced = new JobvenProvider();
+      mockGet.mockResolvedValue({ data: EMPTY });
+
+      const first = spaced.search({ query: 'one' });
+      const second = spaced.search({ query: 'two' });
+
+      await jest.advanceTimersByTimeAsync(249);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(mockGet).toHaveBeenCalledTimes(2);
+
+      await Promise.all([first, second]);
+    });
+  });
+
   describe('errors', () => {
     it.each([401, 403])(
       'fails a %i as not_configured, logging the reason once without the key',

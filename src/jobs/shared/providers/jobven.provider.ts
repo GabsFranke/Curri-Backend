@@ -108,11 +108,11 @@ const SEARCH_PATH = '/v1/public/jobs';
 const REQUEST_LIMIT = 100;
 
 /**
- * Default minimum gap between request starts (the free plan allows 3
- * requests a second). Override with `JOBVEN_MIN_INTERVAL_MS` (0 disables
- * spacing).
+ * Default minimum gap between request starts: one a second. The docs allow
+ * 3 requests a second on the free plan, but requests 350 ms apart drew two
+ * 429s live. Override with `JOBVEN_MIN_INTERVAL_MS` (0 disables spacing).
  */
-const DEFAULT_MIN_INTERVAL_MS = 350;
+const DEFAULT_MIN_INTERVAL_MS = 1000;
 
 /** Most cursors kept; the oldest is dropped first. */
 const MAX_CURSORS = 1000;
