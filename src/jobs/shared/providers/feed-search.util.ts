@@ -39,6 +39,28 @@ export function matchesSearch(
   if (wanted.length === 0) {
     return false;
   }
+  const words = matchWordSet(title, tags);
+  const matched = wanted.map((word) => words.has(singular(word)));
+  for (let index = 1; index < wanted.length; index += 1) {
+    if (words.has(singular(wanted[index - 1] + wanted[index]))) {
+      matched[index - 1] = true;
+      matched[index] = true;
+    }
+  }
+  return matched.every(Boolean);
+}
+
+/**
+ * The words a job offers to {@link matchesSearch}: per text (`title`,
+ * then each of `tags`, never across texts), each of its
+ * {@link searchWords} and each two adjacent ones joined, all without a
+ * final `s` when longer than 3 letters. The board index stores those of
+ * each job's title (`board_jobs.search_words`).
+ */
+export function matchWordSet(
+  title: string,
+  tags: readonly string[] = [],
+): Set<string> {
   const words = new Set<string>();
   for (const text of [title, ...tags]) {
     const parts = searchWords(text);
@@ -49,14 +71,7 @@ export function matchesSearch(
       }
     });
   }
-  const matched = wanted.map((word) => words.has(singular(word)));
-  for (let index = 1; index < wanted.length; index += 1) {
-    if (words.has(singular(wanted[index - 1] + wanted[index]))) {
-      matched[index - 1] = true;
-      matched[index] = true;
-    }
-  }
-  return matched.every(Boolean);
+  return words;
 }
 
 /** `word` without a final `s` when it is longer than 3 letters. */

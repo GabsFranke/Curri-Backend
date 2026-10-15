@@ -1,4 +1,4 @@
-import { matchesSearch, searchWords } from './feed-search.util';
+import { matchWordSet, matchesSearch, searchWords } from './feed-search.util';
 
 describe('searchWords', () => {
   it('drops accents, lowercases and splits on anything but letters, digits, + and #', () => {
@@ -108,4 +108,34 @@ describe('matchesSearch', () => {
       expect(matchesSearch(query, 'Frontend Developer', ['react'])).toBe(false);
     },
   );
+});
+
+describe('matchWordSet', () => {
+  it('holds each word and each adjacent pair joined, without a final s', () => {
+    expect([...matchWordSet('Senior Front-End Developers (C++)')]).toEqual([
+      'senior',
+      'front',
+      'seniorfront',
+      'end',
+      'frontend',
+      'developer',
+      'enddeveloper',
+      'c++',
+      'developersc++',
+    ]);
+  });
+
+  it('joins words within a tag, never across texts', () => {
+    expect([...matchWordSet('Engineer', ['full stack', 'React'])]).toEqual([
+      'engineer',
+      'full',
+      'stack',
+      'fullstack',
+      'react',
+    ]);
+  });
+
+  it('is empty for a title without Latin words', () => {
+    expect(matchWordSet('エンジニア').size).toBe(0);
+  });
 });
