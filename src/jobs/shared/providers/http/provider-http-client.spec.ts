@@ -56,6 +56,13 @@ function axiosError(
   });
 }
 
+/** Every 8-character run of `secret`: none may be left where it was blanked out. */
+function runsOf(secret: string): string[] {
+  return Array.from({ length: secret.length - 7 }, (_, index) =>
+    secret.slice(index, index + 8),
+  );
+}
+
 /** Settles a promise while fake timers drive retries and pauses. */
 async function settle(promise: Promise<unknown>): Promise<unknown> {
   const settled = promise.catch((error: unknown) => error);
@@ -865,6 +872,62 @@ describe('ProviderHttpClient', () => {
         'Board API /search error: HTTP 400: Bad Request for [redacted] (Invalid token [redacted])',
       );
       expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(secret);
+    });
+
+    describe('when a 4xx body echoes a secret across the 200-character cut of its reason', () => {
+      const secret = 'sk-live-9fQ2xW7mZ4kP1vR8tY3nB6cJ0hL5gD2sA7eU4iO1';
+      // The secret starts at character 160 and ends past 200.
+      const echoed = `${'Rejected filter value: '.padEnd(160, '.')}${secret} was not accepted`;
+
+      /** TheirStack's reading of a 402: credits used up, with the body's reason. */
+      const creditsUsedUp = ({
+        status,
+        data,
+      }: FailedResponse): FailureVerdict | undefined =>
+        status === 402
+          ? {
+              kind: 'quota_exhausted',
+              reason: `API credits used up: ${refusalReason(data)}`,
+            }
+          : undefined;
+
+      it.each<[string, number, unknown, Partial<ProviderHttpClientConfig>]>([
+        ['a refusal', 403, { message: echoed }, { refusalStatuses: [403] }],
+        ['any other 4xx', 422, { error: { title: echoed } }, {}],
+        [
+          'a quota_exhausted verdict (a TheirStack 402)',
+          402,
+          { error: { code: 'E-020', title: echoed } },
+          { classifyFailure: creditsUsedUp },
+        ],
+      ])(
+        'leave no part of it in the message or the log lines (%s)',
+        async (_case, status, data, overrides) => {
+          mockGet.mockRejectedValue(
+            axiosError(`Request failed with status code ${status}`, {
+              status,
+              data,
+            }),
+          );
+
+          const error = await client({
+            secretValues: () => [secret],
+            ...overrides,
+          })
+            .get('/search', {})
+            .catch((e) => e);
+
+          expect(error).toMatchObject({ status });
+          const seen = [
+            (error as Error).message,
+            ...logger.warn.mock.calls.map(([line]) => String(line)),
+          ].join('\n');
+          expect(seen).toContain('[redacted]');
+          for (const run of runsOf(secret)) {
+            expect(seen).not.toContain(run);
+          }
+        },
+      );
     });
 
     it('stay out of the logs for an expected status, which still fails', async () => {

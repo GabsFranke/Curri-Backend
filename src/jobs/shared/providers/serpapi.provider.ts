@@ -744,7 +744,11 @@ export class SerpApiProvider implements JobProvider {
     );
   }
 
-  /** The `error` text of a response body, short and without the API key. */
+  /**
+   * The `error` text of a response body, without the API key and short.
+   * The key is blanked out before the text is cut, so a key echoed near
+   * the cut leaves no part behind.
+   */
   private errorText(data: unknown): string {
     const raw =
       typeof data === 'string'
@@ -755,8 +759,8 @@ export class SerpApiProvider implements JobProvider {
     if (typeof raw !== 'string') {
       return '';
     }
-    const text = raw.replace(/\s+/g, ' ').trim().slice(0, 200);
-    return this.apiKey ? text.split(this.apiKey).join('[redacted]') : text;
+    const text = this.apiKey ? raw.split(this.apiKey).join('[redacted]') : raw;
+    return text.replace(/\s+/g, ' ').trim().slice(0, 200);
   }
 
   /** The key of a page's token: query text, Location and page. */

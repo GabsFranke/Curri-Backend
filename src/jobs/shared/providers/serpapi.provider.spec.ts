@@ -869,6 +869,46 @@ describe('SerpApiProvider', () => {
       expect(allLogs()).not.toContain(KEY);
     });
 
+    it.each<[string, string, (data: unknown) => void]>([
+      [
+        'a 200 with an error',
+        'http',
+        (data) => mockGet.mockResolvedValueOnce({ data }),
+      ],
+      [
+        'a 429 (the hourly cap)',
+        'quota_exhausted',
+        (data) =>
+          mockGet.mockRejectedValueOnce(
+            axiosError('Request failed with status code 429', {
+              status: 429,
+              data,
+            }),
+          ),
+      ],
+    ])(
+      'leaves no part of a key echoed across the 200-character cut of the error text (%s)',
+      async (_label, kind, answer) => {
+        const longKey = 'Zq7xK2mPa9LwR4tY8vBn3cHd6fGj1sQe5uWo0iXyTkMe';
+        process.env.SERPAPI_API_KEY = longKey;
+        provider = new SerpApiProvider();
+        // The key starts at character 160 and ends past 200.
+        answer({
+          search_metadata: { status: 'Success' },
+          error: `${'Unsupported location for key: '.padEnd(160, '.')}${longKey}.`,
+        });
+
+        const error = await searchAr().catch((e: unknown) => e);
+
+        expect((error as JobProviderError).kind).toBe(kind);
+        const seen = `${(error as Error).message}\n${allLogs()}`;
+        expect(seen).toContain('[redacted]');
+        for (let index = 0; index + 8 <= longKey.length; index += 1) {
+          expect(seen).not.toContain(longKey.slice(index, index + 8));
+        }
+      },
+    );
+
     it('fails invalid_response, warning, when no job of a page can be read', async () => {
       mockGet.mockResolvedValueOnce(
         response([job({ title: ' ' }), job({ job_id: undefined })]),

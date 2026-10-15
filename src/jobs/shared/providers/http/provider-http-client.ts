@@ -37,7 +37,10 @@ const MAX_LOGGED_REFUSALS = 50;
 export interface FailedResponse {
   /** HTTP status. */
   status: number;
-  /** The response body. */
+  /**
+   * The response body, with the values of the sensitive parameters and of
+   * the secrets blanked out.
+   */
   data: unknown;
   /** The response headers (lowercase names). Never log them raw. */
   headers: Record<string, unknown>;
@@ -181,8 +184,9 @@ type SendAttempt<T> = (
  * reason its body gives ({@link refusalReason}); a status the provider
  * expects ({@link ProviderHttpClientConfig.expectedStatuses}) is not
  * logged. Values of sensitive parameters and secrets are blanked out of
- * every message and log line, and parameters, request bodies and
- * response headers are never logged.
+ * every message and log line, and out of a failed response's body before
+ * it is read, and parameters, request bodies and response headers are
+ * never logged.
  * Errors keep the failed attempt as `cause` unless the request carries
  * sensitive parameters or configured headers.
  */
@@ -325,7 +329,7 @@ export class ProviderHttpClient {
         if (signal?.aborted) {
           break;
         }
-        const reading = this.verdictOf(error);
+        const reading = this.verdictOf(error, params);
         const verdict = reading?.verdict;
         if (verdict?.kind === 'quota_exhausted') {
           throw this.quotaExhausted(verdict, error, path, params);
@@ -400,15 +404,17 @@ export class ProviderHttpClient {
    * failure, and for one without a response. Only the provider's verdict
    * or a 429 may pause the allowance quietly; a 503 says the server is
    * down, not that an allowance is used up, so it stays `rate_limited`.
+   * The provider reads the body redacted ({@link redactData}).
    */
   private verdictOf(
     error: unknown,
+    params: Record<string, string>,
   ): { verdict: FailureVerdict; mayPauseQuietly: boolean } | undefined {
     if (!axios.isAxiosError(error) || !error.response) {
       return undefined;
     }
     const { status } = error.response;
-    const data: unknown = error.response.data;
+    const data = this.redactData(error.response.data, params);
     const headers = headersOf(error);
     const verdict = this.config.classifyFailure?.({ status, data, headers });
     if (verdict) {
@@ -550,7 +556,8 @@ export class ProviderHttpClient {
         this.config.refusalStatuses?.includes(status)
       ) {
         const reason = this.redact(
-          refusalReason(error.response?.data) ?? 'no reason given',
+          refusalReason(this.redactData(error.response?.data, params)) ??
+            'no reason given',
           params,
         );
         const message = `${label} refused the request (HTTP ${status}): ${reason}`;
@@ -584,7 +591,7 @@ export class ProviderHttpClient {
       const detail = `HTTP ${status ?? 'unknown'}: ${error.message}`;
       const said =
         status !== undefined && status >= 400 && status < 500
-          ? refusalReason(error.response?.data)
+          ? refusalReason(this.redactData(error.response?.data, params))
           : undefined;
       if (!expected) {
         logger.warn(
@@ -635,6 +642,26 @@ export class ProviderHttpClient {
     ]
       .filter((value): value is string => !!value)
       .reduce((result, value) => result.split(value).join('[redacted]'), text);
+  }
+
+  /**
+   * A response body with the values {@link redact} blanks out removed
+   * before anything reads it, so a reason cut from it keeps no part of
+   * one: a string as text, an object through its JSON text (undefined when
+   * that no longer parses), anything else as it is.
+   */
+  private redactData(data: unknown, params: Record<string, string>): unknown {
+    if (typeof data === 'string') {
+      return this.redact(data, params);
+    }
+    if (!data || typeof data !== 'object') {
+      return data;
+    }
+    try {
+      return JSON.parse(this.redact(JSON.stringify(data), params)) as unknown;
+    } catch {
+      return undefined;
+    }
   }
 }
 
