@@ -30,3 +30,11 @@ export const BOARD_HOSTS: Readonly<Record<BoardSite, readonly string[]>> = {
 
 /** The Lever host whose boards are written `eu:<slug>`. */
 export const LEVER_EU_HOST = 'jobs.eu.lever.co';
+
+/**
+ * The switch that keeps a site from being read and crawled
+ * (`JOBS_GREENHOUSE_DISABLED`, ...).
+ */
+export function boardSiteSwitch(site: BoardSite): string {
+  return `JOBS_${site.toUpperCase()}_DISABLED`;
+}

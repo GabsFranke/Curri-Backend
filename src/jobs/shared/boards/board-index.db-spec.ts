@@ -30,6 +30,8 @@ import {
 } from './board-discovery.service';
 import { BoardRegistryService, type NewBoard } from './board-registry.service';
 import { BOARD_SITES, type BoardSite } from './board-sites';
+import { BoardWriteQueue } from './board-write-queue';
+import type { CommonCrawlClient } from './common-crawl.client';
 
 jest.mock('../../../logger/logger.service', () => ({
   LoggerService: jest.fn().mockImplementation(() => ({
@@ -675,6 +677,9 @@ describe('board index registry on a real database (5899)', () => {
       asService,
       discoveryLease,
       registry,
+      new BoardWriteQueue(discoveryLease),
+      // The link scan reads no crawl.
+      {} as CommonCrawlClient,
     );
 
     async function posting(

@@ -10,7 +10,7 @@ import {
 import { BoardDiscoveryService } from './board-discovery.service';
 import { BoardRefresher } from './board-refresher.service';
 import { BoardRegistryService } from './board-registry.service';
-import { BOARD_SITES, type BoardSite } from './board-sites';
+import { BOARD_SITES, boardSiteSwitch } from './board-sites';
 
 /** Exit code of a run that finished, or found another run alive. */
 export const BOARD_JOB_EXIT_OK = 0;
@@ -27,11 +27,6 @@ function describe(error: unknown): string {
 
 function count(value: number): string {
   return value.toLocaleString('en-US');
-}
-
-/** The switch that keeps a site from being read (`JOBS_GREENHOUSE_DISABLED`, ...). */
-export function boardSiteSwitch(site: BoardSite): string {
-  return `JOBS_${site.toUpperCase()}_DISABLED`;
 }
 
 /**

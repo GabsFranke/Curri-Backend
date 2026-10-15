@@ -390,6 +390,15 @@ export class CommonCrawlClient {
     return { host, pages, read };
   }
 
+  /** One GET through the HTTP client (a seam for specs). */
+  protected fetch(
+    path: string,
+    params: Record<string, string>,
+    call: ProviderCallOptions,
+  ): Promise<unknown> {
+    return this.http.get<unknown>(path, params, call);
+  }
+
   /** The CDX path of a crawl. */
   private indexPath(crawlId: string): string {
     return `/${encodeURIComponent(crawlId)}-index`;
@@ -412,7 +421,7 @@ export class CommonCrawlClient {
   ): Promise<unknown> {
     for (let retry = 0; ; retry += 1) {
       try {
-        return await this.http.get<unknown>(path, params, call);
+        return await this.fetch(path, params, call);
       } catch (error) {
         if (error instanceof JobProviderError && error.status === 404) {
           return null;

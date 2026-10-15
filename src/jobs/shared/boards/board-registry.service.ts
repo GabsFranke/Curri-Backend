@@ -8,6 +8,7 @@ import {
 } from './board-schedule';
 import { BOARD_SITES, type BoardSite } from './board-sites';
 import { boardDisplayName, boardSlugKey, isBoardSlug } from './board-url.util';
+import type { CrawlSlug } from './common-crawl.client';
 import {
   COMMON_CRAWL_SEED,
   COMMON_CRAWL_SEED_CRAWL_ID,
@@ -64,6 +65,22 @@ export interface SeedResult {
   added: number;
 }
 
+/** What {@link BoardRegistryService.mergeCrawlBoards} did. */
+export interface CrawlMergeResult {
+  /** Boards new to the registry. */
+  added: number;
+  /** Missing or retired boards set back to `pending`. */
+  revived: number;
+}
+
+/** A site's Common Crawl progress (`board_index_sites`). */
+export interface CrawlProgress {
+  /** The last crawl read in full; null before the first. */
+  lastCrawlId: string | null;
+  /** The crawl in progress (`crawl_state`), as stored. */
+  state: unknown;
+}
+
 /** A board due for a read ({@link BoardRegistryService.dueBoards}). */
 export interface DueBoard {
   id: string;
@@ -83,7 +100,9 @@ export interface DueBoard {
 /**
  * The company board registry (`company_boards`): seeds it from the
  * starter list and the committed Common Crawl seed, adds boards found
- * elsewhere, and lists the boards due for a read.
+ * elsewhere, and lists the boards due for a read. It also keeps each
+ * site's Common Crawl progress (`board_index_sites.last_crawl_id` and
+ * `crawl_state`).
  *
  * A board is unique per site by its lowercase slug (`slug_key`); `slug`
  * keeps the case it was found in. Adding a board that exists never
@@ -215,6 +234,125 @@ export class BoardRegistryService {
         AND b.slug_key = l.slug_key
         AND b.status = 'retired'
         AND (b.last_read_at IS NULL OR l.found_at > b.last_read_at)
+    `;
+  }
+
+  /**
+   * Adds the boards a Common Crawl crawl lists for `site`, in batches of
+   * {@link BOARD_INSERT_BATCH} (a slug that is no board slug is skipped; a
+   * slug key listed twice counts once, first wins). A new board is
+   * `pending`, origin `crawl`, named from its slug, with its captures and
+   * the crawl's id. A board that exists takes the crawl's id and the most
+   * captures seen; a slug in another case replaces a stored slug that is
+   * all lowercase, never a cased one (as in {@link addBoards}); and a
+   * `missing` or `retired` board that this crawl had not named yet goes
+   * back to `pending` (due at once, its 404 count cleared), so a crawl
+   * read again revives nothing twice.
+   */
+  async mergeCrawlBoards(
+    tx: Prisma.TransactionClient,
+    site: BoardSite,
+    crawlId: string,
+    slugs: readonly CrawlSlug[],
+  ): Promise<CrawlMergeResult> {
+    const unique = new Map<string, CrawlSlug>();
+    for (const found of slugs) {
+      const key = boardSlugKey(found.slug);
+      if (isBoardSlug(site, found.slug) && !unique.has(key)) {
+        unique.set(key, found);
+      }
+    }
+    const rows = [...unique.entries()];
+    const result: CrawlMergeResult = { added: 0, revived: 0 };
+    for (let start = 0; start < rows.length; start += BOARD_INSERT_BATCH) {
+      const batch = rows.slice(start, start + BOARD_INSERT_BATCH);
+      const keys = batch.map(([key]) => key);
+      result.revived += await tx.$executeRaw`
+        UPDATE "user_content"."company_boards"
+        SET status = 'pending',
+            next_refresh_at = NULL,
+            consecutive_missing = 0,
+            updated_at = now() AT TIME ZONE 'UTC'
+        WHERE site = ${this.rowSite(site)}
+          AND slug_key = ANY(${keys}::text[])
+          AND status IN ('missing', 'retired')
+          AND crawl_id IS DISTINCT FROM ${crawlId}
+      `;
+      const inserted = await tx.$queryRaw<Array<{ inserted: boolean }>>`
+        INSERT INTO "user_content"."company_boards" AS b
+          (id, site, slug, slug_key, origin, company_name, company_name_source,
+           captures, crawl_id, created_at, updated_at)
+        SELECT gen_random_uuid()::text, ${this.rowSite(site)}, r.slug, r.slug_key,
+               'crawl', r.company_name, 'slug', r.captures, ${crawlId},
+               now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+        FROM unnest(
+          ${batch.map(([, found]) => found.slug)}::text[],
+          ${keys}::text[],
+          ${batch.map(([, found]) => boardDisplayName(found.slug))}::text[],
+          ${batch.map(([, found]) => found.captures)}::int[]
+        ) AS r(slug, slug_key, company_name, captures)
+        ON CONFLICT (site, slug_key) DO UPDATE SET
+          slug = CASE WHEN b.slug = b.slug_key THEN EXCLUDED.slug ELSE b.slug END,
+          captures = GREATEST(b.captures, EXCLUDED.captures),
+          crawl_id = EXCLUDED.crawl_id,
+          updated_at = EXCLUDED.updated_at
+        WHERE (b.slug = b.slug_key AND b.slug <> EXCLUDED.slug)
+           OR b.crawl_id IS DISTINCT FROM EXCLUDED.crawl_id
+           OR b.captures IS NULL
+           OR b.captures < EXCLUDED.captures
+        RETURNING (xmax = 0) AS inserted
+      `;
+      result.added += inserted.filter((row) => row.inserted).length;
+    }
+    return result;
+  }
+
+  /** The Common Crawl progress of `site`: nothing read yet when it has no row. */
+  async crawlProgress(site: BoardSite): Promise<CrawlProgress> {
+    const [row] = await this.prisma.$queryRaw<
+      Array<{ last_crawl_id: string | null; crawl_state: unknown }>
+    >`
+      SELECT last_crawl_id, crawl_state FROM "user_content"."board_index_sites"
+      WHERE site = ${this.rowSite(site)}
+    `;
+    return {
+      lastCrawlId: row?.last_crawl_id ?? null,
+      state: row?.crawl_state ?? {},
+    };
+  }
+
+  /** Stores the crawl in progress of `site` (`crawl_state`). */
+  async saveCrawlState(
+    tx: Prisma.TransactionClient,
+    site: BoardSite,
+    state: object,
+  ): Promise<void> {
+    await tx.$executeRaw`
+      INSERT INTO "user_content"."board_index_sites" (site, crawl_state, updated_at)
+      VALUES (${this.rowSite(site)}, ${JSON.stringify(state)}::jsonb, now() AT TIME ZONE 'UTC')
+      ON CONFLICT (site) DO UPDATE SET
+        crawl_state = EXCLUDED.crawl_state,
+        updated_at = EXCLUDED.updated_at
+    `;
+  }
+
+  /**
+   * Marks crawl `crawlId` read in full for `site`: `last_crawl_id` moves
+   * to it and the progress is cleared.
+   */
+  async finishCrawl(
+    tx: Prisma.TransactionClient,
+    site: BoardSite,
+    crawlId: string,
+  ): Promise<void> {
+    await tx.$executeRaw`
+      INSERT INTO "user_content"."board_index_sites"
+        (site, last_crawl_id, crawl_state, updated_at)
+      VALUES (${this.rowSite(site)}, ${crawlId}, '{}'::jsonb, now() AT TIME ZONE 'UTC')
+      ON CONFLICT (site) DO UPDATE SET
+        last_crawl_id = EXCLUDED.last_crawl_id,
+        crawl_state = EXCLUDED.crawl_state,
+        updated_at = EXCLUDED.updated_at
     `;
   }
 
