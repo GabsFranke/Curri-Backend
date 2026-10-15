@@ -1,7 +1,8 @@
 /**
  * Real-database checks of the run lifecycle: the concurrency and
  * compare-and-set cases mocks cannot prove (unique indexes, row locks,
- * the unique transaction idempotency key).
+ * the unique transaction idempotency key), and the selections resolved
+ * through the real feed query (company stacks among them).
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -45,6 +46,7 @@ import type {
   RequirementExtractorService,
 } from '../../shared/extraction/requirement-extractor.service';
 import { OLD_SCORE_SUMMARY } from '../../dto/job.mappers';
+import type { JobSearchFiltersDto } from '../../dto/job-search-filters.dto';
 import { MatchingService } from '../../shared/matching/matching.service';
 import type { JobMatchScore } from '../../shared/matching/matching.types';
 import {
@@ -3474,6 +3476,266 @@ describe('job runs on a real database (5899)', () => {
           details: { alreadyQueued: 5 },
         });
         h.scheduler.clear();
+      });
+
+      describe('stacks', () => {
+        /** `count` postings of `company` in the user's feed, in relevance order. */
+        async function seedCompany(
+          userId: string,
+          company: (index: number) => string,
+          count: number,
+        ): Promise<string[]> {
+          const tag = randomUUID().slice(0, 8);
+          const rows = await h.postings.upsertListings(
+            Array.from({ length: count }, (_, index) => ({
+              id: `stack-${tag}-${index}`,
+              source: SOURCE,
+              title: `Engineer ${tag} ${index}`,
+              company: company(index),
+              description: `${LONG_TEXT} (${tag} ${index})`,
+              url: '',
+              location: 'Berlin',
+              postedDate: new Date(Date.now() - 24 * HOUR),
+            })),
+          );
+          await h.prisma.userJobState.createMany({
+            data: rows.map((row, rank) => ({
+              auth0_user_id: userId,
+              posting_id: row.id,
+              relevance_rank: rank,
+            })),
+          });
+          return rows.map((row) => row.id);
+        }
+
+        /** Stores a score on the user's row of the posting. */
+        const markScored = (userId: string, postingId: string) =>
+          h.prisma.userJobState.updateMany({
+            where: { auth0_user_id: userId, posting_id: postingId },
+            data: {
+              match_scored_at: new Date(),
+              match_score: { overall: 70 },
+              match_overall: 70,
+              match_tier: 'moderate',
+            },
+          });
+
+        const stacksOf = (
+          stackKeys: string[],
+          filters: JobSearchFiltersDto = {},
+        ) => ({
+          kind: 'stacks' as const,
+          stackKeys,
+          filters,
+          view: 'all' as const,
+          sort: 'found' as const,
+        });
+
+        it("the user's example: of a company's 15 postings, 4 in the feed and 2 passing the filters set afterwards, it scores only the unscored of the 2", async () => {
+          const userId = await createUser({ balanceCents: 1000 });
+          const other = await createUser();
+          const tag = randomUUID().slice(0, 8);
+          const company = `Example ${tag}`;
+          // 15 postings of the company, 7 of them remote: 2 of the 4 the
+          // user's searches found, and 5 only in another user's feed.
+          const postings = await h.postings.upsertListings(
+            Array.from({ length: 15 }, (_, index) => ({
+              id: `example-${tag}-${index}`,
+              source: SOURCE,
+              title: `Engineer ${index}`,
+              company: index % 2 === 0 ? company : `${company}, Inc.`,
+              description: `${LONG_TEXT} (${tag} ${index})`,
+              url: '',
+              location: 'Berlin',
+              isRemote: index < 2 || index >= 10,
+              postedDate: new Date(Date.now() - 24 * HOUR),
+            })),
+          );
+          const ids = postings.map((posting) => posting.id);
+          await h.prisma.userJobState.createMany({
+            data: [
+              ...ids.slice(0, 4).map((postingId, rank) => ({
+                auth0_user_id: userId,
+                posting_id: postingId,
+                relevance_rank: rank,
+              })),
+              ...ids.slice(4).map((postingId, rank) => ({
+                auth0_user_id: other,
+                posting_id: postingId,
+                relevance_rank: rank,
+              })),
+            ],
+          });
+          const key = `example ${tag}`;
+          const filters = { remote: true };
+
+          const whole = await h.feed.getFeed(userId, { stack: true });
+          const filtered = await h.feed.getFeed(userId, {
+            ...filters,
+            stack: true,
+          });
+          expect(whole.stacks).toEqual([
+            { key, company, total: 4, postingIds: ids.slice(0, 4) },
+          ]);
+          expect(filtered.stacks).toEqual([
+            { key, company, total: 2, postingIds: ids.slice(0, 2) },
+          ]);
+
+          const selection = stacksOf([key], filters);
+          const both = await h.selections.resolve(userId, selection, {
+            pending: new Set(),
+            free: false,
+          });
+          expect(both.states.map((state) => state.posting_id)).toEqual(
+            ids.slice(0, 2),
+          );
+          expect(
+            await h.matchRuns.estimate(userId, { selection }),
+          ).toMatchObject({
+            selectionKind: 'stacks',
+            matchingJobs: 2,
+            selectedJobs: 2,
+            capped: false,
+          });
+
+          await markScored(userId, ids[0]);
+          const one = await h.selections.resolve(userId, selection, {
+            pending: new Set(),
+            free: false,
+          });
+          expect(one.states.map((state) => state.posting_id)).toEqual([ids[1]]);
+
+          await markScored(userId, ids[1]);
+          expect(
+            await h.matchRuns.estimate(userId, { selection }),
+          ).toMatchObject({ matchingJobs: 0, selectedJobs: 0 });
+          const nothing: unknown = await h.matchRuns
+            .start(userId, { selection })
+            .catch((e: unknown) => e);
+          expect(errorBody(nothing)).toMatchObject({
+            code: 'NOTHING_TO_SCORE',
+          });
+        });
+
+        it('takes every job of the listed stacks under the filters, by key then sort, leaving scored, queued, hidden and too-short ones out', async () => {
+          const userId = await createUser({ balanceCents: 1000 });
+          const other = await createUser();
+          const acme = await seedCompany(userId, () => `Acme ${userId}`, 8);
+          const unknown = await seedCompany(userId, () => 'Unknown Company', 2);
+          const beta = await seedCompany(
+            userId,
+            (index) => (index === 0 ? `Beta ${userId} S.A.` : `beta ${userId}`),
+            2,
+          );
+          // A job of the same company only in another user's feed.
+          const [elsewhere] = await seedCompany(
+            other,
+            () => `Acme ${userId}`,
+            1,
+          );
+          await markScored(userId, acme[1]);
+          await h.matchRuns.start(userId, {
+            selection: { kind: 'ids', postingIds: [acme[2]] },
+          });
+          h.scheduler.clear();
+          await h.prisma.jobPosting.update({
+            where: { id: acme[3] },
+            data: { description: 'Too short.' },
+          });
+          await h.prisma.userJobState.updateMany({
+            where: { auth0_user_id: userId, posting_id: acme[4] },
+            data: { hidden_at: new Date() },
+          });
+
+          const feed = await h.feed.getFeed(userId, {
+            stack: true,
+            sort: 'found',
+          });
+          // Found later first: Beta, the two placeholders apart, then Acme.
+          const [betaKey, , unknownLast, acmeKey] = (feed.stacks ?? []).map(
+            (stack) => stack.key,
+          );
+          expect(unknownLast).toBe(`posting:${unknown[1]}`);
+          // The feed holds 5 Acme jobs; the selection reaches the others.
+          expect(
+            feed.stacks?.find((stack) => stack.key === acmeKey),
+          ).toMatchObject({
+            total: 7,
+            postingIds: [acme[0], acme[1], acme[2], acme[3], acme[5]],
+          });
+
+          const selection = stacksOf([acmeKey, unknownLast, betaKey]);
+          const estimate = await h.matchRuns.estimate(userId, { selection });
+          expect(estimate).toMatchObject({
+            selectionKind: 'stacks',
+            // Acme 0, 2, 3, 5, 6, 7, the second placeholder and Beta.
+            matchingJobs: 9,
+            alreadyQueuedJobs: 1,
+            unscorableJobs: 1,
+            selectedJobs: 7,
+            cap: 200,
+            capped: false,
+          });
+
+          const run = await h.matchRuns.start(userId, { selection });
+          h.scheduler.clear();
+          expect(run.postingIds).toEqual([
+            acme[0],
+            acme[5],
+            acme[6],
+            acme[7],
+            unknown[1],
+            beta[0],
+            beta[1],
+          ]);
+          expect(run.postingIds).not.toContain(elsewhere);
+          const stored = await h.prisma.jobMatchRun.findUniqueOrThrow({
+            where: { id: run.id },
+          });
+          expect(stored.selection).toEqual({
+            kind: 'stacks',
+            stackKeys: [acmeKey, unknownLast, betaKey],
+            view: 'all',
+            sort: 'found',
+            filters: {},
+          });
+        });
+
+        it('caps a stacks selection at 200 jobs, and at 25 when free', async () => {
+          const userId = await createUser({ balanceCents: 100_000 });
+          await seedMany(userId, 205);
+          const [key] = (
+            (await h.feed.getFeed(userId, { stack: true })).stacks ?? []
+          ).map((stack) => stack.key);
+
+          expect(
+            await h.matchRuns.estimate(userId, { selection: stacksOf([key]) }),
+          ).toMatchObject({
+            selectedJobs: 200,
+            matchingJobs: 205,
+            cap: 200,
+            maxJobs: 200,
+            capped: true,
+            free: false,
+          });
+
+          const freeUser = await createUser({ freeEligible: true });
+          await seedMany(freeUser, 30);
+          const [freeKey] = (
+            (await h.feed.getFeed(freeUser, { stack: true })).stacks ?? []
+          ).map((stack) => stack.key);
+          expect(
+            await h.matchRuns.estimate(freeUser, {
+              selection: stacksOf([freeKey]),
+            }),
+          ).toMatchObject({
+            free: true,
+            selectedJobs: 25,
+            cap: 25,
+            capped: true,
+            estimatedCostCents: 0,
+          });
+        });
       });
     });
   });
