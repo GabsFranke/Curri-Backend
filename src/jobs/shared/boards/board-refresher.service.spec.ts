@@ -1,6 +1,9 @@
 import { Prisma } from '@prisma/client';
 import { JobProviderError } from '../errors/job-errors';
-import { BoardLeaseLostError } from './background-lease.service';
+import {
+  type BackgroundLeaseService,
+  BoardLeaseLostError,
+} from './background-lease.service';
 import type {
   BoardJobsStore,
   BoardWriteResult,
@@ -14,7 +17,11 @@ import {
 } from './board-refresher.service';
 import type { BoardRegistryService, DueBoard } from './board-registry.service';
 import type { BoardSite } from './board-sites';
-import type { BoardWriteQueue } from './board-write-queue';
+import {
+  BoardWriteQueue,
+  isConnectionWriteError,
+  isExpiredTransactionError,
+} from './board-write-queue';
 import type {
   BoardRead,
   BoardReader,
@@ -180,6 +187,25 @@ function requestError(code: string): Prisma.PrismaClientKnownRequestError {
     code,
     clientVersion: '6.19.0',
   });
+}
+
+/** A transaction error (P2028) as Prisma 6.19 reports `error` (its `meta.error`). */
+function transactionError(
+  error: string,
+  invocation = '',
+): Prisma.PrismaClientKnownRequestError {
+  return new Prisma.PrismaClientKnownRequestError(
+    `${invocation}Transaction API error: ${error}`,
+    { code: 'P2028', clientVersion: '6.19.0', meta: { error } },
+  );
+}
+
+/** A query of a write transaction that ran past its 30 s timeout. */
+function expiredTransaction(): Prisma.PrismaClientKnownRequestError {
+  return transactionError(
+    'Transaction already closed: A query cannot be executed on an expired transaction. The timeout for this transaction was 30000 ms, however 30012 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.',
+    '\nInvalid `prisma.$executeRaw()` invocation:\n\n\n',
+  );
 }
 
 describe('BoardRefresher', () => {
@@ -418,6 +444,29 @@ describe('BoardRefresher', () => {
       expect(store.finishSite).not.toHaveBeenCalled();
     });
 
+    it('include a write that ran past its transaction timeout, kept as last_error, and the next board is read', async () => {
+      const { store, reader, refresher } = setup([due('a'), due('b')]);
+      store.writeBoardRead.mockRejectedValueOnce(expiredTransaction());
+
+      const summary = await refresher.runSite('greenhouse', options());
+
+      expect(store.writeBoardFailure).toHaveBeenCalledWith(
+        expect.anything(),
+        'id-a',
+        expect.stringMatching(
+          /^write failed: Invalid `prisma\.\$executeRaw\(\)` invocation: Transaction API error: Transaction already closed: A query cannot be executed on an expired transaction\./,
+        ),
+        expect.any(Date),
+      );
+      expect(reader.readBoard.mock.calls.map(([board]) => board.slug)).toEqual([
+        'a',
+        'b',
+        'a',
+      ]);
+      expect(summary).toMatchObject({ ended: 'finished', withJobs: 2 });
+      expect(store.finishSite).toHaveBeenCalledTimes(1);
+    });
+
     it('never log a URL', async () => {
       const { reader, refresher } = setup([due('a')]);
       reader.readBoard.mockRejectedValue(
@@ -437,6 +486,155 @@ describe('BoardRefresher', () => {
       ]) {
         expect(line).not.toMatch(/https?:\/\//);
       }
+    });
+  });
+
+  describe('a write that fails on the connection, through the write queue', () => {
+    /** {@link setup} with the real write queue over a lease mock. */
+    function withQueue(boards: DueBoard[] = [due('a'), due('b')]) {
+      const parts = setup(boards);
+      const lease = {
+        guardedTransaction: jest.fn(
+          (fn: (client: unknown) => Promise<unknown>) => fn(parts.tx),
+        ),
+      };
+      const refresher = new TestRefresher(
+        parts.registry as unknown as BoardRegistryService,
+        parts.store as unknown as BoardJobsStore,
+        new BoardWriteQueue(lease as unknown as BackgroundLeaseService),
+        ...([undefined, undefined, undefined, undefined] as unknown as [
+          never,
+          never,
+          never,
+          never,
+        ]),
+      );
+      refresher.readersBySite.greenhouse =
+        parts.reader as unknown as BoardReader;
+      return { ...parts, lease, refresher };
+    }
+
+    it('is tried again 5 s later; once it goes through the pass carries on', async () => {
+      const { store, reader, refresher } = withQueue();
+      store.writeBoardRead.mockRejectedValueOnce(requestError('P1017'));
+
+      const running = refresher.runSite('greenhouse', options());
+      await jest.advanceTimersByTimeAsync(4_999);
+      expect(store.writeBoardRead).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      const summary = await running;
+
+      expect(
+        store.writeBoardRead.mock.calls.map(([, , boardId]) => boardId),
+      ).toEqual(['id-a', 'id-a', 'id-b']);
+      // The same write was tried again; the board was not read again.
+      expect(reader.readBoard.mock.calls.map(([board]) => board.slug)).toEqual([
+        'a',
+        'b',
+      ]);
+      expect(store.writeBoardFailure).not.toHaveBeenCalled();
+      expect(summary).toMatchObject({
+        ended: 'finished',
+        boards: 2,
+        withJobs: 2,
+        failed: 0,
+      });
+      expect(logged(mockWarn)).toEqual([
+        'Board index write failed on the database connection (P1017); trying it again in 5 s',
+      ]);
+    });
+
+    it('ends the pass when it still fails after two more tries, 5 s and 15 s apart', async () => {
+      const { store, reader, refresher } = withQueue();
+      const dropped = requestError('P1017');
+      store.writeBoardRead.mockRejectedValue(dropped);
+
+      const outcome = refresher.runSite('greenhouse', options()).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      await jest.advanceTimersByTimeAsync(5_000);
+      expect(store.writeBoardRead).toHaveBeenCalledTimes(2);
+      await jest.advanceTimersByTimeAsync(14_999);
+      expect(store.writeBoardRead).toHaveBeenCalledTimes(2);
+      await jest.advanceTimersByTimeAsync(1);
+
+      await expect(outcome).resolves.toBe(dropped);
+      expect(store.writeBoardRead).toHaveBeenCalledTimes(3);
+      expect(reader.readBoard).toHaveBeenCalledTimes(1);
+      expect(store.writeBoardFailure).not.toHaveBeenCalled();
+      expect(store.finishSite).not.toHaveBeenCalled();
+    });
+
+    it('stops waiting to try again once the pass is aborted', async () => {
+      const { store, refresher } = withQueue();
+      const dropped = requestError('P1001');
+      store.writeBoardRead.mockRejectedValue(dropped);
+      const controller = new AbortController();
+
+      const outcome = refresher
+        .runSite('greenhouse', options(20 * HOUR, controller.signal))
+        .then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+      await jest.advanceTimersByTimeAsync(1_000);
+      controller.abort();
+      await jest.advanceTimersByTimeAsync(0);
+
+      await expect(outcome).resolves.toBe(dropped);
+      expect(store.writeBoardRead).toHaveBeenCalledTimes(1);
+    });
+
+    it('never tries a lost lease again', async () => {
+      const { store, refresher } = withQueue();
+      store.writeBoardRead.mockRejectedValueOnce(new BoardLeaseLostError());
+
+      await expect(
+        refresher.runSite('greenhouse', options()),
+      ).rejects.toBeInstanceOf(BoardLeaseLostError);
+      expect(store.writeBoardRead).toHaveBeenCalledTimes(1);
+      expect(mockWarn).not.toHaveBeenCalled();
+    });
+
+    it('tells a connection error from an expired transaction', () => {
+      const notStarted = transactionError(
+        'Unable to start a transaction in the given time.',
+      );
+      const commitExpired = transactionError(
+        'Transaction already closed: A commit cannot be executed on an expired transaction. The timeout for this transaction was 30000 ms, however 30041 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.',
+      );
+      const errors = [
+        requestError('P1001'),
+        requestError('P1017'),
+        requestError('P2024'),
+        notStarted,
+        expiredTransaction(),
+        commitExpired,
+        rawQueryError('22P02', 'invalid input syntax'),
+        new BoardLeaseLostError(),
+      ];
+
+      expect(errors.map(isConnectionWriteError)).toEqual([
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+      ]);
+      expect(errors.map(isExpiredTransactionError)).toEqual([
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+      ]);
     });
   });
 
@@ -675,6 +873,31 @@ describe('BoardRefresher', () => {
         ).toEqual([[text('1'), text('2')], [text('1')]]);
         expect(mockWarn).not.toHaveBeenCalled();
         expect(store.finishSite).not.toHaveBeenCalled();
+      });
+
+      it('past its transaction timeout: writes the jobs one at a time, parks the one whose own write times out, and carries on', async () => {
+        const { store, refresher } = withDescriptions();
+        store.nextDescriptionBatch
+          .mockResolvedValueOnce([target('1'), target('2')])
+          .mockResolvedValueOnce([]);
+        store.writeDescriptions
+          .mockRejectedValueOnce(expiredTransaction())
+          .mockResolvedValueOnce(undefined)
+          .mockRejectedValueOnce(expiredTransaction())
+          .mockResolvedValue(undefined);
+
+        const summary = await refresher.runSite('greenhouse', options());
+
+        expect(
+          store.writeDescriptions.mock.calls.map(([, outcomes]) => outcomes),
+        ).toEqual([
+          [text('1'), text('2')],
+          [text('1')],
+          [text('2')],
+          [{ id: 'row-2', failed: true }],
+        ]);
+        expect(summary.ended).toBe('finished');
+        expect(store.finishSite).toHaveBeenCalledTimes(1);
       });
     });
 

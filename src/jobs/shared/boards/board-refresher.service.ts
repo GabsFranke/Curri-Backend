@@ -15,7 +15,10 @@ import {
 } from './board-schedule';
 import type { BoardSite } from './board-sites';
 import { boardDisplayName } from './board-url.util';
-import { BoardWriteQueue } from './board-write-queue';
+import {
+  BoardWriteQueue,
+  isExpiredTransactionError,
+} from './board-write-queue';
 import { AshbyReader } from './readers/ashby.reader';
 import {
   type BoardRead,
@@ -159,6 +162,16 @@ export function isDataWriteError(error: unknown): boolean {
   return false;
 }
 
+/**
+ * Whether a failed write counts as a failure of the board or job it
+ * wrote, and the pass carries on: it failed on its own data
+ * ({@link isDataWriteError}) or ran past its transaction timeout
+ * ({@link isExpiredTransactionError}), and rolled back.
+ */
+function failedOnItsOwn(error: unknown): boolean {
+  return isDataWriteError(error) || isExpiredTransactionError(error);
+}
+
 /** An error's message, short, for `last_error` and logs (no URL, no secret: the HTTP client never puts them in a message). */
 function describe(error: unknown): string {
   return (error instanceof Error ? error.message : String(error))
@@ -187,6 +200,10 @@ function describe(error: unknown): string {
  * the same board or posting is read again; it is never a failure. Any
  * other failed read keeps the board's status and counts a failure; a
  * failed description call parks the job until the board's next list read.
+ * A write that fails on its data or runs past its transaction timeout
+ * counts as a failure of its board or job ({@link failedOnItsOwn}); one
+ * that fails on the database connection was tried again by the write
+ * queue ({@link BoardWriteQueue}), and ends the pass.
  * From the stop time on no request starts and work in flight is written;
  * an abort (SIGTERM, a lost lease) stops the requests in flight. A board
  * claimed but not read when the pass stops is released, so a stop never
@@ -318,7 +335,10 @@ export class BoardRefresher {
     const cutoff = this.cutoff();
     const warm = options.signal?.aborted
       ? { warmAt: null, warmedNow: false }
-      : await this.queue.run((tx) => this.store.finishSite(tx, site, cutoff));
+      : await this.queue.run(
+          (tx) => this.store.finishSite(tx, site, cutoff),
+          options.signal,
+        );
     if (warm.warmedNow) {
       this.logger.log(
         `Board index ${site} is warm: every starter and crawl board was read and every recent job described`,
@@ -350,15 +370,17 @@ export class BoardRefresher {
     const usage = { ...pass.reader.usage };
     let found = await this.store.boardBySlug(site, slug);
     if (!found) {
-      await this.queue.run((tx) =>
-        this.registry.addBoards(tx, site, [
-          {
-            slug,
-            origin: 'link',
-            companyName: boardDisplayName(slug),
-            companyNameSource: 'slug',
-          },
-        ]),
+      await this.queue.run(
+        (tx) =>
+          this.registry.addBoards(tx, site, [
+            {
+              slug,
+              origin: 'link',
+              companyName: boardDisplayName(slug),
+              companyNameSource: 'slug',
+            },
+          ]),
+        options.signal,
       );
       found = await this.store.boardBySlug(site, slug);
     }
@@ -451,19 +473,21 @@ export class BoardRefresher {
 
   /**
    * Claims, reads and writes one board; a throttle pauses the site and
-   * reads it again. A write that fails on its data
-   * ({@link isDataWriteError}) counts as a failed read of the board.
+   * reads it again. A write that fails on its data or runs past its
+   * transaction timeout ({@link failedOnItsOwn}) counts as a failed read
+   * of the board, written in a transaction of its own.
    *
    * @throws BoardLeaseLostError when a write finds the lease lost; any
-   *   other write error that is not a data error (the database
-   *   unreachable), which ends the pass
+   *   other write error (the database unreachable after the write
+   *   queue's tries), which ends the pass
    */
   private async readBoard(pass: Pass, board: BoardRef): Promise<BoardOutcome> {
     const { site, reader } = pass;
     const { signal } = pass.options;
     if (
-      !(await this.queue.run((tx) =>
-        this.store.claim(tx, board.id, this.now()),
+      !(await this.queue.run(
+        (tx) => this.store.claim(tx, board.id, this.now()),
+        signal,
       ))
     ) {
       return { kind: 'gone' };
@@ -495,14 +519,16 @@ export class BoardRefresher {
     pass.throttles = 0;
     try {
       const fetched = read;
-      const result = await this.queue.run((tx) =>
-        this.store.writeBoardRead(tx, site, board.id, fetched, this.now()),
+      const result = await this.queue.run(
+        (tx) =>
+          this.store.writeBoardRead(tx, site, board.id, fetched, this.now()),
+        signal,
       );
       const outcome: BoardOutcome = { kind: 'read', result };
       pass.outcomes.set(board.id, outcome);
       return outcome;
     } catch (error) {
-      if (!isDataWriteError(error)) {
+      if (!failedOnItsOwn(error)) {
         throw error;
       }
       this.logger.warn(
@@ -521,8 +547,9 @@ export class BoardRefresher {
     this.logger.debug(
       `Board index ${pass.site}: board "${board.slug}" failed: ${error}`,
     );
-    await this.queue.run((tx) =>
-      this.store.writeBoardFailure(tx, board.id, error, this.now()),
+    await this.queue.run(
+      (tx) => this.store.writeBoardFailure(tx, board.id, error, this.now()),
+      pass.options.signal,
     );
     const outcome: BoardOutcome = { kind: 'failed', error };
     pass.outcomes.set(board.id, outcome);
@@ -535,7 +562,7 @@ export class BoardRefresher {
    */
   private async stopped(pass: Pass, board: BoardRef): Promise<BoardOutcome> {
     await this.queue
-      .run((tx) => this.store.releaseClaim(tx, board.id))
+      .run((tx) => this.store.releaseClaim(tx, board.id), pass.options.signal)
       .catch(() => undefined);
     return { kind: 'stopped', reason: stoppedBecause(pass.options) };
   }
@@ -620,48 +647,58 @@ export class BoardRefresher {
   }
 
   /**
-   * Writes one batch of the backlog. A write that fails on its data
-   * ({@link isDataWriteError}) is retried one job at a time, and a job
-   * whose own write still fails on its data is parked like a failed
-   * description call, with one warn line, so the pass carries on and the
-   * job is not picked again before its board's next list read. Any other
-   * error (a lost lease, a dropped connection, a pool or transaction
-   * timeout) ends the pass, and no job is parked for it.
+   * Writes one batch of the backlog. A write that fails on its data or
+   * runs past its transaction timeout ({@link failedOnItsOwn}) is retried
+   * one job at a time, and a job whose own write still fails that way is
+   * parked like a failed description call, with one warn line, so the
+   * pass carries on and the job is not picked again before its board's
+   * next list read. Any other error (a lost lease, a dropped connection
+   * or a pool timeout after the write queue's tries) ends the pass, and
+   * no job is parked for it.
    *
    * @throws BoardLeaseLostError when a write finds the lease lost; any
-   *   other write error that is not a data error
+   *   other write error that does not count as the job's failure
    */
   private async writeDescriptions(
     pass: Pass,
     batch: readonly DescriptionTarget[],
     outcomes: readonly DescriptionOutcome[],
   ): Promise<void> {
+    const { signal } = pass.options;
     try {
-      await this.queue.run((tx) => this.store.writeDescriptions(tx, outcomes));
+      await this.queue.run(
+        (tx) => this.store.writeDescriptions(tx, outcomes),
+        signal,
+      );
       return;
     } catch (error) {
-      if (!isDataWriteError(error)) {
+      if (!failedOnItsOwn(error)) {
         throw error;
       }
     }
     for (const outcome of outcomes) {
-      if (pass.options.signal?.aborted) {
+      if (signal?.aborted) {
         return;
       }
       try {
-        await this.queue.run((tx) =>
-          this.store.writeDescriptions(tx, [outcome]),
+        await this.queue.run(
+          (tx) => this.store.writeDescriptions(tx, [outcome]),
+          signal,
         );
       } catch (error) {
-        if (!isDataWriteError(error)) {
+        if (!failedOnItsOwn(error)) {
           throw error;
         }
         const job = batch.find((target) => target.id === outcome.id);
         this.logger.warn(
           `Board index ${pass.site}: could not write the description of job ${job?.externalId ?? outcome.id} on board "${job?.slug ?? ''}": ${describe(error)}; parked until the board's next list read`,
         );
-        await this.queue.run((tx) =>
-          this.store.writeDescriptions(tx, [{ id: outcome.id, failed: true }]),
+        await this.queue.run(
+          (tx) =>
+            this.store.writeDescriptions(tx, [
+              { id: outcome.id, failed: true },
+            ]),
+          signal,
         );
       }
     }

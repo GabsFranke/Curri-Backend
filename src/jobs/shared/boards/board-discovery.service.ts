@@ -405,7 +405,7 @@ export class BoardDiscoveryService {
               );
               await this.registry.saveCrawlState(tx, site, state);
               return counts;
-            });
+            }, signal);
             result.added += merged.added;
             result.revived += merged.revived;
           },
@@ -430,10 +430,12 @@ export class BoardDiscoveryService {
     result.finished = BOARD_HOSTS[site].every((host) =>
       hostDone(state.hosts[host]),
     );
-    await this.queue.run((tx) =>
-      result.finished
-        ? this.registry.finishCrawl(tx, site, crawlId)
-        : this.registry.saveCrawlState(tx, site, state),
+    await this.queue.run(
+      (tx) =>
+        result.finished
+          ? this.registry.finishCrawl(tx, site, crawlId)
+          : this.registry.saveCrawlState(tx, site, state),
+      signal,
     );
     return result;
   }
