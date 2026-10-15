@@ -399,6 +399,50 @@ describe('board index registry on a real database (5899)', () => {
       });
     });
 
+    it('take a cased slug over a lowercase seed slug, never over a cased one', async () => {
+      const key = `${PREFIX}-seedcase`;
+      await add('ashby', [
+        {
+          slug: key,
+          origin: 'crawl',
+          companyName: 'Seedcase',
+          companyNameSource: 'slug',
+          captures: 3,
+        },
+      ]);
+      await add('ashby', [
+        {
+          slug: `${PREFIX}-SeedCase`,
+          origin: 'link',
+          companyName: 'Seed Case',
+          companyNameSource: 'link',
+        },
+      ]);
+      expect(await board('ashby', key)).toMatchObject({
+        slug: `${PREFIX}-SeedCase`,
+        origin: 'crawl',
+        company_name: 'Seed Case',
+      });
+
+      // A cased slug stays: another case, or the lowercase seed again,
+      // does not replace it.
+      await add('ashby', [
+        {
+          slug: `${PREFIX}-SEEDCASE`,
+          origin: 'link',
+          companyName: 'Seed Case',
+          companyNameSource: 'link',
+        },
+        {
+          slug: key,
+          origin: 'crawl',
+          companyName: 'Seedcase',
+          companyNameSource: 'slug',
+        },
+      ]);
+      expect((await board('ashby', key))?.slug).toBe(`${PREFIX}-SeedCase`);
+    });
+
     it('skip slugs that are no boards, and count a slug listed twice once', async () => {
       const added = await add('lever', [
         {
@@ -760,6 +804,47 @@ describe('board index registry on a real database (5899)', () => {
       });
       expect(again.slice(1).map((result) => result.added)).toEqual([0, 0, 0]);
       expect(await board('greenhouse', `${PREFIX}-late`)).toBeDefined();
+    });
+
+    it('names a retired lowercase seed board in the case a new link gives, as it brings it back', async () => {
+      const cursor = new Date('2099-03-01T00:00:00.000Z');
+      await setCursor('ashby', cursor);
+      const key = `${PREFIX}-linear`;
+      await add('ashby', [
+        {
+          slug: key,
+          origin: 'crawl',
+          companyName: 'Linear',
+          companyNameSource: 'slug',
+        },
+      ]);
+      const lastRead = new Date('2099-02-15T00:00:00.000Z');
+      await prisma.$executeRaw`
+        UPDATE "user_content"."company_boards"
+        SET status = 'retired', consecutive_missing = 3,
+            last_read_at = ${lastRead}::timestamptz
+        WHERE site = 'ashby' AND slug_key = ${key}
+      `;
+      await posting(
+        SOURCE,
+        `https://jobs.ashbyhq.com/${PREFIX}-Linear/abc`,
+        'Linear',
+        new Date(cursor.getTime() + HOUR),
+        new Date(lastRead.getTime() + HOUR),
+      );
+
+      const results = await discovery.learnFromPostings(
+        new Date(cursor.getTime() + 2 * HOUR),
+      );
+
+      expect(results.find((result) => result.site === 'ashby')).toMatchObject({
+        added: 0,
+        revived: 1,
+      });
+      expect(await board('ashby', key)).toMatchObject({
+        slug: `${PREFIX}-Linear`,
+        status: 'pending',
+      });
     });
 
     it('brings back a retired board only for a posting stored after its last read', async () => {

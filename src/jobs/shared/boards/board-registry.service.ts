@@ -87,12 +87,14 @@ export interface DueBoard {
  *
  * A board is unique per site by its lowercase slug (`slug_key`); `slug`
  * keeps the case it was found in. Adding a board that exists never
- * creates a second row: the starter list's slug, origin and name win; any
- * other source only names the board when its name source is better
- * ({@link COMPANY_NAME_SOURCES}), and a crawl only fills `captures` and
- * `crawl_id` when they are unset (the committed seed is lowercase, so it
- * never replaces a slug's case). Every write runs in the caller's
- * transaction, which starts with the lease guard.
+ * creates a second row: the starter list's slug, origin and name win; a
+ * slug in another case replaces a stored slug that is all lowercase (a
+ * lowercased crawl seed), never a cased one, so a site whose API cares
+ * about case reads the board as found; any other source only names the
+ * board when its name source is better ({@link COMPANY_NAME_SOURCES}), and
+ * a crawl only fills `captures` and `crawl_id` when they are unset. Every
+ * write runs in the caller's transaction, which starts with the lease
+ * guard.
  */
 @Injectable()
 export class BoardRegistryService {
@@ -264,7 +266,10 @@ export class BoardRegistryService {
       ) AS r(slug, slug_key, origin, company_name, company_name_source,
              captures, crawl_id)
       ON CONFLICT (site, slug_key) DO UPDATE SET
-        slug = CASE WHEN EXCLUDED.origin = 'list' THEN EXCLUDED.slug ELSE b.slug END,
+        slug = CASE
+          WHEN EXCLUDED.origin = 'list' OR b.slug = b.slug_key
+            THEN EXCLUDED.slug
+          ELSE b.slug END,
         origin = CASE WHEN EXCLUDED.origin = 'list' THEN 'list' ELSE b.origin END,
         company_name = CASE WHEN ${nameWins}
           THEN EXCLUDED.company_name ELSE b.company_name END,
@@ -275,6 +280,7 @@ export class BoardRegistryService {
         updated_at = EXCLUDED.updated_at
       WHERE (EXCLUDED.origin = 'list'
               AND (b.slug <> EXCLUDED.slug OR b.origin <> 'list'))
+         OR (b.slug = b.slug_key AND b.slug <> EXCLUDED.slug)
          OR (${nameWins}
               AND (b.company_name IS DISTINCT FROM EXCLUDED.company_name
                 OR b.company_name_source IS DISTINCT FROM EXCLUDED.company_name_source))
