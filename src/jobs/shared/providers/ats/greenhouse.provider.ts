@@ -8,21 +8,13 @@ import {
   ProviderSearchFilter,
 } from '../../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../../types/job.types';
-import { countryName } from '../../countries/countries.util';
 import { JobProviderError } from '../../errors/job-errors';
-import {
-  capDescription,
-  numericJobId,
-  stringOr,
-} from '../../postings/listing-normalizers';
 import { FeedCache, FeedMissingError } from '../feed-cache';
 import { FEED_PAGING, FeedJob, searchFeeds } from '../feed-provider.util';
-import { htmlToText } from '../html-text.util';
 import {
   ProviderHttpClient,
   readNonNegativeInt,
 } from '../http/provider-http-client';
-import { httpUrlOrEmpty } from '../safe-url.util';
 import {
   ATS_COMPANIES,
   AtsCompany,
@@ -30,11 +22,10 @@ import {
   atsSlugs,
 } from './ats-companies';
 import {
-  AtsLocation,
-  atsRemoteReach,
-  atsSingleCountry,
-  readAtsLocation,
-} from './ats-location.util';
+  GREENHOUSE_SOURCE,
+  GreenhouseJob,
+  greenhouseJobListing,
+} from './greenhouse.mapping';
 
 /**
  * Top level of `GET /v1/boards/{token}/jobs`.
@@ -44,22 +35,6 @@ import {
 interface GreenhouseBoardResponse {
   jobs?: unknown;
 }
-
-/** One job of a board; every field is read defensively. */
-interface GreenhouseJob {
-  id?: unknown;
-  title?: unknown;
-  absolute_url?: unknown;
-  company_name?: unknown;
-  location?: unknown;
-  offices?: unknown;
-  content?: unknown;
-  first_published?: unknown;
-  updated_at?: unknown;
-}
-
-/** Source id of every listing this provider returns. */
-export const GREENHOUSE_SOURCE = 'greenhouse';
 
 /**
  * How long a board stays fresh when `GREENHOUSE_FEED_TTL_MS` is unset or
@@ -83,45 +58,6 @@ const BASE_URL = 'https://boards-api.greenhouse.io';
  */
 const DEFAULT_MIN_INTERVAL_MS = 500;
 
-/** The entities of entity-escaped HTML, by name. */
-const NAMED_ENTITIES: Readonly<Record<string, string>> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-};
-
-/**
- * Plain text of a Greenhouse job's `content`: HTML whose markup is itself
- * entity-escaped (`&lt;p&gt;Fish &amp;amp; chips&lt;/p&gt;`). The
- * escaping is undone once (`&lt;`, `&gt;`, `&quot;`, `&apos;`, `&amp;` and
- * numeric entities), then the HTML is read with {@link htmlToText}, which
- * decodes the entities of the text itself ("Fish & chips").
- */
-export function greenhouseContentText(content: unknown): string {
-  if (typeof content !== 'string') {
-    return '';
-  }
-  const html = content.replace(
-    /&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi,
-    (entity, decimal?: string, hex?: string, name?: string) => {
-      const code = decimal
-        ? Number(decimal)
-        : hex
-          ? Number.parseInt(hex, 16)
-          : undefined;
-      if (code !== undefined) {
-        return code > 0 && code <= 0x10ffff
-          ? String.fromCodePoint(code)
-          : entity;
-      }
-      return NAMED_ENTITIES[(name ?? '').toLowerCase()] ?? entity;
-    },
-  );
-  return htmlToText(html);
-}
-
 /**
  * Greenhouse job board provider (free public API, no key): the boards of
  * the companies in `ATS_COMPANIES.greenhouse`.
@@ -137,11 +73,12 @@ export function greenhouseContentText(content: unknown): string {
  * Greenhouse has no remote flag: who may apply is read from the free-text
  * `location.name` ("Remote, Canada; Remote, United States", "Home based -
  * EMEA"), and from the `offices` names when the location names no place
- * ({@link readAtsLocation}). A job without a remote word is on-site, in
- * the one country its location names (none when it names several). The
- * date is `first_published` (`updated_at` changes with bulk edits), so a
- * long-open job keeps its age. The terms name no attribution and say
- * nothing about syndication, hence `syndicationAllowed: false`.
+ * ({@link greenhouseJobListing}, shared with the board index). A job
+ * without a remote word is on-site, in the one country its location names
+ * (none when it names several). The date is `first_published`
+ * (`updated_at` changes with bulk edits), so a long-open job keeps its
+ * age. The terms name no attribution and say nothing about syndication,
+ * hence `syndicationAllowed: false`.
  *
  * Failures are thrown as {@link JobProviderError}; the search service turns
  * them into `degraded` results.
@@ -301,78 +238,19 @@ export class GreenhouseProvider implements JobProvider {
   }
 
   /**
-   * One job as a listing, or null for a job without an id, a title or a
-   * job page URL.
+   * One job as a listing ({@link greenhouseJobListing}), or null for a job
+   * without an id, a title or a job page URL.
    */
   private normalizeJob(
     job: GreenhouseJob,
     companyName: string,
   ): JobListing | null {
-    const id = numericJobId(job.id);
-    const title = stringOr(job.title, '').trim();
-    const url = httpUrlOrEmpty(job.absolute_url);
-    if (!id || !title || !url) {
+    const listing = greenhouseJobListing(job, companyName);
+    if (!listing) {
       this.logger.debug(
         `Greenhouse job without an id, a title or a URL skipped: ${String(job.id)}`,
       );
-      return null;
     }
-
-    const locationName = stringOr(
-      (job.location as { name?: unknown } | null)?.name,
-      '',
-    ).trim();
-    const officeNames = Array.isArray(job.offices)
-      ? (job.offices as unknown[])
-          .map((office) =>
-            stringOr((office as { name?: unknown } | null)?.name, '').trim(),
-          )
-          .filter((name) => name !== '')
-      : [];
-    const location = jobLocation(locationName, officeNames);
-    const reach = location.remote ? atsRemoteReach(location) : undefined;
-    const country = reach ? undefined : atsSingleCountry(location);
-
-    return {
-      id,
-      title,
-      company: stringOr(job.company_name, '').trim() || companyName,
-      description: capDescription(
-        greenhouseContentText(job.content) || 'No description available.',
-      ),
-      url,
-      location:
-        reach?.location ??
-        (locationName ||
-          officeNames.join('; ') ||
-          (country ? countryName(country) : '')),
-      isRemote: reach !== undefined,
-      remoteScope: reach?.remoteScope,
-      locationRestrictions: reach?.locationRestrictions,
-      country,
-      postedDate: isoDate(job.first_published ?? job.updated_at),
-      source: GREENHOUSE_SOURCE,
-    };
+    return listing;
   }
-}
-
-/**
- * What a job's `location.name` says, or, when it names neither a place nor
- * the whole world, what it and the `offices` names say together.
- */
-function jobLocation(
-  locationName: string,
-  officeNames: readonly string[],
-): AtsLocation {
-  const location = readAtsLocation([locationName]);
-  return location.codes.length > 0 || location.worldwide
-    ? location
-    : readAtsLocation([locationName, ...officeNames]);
-}
-
-/** An ISO 8601 date-time as a Date; an invalid Date when missing. */
-function isoDate(value: unknown): Date {
-  return typeof value === 'string' && value.trim() !== ''
-    ? new Date(value.trim())
-    : new Date(Number.NaN);
 }

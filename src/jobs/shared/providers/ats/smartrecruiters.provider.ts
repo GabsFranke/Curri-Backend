@@ -8,28 +8,26 @@ import {
   ProviderSearchFilter,
 } from '../../../interfaces/job-provider.interface';
 import { JobListing, SearchQuery } from '../../../types/job.types';
-import { isCountryCode } from '../../countries/countries.util';
 import { JobProviderError } from '../../errors/job-errors';
-import {
-  capDescription,
-  firstKnownLabel,
-  remoteLocationText,
-  stringOr,
-} from '../../postings/listing-normalizers';
 import { FeedCache, FeedMissingError } from '../feed-cache';
 import { FEED_PAGING, FeedJob, searchFeeds } from '../feed-provider.util';
-import { htmlToText } from '../html-text.util';
 import {
   ProviderHttpClient,
   readNonNegativeInt,
 } from '../http/provider-http-client';
-import { httpUrlOrEmpty } from '../safe-url.util';
 import {
   ATS_COMPANIES,
   AtsCompany,
   atsCompanyName,
   atsSlugs,
 } from './ats-companies';
+import {
+  SMARTRECRUITERS_SOURCE,
+  SmartRecruitersPosting,
+  SmartRecruitersPostingDetail,
+  smartRecruitersPostingDetail,
+  smartRecruitersRemoteListing,
+} from './smartrecruiters.mapping';
 
 /**
  * One page of `GET /v1/companies/{id}/postings`.
@@ -42,31 +40,6 @@ interface SmartRecruitersPage {
   totalFound?: unknown;
   content?: unknown;
 }
-
-/** One posting of a page (no description); every field is read defensively. */
-interface SmartRecruitersPosting {
-  id?: unknown;
-  name?: unknown;
-  releasedDate?: unknown;
-  location?: unknown;
-  company?: unknown;
-  typeOfEmployment?: unknown;
-}
-
-/** `GET /v1/companies/{id}/postings/{postingId}`, the parts read. */
-interface SmartRecruitersDetail {
-  postingUrl?: unknown;
-  jobAd?: unknown;
-}
-
-/** What a posting's detail adds to its listing. */
-interface PostingDetail {
-  description: string;
-  url: string;
-}
-
-/** Source id of every listing this provider returns. */
-export const SMARTRECRUITERS_SOURCE = 'smartrecruiters';
 
 /**
  * How long a company's remote postings stay fresh when
@@ -105,43 +78,6 @@ const BASE_URL = 'https://api.smartrecruiters.com';
  * spacing).
  */
 const DEFAULT_MIN_INTERVAL_MS = 1000;
-
-/** The `jobAd.sections` that make the description, in order. */
-const DESCRIPTION_SECTIONS = [
-  'jobDescription',
-  'qualifications',
-  'additionalInformation',
-] as const;
-
-/** Employment types by normalized `typeOfEmployment.label`; any other maps to none. */
-const EMPLOYMENT_TYPES: Record<string, string> = {
-  fulltime: 'FULLTIME',
-  parttime: 'PARTTIME',
-  contract: 'CONTRACTOR',
-  temporary: 'CONTRACTOR',
-  intern: 'INTERN',
-  internship: 'INTERN',
-};
-
-/**
- * The plain text of a posting's detail: its job description,
- * qualifications and additional information sections, a blank line apart
- * (the company description is left out).
- */
-export function smartRecruitersDetailText(detail: unknown): string {
-  const sections = (
-    (detail as SmartRecruitersDetail | null)?.jobAd as {
-      sections?: unknown;
-    } | null
-  )?.sections as Record<string, unknown> | null | undefined;
-  return DESCRIPTION_SECTIONS.map((name) =>
-    htmlToText(
-      stringOr((sections?.[name] as { text?: unknown } | null)?.text, ''),
-    ),
-  )
-    .filter((text) => text !== '')
-    .join('\n\n');
-}
 
 /**
  * SmartRecruiters job board provider (free public API, no key): the remote
@@ -211,7 +147,7 @@ export class SmartRecruitersProvider implements JobProvider {
    */
   private readonly feeds: FeedCache<readonly FeedJob[]>;
   /** Posting details by detail path. */
-  private readonly details = new FeedCache<PostingDetail>({
+  private readonly details = new FeedCache<SmartRecruitersPostingDetail>({
     ttlMs: SMARTRECRUITERS_DETAIL_TTL_MS,
   });
   private readonly maxDetails: number;
@@ -421,52 +357,26 @@ export class SmartRecruitersProvider implements JobProvider {
   }
 
   /**
-   * One posting as a listing without its detail, or null for a posting
-   * without an id or a name. Its `url` is the path of its detail.
+   * One posting as a listing without its detail
+   * ({@link smartRecruitersRemoteListing}), or null for a posting without
+   * an id or a name. Its `url` is the path of its detail.
    */
   private normalizePosting(
     posting: SmartRecruitersPosting,
     postingsPath: string,
     companyName: string,
   ): JobListing | null {
-    const id = stringOr(posting.id, '').trim();
-    const title = stringOr(posting.name, '').trim();
-    if (!id || !title) {
+    const listing = smartRecruitersRemoteListing(
+      posting,
+      postingsPath,
+      companyName,
+    );
+    if (!listing) {
       this.logger.debug(
         `SmartRecruiters posting without an id or a name skipped: ${String(posting.id)}`,
       );
-      return null;
     }
-
-    const code = stringOr(
-      (posting.location as { country?: unknown } | null)?.country,
-      '',
-    )
-      .trim()
-      .toUpperCase();
-    const restrictions = isCountryCode(code) ? [code] : [];
-    const remoteScope = restrictions.length > 0 ? 'restricted' : 'unknown';
-    return {
-      id,
-      title,
-      company:
-        stringOr(
-          (posting.company as { name?: unknown } | null)?.name,
-          '',
-        ).trim() || companyName,
-      description: '',
-      url: `${postingsPath}/${encodeURIComponent(id)}`,
-      location: remoteLocationText(remoteScope, restrictions),
-      isRemote: true,
-      remoteScope,
-      locationRestrictions: restrictions,
-      employmentType: firstKnownLabel(
-        (posting.typeOfEmployment as { label?: unknown } | null)?.label,
-        EMPLOYMENT_TYPES,
-      ),
-      postedDate: isoDate(posting.releasedDate),
-      source: SMARTRECRUITERS_SOURCE,
-    };
+    return listing;
   }
 
   /**
@@ -474,7 +384,9 @@ export class SmartRecruitersProvider implements JobProvider {
    * remembers it (a missing posting for a day, another failure for 10
    * minutes), so the detail is not asked for again meanwhile.
    */
-  private async loadDetailLogged(path: string): Promise<PostingDetail> {
+  private async loadDetailLogged(
+    path: string,
+  ): Promise<SmartRecruitersPostingDetail> {
     try {
       return await this.loadDetail(path);
     } catch (error) {
@@ -495,22 +407,20 @@ export class SmartRecruitersProvider implements JobProvider {
    * @throws JobProviderError when the request fails, or
    *   (`invalid_response`) when the detail has no usable posting URL
    */
-  private async loadDetail(path: string): Promise<PostingDetail> {
-    const detail = await this.fetch<SmartRecruitersDetail>(path, {});
-    const url = httpUrlOrEmpty(detail?.postingUrl);
-    if (!url) {
+  private async loadDetail(
+    path: string,
+  ): Promise<SmartRecruitersPostingDetail> {
+    const detail = smartRecruitersPostingDetail(
+      await this.fetch<unknown>(path, {}),
+    );
+    if (!detail) {
       throw new JobProviderError(
         SMARTRECRUITERS_SOURCE,
         'invalid_response',
         `SmartRecruiters posting ${path} has no posting URL`,
       );
     }
-    return {
-      url,
-      description: capDescription(
-        smartRecruitersDetailText(detail) || 'No description available.',
-      ),
-    };
+    return detail;
   }
 
   /** GET `path`; a 404 is thrown as {@link FeedMissingError}. */
@@ -527,11 +437,4 @@ export class SmartRecruitersProvider implements JobProvider {
       throw error;
     }
   }
-}
-
-/** An ISO 8601 date-time as a Date; an invalid Date when missing. */
-function isoDate(value: unknown): Date {
-  return typeof value === 'string' && value.trim() !== ''
-    ? new Date(value.trim())
-    : new Date(Number.NaN);
 }

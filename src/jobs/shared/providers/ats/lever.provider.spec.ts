@@ -6,8 +6,8 @@ import {
   DEFAULT_LEVER_FEED_TTL_MS,
   LEVER_QUERY_LOG_TTL_MS,
   LeverProvider,
-  leverPostingText,
 } from './lever.provider';
+import { leverPostingText } from './lever.mapping';
 import { ATS_COMPANIES } from './ats-companies';
 
 // Mock axios: the real Lever API is never called.

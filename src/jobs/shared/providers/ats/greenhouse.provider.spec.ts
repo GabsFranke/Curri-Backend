@@ -7,8 +7,8 @@ import {
   DEFAULT_GREENHOUSE_FEED_TTL_MS,
   GREENHOUSE_QUERY_LOG_TTL_MS,
   GreenhouseProvider,
-  greenhouseContentText,
 } from './greenhouse.provider';
+import { greenhouseContentText } from './greenhouse.mapping';
 import { ATS_COMPANIES } from './ats-companies';
 
 // Mock axios: the real Greenhouse API is never called.

@@ -6,8 +6,8 @@ import {
   SMARTRECRUITERS_DETAIL_TTL_MS,
   SMARTRECRUITERS_QUERY_LOG_TTL_MS,
   SmartRecruitersProvider,
-  smartRecruitersDetailText,
 } from './smartrecruiters.provider';
+import { smartRecruitersDetailText } from './smartrecruiters.mapping';
 import { ATS_COMPANIES } from './ats-companies';
 import { JobProviderError } from '../../errors/job-errors';
 

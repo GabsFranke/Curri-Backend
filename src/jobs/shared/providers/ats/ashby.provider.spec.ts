@@ -6,8 +6,8 @@ import {
   ASHBY_QUERY_LOG_TTL_MS,
   AshbyProvider,
   DEFAULT_ASHBY_FEED_TTL_MS,
-  ashbySalary,
 } from './ashby.provider';
+import { ashbySalary } from './ashby.mapping';
 import { ATS_COMPANIES } from './ats-companies';
 
 // Mock axios: the real Ashby API is never called.
