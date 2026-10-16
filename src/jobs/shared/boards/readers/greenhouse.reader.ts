@@ -20,7 +20,7 @@ import {
   type BoardRef,
   type DescriptionTarget,
   type JobDescription,
-  type StoredBoardJob,
+  type StoredBoardPosting,
   isRateLimited,
   isoDateOrNull,
   missingBoard,
@@ -65,7 +65,7 @@ export class GreenhouseReader implements BoardReader {
   /** Reads `board` as described on the class. */
   async readBoard(
     board: BoardRef,
-    stored: ReadonlyMap<string, StoredBoardJob>,
+    stored: ReadonlyMap<string, StoredBoardPosting>,
     signal?: AbortSignal,
   ): Promise<BoardRead> {
     if (board.status === 'pending') {
@@ -120,7 +120,7 @@ export class GreenhouseReader implements BoardReader {
   /** The whole board with `content=true`: every job described. */
   private async readWhole(
     board: BoardRef,
-    stored: ReadonlyMap<string, StoredBoardJob>,
+    stored: ReadonlyMap<string, StoredBoardPosting>,
     signal?: AbortSignal,
   ): Promise<BoardRead> {
     const listed = await this.fetchJobs(board, true, signal);
@@ -177,7 +177,7 @@ export class GreenhouseReader implements BoardReader {
   private mapJobs(
     board: BoardRef,
     jobs: unknown[],
-    stored: ReadonlyMap<string, StoredBoardJob>,
+    stored: ReadonlyMap<string, StoredBoardPosting>,
     content: boolean,
   ): BoardJobInput[] {
     const inputs: BoardJobInput[] = [];
@@ -214,7 +214,7 @@ export class GreenhouseReader implements BoardReader {
   private async readOne(
     board: BoardRef,
     job: BoardJobInput,
-    stored: ReadonlyMap<string, StoredBoardJob>,
+    stored: ReadonlyMap<string, StoredBoardPosting>,
     signal?: AbortSignal,
   ): Promise<BoardJobInput> {
     try {
@@ -261,7 +261,7 @@ function jobPath(slug: string, id: string): string {
  */
 function jobInput(
   job: GreenhouseJob,
-  stored: ReadonlyMap<string, StoredBoardJob>,
+  stored: ReadonlyMap<string, StoredBoardPosting>,
   content: boolean,
 ): BoardJobInput | null {
   const id = typeof job.id === 'number' || typeof job.id === 'string';
@@ -286,7 +286,7 @@ function jobInput(
  */
 function needsDescription(
   job: BoardJobInput,
-  stored: StoredBoardJob | undefined,
+  stored: StoredBoardPosting | undefined,
 ): boolean {
   return (
     !stored ||

@@ -74,8 +74,8 @@ export function queryWordAlternatives(query: string): string[][] {
  * The words a job offers to {@link matchesSearch}: per text (`title`,
  * then each of `tags`, never across texts), each of its
  * {@link searchWords} and each two adjacent ones joined, all without a
- * final `s` when longer than 3 letters. The board index stores those of
- * each job's title (`board_jobs.search_words`).
+ * final `s` when longer than 3 letters. Every stored posting keeps those
+ * of its title (`job_postings.search_words`).
  */
 export function matchWordSet(
   title: string,

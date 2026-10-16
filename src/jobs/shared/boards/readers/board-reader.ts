@@ -18,7 +18,7 @@ export interface BoardRef {
  * decides from it which jobs need a description, and maps a list answer
  * with the stored offices.
  */
-export interface StoredBoardJob {
+export interface StoredBoardPosting {
   /** Its `job_postings.id`. */
   postingId: string;
   /** Greenhouse `updated_at` at the last write. */
@@ -93,7 +93,7 @@ export interface BoardReader {
    */
   readBoard(
     board: BoardRef,
-    stored: ReadonlyMap<string, StoredBoardJob>,
+    stored: ReadonlyMap<string, StoredBoardPosting>,
     signal?: AbortSignal,
   ): Promise<BoardRead>;
   /** One stored job's description; absent when the list gives every text. */

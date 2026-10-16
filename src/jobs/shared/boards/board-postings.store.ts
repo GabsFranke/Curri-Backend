@@ -25,7 +25,7 @@ import type {
   BoardRead,
   BoardRef,
   DescriptionTarget,
-  StoredBoardJob,
+  StoredBoardPosting,
 } from './readers/board-reader';
 
 /**
@@ -173,7 +173,7 @@ export class BoardPostingsStore {
   constructor(private readonly prisma: PrismaService) {}
 
   /** What the index keeps of each job a board lists, by external id. */
-  async storedJobs(boardId: string): Promise<Map<string, StoredBoardJob>> {
+  async storedJobs(boardId: string): Promise<Map<string, StoredBoardPosting>> {
     const rows = await this.prisma.$queryRaw<
       Array<{
         id: string;

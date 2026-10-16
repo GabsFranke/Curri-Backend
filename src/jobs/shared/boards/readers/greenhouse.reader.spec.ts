@@ -1,9 +1,14 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { JobProviderError } from '../../errors/job-errors';
-import { boardJobRow } from '../board-job-row';
+import { usdConverter } from '../../currency/usd-converter';
+import { boardPostingWrite } from '../board-posting-write';
 import type { BoardIndexClients } from './board-index-clients';
-import type { BoardJobInput, BoardRef, StoredBoardJob } from './board-reader';
+import type {
+  BoardJobInput,
+  BoardRef,
+  StoredBoardPosting,
+} from './board-reader';
 import {
   GREENHOUSE_WHOLE_BOARD_SHARE,
   GreenhouseReader,
@@ -75,7 +80,7 @@ function answer(
 }
 
 /** What the index would store after `jobs`, keyed by external id. */
-function storedFrom(jobs: BoardJobInput[]): Map<string, StoredBoardJob> {
+function storedFrom(jobs: BoardJobInput[]): Map<string, StoredBoardPosting> {
   return new Map(
     jobs.map((job) => [
       job.listing.id,
@@ -88,6 +93,16 @@ function storedFrom(jobs: BoardJobInput[]): Map<string, StoredBoardJob> {
       },
     ]),
   );
+}
+
+/** The row hash the board write keeps for a job of the gitlab board. */
+function rowHash(job: BoardJobInput): string {
+  return boardPostingWrite(
+    job,
+    { site: 'greenhouse', slug: 'gitlab', companyName: 'GitLab' },
+    usdConverter(new Map([['USD', 1]])),
+    new Date('2026-10-15T09:00:00.000Z'),
+  )!.rowHash;
 }
 
 /** The listing without its description. */
@@ -148,9 +163,7 @@ describe('GreenhouseReader', () => {
       expect(list.jobs).toHaveLength(215);
       expect(list.jobs.every((job) => job.description === null)).toBe(true);
       expect(list.jobs.map(bare)).toEqual(content.jobs.map(bare));
-      expect(list.jobs.map((job) => boardJobRow(job).row_hash)).toEqual(
-        content.jobs.map((job) => boardJobRow(job).row_hash),
-      );
+      expect(list.jobs.map(rowHash)).toEqual(content.jobs.map(rowHash));
     });
 
     it('would map some jobs differently without the stored offices', async () => {

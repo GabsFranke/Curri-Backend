@@ -934,50 +934,11 @@ model CompanyBoard {
   last_error           String?        @map("last_error") // redacted, at most 200 chars; logs only
   created_at           DateTime       @default(now()) @map("created_at")
   updated_at           DateTime       @updatedAt @map("updated_at")
-  jobs                 BoardJob[]
   listings             BoardListing[]
 
   @@unique([site, slug_key])
   @@index([site, next_refresh_at])
   @@map("company_boards")
-  @@schema("user_content")
-}
-
-/// One open job of a company board, any age. Not a posting: searches upsert matches into job_postings.
-model BoardJob {
-  id                            String       @id @default(uuid())
-  board_id                      String       @map("board_id")
-  board                         CompanyBoard @relation(fields: [board_id], references: [id], onDelete: Cascade)
-  site                          String
-  external_id                   String       @map("external_id") // = job_postings.external_id
-  title                         String
-  company                       String? // the job's own name (Greenhouse, SmartRecruiters)
-  url                           String       @default("") @db.Text // '' until a SmartRecruiters detail gives it
-  location                      String       @default("")
-  is_remote                     Boolean      @map("is_remote")
-  remote_scope                  String?      @map("remote_scope")
-  location_restrictions         String[]     @default([]) @map("location_restrictions")
-  country                       String?
-  posted_at                     DateTime?    @map("posted_at") @db.Timestamptz(3)
-  source_updated_at             DateTime?    @map("source_updated_at") @db.Timestamptz(3) // Greenhouse updated_at
-  office_names                  String[]     @default([]) @map("office_names") // Greenhouse offices, from the last content read
-  details                       Json         @default("{}") // every other JobListing field the reader set
-  description                   String?      @db.Text // plain text, capped at 12,000; null until fetched
-  description_source_updated_at DateTime?    @map("description_source_updated_at") @db.Timestamptz(3)
-  search_words                  String[]     @map("search_words") // matchWordSet(title)
-  row_hash                      String       @map("row_hash") // sha1 of the mapped listing without the description
-  missed_reads                  Int          @default(0) @map("missed_reads")
-  description_failures          Int          @default(0) @map("description_failures")
-  description_failed_at         DateTime?    @map("description_failed_at") @db.Timestamptz(3) // set: skipped by the backlog until the next list read
-  first_seen_at                 DateTime     @default(now()) @map("first_seen_at") @db.Timestamptz(3)
-  updated_at                    DateTime     @updatedAt @map("updated_at")
-
-  @@unique([site, external_id])
-  @@index([search_words], type: Gin)
-  @@index([board_id])
-  /// Created by hand as ("site", "posted_at" DESC NULLS LAST, "id"): Prisma cannot declare NULLS LAST.
-  @@index([site, posted_at(sort: Desc), id], map: "board_jobs_site_posted_idx")
-  @@map("board_jobs")
   @@schema("user_content")
 }
 
