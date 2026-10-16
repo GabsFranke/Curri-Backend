@@ -8,6 +8,7 @@ import type {
 import { SENIORITIES } from '../../types/job-search.types';
 import type { Seniority } from '../../types/job-search.types';
 import { isCountryCode } from '../countries/countries.util';
+import { matchWordSet } from '../providers/feed-search.util';
 import { httpUrlOrEmpty } from '../providers/safe-url.util';
 import { jobContentHash } from './content-hash.util';
 import {
@@ -55,6 +56,7 @@ export type PostingData = Pick<
   | 'remote_scope'
   | 'expires_at'
   | 'content_hash'
+  | 'search_words'
   | 'last_seen_at'
 > &
   Partial<Pick<JobPosting, 'salary_min_usd' | 'salary_max_usd'>>;
@@ -167,6 +169,8 @@ export function normalizeSource(source: string): string {
  *   for USD) is dropped whole: amounts, currency, period and USD all null.
  *   A salary that cannot be converted cannot be judged and is kept.
  * - `posted_at` and `expires_at` are `null` for a missing or invalid date.
+ * - `search_words` is the {@link matchWordSet} of the stored title, the
+ *   words the board search matches a query against.
  * - `seniority` is the provider's level when it is a known
  *   {@link Seniority}, else {@link classifySeniority} of the title;
  *   `min_years_experience` is the provider's figure when it gives a whole
@@ -233,6 +237,7 @@ export function listingToPostingData(
       : null,
     expires_at: toDate(listing.expiresAt),
     content_hash: jobContentHash({ title, company, description }),
+    search_words: [...matchWordSet(title)],
     last_seen_at: seenAt,
   };
 }

@@ -726,6 +726,7 @@ model JobPosting {
   remote_scope          String?   @map("remote_scope") // 'worldwide' | 'restricted' | 'unknown' (remote, no data); null = on-site
   expires_at            DateTime? @map("expires_at") @db.Timestamptz(3) // provider expiry; past = "may be closed"
   content_hash          String    @map("content_hash") // requirements-cache key (jobContentHash)
+  search_words          String[]  @map("search_words") // matchWordSet(title), for every source; null = not derived yet (the backfill fills it)
   first_seen_at         DateTime  @default(now()) @map("first_seen_at")
   last_seen_at          DateTime  @default(now()) @map("last_seen_at") // last time any provider returned it
   created_at            DateTime  @default(now()) @map("created_at")
@@ -733,7 +734,12 @@ model JobPosting {
 
   user_states UserJobState[]
 
+  // Hand-written partial indexes (migration 20261021100100), invisible to
+  // the differ: job_postings_board_search_idx, job_postings_undescribed_idx,
+  // job_postings_closed_idx, job_postings_underived_idx,
+  // job_postings_salary_idx and job_postings_link_scan_idx.
   @@unique([source, external_id])
+  @@index([search_words], type: Gin, map: "job_postings_search_words_idx")
   @@map("job_postings")
   @@schema("user_content")
 }

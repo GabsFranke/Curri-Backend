@@ -69,6 +69,7 @@ const posting = (id: string): JobPosting =>
     remote_scope: null,
     expires_at: null,
     content_hash: `hash-${id}`,
+    search_words: [],
     first_seen_at: new Date(),
     last_seen_at: new Date(),
     created_at: new Date(),

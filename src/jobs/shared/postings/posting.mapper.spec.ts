@@ -1,5 +1,6 @@
 import type { JobPosting } from '@prisma/client';
 import type { JobListing } from '../../types/job.types';
+import { matchWordSet } from '../providers/feed-search.util';
 import {
   listingToPostingData,
   postingKey,
@@ -282,6 +283,19 @@ describe('posting.mapper', () => {
           SEEN_AT,
         )?.min_years_experience,
       ).toBe(3);
+    });
+
+    it('stores the search words of the title for every source', () => {
+      for (const source of ['jsearch', 'careerjet', 'greenhouse', 'ashby']) {
+        const title = 'Senior Front-End Developers (React)';
+
+        const data = listingToPostingData(listing({ source, title }), SEEN_AT);
+
+        expect(data?.search_words).toEqual([...matchWordSet(title)]);
+      }
+      expect(
+        listingToPostingData(listing({ title: '' }), SEEN_AT)?.search_words,
+      ).toEqual([]);
     });
 
     it('prefers a known provider seniority over the title classifier', () => {

@@ -46,6 +46,7 @@ function row(overrides: Partial<JobPosting> = {}): JobPosting {
     remote_scope: null,
     expires_at: null,
     content_hash: 'hash',
+    search_words: [],
     first_seen_at: at,
     last_seen_at: at,
     created_at: at,
@@ -165,6 +166,13 @@ describe('JobPostingsService', () => {
           company: 'Quillberry Health',
           description: 'x'.repeat(12_000),
         }),
+        search_words: [
+          'senior',
+          'react',
+          'seniorreact',
+          'engineer',
+          'reactengineer',
+        ],
         last_seen_at: seenAt,
       };
       expect(args).toEqual({

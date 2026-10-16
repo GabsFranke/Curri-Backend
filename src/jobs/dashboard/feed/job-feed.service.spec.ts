@@ -92,6 +92,7 @@ function stateRow(overrides: Partial<FeedRow> = {}): FeedRow {
       remote_scope: 'unknown',
       expires_at: null,
       content_hash: 'hash-1',
+      search_words: [],
       first_seen_at: daysAgo(3),
       last_seen_at: daysAgo(0.5),
       created_at: daysAgo(3),
