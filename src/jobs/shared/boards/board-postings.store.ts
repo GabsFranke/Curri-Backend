@@ -41,6 +41,9 @@ export const BOARD_JOB_WRITE_BATCH = 500;
 /** Descriptions fetched, then written in one transaction, at a time. */
 export const BOARD_DESCRIPTION_BATCH = 20;
 
+/** Postings per transaction of the orphan sweep ({@link BoardPostingsStore.closeOrphans}). */
+export const BOARD_ORPHAN_SWEEP_BATCH = 500;
+
 /** What one board write did ({@link BoardPostingsStore.writeBoardRead}). */
 export interface BoardWriteResult {
   /** The board's status after the read. */
@@ -553,6 +556,46 @@ export class BoardPostingsStore {
       warmAt: row?.warm_at ?? null,
       warmedNow: row?.warmed_now === true,
     };
+  }
+
+  /**
+   * One batch of the orphan sweep of a warm site: closes (`expires_at`
+   * now) up to {@link BOARD_ORPHAN_SWEEP_BATCH} open postings of `site`
+   * after `afterId` (in id order) that no board lists, such as those a
+   * search stored from the site's live path. The search shows only
+   * postings a board lists.
+   *
+   * @returns How many it closed, and the last id it looked at (null when
+   *   none was left)
+   */
+  async closeOrphans(
+    tx: Prisma.TransactionClient,
+    site: BoardSite,
+    afterId: string,
+  ): Promise<{ closed: number; lastId: string | null }> {
+    const [row] = await tx.$queryRaw<
+      Array<{ last_id: string | null; closed: number }>
+    >`
+      WITH batch AS (
+        SELECT p.id FROM "user_content"."job_postings" p
+        WHERE p.source = ${site} AND p.expires_at IS NULL
+          AND p.id > ${afterId}
+          AND NOT EXISTS (
+            SELECT 1 FROM "user_content"."board_listings" l
+            WHERE l.posting_id = p.id
+          )
+        ORDER BY p.id
+        LIMIT ${BOARD_ORPHAN_SWEEP_BATCH}
+      ), closed AS (
+        UPDATE "user_content"."job_postings" AS p
+        SET expires_at = now()
+        FROM batch WHERE p.id = batch.id
+        RETURNING p.id
+      )
+      SELECT (SELECT max(id) FROM batch) AS last_id,
+             (SELECT count(*) FROM closed)::int AS closed
+    `;
+    return { closed: row?.closed ?? 0, lastId: row?.last_id ?? null };
   }
 
   /** The board of `site` whose slug is `slug` in any case. */

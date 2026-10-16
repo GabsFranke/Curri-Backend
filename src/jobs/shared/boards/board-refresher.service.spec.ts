@@ -126,6 +126,7 @@ function setup(boards: DueBoard[] = [due('a'), due('b')]) {
       board_listings: 0,
       board_posting_state: 0,
     }),
+    closeOrphans: jest.fn().mockResolvedValue({ closed: 0, lastId: null }),
     boardBySlug: jest.fn(),
     boardJobCounts: jest.fn().mockResolvedValue({ jobs: 3, recent: 1 }),
   };
@@ -264,6 +265,40 @@ describe('BoardRefresher', () => {
       requests: 2,
       bytes: 500_000_000,
     });
+  });
+
+  it('closes the postings no board lists once the site is warm, batch by batch', async () => {
+    const { tx, store, refresher } = setup([due('a')]);
+    store.finishSite.mockResolvedValue({
+      warmAt: new Date(T0),
+      warmedNow: false,
+    });
+    store.closeOrphans
+      .mockResolvedValueOnce({ closed: 500, lastId: 'p-500' })
+      .mockResolvedValueOnce({ closed: 7, lastId: 'p-900' })
+      .mockResolvedValueOnce({ closed: 0, lastId: null });
+
+    await refresher.runSite('greenhouse', options());
+
+    expect(store.closeOrphans.mock.calls).toEqual([
+      [tx, 'greenhouse', ''],
+      [tx, 'greenhouse', 'p-500'],
+      [tx, 'greenhouse', 'p-900'],
+    ]);
+    expect(store.closeOrphans.mock.invocationCallOrder[0]).toBeGreaterThan(
+      store.finishSite.mock.invocationCallOrder[0],
+    );
+    expect(logged(mockLog)).toContain(
+      'Board index greenhouse: 507 postings no board lists closed',
+    );
+  });
+
+  it('closes no posting of a site not warm yet', async () => {
+    const { store, refresher } = setup([due('a')]);
+
+    await refresher.runSite('greenhouse', options());
+
+    expect(store.closeOrphans).not.toHaveBeenCalled();
   });
 
   it('logs one summary line per site', async () => {

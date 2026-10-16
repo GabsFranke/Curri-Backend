@@ -7,8 +7,9 @@
  * boards list (written by its owner, closed only when both have missed it
  * twice), closes and reopens postings with the same id, keeps a closed
  * posting a user holds, parks failed descriptions until the next list
- * read, orders the description backlog, latches a site warm, and rolls
- * a guarded write back once the lease is lost.
+ * read, orders the description backlog, latches a site warm, closes the
+ * postings no board lists, and rolls a guarded write back once the lease
+ * is lost.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -1180,6 +1181,39 @@ describe('board index storage on the catalog, on a real database (5899)', () => 
         await queue.run((tx) => store.finishSite(tx, site, cutoff)),
       ).toEqual({ warmAt: warm.warmAt, warmedNow: false });
     });
+  });
+
+  it('closes the open postings of a site no board lists, batch by batch, and nothing else', async () => {
+    const site = newSite();
+    const otherSite = newSite();
+    const boardId = await board(site);
+    await write(site, boardId, listed(site, [{ id: 'listed' }]));
+    const orphans = await Promise.all(
+      ['o-1', 'o-2', 'o-3'].map((id) => livePosting(site, id)),
+    );
+    const elsewhere = await livePosting(otherSite, 'o-1');
+
+    let after = '';
+    let closed = 0;
+    for (;;) {
+      const batch = await queue.run((tx) =>
+        store.closeOrphans(tx, site, after),
+      );
+      closed += batch.closed;
+      if (batch.lastId === null) {
+        break;
+      }
+      after = batch.lastId;
+    }
+
+    expect(closed).toBe(3);
+    const rows = await postings(site);
+    for (const row of rows) {
+      expect(row.expires_at === null).toBe(row.external_id === 'listed');
+    }
+    expect(rows.filter((row) => orphans.includes(row.id))).toHaveLength(3);
+    const [other] = await postings(otherSite);
+    expect(other).toMatchObject({ id: elsewhere, expires_at: null });
   });
 
   describe('claims', () => {

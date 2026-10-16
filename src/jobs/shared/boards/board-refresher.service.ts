@@ -201,7 +201,10 @@ function describe(error: unknown): string {
  *    {@link BOARD_FAILED_RETRY_AFTER_MS} after their failure;
  * 3. the description backlog ({@link BoardPostingsStore.nextDescriptionBatch}),
  *    written {@link BOARD_DESCRIPTION_BATCH} at a time, until it is empty;
- * 4. the site's end: `last_run_at`, the warm latch, and one summary line.
+ * 4. the site's end: `last_run_at`, the warm latch, and one summary line;
+ *    once the site is warm, the orphan sweep
+ *    ({@link BoardPostingsStore.closeOrphans}) first closes the site's
+ *    postings no board lists, so its search shows only listed jobs.
  *
  * Salaries are converted at the stored exchange rates, read once at the
  * start of each pass ({@link CurrencyRatesReader}).
@@ -358,6 +361,9 @@ export class BoardRefresher {
       this.logger.log(
         `Board index ${site} is warm: every starter and crawl board was read and every recent job described`,
       );
+    }
+    if (warm.warmAt && !options.signal?.aborted) {
+      await this.closeOrphans(site, options.signal);
     }
     const summary = await this.summarize(
       pass,
@@ -623,6 +629,34 @@ export class BoardRefresher {
     );
     await this.sleep(pauseMs, pass.options.signal);
     return !pass.options.signal?.aborted;
+  }
+
+  /**
+   * The orphan sweep of a warm site, one guarded transaction per batch
+   * ({@link BoardPostingsStore.closeOrphans}); logs how many it closed.
+   */
+  private async closeOrphans(
+    site: BoardSite,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    let closed = 0;
+    let after = '';
+    for (;;) {
+      const batch = await this.queue.run(
+        (tx) => this.store.closeOrphans(tx, site, after),
+        signal,
+      );
+      closed += batch.closed;
+      if (batch.lastId === null || signal?.aborted) {
+        break;
+      }
+      after = batch.lastId;
+    }
+    if (closed > 0) {
+      this.logger.log(
+        `Board index ${site}: ${count(closed)} postings no board lists closed`,
+      );
+    }
   }
 
   /** Fetches the backlog's descriptions until it is empty or the pass stops. */
