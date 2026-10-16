@@ -12,6 +12,7 @@ import {
   SALARY_MIN_PLAUSIBLE_USD,
 } from '../postings/posting.constants';
 import { PROVIDER_USER_AGENT } from '../providers/http/provider-http-client';
+import { usdConverter } from './usd-converter';
 
 /**
  * Exchange Rate API (open access, no key): units of each currency per 1 USD,
@@ -280,15 +281,7 @@ export class ExchangeRatesService
     amount: number | null | undefined,
     currency: string | null | undefined,
   ): number | null {
-    if (typeof amount !== 'number' || !Number.isFinite(amount)) {
-      return null;
-    }
-    const code = currency?.trim().toUpperCase();
-    const rate = code ? this.usdPerUnit.get(code) : undefined;
-    if (rate === undefined) {
-      return null;
-    }
-    return code === 'USD' ? Math.round(amount) : Math.round(amount * rate);
+    return usdConverter(this.usdPerUnit)(amount, currency);
   }
 
   /**
