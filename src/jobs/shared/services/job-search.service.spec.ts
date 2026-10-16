@@ -1,6 +1,8 @@
 import type { JobPosting, ProviderQueryFetch } from '@prisma/client';
 import {
   DEFAULT_MAX_PAGES_PER_QUERY,
+  GATHER_UNLOGGED_MAX_KEPT,
+  GATHER_UNLOGGED_REUSE_MS,
   JobSearchService,
   PROVIDER_BUDGET_MAX_CALLS,
   PROVIDER_BUDGET_MAX_USERS,
@@ -3649,6 +3651,96 @@ describe('JobSearchService.gather (the public board search)', () => {
       await service.gather([{ query: 'react' }], WAIT);
       expect(partial.searchPage).toHaveBeenCalledTimes(2);
     });
+
+    const failingSite = () =>
+      new ProviderA(async () => {
+        throw new JobProviderError('provider-a', 'http', 'HTTP 500');
+      });
+    const words = (from: number, to: number): SearchQuery[] =>
+      Array.from({ length: to - from }, (_, n) => ({
+        query: `word ${from + n}`,
+      }));
+
+    it('touches only the expired kept calls, however many are kept', async () => {
+      const failing = failingSite();
+      const { service } = buildHarness([failing]);
+      const state = service as unknown as {
+        flights: Map<string, { settledAt?: number }>;
+        maxKeptFlights: number;
+      };
+      // Above the bound, to keep 10,000 calls.
+      state.maxKeptFlights = 10_000;
+      await service.gather(words(0, 3), WAIT);
+      jest.setSystemTime(START + 10_000);
+      await service.gather(words(3, 10_000), WAIT);
+      expect(state.flights.size).toBe(10_000);
+      let reads = 0;
+      for (const flight of state.flights.values()) {
+        const settledAt = flight.settledAt;
+        Object.defineProperty(flight, 'settledAt', {
+          get: () => {
+            reads += 1;
+            return settledAt;
+          },
+          configurable: true,
+        });
+      }
+
+      jest.setSystemTime(START + GATHER_UNLOGGED_REUSE_MS);
+      await service.gather([{ query: 'another word' }], WAIT);
+
+      // The 3 expired, then the first still in its window, which stops it.
+      expect(reads).toBe(4);
+      expect(state.flights.size).toBe(10_000 - 3 + 1);
+      expect(failing.search).toHaveBeenCalledTimes(10_001);
+    });
+
+    it(`keeps at most ${GATHER_UNLOGGED_MAX_KEPT} calls, dropping the oldest, which are then called again`, async () => {
+      const failing = failingSite();
+      const { service } = buildHarness([failing]);
+      const callsOf = (word: string) =>
+        failing.search.mock.calls.filter(([query]) => query.query === word)
+          .length;
+      for (const word of ['old 0', 'old 1', 'old 2']) {
+        await service.gather([{ query: word }], WAIT);
+      }
+      await service.gather(words(0, GATHER_UNLOGGED_MAX_KEPT - 1), WAIT);
+
+      await service.gather([{ query: 'old 2' }], WAIT);
+      expect(callsOf('old 2')).toBe(1);
+      await service.gather([{ query: 'old 0' }, { query: 'old 1' }], WAIT);
+      expect([callsOf('old 0'), callsOf('old 1')]).toEqual([2, 2]);
+    });
+  });
+
+  it('logs a call its request queue refused (its turn would pass the deadline) at debug, and a real failure at warn', async () => {
+    const refused = new ProviderA(async () => {
+      throw new JobProviderError(
+        'provider-a',
+        'timeout',
+        "provider-a request not sent: its turn would come 31000ms from now, after the caller's deadline",
+        { notSent: true },
+      );
+    });
+    const failing = new ProviderB(async () => {
+      throw new JobProviderError('provider-b', 'http', 'HTTP 500');
+    });
+    const { service, logger } = buildHarness([refused, failing]);
+    const lines = (log: jest.Mock) =>
+      log.mock.calls.map(([line]) => String(line));
+
+    const answer = await service.gather([{ query: 'react' }], WAIT);
+
+    expect(answer).toMatchObject({ pending: false, degraded: true });
+    expect(
+      lines(logger.warn).filter((line) => line.includes('provider-a')),
+    ).toEqual([]);
+    expect(
+      lines(logger.debug).filter((line) => line.includes('provider-a')),
+    ).not.toEqual([]);
+    expect(
+      lines(logger.warn).filter((line) => line.includes('provider-b')),
+    ).not.toEqual([]);
   });
 
   it('logs a call that fails after the answer left, and leaves nothing unhandled', async () => {

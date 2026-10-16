@@ -88,6 +88,16 @@ export const PROVIDER_BUDGET_MAX_USERS = 10_000;
  */
 export const GATHER_UNLOGGED_REUSE_MS = 90_000;
 
+/**
+ * Most finished unlogged calls the public board's search keeps for reuse
+ * ({@link GATHER_UNLOGGED_REUSE_MS}). Past it the oldest is dropped, and
+ * the next request for it calls the site again: it bounds memory only.
+ */
+export const GATHER_UNLOGGED_MAX_KEPT = 2_000;
+
+/** Kept calls past their reuse window are swept at most this often. */
+const FLIGHT_SWEEP_INTERVAL_MS = 1_000;
+
 /** Options of {@link JobSearchService.gather}. */
 export interface GatherOptions {
   /** How long to wait for the tasks before answering. */
@@ -342,6 +352,14 @@ export class JobSearchService {
    * source, query key and filter key ({@link gather}).
    */
   private readonly flights = new Map<string, Flight>();
+  /**
+   * The flights finished unlogged (kept for reuse), oldest first: expiry
+   * and the bound drop them from the head.
+   */
+  private readonly keptFlights = new Map<string, Flight>();
+  /** Most flights kept ({@link GATHER_UNLOGGED_MAX_KEPT}). */
+  private readonly maxKeptFlights = GATHER_UNLOGGED_MAX_KEPT;
+  private lastFlightSweep = 0;
 
   constructor(
     private readonly providerRegistry: ProviderRegistry,
@@ -464,7 +482,8 @@ export class JobSearchService {
    * - Single flight per instance, by source, query key and filter key: a
    *   request joins a running call instead of starting another; a
    *   finished call that was not logged (a failure, an incomplete answer)
-   *   is reused for {@link GATHER_UNLOGGED_REUSE_MS}.
+   *   is reused for {@link GATHER_UNLOGGED_REUSE_MS}, at most
+   *   {@link GATHER_UNLOGGED_MAX_KEPT} of them (the oldest dropped first).
    * - A task still running when the answer leaves keeps going, within the
    *   per-call timeout, and writes as any search does; its failure is
    *   logged, never thrown.
@@ -558,34 +577,35 @@ export class JobSearchService {
    * call but never starts one, so a request with the end user never waits
    * on a log read that cannot call. Every flight's outcome is handled
    * here, so a call that fails after its request answered is logged and
-   * nothing is left unhandled.
+   * nothing is left unhandled; a call its request queue refused (never
+   * sent) is logged at debug only.
    */
   private sharedFirstPage(
     task: FanOutTask,
     call: FirstPageCall,
   ): Promise<TaskOutcome> {
     const now = Date.now();
-    for (const [key, flight] of this.flights) {
-      if (
-        flight.settledAt !== undefined &&
-        now - flight.settledAt >= GATHER_UNLOGGED_REUSE_MS
-      ) {
-        this.flights.delete(key);
-      }
-    }
+    this.sweepKeptFlights(now);
     const key = [
       normalizeSource(task.provider.source),
       this.queryLog.queryKey(task.query.text),
       task.query.filterKey,
     ].join('|');
     const current = this.flights.get(key);
-    if (current) {
+    if (
+      current &&
+      (current.settledAt === undefined ||
+        now - current.settledAt < GATHER_UNLOGGED_REUSE_MS)
+    ) {
       return current.outcome;
     }
     if (task.logOnly) {
       return this.firstPage(task, call);
     }
 
+    if (current) {
+      this.dropKeptFlight(key, current);
+    }
     const flight: Flight = { outcome: this.firstPage(task, call) };
     this.flights.set(key, flight);
     flight.outcome.then(
@@ -594,19 +614,71 @@ export class JobSearchService {
           'fetched' in outcome &&
           outcome.fetched.pages.some((page) => page.incomplete);
         if (unlogged) {
-          flight.settledAt = Date.now();
+          this.keepFlight(key, flight);
         } else if (this.flights.get(key) === flight) {
           this.flights.delete(key);
         }
       },
       (error: unknown) => {
-        flight.settledAt = Date.now();
-        this.logger.warn(
-          `Board search: ${task.provider.source} "${task.query.text}" failed: ${this.describeError(error)}`,
-        );
+        this.keepFlight(key, flight);
+        const source = task.provider.source;
+        if (error instanceof JobProviderError && error.notSent) {
+          this.logger.debug(
+            `Board search: ${source} "${task.query.text}" not sent: ${this.describeError(error)}`,
+          );
+        } else {
+          this.logger.warn(
+            `Board search: ${source} "${task.query.text}" failed: ${this.describeError(error)}`,
+          );
+        }
       },
     );
     return flight.outcome;
+  }
+
+  /**
+   * Keeps a flight that finished unlogged for reuse, newest last, dropping
+   * the oldest kept past {@link GATHER_UNLOGGED_MAX_KEPT}.
+   */
+  private keepFlight(key: string, flight: Flight): void {
+    flight.settledAt = Date.now();
+    if (this.flights.get(key) !== flight) {
+      return;
+    }
+    this.keptFlights.delete(key);
+    this.keptFlights.set(key, flight);
+    for (const [oldKey, old] of this.keptFlights) {
+      if (this.keptFlights.size <= this.maxKeptFlights) {
+        break;
+      }
+      this.dropKeptFlight(oldKey, old);
+    }
+  }
+
+  /**
+   * Drops the kept flights past {@link GATHER_UNLOGGED_REUSE_MS}, oldest
+   * first, stopping at the first still in its window, so it touches only
+   * the expired. Runs at most once per {@link FLIGHT_SWEEP_INTERVAL_MS};
+   * a lookup in between still refuses an expired flight.
+   */
+  private sweepKeptFlights(now: number): void {
+    if (now - this.lastFlightSweep < FLIGHT_SWEEP_INTERVAL_MS) {
+      return;
+    }
+    this.lastFlightSweep = now;
+    for (const [key, flight] of this.keptFlights) {
+      if (now - (flight.settledAt ?? now) < GATHER_UNLOGGED_REUSE_MS) {
+        break;
+      }
+      this.dropKeptFlight(key, flight);
+    }
+  }
+
+  private dropKeptFlight(key: string, flight: Flight): void {
+    this.keptFlights.delete(key);
+    if (this.flights.get(key) === flight) {
+      this.flights.delete(key);
+    }
   }
 
   /**
@@ -1154,9 +1226,19 @@ export class JobSearchService {
           query: query.text,
           reason: failureReason(outcome.reason),
         });
-        this.logger.warn(
-          `Provider ${provider.source} failed for query "${query.text}": ${this.describeError(outcome.reason)}; continuing with degraded results`,
-        );
+        if (
+          outcome.reason instanceof JobProviderError &&
+          outcome.reason.notSent
+        ) {
+          // Its request queue refused it: no request reached the provider.
+          this.logger.debug(
+            `Provider ${provider.source} did not send query "${query.text}": ${this.describeError(outcome.reason)}; continuing with degraded results`,
+          );
+        } else {
+          this.logger.warn(
+            `Provider ${provider.source} failed for query "${query.text}": ${this.describeError(outcome.reason)}; continuing with degraded results`,
+          );
+        }
         return;
       }
 
