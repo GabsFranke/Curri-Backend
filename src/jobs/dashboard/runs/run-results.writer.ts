@@ -63,6 +63,12 @@ export class RunResultsWriter {
    * user hid any of its copies, so which copy deduplication keeps (it can
    * change between runs) never brings a job back as new.
    *
+   * A posting deleted since the search read it (a closed board posting
+   * the board index pruned) is skipped: the postings are first locked
+   * `FOR KEY SHARE` in id order, which keeps them from being deleted until
+   * the transaction ends, and the ids not found are dropped, so the rows
+   * insert without a foreign key error.
+   *
    * @param postingIds - the run's deduplicated postings in provider order
    * @param copies - other postings merged into a kept one, by its id
    * @returns how many postings entered the feed with this run
@@ -75,12 +81,23 @@ export class RunResultsWriter {
     foundAt: Date,
     copies: Record<string, string[]> = {},
   ): Promise<number> {
-    const ids = await this.chooseCopies(
+    const chosen = await this.chooseCopies(
       tx,
       userId,
       [...new Set(postingIds)],
       copies,
     );
+    if (chosen.length === 0) {
+      return 0;
+    }
+    const stored = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM "user_content"."job_postings"
+      WHERE id = ANY(${chosen}::text[])
+      ORDER BY id
+      FOR KEY SHARE
+    `;
+    const present = new Set(stored.map((row) => row.id));
+    const ids = chosen.filter((id) => present.has(id));
     if (ids.length === 0) {
       return 0;
     }

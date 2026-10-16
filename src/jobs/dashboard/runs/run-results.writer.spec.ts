@@ -13,6 +13,7 @@ describe('RunResultsWriter', () => {
   let tx: {
     userJobState: Record<'findMany' | 'createMany' | 'updateMany', jest.Mock>;
     $executeRaw: jest.Mock;
+    $queryRaw: jest.Mock;
   };
   const writer = new RunResultsWriter();
   const asTx = () => tx as unknown as Prisma.TransactionClient;
@@ -29,6 +30,12 @@ describe('RunResultsWriter', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       $executeRaw: jest.fn().mockResolvedValue(1),
+      // The posting lock: every id is stored.
+      $queryRaw: jest
+        .fn()
+        .mockImplementation((_sql: unknown, ids: string[]) =>
+          Promise.resolve(ids.map((id) => ({ id }))),
+        ),
     };
   });
 
@@ -68,6 +75,32 @@ describe('RunResultsWriter', () => {
       });
       expect(tx.userJobState.updateMany).not.toHaveBeenCalled();
       expect(tx.$executeRaw).not.toHaveBeenCalled();
+    });
+
+    it('locks the postings and skips one no longer stored', async () => {
+      tx.$queryRaw.mockResolvedValue([{ id: 'p1' }, { id: 'p3' }]);
+
+      const added = await writer.recordSearchResults(
+        asTx(),
+        USER,
+        'run-1',
+        ['p3', 'p2', 'p1'],
+        foundAt,
+      );
+
+      expect(added).toBe(2);
+      const [strings, ids] = tx.$queryRaw.mock.calls[0] as [string[], string[]];
+      expect(strings.join('?').replace(/\s+/g, ' ')).toContain(
+        'ORDER BY id FOR KEY SHARE',
+      );
+      expect(ids).toEqual(['p3', 'p2', 'p1']);
+      expect(tx.userJobState.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({ posting_id: 'p3', relevance_rank: 0 }),
+          expect.objectContaining({ posting_id: 'p1', relevance_rank: 1 }),
+        ],
+        skipDuplicates: true,
+      });
     });
 
     it('moves every known posting to this run in one statement, without touching first_found_at or user state', async () => {

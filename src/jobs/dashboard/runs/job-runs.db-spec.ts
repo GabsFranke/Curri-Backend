@@ -1078,6 +1078,36 @@ describe('job runs on a real database (5899)', () => {
         });
       }
     });
+
+    it('skips a posting deleted after the search read it, and records the others', async () => {
+      const userId = await createUser();
+      const rows = await h.postings.upsertListings(
+        listingsFor(`gone ${randomUUID().slice(0, 8)}`).slice(0, 3),
+      );
+      const [kept, gone, other] = rows.map((row) => row.id);
+      // A closed board posting the board index pruned meanwhile.
+      await h.prisma.jobPosting.delete({ where: { id: gone } });
+      const run = await h.prisma.jobSearchRun.create({
+        data: { auth0_user_id: userId, status: 'running', queries: ['x'] },
+      });
+
+      const added = await h.prisma.$transaction((tx) =>
+        h.writer.recordSearchResults(
+          tx,
+          userId,
+          run.id,
+          [kept, gone, other],
+          new Date('2026-10-08T10:00:00.000Z'),
+        ),
+      );
+
+      expect(added).toBe(2);
+      const states = await h.prisma.userJobState.findMany({
+        where: { auth0_user_id: userId },
+        orderBy: { relevance_rank: 'asc' },
+      });
+      expect(states.map((row) => row.posting_id)).toEqual([kept, other]);
+    });
   });
 
   describe('merged copies', () => {
