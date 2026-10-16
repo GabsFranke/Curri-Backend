@@ -1216,6 +1216,81 @@ describe('board index storage on the catalog, on a real database (5899)', () => 
     expect(other).toMatchObject({ id: elsewhere, expires_at: null });
   });
 
+  it('locks the stored postings of a batch in key order before writing, so a search upserting the same postings waits instead of deadlocking', async () => {
+    const site = newSite();
+    const boardId = await board(site);
+    await write(site, boardId, listed(site, [{ id: 'a' }, { id: 'b' }]));
+    await write(site, boardId, listed(site, [{ id: 'b' }]));
+    await write(site, boardId, listed(site, [{ id: 'b' }]));
+    const [a, b] = await postings(site);
+    expect([a.external_id, a.expires_at !== null, b.external_id]).toEqual([
+      'a',
+      true,
+      'b',
+    ]);
+    /** Resolves once some session waits on a lock of a posting. */
+    const untilALockWait = async (): Promise<void> => {
+      for (let tries = 0; tries < 200; tries += 1) {
+        const [{ waiting }] = await prisma.$queryRaw<
+          Array<{ waiting: number }>
+        >`
+          SELECT count(*)::int AS waiting FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'
+            AND query LIKE '%job_postings%'
+        `;
+        if (waiting > 0) {
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error('The board write never waited on a lock');
+    };
+
+    // A search upsert of [a, b] in key order, one row at a time: it holds a
+    // while the board write reopens a and rewrites b (a new title).
+    let boardWrite: Promise<unknown> = Promise.resolve();
+    const search = prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`
+          UPDATE "user_content"."job_postings"
+          SET last_seen_at = now() AT TIME ZONE 'UTC' WHERE id = ${a.id}
+        `;
+        boardWrite = write(
+          site,
+          boardId,
+          listed(site, [{ id: 'a' }, { id: 'b', title: 'Staff Engineer' }]),
+        );
+        boardWrite.catch(() => undefined);
+        await untilALockWait();
+        await tx.$executeRaw`
+          UPDATE "user_content"."job_postings"
+          SET last_seen_at = now() AT TIME ZONE 'UTC' WHERE id = ${b.id}
+        `;
+      },
+      { timeout: 20_000 },
+    );
+    // Each side's outcome: fulfilled, or the end of its error (40P01 for a
+    // deadlock).
+    const outcome = (settled: PromiseSettledResult<unknown>): string =>
+      settled.status === 'fulfilled'
+        ? 'fulfilled'
+        : String((settled.reason as Error).message).slice(-160);
+    const [searched] = await Promise.allSettled([search]);
+    const [boarded] = await Promise.allSettled([boardWrite]);
+
+    expect([outcome(searched), outcome(boarded)]).toEqual([
+      'fulfilled',
+      'fulfilled',
+    ]);
+    const after = await postings(site);
+    expect(
+      after.map((row) => [row.external_id, row.expires_at, row.title]),
+    ).toEqual([
+      ['a', null, 'Engineer a'],
+      ['b', null, 'Staff Engineer'],
+    ]);
+  });
+
   describe('claims', () => {
     it('counts an unfinished read and moves the board on; a release undoes it', async () => {
       const site = newSite();

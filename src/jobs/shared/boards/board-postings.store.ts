@@ -143,11 +143,16 @@ function boardNameAfterRead(
  * board is locked and its name worked out, each listed job's write is
  * built in code ({@link boardPostingWrite}), and its jobs are written in
  * batches of {@link BOARD_JOB_WRITE_BATCH}, sorted by key as the search
- * upsert sorts them, so the two never deadlock. A posting is written only
- * when it is new, or when this board owns it (its earliest listing, or no
- * listing at all) and its row hash or text changed, it has no state yet,
- * or a search wrote it since the job did; an unchanged job costs no
- * statement. Every listing of the board the read did not list misses a
+ * upsert sorts them. Each batch locks the stored postings it rewrites or
+ * reopens in key order before any write, so a search upserting them waits
+ * for the batch. A deadlock is still possible (a search inserting a new
+ * posting the batch also inserts, or holding a posting the closing locks
+ * after the batches); Postgres then rolls one side back, and a board
+ * write rolled back counts as the board's failed read. A posting is
+ * written only when it is new, or when this board owns it (its earliest
+ * listing, or no listing at all) and its row hash or text changed, it has
+ * no state yet, or a search wrote it since the job did; an unchanged job
+ * costs no statement. Every listing of the board the read did not list misses a
  * read; at {@link BOARD_CLOSE_AFTER_MISSES} it is deleted, and a posting
  * no board lists any more is closed (`expires_at` now: "May be closed").
  * A listed posting that was closed opens again, with the same id. A 404 or
@@ -793,6 +798,21 @@ export class BoardPostingsStore {
       }
     }
 
+    // Every stored posting the batch writes (rewritten or reopened), locked
+    // in key order before any write, as the search upsert locks them: a
+    // search upserting the same postings waits instead of deadlocking.
+    const writtenIds = new Set([
+      ...upserts.flatMap(({ row }) => (row ? [row.id] : [])),
+      ...reopen,
+    ]);
+    await this.lockPostings(
+      tx,
+      [...stored.values()]
+        .filter((row) => writtenIds.has(row.id))
+        .sort((a, b) => byKey(a.external_id, b.external_id))
+        .map((row) => row.id),
+    );
+
     // A changed job the read gave no text for keeps its stored text, so
     // its content hash and years come from the whole text.
     if (textNeeded.length > 0) {
@@ -884,7 +904,6 @@ export class BoardPostingsStore {
       `;
     }
     if (reopen.length > 0) {
-      await this.lockPostings(tx, reopen);
       await tx.$executeRaw`
         UPDATE "user_content"."job_postings"
         SET expires_at = NULL, last_seen_at = ${UTC_NOW}
@@ -1056,8 +1075,9 @@ export class BoardPostingsStore {
 
   /**
    * Locks the postings of `ids` in that order (the search upsert's key
-   * order), as an update of them would, so a search upsert of the same
-   * rows cannot deadlock with the update that follows.
+   * order, for every caller), as an update of them would. One call is
+   * ordered; two calls in one transaction are not ordered together, so a
+   * batch takes every lock it needs in one call before its writes.
    */
   private async lockPostings(
     tx: Prisma.TransactionClient,

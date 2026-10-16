@@ -173,6 +173,26 @@ export function isDataWriteError(error: unknown): boolean {
 }
 
 /**
+ * Whether a failed write lost a lock conflict to another writer and was
+ * rolled back: a deadlock (SQLSTATE 40P01) or a serialization failure
+ * (40001), as Prisma reports them for a raw query (P2010) or a model
+ * query (P2034). Such a board write is not tried again in its
+ * transaction: it counts as the board's failed read.
+ */
+export function isLockConflictError(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
+    return false;
+  }
+  if (error.code === 'P2034') {
+    return true;
+  }
+  const sqlState = (error.meta as { code?: unknown } | undefined)?.code;
+  return (
+    error.code === 'P2010' && (sqlState === '40P01' || sqlState === '40001')
+  );
+}
+
+/**
  * Whether a failed write counts as a failure of the board or job it
  * wrote, and the pass carries on: it failed on its own data
  * ({@link isDataWriteError}) or ran past its transaction timeout
@@ -499,8 +519,10 @@ export class BoardRefresher {
   /**
    * Claims, reads and writes one board; a throttle pauses the site and
    * reads it again. A write that fails on its data or runs past its
-   * transaction timeout ({@link failedOnItsOwn}) counts as a failed read
-   * of the board, written in a transaction of its own.
+   * transaction timeout ({@link failedOnItsOwn}), or loses a lock conflict
+   * to a search writing the same postings ({@link isLockConflictError}),
+   * counts as a failed read of the board, written in a transaction of its
+   * own.
    *
    * @throws BoardLeaseLostError when a write finds the lease lost; any
    *   other write error (the database unreachable after the write
@@ -560,7 +582,7 @@ export class BoardRefresher {
       pass.outcomes.set(board.id, outcome);
       return outcome;
     } catch (error) {
-      if (!failedOnItsOwn(error)) {
+      if (!failedOnItsOwn(error) && !isLockConflictError(error)) {
         throw error;
       }
       this.logger.warn(

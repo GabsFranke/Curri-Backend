@@ -14,6 +14,7 @@ import {
   BoardRefresher,
   formatDuration,
   isDataWriteError,
+  isLockConflictError,
 } from './board-refresher.service';
 import type { BoardRegistryService, DueBoard } from './board-registry.service';
 import type { BoardSite } from './board-sites';
@@ -512,6 +513,47 @@ describe('BoardRefresher', () => {
       expect(summary).toMatchObject({ ended: 'finished', withJobs: 2 });
       expect(store.finishSite).toHaveBeenCalledTimes(1);
     });
+
+    it.each([
+      ['a deadlock', rawQueryError('40P01', 'ERROR: deadlock detected')],
+      [
+        'a serialization failure',
+        rawQueryError(
+          '40001',
+          'ERROR: could not serialize access due to concurrent update',
+        ),
+      ],
+      [
+        'a write conflict Prisma reports as P2034',
+        new Prisma.PrismaClientKnownRequestError(
+          'Transaction failed due to a write conflict or a deadlock. Please retry your transaction',
+          { code: 'P2034', clientVersion: '6.19.0' },
+        ),
+      ],
+    ])(
+      'include a write that lost to another writer (%s), not tried again in it, and the next board is read',
+      async (_label, error) => {
+        const { store, reader, refresher } = setup([due('a'), due('b')]);
+        store.writeBoardRead.mockRejectedValueOnce(error);
+
+        const summary = await refresher.runSite('greenhouse', options());
+
+        expect(store.writeBoardFailure).toHaveBeenCalledWith(
+          expect.anything(),
+          'id-a',
+          `write failed: ${error.message}`,
+          expect.any(Date),
+        );
+        expect(logged(mockWarn)).toContain(
+          `Board index greenhouse: could not write board "a": ${error.message}`,
+        );
+        // Read again only once, at the end, as any failed board.
+        expect(
+          reader.readBoard.mock.calls.map(([board]) => board.slug),
+        ).toEqual(['a', 'b', 'a']);
+        expect(summary).toMatchObject({ ended: 'finished', withJobs: 2 });
+      },
+    );
 
     it('never log a URL', async () => {
       const { reader, refresher } = setup([due('a')]);
@@ -1020,6 +1062,28 @@ describe('BoardRefresher', () => {
             new Error('invalid input syntax'),
           ].map(isDataWriteError),
         ).toEqual(Array(10).fill(false));
+      });
+    });
+
+    describe('isLockConflictError', () => {
+      it('is true only for a deadlock or a serialization failure', () => {
+        expect(
+          [
+            rawQueryError('40P01', 'deadlock detected'),
+            rawQueryError('40001', 'could not serialize access'),
+            requestError('P2034'),
+          ].map(isLockConflictError),
+        ).toEqual([true, true, true]);
+        expect(
+          [
+            rawQueryError('22P02', 'invalid input syntax'),
+            rawQueryError('55P03', 'lock not available'),
+            requestError('P2010'),
+            requestError('P1001'),
+            requestError('P2028'),
+            new Error('deadlock detected'),
+          ].map(isLockConflictError),
+        ).toEqual(Array(6).fill(false));
       });
     });
 
