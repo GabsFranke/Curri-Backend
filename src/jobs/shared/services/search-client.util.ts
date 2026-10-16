@@ -1,6 +1,13 @@
 import { isIP } from 'net';
 import type { Request } from 'express';
 import type { SearchClient } from '../../interfaces/job-provider.interface';
+import {
+  firstHeader,
+  isTrustedSsrRequest,
+  JOBS_CLIENT_IP_HEADER,
+  JOBS_CLIENT_UA_HEADER,
+  type TrackerRequest,
+} from '../../public/public-throttle.util';
 
 /** Longest User-Agent passed on; longer ones are cut. */
 const MAX_USER_AGENT_LENGTH = 512;
@@ -53,6 +60,32 @@ export function searchClientOf(
     return undefined;
   }
   return { ip, userAgent: userAgent.slice(0, MAX_USER_AGENT_LENGTH) };
+}
+
+/**
+ * The end user of a public board request: on a trusted SSR request
+ * ({@link isTrustedSsrRequest}) the visitor's IP and User-Agent the
+ * Next.js server forwards (`x-curri-client-ip`, `x-curri-client-ua`),
+ * under the same rules as {@link searchClientOf}; on any other request
+ * {@link searchClientOf} of the request itself, so headers from the open
+ * internet are never trusted. Never stored or logged.
+ *
+ * @param env - Defaults to `process.env`; injectable for tests.
+ */
+export function boardSearchClientOf(
+  req: TrackerRequest,
+  env: NodeJS.ProcessEnv = process.env,
+): SearchClient | undefined {
+  if (!isTrustedSsrRequest(req)) {
+    return searchClientOf({ ip: req.ip, headers: req.headers ?? {} }, env);
+  }
+  return searchClientOf(
+    {
+      ip: firstHeader(req, JOBS_CLIENT_IP_HEADER),
+      headers: { 'user-agent': firstHeader(req, JOBS_CLIENT_UA_HEADER) },
+    },
+    env,
+  );
 }
 
 /**

@@ -10,6 +10,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { ResultInterceptor } from './common/interceptors/result.interceptor';
 import { LoggerService } from './logger/logger.service';
 import { rotateLogs } from './logger/log-rotation.util';
+import { trustProxyHops } from './common/utils/trust-proxy.utils';
 
 /**
  * Validate Lemon Squeezy configuration at startup
@@ -115,6 +116,14 @@ async function bootstrap() {
   process.on('uncaughtException', (error) => {
     logger.error(`Uncaught Exception thrown: ${error.stack}`);
   });
+
+  // Behind a proxy (Cloud Run), req.ip is the visitor's address only when
+  // Express trusts that many hops: per-IP throttling and the job sites that
+  // need the end user read it.
+  const hops = trustProxyHops(process.env.TRUST_PROXY_HOPS);
+  if (hops !== undefined) {
+    app.set('trust proxy', hops);
+  }
 
   // Security: Helmet middleware for security headers
   app.use(

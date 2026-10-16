@@ -8,6 +8,12 @@ export const JOBS_SSR_KEY_HEADER = 'x-curri-ssr-key';
 /** Header in which the SSR server forwards the end user's IP. */
 export const JOBS_CLIENT_IP_HEADER = 'x-curri-client-ip';
 
+/**
+ * Header in which the SSR server forwards the end user's User-Agent (cut
+ * to 512 characters), for the job sites that need the end user.
+ */
+export const JOBS_CLIENT_UA_HEADER = 'x-curri-client-ua';
+
 /** The request fields {@link publicJobsTracker} reads. */
 export interface TrackerRequest {
   ip?: string;
