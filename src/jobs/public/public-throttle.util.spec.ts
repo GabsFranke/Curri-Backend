@@ -1,6 +1,9 @@
 import {
+  isTrustedSsrRequest,
   JOBS_CLIENT_IP_HEADER,
   JOBS_SSR_KEY_HEADER,
+  PUBLIC_JOBS_RATE_LIMIT,
+  PUBLIC_JOBS_THROTTLE,
   publicJobsTracker,
 } from './public-throttle.util';
 
@@ -104,5 +107,50 @@ describe('publicJobsTracker', () => {
 
   it('returns an empty string when the request has no IP or headers', () => {
     expect(publicJobsTracker({})).toBe('');
+  });
+});
+
+describe('isTrustedSsrRequest', () => {
+  const KEY = 'shared-ssr-key';
+
+  afterEach(() => {
+    delete process.env.JOBS_SSR_SHARED_KEY;
+  });
+
+  it('is true only when the SSR key header equals the configured key', () => {
+    process.env.JOBS_SSR_SHARED_KEY = KEY;
+
+    expect(
+      isTrustedSsrRequest({ headers: { [JOBS_SSR_KEY_HEADER]: KEY } }),
+    ).toBe(true);
+    expect(
+      isTrustedSsrRequest({ headers: { [JOBS_SSR_KEY_HEADER]: [KEY, 'x'] } }),
+    ).toBe(true);
+    expect(
+      isTrustedSsrRequest({ headers: { [JOBS_SSR_KEY_HEADER]: 'nope' } }),
+    ).toBe(false);
+    expect(isTrustedSsrRequest({ headers: {} })).toBe(false);
+    expect(isTrustedSsrRequest({})).toBe(false);
+  });
+
+  it('is false whatever the header when no key is configured', () => {
+    expect(
+      isTrustedSsrRequest({ headers: { [JOBS_SSR_KEY_HEADER]: '' } }),
+    ).toBe(false);
+    process.env.JOBS_SSR_SHARED_KEY = '';
+    expect(
+      isTrustedSsrRequest({ headers: { [JOBS_SSR_KEY_HEADER]: '' } }),
+    ).toBe(false);
+  });
+});
+
+describe('PUBLIC_JOBS_THROTTLE', () => {
+  it('limits the long window to 60 a minute and tracks every throttler by the public tracker', () => {
+    expect(PUBLIC_JOBS_RATE_LIMIT).toBe(60);
+    expect(PUBLIC_JOBS_THROTTLE).toEqual({
+      short: { getTracker: publicJobsTracker },
+      medium: { getTracker: publicJobsTracker },
+      long: { limit: 60, ttl: 60_000, getTracker: publicJobsTracker },
+    });
   });
 });

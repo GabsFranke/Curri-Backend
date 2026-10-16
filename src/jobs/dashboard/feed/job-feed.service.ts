@@ -12,7 +12,15 @@ import {
   JobCacheService,
   KEYWORD_FALLBACK_MODEL,
 } from '../../shared/cache/job-cache.service';
-import { isCountryCode } from '../../shared/countries/countries.util';
+import {
+  type FeedStack,
+  loadedStacks,
+  pageStackKey,
+  pageStacks,
+  stackFeedItems,
+  type StackItem,
+  toFeedFacets,
+} from '../../shared/feed/posting-feed.query';
 import { boardSeenAt, postingSeenAt } from '../../shared/postings/posting-seen';
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import type { CachedJobRequirements } from '../../shared/types/job-requirements.types';
@@ -28,13 +36,7 @@ import {
   pendingPostings,
 } from '../jobs-user-state.service';
 import {
-  EMPLOYMENT_TYPES,
-  MATCH_TIERS,
-} from '../../dto/job-search-filters.dto';
-import { SENIORITIES } from '../../types/job-search.types';
-import {
   FeedFacetsResponseDto,
-  FeedFacetValueDto,
   FeedItemDto,
   FeedQueryDto,
   FeedResponseDto,
@@ -42,14 +44,11 @@ import {
   FeedStackDto,
   FeedView,
   JobRequirementsDto,
-  MAX_FACET_VALUES,
   PostingDetailResponseDto,
-  STACK_HELD_ITEMS,
 } from './dto/feed.dto';
 import {
   feedCountWheres,
   type FeedQuery,
-  feedStackKey,
   feedViewWhere,
   isNewState,
   isStalePosting,
@@ -58,40 +57,19 @@ import {
 } from './feed-query.builder';
 import { JobsStatusService } from './jobs-status.service';
 
+export {
+  type FacetRow,
+  type FeedStack,
+  toFeedFacets,
+} from '../../shared/feed/posting-feed.query';
+
 /** A `user_job_states` row with its posting. */
 export type FeedRow = UserJobState & { posting: JobPosting };
-
-/** The state and posting columns {@link toFeedFacets} reads. */
-export type FacetRow = Pick<UserJobState, 'match_tier'> & {
-  posting: Pick<
-    JobPosting,
-    | 'is_remote'
-    | 'employment_type'
-    | 'seniority'
-    | 'salary_min'
-    | 'salary_max'
-    | 'company'
-    | 'location'
-    | 'country'
-    | 'location_restrictions'
-    | 'remote_scope'
-  >;
-};
 
 /** The columns {@link stackFeedRows} reads. */
 export type StackRow = Pick<UserJobState, 'posting_id'> & {
   posting: Pick<JobPosting, 'company'>;
 };
-
-/** One company's rows of the feed (see {@link stackFeedRows}). */
-export interface FeedStack {
-  /** {@link feedStackKey} of its rows. */
-  key: string;
-  /** The first row's company, as posted. */
-  company: string;
-  /** Every row of the stack, in feed order. */
-  postingIds: string[];
-}
 
 /** The rows of one feed page as read, and its paging. */
 interface FeedPage {
@@ -106,34 +84,18 @@ interface FeedPage {
 }
 
 /**
- * Feed rows, in feed order, grouped by {@link feedStackKey}: a stack sits
- * where its first row appears (its best job under the sort) and keeps its
- * rows in order.
+ * Feed rows, in feed order, grouped by company ({@link stackFeedItems}): a
+ * stack sits where its first row appears (its best job under the sort) and
+ * keeps its rows in order.
  */
 export function stackFeedRows(rows: readonly StackRow[]): FeedStack[] {
-  const stacks = new Map<string, FeedStack>();
-  for (const row of rows) {
-    const key = feedStackKey(row.posting_id, row.posting.company);
-    const stack = stacks.get(key);
-    if (stack) {
-      stack.postingIds.push(row.posting_id);
-    } else {
-      stacks.set(key, {
-        key,
-        company: row.posting.company,
-        postingIds: [row.posting_id],
-      });
-    }
-  }
-  return [...stacks.values()];
+  return stackFeedItems(rows.map(stackItemOf));
 }
 
-/** Locations the facets leave out (compared trimmed and lowercased). */
-const UNINFORMATIVE_LOCATIONS = new Set([
-  '',
-  'remote',
-  'location not specified',
-]);
+/** A feed row as a {@link StackItem}. */
+function stackItemOf(row: StackRow): StackItem {
+  return { id: row.posting_id, company: row.posting.company };
+}
 
 /** A feed item's place in the user's match runs (see {@link feedScoring}). */
 export interface FeedScoring {
@@ -330,9 +292,9 @@ export class JobFeedService {
   }
 
   /**
-   * One page of company stacks ({@link stackFeedRows} over every matching
+   * One page of company stacks ({@link pageStacks} over every matching
    * row, read with its company only): `skip` and `take` count stacks, and
-   * the first {@link STACK_HELD_ITEMS} jobs of each are read in full.
+   * the jobs each holds are read in full.
    * `total` is the rows read, so no `count` is made. A stack whose held
    * rows are all gone by the full read (a prune in between) is left out of
    * the page; `total`, `stackTotal` and `hasMore` stay as first read, so
@@ -342,58 +304,44 @@ export class JobFeedService {
     userId: string,
     feed: FeedQuery,
   ): Promise<FeedPage> {
-    const stacks = stackFeedRows(await this.readStackRows(feed));
-    const page = stacks
-      .slice(feed.skip, feed.skip + feed.take)
-      .map((stack) => ({
-        ...stack,
-        held: stack.postingIds.slice(0, STACK_HELD_ITEMS),
-      }));
+    const page = pageStacks(
+      (await this.readStackRows(feed)).map(stackItemOf),
+      feed.skip,
+      feed.take,
+    );
     const rows = await this.readRows(
       userId,
-      page.flatMap((stack) => stack.held),
+      page.stacks.flatMap((stack) => stack.held),
     );
-    const loaded = new Set(rows.map((row) => row.posting_id));
     return {
       rows,
-      total: stacks.reduce((sum, stack) => sum + stack.postingIds.length, 0),
-      hasMore: feed.skip + page.length < stacks.length,
-      stacks: page.flatMap((stack) => {
-        const postingIds = stack.held.filter((id) => loaded.has(id));
-        return postingIds.length === 0
-          ? []
-          : [
-              {
-                key: stack.key,
-                company: stack.company,
-                total: stack.postingIds.length,
-                postingIds,
-              },
-            ];
-      }),
-      stackTotal: stacks.length,
+      total: page.total,
+      hasMore: page.hasMore,
+      stacks: loadedStacks(page, new Set(rows.map((row) => row.posting_id))),
+      stackTotal: page.stackTotal,
     };
   }
 
   /**
-   * One page of the matching rows whose {@link feedStackKey} is
-   * `stackKey`, in feed order; `skip` and `take` count those rows.
+   * One page of the matching rows of the stack `stackKey`
+   * ({@link pageStackKey}), in feed order; `skip` and `take` count those
+   * rows.
    */
   private async readStackKeyPage(
     userId: string,
     feed: FeedQuery,
     stackKey: string,
   ): Promise<FeedPage> {
-    const ids = (await this.readStackRows(feed))
-      .filter(
-        (row) => feedStackKey(row.posting_id, row.posting.company) === stackKey,
-      )
-      .map((row) => row.posting_id);
-    const pageIds = ids.slice(feed.skip, feed.skip + feed.take);
+    const page = pageStackKey(
+      (await this.readStackRows(feed)).map(stackItemOf),
+      stackKey,
+      feed.skip,
+      feed.take,
+    );
     return {
-      rows: await this.readRows(userId, pageIds),
-      total: ids.length,
-      hasMore: feed.skip + pageIds.length < ids.length,
+      rows: await this.readRows(userId, page.postingIds),
+      total: page.total,
+      hasMore: page.hasMore,
     };
   }
 
@@ -559,112 +507,6 @@ export class JobFeedService {
     });
     return new Set(cvs.map((cv) => cv.id));
   }
-}
-
-/**
- * Facet counts of a view's rows (filters contract 2.5). Every employment
- * type, seniority and match tier key is present (0 allowed): an
- * unclassified posting counts as `mid`, a row without a stored tier as
- * `unscored`, and an unknown employment type in none. `companies` and
- * `locations` are the top {@link MAX_FACET_VALUES} values by count desc,
- * then value asc; a blank company and a blank, "Remote" or "Location not
- * specified" location are left out.
- *
- * Reach (location contract 1.6): `countries` counts, per valid ISO code,
- * the remote postings restricted to it plus the on-site postings in it (top
- * {@link MAX_FACET_VALUES} likewise); `worldwide` and `reachUnknown` count
- * the remote postings of those scopes.
- */
-export function toFeedFacets(rows: FacetRow[]): FeedFacetsResponseDto {
-  const facets: Omit<
-    FeedFacetsResponseDto,
-    'companies' | 'locations' | 'countries'
-  > = {
-    total: rows.length,
-    workplace: { remote: 0, onsite: 0 },
-    employmentTypes: { FULLTIME: 0, PARTTIME: 0, CONTRACTOR: 0, INTERN: 0 },
-    seniorities: {
-      intern: 0,
-      entry: 0,
-      mid: 0,
-      senior: 0,
-      lead: 0,
-      director: 0,
-    },
-    withSalary: 0,
-    matchTiers: { strong: 0, moderate: 0, weak: 0, unscored: 0 },
-    worldwide: 0,
-    reachUnknown: 0,
-  };
-  const companies = new Map<string, number>();
-  const locations = new Map<string, number>();
-  const countries = new Map<string, number>();
-  const countCountry = (code: string | null): void => {
-    if (isCountryCode(code)) {
-      countries.set(code, (countries.get(code) ?? 0) + 1);
-    }
-  };
-
-  for (const { match_tier: tier, posting } of rows) {
-    facets.workplace[posting.is_remote ? 'remote' : 'onsite'] += 1;
-    const type = EMPLOYMENT_TYPES.find(
-      (known) => known === posting.employment_type,
-    );
-    if (type) {
-      facets.employmentTypes[type] += 1;
-    }
-    const seniority =
-      SENIORITIES.find((known) => known === posting.seniority) ?? 'mid';
-    facets.seniorities[seniority] += 1;
-    if (posting.salary_min !== null || posting.salary_max !== null) {
-      facets.withSalary += 1;
-    }
-    const matchTier =
-      tier === null ? 'unscored' : MATCH_TIERS.find((known) => known === tier);
-    if (matchTier) {
-      facets.matchTiers[matchTier] += 1;
-    }
-    if (posting.company.trim() !== '') {
-      companies.set(posting.company, (companies.get(posting.company) ?? 0) + 1);
-    }
-    if (!UNINFORMATIVE_LOCATIONS.has(posting.location.trim().toLowerCase())) {
-      locations.set(
-        posting.location,
-        (locations.get(posting.location) ?? 0) + 1,
-      );
-    }
-    if (posting.remote_scope === 'worldwide') {
-      facets.worldwide += 1;
-    } else if (posting.remote_scope === 'unknown') {
-      facets.reachUnknown += 1;
-    } else if (posting.remote_scope === 'restricted') {
-      new Set(posting.location_restrictions).forEach(countCountry);
-    } else if (posting.remote_scope === null) {
-      countCountry(posting.country);
-    }
-  }
-
-  return {
-    ...facets,
-    companies: topFacetValues(companies),
-    locations: topFacetValues(locations),
-    countries: topFacetValues(countries),
-  };
-}
-
-function topFacetValues(counts: Map<string, number>): FeedFacetValueDto[] {
-  return [...counts]
-    .map(([value, count]) => ({ value, count }))
-    .sort((a, b) =>
-      a.count !== b.count
-        ? b.count - a.count
-        : a.value < b.value
-          ? -1
-          : a.value > b.value
-            ? 1
-            : 0,
-    )
-    .slice(0, MAX_FACET_VALUES);
 }
 
 /** A state row with its posting as a wire `FeedItem` (contract 3.1). */

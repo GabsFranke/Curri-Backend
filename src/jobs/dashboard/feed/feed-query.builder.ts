@@ -1,20 +1,21 @@
 import { Prisma } from '@prisma/client';
 import type { JobPosting, UserJobState } from '@prisma/client';
-import { DATE_POSTED_DAYS } from '../../dto/job-search-filters.dto';
 import { unknownCurrencyError } from '../../dto/jobs-http-errors';
 import { readStoredScore } from '../../dto/job.mappers';
 import type { OutdatedReason } from '../../dto/job-match-score.dto';
-import { MATCH_SCORER_VERSION } from '../../shared/matching/match-judge.reply';
-import { companyStackKey } from '../../shared/postings/company-key.util';
 import {
-  seenSinceWhere,
-  unseenSince,
-} from '../../shared/postings/posting-seen';
+  type DefaultPostedWindow,
+  postedWindow,
+  postedWindowCondition,
+  postedWindowSql,
+  postingEligibility,
+  postingFilterParts,
+  termConditionsSql,
+} from '../../shared/feed/posting-feed.query';
+import { MATCH_SCORER_VERSION } from '../../shared/matching/match-judge.reply';
+import { unseenSince } from '../../shared/postings/posting-seen';
 import { contentHashForUser } from '../core/custom-description.util';
-import type {
-  DatePosted,
-  FilterTermList,
-} from '../../dto/job-search-filters.dto';
+import type { DatePosted } from '../../dto/job-search-filters.dto';
 import {
   DAY_MS,
   DEFAULT_MAX_AGE_DAYS,
@@ -27,6 +28,12 @@ import {
   FeedSort,
   FeedView,
 } from './dto/feed.dto';
+
+export {
+  feedStackKey,
+  termPattern,
+  termsPattern,
+} from '../../shared/feed/posting-feed.query';
 
 /** Who the feed is for and the instant every age rule is measured from. */
 export interface FeedQueryContext {
@@ -204,16 +211,6 @@ export const FEED_SORT_ORDERS: Record<
 };
 
 /**
- * The stack of a feed row: the {@link companyStackKey} of its posting's
- * company, or `posting:<postingId>` (a stack of one) when the company is
- * blank or a placeholder. A company key never holds a `:`, so the two never
- * meet.
- */
-export function feedStackKey(postingId: string, company: string): string {
-  return companyStackKey(company) ?? `posting:${postingId}`;
-}
-
-/**
  * `where` of every row of the user's `view`, with no filter and no date
  * rule: the rows the facets count.
  */
@@ -293,41 +290,15 @@ export function isStalePosting(
 }
 
 /**
- * Who-can-apply filter (location contract 1.6), or null when the request
- * sets neither field. With `countries`, a posting matches when it is remote
- * and restricted to any of them, remote and open worldwide (unless
- * `excludeWorldwide`), or on-site in any of them; a remote posting whose
- * reach is unknown never matches. `excludeWorldwide` alone only drops
- * remote postings open worldwide.
+ * Who-can-apply filter (location contract 1.6) as a feed condition, or null
+ * when the request sets neither field ({@link postingEligibility}).
  */
 export function eligibilityCondition(
   countries: readonly string[] | undefined,
   excludeWorldwide: boolean | undefined,
 ): Prisma.UserJobStateWhereInput | null {
-  if (countries?.length) {
-    const codes = unique(countries);
-    return {
-      posting: {
-        OR: [
-          {
-            remote_scope: 'restricted',
-            location_restrictions: { hasSome: codes },
-          },
-          ...(excludeWorldwide === true ? [] : [{ remote_scope: 'worldwide' }]),
-          { remote_scope: null, country: { in: codes } },
-        ],
-      },
-    };
-  }
-  if (excludeWorldwide === true) {
-    // Spelled out: `not: 'worldwide'` alone would also drop null scopes.
-    return {
-      posting: {
-        OR: [{ remote_scope: null }, { remote_scope: { not: 'worldwide' } }],
-      },
-    };
-  }
-  return null;
+  const eligibility = postingEligibility(countries, excludeWorldwide);
+  return eligibility ? { posting: eligibility } : null;
 }
 
 /** What {@link scoreOutdatedReason} compares a stored score with. */
@@ -383,56 +354,6 @@ export function scoreOutdatedReason(
 }
 
 /**
- * Free-text filter lists and how each matches (contract D9): the posting
- * columns it searches and whether a posting must match ANY term (include)
- * or NO term (exclude).
- */
-const TERM_LIST_RULES: ReadonlyArray<
-  [list: FilterTermList, columns: Prisma.Sql[], include: boolean]
-> = [
-  ['titleIncludes', [Prisma.sql`p.title`], true],
-  ['titleExcludes', [Prisma.sql`p.title`], false],
-  ['keywordIncludes', [Prisma.sql`p.title`, Prisma.sql`p.description`], true],
-  ['keywordExcludes', [Prisma.sql`p.title`, Prisma.sql`p.description`], false],
-  ['companies', [Prisma.sql`p.company`], true],
-  ['excludeCompanies', [Prisma.sql`p.company`], false],
-  ['locations', [Prisma.sql`p.location`], true],
-];
-
-/** ASCII punctuation and symbols, every regex metacharacter among them. */
-const ASCII_PUNCTUATION = /[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/g;
-
-/** A letter or digit (any script) at the start or at the end. */
-const STARTS_ALNUM = /^[\p{L}\p{N}]/u;
-const ENDS_ALNUM = /[\p{L}\p{N}]$/u;
-
-/**
- * Postgres regex (ARE, used with `~*`) matching `term` as a whole word: the
- * term with every ASCII punctuation char backslash-escaped (so `.`, `+`,
- * `(`, `\`, `%` and `_` match literally) and each space matching any
- * whitespace run, with `(^|[^[:alnum:]])` before it only when it starts with
- * a letter or digit and `([^[:alnum:]]|$)` after it only when it ends with
- * one. So "Java" does not match "JavaScript" and ".net" matches "ASP.NET".
- */
-export function termPattern(term: string): string {
-  const escaped = term
-    .replace(ASCII_PUNCTUATION, '\\$&')
-    .replace(/ /g, '[[:space:]]+');
-  const before = STARTS_ALNUM.test(term) ? '(^|[^[:alnum:]])' : '';
-  const after = ENDS_ALNUM.test(term) ? '([^[:alnum:]]|$)' : '';
-  return `${before}${escaped}${after}`;
-}
-
-/**
- * One pattern matching ANY of `terms`: the {@link termPattern} of each term
- * as an alternative. One regex per list rather than per term keeps the
- * Postgres compiled-regex cache (32 entries) from thrashing across rows.
- */
-export function termsPattern(terms: readonly string[]): string {
-  return terms.map((term) => `(${termPattern(term)})`).join('|');
-}
-
-/**
  * {@link viewCondition} as SQL on `user_job_states AS s`, so the term query
  * reads only the rows the feed query can keep.
  */
@@ -462,34 +383,14 @@ export function buildTermMatchQuery(
   params: FeedQueryDto,
   now: Date,
 ): Prisma.Sql | null {
-  const conditions: Prisma.Sql[] = [];
-  for (const [list, columns, include] of TERM_LIST_RULES) {
-    const terms = params[list];
-    if (!terms?.length) {
-      continue;
-    }
-    const pattern = termsPattern(terms);
-    const anyColumn = Prisma.join(
-      columns.map((column) => Prisma.sql`${column} ~* ${pattern}`),
-      ' OR ',
-    );
-    conditions.push(
-      include ? Prisma.sql`(${anyColumn})` : Prisma.sql`NOT (${anyColumn})`,
-    );
-  }
+  const conditions = termConditionsSql(params, 'p');
   if (conditions.length === 0) {
     return null;
   }
   const view = params.view ?? 'all';
-  const posted = postedWindow(params.datePosted, view, now);
+  const posted = postedWindow(params.datePosted, defaultWindowOf(view), now);
   if (posted) {
-    // Prisma binds a Date as timestamptz; the column holds UTC timestamps.
-    const since = Prisma.sql`${posted.since}::timestamptz AT TIME ZONE 'UTC'`;
-    conditions.unshift(
-      posted.keepUndated
-        ? Prisma.sql`(p.posted_at IS NULL OR p.posted_at >= ${since})`
-        : Prisma.sql`p.posted_at >= ${since}`,
-    );
+    conditions.unshift(postedWindowSql(posted, 'p'));
   }
   return Prisma.sql`
     SELECT s.posting_id
@@ -515,28 +416,14 @@ function viewCondition(view: FeedView): Prisma.UserJobStateWhereInput {
 }
 
 /**
- * The posted-date rule of a request: posted at or after `since`, and
- * whether a posting without a date is kept; null when there is none. An
- * explicit window drops undated postings; the default of view `all` (60
- * days) keeps them; `any` and the default of other views set no rule.
+ * The posted-date rule of a request without `datePosted`: view `all` drops
+ * postings posted more than 60 days ago and keeps undated ones; other views
+ * set no rule.
  */
-function postedWindow(
-  datePosted: DatePosted | undefined,
-  view: FeedView,
-  now: Date,
-): { since: Date; keepUndated: boolean } | null {
-  if (datePosted === undefined) {
-    return view === 'all'
-      ? { since: daysBefore(now, DEFAULT_MAX_AGE_DAYS), keepUndated: true }
-      : null;
-  }
-  if (datePosted === 'any') {
-    return null;
-  }
-  return {
-    since: daysBefore(now, DATE_POSTED_DAYS[datePosted]),
-    keepUndated: false,
-  };
+function defaultWindowOf(view: FeedView): DefaultPostedWindow | null {
+  return view === 'all'
+    ? { days: DEFAULT_MAX_AGE_DAYS, keepUndated: true }
+    : null;
 }
 
 function datePostedConditions(
@@ -544,106 +431,46 @@ function datePostedConditions(
   view: FeedView,
   now: Date,
 ): Prisma.UserJobStateWhereInput[] {
-  const posted = postedWindow(datePosted, view, now);
-  if (!posted) {
-    return [];
-  }
-  return [
-    {
-      posting: posted.keepUndated
-        ? { OR: [{ posted_at: null }, { posted_at: { gte: posted.since } }] }
-        : { posted_at: { gte: posted.since } },
-    },
-  ];
+  const posted = postedWindow(datePosted, defaultWindowOf(view), now);
+  return posted ? [{ posting: postedWindowCondition(posted) }] : [];
 }
 
+/**
+ * The posting conditions of {@link postingFilterParts}, each as its own
+ * `posting` condition, with the user conditions in their places:
+ * `hideViewed` and `hideApplied` after `hideStale`, `matchTiers` after
+ * `sources`, the free-text ids last.
+ */
 function filterConditions(
   params: FeedQueryDto,
   view: FeedView,
   ctx: FeedQueryContext,
 ): Prisma.UserJobStateWhereInput[] {
+  const parts = postingFilterParts(params, ctx);
   const conditions: Prisma.UserJobStateWhereInput[] = [];
-  if (params.hideStale === true) {
-    // The negation of isStalePosting.
-    conditions.push({
-      posting: {
-        AND: [
-          {
-            OR: [
-              { posted_at: null },
-              { posted_at: { gte: daysBefore(ctx.now, STALE_POSTED_DAYS) } },
-            ],
-          },
-          { OR: [{ expires_at: null }, { expires_at: { gte: ctx.now } }] },
-          seenSinceWhere(unseenSince(ctx.now)),
-        ],
-      },
-    });
-  }
+  const posting = (part: Prisma.JobPostingWhereInput | undefined): void => {
+    if (part) {
+      conditions.push({ posting: part });
+    }
+  };
+  posting(parts.notStale);
   if (view === 'all' && params.hideViewed === true) {
     conditions.push({ seen_at: null });
   }
   if (view === 'all' && params.hideApplied === true) {
     conditions.push({ applied_at: null });
   }
-  if (typeof params.remote === 'boolean') {
-    conditions.push({ posting: { is_remote: params.remote } });
-  }
-  if (params.employmentTypes?.length) {
-    conditions.push({
-      posting: { employment_type: { in: unique(params.employmentTypes) } },
-    });
-  }
-  if (params.seniorities?.length) {
-    const seniority = { in: unique(params.seniorities) };
-    conditions.push({
-      posting: params.seniorities.includes('mid')
-        ? { OR: [{ seniority }, { seniority: null }] }
-        : { seniority },
-    });
-  }
-  if (typeof params.maxYearsExperience === 'number') {
-    conditions.push({
-      posting: {
-        OR: [
-          { min_years_experience: null },
-          { min_years_experience: { lte: params.maxYearsExperience } },
-        ],
-      },
-    });
-  }
-  if (typeof params.salaryMin === 'number') {
-    const minUsd = ctx.salaryMinUsd ?? params.salaryMin;
-    conditions.push({
-      posting: {
-        OR: [
-          { salary_max_usd: { gte: minUsd } },
-          { salary_max_usd: null, salary_min_usd: { gte: minUsd } },
-          { salary_max_usd: null, salary_min_usd: null },
-        ],
-      },
-    });
-  }
-  if (params.salaryRequired === true) {
-    conditions.push({
-      posting: {
-        OR: [{ salary_min: { not: null } }, { salary_max: { not: null } }],
-      },
-    });
-  }
-  if (params.sources?.length) {
-    conditions.push({ posting: { source: { in: unique(params.sources) } } });
-  }
+  posting(parts.remote);
+  posting(parts.employmentTypes);
+  posting(parts.seniorities);
+  posting(parts.maxYears);
+  posting(parts.salaryMin);
+  posting(parts.salaryRequired);
+  posting(parts.sources);
   if (params.matchTiers?.length) {
     conditions.push(matchTierCondition(params.matchTiers));
   }
-  const eligibility = eligibilityCondition(
-    params.eligibleCountries,
-    params.excludeWorldwide,
-  );
-  if (eligibility) {
-    conditions.push(eligibility);
-  }
+  posting(parts.eligibility);
   if (ctx.termMatchIds) {
     conditions.push({ posting_id: { in: [...ctx.termMatchIds] } });
   }

@@ -39,13 +39,8 @@ export class SalaryOptionsService {
   ) {}
 
   /**
-   * `GET salary-options`. The default currency is the one of the first
-   * draft Location ({@link currencyOfCountry}), else USD (also when that
-   * currency has no rate). Suggestions are {@link SALARY_SUGGESTIONS_USD}
-   * in `query.currency` (default: the default currency) per
-   * `query.period` (default year), each to 2 significant figures. The
-   * currencies, the default and the suggestions all come from the rates
-   * in memory, once loaded ({@link ExchangeRatesService.rateFor}).
+   * `GET salary-options` of a user: {@link optionsFor} the first draft
+   * Location.
    *
    * @throws 400 `UNKNOWN_CURRENCY` for a currency with no exchange rate
    */
@@ -60,11 +55,30 @@ export class SalaryOptionsService {
       }),
       this.rates.ready(),
     ]);
-
     const [firstLocation] = toCountryList(
       settings?.draft_locations,
       MAX_SEARCH_LOCATIONS,
     );
+    return this.optionsFor(firstLocation, query);
+  }
+
+  /**
+   * The salary filter options for a Location. The default currency is the
+   * one of `firstLocation` ({@link currencyOfCountry}), else USD (also when
+   * that currency has no rate). Suggestions are
+   * {@link SALARY_SUGGESTIONS_USD} in `query.currency` (default: the
+   * default currency) per `query.period` (default year), each to 2
+   * significant figures. The currencies, the default and the suggestions
+   * all come from the rates in memory, once loaded
+   * ({@link ExchangeRatesService.rateFor}).
+   *
+   * @throws 400 `UNKNOWN_CURRENCY` for a currency with no exchange rate
+   */
+  async optionsFor(
+    firstLocation: string | undefined,
+    query: SalaryOptionsQueryDto,
+  ): Promise<SalaryOptionsResponseDto> {
+    await this.rates.ready();
     const local = firstLocation ? currencyOfCountry(firstLocation) : null;
     const defaultCurrency =
       local && (await this.rates.rateFor(local)) !== null ? local : 'USD';

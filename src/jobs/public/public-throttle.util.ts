@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
+import type { Throttle } from '@nestjs/throttler';
 
 /** Header carrying the shared secret of the Next.js SSR server. */
 export const JOBS_SSR_KEY_HEADER = 'x-curri-ssr-key';
@@ -26,21 +27,53 @@ export interface TrackerRequest {
  */
 export function publicJobsTracker(req: TrackerRequest): string {
   const fallback = req.ip ?? '';
-  const expectedKey = process.env.JOBS_SSR_SHARED_KEY;
-  if (!expectedKey) {
+  if (!isTrustedSsrRequest(req)) {
     return fallback;
   }
-
-  const providedKey = firstHeader(req, JOBS_SSR_KEY_HEADER);
-  if (!providedKey || !constantTimeEquals(providedKey, expectedKey)) {
-    return fallback;
-  }
-
   const clientIp = firstHeader(req, JOBS_CLIENT_IP_HEADER)?.trim();
   return clientIp && isIP(clientIp) !== 0 ? clientIp : fallback;
 }
 
-function firstHeader(req: TrackerRequest, name: string): string | undefined {
+/**
+ * Whether a request comes from the Next.js SSR server: its
+ * `x-curri-ssr-key` header equals `JOBS_SSR_SHARED_KEY` (non-empty,
+ * compared in constant time). Only then may the request speak for the end
+ * user through the forwarded headers.
+ */
+export function isTrustedSsrRequest(req: TrackerRequest): boolean {
+  const expectedKey = process.env.JOBS_SSR_SHARED_KEY;
+  if (!expectedKey) {
+    return false;
+  }
+  const providedKey = firstHeader(req, JOBS_SSR_KEY_HEADER);
+  return !!providedKey && constantTimeEquals(providedKey, expectedKey);
+}
+
+/** Requests per minute per tracked client on each public jobs route. */
+export const PUBLIC_JOBS_RATE_LIMIT = 60;
+
+/**
+ * The `@Throttle` options of every public jobs controller: the `long`
+ * throttler lowered to {@link PUBLIC_JOBS_RATE_LIMIT} a minute, and every
+ * throttler (the global `short` and `medium` limits keep their values)
+ * tracking clients with {@link publicJobsTracker}. Nest counts per route,
+ * so each route has its own limit.
+ */
+export const PUBLIC_JOBS_THROTTLE: Parameters<typeof Throttle>[0] = {
+  short: { getTracker: publicJobsTracker },
+  medium: { getTracker: publicJobsTracker },
+  long: {
+    limit: PUBLIC_JOBS_RATE_LIMIT,
+    ttl: 60_000,
+    getTracker: publicJobsTracker,
+  },
+};
+
+/** The first value of a request header. */
+export function firstHeader(
+  req: TrackerRequest,
+  name: string,
+): string | undefined {
   const value = req.headers?.[name];
   return Array.isArray(value) ? value[0] : value;
 }

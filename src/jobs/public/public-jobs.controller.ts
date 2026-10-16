@@ -36,7 +36,7 @@ import { searchClientOf } from '../shared/services/search-client.util';
 import type { JobListing } from '../types/job.types';
 import { DEFAULT_PAGE_SIZE } from '../types/job-search.types';
 import { PublicSearchQueryDto } from './dto/public-search-query.dto';
-import { publicJobsTracker } from './public-throttle.util';
+import { PUBLIC_JOBS_THROTTLE } from './public-throttle.util';
 
 export const PUBLIC_SEARCH_CACHE_CONTROL =
   'public, max-age=60, s-maxage=300, stale-while-revalidate=600';
@@ -53,9 +53,6 @@ export const PUBLIC_DETAIL_CACHE_CONTROL =
 export const EMPTY_QUERY_MESSAGE = 'Enter a keyword to search jobs.';
 export const NO_RESULTS_MESSAGE = 'No jobs found. Try a broader search.';
 
-/** Requests per minute per tracked client on each public jobs route. */
-export const PUBLIC_JOBS_RATE_LIMIT = 60;
-
 /**
  * Unauthenticated job board API (contract 3.3).
  *
@@ -63,10 +60,9 @@ export const PUBLIC_JOBS_RATE_LIMIT = 60;
  * into `job_postings`; detail reads the stored posting first and calls the
  * provider only for an unknown one (D17).
  *
- * Rate limit: the `long` throttler is lowered to 60 requests per minute, and
- * every throttler (including the global `short` and `medium` limits, which
- * keep their values) tracks clients with {@link publicJobsTracker}, so SSR
- * traffic is counted per end user rather than per Next.js server.
+ * Rate limit: {@link PUBLIC_JOBS_THROTTLE}, 60 requests per minute per
+ * tracked client, so SSR traffic is counted per end user rather than per
+ * Next.js server.
  *
  * Cache-Control is set only on successful responses, so CDNs never cache a
  * 404 or a 503, and a degraded or unavailable search is cached only
@@ -74,15 +70,7 @@ export const PUBLIC_JOBS_RATE_LIMIT = 60;
  */
 @ApiTags('Jobs (public)')
 @Public()
-@Throttle({
-  short: { getTracker: publicJobsTracker },
-  medium: { getTracker: publicJobsTracker },
-  long: {
-    limit: PUBLIC_JOBS_RATE_LIMIT,
-    ttl: 60_000,
-    getTracker: publicJobsTracker,
-  },
-})
+@Throttle(PUBLIC_JOBS_THROTTLE)
 @Controller('jobs')
 export class PublicJobsController {
   constructor(private readonly jobSearchService: JobSearchService) {}

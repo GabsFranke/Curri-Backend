@@ -133,6 +133,27 @@ describe('SalaryOptionsService', () => {
     });
   });
 
+  describe('optionsFor (a Location given by the caller, no settings read)', () => {
+    it('defaults to the currency of the Location given', async () => {
+      await expect(
+        service.optionsFor('PL', { period: 'month' }),
+      ).resolves.toMatchObject({
+        defaultCurrency: 'PLN',
+        // 3.9117 per USD: USD 20,000 a year is PLN 6,519.5 a month.
+        suggestions: [6_500, 11_000, 16_000, 26_000, 39_000],
+      });
+    });
+
+    it('defaults to USD without a Location, and reads no settings', async () => {
+      locations = ['AR'];
+
+      await expect(service.optionsFor(undefined, {})).resolves.toMatchObject({
+        defaultCurrency: 'USD',
+        suggestions: [...SALARY_SUGGESTIONS_USD],
+      });
+    });
+  });
+
   it('answers 400 UNKNOWN_CURRENCY for a currency with no rate', async () => {
     await expect(
       service.getOptions('auth0|u', { currency: 'CHF' }),
