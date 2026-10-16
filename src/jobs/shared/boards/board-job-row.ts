@@ -1,7 +1,10 @@
 import { createHash } from 'crypto';
-import { wellFormedText } from '../postings/listing-normalizers';
 import { matchWordSet } from '../providers/feed-search.util';
+import { storableText } from './board-posting-write';
 import type { BoardJobInput } from './readers/board-reader';
+
+/** Kept in `board-posting-write.ts`; re-exported for the store. */
+export { storableText };
 
 /**
  * One `board_jobs` row as the store writes it (JSON for
@@ -104,17 +107,6 @@ export function boardJobRow(input: BoardJobInput): BoardJobRow {
 /** A valid date as an ISO string; null otherwise. */
 function isoOrNull(date: Date | null | undefined): string | null {
   return date && !Number.isNaN(date.getTime()) ? date.toISOString() : null;
-}
-
-/**
- * `text` as the database takes it: without NUL characters, which Postgres
- * text cannot hold, and with every lone surrogate as U+FFFD
- * ({@link wellFormedText}).
- */
-export function storableText(text: string): string {
-  return wellFormedText(
-    text.includes('\u0000') ? text.split('\u0000').join('') : text,
-  );
 }
 
 /** A listing value for `details`: dates as ISO strings, every text storable. */
