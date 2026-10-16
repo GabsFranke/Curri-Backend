@@ -1216,6 +1216,160 @@ describe('board index storage on the catalog, on a real database (5899)', () => 
     expect(other).toMatchObject({ id: elsewhere, expires_at: null });
   });
 
+  describe('the prune of closed postings', () => {
+    /** Every batch of the prune of `site`, as the refresher runs it. */
+    async function prune(site: BoardSite): Promise<number> {
+      let after = '';
+      let deleted = 0;
+      for (;;) {
+        const batch = await queue.run((tx) =>
+          store.pruneClosed(tx, site, after),
+        );
+        deleted += batch.deleted;
+        if (batch.lastId === null) {
+          return deleted;
+        }
+        after = batch.lastId;
+      }
+    }
+
+    /** Sets when the posting closed, `hours` ago (null: open). */
+    async function closedHoursAgo(id: string, hours: number | null) {
+      await prisma.$executeRaw`
+        UPDATE "user_content"."job_postings"
+        SET expires_at = CASE WHEN ${hours}::int IS NULL THEN NULL
+                         ELSE now() - make_interval(hours => ${hours}::int) END
+        WHERE id = ${id}
+      `;
+    }
+
+    it('deletes only the postings closed over a day ago that no board lists and no user holds, with their state', async () => {
+      const site = newSite();
+      const otherSite = newSite();
+      const boardId = await board(site);
+      await write(
+        site,
+        boardId,
+        listed(site, [
+          { id: 'gone' },
+          { id: 'held' },
+          { id: 'recent' },
+          { id: 'open' },
+          { id: 'listed' },
+        ]),
+      );
+      // Unlisted by the read: closed by two reads without them.
+      await write(site, boardId, listed(site, [{ id: 'listed' }]));
+      await write(site, boardId, listed(site, [{ id: 'listed' }]));
+      const byName = new Map(
+        (await postings(site)).map((row) => [row.external_id, row.id]),
+      );
+      await closedHoursAgo(byName.get('gone')!, 25);
+      await closedHoursAgo(byName.get('held')!, 25);
+      await closedHoursAgo(byName.get('recent')!, 23);
+      await closedHoursAgo(byName.get('open')!, null);
+      // A provider's expiry on a posting a board still lists.
+      await closedHoursAgo(byName.get('listed')!, 25);
+      await prisma.userJobState.create({
+        data: { auth0_user_id: USER, posting_id: byName.get('held')! },
+      });
+      const elsewhere = await livePosting(otherSite, 'gone');
+      await closedHoursAgo(elsewhere, 25);
+
+      expect(await prune(site)).toBe(1);
+
+      expect((await postings(site)).map((row) => row.external_id)).toEqual([
+        'held',
+        'listed',
+        'open',
+        'recent',
+      ]);
+      const [state] = await prisma.$queryRaw<Array<{ states: number }>>`
+        SELECT count(*)::int AS states
+        FROM "user_content"."board_posting_state"
+        WHERE posting_id = ${byName.get('gone')!}
+      `;
+      expect(state.states).toBe(0);
+      expect(
+        await prisma.userJobState.count({
+          where: { posting_id: byName.get('held')! },
+        }),
+      ).toBe(1);
+      expect((await postings(otherSite)).map((row) => row.id)).toEqual([
+        elsewhere,
+      ]);
+    });
+
+    it('keeps a posting whose job state a run writes while the prune waits on its lock', async () => {
+      const site = newSite();
+      const boardId = await board(site);
+      await write(site, boardId, listed(site, [{ id: 'a' }, { id: 'kept' }]));
+      await write(site, boardId, listed(site, [{ id: 'kept' }]));
+      await write(site, boardId, listed(site, [{ id: 'kept' }]));
+      const [posting] = (await postings(site)).filter(
+        (row) => row.external_id === 'a',
+      );
+      await closedHoursAgo(posting.id, 25);
+
+      // A run writer's transaction, on its own connection: it locks the
+      // posting as the run writer does and adds the user's row, then waits.
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let wrote!: () => void;
+      const written = new Promise<void>((resolve) => (wrote = resolve));
+      const run = prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`
+            SELECT id FROM "user_content"."job_postings"
+            WHERE id = ANY(${[posting.id]}::text[])
+            ORDER BY id
+            FOR KEY SHARE
+          `;
+          await tx.userJobState.create({
+            data: { auth0_user_id: USER, posting_id: posting.id },
+          });
+          wrote();
+          await released;
+        },
+        { timeout: 20_000 },
+      );
+      await written;
+      const pruning = prune(site);
+      try {
+        for (let tries = 0; ; tries += 1) {
+          const [{ waiting }] = await prisma.$queryRaw<
+            Array<{ waiting: number }>
+          >`
+            SELECT count(*)::int AS waiting FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'
+              AND query LIKE '%job_postings%'
+          `;
+          if (waiting > 0) {
+            break;
+          }
+          if (tries === 200) {
+            throw new Error('The prune never waited on the lock');
+          }
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      } finally {
+        release();
+      }
+      await run;
+
+      expect(await pruning).toBe(0);
+      expect(
+        (await postings(site)).map((row) => [row.id, row.external_id]),
+      ).toEqual([
+        [posting.id, 'a'],
+        [expect.any(String), 'kept'],
+      ]);
+      expect(
+        await prisma.userJobState.count({ where: { posting_id: posting.id } }),
+      ).toBe(1);
+    });
+  });
+
   it('locks the stored postings of a batch in key order before writing, so a search upserting the same postings waits instead of deadlocking', async () => {
     const site = newSite();
     const boardId = await board(site);

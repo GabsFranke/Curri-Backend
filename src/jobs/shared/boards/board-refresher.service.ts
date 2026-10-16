@@ -224,7 +224,10 @@ function describe(error: unknown): string {
  * 4. the site's end: `last_run_at`, the warm latch, and one summary line;
  *    once the site is warm, the orphan sweep
  *    ({@link BoardPostingsStore.closeOrphans}) first closes the site's
- *    postings no board lists, so its search shows only listed jobs.
+ *    postings no board lists, so its search shows only listed jobs; and,
+ *    warm or not, the prune ({@link BoardPostingsStore.pruneClosed})
+ *    deletes its postings closed more than a day ago that no board lists
+ *    and no user holds.
  *
  * Salaries are converted at the stored exchange rates, read once at the
  * start of each pass ({@link CurrencyRatesReader}).
@@ -384,6 +387,9 @@ export class BoardRefresher {
     }
     if (warm.warmAt && !options.signal?.aborted) {
       await this.closeOrphans(site, options.signal);
+    }
+    if (!options.signal?.aborted) {
+      await this.pruneClosed(site, options.signal);
     }
     const summary = await this.summarize(
       pass,
@@ -677,6 +683,47 @@ export class BoardRefresher {
     if (closed > 0) {
       this.logger.log(
         `Board index ${site}: ${count(closed)} postings no board lists closed`,
+      );
+    }
+  }
+
+  /**
+   * The prune of the site's closed postings, one guarded transaction per
+   * batch ({@link BoardPostingsStore.pruneClosed}); logs how many it
+   * deleted. A batch that loses a lock conflict ({@link isLockConflictError})
+   * rolls back and leaves the rest to the next pass, with a warn line.
+   */
+  private async pruneClosed(
+    site: BoardSite,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    let deleted = 0;
+    let after = '';
+    for (;;) {
+      let batch: { deleted: number; lastId: string | null };
+      try {
+        batch = await this.queue.run(
+          (tx) => this.store.pruneClosed(tx, site, after),
+          signal,
+        );
+      } catch (error) {
+        if (!isLockConflictError(error)) {
+          throw error;
+        }
+        this.logger.warn(
+          `Board index ${site}: the prune of closed postings stopped after ${count(deleted)}: ${describe(error)}; the next pass goes on`,
+        );
+        return;
+      }
+      deleted += batch.deleted;
+      if (batch.lastId === null || signal?.aborted) {
+        break;
+      }
+      after = batch.lastId;
+    }
+    if (deleted > 0) {
+      this.logger.log(
+        `Board index ${site}: ${count(deleted)} closed postings no one holds deleted`,
       );
     }
   }

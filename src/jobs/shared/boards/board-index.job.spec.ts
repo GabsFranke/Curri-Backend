@@ -727,6 +727,7 @@ describe('BoardIndexJob', () => {
         finishSite: jest
           .fn()
           .mockResolvedValue({ warmAt: null, warmedNow: false }),
+        pruneClosed: jest.fn().mockResolvedValue({ deleted: 0, lastId: null }),
         jobCount: jest.fn().mockResolvedValue(0),
         undescribed: jest.fn().mockResolvedValue({ waiting: 0, recent: 0 }),
         tableBytes: jest.fn().mockResolvedValue({

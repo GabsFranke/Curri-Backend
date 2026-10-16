@@ -128,6 +128,7 @@ function setup(boards: DueBoard[] = [due('a'), due('b')]) {
       board_posting_state: 0,
     }),
     closeOrphans: jest.fn().mockResolvedValue({ closed: 0, lastId: null }),
+    pruneClosed: jest.fn().mockResolvedValue({ deleted: 0, lastId: null }),
     boardBySlug: jest.fn(),
     boardJobCounts: jest.fn().mockResolvedValue({ jobs: 3, recent: 1 }),
   };
@@ -291,6 +292,45 @@ describe('BoardRefresher', () => {
     );
     expect(logged(mockLog)).toContain(
       'Board index greenhouse: 507 postings no board lists closed',
+    );
+  });
+
+  it('deletes the closed postings no one holds at the end of every pass, batch by batch, warm or not', async () => {
+    const { tx, store, refresher } = setup([due('a')]);
+    store.pruneClosed
+      .mockResolvedValueOnce({ deleted: 498, lastId: 'p-500' })
+      .mockResolvedValueOnce({ deleted: 5, lastId: 'p-900' })
+      .mockResolvedValueOnce({ deleted: 0, lastId: null });
+
+    await refresher.runSite('greenhouse', options());
+
+    expect(store.pruneClosed.mock.calls).toEqual([
+      [tx, 'greenhouse', ''],
+      [tx, 'greenhouse', 'p-500'],
+      [tx, 'greenhouse', 'p-900'],
+    ]);
+    expect(store.pruneClosed.mock.invocationCallOrder[0]).toBeGreaterThan(
+      store.finishSite.mock.invocationCallOrder[0],
+    );
+    expect(logged(mockLog)).toContain(
+      'Board index greenhouse: 503 closed postings no one holds deleted',
+    );
+  });
+
+  it('leaves the prune to the next pass when a batch loses a lock conflict', async () => {
+    const { store, refresher } = setup([due('a')]);
+    store.pruneClosed
+      .mockResolvedValueOnce({ deleted: 7, lastId: 'p-500' })
+      .mockRejectedValueOnce(
+        rawQueryError('40P01', 'ERROR: deadlock detected'),
+      );
+
+    const summary = await refresher.runSite('greenhouse', options());
+
+    expect(store.pruneClosed).toHaveBeenCalledTimes(2);
+    expect(summary.ended).toBe('finished');
+    expect(logged(mockWarn)).toContain(
+      'Board index greenhouse: the prune of closed postings stopped after 7: Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected`; the next pass goes on',
     );
   });
 
@@ -803,6 +843,7 @@ describe('BoardRefresher', () => {
     expect(store.writeBoardFailure).not.toHaveBeenCalled();
     expect(store.writeBoardRead).not.toHaveBeenCalled();
     expect(store.finishSite).not.toHaveBeenCalled();
+    expect(store.pruneClosed).not.toHaveBeenCalled();
     expect(summary.ended).toBe('stopped');
   });
 

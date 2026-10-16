@@ -44,6 +44,9 @@ export const BOARD_DESCRIPTION_BATCH = 20;
 /** Postings per transaction of the orphan sweep ({@link BoardPostingsStore.closeOrphans}). */
 export const BOARD_ORPHAN_SWEEP_BATCH = 500;
 
+/** Postings per transaction of the prune ({@link BoardPostingsStore.pruneClosed}). */
+export const BOARD_PRUNE_BATCH = 500;
+
 /** What one board write did ({@link BoardPostingsStore.writeBoardRead}). */
 export interface BoardWriteResult {
   /** The board's status after the read. */
@@ -601,6 +604,75 @@ export class BoardPostingsStore {
              (SELECT count(*) FROM closed)::int AS closed
     `;
     return { closed: row?.closed ?? 0, lastId: row?.last_id ?? null };
+  }
+
+  /**
+   * One batch of the prune of `site`: deletes, of up to
+   * {@link BOARD_PRUNE_BATCH} postings after `afterId` (in id order) that
+   * closed more than a day ago and no board lists, those no user holds,
+   * with their listings and state. Not at once on closing: a search that
+   * read one a moment ago may still be writing a user's row, and a job
+   * listed again the next day keeps its id.
+   *
+   * The batch is locked first (`FOR UPDATE`, in the search upsert's key
+   * order), then a second statement deletes the postings without a
+   * `user_job_states` row. It sees a row committed while the lock waited
+   * (a run writer holds its postings `FOR KEY SHARE`), and a run writer
+   * that comes later waits on the lock and finds the posting gone, so the
+   * cascade never removes a user's row.
+   *
+   * @returns How many it deleted, and the last id it looked at (null when
+   *   none was left)
+   */
+  async pruneClosed(
+    tx: Prisma.TransactionClient,
+    site: BoardSite,
+    afterId: string,
+  ): Promise<{ deleted: number; lastId: string | null }> {
+    const batch = await tx.$queryRaw<
+      Array<{ id: string; external_id: string }>
+    >`
+      SELECT p.id, p.external_id FROM "user_content"."job_postings" p
+      WHERE p.source = ${site}
+        AND p.expires_at < now() - interval '1 day'
+        AND p.id > ${afterId}
+        AND NOT EXISTS (
+          SELECT 1 FROM "user_content"."board_listings" l
+          WHERE l.posting_id = p.id
+        )
+      ORDER BY p.id
+      LIMIT ${BOARD_PRUNE_BATCH}
+    `;
+    if (batch.length === 0) {
+      return { deleted: 0, lastId: null };
+    }
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT p.id FROM "user_content"."job_postings" p
+      JOIN unnest(${[...batch]
+        .sort((a, b) => byKey(a.external_id, b.external_id))
+        .map((row) => row.id)}::text[]) WITH ORDINALITY AS u(id, n)
+        ON p.id = u.id
+      WHERE p.expires_at < now() - interval '1 day'
+      ORDER BY u.n
+      FOR UPDATE OF p
+    `;
+    const deleted =
+      locked.length === 0
+        ? 0
+        : await tx.$executeRaw`
+            DELETE FROM "user_content"."job_postings" p
+            WHERE p.id = ANY(${locked.map((row) => row.id)}::text[])
+              AND NOT EXISTS (
+                SELECT 1 FROM "user_content"."user_job_states" s
+                WHERE s.posting_id = p.id
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM "user_content"."board_listings" l
+                WHERE l.posting_id = p.id
+              )
+          `;
+    // The batch's last id in its SQL order, the order `p.id >` pages by.
+    return { deleted, lastId: batch[batch.length - 1].id };
   }
 
   /** The board of `site` whose slug is `slug` in any case. */

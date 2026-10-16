@@ -135,6 +135,16 @@ describe('JobsMaintenanceService', () => {
     );
   });
 
+  it('logs how many postings the cleanup deleted, and what it deletes', async () => {
+    const { service, logger } = build();
+
+    await service.cleanUnusedPostings();
+
+    expect(logger.log).toHaveBeenCalledWith(
+      'Unused posting cleanup: 2 postings deleted (not seen for 90 days, listed by no board, held by no feed)',
+    );
+  });
+
   it('logs a failed posting cleanup instead of throwing', async () => {
     const { service, postings, logger } = build();
     postings.deleteUnusedSeenBefore.mockRejectedValueOnce(new Error('db down'));
