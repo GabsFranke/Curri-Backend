@@ -31,6 +31,7 @@ import {
   MAX_PAGE_SIZE,
   ProviderFailureReason,
 } from '../../types/job-search.types';
+import { BOARD_SITES } from '../boards/board-sites';
 import { isCountryCode } from '../countries/countries.util';
 import { isOpenToCountry } from '../countries/eligibility.util';
 import {
@@ -447,7 +448,9 @@ export class JobSearchService {
    * first (no provider call, whether or not its provider is registered, so
    * the pages of postings from a retired or disabled provider keep
    * working), then the registered provider's `getJob`, whose result is
-   * upserted.
+   * upserted. A board site's posting still waiting for its text
+   * (`description_complete` false: the board index stores every job it
+   * lists, and fetches texts later) counts as not stored.
    *
    * @returns The listing, or `null` when the provider does not know the id
    * @throws UnknownJobSourceError when nothing is stored for the id and no
@@ -460,7 +463,7 @@ export class JobSearchService {
     options: { providerTimeoutMs?: number } = {},
   ): Promise<JobListing | null> {
     const known = await this.postings.findBySourceExternalId(source, id);
-    if (known) {
+    if (known && (known.description_complete || !isBoardSite(known.source))) {
       return postingToListing(known);
     }
 
@@ -1472,6 +1475,11 @@ function mergedCopies(
     }
   }
   return [...ids];
+}
+
+/** Whether `source` is one of the board index's sites. */
+function isBoardSite(source: string): boolean {
+  return (BOARD_SITES as readonly string[]).includes(source);
 }
 
 /**

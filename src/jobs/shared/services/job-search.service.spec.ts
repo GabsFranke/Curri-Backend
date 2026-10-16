@@ -2166,6 +2166,48 @@ describe('JobSearchService', () => {
       expect(provider.getJob).not.toHaveBeenCalled();
     });
 
+    it('does not serve a board posting still waiting for its text', async () => {
+      const provider = new StubProvider('greenhouse', async () => []);
+      const db = new FakePostingsDb();
+      await buildHarness(
+        [
+          new StubProvider('greenhouse', async () => [
+            listing({ id: 'gh-1', source: 'greenhouse' }),
+            listing({ id: 'gh-2', source: 'greenhouse', url: 'https://x/2' }),
+          ]),
+        ],
+        db,
+      ).service.fetchPostings([{ query: 'react' }]);
+      db.posting('greenhouse', 'gh-2')!.description_complete = false;
+      const { service } = buildHarness([provider], db);
+
+      await expect(service.getJob('greenhouse', 'gh-1')).resolves.toMatchObject(
+        { id: 'gh-1' },
+      );
+      await expect(service.getJob('greenhouse', 'gh-2')).resolves.toBeNull();
+      expect(provider.getJob).toHaveBeenCalledTimes(1);
+      expect(provider.getJob).toHaveBeenCalledWith('gh-2', CALL_OPTIONS);
+    });
+
+    it('serves an excerpt-only posting of another source', async () => {
+      const db = new FakePostingsDb();
+      await buildHarness(
+        [
+          new ProviderA(async () => [
+            listing({ id: 'cj-1', descriptionComplete: false }),
+          ]),
+        ],
+        db,
+      ).service.fetchPostings([{ query: 'react' }]);
+      const provider = new ProviderA(async () => []);
+      const { service } = buildHarness([provider], db);
+
+      await expect(service.getJob('provider-a', 'cj-1')).resolves.toMatchObject(
+        { id: 'cj-1', descriptionComplete: false },
+      );
+      expect(provider.getJob).not.toHaveBeenCalled();
+    });
+
     it('serves a stored posting whose provider is not registered (retired or disabled)', async () => {
       const retired = new StubProvider('retired', async () => [
         listing({ id: 'old-1', source: 'retired' }),
