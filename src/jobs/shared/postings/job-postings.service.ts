@@ -3,6 +3,7 @@ import { JobPosting, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
 import type { JobListing } from '../../types/job.types';
+import { BOARD_SITES } from '../boards/board-sites';
 import { ExchangeRatesService } from '../currency/exchange-rates.service';
 import {
   PostingData,
@@ -138,11 +139,19 @@ export class JobPostingsService {
    * board lists (a listed posting stays, however long ago its board was
    * read) and no user's feed holds (no `user_job_states` row); returns how
    * many.
+   *
+   * A closed posting of a board site is never deleted here, however long
+   * unseen (an unchanged board job is never rewritten): the board index
+   * job's prune owns it, a day after closing, inside its write queue with
+   * lock-then-recheck, so a board batch reopening it never meets a delete.
    */
   async deleteUnusedSeenBefore(date: Date): Promise<number> {
     const { count } = await this.prisma.jobPosting.deleteMany({
       where: {
-        NOT: seenSinceWhere(date),
+        NOT: [
+          seenSinceWhere(date),
+          { source: { in: [...BOARD_SITES] }, expires_at: { not: null } },
+        ],
         board_listings: { none: {} },
         user_states: { none: {} },
       },

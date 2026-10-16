@@ -22,11 +22,14 @@
  * board is called.
  */
 import { randomUUID } from 'crypto';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../../../database/prisma.service';
+import type { LoggerService } from '../../../logger/logger.service';
 import type { JobListing } from '../../types/job.types';
+import type { ExchangeRatesService } from '../currency/exchange-rates.service';
 import { usdConverter } from '../currency/usd-converter';
 import { jobContentHash } from '../postings/content-hash.util';
+import { JobPostingsService } from '../postings/job-postings.service';
 import { matchWordSet } from '../providers/feed-search.util';
 import {
   BackgroundLeaseService,
@@ -725,6 +728,75 @@ describe('board index storage on the catalog, on a real database (5899)', () => 
       expect(await postings(site)).toEqual(missed);
     });
 
+    it('drops the reopen and the listing of a posting deleted between its read and its lock, with no FK error', async () => {
+      const site = newSite();
+      const boardId = await board(site);
+      await write(site, boardId, listed(site, [{ id: '1' }, { id: '2' }]));
+      await write(site, boardId, listed(site, [{ id: '2' }]));
+      await write(site, boardId, listed(site, [{ id: '2' }]));
+      const [closed] = await postings(site);
+      expect([closed.external_id, closed.expires_at]).toEqual([
+        '1',
+        expect.any(Date),
+      ]);
+
+      // The batch's transaction, deleting the posting on another
+      // connection right after the batch read it: the batch still sees a
+      // closed posting to reopen and list, and its lock finds nothing.
+      const deletingAfterRead = (
+        tx: Prisma.TransactionClient,
+      ): Prisma.TransactionClient =>
+        new Proxy(tx, {
+          get(target, prop, receiver) {
+            if (prop !== '$queryRaw') {
+              const value: unknown = Reflect.get(target, prop, receiver);
+              return typeof value === 'function'
+                ? (...args: unknown[]): unknown =>
+                    Reflect.apply(value, target, args) as unknown
+                : value;
+            }
+            return async (
+              strings: TemplateStringsArray,
+              ...values: unknown[]
+            ) => {
+              const rows: unknown = await target.$queryRaw(strings, ...values);
+              if (strings.join('').includes('AS written_since')) {
+                await prisma.$executeRaw`
+                  DELETE FROM "user_content"."job_postings"
+                  WHERE id = ${closed.id}
+                `;
+              }
+              return rows;
+            };
+          },
+        });
+
+      const back = await queue.run((tx) =>
+        store.writeBoardRead(
+          deletingAfterRead(tx),
+          site,
+          boardId,
+          listed(site, [{ id: '1' }, { id: '2' }]),
+          new Date(),
+          TO_USD,
+        ),
+      );
+
+      expect(back).toMatchObject({ added: 0, rewritten: 0 });
+      expect((await postings(site)).map((row) => row.external_id)).toEqual([
+        '2',
+      ]);
+      expect((await listings(site)).map((row) => row.external_id)).toEqual([
+        '2',
+      ]);
+      // The next read lists it again, as a new posting.
+      await write(site, boardId, listed(site, [{ id: '1' }, { id: '2' }]));
+      expect((await listings(site)).map((row) => row.external_id)).toEqual([
+        '1',
+        '2',
+      ]);
+    });
+
     it('counts a 404 or an empty read as listing nothing', async () => {
       const site = newSite();
       const boardId = await board(site);
@@ -1298,6 +1370,54 @@ describe('board index storage on the catalog, on a real database (5899)', () => 
       expect((await postings(otherSite)).map((row) => row.id)).toEqual([
         elsewhere,
       ]);
+    });
+
+    it('the nightly cleanup leaves a closed board posting to the prune, however long unseen; the prune deletes it a day after closing', async () => {
+      // A real board site: the cleanup knows the board sites by name. Its id
+      // sorts after every random UUID, so the prune below, which starts
+      // past every random UUID, reaches no other posting of the site.
+      const site: BoardSite = 'greenhouse';
+      const id = `ffffffff-ffff-4fff-8fff-${RUN}0000`;
+      const past = 'ffffffff-ffff-4fff-8fff-000000000000';
+      // Every time is before 2001, so no other row can match the cleanup.
+      const cutoff = new Date('2001-01-01T00:00:00Z');
+      const [{ others, beyond }] = await prisma.$queryRaw<
+        Array<{ others: number; beyond: number }>
+      >`
+        SELECT count(*) FILTER (WHERE last_seen_at < ${cutoff})::int AS others,
+               count(*) FILTER (WHERE source = ${site} AND id > ${past})::int
+                 AS beyond
+        FROM "user_content"."job_postings"
+      `;
+      expect([others, beyond]).toEqual([0, 0]);
+      await prisma.$executeRaw`
+        INSERT INTO "user_content"."job_postings"
+          (id, source, external_id, title, company, description, url,
+           content_hash, search_words, seniority, expires_at, first_seen_at,
+           last_seen_at, created_at, updated_at)
+        VALUES (${id}, ${site}, ${`${SITE_PREFIX}-closed`}, 'Engineer',
+                'Closed Co', 'The text.', 'https://jobs.example', 'hash',
+                ARRAY['engineer'], 'mid', now() - interval '25 hours',
+                '2000-06-01', '2000-06-01', '2000-06-01', '2000-06-01')
+      `;
+      const postingsService = new JobPostingsService(
+        asService,
+        { debug: jest.fn(), warn: jest.fn() } as unknown as LoggerService,
+        {} as ExchangeRatesService,
+      );
+      try {
+        await expect(
+          postingsService.deleteUnusedSeenBefore(cutoff),
+        ).resolves.toBe(0);
+        expect(await prisma.jobPosting.count({ where: { id } })).toBe(1);
+
+        await expect(
+          queue.run((tx) => store.pruneClosed(tx, site, past)),
+        ).resolves.toEqual({ deleted: 1, lastId: id });
+        expect(await prisma.jobPosting.count({ where: { id } })).toBe(0);
+      } finally {
+        await prisma.jobPosting.deleteMany({ where: { id } });
+      }
     });
 
     it('keeps a posting whose job state a run writes while the prune waits on its lock', async () => {

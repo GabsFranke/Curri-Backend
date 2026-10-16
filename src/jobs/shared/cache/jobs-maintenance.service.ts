@@ -95,8 +95,9 @@ export class JobsMaintenanceService implements OnModuleInit, OnModuleDestroy {
    * Deletes postings not seen for {@link POSTING_RETENTION_DAYS} days before
    * `now` that no board lists and no user's feed holds
    * ({@link JobPostingsService.deleteUnusedSeenBefore}), and logs how many;
-   * a failure is logged instead of thrown. Closed board postings are
-   * deleted by the board index job's prune, a day after closing.
+   * a failure is logged instead of thrown. Closed postings of a board
+   * site are left alone here, however long unseen: the board index job's
+   * prune deletes them, a day after closing.
    *
    * @returns Deleted row count, or `null` when the cleanup failed
    */

@@ -877,13 +877,33 @@ export class BoardPostingsStore {
       ...upserts.flatMap(({ row }) => (row ? [row.id] : [])),
       ...reopen,
     ]);
-    await this.lockPostings(
+    const locked = await this.lockPostings(
       tx,
       [...stored.values()]
         .filter((row) => writtenIds.has(row.id))
         .sort((a, b) => byKey(a.external_id, b.external_id))
         .map((row) => row.id),
     );
+    // A posting deleted since the read above (none is expected: the prune
+    // runs in this queue, and the nightly cleanup leaves closed board
+    // postings alone) is not reopened, listed or parked, so no write refers
+    // to a missing row: a changed job is written as new, and the next read
+    // lists an unchanged one again, as new.
+    const vanished = new Set([...writtenIds].filter((id) => !locked.has(id)));
+    if (vanished.size > 0) {
+      for (const [key, row] of stored) {
+        if (vanished.has(row.id)) {
+          stored.delete(key);
+        }
+      }
+      for (const upsert of upserts) {
+        if (upsert.row && vanished.has(upsert.row.id)) {
+          upsert.row = undefined;
+        }
+      }
+      const kept = reopen.filter((id) => !vanished.has(id));
+      reopen.splice(0, reopen.length, ...kept);
+    }
 
     // A changed job the read gave no text for keeps its stored text, so
     // its content hash and years come from the whole text.
@@ -1150,19 +1170,22 @@ export class BoardPostingsStore {
    * order, for every caller), as an update of them would. One call is
    * ordered; two calls in one transaction are not ordered together, so a
    * batch takes every lock it needs in one call before its writes.
+   *
+   * @returns The ids it locked: a posting deleted meanwhile is left out
    */
   private async lockPostings(
     tx: Prisma.TransactionClient,
     ids: readonly string[],
-  ): Promise<void> {
+  ): Promise<Set<string>> {
     if (ids.length === 0) {
-      return;
+      return new Set();
     }
-    await tx.$queryRaw`
-      SELECT 1 FROM "user_content"."job_postings" p
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT p.id FROM "user_content"."job_postings" p
       JOIN unnest(${ids}::text[]) WITH ORDINALITY AS u(id, n) ON p.id = u.id
       ORDER BY u.n
       FOR NO KEY UPDATE OF p
     `;
+    return new Set(rows.map((row) => row.id));
   }
 }
