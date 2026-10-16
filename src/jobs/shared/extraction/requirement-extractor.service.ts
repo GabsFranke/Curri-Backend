@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { createHash } from 'crypto';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { LoggerService } from '../../../logger/logger.service';
 import { LlmProxyService } from '../../../llm-proxy/llm-proxy.service';
@@ -28,6 +27,10 @@ import {
   sanitizeUntrustedText,
   wrapUntrusted,
 } from '../llm/untrusted-text.util';
+import {
+  collapseWhitespace,
+  jobContentHash,
+} from '../postings/content-hash.util';
 
 /** Allowed values of an enum field, quoted and comma separated for the prompt. */
 const quoteAll = (values: readonly string[]): string =>
@@ -116,11 +119,6 @@ const MAX_DESCRIPTION_CHARS = 8000;
  */
 const MIN_DESCRIPTION_CHARS = 80;
 
-/** Trim and collapse every whitespace run to one space. */
-function collapseWhitespace(text: string | null | undefined): string {
-  return (text ?? '').replace(/\s+/g, ' ').trim();
-}
-
 /**
  * Whether `job` has the {@link MIN_DESCRIPTION_CHARS} of real description
  * text the extractor needs before it calls the LLM. A job without it makes
@@ -132,21 +130,8 @@ export function hasExtractableDescription(
   return collapseWhitespace(job.description).length >= MIN_DESCRIPTION_CHARS;
 }
 
-/**
- * The requirements-cache key for a job: SHA-256 of the JSON array of its
- * title, company and description, each lowercased with whitespace
- * collapsed. The prompt reads all three, so all three key the cache: two
- * postings that share a boilerplate description no longer share
- * requirements. Stored postings keep it as their content hash.
- */
-export function jobContentHash(
-  job: Pick<JobListing, 'title' | 'company' | 'description'>,
-): string {
-  const fields = [job.title, job.company, job.description].map((field) =>
-    collapseWhitespace(field).toLowerCase(),
-  );
-  return createHash('sha256').update(JSON.stringify(fields)).digest('hex');
-}
+/** The requirements-cache key of a job, kept in `content-hash.util.ts`. */
+export { jobContentHash };
 
 /** The job fields the extraction prompt reads. */
 type ExtractionPromptFields = Pick<

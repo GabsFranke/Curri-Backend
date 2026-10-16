@@ -8,8 +8,8 @@ import type {
 import { SENIORITIES } from '../../types/job-search.types';
 import type { Seniority } from '../../types/job-search.types';
 import { isCountryCode } from '../countries/countries.util';
-import { jobContentHash } from '../extraction/requirement-extractor.service';
 import { httpUrlOrEmpty } from '../providers/safe-url.util';
+import { jobContentHash } from './content-hash.util';
 import {
   MAX_YEARS_EXPERIENCE,
   classifySeniority,
