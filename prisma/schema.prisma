@@ -732,7 +732,9 @@ model JobPosting {
   created_at            DateTime  @default(now()) @map("created_at")
   updated_at            DateTime  @updatedAt @map("updated_at")
 
-  user_states UserJobState[]
+  user_states    UserJobState[]
+  board_listings BoardListing[]
+  board_state    BoardPostingState?
 
   // Hand-written partial indexes (migration 20261021100100), invisible to
   // the differ: job_postings_board_search_idx, job_postings_undescribed_idx,
@@ -909,28 +911,29 @@ model JobsUserSettings {
 
 /// One company job board on Greenhouse, Lever, Ashby or SmartRecruiters.
 model CompanyBoard {
-  id                   String     @id @default(uuid())
+  id                   String         @id @default(uuid())
   site                 String // 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters'
   slug                 String // as found (case kept), used in the API path; Lever EU 'eu:<slug>'
-  slug_key             String     @map("slug_key") // lowercase slug: the unique key
-  status               String     @default("pending") // 'pending' | 'active' | 'empty' | 'missing' | 'retired'
+  slug_key             String         @map("slug_key") // lowercase slug: the unique key
+  status               String         @default("pending") // 'pending' | 'active' | 'empty' | 'missing' | 'retired'
   origin               String // 'list' | 'link' | 'crawl'
-  company_name         String?    @map("company_name")
-  company_name_source  String?    @map("company_name_source") // 'list' | 'feed' | 'link' | 'slug'
+  company_name         String?        @map("company_name")
+  company_name_source  String?        @map("company_name_source") // 'list' | 'feed' | 'link' | 'slug'
   captures             Int? // Common Crawl captures (read order)
-  crawl_id             String?    @map("crawl_id") // newest crawl that listed it
-  open_jobs            Int?       @map("open_jobs") // jobs listed at the last read
-  next_refresh_at      DateTime?  @map("next_refresh_at") @db.Timestamptz(3) // null = due now
-  last_read_at         DateTime?  @map("last_read_at") @db.Timestamptz(3)
-  last_read_had_jobs   Boolean    @default(false) @map("last_read_had_jobs")
-  read_started_at      DateTime?  @map("read_started_at") @db.Timestamptz(3) // set by the claim
-  unfinished_reads     Int        @default(0) @map("unfinished_reads") // claims without a finished write; 2 = skipped
-  consecutive_missing  Int        @default(0) @map("consecutive_missing")
-  consecutive_failures Int        @default(0) @map("consecutive_failures")
-  last_error           String?    @map("last_error") // redacted, at most 200 chars; logs only
-  created_at           DateTime   @default(now()) @map("created_at")
-  updated_at           DateTime   @updatedAt @map("updated_at")
+  crawl_id             String?        @map("crawl_id") // newest crawl that listed it
+  open_jobs            Int?           @map("open_jobs") // jobs listed at the last read
+  next_refresh_at      DateTime?      @map("next_refresh_at") @db.Timestamptz(3) // null = due now
+  last_read_at         DateTime?      @map("last_read_at") @db.Timestamptz(3)
+  last_read_had_jobs   Boolean        @default(false) @map("last_read_had_jobs")
+  read_started_at      DateTime?      @map("read_started_at") @db.Timestamptz(3) // set by the claim
+  unfinished_reads     Int            @default(0) @map("unfinished_reads") // claims without a finished write; 2 = skipped
+  consecutive_missing  Int            @default(0) @map("consecutive_missing")
+  consecutive_failures Int            @default(0) @map("consecutive_failures")
+  last_error           String?        @map("last_error") // redacted, at most 200 chars; logs only
+  created_at           DateTime       @default(now()) @map("created_at")
+  updated_at           DateTime       @updatedAt @map("updated_at")
   jobs                 BoardJob[]
+  listings             BoardListing[]
 
   @@unique([site, slug_key])
   @@index([site, next_refresh_at])
@@ -973,6 +976,37 @@ model BoardJob {
   /// Created by hand as ("site", "posted_at" DESC NULLS LAST, "id"): Prisma cannot declare NULLS LAST.
   @@index([site, posted_at(sort: Desc), id], map: "board_jobs_site_posted_idx")
   @@map("board_jobs")
+  @@schema("user_content")
+}
+
+/// A company board that lists a posting (board index): one row per board and posting.
+model BoardListing {
+  board_id        String       @map("board_id")
+  board           CompanyBoard @relation(fields: [board_id], references: [id], onDelete: Cascade)
+  posting_id      String       @map("posting_id")
+  posting         JobPosting   @relation(fields: [posting_id], references: [id], onDelete: Cascade)
+  missed_reads    Int          @default(0) @map("missed_reads") // reads of the board in a row that did not list it
+  first_listed_at DateTime     @default(now()) @map("first_listed_at") @db.Timestamptz(3) // the earliest listing's board owns the posting
+
+  @@id([board_id, posting_id])
+  @@index([posting_id, board_id], map: "board_listings_posting_id_idx")
+  @@map("board_listings")
+  @@schema("user_content")
+}
+
+/// The board index job's notes on one board posting.
+model BoardPostingState {
+  posting_id                    String     @id @map("posting_id")
+  posting                       JobPosting @relation(fields: [posting_id], references: [id], onDelete: Cascade)
+  row_hash                      String     @map("row_hash") // sha1 of the read's listing without the text, the resolved company, Greenhouse updated_at and offices
+  written_at                    DateTime   @map("written_at") // job_postings.updated_at of the job's last content write; a later updated_at = a search wrote it since
+  source_updated_at             DateTime?  @map("source_updated_at") @db.Timestamptz(3) // Greenhouse updated_at
+  office_names                  String[]   @default([]) @map("office_names") // Greenhouse offices, from the last content read
+  description_source_updated_at DateTime?  @map("description_source_updated_at") @db.Timestamptz(3) // the updated_at the stored text was read for
+  description_failures          Int        @default(0) @map("description_failures")
+  description_failed_at         DateTime?  @map("description_failed_at") @db.Timestamptz(3) // set: skipped by the backlog until the board's next list read
+
+  @@map("board_posting_state")
   @@schema("user_content")
 }
 
