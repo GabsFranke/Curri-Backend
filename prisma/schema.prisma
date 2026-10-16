@@ -739,7 +739,9 @@ model JobPosting {
   // Hand-written partial indexes (migration 20261021100100), invisible to
   // the differ: job_postings_board_search_idx, job_postings_undescribed_idx,
   // job_postings_closed_idx, job_postings_underived_idx,
-  // job_postings_salary_idx and job_postings_link_scan_idx.
+  // job_postings_salary_idx and job_postings_link_scan_idx. That migration
+  // runs only after 20261021100000, which adds search_words: two of its
+  // indexes read the column. Run by hand, apply 20261021100000 first.
   @@unique([source, external_id])
   @@index([search_words], type: Gin, map: "job_postings_search_words_idx")
   @@map("job_postings")
