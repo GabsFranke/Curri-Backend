@@ -1025,6 +1025,32 @@ describe('the public job board on a real database (5899)', () => {
       );
       expect(once.flat()).toHaveLength(4);
     });
+
+    it('joins the facets to the running call of the feed when both carry remote (one call, the same search)', async () => {
+      const slow = new SlowSite();
+      const board = boardOver(searchService([slow]));
+      const query = { q: ['data engineer'], remote: true };
+      const logged = await prisma.providerQueryFetch.count({
+        where: { source: SLOW },
+      });
+
+      const [feed, facets] = await Promise.all([
+        board.getFeed(query, client),
+        board.getFacets(query, client),
+      ]);
+
+      expect([feed.search.pending, facets.search.pending]).toEqual([
+        true,
+        true,
+      ]);
+      expect(slow.search).toHaveBeenCalledTimes(1);
+      expect(slow.search).toHaveBeenCalledWith(
+        { query: 'data engineer', filters: { remote: true } },
+        expect.objectContaining({ client }),
+      );
+      slow.calls.forEach((call) => call.resolve([]));
+      await waitForLog(SLOW, logged + slow.calls.length);
+    });
   });
 
   describe('the latest jobs over 300,000 postings (timing and row counts)', () => {

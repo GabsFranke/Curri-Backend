@@ -96,8 +96,16 @@ export class JobBoardFeedQueryDto extends IntersectionType(
   sort?: JobBoardSort;
 }
 
-/** `GET /job-board/feed/facets` query string. */
-export class JobBoardFacetsQueryDto extends JobBoardSearchQueryDto {}
+/**
+ * `GET /job-board/feed/facets` query string: the search, plus the feed's
+ * `remote`, which only shapes a search (as it does the feed's), so the
+ * facets count the feed's base and join its running calls. The counts are
+ * never filtered by it.
+ */
+export class JobBoardFacetsQueryDto extends IntersectionType(
+  JobBoardSearchQueryDto,
+  PickType(FeedQueryDto, ['remote'] as const),
+) {}
 
 /**
  * `GET /job-board/salary-options` query string: the dashboard's, plus

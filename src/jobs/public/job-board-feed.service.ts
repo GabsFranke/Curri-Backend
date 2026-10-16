@@ -278,7 +278,9 @@ export class JobBoardFeedService {
   /**
    * `GET job-board/feed/facets`: value counts over the whole base set (no
    * filters; postings with a description, as the feed lists), every match
-   * tier counted as unscored, and how complete the base is.
+   * tier counted as unscored, and how complete the base is. The base is
+   * the feed's for the same `q`, `where` and `remote`, so a search joins
+   * the feed's running calls.
    *
    * @param client - The visitor, for the job sites that need the end user
    */
@@ -289,7 +291,7 @@ export class JobBoardFeedService {
     facets: FeedFacetsResponseDto;
     search: JobBoardSearchStateDto;
   }> {
-    const base = await this.baseOf(query, client);
+    const base = await this.baseOf(query, client, query.remote);
     const postings = await this.prisma.jobPosting.findMany({
       where: { id: { in: base.ids }, description: { not: '' } },
       select: {

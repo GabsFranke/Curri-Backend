@@ -192,17 +192,20 @@ describe('JobBoardController (HTTP)', () => {
   });
 
   describe('GET /job-board/feed/facets', () => {
-    it('takes q and where only, with the public search Cache-Control', async () => {
-      const res = await get('/feed/facets?q=react&where=ar').expect(200);
+    it('takes q, where and remote only, with the public search Cache-Control', async () => {
+      const res = await get('/feed/facets?q=react&where=ar&remote=true').expect(
+        200,
+      );
 
       expect(res.headers['cache-control']).toBe(PUBLIC_SEARCH_CACHE_CONTROL);
       expect(res.body).toEqual({ total: 0 });
       expect(board.getFacets).toHaveBeenCalledWith(
-        { q: ['react'], where: ['AR'] },
+        { q: ['react'], where: ['AR'], remote: true },
         undefined,
       );
       await get('/feed/facets?view=all').expect(400);
-      await get('/feed/facets?remote=true').expect(400);
+      await get('/feed/facets?employmentTypes=FULLTIME').expect(400);
+      await get('/feed/facets?remote=maybe').expect(400);
     });
   });
 

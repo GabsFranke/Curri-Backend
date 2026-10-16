@@ -415,6 +415,21 @@ describe('JobBoardFeedService', () => {
         }),
       );
     });
+
+    it('counts the facets over the feed base for the same params, remote included', async () => {
+      const params = { q: ['react'], where: ['AR'], remote: true };
+
+      await service.getFeed(params, client);
+      await service.getFacets(params, client);
+
+      expect(search.gather).toHaveBeenCalledTimes(2);
+      expect(search.gather?.mock.calls[1]).toEqual(
+        search.gather?.mock.calls[0],
+      );
+      expect(search.gather?.mock.calls[1][0]).toEqual([
+        { query: 'react', filters: { remote: true, country: 'AR' } },
+      ]);
+    });
   });
 
   describe('getPosting', () => {
