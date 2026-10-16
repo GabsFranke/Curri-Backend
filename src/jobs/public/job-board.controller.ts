@@ -4,6 +4,7 @@ import {
   Param,
   ParseUUIDPipe,
   Query,
+  Req,
   Res,
 } from '@nestjs/common';
 import {
@@ -16,21 +17,24 @@ import {
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
 import { FeedFacetsResponseDto } from '../dashboard/feed/dto/feed.dto';
 import { SalaryOptionsResponseDto } from '../dashboard/feed/dto/salary-options.dto';
+import { boardSearchClientOf } from '../shared/services/search-client.util';
 import {
   JobBoardFacetsQueryDto,
   JobBoardFeedQueryDto,
   JobBoardFeedResponseDto,
   JobBoardPostingResponseDto,
   JobBoardSalaryOptionsQueryDto,
+  JobBoardSearchStateDto,
 } from './dto/job-board-query.dto';
 import { JobBoardFeedService } from './job-board-feed.service';
 import {
   PUBLIC_DETAIL_CACHE_CONTROL,
   PUBLIC_SEARCH_CACHE_CONTROL,
+  PUBLIC_SEARCH_INCOMPLETE_CACHE_CONTROL,
 } from './public-jobs.controller';
 import { PUBLIC_JOBS_THROTTLE } from './public-throttle.util';
 
@@ -42,7 +46,13 @@ import { PUBLIC_JOBS_THROTTLE } from './public-throttle.util';
  * `jobs/feed/facets`.
  *
  * Rate limit: {@link PUBLIC_JOBS_THROTTLE} (60 a minute per tracked
- * client, per route). Cache-Control is set only on successful responses.
+ * client, per route). Cache-Control is set only on successful responses:
+ * `no-store` while a search still asks job sites (the page polls), brief
+ * when it is degraded or unavailable, else the public search caching.
+ *
+ * A search's end user (for the job sites that need one) is the visitor the
+ * SSR server forwards with its key, else the request's own address and
+ * User-Agent ({@link boardSearchClientOf}).
  */
 @ApiTags('Jobs (public board)')
 @Public()
@@ -64,10 +74,11 @@ export class JobBoardController {
   @ApiTooManyRequestsResponse({ description: 'More than 60 requests/min' })
   async getFeed(
     @Query() query: JobBoardFeedQueryDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<JobBoardFeedResponseDto> {
-    const feed = await this.board.getFeed(query);
-    res.setHeader('Cache-Control', PUBLIC_SEARCH_CACHE_CONTROL);
+    const feed = await this.board.getFeed(query, boardSearchClientOf(req));
+    res.setHeader('Cache-Control', cacheControlOf(feed.search));
     return feed;
   }
 
@@ -81,10 +92,14 @@ export class JobBoardController {
   @ApiTooManyRequestsResponse({ description: 'More than 60 requests/min' })
   async getFacets(
     @Query() query: JobBoardFacetsQueryDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<FeedFacetsResponseDto> {
-    const facets = await this.board.getFacets(query);
-    res.setHeader('Cache-Control', PUBLIC_SEARCH_CACHE_CONTROL);
+    const { facets, search } = await this.board.getFacets(
+      query,
+      boardSearchClientOf(req),
+    );
+    res.setHeader('Cache-Control', cacheControlOf(search));
     return facets;
   }
 
@@ -126,4 +141,18 @@ export class JobBoardController {
     res.setHeader('Cache-Control', PUBLIC_DETAIL_CACHE_CONTROL);
     return posting;
   }
+}
+
+/**
+ * Cache-Control of a board answer: `no-store` while job sites are still
+ * being asked, brief when some did not answer, else the public search
+ * caching.
+ */
+function cacheControlOf(search: JobBoardSearchStateDto): string {
+  if (search.pending) {
+    return 'no-store';
+  }
+  return search.degraded || search.unavailable
+    ? PUBLIC_SEARCH_INCOMPLETE_CACHE_CONTROL
+    : PUBLIC_SEARCH_CACHE_CONTROL;
 }

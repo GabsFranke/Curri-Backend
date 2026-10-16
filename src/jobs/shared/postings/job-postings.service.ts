@@ -6,6 +6,8 @@ import type { JobListing } from '../../types/job.types';
 import { BOARD_SITES } from '../boards/board-sites';
 import { ExchangeRatesService } from '../currency/exchange-rates.service';
 import {
+  DEDUP_COLUMNS,
+  type DedupRow,
   PostingData,
   listingToPostingData,
   normalizeSource,
@@ -132,6 +134,21 @@ export class JobPostingsService {
     return unique
       .map((id) => byId.get(id))
       .filter((row): row is JobPosting => !!row);
+  }
+
+  /**
+   * The {@link DEDUP_COLUMNS} of these posting ids, in no particular
+   * order; unknown ids are skipped.
+   */
+  async findDedupRows(ids: string[]): Promise<DedupRow[]> {
+    const unique = [...new Set(ids ?? [])];
+    if (unique.length === 0) {
+      return [];
+    }
+    return this.prisma.jobPosting.findMany({
+      where: { id: { in: unique } },
+      select: DEDUP_COLUMNS,
+    });
   }
 
   /**

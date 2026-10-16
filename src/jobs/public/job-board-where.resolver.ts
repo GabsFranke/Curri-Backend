@@ -18,9 +18,11 @@ import type { JobBoardFeedQueryDto } from './dto/job-board-query.dto';
  * 1. the salary minimum converted to annual USD ({@link salaryMinInUsd});
  * 2. the free-text filters, resolved by one raw query over the base ids,
  *    made only when the request sets one;
- * 3. `id IN base` and every posting condition: an explicit `datePosted`
- *    window (the base already bounds age, so an absent one sets none),
- *    then {@link postingFilterConditions}, then the free-text ids.
+ * 3. `id IN base` with a description (a search may find a posting still
+ *    waiting for its text, whose detail answers 404), and every posting
+ *    condition: an explicit `datePosted` window (the base already bounds
+ *    age, so an absent one sets none), then
+ *    {@link postingFilterConditions}, then the free-text ids.
  * Database reads only.
  */
 @Injectable()
@@ -51,6 +53,7 @@ export class JobBoardWhereResolver {
     const window = postedWindow(params.datePosted, null, now);
     return {
       id: { in: [...baseIds] },
+      description: { not: '' },
       AND: [
         ...(window ? [postedWindowCondition(window)] : []),
         ...postingFilterConditions(params, { now, salaryMinUsd }),

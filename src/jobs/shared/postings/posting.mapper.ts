@@ -1,4 +1,4 @@
-import type { JobPosting } from '@prisma/client';
+import type { JobPosting, Prisma } from '@prisma/client';
 import { REMOTE_SCOPES, SALARY_PERIODS } from '../../types/job.types';
 import type {
   JobListing,
@@ -306,6 +306,52 @@ export function postingToListing(row: JobPosting): JobListing {
   }
   if (row.expires_at) {
     listing.expiresAt = row.expires_at;
+  }
+  return listing;
+}
+
+/**
+ * The columns deduplication compares, which the Location check of a
+ * logged posting reads too: a read of these instead of whole rows.
+ */
+export const DEDUP_COLUMNS = {
+  id: true,
+  source: true,
+  external_id: true,
+  url: true,
+  title: true,
+  company: true,
+  is_remote: true,
+  remote_scope: true,
+  location_restrictions: true,
+} as const satisfies Prisma.JobPostingSelect;
+
+/** A stored posting's {@link DEDUP_COLUMNS}. */
+export type DedupRow = Pick<JobPosting, keyof typeof DEDUP_COLUMNS>;
+
+/**
+ * A stored posting as the listing deduplication compares: its source, id,
+ * link, title, company and reach, as {@link postingToListing} gives them.
+ * The fields deduplication never reads are left empty.
+ */
+export function dedupListing(row: DedupRow): JobListing {
+  const listing: JobListing = {
+    id: row.external_id,
+    source: row.source,
+    title: row.title,
+    company: row.company,
+    description: '',
+    url: row.url,
+    location: '',
+    isRemote: row.is_remote,
+    postedDate: new Date(Number.NaN),
+  };
+  if (row.location_restrictions.length > 0) {
+    listing.locationRestrictions = [...row.location_restrictions];
+  }
+  const scope = REMOTE_SCOPES.find((known) => known === row.remote_scope);
+  if (scope) {
+    listing.remoteScope = scope;
   }
   return listing;
 }

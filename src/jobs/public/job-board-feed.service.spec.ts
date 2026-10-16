@@ -1,4 +1,3 @@
-import { HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { JobPosting } from '@prisma/client';
 import type { PrismaService } from '../../database/prisma.service';
@@ -9,6 +8,7 @@ import type { JobSearchService } from '../shared/services/job-search.service';
 import {
   BOARD_BASE_MAX_ROWS,
   BOARD_LATEST_TTL_MS,
+  BOARD_SEARCH_WAIT_MS,
   type BoardItemContext,
   JobBoardFeedService,
   latestJobsSql,
@@ -195,7 +195,11 @@ describe('JobBoardFeedService', () => {
     $queryRaw: jest.Mock;
     jobPosting: { findMany: jest.Mock; findUnique: jest.Mock };
   };
-  let search: { getPublicBoardSources: jest.Mock; getListingTerms: jest.Mock };
+  let search: {
+    getPublicBoardSources: jest.Mock;
+    getListingTerms: jest.Mock;
+    gather?: jest.Mock;
+  };
   let where: { resolve: jest.Mock };
   let service: JobBoardFeedService;
 
@@ -317,11 +321,100 @@ describe('JobBoardFeedService', () => {
     });
   });
 
-  it('refuses search words for now', async () => {
-    await expect(service.getFeed({ q: ['react'] })).rejects.toBeInstanceOf(
-      HttpException,
-    );
-    expect(latestReads()).toHaveLength(0);
+  describe('a search (words, maybe Locations)', () => {
+    const client = { ip: '198.51.100.9', userAgent: 'Mozilla/5.0 (visitor)' };
+
+    beforeEach(() => {
+      search.gather = jest.fn(() =>
+        Promise.resolve({
+          ids: ['c', 'a', 'b'],
+          pending: true,
+          degraded: false,
+          unavailable: false,
+        }),
+      );
+    });
+
+    it('gathers each word once per Location for 3 s, with the end user, and pages over what it found', async () => {
+      const feed = await service.getFeed(
+        { q: ['react', 'vue'], where: ['AR', 'BR'], remote: true },
+        client,
+      );
+
+      expect(search.gather).toHaveBeenCalledWith(
+        [
+          { query: 'react', filters: { remote: true, country: 'AR' } },
+          { query: 'react', filters: { remote: true, country: 'BR' } },
+          { query: 'vue', filters: { remote: true, country: 'AR' } },
+          { query: 'vue', filters: { remote: true, country: 'BR' } },
+        ],
+        { waitMs: BOARD_SEARCH_WAIT_MS, client, maxIds: BOARD_BASE_MAX_ROWS },
+      );
+      expect(BOARD_SEARCH_WAIT_MS).toBe(3000);
+      expect(where.resolve.mock.calls[0][0]).toEqual(['c', 'a', 'b']);
+      expect(feed.search).toEqual({
+        pending: true,
+        degraded: false,
+        unavailable: false,
+      });
+      expect(latestReads()).toHaveLength(0);
+    });
+
+    it('searches once with no country without Locations, and without the end user when there is none', async () => {
+      await service.getFeed({ q: ['react'] });
+
+      expect(search.gather).toHaveBeenCalledWith([{ query: 'react' }], {
+        waitMs: BOARD_SEARCH_WAIT_MS,
+        client: undefined,
+        maxIds: BOARD_BASE_MAX_ROWS,
+      });
+    });
+
+    it('orders relevance by the gather order, and found by date', async () => {
+      prisma.jobPosting.findMany.mockImplementation(
+        (args: { where: { id?: { in: string[] } } }) =>
+          Promise.resolve(
+            (args.where.id?.in ?? []).map((id) =>
+              posting({
+                id,
+                first_seen_at: daysAgo(1),
+                posted_at: daysAgo({ a: 1, b: 2, c: 3 }[id] ?? 9),
+              }),
+            ),
+          ),
+      );
+
+      const relevance = await service.getFeed({
+        q: ['react'],
+        sort: 'relevance',
+      });
+      const found = await service.getFeed({ q: ['react'] });
+
+      expect(relevance.items.map((item) => item.postingId)).toEqual([
+        'c',
+        'a',
+        'b',
+      ]);
+      expect(found.items.map((item) => item.postingId)).toEqual([
+        'a',
+        'b',
+        'c',
+      ]);
+    });
+
+    it('counts the facets over what the search found', async () => {
+      await service.getFacets({ q: ['react'], where: ['AR'] }, client);
+
+      expect(search.gather).toHaveBeenCalledWith(
+        [{ query: 'react', filters: { country: 'AR' } }],
+        { waitMs: BOARD_SEARCH_WAIT_MS, client, maxIds: BOARD_BASE_MAX_ROWS },
+      );
+      expect(prisma.jobPosting.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: { in: ['c', 'a', 'b'] }, description: { not: '' } },
+        }),
+      );
+    });
   });
 
   describe('getPosting', () => {

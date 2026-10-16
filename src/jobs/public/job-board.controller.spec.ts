@@ -12,7 +12,13 @@ import { JobBoardController } from './job-board.controller';
 import {
   PUBLIC_DETAIL_CACHE_CONTROL,
   PUBLIC_SEARCH_CACHE_CONTROL,
+  PUBLIC_SEARCH_INCOMPLETE_CACHE_CONTROL,
 } from './public-jobs.controller';
+import {
+  JOBS_CLIENT_IP_HEADER,
+  JOBS_CLIENT_UA_HEADER,
+  JOBS_SSR_KEY_HEADER,
+} from './public-throttle.util';
 
 const POSTING_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -72,7 +78,10 @@ describe('JobBoardController (HTTP)', () => {
   beforeEach(async () => {
     board = {
       getFeed: jest.fn().mockResolvedValue(feedAnswer()),
-      getFacets: jest.fn().mockResolvedValue({ total: 0 }),
+      getFacets: jest.fn().mockResolvedValue({
+        facets: { total: 0 },
+        search: { pending: false, degraded: false, unavailable: false },
+      }),
       getSalaryOptions: jest.fn().mockResolvedValue({
         defaultCurrency: 'USD',
         currencies: ['USD'],
@@ -187,12 +196,78 @@ describe('JobBoardController (HTTP)', () => {
       const res = await get('/feed/facets?q=react&where=ar').expect(200);
 
       expect(res.headers['cache-control']).toBe(PUBLIC_SEARCH_CACHE_CONTROL);
-      expect(board.getFacets).toHaveBeenCalledWith({
-        q: ['react'],
-        where: ['AR'],
-      });
+      expect(res.body).toEqual({ total: 0 });
+      expect(board.getFacets).toHaveBeenCalledWith(
+        { q: ['react'], where: ['AR'] },
+        undefined,
+      );
       await get('/feed/facets?view=all').expect(400);
       await get('/feed/facets?remote=true').expect(400);
+    });
+  });
+
+  describe('a search', () => {
+    afterEach(() => {
+      delete process.env.JOBS_SSR_SHARED_KEY;
+    });
+
+    it('is never cached while job sites are still being asked', async () => {
+      const pending = feedAnswer({
+        search: { pending: true, degraded: false, unavailable: false },
+      });
+      board.getFeed.mockResolvedValue(pending);
+      board.getFacets.mockResolvedValue({
+        facets: { total: 0 },
+        search: pending.search,
+      });
+
+      const feed = await get('/feed?q=react').expect(200);
+      const facets = await get('/feed/facets?q=react').expect(200);
+
+      expect(feed.headers['cache-control']).toBe('no-store');
+      expect(feed.body.search).toEqual(pending.search);
+      expect(facets.headers['cache-control']).toBe('no-store');
+      expect(facets.body).toEqual({ total: 0 });
+    });
+
+    it.each([
+      ['degraded', { pending: false, degraded: true, unavailable: false }],
+      ['unavailable', { pending: false, degraded: true, unavailable: true }],
+    ])('is cached briefly when %s', async (_label, state) => {
+      board.getFeed.mockResolvedValue(feedAnswer({ search: state }));
+
+      const feed = await get('/feed?q=react').expect(200);
+
+      expect(feed.headers['cache-control']).toBe(
+        PUBLIC_SEARCH_INCOMPLETE_CACHE_CONTROL,
+      );
+    });
+
+    it('passes the visitor the SSR server forwards, only with its key', async () => {
+      process.env.JOBS_SSR_SHARED_KEY = 'ssr-secret';
+      const visitor = {
+        [JOBS_CLIENT_IP_HEADER]: '198.51.100.9',
+        [JOBS_CLIENT_UA_HEADER]: 'Mozilla/5.0 (visitor)',
+      };
+
+      await get('/feed?q=react')
+        .set({ ...visitor, [JOBS_SSR_KEY_HEADER]: 'ssr-secret' })
+        .expect(200);
+      await get('/feed/facets?q=react')
+        .set({ ...visitor, [JOBS_SSR_KEY_HEADER]: 'ssr-secret' })
+        .expect(200);
+      await get('/feed?q=react')
+        .set({ ...visitor, [JOBS_SSR_KEY_HEADER]: 'wrong' })
+        .expect(200);
+
+      const expected = {
+        ip: '198.51.100.9',
+        userAgent: 'Mozilla/5.0 (visitor)',
+      };
+      expect(board.getFeed.mock.calls[0][1]).toEqual(expected);
+      expect(board.getFacets.mock.calls[0][1]).toEqual(expected);
+      // supertest's own address is a loopback one: no end user.
+      expect(board.getFeed.mock.calls[1][1]).toBeUndefined();
     });
   });
 

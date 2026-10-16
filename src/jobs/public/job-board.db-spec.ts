@@ -5,8 +5,11 @@
  * posting counted from its first-seen date, seen within 14 days by the
  * seen rule), cross-site duplicates shown once, the dashboard's posting
  * filters with the same meaning, sorts, company stacks, facets, the
- * detail's 404s, the latest-jobs index; and on 300,000 postings the base
- * read walks `job_postings_latest_idx` with no sort, in under 200 ms.
+ * detail's 404s, the latest-jobs index; visitor searches over stub job
+ * sites with the real search service and query log (a slow site, a warm
+ * board site, a site that needs the end user); and on 300,000 postings
+ * the base read walks `job_postings_latest_idx` with no sort, in under
+ * 200 ms.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -24,12 +27,27 @@ import type { PrismaService } from '../../database/prisma.service';
 import type { LoggerService } from '../../logger/logger.service';
 import { FeedWhereResolver } from '../dashboard/core/feed-where.resolver';
 import type { SalaryOptionsService } from '../dashboard/feed/salary-options.service';
+import type {
+  JobProvider,
+  ProviderCallOptions,
+  ProviderPage,
+  SearchPlanContext,
+} from '../interfaces/job-provider.interface';
 import { JobCacheService } from '../shared/cache/job-cache.service';
 import { ExchangeRatesService } from '../shared/currency/exchange-rates.service';
+import { JobPostingsService } from '../shared/postings/job-postings.service';
+import { postingToListing } from '../shared/postings/posting.mapper';
+import { ProviderQueryLogService } from '../shared/postings/provider-query-log.service';
 import { DeduplicationService } from '../shared/providers/deduplication.service';
-import type { JobSearchService } from '../shared/services/job-search.service';
+import { ProviderRegistry } from '../shared/providers/provider-registry';
+import { JobSearchService } from '../shared/services/job-search.service';
+import type { JobListing, SearchQuery } from '../types/job.types';
 import type { JobBoardFeedQueryDto } from './dto/job-board-query.dto';
-import { JobBoardFeedService, latestJobsSql } from './job-board-feed.service';
+import {
+  BOARD_SEARCH_WAIT_MS,
+  JobBoardFeedService,
+  latestJobsSql,
+} from './job-board-feed.service';
 import { JobBoardWhereResolver } from './job-board-where.resolver';
 
 jest.setTimeout(600_000);
@@ -52,7 +70,21 @@ const EXCERPT = `zz-board-test-${RUN}-excerpt`;
 const PAID = `zz-board-test-${RUN}-paid`;
 const BULK_BOARD = `zz-board-test-${RUN}-bulk`;
 const BULK_PAID = `zz-board-test-${RUN}-bulk-paid`;
-const SOURCES = [BOARD, OPEN, EXCERPT, PAID, BULK_BOARD, BULK_PAID];
+/** Stub job sites of the searches. */
+const FAST = `zz-board-test-${RUN}-fast`;
+const SLOW = `zz-board-test-${RUN}-slow`;
+const END_USER = `zz-board-test-${RUN}-end-user`;
+const SOURCES = [
+  BOARD,
+  OPEN,
+  EXCERPT,
+  PAID,
+  BULK_BOARD,
+  BULK_PAID,
+  FAST,
+  SLOW,
+  END_USER,
+];
 const USER = `auth0|board-test-${RUN}`;
 const DAY = 24 * 60 * 60 * 1000;
 const LONG = `${'Build accessible interfaces with the team. '.repeat(30)}End.`;
@@ -425,6 +457,9 @@ describe('the public job board on a real database (5899)', () => {
     await prisma.appUser.deleteMany({ where: { auth0_user_id: USER } });
     // Cascades to their listings.
     await prisma.jobPosting.deleteMany({ where: { source: { in: SOURCES } } });
+    await prisma.providerQueryFetch.deleteMany({
+      where: { source: { in: SOURCES } },
+    });
     await prisma.companyBoard.deleteMany({
       where: { site: { in: [BOARD, BULK_BOARD] } },
     });
@@ -635,7 +670,7 @@ describe('the public job board on a real database (5899)', () => {
 
   it('counts the facets over the whole base, every job unscored', async () => {
     const service = boardService();
-    const facets = await service.getFacets({});
+    const { facets } = await service.getFacets({});
 
     expect(facets.total).toBe((await boardIds(service)).length);
     expect(facets.matchTiers).toEqual({
@@ -691,6 +726,305 @@ describe('the public job board on a real database (5899)', () => {
     expect(index?.indexdef).toBe(
       'CREATE INDEX job_postings_latest_idx ON user_content.job_postings USING btree (COALESCE(posted_at, first_seen_at) DESC, id)',
     );
+  });
+
+  describe('visitor searches (stub job sites, the real search service)', () => {
+    const client = { ip: '198.51.100.9', userAgent: 'Mozilla/5.0 (visitor)' };
+    const deferred = () => {
+      let resolve!: (listings: JobListing[]) => void;
+      const promise = new Promise<JobListing[]>((res) => (resolve = res));
+      return { promise, resolve };
+    };
+    const job = (
+      source: string,
+      id: string,
+      data: Partial<JobListing> = {},
+    ): JobListing => ({
+      id,
+      source,
+      title: `React Developer ${id}`,
+      company: `Company ${id}`,
+      description: LONG,
+      url: `https://${source}.example/${RUN}/${id}`,
+      location: 'Buenos Aires',
+      country: 'AR',
+      isRemote: false,
+      postedDate: daysAgo(2),
+      ...data,
+    });
+
+    /** A job site answering at once (on-site jobs in AR, two remote). */
+    class FastSite implements JobProvider {
+      readonly source = FAST;
+      readonly search = jest.fn((query: SearchQuery) =>
+        Promise.resolve([
+          job(FAST, `${query.query}-1`, { postedDate: daysAgo(1) }),
+          job(FAST, `${query.query}-2`, {
+            isRemote: true,
+            remoteScope: 'worldwide',
+            location: 'Remote',
+            country: undefined,
+            postedDate: daysAgo(3),
+          }),
+          job(FAST, `${query.query}-3`, { postedDate: daysAgo(4) }),
+          job(FAST, `${query.query}-4`, { postedDate: daysAgo(5) }),
+          job(FAST, `${query.query}-untexted`, { description: '' }),
+        ]),
+      );
+      getJob = () => Promise.resolve(null);
+    }
+
+    /** A job site that answers only when the test says so. */
+    class SlowSite implements JobProvider {
+      readonly source = SLOW;
+      readonly calls: Array<ReturnType<typeof deferred>> = [];
+      readonly search = jest.fn((query: SearchQuery) => {
+        const call = deferred();
+        this.calls.push(call);
+        void query;
+        return call.promise;
+      });
+      getJob = () => Promise.resolve(null);
+    }
+
+    /** A site like Careerjet: the end user and a Location are required. */
+    class EndUserSite implements JobProvider {
+      readonly source = END_USER;
+      readonly requiresClient = true;
+      readonly supportedSearchFilters = ['country'] as const;
+      readonly search = jest.fn(
+        (query: SearchQuery, options?: ProviderCallOptions) =>
+          Promise.resolve(
+            options?.client
+              ? [job(END_USER, `${query.query}-${query.filters?.country}`)]
+              : [],
+          ),
+      );
+      canSearch(query: SearchQuery, context: SearchPlanContext): boolean {
+        return context.hasClient && query.filters?.country === 'AR';
+      }
+      getJob = () => Promise.resolve(null);
+    }
+
+    /** A warm board site: it answers from the stored board postings. */
+    class WarmBoardSite implements JobProvider {
+      readonly source = BOARD;
+      readonly paging = { pageSize: 50, maxPages: 1 };
+      readonly searchPage = jest.fn(async (): Promise<ProviderPage> => {
+        const rows = await prisma.jobPosting.findMany({
+          where: { id: { in: [ids.seenBoardYesterday, ids.stack1] } },
+          orderBy: { external_id: 'asc' },
+        });
+        return {
+          listings: rows.map(postingToListing),
+          postings: rows,
+          hasMore: false,
+        };
+      });
+      readonly search = jest.fn(async (query: SearchQuery) => {
+        const page = await this.searchPage();
+        void query;
+        return page.listings;
+      });
+      getJob = () => Promise.resolve(null);
+    }
+
+    function searchService(providers: JobProvider[]): JobSearchService {
+      const registry = new ProviderRegistry();
+      providers.forEach((provider) => registry.register(provider));
+      return new JobSearchService(
+        registry,
+        new DeduplicationService(),
+        new JobPostingsService(asService, logger, rates),
+        new ProviderQueryLogService(asService),
+        logger,
+      );
+    }
+
+    function boardOver(search: JobSearchService): JobBoardFeedService {
+      return new JobBoardFeedService(
+        asService,
+        search,
+        new DeduplicationService(),
+        new JobCacheService(asService, logger),
+        new JobBoardWhereResolver(asService, rates),
+        {} as SalaryOptionsService,
+      );
+    }
+
+    const externalIds = async (postingIds: string[]): Promise<string[]> => {
+      const rows = await prisma.jobPosting.findMany({
+        where: { id: { in: postingIds } },
+        select: { id: true, external_id: true },
+      });
+      const byId = new Map(rows.map((row) => [row.id, row.external_id]));
+      return postingIds.map((id) => byId.get(id) ?? id);
+    };
+
+    async function waitForLog(source: string, entries: number) {
+      for (let tries = 0; tries < 100; tries += 1) {
+        const count = await prisma.providerQueryFetch.count({
+          where: { source },
+        });
+        if (count >= entries) {
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error(`${source} never logged ${entries} searches`);
+    }
+
+    it('answers 2 words in 2 countries within about 3.5 s with what it has; a later request gets the slow site from the query log, with no second call', async () => {
+      const fast = new FastSite();
+      const slow = new SlowSite();
+      const board = boardOver(searchService([fast, slow]));
+      const query: JobBoardFeedQueryDto = {
+        q: ['ux designer', 'ui designer'],
+        where: ['AR', 'BR'],
+        limit: 50,
+      };
+
+      const start = performance.now();
+      const first = await board.getFeed(query, client);
+      const elapsed = performance.now() - start;
+
+      console.info(
+        `Board search, 2 words x 2 countries, one site slow: first answer in ${elapsed.toFixed(0)} ms`,
+      );
+      expect(elapsed).toBeGreaterThanOrEqual(BOARD_SEARCH_WAIT_MS - 50);
+      expect(elapsed).toBeLessThan(3500);
+      expect(first.search).toEqual({
+        pending: true,
+        degraded: false,
+        unavailable: false,
+      });
+      expect(slow.search).toHaveBeenCalledTimes(4);
+      expect(fast.search).toHaveBeenCalledTimes(4);
+      const fromFast = await externalIds(
+        first.items.map((item) => item.postingId),
+      );
+      expect(fromFast.length).toBeGreaterThan(0);
+      expect(fromFast.every((name) => name.startsWith('u'))).toBe(true);
+
+      slow.calls.forEach((call, n) =>
+        call.resolve([
+          job(SLOW, `slow-${n}`, {
+            isRemote: true,
+            remoteScope: 'worldwide',
+            location: 'Remote',
+            country: undefined,
+            postedDate: daysAgo(1.5),
+          }),
+        ]),
+      );
+      await waitForLog(SLOW, 4);
+
+      const second = await board.getFeed(query, client);
+
+      expect(second.search.pending).toBe(false);
+      expect(
+        (await externalIds(second.items.map((item) => item.postingId)))
+          .filter((name) => name.startsWith('slow-'))
+          .sort(),
+      ).toEqual(['slow-0', 'slow-1', 'slow-2', 'slow-3']);
+      expect(slow.search).toHaveBeenCalledTimes(4);
+      expect(fast.search).toHaveBeenCalledTimes(4);
+    });
+
+    it('answers a warm board site from its stored postings in the first answer, writing no job_postings row', async () => {
+      const warm = new WarmBoardSite();
+      const board = boardOver(searchService([warm]));
+      const xmins = () =>
+        prisma.$queryRaw<Array<{ id: string; xmin: string }>>`
+          SELECT id, xmin::text FROM "user_content"."job_postings"
+          WHERE id = ANY(${[ids.seenBoardYesterday, ids.stack1]}::text[])
+          ORDER BY id
+        `;
+      const before = await xmins();
+
+      const feed = await board.getFeed({ q: ['engineer'] }, client);
+
+      expect(feed.search.pending).toBe(false);
+      expect(feed.items.map((item) => nameOf(item.postingId)).sort()).toEqual([
+        'seenBoardYesterday',
+        'stack1',
+      ]);
+      expect(await xmins()).toEqual(before);
+    });
+
+    it('asks a site that needs the end user only with a Location and the visitor; polls without the visitor show what it logged', async () => {
+      const endUser = new EndUserSite();
+      const board = boardOver(searchService([endUser]));
+      const names = async (feed: { items: Array<{ postingId: string }> }) =>
+        externalIds(feed.items.map((item) => item.postingId));
+
+      expect(
+        await names(await board.getFeed({ q: ['nurse'] }, client)),
+      ).toEqual([]);
+      expect(
+        await names(await board.getFeed({ q: ['nurse'], where: ['AR'] })),
+      ).toEqual([]);
+      expect(endUser.search).not.toHaveBeenCalled();
+      expect(
+        await prisma.providerQueryFetch.count({ where: { source: END_USER } }),
+      ).toBe(0);
+
+      const withVisitor = await board.getFeed(
+        { q: ['nurse'], where: ['AR'] },
+        client,
+      );
+      const poll = await board.getFeed({ q: ['nurse'], where: ['AR'] });
+
+      expect(await names(withVisitor)).toEqual(['nurse-AR']);
+      expect(await names(poll)).toEqual(['nurse-AR']);
+      expect(endUser.search).toHaveBeenCalledTimes(1);
+      expect(endUser.search).toHaveBeenCalledWith(
+        { query: 'nurse', filters: { country: 'AR' } },
+        expect.objectContaining({ client }),
+      );
+    });
+
+    it('restricts the feed to what the search found, applies the filters on top, never lists a posting without its text, and pages the same once nothing is pending', async () => {
+      const board = boardOver(searchService([new FastSite()]));
+      const query: JobBoardFeedQueryDto = { q: ['qa analyst'] };
+
+      const all = await board.getFeed({ ...query, limit: 50 });
+      expect(all.search.pending).toBe(false);
+      expect(
+        await externalIds(all.items.map((item) => item.postingId)),
+      ).toEqual([
+        'qa analyst-1',
+        'qa analyst-2',
+        'qa analyst-3',
+        'qa analyst-4',
+      ]);
+
+      const remote = await board.getFeed({ ...query, remote: true });
+      expect(
+        await externalIds(remote.items.map((item) => item.postingId)),
+      ).toEqual(['qa analyst-2']);
+
+      const relevance = await board.getFeed({ ...query, sort: 'relevance' });
+      expect(
+        await externalIds(relevance.items.map((item) => item.postingId)),
+      ).toEqual([
+        'qa analyst-1',
+        'qa analyst-2',
+        'qa analyst-3',
+        'qa analyst-4',
+      ]);
+
+      const pages = async () => [
+        (await board.getFeed({ ...query, limit: 3, page: 1 })).items,
+        (await board.getFeed({ ...query, limit: 3, page: 2 })).items,
+      ];
+      const once = await pages();
+      const again = await pages();
+      expect(again.map((page) => page.map((item) => item.postingId))).toEqual(
+        once.map((page) => page.map((item) => item.postingId)),
+      );
+      expect(once.flat()).toHaveLength(4);
+    });
   });
 
   describe('the latest jobs over 300,000 postings (timing and row counts)', () => {

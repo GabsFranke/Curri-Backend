@@ -42,6 +42,8 @@ import {
 import { JobPostingsService } from '../postings/job-postings.service';
 import { maxPostingAgeDays } from '../postings/posting.constants';
 import {
+  type DedupRow,
+  dedupListing,
   normalizeSource,
   postingKey,
   postingToListing,
@@ -78,6 +80,32 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * bounded.
  */
 export const PROVIDER_BUDGET_MAX_USERS = 10_000;
+
+/**
+ * How long the public board's search reuses a finished call that was not
+ * logged (a failure, or an answer the provider marked incomplete), so
+ * polls in that window do not call the site again.
+ */
+export const GATHER_UNLOGGED_REUSE_MS = 90_000;
+
+/** Options of {@link JobSearchService.gather}. */
+export interface GatherOptions {
+  /** How long to wait for the tasks before answering. */
+  waitMs: number;
+  /** The end user, when the request speaks for one. */
+  client?: SearchClient;
+  /** Most posting ids returned. */
+  maxIds: number;
+}
+
+/** The answer of {@link JobSearchService.gather}. */
+export interface GatherResult {
+  /** Posting ids in gather order, deduplicated. */
+  ids: string[];
+  pending: boolean;
+  degraded: boolean;
+  unavailable: boolean;
+}
 
 /** Provider requests one user has made in their current budget window. */
 interface ProviderBudget {
@@ -120,6 +148,12 @@ interface FetchQuery {
 interface FanOutTask {
   provider: JobProvider;
   query: FetchQuery;
+  /**
+   * The provider needs the end user and the request has none: the task
+   * only reads its query log, and on a miss is skipped, with no provider
+   * call and no log write.
+   */
+  logOnly?: boolean;
 }
 
 /** One fetched page of a task, as stored. */
@@ -156,15 +190,54 @@ interface TaskFetch {
   allowanceUsedUp?: boolean;
 }
 
-/** A task's postings: fetched from the provider, or log-hit ids to load. */
-type TaskOutcome = { fetched: TaskFetch } | { cachedIds: string[] };
+/**
+ * A task's postings: fetched from the provider, log-hit ids to load, or
+ * none (a `logOnly` task its log did not answer).
+ */
+type TaskOutcome =
+  | { fetched: TaskFetch }
+  | { cachedIds: string[] }
+  | { skipped: true };
+
+/** How one request fetches the first page of its tasks. */
+interface FirstPageCall {
+  /** Bypass the query log. */
+  refresh?: boolean;
+  /** The instant the query log's freshness is measured from. */
+  now: Date;
+  /** Per-call timeout. */
+  timeoutMs: number;
+  /** The end user, when the request has one. */
+  client?: SearchClient;
+  /** The user whose run reads further pages; none on the public board. */
+  pagingUser?: string;
+  /** Called once for each provider request made. */
+  onCall(): void;
+}
+
+/** How {@link JobSearchService.entriesOf} reads and lists rows. */
+interface EntryRows<T extends DedupRow> {
+  /** The rows of log-hit ids, in any order; unknown ids left out. */
+  load(ids: string[]): Promise<T[]>;
+  /** A fetched row as a row of the caller's shape. */
+  fromFetched(row: JobPosting): T;
+  /** The listing deduplicated and handed back. */
+  toListing(row: T): JobListing;
+}
+
+/** A first-page call in the public board's single flight. */
+interface Flight {
+  outcome: Promise<TaskOutcome>;
+  /** Epoch ms it finished unlogged; unset while running. */
+  settledAt?: number;
+}
 
 /**
  * A deduplicated posting and its listing (with merged source tags), plus
  * the ids of the other stored postings merged into it.
  */
-interface FetchedEntry {
-  posting: JobPosting;
+interface FetchedEntry<T extends DedupRow = JobPosting> {
+  posting: T;
   listing: JobListing;
   copies: string[];
 }
@@ -234,8 +307,11 @@ export function searchesPerLocation(
  *
  * {@link search} (public board) searches only the providers whose
  * `publicBoard` is not false, and adds the remote, source and salary
- * post-filters, sorting and pagination in memory. {@link getJob} reads the
- * stored posting first and calls the provider only for an unknown one.
+ * post-filters, sorting and pagination in memory. {@link gather} (the
+ * public job board's visitor searches) asks the same providers within a
+ * time budget, answers with what settled, and lets slow calls finish in
+ * the background. {@link getJob} reads the stored posting first and calls
+ * the provider only for an unknown one.
  */
 @Injectable()
 export class JobSearchService {
@@ -261,6 +337,11 @@ export class JobSearchService {
   private readonly pagingBudgetCalls: number;
   /** Listings posted longer ago are not stored (`JOBS_MAX_POSTING_AGE_DAYS`). */
   private readonly maxPostingAgeMs: number;
+  /**
+   * The public board's first-page calls, running or finished unlogged, by
+   * source, query key and filter key ({@link gather}).
+   */
+  private readonly flights = new Map<string, Flight>();
 
   constructor(
     private readonly providerRegistry: ProviderRegistry,
@@ -365,6 +446,167 @@ export class JobSearchService {
       unavailable: failures.length > 0 && succeededTasks === 0,
       failures,
     };
+  }
+
+  /**
+   * The public board's search (a visitor's words, once per Location
+   * country): the public-board providers only
+   * ({@link getPublicBoardSources}; a provider kept off the board is never
+   * asked), page 1 of each task through the query log, answering when
+   * every task has settled or after `waitMs`, whichever comes first.
+   *
+   * - A provider that needs the end user, asked without one, only reads
+   *   its query log (`logOnly`): on a miss it is skipped, with no call and
+   *   no log write. Its `canSearch` still decides the rest (a country it
+   *   has a site for).
+   * - Each task's outcome counts the moment it settles, so a site's quick
+   *   log hit is in the first answer while its slow task runs.
+   * - Single flight per instance, by source, query key and filter key: a
+   *   request joins a running call instead of starting another; a
+   *   finished call that was not logged (a failure, an incomplete answer)
+   *   is reused for {@link GATHER_UNLOGGED_REUSE_MS}.
+   * - A task still running when the answer leaves keeps going, within the
+   *   per-call timeout, and writes as any search does; its failure is
+   *   logged, never thrown.
+   * - Log hits read only the columns deduplication and the Location check
+   *   need.
+   *
+   * @returns The posting ids in gather order (the tasks round robin,
+   *   deduplicated), at most `maxIds`; `pending` while a task runs;
+   *   `degraded` once nothing is pending and a task failed (not counting
+   *   `not_configured`); `unavailable` once nothing is pending, a task
+   *   failed and none succeeded (a skipped task is neither), or when no
+   *   public-board provider is registered
+   */
+  async gather(
+    queries: SearchQuery[],
+    options: GatherOptions,
+  ): Promise<GatherResult> {
+    const providers = this.publicBoardProviders();
+    if (providers.length === 0) {
+      this.logger.error('Board search called with no public board provider');
+      return { ids: [], pending: false, degraded: false, unavailable: true };
+    }
+    const hasClient = !!options.client;
+    const tasks = this.plannedTasks(queries, providers, {
+      hasClient: true,
+    }).map((task) =>
+      !hasClient && providerTraits(task.provider).requiresClient
+        ? { ...task, logOnly: true }
+        : task,
+    );
+    const call: FirstPageCall = {
+      now: new Date(),
+      timeoutMs: DEFAULT_PROVIDER_TIMEOUT_MS,
+      client: options.client,
+      onCall: () => undefined,
+    };
+
+    const settled = new Array<PromiseSettledResult<TaskOutcome> | undefined>(
+      tasks.length,
+    );
+    const running = tasks.map((task, index) =>
+      this.sharedFirstPage(task, call).then(
+        (value) => {
+          settled[index] = { status: 'fulfilled', value };
+        },
+        (reason: unknown) => {
+          settled[index] = { status: 'rejected', reason };
+        },
+      ),
+    );
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      Promise.all(running),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, options.waitMs);
+      }),
+    ]);
+    clearTimeout(timer);
+
+    // What settled by now: a task settling later counts in the next request.
+    const answered = [...settled];
+    const pending = answered.some((outcome) => outcome === undefined);
+    const { entries, failures, skippedTasks } = await this.entriesOf(
+      tasks,
+      answered,
+      {
+        load: (ids) => this.postings.findDedupRows(ids),
+        fromFetched: (row): DedupRow => row,
+        toListing: dedupListing,
+      },
+    );
+    const finished = answered.filter((outcome) => outcome !== undefined);
+    const succeeded = finished.length - failures.length - skippedTasks;
+    return {
+      ids: entries
+        .slice(0, Math.max(0, options.maxIds))
+        .map((entry) => entry.posting.id),
+      pending,
+      degraded:
+        !pending &&
+        failures.some((failure) => failure.reason !== 'not_configured'),
+      unavailable: !pending && failures.length > 0 && succeeded === 0,
+    };
+  }
+
+  /**
+   * {@link firstPage} through the single-flight map of the public board:
+   * a request joins the running call of the same source, query and
+   * filters, or reuses one that finished unlogged less than
+   * {@link GATHER_UNLOGGED_REUSE_MS} ago. A `logOnly` task joins a running
+   * call but never starts one, so a request with the end user never waits
+   * on a log read that cannot call. Every flight's outcome is handled
+   * here, so a call that fails after its request answered is logged and
+   * nothing is left unhandled.
+   */
+  private sharedFirstPage(
+    task: FanOutTask,
+    call: FirstPageCall,
+  ): Promise<TaskOutcome> {
+    const now = Date.now();
+    for (const [key, flight] of this.flights) {
+      if (
+        flight.settledAt !== undefined &&
+        now - flight.settledAt >= GATHER_UNLOGGED_REUSE_MS
+      ) {
+        this.flights.delete(key);
+      }
+    }
+    const key = [
+      normalizeSource(task.provider.source),
+      this.queryLog.queryKey(task.query.text),
+      task.query.filterKey,
+    ].join('|');
+    const current = this.flights.get(key);
+    if (current) {
+      return current.outcome;
+    }
+    if (task.logOnly) {
+      return this.firstPage(task, call);
+    }
+
+    const flight: Flight = { outcome: this.firstPage(task, call) };
+    this.flights.set(key, flight);
+    flight.outcome.then(
+      (outcome) => {
+        const unlogged =
+          'fetched' in outcome &&
+          outcome.fetched.pages.some((page) => page.incomplete);
+        if (unlogged) {
+          flight.settledAt = Date.now();
+        } else if (this.flights.get(key) === flight) {
+          this.flights.delete(key);
+        }
+      },
+      (error: unknown) => {
+        flight.settledAt = Date.now();
+        this.logger.warn(
+          `Board search: ${task.provider.source} "${task.query.text}" failed: ${this.describeError(error)}`,
+        );
+      },
+    );
+    return flight.outcome;
   }
 
   /**
@@ -735,34 +977,19 @@ export class JobSearchService {
       `Job search fan-out: ${searches.length} searches (queries × locations) over ${providers.length} providers = ${tasks.length} tasks${options.refresh ? ' (query log bypassed)' : ''}`,
     );
 
-    const timeoutMs = options.providerTimeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
-    const now = new Date();
     // Only a user's search run pages, on that user's budget; the public
     // board reads one page per search.
     const pagingUser = options.budgetUserId;
     let providerCalls = 0;
-
-    const firstPage = async (task: FanOutTask): Promise<TaskOutcome> => {
-      if (options.refresh !== true) {
-        const fresh = await this.queryLog.getFresh(
-          task.provider.source,
-          task.query.text,
-          task.query.filterKey,
-          now,
-          this.queryLogTtlOf(task.provider),
-        );
-        if (fresh) {
-          return { cachedIds: fresh.posting_ids };
-        }
-      }
-      providerCalls += 1;
-      const deadline = Date.now() + timeoutMs;
-      const first = await this.fetchPage(task, 1, deadline, options.client);
-      const fetched: TaskFetch = { task, deadline, pages: [first] };
-      if (!this.pagesFurther(task, pagingUser)) {
-        await this.logFetch(fetched);
-      }
-      return { fetched };
+    const call: FirstPageCall = {
+      refresh: options.refresh,
+      now: new Date(),
+      timeoutMs: options.providerTimeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS,
+      client: options.client,
+      pagingUser,
+      onCall: () => {
+        providerCalls += 1;
+      },
     };
 
     // Per provider: page 1 of all its tasks first, then its further pages,
@@ -782,7 +1009,7 @@ export class JobSearchService {
     await Promise.all(
       [...taskIndexesBySource.values()].map(async (indexes) => {
         const outcomes = await Promise.allSettled(
-          indexes.map((index) => firstPage(tasks[index])),
+          indexes.map((index) => this.firstPage(tasks[index], call)),
         );
         outcomes.forEach((outcome, position) => {
           settled[indexes[position]] = outcome;
@@ -811,20 +1038,104 @@ export class JobSearchService {
       }),
     );
 
+    const { entries, raw, failures, skippedTasks } = await this.entriesOf(
+      tasks,
+      settled,
+      {
+        load: (ids) => this.postings.findByIds(ids),
+        fromFetched: (row) => row,
+        toListing: postingToListing,
+      },
+    );
+
+    this.logger.log(
+      `Job search results: ${raw} raw -> ${entries.length} unique (${providerCalls} provider calls, ${failures.length} failures)`,
+    );
+
+    return {
+      entries,
+      providerCalls,
+      failures,
+      succeededTasks: tasks.length - failures.length - skippedTasks,
+    };
+  }
+
+  /**
+   * The first page of a task: its fresh query-log entry (unless
+   * `refresh`), else the provider's page 1 ({@link fetchPage}), logged
+   * unless the task pages further. A `logOnly` task the log does not
+   * answer is skipped, with no provider call and no log write: an empty
+   * answer logged for it would hide the provider from every later search.
+   */
+  private async firstPage(
+    task: FanOutTask,
+    call: FirstPageCall,
+  ): Promise<TaskOutcome> {
+    if (call.refresh !== true) {
+      const fresh = await this.queryLog.getFresh(
+        task.provider.source,
+        task.query.text,
+        task.query.filterKey,
+        call.now,
+        this.queryLogTtlOf(task.provider),
+      );
+      if (fresh) {
+        return { cachedIds: fresh.posting_ids };
+      }
+    }
+    if (task.logOnly) {
+      return { skipped: true };
+    }
+    call.onCall();
+    const deadline = Date.now() + call.timeoutMs;
+    const first = await this.fetchPage(task, 1, deadline, call.client);
+    const fetched: TaskFetch = { task, deadline, pages: [first] };
+    if (!this.pagesFurther(task, call.pagingUser)) {
+      await this.logFetch(fetched);
+    }
+    return { fetched };
+  }
+
+  /**
+   * The rows of the tasks' outcomes in round-robin order
+   * ({@link interleavePages}), cross-provider duplicates merged by
+   * {@link DeduplicationService} and mapped back to the surviving rows. A
+   * task with no outcome (still running) adds nothing; a failed one is
+   * reported in `failures`; one whose allowance is used up, or a
+   * `logOnly` task its log did not answer, counts in `skippedTasks`.
+   * Log-hit rows are read once for every task (`rows.load`), and a logged
+   * posting a task's Location cannot apply to is left out.
+   *
+   * @returns The entries, and how many rows there were before
+   *   deduplication
+   */
+  private async entriesOf<T extends DedupRow>(
+    tasks: readonly FanOutTask[],
+    settled: ReadonlyArray<PromiseSettledResult<TaskOutcome> | undefined>,
+    rows: EntryRows<T>,
+  ): Promise<{
+    entries: FetchedEntry<T>[];
+    raw: number;
+    failures: JobSearchProviderFailure[];
+    skippedTasks: number;
+  }> {
     const cachedIds = settled.flatMap((outcome) =>
-      outcome.status === 'fulfilled' && 'cachedIds' in outcome.value
+      outcome?.status === 'fulfilled' && 'cachedIds' in outcome.value
         ? outcome.value.cachedIds
         : [],
     );
     const cachedRows = new Map(
-      (await this.postings.findByIds(cachedIds)).map((row) => [row.id, row]),
+      (await rows.load(cachedIds)).map((row) => [row.id, row]),
     );
 
-    const pagesByTask: JobPosting[][][] = [];
+    const pagesByTask: T[][][] = [];
     const failures: JobSearchProviderFailure[] = [];
     let skippedTasks = 0;
 
     settled.forEach((outcome, index) => {
+      if (outcome === undefined) {
+        return;
+      }
       const { provider, query } = tasks[index];
 
       if (outcome.status === 'rejected' && isAllowanceUsedUp(outcome.reason)) {
@@ -849,8 +1160,20 @@ export class JobSearchService {
         return;
       }
 
+      if ('skipped' in outcome.value) {
+        skippedTasks += 1;
+        this.logger.debug(
+          `${provider.source} skipped "${query.text}": no end user, and nothing in the query log`,
+        );
+        return;
+      }
+
       if ('fetched' in outcome.value) {
-        pagesByTask.push(outcome.value.fetched.pages.map((page) => page.rows));
+        pagesByTask.push(
+          outcome.value.fetched.pages.map((page) =>
+            page.rows.map((row) => rows.fromFetched(row)),
+          ),
+        );
         return;
       }
       this.logger.debug(
@@ -862,7 +1185,7 @@ export class JobSearchService {
       const logged = outcome.value.cachedIds
         .map((id) => cachedRows.get(id))
         .filter(
-          (row): row is JobPosting =>
+          (row): row is T =>
             !!row && (country === undefined || rowOpenToCountry(row, country)),
         );
       // A log entry keeps no page boundaries: cut it at the page size.
@@ -870,14 +1193,14 @@ export class JobSearchService {
         inPages(logged, providerTraits(provider).paging?.pageSize),
       );
     });
-    const rows = interleavePages(pagesByTask);
+    const found = interleavePages(pagesByTask);
 
     const rowByKey = new Map(
-      rows.map((row) => [postingKey(row.source, row.external_id), row]),
+      found.map((row) => [postingKey(row.source, row.external_id), row]),
     );
-    const entries: FetchedEntry[] = [];
+    const entries: FetchedEntry<T>[] = [];
     for (const listing of this.deduplicationService.deduplicate(
-      rows.map(postingToListing),
+      found.map((row) => rows.toListing(row)),
     )) {
       const posting = rowByKey.get(postingKey(listing.source, listing.id));
       if (posting) {
@@ -888,17 +1211,7 @@ export class JobSearchService {
         });
       }
     }
-
-    this.logger.log(
-      `Job search results: ${rows.length} raw -> ${entries.length} unique (${providerCalls} provider calls, ${failures.length} failures)`,
-    );
-
-    return {
-      entries,
-      providerCalls,
-      failures,
-      succeededTasks: tasks.length - failures.length - skippedTasks,
-    };
+    return { entries, raw: found.length, failures, skippedTasks };
   }
 
   /**
@@ -1464,8 +1777,8 @@ function failureReason(error: unknown): ProviderFailureReason {
  */
 function mergedCopies(
   listing: JobListing,
-  kept: JobPosting,
-  rowByKey: Map<string, JobPosting>,
+  kept: DedupRow,
+  rowByKey: ReadonlyMap<string, DedupRow>,
 ): string[] {
   const ids = new Set<string>();
   for (const [source, id] of Object.entries(listing.sourceIds ?? {})) {
@@ -1511,11 +1824,11 @@ function withoutCurrency(listing: JobListing): boolean {
 /**
  * `rows` cut into pages of `pageSize` (one page when there is no size).
  */
-function inPages(rows: JobPosting[], pageSize?: number): JobPosting[][] {
+function inPages<T>(rows: T[], pageSize?: number): T[][] {
   if (!pageSize || pageSize <= 0) {
     return [rows];
   }
-  const pages: JobPosting[][] = [];
+  const pages: T[][] = [];
   for (let start = 0; start < rows.length; start += pageSize) {
     pages.push(rows.slice(start, start + pageSize));
   }
@@ -1529,8 +1842,8 @@ function inPages(rows: JobPosting[], pageSize?: number): JobPosting[][] {
  * a run spans every query and provider, and trimming the feed from the
  * bottom takes from all of them.
  */
-function interleavePages(pagesByTask: JobPosting[][][]): JobPosting[] {
-  const rows: JobPosting[] = [];
+function interleavePages<T>(pagesByTask: T[][][]): T[] {
+  const rows: T[] = [];
   const depth = Math.max(0, ...pagesByTask.map((pages) => pages.length));
   for (let page = 0; page < depth; page++) {
     const lists = pagesByTask.map((pages) => pages[page] ?? []);
@@ -1556,7 +1869,10 @@ function postedSince(listing: JobListing, cutoff: number): boolean {
 }
 
 /** {@link isOpenToCountry} of a stored posting. */
-function rowOpenToCountry(row: JobPosting, country: string): boolean {
+function rowOpenToCountry(
+  row: Pick<JobPosting, 'remote_scope' | 'location_restrictions'>,
+  country: string,
+): boolean {
   return isOpenToCountry(
     {
       remoteScope: (row.remote_scope ?? undefined) as RemoteScope | undefined,

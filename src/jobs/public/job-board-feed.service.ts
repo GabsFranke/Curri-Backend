@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { JobPosting } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -14,7 +14,10 @@ import { toJobRequirementsDto } from '../dashboard/feed/job-feed.service';
 import { SalaryOptionsService } from '../dashboard/feed/salary-options.service';
 import { postingToJobListingDto } from '../dto/job.mappers';
 import { jobNotFoundError } from '../dto/jobs-http-errors';
-import type { ProviderListingTerms } from '../interfaces/job-provider.interface';
+import type {
+  ProviderListingTerms,
+  SearchClient,
+} from '../interfaces/job-provider.interface';
 import { JobCacheService } from '../shared/cache/job-cache.service';
 import {
   BOARD_SORTS,
@@ -30,15 +33,21 @@ import {
   seenSinceSql,
   unseenSince,
 } from '../shared/postings/posting-seen';
-import { postingKey } from '../shared/postings/posting.mapper';
+import {
+  type DedupRow,
+  dedupListing,
+  postingKey,
+} from '../shared/postings/posting.mapper';
 import {
   DAY_MS,
   maxPostingAgeDays,
 } from '../shared/postings/posting.constants';
 import { DeduplicationService } from '../shared/providers/deduplication.service';
-import { JobSearchService } from '../shared/services/job-search.service';
+import {
+  JobSearchService,
+  searchesPerLocation,
+} from '../shared/services/job-search.service';
 import type { CachedJobRequirements } from '../shared/types/job-requirements.types';
-import type { JobListing, RemoteScope } from '../types/job.types';
 import type {
   JobBoardFacetsQueryDto,
   JobBoardFeedQueryDto,
@@ -59,6 +68,12 @@ export const BOARD_BASE_MAX_ROWS = 2000;
 /** How long one instance keeps the latest jobs (the same for everyone). */
 export const BOARD_LATEST_TTL_MS = 60_000;
 
+/**
+ * How long a visitor's search waits for the job sites before it answers
+ * with what it has (`search.pending` while some are still asked).
+ */
+export const BOARD_SEARCH_WAIT_MS = 3000;
+
 /** The search state of an answer with nothing left to ask. */
 const SETTLED: JobBoardSearchStateDto = {
   pending: false,
@@ -67,18 +82,7 @@ const SETTLED: JobBoardSearchStateDto = {
 };
 
 /** The columns of the latest-jobs read: what deduplication compares. */
-export type LatestRow = Pick<
-  JobPosting,
-  | 'id'
-  | 'source'
-  | 'external_id'
-  | 'url'
-  | 'title'
-  | 'company'
-  | 'is_remote'
-  | 'remote_scope'
-  | 'location_restrictions'
->;
+export type LatestRow = DedupRow;
 
 /**
  * The latest jobs, one raw read newest first (`job_postings_latest_idx`,
@@ -180,11 +184,11 @@ interface BoardBase {
 
 /**
  * The public job board over the whole catalog (`job_postings`), for
- * visitors with no account: the latest jobs, with the dashboard's posting
- * filters, sorts and company stacks applied over a base set of at most
- * {@link BOARD_BASE_MAX_ROWS} postings. Only the public-board sources
- * (`JobSearchService.getPublicBoardSources`) ever show. Database reads
- * only: no provider or model call.
+ * visitors with no account: the latest jobs, or a visitor's search, with
+ * the dashboard's posting filters, sorts and company stacks applied over a
+ * base set of at most {@link BOARD_BASE_MAX_ROWS} postings. Only the
+ * public-board sources (`JobSearchService.getPublicBoardSources`) ever
+ * show or are searched; the latest jobs are database reads only.
  */
 @Injectable()
 export class JobBoardFeedService {
@@ -204,13 +208,18 @@ export class JobBoardFeedService {
    * `GET job-board/feed`: one page over the base set, filtered, sorted and
    * paged as the dashboard feed is (`stack` pages company stacks,
    * `stackKey` one stack flat). `total` counts within the base. A page
-   * past the end has no items and `hasMore: false`.
+   * past the end has no items and `hasMore: false`. `relevance` keeps the
+   * order a search found its jobs in; without search words it is `found`.
    *
+   * @param client - The visitor, for the job sites that need the end user
    * @throws 400 `UNKNOWN_CURRENCY` for a salary currency with no rate
    */
-  async getFeed(query: JobBoardFeedQueryDto): Promise<JobBoardFeedResponseDto> {
+  async getFeed(
+    query: JobBoardFeedQueryDto,
+    client?: SearchClient,
+  ): Promise<JobBoardFeedResponseDto> {
     const now = new Date();
-    const base = await this.baseOf(query);
+    const base = await this.baseOf(query, client, query.remote);
     const where = await this.where.resolve(base.ids, query, now);
     const rows = this.sorted(
       await this.prisma.jobPosting.findMany({
@@ -268,14 +277,21 @@ export class JobBoardFeedService {
 
   /**
    * `GET job-board/feed/facets`: value counts over the whole base set (no
-   * filters), every match tier counted as unscored.
+   * filters; postings with a description, as the feed lists), every match
+   * tier counted as unscored, and how complete the base is.
+   *
+   * @param client - The visitor, for the job sites that need the end user
    */
   async getFacets(
     query: JobBoardFacetsQueryDto,
-  ): Promise<FeedFacetsResponseDto> {
-    const base = await this.baseOf(query);
+    client?: SearchClient,
+  ): Promise<{
+    facets: FeedFacetsResponseDto;
+    search: JobBoardSearchStateDto;
+  }> {
+    const base = await this.baseOf(query, client);
     const postings = await this.prisma.jobPosting.findMany({
-      where: { id: { in: base.ids } },
+      where: { id: { in: base.ids }, description: { not: '' } },
       select: {
         is_remote: true,
         employment_type: true,
@@ -289,9 +305,12 @@ export class JobBoardFeedService {
         remote_scope: true,
       },
     });
-    return toFeedFacets(
-      postings.map((posting) => ({ match_tier: null, posting })),
-    );
+    return {
+      facets: toFeedFacets(
+        postings.map((posting) => ({ match_tier: null, posting })),
+      ),
+      search: base.search,
+    };
   }
 
   /**
@@ -328,17 +347,34 @@ export class JobBoardFeedService {
   }
 
   /**
-   * The base set of a request: the latest jobs.
-   *
-   * @throws 400 for search words, which this endpoint does not run yet
+   * The base set of a request: without search words the latest jobs;
+   * with them what the public-board job sites found
+   * ({@link JobSearchService.gather}): each word once per `where` country
+   * (once with no country without one), `remote: true` passed on, waiting
+   * at most {@link BOARD_SEARCH_WAIT_MS}, at most
+   * {@link BOARD_BASE_MAX_ROWS} ids in the order they were found.
    */
   private async baseOf(
-    query: Pick<JobBoardFeedQueryDto, 'q'>,
+    query: Pick<JobBoardFeedQueryDto, 'q' | 'where'>,
+    client: SearchClient | undefined,
+    remote?: boolean,
   ): Promise<BoardBase> {
-    if (query.q?.length) {
-      throw new BadRequestException('Searching by words is not available yet.');
+    if (!query.q?.length) {
+      return { ids: await this.latestIds(), search: SETTLED, searched: false };
     }
-    return { ids: await this.latestIds(), search: SETTLED, searched: false };
+    const found = await this.search.gather(
+      searchesPerLocation(query.q, { remote }, query.where ?? []),
+      { waitMs: BOARD_SEARCH_WAIT_MS, client, maxIds: BOARD_BASE_MAX_ROWS },
+    );
+    return {
+      ids: found.ids,
+      search: {
+        pending: found.pending,
+        degraded: found.degraded,
+        unavailable: found.unavailable,
+      },
+      searched: true,
+    };
   }
 
   /**
@@ -379,7 +415,7 @@ export class JobBoardFeedService {
       ]),
     );
     return this.dedup
-      .deduplicate(rows.map(latestListing))
+      .deduplicate(rows.map(dedupListing))
       .map((listing) => indexByKey.get(postingKey(listing.source, listing.id)))
       .filter((index): index is number => index !== undefined)
       .sort((a, b) => a - b)
@@ -446,25 +482,4 @@ export class JobBoardFeedService {
     };
     return postings.map((posting) => toBoardFeedItem(posting, ctx));
   }
-}
-
-/**
- * A latest-jobs row as the listing deduplication compares: its source, id,
- * link, title, company and reach. The fields deduplication never reads are
- * left empty.
- */
-function latestListing(row: LatestRow): JobListing {
-  return {
-    id: row.external_id,
-    source: row.source,
-    url: row.url,
-    title: row.title,
-    company: row.company,
-    isRemote: row.is_remote,
-    remoteScope: (row.remote_scope ?? undefined) as RemoteScope | undefined,
-    locationRestrictions: row.location_restrictions,
-    description: '',
-    location: '',
-    postedDate: new Date(0),
-  };
 }

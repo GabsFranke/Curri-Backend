@@ -39,6 +39,10 @@ import {
   postingToListing,
 } from '../postings/posting.mapper';
 import { ProviderQueryLogService } from '../postings/provider-query-log.service';
+import { JobvenProvider } from '../providers/jobven.provider';
+import { ReedProvider } from '../providers/reed.provider';
+import { SerpApiProvider } from '../providers/serpapi.provider';
+import { TheirStackProvider } from '../providers/theirstack.provider';
 
 // Suppress winston output from the real ProviderRegistry / DeduplicationService,
 // which construct their own loggers internally.
@@ -3474,5 +3478,420 @@ describe('JobSearchService', () => {
         'provider-a',
       ]);
     });
+  });
+});
+
+describe('JobSearchService.gather (the public board search)', () => {
+  const client = { ip: '203.0.113.7', userAgent: 'Mozilla/5.0 (test)' };
+  const WAIT = { waitMs: 3000, maxIds: 2000 };
+  const SHORT_WAIT = { waitMs: 20, maxIds: 2000 };
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  /** A provider whose every search waits until the test answers it. */
+  function slowProvider(source: string) {
+    const calls: Array<ReturnType<typeof deferred<JobListing[]>>> = [];
+    const provider = new StubProvider(source, () => {
+      const call = deferred<JobListing[]>();
+      calls.push(call);
+      return call.promise;
+    });
+    return { provider, calls };
+  }
+
+  const jobOf = (source: string, id: string): JobListing =>
+    listing({
+      id,
+      source,
+      title: `Engineer ${source} ${id}`,
+      url: `https://${source}.example/${id}`,
+    });
+
+  /** The external ids of gathered posting ids. */
+  const named = (db: FakePostingsDb, ids: string[]) =>
+    ids.map((id) => db.postings.find((row) => row.id === id)?.external_id);
+
+  it('answers at the wait with what settled and the rest pending; a later request reads the slow site from the query log, with no second call', async () => {
+    const fast = new ProviderA(async () => [jobOf('provider-a', 'a-1')]);
+    const slow = slowProvider('provider-b');
+    const { service, db } = buildHarness([fast, slow.provider]);
+
+    const first = await service.gather([{ query: 'react' }], SHORT_WAIT);
+
+    expect(named(db, first.ids)).toEqual(['a-1']);
+    expect(first).toMatchObject({
+      pending: true,
+      degraded: false,
+      unavailable: false,
+    });
+
+    // The slow call goes on after the answer, and logs its success.
+    slow.calls[0].resolve([jobOf('provider-b', 'b-1')]);
+    await flush();
+    expect(db.fetches.map((row) => row.source).sort()).toEqual([
+      'provider-a',
+      'provider-b',
+    ]);
+
+    const second = await service.gather([{ query: 'react' }], SHORT_WAIT);
+
+    expect(named(db, second.ids)).toEqual(['a-1', 'b-1']);
+    expect(second.pending).toBe(false);
+    expect(fast.search).toHaveBeenCalledTimes(1);
+    expect(slow.provider.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the quick query-log hit of a site in the first answer while its slow task is pending', async () => {
+    const slow = slowProvider('provider-a');
+    const { service, db } = buildHarness([slow.provider]);
+    const logged = service.fetchPostings([{ query: 'react' }]);
+    await flush();
+    slow.calls[0].resolve([jobOf('provider-a', 'logged-1')]);
+    await logged;
+
+    const answer = await service.gather(
+      [{ query: 'react' }, { query: 'vue' }],
+      SHORT_WAIT,
+    );
+
+    expect(named(db, answer.ids)).toEqual(['logged-1']);
+    expect(answer.pending).toBe(true);
+    expect(slow.provider.search).toHaveBeenCalledTimes(2);
+    slow.calls[1].resolve([]);
+  });
+
+  it('joins a running provider call instead of starting another (single flight)', async () => {
+    const slow = slowProvider('provider-b');
+    const { service, db } = buildHarness([slow.provider]);
+
+    const [one, two] = await Promise.all([
+      service.gather([{ query: 'React' }], SHORT_WAIT),
+      service.gather([{ query: ' react ' }], SHORT_WAIT),
+    ]);
+
+    expect([one.pending, two.pending]).toEqual([true, true]);
+    expect(slow.provider.search).toHaveBeenCalledTimes(1);
+    slow.calls[0].resolve([jobOf('provider-b', 'b-1')]);
+    await flush();
+    const three = await service.gather([{ query: 'react' }], SHORT_WAIT);
+    expect(named(db, three.ids)).toEqual(['b-1']);
+    expect(three.pending).toBe(false);
+    expect(slow.provider.search).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a call that was not logged', () => {
+    const START = new Date('2026-10-16T12:00:00.000Z').getTime();
+
+    beforeEach(() => {
+      jest.useFakeTimers({
+        now: START,
+        doNotFake: ['nextTick', 'setImmediate'],
+      });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('is reused for 90 s after a failure, then called again', async () => {
+      const open = new ProviderA(async () => [jobOf('provider-a', 'a-1')]);
+      const failing = new ProviderB(async () => {
+        throw new JobProviderError('provider-b', 'http', 'HTTP 500');
+      });
+      const { service } = buildHarness([open, failing]);
+
+      const first = await service.gather([{ query: 'react' }], WAIT);
+      expect(first).toMatchObject({
+        pending: false,
+        degraded: true,
+        unavailable: false,
+      });
+
+      jest.setSystemTime(START + 89_999);
+      const reused = await service.gather([{ query: 'react' }], WAIT);
+      expect(reused.degraded).toBe(true);
+      expect(failing.search).toHaveBeenCalledTimes(1);
+
+      jest.setSystemTime(START + 90_000);
+      await service.gather([{ query: 'react' }], WAIT);
+      expect(failing.search).toHaveBeenCalledTimes(2);
+    });
+
+    it('is reused for 90 s after an incomplete answer, its jobs kept, then called again', async () => {
+      const partial = new PagedProvider(
+        async () => ({
+          listings: [jobOf('provider-c', 'c-1')],
+          hasMore: false,
+          incomplete: true,
+        }),
+        'provider-c',
+      );
+      const { service, db } = buildHarness([partial]);
+
+      const first = await service.gather([{ query: 'react' }], WAIT);
+      expect(named(db, first.ids)).toEqual(['c-1']);
+      expect(db.fetches).toEqual([]);
+
+      jest.setSystemTime(START + 89_999);
+      const reused = await service.gather([{ query: 'react' }], WAIT);
+      expect(named(db, reused.ids)).toEqual(['c-1']);
+      expect(partial.searchPage).toHaveBeenCalledTimes(1);
+
+      jest.setSystemTime(START + 90_000);
+      await service.gather([{ query: 'react' }], WAIT);
+      expect(partial.searchPage).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('logs a call that fails after the answer left, and leaves nothing unhandled', async () => {
+    const slow = slowProvider('provider-b');
+    const { service, logger } = buildHarness([slow.provider]);
+    const unhandled = jest.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const answer = await service.gather([{ query: 'react' }], SHORT_WAIT);
+      expect(answer.pending).toBe(true);
+
+      slow.calls[0].reject(
+        new JobProviderError('provider-b', 'http', 'HTTP 502'),
+      );
+      await flush();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('provider-b'),
+      );
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
+  describe('a provider that needs the end user, asked without one', () => {
+    function needsClient(): StubProvider {
+      return Object.assign(
+        new StubProvider('needs-client', async () => [
+          jobOf('needs-client', 'n-1'),
+        ]),
+        { requiresClient: true },
+      );
+    }
+
+    const logReads = (db: FakePostingsDb, source: string) =>
+      db.providerQueryFetch.findUnique.mock.calls.filter(
+        ([args]) => args.where.source_query_key_filter_key.source === source,
+      ).length;
+
+    it('reads its query log only: on a miss no provider call, no log write, and it counts as skipped', async () => {
+      const provider = needsClient();
+      const { service, db } = buildHarness([provider]);
+
+      const miss = await service.gather([{ query: 'react' }], WAIT);
+
+      expect(miss).toEqual({
+        ids: [],
+        pending: false,
+        degraded: false,
+        unavailable: false,
+      });
+      expect(provider.search).not.toHaveBeenCalled();
+      expect(logReads(db, 'needs-client')).toBe(1);
+      expect(db.providerQueryFetch.upsert).not.toHaveBeenCalled();
+    });
+
+    it('shows what a request with the end user logged, in polls without one', async () => {
+      const provider = needsClient();
+      const { service, db } = buildHarness([provider]);
+
+      const withClient = await service.gather([{ query: 'react' }], {
+        ...WAIT,
+        client,
+      });
+      expect(provider.search).toHaveBeenCalledWith(
+        { query: 'react' },
+        { ...CALL_OPTIONS, client },
+      );
+      const poll = await service.gather([{ query: 'react' }], WAIT);
+
+      expect(named(db, withClient.ids)).toEqual(['n-1']);
+      expect(named(db, poll.ids)).toEqual(['n-1']);
+      expect(provider.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('still asks canSearch for the country (Careerjet needs a Location)', async () => {
+      const careerjetLike = Object.assign(needsClient(), {
+        canSearch: (query: SearchQuery, context: { hasClient: boolean }) =>
+          context.hasClient && query.filters?.country === 'AR',
+      });
+      const { service, db } = buildHarness([careerjetLike]);
+
+      await service.gather([{ query: 'react' }], WAIT);
+      expect(logReads(db, 'needs-client')).toBe(0);
+
+      await service.gather(
+        [{ query: 'react', filters: { country: 'AR' } }],
+        WAIT,
+      );
+      expect(logReads(db, 'needs-client')).toBe(1);
+      expect(careerjetLike.search).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the search state', () => {
+    const failing = (source: string, kind: 'http' | 'not_configured') =>
+      new StubProvider(source, async () => {
+        throw new JobProviderError(source, kind, 'down');
+      });
+
+    it('is unavailable (and degraded) when every task failed and none succeeded', async () => {
+      const { service } = buildHarness([
+        failing('provider-a', 'http'),
+        failing('provider-b', 'http'),
+      ]);
+
+      await expect(service.gather([{ query: 'react' }], WAIT)).resolves.toEqual(
+        {
+          ids: [],
+          pending: false,
+          degraded: true,
+          unavailable: true,
+        },
+      );
+    });
+
+    it('is degraded, not unavailable, when another task succeeded', async () => {
+      const { service } = buildHarness([
+        failing('provider-a', 'http'),
+        new ProviderB(async () => [jobOf('provider-b', 'b-1')]),
+      ]);
+
+      await expect(
+        service.gather([{ query: 'react' }], WAIT),
+      ).resolves.toMatchObject({ degraded: true, unavailable: false });
+    });
+
+    it('is neither while a task is still pending', async () => {
+      const slow = slowProvider('provider-b');
+      const { service } = buildHarness([
+        failing('provider-a', 'http'),
+        slow.provider,
+      ]);
+
+      await expect(
+        service.gather([{ query: 'react' }], SHORT_WAIT),
+      ).resolves.toEqual({
+        ids: [],
+        pending: true,
+        degraded: false,
+        unavailable: false,
+      });
+      slow.calls[0].resolve([]);
+    });
+
+    it('leaves not_configured out of degraded, and is unavailable without any public provider', async () => {
+      const notConfigured = buildHarness([
+        failing('provider-a', 'not_configured'),
+      ]);
+      const none = buildHarness([
+        Object.assign(new ProviderA(async () => []), { publicBoard: false }),
+      ]);
+
+      await expect(
+        notConfigured.service.gather([{ query: 'react' }], WAIT),
+      ).resolves.toMatchObject({ degraded: false, unavailable: true });
+      await expect(
+        none.service.gather([{ query: 'react' }], WAIT),
+      ).resolves.toEqual({
+        ids: [],
+        pending: false,
+        degraded: false,
+        unavailable: true,
+      });
+    });
+  });
+
+  it('keeps the gather order: the tasks round robin, then deduplicated', async () => {
+    const a = new ProviderA(async () => [
+      jobOf('provider-a', 'a-1'),
+      jobOf('provider-a', 'a-2'),
+    ]);
+    const b = new ProviderB(async () => [
+      jobOf('provider-b', 'b-1'),
+      // The same job as a-2 (same link and title): merged into a-2.
+      listing({
+        id: 'b-2',
+        source: 'provider-b',
+        title: 'Engineer provider-a a-2',
+        url: 'https://provider-a.example/a-2',
+      }),
+      jobOf('provider-b', 'b-3'),
+    ]);
+    const { service, db } = buildHarness([a, b]);
+
+    const answer = await service.gather([{ query: 'react' }], WAIT);
+
+    expect(named(db, answer.ids)).toEqual(['a-1', 'b-1', 'a-2', 'b-3']);
+  });
+
+  it('caps the ids at maxIds, in gather order', async () => {
+    const many = Array.from({ length: 2001 }, (_, n) =>
+      jobOf('provider-a', `a-${n}`),
+    );
+    const { service, db } = buildHarness([new ProviderA(async () => many)]);
+
+    const answer = await service.gather([{ query: 'react' }], WAIT);
+
+    expect(answer.ids).toHaveLength(2000);
+    expect(named(db, answer.ids.slice(-1))).toEqual(['a-1999']);
+  });
+
+  it('never calls TheirStack, Jobven, Reed or SerpApi, with or without an end user', async () => {
+    const paid: JobProvider[] = [
+      new TheirStackProvider(),
+      new JobvenProvider(),
+      new ReedProvider(),
+      new SerpApiProvider(),
+    ];
+    const calls = paid.flatMap((provider) => [
+      jest
+        .spyOn(provider, 'search')
+        .mockRejectedValue(new Error('a paid source was called')),
+      ...(provider.searchPage
+        ? [
+            jest
+              .spyOn(provider as Required<JobProvider>, 'searchPage')
+              .mockRejectedValue(new Error('a paid source was called')),
+          ]
+        : []),
+    ]);
+    const open = new ProviderA(async () => [jobOf('provider-a', 'a-1')]);
+    const { service, db } = buildHarness([...paid, open]);
+    const searches = [
+      { query: 'react' },
+      { query: 'react', filters: { country: 'GB' } },
+    ];
+
+    expect(service.getPublicBoardSources()).toEqual(['provider-a']);
+    await service.gather(searches, WAIT);
+    await service.gather(searches, { ...WAIT, client });
+
+    for (const call of calls) {
+      expect(call).not.toHaveBeenCalled();
+    }
+    expect(
+      new Set(
+        db.providerQueryFetch.findUnique.mock.calls.map(
+          ([args]) => args.where.source_query_key_filter_key.source,
+        ),
+      ),
+    ).toEqual(new Set(['provider-a']));
   });
 });
