@@ -1108,6 +1108,83 @@ describe('job runs on a real database (5899)', () => {
       });
       expect(states.map((row) => row.posting_id)).toEqual([kept, other]);
     });
+
+    it('keeps its postings from being deleted from its first read of them until it ends', async () => {
+      const userId = await createUser();
+      const [posting] = await h.postings.upsertListings(
+        listingsFor(`held ${randomUUID().slice(0, 8)}`).slice(0, 1),
+      );
+      const run = await h.prisma.jobSearchRun.create({
+        data: { auth0_user_id: userId, status: 'running', queries: ['x'] },
+      });
+      // The writer pauses right after its read of the postings, before it
+      // writes any row that would lock them by itself.
+      let paused!: () => void;
+      const atPause = new Promise<void>((resolve) => (paused = resolve));
+      let resume!: () => void;
+      const resumed = new Promise<void>((resolve) => (resume = resolve));
+      const writing = h.prisma.$transaction(
+        (tx) => {
+          let first = true;
+          const pausing = new Proxy(tx, {
+            get(target, key, receiver) {
+              if (key !== '$queryRaw') {
+                return Reflect.get(target, key, receiver) as unknown;
+              }
+              return async (
+                ...args: Parameters<Prisma.TransactionClient['$queryRaw']>
+              ) => {
+                const rows = await target.$queryRaw(...args);
+                if (
+                  first &&
+                  (args[0] as TemplateStringsArray)
+                    .join('')
+                    .includes('"job_postings"')
+                ) {
+                  first = false;
+                  paused();
+                  await resumed;
+                }
+                return rows;
+              };
+            },
+          });
+          return h.writer.recordSearchResults(
+            pausing,
+            userId,
+            run.id,
+            [posting.id],
+            new Date('2026-10-08T10:00:00.000Z'),
+          );
+        },
+        { timeout: 20_000 },
+      );
+
+      try {
+        await atPause;
+        // A prune deleting the posting meanwhile waits for the writer
+        // (here: gives up after 500 ms, and rolls back).
+        const deleting = h.prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SET LOCAL lock_timeout = '500ms'`;
+          await tx.$executeRaw`
+            DELETE FROM "user_content"."job_postings" WHERE id = ${posting.id}
+          `;
+          throw new Error('rolled back');
+        });
+        await expect(deleting).rejects.toThrow(
+          /lock timeout|canceling statement due to lock timeout/,
+        );
+      } finally {
+        resume();
+      }
+
+      await expect(writing).resolves.toBe(1);
+      expect(
+        await h.prisma.userJobState.count({
+          where: { auth0_user_id: userId, posting_id: posting.id },
+        }),
+      ).toBe(1);
+    });
   });
 
   describe('merged copies', () => {
