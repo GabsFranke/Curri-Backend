@@ -1,6 +1,6 @@
 /**
  * Real-database checks of the seen rule (`posting-seen.ts`): its Prisma,
- * SQL and in-code forms agree on 12 postings at three cutoffs (a 404 read
+ * SQL and in-code forms agree on 13 postings at three cutoffs (a 404 read
  * moves a board's last read, a failed read does not); the daily cleanup
  * never deletes a posting a board lists, however long ago its board was
  * read; and on 300,000 postings and listings the feed's `hideStale` and
@@ -144,7 +144,7 @@ describe('the seen rule on a real database (5899)', () => {
     await prisma.$disconnect();
   });
 
-  it('the Prisma, SQL and in-code forms agree on 12 postings at three cutoffs', async () => {
+  it('the Prisma, SQL and in-code forms agree on 13 postings at three cutoffs', async () => {
     const b1 = await board('read-1', 1);
     const b13 = await board('read-13', 13);
     const b15 = await board('read-15', 15);
@@ -158,6 +158,12 @@ describe('the seen rule on a real database (5899)', () => {
     const ids: Record<string, string> = {
       search1: await posting('search1', daysAgo(1)),
       search13: await posting('search13', daysAgo(13)),
+      // 6 hours inside the 14-day cutoff: read in a far time zone without
+      // the UTC conversion, it would fall 8 hours outside it.
+      search14Less6h: await posting(
+        'search14Less6h',
+        new Date(daysAgo(14).getTime() + 6 * 60 * 60 * 1000),
+      ),
       search15: await posting('search15', daysAgo(15)),
       board1: await posting('board1', old, [b1]),
       board13: await posting('board13', old, [b13]),
@@ -198,6 +204,7 @@ describe('the seen rule on a real database (5899)', () => {
           'read404',
           'search1',
           'search13',
+          'search14Less6h',
           'twoBoards13',
         ],
       ],
@@ -211,6 +218,7 @@ describe('the seen rule on a real database (5899)', () => {
           'read404',
           'search1',
           'search13',
+          'search14Less6h',
           'search15',
           'twoBoards13',
           'twoBoards15',
