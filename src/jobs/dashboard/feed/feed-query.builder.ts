@@ -6,6 +6,10 @@ import { readStoredScore } from '../../dto/job.mappers';
 import type { OutdatedReason } from '../../dto/job-match-score.dto';
 import { MATCH_SCORER_VERSION } from '../../shared/matching/match-judge.reply';
 import { companyStackKey } from '../../shared/postings/company-key.util';
+import {
+  seenSinceWhere,
+  unseenSince,
+} from '../../shared/postings/posting-seen';
 import { contentHashForUser } from '../core/custom-description.util';
 import type {
   DatePosted,
@@ -15,7 +19,6 @@ import {
   DAY_MS,
   DEFAULT_MAX_AGE_DAYS,
   STALE_POSTED_DAYS,
-  STALE_UNSEEN_DAYS,
 } from '../../shared/postings/posting.constants';
 import {
   DEFAULT_FEED_LIMIT,
@@ -271,22 +274,19 @@ export function isNewState(
 
 /**
  * "May be closed" (D12): posted more than {@link STALE_POSTED_DAYS} days ago,
- * not returned by any provider for {@link STALE_UNSEEN_DAYS} days, or past
- * the expiry date its provider set.
+ * last seen (`seenAt`, the seen rule's `postingSeenAt`) before
+ * {@link unseenSince}, or past the expiry date its provider set.
  */
 export function isStalePosting(
-  posting: Pick<
-    FeedFlagRow['posting'],
-    'posted_at' | 'last_seen_at' | 'expires_at'
-  >,
+  posting: Pick<FeedFlagRow['posting'], 'posted_at' | 'expires_at'>,
+  seenAt: Date,
   now: Date,
 ): boolean {
   const postedBefore = daysBefore(now, STALE_POSTED_DAYS).getTime();
-  const seenBefore = daysBefore(now, STALE_UNSEEN_DAYS).getTime();
   return (
     (posting.posted_at !== null &&
       posting.posted_at.getTime() < postedBefore) ||
-    posting.last_seen_at.getTime() < seenBefore ||
+    seenAt.getTime() < unseenSince(now).getTime() ||
     (posting.expires_at !== null &&
       posting.expires_at.getTime() < now.getTime())
   );
@@ -575,8 +575,8 @@ function filterConditions(
             ],
           },
           { OR: [{ expires_at: null }, { expires_at: { gte: ctx.now } }] },
+          seenSinceWhere(unseenSince(ctx.now)),
         ],
-        last_seen_at: { gte: daysBefore(ctx.now, STALE_UNSEEN_DAYS) },
       },
     });
   }

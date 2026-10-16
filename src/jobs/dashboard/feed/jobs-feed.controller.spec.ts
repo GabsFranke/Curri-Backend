@@ -341,6 +341,13 @@ describe('JobsFeedController (HTTP)', () => {
     await app.close();
   });
 
+  /**
+   * The free-text filters' raw queries, made with a built query; the seen
+   * rule's board read is a tagged template (its first argument an array).
+   */
+  const termQueries = () =>
+    prisma.$queryRaw.mock.calls.filter(([sql]) => !Array.isArray(sql));
+
   const expectNoDatabaseAccess = (): void => {
     const { $queryRaw, ...models } = prisma;
     expect($queryRaw).not.toHaveBeenCalled();
@@ -444,7 +451,7 @@ describe('JobsFeedController (HTTP)', () => {
         .set(auth)
         .expect(200);
 
-      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(termQueries()).toEqual([]);
       const args = prisma.userJobState.findMany.mock.calls[0][0];
       expect(args.where).toEqual({
         auth0_user_id: USER,
@@ -566,8 +573,8 @@ describe('JobsFeedController (HTTP)', () => {
         keywordIncludes: ['c++', '.net'],
         employmentTypes: ['FULLTIME', 'INTERN'],
       });
-      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
-      expect(prisma.$queryRaw.mock.calls[0][0].values).toEqual([
+      expect(termQueries()).toHaveLength(1);
+      expect(termQueries()[0][0].values).toEqual([
         USER,
         expect.any(Date),
         termsPattern(['Senior', 'Lead']),
@@ -703,8 +710,19 @@ describe('JobsFeedController (HTTP)', () => {
                   { expires_at: { gte: expect.any(Date) } },
                 ],
               },
+              {
+                OR: [
+                  { last_seen_at: { gte: expect.any(Date) } },
+                  {
+                    board_listings: {
+                      some: {
+                        board: { last_read_at: { gte: expect.any(Date) } },
+                      },
+                    },
+                  },
+                ],
+              },
             ],
-            last_seen_at: { gte: expect.any(Date) },
           },
         },
         { seen_at: null },

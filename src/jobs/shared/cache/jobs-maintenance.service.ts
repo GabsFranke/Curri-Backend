@@ -17,11 +17,11 @@ export const JOBS_MAINTENANCE_CRON = '15 3 * * *';
  * Best-effort housekeeping for the jobs caches.
  *
  * Once a day it deletes expired job requirement rows, query-log entries
- * older than {@link QUERY_LOG_RETENTION_DAYS} days, and postings no provider
- * returned for {@link POSTING_RETENTION_DAYS} days that no user's feed
- * holds. Nothing depends on this running: freshness is enforced on read, so
- * on hosts where an in-process timer may not fire (for example an idle,
- * CPU-throttled Cloud Run instance) the only cost is larger tables.
+ * older than {@link QUERY_LOG_RETENTION_DAYS} days, and postings not seen
+ * for {@link POSTING_RETENTION_DAYS} days that no board lists and no user's
+ * feed holds. Nothing depends on this running: freshness is enforced on
+ * read, so on hosts where an in-process timer may not fire (for example an
+ * idle, CPU-throttled Cloud Run instance) the only cost is larger tables.
  * Skipped entirely when `NODE_ENV === 'test'`.
  */
 @Injectable()
@@ -92,8 +92,9 @@ export class JobsMaintenanceService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Deletes postings no provider returned for {@link POSTING_RETENTION_DAYS}
-   * days before `now` that no user's feed holds, logging instead of
+   * Deletes postings not seen for {@link POSTING_RETENTION_DAYS} days before
+   * `now` that no board lists and no user's feed holds
+   * ({@link JobPostingsService.deleteUnusedSeenBefore}), logging instead of
    * throwing.
    *
    * @returns Deleted row count, or `null` when the cleanup failed

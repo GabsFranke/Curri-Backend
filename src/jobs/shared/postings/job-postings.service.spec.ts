@@ -360,14 +360,27 @@ describe('JobPostingsService', () => {
   });
 
   describe('deleteUnusedSeenBefore', () => {
-    it('deletes postings last seen before the date that no feed holds', async () => {
+    it('deletes postings not seen since the date that no board lists and no feed holds', async () => {
       const { service, prisma } = build();
       prisma.jobPosting.deleteMany.mockResolvedValue({ count: 3 });
       const date = new Date('2026-07-10T03:15:00.000Z');
 
       await expect(service.deleteUnusedSeenBefore(date)).resolves.toBe(3);
       expect(prisma.jobPosting.deleteMany).toHaveBeenCalledWith({
-        where: { last_seen_at: { lt: date }, user_states: { none: {} } },
+        where: {
+          NOT: {
+            OR: [
+              { last_seen_at: { gte: date } },
+              {
+                board_listings: {
+                  some: { board: { last_read_at: { gte: date } } },
+                },
+              },
+            ],
+          },
+          board_listings: { none: {} },
+          user_states: { none: {} },
+        },
       });
     });
   });

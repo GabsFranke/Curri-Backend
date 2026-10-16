@@ -7,8 +7,9 @@
  * tailor claim on real timestamps, and who can apply (location contract
  * 1.6: eligibility filters, reach facets, stale by expiry, the reach
  * columns' types), salaries in USD (the exchange-rate recompute and the
- * USD salary filter), and the company stacks (stacked pages and the rest
- * of one stack, timed over 2,000 rows).
+ * USD salary filter), the seen rule on a board posting (its board's last
+ * read keeps it from being stale), and the company stacks (stacked pages
+ * and the rest of one stack, timed over 2,000 rows).
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -71,6 +72,9 @@ const SRC_B = `fdb-${TAG}-b`;
 const SRC_W = `fdb-${TAG}-w`;
 const SRC_R = `fdb-${TAG}-r`;
 const SRC_P = `fdb-${TAG}-p`;
+const SEEN = `auth0|feed-db-seen-${TAG}`;
+/** The source of the board posting and the site of its board. */
+const SRC_S = `fdb-${TAG}-s`;
 
 interface Seed {
   title: string;
@@ -1520,6 +1524,93 @@ describe('jobs feed on a real database (5899)', () => {
         SELECT pg_typeof(expires_at)::text AS type
         FROM "user_content"."job_postings" WHERE id = ${row.id}`;
       expect(type).toBe('timestamp with time zone');
+    });
+  });
+
+  describe('the seen rule (a board posting)', () => {
+    let postingId = '';
+    let boardId = '';
+    const boardReadDaysAgo = (days: number) =>
+      prisma.companyBoard.update({
+        where: { id: boardId },
+        data: { last_read_at: new Date(now - days * DAY) },
+      });
+    const seenFeed = async (query: FeedQueryDto) =>
+      (await feed.getFeed(SEEN, query)).items;
+
+    beforeAll(async () => {
+      await prisma.appUser.create({
+        data: { auth0_user_id: SEEN, email: `${TAG}-seen@feed-db.invalid` },
+      });
+      boardId = (
+        await prisma.companyBoard.create({
+          data: {
+            site: SRC_S,
+            slug: 'acme',
+            slug_key: 'acme',
+            origin: 'list',
+            status: 'active',
+          },
+        })
+      ).id;
+      postingId = (
+        await prisma.jobPosting.create({
+          data: {
+            source: SRC_S,
+            external_id: `${TAG}-s1`,
+            title: 'Board Engineer',
+            company: 'Acme',
+            description: 'A posting a company board lists.',
+            posted_at: new Date(now - 2 * DAY),
+            content_hash: 'hash-s1',
+            // A search last returned it 30 days ago.
+            last_seen_at: new Date(now - 30 * DAY),
+          },
+        })
+      ).id;
+      await prisma.boardListing.create({
+        data: { board_id: boardId, posting_id: postingId },
+      });
+      await prisma.userJobState.create({
+        data: { auth0_user_id: SEEN, posting_id: postingId },
+      });
+    });
+
+    afterAll(async () => {
+      await prisma.userJobState.deleteMany({ where: { auth0_user_id: SEEN } });
+      // Cascades to its listing.
+      await prisma.jobPosting.deleteMany({ where: { source: SRC_S } });
+      await prisma.companyBoard.deleteMany({ where: { site: SRC_S } });
+      await prisma.appUser.deleteMany({ where: { auth0_user_id: SEEN } });
+    });
+
+    it('is seen when its board was read yesterday: not stale in the feed and the detail, and kept by hideStale', async () => {
+      await boardReadDaysAgo(1);
+
+      const [item] = await seenFeed({});
+
+      expect([item.postingId, item.isStale, item.providerLastSeenAt]).toEqual([
+        postingId,
+        false,
+        new Date(now - DAY).toISOString(),
+      ]);
+      expect(
+        (await seenFeed({ hideStale: true })).map((each) => each.postingId),
+      ).toEqual([postingId]);
+      expect((await feed.getDetail(SEEN, postingId)).item.isStale).toBe(false);
+    });
+
+    it('is stale once its board was last read 15 days ago: flagged, and dropped by hideStale', async () => {
+      await boardReadDaysAgo(15);
+
+      const [item] = await seenFeed({});
+
+      expect([item.isStale, item.providerLastSeenAt]).toEqual([
+        true,
+        new Date(now - 15 * DAY).toISOString(),
+      ]);
+      expect(await seenFeed({ hideStale: true })).toEqual([]);
+      expect((await feed.getDetail(SEEN, postingId)).item.isStale).toBe(true);
     });
   });
 

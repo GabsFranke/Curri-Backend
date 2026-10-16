@@ -54,8 +54,17 @@ const NOT_STALE = {
     AND: [
       { OR: [{ posted_at: null }, { posted_at: { gte: daysAgo(30) } }] },
       { OR: [{ expires_at: null }, { expires_at: { gte: NOW } }] },
+      {
+        OR: [
+          { last_seen_at: { gte: daysAgo(14) } },
+          {
+            board_listings: {
+              some: { board: { last_read_at: { gte: daysAgo(14) } } },
+            },
+          },
+        ],
+      },
     ],
-    last_seen_at: { gte: daysAgo(14) },
   },
 };
 
@@ -704,14 +713,11 @@ describe('feed flags', () => {
       ['expires tomorrow', NOW, NOW, daysAgo(-1), false],
       ['expires right now', NOW, NOW, NOW, false],
       ['expired yesterday', NOW, NOW, daysAgo(1), true],
-    ])('%s', (_label, postedAt, lastSeenAt, expiresAt, expected) => {
+    ])('%s', (_label, postedAt, seenAt, expiresAt, expected) => {
       expect(
         isStalePosting(
-          {
-            posted_at: postedAt,
-            last_seen_at: lastSeenAt,
-            expires_at: expiresAt,
-          },
+          { posted_at: postedAt, expires_at: expiresAt },
+          seenAt,
           NOW,
         ),
       ).toBe(expected);

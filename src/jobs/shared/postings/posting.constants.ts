@@ -64,15 +64,19 @@ export function maxPostingAgeDays(
 export const QUERY_LOG_RETENTION_DAYS = 7;
 
 /**
- * A posting no provider returned for this long, and that no user's feed
- * holds, is deleted by the daily maintenance job.
+ * A posting not seen for this long (the seen rule, `posting-seen.ts`) that
+ * no board lists and no user's feed holds is deleted by the daily
+ * maintenance job.
  */
 export const POSTING_RETENTION_DAYS = 90;
 
 /** A posting posted longer ago than this is "May be closed" (D12). */
 export const STALE_POSTED_DAYS = 30;
 
-/** A posting no provider returned for this long is "May be closed" (D12). */
+/**
+ * A posting not seen for this long (the seen rule, `posting-seen.ts`) is
+ * "May be closed" (D12).
+ */
 export const STALE_UNSEEN_DAYS = 14;
 
 /** The default feed hides postings posted longer ago than this. */

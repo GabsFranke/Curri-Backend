@@ -11,6 +11,7 @@ import {
   postingKey,
   postingToListing,
 } from './posting.mapper';
+import { seenSinceWhere } from './posting-seen';
 
 /**
  * Shared, public posting data (`job_postings`, no user id).
@@ -133,12 +134,18 @@ export class JobPostingsService {
   }
 
   /**
-   * Deletes postings last returned by a provider before `date` that no
-   * user's feed holds (no `user_job_states` row); returns how many.
+   * Deletes postings not seen since `date` ({@link seenSinceWhere}) that no
+   * board lists (a listed posting stays, however long ago its board was
+   * read) and no user's feed holds (no `user_job_states` row); returns how
+   * many.
    */
   async deleteUnusedSeenBefore(date: Date): Promise<number> {
     const { count } = await this.prisma.jobPosting.deleteMany({
-      where: { last_seen_at: { lt: date }, user_states: { none: {} } },
+      where: {
+        NOT: seenSinceWhere(date),
+        board_listings: { none: {} },
+        user_states: { none: {} },
+      },
     });
     return count;
   }

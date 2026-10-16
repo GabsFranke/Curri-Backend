@@ -13,6 +13,7 @@ import {
   KEYWORD_FALLBACK_MODEL,
 } from '../../shared/cache/job-cache.service';
 import { isCountryCode } from '../../shared/countries/countries.util';
+import { boardSeenAt, postingSeenAt } from '../../shared/postings/posting-seen';
 import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import type { CachedJobRequirements } from '../../shared/types/job-requirements.types';
 import {
@@ -215,6 +216,8 @@ export interface FeedItemContext {
   requirements: ReadonlyMap<string, CachedJobRequirements>;
   /** Postings in the user's active match runs ({@link feedScoring}). */
   scoring: ReadonlyMap<string, FeedScoring>;
+  /** The newest read of a board listing each posting ({@link boardSeenAt}). */
+  boardSeenAt: ReadonlyMap<string, Date>;
 }
 
 /**
@@ -271,16 +274,21 @@ export class JobFeedService {
 
     const { rows } = read;
     const latestRunStartedAt = latestRun?.started_at ?? null;
-    const [newCount, existingCvIds, requirements, scoring] = await Promise.all([
-      latestRunStartedAt
-        ? this.prisma.userJobState.count({
-            where: newCountWhere(userId, latestRunStartedAt),
-          })
-        : 0,
-      this.existingCvIds(userId, rows),
-      this.requirementsOf(rows),
-      this.scoringOf(userId, rows),
-    ]);
+    const [newCount, existingCvIds, requirements, scoring, boardSeen] =
+      await Promise.all([
+        latestRunStartedAt
+          ? this.prisma.userJobState.count({
+              where: newCountWhere(userId, latestRunStartedAt),
+            })
+          : 0,
+        this.existingCvIds(userId, rows),
+        this.requirementsOf(rows),
+        this.scoringOf(userId, rows),
+        boardSeenAt(
+          this.prisma,
+          rows.map((row) => row.posting_id),
+        ),
+      ]);
 
     const context: FeedItemContext = {
       now,
@@ -291,6 +299,7 @@ export class JobFeedService {
       listingTerms: (source) => this.providers.getListingTerms(source),
       requirements,
       scoring,
+      boardSeenAt: boardSeen,
     };
     return {
       items: rows.map((row) => toFeedItem(row, context)),
@@ -476,11 +485,14 @@ export class JobFeedService {
       throw jobNotFoundError();
     }
 
-    const [existingCvIds, requirements, scoring] = await Promise.all([
-      this.existingCvIds(userId, [row]),
-      this.requirementsOf([row]),
-      this.scoringOf(userId, [row]),
-    ]);
+    const [existingCvIds, requirements, scoring, boardSeen] = await Promise.all(
+      [
+        this.existingCvIds(userId, [row]),
+        this.requirementsOf([row]),
+        this.scoringOf(userId, [row]),
+        boardSeenAt(this.prisma, [row.posting_id]),
+      ],
+    );
     return {
       item: toFeedItem(row, {
         now,
@@ -491,6 +503,7 @@ export class JobFeedService {
         listingTerms: (source) => this.providers.getListingTerms(source),
         requirements,
         scoring,
+        boardSeenAt: boardSeen,
       }),
       customDescription: row.custom_description,
     };
@@ -658,6 +671,10 @@ function topFacetValues(counts: Map<string, number>): FeedFacetValueDto[] {
 export function toFeedItem(row: FeedRow, ctx: FeedItemContext): FeedItemDto {
   const match = stateMatchToDto(row);
   const outdatedReason = match ? scoreOutdatedReason(row, ctx) : null;
+  const seenAt = postingSeenAt(
+    row.posting.last_seen_at,
+    ctx.boardSeenAt.get(row.posting_id),
+  );
   return {
     postingId: row.posting_id,
     job: postingToJobListingDto(row.posting, {
@@ -669,8 +686,8 @@ export function toFeedItem(row: FeedRow, ctx: FeedItemContext): FeedItemDto {
       row.tailored_cv_id !== null && ctx.existingCvIds.has(row.tailored_cv_id),
     ),
     isNew: isNewState(row, ctx.latestRunStartedAt),
-    isStale: isStalePosting(row.posting, ctx.now),
-    providerLastSeenAt: row.posting.last_seen_at.toISOString(),
+    isStale: isStalePosting(row.posting, seenAt, ctx.now),
+    providerLastSeenAt: seenAt.toISOString(),
     match,
     scoreOutdated: outdatedReason !== null,
     outdatedReason,
