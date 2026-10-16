@@ -201,16 +201,17 @@ function boardUrlPattern(site: BoardSite): string {
  * Finds company boards in the links of stored postings, and in the newest
  * Common Crawl crawl ({@link BoardDiscoveryService.reseedFromCrawls}).
  *
- * Per site, the postings of other sources (`job_postings.source` differs
- * from the site) updated since the site's last scan
- * (`board_index_sites.link_scan_at`) minus {@link LINK_SCAN_OVERLAP_MS},
- * whose URL is on one of the site's board hosts, name boards: each new
+ * Per site, the postings of the sources other than the four board sites
+ * (whose postings link to their own site) updated since the site's last
+ * scan (`board_index_sites.link_scan_at`) minus
+ * {@link LINK_SCAN_OVERLAP_MS}, whose URL is on one of the site's board
+ * hosts, name boards: each new
  * one is added `pending` (origin `link`), named after the posting's
  * company (a `link` name, which replaces a name made from the slug), and
  * a retired one that a posting stored after its last read names comes
- * back to `pending`. The scan reads all of `job_postings` (no index on
- * `updated_at`); the table holds only what searches returned. It is not
- * part of the posting upsert, which is on every search's path.
+ * back to `pending`. The scan walks `job_postings_link_scan_idx` (the
+ * postings of other sources by `updated_at`). It is not part of the
+ * posting upsert, which is on every search's path.
  */
 @Injectable()
 export class BoardDiscoveryService {
@@ -454,11 +455,13 @@ export class BoardDiscoveryService {
     const since = state?.link_scan_at
       ? new Date(state.link_scan_at.getTime() - LINK_SCAN_OVERLAP_MS)
       : null;
-    // job_postings timestamps are UTC without a time zone.
+    // job_postings timestamps are UTC without a time zone. The source
+    // condition is the predicate of job_postings_link_scan_idx as written
+    // there (literals, in its order), so the planner can use the index.
     const rows = await this.prisma.$queryRaw<LinkRow[]>`
       SELECT url, company, created_at
       FROM "user_content"."job_postings"
-      WHERE source <> ${site}
+      WHERE source NOT IN ('greenhouse', 'lever', 'ashby', 'smartrecruiters')
         AND url ~* ${boardUrlPattern(site)}
         ${since ? Prisma.sql`AND updated_at > ${since}::timestamptz AT TIME ZONE 'UTC'` : Prisma.empty}
       ORDER BY updated_at DESC, id

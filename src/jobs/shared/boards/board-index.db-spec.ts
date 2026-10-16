@@ -117,7 +117,8 @@ describe('board index registry on a real database (5899)', () => {
     `;
     await prisma.$executeRaw`
       DELETE FROM "user_content"."job_postings" WHERE source = ${SOURCE}
-         OR (source = 'greenhouse' AND external_id LIKE ${`${PREFIX}%`})
+         OR (source IN ('greenhouse', 'lever')
+             AND external_id LIKE ${`${PREFIX}%`})
     `;
     await prisma.$executeRaw`
       DELETE FROM "user_content"."background_leases"
@@ -796,6 +797,13 @@ describe('board index registry on a real database (5899)', () => {
           'Own Co',
           at(HOUR),
         );
+        // Nor does any board site's: their postings link to their own site.
+        await posting(
+          'lever',
+          `https://job-boards.greenhouse.io/${PREFIX}-from-lever/jobs/5`,
+          'Lever Co',
+          at(HOUR),
+        );
 
         const scanAt = at(2 * HOUR);
         const results = await discovery.learnFromPostings(scanAt);
@@ -814,6 +822,9 @@ describe('board index registry on a real database (5899)', () => {
         });
         expect(await board('greenhouse', `${PREFIX}-too-old`)).toBeUndefined();
         expect(await board('greenhouse', `${PREFIX}-own`)).toBeUndefined();
+        expect(
+          await board('greenhouse', `${PREFIX}-from-lever`),
+        ).toBeUndefined();
         expect(await board('lever', `eu:${PREFIX}-euboard`)).toMatchObject({
           slug: `eu:${PREFIX}-EuBoard`,
           company_name: 'Euro Co',
