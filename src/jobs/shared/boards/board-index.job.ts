@@ -257,10 +257,16 @@ export class BoardIndexJob {
     }
   }
 
-  /** `, board_jobs <size>` for the run's last line; empty when unknown. */
+  /**
+   * `, job_postings <size>, board_listings <size>, board_posting_state
+   * <size>` for the run's last line; empty when unknown.
+   */
   private async indexSize(): Promise<string> {
     try {
-      return `, board_jobs ${((await this.refresher.indexBytes()) / 1e9).toFixed(2)} GB`;
+      const bytes = await this.refresher.indexBytes();
+      return Object.entries(bytes)
+        .map(([table, size]) => `, ${table} ${(size / 1e9).toFixed(2)} GB`)
+        .join('');
     } catch {
       return '';
     }

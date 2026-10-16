@@ -25,7 +25,7 @@ import { PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../../../database/prisma.service';
 import { JobProviderError } from '../errors/job-errors';
 import { BackgroundLeaseService } from './background-lease.service';
-import { BoardJobsStore } from './board-jobs.store';
+import { BoardPostingsStore } from './board-postings.store';
 import {
   BOARD_FAILED_RETRY_AFTER_MS,
   BoardRefresher,
@@ -34,6 +34,7 @@ import {
 import { BoardRegistryService } from './board-registry.service';
 import type { BoardSite } from './board-sites';
 import { BoardWriteQueue } from './board-write-queue';
+import { CurrencyRatesReader } from './currency-rates.reader';
 import { AshbyReader } from './readers/ashby.reader';
 import type {
   BoardHttpClient,
@@ -136,7 +137,7 @@ describe('board refresher passes on a real database (5899)', () => {
   const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
   const asService = prisma as unknown as PrismaService;
   const registry = new BoardRegistryService(asService);
-  const store = new BoardJobsStore(asService);
+  const store = new BoardPostingsStore(asService);
   const lease = new TestLease(asService);
   const queue = new BoardWriteQueue(lease);
   const usage = {
@@ -157,6 +158,7 @@ describe('board refresher passes on a real database (5899)', () => {
     registry,
     store,
     queue,
+    new CurrencyRatesReader(asService),
     new GreenhouseReader(clients),
     new LeverReader(clients),
     new AshbyReader(clients),
@@ -395,21 +397,30 @@ describe('board refresher passes on a real database (5899)', () => {
         Array<{ edited: number; described: number }>
       >`
         SELECT count(*) FILTER (
-                 WHERE description_source_updated_at = ${new Date(at)}::timestamptz
+                 WHERE s.description_source_updated_at = ${new Date(at)}::timestamptz
                )::int AS edited,
-               count(*) FILTER (WHERE description IS NOT NULL)::int AS described
-        FROM "user_content"."board_jobs" j
-        JOIN "user_content"."company_boards" b ON b.id = j.board_id
+               count(*) FILTER (WHERE p.description_complete)::int AS described
+        FROM "user_content"."board_listings" l
+        JOIN "user_content"."company_boards" b ON b.id = l.board_id
+        JOIN "user_content"."job_postings" p ON p.id = l.posting_id
+        JOIN "user_content"."board_posting_state" s ON s.posting_id = p.id
         WHERE b.site = ${GH} AND b.slug = 'gitlab'
       `;
       expect(row).toEqual({ edited, described: 215 });
     });
 
     it('an unchanged board costs one list request and rewrites no row', async () => {
-      const before = await prisma.$queryRaw<Array<{ xmin: string }>>`
-        SELECT xmin::text FROM "user_content"."board_jobs" WHERE site = ${GH}
-        ORDER BY external_id
+      const rows = () => prisma.$queryRaw<
+        Array<{ xmin: string; state_xmin: string; last_seen_at: Date }>
+      >`
+        SELECT p.xmin::text, s.xmin::text AS state_xmin, p.last_seen_at
+        FROM "user_content"."job_postings" p
+        JOIN "user_content"."board_posting_state" s ON s.posting_id = p.id
+        WHERE p.source = ${GH}
+        ORDER BY p.external_id
       `;
+      const before = await rows();
+      expect(before).toHaveLength(216);
       refresher.clock += DAY;
 
       await pass(GH);
@@ -417,11 +428,7 @@ describe('board refresher passes on a real database (5899)', () => {
       expect(
         http.greenhouse.calls.filter((call) => call.path.startsWith(GITLAB)),
       ).toEqual([{ path: GITLAB, params: {} }]);
-      const after = await prisma.$queryRaw<Array<{ xmin: string }>>`
-        SELECT xmin::text FROM "user_content"."board_jobs" WHERE site = ${GH}
-        ORDER BY external_id
-      `;
-      expect(after).toEqual(before);
+      expect(await rows()).toEqual(before);
     });
   });
 
@@ -443,9 +450,14 @@ describe('board refresher passes on a real database (5899)', () => {
       `;
     });
 
-    it('closes a posting after two reads without it, and expires its posting', async () => {
+    it('closes a posting after two reads without it', async () => {
       const first = await pass(LV);
-      expect(first).toMatchObject({ withJobs: 1, added: SPOTIFY.length });
+      // The posting a live search stored is taken over, not added.
+      expect(first).toMatchObject({
+        withJobs: 1,
+        added: SPOTIFY.length - 1,
+        jobs: SPOTIFY.length,
+      });
 
       postings = SPOTIFY.slice(1);
       refresher.clock += DAY;
@@ -532,11 +544,18 @@ describe('board refresher passes on a real database (5899)', () => {
           failed: boolean;
         }>
       >`
-        SELECT j.external_id, b.slug, j.url,
-               j.description_failed_at IS NOT NULL AS failed
-        FROM "user_content"."board_jobs" j
-        JOIN "user_content"."company_boards" b ON b.id = j.board_id
-        WHERE j.site = ${SR}
+        SELECT p.external_id, o.slug, p.url,
+               s.description_failed_at IS NOT NULL AS failed
+        FROM "user_content"."job_postings" p
+        JOIN "user_content"."board_posting_state" s ON s.posting_id = p.id
+        CROSS JOIN LATERAL (
+          SELECT b.slug FROM "user_content"."board_listings" l
+          JOIN "user_content"."company_boards" b ON b.id = l.board_id
+          WHERE l.posting_id = p.id
+          ORDER BY l.first_listed_at, l.board_id
+          LIMIT 1
+        ) o
+        WHERE p.source = ${SR}
       `;
       expect(rows.find((row) => row.external_id === shared)?.slug).toBe(
         'ServiceNow',

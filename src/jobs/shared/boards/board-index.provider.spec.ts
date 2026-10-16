@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { Prisma } from '@prisma/client';
+import { type JobPosting, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import type {
   ProviderPage,
@@ -8,16 +8,15 @@ import type {
 import { providerTraits } from '../../interfaces/job-provider.interface';
 import type { SearchQuery } from '../../types/job.types';
 import { JobProviderError } from '../errors/job-errors';
+import { postingToListing } from '../postings/posting.mapper';
 import { AshbyProvider } from '../providers/ats/ashby.provider';
 import { GreenhouseProvider } from '../providers/ats/greenhouse.provider';
 import { LeverProvider } from '../providers/ats/lever.provider';
 import { SmartRecruitersProvider } from '../providers/ats/smartrecruiters.provider';
-import type { BoardSearchRow } from './board-index.query';
 import { BoardIndexProvider } from './board-index.provider';
 import {
   BOARD_INDEX_WARM_CACHE_MS,
   BoardIndexSearchService,
-  boardJobListing,
 } from './board-index-search.service';
 
 const mockWarn = jest.fn();
@@ -57,23 +56,41 @@ class TestProvider extends BoardIndexProvider {
   }
 }
 
-function row(id: string, more: Partial<BoardSearchRow> = {}): BoardSearchRow {
+/** A stored board posting, as the index search returns it. */
+function row(id: string, more: Partial<JobPosting> = {}): JobPosting {
+  const at = new Date(T0 - DAY);
   return {
-    id: `row-${id}`,
+    id: `posting-${id}`,
+    source: 'greenhouse',
     external_id: id,
     title: `Engineer ${id}`,
-    company: null,
+    company: 'Acme',
+    description: `Text of ${id}`,
+    description_complete: true,
     url: `https://jobs.example/${id}`,
     location: 'Buenos Aires',
     is_remote: false,
-    remote_scope: null,
-    location_restrictions: [],
+    employment_type: 'FULLTIME',
+    salary_min: null,
+    salary_max: null,
+    salary_currency: null,
+    salary_min_usd: null,
+    salary_max_usd: null,
+    salary_period: null,
+    posted_at: at,
+    seniority: 'mid',
+    min_years_experience: null,
     country: 'AR',
-    posted_at: new Date(T0 - DAY),
-    details: { employmentType: 'FULLTIME' },
-    description: `Text of ${id}`,
-    board_company: 'Acme',
-    slug: 'acme',
+    location_restrictions: [],
+    timezone_restrictions: [],
+    remote_scope: null,
+    expires_at: null,
+    content_hash: `hash-${id}`,
+    search_words: ['engineer', id],
+    first_seen_at: at,
+    last_seen_at: at,
+    created_at: at,
+    updated_at: at,
     ...more,
   };
 }
@@ -183,6 +200,7 @@ describe('BoardIndexProvider', () => {
       providers[0].searchPage({ query: 'engineer' }, { page: 1 }),
     ).resolves.toEqual({
       listings: [],
+      postings: [],
       hasMore: false,
       newestPostedAt: undefined,
     });
@@ -310,7 +328,7 @@ describe('BoardIndexProvider', () => {
           60,
         ]),
       );
-      expect(sql.sql).toContain('j.is_remote AND');
+      expect(sql.sql).toContain('p.is_remote AND');
       expect(sql.sql).not.toMatch(/'AR'|frontend/);
     });
 
@@ -402,69 +420,35 @@ describe('BoardIndexProvider', () => {
     });
   });
 
-  describe('row to listing', () => {
-    it('gives the listing of the live mapping: source, external id and every stored field', () => {
-      expect(
-        boardJobListing(
-          'lever',
-          row('9', {
-            is_remote: true,
-            remote_scope: 'restricted',
-            location_restrictions: ['AR', 'BR'],
-            country: null,
-            location: 'Remote: Argentina, Brazil',
-            details: {
-              employmentType: 'FULLTIME',
-              salaryMin: 50000,
-              salaryCurrency: 'USD',
-              expiresAt: '2026-11-01T00:00:00.000Z',
-            },
-          }),
-        ),
-      ).toEqual({
-        id: '9',
-        title: 'Engineer 9',
-        company: 'Acme',
-        description: 'Text of 9',
-        url: 'https://jobs.example/9',
-        location: 'Remote: Argentina, Brazil',
-        isRemote: true,
-        remoteScope: 'restricted',
-        locationRestrictions: ['AR', 'BR'],
-        country: undefined,
-        postedDate: new Date(T0 - DAY),
-        employmentType: 'FULLTIME',
-        salaryMin: 50000,
-        salaryCurrency: 'USD',
-        expiresAt: new Date('2026-11-01T00:00:00.000Z'),
-        source: 'lever',
-      });
-    });
-
-    it('names the company by the job, else the board, else the slug', () => {
-      expect(
-        boardJobListing('greenhouse', row('1', { company: 'Own Brand' }))
-          .company,
-      ).toBe('Own Brand');
-      expect(boardJobListing('greenhouse', row('1')).company).toBe('Acme');
-      expect(
-        boardJobListing(
-          'greenhouse',
-          row('1', { board_company: null, slug: 'grafana-labs' }),
-        ).company,
-      ).toBe('Grafana Labs');
-    });
-
-    it('leaves an on-site job without restrictions, and an undated one with an invalid date', () => {
-      const listing = boardJobListing(
-        'ashby',
-        row('1', { posted_at: null, details: null }),
+  describe('the page', () => {
+    it('carries the stored postings and their listings, with nothing copied', async () => {
+      const { index, queryRaw } = setup(true);
+      const rows = [
+        row('1', { company: 'Own Brand', posted_at: new Date(T0 - 60_000) }),
+        row('2', {
+          is_remote: true,
+          remote_scope: 'restricted',
+          location_restrictions: ['AR', 'BR'],
+          country: null,
+          salary_min: 50_000,
+          salary_currency: 'USD',
+          salary_min_usd: 50_000,
+        }),
+      ];
+      queryRaw.mockImplementation((sql: TemplateStringsArray | Prisma.Sql) =>
+        Promise.resolve('sql' in sql ? rows : [{ warm: true }]),
       );
 
-      expect(listing.locationRestrictions).toBeUndefined();
-      expect(listing.remoteScope).toBeUndefined();
-      expect(listing.country).toBe('AR');
-      expect(Number.isNaN(listing.postedDate.getTime())).toBe(true);
+      const page = await index.searchPage(
+        'greenhouse',
+        { query: 'engineer' },
+        { page: 1 },
+      );
+
+      expect(page?.postings).toEqual(rows);
+      expect(page?.listings).toEqual(rows.map(postingToListing));
+      expect(page?.listings[0].company).toBe('Own Brand');
+      expect(page?.newestPostedAt).toEqual(new Date(T0 - 60_000));
     });
   });
 });

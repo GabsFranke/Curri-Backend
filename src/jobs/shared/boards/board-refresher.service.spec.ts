@@ -5,10 +5,10 @@ import {
   BoardLeaseLostError,
 } from './background-lease.service';
 import type {
-  BoardJobsStore,
+  BoardPostingsStore,
   BoardWriteResult,
   DescriptionOutcome,
-} from './board-jobs.store';
+} from './board-postings.store';
 import {
   BOARD_FAILED_RETRY_AFTER_MS,
   BoardRefresher,
@@ -22,6 +22,7 @@ import {
   isConnectionWriteError,
   isExpiredTransactionError,
 } from './board-write-queue';
+import type { CurrencyRatesReader } from './currency-rates.reader';
 import type {
   BoardRead,
   BoardReader,
@@ -120,13 +121,19 @@ function setup(boards: DueBoard[] = [due('a'), due('b')]) {
     finishSite: jest.fn().mockResolvedValue({ warmAt: null, warmedNow: false }),
     jobCount: jest.fn().mockResolvedValue(1_234),
     undescribed: jest.fn().mockResolvedValue({ waiting: 5, recent: 2 }),
-    tableBytes: jest.fn().mockResolvedValue(0),
+    tableBytes: jest.fn().mockResolvedValue({
+      job_postings: 0,
+      board_listings: 0,
+      board_posting_state: 0,
+    }),
     boardBySlug: jest.fn(),
     boardJobCounts: jest.fn().mockResolvedValue({ jobs: 3, recent: 1 }),
   };
   const queue = {
     run: jest.fn((fn: (client: unknown) => Promise<unknown>) => fn(tx)),
   };
+  const toUsd = jest.fn(() => null);
+  const rates = { load: jest.fn().mockResolvedValue(toUsd) };
   const reader = {
     site: 'greenhouse' as const,
     usage: { requests: 0, bytes: 0 },
@@ -141,8 +148,9 @@ function setup(boards: DueBoard[] = [due('a'), due('b')]) {
   };
   const refresher = new TestRefresher(
     registry as unknown as BoardRegistryService,
-    store as unknown as BoardJobsStore,
+    store as unknown as BoardPostingsStore,
     queue as unknown as BoardWriteQueue,
+    rates as unknown as CurrencyRatesReader,
     ...([undefined, undefined, undefined, undefined] as unknown as [
       never,
       never,
@@ -151,7 +159,7 @@ function setup(boards: DueBoard[] = [due('a'), due('b')]) {
     ]),
   );
   refresher.readersBySite.greenhouse = reader as unknown as BoardReader;
-  return { tx, registry, store, queue, reader, refresher };
+  return { tx, registry, store, queue, reader, refresher, rates, toUsd };
 }
 
 function options(stopInMs = 20 * HOUR, signal?: AbortSignal) {
@@ -221,7 +229,7 @@ describe('BoardRefresher', () => {
   });
 
   it('claims, reads and writes every due board in order, then ends the site', async () => {
-    const { tx, registry, store, reader, refresher } = setup([
+    const { tx, registry, store, reader, refresher, rates, toUsd } = setup([
       due('pending-one', 'pending'),
       due('a'),
     ]);
@@ -242,7 +250,10 @@ describe('BoardRefresher', () => {
       'id-a',
       OK,
       expect.any(Date),
+      toUsd,
     );
+    // The rates are read once for the pass.
+    expect(rates.load).toHaveBeenCalledTimes(1);
     expect(store.finishSite).toHaveBeenCalledTimes(1);
     expect(summary).toMatchObject({
       ended: 'finished',
@@ -500,8 +511,9 @@ describe('BoardRefresher', () => {
       };
       const refresher = new TestRefresher(
         parts.registry as unknown as BoardRegistryService,
-        parts.store as unknown as BoardJobsStore,
+        parts.store as unknown as BoardPostingsStore,
         new BoardWriteQueue(lease as unknown as BackgroundLeaseService),
+        parts.rates as unknown as CurrencyRatesReader,
         ...([undefined, undefined, undefined, undefined] as unknown as [
           never,
           never,

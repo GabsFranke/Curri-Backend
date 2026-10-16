@@ -8,11 +8,12 @@ import { BackgroundLeaseService } from './background-lease.service';
 import { BoardDiscoveryService } from './board-discovery.service';
 import { BoardIndexJob } from './board-index.job';
 import { BoardIndexJobModule } from './board-index-job.module';
-import { BoardJobsStore } from './board-jobs.store';
+import { BoardPostingsStore } from './board-postings.store';
 import { BoardRefresher } from './board-refresher.service';
 import { BoardRegistryService } from './board-registry.service';
 import { BoardWriteQueue } from './board-write-queue';
 import { CommonCrawlClient } from './common-crawl.client';
+import { CurrencyRatesReader } from './currency-rates.reader';
 import { AshbyReader } from './readers/ashby.reader';
 import { GreenhouseReader } from './readers/greenhouse.reader';
 import { LeverReader } from './readers/lever.reader';
@@ -42,7 +43,8 @@ describe('BoardIndexJobModule', () => {
       LeverReader,
       AshbyReader,
       SmartRecruitersReader,
-      BoardJobsStore,
+      BoardPostingsStore,
+      CurrencyRatesReader,
       BoardWriteQueue,
       BoardRefresher,
       CommonCrawlClient,

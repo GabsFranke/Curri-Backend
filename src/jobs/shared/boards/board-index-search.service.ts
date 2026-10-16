@@ -1,24 +1,18 @@
 import { Injectable } from '@nestjs/common';
+import type { JobPosting } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
 import type {
   ProviderPage,
   ProviderPaging,
 } from '../../interfaces/job-provider.interface';
-import type {
-  JobListing,
-  RemoteScope,
-  SearchQuery,
-} from '../../types/job.types';
+import type { SearchQuery } from '../../types/job.types';
 import { JobProviderError } from '../errors/job-errors';
 import { maxPostingAgeDays } from '../postings/posting.constants';
+import { postingToListing } from '../postings/posting.mapper';
 import { queryWordAlternatives } from '../providers/feed-search.util';
-import {
-  type BoardSearchRow,
-  buildBoardSearchQuery,
-} from './board-index.query';
+import { buildBoardSearchQuery } from './board-index.query';
 import type { BoardSite } from './board-sites';
-import { boardDisplayName } from './board-url.util';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -42,42 +36,6 @@ export interface BoardIndexSearchOptions {
    * provider never does.
    */
   dryRunIgnoresWarmState?: boolean;
-}
-
-/**
- * The listing of an index row, as today's live mapping gives it: the
- * site's source and the external id, so a job lands on the posting row
- * (and user states) a live search created. The company is the job's own
- * name, else its board's, else the board slug's display name. An undated
- * job has an invalid date, as the live mappings give it.
- */
-export function boardJobListing(
-  site: BoardSite,
-  row: BoardSearchRow,
-): JobListing {
-  const { expiresAt, ...details } = row.details ?? {};
-  const listing: JobListing = {
-    ...(details as Partial<JobListing>),
-    id: row.external_id,
-    title: row.title,
-    company:
-      row.company?.trim() ||
-      row.board_company?.trim() ||
-      boardDisplayName(row.slug),
-    description: row.description,
-    url: row.url,
-    location: row.location,
-    isRemote: row.is_remote,
-    remoteScope: (row.remote_scope ?? undefined) as RemoteScope | undefined,
-    locationRestrictions: row.is_remote ? row.location_restrictions : undefined,
-    country: row.country ?? undefined,
-    postedDate: row.posted_at ?? new Date(Number.NaN),
-    source: site,
-  };
-  if (typeof expiresAt === 'string') {
-    listing.expiresAt = new Date(expiresAt);
-  }
-  return listing;
 }
 
 /**
@@ -136,8 +94,11 @@ export class BoardIndexSearchService {
   /**
    * One page of `site`'s index search, or null when the site is not warm
    * (its provider then answers from the live path). A query without
-   * words finds nothing. `newestPostedAt` is the page's first date; the
-   * page holds jobs posted within `JOBS_MAX_POSTING_AGE_DAYS` or undated.
+   * words finds nothing. The page carries the stored postings themselves
+   * (`postings`, written by the job with the company resolved) and their
+   * listings ({@link postingToListing}); nothing is copied or written.
+   * `newestPostedAt` is the page's first date; the page holds postings
+   * posted within `JOBS_MAX_POSTING_AGE_DAYS` or undated.
    * The search runs in a transaction that first sets `plan_cache_mode` to
    * `force_custom_plan`, so it is never run on a generic plan.
    *
@@ -163,7 +124,7 @@ export class BoardIndexSearchService {
       // index for a rare word. Each search is planned for its own values.
       const [, rows] = await this.prisma.$transaction([
         this.prisma.$executeRaw`SET LOCAL plan_cache_mode = force_custom_plan`,
-        this.prisma.$queryRaw<BoardSearchRow[]>(
+        this.prisma.$queryRaw<JobPosting[]>(
           buildBoardSearchQuery({
             site,
             groups,
@@ -177,7 +138,8 @@ export class BoardIndexSearchService {
       ]);
       const pageRows = rows.slice(0, pageSize);
       return {
-        listings: pageRows.map((row) => boardJobListing(site, row)),
+        listings: pageRows.map(postingToListing),
+        postings: pageRows,
         hasMore: rows.length > pageSize,
         newestPostedAt: pageRows[0]?.posted_at ?? undefined,
       };

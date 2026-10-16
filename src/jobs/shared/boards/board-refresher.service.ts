@@ -2,12 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { LoggerService } from '../../../logger/logger.service';
 import { maxPostingAgeDays } from '../postings/posting.constants';
+import type { UsdConverter } from '../postings/posting.mapper';
 import {
   BOARD_DESCRIPTION_BATCH,
-  BoardJobsStore,
+  BoardPostingsStore,
+  type BoardTableBytes,
   type BoardWriteResult,
   type DescriptionOutcome,
-} from './board-jobs.store';
+} from './board-postings.store';
 import { BoardRegistryService } from './board-registry.service';
 import {
   BOARD_QUARANTINE_AFTER_STARTS,
@@ -19,6 +21,7 @@ import {
   BoardWriteQueue,
   isExpiredTransactionError,
 } from './board-write-queue';
+import { CurrencyRatesReader } from './currency-rates.reader';
 import { AshbyReader } from './readers/ashby.reader';
 import {
   type BoardRead,
@@ -110,6 +113,8 @@ interface Pass {
   site: BoardSite;
   reader: BoardReader;
   options: BoardPassOptions;
+  /** Salaries to USD at the stored rates, read once at the pass's start. */
+  toUsd: UsdConverter;
   /** Throttles in a row (a read that got through resets it). */
   throttles: number;
   pauses: number;
@@ -194,9 +199,12 @@ function describe(error: unknown): string {
  *    each claimed, read and written in one transaction;
  * 2. the boards that failed, once more, at least
  *    {@link BOARD_FAILED_RETRY_AFTER_MS} after their failure;
- * 3. the description backlog ({@link BoardJobsStore.nextDescriptionBatch}),
+ * 3. the description backlog ({@link BoardPostingsStore.nextDescriptionBatch}),
  *    written {@link BOARD_DESCRIPTION_BATCH} at a time, until it is empty;
  * 4. the site's end: `last_run_at`, the warm latch, and one summary line.
+ *
+ * Salaries are converted at the stored exchange rates, read once at the
+ * start of each pass ({@link CurrencyRatesReader}).
  *
  * Pacing is the readers' clients' (one request a second per host). A
  * throttle the client did not wait out pauses the whole site for the
@@ -223,8 +231,9 @@ export class BoardRefresher {
 
   constructor(
     private readonly registry: BoardRegistryService,
-    private readonly store: BoardJobsStore,
+    private readonly store: BoardPostingsStore,
     private readonly queue: BoardWriteQueue,
+    private readonly rates: CurrencyRatesReader,
     greenhouse: GreenhouseReader,
     lever: LeverReader,
     ashby: AshbyReader,
@@ -283,7 +292,7 @@ export class BoardRefresher {
     options: BoardPassOptions,
   ): Promise<SitePassSummary> {
     const startedAt = Date.now();
-    const pass = this.newPass(site, options);
+    const pass = await this.newPass(site, options);
     const usage = { ...pass.reader.usage };
 
     for (const slug of await this.store.quarantinedBoards(
@@ -372,7 +381,7 @@ export class BoardRefresher {
     options: BoardPassOptions & { listsOnly?: boolean },
   ): Promise<BoardRefreshReport> {
     const startedAt = Date.now();
-    const pass = this.newPass(site, options);
+    const pass = await this.newPass(site, options);
     const usage = { ...pass.reader.usage };
     let found = await this.store.boardBySlug(site, slug);
     if (!found) {
@@ -417,8 +426,8 @@ export class BoardRefresher {
     };
   }
 
-  /** `pg_total_relation_size` of `board_jobs`, in bytes. */
-  indexBytes(): Promise<number> {
+  /** `pg_total_relation_size` of each table the index writes, in bytes. */
+  indexBytes(): Promise<BoardTableBytes> {
     return this.store.tableBytes();
   }
 
@@ -449,11 +458,15 @@ export class BoardRefresher {
     return this.readers[site];
   }
 
-  private newPass(site: BoardSite, options: BoardPassOptions): Pass {
+  private async newPass(
+    site: BoardSite,
+    options: BoardPassOptions,
+  ): Promise<Pass> {
     return {
       site,
       reader: this.readerFor(site),
       options,
+      toUsd: await this.rates.load(),
       throttles: 0,
       pauses: 0,
       descriptions: 0,
@@ -527,7 +540,14 @@ export class BoardRefresher {
       const fetched = read;
       const result = await this.queue.run(
         (tx) =>
-          this.store.writeBoardRead(tx, site, board.id, fetched, this.now()),
+          this.store.writeBoardRead(
+            tx,
+            site,
+            board.id,
+            fetched,
+            this.now(),
+            pass.toUsd,
+          ),
         signal,
       );
       const outcome: BoardOutcome = { kind: 'read', result };

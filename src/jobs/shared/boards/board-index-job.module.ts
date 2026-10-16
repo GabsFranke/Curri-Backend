@@ -4,11 +4,12 @@ import { DatabaseModule } from '../../../database/database.module';
 import { BackgroundLeaseService } from './background-lease.service';
 import { BoardDiscoveryService } from './board-discovery.service';
 import { BoardIndexJob } from './board-index.job';
-import { BoardJobsStore } from './board-jobs.store';
+import { BoardPostingsStore } from './board-postings.store';
 import { BoardRefresher } from './board-refresher.service';
 import { BoardRegistryService } from './board-registry.service';
 import { BoardWriteQueue } from './board-write-queue';
 import { CommonCrawlClient } from './common-crawl.client';
+import { CurrencyRatesReader } from './currency-rates.reader';
 import { AshbyReader } from './readers/ashby.reader';
 import {
   BOARD_INDEX_CLIENTS,
@@ -39,7 +40,8 @@ import { SmartRecruitersReader } from './readers/smartrecruiters.reader';
     LeverReader,
     AshbyReader,
     SmartRecruitersReader,
-    BoardJobsStore,
+    BoardPostingsStore,
+    CurrencyRatesReader,
     BoardWriteQueue,
     BoardRefresher,
     CommonCrawlClient,

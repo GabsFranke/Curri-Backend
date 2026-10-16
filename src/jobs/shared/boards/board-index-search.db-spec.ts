@@ -1,12 +1,14 @@
 /**
- * Real-database checks of the board index search: the search SQL returns
- * exactly what the live feed search (`searchFeeds`: `matchesSearch` and
- * the remote and country filters) accepts of the jobs a search may show;
- * a listing from the index equals today's live mapping of the same job;
- * the warm switch picks the index or the live path; a search through
- * `JobSearchService.fetchPostings` creates the posting of an indexed job;
- * and on 300,000 rows the query walks no old row for a common word and
- * uses the words index for a rare one (row counts, not times).
+ * Real-database checks of the board index search over `job_postings`: the
+ * search SQL returns exactly what the live feed search (`searchFeeds`:
+ * `matchesSearch` and the remote and country filters) accepts of the open
+ * postings a search may show; a posting the job wrote equals what a search
+ * would have stored from the live mapping of the same job; the warm switch
+ * picks the index or the live path; a search through
+ * `JobSearchService.fetchPostings` answers a warm site with its stored
+ * postings and writes none; and on 300,000 postings the query walks no
+ * old row for a common word and uses the words index for a rare one (row
+ * counts, not times).
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -21,7 +23,7 @@
 import { randomUUID } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { Prisma, PrismaClient } from '@prisma/client';
+import { type JobPosting, Prisma, PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
 import type {
@@ -34,8 +36,10 @@ import type {
   SearchQuery,
 } from '../../types/job.types';
 import { ExchangeRatesService } from '../currency/exchange-rates.service';
+import { usdConverter } from '../currency/usd-converter';
 import { jobContentHash } from '../extraction/requirement-extractor.service';
 import { JobPostingsService } from '../postings/job-postings.service';
+import { listingToPostingData } from '../postings/posting.mapper';
 import { ProviderQueryLogService } from '../postings/provider-query-log.service';
 import { ashbyJobListing } from '../providers/ats/ashby.mapping';
 import {
@@ -58,7 +62,7 @@ import { BackgroundLeaseService } from './background-lease.service';
 import { buildBoardSearchQuery } from './board-index.query';
 import { BoardIndexProvider } from './board-index.provider';
 import { BoardIndexSearchService } from './board-index-search.service';
-import { BoardJobsStore } from './board-jobs.store';
+import { BoardPostingsStore } from './board-postings.store';
 import { BoardRegistryService } from './board-registry.service';
 import type { BoardSite } from './board-sites';
 import { BoardWriteQueue } from './board-write-queue';
@@ -92,6 +96,7 @@ const RUN = randomUUID().slice(0, 8);
 const SITE_PREFIX = `zz-index-test-${RUN}`;
 const LEASE_NAME = `board-index-search-test-${RUN}`;
 const DAY = 24 * 60 * 60 * 1000;
+const TO_USD = usdConverter(new Map([['USD', 1]]));
 let siteCount = 0;
 
 /** A site of its own for one test. */
@@ -209,7 +214,7 @@ describe('board index search on a real database (5899)', () => {
   const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
   const asService = prisma as unknown as PrismaService;
   const registry = new BoardRegistryService(asService);
-  const store = new BoardJobsStore(asService);
+  const store = new BoardPostingsStore(asService);
   const lease = new TestLease(asService);
   const queue = new BoardWriteQueue(lease);
   const savedMaxAge = process.env.JOBS_MAX_POSTING_AGE_DAYS;
@@ -234,7 +239,7 @@ describe('board index search on a real database (5899)', () => {
 
   async function write(site: BoardSite, boardId: string, read: BoardRead) {
     await queue.run((tx) =>
-      store.writeBoardRead(tx, site, boardId, read, new Date()),
+      store.writeBoardRead(tx, site, boardId, read, new Date(), TO_USD),
     );
   }
 
@@ -266,7 +271,7 @@ describe('board index search on a real database (5899)', () => {
 
   afterAll(async () => {
     const like = `${SITE_PREFIX}%`;
-    // Cascades to the boards' jobs.
+    // Cascades to the boards' listings.
     await prisma.$executeRaw`
       DELETE FROM "user_content"."company_boards" WHERE site LIKE ${like}
     `;
@@ -359,6 +364,13 @@ describe('board index search on a real database (5899)', () => {
           postedAt: null,
         },
       ];
+      // A board's 404 does not hide its jobs: they close a day later.
+      const onMissingBoard: JobSpec = {
+        id: 'fe-missing-board',
+        title: 'Frontend Developer',
+        country: 'AR',
+        postedAt: ago(11),
+      };
       const hidden: JobSpec[] = [
         {
           id: 'fs-old',
@@ -376,6 +388,7 @@ describe('board index search on a real database (5899)', () => {
       ];
       const active = await board(site, 'acme', 'Acme');
       await write(site, active, readOf([...shown, ...hidden], site));
+      // A closed posting is not shown: its board missed it twice.
       const gone = await board(site, 'gone', 'Gone');
       await write(
         site,
@@ -392,12 +405,17 @@ describe('board index search on a real database (5899)', () => {
           site,
         ),
       );
-      await prisma.$executeRaw`
-        UPDATE "user_content"."company_boards" SET status = 'missing'
-        WHERE id = ${gone}
-      `;
+      await write(site, gone, readOf([], site));
+      await write(site, gone, readOf([], site));
+      const missing = await board(site, 'missing', 'Missing');
+      await write(site, missing, readOf([onMissingBoard], site));
+      await write(site, missing, {
+        status: 'missing',
+        listedIds: [],
+        jobs: [],
+      });
       const index = new BoardIndexSearchService(asService);
-      const feed: FeedJob[] = shown.map((spec) => ({
+      const feed: FeedJob[] = [...shown, onMissingBoard].map((spec) => ({
         listing: specListing(spec, site),
       }));
 
@@ -458,20 +476,22 @@ describe('board index search on a real database (5899)', () => {
     });
   });
 
-  describe('row to listing', () => {
-    /** The index's listing of `listing` (found by its title), with its source. */
+  describe('posting from the job', () => {
+    /** The stored posting of `listing` the index finds by its title. */
     async function fromIndex(
       index: BoardIndexSearchService,
       site: BoardSite,
       listing: JobListing,
-    ): Promise<JobListing | undefined> {
+    ): Promise<JobPosting | undefined> {
       for (let page = 1; page <= 20; page += 1) {
         const found = await index.searchPage(
           site,
           { query: listing.title },
           { page, dryRunIgnoresWarmState: true },
         );
-        const hit = found?.listings.find((each) => each.id === listing.id);
+        const hit = found?.postings?.find(
+          (each) => each.external_id === listing.id,
+        );
         if (hit || !found?.hasMore) {
           return hit;
         }
@@ -480,11 +500,11 @@ describe('board index search on a real database (5899)', () => {
     }
 
     /**
-     * Checks that every job the reader stored, found through the index,
-     * equals `live` (today's live mapping of the same job) in everything
-     * but its source, which is the test site's name here (in production
-     * both are the site). A title without Latin words is searchable by
-     * neither path, and is left out.
+     * Checks that every job the reader read, found through the index, is
+     * the posting a search would have stored from `live` (today's live
+     * mapping of the same job), column by column, with its source the test
+     * site's name (in production both are the site). A title without Latin
+     * words is searchable by neither path, and is left out.
      */
     async function expectParity(
       site: BoardSite,
@@ -501,11 +521,27 @@ describe('board index search on a real database (5899)', () => {
         const found = await fromIndex(index, site, expected);
 
         expect(found).toBeDefined();
-        expect(found!.source).toBe(site);
-        expect({ ...found, source: expected.source }).toEqual(expected);
-        expect(found!.postedDate.getTime()).toEqual(
-          expected.postedDate.getTime(),
-        );
+        const stored: Record<string, unknown> = { ...found };
+        for (const key of [
+          'id',
+          'first_seen_at',
+          'last_seen_at',
+          'created_at',
+          'updated_at',
+        ]) {
+          delete stored[key];
+        }
+        const upserted = listingToPostingData(
+          { ...expected, source: site },
+          new Date(),
+          TO_USD,
+        )!;
+        expect(stored).toEqual({
+          ...upserted,
+          last_seen_at: undefined,
+          salary_min_usd: upserted.salary_min_usd ?? null,
+          salary_max_usd: upserted.salary_max_usd ?? null,
+        });
         checked += 1;
       }
       return checked;
@@ -612,7 +648,7 @@ describe('board index search on a real database (5899)', () => {
       );
       await write(site, boardId, read);
       const rows = await prisma.$queryRaw<Array<{ id: string }>>`
-        SELECT id FROM "user_content"."board_jobs" WHERE site = ${site}
+        SELECT id FROM "user_content"."job_postings" WHERE source = ${site}
       `;
       await queue.run((tx) =>
         store.writeDescriptions(
@@ -733,7 +769,7 @@ describe('board index search on a real database (5899)', () => {
         >`
           SELECT generic_plans::int, custom_plans::int
           FROM pg_prepared_statements
-          WHERE statement LIKE ${'%"board_jobs"%UNION ALL%'}
+          WHERE statement LIKE ${'%"job_postings"%UNION ALL%'}
         `;
         expect(plans).toEqual([{ generic_plans: 0, custom_plans: 7 }]);
       } finally {
@@ -743,7 +779,7 @@ describe('board index search on a real database (5899)', () => {
   });
 
   describe('JobSearchService.fetchPostings', () => {
-    it('creates the posting of an indexed job on a warm site, and searches a cold one live', async () => {
+    it('answers a warm site with its stored postings and writes none, and searches a cold one live', async () => {
       process.env.JOBS_MAX_POSTING_AGE_DAYS = '30';
       const warmSite = newSite();
       const coldSite = newSite();
@@ -766,6 +802,27 @@ describe('board index search on a real database (5899)', () => {
         await write(site, boardId, readOf([indexed], site));
       }
       await siteState(warmSite, new Date());
+      const stored = () => prisma.$queryRaw<
+        Array<{
+          id: string;
+          source: string;
+          external_id: string;
+          company: string;
+          seniority: string | null;
+          salary_min_usd: number | null;
+          salary_max_usd: number | null;
+          content_hash: string;
+          is_remote: boolean;
+          xmin: string;
+        }>
+      >`
+        SELECT id, source, external_id, company, seniority, salary_min_usd,
+               salary_max_usd, content_hash, is_remote, xmin::text
+        FROM "user_content"."job_postings"
+        WHERE source IN (${warmSite}, ${coldSite})
+        ORDER BY source = ${warmSite} DESC, external_id
+      `;
+      const [warmBefore] = await stored();
 
       const index = new BoardIndexSearchService(asService);
       const warm = new SiteProvider(warmSite, index);
@@ -809,29 +866,10 @@ describe('board index search on a real database (5899)', () => {
       expect(result.failures).toEqual([]);
       expect(warm.live).not.toHaveBeenCalled();
       expect(cold.live).toHaveBeenCalledTimes(1);
-      const postings = await prisma.$queryRaw<
-        Array<{
-          id: string;
-          source: string;
-          external_id: string;
-          company: string;
-          seniority: string | null;
-          salary_min_usd: number | null;
-          salary_max_usd: number | null;
-          content_hash: string;
-          is_remote: boolean;
-        }>
-      >`
-        SELECT id, source, external_id, company, seniority, salary_min_usd,
-               salary_max_usd, content_hash, is_remote
-        FROM "user_content"."job_postings"
-        WHERE source IN (${warmSite}, ${coldSite})
-        ORDER BY source = ${warmSite} DESC
-      `;
-      const [fromIndex, fromLive] = postings;
-      expect(postings).toHaveLength(2);
+      const [fromIndex, fromLive, coldIndexed] = await stored();
+      // The warm site's posting is the job's, untouched by the search.
       expect(fromIndex).toEqual({
-        id: fromIndex.id,
+        ...warmBefore,
         source: warmSite,
         external_id: 'swe-1',
         company: 'Acme Corp',
@@ -845,104 +883,129 @@ describe('board index search on a real database (5899)', () => {
         }),
         is_remote: true,
       });
+      expect(coldIndexed).toMatchObject({
+        source: coldSite,
+        external_id: 'swe-1',
+      });
       expect(fromLive).toMatchObject({
         source: coldSite,
         external_id: 'live-1',
         company: 'Live Co',
       });
       expect(result.postings.map((posting) => posting.id).sort()).toEqual(
-        postings.map((posting) => posting.id).sort(),
+        [fromIndex.id, fromLive.id].sort(),
       );
+      const [logged] = await prisma.$queryRaw<Array<{ posting_ids: string[] }>>`
+        SELECT posting_ids FROM "user_content"."provider_query_fetches"
+        WHERE source = ${warmSite}
+      `;
+      expect(logged.posting_ids).toEqual([fromIndex.id]);
     });
   });
 
-  describe('the plan on 300,000 rows (row counts, not times)', () => {
+  describe('the plan on 300,000 postings (row counts, not times)', () => {
     it('walks no old row for a common word, and uses the words index for a rare one', async () => {
       process.env.JOBS_MAX_POSTING_AGE_DAYS = '30';
       const site = newSite();
-      const boardId = await board(site, 'bulk', 'Bulk');
+      const other = newSite();
+      // 270,000 postings of the site: 1% undated, 25% within the last 29
+      // days, 74% older; 5% without their text (all recent); "engineer" in
+      // 90% of the titles (undated ones too), each "w<n>" in 9. And 30,000
+      // recent postings of another source, all "engineer".
       await prisma.$executeRaw`
-        UPDATE "user_content"."company_boards" SET status = 'active'
-        WHERE id = ${boardId}
-      `;
-      // 1% undated, 25% within the last 29 days, 74% older; "engineer" in
-      // 90% of the titles (undated ones too), each "w<n>" in 10.
-      await prisma.$executeRaw`
-        INSERT INTO "user_content"."board_jobs"
-          (id, board_id, site, external_id, title, url, is_remote, posted_at,
-           description, search_words, row_hash, updated_at)
-        SELECT gen_random_uuid()::text, ${boardId}, ${site}, 'bulk-' || n,
+        INSERT INTO "user_content"."job_postings"
+          (id, source, external_id, title, company, description,
+           description_complete, url, is_remote, posted_at, content_hash,
+           search_words, updated_at)
+        SELECT gen_random_uuid()::text, ${site}, 'bulk-' || n,
                CASE WHEN n % 10 = 0 THEN 'Designer W' ELSE 'Engineer W' END
                  || (n % 30000),
-               'https://jobs.example/' || n, n % 2 = 0,
+               'Bulk', CASE WHEN n % 20 = 4 THEN '' ELSE 'The text.' END,
+               n % 20 <> 4, 'https://jobs.example/' || n, n % 2 = 0,
                CASE
                  WHEN n % 100 = 1 THEN NULL
-                 WHEN n % 4 = 0 THEN now() - make_interval(days => n % 29)
-                 ELSE now() - make_interval(days => 31 + n % 700)
+                 WHEN n % 4 = 0
+                   THEN now() AT TIME ZONE 'UTC' - make_interval(days => n % 29)
+                 ELSE now() AT TIME ZONE 'UTC' - make_interval(days => 31 + n % 700)
                END,
-               'The text.',
+               'hash',
                CASE WHEN n % 10 = 0
                  THEN ARRAY['designer', 'w' || (n % 30000),
                             'designerw' || (n % 30000)]
                  ELSE ARRAY['engineer', 'w' || (n % 30000),
                             'engineerw' || (n % 30000)]
                END,
-               'hash', now() AT TIME ZONE 'UTC'
-        FROM generate_series(1, 300000) AS n
+               now() AT TIME ZONE 'UTC'
+        FROM generate_series(1, 270000) AS n
       `;
-      await prisma.$executeRaw`ANALYZE "user_content"."board_jobs"`;
-      const cutoff = new Date(Date.now() - 30 * DAY);
-      const [{ shown, total }] = await prisma.$queryRaw<
-        Array<{ shown: number; total: number }>
-      >`
-        SELECT (count(*) FILTER (
-                  WHERE posted_at >= ${cutoff}::timestamptz OR posted_at IS NULL
-                ))::int AS shown,
-               count(*)::int AS total
-        FROM "user_content"."board_jobs" WHERE site = ${site}
-      `;
-      expect(total).toBe(300_000);
-      expect(shown).toBe(78_000);
-
-      const explain = async (groups: string[][]) => {
-        const [row] = await prisma.$queryRaw<
-          Array<{ 'QUERY PLAN': Array<{ Plan: Record<string, unknown> }> }>
-        >(
-          Prisma.sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${buildBoardSearchQuery(
-            { site, groups, cutoff, page: 1, pageSize: 60 },
-          )}`,
-        );
-        return planNodes(row['QUERY PLAN'][0].Plan);
-      };
-      const walked = (nodes: Array<Record<string, unknown>>) =>
-        nodes
-          .filter((node) => node['Relation Name'] === 'board_jobs')
-          .reduce(
-            (sum, node) =>
-              sum +
-              (Number(node['Actual Rows'] ?? 0) +
-                Number(node['Rows Removed by Filter'] ?? 0) +
-                Number(node['Rows Removed by Index Recheck'] ?? 0)) *
-                Number(node['Actual Loops'] ?? 1),
-            0,
-          );
-
-      const common = await explain([['engineer']]);
-      expect(walked(common)).toBeGreaterThan(0);
-      expect(walked(common)).toBeLessThanOrEqual(shown);
-
-      // Its 10 jobs are all recent.
-      const rare = await explain([['w12344']]);
-      expect(
-        rare.some(
-          (node) => node['Index Name'] === 'board_jobs_search_words_idx',
-        ),
-      ).toBe(true);
-
       await prisma.$executeRaw`
-        DELETE FROM "user_content"."company_boards" WHERE id = ${boardId}
+        INSERT INTO "user_content"."job_postings"
+          (id, source, external_id, title, company, description, url,
+           posted_at, content_hash, search_words, updated_at)
+        SELECT gen_random_uuid()::text, ${other}, 'other-' || n,
+               'Engineer', 'Other', 'The text.', 'https://jobs.example/o' || n,
+               now() AT TIME ZONE 'UTC' - make_interval(days => n % 29),
+               'hash', ARRAY['engineer'], now() AT TIME ZONE 'UTC'
+        FROM generate_series(1, 30000) AS n
       `;
-      await prisma.$executeRaw`ANALYZE "user_content"."board_jobs"`;
+      try {
+        await prisma.$executeRaw`ANALYZE "user_content"."job_postings"`;
+        const cutoff = new Date(Date.now() - 30 * DAY);
+        const [{ shown, total }] = await prisma.$queryRaw<
+          Array<{ shown: number; total: number }>
+        >`
+          SELECT (count(*) FILTER (
+                    WHERE description_complete
+                      AND (posted_at >= ${cutoff}::timestamptz AT TIME ZONE 'UTC'
+                        OR posted_at IS NULL)
+                  ))::int AS shown,
+                 count(*)::int AS total
+          FROM "user_content"."job_postings" WHERE source = ${site}
+        `;
+        expect(total).toBe(270_000);
+        expect(shown).toBe(56_700);
+
+        const explain = async (groups: string[][]) => {
+          const [row] = await prisma.$queryRaw<
+            Array<{ 'QUERY PLAN': Array<{ Plan: Record<string, unknown> }> }>
+          >(
+            Prisma.sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${buildBoardSearchQuery(
+              { site, groups, cutoff, page: 1, pageSize: 60 },
+            )}`,
+          );
+          return planNodes(row['QUERY PLAN'][0].Plan);
+        };
+        const walked = (nodes: Array<Record<string, unknown>>) =>
+          nodes
+            .filter((node) => node['Relation Name'] === 'job_postings')
+            .reduce(
+              (sum, node) =>
+                sum +
+                (Number(node['Actual Rows'] ?? 0) +
+                  Number(node['Rows Removed by Filter'] ?? 0) +
+                  Number(node['Rows Removed by Index Recheck'] ?? 0)) *
+                  Number(node['Actual Loops'] ?? 1),
+              0,
+            );
+
+        const common = await explain([['engineer']]);
+        expect(walked(common)).toBeGreaterThan(0);
+        expect(walked(common)).toBeLessThanOrEqual(shown);
+
+        // Its 9 postings are all recent and described.
+        const rare = await explain([['w12348']]);
+        expect(
+          rare.some(
+            (node) => node['Index Name'] === 'job_postings_search_words_idx',
+          ),
+        ).toBe(true);
+      } finally {
+        await prisma.$executeRaw`
+          DELETE FROM "user_content"."job_postings"
+          WHERE source IN (${site}, ${other})
+        `;
+        await prisma.$executeRaw`ANALYZE "user_content"."job_postings"`;
+      }
     });
   });
 });

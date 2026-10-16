@@ -5,11 +5,11 @@ import { jobContentHash } from '../postings/content-hash.util';
 import { listingToPostingData } from '../postings/posting.mapper';
 import { smartRecruitersPostingDetail } from '../providers/ats/smartrecruiters.mapping';
 import { matchWordSet } from '../providers/feed-search.util';
-import { boardJobListing } from './board-index-search.service';
-import type { BoardSearchRow } from './board-index.query';
+import type { JobListing, RemoteScope } from '../../types/job.types';
 import { type BoardJobRow, boardJobRow } from './board-job-row';
 import { boardPostingWrite } from './board-posting-write';
 import type { BoardSite } from './board-sites';
+import { boardDisplayName } from './board-url.util';
 import { AshbyReader } from './readers/ashby.reader';
 import type { BoardIndexClients } from './readers/board-index-clients';
 import type { BoardJobInput, BoardRead } from './readers/board-reader';
@@ -75,12 +75,62 @@ async function readWith(
   );
 }
 
+/** A row of the search over `board_jobs` before job postings held board jobs. */
+interface BoardSearchRow {
+  id: string;
+  external_id: string;
+  title: string;
+  company: string | null;
+  url: string;
+  location: string;
+  is_remote: boolean;
+  remote_scope: string | null;
+  location_restrictions: string[];
+  country: string | null;
+  posted_at: Date | null;
+  details: Record<string, unknown> | null;
+  description: string;
+  board_company: string | null;
+  slug: string;
+}
+
 /**
- * Today's path of a described job: its `board_jobs` row through the
- * database (JSON values), the search's listing of that row, then the
+ * The search's listing of a `board_jobs` row before job postings held
+ * board jobs (`boardJobListing`, kept here as it was): the company is the
+ * job's own name, else its board's, else the board slug's display name.
+ */
+function boardJobListing(site: BoardSite, row: BoardSearchRow): JobListing {
+  const { expiresAt, ...details } = row.details ?? {};
+  const listing: JobListing = {
+    ...(details as Partial<JobListing>),
+    id: row.external_id,
+    title: row.title,
+    company:
+      row.company?.trim() ||
+      row.board_company?.trim() ||
+      boardDisplayName(row.slug),
+    description: row.description,
+    url: row.url,
+    location: row.location,
+    isRemote: row.is_remote,
+    remoteScope: (row.remote_scope ?? undefined) as RemoteScope | undefined,
+    locationRestrictions: row.is_remote ? row.location_restrictions : undefined,
+    country: row.country ?? undefined,
+    postedDate: row.posted_at ?? new Date(Number.NaN),
+    source: site,
+  };
+  if (typeof expiresAt === 'string') {
+    listing.expiresAt = new Date(expiresAt);
+  }
+  return listing;
+}
+
+/**
+ * The path it replaces, for a described job: its `board_jobs` row through
+ * the database (JSON values), the search's listing of that row, then the
  * search's upsert of the listing.
  */
-function todayPosting(
+function formerPosting(
   site: BoardSite,
   slug: string,
   boardCompany: string | null,
@@ -127,7 +177,7 @@ function expectParity(
     );
 
     expect(written?.posting).toEqual(
-      todayPosting(site, slug, boardCompany, input),
+      formerPosting(site, slug, boardCompany, input),
     );
     compared += 1;
   }
@@ -135,7 +185,7 @@ function expectParity(
 }
 
 describe('boardPostingWrite', () => {
-  describe("equals today's path (board row, search listing, upsert) column by column", () => {
+  describe('equals the path it replaces (board row, search listing, upsert) column by column', () => {
     it('Greenhouse', async () => {
       const read = await readWith(
         (clients) => new GreenhouseReader(clients),

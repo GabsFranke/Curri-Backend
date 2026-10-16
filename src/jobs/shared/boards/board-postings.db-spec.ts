@@ -1,12 +1,14 @@
 /**
- * Real-database checks of the board index's job storage: a board write
- * inserts (raw inserts supplying `id` and `updated_at`), leaves an
- * unchanged job unwritten (the WHERE rule), rewrites a changed one, closes
- * a job after two missed reads and expires its posting, bumps the postings
- * of listed jobs, leaves a shared id to the board that stored it first,
- * parks failed descriptions until the next list read, orders the
- * description backlog, latches a site warm, and rolls a guarded write back
- * once the lease is lost.
+ * Real-database checks of the board index's storage on the catalog: a
+ * board write inserts postings with their state and listing (raw inserts
+ * supplying `id` and the timestamps), writes nothing for an unchanged read
+ * (not even `last_seen_at`), rewrites a changed posting with its derived
+ * columns and one a search wrote since, keeps one posting for a job two
+ * boards list (written by its owner, closed only when both have missed it
+ * twice), closes and reopens postings with the same id, keeps a closed
+ * posting a user holds, parks failed descriptions until the next list
+ * read, orders the description backlog, latches a site warm, and rolls
+ * a guarded write back once the lease is lost.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -14,18 +16,22 @@
  *   JOBS_BOARDS_TEST_DATABASE_URL=postgresql://curri:curri@localhost:5899/curri_jobs_test \
  *     npx jest src/jobs/shared/boards --testRegex='db-spec\.ts$' --coverage=false --runInBand
  *
- * Every board, job, posting and site row it writes uses its own random
- * site names, and is deleted afterwards. No job board is called.
+ * Every board, posting, listing, state and site row it writes uses its own
+ * random site names, and is deleted afterwards; so is its one user. No job
+ * board is called.
  */
 import { randomUUID } from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { JobListing } from '../../types/job.types';
+import { usdConverter } from '../currency/usd-converter';
+import { jobContentHash } from '../postings/content-hash.util';
+import { matchWordSet } from '../providers/feed-search.util';
 import {
   BackgroundLeaseService,
   BoardLeaseLostError,
 } from './background-lease.service';
-import { BoardJobsStore } from './board-jobs.store';
+import { BoardPostingsStore } from './board-postings.store';
 import { BoardRegistryService } from './board-registry.service';
 import type { BoardSite } from './board-sites';
 import { BoardWriteQueue } from './board-write-queue';
@@ -50,7 +56,14 @@ if (!/^postgresql:\/\/[^@\s]+@localhost:5899\/curri_jobs_test$/.test(DB_URL)) {
 const RUN = randomUUID().slice(0, 8);
 /** Every site name this file writes starts with it. */
 const SITE_PREFIX = `zz-jobs-test-${RUN}`;
+const USER = `auth0|board-postings-test-${RUN}`;
 const DAY = 24 * 60 * 60 * 1000;
+const TO_USD = usdConverter(
+  new Map([
+    ['USD', 1],
+    ['EUR', 1.17],
+  ]),
+);
 let siteCount = 0;
 
 /** A site of its own for one test. */
@@ -73,6 +86,8 @@ interface JobSpec {
   sourceUpdatedAt?: Date | null;
   url?: string;
   company?: string;
+  salaryMin?: number;
+  salaryCurrency?: string;
   failed?: boolean;
 }
 
@@ -95,6 +110,10 @@ function jobInput(spec: JobSpec, site: string): BoardJobInput {
         : (spec.postedAt ?? new Date('2026-10-10T12:00:00Z')),
     source: site,
   };
+  if (spec.salaryMin !== undefined) {
+    listing.salaryMin = spec.salaryMin;
+    listing.salaryCurrency = spec.salaryCurrency ?? 'USD';
+  }
   return {
     listing,
     description:
@@ -119,28 +138,39 @@ function listed(
   };
 }
 
-interface JobRow {
+interface PostingRow {
   id: string;
-  board_id: string;
   external_id: string;
   title: string;
+  company: string;
   url: string;
-  description: string | null;
-  description_source_updated_at: Date | null;
-  missed_reads: number;
-  description_failures: number;
-  description_failed_at: Date | null;
+  description: string;
+  description_complete: boolean;
+  seniority: string | null;
+  min_years_experience: number | null;
+  salary_min_usd: number | null;
+  content_hash: string;
+  search_words: string[];
+  expires_at: Date | null;
   first_seen_at: Date;
+  last_seen_at: Date;
+  created_at: Date;
   updated_at: Date;
   xmin: string;
-  search_words: string[];
+  // board_posting_state
+  row_hash: string | null;
+  written_at: Date | null;
+  description_source_updated_at: Date | null;
+  description_failures: number | null;
+  description_failed_at: Date | null;
+  state_xmin: string | null;
 }
 
-describe('board index job storage on a real database (5899)', () => {
+describe('board index storage on the catalog, on a real database (5899)', () => {
   const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
   const asService = prisma as unknown as PrismaService;
   const registry = new BoardRegistryService(asService);
-  const store = new BoardJobsStore(asService);
+  const store = new BoardPostingsStore(asService);
   const lease = new TestLease(asService);
   const queue = new BoardWriteQueue(lease);
 
@@ -162,14 +192,41 @@ describe('board index job storage on a real database (5899)', () => {
     return row.id;
   }
 
-  async function jobs(site: BoardSite): Promise<JobRow[]> {
-    return prisma.$queryRaw<JobRow[]>`
-      SELECT id, board_id, external_id, title, url, description,
-             description_source_updated_at, missed_reads, description_failures,
-             description_failed_at, first_seen_at, updated_at, xmin::text,
-             search_words
-      FROM "user_content"."board_jobs" WHERE site = ${site}
-      ORDER BY external_id
+  /** The site's postings with their state, by external id. */
+  async function postings(site: BoardSite): Promise<PostingRow[]> {
+    return prisma.$queryRaw<PostingRow[]>`
+      SELECT p.id, p.external_id, p.title, p.company, p.url, p.description,
+             p.description_complete, p.seniority, p.min_years_experience,
+             p.salary_min_usd, p.content_hash, p.search_words, p.expires_at,
+             p.first_seen_at, p.last_seen_at, p.created_at, p.updated_at,
+             p.xmin::text,
+             s.row_hash, s.written_at, s.description_source_updated_at,
+             s.description_failures, s.description_failed_at,
+             s.xmin::text AS state_xmin
+      FROM "user_content"."job_postings" p
+      LEFT JOIN "user_content"."board_posting_state" s
+        ON s.posting_id = p.id
+      WHERE p.source = ${site}
+      ORDER BY p.external_id
+    `;
+  }
+
+  /** The site's listings: board slug, external id, misses. */
+  async function listings(site: BoardSite) {
+    return prisma.$queryRaw<
+      Array<{
+        slug: string;
+        external_id: string;
+        missed_reads: number;
+        xmin: string;
+      }>
+    >`
+      SELECT b.slug, p.external_id, l.missed_reads, l.xmin::text
+      FROM "user_content"."board_listings" l
+      JOIN "user_content"."company_boards" b ON b.id = l.board_id
+      JOIN "user_content"."job_postings" p ON p.id = l.posting_id
+      WHERE b.site = ${site}
+      ORDER BY p.external_id, b.slug
     `;
   }
 
@@ -180,46 +237,47 @@ describe('board index job storage on a real database (5899)', () => {
     now = new Date(),
   ) {
     return queue.run((tx) =>
-      store.writeBoardRead(tx, site, boardId, read, now),
+      store.writeBoardRead(tx, site, boardId, read, now, TO_USD),
     );
   }
 
-  async function posting(
+  /** A posting a live search stored, ten days ago. */
+  async function livePosting(
     site: string,
     externalId: string,
-    expiresAt: Date | null,
-  ) {
-    await prisma.$executeRaw`
+    company = 'Live Co',
+  ): Promise<string> {
+    const [row] = await prisma.$queryRaw<Array<{ id: string }>>`
       INSERT INTO "user_content"."job_postings"
         (id, source, external_id, title, company, description, url,
-         content_hash, expires_at, last_seen_at, created_at, updated_at)
+         content_hash, search_words, seniority, last_seen_at, created_at,
+         updated_at)
       VALUES (gen_random_uuid()::text, ${site}, ${externalId}, 'Engineer',
-              'Acme', 'A job.', 'https://jobs.example', 'hash',
-              ${expiresAt}::timestamptz,
+              ${company}, 'A live text.', 'https://jobs.example', 'hash',
+              ARRAY['engineer'], 'mid',
               now() AT TIME ZONE 'UTC' - interval '10 days',
-              now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
+              now() AT TIME ZONE 'UTC' - interval '10 days',
+              now() AT TIME ZONE 'UTC' - interval '10 days')
+      RETURNING id
     `;
-  }
-
-  async function postingRow(site: string, externalId: string) {
-    const [row] = await prisma.$queryRaw<
-      Array<{ expires_at: Date | null; last_seen_at: Date }>
-    >`
-      SELECT expires_at, last_seen_at FROM "user_content"."job_postings"
-      WHERE source = ${site} AND external_id = ${externalId}
-    `;
-    return row;
+    return row.id;
   }
 
   beforeAll(async () => {
     expect(await lease.acquire(`run-${RUN}`)).not.toBeNull();
+    await prisma.appUser.create({
+      data: { auth0_user_id: USER, email: `${RUN}@board-postings.test` },
+    });
   });
 
   afterAll(async () => {
     const like = `${SITE_PREFIX}%`;
+    // Cascades to its job states.
+    await prisma.appUser.deleteMany({ where: { auth0_user_id: USER } });
     await prisma.$executeRaw`
       DELETE FROM "user_content"."company_boards" WHERE site LIKE ${like}
     `;
+    // Cascades to their listings and state.
     await prisma.$executeRaw`
       DELETE FROM "user_content"."job_postings" WHERE source LIKE ${like}
     `;
@@ -234,7 +292,7 @@ describe('board index job storage on a real database (5899)', () => {
   });
 
   describe('a board write', () => {
-    it('inserts every job with an id, updated_at and its title words, and names the board from its feed', async () => {
+    it('inserts each job as a posting with its state and listing, derived columns, and names the board from its feed', async () => {
       const site = newSite();
       const boardId = await board(site);
       const before = Date.now();
@@ -244,39 +302,72 @@ describe('board index job storage on a real database (5899)', () => {
         boardId,
         listed(
           site,
-          [{ id: '1' }, { id: '2', title: 'Front-End Developers' }],
+          [
+            { id: '1', salaryMin: 90_000, salaryCurrency: 'EUR' },
+            {
+              id: '2',
+              title: 'Senior Front-End Developers',
+              description: 'At least 5 years of experience with React.',
+            },
+            { id: '3', description: null, company: 'Own Brand' },
+          ],
           'Acme Inc',
         ),
       );
 
       expect(result).toEqual({
         status: 'active',
-        listed: 2,
-        added: 2,
+        listed: 3,
+        added: 3,
         rewritten: 0,
         closed: 0,
         shared: 0,
       });
-      const rows = await jobs(site);
-      expect(rows.map((row) => row.id)).toEqual([
-        expect.stringMatching(/^[0-9a-f-]{36}$/),
-        expect.stringMatching(/^[0-9a-f-]{36}$/),
-      ]);
+      const rows = await postings(site);
       for (const row of rows) {
-        // updated_at is UTC without a time zone; read as UTC by the driver.
-        expect(Math.abs(row.updated_at.getTime() - before)).toBeLessThan(
-          60_000,
-        );
-        expect(Math.abs(row.first_seen_at.getTime() - before)).toBeLessThan(
-          60_000,
-        );
+        expect(row.id).toMatch(/^[0-9a-f-]{36}$/);
+        // Timestamps are UTC without a time zone; read as UTC.
+        for (const at of [
+          row.updated_at,
+          row.first_seen_at,
+          row.last_seen_at,
+          row.created_at,
+          row.written_at!,
+        ]) {
+          expect(Math.abs(at.getTime() - before)).toBeLessThan(60_000);
+        }
+        expect(row.written_at).toEqual(row.updated_at);
+        expect(row.row_hash).toMatch(/^[0-9a-f]{40}$/);
       }
-      expect(rows[1].search_words).toEqual([
-        'front',
-        'end',
-        'frontend',
-        'developer',
-        'enddeveloper',
+      expect(rows[0]).toMatchObject({
+        company: 'Acme Inc',
+        description: 'The text.',
+        description_complete: true,
+        salary_min_usd: 105_300,
+        seniority: 'mid',
+      });
+      expect(rows[1]).toMatchObject({
+        seniority: 'senior',
+        min_years_experience: 5,
+        search_words: [...matchWordSet('Senior Front-End Developers')],
+        content_hash: jobContentHash({
+          title: 'Senior Front-End Developers',
+          company: 'Acme Inc',
+          description: 'At least 5 years of experience with React.',
+        }),
+      });
+      expect(rows[2]).toMatchObject({
+        company: 'Own Brand',
+        description: '',
+        description_complete: false,
+        description_source_updated_at: null,
+      });
+      expect(
+        (await listings(site)).map((row) => [row.external_id, row.slug]),
+      ).toEqual([
+        ['1', 'acme'],
+        ['2', 'acme'],
+        ['3', 'acme'],
       ]);
       const [boardRow] = await prisma.$queryRaw<
         Array<{
@@ -294,7 +385,7 @@ describe('board index job storage on a real database (5899)', () => {
       `;
       expect(boardRow).toMatchObject({
         status: 'active',
-        open_jobs: 2,
+        open_jobs: 3,
         company_name: 'Acme Inc',
         company_name_source: 'feed',
         unfinished_reads: 0,
@@ -302,6 +393,14 @@ describe('board index job storage on a real database (5899)', () => {
       expect(boardRow.next_refresh_at.getTime()).toBeGreaterThan(
         before + DAY - 5 * 60 * 60 * 1000,
       );
+      const stored = await store.storedJobs(boardId);
+      expect(stored.get('3')).toEqual({
+        postingId: rows[2].id,
+        sourceUpdatedAt: null,
+        descriptionSourceUpdatedAt: null,
+        described: false,
+        officeNames: [],
+      });
     });
 
     it('writes its times in UTC whatever the session time zone', async () => {
@@ -316,66 +415,91 @@ describe('board index job storage on a real database (5899)', () => {
           boardId,
           listed(site, [{ id: '1' }]),
           new Date(),
+          TO_USD,
         );
       });
 
-      const [row] = await jobs(site);
-      expect(Math.abs(row.updated_at.getTime() - Date.now())).toBeLessThan(
-        60_000,
-      );
-      expect(Math.abs(row.first_seen_at.getTime() - Date.now())).toBeLessThan(
-        60_000,
-      );
+      const [row] = await postings(site);
+      for (const at of [row.updated_at, row.first_seen_at, row.last_seen_at]) {
+        expect(Math.abs(at.getTime() - Date.now())).toBeLessThan(60_000);
+      }
     });
 
-    it('does not rewrite an unchanged job, even when the same text is sent again', async () => {
+    it('writes nothing for an unchanged read, the same texts sent again included (Ashby), not even last_seen_at', async () => {
       const site = newSite();
       const boardId = await board(site);
-      await write(site, boardId, listed(site, [{ id: '1' }, { id: '2' }]));
-      const first = await jobs(site);
+      const read = () =>
+        listed(site, [
+          { id: '1' },
+          { id: '2', description: 'The same long text.' },
+        ]);
+      await write(site, boardId, read());
+      const first = await postings(site);
+      const firstListings = await listings(site);
 
-      const again = await write(
+      const again = await write(site, boardId, read());
+
+      expect(again).toMatchObject({ added: 0, rewritten: 0, closed: 0 });
+      expect(await postings(site)).toEqual(first);
+      expect(await listings(site)).toEqual(firstListings);
+    });
+
+    it('rewrites a changed posting with new derived columns, keeping its id and its text when the read has none', async () => {
+      const site = newSite();
+      const boardId = await board(site);
+      await write(
         site,
         boardId,
-        listed(site, [{ id: '1' }, { id: '2' }]),
+        listed(site, [
+          {
+            id: '1',
+            description: 'At least 2 years of experience with Go.',
+            salaryMin: 50_000,
+          },
+          { id: '2' },
+        ]),
       );
-
-      expect(again).toMatchObject({ added: 0, rewritten: 0 });
-      const second = await jobs(site);
-      expect(second.map((row) => row.xmin)).toEqual(
-        first.map((row) => row.xmin),
-      );
-      expect(second.map((row) => row.updated_at)).toEqual(
-        first.map((row) => row.updated_at),
-      );
-    });
-
-    it('rewrites a changed job, keeping its text when the read has none', async () => {
-      const site = newSite();
-      const boardId = await board(site);
-      await write(site, boardId, listed(site, [{ id: '1' }, { id: '2' }]));
-      const first = await jobs(site);
+      const first = await postings(site);
 
       const result = await write(
         site,
         boardId,
         listed(site, [
-          { id: '1', title: 'Staff Engineer', description: null },
+          {
+            id: '1',
+            title: 'Staff Engineer',
+            description: null,
+            salaryMin: 60_000,
+            salaryCurrency: 'EUR',
+          },
           { id: '2', description: null },
         ]),
       );
 
       expect(result).toMatchObject({ added: 0, rewritten: 1 });
-      const rows = await jobs(site);
+      const rows = await postings(site);
       expect(rows[0]).toMatchObject({
+        id: first[0].id,
         title: 'Staff Engineer',
-        description: 'The text.',
+        description: 'At least 2 years of experience with Go.',
+        description_complete: true,
+        seniority: 'lead',
+        min_years_experience: 2,
+        salary_min_usd: 70_200,
+        content_hash: jobContentHash({
+          title: 'Staff Engineer',
+          company: 'Acme',
+          description: 'At least 2 years of experience with Go.',
+        }),
+        first_seen_at: first[0].first_seen_at,
+        created_at: first[0].created_at,
       });
       expect(rows[0].xmin).not.toBe(first[0].xmin);
+      expect(rows[0].row_hash).not.toBe(first[0].row_hash);
       expect(rows[1].xmin).toBe(first[1].xmin);
     });
 
-    it('rewrites a job whose new text differs, and records what it was read for', async () => {
+    it('rewrites a posting whose new text differs, and records what it was read for', async () => {
       const site = newSite();
       const boardId = await board(site);
       const edited = new Date('2026-10-12T00:00:00Z');
@@ -394,10 +518,69 @@ describe('board index job storage on a real database (5899)', () => {
       );
 
       expect(result).toMatchObject({ rewritten: 1 });
-      expect((await jobs(site))[0]).toMatchObject({
+      expect((await postings(site))[0]).toMatchObject({
         description: 'New text.',
+        description_complete: true,
         description_source_updated_at: edited,
       });
+    });
+
+    it('rewrites a posting a search wrote since, from its own read', async () => {
+      const site = newSite();
+      const boardId = await board(site);
+      await write(site, boardId, listed(site, [{ id: '1' }]));
+      // A live search's upsert: its own location (outside the content
+      // hash), a later updated_at.
+      await prisma.$executeRaw`
+        UPDATE "user_content"."job_postings"
+        SET location = 'Remote (live)',
+            updated_at = now() AT TIME ZONE 'UTC' + interval '1 second'
+        WHERE source = ${site}
+      `;
+
+      const result = await write(site, boardId, listed(site, [{ id: '1' }]));
+
+      expect(result).toMatchObject({ rewritten: 1 });
+      const [row] = await prisma.$queryRaw<
+        Array<{ location: string; updated_at: Date; written_at: Date }>
+      >`
+        SELECT p.location, p.updated_at, s.written_at
+        FROM "user_content"."job_postings" p
+        JOIN "user_content"."board_posting_state" s ON s.posting_id = p.id
+        WHERE p.source = ${site}
+      `;
+      expect(row.location).toBe('Buenos Aires');
+      expect(row.written_at).toEqual(row.updated_at);
+    });
+
+    it('takes over a posting a live search stored, with the same id', async () => {
+      const site = newSite();
+      const boardId = await board(site);
+      const id = await livePosting(site, '1');
+
+      const result = await write(
+        site,
+        boardId,
+        listed(site, [{ id: '1', description: null }]),
+      );
+
+      expect(result).toMatchObject({ added: 0, rewritten: 1 });
+      const [row] = await postings(site);
+      expect(row).toMatchObject({
+        id,
+        company: 'Acme',
+        description: 'A live text.',
+        description_complete: true,
+        content_hash: jobContentHash({
+          title: 'Engineer 1',
+          company: 'Acme',
+          description: 'A live text.',
+        }),
+      });
+      expect(row.row_hash).not.toBeNull();
+      expect((await listings(site)).map((each) => each.external_id)).toEqual([
+        '1',
+      ]);
     });
 
     it('keeps a job page URL a detail gave when the list has none', async () => {
@@ -408,7 +591,7 @@ describe('board index job storage on a real database (5899)', () => {
         boardId,
         listed(site, [{ id: '1', url: '', description: null }]),
       );
-      const [row] = await jobs(site);
+      const [row] = await postings(site);
       await queue.run((tx) =>
         store.writeDescriptions(tx, [
           {
@@ -427,7 +610,7 @@ describe('board index job storage on a real database (5899)', () => {
         ]),
       );
 
-      expect((await jobs(site))[0]).toMatchObject({
+      expect((await postings(site))[0]).toMatchObject({
         title: 'Renamed',
         url: 'https://jobs.example/p/1',
         description: 'Detail text.',
@@ -435,40 +618,71 @@ describe('board index job storage on a real database (5899)', () => {
     });
   });
 
-  describe('closing and postings', () => {
-    it('closes a job after two reads without it, expiring its posting; a listed job is seen again', async () => {
+  describe('closing and reopening', () => {
+    it('closes a posting after two reads without it; a held one is kept, and so is an unheld one until the prune', async () => {
       const site = newSite();
       const boardId = await board(site);
-      await posting(site, '1', null);
-      await posting(site, '2', new Date(Date.now() - DAY));
-      await write(site, boardId, listed(site, [{ id: '1' }, { id: '2' }]));
-
-      const bumped = await postingRow(site, '2');
-      expect(bumped.expires_at).toBeNull();
-      expect(Date.now() - bumped.last_seen_at.getTime()).toBeLessThan(60_000);
+      await write(
+        site,
+        boardId,
+        listed(site, [{ id: '1' }, { id: 'held' }, { id: '2' }]),
+      );
+      const [held] = (await postings(site)).filter(
+        (row) => row.external_id === 'held',
+      );
+      await prisma.userJobState.create({
+        data: { auth0_user_id: USER, posting_id: held.id },
+      });
 
       const once = await write(site, boardId, listed(site, [{ id: '2' }]));
       expect(once.closed).toBe(0);
       expect(
-        (await jobs(site)).map((row) => [row.external_id, row.missed_reads]),
+        (await listings(site)).map((row) => [
+          row.external_id,
+          row.missed_reads,
+        ]),
       ).toEqual([
         ['1', 1],
         ['2', 0],
+        ['held', 1],
       ]);
-      expect((await postingRow(site, '1')).expires_at).toBeNull();
+      expect((await postings(site)).map((row) => row.expires_at)).toEqual([
+        null,
+        null,
+        null,
+      ]);
 
       const twice = await write(site, boardId, listed(site, [{ id: '2' }]));
-      expect(twice.closed).toBe(1);
-      expect((await jobs(site)).map((row) => row.external_id)).toEqual(['2']);
-      const closed = await postingRow(site, '1');
-      expect(Date.now() - closed.expires_at!.getTime()).toBeLessThan(60_000);
+
+      expect(twice.closed).toBe(2);
+      expect((await listings(site)).map((row) => row.external_id)).toEqual([
+        '2',
+      ]);
+      const rows = await postings(site);
+      expect(rows.map((row) => row.external_id)).toEqual(['1', '2', 'held']);
+      for (const row of [rows[0], rows[2]]) {
+        expect(Date.now() - row.expires_at!.getTime()).toBeLessThan(60_000);
+      }
+      expect(rows[1].expires_at).toBeNull();
+      expect(
+        await prisma.userJobState.count({ where: { posting_id: held.id } }),
+      ).toBe(1);
+      expect(await store.jobCount(site)).toBe(1);
     });
 
-    it('resets the count of a job listed again after one miss', async () => {
+    it('reopens a closed posting listed again, with the same id, and sees it now', async () => {
       const site = newSite();
       const boardId = await board(site);
       await write(site, boardId, listed(site, [{ id: '1' }, { id: '2' }]));
       await write(site, boardId, listed(site, [{ id: '2' }]));
+      await write(site, boardId, listed(site, [{ id: '2' }]));
+      const [closed] = await postings(site);
+      expect(closed.expires_at).not.toBeNull();
+      await prisma.$executeRaw`
+        UPDATE "user_content"."job_postings"
+        SET last_seen_at = now() AT TIME ZONE 'UTC' - interval '3 days'
+        WHERE id = ${closed.id}
+      `;
 
       const back = await write(
         site,
@@ -476,8 +690,38 @@ describe('board index job storage on a real database (5899)', () => {
         listed(site, [{ id: '1' }, { id: '2' }]),
       );
 
-      expect(back).toMatchObject({ rewritten: 1, closed: 0 });
-      expect((await jobs(site)).map((row) => row.missed_reads)).toEqual([0, 0]);
+      expect(back).toMatchObject({ added: 0, rewritten: 0 });
+      const [row] = await postings(site);
+      expect(row).toMatchObject({
+        id: closed.id,
+        expires_at: null,
+        updated_at: closed.updated_at,
+      });
+      expect(Date.now() - row.last_seen_at.getTime()).toBeLessThan(60_000);
+      expect((await listings(site)).map((each) => each.external_id)).toEqual([
+        '1',
+        '2',
+      ]);
+    });
+
+    it('resets the misses of a job listed again after one', async () => {
+      const site = newSite();
+      const boardId = await board(site);
+      await write(site, boardId, listed(site, [{ id: '1' }, { id: '2' }]));
+      await write(site, boardId, listed(site, [{ id: '2' }]));
+      const missed = await postings(site);
+
+      const back = await write(
+        site,
+        boardId,
+        listed(site, [{ id: '1' }, { id: '2' }]),
+      );
+
+      expect(back).toMatchObject({ rewritten: 0, closed: 0 });
+      expect((await listings(site)).map((row) => row.missed_reads)).toEqual([
+        0, 0,
+      ]);
+      expect(await postings(site)).toEqual(missed);
     });
 
     it('counts a 404 or an empty read as listing nothing', async () => {
@@ -494,45 +738,64 @@ describe('board index job storage on a real database (5899)', () => {
 
       const empty = await write(site, boardId, listed(site, []));
       expect(empty).toMatchObject({ status: 'empty', closed: 1 });
-      expect(await jobs(site)).toEqual([]);
+      expect(await listings(site)).toEqual([]);
     });
   });
 
-  it('leaves a shared id to the board that stored it first, until it closes there', async () => {
+  it('keeps one posting for a job two boards list: its owner writes it, and it closes only once both boards missed it twice', async () => {
     const site = newSite();
     const first = await board(site, 'first');
     const second = await board(site, 'second');
     await write(site, first, listed(site, [{ id: 's', title: 'Shared Role' }]));
+    const [before] = await postings(site);
 
     const other = await write(
       site,
       second,
       listed(site, [{ id: 's', title: 'Other Name' }, { id: 'own' }]),
     );
-    expect(other).toMatchObject({ added: 1, rewritten: 0, shared: 1 });
-    await write(site, second, listed(site, [{ id: 'own' }]));
-    await write(site, second, listed(site, [{ id: 'own' }]));
-    let rows = await jobs(site);
-    expect(rows.find((row) => row.external_id === 's')).toMatchObject({
-      board_id: first,
-      title: 'Shared Role',
-      missed_reads: 0,
-    });
 
+    expect(other).toMatchObject({ added: 1, rewritten: 0, shared: 1 });
+    let rows = await postings(site);
+    expect(rows.find((row) => row.external_id === 's')).toMatchObject({
+      id: before.id,
+      title: 'Shared Role',
+      xmin: before.xmin,
+    });
+    expect(
+      (await listings(site)).map((row) => [row.external_id, row.slug]),
+    ).toEqual([
+      ['own', 'second'],
+      ['s', 'first'],
+      ['s', 'second'],
+    ]);
+
+    // The owner misses it twice: the other board still lists it.
     await write(site, first, listed(site, []));
-    await write(site, first, listed(site, []));
+    const ownerGone = await write(site, first, listed(site, []));
+    expect(ownerGone.closed).toBe(0);
+    rows = await postings(site);
+    expect(rows.find((row) => row.external_id === 's')?.expires_at).toBeNull();
+
+    // The other board owns it now and writes its own read.
     const taken = await write(
       site,
       second,
       listed(site, [{ id: 's', title: 'Other Name' }, { id: 'own' }]),
     );
-
-    expect(taken).toMatchObject({ added: 1, shared: 0 });
-    rows = await jobs(site);
+    expect(taken).toMatchObject({ rewritten: 1, shared: 0 });
+    rows = await postings(site);
     expect(rows.find((row) => row.external_id === 's')).toMatchObject({
-      board_id: second,
+      id: before.id,
       title: 'Other Name',
     });
+
+    await write(site, second, listed(site, [{ id: 'own' }]));
+    const closed = await write(site, second, listed(site, [{ id: 'own' }]));
+    expect(closed.closed).toBe(1);
+    expect(
+      (await postings(site)).find((row) => row.external_id === 's')?.expires_at,
+    ).not.toBeNull();
   });
 
   describe('descriptions', () => {
@@ -554,7 +817,7 @@ describe('board index job storage on a real database (5899)', () => {
           (job) => job.externalId,
         ),
       ).toEqual(['w']);
-      const [parked] = await jobs(site);
+      const [parked] = await postings(site);
       expect(parked.description_failures).toBe(1);
       expect(parked.description_failed_at).toBeInstanceOf(Date);
 
@@ -567,7 +830,7 @@ describe('board index job storage on a real database (5899)', () => {
         ]),
       );
 
-      expect((await jobs(site))[0].description_failed_at).toBeNull();
+      expect((await postings(site))[0].description_failed_at).toBeNull();
       expect(
         (await store.nextDescriptionBatch(site, cutoff))
           .map((job) => job.externalId)
@@ -627,6 +890,10 @@ describe('board index job storage on a real database (5899)', () => {
         'old-local',
       ]);
       expect(batch[0].slug).toBe('Acme-Cased');
+      const ids = new Map(
+        (await postings(site)).map((row) => [row.external_id, row.id]),
+      );
+      expect(batch[0].id).toBe(ids.get('newer-remote'));
       expect(
         (await store.nextDescriptionBatch(site, cutoff, 2)).map(
           (job) => job.externalId,
@@ -634,7 +901,7 @@ describe('board index job storage on a real database (5899)', () => {
       ).toEqual(['newer-remote', 'new-remote']);
     });
 
-    it('writes fetched texts and marks failed calls', async () => {
+    it('writes fetched texts with their hash and years, and marks failed calls', async () => {
       const site = newSite();
       const boardId = await board(site);
       const edited = new Date('2026-10-12T00:00:00Z');
@@ -646,36 +913,54 @@ describe('board index job storage on a real database (5899)', () => {
           { id: 'b', description: null },
         ]),
       );
-      const [a, b] = await jobs(site);
+      const [a, b] = await postings(site);
 
       await queue.run((tx) =>
         store.writeDescriptions(tx, [
           {
             id: a.id,
-            description: 'Text\u0000 A',
+            description: 'At least 3 years\u0000 of experience with Go.',
             url: 'https://jobs.example/a',
           },
           { id: b.id, failed: true },
         ]),
       );
 
-      const [doneRow, failedRow] = await jobs(site);
+      const [doneRow, failedRow] = await postings(site);
       expect(doneRow).toMatchObject({
-        description: 'Text A',
+        description: 'At least 3 years of experience with Go.',
+        description_complete: true,
+        min_years_experience: 3,
+        content_hash: jobContentHash({
+          title: 'Engineer a',
+          company: 'Acme',
+          description: 'At least 3 years of experience with Go.',
+        }),
         url: 'https://jobs.example/a',
         description_source_updated_at: edited,
       });
+      expect(doneRow.written_at).toEqual(doneRow.updated_at);
       expect(failedRow).toMatchObject({
-        description: null,
+        description: '',
+        description_complete: false,
         description_failures: 1,
       });
       expect(failedRow.description_failed_at).toBeInstanceOf(Date);
       expect(
         await store.undescribed(site, new Date('2026-09-01T00:00:00Z')),
-      ).toEqual({
-        waiting: 1,
-        recent: 1,
-      });
+      ).toEqual({ waiting: 1, recent: 1 });
+
+      // The next unchanged read of the board writes no posting.
+      const again = await write(
+        site,
+        boardId,
+        listed(site, [
+          { id: 'a', description: null, sourceUpdatedAt: edited },
+          { id: 'b', description: null },
+        ]),
+      );
+      expect(again).toMatchObject({ added: 0, rewritten: 0 });
+      expect((await postings(site))[0].xmin).toBe(doneRow.xmin);
     });
   });
 
@@ -697,7 +982,7 @@ describe('board index job storage on a real database (5899)', () => {
       read.jobs[0].officeNames = [`Office ${half}`];
 
       await write(site, boardId, read);
-      const [, second] = await jobs(site);
+      const [, second] = await postings(site);
       await queue.run((tx) =>
         store.writeDescriptions(tx, [
           {
@@ -714,21 +999,24 @@ describe('board index job storage on a real database (5899)', () => {
           company: string;
           description: string;
           url: string;
+          employment_type: string | null;
           office_names: string[];
-          details: Record<string, unknown>;
         }>
       >`
-        SELECT title, company, description, url, office_names, details
-        FROM "user_content"."board_jobs" WHERE site = ${site}
-        ORDER BY external_id
+        SELECT p.title, p.company, p.description, p.url, p.employment_type,
+               s.office_names
+        FROM "user_content"."job_postings" p
+        JOIN "user_content"."board_posting_state" s ON s.posting_id = p.id
+        WHERE p.source = ${site}
+        ORDER BY p.external_id
       `;
       expect(rows[0]).toMatchObject({
         title: 'Engineer � Lead',
         company: 'Acme �',
         description: 'Text � end \u{1F600}',
+        employment_type: 'FULL�TIME',
         office_names: ['Office �'],
       });
-      expect(rows[0].details.employmentType).toBe('FULL�TIME');
       expect(rows[1]).toMatchObject({
         description: 'Detail �',
         url: 'https://jobs.example/�',
@@ -751,13 +1039,13 @@ describe('board index job storage on a real database (5899)', () => {
         company_name: 'Acme �',
         company_name_source: 'feed',
       });
+      expect((await postings(site))[0].company).toBe('Acme �');
     });
 
-    it('in a job id, still matches the stored job: listed, parked, never closed', async () => {
+    it('in a job id, still matches the stored posting: listed, parked, never closed', async () => {
       const site = newSite();
       const boardId = await board(site);
       const id = 'job-\ud83d';
-      await posting(site, 'job-�', new Date('2026-10-01T00:00:00Z'));
 
       for (let read = 0; read < 3; read += 1) {
         await write(
@@ -767,13 +1055,13 @@ describe('board index job storage on a real database (5899)', () => {
         );
       }
 
-      const [row] = await jobs(site);
+      const [row] = await postings(site);
       expect(row).toMatchObject({
         external_id: 'job-�',
-        missed_reads: 0,
+        expires_at: null,
         description_failures: 3,
       });
-      expect((await postingRow(site, 'job-�')).expires_at).toBeNull();
+      expect((await listings(site))[0].missed_reads).toBe(0);
     });
 
     it('is written as U+FFFD in a failure message', async () => {
@@ -824,13 +1112,21 @@ describe('board index job storage on a real database (5899)', () => {
       expect(warm).toEqual(expect.any(Date));
     });
 
-    it('ignores a quarantined pending board', async () => {
+    it('ignores a quarantined pending board, and a closed posting without its text', async () => {
       const site = newSite();
       const stuck = await board(site, 'stuck');
       await prisma.$executeRaw`
         UPDATE "user_content"."company_boards"
         SET unfinished_reads = 2 WHERE id = ${stuck}
       `;
+      const boardId = await board(site);
+      await write(
+        site,
+        boardId,
+        listed(site, [{ id: '1', description: null }]),
+      );
+      await write(site, boardId, listed(site, []));
+      await write(site, boardId, listed(site, []));
 
       expect(
         await queue
@@ -839,7 +1135,7 @@ describe('board index job storage on a real database (5899)', () => {
       ).toEqual(expect.any(Date));
     });
 
-    it('waits for pending starter boards and recent jobs without a text, then never clears', async () => {
+    it('waits for pending starter boards and recent postings without a text, then never clears', async () => {
       const site = newSite();
       const boardId = await board(site);
 
@@ -853,12 +1149,12 @@ describe('board index job storage on a real database (5899)', () => {
         site,
         boardId,
         listed(site, [
-          { id: 'recent', description: null },
           {
             id: 'old',
             description: null,
             postedAt: new Date('2026-08-01T00:00:00Z'),
           },
+          { id: 'recent', description: null },
         ]),
       );
       expect(
@@ -867,7 +1163,7 @@ describe('board index job storage on a real database (5899)', () => {
           .then((w) => w.warmAt),
       ).toBeNull();
 
-      const [, recent] = await jobs(site);
+      const [, recent] = await postings(site);
       await queue.run((tx) =>
         store.writeDescriptions(tx, [{ id: recent.id, description: 'Text.' }]),
       );
@@ -936,7 +1232,8 @@ describe('board index job storage on a real database (5899)', () => {
       write(site, boardId, listed(site, [{ id: '1' }])),
     ).rejects.toBeInstanceOf(BoardLeaseLostError);
 
-    expect(await jobs(site)).toEqual([]);
+    expect(await postings(site)).toEqual([]);
+    expect(await listings(site)).toEqual([]);
     const [boardRow] = await prisma.$queryRaw<Array<{ status: string }>>`
       SELECT status FROM "user_content"."company_boards" WHERE id = ${boardId}
     `;

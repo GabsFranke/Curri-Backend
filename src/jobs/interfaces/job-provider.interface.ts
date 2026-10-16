@@ -1,3 +1,4 @@
+import type { JobPosting } from '@prisma/client';
 import { JobListing, SearchQuery } from '../types/job.types';
 
 /**
@@ -58,6 +59,12 @@ export interface ProviderPageOptions extends ProviderCallOptions {
 /** One page of a provider search. */
 export interface ProviderPage {
   listings: JobListing[];
+  /**
+   * The stored postings the page was read from, one per listing in the
+   * same order, when the provider answers from the catalog (a warm board
+   * site): the search uses them as they are, with no upsert.
+   */
+  postings?: JobPosting[];
   /**
    * Whether the provider has results after this page, read from its raw
    * response: before any provider-side filtering (a country check, a

@@ -33,7 +33,11 @@ import {
   DEFAULT_MAX_POSTING_AGE_DAYS,
   QUERY_LOG_TTL_MS,
 } from '../postings/posting.constants';
-import type { PostingData } from '../postings/posting.mapper';
+import {
+  type PostingData,
+  listingToPostingData,
+  postingToListing,
+} from '../postings/posting.mapper';
 import { ProviderQueryLogService } from '../postings/provider-query-log.service';
 
 // Suppress winston output from the real ProviderRegistry / DeduplicationService,
@@ -2015,6 +2019,64 @@ describe('JobSearchService', () => {
         offset: 0,
         limit: MAX_PAGE_SIZE,
       });
+    });
+  });
+
+  describe('a page of stored postings (a warm board site)', () => {
+    /** A stored row of `listing`, as the board index job wrote it. */
+    function storedRow(
+      id: string,
+      data: Partial<JobListing>,
+      complete = true,
+    ): JobPosting {
+      const at = daysAgo(1);
+      const posting = listingToPostingData(listing(data), at)!;
+      return {
+        id,
+        first_seen_at: at,
+        created_at: at,
+        updated_at: at,
+        ...posting,
+        description_complete: complete,
+        salary_min_usd: null,
+        salary_max_usd: null,
+      };
+    }
+
+    it('uses the rows as they are, with no upsert, keeps the filters, and logs the query', async () => {
+      const recent = storedRow('stored-1', {
+        id: 'gh-1',
+        source: 'greenhouse',
+        url: 'https://x.com/gh-1',
+      });
+      const old = storedRow('stored-2', {
+        id: 'gh-2',
+        source: 'greenhouse',
+        url: 'https://x.com/gh-2',
+        postedDate: daysAgo(DEFAULT_MAX_POSTING_AGE_DAYS + 5),
+      });
+      const provider = new PagedProvider(
+        async () => ({
+          listings: [recent, old].map(postingToListing),
+          postings: [recent, old],
+          hasMore: false,
+        }),
+        'greenhouse',
+      );
+      const { service, db } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([{ query: 'react' }]);
+
+      expect(result.postings).toEqual([recent]);
+      expect(db.jobPosting.upsert).not.toHaveBeenCalled();
+      expect(db.postings).toEqual([]);
+      expect(db.fetches).toEqual([
+        expect.objectContaining({
+          source: 'greenhouse',
+          query_key: 'react',
+          posting_ids: ['stored-1'],
+        }),
+      ]);
     });
   });
 

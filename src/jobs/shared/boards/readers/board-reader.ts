@@ -19,11 +19,13 @@ export interface BoardRef {
  * with the stored offices.
  */
 export interface StoredBoardJob {
+  /** Its `job_postings.id`. */
+  postingId: string;
   /** Greenhouse `updated_at` at the last write. */
   sourceUpdatedAt: Date | null;
   /** The `updated_at` the stored description was read for. */
   descriptionSourceUpdatedAt: Date | null;
-  /** Whether a description is stored. */
+  /** Whether its full text is stored (`description_complete`). */
   described: boolean;
   /** Greenhouse office names from the last content or one-job answer. */
   officeNames: string[];
@@ -61,10 +63,10 @@ export interface BoardRead {
 
 /** A stored job whose description is fetched by the backlog. */
 export interface DescriptionTarget {
-  /** `board_jobs.id`. */
+  /** Its `job_postings.id`. */
   id: string;
   externalId: string;
-  /** Its board's slug. */
+  /** The slug of the board that owns it (its earliest listing). */
   slug: string;
 }
 

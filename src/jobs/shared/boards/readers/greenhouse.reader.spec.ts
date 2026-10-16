@@ -80,6 +80,7 @@ function storedFrom(jobs: BoardJobInput[]): Map<string, StoredBoardJob> {
     jobs.map((job) => [
       job.listing.id,
       {
+        postingId: `posting-${job.listing.id}`,
         sourceUpdatedAt: job.sourceUpdatedAt,
         descriptionSourceUpdatedAt: job.sourceUpdatedAt,
         described: job.description !== null,

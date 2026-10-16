@@ -8,7 +8,7 @@ import {
 import { BoardDiscoveryService } from './board-discovery.service';
 import { JobProviderError } from '../errors/job-errors';
 import { BoardIndexJob } from './board-index.job';
-import type { BoardJobsStore } from './board-jobs.store';
+import type { BoardPostingsStore } from './board-postings.store';
 import { BoardRefresher } from './board-refresher.service';
 import type { BoardRegistryService, DueBoard } from './board-registry.service';
 import type { BoardWriteQueue } from './board-write-queue';
@@ -126,7 +126,11 @@ function setup() {
   };
   const refresher = {
     runSites: jest.fn().mockResolvedValue([]),
-    indexBytes: jest.fn().mockResolvedValue(1_234_000_000),
+    indexBytes: jest.fn().mockResolvedValue({
+      job_postings: 1_234_000_000,
+      board_listings: 56_000_000,
+      board_posting_state: 78_000_000,
+    }),
   };
   const job = new BoardIndexJob(
     lease as unknown as BackgroundLeaseService,
@@ -199,7 +203,7 @@ describe('BoardIndexJob', () => {
       ]),
     );
     expect(logged().at(-1)).toMatch(
-      /^Board index run finished in \d+ s \(exit 0, peak RSS \d+ MB, board_jobs 1\.23 GB\)$/,
+      /^Board index run finished in \d+ s \(exit 0, peak RSS \d+ MB, job_postings 1\.23 GB, board_listings 0\.06 GB, board_posting_state 0\.08 GB\)$/,
     );
     expect(mockError).not.toHaveBeenCalled();
   });
@@ -725,7 +729,11 @@ describe('BoardIndexJob', () => {
           .mockResolvedValue({ warmAt: null, warmedNow: false }),
         jobCount: jest.fn().mockResolvedValue(0),
         undescribed: jest.fn().mockResolvedValue({ waiting: 0, recent: 0 }),
-        tableBytes: jest.fn().mockResolvedValue(0),
+        tableBytes: jest.fn().mockResolvedValue({
+          job_postings: 0,
+          board_listings: 0,
+          board_posting_state: 0,
+        }),
       };
       const reads: string[] = [];
       const reader = {
@@ -753,10 +761,11 @@ describe('BoardIndexJob', () => {
         {
           dueBoards: jest.fn().mockResolvedValue(boards),
         } as unknown as BoardRegistryService,
-        store as unknown as BoardJobsStore,
+        store as unknown as BoardPostingsStore,
         {
           run: (fn: (tx: unknown) => Promise<unknown>) => fn({}),
         } as unknown as BoardWriteQueue,
+        { load: () => Promise.resolve(() => null) } as never,
         reader as never,
         reader as never,
         reader as never,
