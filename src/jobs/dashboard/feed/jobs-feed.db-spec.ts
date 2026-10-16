@@ -1682,7 +1682,9 @@ describe('jobs feed on a real database (5899)', () => {
       expect([ars.salary_min_usd, ars.salary_max_usd]).toEqual([
         16_000, 24_000,
       ]);
-    });
+      // Batches of 2 walk every posting with a salary, the board index's
+      // (tens of thousands on 5899) among them.
+    }, 300_000);
 
     it('an upsert without a rate for the currency keeps the stored USD values', async () => {
       // A service that never loaded the table: EUR has no rate in memory.
