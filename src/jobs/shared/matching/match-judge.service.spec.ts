@@ -310,6 +310,35 @@ describe('MatchJudgeService', () => {
         expect.any(String),
       );
     });
+
+    it('logs a retry the run aborted at debug, keeping the tokens of the first reply', async () => {
+      const controller = new AbortController();
+      invoke
+        .mockResolvedValueOnce(reply('Sorry, I am unsure.', 4000, 10))
+        .mockImplementationOnce(hung);
+
+      const judged = build().judge(
+        '<profile/>',
+        JOB,
+        REQUIREMENTS,
+        'normal',
+        controller.signal,
+      );
+      await tick();
+      await tick();
+      controller.abort(new Error('the balance no longer covers the run'));
+
+      expect(await judged).toEqual({
+        score: null,
+        usage: [
+          { model: 'haiku-model', promptTokens: 4000, completionTokens: 10 },
+        ],
+      });
+      expect(logger.debug).toHaveBeenCalledWith(
+        'The judge call for job job-1 failed (attempt 2 of 2): the balance no longer covers the run',
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+    });
   });
 
   it('keeps at most JOBS_JUDGE_MAX_INFLIGHT calls in flight, card runs first', async () => {

@@ -590,9 +590,13 @@ export class MatchRunWorker {
       const balance = await this.billing.getBalanceCents(run.auth0_user_id);
       let available = Math.max(0, balance - held.cents);
       if (new Prisma.Decimal(usedCents).greaterThan(available)) {
-        // A hold kept since an earlier check may be gone: read them again.
+        // A hold kept since an earlier check may be gone: read them again,
+        // then the balance, in the order {@link availableCents} reads them.
         held.cents = await this.othersHoldCents(run);
-        available = Math.max(0, balance - held.cents);
+        available = Math.max(
+          0,
+          (await this.billing.getBalanceCents(run.auth0_user_id)) - held.cents,
+        );
       }
       // A lease lost during the reads ends the run as lost, not as a stop.
       if (context.controller.signal.aborted) {

@@ -1019,8 +1019,9 @@ describe('MatchRunWorker', () => {
         'status:completed',
         'settle',
       ]);
-      // Once at the start, then after each finished job.
-      expect(billing.getBalanceCents).toHaveBeenCalledTimes(1 + 11);
+      // Once at the start, then after each finished job, and again after
+      // the holds read before the stop.
+      expect(billing.getBalanceCents).toHaveBeenCalledTimes(1 + 11 + 1);
       // The holds: at the start, for the chunk's checks, and again before
       // the stop.
       expect(userState.heldCents).toHaveBeenCalledTimes(1 + 1 + 1);
@@ -1052,7 +1053,9 @@ describe('MatchRunWorker', () => {
       // used; read again, nothing is held and 60 are left.
       expect(run).toMatchObject({ status: 'completed', scored: 30 });
       expect(run.skipped).toEqual([]);
-      expect(billing.getBalanceCents).toHaveBeenCalledTimes(1 + 30);
+      // Once at the start, after each job, and once more after the holds
+      // read before the stop that did not happen.
+      expect(billing.getBalanceCents).toHaveBeenCalledTimes(1 + 30 + 1);
       // At the start, for the chunk's checks, and once more before the
       // stop that did not happen: the holds read then are kept.
       expect(userState.heldCents).toHaveBeenCalledTimes(1 + 1 + 1);

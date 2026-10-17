@@ -112,10 +112,16 @@ export class MatchJudgeService {
         if (usage.length === 0) {
           throw error;
         }
-        this.logger.error(
-          `The judge call for job ${job.id} failed (attempt ${attempt} of ${JUDGE_ATTEMPTS}): ${error instanceof Error ? error.message : String(error)}`,
-          error instanceof Error ? error.stack : undefined,
-        );
+        const failure = `The judge call for job ${job.id} failed (attempt ${attempt} of ${JUDGE_ATTEMPTS}): ${error instanceof Error ? error.message : String(error)}`;
+        // A retry the run's signal aborted (a stop, a lost lease) is expected.
+        if (signal?.aborted) {
+          this.logger.debug(failure);
+        } else {
+          this.logger.error(
+            failure,
+            error instanceof Error ? error.stack : undefined,
+          );
+        }
         return { score: null, usage };
       }
       usage.push(call.usage);
