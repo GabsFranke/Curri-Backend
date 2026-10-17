@@ -133,9 +133,9 @@ A run whose steps finish or reach the stop time ends with the daily jobs cleanup
 
 Locally: `npm run jobs:board-index` runs the same entrypoint against the `DATABASE_URL` of the shell or `.env`.
 
-### 1.4 CPU between requests: the owner's decision
+### 1.4 CPU between requests
 
-Search and match runs start in process after the request's 202 (`src/jobs/dashboard/runs/job-run.scheduler.ts`), and their 60 s lease is renewed every 15 s. Neither this branch's `cloudbuild.yaml` nor `main`'s passes `--no-cpu-throttling`, so with request-based CPU allocation a worker is throttled once the response is sent, its lease expires and the next read marks the run `INTERRUPTED`. The match queue sweeper (every minute), the 03:15 cleanup and the 6 h exchange-rate refresh also run on in-process timers, which an idle, throttled instance may not fire. Background runs need CPU always allocated (`--no-cpu-throttling`) or a task queue; this runbook does not choose. `gcloud run deploy` keeps settings a deploy does not pass, so a setting changed in the console stays until a deploy sets it.
+Search and match runs start in process after the request's 202 (`src/jobs/dashboard/runs/job-run.scheduler.ts`), and their 60 s lease is renewed every 15 s. With request-based CPU allocation a worker is throttled once the response is sent, its lease expires and the next read marks the run `INTERRUPTED`; the match queue sweeper (every minute), the 03:15 cleanup and the 6 h exchange-rate refresh also run on in-process timers. So the service step passes `--no-cpu-throttling` (decided 2026-10-17): an instance keeps its CPU, and is billed, for as long as it is up, and idle instances still shut down because no `--min-instances` is set. While no instance is up, the in-process timers do not fire; the board index job runs the daily cleanup anyway (1.3). The board index job needs no such flag: a Cloud Run Job has its CPU for its whole run. The alternative, should the cost matter later, is a task queue (Cloud Tasks) that sends each run's work as a request.
 
 On shutdown (SIGTERM on deploys and scale-in) the web service runs its shutdown hooks: no new run worker starts, the sweeper and the cleanup stop their cron, and running workers are left to their leases.
 

@@ -27,7 +27,8 @@ import { LoggerService } from '../../../logger/logger.service';
  * always allocated (`--no-cpu-throttling`) or a task queue. With
  * request-based CPU allocation the worker is throttled once the response
  * is sent, its lease expires and the next read marks the run
- * `INTERRUPTED`. The deploy configuration is deliberately not changed here.
+ * `INTERRUPTED`. `cloudbuild.yaml` deploys the service with
+ * `--no-cpu-throttling`.
  *
  * Throttle note: clients poll an active run every 2 s, and the public jobs
  * routes (like every unauthenticated request) are throttled by `req.ip`.

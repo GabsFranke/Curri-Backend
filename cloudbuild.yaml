@@ -57,6 +57,9 @@ steps:
       - '--concurrency=80'
       - '--timeout=300'
       - '--cpu-boost'
+      # CPU between requests: search and match runs, the queue sweeper and
+      # the rate refresh keep working after a response (job-run.scheduler.ts).
+      - '--no-cpu-throttling'
       - '--allow-unauthenticated'
       - '--vpc-connector=curri-vpc-connector'
       - '--add-cloudsql-instances=curri-vertex:us-central1:curri-db'
