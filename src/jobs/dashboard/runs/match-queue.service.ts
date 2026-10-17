@@ -70,7 +70,8 @@ export interface EnqueueInput {
 }
 
 /**
- * A search run's auto-score candidates as read under the lock (see
+ * A search run's auto-score candidates as of the lock: its rows,
+ * classified before the lock, checked again in the lock's transaction (see
  * {@link AutoEnqueueInput.readCandidates}).
  */
 export interface AutoCandidates {
@@ -97,8 +98,12 @@ export interface AutoEnqueueInput {
   /** The limit snapshotted when the search started (consent). */
   limitAtStartCents: number;
   /**
-   * Reads the candidates in the lock's transaction: every posting of
-   * `pendingIds` counted as pending, and at most `take` jobs.
+   * The candidates as of the lock, in its transaction (`tx`). The search
+   * run's rows were read and classified scorable or not before the lock
+   * (`AutoScoreService.classifyRows`); this checks them again with light
+   * queries (the rows still among the search's results, every posting of
+   * `pendingIds` counted as pending), and reads whole and prices only the
+   * at most `take` jobs kept.
    */
   readCandidates: (
     tx: Prisma.TransactionClient,
@@ -311,9 +316,11 @@ export class MatchQueueService {
    * 1. The scoring settings are read again: the limit applied is the lower
    *    of the snapshot and the current one (withdrawn or lowered consent
    *    wins).
-   * 2. The candidates are read and counted in the same transaction
-   *    (`readCandidates`), those pending in the user's runs (the free match
-   *    among them) as `inOtherRuns`, so the counts add up.
+   * 2. The candidates, classified before the lock, are checked again and
+   *    counted in the same transaction (`readCandidates`: light queries,
+   *    and only the jobs kept read whole and priced), those pending in the
+   *    user's runs (the free match among them) as `inOtherRuns`, so the
+   *    counts add up.
    * 3. Auto-score turned off since the search started skips (`disabled`);
    *    no candidate left skips (`no_candidates`), a full queue too
    *    (`queue_full`).
@@ -766,7 +773,10 @@ export class MatchQueueService {
    * claim; that process pumps when its run ends), or on a database error
    * (logged). A head queued longer than 2 hours is cancelled (`EXPIRED`).
    * Once the app shuts down ({@link JobRunScheduler.isStopping}) it claims
-   * no further run: the lane's runs stay queued for another instance.
+   * no further run: the lane's runs stay queued for another instance. The
+   * flag is read at the top of each turn and again just before the claim,
+   * so a pump awaiting its read of the head when shutdown starts claims
+   * nothing either (cancelling an expired head sends it back to the top).
    */
   async pump(userId: string, lane: MatchRunLane): Promise<void> {
     for (;;) {
@@ -789,6 +799,9 @@ export class MatchQueueService {
           );
         }
         continue;
+      }
+      if (this.scheduler.isStopping) {
+        return;
       }
 
       let claimed: number;

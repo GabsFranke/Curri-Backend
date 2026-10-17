@@ -1211,6 +1211,54 @@ describe('MatchQueueService', () => {
       expect(prisma.jobMatchRun.findFirst).toHaveBeenCalledTimes(1);
     });
 
+    it('claims nothing when the app starts shutting down while it reads the head', async () => {
+      const stopping = { value: false };
+      Object.defineProperty(scheduler, 'isStopping', {
+        get: () => stopping.value,
+      });
+      // Past the check at the top of its turn, awaiting the head.
+      prisma.jobMatchRun.findFirst.mockImplementationOnce(() => {
+        stopping.value = true;
+        return Promise.resolve({
+          id: 'next',
+          free: false,
+          created_at: new Date(),
+        });
+      });
+
+      await queue.pump(USER, 'single');
+
+      expect(prisma.jobMatchRun.updateMany).not.toHaveBeenCalled();
+      expect(worker.execute).not.toHaveBeenCalled();
+    });
+
+    it('claims nothing after an expired head it cancelled once the app shuts down meanwhile', async () => {
+      const stopping = { value: false };
+      Object.defineProperty(scheduler, 'isStopping', {
+        get: () => stopping.value,
+      });
+      prisma.jobMatchRun.findFirst.mockResolvedValue({
+        id: 'old',
+        free: false,
+        created_at: new Date(Date.now() - 3 * 60 * 60 * 1000),
+      });
+      // Shutdown starts while the expired head is cancelled.
+      prisma.jobMatchRun.updateMany.mockImplementationOnce(() => {
+        stopping.value = true;
+        return Promise.resolve({ count: 1 });
+      });
+
+      await queue.pump(USER, 'single');
+
+      expect(
+        prisma.jobMatchRun.updateMany.mock.calls.map(
+          ([args]) => args.data.status,
+        ),
+      ).toEqual(['cancelled']);
+      expect(prisma.jobMatchRun.findFirst).toHaveBeenCalledTimes(1);
+      expect(worker.execute).not.toHaveBeenCalled();
+    });
+
     it('stops when the lane already has a running run (P2002), and skips a head claimed elsewhere', async () => {
       prisma.jobMatchRun.findFirst
         .mockResolvedValueOnce({
