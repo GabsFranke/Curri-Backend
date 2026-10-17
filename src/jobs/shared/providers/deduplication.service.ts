@@ -40,11 +40,9 @@ const TRACKING_PARAMS = new Set([
  *    is chosen.
  *
  * When a duplicate is detected, the first occurrence's data is preserved and
- * the additional source tags are appended via {@link JobListing.sourceTags}.
- * A kept remote listing of unknown reach takes only the reach of a
- * duplicate that states one (rule 3: its `remoteScope`,
- * `locationRestrictions` and `timezoneRestrictions`); its own text, URL,
- * id and source stay.
+ * the additional source tags are appended via {@link JobListing.sourceTags};
+ * only a kept remote listing of unknown reach gives way to a duplicate that
+ * states its reach (rule 3).
  *
  * @example
  * ```typescript
@@ -120,7 +118,7 @@ export class DeduplicationService {
           )
         : undefined;
       if (sameRemotePosting !== undefined) {
-        this.mergeRemote(result[sameRemotePosting], listing);
+        this.mergeRemote(result, sameRemotePosting, listing);
         if (idKey) {
           seenById.set(idKey, sameRemotePosting);
         }
@@ -213,25 +211,25 @@ export class DeduplicationService {
   }
 
   /**
-   * Folds a remote duplicate into the kept listing, which stays: the first
-   * copy in provider order keeps its text, URL, id and source. A kept
-   * listing of unknown reach ({@link reachOf}) takes the reach of a
-   * duplicate that states one: its `remoteScope` and
-   * `locationRestrictions` (what {@link reachOf} reads) and its
-   * `timezoneRestrictions`, so the merge does not hide who may apply, and
-   * a later copy is matched against that reach ({@link reachMatch}). Then
-   * the duplicate's source tag and id are merged as for any duplicate
-   * ({@link mergeSource}).
+   * Folds a remote duplicate into `result[index]`. A kept listing of unknown
+   * reach gives way to a duplicate that states its reach (its data is shown,
+   * with every source tag and id), so the merge does not hide who may apply.
    */
-  private mergeRemote(kept: JobListing, duplicate: JobListing): void {
+  private mergeRemote(
+    result: JobListing[],
+    index: number,
+    duplicate: JobListing,
+  ): void {
+    const kept = result[index];
     if (reachOf(kept) === 'unknown' && reachOf(duplicate) !== 'unknown') {
-      kept.remoteScope = duplicate.remoteScope;
-      kept.locationRestrictions = duplicate.locationRestrictions && [
-        ...duplicate.locationRestrictions,
-      ];
-      kept.timezoneRestrictions = duplicate.timezoneRestrictions && [
-        ...duplicate.timezoneRestrictions,
-      ];
+      const promoted: JobListing = {
+        ...duplicate,
+        sourceTags: [...(kept.sourceTags ?? [kept.source])],
+        sourceIds: { ...kept.sourceIds },
+      };
+      this.mergeSource(promoted, duplicate);
+      result[index] = promoted;
+      return;
     }
     this.mergeSource(kept, duplicate);
   }
