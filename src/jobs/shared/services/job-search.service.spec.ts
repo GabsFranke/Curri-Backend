@@ -1035,7 +1035,7 @@ describe('JobSearchService', () => {
       });
     });
 
-    it('lets a copy that states its reach replace one of unknown reach, at the earliest rank', async () => {
+    it('keeps the first copy of unknown reach, with the reach a later copy states, at the earliest rank', async () => {
       const remote = {
         isRemote: true,
         company: 'Acme',
@@ -1058,9 +1058,12 @@ describe('JobSearchService', () => {
 
       const result = await service.search([{ query: 'react' }]);
 
-      // Round robin a-1, b-9, a-9: one job, shown second, with the reach.
-      expect(result.jobs.map((job) => job.id)).toEqual(['a-1', 'b-9']);
+      // Round robin a-1, b-9, a-9: one job, shown second, provider A's copy
+      // with provider B's reach.
+      expect(result.jobs.map((job) => job.id)).toEqual(['a-1', 'a-9']);
       expect(result.jobs[1]).toMatchObject({
+        source: 'provider-a',
+        url: 'https://a.com/9',
         remoteScope: 'worldwide',
         sourceTags: ['provider-a', 'provider-b'],
       });

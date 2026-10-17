@@ -527,21 +527,49 @@ describe('DeduplicationService', () => {
         expect(result[0]).toMatchObject({ id: 'h1', source: 'himalayas' });
       });
 
-      it('shows the copy that states its reach over a kept one of unknown reach', () => {
-        const result = service.deduplicate([
-          boardListing('himalayas', 'h1', { remoteScope: 'unknown' }),
-          boardListing('jobicy', 'j1', restricted('AR', 'CL')),
-        ]);
+      it('keeps the first copy of unknown reach, with only the reach of a later copy that states one', () => {
+        const kept = boardListing('himalayas', 'h1', {
+          remoteScope: 'unknown',
+          description: 'The employer text of the first copy.',
+        });
+        const stated = boardListing('jobicy', 'j1', {
+          ...restricted('AR', 'CL'),
+          timezoneRestrictions: [-3, -4],
+          description: 'The aggregator text of the later copy.',
+        });
+
+        const result = service.deduplicate([kept, stated]);
 
         expect(result).toHaveLength(1);
         expect(result[0]).toMatchObject({
-          id: 'j1',
-          source: 'jobicy',
+          id: 'h1',
+          source: 'himalayas',
+          url: kept.url,
+          title: kept.title,
+          description: 'The employer text of the first copy.',
           remoteScope: 'restricted',
           locationRestrictions: ['AR', 'CL'],
+          timezoneRestrictions: [-3, -4],
           sourceTags: ['himalayas', 'jobicy'],
           sourceIds: { himalayas: 'h1', jobicy: 'j1' },
         });
+        // The reach is copied, not shared with the input listing.
+        expect(result[0].locationRestrictions).not.toBe(
+          stated.locationRestrictions,
+        );
+        expect(kept.remoteScope).toBe('unknown');
+      });
+
+      it('matches a later copy against the reach the kept copy took', () => {
+        const result = service.deduplicate([
+          boardListing('himalayas', 'h1', { remoteScope: 'unknown' }),
+          boardListing('jobicy', 'j1', restricted('AR', 'CL')),
+          // Worldwide: merging it into an AR and CL reach would lose who may
+          // apply.
+          boardListing('remotive', 'r1', worldwide),
+        ]);
+
+        expect(result.map((listing) => listing.id)).toEqual(['h1', 'r1']);
       });
 
       it('picks the candidate whose reach best covers the new copy', () => {

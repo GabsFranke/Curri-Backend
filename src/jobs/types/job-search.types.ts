@@ -113,7 +113,9 @@ export interface FetchPostingsResult {
    * task, then the second pages, and so on). Of a job's copies the first in
    * task order survives (provider registration order, then query order,
    * then provider order within one result), at the rank of its best placed
-   * copy.
+   * copy, as stored: a later copy never replaces its text, URL or source,
+   * and when the survivor's remote reach is unknown the copy that states
+   * one is among its `copies`.
    */
   postings: JobPosting[];
   /**

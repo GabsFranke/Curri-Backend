@@ -1210,7 +1210,10 @@ export class JobSearchService {
    * order, then query order, then the task's pages and rows in order) and
    * mapped back to the surviving rows, so of a job's copies the first
    * registered provider's survives: an employer's own posting before an
-   * aggregator's, paid and excerpt-only sources last. The survivors come
+   * aggregator's, paid and excerpt-only sources last. Of a later copy only
+   * its stated remote reach is taken, onto the listing of a survivor of
+   * unknown reach (`DeduplicationService`), never its text, URL or source;
+   * the entry's posting is the survivor's row as stored. The survivors come
    * in round-robin order ({@link interleavePages}), each at the earliest
    * position of any of its copies ({@link earliestPosition}). A task with
    * no outcome (still running) adds nothing; a failed one is reported in
