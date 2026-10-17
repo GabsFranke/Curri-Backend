@@ -1,3 +1,4 @@
+import { LoggerService } from '../../../logger/logger.service';
 import {
   JOBS_CLIENT_IP_HEADER,
   JOBS_CLIENT_UA_HEADER,
@@ -7,6 +8,7 @@ import {
   boardSearchClientOf,
   isPublicAddress,
   searchClientOf,
+  UNTRUSTED_FORWARD_WARN_INTERVAL_MS,
 } from './search-client.util';
 
 const headers = { 'user-agent': 'Mozilla/5.0' };
@@ -127,8 +129,23 @@ describe('boardSearchClientOf', () => {
     },
   });
 
+  const warn = jest
+    .spyOn(LoggerService.prototype, 'warn')
+    .mockImplementation(() => undefined);
+  /**
+   * Request times for the warn interval, each 10 minutes after the last
+   * and later than any real clock read of the run, so every test that
+   * passes one starts with the warn free.
+   */
+  let clock = Date.now() + 24 * 60 * 60_000;
+  const later = () => (clock += 10 * 60_000);
+
   afterEach(() => {
     delete process.env.JOBS_SSR_SHARED_KEY;
+  });
+
+  afterAll(() => {
+    warn.mockRestore();
   });
 
   it('reads the forwarded IP and User-Agent of a trusted SSR request', () => {
@@ -150,11 +167,16 @@ describe('boardSearchClientOf', () => {
   });
 
   it.each([
-    ['no key configured', undefined, KEY],
-    ['a wrong key', KEY, 'nope'],
+    ['no key configured', undefined, KEY, 'JOBS_SSR_SHARED_KEY is not set'],
+    [
+      'a wrong key',
+      KEY,
+      'nope',
+      'its x-curri-ssr-key header is missing or differs from JOBS_SSR_SHARED_KEY',
+    ],
   ])(
-    'ignores the forwarded headers with %s and reads the request itself',
-    (_label, configured, sent) => {
+    'has no end user when the forwarded headers come with %s, and warns why',
+    (_label, configured, sent, why) => {
       if (configured !== undefined) {
         process.env.JOBS_SSR_SHARED_KEY = configured;
       }
@@ -163,10 +185,73 @@ describe('boardSearchClientOf', () => {
         headers: { ...ssr().headers, [JOBS_SSR_KEY_HEADER]: sent },
       };
 
-      expect(boardSearchClientOf(request, {})).toEqual({
+      expect(boardSearchClientOf(request, {}, later())).toBeUndefined();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        `Public board request with forwarded visitor headers but no valid SSR key (${why}): its search has no end user, so Careerjet is skipped (logged at most once a minute)`,
+      );
+    },
+  );
+
+  it('has no end user when either forwarded header comes without the key', () => {
+    process.env.JOBS_SSR_SHARED_KEY = KEY;
+    const ua = { 'user-agent': 'node' };
+
+    for (const headers of [
+      { ...ua, [JOBS_CLIENT_IP_HEADER]: '198.51.100.9' },
+      { ...ua, [JOBS_CLIENT_UA_HEADER]: 'Mozilla/5.0 (visitor)' },
+      { ...ua, [JOBS_CLIENT_IP_HEADER]: '' },
+    ]) {
+      expect(
+        boardSearchClientOf({ ip: '203.0.113.7', headers }, {}, later()),
+      ).toBeUndefined();
+    }
+    expect(warn).toHaveBeenCalledTimes(3);
+  });
+
+  it('warns at most once a minute, and never with the header values', () => {
+    const request = { ip: '203.0.113.7', headers: ssr().headers };
+    const first = later();
+
+    boardSearchClientOf(request, {}, first);
+    boardSearchClientOf(request, {}, first + 1_000);
+    boardSearchClientOf(
+      request,
+      {},
+      first + UNTRUSTED_FORWARD_WARN_INTERVAL_MS - 1,
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    boardSearchClientOf(
+      request,
+      {},
+      first + UNTRUSTED_FORWARD_WARN_INTERVAL_MS,
+    );
+    expect(warn).toHaveBeenCalledTimes(2);
+
+    const logged = warn.mock.calls.map(([message]) => String(message)).join();
+    for (const value of [KEY, '198.51.100.9', 'Mozilla', '10.1.2.3', 'node']) {
+      expect(logged).not.toContain(value);
+    }
+  });
+
+  it.each([
+    ['no key header', {}],
+    ['a wrong key', { [JOBS_SSR_KEY_HEADER]: 'nope' }],
+  ])(
+    'reads the request itself when nothing is forwarded, with %s',
+    (_label, key: Record<string, string>) => {
+      process.env.JOBS_SSR_SHARED_KEY = KEY;
+      const request = {
         ip: '203.0.113.7',
-        userAgent: 'node',
+        headers: { 'user-agent': 'Mozilla/5.0 (browser)', ...key },
+      };
+
+      expect(boardSearchClientOf(request, {}, later())).toEqual({
+        ip: '203.0.113.7',
+        userAgent: 'Mozilla/5.0 (browser)',
       });
+      expect(warn).not.toHaveBeenCalled();
     },
   );
 

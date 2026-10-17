@@ -1,16 +1,29 @@
 import { isIP } from 'net';
 import type { Request } from 'express';
+import { LoggerService } from '../../../logger/logger.service';
 import type { SearchClient } from '../../interfaces/job-provider.interface';
 import {
   firstHeader,
   isTrustedSsrRequest,
   JOBS_CLIENT_IP_HEADER,
   JOBS_CLIENT_UA_HEADER,
+  JOBS_SSR_KEY_HEADER,
   type TrackerRequest,
 } from '../../public/public-throttle.util';
 
 /** Longest User-Agent passed on; longer ones are cut. */
 const MAX_USER_AGENT_LENGTH = 512;
+
+/**
+ * Shortest gap between two warns of {@link boardSearchClientOf} about
+ * forwarded headers it could not trust.
+ */
+export const UNTRUSTED_FORWARD_WARN_INTERVAL_MS = 60_000;
+
+const logger = new LoggerService('SearchClient');
+
+/** Epoch ms of the last warn about untrusted forwarded headers. */
+let untrustedForwardWarnedAt = Number.NEGATIVE_INFINITY;
 
 /**
  * IPv4 ranges that are not a visitor's public address: private (10/8,
@@ -66,18 +79,43 @@ export function searchClientOf(
  * The end user of a public board request: on a trusted SSR request
  * ({@link isTrustedSsrRequest}) the visitor's IP and User-Agent the
  * Next.js server forwards (`x-curri-client-ip`, `x-curri-client-ua`),
- * under the same rules as {@link searchClientOf}; on any other request
- * {@link searchClientOf} of the request itself, so headers from the open
- * internet are never trusted. Never stored or logged.
+ * under the same rules as {@link searchClientOf}. A request that carries
+ * either forwarded header without the key (`JOBS_SSR_SHARED_KEY` unset
+ * here, or different from the SSR server's) has no end user: the
+ * forwarded visitor cannot be trusted, and the request's own address may
+ * be the SSR server's rather than the visitor's, so the job sites that
+ * need the end user (Careerjet) are skipped. That is one warn at most
+ * every {@link UNTRUSTED_FORWARD_WARN_INTERVAL_MS}, without the header
+ * values. Any other request is {@link searchClientOf} of the request
+ * itself, so headers from the open internet are never trusted. Never
+ * stored or logged.
  *
  * @param env - Defaults to `process.env`; injectable for tests.
+ * @param now - Epoch ms of the request, for the warn interval; injectable
+ *   for tests.
  */
 export function boardSearchClientOf(
   req: TrackerRequest,
   env: NodeJS.ProcessEnv = process.env,
+  now: number = Date.now(),
 ): SearchClient | undefined {
   if (!isTrustedSsrRequest(req)) {
-    return searchClientOf({ ip: req.ip, headers: req.headers ?? {} }, env);
+    if (
+      firstHeader(req, JOBS_CLIENT_IP_HEADER) === undefined &&
+      firstHeader(req, JOBS_CLIENT_UA_HEADER) === undefined
+    ) {
+      return searchClientOf({ ip: req.ip, headers: req.headers ?? {} }, env);
+    }
+    if (now - untrustedForwardWarnedAt >= UNTRUSTED_FORWARD_WARN_INTERVAL_MS) {
+      untrustedForwardWarnedAt = now;
+      const why = process.env.JOBS_SSR_SHARED_KEY
+        ? `its ${JOBS_SSR_KEY_HEADER} header is missing or differs from JOBS_SSR_SHARED_KEY`
+        : 'JOBS_SSR_SHARED_KEY is not set';
+      logger.warn(
+        `Public board request with forwarded visitor headers but no valid SSR key (${why}): its search has no end user, so Careerjet is skipped (logged at most once a minute)`,
+      );
+    }
+    return undefined;
   }
   return searchClientOf(
     {

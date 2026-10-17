@@ -51,8 +51,9 @@ import { PUBLIC_JOBS_THROTTLE } from './public-throttle.util';
  * when it is degraded or unavailable, else the public search caching.
  *
  * A search's end user (for the job sites that need one) is the visitor the
- * SSR server forwards with its key, else the request's own address and
- * User-Agent ({@link boardSearchClientOf}).
+ * SSR server forwards with its key; none when a visitor is forwarded
+ * without the key; else the request's own address and User-Agent
+ * ({@link boardSearchClientOf}).
  */
 @ApiTags('Jobs (public board)')
 @Public()

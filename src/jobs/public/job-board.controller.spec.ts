@@ -269,7 +269,8 @@ describe('JobBoardController (HTTP)', () => {
       };
       expect(board.getFeed.mock.calls[0][1]).toEqual(expected);
       expect(board.getFacets.mock.calls[0][1]).toEqual(expected);
-      // supertest's own address is a loopback one: no end user.
+      // A visitor forwarded with a wrong key: no end user, not supertest's
+      // own address either.
       expect(board.getFeed.mock.calls[1][1]).toBeUndefined();
     });
   });
