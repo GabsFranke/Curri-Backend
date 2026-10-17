@@ -1201,14 +1201,19 @@ export class JobSearchService {
   }
 
   /**
-   * The rows of the tasks' outcomes in round-robin order
-   * ({@link interleavePages}), cross-provider duplicates merged by
-   * {@link DeduplicationService} and mapped back to the surviving rows. A
-   * task with no outcome (still running) adds nothing; a failed one is
-   * reported in `failures`; one whose allowance is used up, or a
-   * `logOnly` task its log did not answer, counts in `skippedTasks`.
-   * Log-hit rows are read once for every task (`rows.load`), and a logged
-   * posting a task's Location cannot apply to is left out.
+   * The rows of the tasks' outcomes, cross-provider duplicates merged by
+   * {@link DeduplicationService} in task order (provider registration
+   * order, then query order, then the task's pages and rows in order) and
+   * mapped back to the surviving rows, so of a job's copies the first
+   * registered provider's survives: an employer's own posting before an
+   * aggregator's, paid and excerpt-only sources last. The survivors come
+   * in round-robin order ({@link interleavePages}), each at the earliest
+   * position of any of its copies ({@link earliestPosition}). A task with
+   * no outcome (still running) adds nothing; a failed one is reported in
+   * `failures`; one whose allowance is used up, or a `logOnly` task its
+   * log did not answer, counts in `skippedTasks`. Log-hit rows are read
+   * once for every task (`rows.load`), and a logged posting a task's
+   * Location cannot apply to is left out.
    *
    * @returns The entries, and how many rows there were before
    *   deduplication
@@ -1312,19 +1317,33 @@ export class JobSearchService {
     const rowByKey = new Map(
       found.map((row) => [postingKey(row.source, row.external_id), row]),
     );
-    const entries: FetchedEntry<T>[] = [];
+    const positions = new Map<string, number>();
+    found.forEach((row, index) => {
+      const key = postingKey(row.source, row.external_id);
+      if (!positions.has(key)) {
+        positions.set(key, index);
+      }
+    });
+    const ranked: Array<{ entry: FetchedEntry<T>; position: number }> = [];
+    // Deduplicated in task order: the first copy in it is the one kept.
     for (const listing of this.deduplicationService.deduplicate(
-      found.map((row) => rows.toListing(row)),
+      pagesByTask.flat(2).map((row) => rows.toListing(row)),
     )) {
       const posting = rowByKey.get(postingKey(listing.source, listing.id));
       if (posting) {
-        entries.push({
-          posting,
-          listing,
-          copies: mergedCopies(listing, posting, rowByKey),
+        ranked.push({
+          entry: {
+            posting,
+            listing,
+            copies: mergedCopies(listing, posting, rowByKey),
+          },
+          position: earliestPosition(listing, positions),
         });
       }
     }
+    const entries = ranked
+      .sort((a, b) => a.position - b.position)
+      .map(({ entry }) => entry);
     return { entries, raw: found.length, failures, skippedTasks };
   }
 
@@ -1923,6 +1942,29 @@ function mergedCopies(
   return [...ids];
 }
 
+/**
+ * The earliest round-robin position of a deduplicated listing's copies:
+ * the kept one and every provider id it carries in `sourceIds`, looked up
+ * in `positions` (each posting's first index in {@link interleavePages},
+ * by {@link postingKey}). So a job keeps the rank of its best placed
+ * copy, whichever copy survives.
+ */
+function earliestPosition(
+  listing: JobListing,
+  positions: ReadonlyMap<string, number>,
+): number {
+  let earliest =
+    positions.get(postingKey(listing.source, listing.id)) ??
+    Number.POSITIVE_INFINITY;
+  for (const [source, id] of Object.entries(listing.sourceIds ?? {})) {
+    earliest = Math.min(
+      earliest,
+      positions.get(postingKey(source, id)) ?? Number.POSITIVE_INFINITY,
+    );
+  }
+  return earliest;
+}
+
 /** Whether `source` is one of the board index's sites. */
 function isBoardSite(source: string): boolean {
   return (BOARD_SITES as readonly string[]).includes(source);
@@ -1973,7 +2015,9 @@ function inPages<T>(rows: T[], pageSize?: number): T[][] {
  * tasks interleaved one row at a time (in task order), then all second
  * pages, and so on. The order is the run's relevance rank, so the top of
  * a run spans every query and provider, and trimming the feed from the
- * bottom takes from all of them.
+ * bottom takes from all of them. It is the display order only: which copy
+ * of a duplicate survives follows the task order (see
+ * `JobSearchService.entriesOf`).
  */
 function interleavePages<T>(pagesByTask: T[][][]): T[] {
   const rows: T[] = [];

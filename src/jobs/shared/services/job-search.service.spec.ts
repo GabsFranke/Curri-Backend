@@ -980,6 +980,92 @@ describe('JobSearchService', () => {
       expect(db.postings).toHaveLength(1);
     });
 
+    it("keeps the first registered provider's copy, at the rank of the earliest copy in the round robin", async () => {
+      const shared = 'https://boards.example.com/jobs/42';
+      const employer = new ProviderA(async () => [
+        listing({ id: 'a-1', url: 'https://a.com/1', title: 'Engineer 1' }),
+        listing({ id: 'a-2', url: 'https://a.com/2', title: 'Engineer 2' }),
+        listing({
+          id: 'a-42',
+          url: shared,
+          title: 'Staff Engineer',
+          description: "The employer's own text",
+        }),
+      ]);
+      const aggregator = new ProviderB(async () => [
+        listing({
+          id: 'b-42',
+          url: shared,
+          title: 'Staff Engineer',
+          description: 'An excerpt',
+          source: 'provider-b',
+        }),
+        listing({
+          id: 'b-1',
+          url: 'https://b.com/1',
+          title: 'Engineer 3',
+          source: 'provider-b',
+        }),
+      ]);
+      const { service, db } = buildHarness([employer, aggregator]);
+
+      const { postings, copies } = await service.fetchPostings([
+        { query: 'react' },
+      ]);
+      const board = await service.search([{ query: 'react' }]);
+
+      // The round robin is a-1, b-42, a-2, b-1, a-42: the aggregator's copy
+      // ranks second, so the employer's survives there.
+      expect(postings.map((row) => row.external_id)).toEqual([
+        'a-1',
+        'a-42',
+        'a-2',
+        'b-1',
+      ]);
+      expect(copies).toEqual({
+        [db.posting('provider-a', 'a-42')!.id]: [
+          db.posting('provider-b', 'b-42')!.id,
+        ],
+      });
+      expect(board.jobs[1]).toMatchObject({
+        id: 'a-42',
+        source: 'provider-a',
+        description: "The employer's own text",
+        sourceTags: ['provider-a', 'provider-b'],
+      });
+    });
+
+    it('lets a copy that states its reach replace one of unknown reach, at the earliest rank', async () => {
+      const remote = {
+        isRemote: true,
+        company: 'Acme',
+        title: 'Data Engineer',
+      };
+      const unknownReach = new ProviderA(async () => [
+        listing({ id: 'a-1', url: 'https://a.com/1', title: 'Engineer 1' }),
+        listing({ id: 'a-9', url: 'https://a.com/9', ...remote }),
+      ]);
+      const statedReach = new ProviderB(async () => [
+        listing({
+          id: 'b-9',
+          url: 'https://b.com/9',
+          source: 'provider-b',
+          remoteScope: 'worldwide',
+          ...remote,
+        }),
+      ]);
+      const { service } = buildHarness([unknownReach, statedReach]);
+
+      const result = await service.search([{ query: 'react' }]);
+
+      // Round robin a-1, b-9, a-9: one job, shown second, with the reach.
+      expect(result.jobs.map((job) => job.id)).toEqual(['a-1', 'b-9']);
+      expect(result.jobs[1]).toMatchObject({
+        remoteScope: 'worldwide',
+        sourceTags: ['provider-a', 'provider-b'],
+      });
+    });
+
     it('maps the merged listings back to the surviving posting rows', async () => {
       const shared = 'https://boards.example.com/jobs/42';
       const providerA = new ProviderA(async () => [
@@ -3500,6 +3586,45 @@ describe('JobSearchService', () => {
 
       expect(again.providerCalls).toBe(0);
       expect(order(again.postings)).toEqual(order(first.postings));
+    });
+
+    it("keeps the first provider's copy from its page 2 over a later provider's copy on page 1, at the page 1 rank", async () => {
+      // Provider B's page 1 starts with a copy of provider A's react-2-1.
+      const pageImpl =
+        (source: string) => async (query: SearchQuery, page: number) => {
+          const result = pageOf(query.query, page, {
+            hasMore: page < 2,
+            source,
+          });
+          if (source === 'provider-b' && page === 1) {
+            result.listings[0] = {
+              ...pageOf(query.query, 2).listings[0],
+              id: `copy-of-${query.query}-2-1`,
+              source,
+            };
+          }
+          return result;
+        };
+      const { service } = buildHarness([
+        new PagedProvider(pageImpl('provider-a'), 'provider-a'),
+        new PagedProvider(pageImpl('provider-b'), 'provider-b'),
+      ]);
+
+      const { postings, copies } = await service.fetchPostings(
+        [{ query: 'react' }],
+        RUN,
+      );
+
+      expect(order(postings)).toEqual([
+        'a:react-1-1',
+        'a:react-2-1',
+        'a:react-1-2',
+        'b:react-1-2',
+        'b:react-2-1',
+        'a:react-2-2',
+        'b:react-2-2',
+      ]);
+      expect(Object.values(copies)).toHaveLength(1);
     });
   });
 

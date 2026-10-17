@@ -109,8 +109,11 @@ export interface FetchPostingsOptions {
 /** Output of {@link JobSearchService.fetchPostings}. */
 export interface FetchPostingsResult {
   /**
-   * Deduplicated postings in task order (provider registration order, then
-   * query order, then provider order within one result).
+   * Deduplicated postings in round-robin order (the first pages of every
+   * task, then the second pages, and so on). Of a job's copies the first in
+   * task order survives (provider registration order, then query order,
+   * then provider order within one result), at the rank of its best placed
+   * copy.
    */
   postings: JobPosting[];
   /**
