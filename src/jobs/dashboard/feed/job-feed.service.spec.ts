@@ -532,7 +532,7 @@ describe('JobFeedService', () => {
         remoteScope: 'unknown',
         expiresAt: null,
         attribution: null,
-        syndicationAllowed: true,
+        syndicationAllowed: false,
       });
       expect(himalayas.job).toMatchObject({
         locationRestrictions: ['AR', 'BR'],

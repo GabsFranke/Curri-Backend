@@ -164,7 +164,7 @@ describe('toJobListingDto', () => {
       remoteScope: null,
       expiresAt: null,
       attribution: null,
-      syndicationAllowed: true,
+      syndicationAllowed: false,
       descriptionComplete: true,
     });
     expect(dto.description.length).toBeLessThanOrEqual(500);
@@ -202,7 +202,23 @@ describe('toJobListingDto', () => {
         snippet: true,
         terms: { attributionName: null, syndicationAllowed: true },
       }),
-    ).toMatchObject({ expiresAt: null, attribution: null });
+    ).toMatchObject({
+      expiresAt: null,
+      attribution: null,
+      syndicationAllowed: true,
+    });
+  });
+
+  it('allows syndication only when the terms say so', () => {
+    expect(
+      toJobListingDto(listing(), { snippet: true }).syndicationAllowed,
+    ).toBe(false);
+    expect(
+      toJobListingDto(listing(), {
+        snippet: true,
+        terms: { attributionName: null, syndicationAllowed: false },
+      }).syndicationAllowed,
+    ).toBe(false);
   });
 
   it('keeps 0 years and drops an unknown seniority', () => {
@@ -674,7 +690,7 @@ describe('postingToJobListingDto', () => {
       remoteScope: 'unknown',
       expiresAt: null,
       attribution: null,
-      syndicationAllowed: true,
+      syndicationAllowed: false,
       descriptionComplete: true,
     });
     expect(dto.description.length).toBeLessThanOrEqual(500);

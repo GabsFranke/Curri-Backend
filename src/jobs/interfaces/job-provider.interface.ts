@@ -104,8 +104,9 @@ export interface ProviderListingTerms {
    */
   attributionName: string | null;
   /**
-   * false when the terms forbid passing postings on: their public pages get
-   * no JobPosting structured data and are not indexed.
+   * true only when the terms allow passing postings on. Otherwise (the
+   * default, for a source no provider describes too) their public pages
+   * get no JobPosting structured data and are not indexed.
    */
   syndicationAllowed: boolean;
 }
@@ -151,8 +152,9 @@ export interface JobProvider {
   readonly attributionName?: string;
 
   /**
-   * false when the provider's terms forbid syndicating its postings (for
-   * example to Google Jobs). Default true.
+   * true when the provider's terms allow syndicating its postings (for
+   * example to Google Jobs). Default false: only an explicit true allows
+   * it, so a provider that forgets the trait fails closed.
    */
   readonly syndicationAllowed?: boolean;
 
@@ -237,7 +239,7 @@ export interface ProviderTraits {
   queryLogTtlMs?: number;
   /** The source to credit; null (the default) when none, a blank name too. */
   attributionName: string | null;
-  /** Whether its postings may be syndicated. Default true. */
+  /** Whether its postings may be syndicated. Default false (only an explicit true). */
   syndicationAllowed: boolean;
   /** Whether the public board searches it. Default true. */
   publicBoard: boolean;
@@ -259,7 +261,7 @@ export function providerTraits(provider?: JobProvider): ProviderTraits {
     searchFilters: provider?.supportedSearchFilters ?? PROVIDER_SEARCH_FILTERS,
     queryLogTtlMs: provider?.queryLogTtlMs,
     attributionName: name ? name : null,
-    syndicationAllowed: provider?.syndicationAllowed !== false,
+    syndicationAllowed: provider?.syndicationAllowed === true,
     publicBoard: provider?.publicBoard !== false,
     requiresClient: provider?.requiresClient === true,
     defaultSalaryCurrency:

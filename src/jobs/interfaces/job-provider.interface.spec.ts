@@ -16,7 +16,7 @@ describe('providerTraits', () => {
       searchFilters: PROVIDER_SEARCH_FILTERS,
       queryLogTtlMs: undefined,
       attributionName: null,
-      syndicationAllowed: true,
+      syndicationAllowed: false,
       publicBoard: true,
       requiresClient: false,
       defaultSalaryCurrency: undefined,
@@ -56,6 +56,22 @@ describe('providerTraits', () => {
     expect(providerTraits(bare).paging).toBeUndefined();
     expect(providerTraits({ ...bare, paging }).paging).toBeUndefined();
     expect(providerTraits({ ...bare, paging, searchPage }).paging).toBe(paging);
+  });
+
+  it('allows syndication only for an explicit true', () => {
+    expect(
+      providerTraits({ ...bare, syndicationAllowed: true }).syndicationAllowed,
+    ).toBe(true);
+    expect(
+      providerTraits({ ...bare, syndicationAllowed: undefined })
+        .syndicationAllowed,
+    ).toBe(false);
+    expect(
+      providerTraits({
+        ...bare,
+        syndicationAllowed: 'yes' as unknown as boolean,
+      }).syndicationAllowed,
+    ).toBe(false);
   });
 
   it('reads a blank attribution name as none', () => {

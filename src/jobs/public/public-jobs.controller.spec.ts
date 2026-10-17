@@ -686,11 +686,12 @@ describe('GET /jobs/:source/:jobId over the posting store (D17)', () => {
       .get('/api/v1/jobs/jsearch/js-1')
       .expect(200);
 
+    // A source no provider describes fails closed: no syndication.
     expect(res.body.job).toMatchObject({
       id: 'js-1',
       source: 'jsearch',
       attribution: null,
-      syndicationAllowed: true,
+      syndicationAllowed: false,
     });
     expect(store.provider.getJob).not.toHaveBeenCalled();
   });

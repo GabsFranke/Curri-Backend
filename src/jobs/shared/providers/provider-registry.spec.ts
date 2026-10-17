@@ -215,15 +215,20 @@ describe('ProviderRegistry', () => {
       syndicationAllowed: false,
     });
 
-    it('defaults to no attribution and syndication allowed', () => {
+    it('defaults to no attribution and no syndication', () => {
       expect(listingTermsOf(new FakeProviderA())).toEqual({
         attributionName: null,
-        syndicationAllowed: true,
+        syndicationAllowed: false,
       });
       expect(listingTermsOf(undefined)).toEqual({
         attributionName: null,
-        syndicationAllowed: true,
+        syndicationAllowed: false,
       });
+      expect(
+        listingTermsOf(
+          Object.assign(new FakeProviderA(), { syndicationAllowed: true }),
+        ).syndicationAllowed,
+      ).toBe(true);
       expect(
         listingTermsOf(
           Object.assign(new FakeProviderA(), { attributionName: '  ' }),
@@ -240,7 +245,7 @@ describe('ProviderRegistry', () => {
       });
       expect(registry.getListingTerms('unknown')).toEqual({
         attributionName: null,
-        syndicationAllowed: true,
+        syndicationAllowed: false,
       });
     });
 

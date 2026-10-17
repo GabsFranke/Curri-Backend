@@ -2413,7 +2413,7 @@ describe('JobSearchService', () => {
       });
       expect(service.getListingTerms('jsearch')).toEqual({
         attributionName: null,
-        syndicationAllowed: true,
+        syndicationAllowed: false,
       });
     });
   });

@@ -127,7 +127,7 @@ export interface JobListingDtoOptions {
   snippet: boolean;
   /**
    * The listing source's terms (`ProviderRegistry.getListingTerms`).
-   * Default: no attribution, syndication allowed.
+   * Default: no attribution, no syndication.
    */
   terms?: ProviderListingTerms;
 }
@@ -185,7 +185,9 @@ export function toDescriptionSnippet(
  * fields are present only when set (`seniority` only when it is a known
  * {@link Seniority}). The reach fields are always present (`[]` and null
  * when unknown), `attribution` is `{ name, url }` when `options.terms`
- * names one (null otherwise) and `syndicationAllowed` follows the terms.
+ * names one (null otherwise) and `syndicationAllowed` is true only when
+ * the terms say so (false without terms, so an unknown source fails
+ * closed).
  * The USD salaries are left out: the public endpoints map listings here,
  * and the rates may not be passed on without their attribution (only
  * {@link postingToJobListingDto}, for the dashboard, sets them).
@@ -217,7 +219,7 @@ export function toJobListingDto(
     attribution: options.terms?.attributionName
       ? { name: options.terms.attributionName, url: listing.url ?? '' }
       : null,
-    syndicationAllowed: options.terms?.syndicationAllowed ?? true,
+    syndicationAllowed: options.terms?.syndicationAllowed === true,
     descriptionComplete: listing.descriptionComplete !== false,
   };
 

@@ -926,7 +926,8 @@ export class JobSearchService {
 
   /**
    * How postings of `source` may be shown and passed on (attribution,
-   * syndication); defaults for a source no provider describes.
+   * syndication); the defaults (no attribution, no syndication) for a
+   * source no provider describes.
    */
   getListingTerms(source: string): ProviderListingTerms {
     return this.providerRegistry.getListingTerms(source);

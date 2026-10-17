@@ -8,8 +8,9 @@ import {
 
 /**
  * Listing terms of a provider, with the defaults for the optional
- * {@link JobProvider} members: no attribution, syndication allowed. A
- * blank attribution name counts as none.
+ * {@link JobProvider} members: no attribution, no syndication (only an
+ * explicit `syndicationAllowed: true` allows it, so a source the code does
+ * not know fails closed). A blank attribution name counts as none.
  */
 export function listingTermsOf(
   provider: JobProvider | undefined,
