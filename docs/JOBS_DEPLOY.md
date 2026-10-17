@@ -297,3 +297,26 @@ The job step after the merge, this branch's step with `--command`, `--args` and 
 - The job's module loads `.env` from `/app` (`ConfigModule.forRoot`); a variable set on the job itself (`--set-env-vars`) wins over the file.
 - With this `--set-secrets` the job's secrets are this file only: the three environment secrets of this branch's step (`NODE_ENV`, `DATABASE_URL`, `LOG_LEVEL`) are gone, so the file must carry what the job reads (section 2: `DATABASE_URL`, `NODE_ENV`, `LOG_LEVEL`, the four board switches, `JOBS_MAX_POSTING_AGE_DAYS`).
 - Add `--service-account=<address>` if the check of 1.3 found one.
+
+Two more steps must come out of the merge as they are on `main` (`git show origin/main:cloudbuild.yaml`). Since this branch left `main` (merge base `103b23b`) only `main` changed them, so git may merge them by itself; the board job step, added right after the service step's secrets, can turn the first into a conflict. Either way:
+
+- **The service step** (`gcloud run deploy curri-backend`). This branch's long `--set-secrets` list, one secret per variable from `--set-secrets=NODE_ENV=curri-backend-node-env:latest,` to `LANGSMITH_PROJECT=curri-backend-langsmith-project:latest`, gives way to `main`'s single file mount, the step's last argument:
+
+  ```yaml
+        - '--add-cloudsql-instances=curri-vertex:us-central1:curri-db'
+        - '--set-secrets=/secrets/app-env=curri-backend-secrets:latest'
+  ```
+
+  The service then reads its settings from that file only (1.2, "Where to set them").
+
+- **The build step.** `main`'s docker build passes `--no-cache`, which this branch's build step lacks:
+
+  ```yaml
+    - name: 'gcr.io/cloud-builders/docker'
+      args:
+        - 'build'
+        - '--no-cache'
+        - '-t'
+        - 'us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
+        - '.'
+  ```
