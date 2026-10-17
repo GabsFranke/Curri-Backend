@@ -94,6 +94,21 @@ interface RunJob {
   cached: boolean;
 }
 
+/** What one chunk's jobs reported ({@link MatchRunWorker.scoreChunk}). */
+interface ChunkOutcome {
+  /**
+   * `matchJobs`' result or, once a balance stop aborted the chunk, the same
+   * sums over the jobs its hook reported up to then.
+   */
+  result: MatchJobsResult;
+  /**
+   * After a balance stop, the chunk's jobs it left unscored: never started,
+   * or aborted in flight before their score came back. Null when the chunk
+   * ran to its end.
+   */
+  unaffordable: RunJob[] | null;
+}
+
 /** The start checks' outcome: the jobs to score, or a stop. */
 type StartCheck =
   | {
@@ -162,14 +177,19 @@ function isServerResolved(run: JobMatchRun): boolean {
  *    progress is visible while it runs. After each chunk, in one guarded
  *    transaction, the chunk's scores again and the run totals summed over
  *    every finished chunk (`usage` included, critic fix V2): totals only
- *    grow. The lease is checked between chunks. Before each chunk after
- *    the first, a paid run checks the balance again
- *    ({@link MatchRunWorker.balanceCovers}): the user may have spent it
- *    elsewhere meanwhile (the agent chat deducts from the balance without
- *    counting Jobs reservations). When it no longer covers what the run
- *    used plus the next chunk's estimate, the jobs not scored yet are
+ *    grow. The lease is checked between chunks. A paid run checks the
+ *    balance again as it goes: the user may have spent it elsewhere
+ *    meanwhile (the agent chat deducts from the balance without counting
+ *    Jobs reservations). After each recorded job, once the usage the run
+ *    reported costs more than the balance can still pay
+ *    ({@link MatchRunWorker.stopWhenUnaffordable}), no further job of the
+ *    chunk starts and the calls in flight are aborted; before each chunk
+ *    after the first, when the balance no longer covers what the run used
+ *    plus the next chunk's estimate ({@link MatchRunWorker.balanceCovers}),
+ *    that chunk does not start. Either way the jobs not scored yet are
  *    skipped as `INSUFFICIENT_BALANCE`, as the start checks skip them, and
- *    the run completes with what it scored.
+ *    the run completes with what it scored, charged for what it used up to
+ *    the stop.
  * 3. Paid: charges once (`MatchRunSettlementService.chargeOnce`), then the
  *    compare-and-set to `completed`; its winner settles.
  *
@@ -279,8 +299,27 @@ export class MatchRunWorker {
     ) {
       controller.signal.throwIfAborted();
       const chunk = check.jobs.slice(start, start + MAX_JOBS_PER_MATCH);
+      // The chunk's jobs the balance no longer pays for: all of them when
+      // it does not cover the chunk, those left after a stop within it.
+      let unaffordable: RunJob[] | null;
       if (start > 0 && !(await this.balanceCovers(context, totals, chunk))) {
-        const rest = check.jobs.slice(start);
+        unaffordable = chunk;
+      } else {
+        const outcome = await this.scoreChunk(context, totals, chunk);
+        if (!(await this.writeChunkFinal(context, outcome.result, totals))) {
+          controller.abort(new RunLeaseLostError(run.id));
+          this.logger.warn(
+            `Match run ${run.id} stopped before a chunk's final write: its lease was lost`,
+          );
+          return;
+        }
+        unaffordable = outcome.unaffordable;
+      }
+      if (unaffordable) {
+        const rest = [
+          ...unaffordable,
+          ...check.jobs.slice(start + MAX_JOBS_PER_MATCH),
+        ];
         if (!(await this.skipUnaffordable(context, totals, rest))) {
           controller.abort(new RunLeaseLostError(run.id));
           this.logger.warn(
@@ -289,17 +328,9 @@ export class MatchRunWorker {
           return;
         }
         this.logger.log(
-          `Match run ${run.id} stops after ${start} of ${check.jobs.length} job(s): the balance no longer covers the next chunk; ${rest.length} skipped as INSUFFICIENT_BALANCE`,
+          `Match run ${run.id} stops after ${check.jobs.length - rest.length} of ${check.jobs.length} job(s): the balance no longer covers the rest; ${rest.length} skipped as INSUFFICIENT_BALANCE`,
         );
         break;
-      }
-      const result = await this.scoreChunk(context, chunk);
-      if (!(await this.writeChunkFinal(context, result, totals))) {
-        controller.abort(new RunLeaseLostError(run.id));
-        this.logger.warn(
-          `Match run ${run.id} stopped before a chunk's final write: its lease was lost`,
-        );
-        return;
       }
     }
 
@@ -499,8 +530,54 @@ export class MatchRunWorker {
   }
 
   /**
+   * After each job of a paid run's chunk was recorded: aborts `stop` once
+   * the usage the run reported so far (the finished chunks' `totals` plus
+   * `chunkUsage`, priced by `JobsBillingService.usageCostCents` as
+   * {@link balanceCovers} prices it) costs more than the balance can still
+   * pay it ({@link availableCents}), so no further job of the chunk starts
+   * ({@link scoreChunk}). One balance read per finished job, none per
+   * model call. A free run, a run already stopped and a run whose lease
+   * was lost read nothing. A failed read is logged and leaves the run
+   * going: the next job's check reads again.
+   */
+  private async stopWhenUnaffordable(
+    context: MatchRunContext,
+    totals: ChunkTotals,
+    chunkUsage: readonly TokenUsage[],
+    stop: AbortController,
+  ): Promise<void> {
+    const { run, profileChars } = context;
+    if (
+      run.free ||
+      profileChars === null ||
+      stop.signal.aborted ||
+      context.controller.signal.aborted
+    ) {
+      return;
+    }
+    try {
+      const usedCents = this.billing.usageCostCents([
+        ...totals.usage,
+        ...chunkUsage,
+      ]);
+      const available = await this.availableCents(run);
+      if (new Prisma.Decimal(usedCents).greaterThan(available)) {
+        this.logger.log(
+          `Match run ${run.id}: ${available} cents available, below the ${usedCents} cents it used; no further job of this chunk starts`,
+        );
+        stop.abort();
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Match run ${run.id}: could not check the balance after a job: ${errorMessage(error)}`,
+      );
+    }
+  }
+
+  /**
    * Skips `rest` (the jobs not scored yet) as `INSUFFICIENT_BALANCE` once
-   * the balance no longer covers them ({@link balanceCovers}), in one
+   * the balance no longer covers them ({@link balanceCovers},
+   * {@link stopWhenUnaffordable}), in one
    * statement written only while this worker owns the run, after the skips
    * of the start checks and of the finished chunks.
    *
@@ -548,48 +625,112 @@ export class MatchRunWorker {
     );
   }
 
-  /** `matchJobs` over one chunk, recording each job as it is evaluated. */
+  /**
+   * `matchJobs` over one chunk, recording each job as it is evaluated and,
+   * for a paid run, checking the balance after each recorded job
+   * ({@link stopWhenUnaffordable}). A balance stop aborts the chunk's own
+   * signal, which `matchJobs` gets with the run's: no further job starts,
+   * and the model calls in flight are aborted (the matcher passes its
+   * signal to every call; it cannot let them finish without starting the
+   * next job), so a job in flight ends unscored unless its score came back
+   * first, with the tokens of the calls that returned. `matchJobs` then
+   * rejects with the stop's reason, and the outcome is summed from the
+   * reported jobs instead: the scored ones, the failed ones reported
+   * before the stop, and every reported usage entry, which the run is
+   * charged for. A rejection for any other reason (a lost lease included)
+   * is rethrown.
+   */
   private async scoreChunk(
     context: MatchRunContext,
+    totals: ChunkTotals,
     chunk: RunJob[],
-  ): Promise<MatchJobsResult> {
+  ): Promise<ChunkOutcome> {
     const { run } = context;
+    const stop = new AbortController();
+    /** The reported jobs a stop left counted: scored, or failed before it. */
+    const reported: JobEvaluatedEvent[] = [];
+    /** Every reported usage entry, the jobs the stop aborted included. */
+    const chunkUsage: TokenUsage[] = [];
     // Events are written one at a time, in completion order. A failed event
     // write is logged; the chunk's final write reconciles the totals.
     let writes = Promise.resolve();
-    const result = await this.matching.matchJobs(
-      run.auth0_user_id,
-      chunk.map((job) => job.listing),
-      {
-        signal: context.controller.signal,
-        // A card scored on its own overtakes the extractions of bulk runs.
-        priority: run.lane === 'single' ? 'high' : 'normal',
-        onJobEvaluated: (event) => {
-          writes = writes
-            .then(() => this.recordEvaluation(context, event))
-            .catch((error: unknown) =>
-              this.logger.error(
-                `Match run ${run.id}: could not record job ${event.job.id}: ${errorMessage(error)}`,
-                error instanceof Error ? error.stack : undefined,
-              ),
-            );
-          return writes;
+    let result: MatchJobsResult | null = null;
+    try {
+      result = await this.matching.matchJobs(
+        run.auth0_user_id,
+        chunk.map((job) => job.listing),
+        {
+          signal: AbortSignal.any([context.controller.signal, stop.signal]),
+          // A card scored on its own overtakes the extractions of bulk runs.
+          priority: run.lane === 'single' ? 'high' : 'normal',
+          onJobEvaluated: (event) => {
+            // Unscored once the stop aborted it: skipped as the jobs never
+            // started are, not failed.
+            const stopped = stop.signal.aborted && !event.score;
+            if (!stopped) {
+              reported.push(event);
+            }
+            chunkUsage.push(...event.usage);
+            writes = writes
+              .then(() => this.recordEvaluation(context, event, stopped))
+              .catch((error: unknown) =>
+                this.logger.error(
+                  `Match run ${run.id}: could not record job ${event.job.id}: ${errorMessage(error)}`,
+                  error instanceof Error ? error.stack : undefined,
+                ),
+              )
+              .then(() =>
+                this.stopWhenUnaffordable(context, totals, chunkUsage, stop),
+              );
+            return writes;
+          },
         },
-      },
-    );
+      );
+    } catch (error) {
+      if (!stop.signal.aborted || error !== stop.signal.reason) {
+        throw error;
+      }
+    }
     await writes;
-    return result;
+    if (result && !stop.signal.aborted) {
+      return { result, unaffordable: null };
+    }
+    // Stopped: every job's hook ran before `matchJobs` settled.
+    const matches = reported.flatMap((event) =>
+      event.score ? [event.score] : [],
+    );
+    const cachedJobs = reported.filter(
+      (event) => event.score && event.fromCache,
+    ).length;
+    const counted = new Set(
+      reported.map((event) => postingKey(event.job.source, event.job.id)),
+    );
+    return {
+      result: {
+        matches,
+        failed: reported.flatMap((event) => (event.score ? [] : [event.job])),
+        usage: chunkUsage,
+        cachedJobs,
+        extractedJobs: matches.length - cachedJobs,
+      },
+      unaffordable: chunk.filter(
+        (job) =>
+          !counted.has(postingKey(job.posting.source, job.posting.external_id)),
+      ),
+    };
   }
 
   /**
    * Writes one evaluated job: its score and, when that write updated the
-   * row, the `scored` increment, or an `EXTRACTION_FAILED` skip, plus its
-   * usage, all after the lease guard in one transaction. A lost lease
-   * aborts the run instead.
+   * row, the `scored` increment, or an `EXTRACTION_FAILED` skip (not for a
+   * job a balance stop aborted, `stopped`: it is skipped with the jobs the
+   * stop left), plus its usage, all after the lease guard in one
+   * transaction. A lost lease aborts the run instead.
    */
   private async recordEvaluation(
     context: MatchRunContext,
     event: JobEvaluatedEvent,
+    stopped: boolean,
   ): Promise<void> {
     const { run } = context;
     const posting = context.postings.get(
@@ -613,8 +754,9 @@ export class MatchRunWorker {
       written = event.score
         ? await this.writeScore(tx, context, posting, event.score, now)
         : false;
+      const failed = !event.score && !stopped;
 
-      if (written || event.usage.length > 0 || !event.score) {
+      if (written || event.usage.length > 0 || failed) {
         const current = await tx.jobMatchRun.findUniqueOrThrow({
           where: { id: run.id },
           select: { usage: true, skipped: true },
@@ -628,7 +770,7 @@ export class MatchRunWorker {
             ...event.usage.map(toUsageJson),
           ];
         }
-        if (!event.score) {
+        if (failed) {
           data.skipped = [
             ...jsonArray(current.skipped),
             skippedJson({ postingId: posting.id, reason: 'EXTRACTION_FAILED' }),

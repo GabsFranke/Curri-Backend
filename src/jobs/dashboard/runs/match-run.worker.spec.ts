@@ -692,12 +692,13 @@ describe('MatchRunWorker', () => {
       await executed();
 
       expect(matching.matchJobs).toHaveBeenCalledTimes(1);
-      // 50 used plus 50 for the next chunk is more than the 60 left.
+      // 50 used plus 50 for the next chunk is more than the 60 left: the
+      // check before chunk 2, the last one, prices all of chunk 1's usage.
       expect(billing.usageCostCents).toHaveBeenCalledWith(
         expect.arrayContaining([JUDGE]),
       );
       expect(
-        (billing.usageCostCents.mock.calls[0] as [TokenUsage[]])[0],
+        (billing.usageCostCents.mock.calls.at(-1) as [TokenUsage[]])[0],
       ).toHaveLength(100);
       expect(billing.estimateRunCostCents).toHaveBeenCalledWith(
         expect.any(Array),
@@ -795,18 +796,28 @@ describe('MatchRunWorker', () => {
       expect(matching.matchJobs).toHaveBeenCalledTimes(3);
       expect(run).toMatchObject({ status: 'completed', scored: 120 });
       expect(run.skipped).toEqual([]);
-      // Once at the start, then before chunks 2 and 3.
-      expect(billing.getBalanceCents).toHaveBeenCalledTimes(3);
+      // Once at the start, after each of the 120 jobs, and before chunks 2
+      // and 3.
+      expect(billing.getBalanceCents).toHaveBeenCalledTimes(1 + 120 + 2);
       expect(
         billing.estimateRunCostCents.mock.calls.map(
           (call: unknown[]) => (call[0] as PricedJob[]).length,
         ),
       ).toEqual([50, 20]);
+      /** The usage entries priced after each job of a chunk: 2 per job. */
+      const afterJobs = (used: number, jobs: number) =>
+        Array.from({ length: jobs }, (_, index) => used + 2 * (index + 1));
       expect(
         billing.usageCostCents.mock.calls.map(
           (call: unknown[]) => (call[0] as TokenUsage[]).length,
         ),
-      ).toEqual([100, 200]);
+      ).toEqual([
+        ...afterJobs(0, 50),
+        100,
+        ...afterJobs(100, 50),
+        200,
+        ...afterJobs(200, 20),
+      ]);
       for (const call of userState.heldCents.mock.calls) {
         expect(call[2]).toEqual([]);
       }
@@ -865,6 +876,183 @@ describe('MatchRunWorker', () => {
       expect(run.skipped).toEqual([]);
       expect(settlement.chargeOnce).not.toHaveBeenCalled();
       expect(settlement.settleEnded).not.toHaveBeenCalled();
+    });
+
+    it('stops within chunk 2 once its usage exceeds the balance, skipping the rest of it and chunk 3', async () => {
+      let balance = 1000;
+      billing.getBalanceCents.mockImplementation(() =>
+        Promise.resolve(balance),
+      );
+      let jobsDone = 0;
+      afterEvent = () => {
+        jobsDone += 1;
+        if (jobsDone === 60) balance = 55;
+      };
+
+      await executed();
+
+      // The check after job 61 finds 61 cents used, above the 55 left.
+      expect(matching.matchJobs).toHaveBeenCalledTimes(2);
+      expect(run).toMatchObject({ status: 'completed', scored: 61 });
+      expect(run.skipped).toEqual(
+        postings
+          .slice(61)
+          .map((p) => ({ postingId: p.id, reason: 'INSUFFICIENT_BALANCE' })),
+      );
+      expect(run.usage).toHaveLength(122);
+      expect(settlement.chargeOnce).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('balance within a chunk', () => {
+    let balance: number;
+
+    beforeEach(() => {
+      postings = Array.from({ length: 30 }, (_, index) => posting(`p${index}`));
+      states = postings.map((p) => ({
+        posting_id: p.id,
+        custom_description: null,
+        hidden_at: null,
+      }));
+      run.posting_ids = postings.map((p) => p.id);
+      run.selection = { kind: 'top', n: 30 };
+      run.total = 30;
+      balance = 1000;
+      billing.getBalanceCents.mockImplementation(() =>
+        Promise.resolve(balance),
+      );
+    });
+
+    it('stops a run of 50 jobs or fewer once its usage exceeds the balance, charged only for what it used up to the stop', async () => {
+      // The user spends in the agent chat after the run's 10th job.
+      afterEvent = (index) => {
+        if (index === 9) balance = 5;
+      };
+
+      await executed();
+
+      // The check after the 11th job finds 11 cents used, above the 5 left:
+      // no 12th job starts.
+      expect(matching.matchJobs).toHaveBeenCalledTimes(1);
+      // Each written as it was evaluated, then again by the chunk's final
+      // write, which sums the jobs reported up to the stop.
+      const written = postings.slice(0, 11).map((p) => `score:${p.id}:event`);
+      expect(events.filter((event) => event.startsWith('score:'))).toEqual([
+        ...written,
+        ...written,
+      ]);
+      expect(run).toMatchObject({ status: 'completed', scored: 11 });
+      expect(run.skipped).toEqual(
+        postings
+          .slice(11)
+          .map((p) => ({ postingId: p.id, reason: 'INSUFFICIENT_BALANCE' })),
+      );
+      // Charged once, for the usage of the 11 jobs it scored.
+      expect(run.usage).toHaveLength(22);
+      expect(settlement.chargeOnce).toHaveBeenCalledTimes(1);
+      expect(events.slice(-3)).toEqual([
+        'charge',
+        'status:completed',
+        'settle',
+      ]);
+      // Once at the start, then after each finished job.
+      expect(billing.getBalanceCents).toHaveBeenCalledTimes(1 + 11);
+    });
+
+    it('skips a job the stop aborted in flight as INSUFFICIENT_BALANCE, counting the calls of it that returned', async () => {
+      let abortedAfterFirst: boolean | undefined;
+      matching.matchJobs.mockImplementationOnce(
+        async (
+          _userId: string,
+          jobs: JobListing[],
+          hooks: MatchJobsHooks,
+        ): Promise<MatchJobsResult> => {
+          // The first two jobs run side by side; the user spends meanwhile.
+          balance = 0;
+          await hooks.onJobEvaluated?.({
+            job: jobs[0],
+            score: score(jobs[0], 'event'),
+            usage: [EXTRACTION, JUDGE],
+            fromCache: false,
+          });
+          abortedAfterFirst = hooks.signal?.aborted;
+          // The stop aborted the second one's judge call; its extraction
+          // had returned.
+          await hooks.onJobEvaluated?.({
+            job: jobs[1],
+            score: null,
+            usage: [EXTRACTION],
+            fromCache: false,
+          });
+          hooks.signal?.throwIfAborted();
+          return {
+            matches: [score(jobs[0], 'chunk')],
+            failed: [jobs[1]],
+            usage: [EXTRACTION, JUDGE, EXTRACTION],
+            cachedJobs: 0,
+            extractedJobs: 1,
+          };
+        },
+      );
+
+      await executed();
+
+      expect(abortedAfterFirst).toBe(true);
+      expect(run).toMatchObject({ status: 'completed', scored: 1 });
+      expect(run.skipped).toEqual(
+        postings
+          .slice(1)
+          .map((p) => ({ postingId: p.id, reason: 'INSUFFICIENT_BALANCE' })),
+      );
+      // Its usage is recorded and charged, never an EXTRACTION_FAILED skip.
+      expect(events).toContain('update:usage');
+      expect(events).not.toContain('update:scored,skipped,usage');
+      expect(events).not.toContain('update:skipped,usage');
+      expect(run.usage).toEqual([EXTRACTION, JUDGE, EXTRACTION]);
+      expect(settlement.chargeOnce).toHaveBeenCalledTimes(1);
+    });
+
+    it('scores a card run of one job as before while the balance holds', async () => {
+      postings = [posting('p1')];
+      states = [
+        { posting_id: 'p1', custom_description: null, hidden_at: null },
+      ];
+      Object.assign(run, {
+        lane: 'single',
+        selection: { kind: 'ids', postingIds: ['p1'] },
+        posting_ids: ['p1'],
+        total: 1,
+      });
+      balance = 1;
+
+      await executed();
+
+      expect(events).toEqual([
+        'start-check',
+        'score:p1:event',
+        'update:scored,usage',
+        'score:p1:chunk',
+        FINAL_WRITE,
+        'charge',
+        'status:completed',
+        'settle',
+      ]);
+      expect(run).toMatchObject({ status: 'completed', scored: 1 });
+      expect(run.skipped).toEqual([]);
+      // Once at the start, once after its job.
+      expect(billing.getBalanceCents).toHaveBeenCalledTimes(2);
+    });
+
+    it('never reads the balance of a free run', async () => {
+      run.free = true;
+      balance = 0;
+
+      await executed();
+
+      expect(run).toMatchObject({ status: 'completed', scored: 30 });
+      expect(billing.getBalanceCents).not.toHaveBeenCalled();
+      expect(userState.activeRuns).not.toHaveBeenCalled();
+      expect(billing.usageCostCents).not.toHaveBeenCalled();
     });
   });
 
