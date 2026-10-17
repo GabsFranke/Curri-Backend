@@ -334,7 +334,10 @@ export class BillingService {
    * Deducts from subscription credits first, then purchased credits
    * @param auth0UserId The Auth0 user ID
    * @param amountCents The amount to deduct in cents (must be positive, accepts Decimal or number)
-   * @param metadata Optional transaction metadata
+   * @param metadata Optional transaction metadata. Its `idempotencyKey` is
+   *   stored on the DEDUCTION row, which is unique: a second deduction with
+   *   the same key fails with Prisma `P2002` and rolls back, so the caller
+   *   can treat it as already charged.
    * @throws InsufficientFundsException if user doesn't have enough balance
    */
   async deductBalance(
@@ -357,7 +360,17 @@ export class BillingService {
 
     try {
       await this.prisma.$transaction(async (tx) => {
-        // Get current balance with row lock
+        // Lock the user's row first: two deductions at once (two match run
+        // lanes charging together) would otherwise both pass the balance
+        // check on the same read and overdraw it. NO KEY UPDATE serializes
+        // deductions without blocking the key-share locks that inserts into
+        // the tables referencing app_users take.
+        await tx.$queryRaw`
+          SELECT 1 FROM "identity_billing"."app_users"
+          WHERE auth0_user_id = ${auth0UserId}
+          FOR NO KEY UPDATE
+        `;
+        // Get current balance, under that lock
         const user = await tx.appUser.findUnique({
           where: { auth0_user_id: auth0UserId },
           select: {
@@ -424,10 +437,13 @@ export class BillingService {
             description: metadata?.description || 'Balance deducted for usage',
             order_id: metadata?.lemonSqueezyOrderId,
             subscription_id: metadata?.lemonSqueezySubscriptionId,
+            idempotency_key: metadata?.idempotencyKey,
             agent_task_id: metadata?.agentTaskId,
             session_id: metadata?.sessionId,
             metadata: metadata
               ? {
+                  // Spread first so the fixed billing keys always win.
+                  ...(metadata.extra ?? {}),
                   modelName: metadata.modelName,
                   promptTokens: metadata.promptTokens,
                   completionTokens: metadata.completionTokens,
@@ -646,12 +662,20 @@ export class BillingService {
   /**
    * Calculate the cost in cents for LLM token usage
    * @param usage Token usage information including model name
+   * @param options.quiet Skip the two debug lines of the calculation (an
+   *   estimate that prices many calls logs once itself); warnings and
+   *   errors are always logged
    * @returns The cost in cents as Decimal for precision
    */
-  calculateCostInCents(usage: TokenUsage): Decimal {
-    this.logger.debug(
-      `Calculating cost for model ${usage.model}: ${usage.promptTokens} prompt tokens, ${usage.completionTokens} completion tokens`,
-    );
+  calculateCostInCents(
+    usage: TokenUsage,
+    options: { quiet?: boolean } = {},
+  ): Decimal {
+    if (!options.quiet) {
+      this.logger.debug(
+        `Calculating cost for model ${usage.model}: ${usage.promptTokens} prompt tokens, ${usage.completionTokens} completion tokens`,
+      );
+    }
 
     try {
       // Find the model costs
@@ -700,9 +724,11 @@ export class BillingService {
       // Convert to cents (multiply by 100) and round to 4 decimal places
       const costCents = totalCostDollars.times(100).toDecimalPlaces(4);
 
-      this.logger.debug(
-        `Cost calculation: base=$${baseCostDollars.toFixed(6)}, with ${this.markupPercentage}% markup=$${totalCostDollars.toFixed(6)}, final=${costCents.toString()} cents`,
-      );
+      if (!options.quiet) {
+        this.logger.debug(
+          `Cost calculation: base=$${baseCostDollars.toFixed(6)}, with ${this.markupPercentage}% markup=$${totalCostDollars.toFixed(6)}, final=${costCents.toString()} cents`,
+        );
+      }
 
       return costCents;
     } catch (error) {

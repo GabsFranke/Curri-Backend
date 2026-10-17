@@ -56,7 +56,7 @@ export class GraphStreamHandlerService {
     agentType: string,
     taskId: string,
     modelName?: string,
-    createdCvIds?: Set<string>,
+    touchedCvIds?: Set<string>,
     maxOutputTokens?: number,
     startTime?: number,
     cumulativeCreditsUsed?: number,
@@ -316,7 +316,7 @@ export class GraphStreamHandlerService {
         agentType,
         tier,
         agentName,
-        createdCvIds,
+        touchedCvIds,
         startTime,
         cumulativeCreditsUsed,
         chunkCredits,
@@ -429,7 +429,7 @@ export class GraphStreamHandlerService {
     agentType: string,
     tier: AgentTier,
     agentName: string,
-    createdCvIds?: Set<string>,
+    touchedCvIds?: Set<string>,
     startTime?: number,
     cumulativeCreditsUsed?: number,
     chunkCredits?: number,
@@ -462,10 +462,19 @@ export class GraphStreamHandlerService {
         const parsedResponse: {
           summary?: string;
           context_metadata?: Record<string, unknown>;
+          shared_artifacts?: { cvId?: unknown };
         } = JSON.parse(message.content) as {
           summary?: string;
           context_metadata?: Record<string, unknown>;
+          shared_artifacts?: { cvId?: unknown };
         };
+
+        // create_cv_metadata and every BaseCvTool publish the CV they acted on
+        // here, which is the only signal available for a CV created mid-run.
+        const toolCvId = parsedResponse.shared_artifacts?.cvId;
+        if (typeof toolCvId === 'string' && toolCvId.length > 0) {
+          touchedCvIds?.add(toolCvId);
+        }
 
         // Extract context_metadata if present
         if (parsedResponse.context_metadata) {

@@ -1,7 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { InternalServerErrorException } from '@nestjs/common';
-import { LlmProxyService } from './llm-proxy.service';
+import {
+  EmbeddingUnavailableError,
+  LlmProxyService,
+} from './llm-proxy.service';
+import { ValidationException } from '@aws-sdk/client-bedrock-runtime';
 import { LoggerService } from '../logger/logger.service';
 import { NotificationService } from './notification.service';
 import { ChatOpenAI } from '@langchain/openai';
@@ -1069,6 +1073,437 @@ describe('LlmProxyService', () => {
           },
         );
       });
+    });
+  });
+
+  describe('generateEmbeddings', () => {
+    let send: jest.Mock;
+
+    /** The texts one Bedrock request carried. */
+    const sentTexts = (call: unknown[]): string[] =>
+      (
+        JSON.parse(
+          String((call[0] as { input: { body: string } }).input.body),
+        ) as { texts: string[] }
+      ).texts;
+
+    /** A response with one vector per text, every entry the text's number. */
+    const respondWithTextNumbers = (command: {
+      input: { body: string };
+    }): Promise<{ body: Uint8Array }> => {
+      const { texts } = JSON.parse(command.input.body) as { texts: string[] };
+      const embeddings = texts.map((text) =>
+        new Array(1024).fill(Number(text.replace('text ', ''))),
+      );
+      return Promise.resolve({
+        body: new TextEncoder().encode(JSON.stringify({ embeddings })),
+      });
+    };
+
+    beforeEach(() => {
+      send = jest.fn(respondWithTextNumbers);
+      (service as any).bedrockClient = { send };
+    });
+
+    it('splits 200 texts into requests of 96, 96 and 8 and keeps their order', async () => {
+      const texts = Array.from({ length: 200 }, (_v, i) => `text ${i}`);
+
+      const result = await service.generateEmbeddings(texts, 'search_document');
+
+      expect(send.mock.calls.map((call) => sentTexts(call))).toEqual([
+        texts.slice(0, 96),
+        texts.slice(96, 192),
+        texts.slice(192),
+      ]);
+      expect(result).toHaveLength(200);
+      expect(result.map((vector) => vector[0])).toEqual(
+        texts.map((_text, i) => i),
+      );
+      expect(result.every((vector) => vector.length === 1024)).toBe(true);
+    });
+
+    it('sends the input type with every request', async () => {
+      const texts = Array.from({ length: 100 }, (_v, i) => `text ${i}`);
+
+      await service.generateEmbeddings(texts, 'search_query');
+
+      expect(send).toHaveBeenCalledTimes(2);
+      for (const call of send.mock.calls) {
+        const body = JSON.parse(
+          String((call[0] as { input: { body: string } }).input.body),
+        ) as { input_type: string };
+        expect(body.input_type).toBe('search_query');
+      }
+    });
+
+    it('returns nothing and sends nothing for no texts', async () => {
+      await expect(service.generateEmbeddings([])).resolves.toEqual([]);
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('rejects an empty or whitespace-only text before any request', async () => {
+      await expect(
+        service.generateEmbeddings(['text 1', '  ', 'text 2']),
+      ).rejects.toThrow('Text cannot be empty');
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('rejects a response with fewer vectors than texts, without retrying', async () => {
+      send.mockResolvedValueOnce({
+        body: new TextEncoder().encode(
+          JSON.stringify({ embeddings: [new Array(1024).fill(0.1)] }),
+        ),
+      });
+
+      await expect(
+        service.generateEmbeddings(['text 1', 'text 2']),
+      ).rejects.toThrow('Invalid embedding count: 1, expected 2');
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects a response with one vector of the wrong dimension', async () => {
+      send.mockResolvedValueOnce({
+        body: new TextEncoder().encode(
+          JSON.stringify({
+            embeddings: [new Array(1024).fill(0.1), new Array(512).fill(0.1)],
+          }),
+        ),
+      });
+
+      await expect(
+        service.generateEmbeddings(['text 1', 'text 2']),
+      ).rejects.toThrow('Invalid embedding dimension: 512, expected 1024');
+    });
+
+    it('cuts a text to the 2048 characters Bedrock accepts', async () => {
+      const long = `text 7 ${'a'.repeat(3000)}`;
+      // An emoji (two UTF-16 code units) across the cut is dropped whole.
+      const emojiAtCut = `${'b'.repeat(2047)}\u{1F600}c`;
+      send.mockResolvedValueOnce({
+        body: new TextEncoder().encode(
+          JSON.stringify({
+            embeddings: [1, 2, 3].map((n) => new Array(1024).fill(n)),
+          }),
+        ),
+      });
+
+      const result = await service.generateEmbeddings([
+        'text 1',
+        long,
+        emojiAtCut,
+      ]);
+
+      expect(result.map((vector) => vector[0])).toEqual([1, 2, 3]);
+
+      expect(sentTexts(send.mock.calls[0])).toEqual([
+        'text 1',
+        long.slice(0, 2048),
+        'b'.repeat(2047),
+      ]);
+    });
+
+    describe('failure types', () => {
+      it('fails with EmbeddingUnavailableError when throttling outlasts the retries', async () => {
+        jest.useFakeTimers();
+        try {
+          const throttlingError = new Error('Rate exceeded');
+          throttlingError.name = 'ThrottlingException';
+          send.mockRejectedValue(throttlingError);
+
+          const promise = service.generateEmbeddings(['text 1']);
+          const assertion = expect(promise).rejects.toBeInstanceOf(
+            EmbeddingUnavailableError,
+          );
+          await jest.advanceTimersByTimeAsync(3000);
+          await assertion;
+          expect(send).toHaveBeenCalledTimes(3);
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      it('fails with EmbeddingUnavailableError when there are no credentials', async () => {
+        const credentialsError = new Error(
+          'Could not load credentials from any providers',
+        );
+        credentialsError.name = 'CredentialsProviderError';
+        send.mockRejectedValue(credentialsError);
+
+        const failure = service.generateEmbeddings(['text 1']);
+
+        await expect(failure).rejects.toBeInstanceOf(EmbeddingUnavailableError);
+        await expect(failure).rejects.toThrow(
+          'Embedding generation failed: Could not load credentials from any providers',
+        );
+        expect(send).toHaveBeenCalledTimes(1);
+      });
+
+      it('fails with EmbeddingUnavailableError on a malformed response', async () => {
+        send.mockResolvedValueOnce({
+          body: new TextEncoder().encode(JSON.stringify({ embeddings: [] })),
+        });
+
+        await expect(
+          service.generateEmbeddings(['text 1']),
+        ).rejects.toBeInstanceOf(EmbeddingUnavailableError);
+      });
+
+      it('fails with a plain Error when Bedrock rejects the request as invalid', async () => {
+        send.mockRejectedValue(
+          new ValidationException({
+            message: 'Malformed input request',
+            $metadata: {},
+          }),
+        );
+
+        const failure = service.generateEmbeddings(['text 1']);
+
+        await expect(failure).rejects.toThrow(
+          'Embedding generation failed: Malformed input request',
+        );
+        await expect(failure).rejects.not.toBeInstanceOf(
+          EmbeddingUnavailableError,
+        );
+        expect(send).toHaveBeenCalledTimes(1);
+      });
+
+      it('fails with a plain Error for an empty text', async () => {
+        await expect(
+          service.generateEmbeddings(['']),
+        ).rejects.not.toBeInstanceOf(EmbeddingUnavailableError);
+      });
+    });
+
+    it('retries a throttled request and keeps the order', async () => {
+      jest.useFakeTimers();
+      try {
+        const throttlingError = new Error('Rate exceeded');
+        throttlingError.name = 'ThrottlingException';
+        // The second request (texts 96 to 99) is throttled once.
+        send
+          .mockImplementationOnce(respondWithTextNumbers)
+          .mockRejectedValueOnce(throttlingError);
+        const texts = Array.from({ length: 100 }, (_v, i) => `text ${i}`);
+
+        const promise = service.generateEmbeddings(texts);
+        await jest.advanceTimersByTimeAsync(1000);
+        const result = await promise;
+
+        expect(send).toHaveBeenCalledTimes(3);
+        expect(sentTexts(send.mock.calls[1])).toEqual(texts.slice(96));
+        expect(sentTexts(send.mock.calls[2])).toEqual(texts.slice(96));
+        expect(result.map((vector) => vector[0])).toEqual(
+          texts.map((_text, i) => i),
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
+
+  describe('generateEmbedding via Ollama', () => {
+    const originalBaseUrl = process.env.OLLAMA_BASE_URL;
+    const originalModel = process.env.OLLAMA_EMBEDDING_MODEL;
+    let fetchMock: jest.Mock;
+
+    const setEnv = (key: string, value: string | undefined) => {
+      const env = process.env as Record<string, string | undefined>;
+      if (value === undefined) delete env[key];
+      else env[key] = value;
+    };
+
+    beforeEach(() => {
+      // Trailing slash included on purpose: the base URL is user supplied and
+      // must not produce a double slash in the request path.
+      setEnv('OLLAMA_BASE_URL', 'http://localhost:11434/v1/');
+      setEnv('OLLAMA_EMBEDDING_MODEL', 'mxbai-embed-large');
+      fetchMock = jest.fn();
+      global.fetch = fetchMock as unknown as typeof fetch;
+    });
+
+    afterEach(() => {
+      setEnv('OLLAMA_BASE_URL', originalBaseUrl);
+      setEnv('OLLAMA_EMBEDDING_MODEL', originalModel);
+    });
+
+    it('calls the OpenAI-compatible endpoint and returns the vector', async () => {
+      const embedding = new Array(1024).fill(0).map(() => Math.random());
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ data: [{ embedding }] }),
+      });
+
+      const result = await service.generateEmbedding('test text');
+
+      expect(result).toEqual(embedding);
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('http://localhost:11434/v1/embeddings');
+      expect(JSON.parse(init.body as string)).toEqual({
+        model: 'mxbai-embed-large',
+        input: ['test text'],
+      });
+    });
+
+    it('rejects a model whose dimensions do not fit the column, naming it', async () => {
+      // nomic-embed-text emits 768, a common wrong choice.
+      setEnv('OLLAMA_EMBEDDING_MODEL', 'nomic-embed-text');
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: () =>
+          Promise.resolve({ data: [{ embedding: new Array(768).fill(0.1) }] }),
+      });
+
+      await expect(service.generateEmbedding('test text')).rejects.toThrow(
+        /nomic-embed-text.*not compatible/s,
+      );
+    });
+
+    it('surfaces an HTTP failure from Ollama', async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 404,
+        text: () => Promise.resolve('model not found'),
+      });
+
+      await expect(service.generateEmbedding('test text')).rejects.toThrow(
+        /Ollama embeddings request failed \(404\)/,
+      );
+    });
+
+    it('sends a batch as one request and keeps the order the response gives by index', async () => {
+      fetchMock.mockImplementation((_url: string, init: RequestInit) => {
+        const { input } = JSON.parse(init.body as string) as {
+          input: string[];
+        };
+        // Answer in reverse order: the index says which input each one is.
+        const data = input
+          .map((text, index) => ({
+            index,
+            embedding: new Array(1024).fill(Number(text.replace('text ', ''))),
+          }))
+          .reverse();
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ data }),
+        });
+      });
+      const texts = Array.from({ length: 100 }, (_v, i) => `text ${i}`);
+
+      const result = await service.generateEmbeddings(texts);
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(result.map((vector) => vector[0])).toEqual(
+        texts.map((_text, i) => i),
+      );
+    });
+
+    it('fails with a plain Error when Ollama rejects the request as invalid', async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 400,
+        text: () => Promise.resolve('input too long'),
+      });
+
+      const failure = service.generateEmbedding('test text');
+
+      await expect(failure).rejects.toThrow(
+        /Ollama embeddings request failed \(400\)/,
+      );
+      await expect(failure).rejects.not.toBeInstanceOf(
+        EmbeddingUnavailableError,
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries a 503 from Ollama, then fails with EmbeddingUnavailableError', async () => {
+      jest.useFakeTimers();
+      try {
+        fetchMock.mockResolvedValue({
+          ok: false,
+          status: 503,
+          text: () => Promise.resolve('loading model'),
+        });
+
+        const promise = service.generateEmbedding('test text');
+        const assertion = expect(promise).rejects.toBeInstanceOf(
+          EmbeddingUnavailableError,
+        );
+        await jest.advanceTimersByTimeAsync(3000);
+        await assertion;
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('falls back to Bedrock when no embedding model is named', async () => {
+      setEnv('OLLAMA_EMBEDDING_MODEL', undefined);
+      const embedding = new Array(1024).fill(0.2);
+      const send = jest.fn().mockResolvedValue({
+        body: new TextEncoder().encode(
+          JSON.stringify({ embeddings: [embedding] }),
+        ),
+      });
+      (service as unknown as { bedrockClient: unknown }).bedrockClient = {
+        send,
+      };
+
+      const result = await service.generateEmbedding('test text');
+
+      expect(result).toEqual(embedding);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('with no provider configured', () => {
+    beforeEach(() => {
+      jest.spyOn(configService, 'get').mockReturnValue({
+        availableProviders: [],
+        providers: {},
+        costs: {},
+      });
+    });
+
+    it('fails with a message naming what to set, rather than an undefined provider', () => {
+      expect(() => service.getChatModel('fast')).toThrow(
+        /No LLM provider is configured/,
+      );
+      expect(() => service.getChatModel('fast')).toThrow(/OLLAMA_BASE_URL/);
+    });
+  });
+
+  describe('resolvePreferredProvider', () => {
+    it('returns the preferred provider when it is configured', () => {
+      expect(service.resolvePreferredProvider('gemini')).toBe('gemini');
+    });
+
+    it('substitutes an available provider when the preferred one is not configured', () => {
+      // A deployment serving only local models has no Gemini to fall back on,
+      // but the internal task that prefers it should still run.
+      jest.spyOn(configService, 'get').mockReturnValue({
+        availableProviders: ['ollama'],
+        providers: {
+          ollama: {
+            baseURL: 'http://localhost:11434/v1',
+            apiKey: 'ollama',
+            models: { fast: 'gpt-oss:20b', quality: 'gpt-oss:120b' },
+          },
+        },
+        costs: {},
+      });
+
+      expect(service.resolvePreferredProvider('gemini')).toBe('ollama');
+    });
+
+    it('returns undefined when no provider is configured at all', () => {
+      jest.spyOn(configService, 'get').mockReturnValue({
+        availableProviders: [],
+        providers: {},
+        costs: {},
+      });
+
+      expect(service.resolvePreferredProvider('gemini')).toBeUndefined();
     });
   });
 });

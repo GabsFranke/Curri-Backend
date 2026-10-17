@@ -1,0 +1,355 @@
+{
+  "data": [
+    {
+      "id": "cdba81bf-1639-4aa2-9ef7-9356a8a6ee64",
+      "title": "Senior Software Engineer, Security Platform",
+      "descriptionPlain": "The salary range for this role is $5,000 - $9,500 per month (Gross in USD)\n\nAbout Sezzle:\n\nWith a mission to financially empower the next generation, Sezzle is revolutionizing the shopping experience beyond payments, blending cutting-edge tech with seamless, interest-free installment plans that make shopping smarter and more accessible. We’re not just transforming payments; we’re redefining how people discover, interact with, and purchase the things they love while driving real impact on merchant sales through increased conversions and higher order values. As we continue to shape the future of",
+      "summary": "The Senior Software Engineer, Security Platform will build, operate, and maintain security services, an event-driven platform, and security gates for CI pipelines, primarily using Golang and Python on AWS and Kubernetes. Responsibilities include integrating scanning and remediation workflows, building agentic triage automation, contributing to threat modeling and secure design reviews, and participating in on-call rotations.",
+      "locations": [
+        {
+          "workLocation": "remote",
+          "addressCountry": "AR"
+        }
+      ],
+      "remoteType": "remote",
+      "skills": {
+        "soft_skills": [
+          "High Standards",
+          "Adaptability",
+          "Communication",
+          "Respectfulness",
+          "Resilience"
+        ],
+        "primary_skills": [
+          "Golang",
+          "Python",
+          "Backend Software Engineering",
+          "Event-Driven Architecture",
+          "NATS",
+          "Kubernetes",
+          "AWS",
+          "CI/CD",
+          "GitLab CI",
+          "Web Application Security"
+        ],
+        "secondary_skills": [
+          "Kafka",
+          "Software Composition Analysis (SCA",
+          "Secret Scanning",
+          "Container Security Scanning",
+          "Infrastructure as Code (IaC) Scanning",
+          "Artificial Intelligence",
+          "PCI DSS",
+          "SOC 2",
+          "Software Bill of Materials (SBOM",
+          "Policy as Code"
+        ]
+      },
+      "benefits": [],
+      "salary": {
+        "max": 9500,
+        "min": 5000,
+        "period": "monthly",
+        "currency": "USD"
+      },
+      "experienceLevel": "senior",
+      "employmentType": "full_time",
+      "minYearsExperience": 6,
+      "educationRequirement": null,
+      "industry": [
+        "finance_banking",
+        "retail_ecommerce",
+        "technology_software"
+      ],
+      "inLanguage": ["en"],
+      "hasVisaSponsorship": null,
+      "hasRelocation": null,
+      "requiresTravel": null,
+      "travelPercentage": null,
+      "postedAt": 1791940195,
+      "expiresAt": null,
+      "listedAt": 1791943837,
+      "closedAt": null,
+      "applyUrl": "https://job-boards.greenhouse.io/sezzle/jobs/8031664003",
+      "status": "active",
+      "companies": [
+        {
+          "name": "sezzle.com",
+          "website": "sezzle.com"
+        }
+      ]
+    },
+    {
+      "id": "5d6c91ac-fa9c-4d90-b3f4-af11f6cf1834",
+      "title": "Backend Software Engineer, DevOps",
+      "descriptionPlain": "Position available for candidates based in La Plata, Bahía Blanca, CABA, Córdoba, Rosario, or Mendoza.\n\n\nFrom creating the toolchain and coding automations used by our developers and cloud engineers, to designing and managing the environments used by our applications, DevOps plays a fundamental role in building and maintaining Avature.\n\n\nAs Backend Software Engineer, you will be heavily involved in those tasks, while ensuring clear communication between our infrastructure and delivery teams, and enabling collaboration across multiple engineering teams.\n\n\nYour challenges and objectives:\n\n -",
+      "summary": "The Backend Software Engineer, DevOps will develop automation and system tools, create and maintain deployment environments and CI/CD pipelines, and design distributed systems and integrations. The role also supports infrastructure and delivery teams through communication, code reviews, and deployment best practices.",
+      "locations": [
+        {
+          "workLocation": "hybrid",
+          "addressCountry": "AR",
+          "addressLocality": "La Plata"
+        },
+        {
+          "workLocation": "hybrid",
+          "addressCountry": "AR",
+          "addressLocality": "Bahía Blanca"
+        },
+        {
+          "workLocation": "hybrid",
+          "addressCountry": "AR",
+          "addressLocality": "Buenos Aires"
+        },
+        {
+          "workLocation": "hybrid",
+          "addressCountry": "AR",
+          "addressLocality": "Córdoba"
+        },
+        {
+          "workLocation": "hybrid",
+          "addressCountry": "AR",
+          "addressLocality": "Rosario"
+        },
+        {
+          "workLocation": "hybrid",
+          "addressCountry": "AR",
+          "addressLocality": "Mendoza"
+        }
+      ],
+      "remoteType": "hybrid",
+      "skills": {
+        "soft_skills": [
+          "Communication",
+          "Analytical Thinking",
+          "Troubleshooting",
+          "Collaboration",
+          "Curiosity"
+        ],
+        "primary_skills": [
+          "Software Development",
+          "Structured Programming Languages",
+          "Linux",
+          "Infrastructure Management",
+          "System Automation",
+          "Virtualization",
+          "Continuous Integration and Continuous Delivery",
+          "Distributed Systems",
+          "Configuration Management",
+          "Code Review"
+        ],
+        "secondary_skills": [
+          "PHP",
+          "Java",
+          "Python",
+          "AWS",
+          "KVM",
+          "LXD",
+          "Docker",
+          "Puppet",
+          "Packer",
+          "Terraform"
+        ]
+      },
+      "benefits": [
+        "flexible_work_hours",
+        "remote_work_hybrid_work_options",
+        "paid_time_off_vacation_personal_days",
+        "parental_leave",
+        "health_insurance",
+        "professional_development",
+        "other_benefits"
+      ],
+      "salary": null,
+      "experienceLevel": "mid",
+      "employmentType": "full_time",
+      "minYearsExperience": null,
+      "educationRequirement": null,
+      "industry": ["technology_software"],
+      "inLanguage": ["en"],
+      "hasVisaSponsorship": null,
+      "hasRelocation": null,
+      "requiresTravel": null,
+      "travelPercentage": null,
+      "postedAt": 1791475856,
+      "expiresAt": null,
+      "listedAt": 1791506587,
+      "closedAt": null,
+      "applyUrl": "https://careers.avature.net/en_US/main/JobDetail/Argentina-Backend-Software-Engineer-DevOps-Argentina/7055",
+      "status": "active",
+      "companies": [
+        {
+          "name": "avature.net",
+          "website": "avature.net"
+        }
+      ]
+    },
+    {
+      "id": "838cdef9-2c29-4570-b51c-bd3d5e8f46df",
+      "title": "Sr Software Engineer",
+      "descriptionPlain": "Como Software Engineer  en Mercado Libre, diseñarás y escalarás sistemas innovadores y seguros que resuelven problemas reales y de alto impacto. Trabajarás en un entorno dinámico con tecnología de vanguardia, aplicando buenas prácticas de ingeniería, modelos de IA propios y aprendizaje continuo, con el propósito de democratizar el comercio electrónico y los servicios financieros en América Latina.\n\nImagináte emprendiendo proyectos desafiantes, dinámicos e innovadores y siendo responsable de:\n\n - Diseñar y desarrollar soluciones end-to-end escalables, incluyendo frontend, backend y APIs, para",
+      "summary": "Senior Software Engineer at Mercado Libre designing and scaling secure, high-impact systems across frontend, backend, APIs, and cloud services. Responsibilities include building internal applications and geospatial services, improving data warehouse and metrics processes, and integrating AI components and services.",
+      "locations": [
+        {
+          "workLocation": "hybrid",
+          "addressCountry": "CO",
+          "addressLocality": "Bogotá"
+        },
+        {
+          "workLocation": "hybrid",
+          "addressCountry": "AR",
+          "addressLocality": "Buenos Aires"
+        }
+      ],
+      "remoteType": "hybrid",
+      "skills": {
+        "soft_skills": ["Autonomy", "Ownership", "Continuous Learning"],
+        "primary_skills": [
+          "Software Development",
+          "Frontend Architecture",
+          "Backend Architecture",
+          "API Development",
+          "Microservices",
+          "Cloud Computing",
+          "AI Agents",
+          "ADK",
+          "Headless Execution",
+          "Technical Leadership"
+        ],
+        "secondary_skills": [
+          "Fury",
+          "Generative AI",
+          "Data Warehousing",
+          "Metrics",
+          "Geospatial Services",
+          "Anomaly Detection",
+          "Data-Driven Decision Making"
+        ]
+      },
+      "benefits": [],
+      "salary": null,
+      "experienceLevel": "senior",
+      "employmentType": "full_time",
+      "minYearsExperience": null,
+      "educationRequirement": null,
+      "industry": [
+        "technology_software",
+        "retail_ecommerce",
+        "finance_banking"
+      ],
+      "inLanguage": ["es"],
+      "hasVisaSponsorship": null,
+      "hasRelocation": null,
+      "requiresTravel": null,
+      "travelPercentage": null,
+      "postedAt": 1791413050,
+      "expiresAt": null,
+      "listedAt": 1791928359,
+      "closedAt": null,
+      "applyUrl": "https://mercadolibre.eightfold.ai/careers/job/44855554",
+      "status": "active",
+      "companies": [
+        {
+          "name": "MercadoLibre",
+          "website": "mercadolibre.com"
+        }
+      ]
+    },
+    {
+      "id": "dd472f60-b3ef-4233-b136-a4cc2ecdef2d",
+      "title": "Staff Software Engineer, IDSM",
+      "descriptionPlain": "Who we are\n\nAt Domino, we build software that helps the largest, AI-driven organizations build and operate advanced data science and AI solutions at scale. Our platform integrates a streamlined model development environment, MLOps capabilities, and novel features for collaboration, reuse, and reproducibility - all of which make data science teams more productive, reduce time to value, and ensure compliance. Our customers - like Johnson & Johnson, GSK, Bristol Myers, UBS, FINRA and the US Navy - are using our software to solve some of the most important challenges in the world, such as",
+      "summary": "Domino is hiring a Staff Software Engineer for its Model Development Lifecycle Team, building software that supports the development, deployment, monitoring, and management of machine learning models. The role focuses on scalable back-end systems, APIs, cloud deployments, model integrations, performance, and CI/CD, while collaborating with customers and cross-functional teams.",
+      "locations": [
+        {
+          "workLocation": "remote",
+          "addressCountry": "US"
+        },
+        {
+          "workLocation": "remote",
+          "addressCountry": "CA"
+        },
+        {
+          "workLocation": "remote",
+          "addressCountry": "AR"
+        }
+      ],
+      "remoteType": "remote",
+      "skills": {
+        "soft_skills": [
+          "Collaboration",
+          "Growth Mindset",
+          "Truthfulness",
+          "Creativity",
+          "Teaching"
+        ],
+        "primary_skills": [
+          "Artificial Intelligence",
+          "Machine Learning",
+          "Distributed Computing",
+          "Back-End Systems",
+          "API Development",
+          "Performance Optimization",
+          "Docker",
+          "Kubernetes",
+          "Software Testing",
+          "Continuous Integration and Continuous Deployment"
+        ],
+        "secondary_skills": [
+          "Apache Spark",
+          "Azure Machine Learning",
+          "Amazon SageMaker",
+          "Amazon Web Services",
+          "Microsoft Azure",
+          "Google Cloud Platform",
+          "Ray",
+          "gRPC",
+          "REST"
+        ]
+      },
+      "benefits": [
+        "stock_options_equity",
+        "performance_bonuses",
+        "pensions_401k",
+        "health_insurance",
+        "dental_insurance",
+        "vision_care",
+        "wellness_program"
+      ],
+      "salary": {
+        "max": 235000,
+        "min": 200000,
+        "period": "annual",
+        "currency": "USD"
+      },
+      "experienceLevel": "lead",
+      "employmentType": "full_time",
+      "minYearsExperience": 8,
+      "educationRequirement": null,
+      "industry": ["technology_software"],
+      "inLanguage": ["en"],
+      "hasVisaSponsorship": null,
+      "hasRelocation": null,
+      "requiresTravel": null,
+      "travelPercentage": null,
+      "postedAt": 1791393069,
+      "expiresAt": null,
+      "listedAt": 1791551260,
+      "closedAt": null,
+      "applyUrl": "https://app.careerpuck.com/job-board/domino-data-lab/job/8230498?gh_jid=8230498",
+      "status": "active",
+      "companies": [
+        {
+          "name": "domino.ai",
+          "website": "domino.ai"
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "count": 4,
+    "nextCursor": "eyJpZCI6ImQ3MWZhY2UzLWRmNzgtNDE4OS1hNWRjLWQ5ZjJlODY2NGNkNSIsInNvcnRWYWx1ZSI6IjE3OTEzMzAyNTIiLCJ0aWVCcmVha2VyIjoiMjAyNi0xMC0wN1QwMTowMjowMy42MTcwMDIifQ==",
+    "hasMore": true,
+    "requestTimeMs": 327,
+    "lastUpdatedAt": "2026-10-15T02:18:50.862Z"
+  }
+}

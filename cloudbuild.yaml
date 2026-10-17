@@ -12,6 +12,36 @@ steps:
       - 'push'
       - 'us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
 
+  # The board index: a Cloud Run Job on the same image, started daily by
+  # Cloud Scheduler (set up once by hand). Each build updates its image.
+  # It reads the service's one secrets file: its command copies
+  # /secrets/app-env to /app/.env, as the image's CMD does for the service,
+  # so every setting (JOBS_ variables included) lives in
+  # curri-backend-secrets only. Without --service-account, the job runs as
+  # the project's default compute account. If the backend service runs as
+  # another account, add --service-account=<that address> to this step.
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'jobs'
+      - 'deploy'
+      - 'curri-board-index'
+      - '--image=us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
+      - '--region=us-central1'
+      - '--command=sh'
+      - '--args=-c,cat /secrets/app-env > /app/.env && exec node dist/src/board-index.main.js'
+      - '--cpu=1'
+      - '--memory=1Gi'
+      - '--task-timeout=24h'
+      - '--max-retries=1'
+      - '--parallelism=1'
+      - '--tasks=1'
+      - '--vpc-connector=curri-vpc-connector'
+      - '--vpc-egress=private-ranges-only'
+      - '--set-cloudsql-instances=curri-vertex:us-central1:curri-db'
+      - '--set-secrets=/secrets/app-env=curri-backend-secrets:latest'
+
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: gcloud
     args:
@@ -27,6 +57,9 @@ steps:
       - '--concurrency=80'
       - '--timeout=300'
       - '--cpu-boost'
+      # CPU between requests: search and match runs, the queue sweeper and
+      # the rate refresh keep working after a response (job-run.scheduler.ts).
+      - '--no-cpu-throttling'
       - '--allow-unauthenticated'
       - '--vpc-connector=curri-vpc-connector'
       - '--add-cloudsql-instances=curri-vertex:us-central1:curri-db'

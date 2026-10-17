@@ -24,12 +24,12 @@ import { SubscriptionModule } from './subscription/subscription.module';
 import { UsageTrackingModule } from './usage-tracking/usage-tracking.module';
 import { LlmProxyModule } from './llm-proxy/llm-proxy.module';
 import { TestModule } from './test/test.module';
-import { ProfileImportAgentModule } from './agent/profile-importer/profile-import-agent.module';
 import { AgentStreamingModule } from './agent/agent-streaming/agent-streaming.module';
 import { ModelsConfigModule } from './models-config/models-config.module';
 import { UiActionQueueModule } from './agent/agent-streaming/services/ui-action-queue.module';
 import { TestingModule } from './agent/testing/testing.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
+import { JobsModule } from './jobs/jobs.module';
 import { CustomThrottlerGuard } from './common/guards/throttle.guard';
 import { RequestContextModule } from './common/request-context/request-context.module';
 import { RequestContextInterceptor } from './common/request-context/request-context.interceptor';
@@ -114,9 +114,9 @@ import { RequestContextInterceptor } from './common/request-context/request-cont
     TestModule,
     AgentStreamingModule,
     ModelsConfigModule,
-    ProfileImportAgentModule,
     TestingModule,
     WaitlistModule,
+    JobsModule,
     LoggerModule,
   ],
   controllers: [AppController],

@@ -1,0 +1,167 @@
+{
+  "title": "Workable",
+  "totalSize": 134,
+  "nextPageToken": "eyJzZWFyY2hBdCI6IjIwMjYtMTAtMTRUMjE6NTk6NTkuOTk5WiIsIm9mZnNldCI6WzE2LjQ2Mjg0MSwwLDE3ODkxNDI5MjU3NzQsImVlODQzYzNhLTg4NmYtNGUxMC05MzIwLWIwNTdjYWI1ZGNiYiJdfQ==",
+  "jobs": [
+    {
+      "department": "ZSC",
+      "id": "6ea724e2-60aa-4643-8f97-4d5d26c89673",
+      "title": "Senior Python Backend Developer / ML Engineer (IR-535)",
+      "state": "published",
+      "description": "<p>Our customer's product is an AI-powered platform that helps businesses make better decisions and work more efficiently. It uses advanced analytics and machine learning to analyze large amounts of data and provide useful insights and predictions. The platform is widely used in various industries, including healthcare, to optimize processes, improve customer experiences, and support innovation. It integrates easily with existing systems, making it easier for teams to make quick, data-driven decisions to deliver cutting-edge solutions.</p>",
+      "employmentType": "Full-time",
+      "benefitsSection": "<p></p><ul><li>Awesome projects with an impact</li><li>Udemy courses of your choice</li><li>Team-buildings, events, marathons &amp; charity activities to connect and recharge</li><li>Workshops, trainings, expert knowledge-sharing that keep you growing</li><li>Clear career path </li><li>Absence days for work-life balance</li>",
+      "requirementsSection": "<p></p><ul><li>Bachelor’s or Master’s degree in Computer Science or a related field.</li><li>Strong Python coding skills - 7+ years.</li><li>2+ years of hands-on experience with machine learning and production LLM systems.</li><li>Experience building backend APIs with FastAPI, async patterns, rate limiting, and SQLAlchemy - 3+ years.</li><li>Experience designing maintainable and extensible systems using dependency injection, interfaces, and abstract base classes.</li><li>Experience with vector databases such as Pinecone, Weaviate, or Chroma, as well as hybrid search.</li>",
+      "url": "https://jobs.workable.com/view/eEvkqpUEbw95yHaRXuey5B/remote-senior-python-backend-developer-%2F-ml-engineer-(ir-535)-in-brazil-at-intellectsoft",
+      "language": "en",
+      "locations": [
+        "TELECOMMUTE",
+        "Brazil"
+      ],
+      "location": {
+        "city": "",
+        "subregion": null,
+        "countryName": "Brazil"
+      },
+      "created": "2026-07-15T13:58:25.329Z",
+      "updated": "2026-07-15T13:58:25.329Z",
+      "isFeatured": false,
+      "workplace": "remote",
+      "company": {
+        "id": "1485fa9d-e0f3-4656-b21d-0e9ce6efc4b1",
+        "title": "Intellectsoft",
+        "website": "https://www.intellectsoft.net",
+        "image": "https://workablehr.s3.amazonaws.com/uploads/account/logo/15019/logo",
+        "url": "https://jobs.workable.com/company/3wZqyZEj3p62m8RbmBhcUM/jobs-at-intellectsoft"
+      }
+    },
+    {
+      "department": "Engineering",
+      "id": "a8008157-b50c-4d9c-9f60-b617b54ae471",
+      "title": "Remote Contractor - Full Stack Software Developer",
+      "state": "published",
+      "description": "<p>At <strong>Stack Builders</strong>, we’re an <strong>international software consultancy</strong> that helps globally admired companies <strong>build exceptional software.</strong> We’re looking for a <strong>collaborative Software Developer</strong> who will work on<strong> backend-focused maintenance</strong> and <strong>development</strong>, help keep the platform reliable, and <strong>contribute</strong> to practical <strong>improvements</strong> across the team’s web and AI workflows. Learn more about us <a href=\"https://www.stackbuilders.com/international-team/\" target=\"_blank\" rel=\"nofollow noreferrer noopener\"><strong>here</strong></a><strong>! </strong></p>",
+      "employmentType": "Full-time",
+      "benefitsSection": "<p><strong>Why Join Us:</strong></p><ul><li>100% remote and flexible modality.</li><li>A human-centered experience in a people-first company.</li><li>Challenging, full-time, and long-term projects with globally admired companies.</li><li>The opportunity to influence technical direction across multiple engineering teams and client projects.</li>",
+      "requirementsSection": "<p><strong>What we’re looking for:</strong></p><ul><li>6+ years of professional software development experience.</li><li>2+ years developing software using Java (Maven) and Node.js.</li><li>Full-stack software development experience, with expertise in building production-grade applications across frontend and backend technologies.</li><li>Strong critical thinking when evaluating and applying AI technologies, with proven experience using Generative AI to improve software delivery while maintaining engineering quality.</li>",
+      "url": "https://jobs.workable.com/view/mKfcuDRSFRyJVG3PV8vxjH/remote-contractor---full-stack-software-developer-in-s%C3%A3o-paulo-at-stack-builders",
+      "language": "en",
+      "locations": [
+        "TELECOMMUTE",
+        "São Paulo, São Paulo, Brazil"
+      ],
+      "location": {
+        "city": "São Paulo",
+        "subregion": "São Paulo",
+        "countryName": "Brazil"
+      },
+      "created": "2026-10-13T16:14:07.774Z",
+      "updated": "2026-10-13T16:14:07.774Z",
+      "isFeatured": false,
+      "workplace": "remote",
+      "company": {
+        "id": "7432a0b4-cc4d-4e24-8fd7-14b5b4d8bf2a",
+        "title": "Stack Builders",
+        "website": "https://www.stackbuilders.com/join-us/",
+        "image": "https://workablehr.s3.amazonaws.com/uploads/account/logo/193690/logo",
+        "url": "https://jobs.workable.com/company/fmdF91gQJCMFCJQ21FXjbo/jobs-at-stack-builders"
+      }
+    },
+    {
+      "id": "428c2acb-9991-4a51-a366-8d9821b42e00",
+      "title": "Outsystems Developer ( Intermediate / Senior )",
+      "state": "published",
+      "description": "<p>99x Brazil is on the lookout for skilled Intermediate and Senior Outsystems Developer. As a part of our dynamic team, you will play a vital role in the design, development, and maintenance of applications using the Outsystems platform. You will collaborate with a talented group of developers and designers to deliver high-quality software solutions that meet client requirements.</p><p>In this job you will master OutSystems Platform technology in conjunction with modern software engineering practices for developing web and mobile business applications in the context of agile projects.</p><p></p>",
+      "employmentType": "Full-time",
+      "benefitsSection": "<ul><li>Your pick when it comes to employment models: CLT/PJ/Cooperativa;</li><li>We provide resources for you to grow and learn on the job, including online courses, mentoring, and the latest gen laptops;</li><li>A fully remote work environment with flexible working hours;</li><li>Bonus for any referrals that we end up hiring;</li></ul><p></p>",
+      "requirementsSection": "<ul><li>Advanced English, written and spoken (mandatory).</li><li>Bachelor's degree in Computer Science or a related field.</li><li>Great communication skills; </li><li>Transparency and ability to establish trust and supportive relationships; </li><li>Strong quality orientation and attention to detail; </li><li>Understanding of solution architecture and design, and web and mobile application performance. </li><li>More than 3 years experience, in web and/or mobile application programing;; </li><li>BS/BA in computer science or similar </li>",
+      "url": "https://jobs.workable.com/view/9dBUZWaA5MRSYMv3JCUxLd/remote-outsystems-developer-(-intermediate-%2F-senior-)-in-s%C3%A3o-paulo-at-99x-brazil",
+      "language": "en",
+      "locations": [
+        "TELECOMMUTE",
+        "São Paulo, Brazil"
+      ],
+      "location": {
+        "city": "São Paulo",
+        "subregion": null,
+        "countryName": "Brazil"
+      },
+      "created": "2026-10-08T14:48:56.860Z",
+      "updated": "2026-10-08T14:48:56.860Z",
+      "isFeatured": false,
+      "workplace": "remote",
+      "company": {
+        "id": "b297ac32-7847-4047-bbd0-50adbfa8486c",
+        "title": "99x Brazil",
+        "website": "https://99x.io/brazil/en",
+        "image": "https://workablehr.s3.amazonaws.com/uploads/account/logo/517614/logo",
+        "url": "https://jobs.workable.com/company/o46v8cTo8oqXp2WFZKR6o5/jobs-at-99x-brazil"
+      }
+    },
+    {
+      "department": "CoDev",
+      "id": "28c63627-7e65-4a6a-9ce6-5a38c86a43b5",
+      "title": "PixiJS Game Developer",
+      "state": "published",
+      "description": "<p><img src=\"https://workablehr.s3.amazonaws.com/uploads/photos/302673/b4278d0ded10265affb06ed198a7366f.png\" width=\"738px\" height=\"auto\" style=\"width:738px;height:auto\" /></p><p><em><strong>*Applications and CVs/resumes MUST be submitted in English to be considered*</strong></em></p><p>This is a <strong>3-month freelance engagement</strong>, working <strong>40 hours per week</strong>, and is <strong>fully remote within Brazil, </strong>looking to start within 2 weeks. </p><p><em><strong>We are not looking for a vibe coder. </strong></em></p><p></p>",
+      "employmentType": "Contract",
+      "benefitsSection": "<ul><li>Competitive Hourly Rate</li><li>Dynamic, multicultural and fun environment.</li><li>You will be working for the world's leading provider of game services.</li><li>We empower our people and offer regular progression opportunities to ensure our employees flourish.</li></ul><p></p>",
+      "requirementsSection": "<p><strong>What we are looking for: </strong></p><ul><li>Strong experience using <strong>PixiJS</strong></li><li>Good working knowledge of <strong>Git</strong> and collaborative development workflows</li><li><strong>GSAP</strong> for animation and tweening</li><li><strong>Howler.js</strong> for audio integration</li><li><strong>Vitest</strong> and/or <strong>Playwright</strong> for testing and quality assurance</li><li>Analytics and monitoring tools such as <strong>PostHog</strong> and <strong>Sentry</strong></li></ul><p></p><p><strong>Nice to Haves: </strong></p>",
+      "url": "https://jobs.workable.com/view/632F1dd5TGpE4zpWbvGcAD/remote-pixijs-game-developer-in-s%C3%A3o-paulo-at-side",
+      "language": "en",
+      "locations": [
+        "TELECOMMUTE",
+        "São Paulo, São Paulo, Brazil"
+      ],
+      "location": {
+        "city": "São Paulo",
+        "subregion": "São Paulo",
+        "countryName": "Brazil"
+      },
+      "created": "2026-10-01T14:51:43.968Z",
+      "updated": "2026-10-01T14:51:43.968Z",
+      "isFeatured": false,
+      "workplace": "remote",
+      "company": {
+        "id": "cf0442b5-4c1a-4872-aac1-4f6e2af8d5d4",
+        "title": "Side",
+        "website": "https://www.side.inc",
+        "image": "https://workablehr.s3.amazonaws.com/uploads/account/logo/302673/logo",
+        "url": "https://jobs.workable.com/company/ryEW8icxs3mdwJYB31Ab5U/jobs-at-side"
+      }
+    },
+    {
+      "department": "TuxCare",
+      "id": "19aba316-bd11-4100-880b-3e670769c102",
+      "title": "Kernel Developer - KernelCare ELS team (remote work, LATAM)",
+      "state": "published",
+      "description": "<p><strong>TuxCare</strong> offers a comprehensive portfolio of security solutions for Linux and open-source software designed for enterprise organizations. With TuxCare, companies can automate live vulnerability patching, minimize downtime, ensure security and compliance, and rely on a team with deep expertise in Linux security. The solutions cover the most popular Linux distributions, end-of-life systems, programming languages, and more.<br />Learn more at:<a href=\"https://tuxcare.com/\" rel=\"nofollow noreferrer noopener\"> https://tuxcare.com/</a></p>",
+      "employmentType": "",
+      "benefitsSection": "<p><strong>What's in it for you?</strong></p><ul><li>A focus on professional development.</li><li>Interesting and challenging projects.</li><li>Fully remote work with flexible working hours, that allows you to schedule your day and work from any location worldwide.</li><li>Paid 24 days of vacation per year, 10 days of national holidays, and unlimited sick leaves.</li>",
+      "requirementsSection": "<p><strong>Must Have</strong></p><ul><li>Strong C programming and Linux debugging skills.</li><li>Practical Linux kernel development, patching, or backporting experience.</li><li>Confident use of Git, GNU build tools, and standard Linux development utilities.</li><li>Experience building Linux kernels or distribution packages.</li><li>Automation experience with Python, Go, Shell, or a similar language.</li><li>Some experience with agentic or AI-assisted development and a clear approach to validating generated output.</li>",
+      "url": "https://jobs.workable.com/view/4aRx3reTto6Egkovdup3vh/kernel-developer---kernelcare-els-team-(remote-work%2C-latam)-in-bras%C3%ADlia-at-cloudlinux",
+      "language": "en",
+      "locations": [
+        "TELECOMMUTE",
+        "Brasília, Brasília, Brazil"
+      ],
+      "location": {
+        "city": "Brasília",
+        "subregion": "Brasília",
+        "countryName": "Brazil"
+      },
+      "created": "2026-09-08T13:55:35.087Z",
+      "updated": "2026-09-08T13:55:35.087Z",
+      "isFeatured": false,
+      "workplace": "remote",
+      "company": {
+        "id": "de96ad05-a4db-4fb2-b905-361995090aa8",
+        "title": "Cloudlinux",
+        "website": "https://www.cloudlinux.com/",
+        "image": "https://workablehr.s3.amazonaws.com/uploads/account/logo/553117/logo",
+        "url": "https://jobs.workable.com/company/tucwPFE7kmxGFFNWrBQrS1/jobs-at-cloudlinux"
+      }
+    }
+  ],
+  "autoAppliedFilters": {}
+}

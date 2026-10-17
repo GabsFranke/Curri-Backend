@@ -1,0 +1,82 @@
+import { Injectable } from '@nestjs/common';
+import type { JobSearchRun } from '@prisma/client';
+import { PrismaService } from '../../../database/prisma.service';
+import { JobSearchService } from '../../shared/services/job-search.service';
+import { SearchRunSummaryDto, SearchStatusDto } from '../core/dto/status.dto';
+import {
+  FREE_MATCH_JOB_LIMIT,
+  PAID_MATCH_JOB_LIMIT,
+  PROFILE_SECTIONS_REQUIRED,
+} from '../core/jobs-dashboard.constants';
+import { JobsUserStateService } from '../jobs-user-state.service';
+
+/** Search run statuses that count as a finished search with results. */
+export const FINISHED_SEARCH_RUN_STATUSES = ['completed', 'partial'] as const;
+
+/**
+ * `GET search-status`: free-match state, profile completeness, the latest
+ * finished search run and the registered providers. Reads only; it never
+ * calls a provider or a model, and it does not recover expired runs (the
+ * runs routes do).
+ */
+@Injectable()
+export class JobsStatusService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly userState: JobsUserStateService,
+    private readonly jobSearchService: JobSearchService,
+  ) {}
+
+  async getStatus(userId: string): Promise<SearchStatusDto> {
+    const [freeMatchUsed, profileSectionsFilled, savedSearchesCount, lastRun] =
+      await Promise.all([
+        this.userState.isFreeMatchUsed(userId),
+        this.userState.countFilledSections(userId),
+        this.prisma.savedJobSearch.count({ where: { auth0_user_id: userId } }),
+        this.latestCompletedRun(userId),
+      ]);
+
+    return {
+      freeMatchAvailable:
+        !freeMatchUsed && profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED,
+      freeMatchUsed,
+      profileSectionsFilled,
+      profileSectionsRequired: PROFILE_SECTIONS_REQUIRED,
+      freeMatchJobLimit: FREE_MATCH_JOB_LIMIT,
+      paidMatchJobLimit: PAID_MATCH_JOB_LIMIT,
+      savedSearchesCount,
+      hasPreviousSearch: lastRun !== null,
+      lastCompletedRun: lastRun ? toSearchRunSummary(lastRun) : null,
+      providers: this.jobSearchService.getRegisteredSources(),
+    };
+  }
+
+  /**
+   * The user's newest `completed` or `partial` search run (by creation), or
+   * null. Its `started_at` is the "new" cut-off of the feed (D11).
+   */
+  latestCompletedRun(userId: string): Promise<JobSearchRun | null> {
+    return this.prisma.jobSearchRun.findFirst({
+      where: {
+        auth0_user_id: userId,
+        status: { in: [...FINISHED_SEARCH_RUN_STATUSES] },
+      },
+      orderBy: { created_at: 'desc' },
+    });
+  }
+}
+
+/**
+ * A finished run as `SearchRunSummary`. A finished run always has both
+ * timestamps; the creation and last update times stand in defensively.
+ */
+function toSearchRunSummary(run: JobSearchRun): SearchRunSummaryDto {
+  return {
+    id: run.id,
+    status: run.status === 'partial' ? 'partial' : 'completed',
+    startedAt: (run.started_at ?? run.created_at).toISOString(),
+    finishedAt: (run.finished_at ?? run.updated_at).toISOString(),
+    postingsFound: run.postings_found,
+    newPostings: run.new_postings,
+  };
+}

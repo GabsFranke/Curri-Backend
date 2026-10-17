@@ -1,0 +1,135 @@
+{
+  "id": "744000155611429",
+  "name": "Resell Partner Manager ",
+  "uuid": "e2fb1417-e435-4b46-af7c-c6ecfafcff9c",
+  "jobId": "938126a3-9d2a-485e-9722-0b71263dd125",
+  "jobAdId": "b6ff5fd2-8fcc-4f86-b4a4-673044a668cb",
+  "defaultJobAd": true,
+  "refNumber": "JB0076233",
+  "company": {
+    "name": "ServiceNow",
+    "identifier": "ServiceNow"
+  },
+  "location": {
+    "city": "Staines",
+    "country": "gb",
+    "address": "Strata Building 1 Bridge Street Ground Floor and First Floor",
+    "postalCode": "TW18 4TW",
+    "remote": false,
+    "hybrid": false,
+    "fullLocation": "Staines, , United Kingdom"
+  },
+  "customField": [
+    {
+      "fieldId": "60345fa28b4ba8595bef1863",
+      "fieldLabel": "Recruiting Team",
+      "valueId": "professional",
+      "valueLabel": "Professional"
+    },
+    {
+      "fieldId": "60345e1a0b24a127cbdfa148",
+      "fieldLabel": "Employee Type",
+      "valueId": "0082f6cbe6154da19322cbab1f6aa5af",
+      "valueLabel": "Regular"
+    },
+    {
+      "fieldId": "5f63a78f1dae5c5c4e54ba2b",
+      "fieldLabel": "Department",
+      "valueId": "2294208",
+      "valueLabel": "Sales"
+    },
+    {
+      "fieldId": "COUNTRY",
+      "fieldLabel": "Country/Region",
+      "valueId": "gb",
+      "valueLabel": "United Kingdom"
+    },
+    {
+      "fieldId": "5f63a78f1dae5c5c4e54ba2a",
+      "fieldLabel": "Brands",
+      "valueId": "default",
+      "valueLabel": "ServiceNow"
+    },
+    {
+      "fieldId": "60345d5c5165a31b17288279",
+      "fieldLabel": "Region",
+      "valueId": "395ee3093de740ba9cb8b3d35cb67e2d",
+      "valueLabel": "EMEA - Europe, Middle East and Africa"
+    },
+    {
+      "fieldId": "603462175165a31b1728827d",
+      "fieldLabel": "Cost Center",
+      "valueId": "CC3275",
+      "valueLabel": "3275 Global Resell Partner Managers"
+    },
+    {
+      "fieldId": "6034601b43915a29a4b3389b",
+      "fieldLabel": "Job Location",
+      "valueId": "L_LHR004",
+      "valueLabel": "1 Bridge Street, Staines, TW18 4TW, United Kingdom(L_LHR004)"
+    },
+    {
+      "fieldId": "618ed92b8f5e5f110e5bfb95",
+      "fieldLabel": "Work Persona",
+      "valueId": "bf7551c6-9b06-4e7c-8217-3baf43edd060",
+      "valueLabel": "Flexible"
+    },
+    {
+      "fieldId": "690cc0e8c682c3dbadaa7d73",
+      "fieldLabel": "Job Posting Type",
+      "valueId": "professional",
+      "valueLabel": "Professional"
+    }
+  ],
+  "releasedDate": "2026-10-14T20:43:17.478Z",
+  "postingUrl": "https://jobs.smartrecruiters.com/ServiceNow/744000155611429-resell-partner-manager-",
+  "applyUrl": "https://jobs.smartrecruiters.com/ServiceNow/744000155611429-resell-partner-manager-?oga=true",
+  "referralUrl": "https://jobs.smartrecruiters.com/external-referrals/company/ServiceNow/publication/e2fb1417-e435-4b46-af7c-c6ecfafcff9c?dcr_ci=ServiceNow",
+  "jobAd": {
+    "sections": {
+      "companyDescription": {
+        "title": "Company Description",
+        "text": "<p>Today, ServiceNow is the AI control tower for business reinvention.</p>"
+      },
+      "jobDescription": {
+        "title": "Job Description",
+        "text": "<p><strong>What you get to do in this role:</strong></p><ul><li>Building Partner Practices through business plan development, account planning, partner expectation management, industry/regional/product focus. Sell, solve, deliver growth.</li><li>Planning for success through Partner achievement target agreement, capacity planning, growth investment, points earning roadmap.</li></ul>"
+      },
+      "qualifications": {
+        "title": "Qualifications",
+        "text": "<p><strong>To be successful in this role you have:</strong></p><ul><li>Experience in leveraging or critically thinking about how to integrate AI into work processes, decision-making, or problem-solving. This may include using AI-powered tools, automating workflows, analyzing AI-driven insights, or exploring AI's potential impact on the function or industry.</li><li>Develop &amp; Maintain Standard Operating Procedures (Business Planning Guides, Enablement Journeys etc.)</li></ul>"
+      },
+      "additionalInformation": {
+        "title": "Additional Information",
+        "text": "<p><strong>Work Personas</strong></p><p>We approach our distributed world of work with flexibility and trust. Work personas (flexible, remote, or required in office) are categories that are assigned to ServiceNow employees depending on the nature of their work and their assigned work location. <a href=\"https://careers.servicenow.com/life-at-servicenow#workpersonas\" rel=\"noopener noreferrer\"><u>Learn more here</u></a>. To determine eligibility for a work persona, ServiceNow may confirm the distance between your primary residence and the closest ServiceNow office using a third-party service.</p>"
+      }
+    }
+  },
+  "active": true,
+  "visibility": "PUBLIC",
+  "industry": {
+    "id": "it_and_services",
+    "label": "Information Technology And Services"
+  },
+  "function": {
+    "id": "sales",
+    "label": "Sales"
+  },
+  "department": {
+    "id": 2294208,
+    "label": "Sales"
+  },
+  "experienceLevel": {
+    "id": "not_applicable",
+    "label": "Not Applicable"
+  },
+  "typeOfEmployment": {
+    "id": "permanent",
+    "label": "Full-time"
+  },
+  "language": {
+    "code": "en",
+    "label": "English",
+    "labelNative": "English (US)"
+  }
+}

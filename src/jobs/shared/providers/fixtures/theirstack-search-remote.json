@@ -1,0 +1,167 @@
+{
+  "metadata": {
+    "total_results": null,
+    "truncated_results": 0,
+    "truncated_companies": 0,
+    "total_companies": null
+  },
+  "data": [
+    {
+      "id": 883562194,
+      "job_title": "Frontend Developer (Open for React or Angular)",
+      "url": "http://ph.indeed.com/job/frontend-developer-open-react-or-angular-a92f56e6cbf0825e",
+      "date_posted": "2026-10-14",
+      "has_blurred_data": false,
+      "company": "Accion Labs",
+      "final_url": null,
+      "source_url": "https://indeed.com/viewjob?jk=a92f56e6cbf0825e",
+      "location": "Quezon City",
+      "short_location": "Quezon City",
+      "long_location": "Quezon City",
+      "state_code": "P00",
+      "latitude": 14.631868362426758,
+      "longitude": 121.03296661376953,
+      "postal_code": null,
+      "remote": true,
+      "hybrid": false,
+      "salary_string": null,
+      "min_annual_salary": null,
+      "min_annual_salary_usd": null,
+      "max_annual_salary": null,
+      "max_annual_salary_usd": null,
+      "avg_annual_salary_usd": null,
+      "salary_currency": null,
+      "salary_period": null,
+      "min_salary": null,
+      "max_salary": null,
+      "countries": [],
+      "country": "Philippines",
+      "country_codes": [
+        "PH"
+      ],
+      "country_code": "PH",
+      "cities": [],
+      "continents": [],
+      "seniority": "mid_level",
+      "discovered_at": "2026-10-14T11:51:24.722000Z",
+      "closed_at": null,
+      "company_domain": "accionlabs.com",
+      "hiring_team": [],
+      "reposted": false,
+      "date_reposted": null,
+      "employment_statuses": [
+        "full_time"
+      ],
+      "easy_apply": true,
+      "technology_slugs": [
+        "react",
+        "reduxjs",
+        "javascript",
+        "java",
+        "spring"
+      ],
+      "description": "**Qualifications**\n\n- Diploma or Bachelors degree in IT, CS, Engineering or any field of study.\n- 4 years of experience in frontend web development.\n- Strong hands-on experience with ReactJS, Angular, Redux, JavaScript, HTML, and CSS.\n- Familiarity with Git, REST APIs, and modern development practices.\n- Basic understanding of Java and Spring-based APIs.\n- **Experience with Metadata-Driven UI is a strong advantage.**\n\nMid Shift (04:00 pm to 01:00 am)  \nHybrid (1 to 3 days onsite) at Diliman, Quezon City  \nUp to 70,000/month + additional allowances and benefits\n\nPay: Php60,000.00 - Php70,000.00 per month\n\nBenefits:\n\n- Additional leave\n- Company Christmas gift\n- Company events\n- Employee discount\n- Free parking\n- Health insurance\n- Life insurance\n- On-site parking\n- Opportunities for promotion\n- Paid toll fees\n- Paid training\n- Pay raise\n- Promotion to permanent employee\n- Work from home\n\nApplication Question(s):\n\n- Please indicate years of experience in React, Angular, or both? Ex. React 3 years and Angular 1 year\n\nExperience:\n\n- Frontend Development: 4 years (Preferred)\n\nWork Location: Hybrid remote in Quezon City",
+      "company_object": {
+        "id": "TXYs+rW8md1AKxy/TsqATA==",
+        "name": "Accion Labs",
+        "domain": "accionlabs.com",
+        "country_code": "US",
+        "logo": "https://media.theirstack.com/company/logo/domain/accionlabs.com.jpeg"
+      },
+      "locations": [
+        {
+          "name": "Quezon City",
+          "type": "city",
+          "country_code": "PH",
+          "admin1_name": "National Capital Region",
+          "display_name": "Quezon City, National Capital Region, Philippines"
+        }
+      ],
+      "normalized_title": "",
+      "manager_roles": [],
+      "matching_phrases": [],
+      "matching_words": []
+    },
+    {
+      "id": 884225882,
+      "job_title": "Frontend Developer - future projects (M/F/NB)",
+      "url": "https://www.linkedin.com/jobs/view/4345200203/",
+      "date_posted": "2026-10-14",
+      "has_blurred_data": false,
+      "company": "Etteplan",
+      "final_url": null,
+      "source_url": "https://www.linkedin.com/jobs/view/4345200203/",
+      "location": "Wrocław, Dolnośląskie",
+      "short_location": "Wrocław, Dolnośląskie",
+      "long_location": "Wrocław, Dolnośląskie",
+      "state_code": "DS",
+      "latitude": 51.10285949707031,
+      "longitude": 17.030059814453125,
+      "postal_code": null,
+      "remote": true,
+      "hybrid": false,
+      "salary_string": null,
+      "min_annual_salary": null,
+      "min_annual_salary_usd": null,
+      "max_annual_salary": null,
+      "max_annual_salary_usd": null,
+      "avg_annual_salary_usd": null,
+      "salary_currency": null,
+      "salary_period": null,
+      "min_salary": null,
+      "max_salary": null,
+      "countries": [],
+      "country": "Poland",
+      "country_codes": [
+        "PL"
+      ],
+      "country_code": "PL",
+      "cities": [],
+      "continents": [],
+      "seniority": "mid_level",
+      "discovered_at": "2026-10-14T19:42:21.595000Z",
+      "closed_at": null,
+      "company_domain": "etteplan.com",
+      "hiring_team": [],
+      "reposted": false,
+      "date_reposted": null,
+      "employment_statuses": [
+        "full_time"
+      ],
+      "easy_apply": null,
+      "technology_slugs": [
+        "jest",
+        "react",
+        "vue-js",
+        "graphql",
+        "webpack",
+        "cypress",
+        "tailwind",
+        "docker",
+        "dot-net",
+        "nodejs"
+      ],
+      "description": "Nie mamy dziś dopasowanej oferty? To nic – poznajmy się i porozmawiajmy wcześniej.\n  \n  \nW nadchodzących miesiącach planujemy start nowych projektów, w których może pojawić się zapotrzebowanie na osoby o Twoim profilu. Zależy nam, by wcześniej poznać potencjalnych kandydatów – dzięki temu, gdy tylko pojawi się projekt odpowiadający Twoim kompetencjom, będziesz jedną z pierwszych osób, z którymi się skontaktujemy!\n  \n  \nWyślij nam swoje CV i stań się w przyszłości częścią naszego zespołu!\n  \n  \nW ramach naszego polskiego oddziału\n**Cloud & Application**\ntworzymy kilka grup kompetencyjnych– wśród nich są m.in. Software Developerzy, DevOpsi, UX/UI Designerzy i Analitycy Biznesowi. Realizujemy projekty dla klientów z różnych branż, najczęściej w środowiskach międzynarodowych.\n  \n  \nFrontend jest jednym z kluczowych filarów naszej działalności – tworzymy produkty w oparciu o nowoczesne technologie i dobre praktyki, a w codziennej pracy najczęściej sięgamy po\n**Angular, React i Vue.js**\n, dzieląc się wiedzą i wspierając się nawzajem w zespołach projektowych.\n  \n  \n**Kogo szukamy?**\nFrontend Developera, który wniesie doświadczenie w tworzeniu nowoczesnych aplikacji webowych i jest na bieżąco z aktualnymi standardami w UI development. W przyszłych projektach możesz być zaangażowany/a w takie obszary jak:\n  \n  \n\n- projektowanie i implementację interfejsów użytkownika,\n- pracę z REST/GraphQL API oraz integrację z backendem,\n- dbanie o jakość, wydajność i dostępność aplikacji webowych,\n- udział w code review, testowaniu i optymalizacji kodu,\n- współpraca w zespole z udziałem klienta i innych specjalistów (QA, UX, DevOps, BA, Project Manager).\n\n**Jakie są nasze oczekiwania wobec kandydata/ki na tym stanowisku:**\n\n- masz doświadczenie w tworzeniu aplikacji webowych z użyciem HTML, CSS i JS/TS,\n- potrafisz pracować z bundlerami (np. Webpack, Vite, Parcel),\n- masz doświadczenie w pracy z API (REST lub GraphQL),\n- dbasz o jakość kodu i znasz podstawy testowania frontendowego,\n- korzystasz z systemu kontroli wersji (np. Git),\n- swobodnie komunikujesz się w języku polskim i angielskim (min. B2).\n\n**Super, jeśli dodatkowo:**\n\n- masz doświadczenie z narzędziami do testowania UI (np. Cypress, Testing Library, Jest),\n- stosujesz podejścia jak CSS-in-JS, styled-components, Tailwind,\n- pracujesz z kontenerami (Docker),\n- znasz inne języki programowania lub frameworki backendowe (np. .NET, Node.js),\n- posługujesz się innymi językami obcymi (np. niemieckim) – mile widziane w międzynarodowych projektach.\n\n**Co dalej?**\n\n- Prześlij swoje CV w języku angielskim, uzupełniając formularz.\n- Jeśli pojawi się projekt, w który będziemy mogli Cię zaangażować - skontaktujemy się z Tobą.\n- Nie martw się jednak brakiem informacji z naszej strony - oznacza to, że obecnie nie mamy propozycji dla Ciebie. Twoje dane pozostaną w naszym systemie do czasu wygaśnięcia Twojej zgody.\n\nMożesz też zajrzeć na naszą stronę internetową lub Facebooka i zobaczyć, co ciekawego się u nas dzieje!\n  \n  \nNasza firma wdrożyła procedury ochrony sygnalistów zgodnie z obowiązującą ustawą. Każda osoba ma prawo zgłaszać nieprawidłowości w bezpieczny sposób, a zgłoszenia są objęte pełną ochroną prawną. Więcej informacji: https://www.etteplan.com/pl/kodeks-postepowania/",
+      "company_object": {
+        "id": "rQRQMiEfLbeJZebh1IXQlA==",
+        "name": "Etteplan",
+        "domain": "etteplan.com",
+        "country_code": "FI",
+        "logo": "https://media.theirstack.com/company/logo/domain/etteplan.com.jpeg"
+      },
+      "locations": [
+        {
+          "name": "Wrocław",
+          "type": "city",
+          "country_code": "PL",
+          "admin1_name": "Dolnoslaskie",
+          "display_name": "Wrocław, Dolnoslaskie, Poland"
+        }
+      ],
+      "normalized_title": "",
+      "manager_roles": [],
+      "matching_phrases": [],
+      "matching_words": []
+    }
+  ]
+}

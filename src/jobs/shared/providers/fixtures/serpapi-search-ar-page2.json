@@ -1,0 +1,91 @@
+{
+  "search_metadata": {
+    "id": "6acfec70532a170a4ba33e5c",
+    "status": "Success"
+  },
+  "search_parameters": {
+    "q": "frontend developer",
+    "engine": "google_jobs",
+    "location_requested": "Argentina",
+    "location_used": "Argentina",
+    "google_domain": "google.com",
+    "hl": "es",
+    "gl": "ar"
+  },
+  "jobs_results": [
+    {
+      "title": "Senior Frontend Engineer (React)",
+      "company_name": "Devconnectplatform",
+      "location": "Argentina",
+      "via": "JobLeads",
+      "share_link": "https://www.google.com/search?ibp=htl;jobs&q=frontend+developer&htidocid=Hy0EwhvvQ4kcFOwuAAAAAA%3D%3D&hl=es-AR&shem=epsd1,esd2e,rimspwouoe,sdpie&shndl=37&shmd=H4sIAAAAAAAA_xXMOw7CMBBFUdFmCTRMCRQxQqKBAiHx6WEBkeM8HKNkxtgDym7YBy0bQ2luc6RbfCbF_gYOkuichBXc0Il9YCDR_ArrdLGl-vfNzxcaSw0IfewgBKaLiO8w3bWqMW-NybkrfVarwZVOeiOMWgbzkDqPqXJrE2JnFdV6sxrKyH45O-LthBlOR7lL6sf1IXmwBrZ_MNGlSqIAAAA&shmds=v1_ARwrE2337mOLYSgPLB-dUFrc37Yhy6M4N9DXrFsCJIIb7t3ZgA&source=sh/x/job/li/m1/1#fpstate=tldetail&htivrt=jobs&htiq=frontend+developer&htidocid=Hy0EwhvvQ4kcFOwuAAAAAA%3D%3D",
+      "extensions": [
+        "hace 5 días",
+        "De $107 M a $168 M por año",
+        "Tiempo completo"
+      ],
+      "source_link": "https://www.jobleads.com/ar/job/senior-frontend-engineer-react--argentina--e963ed6c1ca0517abee5418eb37108fc4",
+      "job_title": "Senior Frontend Engineer (React)",
+      "description": "# Senior Frontend Engineer (React)Oowlish TechnologySalary not statedFull-timeremote· seniorArgentina, Brazil, MexicoreactgraphqljavascriptListed via Jobicy · posted 20 Sept 2026. The application happens there, not on DevConnect.Apply on Jobicy## DescriptionJoin Our TeamOowlish, one of Latin America's rapidly expanding software development companies, is seeking experienced technology professionals to enhance our diverse and vibrant team.As a valued member of Oowlish, you will collaborate with premier clients from the United States and Europe, contributing to pioneering digital solutions. Our commitment to creating a nurturing work environment is recognized by our certification as a Great Place to Work, where you will have opportunities for professional development, growth, and a chance to make a significant international impact.We offer the convenience of remote work, allowing you to craft a work-life balance that suits your personal and professional needs. We're looking for candidates who are passionate about technology, proficient in English, and excited to engage in remote collaboration for a worldwide presence.About the RoleWe are looking for an experienced Senior Frontend Engineer to build modern, high-performance web applications and digital experiences using React and related frontend technologies.In this role, you'll collaborate with designers, backend engineers, and product teams to create responsive, accessible, and SEO-friendly user experiences. You'll work on scalable frontend architectures, modern React applications, and headless CMS implementations while helping maintain high standards for performance, code quality, and user experience.The ideal candidate has a strong passion for frontend engineering, enjoys solving UI challenges, and has experience building production-ready React applications with modern web technologies.Responsibilities:- Develop and maintain modern frontend applications using React.- Build responsive, accessible, and high-performance user interfaces.- Collaborate with designers to translate UI/UX concepts into production-ready applications.- Develop reusable React components and scalable frontend architectures.- Integrate frontend applications with REST APIs and GraphQL services.- Optimize applications for speed, SEO, and overall user experience.- Participate in architecture discussions and code reviews.- Troubleshoot frontend issues and continuously improve application performance.- Follow frontend best practices for maintainability and scalability.- Collaborate closely with cross-functional engineering teams throughout the development lifecycle.Requirements:- Senior-level frontend development experience.- Strong JavaScript, HTML, and CSS skills.- 6+ years of professional React development experience.- Strong understanding of modern React concepts and best practices.- Experience building responsive web applications.- Experience working with REST APIs and/or GraphQL.- Strong understanding of frontend performance optimization.- Strong written and verbal English communication skills.Must Have:- Mid/Senior Frontend development experience.- 6+ years of professional React development.- Strong JavaScript (ES6+) experience.- Solid HTML5 and CSS3 knowledge.- Strong understanding of:- React Components- Virtual DOM- Props- State- Hooks- React Lifecycle- Experience with React Context API and/or Redux.- Experience building responsive web applications.- Strong focus on clean, maintainable frontend architecture.- Experience consuming REST APIs and/or GraphQL.CompensationAdditional InformationBenefits & Perks:Home office;Competitive compensation based on experience;Career plans to allow for extensive growth in the company;International Projects;Oowlish English Program (Technical and Conversational);Games and Competitions;You can also apply here:Website: https://www.oowlish.com/work-with-us/LinkedIn: https://www.linkedin.com/company/oowlish/jobs/Instagram: https://www.instagram.com/oowlishtechnology/",
+      "apply_options": [
+        {
+          "title": "JobLeads",
+          "link": "https://www.jobleads.com/ar/job/senior-frontend-engineer-react--argentina--e963ed6c1ca0517abee5418eb37108fc4?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "WhatJobs",
+          "link": "https://ar.whatjobs.com/jobs/senior-frontend-engineer-(react)/la-pampa?id=34383673&utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        },
+        {
+          "title": "Jooble",
+          "link": "https://ar.jooble.org/jdp/-1340155891935865143?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        }
+      ],
+      "job_id": "eyJqb2JfdGl0bGUiOiJTZW5pb3IgRnJvbnRlbmQgRW5naW5lZXIgKFJlYWN0KSIsImNvbXBhbnlfbmFtZSI6IkRldmNvbm5lY3RwbGF0Zm9ybSIsImh0aWRvY2lkIjoiSHkwRXdodnZRNGtjRk93dUFBQUFBQT09IiwidXVsZSI6IncrQ0FJUUlDSUpRWEpuWlc1MGFXNWgiLCJnbCI6ImFyIiwiaGwiOiJlcyIsImZjIjoiRXN3QkNvd0JRVXBwVkRSMFNVNDJOeTFNYjBaRWJIWk9MVGt0UXpsT01VdDFTMkkyTnpnMGFIVk1lVUkxUmtVM2FsTmhObWxKVEUxV1VsaEdWMVZJZFZkTFREUk1UbVoxTVZCUlIyZEhUMTgxVEdKdGJFaEliRTF4Y0VSWmJITTRZbmR6VGtWbGNGODJjbUZNYTNndFZtcHlZVmR2VERsNVdrRmtRMU5TVTBod2RqSndlVXczZG10S1FsSk5lVEJOVTBzU0YyTmxlbEJoZEZOeVFrbERkM0IwVVZCeFNYSjNOa0ZWR2lKQlJITnlPV1pSTWtGdGVsZFpjbFpaTVVkSU9YWnZUMHcyTlRWeGFrVnlVek5CIiwiZmN2IjoiMyIsImZjX2lkIjoiSHkwRXdodnZRNGtjRk93dUFBQUFBQT09In0="
+    },
+    {
+      "title": "Frontend Developer SAP Fiori (UI5)",
+      "company_name": "C&S informática",
+      "location": "Argentina",
+      "via": "BeBee",
+      "share_link": "https://www.google.com/search?ibp=htl;jobs&q=frontend+developer&htidocid=5Glwt1dJf4ZpxJzlAAAAAA%3D%3D&hl=es-AR&shem=epsd1,esd2e,rimspwouoe,sdpie&shndl=37&shmd=H4sIAAAAAAAA_xXMMQrCMBSAYVx7BEF4k6hDI0KXOgWl4iYU55K2zzSSvheTKL2NeA3XXky7_Nv3J-9ZIgvPFJFaOOILLTv0UMoLFIa9gdX1nK1zqMdveDyxVdAiYO8sMiDBiVlbnO-7GF3IhQjBpjpEFU2TNtwLJqx5EHeuw5QqdMqjsypitcu2Q-pIbxaHZQmGbuz78fOHahpLr5GiIfUDNO-vvqIAAAA&shmds=v1_ARwrE20_R49-NdWChASSu_95dAsH87G2JRR0G17gmdCuG9t16A&source=sh/x/job/li/m1/1#fpstate=tldetail&htivrt=jobs&htiq=frontend+developer&htidocid=5Glwt1dJf4ZpxJzlAAAAAA%3D%3D",
+      "extensions": [
+        "Medio tiempo"
+      ],
+      "source_link": "https://bebee.com/ar/jobs/frontend-developer-sap-fiori-ui5-cs-informatica-san-nicola--ss-ar-pmiabj",
+      "job_title": "Frontend Developer SAP Fiori (UI5)",
+      "description": "Acerca de C&S 🧬\n\n\nSomos una empresa de más de 160 profesionales, consolidada hace 38 años en el mercado. Nuestro propósito es garantizar la satisfacción de nuestros clientes; para ello, ofrecemos servicios de Desarrollo de Software, Talent Outsourcing y Consultoría IT. Contamos con certificación ISO 9001 y sedes en Buenos Aires, Argentina y Santiago de Chile.\n\n\nDesde C&S estamos buscando candidatos/as para llenar la posición de SAP Fiori Frontend Developer\n\n\nModalidad de trabajo\n📍 Esquema 100% remoto.\n\n\n⏰ Horario de 8 a 18 hs. Zona horaria MST (Mountain Standard Time, Denver)\n\n\nIMPORTANTE GUARDIAS: Se requiere disponibilidad para cubrir diversos shifts de APAC (Asia y Pacífico) y EMEA (Europa, Medio Oriente y África) ocasionalmente, 1 o 2 veces por mes.\n\n\nDescripción de tareas\n💼 Desarrollar aplicaciones utilizando SAPUI5 y Fiori Elements.\n\n\n💼 Personalizar y extender aplicaciones SAP Fiori.\n\n\n💼 Asegurar el cumplimiento de las directrices de diseño Fiori.\n\n\n💼 Integrar el frontend con servicios OData.\n\n\n¿Qué buscamos en un candidato?\n\n\nSkills mandatorios\n💡 Experiencia con SAPUI5 y Fiori Elements.\n\n\n💡 Sólidos conocimientos de JavaScript, vistas XML y OData.\n\n\n💡 Conocimiento en configuración de Fiori Launchpad.\n\n\n💡 Experiencia con Business Application Studio, Fiori Tools y Web IDE.\n\n\n💡 Inglés Avanzado\n\n\n¿Qué ofrecemos?\n\n\n🩺Cobertura médica (Redirección de aportes)\n\n\n💰 Revisiones cuatrimestrales de sueldo.\n\n\n📚Descuentos en universidades, centros educativos, y más.\n\n\n🎉Bono de cumpleaños.\n\n\n💡 Bono por programa de referidos.\n\n\n🔌Bono para internet y gastos del hogar.\n\n\n💻Equipo para que puedas trabajar desde tu casa.\n\n\n🎁Kit de bienvenida al ingresar.",
+      "apply_options": [
+        {
+          "title": "BeBee",
+          "link": "https://bebee.com/ar/jobs/frontend-developer-sap-fiori-ui5-cs-informatica-san-nicola--ss-ar-pmiabj?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        }
+      ],
+      "job_id": "eyJqb2JfdGl0bGUiOiJGcm9udGVuZCBEZXZlbG9wZXIgU0FQIEZpb3JpIChVSTUpIiwiY29tcGFueV9uYW1lIjoiQ1x1MDAyNlMgaW5mb3Jtw6F0aWNhIiwiaHRpZG9jaWQiOiI1R2x3dDFkSmY0WnB4SnpsQUFBQUFBPT0iLCJ1dWxlIjoidytDQUlRSUNJSlFYSm5aVzUwYVc1aCIsImdsIjoiYXIiLCJobCI6ImVzIiwiZmMiOiJFc3dCQ293QlFVcHBWRFIwUzJwcWFXaEtNbWMzUkRSd1VqUk5Yek5DUVVaelJWQnBXa014UkRKcVRsOUxjV0ZrWVZoMWIzRTJUMnQ1ZVhsSFpYRnpOMGhIVTNaNU5FbHdWV3hsYUZCd2RFOWlTV1pMZW1wV1RuSnljRnAxVXpCVFEwRmxNRVp5TkU1TmVVNWFVMmhvUWtaWVgyaDZUVWxyWjBaU1UzTkRMV0pUVldNNGFFUndTMDEyYm1OSlpXVk1aWE1TRjJObGVsQmhkRk55UWtsRGQzQjBVVkJ4U1hKM05rRlZHaUpCUkhOeU9XWlNXaTAwUzFweWRESlhXa1p4VUVaM1ZGSlhTazB3WldSVWFXeEIiLCJmY3YiOiIzIiwiZmNfaWQiOiI1R2x3dDFkSmY0WnB4SnpsQUFBQUFBPT0ifQ=="
+    },
+    {
+      "title": "Remote Senior.NET & React Full-Stack Developer",
+      "company_name": "Santex",
+      "location": "Perú, La Pampa",
+      "via": "BeBee",
+      "share_link": "https://www.google.com/search?ibp=htl;jobs&q=frontend+developer&htidocid=v-b_O5An3Qo2uPe4AAAAAA%3D%3D&hl=es-AR&shem=epsd1,esd2e,rimspwouoe,sdpie&shndl=37&shmd=H4sIAAAAAAAA_xXMOQ7CMBAFUNHmBlBNRYHARkg00LI0gBChR5PkKyyOx9gTlBtxB1ouhmhe-bJ3L9uf0IiCcvibRHNYn2lIJ3CptGmdm-TK5YNWeMFJQFxQ8f2kZ4uKqQKhCQ5C8LQVqR0Gy6tqSAtrU3KmTsp6K00pjRWPQjp7lyL9uaQrRwTHistsPu1M8PWon7NXdP_uiPj9jGnHdOQm8A-8XY8eqgAAAA&shmds=v1_ARwrE23Uc9ESHB9-1b5sJfRDNDIfPHKTxOSgOykz00oLBuwYvg&source=sh/x/job/li/m1/1#fpstate=tldetail&htivrt=jobs&htiq=frontend+developer&htidocid=v-b_O5An3Qo2uPe4AAAAAA%3D%3D",
+      "extensions": [
+        "hace 4 días",
+        "Tiempo completo"
+      ],
+      "source_link": "https://bebee.com/ar/jobs/remote-seniornet-react-full-stack-developer-santex-peru--talent-641028320979521420",
+      "job_title": "Remote Senior.NET & React Full-Stack Developer",
+      "description": "Santex is seeking a Senior Full-Stack Developer to join its global technology teams. The role emphasizes C#/.NET backend and React/TypeScript frontend development, with strong focus on system integrations, REST APIs, and Azure data workflows.\n\n\nThe ideal candidate will design, build, test, and maintain scalable web applications, while collaborating with architects and business stakeholders. Remote-friendly environment with international collaboration and Azure DevOps deployment support.",
+      "apply_options": [
+        {
+          "title": "BeBee",
+          "link": "https://bebee.com/ar/jobs/remote-seniornet-react-full-stack-developer-santex-peru--talent-641028320979521420?utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic"
+        }
+      ],
+      "job_id": "eyJqb2JfdGl0bGUiOiJSZW1vdGUgU2VuaW9yLk5FVCBcdTAwMjYgUmVhY3QgRnVsbC1TdGFjayBEZXZlbG9wZXIiLCJjb21wYW55X25hbWUiOiJTYW50ZXgiLCJodGlkb2NpZCI6InYtYl9PNUFuM1FvMnVQZTRBQUFBQUE9PSIsInV1bGUiOiJ3K0NBSVFJQ0lKUVhKblpXNTBhVzVoIiwiZ2wiOiJhciIsImhsIjoiZXMiLCJmYyI6IkVzd0JDb3dCUVVwcFZEUjBUSEZZV0ROT2MyNUhOMVZTVDI5R0xVSkxTMHhYYkVWMllWaEJORE5CVlZKRlJXWklZVzFCWnpKME5HRXRUSEJXY0hGa01GUTVlVzV2ZVdoMGFHNUNhSEV4UWs5R1ZUWnFPVGc1ZEZOVWRURXRXbVpLVGxCT1IxRmhiM2RQZUdWWVExaFZjWGh0UjBoSk1VdGZjRGw1WW1JNVR6ZGhialZYV0V4S05USnNSbVJZYVUxNmFrZ1NGMk5sZWxCaGRGTnlRa2xEZDNCMFVWQnhTWEozTmtGVkdpSkJSSE55T1daVVYwVmxWVjh5U2w5MmFWcEdZbmhzUzBzM05XcHZTVlpEZEVKMyIsImZjdiI6IjMiLCJmY19pZCI6InYtYl9PNUFuM1FvMnVQZTRBQUFBQUE9PSJ9"
+    }
+  ],
+  "serpapi_pagination": {
+    "next_page_token": "eyJmYyI6IkV2Y0NDcmNDUVVwcFZEUjBUSGhMVTA0eFozbDZPSGw0TkVGRldHZFphMVp6V0d0eVJXeE9ja3g1VURGYU1FUXRNV3d5YmtrdFNURnNOR1IyV1hKaGFYUldkRGxHYldaRk5rNDVMVkZHTVdWelgweFhaWEl6VmtWS1JVZE9kRVIwTkVNNWNreFVRVkpvTWxKSmRYSnBkMlZtTTB4WmRIRnJURTlDVG1aVGVqUlRSWEZKYXpSU1EyOXhZVWx4YURGaVRVdFRXbEJQZVZkeFlVOW1jMFpJVGs1Q05FazRNVXhzVUhCc2REUXlaRGxJVDBkQ1IwaE1NVlpNU2xFeFIzVlZjVnB2VjNWUU4xY3hPVEY2WDNvNFRDMU1SWHBwT1d4eFYweFBibFZRZDJaT01FZFhlSEJGYWpGaFgycHVjSFl4VGtGMlRtWmtlV3A0ZW05aWQxcFlSRlY1YkdrNWJGbE9NMFY1Wms1VFlXVlRUWHBZUlVGS1VrRldRamhpTmpoNVFXWkRNWEI1YWpCV1pFOXhkbFp2VWtWZk1WcDBibEpmTWpNNFF6QVNGMk5sZWxCaGRGTnlRa2xEZDNCMFVWQnhTWEozTmtGVkdpSkJSSE55T1daUlpuVTFSVXBPY0VsdFZub3lSSFZwZFRka1NEUlNZemhzTldoQiIsImZjdiI6IjMifQ=="
+  }
+}

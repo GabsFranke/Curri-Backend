@@ -10,6 +10,8 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { ResultInterceptor } from './common/interceptors/result.interceptor';
 import { LoggerService } from './logger/logger.service';
 import { rotateLogs } from './logger/log-rotation.util';
+import { trustProxyHops } from './common/utils/trust-proxy.utils';
+import { productionConfigErrors } from './common/utils/production-config.utils';
 
 /**
  * Validate Lemon Squeezy configuration at startup
@@ -100,6 +102,12 @@ async function bootstrap() {
   app.useLogger(logger);
   logger.setContext('Process');
 
+  // SIGTERM (Cloud Run deploys and scale-in) runs the shutdown hooks before
+  // the process ends: JobRunScheduler starts no new run worker, the match
+  // queue sweeper and the jobs cleanup stop their cron, the HTTP server
+  // closes. Running workers are not aborted: their run leases settle them.
+  app.enableShutdownHooks();
+
   // Validate Lemon Squeezy configuration at startup
   validateLemonSqueezyConfiguration(logger);
 
@@ -115,6 +123,20 @@ async function bootstrap() {
   process.on('uncaughtException', (error) => {
     logger.error(`Uncaught Exception thrown: ${error.stack}`);
   });
+
+  // Behind a proxy (Cloud Run), req.ip is the visitor's address only when
+  // Express trusts that many hops: per-IP throttling and the job sites that
+  // need the end user read it.
+  const hops = trustProxyHops(process.env.TRUST_PROXY_HOPS);
+  if (hops !== undefined) {
+    app.set('trust proxy', hops);
+  }
+
+  // Production settings whose absence fails silently (trust proxy, the SSR
+  // key): one error each, without the values; the app starts anyway.
+  for (const error of productionConfigErrors(process.env)) {
+    logger.error(error);
+  }
 
   // Security: Helmet middleware for security headers
   app.use(

@@ -1,0 +1,77 @@
+import { Injectable } from '@nestjs/common';
+import type { JobPosting, Prisma } from '@prisma/client';
+import {
+  JobCacheService,
+  KEYWORD_FALLBACK_MODEL,
+} from '../../shared/cache/job-cache.service';
+import { MatchingService } from '../../shared/matching/matching.service';
+import type { JobListing } from '../../types/job.types';
+import {
+  contentHashForUser,
+  listingForUser,
+} from '../core/custom-description.util';
+import type { PricedJob } from '../jobs-billing.service';
+
+/** A posting of the user's feed to price, with the description they pasted. */
+export interface PricingState {
+  posting_id: string;
+  posting: JobPosting;
+  custom_description: string | null;
+}
+
+/** A posting as a match run will score and the estimate prices it. */
+export interface PricedPosting extends PricedJob {
+  postingId: string;
+  listing: JobListing;
+}
+
+/**
+ * Prices postings for the match run estimate: each as it will be scored
+ * (with the description the user pasted, when there is one), and whether
+ * its requirements are cached under that content hash (fresh and not a
+ * keyword fallback, which the extractor treats as a miss). One cache query
+ * for the whole list. Also sizes the profile every judge call of a run
+ * reads. Makes no LLM call.
+ */
+@Injectable()
+export class MatchPricingService {
+  constructor(
+    private readonly jobCache: JobCacheService,
+    private readonly matching: MatchingService,
+  ) {}
+
+  /**
+   * Characters of the profile block a judge call for the user would read
+   * now (`MatchingService.readProfile`): the estimate's `profileChars`.
+   */
+  async profileChars(userId: string): Promise<number> {
+    return (await this.matching.readProfile(userId)).input.length;
+  }
+
+  /**
+   * `states` priced, in the same order. `client`: the transaction to read
+   * the cache through (a caller holding the billed-operation lock), else
+   * the pool.
+   */
+  async price(
+    states: readonly PricingState[],
+    client?: Prisma.TransactionClient,
+  ): Promise<PricedPosting[]> {
+    if (states.length === 0) {
+      return [];
+    }
+    const hashes = states.map((state) =>
+      contentHashForUser(state.posting, state.custom_description),
+    );
+    const cache = await this.jobCache.getByHashes(hashes, client);
+    return states.map((state, index) => {
+      const entry = cache.get(hashes[index]);
+      return {
+        postingId: state.posting_id,
+        listing: listingForUser(state.posting, state.custom_description),
+        cached:
+          !!entry && entry.requirements.modelUsed !== KEYWORD_FALLBACK_MODEL,
+      };
+    });
+  }
+}

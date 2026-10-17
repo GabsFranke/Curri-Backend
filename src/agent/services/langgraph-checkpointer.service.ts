@@ -1,15 +1,24 @@
 import {
   Injectable,
   InternalServerErrorException,
-  OnModuleDestroy,
+  OnApplicationShutdown,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { LoggerService } from 'src/logger/logger.service';
 import { getErrorMessage } from '../../common/utils/error.utils';
 
+/**
+ * The LangGraph Postgres checkpointer (its own `pg` pool), set up on first
+ * use. The pool ends in {@link onApplicationShutdown}, not
+ * `onModuleDestroy`: Nest 11's `app.close()` (and SIGTERM through
+ * `app.enableShutdownHooks()` in `main.ts`) runs the destroy hooks before
+ * it closes the HTTP server, which waits for the requests still being
+ * served, and the shutdown hooks after. An agent chat stream still running
+ * during a deploy can write its checkpoints until it ends.
+ */
 @Injectable()
-export class LangGraphCheckpointerService implements OnModuleDestroy {
+export class LangGraphCheckpointerService implements OnApplicationShutdown {
   private checkpointer: PostgresSaver | null = null;
   private initializationPromise: Promise<void> | null = null;
 
@@ -55,7 +64,8 @@ export class LangGraphCheckpointerService implements OnModuleDestroy {
     }
   }
 
-  async onModuleDestroy() {
+  /** After the HTTP server closed: no request is left to use the pool. */
+  async onApplicationShutdown() {
     if (this.checkpointer) {
       try {
         // Close the checkpointer connection

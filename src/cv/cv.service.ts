@@ -464,6 +464,14 @@ export class CvService {
         this.logger.log(
           `Successfully patched CV content for ID: ${cvId} on attempt ${attempt}`,
         );
+
+        // Agent CV writes land here rather than in updateCvContent, so the
+        // thumbnail must be scheduled on this path too.
+        this.thumbnailDebounceService.scheduleCvThumbnailGeneration(
+          auth0_user_id,
+          cvId,
+        );
+
         return success(result as CvMetadata);
       } catch (error) {
         if (error instanceof ConflictException && attempt < maxRetries) {
