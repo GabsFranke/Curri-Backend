@@ -51,7 +51,7 @@ import {
 import {
   ProviderQueryLogService,
   QueryFilterKey,
-  SINGLE_PAGE_FILTER_KEY_SUFFIX,
+  PARTIAL_FILTER_KEY_SUFFIX,
 } from '../postings/provider-query-log.service';
 import { DeduplicationService } from '../providers/deduplication.service';
 import { ProviderRegistry } from '../providers/provider-registry';
@@ -195,8 +195,9 @@ interface TaskFetch {
   pages: FetchedPage[];
   /**
    * The query-log filter key the fetch is logged under: the task's own,
-   * or its single-page key ({@link SINGLE_PAGE_FILTER_KEY_SUFFIX}) when it
-   * reads page 1 only of a provider that pages for a run.
+   * or its partial key ({@link PARTIAL_FILTER_KEY_SUFFIX}) when it reads
+   * page 1 only of a provider that pages for a run, or when a run's paging
+   * stopped before its natural end ({@link JobSearchService.fetchMorePages}).
    */
   logKey: QueryFilterKey;
   /**
@@ -478,8 +479,9 @@ export class JobSearchService {
    * country): the public-board providers only
    * ({@link getPublicBoardSources}; a provider kept off the board is never
    * asked), page 1 of each task through the query log (a run's full entry
-   * first, then the board's single-page one, under which a provider that
-   * pages for runs logs its page 1: see {@link firstPage}), answering when
+   * first, then the partial one, under which a provider that pages for
+   * runs logs the board's page 1 and a run's pages up to an early stop:
+   * see {@link firstPage}), answering when
    * every task has settled or after `waitMs`, whichever comes first.
    *
    * - A provider that needs the end user, asked without one, only reads
@@ -834,9 +836,10 @@ export class JobSearchService {
    * pre-counted; a run reserves them from the user's budget as it fetches
    * them, only within the paging share of the budget
    * (`JOBS_PAGING_BUDGET_MAX_CALLS`), and stops paging past it. The count
-   * is a run's: an entry holding the public board's page 1 only (its
-   * single-page key, {@link SINGLE_PAGE_FILTER_KEY_SUFFIX}) is a miss, as a
-   * run fetches the task again to page it.
+   * is a run's: an entry holding a partial answer (its partial key,
+   * {@link PARTIAL_FILTER_KEY_SUFFIX}: the public board's page 1, or a
+   * run's pages up to an early stop) is a miss, as a run fetches the task
+   * again to page it.
    *
    * Accepted risk (security review L2): the query log is shared across
    * users, so a count below the number of triples tells the caller that
@@ -1154,20 +1157,21 @@ export class JobSearchService {
    *
    * A task that reads page 1 only of a provider that pages for a run
    * ({@link readsFirstPageOnly}: the public board) logs it under its
-   * single-page key ({@link SINGLE_PAGE_FILTER_KEY_SUFFIX}), and reads the
-   * full entry first, then that one. Every other task reads and logs the
-   * full key only, so a run that pages never takes a board's single page
-   * for its whole answer.
+   * partial key ({@link PARTIAL_FILTER_KEY_SUFFIX}), and reads the full
+   * entry first, then that one. Every other task reads the full key only
+   * and logs under it, unless its paging stops early
+   * ({@link fetchMorePages}), so a run that pages never takes a board's
+   * single page, or a short fetch of another run, for its whole answer.
    */
   private async firstPage(
     task: FanOutTask,
     call: FirstPageCall,
   ): Promise<TaskOutcome> {
     const { filterKey } = task.query;
-    const singlePageKey = this.readsFirstPageOnly(task, call.pagingUser)
-      ? `${filterKey}${SINGLE_PAGE_FILTER_KEY_SUFFIX}`
+    const partialKey = this.readsFirstPageOnly(task, call.pagingUser)
+      ? `${filterKey}${PARTIAL_FILTER_KEY_SUFFIX}`
       : undefined;
-    const readKeys = singlePageKey ? [filterKey, singlePageKey] : [filterKey];
+    const readKeys = partialKey ? [filterKey, partialKey] : [filterKey];
     if (call.refresh !== true) {
       for (const key of readKeys) {
         const fresh = await this.queryLog.getFresh(
@@ -1192,7 +1196,7 @@ export class JobSearchService {
       task,
       deadline,
       pages: [first],
-      logKey: singlePageKey ?? filterKey,
+      logKey: partialKey ?? filterKey,
     };
     if (!this.pagesFurther(task, call.pagingUser)) {
       await this.logFetch(fetched);
@@ -1489,6 +1493,15 @@ export class JobSearchService {
    * (`TaskFetch.allowanceUsedUp`), and so does an `incomplete` page (see
    * {@link logFetch}).
    *
+   * The page limits and what the previous page said (no more follow,
+   * nothing recent, nothing new) are the fetch's natural end: any run with
+   * the same words stops at the same page, so the fetch is logged under
+   * the task's full key. A stop by the paging share, the deadline or a
+   * page that failed or was not sent is this run's own: the fetch is
+   * logged under the partial key ({@link PARTIAL_FILTER_KEY_SUFFIX},
+   * `TaskFetch.logKey`), which a later run does not read, so it pages
+   * again.
+   *
    * @returns how many page requests were made
    */
   private async fetchMorePages(
@@ -1508,12 +1521,16 @@ export class JobSearchService {
     let addedNew = true;
     let calls = 0;
 
+    // Set when the paging stops before its natural end.
+    let stoppedEarly = false;
+
     for (let page = 2; page <= lastPage; page++) {
       const previous = fetched.pages[fetched.pages.length - 1];
       if (!previous.hasMore || !previous.current || !addedNew) {
         break;
       }
       if (Date.now() >= fetched.deadline) {
+        stoppedEarly = true;
         break;
       }
       const reservation = this.reservePage(userId, source);
@@ -1521,12 +1538,14 @@ export class JobSearchService {
         this.logger.debug(
           `${source} "${task.query.text}": paging stopped at page ${page - 1}, the paging share of the provider budget is spent`,
         );
+        stoppedEarly = true;
         break;
       }
       let next: FetchedPage;
       try {
         next = await this.fetchPage(task, page, fetched.deadline, client);
       } catch (error) {
+        stoppedEarly = true;
         const notSent = error instanceof JobProviderError && error.notSent;
         if (notSent) {
           this.releasePage(userId, source, reservation);
@@ -1558,6 +1577,9 @@ export class JobSearchService {
       const rows = next.rows.filter((row) => !seenRows.has(row.id));
       rows.forEach((row) => seenRows.add(row.id));
       fetched.pages.push({ ...next, rows });
+    }
+    if (stoppedEarly) {
+      fetched.logKey = `${task.query.filterKey}${PARTIAL_FILTER_KEY_SUFFIX}`;
     }
     return calls;
   }

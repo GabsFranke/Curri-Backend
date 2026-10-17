@@ -42,7 +42,7 @@ import {
 } from '../postings/posting.mapper';
 import {
   ProviderQueryLogService,
-  SINGLE_PAGE_FILTER_KEY_SUFFIX,
+  PARTIAL_FILTER_KEY_SUFFIX,
 } from '../postings/provider-query-log.service';
 import { JobvenProvider } from '../providers/jobven.provider';
 import { ReedProvider } from '../providers/reed.provider';
@@ -3413,7 +3413,7 @@ describe('JobSearchService', () => {
     describe("the public board's single page", () => {
       const BOARD = { waitMs: 3000, maxIds: 2000 };
       const ARGENTINA = searchesPerLocation(['react'], null, ['AR']);
-      const SINGLE_PAGE = `country=AR${SINGLE_PAGE_FILTER_KEY_SUFFIX}`;
+      const PARTIAL = `country=AR${PARTIAL_FILTER_KEY_SUFFIX}`;
 
       it('is logged apart, so a run with the same words and Location pages further', async () => {
         const provider = endless();
@@ -3422,7 +3422,7 @@ describe('JobSearchService', () => {
         await service.gather(ARGENTINA, BOARD);
 
         expect(requested(provider)).toEqual(['react 1']);
-        expect(db.fetches.map((row) => row.filter_key)).toEqual([SINGLE_PAGE]);
+        expect(db.fetches.map((row) => row.filter_key)).toEqual([PARTIAL]);
 
         provider.searchPage.mockClear();
         const run = await service.fetchPostings(ARGENTINA, RUN);
@@ -3432,7 +3432,7 @@ describe('JobSearchService', () => {
         expect(run.postings).toHaveLength(6);
         expect(db.fetches.map((row) => row.filter_key).sort()).toEqual([
           'country=AR',
-          SINGLE_PAGE,
+          PARTIAL,
         ]);
       });
 
@@ -3508,6 +3508,138 @@ describe('JobSearchService', () => {
 
         await service.fetchPostings(ARGENTINA, RUN);
         await expect(estimate()).resolves.toBe(0);
+      });
+    });
+
+    describe('a run whose paging stops early', () => {
+      const ARGENTINA = searchesPerLocation(['react'], null, ['AR']);
+      const FULL = 'country=AR';
+      const PARTIAL = `${FULL}${PARTIAL_FILTER_KEY_SUFFIX}`;
+      /** Another user's run with the same words, and a budget of its own. */
+      const OTHER_RUN = { budgetUserId: 'auth0|other-paging-user' };
+
+      it('logs under the partial key once the paging share of its budget is spent, and a later run pages again', async () => {
+        const provider = endless();
+        const { service, db } = buildHarness([provider]);
+        service.reserveProviderCalls(USER, {
+          'provider-a': PROVIDER_BUDGET_MAX_CALLS / 2 - 1,
+        });
+
+        await service.fetchPostings(ARGENTINA, RUN);
+
+        expect(requested(provider)).toEqual(['react 1', 'react 2']);
+        expect(db.fetches.map((row) => row.filter_key)).toEqual([PARTIAL]);
+
+        provider.searchPage.mockClear();
+        const later = await service.fetchPostings(ARGENTINA, OTHER_RUN);
+
+        expect(requested(provider)).toEqual(['react 1', 'react 2', 'react 3']);
+        expect(later.postings).toHaveLength(6);
+        expect(db.fetches.map((row) => row.filter_key).sort()).toEqual([
+          FULL,
+          PARTIAL,
+        ]);
+      });
+
+      it('logs under the partial key once its deadline passed, and a later run pages again', async () => {
+        const start = Date.now();
+        let elapsed = 0;
+        jest.spyOn(Date, 'now').mockImplementation(() => start + elapsed);
+        const provider = new PagedProvider(async (query, page) => {
+          if (page === 1) {
+            elapsed += 1_000;
+          }
+          return pageOf(query.query, page);
+        });
+        const { service, db } = buildHarness([provider]);
+
+        await service.fetchPostings(ARGENTINA, {
+          ...RUN,
+          providerTimeoutMs: 1_000,
+        });
+
+        expect(requested(provider)).toEqual(['react 1']);
+        expect(db.fetches.map((row) => row.filter_key)).toEqual([PARTIAL]);
+
+        provider.searchPage.mockClear();
+        await service.fetchPostings(ARGENTINA, OTHER_RUN);
+
+        expect(requested(provider)).toEqual(['react 1', 'react 2', 'react 3']);
+        expect(db.fetches.map((row) => row.filter_key).sort()).toEqual([
+          FULL,
+          PARTIAL,
+        ]);
+      });
+
+      it('logs under the partial key after a page that failed or was not sent, and a later run pages again', async () => {
+        let failures = 2;
+        const provider = new PagedProvider(async (query, page) => {
+          if (page === 2 && failures > 0) {
+            failures -= 1;
+            throw failures === 1
+              ? new JobProviderError('provider-a', 'http', 'HTTP 502')
+              : new JobProviderError('provider-a', 'timeout', 'not sent', {
+                  notSent: true,
+                });
+          }
+          return pageOf(query.query, page);
+        });
+        const { service, db } = buildHarness([provider]);
+
+        await service.fetchPostings(ARGENTINA, RUN);
+        expect(db.fetches.map((row) => row.filter_key)).toEqual([PARTIAL]);
+
+        // A run the request queue refused page 2 of.
+        await service.fetchPostings(ARGENTINA, { ...RUN, refresh: true });
+        expect(db.fetches.map((row) => row.filter_key)).toEqual([PARTIAL]);
+
+        provider.searchPage.mockClear();
+        await service.fetchPostings(ARGENTINA, OTHER_RUN);
+
+        expect(requested(provider)).toEqual(['react 1', 'react 2', 'react 3']);
+        expect(db.fetches.map((row) => row.filter_key).sort()).toEqual([
+          FULL,
+          PARTIAL,
+        ]);
+      });
+
+      it('logs under the full key a run that reached its natural end, which a later run takes', async () => {
+        const provider = new PagedProvider(async (query, page) => {
+          if (query.query === 'short') {
+            // The provider says no more pages follow after page 2.
+            return pageOf('short', page, { hasMore: page < 2 });
+          }
+          if (query.query === 'same') {
+            // The provider ignores the page: page 2 adds nothing new.
+            return pageOf('same', 1);
+          }
+          if (query.query === 'old') {
+            return pageOf('old', page, { ageDays: 45 });
+          }
+          // Read up to the max pages.
+          return pageOf(query.query, page);
+        });
+        const { service, db } = buildHarness([provider]);
+        const searches = searchesPerLocation(
+          ['react', 'short', 'same', 'old'],
+          null,
+          ['AR'],
+        );
+
+        await service.fetchPostings(searches, RUN);
+
+        expect(db.fetches.map((row) => row.filter_key)).toEqual([
+          FULL,
+          FULL,
+          FULL,
+          FULL,
+        ]);
+
+        provider.searchPage.mockClear();
+        const later = await service.fetchPostings(searches, OTHER_RUN);
+
+        expect(provider.searchPage).not.toHaveBeenCalled();
+        expect(later.providerCalls).toBe(0);
       });
     });
   });

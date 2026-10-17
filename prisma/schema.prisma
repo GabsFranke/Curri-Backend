@@ -768,7 +768,7 @@ model ProviderQueryFetch {
   id          String   @id @default(uuid())
   source      String
   query_key   String   @map("query_key") // lowercased, whitespace-collapsed query text
-  filter_key  String   @default("") @map("filter_key") // provider-side filters: '', 'remote=true', 'country=AR', 'country=AR&remote=true'; ends in '#single-page' for page 1 only of a provider that pages
+  filter_key  String   @default("") @map("filter_key") // provider-side filters: '', 'remote=true', 'country=AR', 'country=AR&remote=true'; ends in '#partial' for a partial answer of a provider that pages (page 1 only, or a run's pages up to an early stop)
   posting_ids String[] @map("posting_ids") // job_postings ids in provider order
   fetched_at  DateTime @map("fetched_at")
   created_at  DateTime @default(now()) @map("created_at")
