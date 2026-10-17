@@ -1,6 +1,6 @@
 # Jobs features: production runbook
 
-What production needs for the jobs features (Jobs For You, the public job board and the `curri-board-index` Cloud Run Job): the manual steps, every environment variable the jobs code reads, and the board index job's deploy step once `develop` is merged into `main`.
+What production needs for the jobs features (Jobs For You, the public job board and the `curri-board-index` Cloud Run Job): the manual steps, every environment variable the jobs code reads, and how the service and the job read their settings from one secrets file.
 
 Written 2026-10-17. Defaults are copied from the code. The commands come from the jobs plans; where a plan leaves a point open, this file says so instead of choosing.
 
@@ -87,7 +87,7 @@ Open point, not settled by the plans: `migrate deploy` applies every pending mig
 - **`TRUST_PROXY_HOPS=1`** (2 if a load balancer sits in front of Cloud Run). Without it Express trusts no proxy, `req.ip` is the proxy's address, every request straight from a browser shares one rate-limit bucket, and those searches have no end user, so Careerjet is skipped.
 - **`JOBS_SSR_SHARED_KEY`** on both services, the same value. The frontend reads it server side only (`lib/jobs/publicJobsServer.ts`), from its own secrets (`curri-frontend-secrets` on the frontend's `main`), never as a `NEXT_PUBLIC_` variable. Without it, or with different values, the server-rendered board pages share one rate-limit bucket and their searches have no end user.
 - **The boot check.** With `NODE_ENV=production` the web service logs one error at startup for each of: `TRUST_PROXY_HOPS` unset or 0 (0 trusts no proxy either), `JOBS_SSR_SHARED_KEY` unset, `JOBS_SSR_SHARED_KEY` shorter than 32 characters (`src/common/utils/production-config.utils.ts`). It never logs the key and starts anyway. A board request that forwards a visitor without the right key logs one warn at most once a minute (`src/jobs/shared/services/search-client.util.ts`).
-- **Where to set them.** Where the service reads its settings: on `main`, the secrets file `curri-backend-secrets` mounted at `/secrets/app-env` (section 3); on this branch, an entry of the service step's `--set-secrets` list. A variable added by hand on the service as a secret reference is removed by the next deploy's `--set-secrets`.
+- **Where to set them.** In the one secrets file, `curri-backend-secrets` (one `KEY=value` per line), which the service and the board index job both mount at `/secrets/app-env` and copy to `/app/.env` when they start (section 3). Every backend setting lives there; a new version reaches an instance or a job run that starts after it, so redeploy to apply it to running instances. A variable added by hand on the service as a secret reference is removed by the next deploy's `--set-secrets`.
 
 ### 1.3 The board index job
 
@@ -101,13 +101,13 @@ The job is deployed by its `cloudbuild.yaml` step (`gcloud run jobs deploy curri
 
    An empty answer means the default compute account, `PROJECT_NUMBER-compute@developer.gserviceaccount.com`. If it is another account, add `--service-account=<that address>` to the job step, so the job reads the secrets the service reads.
 
-2. **Settings shared with the service.** Check for `JOBS_` variables set on the service by hand:
+2. **Settings shared with the service.** The job reads the service's secrets file, so the board switches (`JOBS_<NAME>_DISABLED`) and `JOBS_MAX_POSTING_AGE_DAYS` set there reach both. Check that none is set on the service by hand as a plain variable, which the job would not see:
 
    ```sh
    gcloud run services describe curri-backend --region=us-central1 --format='yaml(spec.template.spec.containers[0].env)'
    ```
 
-   Any `JOBS_<NAME>_DISABLED` or `JOBS_MAX_POSTING_AGE_DAYS` found there goes into the job step with the same mechanism (`--set-env-vars`, or `--set-secrets` if it lives in Secret Manager), and any later change to one of them is made in both steps in the same commit. Once both read `curri-backend-secrets` (section 3), the file carries them for both.
+   Move any `JOBS_` variable found there into `curri-backend-secrets`.
 
 3. **Cloud Scheduler and the first run:**
 
@@ -262,61 +262,25 @@ Fantastic.jobs is deprecated (`src/jobs/shared/providers/deprecated/README.md`):
 
 `src/main.ts` also reads `PORT`, `GLOBAL_PREFIX`, `CORS_ORIGIN` and the `LEMON_SQUEEZY_*` settings, and `src/common` reads `AUTH0_ACTION_API_KEY` and `PUPPETEER_EXECUTABLE_PATH`; none of them is specific to the jobs features.
 
-## 3. The board index job once `develop` is merged into `main`
+## 3. One secrets file for the service and the job
 
-Checked against `origin/main` at `a599094`: `main`'s service step passes one secret, a file, `--set-secrets=/secrets/app-env=curri-backend-secrets:latest`, and the Dockerfile's `CMD` copies it to `/app/.env` before it starts the app (`cat /secrets/app-env > /app/.env && ... exec node dist/src/main.js`). The job overrides the image's command, so it must do the same copy itself, or it never reads that file: its `JOBS_<SITE>_DISABLED` and `JOBS_MAX_POSTING_AGE_DAYS` would not reach it, and a `DATABASE_URL` changed only in the file would not either.
+Every backend setting lives in one Secret Manager secret, `curri-backend-secrets`, a `KEY=value` file. `cloudbuild.yaml` mounts it at `/secrets/app-env` on both, as `main` does (`git show origin/main:cloudbuild.yaml`, checked at `a599094`):
 
-The job step after the merge, this branch's step with `--command`, `--args` and `--set-secrets` changed:
-
-```yaml
-  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
-    entrypoint: gcloud
-    args:
-      - 'run'
-      - 'jobs'
-      - 'deploy'
-      - 'curri-board-index'
-      - '--image=us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
-      - '--region=us-central1'
-      - '--command=sh'
-      - '--args=-c,cat /secrets/app-env > /app/.env && exec node dist/src/board-index.main.js'
-      - '--cpu=1'
-      - '--memory=1Gi'
-      - '--task-timeout=24h'
-      - '--max-retries=1'
-      - '--parallelism=1'
-      - '--tasks=1'
-      - '--vpc-connector=curri-vpc-connector'
-      - '--vpc-egress=private-ranges-only'
-      - '--set-cloudsql-instances=curri-vertex:us-central1:curri-db'
-      - '--set-secrets=/secrets/app-env=curri-backend-secrets:latest'
-```
-
-- `--args` is split on commas into `-c` and the command, which has no comma.
-- `exec` makes node the process Cloud Run sends SIGTERM to, so a stopped run still releases its lease.
-- The job's module loads `.env` from `/app` (`ConfigModule.forRoot`); a variable set on the job itself (`--set-env-vars`) wins over the file.
-- With this `--set-secrets` the job's secrets are this file only: the three environment secrets of this branch's step (`NODE_ENV`, `DATABASE_URL`, `LOG_LEVEL`) are gone, so the file must carry what the job reads (section 2: `DATABASE_URL`, `NODE_ENV`, `LOG_LEVEL`, the four board switches, `JOBS_MAX_POSTING_AGE_DAYS`).
-- Add `--service-account=<address>` if the check of 1.3 found one.
-
-Two more steps must come out of the merge as they are on `main` (`git show origin/main:cloudbuild.yaml`). Since this branch left `main` (merge base `103b23b`) only `main` changed them, so git may merge them by itself; the board job step, added right after the service step's secrets, can turn the first into a conflict. Either way:
-
-- **The service step** (`gcloud run deploy curri-backend`). This branch's long `--set-secrets` list, one secret per variable from `--set-secrets=NODE_ENV=curri-backend-node-env:latest,` to `LANGSMITH_PROJECT=curri-backend-langsmith-project:latest`, gives way to `main`'s single file mount, the step's last argument:
+- **The service** (`gcloud run deploy curri-backend`) passes `--set-secrets=/secrets/app-env=curri-backend-secrets:latest`, and the Dockerfile's `CMD` (the same as `main`'s) copies the file to `/app/.env` before it starts the app (`cat /secrets/app-env > /app/.env && ... exec node dist/src/main.js`).
+- **The board index job** (`gcloud run jobs deploy curri-board-index`) mounts the same file. It overrides the image's command, so it makes the same copy itself:
 
   ```yaml
-        - '--add-cloudsql-instances=curri-vertex:us-central1:curri-db'
+        - '--command=sh'
+        - '--args=-c,cat /secrets/app-env > /app/.env && exec node dist/src/board-index.main.js'
+        ...
         - '--set-secrets=/secrets/app-env=curri-backend-secrets:latest'
   ```
 
-  The service then reads its settings from that file only (1.2, "Where to set them").
+Notes:
 
-- **The build step.** `main`'s docker build passes `--no-cache`, which this branch's build step lacks:
-
-  ```yaml
-    - name: 'gcr.io/cloud-builders/docker'
-      args:
-        - 'build'
-        - '--no-cache'
-        - '-t'
-        - 'us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
-        - '.'
-  ```
+- `--args` is split on commas into `-c` and the command, which has no comma.
+- `exec` makes node the process Cloud Run sends SIGTERM to, so a stopped run still releases its lease.
+- Both load `/app/.env` through `ConfigModule.forRoot`, which runs before any service reads a setting (the jobs code reads `process.env` in constructors and functions, never at import). A variable set on the service or the job itself (`--set-env-vars`) wins over the file.
+- The file must carry what the job reads as well as what the service reads (section 2): for the job, `DATABASE_URL`, `NODE_ENV`, `LOG_LEVEL`, the four board switches and `JOBS_MAX_POSTING_AGE_DAYS`.
+- Add `--service-account=<address>` to the job step if the check of 1.3 found one.
+- Since `cloudbuild.yaml` and the Dockerfile now match `main` apart from the added job step, merging `develop` into `main` should bring no conflict in them.
