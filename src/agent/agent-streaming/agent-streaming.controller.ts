@@ -933,7 +933,10 @@ export class AgentStreamingController {
     const estimatedTotalTokens = estimatedInputTokens + estimatedOutputTokens;
 
     // Get the fast model from Gemini for summarization
-    const fastModel = this.llmProxyService.getChatModel('fast', 'gemini');
+    const fastModel = this.llmProxyService.getChatModel(
+      'fast',
+      this.llmProxyService.resolvePreferredProvider('gemini'),
+    );
     const modelName = this.extractModelName(fastModel);
 
     const estimatedCost = this.agentBillingService.estimateInvocationCost(
@@ -998,7 +1001,10 @@ export class AgentStreamingController {
       );
 
       // Get the model name for billing verification
-      const fastModel = this.llmProxyService.getChatModel('fast', 'gemini');
+      const fastModel = this.llmProxyService.getChatModel(
+        'fast',
+        this.llmProxyService.resolvePreferredProvider('gemini'),
+      );
       const modelName = this.extractModelName(fastModel);
 
       return {

@@ -35,7 +35,6 @@ import {
   TokenUsageExtractorService,
   HierarchicalTrackingService,
   GraphStreamHandlerService,
-  ExecutorStreamHandlerService,
   FileAttachmentHandlerService,
   CvThumbnailTriggerService,
 } from './services';
@@ -79,7 +78,6 @@ import {
     TokenUsageExtractorService,
     HierarchicalTrackingService,
     GraphStreamHandlerService,
-    ExecutorStreamHandlerService,
     FileAttachmentHandlerService,
     CvThumbnailTriggerService,
   ],

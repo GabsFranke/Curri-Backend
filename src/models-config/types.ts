@@ -28,6 +28,7 @@ export interface AllLlmProviderCosts {
   chutes?: LlmProviderCosts;
   'chutes-glm'?: LlmProviderCosts;
   zai?: LlmProviderCosts;
+  ollama?: LlmProviderCosts;
   // Add other providers as needed
 }
 
@@ -61,6 +62,7 @@ export interface LlmConfiguration {
     'chutes-qwen'?: ProviderConfig & { baseURL: string };
     'chutes-deepseek'?: ProviderConfig & { baseURL: string };
     zai?: ProviderConfig & { baseURL: string };
+    ollama?: ProviderConfig & { baseURL: string };
   };
   costs: AllLlmProviderCosts;
   fallbackPricing: FallbackPricing; // Configurable fallback pricing

@@ -1300,4 +1300,210 @@ describe('LlmProxyService', () => {
       }
     });
   });
+
+  describe('generateEmbedding via Ollama', () => {
+    const originalBaseUrl = process.env.OLLAMA_BASE_URL;
+    const originalModel = process.env.OLLAMA_EMBEDDING_MODEL;
+    let fetchMock: jest.Mock;
+
+    const setEnv = (key: string, value: string | undefined) => {
+      const env = process.env as Record<string, string | undefined>;
+      if (value === undefined) delete env[key];
+      else env[key] = value;
+    };
+
+    beforeEach(() => {
+      // Trailing slash included on purpose: the base URL is user supplied and
+      // must not produce a double slash in the request path.
+      setEnv('OLLAMA_BASE_URL', 'http://localhost:11434/v1/');
+      setEnv('OLLAMA_EMBEDDING_MODEL', 'mxbai-embed-large');
+      fetchMock = jest.fn();
+      global.fetch = fetchMock as unknown as typeof fetch;
+    });
+
+    afterEach(() => {
+      setEnv('OLLAMA_BASE_URL', originalBaseUrl);
+      setEnv('OLLAMA_EMBEDDING_MODEL', originalModel);
+    });
+
+    it('calls the OpenAI-compatible endpoint and returns the vector', async () => {
+      const embedding = new Array(1024).fill(0).map(() => Math.random());
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ data: [{ embedding }] }),
+      });
+
+      const result = await service.generateEmbedding('test text');
+
+      expect(result).toEqual(embedding);
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('http://localhost:11434/v1/embeddings');
+      expect(JSON.parse(init.body as string)).toEqual({
+        model: 'mxbai-embed-large',
+        input: ['test text'],
+      });
+    });
+
+    it('rejects a model whose dimensions do not fit the column, naming it', async () => {
+      // nomic-embed-text emits 768, a common wrong choice.
+      setEnv('OLLAMA_EMBEDDING_MODEL', 'nomic-embed-text');
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: () =>
+          Promise.resolve({ data: [{ embedding: new Array(768).fill(0.1) }] }),
+      });
+
+      await expect(service.generateEmbedding('test text')).rejects.toThrow(
+        /nomic-embed-text.*not compatible/s,
+      );
+    });
+
+    it('surfaces an HTTP failure from Ollama', async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 404,
+        text: () => Promise.resolve('model not found'),
+      });
+
+      await expect(service.generateEmbedding('test text')).rejects.toThrow(
+        /Ollama embeddings request failed \(404\)/,
+      );
+    });
+
+    it('sends a batch as one request and keeps the order the response gives by index', async () => {
+      fetchMock.mockImplementation((_url: string, init: RequestInit) => {
+        const { input } = JSON.parse(init.body as string) as {
+          input: string[];
+        };
+        // Answer in reverse order: the index says which input each one is.
+        const data = input
+          .map((text, index) => ({
+            index,
+            embedding: new Array(1024).fill(Number(text.replace('text ', ''))),
+          }))
+          .reverse();
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ data }),
+        });
+      });
+      const texts = Array.from({ length: 100 }, (_v, i) => `text ${i}`);
+
+      const result = await service.generateEmbeddings(texts);
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(result.map((vector) => vector[0])).toEqual(
+        texts.map((_text, i) => i),
+      );
+    });
+
+    it('fails with a plain Error when Ollama rejects the request as invalid', async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 400,
+        text: () => Promise.resolve('input too long'),
+      });
+
+      const failure = service.generateEmbedding('test text');
+
+      await expect(failure).rejects.toThrow(
+        /Ollama embeddings request failed \(400\)/,
+      );
+      await expect(failure).rejects.not.toBeInstanceOf(
+        EmbeddingUnavailableError,
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries a 503 from Ollama, then fails with EmbeddingUnavailableError', async () => {
+      jest.useFakeTimers();
+      try {
+        fetchMock.mockResolvedValue({
+          ok: false,
+          status: 503,
+          text: () => Promise.resolve('loading model'),
+        });
+
+        const promise = service.generateEmbedding('test text');
+        const assertion = expect(promise).rejects.toBeInstanceOf(
+          EmbeddingUnavailableError,
+        );
+        await jest.advanceTimersByTimeAsync(3000);
+        await assertion;
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('falls back to Bedrock when no embedding model is named', async () => {
+      setEnv('OLLAMA_EMBEDDING_MODEL', undefined);
+      const embedding = new Array(1024).fill(0.2);
+      const send = jest.fn().mockResolvedValue({
+        body: new TextEncoder().encode(
+          JSON.stringify({ embeddings: [embedding] }),
+        ),
+      });
+      (service as unknown as { bedrockClient: unknown }).bedrockClient = {
+        send,
+      };
+
+      const result = await service.generateEmbedding('test text');
+
+      expect(result).toEqual(embedding);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('with no provider configured', () => {
+    beforeEach(() => {
+      jest.spyOn(configService, 'get').mockReturnValue({
+        availableProviders: [],
+        providers: {},
+        costs: {},
+      });
+    });
+
+    it('fails with a message naming what to set, rather than an undefined provider', () => {
+      expect(() => service.getChatModel('fast')).toThrow(
+        /No LLM provider is configured/,
+      );
+      expect(() => service.getChatModel('fast')).toThrow(/OLLAMA_BASE_URL/);
+    });
+  });
+
+  describe('resolvePreferredProvider', () => {
+    it('returns the preferred provider when it is configured', () => {
+      expect(service.resolvePreferredProvider('gemini')).toBe('gemini');
+    });
+
+    it('substitutes an available provider when the preferred one is not configured', () => {
+      // A deployment serving only local models has no Gemini to fall back on,
+      // but the internal task that prefers it should still run.
+      jest.spyOn(configService, 'get').mockReturnValue({
+        availableProviders: ['ollama'],
+        providers: {
+          ollama: {
+            baseURL: 'http://localhost:11434/v1',
+            apiKey: 'ollama',
+            models: { fast: 'gpt-oss:20b', quality: 'gpt-oss:120b' },
+          },
+        },
+        costs: {},
+      });
+
+      expect(service.resolvePreferredProvider('gemini')).toBe('ollama');
+    });
+
+    it('returns undefined when no provider is configured at all', () => {
+      jest.spyOn(configService, 'get').mockReturnValue({
+        availableProviders: [],
+        providers: {},
+        costs: {},
+      });
+
+      expect(service.resolvePreferredProvider('gemini')).toBeUndefined();
+    });
+  });
 });

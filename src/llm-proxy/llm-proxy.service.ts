@@ -31,29 +31,65 @@ export interface LlmModelConfig {
   [key: string]: unknown; // Allow other specific model params, but prefer unknown over any
 }
 
-/** The Bedrock model every embedding is made with. */
+/** The Bedrock model embeddings are made with when Ollama is not set up. */
 export const EMBEDDING_MODEL_ID = 'cohere.embed-english-v3';
 
-/** Texts per Cohere Embed v3 request: Bedrock rejects more than 96. */
+/**
+ * Width of the profile embedding columns. Both profile_item_versions and the
+ * chunked table declare vector(1024), so an embedding of any other size cannot
+ * be stored and is rejected before it reaches the database.
+ */
+export const EMBEDDING_DIMENSIONS = 1024;
+
+/** Texts per embedding request: Bedrock's Cohere Embed v3 rejects more than 96. */
 export const EMBEDDING_BATCH_SIZE = 96;
 
 /**
  * Longest text Bedrock accepts for Cohere Embed v3: a longer one fails the
  * whole request with a ValidationException ("expected maxLength: 2048")
  * instead of being shortened by `truncate: 'END'`, so texts are cut to it.
+ * Texts sent to Ollama are cut the same way.
  */
 export const EMBEDDING_MAX_TEXT_LENGTH = 2048;
 
 /**
  * An embedding request failed for a reason other than the texts it sent:
- * Bedrock not configured or refusing the credentials, throttling or
- * service errors that outlasted the retries, or a malformed response.
- * Other texts would fail the same way for now. A request Bedrock rejected
- * as invalid (a ValidationException) fails with a plain Error instead.
+ * the provider not configured or refusing the credentials, throttling or
+ * service errors that outlasted the retries, a model of the wrong width, or
+ * a malformed response. Other texts would fail the same way for now. A
+ * request the provider rejected as invalid (a Bedrock ValidationException,
+ * an Ollama 400, 413 or 422) fails with a plain Error instead.
  */
 export class EmbeddingUnavailableError extends Error {
   override readonly name = 'EmbeddingUnavailableError';
 }
+
+/** An Ollama embeddings request that answered with an error status. */
+class OllamaEmbeddingHttpError extends Error {
+  override readonly name = 'OllamaEmbeddingHttpError';
+
+  constructor(
+    readonly status: number,
+    detail: string,
+  ) {
+    super(`Ollama embeddings request failed (${status}): ${detail}`);
+  }
+
+  /** The request itself was refused (bad or oversized input), not the service. */
+  get rejectsTexts(): boolean {
+    return this.status === 400 || this.status === 413 || this.status === 422;
+  }
+
+  /** Worth another try: throttled or a server error. */
+  get retryable(): boolean {
+    return this.status === 429 || this.status >= 500;
+  }
+}
+
+/** Where embeddings come from ({@link LlmProxyService} `getEmbeddingProvider`). */
+type EmbeddingProvider =
+  | { kind: 'ollama'; baseURL: string; apiKey: string; model: string }
+  | { kind: 'bedrock'; model: string };
 
 /**
  * The first {@link EMBEDDING_MAX_TEXT_LENGTH} UTF-16 code units of `text`,
@@ -143,6 +179,7 @@ export class LlmProxyService {
       'bedrock',
       'chutes-glm',
       'zai',
+      'ollama',
     ];
     for (const provider of allProviders) {
       const providerConfig =
@@ -207,6 +244,33 @@ export class LlmProxyService {
   }
 
   /**
+   * Resolve a *preferred* provider to one that is actually configured.
+   *
+   * Some internal tasks have a provider they would rather use, but no hard
+   * requirement for it. getChatModel throws for a provider that is not
+   * configured, which is right when the caller asked for one specifically and
+   * wrong for a preference: it turns an unconfigured optional provider into a
+   * failed request. A deployment running only a local model, for example, has
+   * no Gemini to summarise with, but any configured provider will do.
+   */
+  resolvePreferredProvider(preferred: string): string | undefined {
+    const llmFullConfig = this.configService.get<LlmConfiguration>('llm');
+    if (!llmFullConfig) return undefined;
+
+    if (llmFullConfig.availableProviders.includes(preferred)) {
+      return preferred;
+    }
+
+    const substitute = llmFullConfig.availableProviders[0];
+    if (substitute) {
+      this.logger.log(
+        `Preferred provider ${preferred} is not configured, using ${substitute}.`,
+      );
+    }
+    return substitute;
+  }
+
+  /**
    * Check if an error is a quota error and handle fallback
    */
   handleQuotaError(
@@ -250,6 +314,18 @@ export class LlmProxyService {
     const providerName =
       targetProviderName || llmFullConfig.availableProviders[0];
 
+    // Distinguish "none configured" from "that one is not configured": the
+    // generic message names an undefined provider and reads like a bug rather
+    // than a setup step that was missed.
+    if (!providerName) {
+      this.logger.error('No LLM provider is configured.');
+      throw new InternalServerErrorException(
+        'No LLM provider is configured. Set OLLAMA_BASE_URL to use a local ' +
+          'model, or supply an API key such as OPENAI_API_KEY or ' +
+          'GEMINI_API_KEY. See the README for details.',
+      );
+    }
+
     this.logger.log(
       `Getting chat model for group: ${modelGroup}, provider: ${providerName}`,
     );
@@ -266,10 +342,12 @@ export class LlmProxyService {
       );
     }
 
-    // Bedrock providers don't use apiKey, they use AWS credentials
+    // Bedrock providers don't use apiKey, they use AWS credentials.
+    // Ollama serves local models and ignores the key entirely.
     if (
       providerName !== 'bedrock' &&
       providerName !== 'bedrock-glm' &&
+      providerName !== 'ollama' &&
       !providerConfig.apiKey
     ) {
       this.logger.error(
@@ -413,6 +491,24 @@ export class LlmProxyService {
             timeout: 300000,
           },
         });
+      case 'ollama': {
+        // Ollama exposes an OpenAI-compatible endpoint at <host>/v1, so it
+        // needs no dedicated client. The key is required by the OpenAI SDK
+        // but ignored by Ollama.
+        const ollamaApiKey = providerConfig.apiKey || 'ollama';
+        this.logger.log(
+          `Using ChatOpenAI for Ollama at ${providerConfig.baseURL} with model: ${modelName}`,
+        );
+        return new ChatOpenAI({
+          ...finalParams,
+          openAIApiKey: ollamaApiKey,
+          configuration: {
+            baseURL: providerConfig.baseURL,
+            apiKey: ollamaApiKey,
+            timeout: 300000,
+          },
+        });
+      }
       default:
         this.logger.error(`Unsupported LLM provider: ${providerName}`);
         throw new InternalServerErrorException(
@@ -497,12 +593,112 @@ export class LlmProxyService {
   }
 
   /**
-   * Generate embedding using Cohere Embed English v3 (via AWS Bedrock)
-   * Supports asymmetric search with input_type parameter
+   * Where embeddings come from.
+   *
+   * Ollama is used when it has been given an embedding model, which lets the
+   * project run semantic search with no cloud account. Otherwise this falls
+   * back to Cohere Embed English v3 on Bedrock, the hosted default.
+   *
+   * The model must emit EMBEDDING_DIMENSIONS values, because the column it is
+   * stored in is a fixed-width pgvector. mxbai-embed-large and bge-m3 both do;
+   * nomic-embed-text emits 768 and is rejected below.
+   */
+  private getEmbeddingProvider(): EmbeddingProvider {
+    const ollamaBaseURL = process.env.OLLAMA_BASE_URL;
+    const ollamaModel = process.env.OLLAMA_EMBEDDING_MODEL;
+
+    if (ollamaBaseURL && ollamaModel) {
+      return {
+        kind: 'ollama',
+        baseURL: ollamaBaseURL.replace(/\/+$/, ''),
+        apiKey: process.env.OLLAMA_API_KEY || 'ollama',
+        model: ollamaModel,
+      };
+    }
+
+    return { kind: 'bedrock', model: EMBEDDING_MODEL_ID };
+  }
+
+  /**
+   * One embedding request for `texts`, returning the raw embeddings in the
+   * order of `texts` for the caller to validate.
+   */
+  private async requestEmbeddings(
+    provider: EmbeddingProvider,
+    texts: string[],
+    inputType: 'search_query' | 'search_document',
+  ): Promise<unknown[]> {
+    if (provider.kind === 'ollama') {
+      // The OpenAI-compatible endpoint, so the same shape as any other
+      // /v1/embeddings service; it takes a list of inputs. inputType has no
+      // equivalent: Ollama embedding models are symmetric, encoding queries
+      // and documents the same way.
+      const response = await fetch(`${provider.baseURL}/embeddings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${provider.apiKey}`,
+        },
+        body: JSON.stringify({ model: provider.model, input: texts }),
+      });
+
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        throw new OllamaEmbeddingHttpError(response.status, detail);
+      }
+
+      const body = (await response.json()) as {
+        data?: { embedding?: unknown; index?: number }[];
+      };
+
+      if (!Array.isArray(body.data) || body.data.length === 0) {
+        throw new Error('Invalid embedding format in Ollama response');
+      }
+
+      // Each item names the input it belongs to; keep the order of `texts`.
+      return [...body.data]
+        .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+        .map((item) => item.embedding);
+    }
+
+    const response = await this.bedrockClient.send(
+      new InvokeModelCommand({
+        modelId: provider.model,
+        contentType: 'application/json',
+        accept: 'application/json',
+        body: JSON.stringify({
+          texts,
+          input_type: inputType,
+          truncate: 'END', // Truncate from end if text is too long
+        }),
+      }),
+    );
+
+    if (!response.body) {
+      throw new Error('Empty response body from Bedrock');
+    }
+
+    const responseBody = JSON.parse(
+      new TextDecoder().decode(response.body),
+    ) as { embeddings?: unknown[] };
+
+    if (
+      !responseBody.embeddings ||
+      !Array.isArray(responseBody.embeddings) ||
+      responseBody.embeddings.length === 0
+    ) {
+      throw new Error('Invalid embedding format in response');
+    }
+
+    return responseBody.embeddings;
+  }
+
+  /**
+   * Generate an embedding through the configured provider.
    *
    * @param text - Text to generate embedding for
    * @param inputType - 'search_query' for queries, 'search_document' for documents (default: 'search_document')
-   * @returns 1024-dimensional float array
+   * @returns EMBEDDING_DIMENSIONS-length float array
    * @throws Error if embedding generation fails after retries
    */
   async generateEmbedding(
@@ -514,16 +710,18 @@ export class LlmProxyService {
   }
 
   /**
-   * Generate embeddings for several texts with Cohere Embed English v3 (via
-   * AWS Bedrock), {@link EMBEDDING_BATCH_SIZE} texts per request, one request
-   * at a time. Each request is retried like a single embedding. A text longer
-   * than {@link EMBEDDING_MAX_TEXT_LENGTH} is embedded from its beginning.
+   * Generate embeddings for several texts through the configured provider
+   * ({@link getEmbeddingProvider}), {@link EMBEDDING_BATCH_SIZE} texts per
+   * request, one request at a time. Each request is retried like a single
+   * embedding. A text longer than {@link EMBEDDING_MAX_TEXT_LENGTH} is
+   * embedded from its beginning.
    *
    * @param texts - Texts to embed; none may be empty or whitespace-only
    * @param inputType - 'search_query' for queries, 'search_document' for documents (default: 'search_document')
-   * @returns One 1024-dimensional float array per text, in the order of `texts`
-   * @throws Error if a text is empty or Bedrock rejects a request as invalid;
-   *   {@link EmbeddingUnavailableError} if a request fails for any other reason
+   * @returns One EMBEDDING_DIMENSIONS-length float array per text, in the order of `texts`
+   * @throws Error if a text is empty or the provider rejects a request as
+   *   invalid; {@link EmbeddingUnavailableError} if a request fails for any
+   *   other reason
    */
   async generateEmbeddings(
     texts: string[],
@@ -535,26 +733,28 @@ export class LlmProxyService {
       throw new Error('Embedding generation failed: Text cannot be empty');
     }
 
+    const provider = this.getEmbeddingProvider();
     const embeddings: number[][] = [];
     for (let start = 0; start < texts.length; start += EMBEDDING_BATCH_SIZE) {
       const batch = texts
         .slice(start, start + EMBEDDING_BATCH_SIZE)
         .map(capEmbeddingText);
-      embeddings.push(...(await this.embedBatch(batch, inputType)));
+      embeddings.push(...(await this.embedBatch(provider, batch, inputType)));
     }
     return embeddings;
   }
 
   /**
-   * One Bedrock request for at most {@link EMBEDDING_BATCH_SIZE} texts, with
-   * retries and exponential backoff on throttling, unavailability, timeouts
-   * and connection resets.
+   * One request for at most {@link EMBEDDING_BATCH_SIZE} texts, with retries
+   * and exponential backoff on throttling, unavailability, timeouts and
+   * connection resets.
    */
   private async embedBatch(
+    provider: EmbeddingProvider,
     texts: string[],
     inputType: 'search_query' | 'search_document',
   ): Promise<number[][]> {
-    const modelId = EMBEDDING_MODEL_ID;
+    const modelId = provider.model;
     const maxRetries = 3;
     const baseDelay = 1000; // 1 second
 
@@ -564,42 +764,19 @@ export class LlmProxyService {
           `Generating ${texts.length} embedding(s) (attempt ${attempt + 1}/${maxRetries}, input_type: ${inputType})`,
         );
 
-        const response = await this.bedrockClient.send(
-          new InvokeModelCommand({
-            modelId,
-            contentType: 'application/json',
-            accept: 'application/json',
-            body: JSON.stringify({
-              texts,
-              input_type: inputType,
-              truncate: 'END', // Truncate from end if text is too long
-            }),
-          }),
+        const embeddings = await this.requestEmbeddings(
+          provider,
+          texts,
+          inputType,
         );
 
-        if (!response.body) {
-          throw new Error('Empty response body from Bedrock');
-        }
-
-        const responseBody = JSON.parse(
-          new TextDecoder().decode(response.body),
-        ) as { embeddings?: unknown[] };
-
-        if (
-          !responseBody.embeddings ||
-          !Array.isArray(responseBody.embeddings) ||
-          responseBody.embeddings.length === 0
-        ) {
-          throw new Error('Invalid embedding format in response');
-        }
-
-        if (responseBody.embeddings.length !== texts.length) {
+        if (embeddings.length !== texts.length) {
           throw new Error(
-            `Invalid embedding count: ${responseBody.embeddings.length}, expected ${texts.length}`,
+            `Invalid embedding count: ${embeddings.length}, expected ${texts.length}`,
           );
         }
 
-        const validEmbeddings = responseBody.embeddings.map((embedding) => {
+        const validEmbeddings = embeddings.map((embedding) => {
           if (!Array.isArray(embedding)) {
             throw new Error('Embedding is not an array');
           }
@@ -609,10 +786,15 @@ export class LlmProxyService {
             throw new Error('Embedding array contains non-numeric values');
           }
 
-          // Validate embedding dimensions (Cohere v3 is 1024)
-          if (embedding.length !== 1024) {
+          // The destination column is a fixed-width pgvector, so a model of
+          // the wrong size cannot be stored at all. Name the model: the usual
+          // cause is choosing a local embedding model with different
+          // dimensions.
+          if (embedding.length !== EMBEDDING_DIMENSIONS) {
             throw new Error(
-              `Invalid embedding dimension: ${embedding.length}, expected 1024`,
+              `Invalid embedding dimension: ${embedding.length}, expected ` +
+                `${EMBEDDING_DIMENSIONS}. Model '${modelId}' is not compatible; ` +
+                `choose an embedding model with ${EMBEDDING_DIMENSIONS} dimensions.`,
             );
           }
 
@@ -631,7 +813,7 @@ export class LlmProxyService {
           inputType,
           estimatedInputTokens: Math.ceil(textLength / 4),
           textLength,
-          dimensions: 1024,
+          dimensions: EMBEDDING_DIMENSIONS,
           context: 'EmbeddingUsage',
         });
 
@@ -643,13 +825,17 @@ export class LlmProxyService {
 
         // Check for retryable errors
         const isRetryable =
-          error instanceof Error &&
-          (error.name === 'ThrottlingException' ||
-            error.name === 'ServiceUnavailableException' ||
-            error.name === 'InternalServerException' ||
-            errorMessage.includes('timeout') ||
-            errorMessage.includes('ECONNRESET') ||
-            errorMessage.includes('too_many_requests'));
+          error instanceof OllamaEmbeddingHttpError
+            ? error.retryable
+            : error instanceof Error &&
+              (error.name === 'ThrottlingException' ||
+                error.name === 'ServiceUnavailableException' ||
+                error.name === 'InternalServerException' ||
+                errorMessage.includes('timeout') ||
+                errorMessage.includes('ECONNRESET') ||
+                errorMessage.includes('too_many_requests') ||
+                // fetch to an unreachable Ollama host
+                errorMessage.includes('fetch failed'));
 
         if (isRetryable && !isLastAttempt) {
           // Exponential backoff: 1s, 2s, 4s
@@ -668,7 +854,10 @@ export class LlmProxyService {
         );
 
         const message = `Embedding generation failed: ${errorMessage}`;
-        throw error instanceof ValidationException
+        const rejectsTexts =
+          error instanceof ValidationException ||
+          (error instanceof OllamaEmbeddingHttpError && error.rejectsTexts);
+        throw rejectsTexts
           ? new Error(message)
           : new EmbeddingUnavailableError(message);
       }

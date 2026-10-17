@@ -16,34 +16,27 @@ export class CvThumbnailTriggerService {
   triggerCvThumbnailGeneration(
     authUserId: string,
     initialState: Record<string, unknown>,
-    createdCvIds: Set<string>,
+    touchedCvIds: Set<string>,
   ): void {
     try {
-      // First, check for CVs created during execution
-      if (createdCvIds.size > 0) {
-        this.logger.log(
-          `Scheduling thumbnail generation for ${createdCvIds.size} newly created CV(s)`,
-        );
-        for (const cvId of createdCvIds) {
-          this.logger.log(
-            `Scheduling thumbnail generation for newly created CV ${cvId}`,
-          );
-          this.thumbnailDebounceService.scheduleCvThumbnailGeneration(
-            authUserId,
-            cvId,
-          );
-        }
+      const cvIds = new Set(touchedCvIds);
+
+      // A run that edits the CV it was opened on may never surface it through a
+      // tool result, so fold in the CV the session started with.
+      const contextCvId = (initialState as { context?: { cvId?: string } })
+        .context?.cvId;
+      if (contextCvId) {
+        cvIds.add(contextCvId);
+      }
+
+      if (cvIds.size === 0) {
         return;
       }
 
-      // Fallback: Extract cvId from initial state context if present
-      const stateWithContext = initialState as { context?: { cv_id?: string } };
-      const cvId = stateWithContext.context?.cv_id;
-
-      if (cvId) {
-        this.logger.log(
-          `Scheduling thumbnail generation for edited CV ${cvId} after agent completion`,
-        );
+      this.logger.log(
+        `Scheduling thumbnail generation for ${cvIds.size} CV(s) after agent completion`,
+      );
+      for (const cvId of cvIds) {
         this.thumbnailDebounceService.scheduleCvThumbnailGeneration(
           authUserId,
           cvId,

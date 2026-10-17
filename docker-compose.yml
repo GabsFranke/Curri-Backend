@@ -33,6 +33,9 @@ services:
       - .env
     environment:
       # Override specific values for Docker Compose environment
+      # The published port and the healthcheck below both target 4000, so the
+      # server has to listen there rather than on the PORT in .env.
+      PORT: 4000
       DATABASE_URL: postgresql://devuser:devpassword@postgres_db:5432/curri_local_dev?schema=public
       BACKEND_URL: http://localhost:4000
       STORAGE_PROVIDER: local
