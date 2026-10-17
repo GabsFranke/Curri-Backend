@@ -748,7 +748,7 @@ describe('MatchRunWorker', () => {
     });
 
     it('keeps the skips of the start checks and of failed extractions when it stops', async () => {
-      run.posting_ids = [...run.posting_ids, 'gone'];
+      run.posting_ids = [...(run.posting_ids as string[]), 'gone'];
       failing.add(postings[3].external_id);
       let balance = 1000;
       billing.getBalanceCents.mockImplementation(() =>
