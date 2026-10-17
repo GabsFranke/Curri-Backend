@@ -11,6 +11,7 @@ import { ResultInterceptor } from './common/interceptors/result.interceptor';
 import { LoggerService } from './logger/logger.service';
 import { rotateLogs } from './logger/log-rotation.util';
 import { trustProxyHops } from './common/utils/trust-proxy.utils';
+import { productionConfigErrors } from './common/utils/production-config.utils';
 
 /**
  * Validate Lemon Squeezy configuration at startup
@@ -129,6 +130,12 @@ async function bootstrap() {
   const hops = trustProxyHops(process.env.TRUST_PROXY_HOPS);
   if (hops !== undefined) {
     app.set('trust proxy', hops);
+  }
+
+  // Production settings whose absence fails silently (trust proxy, the SSR
+  // key): one error each, without the values; the app starts anyway.
+  for (const error of productionConfigErrors(process.env)) {
+    logger.error(error);
   }
 
   // Security: Helmet middleware for security headers
