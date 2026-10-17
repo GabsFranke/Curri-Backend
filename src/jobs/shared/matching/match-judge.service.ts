@@ -10,6 +10,7 @@ import {
 } from '../extraction/requirement-extractor.service';
 import { readResponseText } from '../llm/llm-response.util';
 import { withThrottleRetry } from '../llm/llm-retry.util';
+import { modelCallSignal } from '../llm/llm-timeout.util';
 import { readTokenUsage, resolveModelName } from '../llm/llm-usage.util';
 import type { ExtractedRequirements } from '../types/job-requirements.types';
 import {
@@ -82,12 +83,17 @@ export class MatchJudgeService {
    * tokens of both calls are reported). A first call that throws
    * propagates; a retry that throws is logged and the score is null, with
    * the tokens of the call before it, so every spent call is billed.
+   *
+   * Each call is aborted after `MODEL_CALL_TIMEOUT_MS`, or once `signal`
+   * (the match's cancel signal) is aborted ({@link modelCallSignal}); an
+   * aborted call throws like any failed one, and reports no tokens.
    */
   async judge(
     profileInput: string,
     job: JobListing,
     requirements: ExtractedRequirements,
     priority: ExtractionPriority = 'normal',
+    signal?: AbortSignal,
   ): Promise<JudgeOutcome> {
     const listed = judgeRequirements(requirements);
     const message = buildJudgeUserMessage(
@@ -99,7 +105,9 @@ export class MatchJudgeService {
     for (let attempt = 1; attempt <= JUDGE_ATTEMPTS; attempt++) {
       let call: Awaited<ReturnType<MatchJudgeService['call']>>;
       try {
-        call = await this.limiter.run(priority, () => this.call(message));
+        call = await this.limiter.run(priority, () =>
+          this.call(message, signal),
+        );
       } catch (error) {
         if (usage.length === 0) {
           throw error;
@@ -133,9 +141,13 @@ export class MatchJudgeService {
     return { score: null, usage };
   }
 
-  /** One judge call: the reply text, its tokens and the model. */
+  /**
+   * One judge call: the reply text, its tokens and the model. Each attempt
+   * of the throttle retry gets its own {@link modelCallSignal}.
+   */
   private async call(
     message: string,
+    signal: AbortSignal | undefined,
   ): Promise<{ text: string; usage: TokenUsage; model: string }> {
     // No temperature: Sonnet 5.5 rejects the parameter, and the judge was
     // validated without one.
@@ -145,10 +157,10 @@ export class MatchJudgeService {
     const modelName = resolveModelName(model);
     const response = await withThrottleRetry(
       () =>
-        model.invoke([
-          new SystemMessage(JUDGE_RUBRIC),
-          new HumanMessage(message),
-        ]),
+        model.invoke(
+          [new SystemMessage(JUDGE_RUBRIC), new HumanMessage(message)],
+          { signal: modelCallSignal(signal) },
+        ),
       {
         onRetry: (attempt, delayMs) =>
           this.logger.warn(

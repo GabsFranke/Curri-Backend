@@ -952,6 +952,119 @@ describe('RequirementExtractorService', () => {
       );
     });
 
+    describe('timeout and cancel signal', () => {
+      /** The timeout of each call made, in call order. */
+      let timers: AbortController[];
+      /** A call that answers only once its signal aborts, rejecting then. */
+      const hung = (_messages: unknown, options: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) =>
+          options.signal.addEventListener('abort', () =>
+            reject(options.signal.reason as Error),
+          ),
+        );
+      const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+      beforeEach(() => {
+        timers = [];
+        jest.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+          const timer = new AbortController();
+          timers.push(timer);
+          return timer.signal;
+        });
+      });
+
+      afterEach(() => jest.restoreAllMocks());
+
+      it("passes each call a 2 minute timeout combined with the caller's signal", async () => {
+        const invoke = useModel({ content: validLlmJson });
+        const controller = new AbortController();
+
+        await service.extractRequirementsWithUsage(createMockJob(), {
+          signal: controller.signal,
+        });
+
+        expect(AbortSignal.timeout).toHaveBeenCalledWith(120_000);
+        const [[, options]] = invoke.mock.calls as Array<
+          [unknown, { signal: AbortSignal }]
+        >;
+        expect(options.signal.aborted).toBe(false);
+        controller.abort(new Error('lease lost'));
+        expect(options.signal.aborted).toBe(true);
+      });
+
+      it('falls back without usage, uncached, when the call times out, as when it throws', async () => {
+        const invoke = jest.fn(hung);
+        mockLlmProxy.getChatModel.mockReturnValue({
+          invoke,
+          modelName: 'quality-model',
+        });
+
+        const pending = service.extractRequirementsWithUsage(createMockJob());
+        await tick();
+        timers[0].abort(new DOMException('timed out', 'TimeoutError'));
+        const extraction = await pending;
+
+        expect(invoke).toHaveBeenCalledTimes(1);
+        expect(extraction).toEqual(
+          expect.objectContaining({
+            usage: null,
+            fallback: true,
+            fromCache: false,
+          }),
+        );
+        expect(mockPrisma.jobRequirementsCache.upsert).not.toHaveBeenCalled();
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          expect.stringContaining('LLM extraction call failed'),
+          expect.any(String),
+        );
+      });
+
+      it('rejects with no fallback once the caller is cancelled, aborting its call', async () => {
+        const invoke = jest.fn(hung);
+        mockLlmProxy.getChatModel.mockReturnValue({
+          invoke,
+          modelName: 'quality-model',
+        });
+        const controller = new AbortController();
+
+        const pending = service.extractRequirementsWithUsage(createMockJob(), {
+          signal: controller.signal,
+        });
+        await tick();
+        const reason = new Error('lease lost');
+        controller.abort(reason);
+
+        await expect(pending).rejects.toBe(reason);
+        expect(mockPrisma.jobRequirementsCache.upsert).not.toHaveBeenCalled();
+      });
+
+      it('rejects when the caller is cancelled during the retry of an unreadable reply', async () => {
+        const invoke = jest
+          .fn()
+          .mockResolvedValueOnce({
+            content: 'not json',
+            usage_metadata: { input_tokens: 900, output_tokens: 15 },
+          })
+          .mockImplementationOnce(hung);
+        mockLlmProxy.getChatModel.mockReturnValue({
+          invoke,
+          modelName: 'quality-model',
+        });
+        const controller = new AbortController();
+
+        const pending = service.extractRequirementsWithUsage(createMockJob(), {
+          signal: controller.signal,
+        });
+        await tick();
+        await tick();
+        expect(invoke).toHaveBeenCalledTimes(2);
+        const reason = new Error('lease lost');
+        controller.abort(reason);
+
+        await expect(pending).rejects.toBe(reason);
+      });
+    });
+
     it.each([
       ['an empty description', ''],
       ['the JSearch placeholder', 'No description available.'],
@@ -1409,6 +1522,73 @@ describe('RequirementExtractorService LLM budget', () => {
     );
     // The joining caller read no cache: it found the running extraction.
     expect(cache.getByHash).toHaveBeenCalledTimes(2);
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('a caller that joined a cancelled extraction extracts the job itself, billed for its own call', async () => {
+    const service = build(3);
+    const leader = new AbortController();
+    invoke
+      .mockImplementationOnce(
+        (_messages: unknown, options: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) =>
+            options.signal.addEventListener('abort', () =>
+              reject(options.signal.reason as Error),
+            ),
+          ),
+      )
+      .mockImplementationOnce(() =>
+        Promise.resolve({
+          content: validLlmJson,
+          usage_metadata: { input_tokens: 900, output_tokens: 70 },
+        }),
+      );
+    const same = job('cancelled');
+
+    const first = service.extractRequirementsWithUsage(same, {
+      signal: leader.signal,
+    });
+    await tick();
+    const second = service.extractRequirementsWithUsage(same);
+    await tick();
+    const reason = new Error('lease lost');
+    leader.abort(reason);
+
+    await expect(first).rejects.toBe(reason);
+    const joined = await second;
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(joined).toMatchObject({ fallback: false, fromCache: false });
+    expect(joined.usage).toMatchObject({ promptTokens: 900 });
+    expect(cache.set).toHaveBeenCalledTimes(1);
+  });
+
+  it('a cancelled caller that joined a cancelled extraction rejects too, starting nothing', async () => {
+    const service = build(3);
+    const caller = new AbortController();
+    invoke.mockImplementation(
+      (_messages: unknown, options: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) =>
+          options.signal.addEventListener('abort', () =>
+            reject(options.signal.reason as Error),
+          ),
+        ),
+    );
+    const same = job('both-cancelled');
+
+    // Both callers are one match run: its lease is lost.
+    const first = service.extractRequirementsWithUsage(same, {
+      signal: caller.signal,
+    });
+    await tick();
+    const second = service.extractRequirementsWithUsage(same, {
+      signal: caller.signal,
+    });
+    await tick();
+    const reason = new Error('lease lost');
+    caller.abort(reason);
+
+    await expect(first).rejects.toBe(reason);
+    await expect(second).rejects.toBe(reason);
     expect(invoke).toHaveBeenCalledTimes(1);
   });
 

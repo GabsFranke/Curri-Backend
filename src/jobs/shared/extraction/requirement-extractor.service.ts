@@ -23,6 +23,7 @@ import {
   readResponseText,
 } from '../llm/llm-response.util';
 import { withThrottleRetry } from '../llm/llm-retry.util';
+import { modelCallSignal } from '../llm/llm-timeout.util';
 import {
   sanitizeUntrustedText,
   wrapUntrusted,
@@ -216,6 +217,12 @@ export type ExtractionPriority = 'high' | 'normal';
 export interface ExtractionOptions {
   /** Default `normal`. */
   priority?: ExtractionPriority;
+  /**
+   * The caller's cancel signal (a match run's lease): once aborted, its
+   * model call is aborted and the extraction rejects instead of falling
+   * back (see {@link RequirementExtractorService.extractRequirementsWithUsage}).
+   */
+  signal?: AbortSignal;
 }
 
 /** Quality-model extraction calls in flight per process when the env is unset. */
@@ -328,6 +335,14 @@ export class RequirementExtractorService {
    * already running joins it: it gets the same result with `usage: null`
    * (like a cache hit, so it is never billed for the leader's call), so two
    * runs never pay for the same extraction twice.
+   *
+   * Each model call is aborted after `MODEL_CALL_TIMEOUT_MS`
+   * ({@link modelCallSignal}): a timed-out call fails like any other (the
+   * keyword fallback, no usage for it). Once `options.signal` is aborted,
+   * the caller's model call is aborted too and the extraction rejects:
+   * the caller is gone, so there is nothing to fall back to. A caller that
+   * joined a cancelled caller's extraction is not cancelled with it: it
+   * extracts the job itself.
    */
   async extractRequirementsWithUsage(
     job: JobListing,
@@ -356,7 +371,7 @@ export class RequirementExtractorService {
 
     const running = this.inFlight.get(jobHash);
     if (running) {
-      return this.join(running);
+      return this.join(job, running, options);
     }
     const cached = await this.jobCacheService.getByHash(jobHash);
     if (cached && cached.requirements.modelUsed !== KEYWORD_FALLBACK_MODEL) {
@@ -371,13 +386,14 @@ export class RequirementExtractorService {
     // Another caller may have started it while the cache was read.
     const started = this.inFlight.get(jobHash);
     if (started) {
-      return this.join(started);
+      return this.join(job, started, options);
     }
 
     const leading = this.extractUncached(
       job,
       jobHash,
       options.priority ?? 'normal',
+      options.signal,
     );
     this.inFlight.set(jobHash, leading);
     try {
@@ -391,21 +407,41 @@ export class RequirementExtractorService {
 
   /**
    * The result of another caller's running extraction of the same content,
-   * as a cache hit: no usage, so this caller is never billed for it.
+   * as a cache hit: no usage, so this caller is never billed for it. That
+   * extraction rejects only when its caller was cancelled (its
+   * `options.signal`); this caller, unless cancelled too, then extracts
+   * `job` itself (joining whoever started it again first).
    */
   private async join(
+    job: JobListing,
     leading: Promise<RequirementExtraction>,
+    options: ExtractionOptions,
   ): Promise<RequirementExtraction> {
     this.logger.log('Joining a running extraction of the same content');
-    const result = await leading;
+    let result: RequirementExtraction;
+    try {
+      result = await leading;
+    } catch (error) {
+      if (options.signal?.aborted) {
+        throw error;
+      }
+      this.logger.log(
+        `The running extraction of the same content as "${job.title}" was cancelled; extracting it again`,
+      );
+      return this.extractRequirementsWithUsage(job, options);
+    }
     return { ...result, usage: null, fromCache: !result.fallback };
   }
 
-  /** The model call (through the limiter), the cache write and the fallback. */
+  /**
+   * The model call (through the limiter), the cache write and the fallback.
+   * Rejects, with no fallback, once `signal` (the caller's) is aborted.
+   */
   private async extractUncached(
     job: JobListing,
     jobHash: string,
     priority: ExtractionPriority,
+    signal: AbortSignal | undefined,
   ): Promise<RequirementExtraction> {
     let extraction: {
       requirements: ExtractedRequirements | null;
@@ -413,9 +449,12 @@ export class RequirementExtractorService {
     };
     try {
       extraction = await this.limiter.run(priority, () =>
-        this.extractWithLlm(job),
+        this.extractWithLlm(job, signal),
       );
     } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
       this.logger.error(
         `LLM extraction call failed for "${job.title}": ${(error as Error).message}`,
         (error as Error).stack,
@@ -496,9 +535,13 @@ export class RequirementExtractorService {
    * are added ({@link addUsage}), so every call is reported even when the
    * output is unusable. A first call that throws propagates; a retry that
    * throws is logged and gives `requirements: null` with the tokens of the
-   * call before it.
+   * call before it, unless `signal` (the caller's) was aborted: then it
+   * propagates too. Each call gets its own {@link modelCallSignal}.
    */
-  private async extractWithLlm(job: JobListing): Promise<{
+  private async extractWithLlm(
+    job: JobListing,
+    signal: AbortSignal | undefined,
+  ): Promise<{
     requirements: ExtractedRequirements | null;
     usage: TokenUsage | null;
   }> {
@@ -520,14 +563,17 @@ export class RequirementExtractorService {
     ) {
       let response: Awaited<ReturnType<typeof model.invoke>>;
       try {
-        response = await withThrottleRetry(() => model.invoke(messages), {
-          onRetry: (retry, delayMs) =>
-            this.logger.warn(
-              `Extraction for "${job.title}" was throttled; retry ${retry} in ${delayMs}ms`,
-            ),
-        });
+        response = await withThrottleRetry(
+          () => model.invoke(messages, { signal: modelCallSignal(signal) }),
+          {
+            onRetry: (retry, delayMs) =>
+              this.logger.warn(
+                `Extraction for "${job.title}" was throttled; retry ${retry} in ${delayMs}ms`,
+              ),
+          },
+        );
       } catch (error) {
-        if (!usage) {
+        if (!usage || signal?.aborted) {
           throw error;
         }
         this.logger.error(

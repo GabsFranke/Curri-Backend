@@ -33,6 +33,7 @@ import {
   RequirementExtraction,
   RequirementExtractorService,
 } from '../extraction/requirement-extractor.service';
+import type { LlmProxyService } from '../../../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../../../logger/logger.service';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import { ProfileItemVersion } from '../../../profile-data/types/profile-version.types';
@@ -374,6 +375,8 @@ describe('MatchingService', () => {
         job,
         requirements,
         'normal',
+        // No cancel signal was given.
+        undefined,
       );
       const [profile] = mockJudge.judge.mock.calls[0] as [string];
       expect(profile).toContain('Backend engineer');
@@ -849,6 +852,23 @@ describe('MatchingService', () => {
       });
     });
 
+    it('passes the signal to every extraction and judge call, so their model calls abort with it', async () => {
+      const controller = new AbortController();
+      const jobs = ['job-1', 'job-2'].map((id) => createJob({ id }));
+
+      await service.matchJobs(USER_ID, jobs, { signal: controller.signal });
+
+      expect(
+        mockExtractor.extractRequirementsWithUsage.mock.calls.map(
+          ([, options]: [JobListing, { signal?: AbortSignal }]) =>
+            options.signal,
+        ),
+      ).toEqual([controller.signal, controller.signal]);
+      expect(
+        mockJudge.judge.mock.calls.map((call: unknown[]) => call[4]),
+      ).toEqual([controller.signal, controller.signal]);
+    });
+
     it('returns the normal result when the signal is never aborted', async () => {
       const jobs = ['job-1', 'job-2'].map((id) => createJob({ id }));
       const without = await service.matchJobs(USER_ID, jobs);
@@ -858,6 +878,92 @@ describe('MatchingService', () => {
       });
 
       expect(withSignal).toStrictEqual(without);
+    });
+  });
+
+  describe('model call timeout', () => {
+    /** A judge reply for the two must-haves of `createRequirements`. */
+    const VERDICT = JSON.stringify({
+      requirements: [
+        { id: 'r1', met: true, evidence: 'Built UIs in React.' },
+        { id: 'r2', met: true, evidence: 'Typed them in TypeScript.' },
+      ],
+      experience: {
+        verdict: 'meets',
+        candidateYears: 6,
+        candidateLevel: 'senior',
+        note: 'Senior.',
+      },
+      role: { verdict: 'match', note: 'Frontend work.' },
+      overall: 80,
+      reason: 'A good match.',
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('ends the job whose judge call hung once its timeout fires, scoring the rest of the match', async () => {
+      const timers: AbortController[] = [];
+      jest.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+        const timer = new AbortController();
+        timers.push(timer);
+        return timer.signal;
+      });
+      let hungSignal: AbortSignal | undefined;
+      const invoke = jest.fn(
+        (
+          messages: Array<{ content: string }>,
+          options: { signal: AbortSignal },
+        ) => {
+          if (!messages[1].content.includes('Title: Hung Role')) {
+            return Promise.resolve({
+              content: VERDICT,
+              usage_metadata: { input_tokens: 3000, output_tokens: 600 },
+            });
+          }
+          hungSignal = options.signal;
+          return new Promise((_resolve, reject) =>
+            options.signal.addEventListener('abort', () =>
+              reject(options.signal.reason as Error),
+            ),
+          );
+        },
+      );
+      const realJudge = new MatchJudgeService(
+        {
+          getChatModel: jest.fn(() => ({ invoke, model: 'fast-model' })),
+        } as unknown as LlmProxyService,
+        mockLogger as unknown as LoggerService,
+      );
+      const matching = new MatchingService(
+        mockProfileVersion as unknown as ProfileVersionService,
+        mockExtractor as unknown as RequirementExtractorService,
+        mockLogger as unknown as LoggerService,
+        realJudge,
+      );
+
+      const match = matching.matchJobs(USER_ID, [
+        createJob({ id: 'ok' }),
+        createJob({ id: 'hung', title: 'Hung Role' }),
+      ]);
+      while (!hungSignal) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      // Its call alone times out; the other one answered.
+      const timer = timers.find((t) => t.signal === hungSignal)!;
+      timer.abort(new DOMException('timed out', 'TimeoutError'));
+      const result = await match;
+
+      expect(result.matches.map((score) => score.jobId)).toEqual(['ok']);
+      expect(result.failed.map((job) => job.id)).toEqual(['hung']);
+      // The call that timed out reports no tokens.
+      expect(result.usage).toEqual([
+        { model: 'fast-model', promptTokens: 3000, completionTokens: 600 },
+      ]);
+      expect(invoke).toHaveBeenCalledTimes(2);
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.stringMatching(/Failed to judge job .*hung.*timed out/),
+        expect.anything(),
+      );
     });
   });
 

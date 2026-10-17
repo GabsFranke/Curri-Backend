@@ -220,7 +220,9 @@ export class MatchingService {
    * Evaluate one job: its requirements from the posting reading, then the
    * judge. Never throws: a failure leaves the job unscored (logged), with
    * the tokens of the calls that returned, so one bad job cannot discard a
-   * page of otherwise good matches.
+   * page of otherwise good matches. A model call that timed out
+   * (`MODEL_CALL_TIMEOUT_MS`) is such a failure. Both calls get
+   * `hooks.signal`, so a cancelled match aborts the calls in flight.
    */
   private async evaluateJob(
     profile: ModelProfile,
@@ -232,7 +234,7 @@ export class MatchingService {
     try {
       extraction = await this.requirementExtractor.extractRequirementsWithUsage(
         job,
-        { priority },
+        { priority, signal: hooks.signal },
       );
     } catch (error) {
       this.logger.error(
@@ -258,6 +260,7 @@ export class MatchingService {
         job,
         extraction.requirements.requirements,
         priority,
+        hooks.signal,
       );
       usage.push(...judged.usage);
       if (!judged.score) {

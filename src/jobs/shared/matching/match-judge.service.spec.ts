@@ -218,6 +218,100 @@ describe('MatchJudgeService', () => {
     );
   });
 
+  describe('timeout and cancel signal', () => {
+    /** The timeout of each call made, in call order. */
+    let timers: AbortController[];
+    /** A call that answers only once its signal aborts, rejecting then. */
+    const hung = (_messages: unknown, options: { signal: AbortSignal }) =>
+      new Promise((_resolve, reject) =>
+        options.signal.addEventListener('abort', () =>
+          reject(options.signal.reason as Error),
+        ),
+      );
+    /** What a timed-out call rejects with (an `AbortSignal.timeout` reason). */
+    const timedOut = () =>
+      Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+    const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+    beforeEach(() => {
+      timers = [];
+      jest.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+        const timer = new AbortController();
+        timers.push(timer);
+        return timer.signal;
+      });
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('passes each call a 2 minute timeout combined with the cancel signal', async () => {
+      const controller = new AbortController();
+
+      await build().judge(
+        '<profile/>',
+        JOB,
+        REQUIREMENTS,
+        'normal',
+        controller.signal,
+      );
+
+      expect(AbortSignal.timeout).toHaveBeenCalledWith(120_000);
+      const [[, options]] = invoke.mock.calls as Array<
+        [unknown, { signal: AbortSignal }]
+      >;
+      expect(options.signal.aborted).toBe(false);
+      const reason = new Error('lease lost');
+      controller.abort(reason);
+      expect(options.signal.aborted).toBe(true);
+      expect(options.signal.reason).toBe(reason);
+    });
+
+    it('passes the timeout alone without a cancel signal', async () => {
+      await build().judge('<profile/>', JOB, REQUIREMENTS);
+
+      const [[, options]] = invoke.mock.calls as Array<
+        [unknown, { signal: AbortSignal }]
+      >;
+      expect(options.signal).toBe(timers[0].signal);
+    });
+
+    it('lets a first call that timed out propagate, with no tokens and no other attempt', async () => {
+      invoke.mockImplementation(hung);
+
+      const judged = build().judge('<profile/>', JOB, REQUIREMENTS);
+      await tick();
+      const reason = timedOut();
+      timers[0].abort(reason);
+
+      await expect(judged).rejects.toBe(reason);
+      expect(invoke).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives a retry its own timeout: one that timed out gives no score, with the tokens of the first reply', async () => {
+      invoke
+        .mockResolvedValueOnce(reply('Sorry, I am unsure.', 4000, 10))
+        .mockImplementationOnce(hung);
+
+      const judged = build().judge('<profile/>', JOB, REQUIREMENTS);
+      await tick();
+      await tick();
+      expect(timers).toHaveLength(2);
+      expect(timers[0].signal.aborted).toBe(false);
+      timers[1].abort(timedOut());
+
+      expect(await judged).toEqual({
+        score: null,
+        usage: [
+          { model: 'haiku-model', promptTokens: 4000, completionTokens: 10 },
+        ],
+      });
+      expect(logger.error).toHaveBeenCalledWith(
+        'The judge call for job job-1 failed (attempt 2 of 2): timed out',
+        expect.any(String),
+      );
+    });
+  });
+
   it('keeps at most JOBS_JUDGE_MAX_INFLIGHT calls in flight, card runs first', async () => {
     process.env.JOBS_JUDGE_MAX_INFLIGHT = '2';
     const service = build();

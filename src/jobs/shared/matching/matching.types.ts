@@ -69,10 +69,11 @@ export interface MatchJobsHooks {
    */
   onJobEvaluated?(event: JobEvaluatedEvent): Promise<void> | void;
   /**
-   * Cancels the match. It is checked before each job's evaluation: once
-   * aborted, no further job is evaluated, jobs already in flight finish (and
-   * are reported), and `matchJobs` rejects with the signal's reason instead
-   * of returning.
+   * Cancels the match. It is checked before each job's evaluation and
+   * passed to every extraction and judge call: once aborted, no further job
+   * is evaluated, the model calls in flight are aborted, so jobs already in
+   * flight end unscored unless already answered (and are reported), and
+   * `matchJobs` rejects with the signal's reason instead of returning.
    */
   signal?: AbortSignal;
   /**
