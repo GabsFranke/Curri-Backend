@@ -1,0 +1,100 @@
+/**
+ * The words of `text` for matching: accents dropped, lowercase, split on
+ * anything but `a-z`, digits, `+` and `#` (so "C++" and "C#" stay words),
+ * empty ones dropped.
+ */
+export function searchWords(text: string): string[] {
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .split(/[^a-z0-9+#]+/)
+    .filter((word) => word !== '');
+}
+
+/**
+ * Our search for sources that have none (a whole feed read at once): the
+ * rule Himalayas, Jobicy and Careerjet apply on their side. A job matches
+ * when every word of `query` ({@link searchWords}) matches a word of its
+ * `title` or of one of its `tags`, in any order, in one of these ways:
+ *
+ * - the words are equal;
+ * - they are equal once a final `s` is dropped from each one longer than
+ *   3 letters ("developers" matches `developer`);
+ * - the query word equals two adjacent words of the title, or of one tag,
+ *   joined ("front end" and "front-end" match `frontend`, "full stack"
+ *   matches `fullstack`);
+ * - two adjacent query words, joined, equal a word of the title or of a
+ *   tag: both count as matched (the query "front end" matches "Frontend",
+ *   "full stack" matches "Fullstack").
+ *
+ * A blank query matches nothing.
+ *
+ * Computed as: every group of {@link queryWordAlternatives} shares a word
+ * with the job's {@link matchWordSet}. The board index's search runs the
+ * same test in SQL on the stored words, so the two cannot drift.
+ */
+export function matchesSearch(
+  query: string,
+  title: string,
+  tags: readonly string[] = [],
+): boolean {
+  const groups = queryWordAlternatives(query);
+  if (groups.length === 0) {
+    return false;
+  }
+  const words = matchWordSet(title, tags);
+  return groups.every((group) => group.some((word) => words.has(word)));
+}
+
+/**
+ * What each word of `query` ({@link searchWords}) may match, one group per
+ * word, in order: the word, and its pair with the word before and with
+ * the word after where they exist, each joined and without a final `s`
+ * when longer than 3 letters ("front end": `[front, frontend]`,
+ * `[end, frontend]`). A job matches the query when every group shares a
+ * word with its {@link matchWordSet} ({@link matchesSearch}). Empty for a
+ * query without words.
+ */
+export function queryWordAlternatives(query: string): string[][] {
+  const wanted = searchWords(query);
+  return wanted.map((word, index) => {
+    const group = new Set([singular(word)]);
+    if (index > 0) {
+      group.add(singular(wanted[index - 1] + word));
+    }
+    if (index < wanted.length - 1) {
+      group.add(singular(word + wanted[index + 1]));
+    }
+    return [...group];
+  });
+}
+
+/**
+ * The words a job offers to {@link matchesSearch}: per text (`title`,
+ * then each of `tags`, never across texts), each of its
+ * {@link searchWords} and each two adjacent ones joined, all without a
+ * final `s` when longer than 3 letters. Every stored posting keeps those
+ * of its title (`job_postings.search_words`).
+ */
+export function matchWordSet(
+  title: string,
+  tags: readonly string[] = [],
+): Set<string> {
+  const words = new Set<string>();
+  for (const text of [title, ...tags]) {
+    const parts = searchWords(text);
+    parts.forEach((part, index) => {
+      words.add(singular(part));
+      if (index > 0) {
+        words.add(singular(parts[index - 1] + part));
+      }
+    });
+  }
+  return words;
+}
+
+/** `word` without a final `s` when it is longer than 3 letters. */
+function singular(word: string): string {
+  return word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word;
+}

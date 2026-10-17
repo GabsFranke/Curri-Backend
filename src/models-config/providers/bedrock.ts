@@ -42,11 +42,67 @@ export const BEDROCK_CLAUDE_SONNET: ModelDefinition = {
   },
 };
 
+// Claude 5.5 through the US cross-region inference profile. Prices are
+// Anthropic's list prices plus the 10% Bedrock charges for regional and
+// multi-region (US) endpoints over global ones, checked 2026-10-17 at
+// platform.claude.com/docs/en/about-claude/pricing and
+// .../build-with-claude/claude-in-amazon-bedrock#regions.
+export const BEDROCK_CLAUDE_HAIKU_5_5: ModelDefinition = {
+  id: 'us.anthropic.claude-haiku-5-5',
+  cost: [
+    {
+      upTo: 100000,
+      promptTokensPerDollar: 9090909, // $0.11 / 1M ($0.10 list)
+      completionTokensPerDollar: 1818182, // $0.55 / 1M ($0.50 list)
+    },
+    {
+      // Prompts over 100,000 tokens are priced higher on Haiku 5.5.
+      upTo: Number.POSITIVE_INFINITY,
+      promptTokensPerDollar: 1818182, // $0.55 / 1M ($0.50 list)
+      completionTokensPerDollar: 363636, // $2.75 / 1M ($2.50 list)
+    },
+  ],
+  metadata: {
+    name: 'Claude Haiku',
+    description: 'Fast and efficient for everyday tasks',
+    costLabel: 'Moderate',
+    isRecommended: false,
+    useFor: 'Quick responses and routine tasks',
+    maxContextLength: 200000,
+    maxOutputTokens: 8192,
+    supportsMedia: true,
+  },
+};
+
+export const BEDROCK_CLAUDE_SONNET_5_5: ModelDefinition = {
+  id: 'us.anthropic.claude-sonnet-5-5',
+  cost: {
+    promptTokensPerDollar: 454545, // $2.20 / 1M ($2 list)
+    completionTokensPerDollar: 90909, // $11 / 1M ($10 list)
+  },
+  metadata: {
+    name: 'Claude Sonnet',
+    description: 'Balanced intelligence and performance',
+    costLabel: 'Premium',
+    isRecommended: true,
+    useFor: 'Complex reasoning and content generation',
+    maxContextLength: 200000,
+    maxOutputTokens: 8192,
+    supportsMedia: true,
+  },
+};
+
 export const BEDROCK_SETTINGS = createProviderSettings({
   providerName: 'AWS Bedrock',
-  models: [BEDROCK_CLAUDE_HAIKU, BEDROCK_CLAUDE_SONNET],
-  defaultFast: BEDROCK_CLAUDE_HAIKU.id,
-  defaultQuality: BEDROCK_CLAUDE_SONNET.id,
+  // The 4.5 models stay priced for anyone who still selects them.
+  models: [
+    BEDROCK_CLAUDE_HAIKU_5_5,
+    BEDROCK_CLAUDE_SONNET_5_5,
+    BEDROCK_CLAUDE_HAIKU,
+    BEDROCK_CLAUDE_SONNET,
+  ],
+  defaultFast: BEDROCK_CLAUDE_HAIKU_5_5.id,
+  defaultQuality: BEDROCK_CLAUDE_SONNET_5_5.id,
 });
 
 export const BedrockAdapter: ProviderAdapter = {

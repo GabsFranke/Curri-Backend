@@ -1,0 +1,35 @@
+[
+ {
+  "id": 2397990758,
+  "title": "Software Developer III - AuthSec",
+  "organization": "Despegar",
+  "url": "https://jobs.lever.co/despegar/b91a6cf8-7dc2-47c3-861d-c640e3690f9d",
+  "date_posted": "2026-10-05T00:00:00",
+  "date_valid_through": null,
+  "locations_derived": [
+   "Buenos Aires, Argentina"
+  ],
+  "countries_derived": [
+   "Argentina"
+  ],
+  "location_type": null,
+  "employment_type": [
+   "Full Time"
+  ],
+  "ai_employment_type": [
+   "FULL_TIME"
+  ],
+  "ai_work_arrangement": "Hybrid",
+  "ai_remote_location": null,
+  "ai_remote_location_derived": null,
+  "ai_experience_level": "2-5",
+  "ai_salary_min_value": null,
+  "ai_salary_max_value": null,
+  "ai_salary_value": null,
+  "ai_salary_currency": null,
+  "ai_salary_unit_text": null,
+  "source": "lever.co",
+  "source_type": "ats",
+  "description_text": "Somos Despegar, parte del ecosistema de Prosus, y hace más de 25 años revolucionamos la forma de viajar en América Latina ✈️. Construimos tecnología que transforma experiencias y conecta a millones de personas con sus sueños de viaje.\nBuscamos talento que piense en 10x, actúe con autonomía y genere impacto real. Si te apasiona innovar, aprender rápido y construir en equipo, este lugar es para ti\n\nActualmente nos encontramos en búsqueda de Backend Engineers para sumarse a nuestro equipo de tecnología.\n\\n\n\n¿Cuáles son los principales desafíos del rol?\nDiseñar, construir y escalar aplicaciones que soportan plataformas de autenticación y autorización.\nParticipar en decisiones de arquitectura técnica con foco en escalabilidad, resiliencia y eficiencia de costos.\nSer owner de las soluciones que desarrolles, desde su diseño hasta su operación en producción.\nImplementar y optimizar servicios distribuidos basados en protocolos como OAuth2, OpenID Connect, LDAP, etc.\nEscribir código backend limpio, eficiente y mantenible, siguiendo buenas prácticas de ingeniería de software.\nIdentificar cuellos de botella en sistemas de alto rendimiento y proponer soluciones sostenibles.\nParticipar activamente en revisiones de código, promoviendo la mejora continua en el equipo.\nEstar en constante búsqueda de nuevas herramientas y tecnologías que agreguen valor al negocio.\nMonitorear el estado de salud de las aplicaciones y pipelines, asegurando su disponibilidad y performance.\nTrabajar en estrecha colaboración con equipos de infraestructura, producto y seguridad para ofrecer soluciones integradas.\n\n¿Qué buscamos?\n+3 años de experiencia desarrollando soluciones backend escalables.\nExperiencia comprobada trabajando con Java u otro lenguaje de programación POO.\nBuen entendimiento de estructuras de datos, algoritmos y optimización de recursos.\nExperiencia trabajando con aplicaciones de alto tráfico e impacto.\nFuerte orientación a la eficiencia, tanto en términos técnicos como de costos de infraestructura.\nUso consciente y eficiente de IA para análisis y desarrollo de software.\n\n\\n\n¿Qué ofrecemos?\nAutonomía real para tomar decisiones e impactar desde el día 1\nCultura de aprendizaje continuo: fallamos rápido, aprendemos y escalamos\nEquipo diverso, colaborativo y sin silos\nOportunidades de crecimiento en un ecosistema global (Prosus)\nValoramos el ownership, la innovación y poner a las personas en el centro.\nViajar te transforma, trabajar en Despegar también ✈️\n#TalentoDespegar #SomosDespegar #EquipoD"
+ }
+]

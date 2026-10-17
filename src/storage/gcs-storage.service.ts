@@ -373,18 +373,22 @@ export class GcsStorageService implements StorageService {
   async getPublicUrl(storageKey: string): Promise<string> {
     // Check if it's a local URL (starts with /)
     if (storageKey.startsWith('/')) {
-      // Local storage - return the URL as-is
       return storageKey;
     }
 
-    // Check if it's already a full public URL (starts with http:// or https://)
+    const gcsPrefix = `https://storage.googleapis.com/${this.bucketName}/`;
+    // Check if it's a GCS URL for our bucket — generate a signed URL
+    if (storageKey.startsWith(gcsPrefix)) {
+      const storagePath = storageKey.substring(gcsPrefix.length);
+      return await this.getDownloadUrl(storagePath);
+    }
+
+    // Other full URLs (non-GCS) — return as-is
     if (storageKey.startsWith('http://') || storageKey.startsWith('https://')) {
-      // Already a public URL, return as-is
       return storageKey;
     }
 
-    // GCS - extract path and generate signed URL
-    const storagePath = this.getPathFromUrl(storageKey);
-    return await this.getDownloadUrl(storagePath);
+    // Bare GCS path — generate signed URL
+    return await this.getDownloadUrl(storageKey);
   }
 }

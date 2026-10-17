@@ -115,6 +115,11 @@ COPY --from=builder /app/scripts ./scripts
 RUN groupadd --gid 1001 nodejs && \
     useradd --uid 1001 --gid nodejs --shell /bin/bash --create-home nestjs
 
+# DEBUG: Verify dist contents in production image
+RUN echo "=== DEBUG dist/ ===" && ls -la dist/ && \
+    echo "=== DEBUG dist/src/ ===" && ls -la dist/src/ 2>/dev/null || echo "(dist/src/ not found)" && \
+    echo "=== DEBUG find main.js ===" && find dist/ -name "main.js" -type f 2>/dev/null || echo "(no main.js found)"
+
 # Create directories that need write access
 RUN mkdir -p /app/logs /app/uploads /tmp/chrome-user-data /tmp/chrome-cache && \
     chown -R nestjs:nodejs /app && \
@@ -130,4 +135,4 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=40s \
   CMD node -e "require('http').get('http://localhost:' + process.env.PORT + '/api/v1/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)}).on('error', () => process.exit(1))"
 
 # Start the application
-CMD ["node", "dist/src/main.js"]
+CMD ["sh", "-c", "echo '=== SECRET DEBUG ===' && ls -la /secrets/ && cat /secrets/app-env > /app/.env && echo '=== .env written ===' && wc -c /app/.env && exec node dist/src/main.js"]

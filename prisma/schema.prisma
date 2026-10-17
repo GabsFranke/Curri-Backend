@@ -205,6 +205,12 @@ model AppUser {
   ChatSession           ChatSession[]
   templates             Template[]
   profile_item_versions ProfileItemVersion[]
+  saved_job_searches    SavedJobSearch[]
+  jobs_free_match_claim JobsFreeMatchClaim?
+  user_job_states       UserJobState[]
+  job_search_runs       JobSearchRun[]
+  job_match_runs        JobMatchRun[]
+  jobs_user_settings    JobsUserSettings?
 
   @@index([welcome_bonus_granted])
   @@map("app_users")
@@ -643,5 +649,354 @@ model TutorialEvent {
   @@index([auth0_user_id, event_type])
   @@index([timestamp(sort: Desc)])
   @@map("tutorial_events")
+  @@schema("user_content")
+}
+
+model JobRequirementsCache {
+  id                   String   @id @default(uuid())
+  job_hash             String   @unique @map("job_hash")
+  must_have_skills     String[] @map("must_have_skills")
+  nice_to_have_skills  String[] @map("nice_to_have_skills")
+  min_years_experience Int      @default(0) @map("min_years_experience")
+  seniority_level      String   @map("seniority_level")
+  domain               String   @default("")
+  role_category        String   @default("") @map("role_category")
+  confidence           Float    @default(0)
+  extracted_at         DateTime @default(now()) @map("extracted_at")
+  model_used           String   @map("model_used")
+  created_at           DateTime @default(now()) @map("created_at")
+  updated_at           DateTime @updatedAt @map("updated_at")
+
+  @@map("job_requirements_cache")
+  @@schema("user_content")
+}
+
+model SavedJobSearch {
+  id            String   @id @default(uuid())
+  auth0_user_id String   @map("auth0_user_id")
+  app_user      AppUser  @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  name          String
+  queries       Json // string[]
+  filters       Json? // JobSearchFilters
+  sort          String? // FeedSort; null for searches saved by v1
+  locations     Json     @default("[]") // string[] of ISO 3166-1 alpha-2 codes
+  ai_query_keys Json     @default("[]") @map("ai_query_keys")
+  created_at    DateTime @default(now()) @map("created_at")
+  updated_at    DateTime @updatedAt @map("updated_at")
+
+  @@unique([auth0_user_id, name])
+  @@map("saved_job_searches")
+  @@schema("user_content")
+}
+
+model JobsFreeMatchClaim {
+  auth0_user_id String   @id @map("auth0_user_id")
+  app_user      AppUser  @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  claimed_at    DateTime @default(now()) @map("claimed_at")
+
+  @@map("jobs_free_match_claims")
+  @@schema("user_content")
+}
+
+/// Shared, public posting data (no user id). Upserted on every provider result.
+model JobPosting {
+  id                    String    @id @default(uuid())
+  source                String
+  external_id           String    @map("external_id")
+  title                 String
+  company               String
+  description           String    @db.Text // full text, capped at 12000 chars
+  description_complete  Boolean   @default(true) @map("description_complete") // false when the provider only gives an excerpt (Careerjet)
+  url                   String    @default("") @db.Text // http(s) only, '' otherwise
+  location              String    @default("")
+  is_remote             Boolean   @default(false) @map("is_remote") // provider flag, else inferred from location/title at upsert
+  employment_type       String?   @map("employment_type")
+  salary_min            Int?      @map("salary_min") // annualized, rounded
+  salary_max            Int?      @map("salary_max") // annualized, rounded
+  salary_currency       String?   @map("salary_currency")
+  salary_min_usd        Int?      @map("salary_min_usd") // salary_min in annual USD (daily exchange rates), rounded; null when not convertible
+  salary_max_usd        Int?      @map("salary_max_usd") // salary_max in annual USD, as salary_min_usd
+  salary_period         String?   @map("salary_period") // 'hour' | 'day' | 'week' | 'month' | 'year': the period as posted (amounts stay annualized); null = year
+  posted_at             DateTime? @map("posted_at")
+  seniority             String? // 'intern' | 'entry' | 'mid' | 'senior' | 'lead' | 'director' from the title at upsert; null = not classified yet
+  min_years_experience  Int?      @map("min_years_experience") // smallest years-of-experience figure in title + description, null when none
+  country               String? // ISO 3166-1 alpha-2 code of an on-site posting
+  location_restrictions String[]  @default([]) @map("location_restrictions") // ISO codes a remote posting is restricted to
+  timezone_restrictions Float[]   @default([]) @map("timezone_restrictions") // UTC offsets in hours a remote posting is restricted to
+  remote_scope          String?   @map("remote_scope") // 'worldwide' | 'restricted' | 'unknown' (remote, no data); null = on-site
+  expires_at            DateTime? @map("expires_at") @db.Timestamptz(3) // provider expiry; past = "may be closed"
+  content_hash          String    @map("content_hash") // requirements-cache key (jobContentHash)
+  search_words          String[]  @map("search_words") // matchWordSet(title), for every source; null = not derived yet (the backfill fills it)
+  first_seen_at         DateTime  @default(now()) @map("first_seen_at")
+  last_seen_at          DateTime  @default(now()) @map("last_seen_at") // last time any provider returned it
+  created_at            DateTime  @default(now()) @map("created_at")
+  updated_at            DateTime  @updatedAt @map("updated_at")
+
+  user_states    UserJobState[]
+  board_listings BoardListing[]
+  board_state    BoardPostingState?
+
+  // Hand-written partial indexes (migration 20261021100100), invisible to
+  // the differ: job_postings_board_search_idx, job_postings_undescribed_idx,
+  // job_postings_closed_idx, job_postings_underived_idx,
+  // job_postings_salary_idx and job_postings_link_scan_idx. That migration
+  // runs only after 20261021100000, which adds search_words: two of its
+  // indexes read the column. Run by hand, apply 20261021100000 first.
+  @@unique([source, external_id])
+  @@index([search_words], type: Gin, map: "job_postings_search_words_idx")
+  @@map("job_postings")
+  @@schema("user_content")
+}
+
+/// Daily exchange rates (Exchange Rate API, open.er-api.com): what one unit of each currency is worth in USD.
+model CurrencyRate {
+  code                 String    @id // ISO 4217, uppercase
+  usd_per_unit         Float     @map("usd_per_unit")
+  source_updated_at    DateTime? @map("source_updated_at") @db.Timestamptz(3) // the API's time_last_update_utc
+  fetched_at           DateTime  @map("fetched_at") @db.Timestamptz(3)
+  // A fetched rate that moved more than 50% from usd_per_unit, kept aside
+  // until a fetch 12 hours later confirms it (within 5%); null when none.
+  pending_usd_per_unit Float?    @map("pending_usd_per_unit")
+  pending_since        DateTime? @map("pending_since") @db.Timestamptz(3)
+
+  @@map("currency_rates")
+  @@schema("user_content")
+}
+
+/// Shared provider query log: the cross-instance, restart-safe search cache (no user id).
+model ProviderQueryFetch {
+  id          String   @id @default(uuid())
+  source      String
+  query_key   String   @map("query_key") // lowercased, whitespace-collapsed query text
+  filter_key  String   @default("") @map("filter_key") // provider-side filters: '', 'remote=true', 'country=AR', 'country=AR&remote=true'; ends in '#partial' for a partial answer of a provider that pages (page 1 only, or a run's pages up to an early stop)
+  posting_ids String[] @map("posting_ids") // job_postings ids in provider order
+  fetched_at  DateTime @map("fetched_at")
+  created_at  DateTime @default(now()) @map("created_at")
+  updated_at  DateTime @updatedAt @map("updated_at")
+
+  @@unique([source, query_key, filter_key])
+  @@index([fetched_at])
+  @@map("provider_query_fetches")
+  @@schema("user_content")
+}
+
+/// Per user per posting. Feed membership = a row here. Replaces SavedJob, HiddenJob, JobMatchResult.
+model UserJobState {
+  id                            String     @id @default(uuid())
+  auth0_user_id                 String     @map("auth0_user_id")
+  app_user                      AppUser    @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  posting_id                    String     @map("posting_id")
+  posting                       JobPosting @relation(fields: [posting_id], references: [id], onDelete: Cascade)
+  first_found_at                DateTime   @default(now()) @map("first_found_at")
+  last_found_at                 DateTime   @default(now()) @map("last_found_at") // same value for every row of one run
+  last_run_id                   String?    @map("last_run_id")
+  relevance_rank                Int?       @map("relevance_rank") // 0-based position in the latest run that found it
+  seen_at                       DateTime?  @map("seen_at")
+  saved_at                      DateTime?  @map("saved_at")
+  hidden_at                     DateTime?  @map("hidden_at")
+  applied_at                    DateTime?  @map("applied_at")
+  tailored_cv_id                String?    @map("tailored_cv_id")
+  tailor_started_at             DateTime?  @map("tailor_started_at") // claim against duplicate tailors (2 min)
+  match_overall                 Int?       @map("match_overall")
+  match_tier                    String?    @map("match_tier") // 'strong' | 'moderate' | 'weak'
+  match_score                   Json?      @map("match_score") // JudgedScore (version 3); older rows hold earlier scorers' JSON
+  match_scored_at               DateTime?  @map("match_scored_at")
+  match_profile_fingerprint     String?    @map("match_profile_fingerprint")
+  match_content_hash            String?    @map("match_content_hash")
+  custom_description            String?    @map("custom_description") @db.Text // the full description the user pasted; replaces the posting's for scoring and tailoring
+  custom_description_updated_at DateTime?  @map("custom_description_updated_at") @db.Timestamptz(3) // set and cleared with custom_description
+  match_scorer_version          Int?       @map("match_scorer_version") // MATCH_SCORER_VERSION of the rules; null for scores of the old scorer
+  created_at                    DateTime   @default(now()) @map("created_at")
+  updated_at                    DateTime   @updatedAt @map("updated_at")
+
+  @@unique([auth0_user_id, posting_id])
+  @@index([auth0_user_id, first_found_at(sort: Desc)])
+  @@index([auth0_user_id, last_found_at(sort: Desc), relevance_rank])
+  @@index([auth0_user_id, match_overall(sort: Desc)])
+  @@index([posting_id])
+  @@map("user_job_states")
+  @@schema("user_content")
+}
+
+model JobSearchRun {
+  id                     String    @id @default(uuid())
+  auth0_user_id          String    @map("auth0_user_id")
+  app_user               AppUser   @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  status                 String // 'queued' | 'running' | 'completed' | 'partial' | 'failed'
+  queries                Json // string[] snapshot of the draft
+  filters                Json      @default("{}") // JobSearchFilters snapshot (only remote=true reaches providers)
+  locations              Json      @default("[]") // string[] ISO country codes snapshot; each query runs once per location
+  refresh                Boolean   @default(false)
+  auto_free_match        Boolean   @default(false) @map("auto_free_match")
+  free_match_outcome     Json?     @map("free_match_outcome") // FreeMatchOutcome
+  auto_score             Boolean   @default(false) @map("auto_score") // settings snapshot at start (consent)
+  auto_score_limit_cents Int?      @map("auto_score_limit_cents") // snapshot of the limit; null when auto_score is false
+  auto_score_outcome     Json?     @map("auto_score_outcome") // AutoScoreOutcome
+  provider_calls         Int       @default(0) @map("provider_calls")
+  postings_found         Int       @default(0) @map("postings_found")
+  new_postings           Int       @default(0) @map("new_postings")
+  failures               Json      @default("[]") // ProviderFailure[]
+  error                  String? // 'INTERRUPTED' | 'INTERNAL'
+  lease_expires_at       DateTime? @map("lease_expires_at")
+  started_at             DateTime? @map("started_at")
+  finished_at            DateTime? @map("finished_at")
+  created_at             DateTime  @default(now()) @map("created_at")
+  updated_at             DateTime  @updatedAt @map("updated_at")
+
+  // Raw-SQL partial unique index job_search_runs_one_active_per_user (migration 20261008100200).
+  @@index([auth0_user_id, created_at(sort: Desc)])
+  @@map("job_search_runs")
+  @@schema("user_content")
+}
+
+model JobMatchRun {
+  id                   String    @id @default(uuid())
+  auth0_user_id        String    @map("auth0_user_id")
+  app_user             AppUser   @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  status               String // 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'
+  origin               String    @default("manual") // 'manual' (Score dialog) | 'card' (per-card button) | 'auto' (after a search run)
+  lane                 String    @default("bulk") // 'bulk' | 'single': one running run per user and lane
+  queue_seq            Int       @default(autoincrement()) @map("queue_seq") // FIFO order within (user, lane)
+  search_run_id        String?   @map("search_run_id") // the search run that queued an 'auto' run
+  estimated_cost_cents Decimal?  @map("estimated_cost_cents") @db.Decimal(10, 4) // balance reservation while queued/running; null when free
+  selection            Json? // the selection as requested ({ kind, ... }); audit only, never re-resolved
+  posting_ids          String[]  @map("posting_ids")
+  total                Int
+  scored               Int       @default(0)
+  skipped              Json      @default("[]") // SkippedPosting[]
+  free                 Boolean   @default(false)
+  usage                Json      @default("[]") // TokenUsage[] (one per LLM call), appended as calls finish
+  cached_jobs          Int       @default(0) @map("cached_jobs")
+  cost_cents           Decimal?  @map("cost_cents") @db.Decimal(10, 4)
+  prompt_tokens        Int       @default(0) @map("prompt_tokens")
+  completion_tokens    Int       @default(0) @map("completion_tokens")
+  charged_at           DateTime? @map("charged_at") // charge-once guard (D6)
+  charge_error         String?   @map("charge_error")
+  error                String? // 'INTERRUPTED' | 'INTERNAL' | 'INSUFFICIENT_BALANCE' | 'CANCELLED' | 'AUTO_SCORE_OFF' | 'EXPIRED'
+  lease_expires_at     DateTime? @map("lease_expires_at") // read for running runs only; a queued run's is its queue TTL end, for the previous release
+  started_at           DateTime? @map("started_at")
+  finished_at          DateTime? @map("finished_at")
+  created_at           DateTime  @default(now()) @map("created_at")
+  updated_at           DateTime  @updatedAt @map("updated_at")
+
+  // Raw SQL (migration 20261014100100): partial unique index
+  // job_match_runs_one_running_per_lane (auth0_user_id, lane) WHERE status = 'running',
+  // and partial index job_match_runs_active_idx (status, lease_expires_at)
+  // WHERE status IN ('queued', 'running').
+  @@unique([search_run_id, free]) // at most one free and one paid auto run per search run (NULLs are distinct)
+  @@index([auth0_user_id, created_at(sort: Desc)])
+  @@index([auth0_user_id, status, lane, queue_seq]) // lane head, active-run reads, feed status
+  @@map("job_match_runs")
+  @@schema("user_content")
+}
+
+/// Server-side search draft (D7) and the per-user billed-operation lock row.
+model JobsUserSettings {
+  auth0_user_id             String    @id @map("auth0_user_id")
+  app_user                  AppUser   @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  draft_queries             Json      @default("[]") @map("draft_queries") // string[]
+  draft_filters             Json      @default("{}") @map("draft_filters") // JobSearchFilters
+  draft_sort                String    @default("found") @map("draft_sort") // FeedSort
+  draft_locations           Json      @default("[]") @map("draft_locations") // string[] of ISO 3166-1 alpha-2 codes
+  ai_query_keys             Json      @default("[]") @map("ai_query_keys") // string[] of queryKey()
+  ai_query_reasons          Json      @default("{}") @map("ai_query_reasons") // { [queryKey]: reason } of AI queries; server-owned
+  suggest_started_at        DateTime? @map("suggest_started_at") // billed suggestion in flight (2 min lease)
+  auto_score                Boolean   @default(true) @map("auto_score") // score what each search run finds; snapshotted per search run
+  auto_score_limit_cents    Int       @default(100) @map("auto_score_limit_cents") // per-search estimated spend cap, 10..500
+  score_settings_updated_at DateTime? @map("score_settings_updated_at") @db.Timestamptz(3) // null = defaults never changed
+  created_at                DateTime  @default(now()) @map("created_at")
+  updated_at                DateTime  @updatedAt @map("updated_at")
+
+  @@map("jobs_user_settings")
+  @@schema("user_content")
+}
+
+/// One company job board on Greenhouse, Lever, Ashby or SmartRecruiters.
+model CompanyBoard {
+  id                   String         @id @default(uuid())
+  site                 String // 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters'
+  slug                 String // as found (case kept), used in the API path; Lever EU 'eu:<slug>'
+  slug_key             String         @map("slug_key") // lowercase slug: the unique key
+  status               String         @default("pending") // 'pending' | 'active' | 'empty' | 'missing' | 'retired'
+  origin               String // 'list' | 'link' | 'crawl'
+  company_name         String?        @map("company_name")
+  company_name_source  String?        @map("company_name_source") // 'list' | 'feed' | 'link' | 'slug'
+  captures             Int? // Common Crawl captures (read order)
+  crawl_id             String?        @map("crawl_id") // newest crawl that listed it
+  open_jobs            Int?           @map("open_jobs") // jobs listed at the last read
+  next_refresh_at      DateTime?      @map("next_refresh_at") @db.Timestamptz(3) // null = due now
+  last_read_at         DateTime?      @map("last_read_at") @db.Timestamptz(3)
+  last_read_had_jobs   Boolean        @default(false) @map("last_read_had_jobs")
+  read_started_at      DateTime?      @map("read_started_at") @db.Timestamptz(3) // set by the claim
+  unfinished_reads     Int            @default(0) @map("unfinished_reads") // claims without a finished write; 2 = skipped
+  consecutive_missing  Int            @default(0) @map("consecutive_missing")
+  consecutive_failures Int            @default(0) @map("consecutive_failures")
+  last_error           String?        @map("last_error") // redacted, at most 200 chars; logs only
+  created_at           DateTime       @default(now()) @map("created_at")
+  updated_at           DateTime       @updatedAt @map("updated_at")
+  listings             BoardListing[]
+
+  @@unique([site, slug_key])
+  @@index([site, next_refresh_at])
+  @@map("company_boards")
+  @@schema("user_content")
+}
+
+/// A company board that lists a posting (board index): one row per board and posting.
+model BoardListing {
+  board_id        String       @map("board_id")
+  board           CompanyBoard @relation(fields: [board_id], references: [id], onDelete: Cascade)
+  posting_id      String       @map("posting_id")
+  posting         JobPosting   @relation(fields: [posting_id], references: [id], onDelete: Cascade)
+  missed_reads    Int          @default(0) @map("missed_reads") // reads of the board in a row that did not list it
+  first_listed_at DateTime     @default(now()) @map("first_listed_at") @db.Timestamptz(3) // the earliest listing's board owns the posting
+
+  @@id([board_id, posting_id])
+  @@index([posting_id, board_id], map: "board_listings_posting_id_idx")
+  @@map("board_listings")
+  @@schema("user_content")
+}
+
+/// The board index job's notes on one board posting.
+model BoardPostingState {
+  posting_id                    String     @id @map("posting_id")
+  posting                       JobPosting @relation(fields: [posting_id], references: [id], onDelete: Cascade)
+  row_hash                      String     @map("row_hash") // sha1 of the read's listing without the text, the resolved company, Greenhouse updated_at and offices
+  written_at                    DateTime   @map("written_at") // job_postings.updated_at of the job's last content write; a later updated_at = a search wrote it since
+  source_updated_at             DateTime?  @map("source_updated_at") @db.Timestamptz(3) // Greenhouse updated_at
+  office_names                  String[]   @default([]) @map("office_names") // Greenhouse offices, from the last content read
+  description_source_updated_at DateTime?  @map("description_source_updated_at") @db.Timestamptz(3) // the updated_at the stored text was read for
+  description_failures          Int        @default(0) @map("description_failures")
+  description_failed_at         DateTime?  @map("description_failed_at") @db.Timestamptz(3) // set: skipped by the backlog until the board's next list read
+
+  @@map("board_posting_state")
+  @@schema("user_content")
+}
+
+/// Per-site state of the board index.
+model BoardIndexSite {
+  site            String    @id
+  warm_at         DateTime? @map("warm_at") @db.Timestamptz(3) // set once by the job
+  search_disabled Boolean   @default(false) @map("search_disabled") // set by hand only; wins over warm_at
+  last_run_at     DateTime? @map("last_run_at") @db.Timestamptz(3)
+  link_scan_at    DateTime? @map("link_scan_at") @db.Timestamptz(3)
+  last_crawl_id   String?   @map("last_crawl_id")
+  crawl_state     Json      @default("{}") @map("crawl_state") // crawl in progress: { crawlId, hosts: { [host]: { pages, agreed: number[] } } }
+  updated_at      DateTime  @updatedAt @map("updated_at")
+
+  @@map("board_index_sites")
+  @@schema("user_content")
+}
+
+/// A named lease: one holder at a time across processes.
+model BackgroundLease {
+  name           String   @id
+  holder         String
+  expires_at     DateTime @map("expires_at") @db.Timestamptz(3)
+  run_key        String   @map("run_key") // CLOUD_RUN_EXECUTION, the same for every attempt
+  run_started_at DateTime @map("run_started_at") @db.Timestamptz(3) // first attempt's start: the deadline's base
+  updated_at     DateTime @updatedAt @map("updated_at")
+
+  @@map("background_leases")
   @@schema("user_content")
 }

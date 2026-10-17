@@ -441,6 +441,43 @@ export class UsersService {
         where: { auth0_user_id: auth0UserId },
       });
 
+      // Get Jobs For You data (job_postings, the provider query log and the
+      // phrase embedding cache hold no user data and are not exported)
+      const savedJobSearches = await this.prisma.savedJobSearch.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { updated_at: 'desc' },
+      });
+      const jobsUserSettings = await this.prisma.jobsUserSettings.findUnique({
+        where: { auth0_user_id: auth0UserId },
+      });
+      const jobSearchRuns = await this.prisma.jobSearchRun.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { created_at: 'desc' },
+      });
+      const jobMatchRuns = await this.prisma.jobMatchRun.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { created_at: 'desc' },
+      });
+      const userJobStates = await this.prisma.userJobState.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { first_found_at: 'desc' },
+        include: {
+          posting: {
+            select: {
+              source: true,
+              external_id: true,
+              title: true,
+              company: true,
+              url: true,
+            },
+          },
+        },
+      });
+      const jobsFreeMatchClaim =
+        await this.prisma.jobsFreeMatchClaim.findUnique({
+          where: { auth0_user_id: auth0UserId },
+        });
+
       return {
         exportDate: new Date().toISOString(),
         user: {
@@ -457,6 +494,23 @@ export class UsersService {
         subscription: subscription,
         transactions: transactions,
         usage: usageCounters,
+        jobs: {
+          savedSearches: savedJobSearches,
+          settings: jobsUserSettings,
+          searchRuns: jobSearchRuns,
+          matchRuns: jobMatchRuns,
+          jobStates: userJobStates.map(({ posting, ...state }) => ({
+            ...state,
+            posting: {
+              source: posting.source,
+              externalId: posting.external_id,
+              title: posting.title,
+              company: posting.company,
+              url: posting.url,
+            },
+          })),
+          freeMatchClaim: jobsFreeMatchClaim,
+        },
       };
     } catch (error) {
       this.logger.error(
@@ -515,6 +569,31 @@ export class UsersService {
 
       // Delete usage counters
       await this.prisma.usageCounter.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+
+      // Delete Jobs For You data. These tables also cascade from app_users;
+      // deleting them here removes them even if a later step fails. Runs go
+      // first: a worker writes job states only after its run row passes the
+      // status/lease guard, so once the runs are gone no worker can re-insert
+      // job states behind this delete. job_postings and the provider query
+      // log hold no user data and are left untouched.
+      await this.prisma.jobSearchRun.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+      await this.prisma.jobMatchRun.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+      await this.prisma.userJobState.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+      await this.prisma.jobsUserSettings.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+      await this.prisma.savedJobSearch.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+      await this.prisma.jobsFreeMatchClaim.deleteMany({
         where: { auth0_user_id: auth0UserId },
       });
 

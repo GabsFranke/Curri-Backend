@@ -1,0 +1,868 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`dashboard feed query parity (snapshot taken before the move) defaults 1`] = `
+{
+  "feed": {
+    "limit": 20,
+    "orderBy": [
+      {
+        "first_found_at": "desc",
+      },
+      {
+        "relevance_rank": {
+          "nulls": "last",
+          "sort": "asc",
+        },
+      },
+      {
+        "id": "asc",
+      },
+    ],
+    "page": 1,
+    "skip": 0,
+    "take": 20,
+    "where": {
+      "AND": [
+        {
+          "hidden_at": null,
+        },
+        {
+          "posting": {
+            "OR": [
+              {
+                "posted_at": null,
+              },
+              {
+                "posted_at": {
+                  "gte": 2026-08-17T09:30:00.000Z,
+                },
+              },
+            ],
+          },
+        },
+      ],
+      "auth0_user_id": "auth0|parity-user",
+    },
+  },
+  "terms": null,
+}
+`;
+
+exports[`dashboard feed query parity (snapshot taken before the move) eligible countries with worldwide excluded, match tier unscored only 1`] = `
+{
+  "feed": {
+    "limit": 20,
+    "orderBy": [
+      {
+        "first_found_at": "desc",
+      },
+      {
+        "relevance_rank": {
+          "nulls": "last",
+          "sort": "asc",
+        },
+      },
+      {
+        "id": "asc",
+      },
+    ],
+    "page": 1,
+    "skip": 0,
+    "take": 20,
+    "where": {
+      "AND": [
+        {
+          "hidden_at": null,
+        },
+        {
+          "posting": {
+            "OR": [
+              {
+                "posted_at": null,
+              },
+              {
+                "posted_at": {
+                  "gte": 2026-08-17T09:30:00.000Z,
+                },
+              },
+            ],
+          },
+        },
+        {
+          "match_tier": null,
+        },
+        {
+          "posting": {
+            "OR": [
+              {
+                "location_restrictions": {
+                  "hasSome": [
+                    "AR",
+                    "BR",
+                  ],
+                },
+                "remote_scope": "restricted",
+              },
+              {
+                "country": {
+                  "in": [
+                    "AR",
+                    "BR",
+                  ],
+                },
+                "remote_scope": null,
+              },
+            ],
+          },
+        },
+      ],
+      "auth0_user_id": "auth0|parity-user",
+    },
+  },
+  "terms": null,
+}
+`;
+
+exports[`dashboard feed query parity (snapshot taken before the move) every free-text list, with term ids 1`] = `
+{
+  "feed": {
+    "limit": 20,
+    "orderBy": [
+      {
+        "first_found_at": "desc",
+      },
+      {
+        "relevance_rank": {
+          "nulls": "last",
+          "sort": "asc",
+        },
+      },
+      {
+        "id": "asc",
+      },
+    ],
+    "page": 1,
+    "skip": 0,
+    "take": 20,
+    "where": {
+      "AND": [
+        {
+          "hidden_at": null,
+        },
+        {
+          "posting": {
+            "posted_at": {
+              "gte": 2026-09-16T09:30:00.000Z,
+            },
+          },
+        },
+        {
+          "posting": {
+            "OR": [
+              {
+                "location_restrictions": {
+                  "hasSome": [
+                    "PT",
+                  ],
+                },
+                "remote_scope": "restricted",
+              },
+              {
+                "remote_scope": "worldwide",
+              },
+              {
+                "country": {
+                  "in": [
+                    "PT",
+                  ],
+                },
+                "remote_scope": null,
+              },
+            ],
+          },
+        },
+        {
+          "posting_id": {
+            "in": [
+              "p-1",
+              "p-2",
+            ],
+          },
+        },
+      ],
+      "auth0_user_id": "auth0|parity-user",
+    },
+  },
+  "terms": {
+    "text": "
+    SELECT s.posting_id
+    FROM "user_content"."user_job_states" AS s
+    JOIN "user_content"."job_postings" AS p ON p.id = s.posting_id
+    WHERE s.auth0_user_id = $1
+      AND s.hidden_at IS NULL
+      AND p.posted_at >= $2::timestamptz AT TIME ZONE 'UTC' AND (p.title ~* $3) AND NOT (p.title ~* $4) AND (p.title ~* $5 OR p.description ~* $6) AND NOT (p.title ~* $7 OR p.description ~* $8) AND (p.company ~* $9) AND NOT (p.company ~* $10) AND (p.location ~* $11)
+  ",
+    "values": [
+      "auth0|parity-user",
+      2026-09-16T09:30:00.000Z,
+      "((^|[^[:alnum:]])React([^[:alnum:]]|$))|((^|[^[:alnum:]])Vue([^[:alnum:]]|$))",
+      "((^|[^[:alnum:]])Senior([^[:alnum:]]|$))",
+      "((^|[^[:alnum:]])TypeScript([^[:alnum:]]|$))",
+      "((^|[^[:alnum:]])TypeScript([^[:alnum:]]|$))",
+      "(\\.net([^[:alnum:]]|$))",
+      "(\\.net([^[:alnum:]]|$))",
+      "((^|[^[:alnum:]])Acme\\,[[:space:]]+Inc\\.)",
+      "((^|[^[:alnum:]])Globex([^[:alnum:]]|$))",
+      "((^|[^[:alnum:]])Lisbon([^[:alnum:]]|$))",
+    ],
+  },
+}
+`;
+
+exports[`dashboard feed query parity (snapshot taken before the move) excludeWorldwide alone, datePosted day 1`] = `
+{
+  "feed": {
+    "limit": 20,
+    "orderBy": [
+      {
+        "first_found_at": "desc",
+      },
+      {
+        "relevance_rank": {
+          "nulls": "last",
+          "sort": "asc",
+        },
+      },
+      {
+        "id": "asc",
+      },
+    ],
+    "page": 1,
+    "skip": 0,
+    "take": 20,
+    "where": {
+      "AND": [
+        {
+          "hidden_at": null,
+        },
+        {
+          "posting": {
+            "posted_at": {
+              "gte": 2026-10-15T09:30:00.000Z,
+            },
+          },
+        },
+        {
+          "posting": {
+            "OR": [
+              {
+                "remote_scope": null,
+              },
+              {
+                "remote_scope": {
+                  "not": "worldwide",
+                },
+              },
+            ],
+          },
+        },
+      ],
+      "auth0_user_id": "auth0|parity-user",
+    },
+  },
+  "terms": null,
+}
+`;
+
+exports[`dashboard feed query parity (snapshot taken before the move) hideStale, hideViewed, hideApplied in view all 1`] = `
+{
+  "feed": {
+    "limit": 20,
+    "orderBy": [
+      {
+        "first_found_at": "desc",
+      },
+      {
+        "relevance_rank": {
+          "nulls": "last",
+          "sort": "asc",
+        },
+      },
+      {
+        "id": "asc",
+      },
+    ],
+    "page": 1,
+    "skip": 0,
+    "take": 20,
+    "where": {
+      "AND": [
+        {
+          "hidden_at": null,
+        },
+        {
+          "posting": {
+            "OR": [
+              {
+                "posted_at": null,
+              },
+              {
+                "posted_at": {
+                  "gte": 2026-08-17T09:30:00.000Z,
+                },
+              },
+            ],
+          },
+        },
+        {
+          "posting": {
+            "AND": [
+              {
+                "OR": [
+                  {
+                    "posted_at": null,
+                  },
+                  {
+                    "posted_at": {
+                      "gte": 2026-09-16T09:30:00.000Z,
+                    },
+                  },
+                ],
+              },
+              {
+                "OR": [
+                  {
+                    "expires_at": null,
+                  },
+                  {
+                    "expires_at": {
+                      "gte": 2026-10-16T09:30:00.000Z,
+                    },
+                  },
+                ],
+              },
+              {
+                "OR": [
+                  {
+                    "last_seen_at": {
+                      "gte": 2026-10-02T09:30:00.000Z,
+                    },
+                  },
+                  {
+                    "board_listings": {
+                      "some": {
+                        "board": {
+                          "last_read_at": {
+                            "gte": 2026-10-02T09:30:00.000Z,
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          "seen_at": null,
+        },
+        {
+          "applied_at": null,
+        },
+      ],
+      "auth0_user_id": "auth0|parity-user",
+    },
+  },
+  "terms": null,
+}
+`;
+
+exports[`dashboard feed query parity (snapshot taken before the move) hideViewed and hideApplied ignored in view saved 1`] = `
+{
+  "feed": {
+    "limit": 20,
+    "orderBy": [
+      {
+        "first_found_at": "desc",
+      },
+      {
+        "relevance_rank": {
+          "nulls": "last",
+          "sort": "asc",
+        },
+      },
+      {
+        "id": "asc",
+      },
+    ],
+    "page": 1,
+    "skip": 0,
+    "take": 20,
+    "where": {
+      "AND": [
+        {
+          "saved_at": {
+            "not": null,
+          },
+        },
+        {
+          "posting": {
+            "AND": [
+              {
+                "OR": [
+                  {
+                    "posted_at": null,
+                  },
+                  {
+                    "posted_at": {
+                      "gte": 2026-09-16T09:30:00.000Z,
+                    },
+                  },
+                ],
+              },
+              {
+                "OR": [
+                  {
+                    "expires_at": null,
+                  },
+                  {
+                    "expires_at": {
+                      "gte": 2026-10-16T09:30:00.000Z,
+                    },
+                  },
+                ],
+              },
+              {
+                "OR": [
+                  {
+                    "last_seen_at": {
+                      "gte": 2026-10-02T09:30:00.000Z,
+                    },
+                  },
+                  {
+                    "board_listings": {
+                      "some": {
+                        "board": {
+                          "last_read_at": {
+                            "gte": 2026-10-02T09:30:00.000Z,
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      "auth0_user_id": "auth0|parity-user",
+    },
+  },
+  "terms": null,
+}
+`;
+
+exports[`dashboard feed query parity (snapshot taken before the move) remote false, employment types, seniorities with mid 1`] = `
+{
+  "feed": {
+    "limit": 20,
+    "orderBy": [
+      {
+        "first_found_at": "desc",
+      },
+      {
+        "relevance_rank": {
+          "nulls": "last",
+          "sort": "asc",
+        },
+      },
+      {
+        "id": "asc",
+      },
+    ],
+    "page": 1,
+    "skip": 0,
+    "take": 20,
+    "where": {
+      "AND": [
+        {
+          "hidden_at": null,
+        },
+        {
+          "posting": {
+            "OR": [
+              {
+                "posted_at": null,
+              },
+              {
+                "posted_at": {
+                  "gte": 2026-08-17T09:30:00.000Z,
+                },
+              },
+            ],
+          },
+        },
+        {
+          "posting": {
+            "is_remote": false,
+          },
+        },
+        {
+          "posting": {
+            "employment_type": {
+              "in": [
+                "FULLTIME",
+                "CONTRACTOR",
+              ],
+            },
+          },
+        },
+        {
+          "posting": {
+            "OR": [
+              {
+                "seniority": {
+                  "in": [
+                    "mid",
+                    "senior",
+                  ],
+                },
+              },
+              {
+                "seniority": null,
+              },
+            ],
+          },
+        },
+      ],
+      "auth0_user_id": "auth0|parity-user",
+    },
+  },
+  "terms": null,
+}
+`;
+
+exports[`dashboard feed query parity (snapshot taken before the move) remote true, seniorities without mid, max years, salary in USD 1`] = `
+{
+  "feed": {
+    "limit": 20,
+    "orderBy": [
+      {
+        "first_found_at": "desc",
+      },
+      {
+        "relevance_rank": {
+          "nulls": "last",
+          "sort": "asc",
+        },
+      },
+      {
+        "id": "asc",
+      },
+    ],
+    "page": 1,
+    "skip": 0,
+    "take": 20,
+    "where": {
+      "AND": [
+        {
+          "hidden_at": null,
+        },
+        {
+          "posting": {
+            "OR": [
+              {
+                "posted_at": null,
+              },
+              {
+                "posted_at": {
+                  "gte": 2026-08-17T09:30:00.000Z,
+                },
+              },
+            ],
+          },
+        },
+        {
+          "posting": {
+            "is_remote": true,
+          },
+        },
+        {
+          "posting": {
+            "seniority": {
+              "in": [
+                "lead",
+              ],
+            },
+          },
+        },
+        {
+          "posting": {
+            "OR": [
+              {
+                "min_years_experience": null,
+              },
+              {
+                "min_years_experience": {
+                  "lte": 4,
+                },
+              },
+            ],
+          },
+        },
+        {
+          "posting": {
+            "OR": [
+              {
+                "salary_max_usd": {
+                  "gte": 60000,
+                },
+              },
+              {
+                "salary_max_usd": null,
+                "salary_min_usd": {
+                  "gte": 60000,
+                },
+              },
+              {
+                "salary_max_usd": null,
+                "salary_min_usd": null,
+              },
+            ],
+          },
+        },
+        {
+          "posting": {
+            "OR": [
+              {
+                "salary_min": {
+                  "not": null,
+                },
+              },
+              {
+                "salary_max": {
+                  "not": null,
+                },
+              },
+            ],
+          },
+        },
+      ],
+      "auth0_user_id": "auth0|parity-user",
+    },
+  },
+  "terms": null,
+}
+`;
+
+exports[`dashboard feed query parity (snapshot taken before the move) salary converted, sources, match tiers with unscored 1`] = `
+{
+  "feed": {
+    "limit": 20,
+    "orderBy": [
+      {
+        "first_found_at": "desc",
+      },
+      {
+        "relevance_rank": {
+          "nulls": "last",
+          "sort": "asc",
+        },
+      },
+      {
+        "id": "asc",
+      },
+    ],
+    "page": 1,
+    "skip": 0,
+    "take": 20,
+    "where": {
+      "AND": [
+        {
+          "hidden_at": null,
+        },
+        {
+          "posting": {
+            "OR": [
+              {
+                "posted_at": null,
+              },
+              {
+                "posted_at": {
+                  "gte": 2026-08-17T09:30:00.000Z,
+                },
+              },
+            ],
+          },
+        },
+        {
+          "posting": {
+            "OR": [
+              {
+                "salary_max_usd": {
+                  "gte": 23700,
+                },
+              },
+              {
+                "salary_max_usd": null,
+                "salary_min_usd": {
+                  "gte": 23700,
+                },
+              },
+              {
+                "salary_max_usd": null,
+                "salary_min_usd": null,
+              },
+            ],
+          },
+        },
+        {
+          "posting": {
+            "source": {
+              "in": [
+                "himalayas",
+                "ashby",
+              ],
+            },
+          },
+        },
+        {
+          "OR": [
+            {
+              "match_tier": {
+                "in": [
+                  "strong",
+                ],
+              },
+            },
+            {
+              "match_tier": null,
+            },
+          ],
+        },
+      ],
+      "auth0_user_id": "auth0|parity-user",
+    },
+  },
+  "terms": null,
+}
+`;
+
+exports[`dashboard feed query parity (snapshot taken before the move) view applied, datePosted week, sort match 1`] = `
+{
+  "feed": {
+    "limit": 20,
+    "orderBy": [
+      {
+        "match_overall": {
+          "nulls": "last",
+          "sort": "desc",
+        },
+      },
+      {
+        "first_found_at": "desc",
+      },
+      {
+        "id": "asc",
+      },
+    ],
+    "page": 1,
+    "skip": 0,
+    "take": 20,
+    "where": {
+      "AND": [
+        {
+          "applied_at": {
+            "not": null,
+          },
+        },
+        {
+          "posting": {
+            "posted_at": {
+              "gte": 2026-10-09T09:30:00.000Z,
+            },
+          },
+        },
+      ],
+      "auth0_user_id": "auth0|parity-user",
+    },
+  },
+  "terms": null,
+}
+`;
+
+exports[`dashboard feed query parity (snapshot taken before the move) view hidden, datePosted any, sort relevance 1`] = `
+{
+  "feed": {
+    "limit": 20,
+    "orderBy": [
+      {
+        "last_found_at": "desc",
+      },
+      {
+        "relevance_rank": {
+          "nulls": "last",
+          "sort": "asc",
+        },
+      },
+      {
+        "id": "asc",
+      },
+    ],
+    "page": 1,
+    "skip": 0,
+    "take": 20,
+    "where": {
+      "AND": [
+        {
+          "hidden_at": {
+            "not": null,
+          },
+        },
+      ],
+      "auth0_user_id": "auth0|parity-user",
+    },
+  },
+  "terms": null,
+}
+`;
+
+exports[`dashboard feed query parity (snapshot taken before the move) view saved, sort posted, page 3 of 50 1`] = `
+{
+  "feed": {
+    "limit": 50,
+    "orderBy": [
+      {
+        "posting": {
+          "posted_at": {
+            "nulls": "last",
+            "sort": "desc",
+          },
+        },
+      },
+      {
+        "first_found_at": "desc",
+      },
+      {
+        "id": "asc",
+      },
+    ],
+    "page": 3,
+    "skip": 100,
+    "take": 50,
+    "where": {
+      "AND": [
+        {
+          "saved_at": {
+            "not": null,
+          },
+        },
+      ],
+      "auth0_user_id": "auth0|parity-user",
+    },
+  },
+  "terms": null,
+}
+`;

@@ -37,7 +37,7 @@ describe('ProfileVersionService', () => {
   };
 
   const mockEmbeddingService = {
-    generateEmbeddingAsync: jest.fn(),
+    generateChunkedEmbeddingsAsync: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -65,8 +65,10 @@ describe('ProfileVersionService', () => {
     // Reset mocks
     jest.clearAllMocks();
 
-    // Setup default mock for generateEmbeddingAsync to return resolved promise
-    mockEmbeddingService.generateEmbeddingAsync.mockResolvedValue(undefined);
+    // Setup default mock for generateChunkedEmbeddingsAsync to return resolved promise
+    mockEmbeddingService.generateChunkedEmbeddingsAsync.mockResolvedValue(
+      undefined,
+    );
   });
 
   it('should be defined', () => {
@@ -816,7 +818,7 @@ describe('ProfileVersionService', () => {
   });
 
   describe('deleteListItem', () => {
-    it('should mark all versions as ARCHIVED', async () => {
+    it('should mark all versions as ARCHIVED and delete their chunks in one transaction', async () => {
       const existingVersion = {
         id: 'v1',
         auth0_user_id: 'user123',
@@ -835,18 +837,36 @@ describe('ProfileVersionService', () => {
       mockPrismaService.profileItemVersion.findFirst.mockResolvedValue(
         existingVersion,
       );
-      mockPrismaService.profileItemVersion.updateMany.mockResolvedValue({
-        count: 2,
-      });
+      const tx = {
+        profileItemVersion: {
+          updateMany: jest.fn().mockResolvedValue({ count: 2 }),
+        },
+        profileItemChunk: {
+          deleteMany: jest.fn().mockResolvedValue({ count: 5 }),
+        },
+      };
+      mockPrismaService.$transaction.mockImplementation(
+        async (callback: (client: typeof tx) => unknown) => callback(tx),
+      );
 
       await service.deleteListItem('experience-uuid-1');
 
-      expect(
-        mockPrismaService.profileItemVersion.updateMany,
-      ).toHaveBeenCalledWith({
+      expect(tx.profileItemVersion.updateMany).toHaveBeenCalledWith({
         where: { canonical_id: 'experience-uuid-1' },
         data: { status: ProfileItemStatus.ARCHIVED },
       });
+      expect(tx.profileItemChunk.deleteMany).toHaveBeenCalledWith({
+        where: { canonical_id: 'experience-uuid-1' },
+      });
+      // The archive comes first, so it waits for a chunk write in progress.
+      expect(
+        tx.profileItemVersion.updateMany.mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        tx.profileItemChunk.deleteMany.mock.invocationCallOrder[0],
+      );
+      expect(
+        mockPrismaService.profileItemVersion.updateMany,
+      ).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException if item does not exist', async () => {
@@ -1136,7 +1156,7 @@ describe('ProfileVersionService', () => {
 
             // Verify: Embedding generation was triggered
             expect(
-              mockEmbeddingService.generateEmbeddingAsync,
+              mockEmbeddingService.generateChunkedEmbeddingsAsync,
             ).toHaveBeenCalledWith(versionId);
           },
         ),
@@ -1189,7 +1209,7 @@ describe('ProfileVersionService', () => {
 
             // Verify: Embedding generation was triggered
             expect(
-              mockEmbeddingService.generateEmbeddingAsync,
+              mockEmbeddingService.generateChunkedEmbeddingsAsync,
             ).toHaveBeenCalledWith(newVersionId);
           },
         ),
@@ -1264,7 +1284,7 @@ describe('ProfileVersionService', () => {
 
             // Verify: Embedding generation was triggered
             expect(
-              mockEmbeddingService.generateEmbeddingAsync,
+              mockEmbeddingService.generateChunkedEmbeddingsAsync,
             ).toHaveBeenCalledWith(newVersionId);
           },
         ),
@@ -1339,7 +1359,7 @@ describe('ProfileVersionService', () => {
 
             // Verify: Embedding generation was triggered
             expect(
-              mockEmbeddingService.generateEmbeddingAsync,
+              mockEmbeddingService.generateChunkedEmbeddingsAsync,
             ).toHaveBeenCalledWith(newVersionId);
           },
         ),
@@ -1391,11 +1411,159 @@ describe('ProfileVersionService', () => {
 
             // Verify: Embedding generation was NOT triggered
             expect(
-              mockEmbeddingService.generateEmbeddingAsync,
+              mockEmbeddingService.generateChunkedEmbeddingsAsync,
             ).not.toHaveBeenCalled();
           },
         ),
         { numRuns: 100 },
+      );
+    });
+  });
+
+  describe('chunked embeddings after a write', () => {
+    const baseVersion = {
+      auth0_user_id: 'user-1',
+      canonical_id: 'experience-1',
+      section_type: SectionType.EXPERIENCE,
+      parent_id: null,
+      created_by: CreatorType.USER,
+      created_at: new Date('2026-01-01T00:00:00Z'),
+      user_approved: true,
+      user_edited: true,
+      data: { job_title: 'Developer' },
+    };
+
+    /** A transaction whose create returns `created`. */
+    const transactionCreating = (created: object) => {
+      mockPrismaService.$transaction.mockImplementation(
+        async (callback: (tx: unknown) => unknown) =>
+          callback({
+            profileItemVersion: {
+              update: jest.fn().mockResolvedValue({}),
+              create: jest.fn().mockResolvedValue(created),
+            },
+          }),
+      );
+    };
+
+    beforeEach(() => {
+      mockPrismaService.profileItemVersion.findMany.mockResolvedValue([]);
+    });
+
+    it('writes the chunks of the ACTIVE version a revert creates', async () => {
+      const target = {
+        ...baseVersion,
+        id: 'v1',
+        version: 1,
+        status: ProfileItemStatus.SUPERSEDED,
+      };
+      const current = {
+        ...baseVersion,
+        id: 'v2',
+        version: 2,
+        status: ProfileItemStatus.ACTIVE,
+      };
+      const reverted = {
+        ...baseVersion,
+        id: 'v3',
+        version: 3,
+        parent_id: 'v1',
+        status: ProfileItemStatus.ACTIVE,
+      };
+      mockPrismaService.profileItemVersion.findUnique.mockResolvedValue(target);
+      mockPrismaService.profileItemVersion.findFirst.mockResolvedValue(current);
+      transactionCreating(reverted);
+
+      const result = await service.revertToVersion({
+        canonicalId: 'experience-1',
+        versionId: 'v1',
+      });
+
+      expect(result.id).toBe('v3');
+      expect(
+        mockEmbeddingService.generateChunkedEmbeddingsAsync,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        mockEmbeddingService.generateChunkedEmbeddingsAsync,
+      ).toHaveBeenCalledWith('v3');
+    });
+
+    it('writes nothing for the DRAFT an agent update of a list item creates', async () => {
+      const current = {
+        ...baseVersion,
+        id: 'v1',
+        version: 1,
+        status: ProfileItemStatus.ACTIVE,
+      };
+      mockPrismaService.profileItemVersion.findFirst.mockResolvedValue(current);
+      transactionCreating({
+        ...baseVersion,
+        id: 'v2',
+        version: 2,
+        status: ProfileItemStatus.DRAFT,
+        created_by: CreatorType.AGENT,
+      });
+
+      await service.updateListItem({
+        canonicalId: 'experience-1',
+        data: { job_title: 'Senior Developer' },
+        createdBy: CreatorType.AGENT,
+      });
+
+      expect(
+        mockEmbeddingService.generateChunkedEmbeddingsAsync,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing for the DRAFT an agent update of a single-item section creates', async () => {
+      mockPrismaService.profileItemVersion.findFirst.mockResolvedValue(null);
+      transactionCreating({
+        ...baseVersion,
+        id: 'v1',
+        canonical_id: 'about_me-user-1',
+        section_type: SectionType.ABOUT_ME,
+        version: 1,
+        status: ProfileItemStatus.DRAFT,
+        created_by: CreatorType.AGENT,
+      });
+
+      await service.updateSingleItemSection({
+        userId: 'user-1',
+        sectionType: SectionType.ABOUT_ME,
+        data: { description: 'I build things.' },
+        createdBy: CreatorType.AGENT,
+      });
+
+      expect(
+        mockEmbeddingService.generateChunkedEmbeddingsAsync,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('still returns the created item when the chunk write rejects', async () => {
+      mockEmbeddingService.generateChunkedEmbeddingsAsync.mockRejectedValue(
+        new Error('Bedrock unavailable'),
+      );
+      mockPrismaService.profileItemVersion.create.mockResolvedValue({
+        ...baseVersion,
+        id: 'v1',
+        version: 1,
+        status: ProfileItemStatus.ACTIVE,
+      });
+
+      const result = await service.createListItem({
+        userId: 'user-1',
+        sectionType: SectionType.EXPERIENCE,
+        data: { job_title: 'Developer' },
+        createdBy: CreatorType.USER,
+      });
+      // Let the rejected promise settle into its catch.
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(result.id).toBe('v1');
+      expect(result.status).toBe(ProfileItemStatus.ACTIVE);
+      expect(mockLoggerService.error).toHaveBeenCalledWith(
+        'Embedding generation failed for version v1',
+        expect.any(String),
       );
     });
   });

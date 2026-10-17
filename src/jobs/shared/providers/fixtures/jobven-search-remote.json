@@ -1,0 +1,250 @@
+{
+  "data": [
+    {
+      "id": "59ff74ca-181b-4589-a385-ac0efd535a88",
+      "title": "Senior Software Engineer, Infrastructure",
+      "descriptionPlain": "Liftoff is a leading AI-powered performance marketing platform for the mobile app economy. Our end-to-end technology stack helps app marketers acquire and retain high-value users, while enabling publishers to maximize revenue across programmatic and direct demand.\n\nLiftoff’s solutions, including Accelerate, Direct, Monetize, Intelligence, and Vungle Exchange, support over 6,600 mobile businesses across 74 countries in sectors such as gaming, social, finance, ecommerce, and entertainment. Founded in 2012 and headquartered in Redwood City, CA, Liftoff has a diverse, global presence.\n\nThe",
+      "summary": "The Senior Software Engineer, Infrastructure will build and maintain tooling and infrastructure supporting thousands of servers, services, and real-time data pipelines. The role involves developing and deploying software, managing distributed systems, and improving monitoring, testing, and configuration tools while collaborating closely with an experienced engineering team.",
+      "locations": [
+        {
+          "workLocation": "remote",
+          "addressRegion": "California",
+          "addressCountry": "US",
+          "addressLocality": "Redwood City"
+        }
+      ],
+      "remoteType": "remote",
+      "skills": {
+        "soft_skills": [
+          "Self-Motivation",
+          "Attention to Detail",
+          "Eagerness to Learn",
+          "Collaboration",
+          "Communication"
+        ],
+        "primary_skills": [
+          "Software Engineering",
+          "Cloud Computing",
+          "Distributed Systems",
+          "Backend Architecture",
+          "Data Structures",
+          "Algorithms",
+          "System Architecture",
+          "Debugging",
+          "Troubleshooting"
+        ],
+        "secondary_skills": [
+          "Go",
+          "Apache Kafka",
+          "Data Engineering",
+          "AWS",
+          "Microsoft Azure",
+          "Google Cloud Platform"
+        ]
+      },
+      "benefits": [
+        "health_insurance",
+        "dental_insurance",
+        "vision_care",
+        "stock_options_equity",
+        "wellness_program",
+        "company_events_retreats"
+      ],
+      "salary": {
+        "max": 205000,
+        "min": 141000,
+        "period": "annual",
+        "currency": "USD"
+      },
+      "experienceLevel": "senior",
+      "employmentType": "full_time",
+      "minYearsExperience": 5,
+      "educationRequirement": {
+        "required": ["bachelor_degree"],
+        "preferred": []
+      },
+      "industry": ["technology_software", "marketing_advertising"],
+      "inLanguage": ["en"],
+      "hasVisaSponsorship": null,
+      "hasRelocation": null,
+      "requiresTravel": true,
+      "travelPercentage": null,
+      "postedAt": 1792014265,
+      "expiresAt": null,
+      "listedAt": 1792017433,
+      "closedAt": null,
+      "applyUrl": "https://liftoff.io/job/8279099?gh_jid=8279099",
+      "status": "active",
+      "companies": [
+        {
+          "name": "liftoff.ai",
+          "website": "liftoff.ai"
+        }
+      ]
+    },
+    {
+      "id": "15bc7669-cbfe-4c66-914d-42dab6802148",
+      "title": "Staff Software Engineer, PostgreSQL",
+      "descriptionPlain": "Beacon Biosignals is transforming precision medicine for the brain, from clinical development to clinical care. For Life Sciences partners, we offer the leading at-home EEG platform for clinical development of novel therapeutics for neurological, psychiatric, and sleep disorders. Our Diagnostics business is building the most comprehensive at-home platform for precision diagnostics, combining EEG and cardiopulmonary signals to deliver reimbursable assessments for sleep and central nervous system disorders. Together, we're changing the way patients are diagnosed and treated for any disorder that",
+      "summary": "Beacon Biosignals is hiring a Staff Software Engineer for its Datastore team to lead design and architecture of backend data infrastructure supporting clinical and scientific data. Responsibilities include developing PostgreSQL data models, event pipelines, APIs, and integrations, while improving performance, operations, and data access controls. The role also involves cross-functional collaboration, technical planning, mentoring, and advancing the reliability and usability of the platform.",
+      "locations": [
+        {
+          "workLocation": "remote",
+          "addressCountry": "US"
+        },
+        {
+          "workLocation": "flexible",
+          "addressRegion": "Massachusetts",
+          "addressCountry": "US",
+          "addressLocality": "Boston"
+        },
+        {
+          "workLocation": "flexible",
+          "addressRegion": "New York",
+          "addressCountry": "US",
+          "addressLocality": "New York City"
+        },
+        {
+          "workLocation": "flexible",
+          "addressCountry": "FR",
+          "addressLocality": "Paris"
+        }
+      ],
+      "remoteType": "remote",
+      "skills": {
+        "soft_skills": [
+          "Communication",
+          "Collaboration",
+          "Mentoring",
+          "Adaptability",
+          "Empathy"
+        ],
+        "primary_skills": [
+          "Backend Development",
+          "Data Platform Engineering",
+          "SQL",
+          "PostgreSQL",
+          "Data Modeling",
+          "Distributed Systems",
+          "API Design",
+          "Data Streaming",
+          "Event Processing",
+          "Kafka"
+        ],
+        "secondary_skills": [
+          "GraphQL",
+          "TypeScript",
+          "JavaScript",
+          "Node.js",
+          "Julia",
+          "Python",
+          "RabbitMQ",
+          "Apache Pulsar",
+          "Amazon Kinesis",
+          "Kubernetes"
+        ]
+      },
+      "benefits": [
+        "stock_options_equity",
+        "paid_time_off_vacation_personal_days",
+        "remote_work_hybrid_work_options"
+      ],
+      "salary": {
+        "max": 190000,
+        "min": 170000,
+        "period": "annual",
+        "currency": "USD"
+      },
+      "experienceLevel": "lead",
+      "employmentType": "full_time",
+      "minYearsExperience": 7,
+      "educationRequirement": null,
+      "industry": ["healthcare_medical", "technology_software"],
+      "inLanguage": ["en"],
+      "hasVisaSponsorship": null,
+      "hasRelocation": null,
+      "requiresTravel": null,
+      "travelPercentage": null,
+      "postedAt": 1792005793,
+      "expiresAt": null,
+      "listedAt": 1792013846,
+      "closedAt": null,
+      "applyUrl": "https://job-boards.greenhouse.io/beaconbiosignals/jobs/4452081009",
+      "status": "active",
+      "companies": [
+        {
+          "name": "beacon.bio",
+          "website": "beacon.bio"
+        }
+      ]
+    },
+    {
+      "id": "252ba582-f883-4b54-852d-8fa079cf8502",
+      "title": "Software Engineer, Annotation Systems",
+      "descriptionPlain": "About Obvio AI\n\nEach year, more than 40,000 people in the U.S. leave home and never make it back due to traffic crashes. At Obvio, we believe these deaths are preventable. We deploy solar-powered, AI-assisted cameras to enforce traffic laws where pedestrians are most vulnerable, automating enforcement in ways that traditional systems cannot. Our approach has already led to a 50% reduction in reckless driving in early partner cities.\n\n\nFounded by the team behind Motive's AI dashcam and backed by Bain Capital Ventures and Khosla Ventures, we are building the intelligence layer for safer streets",
+      "summary": "The Software Engineer, Annotation Systems will build and maintain backend systems for high-throughput data review and annotation workflows that support machine-learning feedback loops. Responsibilities include designing reliable distributed systems, applying security and privacy practices, translating cross-functional requirements into APIs, and collaborating on architecture, code quality, and operational resilience.",
+      "locations": [
+        {
+          "workLocation": "remote",
+          "addressCountry": "XX"
+        }
+      ],
+      "remoteType": "remote",
+      "skills": {
+        "soft_skills": [
+          "Collaboration",
+          "Communication",
+          "Giving and Receiving Feedback"
+        ],
+        "primary_skills": [
+          "Backend Engineering",
+          "Distributed Systems",
+          "Production Systems",
+          "Observability",
+          "Alerting",
+          "Failure Recovery",
+          "Security Principles",
+          "Access Control",
+          "Secure Data Handling",
+          "API Design"
+        ],
+        "secondary_skills": [
+          "Human-in-the-Loop Systems",
+          "Data Labeling Tools",
+          "Machine Learning Data Pipelines"
+        ]
+      },
+      "benefits": ["stock_options_equity"],
+      "salary": null,
+      "experienceLevel": "mid",
+      "employmentType": "full_time",
+      "minYearsExperience": 3,
+      "educationRequirement": null,
+      "industry": ["technology_software", "transportation_logistics"],
+      "inLanguage": ["en"],
+      "hasVisaSponsorship": null,
+      "hasRelocation": null,
+      "requiresTravel": null,
+      "travelPercentage": null,
+      "postedAt": 1792000680,
+      "expiresAt": null,
+      "listedAt": 1792003026,
+      "closedAt": null,
+      "applyUrl": "https://jobs.ashbyhq.com/obvio/b2fe3c1c-bf76-416d-9a86-fbfbf83122e1",
+      "status": "active",
+      "companies": [
+        {
+          "name": "Obvio",
+          "website": "obvio.ai"
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "count": 3,
+    "nextCursor": "eyJpZCI6IjZkMzRkM2ZmLTJmYTYtNDAzOS1iMTg4LTAwMGVkNGUwYjY3ZCIsInNvcnRWYWx1ZSI6IjE3OTIwMDA1MDEiLCJ0aWVCcmVha2VyIjoiMjAyNi0xMC0xNFQyMDoxNzoxMS43OTA1ODYifQ==",
+    "hasMore": true,
+    "requestTimeMs": 1310,
+    "lastUpdatedAt": "2026-10-15T02:18:50.862Z"
+  }
+}

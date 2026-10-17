@@ -1,0 +1,212 @@
+{
+  "jobs": [
+    {
+      "id": "cb1aec2c-05cd-4598-8117-bd1f7ed9a49f",
+      "title": "Finance Manager, Marketing",
+      "department": "Finance",
+      "team": "Finance",
+      "employmentType": "FullTime",
+      "location": "NAMER",
+      "shouldDisplayCompensationOnJobPostings": true,
+      "secondaryLocations": [],
+      "publishedAt": "2026-09-21T20:13:45.355+00:00",
+      "isListed": true,
+      "isRemote": true,
+      "workplaceType": "Remote",
+      "address": {
+        "postalAddress": {
+          "addressRegion": "California",
+          "addressCountry": "United States",
+          "addressLocality": "San Francisco"
+        }
+      },
+      "jobUrl": "https://jobs.ashbyhq.com/zapier/cb1aec2c-05cd-4598-8117-bd1f7ed9a49f",
+      "applyUrl": "https://jobs.ashbyhq.com/zapier/cb1aec2c-05cd-4598-8117-bd1f7ed9a49f/application",
+      "descriptionHtml": "<h2><strong>AI at Zapier</strong></h2><p style=\"min-height:1.5em\">At <a target=\"_blank\" rel=\"noopener noreferrer nofollow\" href=\"https://zapier.com/about\"><u>Zapier</u></a>, we build and use automation every day to make work more efficient, creative, and human. So if you’re using AI tools while applying here - that’s great! We just ask that you use them <strong>responsibly and transparently</strong>.</p>",
+      "descriptionPlain": "AI AT ZAPIER\n\nAt Zapier https://zapier.com/about, we build and use automation every day to make work more efficient, creative, and human. So if you’re using AI tools while applying here - that’s great! We just ask that you use them responsibly and transparently.",
+      "compensation": {
+        "compensationTierSummary": "$158.3K – $237.5K • Offers Equity • Offers Bonus • Multiple Ranges",
+        "scrapeableCompensationSalarySummary": "$158.3K - $237.5K",
+        "compensationTiers": [
+          {
+            "id": "12a0bd09-bc28-4c5f-bd0a-e0c6164a7054",
+            "tierSummary": "USD $158.3K – $237.5K • Offers Equity • Offers Bonus",
+            "title": "United States",
+            "additionalInformation": null,
+            "components": [
+              {
+                "id": "fdd90c6c-dbda-4f06-aa07-8b92c273cb70",
+                "summary": "USD $158.3K – $237.5K",
+                "compensationType": "Salary",
+                "interval": "1 YEAR",
+                "currencyCode": "USD",
+                "minValue": 158300,
+                "maxValue": 237500
+              },
+              {
+                "id": "26e2bc1c-a648-40ad-92fe-ac8f20e80b21",
+                "summary": "Offers Equity",
+                "compensationType": "EquityPercentage",
+                "interval": "NONE",
+                "currencyCode": null,
+                "minValue": null,
+                "maxValue": null
+              },
+              {
+                "id": "4b52ed15-07e5-47f5-ac28-edb2e46a8ff7",
+                "summary": "Offers Bonus",
+                "compensationType": "Bonus",
+                "interval": "1 YEAR",
+                "currencyCode": "USD",
+                "minValue": null,
+                "maxValue": null
+              }
+            ]
+          },
+          {
+            "id": "7f7712fe-0a18-465c-b6fe-2f587e8b2722",
+            "tierSummary": "CA$158.3K – CA$237.5K • Offers Equity • Offers Bonus",
+            "title": "Canada",
+            "additionalInformation": null,
+            "components": [
+              {
+                "id": "06510815-a297-4a13-9e72-dd7209ccca82",
+                "summary": "CA$158.3K – CA$237.5K",
+                "compensationType": "Salary",
+                "interval": "1 YEAR",
+                "currencyCode": "CAD",
+                "minValue": 158300,
+                "maxValue": 237500
+              },
+              {
+                "id": "9a607beb-a155-4fe5-a9fa-ca3bfeb9ec56",
+                "summary": "Offers Equity",
+                "compensationType": "EquityPercentage",
+                "interval": "NONE",
+                "currencyCode": null,
+                "minValue": null,
+                "maxValue": null
+              },
+              {
+                "id": "08572961-caf5-43cd-ab1a-3c784d10af62",
+                "summary": "Offers Bonus",
+                "compensationType": "Bonus",
+                "interval": "1 YEAR",
+                "currencyCode": "CAD",
+                "minValue": null,
+                "maxValue": null
+              }
+            ]
+          }
+        ],
+        "summaryComponents": [
+          {
+            "compensationType": "Salary",
+            "interval": "1 YEAR",
+            "currencyCode": "USD",
+            "minValue": 158300,
+            "maxValue": 237500
+          },
+          {
+            "compensationType": "EquityPercentage",
+            "minValue": null,
+            "maxValue": null,
+            "interval": "1 YEAR"
+          },
+          {
+            "compensationType": "Bonus",
+            "minValue": null,
+            "maxValue": null,
+            "interval": "1 YEAR"
+          }
+        ]
+      }
+    },
+    {
+      "id": "c0582311-18cb-4415-9c86-79014f1b74f6",
+      "title": "Sr. Motion Designer",
+      "department": "Campaign Marketing",
+      "team": "Campaign Marketing",
+      "employmentType": "FullTime",
+      "location": "EMEA",
+      "shouldDisplayCompensationOnJobPostings": true,
+      "secondaryLocations": [],
+      "publishedAt": "2026-10-02T17:54:13.428+00:00",
+      "isListed": true,
+      "isRemote": true,
+      "workplaceType": "Remote",
+      "address": {
+        "postalAddress": {}
+      },
+      "jobUrl": "https://jobs.ashbyhq.com/zapier/c0582311-18cb-4415-9c86-79014f1b74f6",
+      "applyUrl": "https://jobs.ashbyhq.com/zapier/c0582311-18cb-4415-9c86-79014f1b74f6/application",
+      "descriptionHtml": "<h2><strong>AI at Zapier</strong></h2><p style=\"min-height:1.5em\">At <a target=\"_blank\" rel=\"noopener noreferrer nofollow\" href=\"https://zapier.com/about\"><u>Zapier</u></a>, we build and use automation every day to make work more efficient, creative, and human. So if you’re using AI tools while applying here - that’s great! We just ask that you use them <strong>responsibly and transparently</strong>.</p>",
+      "descriptionPlain": "AI AT ZAPIER\n\nAt Zapier https://zapier.com/about, we build and use automation every day to make work more efficient, creative, and human. So if you’re using AI tools while applying here - that’s great! We just ask that you use them responsibly and transparently.",
+      "compensation": {
+        "compensationTierSummary": "€92.6K – €139K • Offers Equity • Offers Bonus",
+        "scrapeableCompensationSalarySummary": "€92.6K - €139K",
+        "compensationTiers": [
+          {
+            "id": "bf1b620f-876c-47b3-94af-0ac23327000d",
+            "tierSummary": "€92.6K – €139K • Offers Equity • Offers Bonus",
+            "title": "Europe",
+            "additionalInformation": null,
+            "components": [
+              {
+                "id": "fec0749d-5acf-4461-8404-5a4913225feb",
+                "summary": "€92.6K – €139K",
+                "compensationType": "Salary",
+                "interval": "1 YEAR",
+                "currencyCode": "EUR",
+                "minValue": 92600,
+                "maxValue": 139000
+              },
+              {
+                "id": "6bdc91b1-4e12-4674-a468-2ad7bad37127",
+                "summary": "Offers Bonus",
+                "compensationType": "Bonus",
+                "interval": "1 YEAR",
+                "currencyCode": "EUR",
+                "minValue": null,
+                "maxValue": null
+              },
+              {
+                "id": "81f316d9-5577-4ad0-a9a1-aace4a56fdfa",
+                "summary": "Offers Equity",
+                "compensationType": "EquityPercentage",
+                "interval": "NONE",
+                "currencyCode": null,
+                "minValue": null,
+                "maxValue": null
+              }
+            ]
+          }
+        ],
+        "summaryComponents": [
+          {
+            "compensationType": "Salary",
+            "interval": "1 YEAR",
+            "currencyCode": "EUR",
+            "minValue": 92600,
+            "maxValue": 139000
+          },
+          {
+            "compensationType": "Bonus",
+            "interval": "1 YEAR",
+            "currencyCode": "EUR",
+            "minValue": null,
+            "maxValue": null
+          },
+          {
+            "compensationType": "EquityPercentage",
+            "interval": "NONE",
+            "currencyCode": null,
+            "minValue": null,
+            "maxValue": null
+          }
+        ]
+      }
+    }
+  ],
+  "apiVersion": "1"
+}

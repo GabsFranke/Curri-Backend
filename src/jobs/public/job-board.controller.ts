@@ -1,0 +1,159 @@
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+  ApiTooManyRequestsResponse,
+} from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import type { Request, Response } from 'express';
+import { Public } from '../../common/decorators/public.decorator';
+import { FeedFacetsResponseDto } from '../dashboard/feed/dto/feed.dto';
+import { SalaryOptionsResponseDto } from '../dashboard/feed/dto/salary-options.dto';
+import { boardSearchClientOf } from '../shared/services/search-client.util';
+import {
+  JobBoardFacetsQueryDto,
+  JobBoardFeedQueryDto,
+  JobBoardFeedResponseDto,
+  JobBoardPostingResponseDto,
+  JobBoardSalaryOptionsQueryDto,
+  JobBoardSearchStateDto,
+} from './dto/job-board-query.dto';
+import { JobBoardFeedService } from './job-board-feed.service';
+import {
+  PUBLIC_DETAIL_CACHE_CONTROL,
+  PUBLIC_SEARCH_CACHE_CONTROL,
+  PUBLIC_SEARCH_INCOMPLETE_CACHE_CONTROL,
+} from './public-jobs.controller';
+import { PUBLIC_JOBS_THROTTLE } from './public-throttle.util';
+
+/**
+ * The public job board for visitors with no account, under `job-board`:
+ * the dashboard's feed routes (`feed`, `feed/facets`, `salary-options`,
+ * `postings/:postingId`) over the whole catalog, with no user state. A
+ * prefix of its own, since `GET jobs/:source/:jobId` would also match
+ * `jobs/feed/facets`.
+ *
+ * Rate limit: {@link PUBLIC_JOBS_THROTTLE} (60 a minute per tracked
+ * client, per route). Cache-Control is set only on successful responses:
+ * `no-store` while a search still asks job sites (the page polls), brief
+ * when it is degraded or unavailable, else the public search caching.
+ *
+ * A search's end user (for the job sites that need one) is the visitor the
+ * SSR server forwards with its key; none when a visitor is forwarded
+ * without the key; else the request's own address and User-Agent
+ * ({@link boardSearchClientOf}).
+ */
+@ApiTags('Jobs (public board)')
+@Public()
+@Throttle(PUBLIC_JOBS_THROTTLE)
+@Controller('job-board')
+export class JobBoardController {
+  constructor(private readonly board: JobBoardFeedService) {}
+
+  @Get('feed')
+  @ApiOperation({
+    summary:
+      'One page of the public job board: the latest jobs, filtered, sorted and stacked as the dashboard feed',
+  })
+  @ApiOkResponse({ type: JobBoardFeedResponseDto })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid query (view, hideViewed, hideApplied, matchTiers, sources and sort=match included), or UNKNOWN_CURRENCY',
+  })
+  @ApiTooManyRequestsResponse({ description: 'More than 60 requests/min' })
+  async getFeed(
+    @Query() query: JobBoardFeedQueryDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<JobBoardFeedResponseDto> {
+    const feed = await this.board.getFeed(query, boardSearchClientOf(req));
+    res.setHeader('Cache-Control', cacheControlOf(feed.search));
+    return feed;
+  }
+
+  @Get('feed/facets')
+  @ApiOperation({
+    summary:
+      'Value counts over the jobs of the board (no filters), for the filter dialog',
+  })
+  @ApiOkResponse({ type: FeedFacetsResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid query' })
+  @ApiTooManyRequestsResponse({ description: 'More than 60 requests/min' })
+  async getFacets(
+    @Query() query: JobBoardFacetsQueryDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<FeedFacetsResponseDto> {
+    const { facets, search } = await this.board.getFacets(
+      query,
+      boardSearchClientOf(req),
+    );
+    res.setHeader('Cache-Control', cacheControlOf(search));
+    return facets;
+  }
+
+  @Get('salary-options')
+  @ApiOperation({
+    summary:
+      'Salary filter options: the default currency (first where country), the currencies with an exchange rate (codes only) and 5 suggested minimums',
+  })
+  @ApiOkResponse({ type: SalaryOptionsResponseDto })
+  @ApiBadRequestResponse({
+    description: 'Invalid query, or UNKNOWN_CURRENCY',
+  })
+  @ApiTooManyRequestsResponse({ description: 'More than 60 requests/min' })
+  async getSalaryOptions(
+    @Query() query: JobBoardSalaryOptionsQueryDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SalaryOptionsResponseDto> {
+    const options = await this.board.getSalaryOptions(query);
+    res.setHeader('Cache-Control', PUBLIC_SEARCH_CACHE_CONTROL);
+    return options;
+  }
+
+  @Get('postings/:postingId')
+  @ApiOperation({ summary: 'One job of the board with the full description' })
+  @ApiParam({
+    name: 'postingId',
+    format: 'uuid',
+    description: 'FeedItem.postingId',
+  })
+  @ApiOkResponse({ type: JobBoardPostingResponseDto })
+  @ApiBadRequestResponse({ description: 'postingId is not a UUID' })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND' })
+  @ApiTooManyRequestsResponse({ description: 'More than 60 requests/min' })
+  async getPosting(
+    @Param('postingId', ParseUUIDPipe) postingId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<JobBoardPostingResponseDto> {
+    const posting = await this.board.getPosting(postingId);
+    res.setHeader('Cache-Control', PUBLIC_DETAIL_CACHE_CONTROL);
+    return posting;
+  }
+}
+
+/**
+ * Cache-Control of a board answer: `no-store` while job sites are still
+ * being asked, brief when some did not answer, else the public search
+ * caching.
+ */
+function cacheControlOf(search: JobBoardSearchStateDto): string {
+  if (search.pending) {
+    return 'no-store';
+  }
+  return search.degraded || search.unavailable
+    ? PUBLIC_SEARCH_INCOMPLETE_CACHE_CONTROL
+    : PUBLIC_SEARCH_CACHE_CONTROL;
+}

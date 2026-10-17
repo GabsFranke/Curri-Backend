@@ -162,6 +162,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             update: jest.fn().mockResolvedValue(updatedUser),
           },
@@ -192,6 +193,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             update: jest.fn().mockResolvedValue(updatedUser),
           },
@@ -223,6 +225,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             update: jest.fn().mockResolvedValue(updatedUser),
           },
@@ -270,6 +273,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             update: jest.fn().mockResolvedValue(updatedUser),
           },
@@ -298,6 +302,34 @@ describe('BillingService', () => {
   });
 
   describe('deductBalance', () => {
+    it('locks the user row before it reads the balance, so two deductions never both pass the check', async () => {
+      const tx = {
+        $queryRaw: jest.fn().mockResolvedValue([]),
+        appUser: {
+          findUnique: jest.fn().mockResolvedValue(mockUser),
+          update: jest.fn().mockResolvedValue(mockUser),
+        },
+        transaction: { create: jest.fn().mockResolvedValue({}) },
+      };
+      prismaService.$transaction.mockImplementation(async (callback: any) =>
+        callback(tx),
+      );
+
+      await service.deductBalance(mockUser.auth0_user_id, 10);
+
+      const [strings, userId] = tx.$queryRaw.mock.calls[0] as [
+        TemplateStringsArray,
+        string,
+      ];
+      expect(strings.join('?').replace(/\s+/g, ' ').trim()).toBe(
+        'SELECT 1 FROM "identity_billing"."app_users" WHERE auth0_user_id = ? FOR NO KEY UPDATE',
+      );
+      expect(userId).toBe(mockUser.auth0_user_id);
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.appUser.findUnique.mock.invocationCallOrder[0],
+      );
+    });
+
     it('should deduct balance and create transaction record', async () => {
       const amountCents = 300;
       const updatedUser = {
@@ -307,6 +339,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue(updatedUser),
@@ -328,6 +361,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
           },
@@ -361,6 +395,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue(updatedUser),
@@ -397,6 +432,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue(updatedUser),
@@ -437,6 +473,111 @@ describe('BillingService', () => {
       });
     });
 
+    it('should merge metadata.extra into the transaction metadata without overriding fixed keys', async () => {
+      const amountCents = 12;
+      const metadata: TransactionMetadata = {
+        description: 'Jobs For You: job matching',
+        modelName: 'gpt-4o',
+        promptTokens: 3000,
+        completionTokens: 400,
+        extra: {
+          jobsMatched: 5,
+          cachedJobs: 2,
+          usageByModel: { 'gpt-4o': { promptTokens: 3000 } },
+          modelName: 'spoofed-model',
+          subscriptionDeduction: 999,
+        },
+      };
+
+      let capturedTransactionData: any;
+
+      prismaService.$transaction.mockImplementation(async (callback: any) => {
+        const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
+          appUser: {
+            findUnique: jest.fn().mockResolvedValue(mockUser),
+            update: jest.fn().mockResolvedValue({
+              ...mockUser,
+              balance_usd_cents: mockUser.balance_usd_cents.minus(amountCents),
+            }),
+          },
+          transaction: {
+            create: jest.fn().mockImplementation((data) => {
+              capturedTransactionData = data.data;
+              return Promise.resolve({});
+            }),
+          },
+        };
+        return callback(tx);
+      });
+
+      await service.deductBalance(
+        mockUser.auth0_user_id,
+        amountCents,
+        metadata,
+      );
+
+      expect(capturedTransactionData.type).toBe(TransactionType.DEDUCTION);
+      expect(capturedTransactionData.metadata).toEqual({
+        jobsMatched: 5,
+        cachedJobs: 2,
+        usageByModel: { 'gpt-4o': { promptTokens: 3000 } },
+        modelName: 'gpt-4o',
+        promptTokens: 3000,
+        completionTokens: 400,
+        subscriptionDeduction: amountCents,
+        purchasedDeduction: 0,
+      });
+    });
+
+    describe('idempotency key', () => {
+      const deductCapturing = async (
+        metadata?: TransactionMetadata,
+      ): Promise<any> => {
+        let captured: any;
+        prismaService.$transaction.mockImplementation(async (callback: any) =>
+          callback({
+            $queryRaw: jest.fn().mockResolvedValue([]),
+            appUser: {
+              findUnique: jest.fn().mockResolvedValue(mockUser),
+              update: jest.fn().mockResolvedValue({
+                ...mockUser,
+                balance_usd_cents: mockUser.balance_usd_cents.minus(10),
+              }),
+            },
+            transaction: {
+              create: jest.fn().mockImplementation((args) => {
+                captured = args.data;
+                return Promise.resolve({});
+              }),
+            },
+          }),
+        );
+        await service.deductBalance(mockUser.auth0_user_id, 10, metadata);
+        return captured;
+      };
+
+      it('stores metadata.idempotencyKey on the DEDUCTION row', async () => {
+        const data = await deductCapturing({
+          description: 'Jobs For You: job matching',
+          idempotencyKey: 'jobs-match-run:run-1',
+        });
+
+        expect(data.type).toBe(TransactionType.DEDUCTION);
+        expect(data.idempotency_key).toBe('jobs-match-run:run-1');
+      });
+
+      it('leaves the key unset for a deduction without one, as agent usage', async () => {
+        const data = await deductCapturing({
+          description: 'AI agent usage',
+          agentTaskId: 'task_123',
+        });
+
+        expect(data.idempotency_key).toBeUndefined();
+        expect((await deductCapturing()).idempotency_key).toBeUndefined();
+      });
+    });
+
     it('should allow deducting exact balance amount', async () => {
       const amountCents = mockUser.balance_usd_cents;
       const updatedUser = {
@@ -446,6 +587,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue(updatedUser),
@@ -465,6 +607,7 @@ describe('BillingService', () => {
     it('should throw NotFoundException when user does not exist', async () => {
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(null),
           },
@@ -490,6 +633,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue(updatedUser),
@@ -535,6 +679,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue(updatedUser),
@@ -577,6 +722,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(userWithLowBalance),
           },
@@ -611,6 +757,7 @@ describe('BillingService', () => {
 
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(mockUser),
             update: jest.fn().mockResolvedValue(updatedUser),
@@ -630,6 +777,7 @@ describe('BillingService', () => {
     it('should throw NotFoundException when user does not exist', async () => {
       prismaService.$transaction.mockImplementation(async (callback: any) => {
         const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
           appUser: {
             findUnique: jest.fn().mockResolvedValue(null),
           },
@@ -759,6 +907,35 @@ describe('BillingService', () => {
       // Base cost: (1000/200000) + (500/66666) = 0.005 + 0.0075 = 0.0125 dollars
       // With 20% markup: 0.0125 * 1.2 = 0.015 dollars = 1.5 cents (fractional)
       expect(cost.toNumber()).toBe(1.5);
+      expect(loggerService.warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'No cost information found for model: unknown-model',
+        ),
+      );
+    });
+
+    it('logs both debug lines of a calculation by default', () => {
+      service.calculateCostInCents({
+        model: 'gpt-4o',
+        promptTokens: 1000,
+        completionTokens: 500,
+      });
+
+      expect(loggerService.debug).toHaveBeenCalledTimes(2);
+    });
+
+    it('logs no debug line for a quiet calculation, but still warns about a missing price', () => {
+      const quiet = service.calculateCostInCents(
+        { model: 'gpt-4o', promptTokens: 1000, completionTokens: 500 },
+        { quiet: true },
+      );
+      service.calculateCostInCents(
+        { model: 'unknown-model', promptTokens: 1000, completionTokens: 500 },
+        { quiet: true },
+      );
+
+      expect(quiet.toNumber()).toBe(1.5);
+      expect(loggerService.debug).not.toHaveBeenCalled();
       expect(loggerService.warn).toHaveBeenCalledWith(
         expect.stringContaining(
           'No cost information found for model: unknown-model',
