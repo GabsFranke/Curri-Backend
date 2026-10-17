@@ -90,7 +90,9 @@ export function searchClientOf(
  * itself, so headers from the open internet are never trusted. Never
  * stored or logged.
  *
- * @param env - Defaults to `process.env`; injectable for tests.
+ * @param env - Defaults to `process.env`; injectable for tests. Every
+ *   setting is read from it: the SSR key of the trust check and of the
+ *   warn's reason, and `JOBS_ALLOW_PRIVATE_CLIENT_IP`.
  * @param now - Epoch ms of the request, for the warn interval; injectable
  *   for tests.
  */
@@ -99,7 +101,7 @@ export function boardSearchClientOf(
   env: NodeJS.ProcessEnv = process.env,
   now: number = Date.now(),
 ): SearchClient | undefined {
-  if (!isTrustedSsrRequest(req)) {
+  if (!isTrustedSsrRequest(req, env)) {
     if (
       firstHeader(req, JOBS_CLIENT_IP_HEADER) === undefined &&
       firstHeader(req, JOBS_CLIENT_UA_HEADER) === undefined
@@ -108,7 +110,7 @@ export function boardSearchClientOf(
     }
     if (now - untrustedForwardWarnedAt >= UNTRUSTED_FORWARD_WARN_INTERVAL_MS) {
       untrustedForwardWarnedAt = now;
-      const why = process.env.JOBS_SSR_SHARED_KEY
+      const why = env.JOBS_SSR_SHARED_KEY
         ? `its ${JOBS_SSR_KEY_HEADER} header is missing or differs from JOBS_SSR_SHARED_KEY`
         : 'JOBS_SSR_SHARED_KEY is not set';
       logger.warn(

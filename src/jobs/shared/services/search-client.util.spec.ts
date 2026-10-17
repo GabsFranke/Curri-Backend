@@ -117,6 +117,8 @@ describe('isPublicAddress', () => {
 
 describe('boardSearchClientOf', () => {
   const KEY = 'shared-ssr-key';
+  /** The settings of a backend whose SSR key is {@link KEY}. */
+  const ENV = { JOBS_SSR_SHARED_KEY: KEY };
   /** The Next.js server calling for a visitor. */
   const ssr = (extra: Record<string, string> = {}) => ({
     ip: '10.1.2.3',
@@ -149,20 +151,18 @@ describe('boardSearchClientOf', () => {
   });
 
   it('reads the forwarded IP and User-Agent of a trusted SSR request', () => {
-    process.env.JOBS_SSR_SHARED_KEY = KEY;
-
-    expect(boardSearchClientOf(ssr(), {})).toEqual({
+    expect(boardSearchClientOf(ssr(), ENV)).toEqual({
       ip: '198.51.100.9',
       userAgent: 'Mozilla/5.0 (visitor)',
     });
   });
 
   it('cuts a forwarded User-Agent to 512 characters', () => {
-    process.env.JOBS_SSR_SHARED_KEY = KEY;
-
     expect(
-      boardSearchClientOf(ssr({ [JOBS_CLIENT_UA_HEADER]: 'x'.repeat(600) }), {})
-        ?.userAgent,
+      boardSearchClientOf(
+        ssr({ [JOBS_CLIENT_UA_HEADER]: 'x'.repeat(600) }),
+        ENV,
+      )?.userAgent,
     ).toHaveLength(512);
   });
 
@@ -177,15 +177,14 @@ describe('boardSearchClientOf', () => {
   ])(
     'has no end user when the forwarded headers come with %s, and warns why',
     (_label, configured, sent, why) => {
-      if (configured !== undefined) {
-        process.env.JOBS_SSR_SHARED_KEY = configured;
-      }
+      const env =
+        configured === undefined ? {} : { JOBS_SSR_SHARED_KEY: configured };
       const request = {
         ip: '203.0.113.7',
         headers: { ...ssr().headers, [JOBS_SSR_KEY_HEADER]: sent },
       };
 
-      expect(boardSearchClientOf(request, {}, later())).toBeUndefined();
+      expect(boardSearchClientOf(request, env, later())).toBeUndefined();
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith(
         `Public board request with forwarded visitor headers but no valid SSR key (${why}): its search has no end user, so Careerjet is skipped (logged at most once a minute)`,
@@ -194,7 +193,6 @@ describe('boardSearchClientOf', () => {
   );
 
   it('has no end user when either forwarded header comes without the key', () => {
-    process.env.JOBS_SSR_SHARED_KEY = KEY;
     const ua = { 'user-agent': 'node' };
 
     for (const headers of [
@@ -203,7 +201,7 @@ describe('boardSearchClientOf', () => {
       { ...ua, [JOBS_CLIENT_IP_HEADER]: '' },
     ]) {
       expect(
-        boardSearchClientOf({ ip: '203.0.113.7', headers }, {}, later()),
+        boardSearchClientOf({ ip: '203.0.113.7', headers }, ENV, later()),
       ).toBeUndefined();
     }
     expect(warn).toHaveBeenCalledTimes(3);
@@ -241,13 +239,12 @@ describe('boardSearchClientOf', () => {
   ])(
     'reads the request itself when nothing is forwarded, with %s',
     (_label, key: Record<string, string>) => {
-      process.env.JOBS_SSR_SHARED_KEY = KEY;
       const request = {
         ip: '203.0.113.7',
         headers: { 'user-agent': 'Mozilla/5.0 (browser)', ...key },
       };
 
-      expect(boardSearchClientOf(request, {}, later())).toEqual({
+      expect(boardSearchClientOf(request, ENV, later())).toEqual({
         ip: '203.0.113.7',
         userAgent: 'Mozilla/5.0 (browser)',
       });
@@ -256,16 +253,29 @@ describe('boardSearchClientOf', () => {
   );
 
   it('has no end user when the forwarded IP is not public, or a forwarded header is missing', () => {
-    process.env.JOBS_SSR_SHARED_KEY = KEY;
+    expect(
+      boardSearchClientOf(ssr({ [JOBS_CLIENT_IP_HEADER]: '192.168.1.4' }), ENV),
+    ).toBeUndefined();
+    expect(
+      boardSearchClientOf(ssr({ [JOBS_CLIENT_UA_HEADER]: ' ' }), ENV),
+    ).toBeUndefined();
+    expect(
+      boardSearchClientOf(ssr({ [JOBS_CLIENT_IP_HEADER]: 'not an ip' }), ENV),
+    ).toBeUndefined();
+  });
 
-    expect(
-      boardSearchClientOf(ssr({ [JOBS_CLIENT_IP_HEADER]: '192.168.1.4' }), {}),
-    ).toBeUndefined();
-    expect(
-      boardSearchClientOf(ssr({ [JOBS_CLIENT_UA_HEADER]: ' ' }), {}),
-    ).toBeUndefined();
-    expect(
-      boardSearchClientOf(ssr({ [JOBS_CLIENT_IP_HEADER]: 'not an ip' }), {}),
-    ).toBeUndefined();
+  it('reads the SSR key from the env it is passed, for the trust check and the warn, never from process.env', () => {
+    process.env.JOBS_SSR_SHARED_KEY = 'the-process-key';
+
+    expect(boardSearchClientOf(ssr(), ENV)).toEqual({
+      ip: '198.51.100.9',
+      userAgent: 'Mozilla/5.0 (visitor)',
+    });
+
+    process.env.JOBS_SSR_SHARED_KEY = KEY;
+    expect(boardSearchClientOf(ssr(), {}, later())).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('(JOBS_SSR_SHARED_KEY is not set)'),
+    );
   });
 });

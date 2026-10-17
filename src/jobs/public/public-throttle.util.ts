@@ -45,9 +45,14 @@ export function publicJobsTracker(req: TrackerRequest): string {
  * `x-curri-ssr-key` header equals `JOBS_SSR_SHARED_KEY` (non-empty,
  * compared in constant time). Only then may the request speak for the end
  * user through the forwarded headers.
+ *
+ * @param env - Defaults to `process.env`; injectable for tests.
  */
-export function isTrustedSsrRequest(req: TrackerRequest): boolean {
-  const expectedKey = process.env.JOBS_SSR_SHARED_KEY;
+export function isTrustedSsrRequest(
+  req: TrackerRequest,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const expectedKey = env.JOBS_SSR_SHARED_KEY;
   if (!expectedKey) {
     return false;
   }
