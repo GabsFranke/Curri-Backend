@@ -4,6 +4,7 @@ import { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import { JobListing } from '../../types/job.types';
 import {
+  ExtractionAbortedError,
   RequirementExtraction,
   RequirementExtractorService,
 } from '../extraction/requirement-extractor.service';
@@ -222,7 +223,9 @@ export class MatchingService {
    * the tokens of the calls that returned, so one bad job cannot discard a
    * page of otherwise good matches. A model call that timed out
    * (`MODEL_CALL_TIMEOUT_MS`) is such a failure. Both calls get
-   * `hooks.signal`, so a cancelled match aborts the calls in flight.
+   * `hooks.signal`, so a cancelled match aborts the calls in flight; an
+   * extraction aborted after a call of it returned reports that call's
+   * tokens ({@link ExtractionAbortedError}), as the judge does.
    */
   private async evaluateJob(
     profile: ModelProfile,
@@ -241,7 +244,12 @@ export class MatchingService {
         `Failed to extract requirements for job "${job.title}" (${job.id}): ${(error as Error).message}`,
         (error as Error).stack,
       );
-      return { score: null, usage: [], fromCache: false };
+      return {
+        score: null,
+        // The provider billed the calls that returned before the abort.
+        usage: error instanceof ExtractionAbortedError ? [error.usage] : [],
+        fromCache: false,
+      };
     }
 
     const usage = extraction.usage ? [extraction.usage] : [];

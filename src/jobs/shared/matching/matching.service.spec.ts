@@ -30,6 +30,7 @@ import { MATCH_SCORE_VERSION, type JudgedScore } from './match-judge.reply';
 import { type JudgeOutcome, MatchJudgeService } from './match-judge.service';
 import { buildProfileInput, profileFingerprint } from './profile-input';
 import {
+  ExtractionAbortedError,
   RequirementExtraction,
   RequirementExtractorService,
 } from '../extraction/requirement-extractor.service';
@@ -849,6 +850,50 @@ describe('MatchingService', () => {
             ([job]: [JobListing]) => job.id,
           ),
         ).toEqual(['slow', 'quick']);
+      });
+    });
+
+    it('reports the tokens of an extraction aborted after a call of it returned, as the judge keeps a first reply', async () => {
+      await withConcurrency('2', async () => {
+        const controller = new AbortController();
+        const reason = new Error('balance stop');
+        const firstReply: TokenUsage = {
+          promptTokens: 1000,
+          completionTokens: 15,
+          model: 'quality-model',
+        };
+        mockExtractor.extractRequirementsWithUsage.mockImplementation(
+          (job: JobListing, options: { signal: AbortSignal }) =>
+            job.id === 'retrying'
+              ? new Promise((_resolve, reject) =>
+                  options.signal.addEventListener('abort', () =>
+                    reject(new ExtractionAbortedError(firstReply, reason)),
+                  ),
+                )
+              : Promise.resolve(extraction()),
+        );
+        const events: JobEvaluatedEvent[] = [];
+
+        await expect(
+          service.matchJobs(
+            USER_ID,
+            ['retrying', 'quick'].map((id) => createJob({ id })),
+            {
+              signal: controller.signal,
+              onJobEvaluated: (event) => {
+                events.push(event);
+                if (event.job.id === 'quick') controller.abort(reason);
+              },
+            },
+          ),
+        ).rejects.toBe(reason);
+
+        expect(events.map((event) => event.job.id)).toEqual([
+          'quick',
+          'retrying',
+        ]);
+        expect(events[1]).toMatchObject({ score: null, usage: [firstReply] });
+        expect(mockJudge.judge).toHaveBeenCalledTimes(1);
       });
     });
 

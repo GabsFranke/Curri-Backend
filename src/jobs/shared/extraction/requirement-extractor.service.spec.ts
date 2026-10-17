@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import {
+  ExtractionAbortedError,
   ExtractionLimiter,
   extractionMaxInflight,
   type ExtractionPriority,
@@ -1038,7 +1039,7 @@ describe('RequirementExtractorService', () => {
         expect(mockPrisma.jobRequirementsCache.upsert).not.toHaveBeenCalled();
       });
 
-      it('rejects when the caller is cancelled during the retry of an unreadable reply', async () => {
+      it('rejects with the tokens of the unreadable reply when the caller is cancelled during its retry', async () => {
         const invoke = jest
           .fn()
           .mockResolvedValueOnce({
@@ -1061,7 +1062,19 @@ describe('RequirementExtractorService', () => {
         const reason = new Error('lease lost');
         controller.abort(reason);
 
-        await expect(pending).rejects.toBe(reason);
+        const error: unknown = await pending.catch((rejection) => rejection);
+        expect(error).toBeInstanceOf(ExtractionAbortedError);
+        expect(error).toMatchObject({
+          cause: reason,
+          usage: {
+            promptTokens: 900,
+            completionTokens: 15,
+            model: 'quality-model',
+          },
+        });
+        expect(mockPrisma.jobRequirementsCache.upsert).not.toHaveBeenCalled();
+        // Aborted, not failed: no error log for the retry.
+        expect(mockLogger.error).not.toHaveBeenCalled();
       });
     });
 
@@ -1590,6 +1603,89 @@ describe('RequirementExtractorService LLM budget', () => {
     await expect(first).rejects.toBe(reason);
     await expect(second).rejects.toBe(reason);
     expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  describe('an extraction cancelled during the retry of an unreadable reply', () => {
+    /** A call that answers only once its signal aborts, rejecting then. */
+    const hung = (_messages: unknown, options: { signal: AbortSignal }) =>
+      new Promise((_resolve, reject) =>
+        options.signal.addEventListener('abort', () =>
+          reject(options.signal.reason as Error),
+        ),
+      );
+    const unreadable = () =>
+      Promise.resolve({
+        content: 'not json',
+        usage_metadata: { input_tokens: 400, output_tokens: 10 },
+      });
+
+    it('carries the reply tokens to its caller only; a caller that joined it extracts the job itself', async () => {
+      const service = build(3);
+      const leader = new AbortController();
+      invoke
+        .mockImplementationOnce(unreadable)
+        .mockImplementationOnce(hung)
+        .mockImplementationOnce(() =>
+          Promise.resolve({
+            content: validLlmJson,
+            usage_metadata: { input_tokens: 900, output_tokens: 70 },
+          }),
+        );
+      const same = job('retry-cancelled');
+
+      const first = service.extractRequirementsWithUsage(same, {
+        signal: leader.signal,
+      });
+      await tick();
+      await tick();
+      expect(invoke).toHaveBeenCalledTimes(2);
+      const second = service.extractRequirementsWithUsage(same);
+      await tick();
+      const reason = new Error('balance stop');
+      leader.abort(reason);
+
+      const error: unknown = await first.catch((rejection) => rejection);
+      expect(error).toBeInstanceOf(ExtractionAbortedError);
+      expect(error).toMatchObject({
+        cause: reason,
+        usage: { promptTokens: 400, completionTokens: 10 },
+      });
+      const joined = await second;
+      expect(invoke).toHaveBeenCalledTimes(3);
+      expect(joined).toMatchObject({ fallback: false, fromCache: false });
+      expect(joined.usage).toMatchObject({
+        promptTokens: 900,
+        completionTokens: 70,
+      });
+    });
+
+    it('rejects a cancelled caller that joined it without the reply tokens, which its own caller carries', async () => {
+      const service = build(3);
+      const caller = new AbortController();
+      invoke.mockImplementationOnce(unreadable).mockImplementation(hung);
+      const same = job('both-cancelled-retry');
+
+      // Both callers are one match run: its balance stop aborts them.
+      const first = service.extractRequirementsWithUsage(same, {
+        signal: caller.signal,
+      });
+      await tick();
+      await tick();
+      const second = service.extractRequirementsWithUsage(same, {
+        signal: caller.signal,
+      });
+      await tick();
+      const reason = new Error('balance stop');
+      caller.abort(reason);
+
+      const [lead, joined] = await Promise.allSettled([first, second]);
+      expect(lead).toMatchObject({
+        status: 'rejected',
+        reason: expect.any(ExtractionAbortedError),
+      });
+      expect(joined).toEqual({ status: 'rejected', reason });
+      expect(invoke).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('a joined failed extraction is a failure at no cost too', async () => {

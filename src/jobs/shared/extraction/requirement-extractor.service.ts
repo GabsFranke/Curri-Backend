@@ -225,6 +225,27 @@ export interface ExtractionOptions {
   signal?: AbortSignal;
 }
 
+/**
+ * The rejection of an extraction whose caller's signal
+ * ({@link ExtractionOptions.signal}) was aborted after a model call of it
+ * returned (the retry of an unusable reply was aborted). The provider
+ * billed the calls that returned, so `usage` carries their tokens, added,
+ * for the caller to report. Its `cause` is what the aborted call threw. An
+ * extraction aborted before any call returned rejects with that error
+ * itself.
+ */
+export class ExtractionAbortedError extends Error {
+  constructor(
+    readonly usage: TokenUsage,
+    cause: unknown,
+  ) {
+    super('The extraction was aborted after a model call returned', {
+      cause,
+    });
+    this.name = 'ExtractionAbortedError';
+  }
+}
+
 /** Quality-model extraction calls in flight per process when the env is unset. */
 export const DEFAULT_EXTRACTION_MAX_INFLIGHT = 3;
 const MAX_EXTRACTION_MAX_INFLIGHT = 16;
@@ -340,7 +361,9 @@ export class RequirementExtractorService {
    * ({@link modelCallSignal}): a timed-out call fails like any other (the
    * keyword fallback, no usage for it). Once `options.signal` is aborted,
    * the caller's model call is aborted too and the extraction rejects:
-   * the caller is gone, so there is nothing to fall back to. A caller that
+   * the caller is gone, so there is nothing to fall back to. When a call of
+   * it had returned, the rejection is an {@link ExtractionAbortedError}
+   * carrying that call's tokens, which the provider billed. A caller that
    * joined a cancelled caller's extraction is not cancelled with it: it
    * extracts the job itself.
    */
@@ -410,7 +433,9 @@ export class RequirementExtractorService {
    * as a cache hit: no usage, so this caller is never billed for it. That
    * extraction rejects only when its caller was cancelled (its
    * `options.signal`); this caller, unless cancelled too, then extracts
-   * `job` itself (joining whoever started it again first).
+   * `job` itself (joining whoever started it again first). Cancelled too,
+   * it rejects without the tokens an {@link ExtractionAbortedError} of that
+   * caller carries: they are billed to that caller only.
    */
   private async join(
     job: JobListing,
@@ -423,7 +448,7 @@ export class RequirementExtractorService {
       result = await leading;
     } catch (error) {
       if (options.signal?.aborted) {
-        throw error;
+        throw error instanceof ExtractionAbortedError ? error.cause : error;
       }
       this.logger.log(
         `The running extraction of the same content as "${job.title}" was cancelled; extracting it again`,
@@ -435,7 +460,8 @@ export class RequirementExtractorService {
 
   /**
    * The model call (through the limiter), the cache write and the fallback.
-   * Rejects, with no fallback, once `signal` (the caller's) is aborted.
+   * Rejects, with no fallback, once `signal` (the caller's) is aborted: with
+   * an {@link ExtractionAbortedError} when a call had returned.
    */
   private async extractUncached(
     job: JobListing,
@@ -536,7 +562,9 @@ export class RequirementExtractorService {
    * output is unusable. A first call that throws propagates; a retry that
    * throws is logged and gives `requirements: null` with the tokens of the
    * call before it, unless `signal` (the caller's) was aborted: then it
-   * propagates too. Each call gets its own {@link modelCallSignal}.
+   * rejects with an {@link ExtractionAbortedError} carrying those tokens,
+   * as the judge keeps a first reply's tokens. Each call gets its own
+   * {@link modelCallSignal}.
    */
   private async extractWithLlm(
     job: JobListing,
@@ -573,8 +601,11 @@ export class RequirementExtractorService {
           },
         );
       } catch (error) {
-        if (!usage || signal?.aborted) {
+        if (!usage) {
           throw error;
+        }
+        if (signal?.aborted) {
+          throw new ExtractionAbortedError(usage, error);
         }
         this.logger.error(
           `The extraction call for "${job.title}" failed (attempt ${attempt} of ${EXTRACTION_ATTEMPTS}): ${(error as Error).message}`,
