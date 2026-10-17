@@ -765,9 +765,14 @@ export class MatchQueueService {
    * process holds its running run (the per-lane unique index rejects the
    * claim; that process pumps when its run ends), or on a database error
    * (logged). A head queued longer than 2 hours is cancelled (`EXPIRED`).
+   * Once the app shuts down ({@link JobRunScheduler.isStopping}) it claims
+   * no further run: the lane's runs stay queued for another instance.
    */
   async pump(userId: string, lane: MatchRunLane): Promise<void> {
     for (;;) {
+      if (this.scheduler.isStopping) {
+        return;
+      }
       const head = await this.prisma.jobMatchRun.findFirst({
         where: { auth0_user_id: userId, lane, status: 'queued' },
         orderBy: { queue_seq: 'asc' },

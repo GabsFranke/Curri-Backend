@@ -1188,6 +1188,29 @@ describe('MatchQueueService', () => {
       ]);
     });
 
+    it('claims no further run once the app shuts down, leaving the rest queued', async () => {
+      const stopping = { value: false };
+      Object.defineProperty(scheduler, 'isStopping', {
+        get: () => stopping.value,
+      });
+      prisma.jobMatchRun.findFirst.mockResolvedValue({
+        id: 'next',
+        free: false,
+        created_at: new Date(),
+      });
+      // The app starts shutting down while the first run executes.
+      worker.execute.mockImplementationOnce(() => {
+        stopping.value = true;
+        return Promise.resolve();
+      });
+
+      await queue.pump(USER, 'single');
+
+      expect(worker.execute).toHaveBeenCalledTimes(1);
+      expect(prisma.jobMatchRun.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.jobMatchRun.findFirst).toHaveBeenCalledTimes(1);
+    });
+
     it('stops when the lane already has a running run (P2002), and skips a head claimed elsewhere', async () => {
       prisma.jobMatchRun.findFirst
         .mockResolvedValueOnce({

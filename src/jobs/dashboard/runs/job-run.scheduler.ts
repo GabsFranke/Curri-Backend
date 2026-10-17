@@ -17,8 +17,8 @@ import { LoggerService } from '../../../logger/logger.service';
  * next read or start then marks it `failed` with `INTERRUPTED`, as when
  * the process dies. Work already running is not aborted: the process ends
  * when the shutdown hooks are done, and its run's lease guard settles it
- * like any worker whose process died. A pump already running claims the
- * lane's next queued run when its current run ends, shutdown or not.
+ * like any worker whose process died. A pump already running claims no
+ * further run once {@link isStopping} is set (`MatchQueueService.pump`).
  *
  * Cloud Run note: background work that outlives its request needs CPU
  * always allocated (`--no-cpu-throttling`) or a task queue. With
@@ -62,6 +62,14 @@ export class JobRunScheduler implements OnModuleDestroy {
           );
         });
     });
+  }
+
+  /**
+   * True once the app began to shut down. Loops that claim more work, like
+   * a match queue pump between runs, stop claiming when it is set.
+   */
+  get isStopping(): boolean {
+    return this.stopping;
   }
 
   /** Shutdown: no work scheduled from now on starts; running work goes on. */

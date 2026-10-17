@@ -49,6 +49,12 @@ describe('JobRunScheduler', () => {
       stopping = new JobRunScheduler(logger as unknown as LoggerService);
     });
 
+    it('says it is stopping from then on', () => {
+      expect(stopping.isStopping).toBe(false);
+      stopping.onModuleDestroy();
+      expect(stopping.isStopping).toBe(true);
+    });
+
     it('starts no work scheduled after it, with one warn each', async () => {
       const work = jest.fn().mockResolvedValue(undefined);
       stopping.onModuleDestroy();
