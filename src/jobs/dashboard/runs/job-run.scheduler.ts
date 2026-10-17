@@ -19,6 +19,9 @@ import { LoggerService } from '../../../logger/logger.service';
  * when the shutdown hooks are done, and its run's lease guard settles it
  * like any worker whose process died. A pump already running claims no
  * further run once {@link isStopping} is set (`MatchQueueService.pump`).
+ * The database pools (`PrismaService`, `LangGraphCheckpointerService`)
+ * close in `onApplicationShutdown`, after the HTTP server closed, so
+ * running work keeps its database until the shutdown hooks run.
  *
  * Cloud Run note: background work that outlives its request needs CPU
  * always allocated (`--no-cpu-throttling`) or a task queue. With
