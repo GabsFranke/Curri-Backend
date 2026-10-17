@@ -28,6 +28,13 @@ import {
 /** An auto-score outcome as stored on a search run (`run` is read later). */
 export type StoredAutoScoreOutcome = Omit<AutoScoreOutcomeDto, 'run'>;
 
+/** A row of a search run as {@link AutoScoreService} read it before the lock. */
+interface ClassifiedRow {
+  postingId: string;
+  /** {@link isScorable} when it was read. */
+  scorable: boolean;
+}
+
 /** The filters of a search run without `matchTiers` (unscored rows have none). */
 function scoringFilters(
   run: Pick<JobSearchRun, 'filters'>,
@@ -178,13 +185,15 @@ export function autoScoreJson(
  * days unless the filters say otherwise; `matchTiers` ignored) and are
  * unscored, by `relevance_rank`. The snapshot, not the current draft,
  * decides: the search ran with it, and the user pressed Search with it
- * visible. `MatchQueueService.enqueueAuto` decides under the lock
- * (settings read again, packing within min(limit, available)) and reads
- * the candidates in that transaction ({@link readCandidates}), so the
- * counts add up and "score the rest" (`top` over the same filters, the
- * newest search first) resolves to exactly the scorable ones left. A user
- * with fewer than 3 profile sections is skipped (`profile_incomplete`):
- * scoring against an empty profile buys no signal.
+ * visible. The rows are read and classified first, through the pool
+ * ({@link classifyRows}); `MatchQueueService.enqueueAuto` then decides
+ * under the lock (settings read again, packing within min(limit,
+ * available)) and counts the candidates in that transaction
+ * ({@link readCandidates}), so the counts add up and "score the rest"
+ * (`top` over the same filters, the newest search first) resolves to
+ * exactly the scorable ones left. A user with fewer than 3 profile
+ * sections is skipped (`profile_incomplete`): scoring against an empty
+ * profile buys no signal.
  */
 @Injectable()
 export class AutoScoreService {
@@ -243,12 +252,13 @@ export class AutoScoreService {
     const base: Prisma.UserJobStateWhereInput = {
       AND: [feed.where, { last_run_id: run.id }, { match_scored_at: null }],
     };
+    const rows = await this.classifyRows(base);
 
     const decision = await this.queue.enqueueAuto(userId, {
       searchRunId: run.id,
       limitAtStartCents: limitAtStart(run),
       readCandidates: (tx, pendingIds, take) =>
-        this.readCandidates(tx, base, pendingIds, take),
+        this.readCandidates(tx, base, rows, pendingIds, take),
       selection: { kind: 'auto', searchRunId: run.id, filters: { ...filters } },
     });
 
@@ -279,29 +289,28 @@ export class AutoScoreService {
   }
 
   /**
-   * The rows of `base` in `tx`, in the feed's relevance order (the order
-   * "score the rest" resolves in), a keyset page of 200 at a time (each
-   * page after the last row of the one before, so a row scored or hidden
-   * meanwhile shifts nothing), every one classified: not scorable
-   * ({@link isScorable}: only a short excerpt with no pasted description,
-   * or too little description; `unscorable`), else a candidate, pending in
-   * the user's runs (`pendingIds`: `inOtherRuns`) or not (the first `take`
-   * of those kept and priced through `tx`). "Score the rest" (`top`) goes
-   * through the same rule, so it never brings an excerpt back.
+   * Every row of `base`, in the feed's relevance order (the order "score
+   * the rest" resolves in), a keyset page of 200 at a time (each page after
+   * the last row of the one before, so a row scored or hidden meanwhile
+   * shifts nothing), each classified scorable or not ({@link isScorable}:
+   * only a short excerpt with no pasted description, or too little
+   * description). Read through the pool before the billed-operation lock,
+   * with only the columns the rule reads: a feed keeps up to
+   * `FEED_MAX_POSTINGS` (2,000) rows, each description up to
+   * `POSTING_DESCRIPTION_MAX_CHARS` (12,000) characters, which, read
+   * inside the lock's transaction, could run past its timeout (auto-score
+   * then never started) while the user's other billed operations waited.
+   * Nothing the rule reads is written under the lock (a pasted description
+   * is not), so reading it before the lock gives up no guarantee; what the
+   * lock does protect is checked in {@link readCandidates}.
    */
-  private async readCandidates(
-    tx: Prisma.TransactionClient,
+  private async classifyRows(
     base: Prisma.UserJobStateWhereInput,
-    pendingIds: ReadonlySet<string>,
-    take: number,
-  ): Promise<AutoCandidates> {
-    const kept: SelectedState[] = [];
-    let candidates = 0;
-    let inOtherRuns = 0;
-    let unscorable = 0;
+  ): Promise<ClassifiedRow[]> {
+    const classified: ClassifiedRow[] = [];
     let after: Prisma.UserJobStateWhereInput | null = null;
     for (;;) {
-      const rows = await tx.userJobState.findMany({
+      const rows = await this.prisma.userJobState.findMany({
         where: after ? { AND: [base, after] } : base,
         orderBy: FEED_SORT_ORDERS.relevance(),
         take: MAX_JOBS_PER_RUN,
@@ -311,26 +320,108 @@ export class AutoScoreService {
           relevance_rank: true,
           posting_id: true,
           custom_description: true,
-          match_scored_at: true,
-          posting: true,
+          posting: {
+            select: { description: true, description_complete: true },
+          },
         },
       });
       for (const row of rows) {
-        if (!isScorable(row)) {
-          unscorable += 1;
-          continue;
-        }
-        candidates += 1;
-        if (pendingIds.has(row.posting_id)) {
-          inOtherRuns += 1;
-        } else if (kept.length < take) {
-          kept.push(row);
-        }
+        classified.push({
+          postingId: row.posting_id,
+          scorable: isScorable(row),
+        });
       }
       if (rows.length < MAX_JOBS_PER_RUN) {
         break;
       }
       after = afterInRelevanceOrder(rows[rows.length - 1]);
+    }
+    return classified;
+  }
+
+  /**
+   * The candidates as of the lock, in `tx`, from the rows
+   * {@link classifyRows} read, in that order. One light query (posting ids
+   * only) finds those still in `base`, so a row scored or hidden since (by
+   * a run that ended meanwhile, say) is counted nowhere, nor queued again;
+   * a row that joined `base` since is left out too. Each row still there
+   * is counted: not scorable (`unscorable`), else a candidate, pending in
+   * the user's runs (`pendingIds`, read under the lock: `inOtherRuns`) or
+   * not (the first `take` of those kept). Only the kept rows are read
+   * whole, checked again ({@link isScorable}: a description pasted or
+   * removed since; one no longer scorable counts as `unscorable`) and
+   * priced through `tx`. So the run queued never holds a posting pending
+   * in another run, and the counts add up. "Score the rest" (`top`) goes
+   * through the same rule, so it never brings an excerpt back.
+   */
+  private async readCandidates(
+    tx: Prisma.TransactionClient,
+    base: Prisma.UserJobStateWhereInput,
+    rows: readonly ClassifiedRow[],
+    pendingIds: ReadonlySet<string>,
+    take: number,
+  ): Promise<AutoCandidates> {
+    const current = new Set(
+      rows.length === 0
+        ? []
+        : (
+            await tx.userJobState.findMany({
+              where: {
+                AND: [
+                  base,
+                  { posting_id: { in: rows.map((row) => row.postingId) } },
+                ],
+              },
+              select: { posting_id: true },
+            })
+          ).map((state) => state.posting_id),
+    );
+    const keptIds: string[] = [];
+    let candidates = 0;
+    let inOtherRuns = 0;
+    let unscorable = 0;
+    for (const row of rows) {
+      if (!current.has(row.postingId)) {
+        continue;
+      }
+      if (!row.scorable) {
+        unscorable += 1;
+        continue;
+      }
+      candidates += 1;
+      if (pendingIds.has(row.postingId)) {
+        inOtherRuns += 1;
+      } else if (keptIds.length < take) {
+        keptIds.push(row.postingId);
+      }
+    }
+
+    const whole = new Map(
+      (keptIds.length === 0
+        ? []
+        : await tx.userJobState.findMany({
+            where: { AND: [base, { posting_id: { in: keptIds } }] },
+            select: {
+              posting_id: true,
+              custom_description: true,
+              match_scored_at: true,
+              posting: true,
+            },
+          })
+      ).map((state) => [state.posting_id, state]),
+    );
+    const kept: SelectedState[] = [];
+    for (const postingId of keptIds) {
+      const state = whole.get(postingId);
+      if (!state) {
+        // It left `base` between the two reads: counted nowhere.
+        candidates -= 1;
+      } else if (!isScorable(state)) {
+        candidates -= 1;
+        unscorable += 1;
+      } else {
+        kept.push(state);
+      }
     }
     return {
       candidates,

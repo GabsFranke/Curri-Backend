@@ -3,6 +3,7 @@ import { Prisma, ProfileItemStatus, SectionType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { LoggerService } from '../../logger/logger.service';
 import {
+  BILLED_OPERATION_TX_TIMEOUT_MS,
   INITIAL_QUERIES_PREFERENCE,
   JobsUserStateService,
   pendingPostingIds,
@@ -10,6 +11,7 @@ import {
   reservedCents,
   skippedPostingIds,
 } from './jobs-user-state.service';
+import { RUN_WRITE_TX_TIMEOUT_MS } from './runs/run-lease';
 
 const USER = 'auth0|user-1';
 
@@ -212,6 +214,12 @@ describe('JobsUserStateService', () => {
 
       expect(order).toEqual(['insert', 'lock', 'fn']);
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      // Explicit limits, not Prisma's 5 s timeout and 2 s wait.
+      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+        timeout: 30_000,
+        maxWait: 10_000,
+      });
+      expect(BILLED_OPERATION_TX_TIMEOUT_MS).toBe(RUN_WRITE_TX_TIMEOUT_MS);
       // A race-free create: concurrent first-time callers must not hit P2002.
       const [insertStrings, ...insertParams] = tx.$executeRaw.mock.calls[0];
       const insertSql = (insertStrings as string[]).join('?');

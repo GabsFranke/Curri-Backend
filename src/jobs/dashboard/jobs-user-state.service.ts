@@ -26,6 +26,23 @@ export const INITIAL_QUERIES_PREFERENCE = 'jobs_initial_queries';
 export type JobsPreferenceKey = typeof INITIAL_QUERIES_PREFERENCE;
 
 /**
+ * Timeout of a billed operation's transaction
+ * ({@link JobsUserStateService.withBilledOperationLock}), the wait for the
+ * user's lock included: 30 s, as the run result writes
+ * (`RUN_WRITE_TX_TIMEOUT_MS`), above Prisma's 5 s default. A caller waits
+ * for the lock inside its own transaction, so with the default a caller
+ * queued behind a slow holder could fail without ever running.
+ */
+export const BILLED_OPERATION_TX_TIMEOUT_MS = 30_000;
+
+/**
+ * How long a billed operation waits for a pool connection to start its
+ * transaction: 10 s, the pool's default `pool_timeout`, so it waits as
+ * long as any other query of the pool, above Prisma's 2 s default.
+ */
+export const BILLED_OPERATION_TX_MAX_WAIT_MS = 10_000;
+
+/**
  * Single-item sections that exist with empty fields until the user fills
  * them in, so an ACTIVE row alone does not mean the section is filled.
  */
@@ -194,31 +211,42 @@ export class JobsUserStateService {
    *   {@link claimFreeMatchTx});
    * - handle a `P2002` only around this call, with a fresh query outside the
    *   transaction.
+   *
+   * The transaction ends after {@link BILLED_OPERATION_TX_TIMEOUT_MS} and
+   * waits {@link BILLED_OPERATION_TX_MAX_WAIT_MS} at most to start. Keep
+   * heavy reads out of `fn` (read before the lock, check again under it,
+   * as auto-score does): every billed operation of the user waits on it.
    */
   async withBilledOperationLock<T>(
     userId: string,
     fn: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
-    return this.prisma.$transaction(async (tx) => {
-      try {
-        await tx.$executeRaw`
-          INSERT INTO "user_content"."jobs_user_settings" (auth0_user_id, updated_at)
-          VALUES (${userId}, CURRENT_TIMESTAMP)
-          ON CONFLICT (auth0_user_id) DO NOTHING
-        `;
-      } catch (error) {
-        if (isForeignKeyViolation(error)) {
-          throw accountNotFoundError();
+    return this.prisma.$transaction(
+      async (tx) => {
+        try {
+          await tx.$executeRaw`
+            INSERT INTO "user_content"."jobs_user_settings" (auth0_user_id, updated_at)
+            VALUES (${userId}, CURRENT_TIMESTAMP)
+            ON CONFLICT (auth0_user_id) DO NOTHING
+          `;
+        } catch (error) {
+          if (isForeignKeyViolation(error)) {
+            throw accountNotFoundError();
+          }
+          throw error;
         }
-        throw error;
-      }
-      await tx.$queryRaw`
-        SELECT 1 FROM "user_content"."jobs_user_settings"
-        WHERE auth0_user_id = ${userId}
-        FOR UPDATE
-      `;
-      return fn(tx);
-    });
+        await tx.$queryRaw`
+          SELECT 1 FROM "user_content"."jobs_user_settings"
+          WHERE auth0_user_id = ${userId}
+          FOR UPDATE
+        `;
+        return fn(tx);
+      },
+      {
+        timeout: BILLED_OPERATION_TX_TIMEOUT_MS,
+        maxWait: BILLED_OPERATION_TX_MAX_WAIT_MS,
+      },
+    );
   }
 
   /**

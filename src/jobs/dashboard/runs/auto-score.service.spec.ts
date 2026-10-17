@@ -145,37 +145,63 @@ describe('AutoScoreService', () => {
     return input.readCandidates;
   }
 
-  /** A transaction whose `user_job_states` reads answer `pages` in turn. */
-  const txReading = (...pages: Array<ReturnType<typeof row>[]>) => {
+  /** The pool reads of `user_job_states` answer `pages` in turn. */
+  const poolReading = (...pages: Array<ReturnType<typeof row>[]>) => {
     let read = 0;
-    return {
-      userJobState: {
-        findMany: jest.fn(() => Promise.resolve(pages[read++] ?? [])),
-      },
-    };
+    prisma.userJobState.findMany.mockImplementation(() =>
+      Promise.resolve(pages[read++] ?? []),
+    );
   };
 
-  /** The `where` of the `index`th page read through `tx`. */
-  const pageWhere = (tx: ReturnType<typeof txReading>, index: number) =>
+  /** The `where` of the `index`th page read through the pool. */
+  const pageWhere = (index: number) =>
     (
-      tx.userJobState.findMany.mock.calls[index] as unknown as [
+      prisma.userJobState.findMany.mock.calls[index] as unknown as [
         Prisma.UserJobStateFindManyArgs,
       ]
     )[0].where;
 
-  it("selects the run's unscored rows passing its filters (matchTiers ignored) by relevance, in the queue transaction", async () => {
-    const read = await candidateReader();
-    const tx = txReading([row('a')]);
+  /**
+   * A transaction whose `user_job_states` hold `rows` now: a read answers
+   * those of its `posting_id` list, as posting ids alone or whole (a
+   * `posting` select).
+   */
+  const txHolding = (...rows: Array<ReturnType<typeof row>>) => {
+    const byId = new Map(rows.map((state) => [state.posting_id, state]));
+    return {
+      userJobState: {
+        findMany: jest.fn((args: Prisma.UserJobStateFindManyArgs) => {
+          const [, ids] = (
+            args.where as { AND: [unknown, { posting_id: { in: string[] } }] }
+          ).AND;
+          const found = ids.posting_id.in.flatMap((id) => byId.get(id) ?? []);
+          return Promise.resolve(
+            args.select?.posting === true
+              ? found
+              : found.map((state) => ({ posting_id: state.posting_id })),
+          );
+        }),
+      },
+    };
+  };
 
-    await read(tx as unknown as Prisma.TransactionClient, new Set(), 201);
+  /** The `index`th read of `tx`. */
+  const txRead = (tx: ReturnType<typeof txHolding>, index: number) =>
+    (
+      tx.userJobState.findMany.mock.calls[index] as unknown as [
+        Prisma.UserJobStateFindManyArgs,
+      ]
+    )[0];
+
+  it("reads the run's unscored rows passing its filters (matchTiers ignored) by relevance through the pool, before the lock, with only what the rule reads", async () => {
+    await service.enqueueFor(searchRun());
 
     const feed = buildFeedQuery(
       { remote: true, view: 'all', sort: 'relevance' },
       { userId: USER, now: new Date() },
     );
-    const [findArgs] = tx.userJobState.findMany.mock.calls[0] as unknown as [
-      Prisma.UserJobStateFindManyArgs,
-    ];
+    const [findArgs] = prisma.userJobState.findMany.mock
+      .calls[0] as unknown as [Prisma.UserJobStateFindManyArgs];
     const base = findArgs.where as { AND: unknown[] };
     expect(base.AND).toHaveLength(3);
     expect((base.AND[0] as { auth0_user_id: string }).auth0_user_id).toBe(USER);
@@ -194,37 +220,35 @@ describe('AutoScoreService', () => {
     ]);
     expect(findArgs.take).toBe(200);
     expect(findArgs.skip).toBeUndefined();
-    // Nothing is read outside the queue's transaction.
-    expect(prisma.userJobState.findMany).not.toHaveBeenCalled();
+    // No full posting: the description and whether it is complete.
+    expect(findArgs.select).toEqual({
+      id: true,
+      last_found_at: true,
+      relevance_rank: true,
+      posting_id: true,
+      custom_description: true,
+      posting: { select: { description: true, description_complete: true } },
+    });
+    // Read before the lock: the queue takes it in `enqueueAuto`.
+    expect(
+      prisma.userJobState.findMany.mock.invocationCallOrder[0],
+    ).toBeLessThan(queue.enqueueAuto.mock.invocationCallOrder[0]);
     expect(prisma.userJobState.count).not.toHaveBeenCalled();
   });
 
-  it('classifies every row page by page: unscorable, pending (inOtherRuns) or kept up to take, priced in the transaction', async () => {
-    const read = await candidateReader();
-    const first = [
-      row('pending-1'),
-      row('short', 'too short'),
-      ...Array.from({ length: 198 }, (_, i) => row(`p${i}`, LONG, i + 2)),
-    ];
-    const tx = txReading(first, [
-      row('short-2', 'tiny'),
-      // Only the source's excerpt, long as it is: never a candidate.
-      row('excerpt', LONG, 300, false),
-      row('late'),
-    ]);
-
-    const candidates = await read(
-      tx as unknown as Prisma.TransactionClient,
-      new Set(['pending-1', 'elsewhere']),
-      3,
+  it('pages the read by keyset: each page after the last row of the one before', async () => {
+    const first = Array.from({ length: 200 }, (_, i) =>
+      row(`p${i}`, LONG, i + 2),
     );
+    poolReading(first, [row('late')]);
 
-    // The second page starts after the last row of the first (keyset), so
-    // rows leaving the query meanwhile shift nothing.
-    const base = pageWhere(tx, 0);
-    expect(pageWhere(tx, 1)).toEqual({
+    await service.enqueueFor(searchRun());
+
+    // So rows leaving the query meanwhile shift nothing.
+    expect(prisma.userJobState.findMany).toHaveBeenCalledTimes(2);
+    expect(pageWhere(1)).toEqual({
       AND: [
-        base,
+        pageWhere(0),
         {
           OR: [
             { last_found_at: { lt: FOUND_AT } },
@@ -233,9 +257,9 @@ describe('AutoScoreService', () => {
                 { last_found_at: FOUND_AT },
                 {
                   OR: [
-                    { relevance_rank: { gt: 199 } },
+                    { relevance_rank: { gt: 201 } },
                     { relevance_rank: null },
-                    { relevance_rank: 199, id: { gt: 'state-p197' } },
+                    { relevance_rank: 201, id: { gt: 'state-p199' } },
                   ],
                 },
               ],
@@ -244,7 +268,58 @@ describe('AutoScoreService', () => {
         },
       ],
     });
-    expect(tx.userJobState.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts the next page after a last row with no rank among the unranked ones', async () => {
+    poolReading(
+      Array.from({ length: 200 }, (_, i) =>
+        row(`p${i}`, LONG, i === 199 ? null : i),
+      ),
+      [],
+    );
+
+    await service.enqueueFor(searchRun());
+
+    expect(pageWhere(1)).toEqual({
+      AND: [
+        pageWhere(0),
+        {
+          OR: [
+            { last_found_at: { lt: FOUND_AT } },
+            {
+              AND: [
+                { last_found_at: FOUND_AT },
+                { relevance_rank: null, id: { gt: 'state-p199' } },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('counts every row under the lock: unscorable, pending (inOtherRuns) or kept up to take, reading whole and pricing only the kept', async () => {
+    const first = [
+      row('pending-1'),
+      row('short', 'too short'),
+      ...Array.from({ length: 198 }, (_, i) => row(`p${i}`, LONG, i + 2)),
+    ];
+    const second = [
+      row('short-2', 'tiny'),
+      // Only the source's excerpt, long as it is: never a candidate.
+      row('excerpt', LONG, 300, false),
+      row('late'),
+    ];
+    poolReading(first, second);
+    const read = await candidateReader();
+    const tx = txHolding(...first, ...second);
+
+    const candidates = await read(
+      tx as unknown as Prisma.TransactionClient,
+      new Set(['pending-1', 'elsewhere']),
+      3,
+    );
+
     expect(candidates).toMatchObject({
       // 199 scorable on the first page, 1 on the second.
       candidates: 200,
@@ -260,33 +335,107 @@ describe('AutoScoreService', () => {
       [first[2], first[3], first[4]],
       tx,
     );
+    // One light read of every row read before, then the kept ones whole.
+    expect(tx.userJobState.findMany).toHaveBeenCalledTimes(2);
+    const base = pageWhere(0);
+    expect(txRead(tx, 0)).toEqual({
+      where: {
+        AND: [
+          base,
+          {
+            posting_id: {
+              in: [...first, ...second].map((state) => state.posting_id),
+            },
+          },
+        ],
+      },
+      select: { posting_id: true },
+    });
+    expect(txRead(tx, 1)).toEqual({
+      where: { AND: [base, { posting_id: { in: ['p0', 'p1', 'p2'] } }] },
+      select: {
+        posting_id: true,
+        custom_description: true,
+        match_scored_at: true,
+        posting: true,
+      },
+    });
   });
 
-  it('starts the next page after a last row with no rank among the unranked ones', async () => {
+  it('counts nowhere, and never queues, a row scored or hidden between the read and the lock', async () => {
+    // The default read: a, b, short, c. Then a was scored (its run ended).
     const read = await candidateReader();
-    const first = Array.from({ length: 200 }, (_, i) =>
-      row(`p${i}`, LONG, i === 199 ? null : i),
+    const tx = txHolding(row('b'), row('short', 'too short'), row('c'));
+
+    const candidates = await read(
+      tx as unknown as Prisma.TransactionClient,
+      new Set(),
+      201,
     );
-    const tx = txReading(first, []);
 
-    await read(tx as unknown as Prisma.TransactionClient, new Set(), 201);
-
-    expect(pageWhere(tx, 1)).toEqual({
-      AND: [
-        pageWhere(tx, 0),
-        {
-          OR: [
-            { last_found_at: { lt: FOUND_AT } },
-            {
-              AND: [
-                { last_found_at: FOUND_AT },
-                { relevance_rank: null, id: { gt: 'state-p199' } },
-              ],
-            },
-          ],
-        },
-      ],
+    expect(candidates).toMatchObject({
+      candidates: 2,
+      inOtherRuns: 0,
+      unscorable: 1,
     });
+    expect(candidates.jobs.map((job) => job.postingId)).toEqual(['b', 'c']);
+  });
+
+  it('checks the kept rows again under the lock: one no longer scorable counts as unscorable, not priced', async () => {
+    const read = await candidateReader();
+    // The full description pasted for excerpt a was removed since the read.
+    const tx = txHolding(
+      row('a', LONG, 0, false),
+      row('b'),
+      row('short', 'too short'),
+      row('c'),
+    );
+
+    const candidates = await read(
+      tx as unknown as Prisma.TransactionClient,
+      new Set(['c']),
+      201,
+    );
+
+    expect(candidates).toMatchObject({
+      candidates: 2,
+      inOtherRuns: 1,
+      unscorable: 2,
+    });
+    expect(candidates.jobs.map((job) => job.postingId)).toEqual(['b']);
+  });
+
+  it('reads nothing whole when every candidate is pending, and nothing at all for a run with no rows', async () => {
+    const read = await candidateReader();
+    const tx = txHolding(
+      row('a'),
+      row('b'),
+      row('short', 'too short'),
+      row('c'),
+    );
+
+    const pending = await read(
+      tx as unknown as Prisma.TransactionClient,
+      new Set(['a', 'b', 'c']),
+      201,
+    );
+
+    expect(pending).toMatchObject({
+      candidates: 3,
+      inOtherRuns: 3,
+      unscorable: 1,
+      jobs: [],
+    });
+    expect(tx.userJobState.findMany).toHaveBeenCalledTimes(1);
+
+    queue.enqueueAuto.mockClear();
+    poolReading([]);
+    const empty = txHolding();
+    const none = await (
+      await candidateReader()
+    )(empty as unknown as Prisma.TransactionClient, new Set(), 201);
+    expect(none).toMatchObject({ candidates: 0, unscorable: 0, jobs: [] });
+    expect(empty.userJobState.findMany).not.toHaveBeenCalled();
   });
 
   it('hands the scorable candidates to the queue and adds the counts up', async () => {
