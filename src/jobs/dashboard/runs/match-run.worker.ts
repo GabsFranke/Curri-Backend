@@ -320,16 +320,19 @@ export class MatchRunWorker {
           ...unaffordable,
           ...check.jobs.slice(start + MAX_JOBS_PER_MATCH),
         ];
-        if (!(await this.skipUnaffordable(context, totals, rest))) {
-          controller.abort(new RunLeaseLostError(run.id));
-          this.logger.warn(
-            `Match run ${run.id} stopped before skipping what the balance no longer covers: its lease was lost`,
+        // A stop after the run's last job leaves nothing to skip.
+        if (rest.length > 0) {
+          if (!(await this.skipUnaffordable(context, totals, rest))) {
+            controller.abort(new RunLeaseLostError(run.id));
+            this.logger.warn(
+              `Match run ${run.id} stopped before skipping what the balance no longer covers: its lease was lost`,
+            );
+            return;
+          }
+          this.logger.log(
+            `Match run ${run.id} stops after ${check.jobs.length - rest.length} of ${check.jobs.length} job(s): the balance no longer covers the rest; ${rest.length} skipped as INSUFFICIENT_BALANCE`,
           );
-          return;
         }
-        this.logger.log(
-          `Match run ${run.id} stops after ${check.jobs.length - rest.length} of ${check.jobs.length} job(s): the balance no longer covers the rest; ${rest.length} skipped as INSUFFICIENT_BALANCE`,
-        );
         break;
       }
     }
@@ -545,8 +548,10 @@ export class MatchRunWorker {
    * {@link balanceCovers} prices it) costs more than the balance can still
    * pay it (the balance minus {@link othersHoldCents}), so no further job
    * of the chunk starts ({@link scoreChunk}). A free run, a run already
-   * stopped and a run whose lease was lost read nothing. A failed read is
-   * logged and leaves the run going: the next job's check reads again.
+   * stopped and a run whose lease was lost read nothing, and a lease lost
+   * during the reads stops nothing (the lost lease ends the run). A failed
+   * read is logged and leaves the run going: the next job's check reads
+   * again.
    *
    * Each check runs in the chunk's write chain, which every runner waits
    * on, so it reads the balance only (one read per finished job, none per
@@ -588,6 +593,10 @@ export class MatchRunWorker {
         // A hold kept since an earlier check may be gone: read them again.
         held.cents = await this.othersHoldCents(run);
         available = Math.max(0, balance - held.cents);
+      }
+      // A lease lost during the reads ends the run as lost, not as a stop.
+      if (context.controller.signal.aborted) {
+        return;
       }
       if (new Prisma.Decimal(usedCents).greaterThan(available)) {
         this.logger.log(

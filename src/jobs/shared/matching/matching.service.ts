@@ -240,9 +240,10 @@ export class MatchingService {
         { priority, signal: hooks.signal },
       );
     } catch (error) {
-      this.logger.error(
-        `Failed to extract requirements for job "${job.title}" (${job.id}): ${(error as Error).message}`,
-        (error as Error).stack,
+      this.logJobFailure(
+        hooks,
+        `Failed to extract requirements for job "${job.title}" (${job.id})`,
+        error,
       );
       return {
         score: null,
@@ -287,12 +288,35 @@ export class MatchingService {
         fromCache,
       };
     } catch (error) {
-      this.logger.error(
-        `Failed to judge job "${job.title}" (${job.id}): ${(error as Error).message}`,
-        (error as Error).stack,
+      this.logJobFailure(
+        hooks,
+        `Failed to judge job "${job.title}" (${job.id})`,
+        error,
       );
       return { score: null, usage, fromCache };
     }
+  }
+
+  /**
+   * Logs the failed call of one job: as an error with its stack, unless
+   * `hooks.signal` was aborted (the match stopped, so the calls in flight
+   * were aborted, an expected end): then at debug, with no stack.
+   */
+  private logJobFailure(
+    hooks: MatchJobsHooks,
+    message: string,
+    error: unknown,
+  ): void {
+    if (hooks.signal?.aborted) {
+      this.logger.debug(
+        `${message}: aborted, the match stopped (${(error as Error).message})`,
+      );
+      return;
+    }
+    this.logger.error(
+      `${message}: ${(error as Error).message}`,
+      (error as Error).stack,
+    );
   }
 
   /**

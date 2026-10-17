@@ -897,6 +897,69 @@ describe('MatchingService', () => {
       });
     });
 
+    it('logs the calls the stop aborted in flight at debug, with no stack, not as errors', async () => {
+      await withConcurrency('3', async () => {
+        const controller = new AbortController();
+        const reason = new Error('balance stop');
+        /** A call that answers only once `signal` aborts, rejecting then. */
+        const hung = (signal: AbortSignal) =>
+          new Promise<never>((_resolve, reject) =>
+            signal.addEventListener('abort', () =>
+              reject(signal.reason as Error),
+            ),
+          );
+        mockExtractor.extractRequirementsWithUsage.mockImplementation(
+          (job: JobListing, options: { signal: AbortSignal }) =>
+            job.id === 'extracting'
+              ? hung(options.signal)
+              : Promise.resolve(extraction()),
+        );
+        mockJudge.judge.mockImplementation(
+          (
+            _profile: string,
+            job: JobListing,
+            requirements: ExtractedRequirements,
+            _priority: string,
+            signal: AbortSignal,
+          ): Promise<JudgeOutcome> =>
+            job.id === 'judging'
+              ? hung(signal)
+              : Promise.resolve({
+                  score: fakeJudged(requirements),
+                  usage: [judgeUsage],
+                }),
+        );
+
+        await expect(
+          service.matchJobs(
+            USER_ID,
+            ['extracting', 'judging', 'quick'].map((id) => createJob({ id })),
+            {
+              signal: controller.signal,
+              onJobEvaluated: async ({ job }) => {
+                if (job.id !== 'quick') return;
+                // Every call of the other two is in flight by now.
+                await new Promise((resolve) => setImmediate(resolve));
+                controller.abort(reason);
+              },
+            },
+          ),
+        ).rejects.toBe(reason);
+
+        expect(mockLogger.error).not.toHaveBeenCalled();
+        expect(mockLogger.debug).toHaveBeenCalledWith(
+          expect.stringMatching(
+            /Failed to extract requirements for job .*extracting.*aborted, the match stopped \(balance stop\)/,
+          ),
+        );
+        expect(mockLogger.debug).toHaveBeenCalledWith(
+          expect.stringMatching(
+            /Failed to judge job .*judging.*aborted, the match stopped \(balance stop\)/,
+          ),
+        );
+      });
+    });
+
     it('passes the signal to every extraction and judge call, so their model calls abort with it', async () => {
       const controller = new AbortController();
       const jobs = ['job-1', 'job-2'].map((id) => createJob({ id }));

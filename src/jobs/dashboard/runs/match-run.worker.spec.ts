@@ -20,6 +20,7 @@ import { MATCH_SCORE_VERSION } from '../../shared/matching/match-judge.reply';
 import type { MatchPricingService } from './match-pricing.service';
 import type { MatchRunSettlementService } from './match-run-settlement.service';
 import { MatchRunWorker } from './match-run.worker';
+import * as runLease from './run-lease';
 import type { RunResultsWriter } from './run-results.writer';
 
 /** Characters of the profile block every judge call of a run reads. */
@@ -122,6 +123,7 @@ describe('MatchRunWorker', () => {
     usageCostCents: jest.Mock;
   };
   let userState: { activeRuns: jest.Mock; heldCents: jest.Mock };
+  let logger: { log: jest.Mock; warn: jest.Mock; error: jest.Mock };
   let postings: JobPosting[];
   let states: StateRow[];
   let autoScore: boolean | null;
@@ -327,6 +329,7 @@ describe('MatchRunWorker', () => {
         ) => Promise.resolve(reservedCents(counted)),
       ),
     };
+    logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
     worker = new MatchRunWorker(
       prisma as unknown as PrismaService,
@@ -339,11 +342,7 @@ describe('MatchRunWorker', () => {
       pricing as unknown as MatchPricingService,
       billing as unknown as JobsBillingService,
       userState as unknown as JobsUserStateService,
-      {
-        log: jest.fn(),
-        warn: jest.fn(),
-        error: jest.fn(),
-      } as unknown as LoggerService,
+      logger as unknown as LoggerService,
     );
   });
 
@@ -925,6 +924,67 @@ describe('MatchRunWorker', () => {
       billing.getBalanceCents.mockImplementation(() =>
         Promise.resolve(balance),
       );
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it("writes no skip and logs no skip count when the stop comes after the run's last job", async () => {
+      // The user spends after the 29th job: the check after the 30th, the
+      // last, stops the run with nothing left to skip.
+      afterEvent = (index) => {
+        if (index === 28) balance = 29;
+      };
+
+      await executed();
+
+      expect(logger.log).toHaveBeenCalledWith(
+        expect.stringContaining('no further job of this chunk starts'),
+      );
+      expect(run).toMatchObject({ status: 'completed', scored: 30 });
+      expect(run.skipped).toEqual([]);
+      // The start checks' write only: no skip write followed the stop.
+      expect(events.filter((event) => event === 'start-check')).toHaveLength(1);
+      expect(logger.log).not.toHaveBeenCalledWith(
+        expect.stringContaining('skipped as INSUFFICIENT_BALANCE'),
+      );
+      expect(settlement.chargeOnce).toHaveBeenCalledTimes(1);
+    });
+
+    it('ends the run as lost, with no balance stop, when the lease is lost during the balance read', async () => {
+      let lost!: () => void;
+      jest
+        .spyOn(runLease, 'startHeartbeat')
+        .mockImplementation((_renew, options) => {
+          lost = options.onLost;
+          return { stop: () => undefined };
+        });
+      billing.getBalanceCents.mockImplementation(() => {
+        if (balance === 5) {
+          // A renewal finds the run recovered elsewhere meanwhile.
+          run.status = 'failed';
+          lost();
+        }
+        return Promise.resolve(balance);
+      });
+      afterEvent = (index) => {
+        if (index === 9) balance = 5;
+      };
+
+      await executed();
+
+      // The check after the 11th job read 5 cents for 11 used, but the
+      // lease was lost while it read: the lost lease ends the run.
+      expect(logger.log).not.toHaveBeenCalledWith(
+        expect.stringContaining('no further job of this chunk starts'),
+      );
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('stopped: its lease was lost'),
+      );
+      expect(matching.matchJobs).toHaveBeenCalledTimes(1);
+      expect(run.skipped).toEqual([]);
+      expect(events).not.toContain(FINAL_WRITE);
+      expect(settlement.chargeOnce).not.toHaveBeenCalled();
+      expect(settlement.settleEnded).not.toHaveBeenCalled();
     });
 
     it('stops a run of 50 jobs or fewer once its usage exceeds the balance, charged only for what it used up to the stop', async () => {
