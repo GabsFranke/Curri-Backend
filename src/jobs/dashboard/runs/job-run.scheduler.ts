@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { LoggerService } from '../../../logger/logger.service';
 
 /**
@@ -8,6 +8,18 @@ import { LoggerService } from '../../../logger/logger.service';
  * row is left to the worker's own failure handling or, when the process
  * dies, to lease recovery. Injectable so tests can run workers inline.
  *
+ * Shutdown (SIGTERM through `app.enableShutdownHooks()` in `main.ts`, or
+ * `app.close()`): from {@link onModuleDestroy} on, work not started yet is
+ * dropped, with one warn each. A dropped match queue pump leaves its lane's
+ * runs queued, and the next recovery on any instance (the user's next
+ * read, or the queue sweeper once a run waited 30 s) pumps them there. A
+ * dropped search run stays queued until its 60 s lease lapses; the user's
+ * next read or start then marks it `failed` with `INTERRUPTED`, as when
+ * the process dies. Work already running is not aborted: the process ends
+ * when the shutdown hooks are done, and its run's lease guard settles it
+ * like any worker whose process died. A pump already running claims the
+ * lane's next queued run when its current run ends, shutdown or not.
+ *
  * Cloud Run note: background work that outlives its request needs CPU
  * always allocated (`--no-cpu-throttling`) or a task queue. With
  * request-based CPU allocation the worker is throttled once the response
@@ -16,22 +28,31 @@ import { LoggerService } from '../../../logger/logger.service';
  *
  * Throttle note: clients poll an active run every 2 s, and the public jobs
  * routes (like every unauthenticated request) are throttled by `req.ip`.
- * Express sets `req.ip` from `X-Forwarded-For` only with `trust proxy`; the
- * app does not set it, so behind a proxy `req.ip` is the connecting peer and
- * visitors can share one rate-limit bucket. Set `trust proxy` to the proxy
- * hop count when deploying behind one.
+ * Express sets `req.ip` from `X-Forwarded-For` only with `trust proxy`,
+ * which `main.ts` sets from `TRUST_PROXY_HOPS` (1 on Cloud Run). Unset,
+ * no proxy is trusted: behind one, `req.ip` is the connecting peer and
+ * visitors share one rate-limit bucket.
  */
 @Injectable()
-export class JobRunScheduler {
+export class JobRunScheduler implements OnModuleDestroy {
+  /** Set once the app shuts down; work scheduled from then on never starts. */
+  private stopping = false;
+
   constructor(private readonly logger: LoggerService) {}
 
   /**
-   * Starts `work` on a later turn of the event loop (`setImmediate`).
+   * Starts `work` on a later turn of the event loop (`setImmediate`),
+   * unless the app began to shut down by then: then `work` is dropped with
+   * one warn.
    *
-   * @param label - names the work in the failure log, e.g. `Match run <id>`
+   * @param label - names the work in the logs, e.g. `Match run <id>`
    */
   schedule(label: string, work: () => Promise<void>): void {
     setImmediate(() => {
+      if (this.stopping) {
+        this.logger.warn(`${label} not started: the app is shutting down`);
+        return;
+      }
       Promise.resolve()
         .then(work)
         .catch((error: unknown) => {
@@ -41,5 +62,10 @@ export class JobRunScheduler {
           );
         });
     });
+  }
+
+  /** Shutdown: no work scheduled from now on starts; running work goes on. */
+  onModuleDestroy(): void {
+    this.stopping = true;
   }
 }

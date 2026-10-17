@@ -24,6 +24,11 @@ export const MATCH_QUEUE_SWEEP_MAX_USERS = 100;
  * Like `JobsMaintenanceService` it is skipped when `NODE_ENV === 'test'`
  * and carries the Cloud Run caveat of `JobRunScheduler`: an idle,
  * CPU-throttled instance may not fire it, and reads still recover.
+ *
+ * On shutdown (SIGTERM through `app.enableShutdownHooks()` in `main.ts`)
+ * its cron stops. A sweep in flight finishes; the pumps it schedules are
+ * not started (`JobRunScheduler`), so their runs stay queued for the
+ * recovery of another instance (a read, or its sweeper).
  */
 @Injectable()
 export class MatchQueueSweeper implements OnModuleInit, OnModuleDestroy {

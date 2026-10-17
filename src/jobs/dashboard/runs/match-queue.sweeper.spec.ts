@@ -1,3 +1,4 @@
+import cron from 'node-cron';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
 import type { MatchQueueService } from './match-queue.service';
@@ -6,7 +7,13 @@ import {
   MatchQueueSweeper,
 } from './match-queue.sweeper';
 
+jest.mock('node-cron', () => ({
+  __esModule: true,
+  default: { schedule: jest.fn() },
+}));
+
 describe('MatchQueueSweeper', () => {
+  const schedule = cron.schedule as jest.Mock;
   const now = new Date('2026-10-10T12:00:00.000Z');
   let prisma: { jobMatchRun: { findMany: jest.Mock } };
   let queue: { recover: jest.Mock };
@@ -14,6 +21,7 @@ describe('MatchQueueSweeper', () => {
   let sweeper: MatchQueueSweeper;
 
   beforeEach(() => {
+    schedule.mockReset();
     prisma = {
       jobMatchRun: {
         findMany: jest
@@ -73,6 +81,40 @@ describe('MatchQueueSweeper', () => {
   it('is not scheduled under NODE_ENV=test', () => {
     sweeper.onModuleInit();
 
+    expect(schedule).not.toHaveBeenCalled();
     expect(logger.log).not.toHaveBeenCalled();
+  });
+
+  describe('outside NODE_ENV=test', () => {
+    const nodeEnv = process.env.NODE_ENV;
+
+    beforeEach(() => {
+      process.env.NODE_ENV = 'production';
+    });
+
+    afterEach(() => {
+      process.env.NODE_ENV = nodeEnv;
+    });
+
+    it('sweeps every minute', async () => {
+      schedule.mockReturnValue({ stop: jest.fn() });
+
+      sweeper.onModuleInit();
+
+      expect(schedule).toHaveBeenCalledWith('* * * * *', expect.any(Function));
+      const tick = schedule.mock.calls[0][1] as () => Promise<number>;
+      await expect(tick()).resolves.toBe(2);
+      expect(queue.recover).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops its cron on shutdown', async () => {
+      const stop = jest.fn().mockResolvedValue(undefined);
+      schedule.mockReturnValue({ stop });
+      sweeper.onModuleInit();
+
+      await sweeper.onModuleDestroy();
+
+      expect(stop).toHaveBeenCalledTimes(1);
+    });
   });
 });

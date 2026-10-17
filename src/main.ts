@@ -101,6 +101,12 @@ async function bootstrap() {
   app.useLogger(logger);
   logger.setContext('Process');
 
+  // SIGTERM (Cloud Run deploys and scale-in) runs the shutdown hooks before
+  // the process ends: JobRunScheduler starts no new run worker, the match
+  // queue sweeper and the jobs cleanup stop their cron, the HTTP server
+  // closes. Running workers are not aborted: their run leases settle them.
+  app.enableShutdownHooks();
+
   // Validate Lemon Squeezy configuration at startup
   validateLemonSqueezyConfiguration(logger);
 
