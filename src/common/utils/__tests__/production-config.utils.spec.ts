@@ -36,6 +36,26 @@ describe('productionConfigErrors', () => {
     },
   );
 
+  it.each(['0', ' 0 ', '00'])(
+    'reports TRUST_PROXY_HOPS=%p, which trusts no proxy either',
+    (hops) => {
+      const errors = productionConfigErrors({
+        ...ready,
+        TRUST_PROXY_HOPS: hops,
+      });
+
+      expect(errors).toEqual([
+        'TRUST_PROXY_HOPS is 0: Express trusts no proxy, so req.ip is the proxy address, not the visitor address; requests straight from browsers share one rate-limit bucket and their searches have no end user (Careerjet skipped). Set it to the proxy hops in front of the app (1 on Cloud Run).',
+      ]);
+    },
+  );
+
+  it.each(['1', '2', '10'])('accepts TRUST_PROXY_HOPS=%p', (hops) => {
+    expect(
+      productionConfigErrors({ ...ready, TRUST_PROXY_HOPS: hops }),
+    ).toEqual([]);
+  });
+
   it.each([undefined, ''])(
     'reports JOBS_SSR_SHARED_KEY when it is %p',
     (key) => {
