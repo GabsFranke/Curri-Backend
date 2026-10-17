@@ -21,7 +21,7 @@ export const MATCH_QUEUE_SWEEP_MAX_USERS = 100;
  * also cancels runs queued for more than 2 hours). It reads through the
  * partial index `job_match_runs_active_idx`.
  *
- * Like `JobsMaintenanceService` it is skipped when `NODE_ENV === 'test'`
+ * Like `JobsMaintenanceCron` it is skipped when `NODE_ENV === 'test'`
  * and carries the Cloud Run caveat of `JobRunScheduler`: an idle,
  * CPU-throttled instance may not fire it, and reads still recover.
  *

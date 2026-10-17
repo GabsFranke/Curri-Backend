@@ -4,6 +4,7 @@ import { DatabaseModule } from '../../database/database.module';
 import { ProfileDataModule } from '../../profile-data/profile-data.module';
 import { BoardIndexSearchService } from './boards/board-index-search.service';
 import { JobCacheService } from './cache/job-cache.service';
+import { JobsMaintenanceCron } from './cache/jobs-maintenance.cron';
 import { JobsMaintenanceService } from './cache/jobs-maintenance.service';
 import { ExchangeRatesService } from './currency/exchange-rates.service';
 import { RequirementExtractorService } from './extraction/requirement-extractor.service';
@@ -44,6 +45,9 @@ import { JobSearchService } from './services/job-search.service';
     ExchangeRatesService,
     JobCacheService,
     JobsMaintenanceService,
+    // The web service's 03:15 run of the cleanup; never in the board index
+    // job's module, which runs the cleanup at the end of each run.
+    JobsMaintenanceCron,
     RequirementExtractorService,
     MatchJudgeService,
     MatchingService,

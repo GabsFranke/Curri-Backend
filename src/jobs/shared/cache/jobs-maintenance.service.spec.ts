@@ -1,13 +1,4 @@
-import cron from 'node-cron';
-import {
-  JOBS_MAINTENANCE_CRON,
-  JobsMaintenanceService,
-} from './jobs-maintenance.service';
-
-jest.mock('node-cron', () => ({
-  __esModule: true,
-  default: { schedule: jest.fn() },
-}));
+import { JobsMaintenanceService } from './jobs-maintenance.service';
 
 function build() {
   const jobCache = { cleanExpired: jest.fn().mockResolvedValue(3) };
@@ -24,63 +15,21 @@ function build() {
 }
 
 describe('JobsMaintenanceService', () => {
-  const schedule = cron.schedule as jest.Mock;
-  let originalNodeEnv: string | undefined;
-
-  beforeEach(() => {
-    originalNodeEnv = process.env.NODE_ENV;
-    schedule.mockReset();
-  });
-
-  afterEach(() => {
-    process.env.NODE_ENV = originalNodeEnv;
-  });
-
-  it('schedules nothing under NODE_ENV=test', () => {
-    process.env.NODE_ENV = 'test';
-    const { service } = build();
-
-    service.onModuleInit();
-
-    expect(schedule).not.toHaveBeenCalled();
-  });
-
-  it('schedules a daily cleanup at 03:15 of requirements, the query log and unused postings', async () => {
-    process.env.NODE_ENV = 'production';
-    schedule.mockReturnValue({ stop: jest.fn() });
+  it('cleans requirements, the query log and unused postings once each', async () => {
     const { service, jobCache, queryLog, postings } = build();
 
-    service.onModuleInit();
+    await expect(service.runDailyCleanup()).resolves.toBeUndefined();
 
-    expect(JOBS_MAINTENANCE_CRON).toBe('15 3 * * *');
-    expect(schedule).toHaveBeenCalledWith('15 3 * * *', expect.any(Function));
-
-    const run = schedule.mock.calls[0][1] as () => Promise<void>;
-    await expect(run()).resolves.toBeUndefined();
     expect(jobCache.cleanExpired).toHaveBeenCalledTimes(1);
     expect(queryLog.deleteOlderThan).toHaveBeenCalledTimes(1);
     expect(postings.deleteUnusedSeenBefore).toHaveBeenCalledTimes(1);
   });
 
-  it('stops the scheduled task on module destroy', async () => {
-    process.env.NODE_ENV = 'production';
-    const stop = jest.fn();
-    schedule.mockReturnValue({ stop });
+  it('schedules nothing itself: it has no module hooks', () => {
     const { service } = build();
 
-    service.onModuleInit();
-    await service.onModuleDestroy();
-
-    expect(stop).toHaveBeenCalledTimes(1);
-  });
-
-  it('does nothing on destroy when nothing was scheduled', async () => {
-    process.env.NODE_ENV = 'test';
-    const { service } = build();
-
-    service.onModuleInit();
-
-    await expect(service.onModuleDestroy()).resolves.toBeUndefined();
+    expect('onModuleInit' in service).toBe(false);
+    expect('onApplicationBootstrap' in service).toBe(false);
   });
 
   it('logs a failed cleanup instead of throwing', async () => {

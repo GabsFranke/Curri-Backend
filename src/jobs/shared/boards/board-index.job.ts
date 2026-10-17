@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { Injectable } from '@nestjs/common';
 import { LoggerService } from '../../../logger/logger.service';
 import { type Heartbeat, startHeartbeat } from '../../dashboard/runs/run-lease';
+import { JobsMaintenanceService } from '../cache/jobs-maintenance.service';
 import {
   BackgroundLeaseService,
   BoardLeaseLostError,
@@ -98,9 +99,9 @@ function crawlLine(result: CrawlCheckResult): string {
  * Job started once a day): takes the lease, seeds the registry, learns
  * boards from posting links and from the newest Common Crawl crawl, reads
  * the boards of every enabled site in parallel ({@link BoardRefresher}),
- * releases the lease. The discovery steps come before the passes, so
- * they run even when the passes reach the stop time, and the boards they
- * find are read in the same run.
+ * runs the daily jobs cleanup, releases the lease. The discovery steps
+ * come before the passes, so they run even when the passes reach the
+ * stop time, and the boards they find are read in the same run.
  *
  * - **Crawl check.** It runs for {@link CRAWL_CHECK_BUDGET_MS} at most
  *   (one info line when that ends it; it continues on the next run), and
@@ -116,7 +117,14 @@ function crawlLine(result: CrawlCheckResult): string {
  *   does it stop, with exit 0.
  * - **Stop time.** 22 hours after the first attempt of the execution
  *   started (a retry keeps that start), no new step begins.
- * - **SIGTERM** stops the run between steps; the lease is released.
+ * - **Cleanup.** Once the steps end, finished or at the stop time, the
+ *   run calls the web service's daily jobs cleanup
+ *   ({@link JobsMaintenanceService.runDailyCleanup}: three deletes) while
+ *   it still holds the lease. A failure is logged and leaves the exit
+ *   code as it is. The web service also runs it at 03:15
+ *   (`JobsMaintenanceCron`); running it twice is harmless.
+ * - **SIGTERM** stops the run between steps (a run it stopped skips the
+ *   cleanup); the lease is released.
  * - **Exit codes.** 0 once the run ends, also when another run holds the
  *   lease or the lease is lost; 1 when it cannot start or crashes
  *   (database unreachable, unexpected error), so Cloud Run retries once.
@@ -147,6 +155,7 @@ export class BoardIndexJob {
     private readonly registry: BoardRegistryService,
     private readonly discovery: BoardDiscoveryService,
     private readonly refresher: BoardRefresher,
+    private readonly maintenance: JobsMaintenanceService,
   ) {}
 
   /**
@@ -173,6 +182,9 @@ export class BoardIndexJob {
         `Board index run started: lease taken, stops by ${grant.stopAt.toISOString()}`,
       );
       const end = await this.steps(runKey, grant, signal);
+      if (end !== 'stopped by SIGTERM') {
+        await this.cleanUp();
+      }
       this.logger.log(
         `Board index run ${end} in ${Math.round((Date.now() - startedAt) / 1000)} s (exit 0, peak RSS ${Math.round(process.resourceUsage().maxRSS / 1024)} MB${await this.indexSize()})`,
       );
@@ -254,6 +266,23 @@ export class BoardIndexJob {
     });
     if (sites.length > 0) {
       await this.refresher.runSites(sites, { stopAt: grant.stopAt, signal });
+    }
+  }
+
+  /**
+   * The web service's daily jobs cleanup
+   * ({@link JobsMaintenanceService.runDailyCleanup}, which logs each of its
+   * own failures). Anything it still throws is logged here, and the run
+   * goes on to its exit code as if the cleanup had worked.
+   */
+  private async cleanUp(): Promise<void> {
+    try {
+      await this.maintenance.runDailyCleanup();
+    } catch (error) {
+      this.logger.error(
+        `Board index cleanup failed; the run carries on: ${describe(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
   }
 

@@ -1,7 +1,10 @@
 import { Test } from '@nestjs/testing';
+import cron from 'node-cron';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerModule } from '../../../logger/logger.module';
 import { LoggerService } from '../../../logger/logger.service';
+import { JobsMaintenanceCron } from '../cache/jobs-maintenance.cron';
+import { JobsMaintenanceService } from '../cache/jobs-maintenance.service';
 import { ExchangeRatesService } from '../currency/exchange-rates.service';
 import { JobsSharedModule } from '../jobs-shared.module';
 import { BackgroundLeaseService } from './background-lease.service';
@@ -48,14 +51,43 @@ describe('BoardIndexJobModule', () => {
       BoardWriteQueue,
       BoardRefresher,
       CommonCrawlClient,
+      JobsMaintenanceService,
     ]) {
       expect(moduleRef.get(token)).toBeInstanceOf(token);
     }
     // Nothing of the web service is there.
-    for (const token of [LoggerService, ExchangeRatesService]) {
+    for (const token of [
+      LoggerService,
+      ExchangeRatesService,
+      JobsMaintenanceCron,
+    ]) {
       expect(() => moduleRef.get(token, { strict: false })).toThrow();
     }
     await moduleRef.close();
+  });
+
+  it('starts no cron or timer outside NODE_ENV=test, not even the cleanup cron', async () => {
+    const schedule = jest.spyOn(cron, 'schedule');
+    const interval = jest.spyOn(global, 'setInterval');
+    const nodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const moduleRef = await Test.createTestingModule({
+        imports: [BoardIndexJobModule],
+      })
+        .overrideProvider(PrismaService)
+        .useValue({})
+        .compile();
+      await moduleRef.init();
+
+      expect(schedule).not.toHaveBeenCalled();
+      expect(interval).not.toHaveBeenCalled();
+      await moduleRef.close();
+    } finally {
+      process.env.NODE_ENV = nodeEnv;
+      schedule.mockRestore();
+      interval.mockRestore();
+    }
   });
 
   it('imports neither JobsSharedModule nor LoggerModule', () => {

@@ -1,5 +1,4 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import cron, { type ScheduledTask } from 'node-cron';
+import { Injectable } from '@nestjs/common';
 import { LoggerService } from '../../../logger/logger.service';
 import { JobPostingsService } from '../postings/job-postings.service';
 import {
@@ -10,47 +9,29 @@ import {
 import { ProviderQueryLogService } from '../postings/provider-query-log.service';
 import { JobCacheService } from './job-cache.service';
 
-/** Daily at 03:15 server time. */
-export const JOBS_MAINTENANCE_CRON = '15 3 * * *';
-
 /**
  * Best-effort housekeeping for the jobs caches.
  *
- * Once a day it deletes expired job requirement rows, query-log entries
- * older than {@link QUERY_LOG_RETENTION_DAYS} days, and postings not seen
- * for {@link POSTING_RETENTION_DAYS} days that no board lists and no user's
- * feed holds. Nothing depends on this running: freshness is enforced on
- * read, so on hosts where an in-process timer may not fire (for example an
- * idle, CPU-throttled Cloud Run instance) the only cost is larger tables.
- * Skipped entirely when `NODE_ENV === 'test'`.
+ * {@link runDailyCleanup} deletes expired job requirement rows, query-log
+ * entries older than {@link QUERY_LOG_RETENTION_DAYS} days, and postings
+ * not seen for {@link POSTING_RETENTION_DAYS} days that no board lists and
+ * no user's feed holds. It runs in two places, and running it twice is
+ * harmless: at the end of each board index run (`BoardIndexJob`, the
+ * daily `curri-board-index` Cloud Run Job), and at 03:15 on each web
+ * instance (`JobsMaintenanceCron`), whose in-process timer an idle,
+ * CPU-throttled Cloud Run instance may not fire. Nothing depends on it:
+ * freshness is enforced on read, so a missed day only leaves larger
+ * tables. This class schedules nothing itself, so the board index job's
+ * module can hold it without the cron.
  */
 @Injectable()
-export class JobsMaintenanceService implements OnModuleInit, OnModuleDestroy {
-  private task?: ScheduledTask;
-
+export class JobsMaintenanceService {
   constructor(
     private readonly jobCache: JobCacheService,
     private readonly queryLog: ProviderQueryLogService,
     private readonly postings: JobPostingsService,
     private readonly logger: LoggerService,
   ) {}
-
-  onModuleInit(): void {
-    if (process.env.NODE_ENV === 'test') {
-      return;
-    }
-
-    this.task = cron.schedule(JOBS_MAINTENANCE_CRON, () =>
-      this.runDailyCleanup(),
-    );
-    this.logger.log(
-      `Jobs cache cleanup scheduled (${JOBS_MAINTENANCE_CRON}, best effort)`,
-    );
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    await this.task?.stop();
-  }
 
   /** Every cleanup; each logs its own failure, so this never throws. */
   async runDailyCleanup(): Promise<void> {

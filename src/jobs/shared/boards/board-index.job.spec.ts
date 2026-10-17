@@ -6,6 +6,7 @@ import {
   type LeaseGrant,
 } from './background-lease.service';
 import { BoardDiscoveryService } from './board-discovery.service';
+import type { JobsMaintenanceService } from '../cache/jobs-maintenance.service';
 import { JobProviderError } from '../errors/job-errors';
 import { BoardIndexJob } from './board-index.job';
 import type { BoardPostingsStore } from './board-postings.store';
@@ -132,13 +133,17 @@ function setup() {
       board_posting_state: 78_000_000,
     }),
   };
+  const maintenance = {
+    runDailyCleanup: jest.fn().mockResolvedValue(undefined),
+  };
   const job = new BoardIndexJob(
     lease as unknown as BackgroundLeaseService,
     registry as unknown as BoardRegistryService,
     discovery as unknown as BoardDiscoveryService,
     refresher as unknown as BoardRefresher,
+    maintenance as unknown as JobsMaintenanceService,
   );
-  return { tx, lease, registry, discovery, refresher, job };
+  return { tx, lease, registry, discovery, refresher, maintenance, job };
 }
 
 /** Every message logged at info level. */
@@ -311,6 +316,75 @@ describe('BoardIndexJob', () => {
       await expect(job.run()).resolves.toBe(0);
 
       expect(logged().at(-1)).toMatch(/peak RSS \d+ MB\)$/);
+    });
+  });
+
+  describe('daily jobs cleanup', () => {
+    it('runs once after the site passes, before the lease is released', async () => {
+      const { lease, refresher, maintenance, job } = setup();
+
+      await expect(job.run()).resolves.toBe(0);
+
+      expect(maintenance.runDailyCleanup).toHaveBeenCalledTimes(1);
+      expect(refresher.runSites.mock.invocationCallOrder[0]).toBeLessThan(
+        maintenance.runDailyCleanup.mock.invocationCallOrder[0],
+      );
+      expect(
+        maintenance.runDailyCleanup.mock.invocationCallOrder[0],
+      ).toBeLessThan(lease.release.mock.invocationCallOrder[0]);
+      expect(logged().at(-1)).toMatch(/^Board index run finished in/);
+    });
+
+    it('survives a failed cleanup: logged, and still exit 0', async () => {
+      const { lease, maintenance, job } = setup();
+      maintenance.runDailyCleanup.mockRejectedValueOnce(
+        new Error('connection reset'),
+      );
+
+      await expect(job.run()).resolves.toBe(0);
+
+      expect(mockError).toHaveBeenCalledWith(
+        'Board index cleanup failed; the run carries on: connection reset',
+        expect.any(String),
+      );
+      expect(lease.release).toHaveBeenCalledTimes(1);
+      expect(logged().at(-1)).toMatch(/^Board index run finished in/);
+    });
+
+    it('runs when the steps reached the stop time', async () => {
+      const { lease, maintenance, job } = setup();
+      lease.waitToAcquire.mockResolvedValueOnce(grantStarted(23));
+
+      await expect(job.run()).resolves.toBe(0);
+
+      expect(maintenance.runDailyCleanup).toHaveBeenCalledTimes(1);
+      expect(logged().at(-1)).toMatch(/^Board index run stop time reached in/);
+    });
+
+    it('is skipped by a run SIGTERM stopped', async () => {
+      const { refresher, maintenance, job } = setup();
+      const controller = new AbortController();
+      refresher.runSites.mockImplementationOnce(() => {
+        controller.abort();
+        return Promise.resolve([]);
+      });
+
+      await expect(job.run(controller.signal)).resolves.toBe(0);
+
+      expect(maintenance.runDailyCleanup).not.toHaveBeenCalled();
+      expect(logged().at(-1)).toMatch(/^Board index run stopped by SIGTERM in/);
+    });
+
+    it('is skipped while another run holds the lease, and when the run crashes', async () => {
+      const held = setup();
+      held.lease.waitToAcquire.mockResolvedValueOnce(null);
+      await expect(held.job.run()).resolves.toBe(0);
+      expect(held.maintenance.runDailyCleanup).not.toHaveBeenCalled();
+
+      const crashed = setup();
+      crashed.refresher.runSites.mockRejectedValueOnce(new Error('deadlock'));
+      await expect(crashed.job.run()).resolves.toBe(1);
+      expect(crashed.maintenance.runDailyCleanup).not.toHaveBeenCalled();
     });
   });
 
@@ -631,6 +705,7 @@ describe('BoardIndexJob', () => {
           parts.registry as unknown as BoardRegistryService,
           discovery,
           parts.refresher as unknown as BoardRefresher,
+          parts.maintenance as unknown as JobsMaintenanceService,
         );
         return { ...parts, job, get };
       }
@@ -777,6 +852,7 @@ describe('BoardIndexJob', () => {
         parts.registry as unknown as BoardRegistryService,
         parts.discovery as unknown as BoardDiscoveryService,
         refresher,
+        parts.maintenance as unknown as JobsMaintenanceService,
       );
       return { ...parts, job, reads, store };
     }
