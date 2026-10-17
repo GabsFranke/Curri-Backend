@@ -11,6 +11,7 @@ import { isCountryCode } from '../countries/countries.util';
 import { matchWordSet } from '../providers/feed-search.util';
 import { httpUrlOrEmpty } from '../providers/safe-url.util';
 import { jobContentHash } from './content-hash.util';
+import { storableText } from './listing-normalizers';
 import {
   MAX_YEARS_EXPERIENCE,
   classifySeniority,
@@ -102,7 +103,7 @@ function postedSalary(listing: JobListing, toUsd: UsdConverter): SalaryColumns {
   if (min === null && max === null) {
     return NO_SALARY;
   }
-  const currency = stringOr(listing.salaryCurrency, '') || null;
+  const currency = storableOr(listing.salaryCurrency, '') || null;
   const minUsd = min === null ? null : toUsd(min, currency);
   const maxUsd = max === null ? null : toUsd(max, currency);
   if (![minUsd, maxUsd].every(isPlausibleUsd)) {
@@ -150,9 +151,14 @@ export function normalizeSource(source: string): string {
  * Column values for one provider listing seen at `seenAt`, or `null` when it
  * has no source or external id to key it by.
  *
+ * - Every text, and every string of a list, is stored as the database
+ *   takes it ({@link storableText}: no NUL, no lone surrogate), so one bad
+ *   character cannot fail the transaction of a provider's whole page. A
+ *   text already storable (the board index makes its own) is unchanged.
  * - `description_complete` is false only for a listing that says its
  *   description is an excerpt (`descriptionComplete: false`).
- * - `description` is capped at {@link POSTING_DESCRIPTION_MAX_CHARS}, and
+ * - `description` is capped at {@link POSTING_DESCRIPTION_MAX_CHARS}, one
+ *   character short when the cut would split an emoji, and
  *   `content_hash` is {@link jobContentHash} of the stored title, company and
  *   description, so it equals the requirements-cache key the matcher computes
  *   from {@link postingToListing}.
@@ -190,22 +196,33 @@ export function listingToPostingData(
 ): PostingData | null {
   const source =
     typeof listing?.source === 'string' ? normalizeSource(listing.source) : '';
-  const externalId = typeof listing?.id === 'string' ? listing.id : '';
+  const externalId = storableOr(listing?.id, '');
   if (!source || !externalId) {
     return null;
   }
 
-  const title = stringOr(listing.title, '');
-  const company = stringOr(listing.company, '');
-  const description = stringOr(listing.description, '').slice(
+  const title = storableOr(listing.title, '');
+  const company = storableOr(listing.company, '');
+  let description = storableOr(listing.description, '').slice(
     0,
     POSTING_DESCRIPTION_MAX_CHARS,
   );
+  if (/[\uD800-\uDBFF]$/.test(description)) {
+    // The cut split an emoji: a storable text has no lone surrogate.
+    description = description.slice(0, -1);
+  }
   const isRemote = inferRemote(listing);
   const posted = postedSalary(listing, toUsd);
   const restrictions = isRemote
-    ? [...new Set(listing.locationRestrictions ?? [])].filter(isCountryCode)
+    ? [
+        ...new Set(
+          (listing.locationRestrictions ?? []).map((code) =>
+            storableOr(code, ''),
+          ),
+        ),
+      ].filter(isCountryCode)
     : [];
+  const country = storableOr(listing.country, '');
 
   return {
     source,
@@ -214,18 +231,17 @@ export function listingToPostingData(
     company,
     description,
     description_complete: listing.descriptionComplete !== false,
-    url: httpUrlOrEmpty(listing.url),
-    location: stringOr(listing.location, ''),
+    url: httpUrlOrEmpty(storableOr(listing.url, '')),
+    location: storableOr(listing.location, ''),
     is_remote: isRemote,
-    employment_type: stringOr(listing.employmentType, '') || null,
+    employment_type: storableOr(listing.employmentType, '') || null,
     ...posted,
     posted_at: toDate(listing.postedDate),
     seniority: knownSeniority(listing.seniority) ?? classifySeniority(title),
     min_years_experience:
       knownYears(listing.minYearsExperience) ??
       extractMinYearsExperience(`${title}\n${description}`),
-    country:
-      !isRemote && isCountryCode(listing.country) ? listing.country : null,
+    country: !isRemote && isCountryCode(country) ? country : null,
     location_restrictions: restrictions,
     timezone_restrictions: isRemote
       ? (listing.timezoneRestrictions ?? []).filter(
@@ -385,8 +401,9 @@ function toRemoteScope(
   return REMOTE_SCOPES.find((known) => known === scope) ?? 'unknown';
 }
 
-function stringOr(value: unknown, fallback: string): string {
-  return typeof value === 'string' ? value : fallback;
+/** `value` as stored ({@link storableText}) when it is a string, else `fallback`. */
+function storableOr(value: unknown, fallback: string): string {
+  return typeof value === 'string' ? storableText(value) : fallback;
 }
 
 /**

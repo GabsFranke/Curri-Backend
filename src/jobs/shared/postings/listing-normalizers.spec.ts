@@ -10,6 +10,7 @@ import {
   numberArray,
   numericJobId,
   remoteLocationText,
+  storableText,
   stringArray,
   stringOr,
   wellFormedText,
@@ -153,6 +154,15 @@ describe('listing normalizers', () => {
       'a� b � c \u{1F600}',
     );
     expect(wellFormedText('plain')).toBe('plain');
+  });
+
+  it('makes a text storable: no NUL, no lone surrogate, the rest unchanged', () => {
+    expect(storableText('a\u0000b\u0000 \ud83d c \u{1F600}')).toBe(
+      'ab � c \u{1F600}',
+    );
+    expect(storableText('plain')).toBe('plain');
+    const once = storableText('x\u0000\udc00y');
+    expect(storableText(once)).toBe(once);
   });
 
   it('reads numeric job ids', () => {

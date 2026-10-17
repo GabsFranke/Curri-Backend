@@ -181,6 +181,17 @@ export function wellFormedText(text: string): string {
   return text.replace(/\p{Cs}/gu, '�');
 }
 
+/**
+ * `text` as the database takes it: without NUL characters, which Postgres
+ * text cannot hold, and with every lone surrogate as U+FFFD
+ * ({@link wellFormedText}). A storable text comes back unchanged.
+ */
+export function storableText(text: string): string {
+  return wellFormedText(
+    text.includes('\u0000') ? text.split('\u0000').join('') : text,
+  );
+}
+
 /** A provider job id (a positive integer, or digits) as a string; null otherwise. */
 export function numericJobId(value: unknown): string | null {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {

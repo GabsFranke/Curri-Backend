@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { jobContentHash } from '../postings/content-hash.util';
+import { storableText } from '../postings/listing-normalizers';
 import { extractMinYearsExperience } from '../postings/posting-classifier.util';
 import { POSTING_DESCRIPTION_MAX_CHARS } from '../postings/posting.constants';
 import type { UsdConverter } from '../postings/posting.mapper';
@@ -9,7 +10,6 @@ import { httpUrlOrEmpty } from '../providers/safe-url.util';
 import {
   type BoardPostingWrite,
   boardPostingWrite,
-  storableText,
 } from './board-posting-write';
 import {
   type BoardReadOutcome,

@@ -1,6 +1,7 @@
 import type { JobPosting } from '@prisma/client';
 import type { JobListing } from '../../types/job.types';
 import { matchWordSet } from '../providers/feed-search.util';
+import { POSTING_DESCRIPTION_MAX_CHARS } from './posting.constants';
 import {
   listingToPostingData,
   postingKey,
@@ -406,6 +407,95 @@ describe('posting.mapper', () => {
         listingToPostingData(listing({ description }), SEEN_AT)
           ?.min_years_experience,
       ).toBeNull();
+    });
+
+    it('stores every text and list without a NUL or a lone surrogate', () => {
+      // A NUL, which Postgres text cannot hold, and a lone high surrogate.
+      const bad = 'a\u0000b\ud800c';
+      const data = listingToPostingData(
+        listing({
+          id: 'fx-\u000001',
+          title: `Senior ${bad} Engineer`,
+          company: `Quillberry ${bad}`,
+          description: `Build ${bad} interfaces.`,
+          url: `https://jobs.example.com/fx-01?q=${bad}`,
+          location: `Remote ${bad}`,
+          isRemote: true,
+          remoteScope: 'restricted',
+          locationRestrictions: ['A\u0000R', '\udc00', 'B\ud800R', 'CL'],
+          employmentType: `FULL${bad}`,
+          salaryMin: 90_000,
+          salaryCurrency: 'US\u0000D',
+        }),
+        SEEN_AT,
+      )!;
+
+      expect(data).toMatchObject({
+        external_id: 'fx-01',
+        title: 'Senior ab�c Engineer',
+        company: 'Quillberry ab�c',
+        description: 'Build ab�c interfaces.',
+        url: 'https://jobs.example.com/fx-01?q=ab�c',
+        location: 'Remote ab�c',
+        location_restrictions: ['AR', 'CL'],
+        employment_type: 'FULLab�c',
+        salary_currency: 'USD',
+      });
+      const texts = Object.values(data).flatMap((value) =>
+        typeof value === 'string'
+          ? [value]
+          : Array.isArray(value)
+            ? value.filter((item) => typeof item === 'string')
+            : [],
+      );
+      for (const text of texts) {
+        expect(text).not.toContain('\u0000');
+        expect(/\p{Cs}/u.test(text)).toBe(false);
+      }
+      // Mapping the stored values again changes nothing (the board index
+      // makes its texts storable before it maps them).
+      expect(
+        listingToPostingData(
+          listing({
+            id: data.external_id,
+            title: data.title,
+            company: data.company,
+            description: data.description,
+            url: data.url,
+            location: data.location,
+            isRemote: true,
+            remoteScope: 'restricted',
+            locationRestrictions: data.location_restrictions,
+            employmentType: data.employment_type!,
+            salaryMin: 90_000,
+            salaryCurrency: data.salary_currency!,
+          }),
+          SEEN_AT,
+        ),
+      ).toEqual(data);
+    });
+
+    it('cuts a long description without splitting an emoji', () => {
+      const head = 'x'.repeat(POSTING_DESCRIPTION_MAX_CHARS - 1);
+      const data = listingToPostingData(
+        listing({ description: `${head}\u{1F600} tail` }),
+        SEEN_AT,
+      )!;
+
+      // The cut would keep the first half of the emoji: it is dropped.
+      expect(data.description).toBe(head);
+      expect(
+        listingToPostingData(
+          listing({ description: `\u0000${head}\u{1F600} tail` }),
+          SEEN_AT,
+        )!.description,
+      ).toBe(head);
+      expect(
+        listingToPostingData(
+          listing({ description: `${head.slice(1)}\u{1F600} tail` }),
+          SEEN_AT,
+        )!.description,
+      ).toBe(`${head.slice(1)}\u{1F600}`);
     });
   });
 

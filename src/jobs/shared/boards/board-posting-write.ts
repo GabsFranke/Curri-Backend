@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import type { JobListing } from '../../types/job.types';
-import { wellFormedText } from '../postings/listing-normalizers';
+import { storableText } from '../postings/listing-normalizers';
 import {
   type PostingData,
   type UsdConverter,
@@ -149,17 +149,6 @@ export function boardPostingWrite(
     sourceUpdatedAt,
     officeNames,
   };
-}
-
-/**
- * `text` as the database takes it: without NUL characters, which Postgres
- * text cannot hold, and with every lone surrogate as U+FFFD
- * ({@link wellFormedText}).
- */
-export function storableText(text: string): string {
-  return wellFormedText(
-    text.includes('\u0000') ? text.split('\u0000').join('') : text,
-  );
 }
 
 /** A valid date; null otherwise. */
