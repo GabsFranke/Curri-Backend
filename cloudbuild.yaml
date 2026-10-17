@@ -12,26 +12,6 @@ steps:
       - 'push'
       - 'us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
 
-  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
-    entrypoint: gcloud
-    args:
-      - 'run'
-      - 'deploy'
-      - 'curri-backend'
-      - '--image=us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
-      - '--region=us-central1'
-      - '--cpu=2'
-      - '--memory=2Gi'
-      - '--max-instances=3'
-      - '--port=8080'
-      - '--concurrency=80'
-      - '--timeout=300'
-      - '--cpu-boost'
-      - '--allow-unauthenticated'
-      - '--vpc-connector=curri-vpc-connector'
-      - '--add-cloudsql-instances=curri-vertex:us-central1:curri-db'
-      - '--set-secrets=/secrets/app-env=curri-backend-secrets:latest'
-
   # The board index: a Cloud Run Job on the same image, started daily by
   # Cloud Scheduler (set up once by hand). Each build updates its image.
   # It reads the service's one secrets file: its command copies
@@ -60,6 +40,26 @@ steps:
       - '--vpc-connector=curri-vpc-connector'
       - '--vpc-egress=private-ranges-only'
       - '--set-cloudsql-instances=curri-vertex:us-central1:curri-db'
+      - '--set-secrets=/secrets/app-env=curri-backend-secrets:latest'
+
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'curri-backend'
+      - '--image=us-central1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/curri-backend:$COMMIT_SHA'
+      - '--region=us-central1'
+      - '--cpu=2'
+      - '--memory=2Gi'
+      - '--max-instances=3'
+      - '--port=8080'
+      - '--concurrency=80'
+      - '--timeout=300'
+      - '--cpu-boost'
+      - '--allow-unauthenticated'
+      - '--vpc-connector=curri-vpc-connector'
+      - '--add-cloudsql-instances=curri-vertex:us-central1:curri-db'
       - '--set-secrets=/secrets/app-env=curri-backend-secrets:latest'
 
 images:
