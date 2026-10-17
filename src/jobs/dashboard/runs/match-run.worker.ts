@@ -477,22 +477,31 @@ export class MatchRunWorker {
 
   /**
    * What the user's balance can still pay for `run`: the balance minus
-   * what the running run of the other lane and the paid runs that ended
-   * uncharged hold (`JobsUserStateService.heldCents`), never below 0. Only
-   * the running run of the other lane can be charged before this one ends;
-   * queued runs start after it. `run`'s own reservation is not counted:
-   * it is what this amount is checked against.
+   * what the others hold ({@link othersHoldCents}), never below 0. The
+   * holds are read before the balance, so a run charged between the reads
+   * is counted twice (its hold and its charge), never missed.
    */
   private async availableCents(run: JobMatchRun): Promise<number> {
+    const held = await this.othersHoldCents(run);
+    return Math.max(
+      0,
+      (await this.billing.getBalanceCents(run.auth0_user_id)) - held,
+    );
+  }
+
+  /**
+   * What the running run of the other lane and the paid runs that ended
+   * uncharged hold on the user's balance (`JobsUserStateService.heldCents`).
+   * Only the running run of the other lane can be charged before `run`
+   * ends; queued runs start after it. `run`'s own reservation is not
+   * counted: it is what the balance left is checked against.
+   */
+  private async othersHoldCents(run: JobMatchRun): Promise<number> {
     const userId = run.auth0_user_id;
     const others = (
       await this.userState.activeRuns(this.prisma, userId)
     ).filter((other) => other.lane !== run.lane && other.status === 'running');
-    return Math.max(
-      0,
-      (await this.billing.getBalanceCents(userId)) -
-        (await this.userState.heldCents(this.prisma, userId, others)),
-    );
+    return this.userState.heldCents(this.prisma, userId, others);
   }
 
   /**
@@ -534,17 +543,29 @@ export class MatchRunWorker {
    * the usage the run reported so far (the finished chunks' `totals` plus
    * `chunkUsage`, priced by `JobsBillingService.usageCostCents` as
    * {@link balanceCovers} prices it) costs more than the balance can still
-   * pay it ({@link availableCents}), so no further job of the chunk starts
-   * ({@link scoreChunk}). One balance read per finished job, none per
-   * model call. A free run, a run already stopped and a run whose lease
-   * was lost read nothing. A failed read is logged and leaves the run
-   * going: the next job's check reads again.
+   * pay it (the balance minus {@link othersHoldCents}), so no further job
+   * of the chunk starts ({@link scoreChunk}). A free run, a run already
+   * stopped and a run whose lease was lost read nothing. A failed read is
+   * logged and leaves the run going: the next job's check reads again.
+   *
+   * Each check runs in the chunk's write chain, which every runner waits
+   * on, so it reads the balance only (one read per finished job, none per
+   * model call): the holds are read by the chunk's first check and kept
+   * in `held` for the chunk, before the balance as {@link availableCents}
+   * reads them. Within a chunk a held run may be charged: its charge is
+   * then in the balance while its kept hold still counts, which only makes
+   * the balance left look smaller, and before stopping the holds are read
+   * again (and kept), so a stop never rests on a hold that is gone. A run
+   * of the other lane that starts within the chunk is counted from the
+   * next chunk's checks on; its own start checks kept this run's
+   * reservation out of what it may spend.
    */
   private async stopWhenUnaffordable(
     context: MatchRunContext,
     totals: ChunkTotals,
     chunkUsage: readonly TokenUsage[],
     stop: AbortController,
+    held: { cents: number | null },
   ): Promise<void> {
     const { run, profileChars } = context;
     if (
@@ -560,7 +581,14 @@ export class MatchRunWorker {
         ...totals.usage,
         ...chunkUsage,
       ]);
-      const available = await this.availableCents(run);
+      held.cents ??= await this.othersHoldCents(run);
+      const balance = await this.billing.getBalanceCents(run.auth0_user_id);
+      let available = Math.max(0, balance - held.cents);
+      if (new Prisma.Decimal(usedCents).greaterThan(available)) {
+        // A hold kept since an earlier check may be gone: read them again.
+        held.cents = await this.othersHoldCents(run);
+        available = Math.max(0, balance - held.cents);
+      }
       if (new Prisma.Decimal(usedCents).greaterThan(available)) {
         this.logger.log(
           `Match run ${run.id}: ${available} cents available, below the ${usedCents} cents it used; no further job of this chunk starts`,
@@ -647,6 +675,8 @@ export class MatchRunWorker {
   ): Promise<ChunkOutcome> {
     const { run } = context;
     const stop = new AbortController();
+    /** The holds the chunk's balance checks subtract, read by the first. */
+    const held: { cents: number | null } = { cents: null };
     /** The reported jobs a stop left counted: scored, or failed before it. */
     const reported: JobEvaluatedEvent[] = [];
     /** Every reported usage entry, the jobs the stop aborted included. */
@@ -680,7 +710,13 @@ export class MatchRunWorker {
                 ),
               )
               .then(() =>
-                this.stopWhenUnaffordable(context, totals, chunkUsage, stop),
+                this.stopWhenUnaffordable(
+                  context,
+                  totals,
+                  chunkUsage,
+                  stop,
+                  held,
+                ),
               );
             return writes;
           },

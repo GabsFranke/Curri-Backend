@@ -799,6 +799,10 @@ describe('MatchRunWorker', () => {
       // Once at the start, after each of the 120 jobs, and before chunks 2
       // and 3.
       expect(billing.getBalanceCents).toHaveBeenCalledTimes(1 + 120 + 2);
+      // The holds: once at the start, once per chunk for its checks after
+      // each job, and before chunks 2 and 3.
+      expect(userState.activeRuns).toHaveBeenCalledTimes(1 + 3 + 2);
+      expect(userState.heldCents).toHaveBeenCalledTimes(1 + 3 + 2);
       expect(
         billing.estimateRunCostCents.mock.calls.map(
           (call: unknown[]) => (call[0] as PricedJob[]).length,
@@ -957,6 +961,41 @@ describe('MatchRunWorker', () => {
       ]);
       // Once at the start, then after each finished job.
       expect(billing.getBalanceCents).toHaveBeenCalledTimes(1 + 11);
+      // The holds: at the start, for the chunk's checks, and again before
+      // the stop.
+      expect(userState.heldCents).toHaveBeenCalledTimes(1 + 1 + 1);
+    });
+
+    it('reads the holds again before a stop, and runs on when a held run of the other lane was charged during the chunk', async () => {
+      let otherLane = [
+        {
+          id: 'card-run',
+          lane: 'single',
+          status: 'running',
+          free: false,
+          estimated_cost_cents: new Prisma.Decimal(50),
+        },
+      ];
+      userState.activeRuns.mockImplementation(() => Promise.resolve(otherLane));
+      balance = 100;
+      // The card run is charged 40 cents after this run's 10th job.
+      afterEvent = (index) => {
+        if (index === 9) {
+          balance = 60;
+          otherLane = [];
+        }
+      };
+
+      await executed();
+
+      // After the 11th job the kept hold of 50 leaves 10 cents for the 11
+      // used; read again, nothing is held and 60 are left.
+      expect(run).toMatchObject({ status: 'completed', scored: 30 });
+      expect(run.skipped).toEqual([]);
+      expect(billing.getBalanceCents).toHaveBeenCalledTimes(1 + 30);
+      // At the start, for the chunk's checks, and once more before the
+      // stop that did not happen: the holds read then are kept.
+      expect(userState.heldCents).toHaveBeenCalledTimes(1 + 1 + 1);
     });
 
     it('skips a job the stop aborted in flight as INSUFFICIENT_BALANCE, counting the calls of it that returned', async () => {
