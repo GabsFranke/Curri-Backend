@@ -61,7 +61,14 @@ steps:
       # the rate refresh keep working after a response (job-run.scheduler.ts).
       - '--no-cpu-throttling'
       - '--allow-unauthenticated'
-      - '--vpc-connector=curri-vpc-connector'
+      # Every outbound request leaves through Cloud NAT (curri-nat on
+      # curri-router) from the static IP 35.184.137.44 (curri-egress-ip),
+      # which Careerjet allowlists. With all traffic sent to the VPC the
+      # built-in Cloud SQL socket does not work, so DATABASE_URL in
+      # curri-backend-secrets names the instance's private IP (10.85.0.3).
+      - '--network=default'
+      - '--subnet=default'
+      - '--vpc-egress=all-traffic'
       - '--add-cloudsql-instances=curri-vertex:us-central1:curri-db'
       - '--set-secrets=/secrets/app-env=curri-backend-secrets:latest'
 
