@@ -3541,6 +3541,66 @@ describe('JobSearchService', () => {
         ]);
       });
 
+      it('is taken with no call by a repeat run of the user whose paging share is spent, which would stop at page 1 anyway', async () => {
+        const provider = endless();
+        const { service, db } = buildHarness([provider]);
+        service.reserveProviderCalls(USER, {
+          'provider-a': PROVIDER_BUDGET_MAX_CALLS / 2 - 1,
+        });
+        const first = await service.fetchPostings(ARGENTINA, RUN);
+        expect(db.fetches.map((row) => row.filter_key)).toEqual([PARTIAL]);
+
+        provider.searchPage.mockClear();
+        const again = await service.fetchPostings(ARGENTINA, RUN);
+
+        expect(provider.searchPage).not.toHaveBeenCalled();
+        expect(again.providerCalls).toBe(0);
+        expect(again.postings.map((row) => row.id)).toEqual(
+          first.postings.map((row) => row.id),
+        );
+        // Only read: the rest of the budget is still there.
+        expect(() =>
+          service.reserveProviderCalls(USER, {
+            'provider-a': PROVIDER_BUDGET_MAX_CALLS / 2,
+          }),
+        ).not.toThrow();
+      });
+
+      it('is taken with no call by a repeat run when JOBS_PAGING_BUDGET_MAX_CALLS is 0', async () => {
+        process.env.JOBS_PAGING_BUDGET_MAX_CALLS = '0';
+        const provider = endless();
+        const { service, db } = buildHarness([provider]);
+        await service.fetchPostings(ARGENTINA, RUN);
+        expect(requested(provider)).toEqual(['react 1']);
+        expect(db.fetches.map((row) => row.filter_key)).toEqual([PARTIAL]);
+
+        provider.searchPage.mockClear();
+        const again = await service.fetchPostings(ARGENTINA, RUN);
+        const other = await service.fetchPostings(ARGENTINA, OTHER_RUN);
+
+        expect(provider.searchPage).not.toHaveBeenCalled();
+        expect(again.providerCalls).toBe(0);
+        expect(again.postings).toHaveLength(2);
+        expect(other.providerCalls).toBe(0);
+      });
+
+      it('is not taken by a run of a user with one page of the share left, which pages past it', async () => {
+        const provider = endless();
+        const { service, db } = buildHarness([provider]);
+        await service.gather(ARGENTINA, { waitMs: 3000, maxIds: 2000 });
+        expect(db.fetches.map((row) => row.filter_key)).toEqual([PARTIAL]);
+        service.reserveProviderCalls(USER, {
+          'provider-a': PROVIDER_BUDGET_MAX_CALLS / 2 - 1,
+        });
+
+        provider.searchPage.mockClear();
+        const run = await service.fetchPostings(ARGENTINA, RUN);
+
+        expect(requested(provider)).toEqual(['react 1', 'react 2']);
+        expect(run.providerCalls).toBe(2);
+        expect(run.postings).toHaveLength(4);
+      });
+
       it('logs under the partial key once its deadline passed, and a later run pages again', async () => {
         const start = Date.now();
         let elapsed = 0;

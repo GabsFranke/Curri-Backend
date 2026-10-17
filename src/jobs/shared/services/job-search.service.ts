@@ -839,7 +839,8 @@ export class JobSearchService {
    * is a run's: an entry holding a partial answer (its partial key,
    * {@link PARTIAL_FILTER_KEY_SUFFIX}: the public board's page 1, or a
    * run's pages up to an early stop) is a miss, as a run fetches the task
-   * again to page it.
+   * again to page it. A run whose paging share is spent takes that entry
+   * instead (see `pagingShareSpent`), so for it the count may be high.
    *
    * Accepted risk (security review L2): the query log is shared across
    * users, so a count below the number of triples tells the caller that
@@ -1158,20 +1159,25 @@ export class JobSearchService {
    * A task that reads page 1 only of a provider that pages for a run
    * ({@link readsFirstPageOnly}: the public board) logs it under its
    * partial key ({@link PARTIAL_FILTER_KEY_SUFFIX}), and reads the full
-   * entry first, then that one. Every other task reads the full key only
-   * and logs under it, unless its paging stops early
-   * ({@link fetchMorePages}), so a run that pages never takes a board's
-   * single page, or a short fetch of another run, for its whole answer.
+   * entry first, then that one. So does the read of a run's task whose
+   * paging share is spent ({@link pagingShareSpent}): the run stops at page
+   * 1 anyway, so a partial entry is as much as it would fetch. Every other
+   * task reads the full key only. A run's task logs under the full key
+   * unless its paging stops early ({@link fetchMorePages}), so a run that
+   * can page never takes a board's single page, or a short fetch of
+   * another run, for its whole answer.
    */
   private async firstPage(
     task: FanOutTask,
     call: FirstPageCall,
   ): Promise<TaskOutcome> {
     const { filterKey } = task.query;
-    const partialKey = this.readsFirstPageOnly(task, call.pagingUser)
-      ? `${filterKey}${PARTIAL_FILTER_KEY_SUFFIX}`
-      : undefined;
-    const readKeys = partialKey ? [filterKey, partialKey] : [filterKey];
+    const partialKey = `${filterKey}${PARTIAL_FILTER_KEY_SUFFIX}`;
+    const firstPageOnly = this.readsFirstPageOnly(task, call.pagingUser);
+    const readKeys =
+      firstPageOnly || this.pagingShareSpent(task, call.pagingUser)
+        ? [filterKey, partialKey]
+        : [filterKey];
     if (call.refresh !== true) {
       for (const key of readKeys) {
         const fresh = await this.queryLog.getFresh(
@@ -1196,7 +1202,7 @@ export class JobSearchService {
       task,
       deadline,
       pages: [first],
-      logKey: partialKey ?? filterKey,
+      logKey: firstPageOnly ? partialKey : filterKey,
     };
     if (!this.pagesFurther(task, call.pagingUser)) {
       await this.logFetch(fetched);
@@ -1482,6 +1488,33 @@ export class JobSearchService {
   }
 
   /**
+   * Whether a run's task stops at page 1 whatever page 1 says: the task
+   * pages ({@link pagesFurther}) a provider with more than one page
+   * allowed, but {@link reservePage} would refuse page 2 now, as the
+   * user's count of the provider in the current budget window is already
+   * at the paging share (`JOBS_PAGING_BUDGET_MAX_CALLS`, and always at a
+   * share of 0). It only reads the budget: nothing is reserved.
+   */
+  private pagingShareSpent(task: FanOutTask, pagingUser?: string): boolean {
+    const paging = providerTraits(task.provider).paging;
+    if (
+      pagingUser === undefined ||
+      !paging ||
+      Math.min(paging.maxPages, this.maxPagesPerQuery) <= 1
+    ) {
+      return false;
+    }
+    const budget = this.providerBudgets
+      .get(pagingUser)
+      ?.get(normalizeSource(task.provider.source));
+    const used =
+      budget && Date.now() - budget.windowStart < PROVIDER_BUDGET_WINDOW_MS
+        ? budget.used
+        : 0;
+    return used + 1 > this.pagingBudgetCalls;
+  }
+
+  /**
    * Fetches the pages after the first of a task while every rule holds:
    * the page is within the provider's `paging.maxPages` and
    * `JOBS_MAX_PAGES_PER_QUERY`; the previous page said more follow, was
@@ -1502,8 +1535,9 @@ export class JobSearchService {
    * the task's full key. A stop by the paging share, the deadline or a
    * page that failed or was not sent is this run's own: the fetch is
    * logged under the partial key ({@link PARTIAL_FILTER_KEY_SUFFIX},
-   * `TaskFetch.logKey`), which a later run does not read, so it pages
-   * again.
+   * `TaskFetch.logKey`), which a later run that can page does not read, so
+   * it pages again (a run whose paging share is spent reads it:
+   * {@link pagingShareSpent}).
    *
    * @returns how many page requests were made
    */
