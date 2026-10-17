@@ -40,7 +40,10 @@ import {
   listingToPostingData,
   postingToListing,
 } from '../postings/posting.mapper';
-import { ProviderQueryLogService } from '../postings/provider-query-log.service';
+import {
+  ProviderQueryLogService,
+  SINGLE_PAGE_FILTER_KEY_SUFFIX,
+} from '../postings/provider-query-log.service';
 import { JobvenProvider } from '../providers/jobven.provider';
 import { ReedProvider } from '../providers/reed.provider';
 import { SerpApiProvider } from '../providers/serpapi.provider';
@@ -3319,6 +3322,107 @@ describe('JobSearchService', () => {
 
       expect(provider.search).toHaveBeenCalledTimes(1);
       expect(providerCalls).toBe(1);
+    });
+
+    describe("the public board's single page", () => {
+      const BOARD = { waitMs: 3000, maxIds: 2000 };
+      const ARGENTINA = searchesPerLocation(['react'], null, ['AR']);
+      const SINGLE_PAGE = `country=AR${SINGLE_PAGE_FILTER_KEY_SUFFIX}`;
+
+      it('is logged apart, so a run with the same words and Location pages further', async () => {
+        const provider = endless();
+        const { service, db } = buildHarness([provider]);
+
+        await service.gather(ARGENTINA, BOARD);
+
+        expect(requested(provider)).toEqual(['react 1']);
+        expect(db.fetches.map((row) => row.filter_key)).toEqual([SINGLE_PAGE]);
+
+        provider.searchPage.mockClear();
+        const run = await service.fetchPostings(ARGENTINA, RUN);
+
+        expect(requested(provider)).toEqual(['react 1', 'react 2', 'react 3']);
+        expect(run.providerCalls).toBe(3);
+        expect(run.postings).toHaveLength(6);
+        expect(db.fetches.map((row) => row.filter_key).sort()).toEqual([
+          'country=AR',
+          SINGLE_PAGE,
+        ]);
+      });
+
+      it('answers the later board searches, gather and the legacy search, with no call', async () => {
+        const provider = endless();
+        const { service } = buildHarness([provider]);
+        const first = await service.gather(ARGENTINA, BOARD);
+        provider.searchPage.mockClear();
+
+        const again = await service.gather(ARGENTINA, BOARD);
+        const legacy = await service.search(ARGENTINA);
+
+        expect(provider.searchPage).not.toHaveBeenCalled();
+        expect(again.ids).toEqual(first.ids);
+        expect(legacy.total).toBe(2);
+      });
+
+      it("is not written when a run's full entry answers the board, which reuses it", async () => {
+        const provider = endless();
+        const { service, db } = buildHarness([provider]);
+        const run = await service.fetchPostings(ARGENTINA, RUN);
+        provider.searchPage.mockClear();
+
+        const board = await service.gather(ARGENTINA, BOARD);
+
+        expect(provider.searchPage).not.toHaveBeenCalled();
+        expect(board.ids).toEqual(run.postings.map((row) => row.id));
+        expect(db.fetches.map((row) => row.filter_key)).toEqual(['country=AR']);
+      });
+
+      it('is the full entry of a provider that never pages, which a run takes', async () => {
+        const capped = Object.assign(endless(), {
+          paging: { pageSize: 2, maxPages: 1 },
+        });
+        const unpaged = new ProviderB(async () => [
+          listing({ id: 'b', source: 'provider-b' }),
+        ]);
+        const { service, db } = buildHarness([capped, unpaged]);
+
+        await service.gather(ARGENTINA, BOARD);
+
+        expect(db.fetches.map((row) => row.filter_key)).toEqual([
+          'country=AR',
+          'country=AR',
+        ]);
+        capped.searchPage.mockClear();
+        unpaged.search.mockClear();
+        const run = await service.fetchPostings(ARGENTINA, RUN);
+
+        expect(run.providerCalls).toBe(0);
+        expect(capped.searchPage).not.toHaveBeenCalled();
+        expect(unpaged.search).not.toHaveBeenCalled();
+      });
+
+      it('is logged under the full key when JOBS_MAX_PAGES_PER_QUERY allows one page', async () => {
+        process.env.JOBS_MAX_PAGES_PER_QUERY = '1';
+        const provider = endless();
+        const { service, db } = buildHarness([provider]);
+
+        await service.gather(ARGENTINA, BOARD);
+
+        expect(db.fetches.map((row) => row.filter_key)).toEqual(['country=AR']);
+      });
+
+      it("is a miss in the run estimate, until a run's full entry is logged", async () => {
+        const provider = endless();
+        const { service } = buildHarness([provider]);
+        const estimate = () =>
+          service.countProviderMisses(['react'], null, false, ['AR']);
+
+        await service.gather(ARGENTINA, BOARD);
+        await expect(estimate()).resolves.toBe(1);
+
+        await service.fetchPostings(ARGENTINA, RUN);
+        await expect(estimate()).resolves.toBe(0);
+      });
     });
   });
 

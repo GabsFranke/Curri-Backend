@@ -51,6 +51,7 @@ import {
 import {
   ProviderQueryLogService,
   QueryFilterKey,
+  SINGLE_PAGE_FILTER_KEY_SUFFIX,
 } from '../postings/provider-query-log.service';
 import { DeduplicationService } from '../providers/deduplication.service';
 import { ProviderRegistry } from '../providers/provider-registry';
@@ -192,6 +193,12 @@ interface TaskFetch {
   /** Epoch ms by which every page of the task must have answered. */
   deadline: number;
   pages: FetchedPage[];
+  /**
+   * The query-log filter key the fetch is logged under: the task's own,
+   * or its single-page key ({@link SINGLE_PAGE_FILTER_KEY_SUFFIX}) when it
+   * reads page 1 only of a provider that pages for a run.
+   */
+  logKey: QueryFilterKey;
   /**
    * Set when a later page found the provider's allowance used up: the
    * pages fetched are kept but not logged, so the first search after the
@@ -470,7 +477,9 @@ export class JobSearchService {
    * The public board's search (a visitor's words, once per Location
    * country): the public-board providers only
    * ({@link getPublicBoardSources}; a provider kept off the board is never
-   * asked), page 1 of each task through the query log, answering when
+   * asked), page 1 of each task through the query log (a run's full entry
+   * first, then the board's single-page one, under which a provider that
+   * pages for runs logs its page 1: see {@link firstPage}), answering when
    * every task has settled or after `waitMs`, whichever comes first.
    *
    * - A provider that needs the end user, asked without one, only reads
@@ -824,7 +833,10 @@ export class JobSearchService {
    * with `paging`) depend on what the first returns, so they are not
    * pre-counted; a run reserves them from the user's budget as it fetches
    * them, only within the paging share of the budget
-   * (`JOBS_PAGING_BUDGET_MAX_CALLS`), and stops paging past it.
+   * (`JOBS_PAGING_BUDGET_MAX_CALLS`), and stops paging past it. The count
+   * is a run's: an entry holding the public board's page 1 only (its
+   * single-page key, {@link SINGLE_PAGE_FILTER_KEY_SUFFIX}) is a miss, as a
+   * run fetches the task again to page it.
    *
    * Accepted risk (security review L2): the query log is shared across
    * users, so a count below the number of triples tells the caller that
@@ -1139,21 +1151,35 @@ export class JobSearchService {
    * unless the task pages further. A `logOnly` task the log does not
    * answer is skipped, with no provider call and no log write: an empty
    * answer logged for it would hide the provider from every later search.
+   *
+   * A task that reads page 1 only of a provider that pages for a run
+   * ({@link readsFirstPageOnly}: the public board) logs it under its
+   * single-page key ({@link SINGLE_PAGE_FILTER_KEY_SUFFIX}), and reads the
+   * full entry first, then that one. Every other task reads and logs the
+   * full key only, so a run that pages never takes a board's single page
+   * for its whole answer.
    */
   private async firstPage(
     task: FanOutTask,
     call: FirstPageCall,
   ): Promise<TaskOutcome> {
+    const { filterKey } = task.query;
+    const singlePageKey = this.readsFirstPageOnly(task, call.pagingUser)
+      ? `${filterKey}${SINGLE_PAGE_FILTER_KEY_SUFFIX}`
+      : undefined;
+    const readKeys = singlePageKey ? [filterKey, singlePageKey] : [filterKey];
     if (call.refresh !== true) {
-      const fresh = await this.queryLog.getFresh(
-        task.provider.source,
-        task.query.text,
-        task.query.filterKey,
-        call.now,
-        this.queryLogTtlOf(task.provider),
-      );
-      if (fresh) {
-        return { cachedIds: fresh.posting_ids };
+      for (const key of readKeys) {
+        const fresh = await this.queryLog.getFresh(
+          task.provider.source,
+          task.query.text,
+          key,
+          call.now,
+          this.queryLogTtlOf(task.provider),
+        );
+        if (fresh) {
+          return { cachedIds: fresh.posting_ids };
+        }
       }
     }
     if (task.logOnly) {
@@ -1162,7 +1188,12 @@ export class JobSearchService {
     call.onCall();
     const deadline = Date.now() + call.timeoutMs;
     const first = await this.fetchPage(task, 1, deadline, call.client);
-    const fetched: TaskFetch = { task, deadline, pages: [first] };
+    const fetched: TaskFetch = {
+      task,
+      deadline,
+      pages: [first],
+      logKey: singlePageKey ?? filterKey,
+    };
     if (!this.pagesFurther(task, call.pagingUser)) {
       await this.logFetch(fetched);
     }
@@ -1408,6 +1439,23 @@ export class JobSearchService {
   }
 
   /**
+   * Whether a task reads page 1 only of a provider a run reads more pages
+   * of: the task does not page ({@link pagesFurther}: the public board,
+   * the legacy search), and the provider has `paging` with more than one
+   * page allowed (its `maxPages` and `JOBS_MAX_PAGES_PER_QUERY`). A
+   * provider that never pages has one page for every search, so its page
+   * is the full answer.
+   */
+  private readsFirstPageOnly(task: FanOutTask, pagingUser?: string): boolean {
+    const paging = providerTraits(task.provider).paging;
+    return (
+      !!paging &&
+      Math.min(paging.maxPages, this.maxPagesPerQuery) > 1 &&
+      !this.pagesFurther(task, pagingUser)
+    );
+  }
+
+  /**
    * Fetches the pages after the first of a task while every rule holds:
    * the page is within the provider's `paging.maxPages` and
    * `JOBS_MAX_PAGES_PER_QUERY`; the previous page said more follow, was
@@ -1539,16 +1587,18 @@ export class JobSearchService {
   }
 
   /**
-   * Logs a task's fetch: the posting ids of every page, in order. Only a
-   * successful first page gets here, so a failed task is retried next
-   * time. A fetch whose later page found the allowance used up is not
-   * logged either, nor one with a page the provider marked `incomplete`
-   * (its postings are kept and returned; the next search asks again).
+   * Logs a task's fetch under its `logKey`: the posting ids of every page,
+   * in order. Only a successful first page gets here, so a failed task is
+   * retried next time. A fetch whose later page found the allowance used
+   * up is not logged either, nor one with a page the provider marked
+   * `incomplete` (its postings are kept and returned; the next search asks
+   * again).
    */
   private async logFetch({
     task,
     pages,
     allowanceUsedUp,
+    logKey,
   }: TaskFetch): Promise<void> {
     if (allowanceUsedUp) {
       return;
@@ -1564,7 +1614,7 @@ export class JobSearchService {
       await this.queryLog.record(
         provider.source,
         query.text,
-        query.filterKey,
+        logKey,
         pages.flatMap((page) => page.rows.map((row) => row.id)),
       );
     } catch (error) {

@@ -12,9 +12,24 @@ import { normalizeSource } from './posting.mapper';
  * alphabetical order joined by `&`, `''` for none. Only the country (an ISO
  * code) and `remote: true` narrow a provider call; every other filter is
  * applied after the fetch. E.g. `''`, `'remote=true'`, `'country=AR'`,
- * `'country=AR&remote=true'`.
+ * `'country=AR&remote=true'`. An entry holding page 1 only of a provider
+ * that pages ends in {@link SINGLE_PAGE_FILTER_KEY_SUFFIX}.
  */
 export type QueryFilterKey = string;
+
+/**
+ * Appended to a {@link QueryFilterKey} for an entry that holds page 1 only
+ * of a provider that pages for a signed-in run: the public board (`gather`
+ * and the legacy `search`) reads one page per search, and a run with the
+ * same words and Location must not take that page for its whole answer.
+ * A lookup that will not page reads the full key first and then this one;
+ * a lookup that pages, and the run estimate ({@link countMisses} with the
+ * full keys), read the full key only, so a single-page entry is a miss for
+ * them. A provider that never pages (no paging, or one page at most) logs
+ * its one page under the full key. No filter key holds a `#`, so the two
+ * never collide.
+ */
+export const SINGLE_PAGE_FILTER_KEY_SUFFIX = '#single-page';
 
 /** A provider in {@link ProviderQueryLogService.countMisses}. */
 export interface QueryLogSource {
@@ -122,7 +137,9 @@ export class ProviderQueryLogService {
    * make, once per filter key (one per Location): the distinct `(source,
    * query, filter key)` triples with no fresh log entry (each source by its
    * own TTL), or every triple when `refresh` is set. Blank queries do not
-   * count. One count query per distinct TTL.
+   * count. One count query per distinct TTL. Only the keys passed count, so
+   * with full keys an entry under a single-page key
+   * ({@link SINGLE_PAGE_FILTER_KEY_SUFFIX}) is a miss.
    */
   async countMisses(
     queries: string[],
