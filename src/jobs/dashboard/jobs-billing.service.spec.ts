@@ -889,6 +889,31 @@ describe('JobsBillingService', () => {
     });
   });
 
+  describe('usageCostCents', () => {
+    const usages: TokenUsage[] = [
+      { model: 'quality-model', promptTokens: 2000, completionTokens: 100 },
+      { model: 'quality-model', promptTokens: 1000, completionTokens: 100 },
+      { model: 'fast-model', promptTokens: 500, completionTokens: 50 },
+    ];
+
+    it('is the cost a charge of the same usage deducts, priced quietly, with no deduction', async () => {
+      // quality: (2 + 1) + (1 + 1) = 5; fast: (0.5 + 0.5) / 10 = 0.1
+      expect(service.usageCostCents(usages)).toBe(5.1);
+      for (const call of billing.calculateCostInCents.mock.calls) {
+        expect(call[1]).toEqual({ quiet: true });
+      }
+      expect(billing.deductBalance).not.toHaveBeenCalled();
+
+      const summary = await service.chargeUsage(USER, usages, 'matching');
+      expect(summary.costCents).toBe(service.usageCostCents(usages));
+    });
+
+    it('is 0 for no usage', () => {
+      expect(service.usageCostCents([])).toBe(0);
+      expect(billing.calculateCostInCents).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getBalanceCents', () => {
     it('reads through the transaction client it is given, never another connection', async () => {
       const tx = {

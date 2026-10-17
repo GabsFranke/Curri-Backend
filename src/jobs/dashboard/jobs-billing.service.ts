@@ -423,6 +423,20 @@ export class JobsBillingService {
   }
 
   /**
+   * The cost of `usages` as {@link chargeUsage} sums it before its cap: each
+   * entry priced by `BillingService.calculateCostInCents` (quietly), added,
+   * rounded to 4 places. What a running match run has used so far, which
+   * its next chunk's balance check counts. 0 for no usage.
+   */
+  usageCostCents(usages: readonly TokenUsage[]): number {
+    return roundedSum(
+      usages.map((usage) =>
+        this.billingService.calculateCostInCents(usage, { quiet: true }),
+      ),
+    );
+  }
+
+  /**
    * Charges the summed cost of every usage entry in ONE `deductBalance` call.
    *
    * The work is already done when this runs, so a balance that dropped below

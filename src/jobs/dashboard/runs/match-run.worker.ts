@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { JobMatchRun, JobPosting, Prisma } from '@prisma/client';
+import { type JobMatchRun, type JobPosting, Prisma } from '@prisma/client';
 import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
@@ -18,7 +18,7 @@ import {
   listingForUser,
   isScorable,
 } from '../core/custom-description.util';
-import { JobsBillingService } from '../jobs-billing.service';
+import { JobsBillingService, type PricedJob } from '../jobs-billing.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
 import {
   type ScoreSettings,
@@ -63,6 +63,12 @@ interface MatchRunContext {
   controller: AbortController;
   /** The run's `skipped` after the start checks (before any extraction). */
   skippedAtStart: Prisma.InputJsonValue[];
+  /**
+   * The profile size a paid run's start checks priced its jobs with
+   * (`MatchPricingService.profileChars`), which prices each next chunk
+   * too; null for a free run, never priced.
+   */
+  profileChars: number | null;
 }
 
 /** What the finished chunks of a run add up to. */
@@ -73,11 +79,19 @@ interface ChunkTotals {
   cachedJobs: number;
 }
 
-/** A posting the run will score, as it will score it. */
+/**
+ * A posting the run will score, as it will score it, and as the start
+ * checks priced it (a {@link PricedJob}).
+ */
 interface RunJob {
   posting: JobPosting;
   listing: JobListing;
   contentHash: string;
+  /**
+   * Its requirements were cached when the start checks priced it; false
+   * for a free run, never priced.
+   */
+  cached: boolean;
 }
 
 /** The start checks' outcome: the jobs to score, or a stop. */
@@ -86,6 +100,8 @@ type StartCheck =
       kind: 'score';
       jobs: RunJob[];
       skipped: Prisma.InputJsonValue[];
+      /** See {@link MatchRunContext.profileChars}. */
+      profileChars: number | null;
     }
   | {
       kind: 'stop';
@@ -146,7 +162,14 @@ function isServerResolved(run: JobMatchRun): boolean {
  *    progress is visible while it runs. After each chunk, in one guarded
  *    transaction, the chunk's scores again and the run totals summed over
  *    every finished chunk (`usage` included, critic fix V2): totals only
- *    grow. The lease is checked between chunks.
+ *    grow. The lease is checked between chunks. Before each chunk after
+ *    the first, a paid run checks the balance again
+ *    ({@link MatchRunWorker.balanceCovers}): the user may have spent it
+ *    elsewhere meanwhile (the agent chat deducts from the balance without
+ *    counting Jobs reservations). When it no longer covers what the run
+ *    used plus the next chunk's estimate, the jobs not scored yet are
+ *    skipped as `INSUFFICIENT_BALANCE`, as the start checks skip them, and
+ *    the run completes with what it scored.
  * 3. Paid: charges once (`MatchRunSettlementService.chargeOnce`), then the
  *    compare-and-set to `completed`; its winner settles.
  *
@@ -240,6 +263,7 @@ export class MatchRunWorker {
       scoredPostings: new Set(),
       controller,
       skippedAtStart: check.skipped,
+      profileChars: check.profileChars,
     };
     const totals: ChunkTotals = {
       scored: 0,
@@ -255,6 +279,20 @@ export class MatchRunWorker {
     ) {
       controller.signal.throwIfAborted();
       const chunk = check.jobs.slice(start, start + MAX_JOBS_PER_MATCH);
+      if (start > 0 && !(await this.balanceCovers(context, totals, chunk))) {
+        const rest = check.jobs.slice(start);
+        if (!(await this.skipUnaffordable(context, totals, rest))) {
+          controller.abort(new RunLeaseLostError(run.id));
+          this.logger.warn(
+            `Match run ${run.id} stopped before skipping what the balance no longer covers: its lease was lost`,
+          );
+          return;
+        }
+        this.logger.log(
+          `Match run ${run.id} stops after ${start} of ${check.jobs.length} job(s): the balance no longer covers the next chunk; ${rest.length} skipped as INSUFFICIENT_BALANCE`,
+        );
+        break;
+      }
       const result = await this.scoreChunk(context, chunk);
       if (!(await this.writeChunkFinal(context, result, totals))) {
         controller.abort(new RunLeaseLostError(run.id));
@@ -342,8 +380,11 @@ export class MatchRunWorker {
       SkippedPostingReason,
       'INSUFFICIENT_BALANCE' | 'COST_LIMIT'
     > = 'INSUFFICIENT_BALANCE';
+    /** `candidates` priced, in the same order (a paid run only). */
+    let priced: PricedJob[] = [];
+    let profileChars: number | null = null;
     if (!run.free && candidates.length > 0) {
-      const [priced, profileChars] = await Promise.all([
+      [priced, profileChars] = await Promise.all([
         this.pricing.price(
           candidates.map((candidate) => ({
             posting_id: candidate.posting.id,
@@ -352,18 +393,7 @@ export class MatchRunWorker {
         ),
         this.pricing.profileChars(userId),
       ]);
-      // Only the running run of the other lane can be charged before this
-      // one ends; queued runs start after it.
-      const others = (
-        await this.userState.activeRuns(this.prisma, userId)
-      ).filter(
-        (other) => other.lane !== run.lane && other.status === 'running',
-      );
-      const available = Math.max(
-        0,
-        (await this.billing.getBalanceCents(userId)) -
-          (await this.userState.heldCents(this.prisma, userId, others)),
-      );
+      const available = await this.availableCents(run);
       const costLimit = Math.min(...costLimits);
       shortBy = costLimit < available ? 'COST_LIMIT' : 'INSUFFICIENT_BALANCE';
       const prefix = this.billing.largestAffordablePrefix(
@@ -403,12 +433,105 @@ export class MatchRunWorker {
     return {
       kind: 'score',
       skipped,
-      jobs: scored.map(({ posting, custom_description }) => ({
+      profileChars,
+      // `scored` is a prefix of `candidates`, so `priced` lines up with it.
+      jobs: scored.map(({ posting, custom_description }, index) => ({
         posting,
         listing: listingForUser(posting, custom_description),
         contentHash: contentHashForUser(posting, custom_description),
+        cached: priced[index]?.cached ?? false,
       })),
     };
+  }
+
+  /**
+   * What the user's balance can still pay for `run`: the balance minus
+   * what the running run of the other lane and the paid runs that ended
+   * uncharged hold (`JobsUserStateService.heldCents`), never below 0. Only
+   * the running run of the other lane can be charged before this one ends;
+   * queued runs start after it. `run`'s own reservation is not counted:
+   * it is what this amount is checked against.
+   */
+  private async availableCents(run: JobMatchRun): Promise<number> {
+    const userId = run.auth0_user_id;
+    const others = (
+      await this.userState.activeRuns(this.prisma, userId)
+    ).filter((other) => other.lane !== run.lane && other.status === 'running');
+    return Math.max(
+      0,
+      (await this.billing.getBalanceCents(userId)) -
+        (await this.userState.heldCents(this.prisma, userId, others)),
+    );
+  }
+
+  /**
+   * Whether a paid run can afford its next chunk: the balance available to
+   * it now ({@link availableCents}, as the start checks read it) covers the
+   * usage it recorded so far (`JobsBillingService.usageCostCents`, the cost
+   * its charge sums) plus `chunk`'s estimate
+   * (`JobsBillingService.estimateRunCostCents`, priced as the start checks
+   * priced it). The run is charged only when it ends, so the balance still
+   * holds what it used. A free run is never checked (always true).
+   */
+  private async balanceCovers(
+    context: MatchRunContext,
+    totals: ChunkTotals,
+    chunk: readonly PricedJob[],
+  ): Promise<boolean> {
+    const { run, profileChars } = context;
+    if (run.free || profileChars === null) {
+      return true;
+    }
+    const usedCents = this.billing.usageCostCents(totals.usage);
+    const nextCents = this.billing.estimateRunCostCents(chunk, {
+      profileChars,
+    });
+    const available = await this.availableCents(run);
+    const covered = new Prisma.Decimal(usedCents)
+      .plus(nextCents)
+      .lessThanOrEqualTo(available);
+    if (!covered) {
+      this.logger.log(
+        `Match run ${run.id}: ${available} cents available, below the ${usedCents} cents used plus the ${nextCents} cents of its next chunk`,
+      );
+    }
+    return covered;
+  }
+
+  /**
+   * Skips `rest` (the jobs not scored yet) as `INSUFFICIENT_BALANCE` once
+   * the balance no longer covers them ({@link balanceCovers}), in one
+   * statement written only while this worker owns the run, after the skips
+   * of the start checks and of the finished chunks.
+   *
+   * @returns false when the lease was lost (nothing written)
+   */
+  private async skipUnaffordable(
+    context: MatchRunContext,
+    totals: ChunkTotals,
+    rest: readonly RunJob[],
+  ): Promise<boolean> {
+    const { run } = context;
+    const now = new Date();
+    const guard = await this.prisma.jobMatchRun.updateMany({
+      where: { id: run.id, ...leaseHeld(now) },
+      data: {
+        lease_expires_at: leaseExpiry(now),
+        skipped: [
+          ...context.skippedAtStart,
+          ...totals.failedIds.map((postingId) =>
+            skippedJson({ postingId, reason: 'EXTRACTION_FAILED' }),
+          ),
+          ...rest.map((job) =>
+            skippedJson({
+              postingId: job.posting.id,
+              reason: 'INSUFFICIENT_BALANCE',
+            }),
+          ),
+        ],
+      },
+    });
+    return guard.count > 0;
   }
 
   /** The user's scoring settings now (the defaults without a row). */

@@ -118,6 +118,8 @@ describe('MatchRunWorker', () => {
   let billing: {
     getBalanceCents: jest.Mock;
     largestAffordablePrefix: jest.Mock;
+    estimateRunCostCents: jest.Mock;
+    usageCostCents: jest.Mock;
   };
   let userState: { activeRuns: jest.Mock; heldCents: jest.Mock };
   let postings: JobPosting[];
@@ -305,6 +307,13 @@ describe('MatchRunWorker', () => {
           }
           return { jobs: fits, costCents: cost(fits) };
         },
+      ),
+      // One cent per job, as the prefix prices them.
+      estimateRunCostCents: jest.fn((jobs: PricedJob[]) => jobs.length),
+      // One cent per job scored: its judge call.
+      usageCostCents: jest.fn(
+        (usages: TokenUsage[]) =>
+          usages.filter((usage) => usage.model === JUDGE.model).length,
       ),
     };
     userState = {
@@ -668,6 +677,194 @@ describe('MatchRunWorker', () => {
       expect(matching.matchJobs).toHaveBeenCalledTimes(1);
       expect(events).not.toContain(FINAL_WRITE);
       expect(settlement.chargeOnce).not.toHaveBeenCalled();
+    });
+
+    it('stops before chunk 2 once the balance was spent during chunk 1, skipping the rest as INSUFFICIENT_BALANCE and charging chunk 1 only', async () => {
+      let balance = 1000;
+      billing.getBalanceCents.mockImplementation(() =>
+        Promise.resolve(balance),
+      );
+      // The user spends in the agent chat while chunk 1 runs.
+      afterEvent = (index) => {
+        if (index === 49) balance = 60;
+      };
+
+      await executed();
+
+      expect(matching.matchJobs).toHaveBeenCalledTimes(1);
+      // 50 used plus 50 for the next chunk is more than the 60 left.
+      expect(billing.usageCostCents).toHaveBeenCalledWith(
+        expect.arrayContaining([JUDGE]),
+      );
+      expect(
+        (billing.usageCostCents.mock.calls[0] as [TokenUsage[]])[0],
+      ).toHaveLength(100);
+      expect(billing.estimateRunCostCents).toHaveBeenCalledWith(
+        expect.any(Array),
+        { profileChars: PROFILE_CHARS },
+      );
+      expect(
+        (billing.estimateRunCostCents.mock.calls[0] as [PricedJob[]])[0].map(
+          (job) => job.listing?.id,
+        ),
+      ).toEqual(postings.slice(50, 100).map((p) => p.external_id));
+      expect(run).toMatchObject({ status: 'completed', scored: 50 });
+      expect(run.skipped).toEqual(
+        postings
+          .slice(50)
+          .map((p) => ({ postingId: p.id, reason: 'INSUFFICIENT_BALANCE' })),
+      );
+      // Charged once, for what chunk 1 recorded.
+      expect(run.usage).toHaveLength(100);
+      expect(settlement.chargeOnce).toHaveBeenCalledTimes(1);
+      expect(events.filter((event) => event === FINAL_WRITE)).toHaveLength(1);
+      expect(events.slice(-3)).toEqual([
+        'charge',
+        'status:completed',
+        'settle',
+      ]);
+    });
+
+    it('scores a chunk the balance covers exactly, then stops before the next one', async () => {
+      let balance = 1000;
+      billing.getBalanceCents.mockImplementation(() =>
+        Promise.resolve(balance),
+      );
+      afterEvent = (index) => {
+        if (index === 49) balance = 100;
+      };
+
+      await executed();
+
+      // Before chunk 2: 50 + 50 = 100 fits; before chunk 3: 100 + 20 does not.
+      expect(matching.matchJobs).toHaveBeenCalledTimes(2);
+      expect(run).toMatchObject({ status: 'completed', scored: 100 });
+      expect(run.skipped).toEqual(
+        postings
+          .slice(100)
+          .map((p) => ({ postingId: p.id, reason: 'INSUFFICIENT_BALANCE' })),
+      );
+      expect(settlement.chargeOnce).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the skips of the start checks and of failed extractions when it stops', async () => {
+      run.posting_ids = [...run.posting_ids, 'gone'];
+      failing.add(postings[3].external_id);
+      let balance = 1000;
+      billing.getBalanceCents.mockImplementation(() =>
+        Promise.resolve(balance),
+      );
+      afterEvent = (index) => {
+        if (index === 49) balance = 0;
+      };
+
+      await executed();
+
+      expect(run.skipped).toEqual([
+        { postingId: 'gone', reason: 'NOT_FOUND' },
+        { postingId: postings[3].id, reason: 'EXTRACTION_FAILED' },
+        ...postings
+          .slice(50)
+          .map((p) => ({ postingId: p.id, reason: 'INSUFFICIENT_BALANCE' })),
+      ]);
+      expect(run).toMatchObject({ status: 'completed', scored: 49 });
+    });
+
+    it('scores every chunk while the balance covers them, never counting its own reservation against itself', async () => {
+      // 120 cents: exactly this run's reservation, which it may spend.
+      billing.getBalanceCents.mockResolvedValue(120);
+      userState.activeRuns.mockResolvedValue([
+        {
+          id: 'run-1',
+          lane: 'bulk',
+          status: 'running',
+          free: false,
+          estimated_cost_cents: new Prisma.Decimal(120),
+        },
+        {
+          id: 'queued-card',
+          lane: 'single',
+          status: 'queued',
+          free: false,
+          estimated_cost_cents: new Prisma.Decimal(30),
+        },
+      ]);
+
+      await executed();
+
+      expect(matching.matchJobs).toHaveBeenCalledTimes(3);
+      expect(run).toMatchObject({ status: 'completed', scored: 120 });
+      expect(run.skipped).toEqual([]);
+      // Once at the start, then before chunks 2 and 3.
+      expect(billing.getBalanceCents).toHaveBeenCalledTimes(3);
+      expect(
+        billing.estimateRunCostCents.mock.calls.map(
+          (call: unknown[]) => (call[0] as PricedJob[]).length,
+        ),
+      ).toEqual([50, 20]);
+      expect(
+        billing.usageCostCents.mock.calls.map(
+          (call: unknown[]) => (call[0] as TokenUsage[]).length,
+        ),
+      ).toEqual([100, 200]);
+      for (const call of userState.heldCents.mock.calls) {
+        expect(call[2]).toEqual([]);
+      }
+    });
+
+    it('prices each next chunk as the start checks priced it, cached requirements included', async () => {
+      pricing.price.mockImplementation((list: Array<{ posting: JobPosting }>) =>
+        Promise.resolve(
+          list.map((item, index) => ({
+            listing: item.posting,
+            cached: index % 2 === 0,
+          })),
+        ),
+      );
+
+      await executed();
+
+      const [chunk2] = billing.estimateRunCostCents.mock.calls[0] as [
+        PricedJob[],
+      ];
+      expect(chunk2.map((job) => job.cached)).toEqual(
+        Array.from({ length: 50 }, (_, index) => (50 + index) % 2 === 0),
+      );
+      expect(pricing.price).toHaveBeenCalledTimes(1);
+    });
+
+    it('never checks the balance of a free run', async () => {
+      run.free = true;
+      billing.getBalanceCents.mockResolvedValue(0);
+
+      await executed();
+
+      expect(matching.matchJobs).toHaveBeenCalledTimes(3);
+      expect(run).toMatchObject({ status: 'completed', scored: 120 });
+      expect(billing.getBalanceCents).not.toHaveBeenCalled();
+      expect(billing.estimateRunCostCents).not.toHaveBeenCalled();
+      expect(billing.usageCostCents).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing more and charges nothing once the lease is lost before the skip is written', async () => {
+      let balance = 1000;
+      billing.getBalanceCents.mockImplementation(() => {
+        if (balance === 0) {
+          // Recovered by another request while the balance was read.
+          run.status = 'failed';
+        }
+        return Promise.resolve(balance);
+      });
+      afterEvent = (index) => {
+        if (index === 49) balance = 0;
+      };
+
+      await executed();
+
+      expect(matching.matchJobs).toHaveBeenCalledTimes(1);
+      expect(run.skipped).toEqual([]);
+      expect(settlement.chargeOnce).not.toHaveBeenCalled();
+      expect(settlement.settleEnded).not.toHaveBeenCalled();
     });
   });
 
