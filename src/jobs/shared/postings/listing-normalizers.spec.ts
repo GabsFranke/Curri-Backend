@@ -10,6 +10,7 @@ import {
   numberArray,
   numericJobId,
   remoteLocationText,
+  storableCut,
   storableText,
   stringArray,
   stringOr,
@@ -163,6 +164,22 @@ describe('listing normalizers', () => {
     expect(storableText('plain')).toBe('plain');
     const once = storableText('x\u0000\udc00y');
     expect(storableText(once)).toBe(once);
+  });
+
+  it('cuts a storable text to a length without leaving half of an emoji', () => {
+    // The cut at 3 would keep the first half of the emoji: it is dropped.
+    expect(storableCut('ab\u{1F600}cd', 3)).toBe('ab');
+    expect(storableCut('ab\u{1F600}cd', 4)).toBe('ab\u{1F600}');
+    expect(storableCut('abcdef', 4)).toBe('abcd');
+    expect(storableCut('short', 50)).toBe('short');
+    expect(storableCut('abc', 0)).toBe('');
+    // Made storable first: the NUL goes before the cut counts.
+    expect(storableCut('a\u0000b\ud83dcd', 3)).toBe('ab�');
+    for (const max of [1, 2, 3, 4, 5, 6]) {
+      const cut = storableCut('\u{1F600}\u{1F600}\u{1F600}', max);
+      expect(cut.length).toBeLessThanOrEqual(max);
+      expect(/\p{Cs}/u.test(cut)).toBe(false);
+    }
   });
 
   it('reads numeric job ids', () => {

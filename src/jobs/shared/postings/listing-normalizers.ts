@@ -192,6 +192,17 @@ export function storableText(text: string): string {
   );
 }
 
+/**
+ * `text` as the database takes it ({@link storableText}), cut to at most
+ * `max` UTF-16 code units. A cut that would keep only the first half of a
+ * surrogate pair (an emoji) drops that half too, so the cut text is still
+ * storable: it holds no lone surrogate.
+ */
+export function storableCut(text: string, max: number): string {
+  const cut = storableText(text).slice(0, Math.max(0, max));
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
 /** A provider job id (a positive integer, or digits) as a string; null otherwise. */
 export function numericJobId(value: unknown): string | null {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {

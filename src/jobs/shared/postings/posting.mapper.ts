@@ -11,7 +11,7 @@ import { isCountryCode } from '../countries/countries.util';
 import { matchWordSet } from '../providers/feed-search.util';
 import { httpUrlOrEmpty } from '../providers/safe-url.util';
 import { jobContentHash } from './content-hash.util';
-import { storableText } from './listing-normalizers';
+import { storableCut, storableText } from './listing-normalizers';
 import {
   MAX_YEARS_EXPERIENCE,
   classifySeniority,
@@ -158,7 +158,8 @@ export function normalizeSource(source: string): string {
  * - `description_complete` is false only for a listing that says its
  *   description is an excerpt (`descriptionComplete: false`).
  * - `description` is capped at {@link POSTING_DESCRIPTION_MAX_CHARS}, one
- *   character short when the cut would split an emoji, and
+ *   character short when the cut would split an emoji ({@link storableCut}),
+ *   and
  *   `content_hash` is {@link jobContentHash} of the stored title, company and
  *   description, so it equals the requirements-cache key the matcher computes
  *   from {@link postingToListing}.
@@ -203,14 +204,10 @@ export function listingToPostingData(
 
   const title = storableOr(listing.title, '');
   const company = storableOr(listing.company, '');
-  let description = storableOr(listing.description, '').slice(
-    0,
+  const description = storableCut(
+    typeof listing.description === 'string' ? listing.description : '',
     POSTING_DESCRIPTION_MAX_CHARS,
   );
-  if (/[\uD800-\uDBFF]$/.test(description)) {
-    // The cut split an emoji: a storable text has no lone surrogate.
-    description = description.slice(0, -1);
-  }
   const isRemote = inferRemote(listing);
   const posted = postedSalary(listing, toUsd);
   const restrictions = isRemote

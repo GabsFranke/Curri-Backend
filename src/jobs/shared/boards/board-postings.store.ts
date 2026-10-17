@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { jobContentHash } from '../postings/content-hash.util';
-import { storableText } from '../postings/listing-normalizers';
+import { storableCut, storableText } from '../postings/listing-normalizers';
 import { extractMinYearsExperience } from '../postings/posting-classifier.util';
 import { POSTING_DESCRIPTION_MAX_CHARS } from '../postings/posting.constants';
 import type { UsdConverter } from '../postings/posting.mapper';
@@ -464,8 +464,8 @@ export class BoardPostingsStore {
           if (!posting) {
             return [];
           }
-          const description = storableText(outcome.description).slice(
-            0,
+          const description = storableCut(
+            outcome.description,
             POSTING_DESCRIPTION_MAX_CHARS,
           );
           return [
