@@ -139,6 +139,17 @@ Search and match runs start in process after the request's 202 (`src/jobs/dashbo
 
 On shutdown (SIGTERM on deploys and scale-in) the web service runs its shutdown hooks: no new run worker starts, the sweeper and the cleanup stop their cron, and running workers are left to their leases.
 
+### 1.5 Fixed outbound IP (Careerjet)
+
+Careerjet answers only requests from IP addresses registered with it. The web service therefore sends every outbound request from one static IP, `35.184.137.44` (set up 2026-10-17):
+
+- `curri-egress-ip`: the reserved static external IP in us-central1.
+- `curri-router` with `curri-nat`: Cloud NAT on the `default` network for the primary range of the `default` subnet, using only that IP. Private Google Access is on for that subnet, so traffic to Google APIs does not go through the NAT.
+- The service step uses Direct VPC egress on that subnet with `--vpc-egress=all-traffic` (instead of the VPC connector).
+- With all traffic sent to the VPC, Cloud Run's built-in Cloud SQL socket (`/cloudsql/...`) does not connect (a known limitation), so `DATABASE_URL` in `curri-backend-secrets` names the instance's private IP, `10.85.0.3:5432`, with `sslmode=require`. The board index job keeps its VPC connector with `private-ranges-only`; it reaches the same private IP through it and calls no keyed source, so it needs no fixed IP.
+
+A Careerjet 403 that names an IP other than `35.184.137.44` means a request left another way, for example a deploy that put the connector back.
+
 ## 2. Environment variables
 
 "Service" is the `curri-backend` web service, "Job" the `curri-board-index` job. Required means production does not work as intended without it; every other variable is optional and has the default shown. Times are in milliseconds unless the name says otherwise.
