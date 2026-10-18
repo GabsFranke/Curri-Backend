@@ -407,7 +407,7 @@ describe('JobsFeedController (HTTP)', () => {
 
       const args = prisma.userJobState.findMany.mock.calls[0][0];
       expect(args.where.auth0_user_id).toBe(USER);
-      expect(args.where.AND[0]).toEqual({ hidden_at: null });
+      expect(args.where.AND[0]).toEqual({ hidden_at: null, applied_at: null });
       expect(args.where.AND).toHaveLength(2);
       expect(args.orderBy[0]).toEqual({ first_found_at: 'desc' });
       expect(args).toMatchObject({ skip: 0, take: 20 });
@@ -679,7 +679,7 @@ describe('JobsFeedController (HTTP)', () => {
       getFeed.mockRestore();
     });
 
-    it('parses the boolean exclusions for view all', async () => {
+    it('parses the boolean exclusions for view all (hideApplied is accepted and changes nothing)', async () => {
       await request(app.getHttpServer())
         .get(`${BASE}/feed`)
         .query({
@@ -693,7 +693,7 @@ describe('JobsFeedController (HTTP)', () => {
 
       const { where } = prisma.userJobState.findMany.mock.calls[0][0];
       expect(where.AND).toEqual([
-        { hidden_at: null },
+        { hidden_at: null, applied_at: null },
         { posting: { posted_at: { gte: expect.any(Date) } } },
         {
           posting: {
@@ -726,7 +726,6 @@ describe('JobsFeedController (HTTP)', () => {
           },
         },
         { seen_at: null },
-        { applied_at: null },
       ]);
     });
 
@@ -782,7 +781,11 @@ describe('JobsFeedController (HTTP)', () => {
         .expect(200);
 
       const args = prisma.userJobState.findMany.mock.calls[0][0];
-      expect(args.where).toEqual({ auth0_user_id: USER, hidden_at: null });
+      expect(args.where).toEqual({
+        auth0_user_id: USER,
+        hidden_at: null,
+        applied_at: null,
+      });
       expect(response.body).toEqual({
         total: 1,
         workplace: { remote: 1, onsite: 0 },

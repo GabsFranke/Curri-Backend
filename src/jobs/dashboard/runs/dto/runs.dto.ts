@@ -222,7 +222,7 @@ export class FreeMatchOutcomeDto {
   @ApiProperty({
     type: [String],
     description:
-      'Postings chosen for the free match: top N of this run by relevance, not hidden',
+      'Postings chosen for the free match: top N of this run by relevance, neither hidden nor applied',
   })
   postingIds: string[];
 
@@ -564,7 +564,7 @@ export class AutoScoreOutcomeDto {
 
   @ApiProperty({
     description:
-      'Found by this run, unscored, pass the filters, not hidden, scorable',
+      'Found by this run, unscored, pass the filters, neither hidden nor applied, scorable',
   })
   candidates: number;
 

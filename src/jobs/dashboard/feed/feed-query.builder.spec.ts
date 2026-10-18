@@ -75,7 +75,7 @@ describe('buildFeedQuery', () => {
     expect(query).toEqual({
       where: {
         auth0_user_id: USER,
-        AND: [{ hidden_at: null }, POSTED_WITHIN_60],
+        AND: [{ hidden_at: null, applied_at: null }, POSTED_WITHIN_60],
       },
       orderBy: [
         { first_found_at: 'desc' },
@@ -91,7 +91,7 @@ describe('buildFeedQuery', () => {
 
   describe('view (with datePosted any, so only the view condition remains)', () => {
     it.each<[FeedQueryDto['view'], Prisma.UserJobStateWhereInput]>([
-      ['all', { hidden_at: null }],
+      ['all', { hidden_at: null, applied_at: null }],
       ['saved', { saved_at: { not: null } }],
       ['applied', { applied_at: { not: null } }],
       ['hidden', { hidden_at: { not: null } }],
@@ -105,11 +105,18 @@ describe('buildFeedQuery', () => {
         expect(json).not.toContain('hidden_at');
       }
     });
+
+    it('saved and hidden views do not exclude applied postings', () => {
+      for (const view of ['saved', 'hidden'] as const) {
+        const json = JSON.stringify(conditionsOf({ view }));
+        expect(json).not.toContain('applied_at');
+      }
+    });
   });
 
   describe('datePosted', () => {
     it.each<[FeedQueryDto['view'], Prisma.UserJobStateWhereInput[]]>([
-      ['all', [{ hidden_at: null }, POSTED_WITHIN_60]],
+      ['all', [{ hidden_at: null, applied_at: null }, POSTED_WITHIN_60]],
       ['saved', [{ saved_at: { not: null } }]],
       ['applied', [{ applied_at: { not: null } }]],
       ['hidden', [{ hidden_at: { not: null } }]],
@@ -130,7 +137,7 @@ describe('buildFeedQuery', () => {
       '%s: posted within %i days, postings without a date excluded',
       (datePosted, days) => {
         expect(conditionsOf({ datePosted })).toEqual([
-          { hidden_at: null },
+          { hidden_at: null, applied_at: null },
           { posting: { posted_at: { gte: daysAgo(days) } } },
         ]);
         expect(conditionsOf({ view: 'saved', datePosted })).toEqual([
@@ -142,7 +149,7 @@ describe('buildFeedQuery', () => {
 
     it('any: no date condition, in every view', () => {
       expect(conditionsOf({ datePosted: 'any' })).toEqual([
-        { hidden_at: null },
+        { hidden_at: null, applied_at: null },
       ]);
       expect(conditionsOf({ view: 'hidden', datePosted: 'any' })).toEqual([
         { hidden_at: { not: null } },
@@ -234,7 +241,6 @@ describe('buildFeedQuery', () => {
       ],
       ['hideStale: not "may be closed"', { hideStale: true }, NOT_STALE],
       ['hideViewed', { hideViewed: true }, { seen_at: null }],
-      ['hideApplied', { hideApplied: true }, { applied_at: null }],
       [
         'sources',
         { sources: ['jsearch', 'fixture'] },
@@ -300,7 +306,7 @@ describe('buildFeedQuery', () => {
       ],
     ])('%s', (_label, params, condition) => {
       expect(conditionsOf({ ...params, datePosted: 'any' })).toEqual([
-        { hidden_at: null },
+        { hidden_at: null, applied_at: null },
         condition,
       ]);
     });
@@ -320,9 +326,13 @@ describe('buildFeedQuery', () => {
         'hideViewed and hideApplied false',
         { hideViewed: false, hideApplied: false },
       ],
+      [
+        'hideApplied (view all already leaves applied postings out)',
+        { hideApplied: true },
+      ],
     ])('%s is no filter', (_label, params) => {
       expect(conditionsOf({ ...params, datePosted: 'any' })).toEqual([
-        { hidden_at: null },
+        { hidden_at: null, applied_at: null },
       ]);
     });
 
@@ -344,7 +354,7 @@ describe('buildFeedQuery', () => {
     });
 
     it.each(['saved', 'applied', 'hidden'] as const)(
-      'hideViewed and hideApplied apply to view all only (%s)',
+      'hideViewed applies to view all only, hideApplied to no view (%s)',
       (view) => {
         expect(
           conditionsOf({
@@ -363,13 +373,19 @@ describe('buildFeedQuery', () => {
           'p-1',
           'p-2',
         ]),
-      ).toEqual([{ hidden_at: null }, { posting_id: { in: ['p-1', 'p-2'] } }]);
+      ).toEqual([
+        { hidden_at: null, applied_at: null },
+        { posting_id: { in: ['p-1', 'p-2'] } },
+      ]);
     });
 
     it('free-text filters that matched nothing keep no posting', () => {
       expect(
         conditionsOf({ datePosted: 'any', titleIncludes: ['cobol'] }, []),
-      ).toEqual([{ hidden_at: null }, { posting_id: { in: [] } }]);
+      ).toEqual([
+        { hidden_at: null, applied_at: null },
+        { posting_id: { in: [] } },
+      ]);
     });
 
     it('combines every condition with AND (salary, date and stale ORs side by side)', () => {
@@ -393,11 +409,10 @@ describe('buildFeedQuery', () => {
       );
 
       expect(conditions).toEqual([
-        { hidden_at: null },
+        { hidden_at: null, applied_at: null },
         POSTED_WITHIN_60,
         NOT_STALE,
         { seen_at: null },
-        { applied_at: null },
         { posting: { is_remote: true } },
         { posting: { employment_type: { in: ['FULLTIME'] } } },
         { posting: { seniority: { in: ['senior'] } } },
@@ -543,7 +558,7 @@ describe('buildTermMatchQuery', () => {
     expect(textOf(sql)).toBe(
       [
         SELECT,
-        'AND s.hidden_at IS NULL',
+        'AND s.hidden_at IS NULL AND s.applied_at IS NULL',
         `AND (p.posted_at IS NULL OR p.posted_at >= ${SINCE})`,
         'AND (p.title ~* $3)',
         'AND NOT (p.title ~* $4)',
@@ -573,13 +588,13 @@ describe('buildTermMatchQuery', () => {
     [
       'an explicit window drops undated postings',
       { datePosted: 'week' },
-      `AND s.hidden_at IS NULL AND p.posted_at >= ${SINCE} AND (p.title ~* $3)`,
+      `AND s.hidden_at IS NULL AND s.applied_at IS NULL AND p.posted_at >= ${SINCE} AND (p.title ~* $3)`,
       [USER, daysAgo(7), termsPattern(['Go'])],
     ],
     [
       'datePosted any has no date rule',
       { datePosted: 'any' },
-      'AND s.hidden_at IS NULL AND (p.title ~* $2)',
+      'AND s.hidden_at IS NULL AND s.applied_at IS NULL AND (p.title ~* $2)',
       [USER, termsPattern(['Go'])],
     ],
     [
@@ -626,7 +641,7 @@ describe('buildTermMatchQuery', () => {
 
 describe('feedViewWhere', () => {
   it.each<[FeedQueryDto['view'] & string, Prisma.UserJobStateWhereInput]>([
-    ['all', { hidden_at: null }],
+    ['all', { hidden_at: null, applied_at: null }],
     ['saved', { saved_at: { not: null } }],
     ['applied', { applied_at: { not: null } }],
     ['hidden', { hidden_at: { not: null } }],
@@ -657,13 +672,14 @@ describe('feed counts', () => {
     });
   });
 
-  it('new: entered with the latest run, never seen, not hidden', () => {
+  it('new: entered with the latest run, never seen, neither hidden nor applied', () => {
     const startedAt = daysAgo(1);
     expect(newCountWhere(USER, startedAt)).toEqual({
       auth0_user_id: USER,
       first_found_at: { gte: startedAt },
       seen_at: null,
       hidden_at: null,
+      applied_at: null,
     });
   });
 });
@@ -688,12 +704,14 @@ describe('feed flags', () => {
       ],
       ['seen', { seen_at: NOW }, RUN_STARTED, false],
       ['hidden', { hidden_at: NOW }, RUN_STARTED, false],
+      ['applied', { applied_at: NOW }, RUN_STARTED, false],
       ['no finished run', {}, null, false],
     ])('%s', (_label, overrides, startedAt, expected) => {
       const row = {
         first_found_at: RUN_STARTED,
         seen_at: null,
         hidden_at: null,
+        applied_at: null,
         ...overrides,
       };
       expect(isNewState(row, startedAt)).toBe(expected);

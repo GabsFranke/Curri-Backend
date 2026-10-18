@@ -563,7 +563,7 @@ describe('SearchRunWorker', () => {
       run.auto_free_match = true;
     });
 
-    it('starts the free match on the top 25 visible postings of this run, never on an excerpt', async () => {
+    it('starts the free match on the top 25 postings of this run in view all (neither hidden nor applied), never on an excerpt', async () => {
       await worker.run('run-1');
 
       expect(prisma.userJobState.findMany).toHaveBeenCalledWith({
@@ -571,6 +571,7 @@ describe('SearchRunWorker', () => {
           auth0_user_id: USER,
           last_run_id: 'run-1',
           hidden_at: null,
+          applied_at: null,
           NOT: EXCERPT_ONLY_WHERE,
         },
         orderBy: { relevance_rank: 'asc' },

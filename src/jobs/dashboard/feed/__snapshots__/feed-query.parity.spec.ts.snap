@@ -24,6 +24,7 @@ exports[`dashboard feed query parity (snapshot taken before the move) defaults 1
     "where": {
       "AND": [
         {
+          "applied_at": null,
           "hidden_at": null,
         },
         {
@@ -72,6 +73,7 @@ exports[`dashboard feed query parity (snapshot taken before the move) eligible c
     "where": {
       "AND": [
         {
+          "applied_at": null,
           "hidden_at": null,
         },
         {
@@ -147,6 +149,7 @@ exports[`dashboard feed query parity (snapshot taken before the move) every free
     "where": {
       "AND": [
         {
+          "applied_at": null,
           "hidden_at": null,
         },
         {
@@ -199,7 +202,7 @@ exports[`dashboard feed query parity (snapshot taken before the move) every free
     FROM "user_content"."user_job_states" AS s
     JOIN "user_content"."job_postings" AS p ON p.id = s.posting_id
     WHERE s.auth0_user_id = $1
-      AND s.hidden_at IS NULL
+      AND s.hidden_at IS NULL AND s.applied_at IS NULL
       AND p.posted_at >= $2::timestamptz AT TIME ZONE 'UTC' AND (p.title ~* $3) AND NOT (p.title ~* $4) AND (p.title ~* $5 OR p.description ~* $6) AND NOT (p.title ~* $7 OR p.description ~* $8) AND (p.company ~* $9) AND NOT (p.company ~* $10) AND (p.location ~* $11)
   ",
     "values": [
@@ -243,6 +246,7 @@ exports[`dashboard feed query parity (snapshot taken before the move) excludeWor
     "where": {
       "AND": [
         {
+          "applied_at": null,
           "hidden_at": null,
         },
         {
@@ -298,6 +302,7 @@ exports[`dashboard feed query parity (snapshot taken before the move) hideStale,
     "where": {
       "AND": [
         {
+          "applied_at": null,
           "hidden_at": null,
         },
         {
@@ -366,9 +371,6 @@ exports[`dashboard feed query parity (snapshot taken before the move) hideStale,
         },
         {
           "seen_at": null,
-        },
-        {
-          "applied_at": null,
         },
       ],
       "auth0_user_id": "auth0|parity-user",
@@ -488,6 +490,7 @@ exports[`dashboard feed query parity (snapshot taken before the move) remote fal
     "where": {
       "AND": [
         {
+          "applied_at": null,
           "hidden_at": null,
         },
         {
@@ -568,6 +571,7 @@ exports[`dashboard feed query parity (snapshot taken before the move) remote tru
     "where": {
       "AND": [
         {
+          "applied_at": null,
           "hidden_at": null,
         },
         {
@@ -681,6 +685,7 @@ exports[`dashboard feed query parity (snapshot taken before the move) salary con
     "where": {
       "AND": [
         {
+          "applied_at": null,
           "hidden_at": null,
         },
         {

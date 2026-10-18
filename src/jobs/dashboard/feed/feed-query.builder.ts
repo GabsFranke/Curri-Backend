@@ -104,6 +104,7 @@ export type FeedFlagRow = Pick<
   | 'first_found_at'
   | 'seen_at'
   | 'hidden_at'
+  | 'applied_at'
   | 'match_score'
   | 'match_scored_at'
   | 'match_profile_fingerprint'
@@ -125,15 +126,16 @@ export type FeedFlagRow = Pick<
  * Feed `where`, `orderBy` and paging for one request (filters contract 2.4).
  * Pure: no I/O, every age rule measured from `ctx.now`.
  *
- * - view: `all` = not hidden; `saved`, `applied`, `hidden` = that timestamp
- *   set (saved and applied postings stay in their views when hidden).
+ * - view: `all` = neither hidden nor applied; `saved`, `applied`, `hidden`
+ *   = that timestamp set (saved and applied postings stay in their views
+ *   when hidden).
  * - `datePosted`: an explicit window keeps postings posted within it (no
  *   posted date is excluded); `any` is no limit. Absent: view `all` drops
  *   postings posted more than 60 days ago (no posted date is kept), other
  *   views have no limit.
  * - `hideStale` drops "may be closed" postings ({@link isStalePosting});
- *   `hideViewed` and `hideApplied` drop seen and applied rows, in view `all`
- *   only.
+ *   `hideViewed` drops seen rows, in view `all` only. `hideApplied` has no
+ *   effect: view `all` already leaves applied rows out.
  * - `eligibleCountries` and `excludeWorldwide`: see
  *   {@link eligibilityCondition}.
  * - `remote` = `is_remote`; `employmentTypes` = `employment_type IN (...)`;
@@ -237,6 +239,7 @@ export function newCountWhere(
     first_found_at: { gte: latestRunStartedAt },
     seen_at: null,
     hidden_at: null,
+    applied_at: null,
   };
 }
 
@@ -255,17 +258,22 @@ export function feedCountWheres(userId: string): FeedCountWheres {
 /**
  * "New" (D11): the posting entered the feed with the latest completed or
  * partial run (`first_found_at >= run.started_at`), was never opened and is
- * not hidden. False when there is no such run.
+ * neither hidden nor applied (so it is in view `all`). False when there is
+ * no such run.
  */
 export function isNewState(
-  row: Pick<FeedFlagRow, 'first_found_at' | 'seen_at' | 'hidden_at'>,
+  row: Pick<
+    FeedFlagRow,
+    'first_found_at' | 'seen_at' | 'hidden_at' | 'applied_at'
+  >,
   latestRunStartedAt: Date | null,
 ): boolean {
   return (
     latestRunStartedAt !== null &&
     row.first_found_at.getTime() >= latestRunStartedAt.getTime() &&
     row.seen_at === null &&
-    row.hidden_at === null
+    row.hidden_at === null &&
+    row.applied_at === null
   );
 }
 
@@ -358,7 +366,7 @@ export function scoreOutdatedReason(
  * reads only the rows the feed query can keep.
  */
 const VIEW_SQL: Record<FeedView, Prisma.Sql> = {
-  all: Prisma.sql`s.hidden_at IS NULL`,
+  all: Prisma.sql`s.hidden_at IS NULL AND s.applied_at IS NULL`,
   saved: Prisma.sql`s.saved_at IS NOT NULL`,
   applied: Prisma.sql`s.applied_at IS NOT NULL`,
   hidden: Prisma.sql`s.hidden_at IS NOT NULL`,
@@ -411,7 +419,7 @@ function viewCondition(view: FeedView): Prisma.UserJobStateWhereInput {
     case 'hidden':
       return { hidden_at: { not: null } };
     case 'all':
-      return { hidden_at: null };
+      return { hidden_at: null, applied_at: null };
   }
 }
 
@@ -438,8 +446,8 @@ function datePostedConditions(
 /**
  * The posting conditions of {@link postingFilterParts}, each as its own
  * `posting` condition, with the user conditions in their places:
- * `hideViewed` and `hideApplied` after `hideStale`, `matchTiers` after
- * `sources`, the free-text ids last.
+ * `hideViewed` after `hideStale`, `matchTiers` after `sources`, the
+ * free-text ids last.
  */
 function filterConditions(
   params: FeedQueryDto,
@@ -456,9 +464,6 @@ function filterConditions(
   posting(parts.notStale);
   if (view === 'all' && params.hideViewed === true) {
     conditions.push({ seen_at: null });
-  }
-  if (view === 'all' && params.hideApplied === true) {
-    conditions.push({ applied_at: null });
   }
   posting(parts.remote);
   posting(parts.employmentTypes);

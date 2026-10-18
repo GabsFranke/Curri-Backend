@@ -181,9 +181,9 @@ export function autoScoreJson(
  * that pass the run's filters, best matches first, up to the limit.
  *
  * Candidates: the run's rows (`last_run_id`) that pass the feed query of
- * the filter snapshot (view `all`, so not hidden and posted in the last 60
- * days unless the filters say otherwise; `matchTiers` ignored) and are
- * unscored, by `relevance_rank`. The snapshot, not the current draft,
+ * the filter snapshot (view `all`, so neither hidden nor applied, and
+ * posted in the last 60 days unless the filters say otherwise;
+ * `matchTiers` ignored) and are unscored, by `relevance_rank`. The snapshot, not the current draft,
  * decides: the search ran with it, and the user pressed Search with it
  * visible. The rows are read and classified first, through the pool
  * ({@link classifyRows}); `MatchQueueService.enqueueAuto` then decides

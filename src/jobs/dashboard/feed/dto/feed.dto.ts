@@ -255,7 +255,8 @@ export class FeedQueryDto {
   hideViewed?: boolean;
 
   @ApiPropertyOptional({
-    description: "'true' = drop postings the user applied to (view all only)",
+    description:
+      'No effect: view all already leaves applied postings out. Still accepted so older clients that send it are not refused.',
     type: String,
     enum: ['true', 'false'],
   })
@@ -437,7 +438,7 @@ export class FeedItemDto {
 
   @ApiProperty({
     description:
-      'Entered the feed with the latest completed or partial run, never opened, not hidden',
+      'Entered the feed with the latest completed or partial run, never opened, neither hidden nor applied',
   })
   isNew: boolean;
 
