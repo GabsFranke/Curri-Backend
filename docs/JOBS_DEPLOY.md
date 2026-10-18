@@ -147,6 +147,7 @@ Careerjet answers only requests from IP addresses registered with it. The web se
 - `curri-router` with `curri-nat`: Cloud NAT on the `default` network for the primary range of the `default` subnet, using only that IP. Private Google Access is on for that subnet, so traffic to Google APIs does not go through the NAT.
 - The service step uses Direct VPC egress on that subnet with `--vpc-egress=all-traffic` (instead of the VPC connector).
 - With all traffic sent to the VPC, Cloud Run's built-in Cloud SQL socket (`/cloudsql/...`) does not connect (a known limitation), so `DATABASE_URL` in `curri-backend-secrets` names the instance's private IP, `10.85.0.3:5432`, with `sslmode=require`. The board index job keeps its VPC connector with `private-ranges-only`; it reaches the same private IP through it and calls no keyed source, so it needs no fixed IP.
+- Prisma reads `sslmode=require` as libpq does (encrypted, certificate not verified). The LangGraph checkpointer opens its own `pg` pool, and `pg` alone reads `require` as `verify-full`, which rejects the instance's certificate ("unable to verify the first certificate") and fails every chat. So the checkpointer adds `uselibpqcompat=true` to the URL (`src/common/utils/pg-connection.utils.ts`).
 
 A Careerjet 403 that names an IP other than `35.184.137.44` means a request left another way, for example a deploy that put the connector back.
 
