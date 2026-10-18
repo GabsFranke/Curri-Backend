@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { LoggerService } from 'src/logger/logger.service';
 import { getErrorMessage } from '../../common/utils/error.utils';
+import { pgConnectionString } from '../../common/utils/pg-connection.utils';
 
 /**
  * The LangGraph Postgres checkpointer (its own `pg` pool), set up on first
@@ -49,7 +50,9 @@ export class LangGraphCheckpointerService implements OnApplicationShutdown {
       }
 
       this.logger.log(`Initializing LangGraph PostgreSQL checkpointer...`);
-      this.checkpointer = PostgresSaver.fromConnString(databaseUrl);
+      this.checkpointer = PostgresSaver.fromConnString(
+        pgConnectionString(databaseUrl),
+      );
 
       // Setup the checkpointer tables if they don't exist
       await this.checkpointer.setup();

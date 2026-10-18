@@ -41,6 +41,16 @@ describe('LangGraphCheckpointerService', () => {
     jest.restoreAllMocks();
   });
 
+  it('opens its pool with libpq sslmode meanings, so sslmode=require does not verify the Cloud SQL certificate', async () => {
+    const service = (await compile()).get(LangGraphCheckpointerService);
+
+    await service.getCheckpointer();
+
+    expect(fromConnString).toHaveBeenCalledWith(
+      'postgresql://test:test@localhost:5432/db?uselibpqcompat=true',
+    );
+  });
+
   it('ends its pool on app.close() only after the HTTP server closed, so an agent chat stream still served keeps it', async () => {
     const app = (await compile()).createNestApplication({ logger: false });
     await app.init();

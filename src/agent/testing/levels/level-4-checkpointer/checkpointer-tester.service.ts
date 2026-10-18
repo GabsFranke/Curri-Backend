@@ -7,6 +7,7 @@ import { CheckpointerTestResult } from '../../shared/interfaces';
 import { HumanMessage, BaseMessageLike } from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
+import { pgConnectionString } from '../../../../common/utils/pg-connection.utils';
 import { StateGraph, Annotation, START, END } from '@langchain/langgraph';
 import { ToolNode } from '@langchain/langgraph/prebuilt';
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
@@ -65,7 +66,9 @@ export class CheckpointerTesterService extends BaseTesterService<
       }
 
       this.logger.debug('Initializing PostgreSQL checkpointer...');
-      this.checkpointer = PostgresSaver.fromConnString(databaseUrl);
+      this.checkpointer = PostgresSaver.fromConnString(
+        pgConnectionString(databaseUrl),
+      );
 
       // Setup tables
       await this.checkpointer.setup();
