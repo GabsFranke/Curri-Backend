@@ -222,6 +222,18 @@ export class JobsFeedController {
     return this.statesService.markApplied(req.user.auth0_user_id, postingId);
   }
 
+  @Delete('postings/:postingId/applied')
+  @ApiOperation({ summary: 'Unmark the posting as applied (idempotent)' })
+  @ApiParam(POSTING_PARAM)
+  @ApiOkResponse({ type: JobStateResponseDto })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND: not in the feed' })
+  unmarkApplied(
+    @Req() req: AuthenticatedRequest,
+    @Param('postingId', ParseUUIDPipe) postingId: string,
+  ): Promise<JobStateResponseDto> {
+    return this.statesService.unmarkApplied(req.user.auth0_user_id, postingId);
+  }
+
   @Put('postings/:postingId/description')
   @ApiOperation({
     summary:

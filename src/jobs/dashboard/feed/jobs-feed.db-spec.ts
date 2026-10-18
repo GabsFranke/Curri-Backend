@@ -1093,6 +1093,22 @@ describe('jobs feed on a real database (5899)', () => {
       expect(names((await feed.getFeed(USER, {})).items)).toContain('P2');
     });
 
+    it('applied removes from view all, unmark applied restores (idempotent)', async () => {
+      await states.markApplied(USER, ids[2]);
+      expect(names((await feed.getFeed(USER, {})).items)).toEqual([
+        'P1',
+        'P5',
+        'P3',
+        'P6',
+      ]);
+
+      for (let i = 0; i < 2; i++) {
+        const cleared = await states.unmarkApplied(USER, ids[2]);
+        expect(cleared.state.appliedAt).toBeNull();
+      }
+      expect(names((await feed.getFeed(USER, {})).items)).toContain('P2');
+    });
+
     it('another user cannot act on a posting outside their feed', async () => {
       const error = await states
         .save(OTHER, ids[2])

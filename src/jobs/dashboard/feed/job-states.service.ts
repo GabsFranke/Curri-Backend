@@ -60,6 +60,14 @@ export class JobStatesService {
     return this.setOnce(userId, postingId, 'applied_at');
   }
 
+  /** `DELETE postings/:postingId/applied`. */
+  unmarkApplied(
+    userId: string,
+    postingId: string,
+  ): Promise<JobStateResponseDto> {
+    return this.clear(userId, postingId, 'applied_at');
+  }
+
   /**
    * `PUT postings/:postingId/description`: stores the full description the
    * user pasted (already cleaned and length-checked by the DTO), replacing

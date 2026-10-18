@@ -65,6 +65,7 @@ const ROUTES: Array<[method: 'get' | 'post' | 'put' | 'delete', path: string]> =
     ['post', `${BASE}/postings/${POSTING}/hide`],
     ['delete', `${BASE}/postings/${POSTING}/hide`],
     ['post', `${BASE}/postings/${POSTING}/applied`],
+    ['delete', `${BASE}/postings/${POSTING}/applied`],
     ['put', `${BASE}/postings/${POSTING}/description`],
     ['delete', `${BASE}/postings/${POSTING}/description`],
     ['post', `${BASE}/postings/${POSTING}/tailor`],
@@ -965,6 +966,7 @@ describe('JobsFeedController (HTTP)', () => {
     it.each([
       ['save', 'savedAt'],
       ['hide', 'hiddenAt'],
+      ['applied', 'appliedAt'],
     ] as const)(
       'DELETE %s clears the mark, twice in a row',
       async (action, field) => {
