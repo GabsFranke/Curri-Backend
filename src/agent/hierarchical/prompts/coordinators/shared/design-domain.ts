@@ -5,6 +5,8 @@
  * that is shared across all design domain agents (coordinator and specialists).
  */
 
+import { AVAILABLE_FONTS } from '../../../../../common/config/fonts';
+
 /**
  * Core template system architecture and contracts
  */
@@ -28,7 +30,8 @@ Curri uses a two-layer template system for CV generation:
 
 ## Required CV Sections
 
-All templates MUST include these sections with \`render_section\` blocks:
+All templates MUST include placeholders for these 11 sections (\`{{#> section "name"}}{{/section}}\` in the layout):
+- \`about_me\` - Name, target job title and contact details
 - \`summary\` - Professional summary or objective
 - \`experience\` - Work experience entries
 - \`education\` - Educational background
@@ -51,7 +54,7 @@ Templates work with a structured CV data schema:
 
 ### Data Binding Requirements
 - All dynamic content uses Handlebars expressions: \`{{data_path}}\`
-- Array items require proper indexing: \`{{experience.[0].title}}\`
+- Array items require proper indexing: \`{{experience.[0].job_title}}\`
 - Nested data maintains correct paths
 - Conditional rendering uses Handlebars helpers
 
@@ -95,13 +98,15 @@ style_variables:
 - Data paths match the CV profile schema exactly
 - Conditional rendering uses proper Handlebars helpers (\`{{#if}}\`, \`{{#each}}\`)
 - Empty states handled gracefully
-- All data-path attributes set correctly for frontend editing
+- Elements that display user data carry \`data-editable\` and a valid \`data-path\` for frontend editing
 
 **Example**:
 \`\`\`handlebars
-<h1 data-path="about_me.full_name">{{about_me.full_name}}</h1>
+<h1 data-editable data-path="about_me.full_name">{{about_me.full_name}}</h1>
 {{#each experience}}
-  <div data-path="experience.[{{@index}}].title">{{title}}</div>
+  <div data-deletable-item>
+    <h3 data-editable data-path="experience.{{@index}}.job_title">{{job_title}}</h3>
+  </div>
 {{/each}}
 \`\`\`
 
@@ -109,17 +114,15 @@ style_variables:
 **Purpose**: Enable users to delete array items from the frontend
 
 **Requirements**:
-- All array items MUST have a delete button
-- Delete buttons MUST have \`data-delete-path\` attribute
-- Path format: \`section_name.[index]\` (e.g., \`experience.[0]\`)
-- Delete buttons should be visually subtle but accessible
+- The direct child element of each \`{{#each}}\` loop MUST carry the \`data-deletable-item\` attribute
+- Each loop body has exactly ONE root element (the deletable container)
+- Auto-fix adds \`data-deletable-item\` to the loop's direct child if it is missing
 - Functionality works for all repeating sections
 
 **Example**:
 \`\`\`handlebars
 {{#each experience}}
-  <div class="experience-item">
-    <button class="delete-btn" data-delete-path="experience.[{{@index}}]">×</button>
+  <div class="experience-item" data-deletable-item>
     <!-- item content -->
   </div>
 {{/each}}
@@ -129,7 +132,7 @@ style_variables:
 **Purpose**: Ensure correct data binding for array items and nested structures
 
 **Requirements**:
-- Array items use proper indexing: \`[{{@index}}]\`
+- Array items use the dot form with the loop index: \`section.{{@index}}.field\` (not the bracket form \`section.[{{@index}}]\`)
 - Nested arrays maintain correct paths through all levels
 - Data binding works at all nesting levels
 - Paths are consistent between data-path attributes and Handlebars expressions
@@ -137,11 +140,9 @@ style_variables:
 **Example**:
 \`\`\`handlebars
 {{#each projects}}
-  <div data-path="projects.[{{@index}}]">
-    <h3 data-path="projects.[{{@index}}].name">{{name}}</h3>
-    {{#each technologies}}
-      <span data-path="projects.[{{@index}}].technologies.[{{@index}}]">{{this}}</span>
-    {{/each}}
+  <div data-deletable-item>
+    <h3 data-editable data-path="projects.{{@index}}.project_name">{{project_name}}</h3>
+    <p data-editable data-path="projects.{{@index}}.description">{{description}}</p>
   </div>
 {{/each}}
 \`\`\`
@@ -150,26 +151,7 @@ style_variables:
 
 Templates can ONLY use these font values in style_variables:
 
-**Sans-Serif**:
-- 'Inter', sans-serif
-- 'Roboto', sans-serif
-- 'Open Sans', sans-serif
-- 'Lato', sans-serif
-- 'Montserrat', sans-serif
-- 'Poppins', sans-serif
-- 'Raleway', sans-serif
-
-**Serif**:
-- 'Merriweather', serif
-- 'Playfair Display', serif
-- 'Lora', serif
-- 'PT Serif', serif
-- 'Crimson Text', serif
-
-**Monospace**:
-- 'Roboto Mono', monospace
-- 'Source Code Pro', monospace
-- 'Courier New', monospace
+${AVAILABLE_FONTS.map((font) => `- ${font.value}`).join('\n')}
 
 ## CSS Variable Conversion
 

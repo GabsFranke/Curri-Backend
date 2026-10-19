@@ -99,7 +99,7 @@ create_template({
 })
 \`\`\`
 - Returns template_id for use in subsequent steps
-- Initializes empty layout with all 10 section placeholders
+- Initializes empty layout with all 11 section placeholders
 - Initializes empty sections object
 - Initializes empty CSS layers
 - Applies style_variables from specified styles
@@ -112,7 +112,7 @@ set_layout({
 })
 \`\`\`
 - Layout defines the structural container (header, columns, grid)
-- Must include placeholders for all 10 required sections
+- Must include placeholders for all 11 required sections
 - Use \`{{#> section 'section_name'}}{{/section}}\` syntax
 - **NO user data expressions** in layout (only structure)
 - **NO data-path attributes** in layout
@@ -196,7 +196,6 @@ set_style_variables({ template_id: "...", variables: { colors: {...}, typography
 - Typography base styles (font families, base sizes)
 - Spacing between sections
 - Header/footer positioning
-- Responsive breakpoints
 - Overall page constraints (A4 size, margins)
 
 **Example Global CSS:**
@@ -209,7 +208,7 @@ set_style_variables({ template_id: "...", variables: { colors: {...}, typography
 
 .cv-body {
   display: grid;
-  grid-template-columns: 300px 1fr;
+  grid-template-columns: var(--layout-sidebar-width) 1fr;
   gap: var(--layout-gap);
 }
 
@@ -229,7 +228,7 @@ h1, h2, h3 {
 **Example Section CSS (experience):**
 \`\`\`css
 .job-card {
-  border-left: 3px solid var(--colors-primary);
+  border-left: var(--layout-accent-border-width) solid var(--colors-primary);
   padding-left: var(--layout-indent);
   margin-bottom: var(--layout-item-gap);
 }

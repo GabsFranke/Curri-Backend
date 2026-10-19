@@ -102,7 +102,7 @@ get_section_item("experience", "canonical-id-123")  // Full details of top match
       {
         "section_key": "summary",
         "content": {
-          "text": "Senior Full Stack Developer with 5+ years building scalable web applications using React, Node.js, and TypeScript. Proven expertise in cloud infrastructure (AWS), containerization (Docker), and CI/CD pipeline implementation."
+          "text": "Senior Full Stack Developer building scalable web applications using React, Node.js, and TypeScript. Hands-on experience with cloud infrastructure (AWS), containerization (Docker), and CI/CD pipeline implementation."
         }
       },
       {

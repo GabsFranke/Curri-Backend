@@ -94,7 +94,7 @@ I can also show you a few palette options to choose from."
 
 ---
 
-## Example 3: Specific Color Request
+## Example 4: Specific Color Request
 
 **User Request:** "Change the accent color to green"
 
@@ -117,7 +117,7 @@ Sending to TemplateEngineer now."
 
 ---
 
-## Example 4: Rich Creative Design Specification
+## Example 5: Rich Creative Design Specification
 
 **User Request:** "Create a bold, artistic CV for a photographer - something unconventional with gradients and visual flair"
 
