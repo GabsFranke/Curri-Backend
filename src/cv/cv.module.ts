@@ -28,6 +28,7 @@ import { CssValidationService } from './css-validation.service';
 import { TemplateCssService } from './template-css.service';
 import { TemplateCompositionService } from './template-composition.service';
 import { ThumbnailController } from './thumbnail.controller';
+import { CvSeniorityBackfillService } from './cv-seniority-backfill.service';
 
 import { LoggerModule } from 'src/logger/logger.module';
 
@@ -66,6 +67,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     CssValidationService,
     TemplateCssService,
     TemplateCompositionService,
+    CvSeniorityBackfillService,
     PrismaService, // Provide PrismaService directly if not using DatabaseModule for it here
   ],
   exports: [
