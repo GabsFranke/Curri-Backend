@@ -418,10 +418,14 @@ describe('MatchRunSettlementService', () => {
       expect(userState.giveBackFreeScores).toHaveBeenCalledTimes(1);
     });
 
-    it('charges every terminal paid run whose charge has not gone through', async () => {
+    it('settles every terminal run not settled yet: charges a paid one, gives a free one its unused free scores back', async () => {
       prisma.jobMatchRun.findMany
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ id: 'unpaid-1' }, { id: 'unpaid-2' }]);
+        .mockResolvedValueOnce([
+          { id: 'unpaid-1', free: false },
+          { id: 'free-1', free: true },
+          { id: 'unpaid-2', free: false },
+        ]);
       prisma.jobMatchRun.findUnique.mockImplementation(
         ({ where }: { where: { id: string } }) =>
           Promise.resolve(runRow({ id: where.id })),
@@ -432,11 +436,10 @@ describe('MatchRunSettlementService', () => {
       expect(prisma.jobMatchRun.findMany).toHaveBeenNthCalledWith(2, {
         where: {
           auth0_user_id: USER,
-          free: false,
           charged_at: null,
           status: { in: ['completed', 'failed', 'cancelled'] },
         },
-        select: { id: true },
+        select: { id: true, free: true },
       });
       expect(
         billing.chargeUsage.mock.calls.map(([, , , , options]) => options),
@@ -444,6 +447,17 @@ describe('MatchRunSettlementService', () => {
         { idempotencyKey: 'jobs-match-run:unpaid-1', maxCostCents: 2.5 },
         { idempotencyKey: 'jobs-match-run:unpaid-2', maxCostCents: 2.5 },
       ]);
+      expect(tx.jobMatchRun.updateMany).toHaveBeenCalledTimes(1);
+      expect(tx.jobMatchRun.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: 'free-1',
+            free: true,
+            charged_at: null,
+          }),
+        }),
+      );
+      expect(userState.giveBackFreeScores).toHaveBeenCalledTimes(1);
     });
   });
 });

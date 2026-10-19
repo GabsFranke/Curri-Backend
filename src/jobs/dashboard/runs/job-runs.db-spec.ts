@@ -3633,7 +3633,7 @@ describe('job runs on a real database (5899)', () => {
         });
       });
 
-      it('the jobs_free_scores migration adds jobs_used (0 for new rows) and counts every existing claim as all 25 used', async () => {
+      it('a claim row written without a count (the previous revision, during a deploy) reads as every free score used', async () => {
         const column = await h.prisma.$queryRaw<
           Array<{ is_nullable: string; column_default: string | null }>
         >`
@@ -3643,14 +3643,61 @@ describe('job runs on a real database (5899)', () => {
             AND table_name = 'jobs_free_match_claims'
             AND column_name = 'jobs_used'
         `;
-        expect(column).toEqual([{ is_nullable: 'NO', column_default: '0' }]);
+        expect(column).toEqual([{ is_nullable: 'NO', column_default: '25' }]);
 
         const userId = await createUser({ freeScores: true });
-        // A claim of the free match as an older release stored it.
-        await h.prisma.jobsFreeMatchClaim.create({
-          data: { auth0_user_id: userId },
+        // The insert of the previous revision's free match claim.
+        await h.prisma.$executeRaw`
+          INSERT INTO "user_content"."jobs_free_match_claims"
+            (auth0_user_id, claimed_at)
+          VALUES (${userId}, CURRENT_TIMESTAMP)
+        `;
+
+        expect(await claimOf(userId)).toBe(FREE_SCORES);
+        expect(await h.userState.freeScoresLeft(userId)).toBe(0);
+        const status = new JobsStatusService(
+          h.prisma,
+          h.userState,
+          h.jobSearch,
+        );
+        expect(await status.getStatus(userId)).toMatchObject({
+          freeScoresLeft: 0,
+          freeMatchAvailable: false,
+          freeMatchUsed: true,
         });
-        expect(await claimOf(userId)).toBe(0);
+      });
+
+      it('the jobs_free_scores migration marks every ended free run settled, and only those', async () => {
+        const userId = await createUser();
+        const [a, b, c, d] = await seedMany(userId, 4);
+        const finished = new Date(Date.now() - 3 * HOUR);
+        const run = (data: Partial<Prisma.JobMatchRunUncheckedCreateInput>) =>
+          h.prisma.jobMatchRun.create({
+            data: {
+              auth0_user_id: userId,
+              status: 'completed',
+              posting_ids: [],
+              total: 1,
+              ...data,
+            },
+          });
+        // Free match runs of the previous revision: never settled.
+        const ended = await run({
+          free: true,
+          posting_ids: [a],
+          finished_at: finished,
+        });
+        const undated = await run({
+          free: true,
+          status: 'cancelled',
+          posting_ids: [b],
+        });
+        const queued = await run({
+          free: true,
+          status: 'queued',
+          posting_ids: [c],
+        });
+        const unpaid = await run({ posting_ids: [d], finished_at: finished });
         const sql = readFileSync(
           join(
             __dirname,
@@ -3658,27 +3705,114 @@ describe('job runs on a real database (5899)', () => {
           ),
           'utf8',
         );
-        // The column is in place: only the backfill runs again, rolled back
-        // so no other row of this database changes.
+        // The column is in place: only the runs update runs again, rolled
+        // back so no other row of this database changes.
         const update = sql.slice(sql.indexOf('UPDATE'));
-        expect(update).toContain('"jobs_used" = 25');
+        expect(update).toContain('"job_match_runs"');
         const rollback = new Error('rollback');
 
-        let backfilled: number | null = null;
+        let after: Array<{
+          id: string;
+          charged_at: Date | null;
+          cost_cents: Prisma.Decimal | null;
+        }> = [];
         await expect(
           h.prisma.$transaction(async (tx) => {
             await tx.$executeRawUnsafe(update);
-            backfilled = (
-              await tx.jobsFreeMatchClaim.findUniqueOrThrow({
-                where: { auth0_user_id: userId },
-              })
-            ).jobs_used;
+            after = await tx.jobMatchRun.findMany({
+              where: { auth0_user_id: userId },
+              select: { id: true, charged_at: true, cost_cents: true },
+            });
             throw rollback;
           }),
         ).rejects.toBe(rollback);
 
-        expect(backfilled).toBe(FREE_SCORES);
-        expect(await claimOf(userId)).toBe(0);
+        const byId = new Map(after.map((row) => [row.id, row]));
+        expect(byId.get(ended.id)?.charged_at).toEqual(finished);
+        expect(byId.get(ended.id)?.cost_cents?.toNumber()).toBe(0);
+        expect(byId.get(undated.id)?.charged_at).not.toBeNull();
+        expect(byId.get(undated.id)?.cost_cents?.toNumber()).toBe(0);
+        expect(byId.get(queued.id)?.charged_at).toBeNull();
+        expect(byId.get(unpaid.id)).toMatchObject({
+          charged_at: null,
+          cost_cents: null,
+        });
+      });
+
+      it('the recovery settles a free run that ended without its settlement, giving its unused free scores back once', async () => {
+        const userId = await createUser({ freeScores: true });
+        await setFreeScoresUsed(userId, 3);
+        const postingIds = await seedMany(userId, 3);
+        // Its worker died between the terminal compare-and-set and the
+        // settlement (or the settlement failed).
+        const run = await h.prisma.jobMatchRun.create({
+          data: {
+            auth0_user_id: userId,
+            status: 'completed',
+            posting_ids: postingIds,
+            total: 3,
+            scored: 1,
+            free: true,
+            finished_at: new Date(),
+          },
+        });
+
+        await Promise.all([
+          h.settlement.recoverExpired(userId),
+          h.settlement.recoverExpired(userId),
+        ]);
+        await h.matchRuns.get(userId, run.id);
+
+        expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES - 1);
+        const settled = await runOf(run.id);
+        expect(settled.charged_at).not.toBeNull();
+        expect(settled.cost_cents?.toNumber()).toBe(0);
+        expect(await chargesOf(userId)).toHaveLength(0);
+      });
+
+      it('a second auto-score call for a search run (a zombie worker) gets its free auto run back, with no paid run after it', async () => {
+        const userId = await createUser({
+          balanceCents: 1000,
+          freeScores: true,
+        });
+        await setFreeScoresUsed(userId, FREE_SCORES - 2);
+        const postingIds = await seedMany(userId, 4);
+        const search = await h.prisma.jobSearchRun.create({
+          data: {
+            auth0_user_id: userId,
+            status: 'completed',
+            queries: ['zombie'],
+          },
+        });
+        const states = await h.prisma.userJobState.findMany({
+          where: { auth0_user_id: userId, posting_id: { in: postingIds } },
+          select: { posting_id: true, custom_description: true, posting: true },
+        });
+        const byId = new Map(states.map((row) => [row.posting_id, row]));
+        const jobs = await h.pricing.price(
+          postingIds.map((id) => byId.get(id)!),
+        );
+        const input = (): AutoEnqueueInput => ({
+          searchRunId: search.id,
+          limitAtStartCents: 500,
+          readCandidates: candidatesOf(jobs),
+          selection: { kind: 'auto', searchRunId: search.id, filters: {} },
+        });
+
+        const first = await h.queue.enqueueAuto(userId, input());
+        expect(first.run).toMatchObject({ free: true, total: 2 });
+        expect(await h.userState.freeScoresLeft(userId)).toBe(0);
+
+        const second = await h.queue.enqueueAuto(userId, input());
+
+        expect(second.run?.id).toBe(first.run?.id);
+        expect(second).toMatchObject({ queued: 2, candidates: 2 });
+        expect(
+          await h.prisma.jobMatchRun.count({
+            where: { search_run_id: search.id },
+          }),
+        ).toBe(1);
+        h.scheduler.clear();
       });
     });
 

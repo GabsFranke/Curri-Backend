@@ -156,8 +156,13 @@ export class MatchRunSettlementService {
    *    `failed` with `INTERRUPTED` through a per-run compare-and-set; the
    *    caller that won it settles it ({@link settleEnded}). Queued runs
    *    have no lease and are never interrupted for waiting.
-   * 2. Every terminal paid run not yet charged (a crash before the charge,
-   *    or a failed charge) is charged through {@link chargeOnce}.
+   * 2. Every terminal run not yet settled (`charged_at` NULL: a crash
+   *    between its terminal compare-and-set and its settlement, or a
+   *    settlement that failed) is settled ({@link settleEnded}): a paid run
+   *    is charged, a free run gives back its unused free scores. Both are
+   *    idempotent, so a run another caller settles meanwhile is left as it
+   *    is. The free runs that ended before free runs were settled were
+   *    marked settled by the `jobs_free_scores` migration.
    *
    * The queue pumps the lanes this leaves idle (`MatchQueueService.recover`).
    */
@@ -182,17 +187,16 @@ export class MatchRunSettlementService {
       }
     }
 
-    const unpaid = await this.prisma.jobMatchRun.findMany({
+    const unsettled = await this.prisma.jobMatchRun.findMany({
       where: {
         auth0_user_id: userId,
-        free: false,
         charged_at: null,
         status: { in: [...TERMINAL_MATCH_RUN_STATUSES] },
       },
-      select: { id: true },
+      select: { id: true, free: true },
     });
-    for (const { id } of unpaid) {
-      await this.chargeOnce(id);
+    for (const run of unsettled) {
+      await this.settleEnded(run);
     }
   }
 
