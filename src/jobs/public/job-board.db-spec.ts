@@ -85,6 +85,8 @@ const END_USER = `zz-board-test-${RUN}-end-user`;
 const STATS = `zz-board-test-${RUN}-stats`;
 /** Company job board sites of the stats' check date (board_index_sites). */
 const STATS_SITES = [`${STATS}-warm-old`, `${STATS}-warm`, `${STATS}-cold`];
+/** Exactly 2,000 jobs, then one more: when the base counts as capped. */
+const CAP = `zz-board-test-${RUN}-cap`;
 const SOURCES = [
   BOARD,
   OPEN,
@@ -96,6 +98,7 @@ const SOURCES = [
   SLOW,
   END_USER,
   STATS,
+  CAP,
 ];
 const USER = `auth0|board-test-${RUN}`;
 const DAY = 24 * 60 * 60 * 1000;
@@ -658,6 +661,45 @@ describe('the public job board on a real database (5899)', () => {
         baseCapped: false,
       });
     });
+  });
+
+  it('is capped only when more than 2,000 jobs match: not at exactly 2,000, and at 2,001 it keeps the newest 2,000', async () => {
+    const urlPrefix = `https://jobs.example/${RUN}/cap/`;
+    const seed = (from: number, to: number) => prisma.$executeRaw`
+      INSERT INTO "user_content"."job_postings"
+        (id, source, external_id, title, company, description, url,
+         posted_at, content_hash, search_words, first_seen_at, last_seen_at,
+         updated_at)
+      SELECT gen_random_uuid()::text, ${CAP}, 'cap-' || n, 'Cap Engineer ' || n,
+             'Cap Co ' || (n % 50), 'The text.',
+             ${urlPrefix}::text || n,
+             now() AT TIME ZONE 'UTC' - make_interval(mins => n),
+             'hash', ARRAY['engineer'],
+             now() AT TIME ZONE 'UTC' - interval '2 days',
+             now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+      FROM generate_series(${from}::int, ${to}::int) AS n
+    `;
+    await seed(1, 2000);
+    const exact = await boardService([CAP]).getFeed({});
+    expect(exact).toMatchObject({
+      total: 2000,
+      baseTotal: 2000,
+      baseCapped: false,
+    });
+
+    // The 2,001st is the oldest: it is the extra row, never listed.
+    await seed(2001, 2001);
+    const over = await boardService([CAP]).getFeed({ limit: 50, page: 40 });
+    expect(over).toMatchObject({
+      total: 2000,
+      baseTotal: 2000,
+      baseCapped: true,
+      hasMore: false,
+    });
+    expect(over.items.map((item) => item.job.title)).not.toContain(
+      'Cap Engineer 2001',
+    );
+    await prisma.jobPosting.deleteMany({ where: { source: CAP } });
   });
 
   it('sorts by found (posted, else first seen) and by posted (undated last)', async () => {
@@ -1462,7 +1504,8 @@ describe('the public job board on a real database (5899)', () => {
         ]);
       }
       expect(walk).toBeDefined();
-      expect(walk?.['Actual Rows']).toBe(2000);
+      // 2,000 kept and one more that only says more jobs match.
+      expect(walk?.['Actual Rows']).toBe(2001);
       expect(nodes.map((node) => node['Node Type'])).not.toContain('Sort');
       expect(
         nodes.map((node) => node['Node Type']).includes('Incremental Sort'),
@@ -1475,7 +1518,7 @@ describe('the public job board on a real database (5899)', () => {
           latestJobsSql([BULK_BOARD], new Date(), 30),
         );
         times.push(performance.now() - start);
-        expect(rows).toHaveLength(2000);
+        expect(rows).toHaveLength(2001);
       }
       const feedTimes: number[] = [];
       for (let run = 0; run < 5; run += 1) {
@@ -1484,7 +1527,7 @@ describe('the public job board on a real database (5899)', () => {
         const feed = await boardService([BULK_BOARD]).getFeed({ stack: true });
         feedTimes.push(performance.now() - start);
         expect(feed.total).toBe(2000);
-        expect(feed.baseCapped).toBe(true);
+        expect(feed).toMatchObject({ baseCapped: true, baseTotal: 2000 });
       }
       // The board stats count the whole visible set, past the list's cap.
       const statsStart = performance.now();
@@ -1502,6 +1545,8 @@ describe('the public job board on a real database (5899)', () => {
       );
       expect(stats.jobs).toBe(recount.jobs);
       expect(stats.jobs).toBeGreaterThan(2000);
+      // Generous: about 1.5 s on this seed; a regression shows long before the 30 s statement timeout.
+      expect(statsMs).toBeLessThan(10_000);
       // "Bulk 0" to "Bulk 4999": one key each.
       expect(stats.companies).toBe(recount.companies);
       const median = (values: number[]) =>

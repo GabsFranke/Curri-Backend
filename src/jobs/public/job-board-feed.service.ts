@@ -116,8 +116,9 @@ export function boardVisibleSql(
 /**
  * The latest jobs, one raw read newest first (`job_postings_latest_idx`,
  * walked in order with no sort): the postings {@link boardVisibleSql} lets
- * through, at most {@link BOARD_BASE_MAX_ROWS}, ordered by the same date
- * expression as its age rule.
+ * through, ordered by the same date expression as its age rule, at most
+ * one more than {@link BOARD_BASE_MAX_ROWS}: that extra row only says more
+ * jobs match than the base holds, and is never listed.
  */
 export function latestJobsSql(
   sources: readonly string[],
@@ -130,7 +131,7 @@ export function latestJobsSql(
     FROM "user_content"."job_postings" p
     WHERE ${boardVisibleSql('p', sources, now, maxAgeDays)}
     ORDER BY coalesce(p.posted_at, p.first_seen_at) DESC, p.id
-    LIMIT ${BOARD_BASE_MAX_ROWS}
+    LIMIT ${BOARD_BASE_MAX_ROWS + 1}
   `;
 }
 
@@ -200,11 +201,11 @@ interface BoardBase {
   search: JobBoardSearchStateDto;
   /** true for a search's jobs: `relevance` keeps the base order. */
   searched: boolean;
-  /** The base stopped at {@link BOARD_BASE_MAX_ROWS}: more jobs match than it holds. */
+  /** More jobs match than the base holds ({@link BOARD_BASE_MAX_ROWS}). */
   capped: boolean;
 }
 
-/** The latest jobs' ids in base order, and whether their read hit the cap. */
+/** The latest jobs' ids in base order, and whether more match than they hold. */
 interface LatestIds {
   ids: string[];
   capped: boolean;
@@ -238,8 +239,10 @@ export class JobBoardFeedService {
    * `stackKey` one stack flat). `total` counts within the base. A page
    * past the end has no items and `hasMore: false`. `relevance` keeps the
    * order a search found its jobs in; without search words it is `found`.
-   * `baseCapped` says the base stopped at {@link BOARD_BASE_MAX_ROWS}, so
-   * the list holds only the newest (or first found) of the jobs that match.
+   * `baseTotal` is the number of jobs the list draws from (the base set,
+   * duplicates dropped, before filters); `baseCapped` says more jobs match
+   * than {@link BOARD_BASE_MAX_ROWS}, so the list holds only the newest (or
+   * first found) of them.
    *
    * @param client - The visitor, for the job sites that need the end user
    * @throws 400 `UNKNOWN_CURRENCY` for a salary currency with no rate
@@ -249,12 +252,16 @@ export class JobBoardFeedService {
     client?: SearchClient,
   ): Promise<JobBoardFeedResponseDto> {
     const now = new Date();
-    const { rows, search, capped } = await this.orderedRows(query, client, now);
+    const { rows, search, capped, baseTotal } = await this.orderedRows(
+      query,
+      client,
+      now,
+    );
 
     const page = query.page ?? 1;
     const limit = query.limit ?? DEFAULT_FEED_LIMIT;
     const skip = (page - 1) * limit;
-    const paging = { page, limit, search, baseCapped: capped };
+    const paging = { page, limit, search, baseTotal, baseCapped: capped };
     if (query.stackKey !== undefined) {
       const one = pageStackKey(rows, query.stackKey, skip, limit);
       return {
@@ -313,7 +320,8 @@ export class JobBoardFeedService {
    * The base set of `query` filtered and in the board's order:
    * `relevance` keeps the order a search found its jobs in; without search
    * words it, and every other sort, is {@link BOARD_SORTS}. With how
-   * complete the base set is, and whether it hit its cap.
+   * complete the base set is, its size, and whether more jobs match than
+   * it holds.
    */
   private async orderedRows(
     query: JobBoardFeedQueryDto,
@@ -323,6 +331,7 @@ export class JobBoardFeedService {
     rows: Array<BoardSortRow & { id: string; company: string }>;
     search: JobBoardSearchStateDto;
     capped: boolean;
+    baseTotal: number;
   }> {
     const base = await this.baseOf(query, client, query.remote);
     const where = await this.where.resolve(base.ids, query, now);
@@ -339,7 +348,12 @@ export class JobBoardFeedService {
       query.sort === 'relevance' && base.searched ? base.ids : null,
       query.sort === 'posted' ? 'posted' : 'found',
     );
-    return { rows, search: base.search, capped: base.capped };
+    return {
+      rows,
+      search: base.search,
+      capped: base.capped,
+      baseTotal: base.ids.length,
+    };
   }
 
   /**
@@ -420,9 +434,9 @@ export class JobBoardFeedService {
    * with them what the public-board job sites found
    * ({@link JobSearchService.gather}): each word once per `where` country
    * (once with no country without one), `remote: true` passed on, waiting
-   * at most {@link BOARD_SEARCH_WAIT_MS}, at most
-   * {@link BOARD_BASE_MAX_ROWS} ids in the order they were found. Capped
-   * when the latest-jobs read, or the search, reached that cap.
+   * at most {@link BOARD_BASE_MAX_ROWS} ids in the order they were found.
+   * Capped when more jobs match than that: each read asks for one more
+   * than it keeps.
    */
   private async baseOf(
     query: Pick<JobBoardFeedQueryDto, 'q' | 'where'>,
@@ -440,17 +454,21 @@ export class JobBoardFeedService {
     }
     const found = await this.search.gather(
       searchesPerLocation(query.q, { remote }, query.where ?? []),
-      { waitMs: BOARD_SEARCH_WAIT_MS, client, maxIds: BOARD_BASE_MAX_ROWS },
+      {
+        waitMs: BOARD_SEARCH_WAIT_MS,
+        client,
+        maxIds: BOARD_BASE_MAX_ROWS + 1,
+      },
     );
     return {
-      ids: found.ids,
+      ids: found.ids.slice(0, BOARD_BASE_MAX_ROWS),
       search: {
         pending: found.pending,
         degraded: found.degraded,
         unavailable: found.unavailable,
       },
       searched: true,
-      capped: found.ids.length >= BOARD_BASE_MAX_ROWS,
+      capped: found.ids.length > BOARD_BASE_MAX_ROWS,
     };
   }
 
@@ -475,18 +493,19 @@ export class JobBoardFeedService {
   /**
    * {@link latestJobsSql}, then cross-site duplicates dropped
    * ({@link DeduplicationService}): each kept listing maps back to its row
-   * by source and id, and the rows keep the read order. Capped when the
-   * read returned {@link BOARD_BASE_MAX_ROWS} rows (before duplicates are
-   * dropped, so more jobs exist than it read).
+   * by source and id, and the rows keep the read order. Only the first
+   * {@link BOARD_BASE_MAX_ROWS} rows are kept; capped when the read
+   * returned more (its one extra row), so more jobs match than it holds.
    */
   private async readLatest(now: Date): Promise<LatestIds> {
-    const rows = await this.prisma.$queryRaw<LatestRow[]>(
+    const read = await this.prisma.$queryRaw<LatestRow[]>(
       latestJobsSql(
         this.search.getPublicBoardSources(),
         now,
         maxPostingAgeDays(),
       ),
     );
+    const rows = read.slice(0, BOARD_BASE_MAX_ROWS);
     const indexByKey = new Map(
       rows.map((row, index) => [
         postingKey(row.source, row.external_id),
@@ -499,7 +518,7 @@ export class JobBoardFeedService {
       .filter((index): index is number => index !== undefined)
       .sort((a, b) => a - b)
       .map((index) => rows[index].id);
-    return { ids, capped: rows.length >= BOARD_BASE_MAX_ROWS };
+    return { ids, capped: read.length > BOARD_BASE_MAX_ROWS };
   }
 
   /**

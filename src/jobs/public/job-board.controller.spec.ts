@@ -36,6 +36,7 @@ function feedAnswer(
     limit: 20,
     hasMore: false,
     search: { pending: false, degraded: false, unavailable: false },
+    baseTotal: 0,
     baseCapped: false,
     ...overrides,
   };

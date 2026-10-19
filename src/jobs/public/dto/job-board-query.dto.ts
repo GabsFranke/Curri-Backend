@@ -177,7 +177,13 @@ export class JobBoardFeedResponseDto {
 
   @ApiProperty({
     description:
-      'The base set stopped at 2,000 jobs (the newest, or the first a search found): more jobs match than the list holds, and total counts within those 2,000',
+      'Jobs the list draws from: the base set (the latest jobs, or what a search found), duplicates dropped, before filters; at most 2,000',
+  })
+  baseTotal: number;
+
+  @ApiProperty({
+    description:
+      'More jobs match than the base set holds (2,000): the list has only the newest, or the first a search found, and total counts within those',
   })
   baseCapped: boolean;
 }
