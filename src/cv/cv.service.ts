@@ -1695,9 +1695,24 @@ export class CvService {
         );
       }
 
+      // An archive keeps the status it replaces, for restore to put back;
+      // leaving ARCHIVED clears it.
+      const data: Prisma.CvMetadataUpdateInput = { status };
+      if (
+        status === CvStatus.ARCHIVED &&
+        existingCv.status !== CvStatus.ARCHIVED
+      ) {
+        data.status_before_archive = existingCv.status;
+      } else if (
+        status !== CvStatus.ARCHIVED &&
+        existingCv.status === CvStatus.ARCHIVED
+      ) {
+        data.status_before_archive = null;
+      }
+
       const updatedCv = await this.prisma.cvMetadata.update({
         where: { id: cvId },
-        data: { status },
+        data,
       });
       return success(updatedCv);
     } catch (error) {
