@@ -221,6 +221,10 @@ function describe(error: unknown): string {
  *    {@link BOARD_FAILED_RETRY_AFTER_MS} after their failure;
  * 3. the description backlog ({@link BoardPostingsStore.nextDescriptionBatch}),
  *    written {@link BOARD_DESCRIPTION_BATCH} at a time, until it is empty;
+ *    once its recent part is done, the warm latch is tried
+ *    ({@link BoardPostingsStore.markWarm}), so the site answers from the
+ *    index while the older texts are fetched, and a site it warms is swept
+ *    of orphans at once (as below);
  * 4. the site's end: `last_run_at`, the warm latch, and one summary line;
  *    once the site is warm, the orphan sweep
  *    ({@link BoardPostingsStore.closeOrphans}) first closes the site's
@@ -381,9 +385,7 @@ export class BoardRefresher {
           options.signal,
         );
     if (warm.warmedNow) {
-      this.logger.log(
-        `Board index ${site} is warm: every starter and crawl board was read and every recent job described`,
-      );
+      this.logWarm(site);
     }
     if (warm.warmAt && !options.signal?.aborted) {
       await this.closeOrphans(site, options.signal);
@@ -728,7 +730,18 @@ export class BoardRefresher {
     }
   }
 
-  /** Fetches the backlog's descriptions until it is empty or the pass stops. */
+  private logWarm(site: BoardSite): void {
+    this.logger.log(
+      `Board index ${site} is warm: every starter and crawl board was read and every recent job described`,
+    );
+  }
+
+  /**
+   * Fetches the backlog's descriptions until it is empty or the pass
+   * stops. In a site's pass (not the dry run's one board), the first batch
+   * with no recent job tries the warm latch, once, before its texts are
+   * fetched: the backlog gives recent jobs first, so none is left.
+   */
   private async describeBacklog(
     pass: Pass,
     boardId?: string,
@@ -738,6 +751,7 @@ export class BoardRefresher {
       return 'finished';
     }
     const cutoff = this.cutoff();
+    let warmTried = boardId !== undefined;
     for (;;) {
       const stop = this.stopReason(options);
       if (stop) {
@@ -751,6 +765,10 @@ export class BoardRefresher {
       );
       if (batch.length === 0) {
         return 'finished';
+      }
+      if (!warmTried && !batch.some((job) => job.recent)) {
+        warmTried = true;
+        await this.warmEarly(pass.site, cutoff, options.signal);
       }
       const outcomes: DescriptionOutcome[] = [];
       let ended: BoardPassEnd | undefined;
@@ -772,6 +790,47 @@ export class BoardRefresher {
       if (ended) {
         return ended;
       }
+    }
+  }
+
+  /**
+   * Tries the warm latch in the middle of the pass
+   * ({@link BoardPostingsStore.markWarm}); a site it warms is swept of
+   * orphans at once, as at the end of a pass, not some hours later. A
+   * sweep batch that loses a lock conflict ({@link isLockConflictError}),
+   * such as to a search still on the live path for the minute its
+   * instance trusts the warm state it read, ends only the sweep, with a
+   * warn line: the end of the pass sweeps again. An aborted pass writes
+   * nothing more.
+   */
+  private async warmEarly(
+    site: BoardSite,
+    cutoff: Date,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    if (signal?.aborted) {
+      return;
+    }
+    const warm = await this.queue.run(
+      (tx) => this.store.markWarm(tx, site, cutoff),
+      signal,
+    );
+    if (!warm.warmedNow) {
+      return;
+    }
+    this.logWarm(site);
+    if (signal?.aborted) {
+      return;
+    }
+    try {
+      await this.closeOrphans(site, signal);
+    } catch (error) {
+      if (!isLockConflictError(error)) {
+        throw error;
+      }
+      this.logger.warn(
+        `Board index ${site}: the orphan sweep stopped: ${describe(error)}; the end of the pass sweeps again`,
+      );
     }
   }
 

@@ -5,6 +5,7 @@ import {
   BoardLeaseLostError,
 } from './background-lease.service';
 import type {
+  BacklogJob,
   BoardPostingsStore,
   BoardWriteResult,
   DescriptionOutcome,
@@ -120,6 +121,7 @@ function setup(boards: DueBoard[] = [due('a'), due('b')]) {
     nextDescriptionBatch: jest.fn().mockResolvedValue([]),
     writeDescriptions: jest.fn().mockResolvedValue(undefined),
     finishSite: jest.fn().mockResolvedValue({ warmAt: null, warmedNow: false }),
+    markWarm: jest.fn().mockResolvedValue({ warmAt: null, warmedNow: false }),
     jobCount: jest.fn().mockResolvedValue(1_234),
     undescribed: jest.fn().mockResolvedValue({ waiting: 5, recent: 2 }),
     tableBytes: jest.fn().mockResolvedValue({
@@ -169,8 +171,9 @@ function options(stopInMs = 20 * HOUR, signal?: AbortSignal) {
   return { stopAt: new Date(Date.now() + stopInMs), signal };
 }
 
-function target(id: string): DescriptionTarget {
-  return { id: `row-${id}`, externalId: id, slug: 'acme' };
+/** A backlog job; recent (posted within the max posting age) unless said. */
+function target(id: string, recent = true): BacklogJob {
+  return { id: `row-${id}`, externalId: id, slug: 'acme', recent };
 }
 
 function logged(mock: jest.Mock): string[] {
@@ -1134,6 +1137,168 @@ describe('BoardRefresher', () => {
       await refresher.runSite('greenhouse', options());
 
       expect(store.nextDescriptionBatch).not.toHaveBeenCalled();
+    });
+
+    describe('the warm latch in the middle of the pass', () => {
+      it('is tried once the recent jobs are done; a site it warms is swept of orphans before the older texts', async () => {
+        const { tx, store, reader, refresher } = withDescriptions();
+        store.nextDescriptionBatch
+          .mockResolvedValueOnce([target('1')])
+          .mockResolvedValueOnce([target('2', false), target('3', false)])
+          .mockResolvedValueOnce([target('4', false)])
+          .mockResolvedValueOnce([]);
+        store.markWarm.mockResolvedValueOnce({
+          warmAt: new Date(T0),
+          warmedNow: true,
+        });
+        store.closeOrphans
+          .mockResolvedValueOnce({ closed: 3, lastId: 'p-3' })
+          .mockResolvedValue({ closed: 0, lastId: null });
+        store.finishSite.mockResolvedValue({
+          warmAt: new Date(T0),
+          warmedNow: false,
+        });
+
+        const summary = await refresher.runSite('greenhouse', options());
+
+        expect(store.markWarm.mock.calls).toEqual([
+          [tx, 'greenhouse', new Date(T0 - 30 * 24 * HOUR)],
+        ]);
+        const described = (externalId: string) =>
+          reader.readDescription!.mock.invocationCallOrder[
+            reader.readDescription!.mock.calls.findIndex(
+              ([job]) => (job as DescriptionTarget).externalId === externalId,
+            )
+          ];
+        expect(store.markWarm.mock.invocationCallOrder[0]).toBeGreaterThan(
+          described('1'),
+        );
+        expect(store.closeOrphans.mock.invocationCallOrder[0]).toBeGreaterThan(
+          store.markWarm.mock.invocationCallOrder[0],
+        );
+        expect(store.closeOrphans.mock.invocationCallOrder[1]).toBeLessThan(
+          described('2'),
+        );
+        expect(
+          logged(mockLog).filter((line) => line.includes('is warm')),
+        ).toEqual([
+          'Board index greenhouse is warm: every starter and crawl board was read and every recent job described',
+        ]);
+        expect(logged(mockLog)).toContain(
+          'Board index greenhouse: 3 postings no board lists closed',
+        );
+        expect(summary).toMatchObject({
+          ended: 'finished',
+          descriptions: 4,
+          warmAt: new Date(T0),
+        });
+        expect(store.finishSite).toHaveBeenCalledTimes(1);
+      });
+
+      it('carries on when a sweep batch loses a lock conflict, and sweeps again at the end', async () => {
+        const { store, reader, refresher } = withDescriptions();
+        store.nextDescriptionBatch
+          .mockResolvedValueOnce([target('1', false)])
+          .mockResolvedValueOnce([]);
+        store.markWarm.mockResolvedValueOnce({
+          warmAt: new Date(T0),
+          warmedNow: true,
+        });
+        store.finishSite.mockResolvedValue({
+          warmAt: new Date(T0),
+          warmedNow: false,
+        });
+        store.closeOrphans
+          .mockRejectedValueOnce(
+            rawQueryError('40P01', 'ERROR: deadlock detected'),
+          )
+          .mockResolvedValue({ closed: 0, lastId: null });
+
+        const summary = await refresher.runSite('greenhouse', options());
+
+        expect(logged(mockWarn)).toEqual([
+          'Board index greenhouse: the orphan sweep stopped: Raw query failed. Code: `40P01`. Message: `ERROR: deadlock detected`; the end of the pass sweeps again',
+        ]);
+        expect(reader.readDescription).toHaveBeenCalledTimes(1);
+        expect(store.closeOrphans).toHaveBeenCalledTimes(2);
+        expect(store.pruneClosed).toHaveBeenCalled();
+        expect(summary).toMatchObject({ ended: 'finished', descriptions: 1 });
+      });
+
+      it('neither logs nor sweeps for a site warm already', async () => {
+        const { store, refresher } = withDescriptions();
+        store.nextDescriptionBatch
+          .mockResolvedValueOnce([target('1', false)])
+          .mockResolvedValueOnce([]);
+        store.markWarm.mockResolvedValueOnce({
+          warmAt: new Date(T0 - HOUR),
+          warmedNow: false,
+        });
+
+        await refresher.runSite('greenhouse', options());
+
+        expect(store.markWarm).toHaveBeenCalledTimes(1);
+        expect(store.closeOrphans).not.toHaveBeenCalled();
+        expect(logged(mockLog).some((line) => line.includes('is warm'))).toBe(
+          false,
+        );
+      });
+
+      it('writes nothing more once the pass is aborted while the latch is written', async () => {
+        const { store, reader, refresher } = withDescriptions();
+        const controller = new AbortController();
+        store.nextDescriptionBatch.mockResolvedValue([target('1', false)]);
+        store.markWarm.mockImplementationOnce(() => {
+          controller.abort();
+          return Promise.resolve({ warmAt: new Date(T0), warmedNow: true });
+        });
+
+        const summary = await refresher.runSite(
+          'greenhouse',
+          options(20 * HOUR, controller.signal),
+        );
+
+        expect(store.closeOrphans).not.toHaveBeenCalled();
+        expect(reader.readDescription).not.toHaveBeenCalled();
+        expect(store.writeDescriptions).not.toHaveBeenCalled();
+        expect(store.finishSite).not.toHaveBeenCalled();
+        expect(summary.ended).toBe('stopped');
+      });
+
+      it('carries on without a sweep when the site is not ready yet, and is not tried again', async () => {
+        const { store, reader, refresher } = withDescriptions();
+        store.nextDescriptionBatch
+          .mockResolvedValueOnce([target('1', false)])
+          .mockResolvedValueOnce([target('2', false)])
+          .mockResolvedValueOnce([]);
+
+        await refresher.runSite('greenhouse', options());
+
+        expect(store.markWarm).toHaveBeenCalledTimes(1);
+        expect(store.closeOrphans).not.toHaveBeenCalled();
+        expect(reader.readDescription).toHaveBeenCalledTimes(2);
+      });
+
+      it('is not tried while recent jobs are left, nor by the dry run', async () => {
+        const { store, refresher } = withDescriptions();
+        store.nextDescriptionBatch
+          .mockResolvedValueOnce([target('1'), target('2', false)])
+          .mockResolvedValueOnce([]);
+
+        await refresher.runSite('greenhouse', options());
+        expect(store.markWarm).not.toHaveBeenCalled();
+
+        store.boardBySlug.mockResolvedValue({
+          id: 'id-a',
+          slug: 'acme',
+          status: 'active',
+        });
+        store.nextDescriptionBatch
+          .mockResolvedValueOnce([target('3', false)])
+          .mockResolvedValueOnce([]);
+        await refresher.refreshBoard('greenhouse', 'acme', options());
+        expect(store.markWarm).not.toHaveBeenCalled();
+      });
     });
   });
 

@@ -1253,6 +1253,68 @@ describe('board index storage on the catalog, on a real database (5899)', () => 
         await queue.run((tx) => store.finishSite(tx, site, cutoff)),
       ).toEqual({ warmAt: warm.warmAt, warmedNow: false });
     });
+
+    it('turns warm in the middle of a pass without ending it, once, as at its end', async () => {
+      const site = newSite();
+      const boardId = await board(site);
+      const latch = () => queue.run((tx) => store.markWarm(tx, site, cutoff));
+
+      expect(await latch()).toEqual({ warmAt: null, warmedNow: false });
+
+      await write(
+        site,
+        boardId,
+        listed(site, [{ id: 'recent', description: null }]),
+      );
+      expect(await latch()).toEqual({ warmAt: null, warmedNow: false });
+
+      const [recent] = await postings(site);
+      await queue.run((tx) =>
+        store.writeDescriptions(tx, [{ id: recent.id, description: 'Text.' }]),
+      );
+      const warm = await latch();
+      expect(warm.warmAt).toBeInstanceOf(Date);
+      expect(warm.warmedNow).toBe(true);
+      const [row] = await prisma.$queryRaw<Array<{ last_run_at: Date | null }>>`
+        SELECT last_run_at FROM "user_content"."board_index_sites"
+        WHERE site = ${site}
+      `;
+      expect(row.last_run_at).toBeNull();
+
+      expect(await latch()).toEqual({ warmAt: warm.warmAt, warmedNow: false });
+      expect(
+        await queue.run((tx) => store.finishSite(tx, site, cutoff)),
+      ).toEqual({ warmAt: warm.warmAt, warmedNow: false });
+    });
+
+    it('marks the recent jobs of the backlog', async () => {
+      const site = newSite();
+      const boardId = await board(site);
+      await write(
+        site,
+        boardId,
+        listed(site, [
+          {
+            id: 'old',
+            description: null,
+            postedAt: new Date('2026-08-01T00:00:00Z'),
+          },
+          { id: 'undated', postedAt: null, description: null },
+          { id: 'new', description: null },
+        ]),
+      );
+
+      expect(
+        (await store.nextDescriptionBatch(site, cutoff)).map((job) => [
+          job.externalId,
+          job.recent,
+        ]),
+      ).toEqual([
+        ['new', true],
+        ['undated', true],
+        ['old', false],
+      ]);
+    });
   });
 
   it('closes the open postings of a site no board lists, batch by batch, and nothing else', async () => {

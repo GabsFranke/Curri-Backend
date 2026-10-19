@@ -68,6 +68,19 @@ export type DescriptionOutcome =
   | { id: string; description: string; url?: string }
   | { id: string; failed: true };
 
+/** A job of the description backlog ({@link BoardPostingsStore.nextDescriptionBatch}). */
+export interface BacklogJob extends DescriptionTarget {
+  /** Posted since the cutoff, or undated: one the warm latch waits for. */
+  recent: boolean;
+}
+
+/** A site's warm latch after a write ({@link BoardPostingsStore.finishSite}). */
+export interface WarmLatch {
+  warmAt: Date | null;
+  /** This write set `warm_at`. */
+  warmedNow: boolean;
+}
+
 /** Undescribed jobs of a site ({@link BoardPostingsStore.undescribed}). */
 export interface UndescribedCount {
   waiting: number;
@@ -114,6 +127,34 @@ interface JobWrite {
 }
 
 const UTC_NOW = Prisma.sql`now() AT TIME ZONE 'UTC'`;
+
+/**
+ * Whether `site` may turn warm: no `pending` board of the starter list or
+ * the crawl is left and no listed posting posted since `cutoff` (or
+ * undated) waits for its first text. Ignored: boards that failed twice in
+ * a row or never finished two reads, and postings whose text failed (a
+ * posting closed between its list read and its detail call).
+ */
+function warmReady(site: BoardSite, cutoff: Date): Prisma.Sql {
+  return Prisma.sql`NOT EXISTS (
+      SELECT 1 FROM "user_content"."company_boards" b
+      WHERE b.site = ${site} AND b.status = 'pending'
+        AND b.origin IN ('list', 'crawl')
+        AND b.consecutive_failures < 2 AND b.unfinished_reads < 2
+    ) AND NOT EXISTS (
+      SELECT 1 FROM "user_content"."job_postings" p
+      JOIN "user_content"."board_posting_state" s
+        ON s.posting_id = p.id
+      WHERE p.source = ${site} AND NOT p.description_complete
+        AND s.description_failures = 0
+        AND (p.posted_at >= ${cutoff}::timestamptz AT TIME ZONE 'UTC'
+          OR p.posted_at IS NULL)
+        AND EXISTS (
+          SELECT 1 FROM "user_content"."board_listings" l
+          WHERE l.posting_id = p.id
+        )
+    )`;
+}
 
 /** `(a, b)` in the order of the search upsert's keys (code units, not SQL collation). */
 function byKey(a: string, b: string): number {
@@ -366,9 +407,9 @@ export class BoardPostingsStore {
   /**
    * The next listed postings of `site` whose text the backlog fetches:
    * without their full text and not parked by a failed call this list
-   * cycle; those posted since `cutoff` or undated first, remote first,
-   * newest first; then older ones in the same order. Each comes with the
-   * slug of the board that owns it.
+   * cycle; those posted since `cutoff` or undated first (`recent`), remote
+   * first, newest first; then older ones in the same order. Each comes
+   * with the slug of the board that owns it.
    *
    * @param boardId - Only the jobs this board lists (the dry run)
    */
@@ -377,7 +418,7 @@ export class BoardPostingsStore {
     cutoff: Date,
     limit: number = BOARD_DESCRIPTION_BATCH,
     boardId?: string,
-  ): Promise<DescriptionTarget[]> {
+  ): Promise<BacklogJob[]> {
     const since = Prisma.sql`${cutoff}::timestamptz AT TIME ZONE 'UTC'`;
     const pick = (
       ageRange: Prisma.Sql,
@@ -410,10 +451,12 @@ export class BoardPostingsStore {
       ORDER BY p.is_remote DESC, p.posted_at DESC NULLS LAST, p.id
       LIMIT ${count}
     `;
-    const recent = await pick(
-      Prisma.sql`(p.posted_at >= ${since} OR p.posted_at IS NULL)`,
-      limit,
-    );
+    const recent = (
+      await pick(
+        Prisma.sql`(p.posted_at >= ${since} OR p.posted_at IS NULL)`,
+        limit,
+      )
+    ).map((job) => ({ ...job, recent: true }));
     if (recent.length >= limit) {
       return recent;
     }
@@ -421,7 +464,7 @@ export class BoardPostingsStore {
       Prisma.sql`p.posted_at < ${since}`,
       limit - recent.length,
     );
-    return [...recent, ...older];
+    return [...recent, ...older.map((job) => ({ ...job, recent: false }))];
   }
 
   /**
@@ -512,11 +555,7 @@ export class BoardPostingsStore {
 
   /**
    * Ends a site's pass: `last_run_at`, and `warm_at` once (never cleared)
-   * when no `pending` board of the starter list or the crawl is left and
-   * no listed posting posted since `cutoff` (or undated) waits for its
-   * first text. Ignored: boards that failed twice in a row or never
-   * finished two reads, and postings whose text failed (a posting closed
-   * between its list read and its detail call).
+   * when the site may turn warm ({@link warmReady}).
    *
    * @returns The site's `warm_at` after the write, and whether this write
    *   set it
@@ -525,7 +564,7 @@ export class BoardPostingsStore {
     tx: Prisma.TransactionClient,
     site: BoardSite,
     cutoff: Date,
-  ): Promise<{ warmAt: Date | null; warmedNow: boolean }> {
+  ): Promise<WarmLatch> {
     const [row] = await tx.$queryRaw<
       Array<{ warm_at: Date | null; warmed_now: boolean | null }>
     >`
@@ -533,25 +572,7 @@ export class BoardPostingsStore {
         (site, last_run_at, warm_at, updated_at)
       VALUES (
         ${site}, now(),
-        CASE WHEN NOT EXISTS (
-            SELECT 1 FROM "user_content"."company_boards" b
-            WHERE b.site = ${site} AND b.status = 'pending'
-              AND b.origin IN ('list', 'crawl')
-              AND b.consecutive_failures < 2 AND b.unfinished_reads < 2
-          ) AND NOT EXISTS (
-            SELECT 1 FROM "user_content"."job_postings" p
-            JOIN "user_content"."board_posting_state" s
-              ON s.posting_id = p.id
-            WHERE p.source = ${site} AND NOT p.description_complete
-              AND s.description_failures = 0
-              AND (p.posted_at >= ${cutoff}::timestamptz AT TIME ZONE 'UTC'
-                OR p.posted_at IS NULL)
-              AND EXISTS (
-                SELECT 1 FROM "user_content"."board_listings" l
-                WHERE l.posting_id = p.id
-              )
-          )
-        THEN now() END,
+        CASE WHEN ${warmReady(site, cutoff)} THEN now() END,
         ${UTC_NOW}
       )
       ON CONFLICT (site) DO UPDATE SET
@@ -559,6 +580,44 @@ export class BoardPostingsStore {
         warm_at = COALESCE(board_index_sites.warm_at, EXCLUDED.warm_at),
         updated_at = EXCLUDED.updated_at
       RETURNING warm_at, warm_at = last_run_at AS warmed_now
+    `;
+    return {
+      warmAt: row?.warm_at ?? null,
+      warmedNow: row?.warmed_now === true,
+    };
+  }
+
+  /**
+   * Sets `warm_at` once (never cleared) when the site may turn warm
+   * ({@link warmReady}), in the middle of a pass: `last_run_at` is left to
+   * {@link finishSite}. The pass calls it once the recent part of its
+   * description backlog is done, so the site answers from the index while
+   * the older texts are fetched.
+   *
+   * @returns The site's `warm_at` after the write, and whether this write
+   *   set it
+   */
+  async markWarm(
+    tx: Prisma.TransactionClient,
+    site: BoardSite,
+    cutoff: Date,
+  ): Promise<WarmLatch> {
+    // `warm_at` keeps milliseconds: now() is rounded the same way to tell
+    // this write's value.
+    const [row] = await tx.$queryRaw<
+      Array<{ warm_at: Date | null; warmed_now: boolean | null }>
+    >`
+      INSERT INTO "user_content"."board_index_sites"
+        (site, warm_at, updated_at)
+      VALUES (
+        ${site},
+        CASE WHEN ${warmReady(site, cutoff)} THEN now() END,
+        ${UTC_NOW}
+      )
+      ON CONFLICT (site) DO UPDATE SET
+        warm_at = COALESCE(board_index_sites.warm_at, EXCLUDED.warm_at),
+        updated_at = EXCLUDED.updated_at
+      RETURNING warm_at, warm_at = now()::timestamptz(3) AS warmed_now
     `;
     return {
       warmAt: row?.warm_at ?? null,
