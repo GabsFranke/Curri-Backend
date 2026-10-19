@@ -2,6 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { LoggerService } from 'src/logger/logger.service';
 import { TokenUsage } from 'src/billing/dto/token-usage.dto';
 
+/** Usage as Bedrock Converse reports it */
+interface BedrockUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadInputTokens?: number;
+  cacheWriteInputTokens?: number;
+}
+
 @Injectable()
 export class TokenUsageExtractorService {
   constructor(private readonly logger: LoggerService) {}
@@ -9,6 +17,15 @@ export class TokenUsageExtractorService {
   /**
    * Extracts token usage from a stream chunk.
    * Supports hierarchical agents (supervisor, coordinators, specialists).
+   *
+   * Cache tokens come only from Bedrock's raw usage
+   * (`response_metadata.metadata.usage` when streamed,
+   * `response_metadata.usage` otherwise), whose inputTokens already leaves
+   * them out. Every other shape bills its whole prompt count as promptTokens:
+   * LangChain's `usage_metadata.input_token_details` is not read, because
+   * streamed Gemini calls repeat cache_read on every chunk and the merged
+   * message sums it, and the other providers have no cache prices, so their
+   * cache reads bill at the prompt rate anyway.
    * @param nodeOutput The output from the graph node.
    * @param fallbackModelName A fallback model name if not found in metadata.
    * @returns TokenUsage object or null if no usage data is found.
@@ -25,6 +42,9 @@ export class TokenUsageExtractorService {
             completionTokens: number;
           };
           model_name?: string;
+          // Raw Bedrock Converse usage: under metadata when streamed
+          usage?: BedrockUsage;
+          metadata?: { usage?: BedrockUsage };
         };
         usage_metadata?: {
           input_tokens: number;
@@ -111,14 +131,44 @@ export class TokenUsageExtractorService {
       return null;
     }
 
-    if (promptTokens === 0 && completionTokens === 0) {
+    let cacheReadTokens = 0;
+    let cacheWriteTokens = 0;
+    const bedrockUsage =
+      lastMessage.response_metadata?.metadata?.usage ??
+      lastMessage.response_metadata?.usage;
+    if (
+      typeof bedrockUsage?.cacheReadInputTokens === 'number' ||
+      typeof bedrockUsage?.cacheWriteInputTokens === 'number'
+    ) {
+      // Bedrock's own inputTokens already leaves the cached tokens out
+      cacheReadTokens = bedrockUsage.cacheReadInputTokens ?? 0;
+      cacheWriteTokens = bedrockUsage.cacheWriteInputTokens ?? 0;
+      if (typeof bedrockUsage.inputTokens === 'number') {
+        promptTokens = bedrockUsage.inputTokens;
+      }
+    }
+
+    if (
+      promptTokens === 0 &&
+      completionTokens === 0 &&
+      cacheReadTokens === 0 &&
+      cacheWriteTokens === 0
+    ) {
       return null;
+    }
+
+    if (cacheReadTokens > 0 || cacheWriteTokens > 0) {
+      this.logger.debug(
+        `Extracted cache usage: read=${cacheReadTokens}, write=${cacheWriteTokens}, uncached prompt=${promptTokens}`,
+      );
     }
 
     return {
       model: modelName,
       promptTokens,
       completionTokens,
+      ...(cacheReadTokens > 0 && { cacheReadTokens }),
+      ...(cacheWriteTokens > 0 && { cacheWriteTokens }),
     };
   }
 }

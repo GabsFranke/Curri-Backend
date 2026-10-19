@@ -13,6 +13,7 @@ import {
 } from '../../utils/invoke-with-retry.util';
 import { hasAnyToolCalls } from '../../utils/tool-call-detection.util';
 import { filterMessagesForProvider } from './filter-messages-for-provider.util';
+import { addPromptCachePoint } from './add-prompt-cache-point.util';
 import { quotaEventEmitter } from '../../utils/quota-event-emitter';
 
 /**
@@ -129,11 +130,27 @@ export async function executeAgentNode(
       `Invoking LLM with ${messages.length} messages (1 system + ${state.messages.length} from history)`,
     );
 
+    // An agent built without a provider runs on the default one, resolved
+    // the same way getChatModel resolved it, so the cache point follows it.
+    const primaryProvider =
+      config.provider ??
+      (
+        config.llmProxyService as
+          | { getProviderName?: () => string | undefined }
+          | undefined
+      )?.getProviderName?.();
+
+    // ChatBedrockConverse keeps its model id in `model`; the cache point
+    // goes only to a Claude model, so a model without an id gets none.
+    const primaryModelId = (streamingLlm as { model?: string }).model;
+
     // Filter messages for provider compatibility (removes unsupported properties)
     // Google Gemini doesn't support the 'name' parameter on messages
-    const filteredMessages = filterMessagesForProvider(
-      messages,
-      config.provider,
+    // Claude on Bedrock gets a prompt cache point after the static system prompt
+    const filteredMessages = addPromptCachePoint(
+      filterMessagesForProvider(messages, config.provider),
+      primaryProvider,
+      primaryModelId,
     );
 
     // Bind tools to LLM if provided
@@ -261,11 +278,21 @@ export async function executeAgentNode(
                   ).bindTools(config.tools)
                 : config.fallbackLlm;
 
+            // The fallback may be another provider: prepare the messages for
+            // it, not the primary (a Bedrock cache point would fail on
+            // Gemini). An unknown fallback gets the plain system string.
+            const fallbackProvider = quotaResult.fallbackProvider ?? undefined;
+            const fallbackMessages = addPromptCachePoint(
+              filterMessagesForProvider(messages, fallbackProvider),
+              fallbackProvider,
+              (config.fallbackLlm as { model?: string }).model,
+            );
+
             // Retry with fallback LLM
             response = (await invokeWithRetry(
               // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
               fallbackLlmToUse as unknown as Runnable,
-              filteredMessages,
+              fallbackMessages,
               logger,
               3, // Fewer attempts for fallback
               abortSignal,

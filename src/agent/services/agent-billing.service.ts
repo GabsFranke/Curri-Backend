@@ -76,7 +76,7 @@ export class AgentBillingService {
     metadata: AgentMetadata,
   ): Promise<void> {
     this.logger.debug(
-      `Processing usage billing for user ${auth0UserId}. Model: ${usage.model}, Prompt tokens: ${usage.promptTokens}, Completion tokens: ${usage.completionTokens}`,
+      `Processing usage billing for user ${auth0UserId}. Model: ${usage.model}, Prompt tokens: ${usage.promptTokens}, Completion tokens: ${usage.completionTokens}, Cache read tokens: ${usage.cacheReadTokens ?? 0}, Cache write tokens: ${usage.cacheWriteTokens ?? 0}`,
     );
 
     try {
@@ -95,6 +95,15 @@ export class AgentBillingService {
         modelName: usage.model,
         promptTokens: usage.promptTokens,
         completionTokens: usage.completionTokens,
+        // The transaction metadata JSON has no fixed keys for cache tokens
+        ...(usage.cacheReadTokens || usage.cacheWriteTokens
+          ? {
+              extra: {
+                cacheReadTokens: usage.cacheReadTokens ?? 0,
+                cacheWriteTokens: usage.cacheWriteTokens ?? 0,
+              },
+            }
+          : {}),
       });
 
       this.logger.log(

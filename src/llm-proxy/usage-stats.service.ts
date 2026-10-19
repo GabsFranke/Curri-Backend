@@ -97,6 +97,8 @@ export class UsageStatsService {
         };
         promptTokens?: number;
         completionTokens?: number;
+        cacheReadTokens?: number;
+        cacheWriteTokens?: number;
         input_tokens?: number;
         output_tokens?: number;
       } | null;
@@ -108,8 +110,12 @@ export class UsageStatsService {
         totalOutputTokens +=
           metadata.usage.completionTokens || metadata.usage.output_tokens || 0;
       } else if (metadata) {
-        // Check direct metadata fields
-        totalInputTokens += metadata.promptTokens || metadata.input_tokens || 0;
+        // Check direct metadata fields (agent responses keep prompt-cache
+        // tokens apart from promptTokens)
+        totalInputTokens +=
+          (metadata.promptTokens || metadata.input_tokens || 0) +
+          (metadata.cacheReadTokens || 0) +
+          (metadata.cacheWriteTokens || 0);
         totalOutputTokens +=
           metadata.completionTokens || metadata.output_tokens || 0;
       }
