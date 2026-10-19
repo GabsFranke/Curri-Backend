@@ -83,7 +83,7 @@ async function failure(promise: Promise<unknown>) {
 describe('MatchQueueService', () => {
   let tx: {
     jobMatchRun: Record<
-      'create' | 'updateMany' | 'findUniqueOrThrow',
+      'create' | 'updateMany' | 'findUniqueOrThrow' | 'findMany',
       jest.Mock
     >;
     $queryRaw: jest.Mock;
@@ -147,6 +147,7 @@ describe('MatchQueueService', () => {
             ...(runs.find((run) => run.id === where.id) ?? { id: where.id }),
           }),
         ),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       $queryRaw: jest.fn().mockResolvedValue([{ remaining: 1 }]),
       userJobState: {
@@ -899,6 +900,46 @@ describe('MatchQueueService', () => {
         expect(scheduler.schedule).not.toHaveBeenCalled();
       },
     );
+
+    it('returns the auto-score run the search run already has, under the lock, taking no free score and inserting no paid run after a free one', async () => {
+      userState.freeScoresLeft.mockResolvedValue(0);
+      tx.jobMatchRun.findMany.mockResolvedValue([
+        // The automatic free match an older search run queued is not it.
+        {
+          id: 'old-free-match',
+          total: 25,
+          free: true,
+          selection: { kind: 'ids' },
+        },
+        {
+          id: 'free-auto',
+          total: 3,
+          estimated_cost_cents: null,
+          free: true,
+          selection: { kind: 'auto', searchRunId: 'search-1' },
+        },
+      ]);
+
+      const decision = await queue.enqueueAuto(USER, autoInput());
+
+      expect(tx.jobMatchRun.findMany).toHaveBeenCalledWith({
+        where: { search_run_id: 'search-1', origin: 'auto' },
+      });
+      expect(decision).toMatchObject({
+        run: { id: 'free-auto' },
+        skipReason: null,
+        limitCents: 150,
+        candidates: 3,
+        inOtherRuns: 0,
+        unscorable: 0,
+        queued: 3,
+        stoppedBy: null,
+        estimatedCostCents: 0,
+      });
+      expect(userState.takeFreeScoresTx).not.toHaveBeenCalled();
+      expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
+      expect(billing.getBalanceCents).not.toHaveBeenCalled();
+    });
 
     it('returns the auto run a second worker of the search run already queued', async () => {
       tx.jobMatchRun.create.mockRejectedValue(uniqueViolation());

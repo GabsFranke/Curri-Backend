@@ -322,6 +322,12 @@ export class MatchQueueService {
    * Queues a search run's auto-score run, packed instead of refused: free
    * while the user has free scores left, else paid. Under the lock, in
    * order:
+   * 0. The search run's auto-score run, when one exists already (a second
+   *    call for it: a zombie worker after a lost lease), is returned as it
+   *    is, counted as all there is (`candidates = queued`), before any free
+   *    score is taken or run inserted: the unique index
+   *    `job_match_runs_search_run_id_free_key` is on (search_run_id, free),
+   *    so it alone would let a paid run follow a free one.
    * 1. The scoring settings are read again: the limit applied is the lower
    *    of the snapshot and the current one (withdrawn or lowered consent
    *    wins).
@@ -344,9 +350,8 @@ export class MatchQueueService {
    *    says what stopped it (`stoppedBy`).
    * 6. Inserts the queued run, a paid one with that estimate as its
    *    reservation.
-   * A second auto-score run for the same search run (a zombie worker) hits
-   * `job_match_runs_search_run_id_free_key`: the existing one is returned,
-   * counted as all there is (`candidates = queued`).
+   * A second insert of the same kind for the same search run that still
+   * gets through hits that index, and gets the existing run the same way.
    */
   async enqueueAuto(
     userId: string,
@@ -358,6 +363,10 @@ export class MatchQueueService {
       decision = await this.userState.withBilledOperationLock(
         userId,
         async (tx) => {
+          const existing = await autoScoreRunOf(tx, input.searchRunId);
+          if (existing) {
+            return existingAutoDecision(existing, input.limitAtStartCents);
+          }
           const settings = toScoreSettings(
             await tx.jobsUserSettings.findUnique({
               where: { auth0_user_id: userId },
@@ -536,28 +545,11 @@ export class MatchQueueService {
       if (!isUniqueViolation(error)) {
         throw error;
       }
-      const existing = (
-        await this.prisma.jobMatchRun.findMany({
-          where: { search_run_id: input.searchRunId, origin: 'auto' },
-        })
-      ).find(isAutoScoreRun);
+      const existing = await autoScoreRunOf(this.prisma, input.searchRunId);
       if (!existing) {
         throw error;
       }
-      return {
-        run: existing,
-        skipReason: null,
-        limitCents: input.limitAtStartCents,
-        candidates: existing.total,
-        inOtherRuns: 0,
-        unscorable: 0,
-        queued: existing.total,
-        stoppedBy: null,
-        estimatedCostCents: existing.estimated_cost_cents?.toNumber() ?? 0,
-        requiredCents: null,
-        balanceCents: null,
-        availableCents: null,
-      };
+      return existingAutoDecision(existing, input.limitAtStartCents);
     }
     if (decision.run) {
       this.schedulePump(userId, 'bulk');
@@ -1000,6 +992,42 @@ export class MatchQueueService {
 }
 
 /** Queued runs of `lane` in `active`. */
+/**
+ * The auto-score run of a search run, whatever its status, or null; the
+ * automatic free match an older search run queued is not it
+ * ({@link isAutoScoreRun}).
+ */
+async function autoScoreRunOf(
+  client: Prisma.TransactionClient,
+  searchRunId: string,
+): Promise<JobMatchRun | null> {
+  const runs = await client.jobMatchRun.findMany({
+    where: { search_run_id: searchRunId, origin: 'auto' },
+  });
+  return runs.find(isAutoScoreRun) ?? null;
+}
+
+/** An existing auto-score run as the decision, counted as all there is. */
+function existingAutoDecision(
+  run: JobMatchRun,
+  limitCents: number,
+): AutoEnqueueDecision {
+  return {
+    run,
+    skipReason: null,
+    limitCents,
+    candidates: run.total,
+    inOtherRuns: 0,
+    unscorable: 0,
+    queued: run.total,
+    stoppedBy: null,
+    estimatedCostCents: run.estimated_cost_cents?.toNumber() ?? 0,
+    requiredCents: null,
+    balanceCents: null,
+    availableCents: null,
+  };
+}
+
 function queuedInLane(
   active: readonly ActiveMatchRun[],
   lane: MatchRunLane,
