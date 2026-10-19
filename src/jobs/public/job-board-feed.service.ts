@@ -36,6 +36,7 @@ import {
 import {
   type DedupRow,
   dedupListing,
+  mergedCopies,
   postingKey,
 } from '../shared/postings/posting.mapper';
 import {
@@ -195,9 +196,16 @@ export function toBoardFeedItem(
   };
 }
 
+/**
+ * Ids of the other stored postings merged into a base posting (the same job
+ * from another site), by its id; postings without merged copies are absent.
+ */
+type BoardCopies = Record<string, string[]>;
+
 /** A base set: posting ids in base order, and how complete it is. */
 interface BoardBase {
   ids: string[];
+  copies: BoardCopies;
   search: JobBoardSearchStateDto;
   /** true for a search's jobs: `relevance` keeps the base order. */
   searched: boolean;
@@ -205,9 +213,13 @@ interface BoardBase {
   capped: boolean;
 }
 
-/** The latest jobs' ids in base order, and whether more match than they hold. */
+/**
+ * The latest jobs' ids in base order, the copies merged into them, and
+ * whether more match than they hold.
+ */
 interface LatestIds {
   ids: string[];
+  copies: BoardCopies;
   capped: boolean;
 }
 
@@ -301,8 +313,10 @@ export class JobBoardFeedService {
   /**
    * The ids of the jobs the board shows for `query`, in its order (every
    * page, not stacked: the base set filtered and sorted as {@link getFeed}
-   * pages it), at most `max`. A signed-in user brings them into the inbox
-   * (`BoardImportService`).
+   * pages it), at most `max`, and the other stored postings deduplication
+   * merged into each of them (the same job from another site, by its id;
+   * an id without copies is absent). A signed-in user brings them into the
+   * inbox (`BoardImportService`).
    *
    * @param client - The user, for the job sites that need the end user
    * @throws 400 `UNKNOWN_CURRENCY` for a salary currency with no rate
@@ -311,17 +325,23 @@ export class JobBoardFeedService {
     query: JobBoardFeedQueryDto,
     client: SearchClient | undefined,
     max: number,
-  ): Promise<string[]> {
-    const { rows } = await this.orderedRows(query, client, new Date());
-    return rows.slice(0, max).map((row) => row.id);
+  ): Promise<{ ids: string[]; copies: BoardCopies }> {
+    const { rows, copies } = await this.orderedRows(query, client, new Date());
+    const ids = rows.slice(0, max).map((row) => row.id);
+    return {
+      ids,
+      copies: Object.fromEntries(
+        ids.flatMap((id) => (copies[id] ? [[id, copies[id]]] : [])),
+      ),
+    };
   }
 
   /**
    * The base set of `query` filtered and in the board's order:
    * `relevance` keeps the order a search found its jobs in; without search
-   * words it, and every other sort, is {@link BOARD_SORTS}. With how
-   * complete the base set is, its size, and whether more jobs match than
-   * it holds.
+   * words it, and every other sort, is {@link BOARD_SORTS}. With the copies
+   * merged into the base postings, how complete the base set is, its size,
+   * and whether more jobs match than it holds.
    */
   private async orderedRows(
     query: JobBoardFeedQueryDto,
@@ -329,6 +349,7 @@ export class JobBoardFeedService {
     now: Date,
   ): Promise<{
     rows: Array<BoardSortRow & { id: string; company: string }>;
+    copies: BoardCopies;
     search: JobBoardSearchStateDto;
     capped: boolean;
     baseTotal: number;
@@ -350,6 +371,7 @@ export class JobBoardFeedService {
     );
     return {
       rows,
+      copies: base.copies,
       search: base.search,
       capped: base.capped,
       baseTotal: base.ids.length,
@@ -447,6 +469,7 @@ export class JobBoardFeedService {
       const latest = await this.latestIds();
       return {
         ids: latest.ids,
+        copies: latest.copies,
         search: SETTLED,
         searched: false,
         capped: latest.capped,
@@ -462,6 +485,7 @@ export class JobBoardFeedService {
     );
     return {
       ids: found.ids.slice(0, BOARD_BASE_MAX_ROWS),
+      copies: found.copies,
       search: {
         pending: found.pending,
         degraded: found.degraded,
@@ -493,7 +517,8 @@ export class JobBoardFeedService {
   /**
    * {@link latestJobsSql}, then cross-site duplicates dropped
    * ({@link DeduplicationService}): each kept listing maps back to its row
-   * by source and id, and the rows keep the read order. Only the first
+   * by source and id, with the rows merged into it ({@link mergedCopies}),
+   * and the rows keep the read order. Only the first
    * {@link BOARD_BASE_MAX_ROWS} rows are kept; capped when the read
    * returned more (its one extra row), so more jobs match than it holds.
    */
@@ -512,13 +537,29 @@ export class JobBoardFeedService {
         index,
       ]),
     );
-    const ids = this.dedup
+    const rowByKey = new Map(
+      rows.map((row) => [postingKey(row.source, row.external_id), row]),
+    );
+    const kept = this.dedup
       .deduplicate(rows.map(dedupListing))
-      .map((listing) => indexByKey.get(postingKey(listing.source, listing.id)))
-      .filter((index): index is number => index !== undefined)
-      .sort((a, b) => a - b)
-      .map((index) => rows[index].id);
-    return { ids, capped: read.length > BOARD_BASE_MAX_ROWS };
+      .flatMap((listing) => {
+        const index = indexByKey.get(postingKey(listing.source, listing.id));
+        return index === undefined
+          ? []
+          : [{ index, copies: mergedCopies(listing, rows[index], rowByKey) }];
+      })
+      .sort((a, b) => a.index - b.index);
+    const copies: BoardCopies = {};
+    for (const { index, copies: merged } of kept) {
+      if (merged.length > 0) {
+        copies[rows[index].id] = merged;
+      }
+    }
+    return {
+      ids: kept.map(({ index }) => rows[index].id),
+      copies,
+      capped: read.length > BOARD_BASE_MAX_ROWS,
+    };
   }
 
   /**

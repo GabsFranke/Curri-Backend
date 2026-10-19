@@ -3972,6 +3972,34 @@ describe('JobSearchService.gather (the public board search)', () => {
     expect(slow.provider.search).toHaveBeenCalledTimes(1);
   });
 
+  it('gives the stored postings merged into each id it returns, within maxIds', async () => {
+    // a-2 and b-1 are one job on two sites: the same link and title.
+    const twin = { url: 'https://same.example/2', title: 'Platform Engineer' };
+    const providerA = new ProviderA(async () => [
+      jobOf('provider-a', 'a-1'),
+      { ...jobOf('provider-a', 'a-2'), ...twin },
+    ]);
+    const providerB = new ProviderB(async () => [
+      { ...jobOf('provider-b', 'b-1'), ...twin },
+    ]);
+    const { service, db } = buildHarness([providerA, providerB]);
+    const idOf = (externalId: string) =>
+      db.postings.find((row) => row.external_id === externalId)?.id as string;
+
+    const all = await service.gather([{ query: 'react' }], WAIT);
+
+    expect(named(db, all.ids)).toEqual(['a-1', 'a-2']);
+    expect(all.copies).toEqual({ [idOf('a-2')]: [idOf('b-1')] });
+
+    const first = await service.gather([{ query: 'react' }], {
+      ...WAIT,
+      maxIds: 1,
+    });
+
+    expect(named(db, first.ids)).toEqual(['a-1']);
+    expect(first.copies).toEqual({});
+  });
+
   it('puts the quick query-log hit of a site in the first answer while its slow task is pending', async () => {
     const slow = slowProvider('provider-a');
     const { service, db } = buildHarness([slow.provider]);
@@ -4211,6 +4239,7 @@ describe('JobSearchService.gather (the public board search)', () => {
 
       expect(miss).toEqual({
         ids: [],
+        copies: {},
         pending: false,
         degraded: false,
         unavailable: false,
@@ -4273,6 +4302,7 @@ describe('JobSearchService.gather (the public board search)', () => {
       await expect(service.gather([{ query: 'react' }], WAIT)).resolves.toEqual(
         {
           ids: [],
+          copies: {},
           pending: false,
           degraded: true,
           unavailable: true,
@@ -4302,6 +4332,7 @@ describe('JobSearchService.gather (the public board search)', () => {
         service.gather([{ query: 'react' }], SHORT_WAIT),
       ).resolves.toEqual({
         ids: [],
+        copies: {},
         pending: true,
         degraded: false,
         unavailable: false,
@@ -4324,6 +4355,7 @@ describe('JobSearchService.gather (the public board search)', () => {
         none.service.gather([{ query: 'react' }], WAIT),
       ).resolves.toEqual({
         ids: [],
+        copies: {},
         pending: false,
         degraded: false,
         unavailable: true,

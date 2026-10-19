@@ -56,12 +56,19 @@ export class BoardImportService {
    * (seen, saved, hidden, applied, its score): the insert skips it. No call
    * beyond the board's own search, no model call, no charge.
    *
+   * A job the board merged from several sites' postings follows the rule of
+   * a search run (`RunResultsWriter.chooseCopies`): it is recorded under the
+   * copy the user already has, so that row stays as it is and no second row
+   * is added, and left out when the user hid any of its copies. So a job
+   * applied to on one site never comes back in All under another.
+   *
    * One transaction inserts the rows and caps the inbox
    * (`RunResultsWriter.pruneFeed`, as a search run does: the imported rows
    * are the newest, so they stay). A posting deleted since the board read
    * it (a closed board posting the board index pruned) is skipped: the
-   * postings are first locked `FOR KEY SHARE` in id order, which keeps them
-   * until the transaction ends, and the ids not found are dropped.
+   * chosen postings are first locked `FOR KEY SHARE` in id order, which
+   * keeps them until the transaction ends, and the ids not found are
+   * dropped.
    *
    * @param client - The user, for the job sites that need the end user
    * @throws 400 `UNKNOWN_CURRENCY` for a salary currency with no rate
@@ -72,7 +79,7 @@ export class BoardImportService {
     request: BoardImportRequestDto,
     client?: SearchClient,
   ): Promise<BoardImportResponseDto> {
-    const ids = await this.board.orderedIds(
+    const { ids: shown, copies } = await this.board.orderedIds(
       toBoardImportQuery(request),
       client,
       BOARD_IMPORT_MAX,
@@ -84,6 +91,7 @@ export class BoardImportService {
       if (account === 0) {
         throw accountNotFoundError();
       }
+      const ids = await this.writer.chooseCopies(tx, userId, shown, copies);
       if (ids.length === 0) {
         return 0;
       }

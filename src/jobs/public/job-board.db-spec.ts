@@ -11,7 +11,8 @@
  * the base read walks `job_postings_latest_idx` with no sort, in under
  * 200 ms. Also the board import into a signed-in user's inbox
  * (`board-import.service.ts`): the board's jobs in its order, its filters,
- * its searches, and the rows already in the inbox left as they are.
+ * its searches, the rows already in the inbox left as they are, and a job
+ * on two sites kept under the copy the user has.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -969,6 +970,47 @@ describe('the public job board on a real database (5899)', () => {
       ).toBe(latest.length);
     });
 
+    it('adds no second row for a job on two sites the user applied to under the copy the board dropped, and leaves the job out when that copy is hidden', async () => {
+      const latest = await boardIds(boardService());
+      expect(latest).toContain(ids.dupBoard);
+      expect(latest).not.toContain(ids.dupOpen);
+      const applied = await importUser();
+      const appliedRow = await prisma.userJobState.create({
+        data: {
+          auth0_user_id: applied,
+          posting_id: ids.dupOpen,
+          first_found_at: daysAgo(9),
+          last_found_at: daysAgo(9),
+          applied_at: daysAgo(7),
+        },
+      });
+      const hidden = await importUser();
+      await prisma.userJobState.create({
+        data: {
+          auth0_user_id: hidden,
+          posting_id: ids.dupOpen,
+          first_found_at: daysAgo(9),
+          last_found_at: daysAgo(9),
+          hidden_at: daysAgo(7),
+        },
+      });
+
+      for (const userId of [applied, hidden]) {
+        expect(await importer().importBoard(userId, {})).toEqual({
+          added: latest.length - 1,
+        });
+        const inbox = (await inboxOf(userId)).map((row) => row.posting_id);
+        expect(inbox).toHaveLength(latest.length);
+        expect(inbox).toContain(ids.dupOpen);
+        expect(inbox).not.toContain(ids.dupBoard);
+      }
+      expect(
+        await prisma.userJobState.findUniqueOrThrow({
+          where: { id: appliedRow.id },
+        }),
+      ).toEqual(appliedRow);
+    });
+
     it('keeps the inbox within its cap: the import prunes the oldest plain rows in its transaction, never a kept one', async () => {
       const userId = await importUser();
       // A full inbox of an older search: plain rows of a paid source (never
@@ -1029,9 +1071,10 @@ describe('the public job board on a real database (5899)', () => {
       const latest = await boardIds(boardService());
       const gone = 'a7f3c1de-0000-4000-8000-000000000000';
       const board = boardService();
-      jest
-        .spyOn(board, 'orderedIds')
-        .mockResolvedValue([latest[0], gone, ...latest.slice(1)]);
+      jest.spyOn(board, 'orderedIds').mockResolvedValue({
+        ids: [latest[0], gone, ...latest.slice(1)],
+        copies: {},
+      });
 
       expect(
         await new BoardImportService(

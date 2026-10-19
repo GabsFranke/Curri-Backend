@@ -310,6 +310,33 @@ describe('JobBoardFeedService', () => {
     expect(where.resolve.mock.calls[0][0]).toEqual(['a', 'b', 'd']);
   });
 
+  it('gives the import the ids in board order with the copies merged into each, and the feed only the ids', async () => {
+    latestRows = [
+      latest('a', { company: 'Globex', title: 'Engineer', is_remote: true }),
+      latest('b'),
+      latest('c', {
+        source: 'himalayas',
+        company: 'Globex',
+        title: 'Engineer',
+        is_remote: true,
+      }),
+      latest('d'),
+    ];
+
+    await expect(service.orderedIds({}, undefined, 10)).resolves.toEqual({
+      ids: ['a', 'b', 'd'],
+      copies: { a: ['c'] },
+    });
+    await expect(service.orderedIds({}, undefined, 1)).resolves.toEqual({
+      ids: ['a'],
+      copies: { a: ['c'] },
+    });
+    await expect(service.getFeed({})).resolves.toMatchObject({
+      total: 3,
+      baseTotal: 3,
+    });
+  });
+
   it('answers with no counts and a settled search', async () => {
     const feed = await service.getFeed({});
 
@@ -377,6 +404,7 @@ describe('JobBoardFeedService', () => {
       search.gather = jest.fn(() =>
         Promise.resolve({
           ids: ['c', 'a', 'b'],
+          copies: { a: ['a-copy'] },
           pending: true,
           degraded: false,
           unavailable: false,
@@ -418,6 +446,7 @@ describe('JobBoardFeedService', () => {
         Array.from({ length: count }, (_, index) => `s${index}`);
       const found = (count: number) => ({
         ids: ids(count),
+        copies: {},
         pending: false,
         degraded: false,
         unavailable: false,
@@ -435,6 +464,19 @@ describe('JobBoardFeedService', () => {
       await expect(service.getFeed({ q: ['react'] })).resolves.toMatchObject({
         baseCapped: false,
         baseTotal: BOARD_BASE_MAX_ROWS,
+      });
+    });
+
+    it("gives the import the search's copies of the ids it returns only", async () => {
+      const query = { q: ['react'], sort: 'relevance' as const };
+
+      await expect(service.orderedIds(query, client, 2)).resolves.toEqual({
+        ids: ['c', 'a'],
+        copies: { a: ['a-copy'] },
+      });
+      await expect(service.orderedIds(query, client, 1)).resolves.toEqual({
+        ids: ['c'],
+        copies: {},
       });
     });
 

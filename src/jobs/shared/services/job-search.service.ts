@@ -44,6 +44,7 @@ import { maxPostingAgeDays } from '../postings/posting.constants';
 import {
   type DedupRow,
   dedupListing,
+  mergedCopies,
   normalizeSource,
   postingKey,
   postingToListing,
@@ -113,6 +114,12 @@ export interface GatherOptions {
 export interface GatherResult {
   /** Posting ids in gather order, deduplicated. */
   ids: string[];
+  /**
+   * Ids of the other stored postings merged into one of `ids` (the same
+   * job from another site), by its id; ids without merged copies are
+   * absent.
+   */
+  copies: Record<string, string[]>;
   pending: boolean;
   degraded: boolean;
   unavailable: boolean;
@@ -502,7 +509,8 @@ export class JobSearchService {
    *   need.
    *
    * @returns The posting ids in gather order (the tasks round robin,
-   *   deduplicated), at most `maxIds`; `pending` while a task runs;
+   *   deduplicated), at most `maxIds`, with the copies merged into each;
+   *   `pending` while a task runs;
    *   `degraded` once nothing is pending and a task failed (not counting
    *   `not_configured`); `unavailable` once nothing is pending, a task
    *   failed and none succeeded (a skipped task is neither), or when no
@@ -515,7 +523,13 @@ export class JobSearchService {
     const providers = this.publicBoardProviders();
     if (providers.length === 0) {
       this.logger.error('Board search called with no public board provider');
-      return { ids: [], pending: false, degraded: false, unavailable: true };
+      return {
+        ids: [],
+        copies: {},
+        pending: false,
+        degraded: false,
+        unavailable: true,
+      };
     }
     const hasClient = !!options.client;
     const tasks = this.plannedTasks(queries, providers, {
@@ -568,10 +582,16 @@ export class JobSearchService {
     );
     const finished = answered.filter((outcome) => outcome !== undefined);
     const succeeded = finished.length - failures.length - skippedTasks;
+    const kept = entries.slice(0, Math.max(0, options.maxIds));
+    const copies: Record<string, string[]> = {};
+    for (const entry of kept) {
+      if (entry.copies.length > 0) {
+        copies[entry.posting.id] = entry.copies;
+      }
+    }
     return {
-      ids: entries
-        .slice(0, Math.max(0, options.maxIds))
-        .map((entry) => entry.posting.id),
+      ids: kept.map((entry) => entry.posting.id),
+      copies,
       pending,
       degraded:
         !pending &&
@@ -1980,25 +2000,6 @@ function failureReason(error: unknown): ProviderFailureReason {
     }
   }
   return 'unavailable';
-}
-
-/**
- * Ids of the stored postings merged into `kept`: every other provider id
- * the deduplicated listing carries in `sourceIds`, as stored rows.
- */
-function mergedCopies(
-  listing: JobListing,
-  kept: DedupRow,
-  rowByKey: ReadonlyMap<string, DedupRow>,
-): string[] {
-  const ids = new Set<string>();
-  for (const [source, id] of Object.entries(listing.sourceIds ?? {})) {
-    const row = rowByKey.get(postingKey(source, id));
-    if (row && row.id !== kept.id) {
-      ids.add(row.id);
-    }
-  }
-  return [...ids];
 }
 
 /**

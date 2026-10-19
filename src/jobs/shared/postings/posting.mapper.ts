@@ -369,6 +369,26 @@ export function dedupListing(row: DedupRow): JobListing {
   return listing;
 }
 
+/**
+ * Ids of the stored postings merged into `kept`: every other provider id
+ * the deduplicated listing carries in `sourceIds`, as stored rows (looked
+ * up in `rowByKey` by {@link postingKey}).
+ */
+export function mergedCopies(
+  listing: JobListing,
+  kept: DedupRow,
+  rowByKey: ReadonlyMap<string, DedupRow>,
+): string[] {
+  const ids = new Set<string>();
+  for (const [source, id] of Object.entries(listing.sourceIds ?? {})) {
+    const row = rowByKey.get(postingKey(source, id));
+    if (row && row.id !== kept.id) {
+      ids.add(row.id);
+    }
+  }
+  return [...ids];
+}
+
 /** A provider seniority when it is a known {@link Seniority}. */
 function knownSeniority(value: unknown): Seniority | undefined {
   return SENIORITIES.find((known) => known === value);
