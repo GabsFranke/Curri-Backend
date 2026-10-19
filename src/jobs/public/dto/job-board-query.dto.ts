@@ -174,6 +174,12 @@ export class JobBoardFeedResponseDto {
 
   @ApiProperty({ type: JobBoardSearchStateDto })
   search: JobBoardSearchStateDto;
+
+  @ApiProperty({
+    description:
+      'The base set stopped at 2,000 jobs (the newest, or the first a search found): more jobs match than the list holds, and total counts within those 2,000',
+  })
+  baseCapped: boolean;
 }
 
 /** `GET /job-board/postings/:postingId` response. */

@@ -85,30 +85,50 @@ const SETTLED: JobBoardSearchStateDto = {
 export type LatestRow = DedupRow;
 
 /**
+ * The board's visibility rule, the ONE place it is spelled (the latest
+ * jobs and the board stats read it): the `job_postings` row aliased
+ * `alias` is from one of `sources`, has a description (a board job still
+ * waiting for its text never shows; an excerpt does), is not expired, was
+ * posted within `maxAgeDays` days (an undated one counted from its
+ * first-seen date) and was seen within the seen rule's window
+ * ({@link seenSinceSql}). Timestamps follow the house rules: the columns
+ * hold UTC without a time zone.
+ *
+ * @throws Error when `alias` is not a plain identifier
+ */
+export function boardVisibleSql(
+  alias: string,
+  sources: readonly string[],
+  now: Date,
+  maxAgeDays: number,
+): Prisma.Sql {
+  // Validates the alias before it is written into the SQL.
+  const seen = seenSinceSql(alias, unseenSince(now));
+  const p = Prisma.raw(alias);
+  const ageCutoff = new Date(now.getTime() - maxAgeDays * DAY_MS);
+  return Prisma.sql`${p}.source = ANY(${[...sources]}::text[])
+      AND ${p}.description <> ''
+      AND (${p}.expires_at IS NULL OR ${p}.expires_at > now())
+      AND coalesce(${p}.posted_at, ${p}.first_seen_at) >= (${ageCutoff}::timestamptz AT TIME ZONE 'UTC')
+      AND ${seen}`;
+}
+
+/**
  * The latest jobs, one raw read newest first (`job_postings_latest_idx`,
- * walked in order with no sort): postings of `sources` with a description
- * (a board job still waiting for its text never shows; an excerpt does),
- * not expired, posted within `maxAgeDays` days (an undated one counted from
- * its first-seen date, the same expression as the order) and seen within
- * the seen rule's window ({@link seenSinceSql}), at most
- * {@link BOARD_BASE_MAX_ROWS}. Timestamps follow the house rules: the
- * columns hold UTC without a time zone.
+ * walked in order with no sort): the postings {@link boardVisibleSql} lets
+ * through, at most {@link BOARD_BASE_MAX_ROWS}, ordered by the same date
+ * expression as its age rule.
  */
 export function latestJobsSql(
   sources: readonly string[],
   now: Date,
   maxAgeDays: number,
 ): Prisma.Sql {
-  const ageCutoff = new Date(now.getTime() - maxAgeDays * DAY_MS);
   return Prisma.sql`
     SELECT p.id, p.source, p.external_id, p.url, p.title, p.company,
            p.is_remote, p.remote_scope, p.location_restrictions
     FROM "user_content"."job_postings" p
-    WHERE p.source = ANY(${[...sources]}::text[])
-      AND p.description <> ''
-      AND (p.expires_at IS NULL OR p.expires_at > now())
-      AND coalesce(p.posted_at, p.first_seen_at) >= (${ageCutoff}::timestamptz AT TIME ZONE 'UTC')
-      AND ${seenSinceSql('p', unseenSince(now))}
+    WHERE ${boardVisibleSql('p', sources, now, maxAgeDays)}
     ORDER BY coalesce(p.posted_at, p.first_seen_at) DESC, p.id
     LIMIT ${BOARD_BASE_MAX_ROWS}
   `;
@@ -180,6 +200,14 @@ interface BoardBase {
   search: JobBoardSearchStateDto;
   /** true for a search's jobs: `relevance` keeps the base order. */
   searched: boolean;
+  /** The base stopped at {@link BOARD_BASE_MAX_ROWS}: more jobs match than it holds. */
+  capped: boolean;
+}
+
+/** The latest jobs' ids in base order, and whether their read hit the cap. */
+interface LatestIds {
+  ids: string[];
+  capped: boolean;
 }
 
 /**
@@ -193,7 +221,7 @@ interface BoardBase {
 @Injectable()
 export class JobBoardFeedService {
   /** The latest jobs of this instance, while fresh. */
-  private latest?: { expiresAt: number; ids: Promise<string[]> };
+  private latest?: { expiresAt: number; ids: Promise<LatestIds> };
 
   constructor(
     private readonly prisma: PrismaService,
@@ -210,6 +238,8 @@ export class JobBoardFeedService {
    * `stackKey` one stack flat). `total` counts within the base. A page
    * past the end has no items and `hasMore: false`. `relevance` keeps the
    * order a search found its jobs in; without search words it is `found`.
+   * `baseCapped` says the base stopped at {@link BOARD_BASE_MAX_ROWS}, so
+   * the list holds only the newest (or first found) of the jobs that match.
    *
    * @param client - The visitor, for the job sites that need the end user
    * @throws 400 `UNKNOWN_CURRENCY` for a salary currency with no rate
@@ -219,12 +249,12 @@ export class JobBoardFeedService {
     client?: SearchClient,
   ): Promise<JobBoardFeedResponseDto> {
     const now = new Date();
-    const { rows, search } = await this.orderedRows(query, client, now);
+    const { rows, search, capped } = await this.orderedRows(query, client, now);
 
     const page = query.page ?? 1;
     const limit = query.limit ?? DEFAULT_FEED_LIMIT;
     const skip = (page - 1) * limit;
-    const paging = { page, limit, search };
+    const paging = { page, limit, search, baseCapped: capped };
     if (query.stackKey !== undefined) {
       const one = pageStackKey(rows, query.stackKey, skip, limit);
       return {
@@ -283,7 +313,7 @@ export class JobBoardFeedService {
    * The base set of `query` filtered and in the board's order:
    * `relevance` keeps the order a search found its jobs in; without search
    * words it, and every other sort, is {@link BOARD_SORTS}. With how
-   * complete the base set is.
+   * complete the base set is, and whether it hit its cap.
    */
   private async orderedRows(
     query: JobBoardFeedQueryDto,
@@ -292,6 +322,7 @@ export class JobBoardFeedService {
   ): Promise<{
     rows: Array<BoardSortRow & { id: string; company: string }>;
     search: JobBoardSearchStateDto;
+    capped: boolean;
   }> {
     const base = await this.baseOf(query, client, query.remote);
     const where = await this.where.resolve(base.ids, query, now);
@@ -308,7 +339,7 @@ export class JobBoardFeedService {
       query.sort === 'relevance' && base.searched ? base.ids : null,
       query.sort === 'posted' ? 'posted' : 'found',
     );
-    return { rows, search: base.search };
+    return { rows, search: base.search, capped: base.capped };
   }
 
   /**
@@ -390,7 +421,8 @@ export class JobBoardFeedService {
    * ({@link JobSearchService.gather}): each word once per `where` country
    * (once with no country without one), `remote: true` passed on, waiting
    * at most {@link BOARD_SEARCH_WAIT_MS}, at most
-   * {@link BOARD_BASE_MAX_ROWS} ids in the order they were found.
+   * {@link BOARD_BASE_MAX_ROWS} ids in the order they were found. Capped
+   * when the latest-jobs read, or the search, reached that cap.
    */
   private async baseOf(
     query: Pick<JobBoardFeedQueryDto, 'q' | 'where'>,
@@ -398,7 +430,13 @@ export class JobBoardFeedService {
     remote?: boolean,
   ): Promise<BoardBase> {
     if (!query.q?.length) {
-      return { ids: await this.latestIds(), search: SETTLED, searched: false };
+      const latest = await this.latestIds();
+      return {
+        ids: latest.ids,
+        search: SETTLED,
+        searched: false,
+        capped: latest.capped,
+      };
     }
     const found = await this.search.gather(
       searchesPerLocation(query.q, { remote }, query.where ?? []),
@@ -412,6 +450,7 @@ export class JobBoardFeedService {
         unavailable: found.unavailable,
       },
       searched: true,
+      capped: found.ids.length >= BOARD_BASE_MAX_ROWS,
     };
   }
 
@@ -419,7 +458,7 @@ export class JobBoardFeedService {
    * The latest jobs' ids in base order, read at most once per
    * {@link BOARD_LATEST_TTL_MS} per instance (a failed read is not kept).
    */
-  private latestIds(): Promise<string[]> {
+  private latestIds(): Promise<LatestIds> {
     const now = Date.now();
     if (!this.latest || this.latest.expiresAt <= now) {
       const ids = this.readLatest(new Date(now));
@@ -436,9 +475,11 @@ export class JobBoardFeedService {
   /**
    * {@link latestJobsSql}, then cross-site duplicates dropped
    * ({@link DeduplicationService}): each kept listing maps back to its row
-   * by source and id, and the rows keep the read order.
+   * by source and id, and the rows keep the read order. Capped when the
+   * read returned {@link BOARD_BASE_MAX_ROWS} rows (before duplicates are
+   * dropped, so more jobs exist than it read).
    */
-  private async readLatest(now: Date): Promise<string[]> {
+  private async readLatest(now: Date): Promise<LatestIds> {
     const rows = await this.prisma.$queryRaw<LatestRow[]>(
       latestJobsSql(
         this.search.getPublicBoardSources(),
@@ -452,12 +493,13 @@ export class JobBoardFeedService {
         index,
       ]),
     );
-    return this.dedup
+    const ids = this.dedup
       .deduplicate(rows.map(dedupListing))
       .map((listing) => indexByKey.get(postingKey(listing.source, listing.id)))
       .filter((index): index is number => index !== undefined)
       .sort((a, b) => a - b)
       .map((index) => rows[index].id);
+    return { ids, capped: rows.length >= BOARD_BASE_MAX_ROWS };
   }
 
   /**

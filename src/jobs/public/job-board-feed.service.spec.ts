@@ -319,6 +319,24 @@ describe('JobBoardFeedService', () => {
       degraded: false,
       unavailable: false,
     });
+    expect(feed.baseCapped).toBe(false);
+  });
+
+  it('says the base is capped when the latest-jobs read hit 2,000 rows, before duplicates are dropped', async () => {
+    latestRows = Array.from({ length: BOARD_BASE_MAX_ROWS }, (_, index) =>
+      latest(`j${index}`),
+    );
+    // Two of them are one job on two sites: the base holds 1,999.
+    const twin = { company: 'Globex', title: 'Engineer', is_remote: true };
+    latestRows[0] = latest('j0', twin);
+    latestRows[1] = latest('j1', { ...twin, source: 'himalayas' });
+
+    const feed = await service.getFeed({});
+
+    expect(where.resolve.mock.calls[0][0]).toHaveLength(
+      BOARD_BASE_MAX_ROWS - 1,
+    );
+    expect(feed.baseCapped).toBe(true);
   });
 
   describe('a search (words, maybe Locations)', () => {
@@ -358,6 +376,32 @@ describe('JobBoardFeedService', () => {
         unavailable: false,
       });
       expect(latestReads()).toHaveLength(0);
+    });
+
+    it('says the base is capped when the search found 2,000 jobs, and not below', async () => {
+      const ids = (count: number) =>
+        Array.from({ length: count }, (_, index) => `s${index}`);
+      search.gather = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ids: ids(BOARD_BASE_MAX_ROWS),
+          pending: false,
+          degraded: false,
+          unavailable: false,
+        })
+        .mockResolvedValueOnce({
+          ids: ids(BOARD_BASE_MAX_ROWS - 1),
+          pending: false,
+          degraded: false,
+          unavailable: false,
+        });
+
+      await expect(service.getFeed({ q: ['react'] })).resolves.toMatchObject({
+        baseCapped: true,
+      });
+      await expect(service.getFeed({ q: ['react'] })).resolves.toMatchObject({
+        baseCapped: false,
+      });
     });
 
     it('searches once with no country without Locations, and without the end user when there is none', async () => {
