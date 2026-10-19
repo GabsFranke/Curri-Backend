@@ -1,14 +1,18 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { HttpStatus, INestApplication, ValidationPipe } from '@nestjs/common';
 import { APP_GUARD, HttpAdapterHost } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { CustomThrottlerGuard } from '../../common/guards/throttle.guard';
-import { jobNotFoundError } from '../dto/jobs-http-errors';
+import { jobNotFoundError, jobsHttpError } from '../dto/jobs-http-errors';
 import type { JobBoardFeedResponseDto } from './dto/job-board-query.dto';
 import { JobBoardFeedService } from './job-board-feed.service';
-import { JobBoardController } from './job-board.controller';
+import { JobBoardStatsService } from './job-board-stats.service';
+import {
+  BOARD_STATS_CACHE_CONTROL,
+  JobBoardController,
+} from './job-board.controller';
 import {
   PUBLIC_DETAIL_CACHE_CONTROL,
   PUBLIC_SEARCH_CACHE_CONTROL,
@@ -44,8 +48,20 @@ type BoardMock = {
   getPosting: jest.Mock;
 };
 
+const STATS = {
+  jobs: 21509,
+  companies: 1966,
+  checkedAt: '2026-10-15T20:07:00.000Z',
+  computedAt: '2026-10-16T10:00:00.000Z',
+};
+
 /** Same pipeline as `main.ts` (pipe options, filter, prefix) plus the global throttler guard. */
-async function createApp(board: BoardMock): Promise<INestApplication> {
+async function createApp(
+  board: BoardMock,
+  boardStats: { stats: jest.Mock } = {
+    stats: jest.fn().mockResolvedValue(STATS),
+  },
+): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({
     imports: [
       ThrottlerModule.forRoot([{ name: 'long', ttl: 60_000, limit: 200 }]),
@@ -54,6 +70,7 @@ async function createApp(board: BoardMock): Promise<INestApplication> {
     providers: [
       { provide: APP_GUARD, useClass: CustomThrottlerGuard },
       { provide: JobBoardFeedService, useValue: board },
+      { provide: JobBoardStatsService, useValue: boardStats },
     ],
   }).compile();
 
@@ -273,6 +290,44 @@ describe('JobBoardController (HTTP)', () => {
       // A visitor forwarded with a wrong key: no end user, not supertest's
       // own address either.
       expect(board.getFeed.mock.calls[1][1]).toBeUndefined();
+    });
+  });
+
+  describe('GET /job-board/stats', () => {
+    it('answers the numbers without auth, cached for minutes', async () => {
+      const res = await get('/stats').expect(200);
+
+      expect(res.body).toEqual(STATS);
+      expect(res.headers['cache-control']).toBe(BOARD_STATS_CACHE_CONTROL);
+      expect(BOARD_STATS_CACHE_CONTROL).toBe(
+        'public, max-age=300, s-maxage=600, stale-while-revalidate=1800',
+      );
+    });
+
+    it('answers 503 STATS_UNAVAILABLE without a public Cache-Control', async () => {
+      await app.close();
+      app = await createApp(board, {
+        stats: jest
+          .fn()
+          .mockRejectedValue(
+            jobsHttpError(
+              'STATS_UNAVAILABLE',
+              HttpStatus.SERVICE_UNAVAILABLE,
+              'The job board numbers are not available right now.',
+            ),
+          ),
+      });
+
+      const res = await get('/stats').expect(503);
+
+      expect(res.body.message).toMatchObject({ code: 'STATS_UNAVAILABLE' });
+      expect(res.headers['cache-control']).not.toBe(BOARD_STATS_CACHE_CONTROL);
+    });
+
+    it('ignores a query string: the numbers are about the whole board', async () => {
+      const res = await get('/stats?q=react').expect(200);
+
+      expect(res.body).toEqual(STATS);
     });
   });
 

@@ -51,8 +51,10 @@ import type { JobBoardFeedQueryDto } from './dto/job-board-query.dto';
 import {
   BOARD_SEARCH_WAIT_MS,
   JobBoardFeedService,
+  boardVisibleSql,
   latestJobsSql,
 } from './job-board-feed.service';
+import { JobBoardStatsService } from './job-board-stats.service';
 import { JobBoardWhereResolver } from './job-board-where.resolver';
 
 jest.setTimeout(600_000);
@@ -79,6 +81,10 @@ const BULK_PAID = `zz-board-test-${RUN}-bulk-paid`;
 const FAST = `zz-board-test-${RUN}-fast`;
 const SLOW = `zz-board-test-${RUN}-slow`;
 const END_USER = `zz-board-test-${RUN}-end-user`;
+/** The board stats' own postings, counted apart from the others. */
+const STATS = `zz-board-test-${RUN}-stats`;
+/** Company job board sites of the stats' check date (board_index_sites). */
+const STATS_SITES = [`${STATS}-warm-old`, `${STATS}-warm`, `${STATS}-cold`];
 const SOURCES = [
   BOARD,
   OPEN,
@@ -89,6 +95,7 @@ const SOURCES = [
   FAST,
   SLOW,
   END_USER,
+  STATS,
 ];
 const USER = `auth0|board-test-${RUN}`;
 const DAY = 24 * 60 * 60 * 1000;
@@ -491,8 +498,20 @@ describe('the public job board on a real database (5899)', () => {
     await prisma.companyBoard.deleteMany({
       where: { site: { in: [BOARD, BULK_BOARD] } },
     });
+    await prisma.boardIndexSite.deleteMany({
+      where: { site: { in: STATS_SITES } },
+    });
     await prisma.$disconnect();
   });
+
+  /** Board stats over `sources`, counted fresh (a new service has no kept numbers). */
+  function statsService(sources: string[]): JobBoardStatsService {
+    return new JobBoardStatsService(
+      asService,
+      { getPublicBoardSources: () => sources } as unknown as JobSearchService,
+      logger,
+    );
+  }
 
   describe('the base rule', () => {
     let base: string[];
@@ -559,6 +578,85 @@ describe('the public job board on a real database (5899)', () => {
         'par4',
         'par5',
       ]);
+    });
+  });
+
+  describe('the board stats', () => {
+    beforeAll(async () => {
+      const readYesterday = await board('stats-read-yesterday', 1);
+      const stats = { source: STATS };
+      // Counted: one company spelled two ways, another, two placeholders, a board job.
+      await posting('statsAcmeInc', { ...stats, company: 'Acme, Inc.' });
+      await posting('statsAcmeCaps', { ...stats, company: 'ACME' });
+      await posting('statsAcmeLabs', { ...stats, company: 'Acme Labs' });
+      await posting('statsConfidential', { ...stats, company: 'Confidential' });
+      await posting('statsUnknown', { ...stats, company: 'Unknown Company' });
+      await posting('statsBoard', {
+        ...stats,
+        company: 'Board Co',
+        lastSeenDaysAgo: 30,
+        boards: [readYesterday],
+      });
+      // Not counted: the rule leaves each one out.
+      const hidden = { ...stats, company: 'Hidden Co' };
+      await posting('statsOld', { ...hidden, postedDaysAgo: 31 });
+      await posting('statsExpired', { ...hidden, expiresInDays: -1 });
+      await posting('statsUnseen', { ...hidden, lastSeenDaysAgo: 15 });
+      await posting('statsUndescribed', {
+        ...hidden,
+        description: '',
+        descriptionComplete: false,
+      });
+      await posting('statsPaid', { source: PAID, company: 'Paid Stats Co' });
+
+      // The check date: the oldest run of a warm site; a cold site never counts.
+      await prisma.boardIndexSite.createMany({
+        data: [
+          {
+            site: STATS_SITES[0],
+            warm_at: new Date('2000-01-05T00:00:00.000Z'),
+            last_run_at: new Date('2000-01-10T06:00:00.000Z'),
+          },
+          {
+            site: STATS_SITES[1],
+            warm_at: new Date('2000-01-05T00:00:00.000Z'),
+            last_run_at: new Date('2000-02-10T06:00:00.000Z'),
+          },
+          {
+            site: STATS_SITES[2],
+            warm_at: null,
+            last_run_at: new Date('1999-01-01T00:00:00.000Z'),
+          },
+        ],
+      });
+    });
+
+    it('counts the jobs the rule lets through and their companies by stack key, with the oldest warm site run', async () => {
+      const stats = await statsService([STATS]).stats();
+
+      expect(stats).toMatchObject({
+        // Acme, Inc.; ACME; Acme Labs; Confidential; Unknown Company; Board Co.
+        jobs: 6,
+        // acme, acme labs, board co: placeholders name no company.
+        companies: 3,
+        checkedAt: '2000-01-10T06:00:00.000Z',
+      });
+      expect(Date.parse(stats.computedAt)).toBeGreaterThan(Date.now() - 60_000);
+    });
+
+    it("counts the board list's own postings, a job on two sites twice", async () => {
+      const service = boardService();
+      const listed = await boardIds(service);
+      const stats = await statsService([BOARD, OPEN, EXCERPT]).stats();
+
+      // dupBoard and dupOpen are one job on the list, two rows in the count.
+      expect(listed).toHaveLength(22);
+      expect(stats.jobs).toBe(listed.length + 1);
+      // Age, Seen, Text, Dup, Stackwise (two spellings), Initech, Parity One to Six.
+      expect(stats.companies).toBe(12);
+      await expect(service.getFeed({})).resolves.toMatchObject({
+        baseCapped: false,
+      });
     });
   });
 
@@ -1386,7 +1484,26 @@ describe('the public job board on a real database (5899)', () => {
         const feed = await boardService([BULK_BOARD]).getFeed({ stack: true });
         feedTimes.push(performance.now() - start);
         expect(feed.total).toBe(2000);
+        expect(feed.baseCapped).toBe(true);
       }
+      // The board stats count the whole visible set, past the list's cap.
+      const statsStart = performance.now();
+      const stats = await statsService([BULK_BOARD]).stats();
+      const statsMs = performance.now() - statsStart;
+      const [recount] = await prisma.$queryRaw<
+        Array<{ jobs: number; companies: number }>
+      >(Prisma.sql`
+        SELECT count(*)::int AS jobs, count(DISTINCT p.company)::int AS companies
+        FROM "user_content"."job_postings" p
+        WHERE ${boardVisibleSql('p', [BULK_BOARD], new Date(), 30)}
+      `);
+      console.info(
+        `Board stats on 300,000 postings: ${stats.jobs} jobs from ${stats.companies} companies, counted in ${statsMs.toFixed(0)} ms`,
+      );
+      expect(stats.jobs).toBe(recount.jobs);
+      expect(stats.jobs).toBeGreaterThan(2000);
+      // "Bulk 0" to "Bulk 4999": one key each.
+      expect(stats.companies).toBe(recount.companies);
       const median = (values: number[]) =>
         [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
       console.info(

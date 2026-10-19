@@ -13,6 +13,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
@@ -29,8 +30,10 @@ import {
   JobBoardPostingResponseDto,
   JobBoardSalaryOptionsQueryDto,
   JobBoardSearchStateDto,
+  JobBoardStatsResponseDto,
 } from './dto/job-board-query.dto';
 import { JobBoardFeedService } from './job-board-feed.service';
+import { JobBoardStatsService } from './job-board-stats.service';
 import {
   PUBLIC_DETAIL_CACHE_CONTROL,
   PUBLIC_SEARCH_CACHE_CONTROL,
@@ -39,11 +42,18 @@ import {
 import { PUBLIC_JOBS_THROTTLE } from './public-throttle.util';
 
 /**
+ * Cache-Control of the board stats: the numbers change at most every 30
+ * minutes on an instance (`BOARD_STATS_TTL_MS`).
+ */
+export const BOARD_STATS_CACHE_CONTROL =
+  'public, max-age=300, s-maxage=600, stale-while-revalidate=1800';
+
+/**
  * The public job board for visitors with no account, under `job-board`:
  * the dashboard's feed routes (`feed`, `feed/facets`, `salary-options`,
- * `postings/:postingId`) over the whole catalog, with no user state. A
- * prefix of its own, since `GET jobs/:source/:jobId` would also match
- * `jobs/feed/facets`.
+ * `postings/:postingId`) over the whole catalog, with no user state, and
+ * the board's numbers (`stats`). A prefix of its own, since
+ * `GET jobs/:source/:jobId` would also match `jobs/feed/facets`.
  *
  * Rate limit: {@link PUBLIC_JOBS_THROTTLE} (60 a minute per tracked
  * client, per route). Cache-Control is set only on successful responses:
@@ -60,7 +70,28 @@ import { PUBLIC_JOBS_THROTTLE } from './public-throttle.util';
 @Throttle(PUBLIC_JOBS_THROTTLE)
 @Controller('job-board')
 export class JobBoardController {
-  constructor(private readonly board: JobBoardFeedService) {}
+  constructor(
+    private readonly board: JobBoardFeedService,
+    private readonly boardStats: JobBoardStatsService,
+  ) {}
+
+  @Get('stats')
+  @ApiOperation({
+    summary:
+      'The whole board in numbers: open jobs a visitor can find, their companies, and when the company job boards were last checked',
+  })
+  @ApiOkResponse({ type: JobBoardStatsResponseDto })
+  @ApiServiceUnavailableResponse({
+    description: 'STATS_UNAVAILABLE: never counted yet, and counting failed',
+  })
+  @ApiTooManyRequestsResponse({ description: 'More than 60 requests/min' })
+  async getStats(
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<JobBoardStatsResponseDto> {
+    const stats = await this.boardStats.stats();
+    res.setHeader('Cache-Control', BOARD_STATS_CACHE_CONTROL);
+    return stats;
+  }
 
   @Get('feed')
   @ApiOperation({

@@ -44,6 +44,8 @@ import {
  *   little description
  * - `PROFILE_EMPTY` 422: a score request of a user whose profile has no
  *   filled section (a score compares the job with the profile)
+ * - `STATS_UNAVAILABLE` 503: the board stats were never counted on this
+ *   instance and counting them failed
  */
 export type JobsErrorCode =
   | 'JOB_NOT_FOUND'
@@ -70,7 +72,8 @@ export type JobsErrorCode =
   | 'UNKNOWN_CURRENCY'
   | 'ACCOUNT_NOT_FOUND'
   | 'DESCRIPTION_TOO_SHORT'
-  | 'PROFILE_EMPTY';
+  | 'PROFILE_EMPTY'
+  | 'STATS_UNAVAILABLE';
 
 /**
  * Body of a jobs domain error. `AllExceptionsFilter` nests it whole under the
