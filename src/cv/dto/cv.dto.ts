@@ -10,6 +10,7 @@ import {
   IsObject,
   IsArray,
   IsDateString,
+  IsIn,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
@@ -20,6 +21,8 @@ import {
 } from '@prisma/client';
 import type { DeepPartial } from 'src/common/types/deep-partial.type';
 import type { StyleVariables } from '../style-generation.service';
+import { SENIORITIES } from '../../jobs/types/job-search.types';
+import { ROLE_CATEGORIES } from '../../jobs/shared/types/job-requirements.types';
 
 // For representing a full CvMetadata object, often used as a response
 export class CvMetadataDto {
@@ -166,6 +169,28 @@ export class CvMetadataDto {
   @ApiProperty({ example: 3 })
   application_count: number;
 
+  @ApiProperty({
+    enum: [...SENIORITIES],
+    nullable: true,
+    required: false,
+    description:
+      'From the job title, as job postings are classified; null without a job title',
+  })
+  @IsOptional()
+  @IsIn(SENIORITIES)
+  seniority?: string | null;
+
+  @ApiProperty({
+    enum: [...ROLE_CATEGORIES],
+    nullable: true,
+    required: false,
+    description:
+      'From the cached extraction of the posting a Tailor CV wrote; null when there is none',
+  })
+  @IsOptional()
+  @IsIn(ROLE_CATEGORIES)
+  role_category?: string | null;
+
   @ApiProperty()
   created_at: Date;
 
@@ -259,6 +284,8 @@ export class UpdateCvMetadataDto extends PartialType(
     'error_message', // Usually managed by the system
     'application_count', // Managed by the system
     'last_downloaded_at', // Will be defined with proper validation below
+    'seniority', // Derived from job_title
+    'role_category', // Written by Tailor CV only
   ] as const),
 ) {
   @ApiProperty({ example: 'My Updated CV Name', required: false })

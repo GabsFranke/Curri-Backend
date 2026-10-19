@@ -33,6 +33,8 @@ import type { DeepPartial } from 'src/common/types/deep-partial.type';
 import { LoggerService } from '../logger/logger.service';
 import { HandlebarsService } from './handlebars.service';
 import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
+import type { RoleCategory } from '../jobs/shared/types/job-requirements.types';
+import { cvSeniority } from './cv-seniority.util';
 
 @Injectable()
 export class CvService {
@@ -135,6 +137,7 @@ export class CvService {
     chat_session_id?: string,
     sections_to_include?: string[],
     section_metadata?: Record<string, SectionMetadataType>,
+    role_category?: RoleCategory | null, // only Tailor CV knows the role
   ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
       `Creating new CV draft for user ${auth0_user_id} with template ${template_id}`,
@@ -226,6 +229,8 @@ export class CvService {
           preview_content: finalContent as Prisma.JsonObject,
           job_description: job_description,
           job_title: job_title,
+          seniority: cvSeniority(job_title),
+          role_category: role_category ?? null,
           company_name: company_name,
           job_post_url: job_post_url,
           is_favorite: false,
@@ -845,6 +850,8 @@ export class CvService {
           tags: true,
           last_downloaded_at: true,
           application_count: true,
+          seniority: true,
+          role_category: true,
           created_at: true,
           updated_at: true,
         },
@@ -1330,10 +1337,17 @@ export class CvService {
     }
   }
 
+  /**
+   * Writes the given fields. A `job_title` sets `seniority` from it too.
+   * `role_category` is not part of the request DTO: only Tailor CV passes
+   * it, so a manual title edit keeps the role.
+   */
   async patchCvMetadata(
     auth0_user_id: string,
     cvId: string,
-    updateDto: Partial<UpdateCvMetadataDto>,
+    updateDto: Partial<UpdateCvMetadataDto> & {
+      role_category?: RoleCategory | null;
+    },
   ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
       `Patching CV metadata for ID: ${cvId} for user ${auth0_user_id}`,
@@ -1393,6 +1407,10 @@ export class CvService {
       }
       if (updateDto.job_title !== undefined) {
         dataToUpdate.job_title = updateDto.job_title;
+        dataToUpdate.seniority = cvSeniority(updateDto.job_title);
+      }
+      if (updateDto.role_category !== undefined) {
+        dataToUpdate.role_category = updateDto.role_category;
       }
       if (updateDto.company_name !== undefined) {
         dataToUpdate.company_name = updateDto.company_name;
@@ -1756,6 +1774,8 @@ export class CvService {
               : originalCv.preview_content,
           job_description: originalCv.job_description,
           job_title: originalCv.job_title,
+          seniority: originalCv.seniority,
+          role_category: originalCv.role_category,
           company_name: originalCv.company_name,
           job_post_url: originalCv.job_post_url,
           is_favorite: false, // Duplicates are not favorited by default

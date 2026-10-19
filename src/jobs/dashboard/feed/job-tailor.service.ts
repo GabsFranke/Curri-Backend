@@ -11,6 +11,11 @@ import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
 import { jobNotFoundError, jobsHttpError } from '../../dto/jobs-http-errors';
 import { sanitizeUntrustedText } from '../../shared/llm/untrusted-text.util';
+import {
+  normalizeRoleCategory,
+  type RoleCategory,
+} from '../../shared/types/job-requirements.types';
+import { contentHashForUser } from '../core/custom-description.util';
 import { TAILOR_LOCK_MS } from '../core/jobs-dashboard.constants';
 import {
   TailorCvRequestDto,
@@ -52,7 +57,8 @@ export class JobTailorService {
   /**
    * Order: target check (400 `TAILOR_TARGET_INVALID`), state row (404
    * `JOB_NOT_FOUND`), reuse, template access (404 `TEMPLATE_NOT_FOUND`),
-   * claim (409), write, then `tailored_cv_id` is stored. The claim is
+   * the posting's cached role ({@link cachedRoleCategory}), claim (409),
+   * write, then `tailored_cv_id` is stored. The claim is
    * cleared whether the write succeeds or fails. CV service errors name
    * internal ids, so they are answered without their message (see
    * {@link tailorWriteError}): an unknown `cvId` is 404 `CV_NOT_FOUND`.
@@ -81,7 +87,13 @@ export class JobTailorService {
         tailored_cv_id: true,
         custom_description: true,
         posting: {
-          select: { title: true, company: true, description: true, url: true },
+          select: {
+            title: true,
+            company: true,
+            description: true,
+            url: true,
+            content_hash: true,
+          },
         },
       },
     });
@@ -109,6 +121,10 @@ export class JobTailorService {
     if (request.templateId) {
       await this.assertTemplateUsable(userId, request.templateId);
     }
+    const roleCategory = await this.cachedRoleCategory(
+      row.posting,
+      row.custom_description,
+    );
 
     const claimedAt = await this.claim(userId, postingId);
     try {
@@ -118,8 +134,14 @@ export class JobTailorService {
             request.templateId,
             request,
             job,
+            roleCategory,
           )
-        : await this.writeOntoCv(userId, request.cvId as string, job);
+        : await this.writeOntoCv(
+            userId,
+            request.cvId as string,
+            job,
+            roleCategory,
+          );
       await this.prisma.userJobState.updateMany({
         where: { auth0_user_id: userId, posting_id: postingId },
         data: { tailored_cv_id: response.cvId },
@@ -135,6 +157,7 @@ export class JobTailorService {
     templateId: string,
     request: TailorCvRequestDto,
     job: TailoredJobDto,
+    roleCategory: RoleCategory | null,
   ): Promise<TailorCvResponseDto> {
     const cvName = request.cvName ?? defaultCvName(job);
     const created = await this.cvService.createCvDraft(
@@ -145,6 +168,11 @@ export class JobTailorService {
       job.jobTitle,
       job.companyName,
       job.jobPostUrl || undefined,
+      undefined, // initial_content
+      undefined, // chat_session_id
+      undefined, // sections_to_include
+      undefined, // section_metadata
+      roleCategory,
     );
     if (!created.success) {
       throw tailorWriteError(created.error, templateNotFound);
@@ -162,12 +190,14 @@ export class JobTailorService {
     userId: string,
     cvId: string,
     job: TailoredJobDto,
+    roleCategory: RoleCategory | null,
   ): Promise<TailorCvResponseDto> {
     const updated = await this.cvService.patchCvMetadata(userId, cvId, {
       job_title: job.jobTitle,
       company_name: job.companyName,
       job_description: job.jobDescription,
       job_post_url: job.jobPostUrl,
+      role_category: roleCategory,
     });
     if (!updated.success) {
       throw tailorWriteError(updated.error, cvNotFound);
@@ -179,6 +209,24 @@ export class JobTailorService {
       reused: false,
       job,
     };
+  }
+
+  /**
+   * The role category the CV gets: the posting's cached requirements
+   * extraction under the key it is scored by ({@link contentHashForUser}:
+   * the description the user pasted, else the posting's), through
+   * {@link normalizeRoleCategory} (older rows hold free text). Null when
+   * there is no extraction or it names no role. No extraction is made here.
+   */
+  private async cachedRoleCategory(
+    posting: Pick<JobPosting, 'title' | 'company' | 'content_hash'>,
+    customDescription: string | null,
+  ): Promise<RoleCategory | null> {
+    const cached = await this.prisma.jobRequirementsCache.findUnique({
+      where: { job_hash: contentHashForUser(posting, customDescription) },
+      select: { role_category: true },
+    });
+    return normalizeRoleCategory(cached?.role_category) || null;
   }
 
   /**

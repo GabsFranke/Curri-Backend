@@ -21,6 +21,7 @@ describe('CvService - Advanced CV Management', () => {
       findMany: jest.fn(),
       findUnique: jest.fn(),
       findFirst: jest.fn(),
+      create: jest.fn(),
       update: jest.fn(),
       count: jest.fn(),
     },
@@ -183,6 +184,130 @@ describe('CvService - Advanced CV Management', () => {
       expect(result.limit).toBe(5);
       expect(result.total).toBe(12);
       expect(result.totalPages).toBe(3);
+    });
+
+    it('returns seniority and role_category for each CV', async () => {
+      const cv = {
+        id: 'cv1',
+        thumbnail_storage_location_key: null,
+        seniority: 'senior',
+        role_category: 'frontend',
+      };
+      mockPrismaService.$transaction.mockResolvedValue([[cv], 1]);
+
+      const result = await service.listCvsForUser('user123', 1, 10);
+
+      expect(mockPrismaService.cvMetadata.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({
+            seniority: true,
+            role_category: true,
+          }) as unknown,
+        }),
+      );
+      expect(result.data[0]).toMatchObject({
+        seniority: 'senior',
+        role_category: 'frontend',
+      });
+    });
+  });
+
+  describe('createCvDraft', () => {
+    beforeEach(() => {
+      mockTemplatesService.getTemplateById.mockResolvedValue({
+        id: 'template1',
+      });
+      mockPrismaService.cvMetadata.create.mockImplementation(
+        ({ data }: { data: Record<string, unknown> }) =>
+          Promise.resolve({ id: 'cv-new', ...data }),
+      );
+    });
+
+    const createWithTitle = (jobTitle?: string) =>
+      service.createCvDraft(
+        'user123',
+        'template1',
+        'My CV',
+        undefined,
+        jobTitle,
+      );
+
+    const createdData = (): Record<string, unknown> =>
+      (
+        mockPrismaService.cvMetadata.create.mock.calls[0] as [
+          { data: Record<string, unknown> },
+        ]
+      )[0].data;
+
+    it('sets seniority from the job title and no role', async () => {
+      const result = await createWithTitle('Senior Frontend Engineer');
+
+      expect(result.success).toBe(true);
+      expect(createdData()).toMatchObject({
+        job_title: 'Senior Frontend Engineer',
+        seniority: 'senior',
+        role_category: null,
+      });
+    });
+
+    it.each([[undefined], [''], ['   ']])(
+      'sets no seniority for the empty title %p',
+      async (jobTitle) => {
+        await createWithTitle(jobTitle);
+
+        expect(createdData()).toMatchObject({ seniority: null });
+      },
+    );
+
+    it('stores the role category Tailor CV passes', async () => {
+      await service.createCvDraft(
+        'user123',
+        'template1',
+        'My CV',
+        undefined,
+        'Data Engineer',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        'data',
+      );
+
+      expect(createdData()).toMatchObject({
+        seniority: 'mid',
+        role_category: 'data',
+      });
+    });
+  });
+
+  describe('duplicateCv', () => {
+    it('copies seniority and role_category', async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+        id: 'cv1',
+        auth0_user_id: 'user123',
+        template_id: 'template1',
+        cv_name: 'My CV',
+        preview_content: null,
+        style_overrides: null,
+        section_visibility: null,
+        section_metadata: null,
+        thumbnail_storage_location_key: null,
+        seniority: 'lead',
+        role_category: 'backend',
+      });
+      mockPrismaService.cvMetadata.create.mockResolvedValue({ id: 'cv2' });
+
+      const result = await service.duplicateCv('user123', 'cv1');
+
+      expect(result.success).toBe(true);
+      expect(mockPrismaService.cvMetadata.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          seniority: 'lead',
+          role_category: 'backend',
+        }) as unknown,
+      });
     });
   });
 
@@ -355,6 +480,60 @@ describe('CvService - Advanced CV Management', () => {
         data: expect.objectContaining({
           last_downloaded_at: expect.any(Date),
         }),
+      });
+    });
+
+    describe('facets', () => {
+      const patchedData = (): Record<string, unknown> =>
+        (
+          mockPrismaService.cvMetadata.update.mock.calls[0] as [
+            { data: Record<string, unknown> },
+          ]
+        )[0].data;
+
+      beforeEach(() => {
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+          id: cvId,
+        });
+        mockPrismaService.cvMetadata.update.mockResolvedValue({ id: cvId });
+      });
+
+      it('sets seniority from a job_title in the update', async () => {
+        await service.patchCvMetadata(auth0UserId, cvId, {
+          job_title: 'Junior Developer',
+        });
+
+        expect(patchedData()).toEqual({
+          job_title: 'Junior Developer',
+          seniority: 'entry',
+        });
+      });
+
+      it('sets no seniority for an empty job_title', async () => {
+        await service.patchCvMetadata(auth0UserId, cvId, { job_title: '' });
+
+        expect(patchedData()).toEqual({ job_title: '', seniority: null });
+      });
+
+      it('leaves seniority and role alone without a job_title', async () => {
+        await service.patchCvMetadata(auth0UserId, cvId, {
+          cv_name: 'Renamed',
+        });
+
+        expect(patchedData()).toEqual({ cv_name: 'Renamed' });
+      });
+
+      it('writes the role category Tailor CV passes, null included', async () => {
+        await service.patchCvMetadata(auth0UserId, cvId, {
+          job_title: 'Engineering Manager',
+          role_category: null,
+        });
+
+        expect(patchedData()).toEqual({
+          job_title: 'Engineering Manager',
+          seniority: 'mid',
+          role_category: null,
+        });
       });
     });
   });
