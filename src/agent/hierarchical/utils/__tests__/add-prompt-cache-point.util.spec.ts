@@ -81,7 +81,7 @@ describe('addPromptCachePoint', () => {
     const prepared = addPromptCachePoint(
       messages,
       'bedrock',
-      'anthropic.claude-sonnet-4-5-20250929-v1:0',
+      'anthropic.claude-sonnet-5-5',
     );
 
     expect(Array.isArray(prepared[0].content)).toBe(true);

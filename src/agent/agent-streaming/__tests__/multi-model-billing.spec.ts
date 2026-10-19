@@ -6,7 +6,6 @@ import { LoggerService } from '../../../logger/logger.service';
 import { BillingService } from '../../../billing/billing.service';
 import { PrismaService } from '../../../database/prisma.service';
 import {
-  BEDROCK_CLAUDE_HAIKU,
   BEDROCK_CLAUDE_HAIKU_5_5,
   BEDROCK_CLAUDE_SONNET_5_5,
   BEDROCK_SETTINGS,
@@ -15,6 +14,11 @@ import {
   GPT_5_MINI,
   OPENAI_SETTINGS,
 } from '../../../models-config/providers/openai';
+import {
+  ANTHROPIC_SETTINGS,
+  CLAUDE_HAIKU,
+  CLAUDE_SONNET,
+} from '../../../models-config/providers/anthropic';
 import { resolveProviderCost } from '../../../models-config/utils';
 
 /**
@@ -255,11 +259,11 @@ describe('TokenUsageExtractorService - Multi-Model Billing', () => {
 
       const result = service.extractTokenUsageFromChunk(
         nodeOutput,
-        'claude-sonnet-4-5',
+        'claude-sonnet-5-5',
       );
 
       expect(result).toEqual({
-        model: 'claude-sonnet-4-5',
+        model: 'claude-sonnet-5-5',
         promptTokens: 1500,
         completionTokens: 100,
       });
@@ -333,24 +337,37 @@ describe('TokenUsageExtractorService - Multi-Model Billing', () => {
 
   describe('billing the extracted cache tokens', () => {
     let billing: BillingService;
+    // A Bedrock model priced with no cache prices ($1 / 1M input, $5 / 1M
+    // output), such as one named by BEDROCK_*_MODEL_NAME
+    const UNCACHED_MODEL = 'us.example.model-without-cache-prices';
 
     beforeEach(async () => {
       // Costs resolved through the provider settings, as the llm config does
       const llmConfig = {
         costs: {
-          bedrock: Object.fromEntries(
-            [
-              BEDROCK_CLAUDE_SONNET_5_5.id,
-              BEDROCK_CLAUDE_HAIKU_5_5.id,
-              BEDROCK_CLAUDE_HAIKU.id,
-            ].map((id) => [id, resolveProviderCost(BEDROCK_SETTINGS, id)]),
-          ),
+          bedrock: {
+            ...Object.fromEntries(
+              [BEDROCK_CLAUDE_SONNET_5_5.id, BEDROCK_CLAUDE_HAIKU_5_5.id].map(
+                (id) => [id, resolveProviderCost(BEDROCK_SETTINGS, id)],
+              ),
+            ),
+            [UNCACHED_MODEL]: {
+              promptTokensPerDollar: 1000000,
+              completionTokensPerDollar: 200000,
+            },
+          },
           openai: {
             [GPT_5_MINI.id]: resolveProviderCost(
               OPENAI_SETTINGS,
               GPT_5_MINI.id,
             ),
           },
+          anthropic: Object.fromEntries(
+            [CLAUDE_HAIKU.id, CLAUDE_SONNET.id].map((id) => [
+              id,
+              resolveProviderCost(ANTHROPIC_SETTINGS, id),
+            ]),
+          ),
         },
         fallbackPricing: {
           modelName: 'fallback',
@@ -464,13 +481,37 @@ describe('TokenUsageExtractorService - Multi-Model Billing', () => {
           cacheReadInputTokens: 10000,
           cacheWriteInputTokens: 4000,
         }),
-        BEDROCK_CLAUDE_HAIKU.id,
+        UNCACHED_MODEL,
       );
 
-      // Haiku 4.5 at $1 / 1M input, $5 / 1M output:
+      // $1 / 1M input, $5 / 1M output:
       // (1000 + 10000 + 4000 * 1.25) * $1 / 1M + 200 * $5 / 1M = $0.017
       // With 20% markup: $0.0204 = 2.04 cents
       expect(cents).toBe(2.04);
+    });
+
+    it('bills Claude 5.5 on the Anthropic API at its list prices', () => {
+      // An Anthropic API message: usage_metadata only
+      const chunk = (inputTokens: number, outputTokens: number) => ({
+        messages: [
+          {
+            usage_metadata: {
+              input_tokens: inputTokens,
+              output_tokens: outputTokens,
+            },
+          },
+        ],
+      });
+
+      // Haiku 5.5: 2000 * $0.10 / 1M + 1000 * $0.50 / 1M = $0.0007,
+      // with markup $0.00084
+      expect(billChunk(chunk(2000, 1000), CLAUDE_HAIKU.id)).toBe(0.084);
+      // Over 100k prompt tokens: 150000 * $0.50 / 1M + 1000 * $2.50 / 1M
+      //   = $0.0775, with markup $0.093
+      expect(billChunk(chunk(150000, 1000), CLAUDE_HAIKU.id)).toBe(9.3);
+      // Sonnet 5.5: 10000 * $2 / 1M + 1000 * $10 / 1M = $0.03, with markup
+      // $0.036
+      expect(billChunk(chunk(10000, 1000), CLAUDE_SONNET.id)).toBe(3.6);
     });
 
     it('bills an OpenAI automatic cache hit at the full prompt rate', () => {
