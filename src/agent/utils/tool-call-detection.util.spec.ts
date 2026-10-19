@@ -5,6 +5,7 @@ import {
   extractToolCalls,
   extractTextContent,
   hasTextContent,
+  toolCallMarkupStart,
 } from './tool-call-detection.util';
 
 describe('Tool Call Detection Utility', () => {
@@ -408,6 +409,111 @@ describe('Tool Call Detection Utility', () => {
       expect(result.hasTextContent).toBe(true);
       expect(result.textContent).toContain('Text');
       expect(result.textContent).toContain('more text');
+    });
+
+    it("should detect tool calls in GLM's arg_key/arg_value format", () => {
+      const message = new AIMessage({
+        content:
+          'Saving. <tool_call>update_about_me\n<arg_key>summary</arg_key>\n<arg_value>Engineer since 2020</arg_value>\n<arg_key>data</arg_key>\n<arg_value>{"a":1}</arg_value>\n</tool_call>',
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.toolCalls).toHaveLength(1);
+      expect(result.toolCalls[0].name).toBe('update_about_me');
+      // Values stay as written: the caller types them from the tool's schema
+      expect(result.toolCalls[0].args).toEqual({
+        summary: 'Engineer since 2020',
+        data: '{"a":1}',
+      });
+      expect(result.textContent).toBe('Saving.');
+      expect(result.formats).toContain('content.xml.tool_call');
+    });
+
+    it('should detect a GLM tool call without arguments', () => {
+      const message = new AIMessage({
+        content: '<tool_call>list_user_cvs</tool_call>',
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.toolCalls).toHaveLength(1);
+      expect(result.toolCalls[0].name).toBe('list_user_cvs');
+      expect(result.toolCalls[0].args).toEqual({});
+    });
+
+    it('should not detect a GLM tool call whose name is not a tool name', () => {
+      const message = new AIMessage({
+        content:
+          '<tool_call>update about me\n<arg_key>a</arg_key><arg_value>b</arg_value></tool_call>',
+      });
+
+      expect(detectToolCalls(message).hasToolCalls).toBe(false);
+    });
+
+    it('should report a tool_call block it cannot parse next to one it can', () => {
+      const badBlock =
+        '<tool_call>bad name<arg_key>k</arg_key><arg_value>v</arg_value></tool_call>';
+      const message = new AIMessage({
+        content: `<tool_call>{"name":"tool1","args":{}}</tool_call> and ${badBlock}`,
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.toolCalls.map((call) => call.name)).toEqual([
+        'tool1',
+        'malformed_tool_call',
+      ]);
+      expect(result.toolCalls[1].args).toEqual({ text: badBlock });
+      expect(result.toolCalls[0].id).not.toBe(result.toolCalls[1].id);
+    });
+  });
+
+  describe('additional_kwargs.tool_calls without names', () => {
+    it('should not report tool calls it could not extract', () => {
+      const message = new AIMessage({
+        content: 'Updating.',
+        tool_calls: [],
+        additional_kwargs: {
+          tool_calls: [
+            {
+              id: 'call_1',
+              type: 'function',
+              function: { name: 'save_cv', arguments: '{bad' },
+            },
+          ],
+        },
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(false);
+      expect(result.textContent).toBe('Updating.');
+    });
+  });
+
+  describe('toolCallMarkupStart', () => {
+    it.each([
+      '<tool_call>save_cv</tool_call>',
+      'text <arg_key>id</arg_key><arg_value>1</arg_value>',
+      '<function_calls><invoke name="save_cv"></invoke></function_calls>',
+      '<invoke name="save_cv">',
+    ])('should find tool-call markup in %s', (text) => {
+      expect(toolCallMarkupStart(text)).toBeGreaterThanOrEqual(0);
+    });
+
+    it('should return where the markup starts', () => {
+      expect(toolCallMarkupStart('Saving. <tool_call>x</tool_call>')).toBe(8);
+    });
+
+    it.each([
+      'Your CV uses <strong> for headings.',
+      'Use the tool_call budget wisely.',
+      'I will invoke the save step next.',
+      '',
+    ])('should not find tool-call markup in %s', (text) => {
+      expect(toolCallMarkupStart(text)).toBe(-1);
     });
   });
 

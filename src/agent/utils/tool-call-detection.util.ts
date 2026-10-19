@@ -10,6 +10,7 @@
  * - additional_kwargs.tool_calls (Anthropic edge cases)
  * - functionCall in content array (Gemini mixed content, rare)
  * - XML-style tags: <tool_call>{"name":"tool","args":{}}</tool_call> (legacy)
+ * - GLM's own format: <tool_call>tool<arg_key>k</arg_key><arg_value>v</arg_value></tool_call>
  * - Double-encoded JSON (GLM/Qwen edge cases)
  *
  * This utility provides a single source of truth for:
@@ -22,6 +23,10 @@
  */
 
 import { BaseMessage } from '@langchain/core/messages';
+import {
+  isValidToolName,
+  MALFORMED_TOOL_CALL_NAME,
+} from './tool-error-handler.util';
 
 export interface ExtractedToolCall {
   id: string;
@@ -87,6 +92,41 @@ function safeJsonParse(text: string): unknown {
   } catch {
     return null;
   }
+}
+
+const GLM_ARGUMENT_REGEX =
+  /<arg_key>(.*?)<\/arg_key>\s*<arg_value>(.*?)<\/arg_value>/gs;
+
+/**
+ * Parses the body of a GLM tool call: the tool name, then arg_key/arg_value
+ * pairs. GLM writes string values as-is and other values as JSON, so the
+ * values are kept as written for the caller to type from the tool's schema.
+ */
+function parseGlmToolCall(body: string): FunctionCallStructure | null {
+  const argumentsStart = body.indexOf('<arg_key>');
+  const name = (
+    argumentsStart === -1 ? body : body.slice(0, argumentsStart)
+  ).trim();
+  if (!isValidToolName(name)) {
+    return null;
+  }
+
+  const args: Record<string, unknown> = {};
+  for (const [, key, value] of body.matchAll(GLM_ARGUMENT_REGEX)) {
+    args[key.trim()] = value;
+  }
+  return { name, args };
+}
+
+const TOOL_CALL_MARKUP_REGEX =
+  /<\/?(tool_call|arg_key|arg_value|function_calls)>|<invoke\s+name=/i;
+
+/**
+ * Where tool-call markup starts in text, or -1: a tool call the model wrote
+ * into its reply instead of making it through function calling.
+ */
+export function toolCallMarkupStart(text: string): number {
+  return text.search(TOOL_CALL_MARKUP_REGEX);
 }
 
 /**
@@ -282,22 +322,26 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
         });
       }
     }
-    formats.push('additional_kwargs.tool_calls');
+    // Raw OpenAI-format calls have no top-level name; LangChain parses those
+    // into tool_calls/invalid_tool_calls, so fall through when none matched
+    if (toolCalls.length > 0) {
+      formats.push('additional_kwargs.tool_calls');
 
-    // Extract text content
-    if (typeof message.content === 'string') {
-      textContent = message.content;
-      hasTextContent = textContent.trim().length > 0;
+      // Extract text content
+      if (typeof message.content === 'string') {
+        textContent = message.content;
+        hasTextContent = textContent.trim().length > 0;
+      }
+
+      // Found tool calls - return immediately
+      return {
+        hasToolCalls: true,
+        toolCalls,
+        formats,
+        hasTextContent,
+        textContent: textContent.trim(),
+      };
     }
-
-    // Found tool calls - return immediately
-    return {
-      hasToolCalls: true,
-      toolCalls,
-      formats,
-      hasTextContent,
-      textContent: textContent.trim(),
-    };
   }
 
   // Check 3: functionCall in content array (Gemini mixed content, rare)
@@ -339,6 +383,7 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
     const matches = Array.from(message.content.matchAll(xmlToolCallRegex));
 
     if (matches.length > 0) {
+      const unparsedBlocks: number[] = [];
       for (let i = 0; i < matches.length; i++) {
         const jsonContent = matches[i][1].trim();
         const parsed = safeJsonParse(jsonContent);
@@ -360,10 +405,30 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
             name,
             args,
           });
+        } else {
+          const glmCall =
+            parsed === null ? parseGlmToolCall(jsonContent) : null;
+          if (glmCall) {
+            toolCalls.push({
+              id: `xml_tool_call_${i}_${Date.now()}`,
+              ...glmCall,
+            });
+          } else {
+            unparsedBlocks.push(i);
+          }
         }
       }
 
       if (toolCalls.length > 0) {
+        // A block that could not be parsed still gets an answer: the tool
+        // node replies to malformed_tool_call with an error the model can act on
+        for (const i of unparsedBlocks) {
+          toolCalls.push({
+            id: `xml_tool_call_${i}_${Date.now()}`,
+            name: MALFORMED_TOOL_CALL_NAME,
+            args: { text: matches[i][0] },
+          });
+        }
         formats.push('content.xml.tool_call');
 
         // Extract text content by removing tool_call tags
@@ -533,7 +598,7 @@ function unescapeContent(content: string): string {
  * Some LLMs use XML-style tags like <think>, <reasoning>, etc. to show their
  * internal thought process. These should be stripped before showing content to users.
  */
-function removeReasoningTags(content: string): string {
+export function removeReasoningTags(content: string): string {
   // List of reasoning tags to remove (case-insensitive)
   const reasoningTags = [
     'think',

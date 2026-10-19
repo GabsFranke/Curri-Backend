@@ -21,6 +21,13 @@ export class QuotaExceededError extends Error {
   }
 }
 
+function endsWithToolResult(stateOrMessages: AgentState | BaseMessage[]) {
+  const messages = Array.isArray(stateOrMessages)
+    ? stateOrMessages
+    : stateOrMessages.messages;
+  return messages?.[messages.length - 1]?.getType() === 'tool';
+}
+
 export async function invokeWithRetry(
   agentRunnable: Runnable<
     AgentState | BaseMessage[],
@@ -37,6 +44,7 @@ export async function invokeWithRetry(
 ): Promise<AIMessage | AIMessageChunk | null> {
   let quotaErrorCount = 0;
   const maxQuotaRetries = 3; // Try 3 times with backoff before triggering fallback
+  let askedAgainAfterEmptyReply = false;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     // Check if abort signal is triggered before attempting LLM call
@@ -71,9 +79,25 @@ export async function invokeWithRetry(
       const detection = detectToolCalls(response);
       const hasContent = detection.hasTextContent;
       const hasToolCalls = detection.hasToolCalls;
+      // A tool call with broken arguments is recovered by the agent node
+      const hasBrokenToolCalls = (response.invalid_tool_calls?.length ?? 0) > 0;
 
-      if (hasContent || hasToolCalls) {
+      if (hasContent || hasToolCalls || hasBrokenToolCalls) {
         return response;
+      }
+
+      // An empty reply to a tool result would end the turn with the agent's
+      // task half done: ask once more before giving up
+      if (
+        !askedAgainAfterEmptyReply &&
+        attempt < maxAttempts &&
+        endsWithToolResult(stateOrMessages)
+      ) {
+        askedAgainAfterEmptyReply = true;
+        logger.warn(
+          `LLM invocation returned an empty response to a tool result on attempt ${attempt} - asking again`,
+        );
+        continue;
       }
 
       // Empty response detected - return null immediately to signal end
