@@ -58,6 +58,8 @@ The migrations `main` does not have yet (checked against `origin/main` at `a5990
 20261024100000_job_postings_latest_idx
 ```
 
+Added on `develop` after that list: `20261025100000_jobs_free_scores` (the 25 free scores: `jobs_free_match_claims.jobs_used`, every existing claim counted as all 25 used). Apply it before the web service that reads `jobs_used` goes live.
+
 `20261008100500_drop_v1_job_tables` drops `hidden_jobs`, `job_match_results` and `saved_jobs`, the v1 tables that `20260922120000`, `20261007201055` and `20261007201122` create. `20261020100100_add_board_jobs` creates `board_jobs` and `20261023100000_drop_board_jobs` drops it.
 
 **Indexes the plans build by hand, `CONCURRENTLY`.** Two migrations hold only indexes, so production can build them without locking writes on `job_postings`:
