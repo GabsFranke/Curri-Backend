@@ -18,7 +18,7 @@ export class SetSectionTool extends BaseTemplateDesignerTool {
     super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'set_section',
       description:
-        'Use this tool to set the HTML content for a specific section of a template. The system will automatically apply fixes (add data-deletable-item to loop children, insert {{@index}} in array paths, wrap orphan expressions) before validation. Array sections (experience, education, projects, certifications, awards, publications, volunteer_experience) should contain {{#each}} loops. Singleton sections (header, summary, skills, languages) should contain direct content.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
+        'Use this tool to set the HTML content for a specific section of a template. The system will automatically apply fixes (add data-deletable-item to loop children, insert {{@index}} in array paths, wrap orphan expressions) before validation. Array sections (experience, education, projects, certifications, awards, publications, volunteer_experience, languages) should contain {{#each}} loops. Singleton sections (header, summary, skills) should contain direct content.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: SetSectionDtoSchema,
     });
 

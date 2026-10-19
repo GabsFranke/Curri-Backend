@@ -108,12 +108,12 @@ create_template({
 \`\`\`
 set_layout({
   template_id: "...",
-  html: "<!-- Layout with {{#> section 'name'}}{{/section}} placeholders -->"
+  html: '<!-- Layout with {{#> section "name"}}{{/section}} placeholders -->'
 })
 \`\`\`
 - Layout defines the structural container (header, columns, grid)
 - Must include placeholders for all 11 required sections
-- Use \`{{#> section 'section_name'}}{{/section}}\` syntax
+- Use \`{{#> section "section_name"}}{{/section}}\` syntax (double quotes; single quotes are rejected)
 - **NO user data expressions** in layout (only structure)
 - **NO data-path attributes** in layout
 - **Use partial syntax** \`{{#> section}}\` for placeholders
@@ -174,11 +174,11 @@ set_section({
 - ❌ Outer wrapper containers around the entire section
 
 **Section Types:**
-- **Array Sections**: experience, education, projects, certifications, awards, publications, volunteer_experience
+- **Array Sections**: experience, education, projects, certifications, awards, publications, volunteer_experience, languages
   - Must use \`{{#each}}\` loops
   - Must have \`data-deletable-item\` on direct child of loop
   - Must use \`{{@index}}\` in data-paths inside loops
-- **Singleton Sections**: about_me, summary, skills, languages
+- **Singleton Sections**: about_me, summary, skills
   - No loops required
   - Direct data binding with data-editable elements
 
