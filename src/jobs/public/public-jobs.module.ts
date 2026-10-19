@@ -9,11 +9,14 @@ import { PublicJobsController } from './public-jobs.controller';
 
 /**
  * Unauthenticated job board routes: `jobs` (search and detail by source
- * id) and `job-board` (the board over the whole catalog).
+ * id) and `job-board` (the board over the whole catalog). Exports the
+ * board's feed, which the dashboard reads to bring the board's jobs into
+ * a user's inbox.
  */
 @Module({
   imports: [JobsSharedModule, DatabaseModule],
   controllers: [PublicJobsController, JobBoardController],
   providers: [JobBoardFeedService, JobBoardWhereResolver, SalaryOptionsService],
+  exports: [JobBoardFeedService],
 })
 export class PublicJobsModule {}

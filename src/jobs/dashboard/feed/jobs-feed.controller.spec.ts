@@ -17,6 +17,7 @@ import { ProviderRegistry } from '../../shared/providers/provider-registry';
 import { JobSearchService } from '../../shared/services/job-search.service';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
+import { BoardImportService } from './board-import.service';
 import { termsPattern } from './feed-query.builder';
 import { JobFeedService } from './job-feed.service';
 import { JobStatesService } from './job-states.service';
@@ -56,6 +57,7 @@ const ROUTES: Array<[method: 'get' | 'post' | 'put' | 'delete', path: string]> =
   [
     ['get', `${BASE}/search-status`],
     ['get', `${BASE}/feed`],
+    ['post', `${BASE}/feed/board-import`],
     ['get', `${BASE}/feed/facets`],
     ['get', `${BASE}/salary-options`],
     ['get', `${BASE}/postings/${POSTING}`],
@@ -175,6 +177,7 @@ describe('JobsFeedController (HTTP)', () => {
     $queryRaw: jest.Mock;
   };
   let cv: { createCvDraft: jest.Mock; patchCvMetadata: jest.Mock };
+  const boardImport = { importBoard: jest.fn() };
   const token = sign({ sub: USER }, TEST_JWT_SECRET);
   const auth = { Authorization: `Bearer ${token}` };
 
@@ -217,6 +220,7 @@ describe('JobsFeedController (HTTP)', () => {
         SalaryOptionsService,
         { provide: PrismaService, useValue: prisma },
         { provide: CvService, useValue: cv },
+        { provide: BoardImportService, useValue: boardImport },
         { provide: LoggerService, useValue: { warn: jest.fn() } },
         {
           provide: ProfileFingerprintService,
@@ -400,6 +404,76 @@ describe('JobsFeedController (HTTP)', () => {
       expect(prisma.savedJobSearch.count).toHaveBeenCalledWith({
         where: { auth0_user_id: USER },
       });
+    });
+  });
+
+  describe('POST feed/board-import', () => {
+    beforeEach(() => {
+      boardImport.importBoard.mockReset();
+      boardImport.importBoard.mockResolvedValue({ added: 12 });
+    });
+
+    it('brings the latest jobs in with an empty body', async () => {
+      const response = await request(app.getHttpServer())
+        .post(`${BASE}/feed/board-import`)
+        .set(auth)
+        .send({})
+        .expect(200);
+
+      expect(response.body).toEqual({ added: 12 });
+      // A loopback request has no end user for the job sites (searchClientOf).
+      expect(boardImport.importBoard).toHaveBeenCalledWith(USER, {}, undefined);
+    });
+
+    it('cleans the words and Location and passes the flat filters', async () => {
+      await request(app.getHttpServer())
+        .post(`${BASE}/feed/board-import`)
+        .set(auth)
+        .send({
+          q: ['  React   developer ', 'react developer'],
+          where: ['ar', ' BR '],
+          remote: true,
+          employmentTypes: ['FULLTIME'],
+          salaryMin: 100_000,
+          titleExcludes: ['Senior'],
+        })
+        .expect(200);
+
+      expect(boardImport.importBoard).toHaveBeenCalledWith(
+        USER,
+        expect.objectContaining({
+          q: ['React developer'],
+          where: ['AR', 'BR'],
+          remote: true,
+          employmentTypes: ['FULLTIME'],
+          salaryMin: 100_000,
+          titleExcludes: ['Senior'],
+        }),
+        undefined,
+      );
+    });
+
+    it.each([
+      ['an unknown country', { where: ['XX'] }],
+      ['more than 3 countries', { where: ['AR', 'BR', 'CL', 'UY'] }],
+      ['a word over 200 chars', { q: ['x'.repeat(201)] }],
+      [
+        'more than 10 words',
+        { q: Array.from({ length: 11 }, (_, i) => `word ${i}`) },
+      ],
+      ['an unknown employment type', { employmentTypes: ['NOPE'] }],
+      ['the nested filters of an older shape', { filters: { remote: true } }],
+      ['hideViewed, which the board has none of', { hideViewed: true }],
+      ['matchTiers, which the board has none of', { matchTiers: ['strong'] }],
+      ['sources, which the board has none of', { sources: ['remotive'] }],
+      ['an unknown key', { userId: OTHER_USER }],
+    ])('answers 400 for %s', async (_name, body) => {
+      await request(app.getHttpServer())
+        .post(`${BASE}/feed/board-import`)
+        .set(auth)
+        .send(body)
+        .expect(400);
+      expect(boardImport.importBoard).not.toHaveBeenCalled();
     });
   });
 

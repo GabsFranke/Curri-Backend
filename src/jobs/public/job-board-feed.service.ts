@@ -219,26 +219,12 @@ export class JobBoardFeedService {
     client?: SearchClient,
   ): Promise<JobBoardFeedResponseDto> {
     const now = new Date();
-    const base = await this.baseOf(query, client, query.remote);
-    const where = await this.where.resolve(base.ids, query, now);
-    const rows = this.sorted(
-      await this.prisma.jobPosting.findMany({
-        where,
-        select: {
-          id: true,
-          company: true,
-          posted_at: true,
-          first_seen_at: true,
-        },
-      }),
-      query.sort === 'relevance' && base.searched ? base.ids : null,
-      query.sort === 'posted' ? 'posted' : 'found',
-    );
+    const { rows, search } = await this.orderedRows(query, client, now);
 
     const page = query.page ?? 1;
     const limit = query.limit ?? DEFAULT_FEED_LIMIT;
     const skip = (page - 1) * limit;
-    const paging = { page, limit, search: base.search };
+    const paging = { page, limit, search };
     if (query.stackKey !== undefined) {
       const one = pageStackKey(rows, query.stackKey, skip, limit);
       return {
@@ -273,6 +259,56 @@ export class JobBoardFeedService {
       hasMore: skip + ids.length < rows.length,
       ...paging,
     };
+  }
+
+  /**
+   * The ids of the jobs the board shows for `query`, in its order (every
+   * page, not stacked: the base set filtered and sorted as {@link getFeed}
+   * pages it), at most `max`. A signed-in user brings them into the inbox
+   * (`BoardImportService`).
+   *
+   * @param client - The user, for the job sites that need the end user
+   * @throws 400 `UNKNOWN_CURRENCY` for a salary currency with no rate
+   */
+  async orderedIds(
+    query: JobBoardFeedQueryDto,
+    client: SearchClient | undefined,
+    max: number,
+  ): Promise<string[]> {
+    const { rows } = await this.orderedRows(query, client, new Date());
+    return rows.slice(0, max).map((row) => row.id);
+  }
+
+  /**
+   * The base set of `query` filtered and in the board's order:
+   * `relevance` keeps the order a search found its jobs in; without search
+   * words it, and every other sort, is {@link BOARD_SORTS}. With how
+   * complete the base set is.
+   */
+  private async orderedRows(
+    query: JobBoardFeedQueryDto,
+    client: SearchClient | undefined,
+    now: Date,
+  ): Promise<{
+    rows: Array<BoardSortRow & { id: string; company: string }>;
+    search: JobBoardSearchStateDto;
+  }> {
+    const base = await this.baseOf(query, client, query.remote);
+    const where = await this.where.resolve(base.ids, query, now);
+    const rows = this.sorted(
+      await this.prisma.jobPosting.findMany({
+        where,
+        select: {
+          id: true,
+          company: true,
+          posted_at: true,
+          first_seen_at: true,
+        },
+      }),
+      query.sort === 'relevance' && base.searched ? base.ids : null,
+      query.sort === 'posted' ? 'posted' : 'found',
+    );
+    return { rows, search: base.search };
   }
 
   /**

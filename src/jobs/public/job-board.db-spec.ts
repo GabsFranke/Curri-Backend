@@ -9,7 +9,9 @@
  * sites with the real search service and query log (a slow site, a warm
  * board site, a site that needs the end user); and on 300,000 postings
  * the base read walks `job_postings_latest_idx` with no sort, in under
- * 200 ms.
+ * 200 ms. Also the board import into a signed-in user's inbox
+ * (`board-import.service.ts`): the board's jobs in its order, its filters,
+ * its searches, and the rows already in the inbox left as they are.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -26,6 +28,7 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../../database/prisma.service';
 import type { LoggerService } from '../../logger/logger.service';
 import { FeedWhereResolver } from '../dashboard/core/feed-where.resolver';
+import { BoardImportService } from '../dashboard/feed/board-import.service';
 import type { SalaryOptionsService } from '../dashboard/feed/salary-options.service';
 import type {
   JobProvider,
@@ -452,9 +455,32 @@ describe('the public job board on a real database (5899)', () => {
     });
   });
 
+  /** Users of the board import, each with an empty inbox. */
+  const importUsers: string[] = [];
+  async function importUser(): Promise<string> {
+    const userId = `${USER}-import-${importUsers.length}`;
+    await prisma.appUser.create({
+      data: {
+        auth0_user_id: userId,
+        email: `${RUN}-import-${importUsers.length}@board.test`,
+      },
+    });
+    importUsers.push(userId);
+    return userId;
+  }
+
+  /** The inbox of a user, in its relevance order. */
+  const inboxOf = (userId: string) =>
+    prisma.userJobState.findMany({
+      where: { auth0_user_id: userId },
+      orderBy: { relevance_rank: 'asc' },
+    });
+
   afterAll(async () => {
     // Cascades to its job states.
-    await prisma.appUser.deleteMany({ where: { auth0_user_id: USER } });
+    await prisma.appUser.deleteMany({
+      where: { auth0_user_id: { in: [USER, ...importUsers] } },
+    });
     // Cascades to their listings.
     await prisma.jobPosting.deleteMany({ where: { source: { in: SOURCES } } });
     await prisma.providerQueryFetch.deleteMany({
@@ -726,6 +752,90 @@ describe('the public job board on a real database (5899)', () => {
     expect(index?.indexdef).toBe(
       'CREATE INDEX job_postings_latest_idx ON user_content.job_postings USING btree (COALESCE(posted_at, first_seen_at) DESC, id)',
     );
+  });
+
+  describe('board import into the inbox', () => {
+    const importer = () => new BoardImportService(asService, boardService());
+
+    it("brings the board's latest jobs into an empty inbox in the board's order, found now, with no search run", async () => {
+      const userId = await importUser();
+      const latest = await boardIds(boardService());
+
+      expect(await importer().importBoard(userId, {})).toEqual({
+        added: latest.length,
+      });
+
+      const inbox = await inboxOf(userId);
+      expect(inbox.map((row) => row.posting_id)).toEqual(latest);
+      expect(inbox.map((row) => row.relevance_rank)).toEqual(
+        latest.map((_, rank) => rank),
+      );
+      for (const row of inbox) {
+        expect(row).toMatchObject({
+          last_run_id: null,
+          seen_at: null,
+          saved_at: null,
+          match_overall: null,
+        });
+        expect(row.first_found_at.getTime()).toBe(row.last_found_at.getTime());
+      }
+    });
+
+    it("applies the board's filters, in the board's order", async () => {
+      const userId = await importUser();
+      const remote = await boardIds(boardService(), { remote: true });
+      expect(remote.length).toBeGreaterThan(0);
+
+      const result = await importer().importBoard(userId, { remote: true });
+
+      expect(result).toEqual({ added: remote.length });
+      expect((await inboxOf(userId)).map((row) => row.posting_id)).toEqual(
+        remote,
+      );
+    });
+
+    it('never touches a row already in the inbox, and a second import adds nothing', async () => {
+      const userId = await importUser();
+      const kept = await prisma.userJobState.create({
+        data: {
+          auth0_user_id: userId,
+          posting_id: ids.par1,
+          first_found_at: daysAgo(9),
+          last_found_at: daysAgo(9),
+          relevance_rank: 7,
+          seen_at: daysAgo(8),
+          saved_at: daysAgo(8),
+          applied_at: daysAgo(7),
+          match_overall: 82,
+          match_tier: 'strong',
+        },
+      });
+      const latest = await boardIds(boardService());
+      expect(latest).toContain(ids.par1);
+
+      expect(await importer().importBoard(userId, {})).toEqual({
+        added: latest.length - 1,
+      });
+      expect(await importer().importBoard(userId, {})).toEqual({ added: 0 });
+
+      expect(
+        await prisma.userJobState.findUniqueOrThrow({ where: { id: kept.id } }),
+      ).toEqual(kept);
+      expect(
+        await prisma.userJobState.count({ where: { auth0_user_id: userId } }),
+      ).toBe(latest.length);
+    });
+
+    it('answers 404 ACCOUNT_NOT_FOUND for a user with no account row, writing nothing', async () => {
+      const nobody = `${USER}-nobody`;
+
+      await expect(importer().importBoard(nobody, {})).rejects.toMatchObject({
+        response: { code: 'ACCOUNT_NOT_FOUND' },
+      });
+      expect(
+        await prisma.userJobState.count({ where: { auth0_user_id: nobody } }),
+      ).toBe(0);
+    });
   });
 
   describe('visitor searches (stub job sites, the real search service)', () => {
@@ -1024,6 +1134,32 @@ describe('the public job board on a real database (5899)', () => {
         once.map((page) => page.map((item) => item.postingId)),
       );
       expect(once.flat()).toHaveLength(4);
+    });
+
+    it("imports a board search's jobs in the order the search found them, its filters on top, never one without its text", async () => {
+      const importer = new BoardImportService(
+        asService,
+        boardOver(searchService([new FastSite()])),
+      );
+      const all = await importUser();
+      const remote = await importUser();
+
+      expect(await importer.importBoard(all, { q: ['import qa'] })).toEqual({
+        added: 4,
+      });
+      expect(
+        await importer.importBoard(remote, { q: ['import qa'], remote: true }),
+      ).toEqual({ added: 1 });
+
+      const namesOf = async (userId: string) =>
+        externalIds((await inboxOf(userId)).map((row) => row.posting_id));
+      expect(await namesOf(all)).toEqual([
+        'import qa-1',
+        'import qa-2',
+        'import qa-3',
+        'import qa-4',
+      ]);
+      expect(await namesOf(remote)).toEqual(['import qa-2']);
     });
 
     it('joins the facets to the running call of the feed when both carry remote (one call, the same search)', async () => {

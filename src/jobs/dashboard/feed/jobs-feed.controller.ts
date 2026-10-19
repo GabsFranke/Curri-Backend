@@ -23,10 +23,19 @@ import {
   ApiOperation,
   ApiParam,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { AuthenticatedRequest } from '../../../auth/authenticated-request.interface';
+import { PUBLIC_JOBS_THROTTLE } from '../../public/public-throttle.util';
+import { searchClientOf } from '../../shared/services/search-client.util';
 import { SearchStatusDto } from '../core/dto/status.dto';
+import { BoardImportService } from './board-import.service';
+import {
+  BoardImportRequestDto,
+  BoardImportResponseDto,
+} from './dto/board-import.dto';
 import {
   FeedFacetsQueryDto,
   FeedFacetsResponseDto,
@@ -72,6 +81,7 @@ export class JobsFeedController {
     private readonly statesService: JobStatesService,
     private readonly tailorService: JobTailorService,
     private readonly salaryOptions: SalaryOptionsService,
+    private readonly boardImport: BoardImportService,
   ) {}
 
   @Get('search-status')
@@ -95,6 +105,30 @@ export class JobsFeedController {
     @Query() query: FeedQueryDto,
   ): Promise<FeedResponseDto> {
     return this.feedService.getFeed(req.user.auth0_user_id, query);
+  }
+
+  @Post('feed/board-import')
+  @HttpCode(HttpStatus.OK)
+  @Throttle(PUBLIC_JOBS_THROTTLE)
+  @ApiOperation({
+    summary:
+      "Bring the public board's jobs into the inbox: the latest jobs, or the board search sent (words, Location, filters), at most 200, leaving the jobs already in it as they are",
+  })
+  @ApiOkResponse({ type: BoardImportResponseDto })
+  @ApiBadRequestResponse({
+    description: 'Invalid body, or UNKNOWN_CURRENCY',
+  })
+  @ApiNotFoundResponse({ description: 'ACCOUNT_NOT_FOUND' })
+  @ApiTooManyRequestsResponse({ description: 'More than 60 requests/min' })
+  importBoard(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: BoardImportRequestDto,
+  ): Promise<BoardImportResponseDto> {
+    return this.boardImport.importBoard(
+      req.user.auth0_user_id,
+      body,
+      searchClientOf(req),
+    );
   }
 
   @Get('feed/facets')
