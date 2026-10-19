@@ -212,7 +212,7 @@ export class JobRunsController {
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
     summary:
-      'Score one posting now, in its own lane (paid, never the free match)',
+      'Score one posting now, in its own lane (free while free scores are left, else paid)',
   })
   @ApiAcceptedResponse({ type: PostingScoreResponseDto })
   @ApiBadRequestResponse({ description: 'postingId is not a UUID' })

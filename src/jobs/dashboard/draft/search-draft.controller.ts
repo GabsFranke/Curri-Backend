@@ -100,7 +100,7 @@ export class SearchDraftController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Build the starter queries from the whole profile with AI into the draft (free until the free match is used, then billed per token; the cached list of the current profile is free)',
+      'Build the starter queries from the whole profile with AI into the draft (free while the user has free scores left, then billed per token; the cached list of the current profile is free)',
   })
   @ApiOkResponse({ type: BuildQueriesResponseDto })
   @ApiBadRequestResponse({ description: 'Invalid body' })

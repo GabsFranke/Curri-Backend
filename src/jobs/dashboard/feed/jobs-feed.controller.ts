@@ -77,7 +77,7 @@ export class JobsFeedController {
   @Get('search-status')
   @ApiOperation({
     summary:
-      'Free-match state, profile completeness, latest finished search run, providers',
+      'Free scores, profile completeness, latest finished search run, providers',
   })
   @ApiOkResponse({ type: SearchStatusDto })
   getStatus(@Req() req: AuthenticatedRequest): Promise<SearchStatusDto> {

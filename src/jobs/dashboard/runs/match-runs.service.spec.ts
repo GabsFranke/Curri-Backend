@@ -123,7 +123,7 @@ describe('MatchRunsService', () => {
     };
   };
   let userState: Record<
-    'isFreeMatchUsed' | 'countFilledSections' | 'activeRuns' | 'heldCents',
+    'freeScoresLeft' | 'countFilledSections' | 'activeRuns' | 'heldCents',
     jest.Mock
   >;
   let billing: Record<'getBalanceCents' | 'estimateWithPrefix', jest.Mock>;
@@ -141,7 +141,7 @@ describe('MatchRunsService', () => {
       },
     };
     userState = {
-      isFreeMatchUsed: jest.fn().mockResolvedValue(true),
+      freeScoresLeft: jest.fn().mockResolvedValue(0),
       countFilledSections: jest.fn().mockResolvedValue(5),
       activeRuns: jest.fn().mockResolvedValue([]),
       // Reservations as the real service sums them, with no ended run.
@@ -231,10 +231,10 @@ describe('MatchRunsService', () => {
       const [, , options] = selections.resolve.mock.calls[0] as [
         string,
         unknown,
-        { pending: Set<string>; free: boolean },
+        { pending: Set<string>; freeLeft: number },
       ];
       expect([...options.pending].sort()).toEqual([ID(6), ID(7), ID(9)].sort());
-      expect(options.free).toBe(false);
+      expect(options.freeLeft).toBe(0);
       expect(billing.estimateWithPrefix).toHaveBeenCalledTimes(1);
       expect(billing.estimateWithPrefix).toHaveBeenCalledWith(
         expect.any(Array),
@@ -253,6 +253,7 @@ describe('MatchRunsService', () => {
         uncachedJobs: 1,
         alreadyScoredJobs: 1,
         free: false,
+        freeScoresLeft: 0,
         freeMatchUsed: true,
         freeMatchEligible: true,
         profileSectionsFilled: 5,
@@ -270,24 +271,46 @@ describe('MatchRunsService', () => {
       expect(queue.enqueue).not.toHaveBeenCalled();
     });
 
-    it('is free, at no cost, for an eligible user', async () => {
-      userState.isFreeMatchUsed.mockResolvedValue(false);
+    it('is free, at no cost, while free scores are left, the resolver capping at them', async () => {
+      userState.freeScoresLeft.mockResolvedValue(12);
       billing.getBalanceCents.mockResolvedValue(0);
+      selections.resolve.mockResolvedValue(
+        resolution({ cap: 12, capped: true, matchingJobs: 30 }),
+      );
 
       const estimate = await service.estimate(USER, { postingIds: [ID(1)] });
 
       expect(selections.resolve).toHaveBeenCalledWith(
         USER,
         { kind: 'ids', postingIds: [ID(1)] },
-        expect.objectContaining({ free: true }),
+        expect.objectContaining({ freeLeft: 12 }),
       );
       expect(estimate).toMatchObject({
         free: true,
+        freeScoresLeft: 12,
+        freeMatchUsed: false,
         estimatedCostCents: 0,
         sufficientBalance: true,
         affordableJobs: 2,
+        cap: 12,
+        maxJobs: 12,
+        capped: true,
       });
       expect(billing.estimateWithPrefix).not.toHaveBeenCalled();
+    });
+
+    it('answers 422 PROFILE_EMPTY for a profile with no filled section, before resolving', async () => {
+      userState.countFilledSections.mockResolvedValue(0);
+
+      const error = await service
+        .estimate(USER, { postingIds: [ID(1)] })
+        .catch((e: unknown) => e);
+
+      expect((error as HttpException).getStatus()).toBe(422);
+      expect((error as HttpException).getResponse()).toMatchObject({
+        code: 'PROFILE_EMPTY',
+      });
+      expect(selections.resolve).not.toHaveBeenCalled();
     });
 
     it('reports an insufficient available balance', async () => {
@@ -382,7 +405,7 @@ describe('MatchRunsService', () => {
       expect(selections.resolve).toHaveBeenCalledWith(
         USER,
         { kind: 'outdated', reasons: ['scorer'] },
-        expect.objectContaining({ free: false }),
+        expect.objectContaining({ freeLeft: 0 }),
       );
       expect(pricing.price).toHaveBeenCalledWith(resolution().states);
       expect(billing.estimateWithPrefix).toHaveBeenCalledWith(
@@ -408,15 +431,15 @@ describe('MatchRunsService', () => {
         USER,
         expect.objectContaining({
           origin: 'manual',
-          freeEligible: false,
+          freeLeft: 0,
           maxCostCents: 3,
           selection: { kind: 'outdated', reasons: ['scorer'] },
         }),
       );
     });
 
-    it('uses the free match like any other run when it is available', async () => {
-      userState.isFreeMatchUsed.mockResolvedValue(false);
+    it('uses the free scores like any other run while some are left', async () => {
+      userState.freeScoresLeft.mockResolvedValue(25);
 
       const estimate = await service.estimate(USER, {
         selection: { kind: 'outdated' },
@@ -426,7 +449,7 @@ describe('MatchRunsService', () => {
       expect(estimate).toMatchObject({ free: true, estimatedCostCents: 0 });
       expect(queue.enqueue).toHaveBeenCalledWith(
         USER,
-        expect.objectContaining({ origin: 'manual', freeEligible: true }),
+        expect.objectContaining({ origin: 'manual', freeLeft: 25 }),
       );
     });
   });
@@ -457,10 +480,9 @@ describe('MatchRunsService', () => {
         alreadyQueued: 1,
         unscorable: 0,
         selection: resolution().json,
-        freeEligible: false,
+        freeLeft: 0,
         expectFree: undefined,
         maxCostCents: 3,
-        searchRunId: undefined,
       });
       expect(dto).toMatchObject({
         id: 'run-new',
@@ -479,63 +501,50 @@ describe('MatchRunsService', () => {
       expect(queue.recover).not.toHaveBeenCalled();
     });
 
-    it('refuses expectFree without the free match (409 FREE_MATCH_UNAVAILABLE), before resolving', async () => {
-      const used = await service
-        .start(USER, { postingIds: [ID(1)], expectFree: true })
-        .catch((e: unknown) => e);
-      userState.isFreeMatchUsed.mockResolvedValue(false);
-      userState.countFilledSections.mockResolvedValue(1);
-      const incomplete = await service
+    it('refuses expectFree with no free score left (409 FREE_MATCH_UNAVAILABLE), before resolving', async () => {
+      const error = await service
         .start(USER, { postingIds: [ID(1)], expectFree: true })
         .catch((e: unknown) => e);
 
-      for (const [error, message] of [
-        [used, 'The free match has already been used.'],
-        [
-          incomplete,
-          'Fill at least 3 profile sections to unlock the free match.',
-        ],
-      ] as const) {
-        expect((error as HttpException).getResponse()).toMatchObject({
-          code: 'FREE_MATCH_UNAVAILABLE',
-          message,
-        });
-      }
+      expect((error as HttpException).getResponse()).toMatchObject({
+        code: 'FREE_MATCH_UNAVAILABLE',
+        message: 'No free scores are left.',
+      });
       expect(selections.resolve).not.toHaveBeenCalled();
       expect(queue.enqueue).not.toHaveBeenCalled();
     });
 
-    it('offers the free match when eligible, capped at 25 by the resolver', async () => {
-      userState.isFreeMatchUsed.mockResolvedValue(false);
+    it('answers 422 PROFILE_EMPTY for a profile with no filled section, free or paid, before resolving', async () => {
+      userState.countFilledSections.mockResolvedValue(0);
+      userState.freeScoresLeft.mockResolvedValue(25);
+
+      const error = await service
+        .start(USER, { postingIds: [ID(1)] })
+        .catch((e: unknown) => e);
+
+      expect((error as HttpException).getResponse()).toMatchObject({
+        code: 'PROFILE_EMPTY',
+      });
+      expect(selections.resolve).not.toHaveBeenCalled();
+      expect(queue.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('offers the free scores left, the resolver capping the selection at them', async () => {
+      userState.freeScoresLeft.mockResolvedValue(9);
+      userState.countFilledSections.mockResolvedValue(1);
 
       await service.start(USER, { selection: { kind: 'top', n: 100 } });
 
       expect(selections.resolve).toHaveBeenCalledWith(
         USER,
         { kind: 'top', n: 100 },
-        expect.objectContaining({ free: true }),
+        expect.objectContaining({ freeLeft: 9 }),
       );
       expect(queue.enqueue).toHaveBeenCalledWith(
         USER,
-        expect.objectContaining({ freeEligible: true, queuedIds: [] }),
+        expect.objectContaining({ freeLeft: 9, queuedIds: [] }),
       );
     });
-  });
-
-  it('queues the free match of a search run as an auto run with expectFree', async () => {
-    userState.isFreeMatchUsed.mockResolvedValue(false);
-
-    await service.startFreeMatch(USER, [ID(1), ID(2)], 'search-1');
-
-    expect(queue.enqueue).toHaveBeenCalledWith(
-      USER,
-      expect.objectContaining({
-        origin: 'auto',
-        expectFree: true,
-        freeEligible: true,
-        searchRunId: 'search-1',
-      }),
-    );
   });
 
   it('scores a card through the queue and reports its run', async () => {

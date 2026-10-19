@@ -7,15 +7,16 @@ import {
   descriptionTooShortError,
   jobNotFoundError,
   jobsHttpError,
+  profileEmptyError,
   runNotFound,
 } from '../../dto/jobs-http-errors';
 import { isUniqueViolation } from '../../shared/postings/job-postings.service';
 import { isScorable } from '../core/custom-description.util';
 import {
-  FREE_MATCH_JOB_LIMIT,
   MAX_ACTIVE_JOBS_PER_USER,
   MAX_ACTIVE_RUNS_PER_USER,
   MAX_JOBS_PER_RUN,
+  PROFILE_SECTIONS_REQUIRED,
   QUEUE_MAX_WAIT_MS,
   SINGLE_LANE_COALESCE_MAX,
 } from '../core/jobs-dashboard.constants';
@@ -40,13 +41,14 @@ import {
 import { MatchRunSettlementService } from './match-run-settlement.service';
 import { MatchRunWorker } from './match-run.worker';
 import { JobRunScheduler } from './job-run.scheduler';
+import { isAutoScoreRun } from './match-run-usage';
 import { leaseExpiry, queuedLeaseExpiry } from './run-lease';
 import type { SelectedState } from './score-selection.resolver';
 
 /** What {@link MatchQueueService.enqueue} queues. */
 export interface EnqueueInput {
-  /** `manual` (Score dialog) or `auto` (a search run's free match). */
-  origin: 'manual' | 'auto';
+  /** `manual`: the Score dialog. */
+  origin: 'manual';
   /** The selected postings in run order, from `ScoreSelectionResolver`. */
   states: SelectedState[];
   /** Requested ids not in the feed: stored as `NOT_FOUND` skips. */
@@ -59,14 +61,15 @@ export interface EnqueueInput {
   unscorable?: number;
   /** The selection as requested, stored for audit. */
   selection: Prisma.InputJsonObject;
-  /** The free match looked available before the lock (eligible, unclaimed). */
-  freeEligible: boolean;
-  /** Only run as the free match; never fall back to a paid run. */
+  /**
+   * Free scores the user had left before the lock (the selection was
+   * capped at that many); 0 when the run looked paid.
+   */
+  freeLeft: number;
+  /** Only run free; never fall back to a paid run. */
   expectFree?: boolean;
   /** The estimate the user agreed to (409 `ESTIMATE_CHANGED` above it). */
   maxCostCents?: number;
-  /** The search run that queued it (`auto`). */
-  searchRunId?: string;
 }
 
 /**
@@ -162,6 +165,9 @@ export function freeMatchUnavailable(message: string): HttpException {
   return jobsHttpError('FREE_MATCH_UNAVAILABLE', HttpStatus.CONFLICT, message);
 }
 
+/** The message of a free request made with no free score left. */
+export const NO_FREE_SCORES_LEFT = 'No free scores are left.';
+
 /** Whether `active` leaves room for another run with `jobs` postings. */
 function queueHasRoom(
   active: readonly ActiveMatchRun[],
@@ -179,11 +185,12 @@ function queueHasRoom(
  * The per-user match run queue (FIFO per lane; at most one running run per
  * user and lane, enforced by `job_match_runs_one_running_per_lane`).
  *
- * Every enqueue (Score dialog, free match, card click) decides in ONE
+ * Every enqueue (Score dialog, auto-score, card click) decides in ONE
  * transaction under the billed-operation lock: the postings already pending
  * in the user's active runs are taken out (they are never queued twice),
- * the queue caps, the free claim, the balance net of the reservations of
- * active paid runs, then the insert. A queued run can be claimed as soon as
+ * the queue caps, the free scores (a run is free while any are left, and
+ * takes one per job), the balance net of the reservations of active paid
+ * runs, then the insert. A queued run can be claimed as soon as
  * it commits, so everything that decides how it runs commits with it.
  *
  * Any process pumps a lane: claims its oldest queued run by
@@ -212,13 +219,14 @@ export class MatchQueueService {
    *    `details.runId` when one run holds them all; `details.unscorable`
    *    when the selection left out postings that cannot be scored).
    * 2. 409 `MATCH_QUEUE_FULL` above 20 active runs or 500 pending postings.
-   * 3. Free (eligible before the lock): 409 `ESTIMATE_CHANGED`
-   *    (`details.estimatedCostCents` 0) when the user agreed to a paid
-   *    estimate (`maxCostCents` above 0); more than 25 postings is 400
-   *    `MATCH_LIMIT_EXCEEDED` (409 `FREE_MATCH_UNAVAILABLE` with
-   *    `expectFree`); otherwise the free match is claimed in this
-   *    transaction. A lost claim is 409 `FREE_MATCH_UNAVAILABLE` with
-   *    `expectFree`, else the run is paid.
+   * 3. Free (free scores were left before the lock, `freeLeft`): the
+   *    free scores left are read again under the lock. While any are left,
+   *    409 `ESTIMATE_CHANGED` (`details.estimatedCostCents` 0) when the
+   *    user agreed to a paid estimate (`maxCostCents` above 0); otherwise
+   *    the run is free, holds the first postings up to the free scores
+   *    left (the rest of the selection is not queued) and takes one free
+   *    score per posting in this transaction. None left: 409
+   *    `FREE_MATCH_UNAVAILABLE` with `expectFree`, else the run is paid.
    * 4. Paid: 409 `ESTIMATE_CHANGED` (`details.estimatedCostCents`) when the
    *    estimate is above `maxCostCents`; 402 when it is above the balance
    *    minus the reservations of the user's active paid runs.
@@ -250,26 +258,27 @@ export class MatchQueueService {
         }
 
         let free = false;
-        if (input.freeEligible) {
-          // The estimate the user agreed to was paid; it is free now.
-          if ((input.maxCostCents ?? 0) > 0) {
-            throw estimateChanged(0);
+        let queuedJobs = jobs;
+        if (input.freeLeft > 0) {
+          const left = await this.userState.freeScoresLeft(userId, tx);
+          if (left > 0) {
+            // The estimate the user agreed to was paid; it is free now.
+            if ((input.maxCostCents ?? 0) > 0) {
+              throw estimateChanged(0);
+            }
+            queuedJobs = jobs.slice(0, left);
+            free = await this.userState.takeFreeScoresTx(
+              tx,
+              userId,
+              queuedJobs.length,
+            );
+            if (!free) {
+              queuedJobs = jobs;
+            }
           }
-          if (jobs.length > FREE_MATCH_JOB_LIMIT) {
-            const message = `The free match scores at most ${FREE_MATCH_JOB_LIMIT} jobs.`;
-            throw input.expectFree
-              ? freeMatchUnavailable(message)
-              : jobsHttpError(
-                  'MATCH_LIMIT_EXCEEDED',
-                  HttpStatus.BAD_REQUEST,
-                  message,
-                  { maxJobs: FREE_MATCH_JOB_LIMIT },
-                );
-          }
-          free = await this.userState.claimFreeMatchTx(tx, userId);
         }
         if (!free && input.expectFree) {
-          throw freeMatchUnavailable('The free match has already been used.');
+          throw freeMatchUnavailable(NO_FREE_SCORES_LEFT);
         }
 
         let estimate: number | null = null;
@@ -290,8 +299,8 @@ export class MatchQueueService {
             status: 'queued',
             origin: input.origin,
             lane: 'bulk',
-            posting_ids: jobs.map((job) => job.postingId),
-            total: jobs.length,
+            posting_ids: queuedJobs.map((job) => job.postingId),
+            total: queuedJobs.length,
             skipped: input.notFound.map((postingId) => ({
               postingId,
               reason: 'NOT_FOUND',
@@ -299,7 +308,6 @@ export class MatchQueueService {
             free,
             estimated_cost_cents: estimate,
             selection: input.selection,
-            search_run_id: input.searchRunId ?? null,
             lease_expires_at: queuedLeaseExpiry(),
           },
         });
@@ -311,25 +319,31 @@ export class MatchQueueService {
   }
 
   /**
-   * Queues a search run's paid auto-score run, packed instead of refused.
-   * Under the lock, in order:
+   * Queues a search run's auto-score run, packed instead of refused: free
+   * while the user has free scores left, else paid. Under the lock, in
+   * order:
    * 1. The scoring settings are read again: the limit applied is the lower
    *    of the snapshot and the current one (withdrawn or lowered consent
    *    wins).
    * 2. The candidates, classified before the lock, are checked again and
    *    counted in the same transaction (`readCandidates`: light queries,
    *    and only the jobs kept read whole and priced), those pending in the
-   *    user's runs (the free match among them) as `inOtherRuns`, so the
-   *    counts add up.
+   *    user's runs as `inOtherRuns`, so the counts add up.
    * 3. Auto-score turned off since the search started skips (`disabled`);
    *    no candidate left skips (`no_candidates`), a full queue too
    *    (`queue_full`).
-   * 4. The largest prefix (at most 200, and the room left under the
-   *    500-posting cap) whose estimate fits min(limit, balance minus what
-   *    the paid runs hold). None: `limit_too_low` when the first job alone
-   *    is over the limit, else `insufficient_balance`, with that job's
-   *    estimate. A shorter prefix says what stopped it (`stoppedBy`).
-   * 5. Inserts the queued run with that estimate as its reservation.
+   * 4. Free scores left: a free run of the first candidates, as many as
+   *    there are free scores left (at most 200, and the room left under
+   *    the 500-posting cap), taking one free score each; it costs nothing,
+   *    so the limit and the balance do not apply, and the candidates left
+   *    are offered as "score the rest" (`stoppedBy` null).
+   * 5. Otherwise the largest prefix (same caps) whose estimate fits
+   *    min(limit, balance minus what the paid runs hold). None:
+   *    `limit_too_low` when the first job alone is over the limit, else
+   *    `insufficient_balance`, with that job's estimate. A shorter prefix
+   *    says what stopped it (`stoppedBy`).
+   * 6. Inserts the queued run, a paid one with that estimate as its
+   *    reservation.
    * A second auto-score run for the same search run (a zombie worker) hits
    * `job_match_runs_search_run_id_free_key`: the existing one is returned,
    * counted as all there is (`candidates = queued`).
@@ -400,6 +414,46 @@ export class MatchQueueService {
           }
           if (!queueHasRoom(active, pending.size, 1, 1)) {
             return skipped('queue_full');
+          }
+
+          const freeLeft = await this.userState.freeScoresLeft(userId, tx);
+          if (freeLeft > 0) {
+            const queuedJobs = jobs.slice(0, Math.min(freeLeft, maxJobs));
+            if (
+              await this.userState.takeFreeScoresTx(
+                tx,
+                userId,
+                queuedJobs.length,
+              )
+            ) {
+              const run = await tx.jobMatchRun.create({
+                data: {
+                  auth0_user_id: userId,
+                  status: 'queued',
+                  origin: 'auto',
+                  lane: 'bulk',
+                  posting_ids: queuedJobs.map((job) => job.postingId),
+                  total: queuedJobs.length,
+                  free: true,
+                  estimated_cost_cents: null,
+                  selection: input.selection,
+                  search_run_id: input.searchRunId,
+                  lease_expires_at: queuedLeaseExpiry(),
+                },
+              });
+              return {
+                run,
+                skipReason: null,
+                limitCents,
+                ...counts,
+                queued: queuedJobs.length,
+                stoppedBy: null,
+                estimatedCostCents: 0,
+                requiredCents: null,
+                balanceCents: null,
+                availableCents: null,
+              };
+            }
           }
 
           const balanceCents = await this.billing.getBalanceCents(userId, tx);
@@ -482,9 +536,11 @@ export class MatchQueueService {
       if (!isUniqueViolation(error)) {
         throw error;
       }
-      const existing = await this.prisma.jobMatchRun.findFirst({
-        where: { search_run_id: input.searchRunId, free: false },
-      });
+      const existing = (
+        await this.prisma.jobMatchRun.findMany({
+          where: { search_run_id: input.searchRunId, origin: 'auto' },
+        })
+      ).find(isAutoScoreRun);
       if (!existing) {
         throw error;
       }
@@ -510,8 +566,8 @@ export class MatchQueueService {
   }
 
   /**
-   * The per-card Score button (single lane; never the free match). Under
-   * the lock:
+   * The per-card Score button (single lane). Free while the user has free
+   * scores left (it takes one), else paid. Under the lock:
    * - a posting the user's running run still has to score: that run,
    *   `scoring` (nothing is created or charged);
    * - a posting queued in a single-lane run or a free run: that run,
@@ -523,13 +579,15 @@ export class MatchQueueService {
    *   estimate (the rest keeps what the user agreed to for it) and never
    *   below 0. An emptied run is cancelled and holds nothing;
    * - otherwise, and after a move: appended to the newest queued
-   *   single-lane run with fewer than 10 postings, else a new one.
-   * Checked: 409 `MATCH_QUEUE_FULL` first, then 402 when the estimate is
-   * above the balance minus what the paid runs hold after the move (a 402
-   * rolls the move back).
+   *   single-lane run of the same kind (free, or paid) with fewer than 10
+   *   postings, else a new one.
+   * Checked: 409 `MATCH_QUEUE_FULL` first, then, for a paid score, 402
+   * when the estimate is above the balance minus what the paid runs hold
+   * after the move (a 402 rolls the move back).
    *
    * @throws 404 `JOB_NOT_FOUND` when the posting is not in the user's feed
-   * @throws 422 `DESCRIPTION_TOO_SHORT` when it cannot be scored
+   * @throws 422 `PROFILE_EMPTY` when the profile has no filled section, and
+   *   `DESCRIPTION_TOO_SHORT` when the posting cannot be scored
    *   ({@link isScorable}), before any lock or change to the queue
    */
   async scoreCard(userId: string, postingId: string): Promise<CardScore> {
@@ -544,6 +602,12 @@ export class MatchQueueService {
     });
     if (!state) {
       throw jobNotFoundError();
+    }
+    if (
+      (await this.userState.countFilledSections(userId)) <
+      PROFILE_SECTIONS_REQUIRED
+    ) {
+      throw profileEmptyError();
     }
     if (!isScorable(state)) {
       throw descriptionTooShortError();
@@ -579,7 +643,8 @@ export class MatchQueueService {
           };
         }
 
-        const target = newestCoalescable(active);
+        const free = (await this.userState.freeScoresLeft(userId, tx)) > 0;
+        const target = newestCoalescable(active, free);
         const pendingAfterMove = holder ? pending.size - 1 : pending.size;
         if (!queueHasRoom(active, pendingAfterMove, target ? 0 : 1, 1)) {
           throw matchQueueFull();
@@ -652,7 +717,17 @@ export class MatchQueueService {
             emptied = cancelled.count === 1 ? holder.id : null;
           }
         }
-        await this.assertAvailable(tx, userId, held, estimate);
+        if (free) {
+          // Every take of the user is made under this lock, so the free
+          // scores read above are still there.
+          if (!(await this.userState.takeFreeScoresTx(tx, userId, 1))) {
+            throw new Error(
+              `Free scores of user ${userId} changed under the lock`,
+            );
+          }
+        } else {
+          await this.assertAvailable(tx, userId, held, estimate);
+        }
 
         if (target) {
           const appended = await tx.jobMatchRun.updateMany({
@@ -664,7 +739,9 @@ export class MatchQueueService {
             data: {
               posting_ids: { push: postingId },
               total: { increment: 1 },
-              estimated_cost_cents: { increment: estimate },
+              ...(free
+                ? {}
+                : { estimated_cost_cents: { increment: estimate } }),
             },
           });
           if (appended.count === 1) {
@@ -687,8 +764,8 @@ export class MatchQueueService {
             lane: 'single',
             posting_ids: [postingId],
             total: 1,
-            free: false,
-            estimated_cost_cents: estimate,
+            free,
+            estimated_cost_cents: free ? null : estimate,
             selection: { kind: 'card' },
             lease_expires_at: queuedLeaseExpiry(),
           },
@@ -715,7 +792,8 @@ export class MatchQueueService {
 
   /**
    * `DELETE match-runs/:runId`: cancels a queued run (`CANCELLED`). The
-   * compare-and-set winner settles it (a free run gives its claim back).
+   * compare-and-set winner settles it (a free run gives its free scores
+   * back).
    *
    * @throws 404 `RUN_NOT_FOUND` for an unknown run or another user's
    * @throws 409 `RUN_NOT_CANCELLABLE` (`details.status`) once it runs or
@@ -746,7 +824,7 @@ export class MatchQueueService {
   /**
    * Compare-and-set of a queued run to `cancelled` with `error`; the winner
    * settles it ({@link MatchRunSettlementService.settleEnded}: a free run
-   * gives its unused claim back, a paid one is recorded as charged 0).
+   * gives its free scores back, a paid one is recorded as charged 0).
    *
    * @returns whether this call cancelled it
    */
@@ -943,16 +1021,20 @@ export function queuePosition(
   ).length;
 }
 
-/** The newest queued single-lane run with room for one more posting. */
+/**
+ * The newest queued single-lane run of the kind asked for (`free`, or paid
+ * with a reservation) with room for one more posting.
+ */
 function newestCoalescable(
   active: readonly ActiveMatchRun[],
+  free: boolean,
 ): ActiveMatchRun | null {
   const candidates = active.filter(
     (run) =>
       run.lane === 'single' &&
       run.status === 'queued' &&
-      !run.free &&
-      run.estimated_cost_cents !== null &&
+      run.free === free &&
+      (free || run.estimated_cost_cents !== null) &&
       run.total < SINGLE_LANE_COALESCE_MAX,
   );
   return candidates.length > 0 ? candidates[candidates.length - 1] : null;

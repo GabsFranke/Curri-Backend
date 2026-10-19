@@ -225,7 +225,7 @@ describe('JobsFeedController (HTTP)', () => {
         {
           provide: JobsUserStateService,
           useValue: {
-            isFreeMatchUsed: jest.fn().mockResolvedValue(false),
+            freeScoresLeft: jest.fn().mockResolvedValue(25),
             countFilledSections: jest.fn().mockResolvedValue(3),
             activeRuns: jest.fn().mockResolvedValue([]),
           },
@@ -387,7 +387,11 @@ describe('JobsFeedController (HTTP)', () => {
         .expect(200);
 
       expect(response.body).toMatchObject({
+        freeScoresLeft: 25,
+        freeScoresTotal: 25,
         freeMatchAvailable: true,
+        freeMatchUsed: false,
+        profileSectionsRequired: 1,
         savedSearchesCount: 2,
         hasPreviousSearch: false,
         lastCompletedRun: null,

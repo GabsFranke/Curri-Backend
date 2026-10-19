@@ -32,7 +32,7 @@ import {
   SkippedPostingDto,
   TERMINAL_MATCH_RUN_STATUSES,
 } from '../dashboard/runs/dto/runs.dto';
-import { keepsFreeMatchClaim } from '../dashboard/runs/match-run-usage';
+import { freeScoresKept } from '../dashboard/runs/match-run-usage';
 import type { JobMatchScore } from '../shared/matching/matching.types';
 import {
   EXPERIENCE_VERDICTS,
@@ -485,10 +485,10 @@ export type AutoScoreRunRow = Pick<
  * defensively (malformed items are dropped), and stored `not_configured`
  * failures are left out (see `PROVIDER_FAILURE_REASONS`). A `partial` run
  * stored before they stopped counting, with no failure left, reads as
- * `completed`; a stored `failed` run stays as it is. A run that requested
- * the free match but has no stored outcome yet reports
- * `freeMatch.status: 'requested'`, and likewise `autoScore.status` for a
- * run that snapshotted auto-score on.
+ * `completed`; a stored `failed` run stays as it is. `freeMatch` is the
+ * outcome an older run stored (a search run no longer starts a free match;
+ * null otherwise). A run that snapshotted auto-score on and has no stored
+ * outcome yet reports `autoScore.status: 'requested'`.
  *
  * @param autoScoreRun - the match run of `autoScore.matchRunId`, read now,
  *   for `autoScore.run`; null when there is none
@@ -512,9 +512,7 @@ export function toSearchRunDto(
     newPostings: row.new_postings,
     failures,
     error: oneOf(RUN_ERROR_CODES, row.error),
-    freeMatch:
-      toFreeMatchOutcome(row.free_match_outcome) ??
-      (row.auto_free_match ? requestedFreeMatch() : null),
+    freeMatch: toFreeMatchOutcome(row.free_match_outcome),
     autoScore: row.auto_score ? toAutoScoreOutcome(row, autoScoreRun) : null,
     createdAt: row.created_at.toISOString(),
     startedAt: toIsoOrNull(row.started_at),
@@ -525,9 +523,9 @@ export function toSearchRunDto(
 /**
  * A `job_match_runs` row to wire `MatchRun`. `charge` is null until the run
  * is terminal (`completed`, `failed` or `cancelled`); it then reports the
- * stored cost and token columns, `costCents: 0` for a free run, and whether
- * the run used the free match (the settlement's rule,
- * {@link keepsFreeMatchClaim}). `estimatedCostCents` is null for a free run.
+ * stored cost and token columns, `costCents: 0` for a free run, and the free
+ * scores it kept (the settlement's rule, {@link freeScoresKept}).
+ * `estimatedCostCents` is null for a free run.
  *
  * @param queuePosition - 1-based position among the queued runs of its
  *   lane; reported only while the run is `queued`
@@ -564,7 +562,8 @@ export function toMatchRunDto(
           completionTokens: row.completion_tokens,
           jobsMatched: row.scored,
           cachedJobs: row.cached_jobs,
-          freeMatchUsed: keepsFreeMatchClaim(row),
+          freeMatchUsed: freeScoresKept(row) > 0,
+          freeScoresUsed: freeScoresKept(row),
         }
       : null,
     error: oneOf(MATCH_RUN_ERROR_CODES, row.error),
@@ -910,14 +909,5 @@ function toFreeMatchOutcome(
     matchRunId: typeof value.matchRunId === 'string' ? value.matchRunId : null,
     postingIds: jsonStringArray(value.postingIds),
     reason: oneOf(FREE_MATCH_UNAVAILABLE_REASONS, value.reason),
-  };
-}
-
-function requestedFreeMatch(): FreeMatchOutcomeDto {
-  return {
-    status: 'requested',
-    matchRunId: null,
-    postingIds: [],
-    reason: null,
   };
 }

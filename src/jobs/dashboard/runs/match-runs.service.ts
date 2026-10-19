@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma, type JobMatchRun } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { toMatchRunDto } from '../../dto/job.mappers';
-import { runNotFound } from '../../dto/jobs-http-errors';
+import { profileEmptyError, runNotFound } from '../../dto/jobs-http-errors';
 import { PROFILE_SECTIONS_REQUIRED } from '../core/jobs-dashboard.constants';
 import { JobsBillingService } from '../jobs-billing.service';
 import {
@@ -22,6 +22,7 @@ import { MatchPricingService } from './match-pricing.service';
 import {
   freeMatchUnavailable,
   MatchQueueService,
+  NO_FREE_SCORES_LEFT,
   queuePosition,
 } from './match-queue.service';
 import { ScoreSelectionResolver } from './score-selection.resolver';
@@ -37,7 +38,7 @@ export interface MatchRunRequest {
 
 /** `POST match-runs` input. */
 export interface StartMatchRunInput extends MatchRunRequest {
-  /** Only run as the free match; never fall back to a paid one. */
+  /** Only run free, on the free scores left; never fall back to a paid run. */
   expectFree?: boolean;
   /** The estimate the user agreed to (409 `ESTIMATE_CHANGED` above it). */
   maxCostCents?: number;
@@ -79,9 +80,13 @@ export class MatchRunsService {
    * `POST match-runs/estimate`: what starting `request` would queue and
    * cost now, after recovering the user's runs whose worker died (as a
    * start does, so the two agree). Makes no LLM call and takes no lock.
+   * While the user has free scores left the request is free and holds at
+   * most that many jobs (`cap`, `capped`); the rest of the selection waits
+   * for a later, paid request.
    *
    * @throws 400 unless exactly one of `selection` and `postingIds` is sent
    * @throws 404 `JOB_NOT_FOUND` when none of the ids is in the feed
+   * @throws 422 `PROFILE_EMPTY` when the profile has no filled section
    */
   async estimate(
     userId: string,
@@ -90,26 +95,27 @@ export class MatchRunsService {
     const selection = requestedSelection(request);
     await this.queue.recover(userId);
     const [
-      freeMatchUsed,
+      freeScoresLeft,
       profileSectionsFilled,
       balanceCents,
       active,
       profileChars,
     ] = await Promise.all([
-      this.userState.isFreeMatchUsed(userId),
+      this.userState.freeScoresLeft(userId),
       this.userState.countFilledSections(userId),
       this.billing.getBalanceCents(userId),
       this.userState.activeRuns(this.prisma, userId),
       this.pricing.profileChars(userId),
     ]);
-    const freeMatchEligible =
-      profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED;
-    const free = !freeMatchUsed && freeMatchEligible;
+    if (profileSectionsFilled < PROFILE_SECTIONS_REQUIRED) {
+      throw profileEmptyError();
+    }
+    const free = freeScoresLeft > 0;
     const pending = pendingPostings(active);
 
     const resolved = await this.selections.resolve(userId, selection, {
       pending: new Set(pending.keys()),
-      free,
+      freeLeft: freeScoresLeft,
     });
     const priced = await this.pricing.price(resolved.states);
     const reserved = await this.userState.heldCents(
@@ -147,8 +153,9 @@ export class MatchRunsService {
         (state) => state.match_scored_at !== null,
       ).length,
       free,
-      freeMatchUsed,
-      freeMatchEligible,
+      freeScoresLeft,
+      freeMatchUsed: freeScoresLeft === 0,
+      freeMatchEligible: true,
       profileSectionsFilled,
       maxJobs: resolved.cap,
       cap: resolved.cap,
@@ -169,14 +176,15 @@ export class MatchRunsService {
   /**
    * `POST match-runs` (202): resolves the selection again and queues it in
    * the bulk lane (`MatchQueueService.enqueue`, origin `manual`, an
-   * `outdated` selection too). The free match is used when it is available
-   * (at most 25 postings).
+   * `outdated` selection too). While free scores are left the run is free
+   * and holds at most that many jobs.
    *
-   * @throws 400 (one of selection and postingIds), `MATCH_LIMIT_EXCEEDED`
+   * @throws 400 (one of selection and postingIds)
    * @throws 402 when the estimate is above the available balance
    * @throws 404 `JOB_NOT_FOUND`, `ACCOUNT_NOT_FOUND`
    * @throws 409 `NOTHING_TO_SCORE`, `MATCH_QUEUE_FULL`, `ESTIMATE_CHANGED`,
    *   `FREE_MATCH_UNAVAILABLE`
+   * @throws 422 `PROFILE_EMPTY` when the profile has no filled section
    */
   async start(userId: string, input: StartMatchRunInput): Promise<MatchRunDto> {
     const selection = requestedSelection(input);
@@ -186,24 +194,6 @@ export class MatchRunsService {
       expectFree: input.expectFree,
       maxCostCents: input.maxCostCents,
     });
-    return toMatchRunDto(queued.run, queued.queuePosition);
-  }
-
-  /**
-   * A search run's automatic free match (origin `auto`, `expectFree`): its
-   * top postings, queued in the bulk lane before its auto-score run.
-   */
-  async startFreeMatch(
-    userId: string,
-    postingIds: string[],
-    searchRunId: string,
-  ): Promise<MatchRunDto> {
-    await this.queue.recover(userId);
-    const queued = await this.enqueueSelection(
-      userId,
-      { kind: 'ids', postingIds },
-      { origin: 'auto', expectFree: true, searchRunId },
-    );
     return toMatchRunDto(queued.run, queued.queuePosition);
   }
 
@@ -288,31 +278,27 @@ export class MatchRunsService {
     userId: string,
     selection: ScoreSelection,
     options: {
-      origin: 'manual' | 'auto';
+      origin: 'manual';
       expectFree?: boolean;
       maxCostCents?: number;
-      searchRunId?: string;
     },
   ) {
-    const [freeMatchUsed, profileSectionsFilled, active] = await Promise.all([
-      this.userState.isFreeMatchUsed(userId),
+    const [freeLeft, profileSectionsFilled, active] = await Promise.all([
+      this.userState.freeScoresLeft(userId),
       this.userState.countFilledSections(userId),
       this.userState.activeRuns(this.prisma, userId),
     ]);
-    const freeEligible =
-      !freeMatchUsed && profileSectionsFilled >= PROFILE_SECTIONS_REQUIRED;
-    if (options.expectFree && !freeEligible) {
-      throw freeMatchUnavailable(
-        freeMatchUsed
-          ? 'The free match has already been used.'
-          : `Fill at least ${PROFILE_SECTIONS_REQUIRED} profile sections to unlock the free match.`,
-      );
+    if (profileSectionsFilled < PROFILE_SECTIONS_REQUIRED) {
+      throw profileEmptyError();
+    }
+    if (options.expectFree && freeLeft === 0) {
+      throw freeMatchUnavailable(NO_FREE_SCORES_LEFT);
     }
 
     const pending = pendingPostings(active);
     const resolved = await this.selections.resolve(userId, selection, {
       pending: new Set(pending.keys()),
-      free: freeEligible,
+      freeLeft,
     });
     const queuedIds =
       selection.kind === 'ids'
@@ -326,10 +312,9 @@ export class MatchRunsService {
       alreadyQueued: resolved.alreadyQueuedJobs,
       unscorable: resolved.unscorableJobs,
       selection: resolved.json,
-      freeEligible,
+      freeLeft,
       expectFree: options.expectFree,
       maxCostCents: options.maxCostCents,
-      searchRunId: options.searchRunId,
     });
   }
 

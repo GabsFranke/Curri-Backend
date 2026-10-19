@@ -689,10 +689,12 @@ model SavedJobSearch {
   @@schema("user_content")
 }
 
+/// The user's free scores: how many of the 25 (`FREE_SCORES`) are used. No row = none used.
 model JobsFreeMatchClaim {
   auth0_user_id String   @id @map("auth0_user_id")
   app_user      AppUser  @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
   claimed_at    DateTime @default(now()) @map("claimed_at")
+  jobs_used     Int      @default(0) @map("jobs_used") // free scores taken (0..25); a free run gives back the jobs it did not score
 
   @@map("jobs_free_match_claims")
   @@schema("user_content")

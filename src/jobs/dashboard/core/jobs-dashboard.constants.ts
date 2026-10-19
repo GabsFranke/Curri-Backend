@@ -1,7 +1,11 @@
 import { MAX_JOBS_PER_MATCH } from '../../shared/matching/matching.types';
 
-/** Most postings the one-time free match scores. */
-export const FREE_MATCH_JOB_LIMIT = 25;
+/**
+ * The free scores every user has: any score (a card's Score, the Score
+ * dialog, auto-score) takes from them first, one per job, until all are
+ * used; a free run gives back the jobs it did not score.
+ */
+export const FREE_SCORES = 25;
 
 /**
  * Most postings one paid match run scores when they are listed by id (the
@@ -25,8 +29,12 @@ export const MAX_JOBS_PER_RUN = 200;
  */
 export const SELECTION_READ_SLACK = 10;
 
-/** Filled profile sections needed for the free match and for auto-score. */
-export const PROFILE_SECTIONS_REQUIRED = 3;
+/**
+ * Filled profile sections every score needs, free or paid (a score compares
+ * the job with the profile): below it a score request is 422
+ * `PROFILE_EMPTY` and auto-score skips (`profile_incomplete`).
+ */
+export const PROFILE_SECTIONS_REQUIRED = 1;
 
 /** Auto-score of a user who never changed the scoring settings. */
 export const AUTO_SCORE_DEFAULT = true;
@@ -74,7 +82,7 @@ export const MATCH_CHARGE_DESCRIPTION = 'Jobs For You: job matching';
 /** Transaction description of a query suggestion charge. */
 export const SUGGEST_CHARGE_DESCRIPTION = 'Jobs For You: query suggestions';
 
-/** Transaction description of a paid query build (after the free match). */
+/** Transaction description of a paid query build (once the free scores are used). */
 export const BUILD_CHARGE_DESCRIPTION =
   'Jobs For You: searches built from the profile';
 

@@ -7,6 +7,7 @@ import {
 } from '../core/jobs-dashboard.constants';
 import { JobsUserStateService } from '../jobs-user-state.service';
 import { MatchRunSettlementService } from '../runs/match-run-settlement.service';
+import { isAutoScoreRun } from '../runs/match-run-usage';
 import {
   PutScoreSettingsRequestDto,
   PutScoreSettingsResponseDto,
@@ -48,10 +49,11 @@ export class ScoreSettingsService {
    * Saves the fields sent (an absent one keeps its value) and stamps
    * `score_settings_updated_at`. It is not a draft change, so the row's
    * `updated_at` is kept (a never-saved draft stays reported as never
-   * saved). With `autoScore: false`, the queued paid auto-score runs are
-   * cancelled (`AUTO_SCORE_OFF`) in the same transaction and recorded as
-   * charged 0 after it commits; a running one finishes, and free ones
-   * (the free match) stay.
+   * saved). With `autoScore: false`, the queued auto-score runs are
+   * cancelled (`AUTO_SCORE_OFF`) in the same transaction and settled after
+   * it commits (a paid one is recorded as charged 0, a free one gives its
+   * free scores back); a running one finishes, and the automatic free
+   * match an older search run queued stays.
    *
    * @throws 400 when neither field is sent (`null` counts as not sent)
    */
@@ -80,18 +82,19 @@ export class ScoreSettingsService {
           select: SCORE_SETTINGS_SELECT,
         });
 
-        const cancelled: string[] = [];
+        const cancelled: Array<{ id: string; free: boolean }> = [];
         if (!updated.auto_score) {
-          const queued = await tx.jobMatchRun.findMany({
-            where: {
-              auth0_user_id: userId,
-              status: 'queued',
-              origin: 'auto',
-              free: false,
-            },
-            select: { id: true },
-          });
-          for (const { id } of queued) {
+          const queued = (
+            await tx.jobMatchRun.findMany({
+              where: {
+                auth0_user_id: userId,
+                status: 'queued',
+                origin: 'auto',
+              },
+              select: { id: true, free: true, selection: true },
+            })
+          ).filter(isAutoScoreRun);
+          for (const { id, free } of queued) {
             const won = await tx.jobMatchRun.updateMany({
               where: { id, status: 'queued' },
               data: {
@@ -101,7 +104,7 @@ export class ScoreSettingsService {
               },
             });
             if (won.count === 1) {
-              cancelled.push(id);
+              cancelled.push({ id, free });
             }
           }
         }
@@ -109,10 +112,13 @@ export class ScoreSettingsService {
       },
     );
 
-    for (const id of saved.cancelled) {
-      await this.settlement.settleEnded({ id, free: false });
+    for (const run of saved.cancelled) {
+      await this.settlement.settleEnded(run);
     }
-    return { ...toDto(saved.settings), cancelledRunIds: saved.cancelled };
+    return {
+      ...toDto(saved.settings),
+      cancelledRunIds: saved.cancelled.map((run) => run.id),
+    };
   }
 }
 

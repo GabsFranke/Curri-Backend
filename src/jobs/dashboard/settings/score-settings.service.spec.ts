@@ -44,7 +44,7 @@ describe('toScoreSettings', () => {
 
 describe('ScoreSettingsService', () => {
   let row: Record<string, unknown>;
-  let queuedAuto: Array<{ id: string }>;
+  let queuedAuto: Array<{ id: string; free: boolean; selection: unknown }>;
   let tx: {
     jobsUserSettings: { findUniqueOrThrow: jest.Mock; update: jest.Mock };
     jobMatchRun: { findMany: jest.Mock; updateMany: jest.Mock };
@@ -57,7 +57,13 @@ describe('ScoreSettingsService', () => {
 
   beforeEach(() => {
     committed = false;
-    queuedAuto = [{ id: 'auto-1' }, { id: 'auto-2' }];
+    queuedAuto = [
+      { id: 'auto-1', free: false, selection: { kind: 'auto' } },
+      { id: 'auto-2', free: false, selection: { kind: 'auto' } },
+      { id: 'auto-free', free: true, selection: { kind: 'auto' } },
+      // The automatic free match an older search run queued: it stays.
+      { id: 'old-free-match', free: true, selection: { kind: 'ids' } },
+    ];
     row = {
       auth0_user_id: USER,
       auto_score: true,
@@ -147,17 +153,12 @@ describe('ScoreSettingsService', () => {
     expect(tx.jobMatchRun.findMany).not.toHaveBeenCalled();
   });
 
-  it('turning auto-score off cancels the queued paid auto runs it wins, settling them after commit', async () => {
+  it('turning auto-score off cancels the queued auto-score runs it wins, free ones too, settling them after commit', async () => {
     const saved = await service.put(USER, { autoScore: false });
 
     expect(tx.jobMatchRun.findMany).toHaveBeenCalledWith({
-      where: {
-        auth0_user_id: USER,
-        status: 'queued',
-        origin: 'auto',
-        free: false,
-      },
-      select: { id: true },
+      where: { auth0_user_id: USER, status: 'queued', origin: 'auto' },
+      select: { id: true, free: true, selection: true },
     });
     expect(tx.jobMatchRun.updateMany).toHaveBeenCalledWith({
       where: { id: 'auto-1', status: 'queued' },
@@ -168,11 +169,19 @@ describe('ScoreSettingsService', () => {
       },
     });
     // auto-2 was claimed meanwhile: it runs, and its worker checks again.
-    expect(saved.cancelledRunIds).toEqual(['auto-1']);
-    expect(settlement.settleEnded).toHaveBeenCalledTimes(1);
+    expect(saved.cancelledRunIds).toEqual(['auto-1', 'auto-free']);
+    expect(tx.jobMatchRun.updateMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ id: 'old-free-match' }) }),
+    );
+    expect(settlement.settleEnded).toHaveBeenCalledTimes(2);
     expect(settlement.settleEnded).toHaveBeenCalledWith({
       id: 'auto-1',
       free: false,
+    });
+    // A free auto-score run gives its free scores back.
+    expect(settlement.settleEnded).toHaveBeenCalledWith({
+      id: 'auto-free',
+      free: true,
     });
     expect(saved.autoScore).toBe(false);
   });

@@ -95,7 +95,7 @@ describe('ScoreSelectionResolver', () => {
       const resolved = await resolver.resolve(
         USER,
         { kind: 'ids', postingIds: ['c', 'a', 'x', 'a', 'b'] },
-        { pending: new Set(['b']), free: false },
+        { pending: new Set(['b']), freeLeft: 0 },
       );
 
       expect(prisma.userJobState.findMany).toHaveBeenCalledWith(
@@ -120,18 +120,28 @@ describe('ScoreSelectionResolver', () => {
       });
     });
 
-    it('caps a free selection at 25 without trimming it', async () => {
+    it('takes the first ids up to the free scores left when the run would be free', async () => {
       const ids = Array.from({ length: 30 }, (_, index) => `p${index}`);
       prisma.userJobState.findMany.mockResolvedValue(ids.map((id) => row(id)));
 
       const resolved = await resolver.resolve(
         USER,
         { kind: 'ids', postingIds: ids },
-        { pending: new Set(), free: true },
+        { pending: new Set(), freeLeft: 7 },
       );
 
-      expect(resolved.states).toHaveLength(30);
-      expect(resolved).toMatchObject({ cap: 25, capped: true });
+      expect(resolved.states.map((state) => state.posting_id)).toEqual(
+        ids.slice(0, 7),
+      );
+      expect(resolved).toMatchObject({ cap: 7, capped: true, matchingJobs: 30 });
+
+      const allFree = await resolver.resolve(
+        USER,
+        { kind: 'ids', postingIds: ids.slice(0, 5) },
+        { pending: new Set(), freeLeft: 25 },
+      );
+      expect(allFree.states).toHaveLength(5);
+      expect(allFree).toMatchObject({ cap: 25, capped: false });
     });
 
     it('leaves out an excerpt with no pasted description, and keeps one with a paste', async () => {
@@ -144,7 +154,7 @@ describe('ScoreSelectionResolver', () => {
       const resolved = await resolver.resolve(
         USER,
         { kind: 'ids', postingIds: ['careerjet', 'pasted', 'queued'] },
-        { pending: new Set(['queued']), free: false },
+        { pending: new Set(['queued']), freeLeft: 0 },
       );
 
       expect(resolved.states.map((state) => state.posting_id)).toEqual([
@@ -163,7 +173,7 @@ describe('ScoreSelectionResolver', () => {
       const resolved = await resolver.resolve(
         USER,
         { kind: 'ids', postingIds: ['a', 'gone'] },
-        { pending: new Set(), free: false },
+        { pending: new Set(), freeLeft: 0 },
       );
 
       expect(resolved.states).toEqual([]);
@@ -179,7 +189,7 @@ describe('ScoreSelectionResolver', () => {
         .resolve(
           USER,
           { kind: 'ids', postingIds: ['x'] },
-          { pending: new Set(), free: false },
+          { pending: new Set(), freeLeft: 0 },
         )
         .catch((e: unknown) => e);
 
@@ -239,7 +249,7 @@ describe('ScoreSelectionResolver', () => {
       const resolved = await resolver.resolve(
         USER,
         { kind: 'outdated' },
-        { pending: new Set(['p-pending']), free: false, now: NOW },
+        { pending: new Set(['p-pending']), freeLeft: 0, now: NOW },
       );
 
       expect(resolved.states.map((state) => state.posting_id)).toEqual([
@@ -319,7 +329,7 @@ describe('ScoreSelectionResolver', () => {
       const resolved = await resolver.resolve(
         USER,
         { kind: 'outdated', filters, view: 'saved' },
-        { pending: new Set(['p-pending']), free: false, now: NOW },
+        { pending: new Set(['p-pending']), freeLeft: 0, now: NOW },
       );
 
       const feed = buildFeedQuery(
@@ -366,7 +376,7 @@ describe('ScoreSelectionResolver', () => {
       const resolved = await resolver.resolve(
         USER,
         { kind: 'outdated', reasons: ['profile'] },
-        { pending: new Set(), free: false, now: NOW },
+        { pending: new Set(), freeLeft: 0, now: NOW },
       );
 
       expect(resolved.states).toEqual([]);
@@ -377,12 +387,12 @@ describe('ScoreSelectionResolver', () => {
       const scorer = await resolver.resolve(
         USER,
         { kind: 'outdated', reasons: ['scorer'] },
-        { pending: new Set(), free: false, now: NOW },
+        { pending: new Set(), freeLeft: 0, now: NOW },
       );
       const profile = await resolver.resolve(
         USER,
         { kind: 'outdated', reasons: ['profile'] },
-        { pending: new Set(), free: false, now: NOW },
+        { pending: new Set(), freeLeft: 0, now: NOW },
       );
 
       expect(scorer.states.map((state) => state.posting_id)).toEqual([
@@ -410,7 +420,7 @@ describe('ScoreSelectionResolver', () => {
       const resolved = await resolver.resolve(
         USER,
         { kind: 'outdated', reasons: ['scorer'] },
-        { pending: new Set(), free: false, now: NOW },
+        { pending: new Set(), freeLeft: 0, now: NOW },
       );
 
       expect(resolved.states.map((state) => state.posting_id)).toEqual([
@@ -418,7 +428,7 @@ describe('ScoreSelectionResolver', () => {
       ]);
     });
 
-    it('caps an outdated selection at 25 when the run would be the free match', async () => {
+    it('caps an outdated selection at the free scores left when the run would be free', async () => {
       prisma.userJobState.findMany.mockResolvedValue(
         Array.from({ length: 30 }, (_, index) =>
           scored(`p-${index}`, { match_profile_fingerprint: 'fp-old' }),
@@ -428,7 +438,7 @@ describe('ScoreSelectionResolver', () => {
       const resolved = await resolver.resolve(
         USER,
         { kind: 'outdated' },
-        { pending: new Set(), free: true, now: NOW },
+        { pending: new Set(), freeLeft: 25, now: NOW },
       );
 
       expect(resolved.states).toHaveLength(25);
@@ -446,7 +456,7 @@ describe('ScoreSelectionResolver', () => {
       const resolved = await resolver.resolve(
         USER,
         { kind: 'outdated' },
-        { pending: new Set(), free: false, now: NOW },
+        { pending: new Set(), freeLeft: 0, now: NOW },
       );
 
       expect(resolved.states).toHaveLength(200);
@@ -481,7 +491,7 @@ describe('ScoreSelectionResolver', () => {
       const resolved = await resolver.resolve(
         USER,
         { kind: 'filters', filters, view: 'saved' },
-        { pending: new Set(['p', 'q']), free: false, now: NOW },
+        { pending: new Set(['p', 'q']), freeLeft: 0, now: NOW },
       );
 
       const feed = buildFeedQuery(
@@ -529,7 +539,7 @@ describe('ScoreSelectionResolver', () => {
       });
     });
 
-    it('takes at most n, and 25 when free, skipping unscorable rows on the way', async () => {
+    it('takes at most n, and the free scores left when free, skipping unscorable rows on the way', async () => {
       const rows = [
         row('a'),
         row('short', { posting: posting('short', { description: 'x' }) }),
@@ -544,7 +554,7 @@ describe('ScoreSelectionResolver', () => {
       const top = await resolver.resolve(
         USER,
         { kind: 'top', n: 2 },
-        { pending: new Set(), free: false },
+        { pending: new Set(), freeLeft: 0 },
       );
 
       expect(top.states.map((state) => state.posting_id)).toEqual(['a', 'b']);
@@ -564,10 +574,10 @@ describe('ScoreSelectionResolver', () => {
       const free = await resolver.resolve(
         USER,
         { kind: 'top', n: 200 },
-        { pending: new Set(), free: true },
+        { pending: new Set(), freeLeft: 12 },
       );
-      expect(free.cap).toBe(25);
-      expect(prisma.userJobState.findMany.mock.calls[0][0].take).toBe(35);
+      expect(free.cap).toBe(12);
+      expect(prisma.userJobState.findMany.mock.calls[0][0].take).toBe(22);
     });
 
     it('is not capped when every selectable row was taken', async () => {
@@ -579,7 +589,7 @@ describe('ScoreSelectionResolver', () => {
       const resolved = await resolver.resolve(
         USER,
         { kind: 'top', n: 5 },
-        { pending: new Set(), free: false },
+        { pending: new Set(), freeLeft: 0 },
       );
 
       expect(resolved).toMatchObject({ capped: false, matchingJobs: 2 });
@@ -594,7 +604,7 @@ describe('ScoreSelectionResolver', () => {
       const resolved = await resolver.resolve(
         USER,
         { kind: 'top', n: 25 },
-        { pending: new Set(), free: false },
+        { pending: new Set(), freeLeft: 0 },
       );
 
       expect(resolved.states.map((state) => state.posting_id)).toEqual(['a']);
@@ -645,7 +655,7 @@ describe('ScoreSelectionResolver', () => {
       const resolved = await resolver.resolve(
         USER,
         stacks(['globex', 'acme', 'posting:u2', 'globex']),
-        { pending: new Set(), free: false, now: NOW },
+        { pending: new Set(), freeLeft: 0, now: NOW },
       );
 
       // Every Acme job, not only the 5 a feed page holds; a placeholder
@@ -713,7 +723,7 @@ describe('ScoreSelectionResolver', () => {
       const resolved = await resolver.resolve(
         USER,
         stacks(['acme'], { filters, sort: 'posted' }),
-        { pending: new Set(), free: false, now: NOW },
+        { pending: new Set(), freeLeft: 0, now: NOW },
       );
 
       const feed = buildFeedQuery(
@@ -757,7 +767,7 @@ describe('ScoreSelectionResolver', () => {
 
       const resolved = await resolver.resolve(USER, stacks(['acme']), {
         pending: new Set(['pending']),
-        free: false,
+        freeLeft: 0,
         now: NOW,
       });
 
@@ -770,7 +780,7 @@ describe('ScoreSelectionResolver', () => {
       });
     });
 
-    it('caps at 200 postings, and at 25 when the run would be the free match', async () => {
+    it('caps at 200 postings, and at the free scores left when the run would be free', async () => {
       prisma.userJobState.findMany.mockResolvedValue(
         Array.from({ length: 205 }, (_, index) =>
           stacked(`p-${index}`, 'Acme'),
@@ -779,12 +789,12 @@ describe('ScoreSelectionResolver', () => {
 
       const paid = await resolver.resolve(USER, stacks(['acme']), {
         pending: new Set(),
-        free: false,
+        freeLeft: 0,
         now: NOW,
       });
       const free = await resolver.resolve(USER, stacks(['acme']), {
         pending: new Set(),
-        free: true,
+        freeLeft: 25,
         now: NOW,
       });
 

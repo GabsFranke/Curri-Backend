@@ -119,7 +119,7 @@ export class BuildQueriesResponseDto {
     type: ChargeSummaryDto,
     nullable: true,
     description:
-      'The charge of a paid build (after the free match is used); null when nothing was charged: a free build, the cached list of the current profile, or no call',
+      'The charge of a paid build (once the free scores are all used); null when nothing was charged: a free build, the cached list of the current profile, or no call',
   })
   charge: ChargeSummaryDto | null;
 

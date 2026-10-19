@@ -19,11 +19,7 @@ describe('JobsUserStateService', () => {
   let prisma: {
     appUser: { findUnique: jest.Mock };
     profileItemVersion: { findMany: jest.Mock };
-    jobsFreeMatchClaim: {
-      findUnique: jest.Mock;
-      create: jest.Mock;
-      deleteMany: jest.Mock;
-    };
+    jobsFreeMatchClaim: { findUnique: jest.Mock };
     $executeRaw: jest.Mock;
     $transaction: jest.Mock;
   };
@@ -39,11 +35,7 @@ describe('JobsUserStateService', () => {
     prisma = {
       appUser: { findUnique: jest.fn() },
       profileItemVersion: { findMany: jest.fn() },
-      jobsFreeMatchClaim: {
-        findUnique: jest.fn(),
-        create: jest.fn(),
-        deleteMany: jest.fn(),
-      },
+      jobsFreeMatchClaim: { findUnique: jest.fn() },
       $executeRaw: jest.fn().mockResolvedValue(1),
       $transaction: jest.fn(),
     };
@@ -109,51 +101,35 @@ describe('JobsUserStateService', () => {
     });
   });
 
-  describe('free match claim', () => {
-    it('reports the free match as used when a claim row exists', async () => {
-      prisma.jobsFreeMatchClaim.findUnique.mockResolvedValueOnce({
-        auth0_user_id: USER,
-      });
-      prisma.jobsFreeMatchClaim.findUnique.mockResolvedValueOnce(null);
+  describe('freeScoresLeft', () => {
+    it('counts what is left of the 25 (none used without a row)', async () => {
+      prisma.jobsFreeMatchClaim.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ jobs_used: 7 })
+        .mockResolvedValueOnce({ jobs_used: 25 })
+        .mockResolvedValueOnce({ jobs_used: 30 });
 
-      await expect(service.isFreeMatchUsed(USER)).resolves.toBe(true);
-      await expect(service.isFreeMatchUsed(USER)).resolves.toBe(false);
-    });
-
-    it('claims by inserting the row', async () => {
-      prisma.jobsFreeMatchClaim.create.mockResolvedValue({});
-
-      await expect(service.claimFreeMatch(USER)).resolves.toBe(true);
-      expect(prisma.jobsFreeMatchClaim.create).toHaveBeenCalledWith({
-        data: { auth0_user_id: USER },
-      });
-    });
-
-    it('reports an existing claim (P2002) as already used', async () => {
-      prisma.jobsFreeMatchClaim.create.mockRejectedValue(
-        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
-          code: 'P2002',
-          clientVersion: 'test',
-        }),
-      );
-
-      await expect(service.claimFreeMatch(USER)).resolves.toBe(false);
-    });
-
-    it('propagates other database errors', async () => {
-      prisma.jobsFreeMatchClaim.create.mockRejectedValue(new Error('down'));
-
-      await expect(service.claimFreeMatch(USER)).rejects.toThrow('down');
-    });
-
-    it('releases by deleting the row, idempotently', async () => {
-      prisma.jobsFreeMatchClaim.deleteMany.mockResolvedValue({ count: 0 });
-
-      await service.releaseFreeMatch(USER);
-
-      expect(prisma.jobsFreeMatchClaim.deleteMany).toHaveBeenCalledWith({
+      await expect(service.freeScoresLeft(USER)).resolves.toBe(25);
+      await expect(service.freeScoresLeft(USER)).resolves.toBe(18);
+      await expect(service.freeScoresLeft(USER)).resolves.toBe(0);
+      await expect(service.freeScoresLeft(USER)).resolves.toBe(0);
+      expect(prisma.jobsFreeMatchClaim.findUnique).toHaveBeenCalledWith({
         where: { auth0_user_id: USER },
+        select: { jobs_used: true },
       });
+    });
+
+    it('reads through the transaction client when given one', async () => {
+      const tx = {
+        jobsFreeMatchClaim: {
+          findUnique: jest.fn().mockResolvedValue({ jobs_used: 20 }),
+        },
+      };
+
+      await expect(
+        service.freeScoresLeft(USER, tx as unknown as Prisma.TransactionClient),
+      ).resolves.toBe(5);
+      expect(prisma.jobsFreeMatchClaim.findUnique).not.toHaveBeenCalled();
     });
   });
 
@@ -302,36 +278,86 @@ describe('JobsUserStateService', () => {
     });
   });
 
-  describe('claimFreeMatchTx', () => {
-    it('claims with one conditional insert in the transaction', async () => {
+  describe('takeFreeScoresTx', () => {
+    it('takes them with one bounded upsert in the transaction', async () => {
       const tx = {
-        $queryRaw: jest.fn().mockResolvedValue([{ auth0_user_id: USER }]),
+        $queryRaw: jest.fn().mockResolvedValue([{ jobs_used: 12 }]),
       };
 
       await expect(
-        service.claimFreeMatchTx(
+        service.takeFreeScoresTx(
           tx as unknown as Prisma.TransactionClient,
           USER,
+          5,
         ),
       ).resolves.toBe(true);
       const [sql, ...params] = tx.$queryRaw.mock.calls[0] as [
         TemplateStringsArray,
         ...unknown[],
       ];
-      expect(sql.join('?')).toContain('ON CONFLICT (auth0_user_id) DO NOTHING');
-      expect(params).toEqual([USER]);
-      expect(prisma.jobsFreeMatchClaim.create).not.toHaveBeenCalled();
+      const text = sql.join('?');
+      expect(text).toContain('ON CONFLICT (auth0_user_id) DO UPDATE');
+      expect(text).toContain('jobs_used + EXCLUDED.jobs_used <= ?');
+      expect(params).toEqual([USER, 5, 25]);
     });
 
-    it('reports a claim already taken without raising', async () => {
+    it('reports a take over what is left without raising', async () => {
       const tx = { $queryRaw: jest.fn().mockResolvedValue([]) };
 
       await expect(
-        service.claimFreeMatchTx(
+        service.takeFreeScoresTx(
           tx as unknown as Prisma.TransactionClient,
           USER,
+          3,
         ),
       ).resolves.toBe(false);
+    });
+
+    it.each([0, -1, 26, 1.5])(
+      'takes nothing for %s scores, with no query',
+      async (count) => {
+        const tx = { $queryRaw: jest.fn() };
+
+        await expect(
+          service.takeFreeScoresTx(
+            tx as unknown as Prisma.TransactionClient,
+            USER,
+            count,
+          ),
+        ).resolves.toBe(false);
+        expect(tx.$queryRaw).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('giveBackFreeScores', () => {
+    it('gives them back, never below none used', async () => {
+      const tx = { $executeRaw: jest.fn().mockResolvedValue(1) };
+
+      await service.giveBackFreeScores(
+        tx as unknown as Prisma.TransactionClient,
+        USER,
+        4,
+      );
+
+      const [sql, ...params] = tx.$executeRaw.mock.calls[0] as [
+        TemplateStringsArray,
+        ...unknown[],
+      ];
+      expect(sql.join('?')).toContain('GREATEST(0, jobs_used - ?)');
+      expect(params).toEqual([4, USER]);
+    });
+
+    it('makes no query for nothing to give back', async () => {
+      const tx = { $executeRaw: jest.fn() };
+
+      await service.giveBackFreeScores(
+        tx as unknown as Prisma.TransactionClient,
+        USER,
+        0,
+      );
+
+      expect(tx.$executeRaw).not.toHaveBeenCalled();
     });
   });
 

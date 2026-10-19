@@ -31,6 +31,7 @@ import type {
   SkippedPostingReason,
 } from './dto/runs.dto';
 import { MatchPricingService } from './match-pricing.service';
+import { isAutoScoreRun } from './match-run-usage';
 import {
   MatchRunSettlementService,
   toUsageJson,
@@ -356,12 +357,15 @@ export class MatchRunWorker {
     if (run.estimated_cost_cents !== null) {
       costLimits.push(run.estimated_cost_cents.toNumber());
     }
-    if (run.origin === 'auto' && !run.free) {
+    if (run.origin === 'auto' && isAutoScoreRun(run)) {
       const settings = await this.scoreSettings(run);
       if (!settings.autoScore) {
         return { kind: 'stop', status: 'cancelled', error: 'AUTO_SCORE_OFF' };
       }
-      costLimits.push(settings.limitCents);
+      // A free auto-score run costs nothing: the limit only bounds a paid one.
+      if (!run.free) {
+        costLimits.push(settings.limitCents);
+      }
     }
 
     const [rows, states] = await Promise.all([
