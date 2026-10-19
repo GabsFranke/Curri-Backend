@@ -60,7 +60,9 @@ export class BoardImportService {
    * a search run (`RunResultsWriter.chooseCopies`): it is recorded under the
    * copy the user already has, so that row stays as it is and no second row
    * is added, and left out when the user hid any of its copies. So a job
-   * applied to on one site never comes back in All under another.
+   * applied to on one site never comes back in All under another the board
+   * read with it (a copy the board does not read, such as one from a source
+   * outside the board, is not known here).
    *
    * One transaction inserts the rows and caps the inbox
    * (`RunResultsWriter.pruneFeed`, as a search run does: the imported rows

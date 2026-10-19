@@ -69,7 +69,7 @@ export class TemplateSectionService {
     awards: 'array',
     publications: 'array',
     volunteer_experience: 'array',
-    languages: 'singleton',
+    languages: 'array',
   };
 
   constructor(
@@ -305,7 +305,7 @@ export class TemplateSectionService {
    * List all sections with their status (filled/empty, has custom CSS).
    *
    * @param templateId The ID of the template
-   * @returns Array of SectionStatus objects for all 10 sections
+   * @returns Array of SectionStatus objects for all 11 sections
    * @throws NotFoundException if template doesn't exist
    */
   async listSections(templateId: string): Promise<SectionStatus[]> {

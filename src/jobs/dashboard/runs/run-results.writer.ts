@@ -161,7 +161,8 @@ export class RunResultsWriter {
    * Jobs without copies are kept as they are. Search runs
    * ({@link recordSearchResults}) and the board import
    * (`BoardImportService.importBoard`) both record through it, so a job
-   * the user has under one copy never gets a second row under another.
+   * the user has under one copy never gets a second row under another copy
+   * found in the same read (only those are in `copies`).
    *
    * @param ids - the kept postings, in order
    * @param copies - other postings merged into a kept one, by its id
