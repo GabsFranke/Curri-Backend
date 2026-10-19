@@ -1,0 +1,396 @@
+/**
+ * Real-database checks of `POST /cvs/bulk` (CvBulkService) and the CV
+ * seniority backfill: ownership, archive then restore, restore of a CV
+ * archived before status_before_archive existed, favorite and tags keeping
+ * updated_at, the 30-tag cap, delete removing the row and its
+ * applications, and the backfill keeping updated_at.
+ *
+ * Not part of the default suite (the file name does not end in
+ * `.spec.ts`). Run it against the throwaway database only:
+ *
+ *   CV_BULK_TEST_DATABASE_URL=postgresql://curri:curri@localhost:5899/curri_jobs_test \
+ *     npx jest src/cv --testRegex='db-spec\.ts$' --coverage=false --runInBand
+ *
+ * The bulk checks write rows of two users made for the run, deleted with
+ * everything under them at the end. The backfill classifies every
+ * unclassified CV, not only this file's, so its check runs in one
+ * transaction that is rolled back.
+ */
+import { randomUUID } from 'crypto';
+import { CvStatus, Prisma, PrismaClient } from '@prisma/client';
+import type { PrismaService } from '../database/prisma.service';
+import type { LoggerService } from '../logger/logger.service';
+import type { StorageService } from '../storage/storage.service.interface';
+import { CvBulkService } from './cv-bulk.service';
+import { CvSeniorityBackfillService } from './cv-seniority-backfill.service';
+import { CvService } from './cv.service';
+import type { BulkCvActionDto } from './dto/cv.dto';
+
+jest.setTimeout(120_000);
+
+const DB_URL = process.env.CV_BULK_TEST_DATABASE_URL ?? '';
+if (!/^postgresql:\/\/[^@\s]+@localhost:5899\/curri_jobs_test$/.test(DB_URL)) {
+  throw new Error(
+    'Set CV_BULK_TEST_DATABASE_URL to the throwaway 5899 curri_jobs_test database',
+  );
+}
+
+const RUN = randomUUID().slice(0, 8);
+const USER = `auth0|cv-bulk-test-${RUN}`;
+const OTHER = `auth0|cv-bulk-test-other-${RUN}`;
+const UPDATED_AT = new Date('2026-01-01T00:00:00.000Z');
+
+/** Thrown at the end of the backfill's transaction to roll it back. */
+class Rollback extends Error {}
+
+describe('CV bulk actions on a real database (5899)', () => {
+  const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+  const logger = {
+    log: jest.fn(),
+    error: jest.fn(),
+    warn: jest.fn(),
+  } as unknown as LoggerService;
+  const storage = { delete: jest.fn(() => Promise.resolve()) };
+  const asService = prisma as unknown as PrismaService;
+  const cvService = new CvService(
+    asService,
+    storage as unknown as StorageService,
+    {} as never,
+    {} as never,
+    {} as never,
+    logger,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
+  const bulk = new CvBulkService(asService, cvService, logger);
+  let templateId = '';
+
+  /** A CV of `user` with `updated_at` fixed at {@link UPDATED_AT}. */
+  const createCv = async (
+    data: Partial<Prisma.CvMetadataUncheckedCreateInput> = {},
+    user = USER,
+  ): Promise<string> => {
+    const cv = await prisma.cvMetadata.create({
+      data: {
+        auth0_user_id: user,
+        template_id: templateId,
+        status: CvStatus.DRAFT,
+        updated_at: UPDATED_AT,
+        ...data,
+      },
+    });
+    return cv.id;
+  };
+
+  const read = (id: string) =>
+    prisma.cvMetadata.findUniqueOrThrow({
+      where: { id },
+      select: {
+        status: true,
+        status_before_archive: true,
+        is_favorite: true,
+        tags: true,
+        updated_at: true,
+      },
+    });
+
+  const apply = async (dto: BulkCvActionDto) => {
+    const result = await bulk.applyBulkAction(USER, dto);
+    if (!result.success) {
+      throw result.error;
+    }
+    return result.data;
+  };
+
+  beforeAll(async () => {
+    await prisma.appUser.createMany({
+      data: [
+        { auth0_user_id: USER, email: `cv-bulk-${RUN}@example.test` },
+        { auth0_user_id: OTHER, email: `cv-bulk-other-${RUN}@example.test` },
+      ],
+    });
+    templateId = (
+      await prisma.template.create({ data: { name: `cv-bulk-test-${RUN}` } })
+    ).id;
+  });
+
+  afterAll(async () => {
+    // CVs and their applications go with their user.
+    await prisma.appUser.deleteMany({
+      where: { auth0_user_id: { in: [USER, OTHER] } },
+    });
+    await prisma.template.deleteMany({ where: { id: templateId } });
+    const [{ left }] = await prisma.$queryRaw<Array<{ left: number }>>`
+      SELECT count(*)::int AS left FROM "user_content"."cv_metadata"
+      WHERE auth0_user_id IN (${USER}, ${OTHER})
+    `;
+    await prisma.$disconnect();
+    expect(left).toBe(0);
+  });
+
+  it("fails another user's CV as not_found and leaves it alone", async () => {
+    const own = await createCv();
+    const foreign = await createCv({}, OTHER);
+
+    const result = await apply({ action: 'favorite', ids: [foreign, own] });
+
+    expect(result).toEqual({
+      succeeded: [own],
+      failed: [{ id: foreign, reason: 'not_found' }],
+    });
+    expect(await read(own)).toMatchObject({ is_favorite: true });
+    expect(await read(foreign)).toMatchObject({
+      is_favorite: false,
+      updated_at: UPDATED_AT,
+    });
+  });
+
+  it('archives and restores to the previous status, keeping updated_at', async () => {
+    const finalized = await createCv({ status: CvStatus.FINALIZED });
+    const ready = await createCv({ status: CvStatus.PREVIEW_READY });
+
+    expect(await apply({ action: 'archive', ids: [finalized, ready] })).toEqual(
+      { succeeded: [finalized, ready], failed: [] },
+    );
+    expect(await read(finalized)).toEqual(
+      expect.objectContaining({
+        status: CvStatus.ARCHIVED,
+        status_before_archive: CvStatus.FINALIZED,
+        updated_at: UPDATED_AT,
+      }),
+    );
+
+    // Archiving again is a no-op that keeps the status to restore.
+    expect(await apply({ action: 'archive', ids: [finalized] })).toEqual({
+      succeeded: [finalized],
+      failed: [],
+    });
+    expect(await read(finalized)).toMatchObject({
+      status_before_archive: CvStatus.FINALIZED,
+    });
+
+    expect(await apply({ action: 'restore', ids: [finalized, ready] })).toEqual(
+      { succeeded: [finalized, ready], failed: [] },
+    );
+    expect(await read(finalized)).toEqual(
+      expect.objectContaining({
+        status: CvStatus.FINALIZED,
+        status_before_archive: null,
+        updated_at: UPDATED_AT,
+      }),
+    );
+    expect(await read(ready)).toMatchObject({
+      status: CvStatus.PREVIEW_READY,
+    });
+
+    // Restoring a CV that is not archived is a no-op.
+    expect(await apply({ action: 'restore', ids: [ready] })).toEqual({
+      succeeded: [ready],
+      failed: [],
+    });
+    expect(await read(ready)).toMatchObject({
+      status: CvStatus.PREVIEW_READY,
+    });
+  });
+
+  it('restores a CV archived by POST /cvs/:id/archive to its previous status', async () => {
+    const id = await createCv({ status: CvStatus.FINALIZED });
+
+    const archived = await cvService.updateCvStatus(
+      USER,
+      id,
+      CvStatus.ARCHIVED,
+    );
+    expect(archived.success).toBe(true);
+    await apply({ action: 'restore', ids: [id] });
+
+    expect(await read(id)).toMatchObject({
+      status: CvStatus.FINALIZED,
+      status_before_archive: null,
+    });
+  });
+
+  it('restores a CV archived before status_before_archive existed to DRAFT', async () => {
+    const id = await createCv({ status: CvStatus.ARCHIVED });
+
+    await apply({ action: 'restore', ids: [id] });
+
+    expect(await read(id)).toEqual(
+      expect.objectContaining({
+        status: CvStatus.DRAFT,
+        status_before_archive: null,
+        updated_at: UPDATED_AT,
+      }),
+    );
+  });
+
+  it('favorites, unfavorites, adds and removes tags, keeping updated_at', async () => {
+    const tagged = await createCv({ tags: ['remote', 'backend'] });
+    const untagged = await createCv({ tags: [] });
+    const ids = [tagged, untagged];
+
+    await apply({ action: 'favorite', ids });
+    expect(await read(tagged)).toMatchObject({
+      is_favorite: true,
+      updated_at: UPDATED_AT,
+    });
+    await apply({ action: 'unfavorite', ids });
+    expect(await read(untagged)).toMatchObject({
+      is_favorite: false,
+      updated_at: UPDATED_AT,
+    });
+
+    expect(
+      await apply({ action: 'add_tags', ids, tags: ['senior', 'backend'] }),
+    ).toEqual({ succeeded: ids, failed: [] });
+    expect(await read(tagged)).toMatchObject({
+      tags: ['remote', 'backend', 'senior'],
+      updated_at: UPDATED_AT,
+    });
+    expect(await read(untagged)).toMatchObject({
+      tags: ['senior', 'backend'],
+    });
+
+    expect(
+      await apply({ action: 'remove_tags', ids, tags: ['backend', 'nope'] }),
+    ).toEqual({ succeeded: ids, failed: [] });
+    expect(await read(tagged)).toMatchObject({
+      tags: ['remote', 'senior'],
+      updated_at: UPDATED_AT,
+    });
+    expect(await read(untagged)).toMatchObject({ tags: ['senior'] });
+  });
+
+  it('caps a CV at 30 tags with tag_limit, a no-op passing at any count', async () => {
+    const tags = (count: number) =>
+      Array.from({ length: count }, (_v, i) => `t${i}`);
+    const fits = await createCv({ tags: tags(29) });
+    const over = await createCv({ tags: tags(29) });
+    const above = await createCv({ tags: tags(31) });
+    const nullTags = await prisma.$queryRaw<Array<{ id: string }>>`
+      INSERT INTO "user_content"."cv_metadata"
+        (id, auth0_user_id, template_id, status, tags, created_at, updated_at)
+      VALUES (${randomUUID()}, ${USER}, ${templateId}, 'DRAFT', NULL, now(),
+              ${UPDATED_AT})
+      RETURNING id
+    `;
+    const legacy = nullTags[0].id;
+
+    expect(
+      await apply({
+        action: 'add_tags',
+        ids: [fits, above, legacy],
+        tags: ['t0', 'new'],
+      }),
+    ).toEqual({
+      succeeded: [fits, legacy],
+      failed: [{ id: above, reason: 'tag_limit' }],
+    });
+    expect((await read(fits)).tags).toHaveLength(30);
+    expect(await read(legacy)).toMatchObject({ tags: ['t0', 'new'] });
+
+    expect(
+      await apply({ action: 'add_tags', ids: [over], tags: ['a', 'b'] }),
+    ).toEqual({ succeeded: [], failed: [{ id: over, reason: 'tag_limit' }] });
+    expect(await read(over)).toMatchObject({
+      tags: tags(29),
+      updated_at: UPDATED_AT,
+    });
+
+    // Nothing new to add: a no-op, even above the cap.
+    expect(
+      await apply({ action: 'add_tags', ids: [above], tags: ['t3'] }),
+    ).toEqual({ succeeded: [above], failed: [] });
+  });
+
+  it('deletes the CV, its stored files and its applications', async () => {
+    storage.delete.mockClear();
+    const id = await createCv({ pdf_storage_location_key: `cvs/${RUN}.pdf` });
+    const kept = await createCv();
+    await prisma.cvApplication.createMany({
+      data: [1, 2].map((n) => ({
+        cv_metadata_id: id,
+        company_name: `Acme ${n}`,
+        application_date: new Date(),
+      })),
+    });
+    const foreign = await createCv({}, OTHER);
+
+    const result = await apply({ action: 'delete', ids: [id, foreign] });
+
+    expect(result).toEqual({
+      succeeded: [id],
+      failed: [{ id: foreign, reason: 'not_found' }],
+    });
+    expect(await prisma.cvMetadata.findUnique({ where: { id } })).toBeNull();
+    expect(
+      await prisma.cvApplication.count({ where: { cv_metadata_id: id } }),
+    ).toBe(0);
+    expect(storage.delete).toHaveBeenCalledWith(`cvs/${RUN}.pdf`);
+    expect(
+      await prisma.cvMetadata.findUnique({ where: { id: foreign } }),
+    ).not.toBeNull();
+    expect(
+      await prisma.cvMetadata.findUnique({ where: { id: kept } }),
+    ).not.toBeNull();
+  });
+
+  it('backfills seniority from the job title, keeping updated_at', async () => {
+    const outcome = prisma.$transaction(
+      async (tx) => {
+        const insert = (jobTitle: string | null, seniority: string | null) =>
+          tx.$queryRaw<Array<{ id: string }>>`
+            INSERT INTO "user_content"."cv_metadata"
+              (id, auth0_user_id, template_id, status, job_title, seniority,
+               created_at, updated_at)
+            VALUES (${randomUUID()}, ${USER}, ${templateId}, 'DRAFT',
+                    ${jobTitle}, ${seniority}, now(), ${UPDATED_AT})
+            RETURNING id
+          `;
+        const [[senior], [blank], [none], [kept]] = await Promise.all([
+          insert('Senior Backend Engineer', null),
+          insert('   ', null),
+          insert(null, null),
+          insert('Junior Developer', 'lead'),
+        ]);
+
+        const service = new CvSeniorityBackfillService(
+          tx as unknown as PrismaService,
+          logger,
+        );
+        expect(await service.backfill()).toBeGreaterThanOrEqual(1);
+
+        const rows = await tx.cvMetadata.findMany({
+          where: { id: { in: [senior.id, blank.id, none.id, kept.id] } },
+          select: { id: true, seniority: true, updated_at: true },
+        });
+        const byId = new Map(rows.map((row) => [row.id, row]));
+        expect(byId.get(senior.id)).toMatchObject({
+          seniority: 'senior',
+          updated_at: UPDATED_AT,
+        });
+        expect(byId.get(blank.id)?.seniority).toBeNull();
+        expect(byId.get(none.id)?.seniority).toBeNull();
+        expect(byId.get(kept.id)?.seniority).toBe('lead');
+
+        // The check at the next startup: nothing left.
+        expect(await service.backfill()).toBe(0);
+        throw new Rollback();
+      },
+      { timeout: 60_000, maxWait: 10_000 },
+    );
+
+    // An assertion that failed inside is thrown as itself.
+    await outcome.then(
+      () => {
+        throw new Error('the transaction was not rolled back');
+      },
+      (error: unknown) => {
+        if (!(error instanceof Rollback)) {
+          throw error;
+        }
+      },
+    );
+  });
+});
