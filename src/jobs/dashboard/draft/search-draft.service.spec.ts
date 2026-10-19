@@ -1087,9 +1087,22 @@ describe('SearchDraftService', () => {
       );
     });
 
-    it('ignores a cached empty list after the free match: a paid build calls the model again', async () => {
+    it('is still free while some free scores are left', async () => {
       prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
-        auth0_user_id: USER,
+        jobs_used: 24,
+      });
+
+      const result = await service.build(USER, 'seed');
+
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledTimes(1);
+      expect(billing.assertSufficientBalance).not.toHaveBeenCalled();
+      expect(billing.chargeUsage).not.toHaveBeenCalled();
+      expect(result.charge).toBeNull();
+    });
+
+    it('ignores a cached empty list once the free scores are used: a paid build calls the model again', async () => {
+      prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
+        jobs_used: 25,
       });
       getPreferences.mockResolvedValue({
         jobs_initial_queries: { ...CACHE, queries: [], reasons: {} },
@@ -1105,9 +1118,9 @@ describe('SearchDraftService', () => {
       ]);
     });
 
-    it('after the free match, pre-checks the balance and charges the actual usage once, after the draft is written', async () => {
+    it('once the free scores are used, pre-checks the balance and charges the actual usage once, after the draft is written', async () => {
       prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
-        auth0_user_id: USER,
+        jobs_used: 25,
       });
       let draftAtCharge: unknown;
       billing.chargeUsage.mockImplementation(() => {
@@ -1155,7 +1168,7 @@ describe('SearchDraftService', () => {
 
     it('returns 402 for a paid build the balance does not cover, before the call, and releases the lock', async () => {
       prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
-        auth0_user_id: USER,
+        jobs_used: 25,
       });
       billing.assertSufficientBalance.mockRejectedValue(
         new InsufficientFundsException(0.25, 0.1),
@@ -1176,7 +1189,7 @@ describe('SearchDraftService', () => {
           settings({ draft_queries: mode === 'seed' ? [] : ['go developer'] }),
         );
         prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
-          auth0_user_id: USER,
+          jobs_used: 25,
         });
         queryBuilder.suggestQueries.mockRejectedValue(new Error('model down'));
 
@@ -1266,7 +1279,7 @@ describe('SearchDraftService', () => {
     it('writes and caches nothing for an unusable reply, and still charges a paid build its tokens', async () => {
       setUp(settings({ draft_queries: ['go developer'] }));
       prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
-        auth0_user_id: USER,
+        jobs_used: 25,
       });
       queryBuilder.suggestQueries.mockResolvedValue({
         suggestions: [],

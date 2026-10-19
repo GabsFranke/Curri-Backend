@@ -6,14 +6,29 @@ import {
 } from '../types';
 import { createProviderSettings, resolveProviderCost } from '../utils';
 
+// Claude 5.5 on the Anthropic API, at Anthropic's list prices. Cache prices
+// are the 5-minute write (1.25x the input price) and the read (0.1x).
 export const CLAUDE_HAIKU: ModelDefinition = {
-  id: 'claude-haiku-4-5',
-  cost: {
-    promptTokensPerDollar: 1000000, // $1 / 1M
-    completionTokensPerDollar: 200000, // $5 / 1M
-  },
+  id: 'claude-haiku-5-5',
+  cost: [
+    {
+      upTo: 100000,
+      promptTokensPerDollar: 10000000, // $0.10 / 1M
+      completionTokensPerDollar: 2000000, // $0.50 / 1M
+      cacheReadTokensPerDollar: 100000000, // $0.01 / 1M
+      cacheWriteTokensPerDollar: 8000000, // $0.125 / 1M
+    },
+    {
+      // Prompts over 100,000 tokens are priced higher on Haiku 5.5.
+      upTo: Number.POSITIVE_INFINITY,
+      promptTokensPerDollar: 2000000, // $0.50 / 1M
+      completionTokensPerDollar: 400000, // $2.50 / 1M
+      cacheReadTokensPerDollar: 20000000, // $0.05 / 1M
+      cacheWriteTokensPerDollar: 1600000, // $0.625 / 1M
+    },
+  ],
   metadata: {
-    name: 'Haiku 4.5',
+    name: 'Haiku 5.5',
     description: 'Efficient and reliable for everyday tasks',
     costLabel: 'Moderate',
     isRecommended: false,
@@ -25,21 +40,15 @@ export const CLAUDE_HAIKU: ModelDefinition = {
 };
 
 export const CLAUDE_SONNET: ModelDefinition = {
-  id: 'claude-sonnet-4-5',
-  cost: [
-    {
-      upTo: 200000,
-      promptTokensPerDollar: 333333, // $3/1M
-      completionTokensPerDollar: 66667, // $15/1M
-    },
-    {
-      upTo: Number.POSITIVE_INFINITY,
-      promptTokensPerDollar: 166667, // $6/1M
-      completionTokensPerDollar: 44444, // $22.50/1M
-    },
-  ],
+  id: 'claude-sonnet-5-5',
+  cost: {
+    promptTokensPerDollar: 500000, // $2 / 1M
+    completionTokensPerDollar: 100000, // $10 / 1M
+    cacheReadTokensPerDollar: 5000000, // $0.20 / 1M
+    cacheWriteTokensPerDollar: 400000, // $2.50 / 1M
+  },
   metadata: {
-    name: 'Sonnet 4.5',
+    name: 'Sonnet 5.5',
     description: 'Sophisticated analysis and creative excellence',
     costLabel: 'Premium',
     isRecommended: false,

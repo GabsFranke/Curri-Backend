@@ -315,7 +315,12 @@ export async function buildAgentMessages(
   messages.push(
     new SystemMessage({
       content: msg,
-      additional_kwargs: { is_merged_system_message: true },
+      additional_kwargs: {
+        is_merged_system_message: true,
+        // The static prompt is the first static_prompt_length characters;
+        // addPromptCachePoint splits it from the per-call context there.
+        static_prompt_length: baseSystemPrompt.length,
+      },
     }),
   );
 

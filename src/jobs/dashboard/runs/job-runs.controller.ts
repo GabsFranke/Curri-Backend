@@ -124,6 +124,10 @@ export class JobRunsController {
     description:
       "JOB_NOT_FOUND: no listed id is in the user's feed; ACCOUNT_NOT_FOUND: the account no longer exists (sign in again)",
   })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'PROFILE_EMPTY: no profile section is filled, so there is nothing to score the jobs against; nothing is queued or charged',
+  })
   estimateMatchRun(
     @Req() req: AuthenticatedRequest,
     @Body() body: MatchEstimateRequestDto,
@@ -138,12 +142,12 @@ export class JobRunsController {
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
     summary:
-      'Queue a match run over a selection (first match free, then billed; runs in the background, after the runs queued before it)',
+      'Queue a match run over a selection (free while free scores are left, at most as many jobs as are left, else billed; runs in the background, after the runs queued before it)',
   })
   @ApiAcceptedResponse({ type: MatchRunDto })
   @ApiBadRequestResponse({
     description:
-      'Invalid body (exactly one of selection and postingIds), MATCH_LIMIT_EXCEEDED (details.maxJobs) or UNKNOWN_CURRENCY',
+      'Invalid body (exactly one of selection and postingIds), or UNKNOWN_CURRENCY in the filters',
   })
   @ApiPaymentRequiredResponse({
     description:
@@ -155,7 +159,11 @@ export class JobRunsController {
   })
   @ApiConflictResponse({
     description:
-      'NOTHING_TO_SCORE: every selected job is queued or scoring, or cannot be scored (details.alreadyQueued, details.runId, details.unscorable), MATCH_QUEUE_FULL (details.maxRuns, details.maxJobs), ESTIMATE_CHANGED (details.estimatedCostCents) or FREE_MATCH_UNAVAILABLE (expectFree)',
+      'NOTHING_TO_SCORE: every selected job is queued or scoring, or cannot be scored (details.alreadyQueued, details.runId, details.unscorable), MATCH_QUEUE_FULL (details.maxRuns, details.maxJobs), ESTIMATE_CHANGED (details.estimatedCostCents) or FREE_MATCH_UNAVAILABLE (expectFree with no free score left)',
+  })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'PROFILE_EMPTY: no profile section is filled, so there is nothing to score the jobs against; nothing is queued or charged',
   })
   startMatchRun(
     @Req() req: AuthenticatedRequest,
@@ -212,7 +220,7 @@ export class JobRunsController {
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
     summary:
-      'Score one posting now, in its own lane (paid, never the free match)',
+      'Score one posting now, in its own lane (free while free scores are left, else paid)',
   })
   @ApiAcceptedResponse({ type: PostingScoreResponseDto })
   @ApiBadRequestResponse({ description: 'postingId is not a UUID' })
@@ -228,7 +236,7 @@ export class JobRunsController {
   })
   @ApiUnprocessableEntityResponse({
     description:
-      'DESCRIPTION_TOO_SHORT: the posting cannot be scored (only a short excerpt from the source with no pasted full description, or too little description); nothing is queued or charged. Pasting the full description (PUT postings/:postingId/description) makes it scorable.',
+      'PROFILE_EMPTY: no profile section is filled, so there is nothing to score the job against; DESCRIPTION_TOO_SHORT: the posting cannot be scored (only a short excerpt from the source with no pasted full description, or too little description). Nothing is queued or charged. Pasting the full description (PUT postings/:postingId/description) makes it scorable.',
   })
   scorePosting(
     @Req() req: AuthenticatedRequest,

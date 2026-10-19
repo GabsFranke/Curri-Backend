@@ -158,9 +158,18 @@ export class RunResultsWriter {
    * {@link stateValue}: applied, then saved, then a tailored CV, then a
    * score, then a plain row; the first of the kept posting and its copies
    * on a tie), else the kept posting, and skipped when any copy is hidden.
-   * Jobs without copies are kept as they are.
+   * Jobs without copies are kept as they are. Search runs
+   * ({@link recordSearchResults}) and the board import
+   * (`BoardImportService.importBoard`) both record through it, so a job
+   * the user has under one copy never gets a second row under another copy
+   * found in the same read (only those are in `copies`).
+   *
+   * @param ids - the kept postings, in order
+   * @param copies - other postings merged into a kept one, by its id
+   * @returns the posting of each job not skipped, in the order of `ids`,
+   *   each once
    */
-  private async chooseCopies(
+  async chooseCopies(
     tx: Prisma.TransactionClient,
     userId: string,
     ids: string[],

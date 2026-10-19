@@ -12,7 +12,7 @@ export const SetSectionDtoSchema = z.object({
   html: z
     .string()
     .describe(
-      'The HTML content for the section. The system will automatically apply fixes (add data-deletable-item, insert {{@index}}, wrap orphan expressions) before validation. Array sections (experience, education, projects, certifications, awards, publications, volunteer_experience) should contain {{#each}} loops. Singleton sections (about_me, summary, skills, languages) should contain direct content.',
+      'The HTML content for the section. The system will automatically apply fixes (add data-deletable-item, insert {{@index}}, wrap orphan expressions) before validation. Array sections (experience, education, projects, certifications, awards, publications, volunteer_experience, languages) should contain {{#each}} loops. Singleton sections (about_me, summary, skills) should contain direct content.',
     ),
   user_facing_msg: z
     .string()

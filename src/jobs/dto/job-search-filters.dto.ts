@@ -272,7 +272,8 @@ export class JobSearchFiltersDto {
   hideViewed?: boolean;
 
   @ApiPropertyOptional({
-    description: 'true = drop postings the user applied to (view all only)',
+    description:
+      'No effect: view all already leaves applied postings out. Still accepted so older clients that send it are not refused.',
   })
   @IsOptional()
   @Transform(toBooleanFlag)

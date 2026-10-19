@@ -37,7 +37,7 @@ export class LayoutValidationService {
   /**
    * Validates a layout HTML string.
    * Checks for:
-   * 1. All 10 required section placeholders
+   * 1. All 11 required section placeholders
    * 2. Valid HTML structure (balanced tags, proper nesting)
    * 3. No user data expressions (data-path attributes)
    * 4. No render_section blocks (should use partials instead)
@@ -67,7 +67,7 @@ export class LayoutValidationService {
   }
 
   /**
-   * Validates that all 10 required section placeholders are present.
+   * Validates that all 11 required section placeholders are present.
    * Uses the pattern: {{#> section "name"}}{{/section}}
    *
    * @param html The layout HTML to validate

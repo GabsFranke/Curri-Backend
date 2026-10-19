@@ -1,4 +1,4 @@
-import { keepsFreeMatchClaim, readUsages } from './match-run-usage';
+import { freeScoresKept, isAutoScoreRun, readUsages } from './match-run-usage';
 
 const USAGE = {
   model: 'quality-model',
@@ -21,30 +21,38 @@ describe('readUsages', () => {
   });
 });
 
-describe('keepsFreeMatchClaim', () => {
+describe('freeScoresKept', () => {
   it.each([
     [
-      'a free run that scored a job',
-      { free: true, scored: 1, usage: [] },
-      true,
+      'a free run that scored every job',
+      { free: true, scored: 5, total: 5 },
+      5,
     ],
-    [
-      'a free run that used tokens',
-      { free: true, scored: 0, usage: [USAGE] },
-      true,
-    ],
-    [
-      'a free run that used nothing',
-      { free: true, scored: 0, usage: [] },
-      false,
-    ],
-    [
-      'a free run with only malformed usage',
-      { free: true, scored: 0, usage: [{ model: 'x' }] },
-      false,
-    ],
-    ['a paid run', { free: false, scored: 3, usage: [USAGE] }, false],
-  ])('%s: %s', (_label, run, kept) => {
-    expect(keepsFreeMatchClaim(run)).toBe(kept);
+    ['a free run that scored some', { free: true, scored: 2, total: 5 }, 2],
+    ['a free run that scored none', { free: true, scored: 0, total: 5 }, 0],
+    ['a paid run', { free: false, scored: 3, total: 3 }, 0],
+  ])('%s keeps %#', (_label, run, kept) => {
+    expect(freeScoresKept(run)).toBe(kept);
+  });
+});
+
+describe('isAutoScoreRun', () => {
+  it.each([
+    [{ kind: 'auto', searchRunId: 'search-1', filters: {} }, true],
+    [{ kind: 'ids', postingIds: ['p-1'] }, false],
+    [{ kind: 'card' }, false],
+    [null, false],
+    [['auto'], false],
+    ['auto', false],
+  ])('a free run with %j: %s', (selection, expected) => {
+    expect(isAutoScoreRun({ free: true, selection })).toBe(expected);
+  });
+
+  it.each([
+    [{ kind: 'auto', searchRunId: 'search-1', filters: {} }],
+    [{ kind: 'ids', postingIds: ['p-1'] }],
+    [null],
+  ])('a paid run with %j: always', (selection) => {
+    expect(isAutoScoreRun({ free: false, selection })).toBe(true);
   });
 });

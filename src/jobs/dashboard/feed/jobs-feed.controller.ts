@@ -23,10 +23,19 @@ import {
   ApiOperation,
   ApiParam,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { AuthenticatedRequest } from '../../../auth/authenticated-request.interface';
+import { PUBLIC_JOBS_THROTTLE } from '../../public/public-throttle.util';
+import { searchClientOf } from '../../shared/services/search-client.util';
 import { SearchStatusDto } from '../core/dto/status.dto';
+import { BoardImportService } from './board-import.service';
+import {
+  BoardImportRequestDto,
+  BoardImportResponseDto,
+} from './dto/board-import.dto';
 import {
   FeedFacetsQueryDto,
   FeedFacetsResponseDto,
@@ -72,12 +81,13 @@ export class JobsFeedController {
     private readonly statesService: JobStatesService,
     private readonly tailorService: JobTailorService,
     private readonly salaryOptions: SalaryOptionsService,
+    private readonly boardImport: BoardImportService,
   ) {}
 
   @Get('search-status')
   @ApiOperation({
     summary:
-      'Free-match state, profile completeness, latest finished search run, providers',
+      'Free scores, profile completeness, latest finished search run, providers',
   })
   @ApiOkResponse({ type: SearchStatusDto })
   getStatus(@Req() req: AuthenticatedRequest): Promise<SearchStatusDto> {
@@ -95,6 +105,30 @@ export class JobsFeedController {
     @Query() query: FeedQueryDto,
   ): Promise<FeedResponseDto> {
     return this.feedService.getFeed(req.user.auth0_user_id, query);
+  }
+
+  @Post('feed/board-import')
+  @HttpCode(HttpStatus.OK)
+  @Throttle(PUBLIC_JOBS_THROTTLE)
+  @ApiOperation({
+    summary:
+      "Bring the public board's jobs into the inbox: the latest jobs, or the board search sent (words, Location, filters), at most 200, leaving the jobs already in it as they are",
+  })
+  @ApiOkResponse({ type: BoardImportResponseDto })
+  @ApiBadRequestResponse({
+    description: 'Invalid body, or UNKNOWN_CURRENCY',
+  })
+  @ApiNotFoundResponse({ description: 'ACCOUNT_NOT_FOUND' })
+  @ApiTooManyRequestsResponse({ description: 'More than 60 requests/min' })
+  importBoard(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: BoardImportRequestDto,
+  ): Promise<BoardImportResponseDto> {
+    return this.boardImport.importBoard(
+      req.user.auth0_user_id,
+      body,
+      searchClientOf(req),
+    );
   }
 
   @Get('feed/facets')
@@ -220,6 +254,18 @@ export class JobsFeedController {
     @Param('postingId', ParseUUIDPipe) postingId: string,
   ): Promise<JobStateResponseDto> {
     return this.statesService.markApplied(req.user.auth0_user_id, postingId);
+  }
+
+  @Delete('postings/:postingId/applied')
+  @ApiOperation({ summary: 'Unmark the posting as applied (idempotent)' })
+  @ApiParam(POSTING_PARAM)
+  @ApiOkResponse({ type: JobStateResponseDto })
+  @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND: not in the feed' })
+  unmarkApplied(
+    @Req() req: AuthenticatedRequest,
+    @Param('postingId', ParseUUIDPipe) postingId: string,
+  ): Promise<JobStateResponseDto> {
+    return this.statesService.unmarkApplied(req.user.auth0_user_id, postingId);
   }
 
   @Put('postings/:postingId/description')

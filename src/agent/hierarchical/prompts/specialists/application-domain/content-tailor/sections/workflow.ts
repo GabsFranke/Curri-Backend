@@ -18,7 +18,7 @@ export const CONTENT_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 - Note required skills, technologies, and keywords
 - Review tailoring strategy and recommendations
 - Understand emphasis areas and content angles
-- **Treat analysis as guidance, not strict requirements**
+- **Hard limits vs guidance**: \`content_limits\` and \`required_sections\` are hard limits; the rest of the \`tailoring_strategy\` (emphasis areas, content angles, other section guidance) and the keyword targets are guidance, not strict requirements
 
 ## 2. Fetch Profile Data (MANDATORY)
 
@@ -162,7 +162,7 @@ export const CONTENT_TAILOR_WORKFLOW = `${CORE_SPECIALIST_WORKFLOW}
 
 **HR REALITY: Recruiters spend 6-7 seconds scanning. Every line must justify its existence.**
 
-**Check job analysis for content_limits and STRICTLY ENFORCE them:**
+**Check job analysis for content_limits and STRICTLY ENFORCE them (hard limits, unlike the guidance in the rest of the tailoring_strategy):**
 
 1. **Experience Items**:
    - Limit to max_experience_items from job analysis
@@ -257,13 +257,13 @@ Think:
 - Decision: Claim "Node.js/TypeScript backends" (truth), skip "Python backend" (misleading)
 
 **After reasoning, write the summary:**
-- Lead with years of experience + specialty
+- Lead with the specialty; state years of experience only when the profile states them explicitly (never calculate or infer them)
 - Include 3-5 key skills/technologies (VALIDATED through reasoning)
 - Mention target role or value proposition
 - **ONLY claim skills where the context matches the job requirement**
 - Integrate high-priority keywords naturally
 - **DO NOT add generic claims** (e.g., "passionate about", "proven track record") unless explicitly in profile
-- Example: "Senior Full Stack Developer with 7+ years building scalable web applications using React, Node.js, and AWS. Proven expertise in microservices architecture and leading cross-functional teams."
+- Example: "Senior Full Stack Developer building scalable web applications using React, Node.js, and AWS. Designs microservices architectures and leads cross-functional teams."
 
 ### Experience Descriptions (STAR Method)
 For each relevant experience (respecting max_experience_items limit):
@@ -424,4 +424,4 @@ Before sending content, verify:
 - ALWAYS use \`metadata\` field (facts) as source of truth
 - NEVER invent or fabricate information
 - Optimize and reframe, but never create false content
-- Treat job analysis as guidance, not strict rules`;
+- Enforce \`content_limits\` and \`required_sections\` as hard limits; treat the rest of the job analysis (emphasis areas, content angles, keyword targets) as guidance, not strict rules`;

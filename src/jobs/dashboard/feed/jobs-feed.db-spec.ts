@@ -754,7 +754,7 @@ describe('jobs feed on a real database (5899)', () => {
       }
     });
 
-    it('hideApplied drops applied postings of view all', async () => {
+    it('view all leaves out applied postings (hideApplied changes nothing), and they are not new', async () => {
       const setApplied = (at: Date | null) =>
         prisma.userJobState.updateMany({
           where: { auth0_user_id: USER, posting_id: ids[1] },
@@ -762,9 +762,16 @@ describe('jobs feed on a real database (5899)', () => {
         });
       await setApplied(new Date());
       try {
+        const all = await feed.getFeed(USER, {});
+        expect(names(all.items)).toEqual(['P2', 'P5', 'P3', 'P6']);
+        expect(all.counts).toEqual({ new: 1, saved: 2, applied: 2, hidden: 1 });
         expect(
           names((await feed.getFeed(USER, { hideApplied: true })).items),
         ).toEqual(['P2', 'P5', 'P3', 'P6']);
+
+        const applied = await feed.getFeed(USER, { view: 'applied' });
+        expect(names(applied.items)).toEqual(['P1', 'P4']);
+        expect(itemOf(applied.items, 1).isNew).toBe(false);
       } finally {
         await setApplied(null);
       }
@@ -1083,6 +1090,22 @@ describe('jobs feed on a real database (5899)', () => {
       ]);
 
       await states.unhide(USER, ids[2]);
+      expect(names((await feed.getFeed(USER, {})).items)).toContain('P2');
+    });
+
+    it('applied removes from view all, unmark applied restores (idempotent)', async () => {
+      await states.markApplied(USER, ids[2]);
+      expect(names((await feed.getFeed(USER, {})).items)).toEqual([
+        'P1',
+        'P5',
+        'P3',
+        'P6',
+      ]);
+
+      for (let i = 0; i < 2; i++) {
+        const cleared = await states.unmarkApplied(USER, ids[2]);
+        expect(cleared.state.appliedAt).toBeNull();
+      }
       expect(names((await feed.getFeed(USER, {})).items)).toContain('P2');
     });
 
@@ -2166,7 +2189,7 @@ describe('jobs feed on a real database (5899)', () => {
      * STACK's feed: the company, found and posted (days ago), the stored
      * overall match, and the search (and rank in it) that last found it.
      * Stacks: Acme (A1 to A3, case and suffix variants, H1 hidden), Acme
-     * Labs (A4, a longer name), Beta (B1, B2), Gamma (C1) and two
+     * Labs (A4, a longer name), Beta (B1, B2 applied), Gamma (C1) and two
      * placeholder companies (U1, U2). A1 and A3 are remote.
      */
     const STACK_SEEDS: Record<
@@ -2393,21 +2416,12 @@ describe('jobs feed on a real database (5899)', () => {
     });
 
     it.each<[FeedSort, string[][]]>([
-      [
-        'found',
-        [['A1', 'A2', 'A3'], ['B1', 'B2'], ['U1'], ['C1'], ['U2'], ['A4']],
-      ],
-      [
-        'posted',
-        [['A2', 'A1', 'A3'], ['C1'], ['B1', 'B2'], ['U1'], ['U2'], ['A4']],
-      ],
-      [
-        'match',
-        [['C1'], ['A3', 'A1', 'A2'], ['B1', 'B2'], ['U2'], ['U1'], ['A4']],
-      ],
+      ['found', [['A1', 'A2', 'A3'], ['B1'], ['U1'], ['C1'], ['U2'], ['A4']]],
+      ['posted', [['A2', 'A1', 'A3'], ['C1'], ['B1'], ['U1'], ['U2'], ['A4']]],
+      ['match', [['C1'], ['A3', 'A1', 'A2'], ['B1'], ['U2'], ['U1'], ['A4']]],
       [
         'relevance',
-        [['B1', 'B2'], ['U1'], ['A2', 'A1', 'A3'], ['C1'], ['U2'], ['A4']],
+        [['B1'], ['U1'], ['A2', 'A1', 'A3'], ['C1'], ['U2'], ['A4']],
       ],
     ])(
       'sort %s: each stack sits at its best job and keeps its jobs in order',
@@ -2454,7 +2468,7 @@ describe('jobs feed on a real database (5899)', () => {
       });
     });
 
-    it('total counts jobs, stackTotal stacks and hasMore the stacks after the page; hidden and filtered-out jobs are not counted', async () => {
+    it('total counts jobs, stackTotal stacks and hasMore the stacks after the page; hidden, applied and filtered-out jobs are not counted', async () => {
       const first = await feed.getFeed(STACK, { stack: true, limit: 4 });
       const second = await feed.getFeed(STACK, {
         stack: true,
@@ -2463,19 +2477,19 @@ describe('jobs feed on a real database (5899)', () => {
       });
 
       expect(first).toMatchObject({
-        total: 9,
+        total: 8,
         stackTotal: 6,
         page: 1,
         limit: 4,
         hasMore: true,
       });
-      // H1 (Acme, hidden) is not in view all.
+      // H1 (Acme, hidden) and B2 (Beta, applied) are not in view all.
       expect(first.stacks?.[0]).toMatchObject({ key: 'acme', total: 3 });
       expect(second.stacks?.map((stack) => stack.key)).toEqual([
         `posting:${stackIds.U2}`,
         'acme labs',
       ]);
-      expect(second).toMatchObject({ total: 9, stackTotal: 6, hasMore: false });
+      expect(second).toMatchObject({ total: 8, stackTotal: 6, hasMore: false });
 
       const remote = await feed.getFeed(STACK, { stack: true, remote: true });
       expect(remote.stacks).toEqual([
@@ -2488,6 +2502,7 @@ describe('jobs feed on a real database (5899)', () => {
       ]);
       expect(remote).toMatchObject({ total: 2, stackTotal: 1, hasMore: false });
 
+      // hideApplied changes nothing: B2 is already out.
       const notApplied = await feed.getFeed(STACK, {
         stack: true,
         hideApplied: true,

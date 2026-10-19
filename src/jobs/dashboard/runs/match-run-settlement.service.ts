@@ -9,7 +9,7 @@ import { MATCH_CHARGE_DESCRIPTION } from '../core/jobs-dashboard.constants';
 import { JobsBillingService } from '../jobs-billing.service';
 import { JobsUserStateService } from '../jobs-user-state.service';
 import { TERMINAL_MATCH_RUN_STATUSES } from './dto/runs.dto';
-import { keepsFreeMatchClaim, readUsages } from './match-run-usage';
+import { readUsages } from './match-run-usage';
 import { runningLeaseLapsed } from './run-lease';
 
 /** Longest `charge_error` stored on a run (the full error is logged). */
@@ -34,8 +34,8 @@ export function toUsageJson(usage: TokenUsage): Prisma.InputJsonObject {
 }
 
 /**
- * Settles match runs (D6, critic fixes V1, V5): charges a paid run's
- * recorded usage exactly once, gives an unused free match back, and
+ * Settles match runs (D6, critic fix V1): charges a paid run's recorded
+ * usage exactly once, gives a free run's unused free scores back once, and
  * recovers running runs whose worker died. Shared by the match worker,
  * the queue and every read or start of the user's match runs.
  */
@@ -87,51 +87,65 @@ export class MatchRunSettlementService {
 
   /**
    * Settles a run this caller just moved to a terminal status with a
-   * compare-and-set that updated 1 row: a free run gives the free match
-   * back when it used nothing ({@link releaseFreeClaimIfUnused}); a paid
-   * run is charged its recorded usage once ({@link chargeOnce}; a run that
-   * never ran is recorded as charged with cost 0). Never throws.
+   * compare-and-set that updated 1 row: a free run gives back the free
+   * scores of the jobs it did not score ({@link settleFree}); a paid run is
+   * charged its recorded usage once ({@link chargeOnce}; a run that never
+   * ran is recorded as charged with cost 0). Never throws.
    */
   async settleEnded(run: Pick<JobMatchRun, 'id' | 'free'>): Promise<void> {
     if (run.free) {
-      await this.releaseFreeClaimIfUnused(run.id);
+      await this.settleFree(run.id);
     } else {
       await this.chargeOnce(run.id);
     }
   }
 
   /**
-   * Gives the free match back when the run used nothing (critic fix V5):
-   * the run is free, scored no posting and recorded no usage. A free run
-   * that scored only cached postings keeps the claim, or cache hits would
-   * buy unlimited free matches.
+   * Settles a terminal free run once, in one transaction: a compare-and-set
+   * records it as settled (`charged_at` set, `cost_cents` 0: a free run is
+   * never charged), and the free scores of the jobs it did not score
+   * (`total - scored`: skipped, failed, or never reached) go back to the
+   * user. A job scored keeps its free score, cached or not. The
+   * compare-and-set makes it idempotent: a second settle of the run (a
+   * recovery racing the worker) gives nothing back again. Never throws.
    *
-   * Call it only after this caller's compare-and-set moved the run to a
-   * terminal status (1 row updated), so exactly one caller decides, on
-   * final values.
-   *
-   * @returns whether the claim was released
+   * @returns the free scores given back (0 when the run was settled already)
    */
-  async releaseFreeClaimIfUnused(runId: string): Promise<boolean> {
-    const run = await this.prisma.jobMatchRun.findUnique({
-      where: { id: runId },
-      select: { auth0_user_id: true, free: true, scored: true, usage: true },
-    });
-    if (!run?.free || keepsFreeMatchClaim(run)) {
-      return false;
-    }
+  async settleFree(runId: string): Promise<number> {
     try {
-      await this.userState.releaseFreeMatch(run.auth0_user_id);
-      this.logger.log(
-        `Released the free match of user ${run.auth0_user_id} (match run ${runId} used nothing)`,
-      );
-      return true;
+      const settled = await this.prisma.$transaction(async (tx) => {
+        const won = await tx.jobMatchRun.updateMany({
+          where: {
+            id: runId,
+            free: true,
+            charged_at: null,
+            status: { in: [...TERMINAL_MATCH_RUN_STATUSES] },
+          },
+          data: { charged_at: new Date(), cost_cents: 0 },
+        });
+        if (won.count === 0) {
+          return null;
+        }
+        const run = await tx.jobMatchRun.findUniqueOrThrow({
+          where: { id: runId },
+          select: { auth0_user_id: true, total: true, scored: true },
+        });
+        const back = Math.max(0, run.total - run.scored);
+        await this.userState.giveBackFreeScores(tx, run.auth0_user_id, back);
+        return { ...run, back };
+      });
+      if (settled && settled.back > 0) {
+        this.logger.log(
+          `Gave ${settled.back} free score(s) back to user ${settled.auth0_user_id} (match run ${runId} scored ${settled.scored} of ${settled.total})`,
+        );
+      }
+      return settled?.back ?? 0;
     } catch (error) {
       this.logger.error(
-        `Could not release the free match of user ${run.auth0_user_id}: ${errorMessage(error)}`,
+        `Could not settle free match run ${runId} (its free scores were not given back): ${errorMessage(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
-      return false;
+      return 0;
     }
   }
 
@@ -140,19 +154,24 @@ export class MatchRunSettlementService {
    * the queue sweeper:
    * 1. Each `running` run whose lease is missing or expired becomes
    *    `failed` with `INTERRUPTED` through a per-run compare-and-set; the
-   *    caller that won it applies the free-claim rule. Queued runs have no
-   *    lease and are never interrupted for waiting.
-   * 2. Every terminal paid run not yet charged (a crash before the charge,
-   *    or a failed charge) is charged through {@link chargeOnce}.
+   *    caller that won it settles it ({@link settleEnded}). Queued runs
+   *    have no lease and are never interrupted for waiting.
+   * 2. Every terminal run not yet settled (`charged_at` NULL: a crash
+   *    between its terminal compare-and-set and its settlement, or a
+   *    settlement that failed) is settled ({@link settleEnded}): a paid run
+   *    is charged, a free run gives back its unused free scores. Both are
+   *    idempotent, so a run another caller settles meanwhile is left as it
+   *    is. The free runs that ended before free runs were settled were
+   *    marked settled by the `jobs_free_scores` migration.
    *
    * The queue pumps the lanes this leaves idle (`MatchQueueService.recover`).
    */
   async recoverExpired(userId: string, now: Date = new Date()): Promise<void> {
     const lapsed = await this.prisma.jobMatchRun.findMany({
       where: { auth0_user_id: userId, ...runningLeaseLapsed(now) },
-      select: { id: true },
+      select: { id: true, free: true },
     });
-    for (const { id } of lapsed) {
+    for (const { id, free } of lapsed) {
       const won = await this.prisma.jobMatchRun.updateMany({
         where: { id, ...runningLeaseLapsed(now) },
         data: {
@@ -164,21 +183,20 @@ export class MatchRunSettlementService {
       });
       if (won.count === 1) {
         this.logger.warn(`Match run ${id} of user ${userId} was interrupted`);
-        await this.releaseFreeClaimIfUnused(id);
+        await this.settleEnded({ id, free });
       }
     }
 
-    const unpaid = await this.prisma.jobMatchRun.findMany({
+    const unsettled = await this.prisma.jobMatchRun.findMany({
       where: {
         auth0_user_id: userId,
-        free: false,
         charged_at: null,
         status: { in: [...TERMINAL_MATCH_RUN_STATUSES] },
       },
-      select: { id: true },
+      select: { id: true, free: true },
     });
-    for (const { id } of unpaid) {
-      await this.chargeOnce(id);
+    for (const run of unsettled) {
+      await this.settleEnded(run);
     }
   }
 

@@ -19,6 +19,7 @@ import type {
 } from './dto/runs.dto';
 import { MatchPricingService } from './match-pricing.service';
 import { type AutoCandidates, MatchQueueService } from './match-queue.service';
+import { isAutoScoreRun } from './match-run-usage';
 import { isScorable } from '../core/custom-description.util';
 import {
   selectionFeedQuery,
@@ -144,10 +145,18 @@ export async function recoveredAutoScore(
   prisma: PrismaService,
   run: Pick<JobSearchRun, 'id' | 'filters' | 'auto_score_limit_cents'>,
 ): Promise<StoredAutoScoreOutcome> {
-  const queued = await prisma.jobMatchRun.findFirst({
-    where: { search_run_id: run.id, free: false },
-    select: { id: true, total: true, estimated_cost_cents: true },
-  });
+  const queued = (
+    await prisma.jobMatchRun.findMany({
+      where: { search_run_id: run.id, origin: 'auto' },
+      select: {
+        id: true,
+        total: true,
+        estimated_cost_cents: true,
+        free: true,
+        selection: true,
+      },
+    })
+  ).find(isAutoScoreRun);
   if (!queued) {
     return notStartedAutoScore(run);
   }
@@ -177,13 +186,14 @@ export function autoScoreJson(
 
 /**
  * Auto-score (scoring design 4): after a search run recorded its
- * results and queued its free match, queues a paid run over the new jobs
- * that pass the run's filters, best matches first, up to the limit.
+ * results, queues a run over the new jobs that pass the run's filters,
+ * best matches first: free while the user has free scores left (as many
+ * jobs as there are free scores), else paid up to the limit.
  *
  * Candidates: the run's rows (`last_run_id`) that pass the feed query of
- * the filter snapshot (view `all`, so not hidden and posted in the last 60
- * days unless the filters say otherwise; `matchTiers` ignored) and are
- * unscored, by `relevance_rank`. The snapshot, not the current draft,
+ * the filter snapshot (view `all`, so neither hidden nor applied, and
+ * posted in the last 60 days unless the filters say otherwise;
+ * `matchTiers` ignored) and are unscored, by `relevance_rank`. The snapshot, not the current draft,
  * decides: the search ran with it, and the user pressed Search with it
  * visible. The rows are read and classified first, through the pool
  * ({@link classifyRows}); `MatchQueueService.enqueueAuto` then decides
@@ -191,9 +201,9 @@ export function autoScoreJson(
  * available)) and counts the candidates in that transaction
  * ({@link readCandidates}), so the counts add up and "score the rest"
  * (`top` over the same filters, the newest search first) resolves to
- * exactly the scorable ones left. A user with fewer than 3 profile
- * sections is skipped (`profile_incomplete`): scoring against an empty
- * profile buys no signal.
+ * exactly the scorable ones left. A user with no filled profile section
+ * ({@link PROFILE_SECTIONS_REQUIRED}) is skipped (`profile_incomplete`):
+ * scoring against an empty profile buys no signal.
  */
 @Injectable()
 export class AutoScoreService {

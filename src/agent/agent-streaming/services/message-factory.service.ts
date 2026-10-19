@@ -29,7 +29,10 @@ export class MessageFactoryService {
     },
   ): AddChatMessageDto {
     const totalTokens =
-      (tokenUsage?.promptTokens ?? 0) + (tokenUsage?.completionTokens ?? 0);
+      (tokenUsage?.promptTokens ?? 0) +
+      (tokenUsage?.completionTokens ?? 0) +
+      (tokenUsage?.cacheReadTokens ?? 0) +
+      (tokenUsage?.cacheWriteTokens ?? 0);
 
     return {
       auth0_user_id: authUserId,
@@ -43,6 +46,8 @@ export class MessageFactoryService {
         agent_type: agentType,
         promptTokens: tokenUsage?.promptTokens,
         completionTokens: tokenUsage?.completionTokens,
+        cacheReadTokens: tokenUsage?.cacheReadTokens,
+        cacheWriteTokens: tokenUsage?.cacheWriteTokens,
         totalTokens: totalTokens,
         modelName: modelName,
         maxOutputTokens: maxOutputTokens,

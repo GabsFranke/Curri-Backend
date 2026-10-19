@@ -153,6 +153,7 @@ describe('JobStatesService', () => {
   const CLEAR = [
     ['unsave', 'save', 'saved_at', 'savedAt'],
     ['unhide', 'hide', 'hidden_at', 'hiddenAt'],
+    ['unmarkApplied', 'markApplied', 'applied_at', 'appliedAt'],
   ] as const;
 
   describe.each(CLEAR)('%s', (method, setter, column, field) => {

@@ -8,6 +8,10 @@ import { TransactionType } from '@prisma/client';
 import { TokenUsage } from './dto/token-usage.dto';
 import { TransactionMetadata } from './dto/transaction-metadata.dto';
 import { Decimal } from '@prisma/client/runtime/library';
+import {
+  BEDROCK_CLAUDE_HAIKU_5_5,
+  BEDROCK_CLAUDE_SONNET_5_5,
+} from '../models-config/providers/bedrock';
 
 describe('BillingService', () => {
   let service: BillingService;
@@ -45,6 +49,23 @@ describe('BillingService', () => {
           promptTokensPerDollar: 5000000,
           completionTokensPerDollar: 2500000,
         },
+      },
+      bedrock: {
+        'tiered-model': [
+          {
+            upTo: 100000,
+            promptTokensPerDollar: 1000000,
+            completionTokensPerDollar: 500000,
+          },
+          {
+            upTo: Number.POSITIVE_INFINITY,
+            promptTokensPerDollar: 200000,
+            completionTokensPerDollar: 100000,
+          },
+        ],
+        // The real model prices, to check them against the price list
+        [BEDROCK_CLAUDE_HAIKU_5_5.id]: BEDROCK_CLAUDE_HAIKU_5_5.cost,
+        [BEDROCK_CLAUDE_SONNET_5_5.id]: BEDROCK_CLAUDE_SONNET_5_5.cost,
       },
     },
   };
@@ -981,6 +1002,137 @@ describe('BillingService', () => {
       // Base cost: (1000000/200000) + (500000/66666) = 5 + 7.500075 = 12.500075 dollars
       // With 20% markup: 12.500075 * 1.2 = 15.00009 dollars = 1500.009 cents (fractional, rounded to 4 decimals)
       expect(cost.toNumber()).toBeCloseTo(1500.009, 3);
+    });
+
+    describe('prompt cache tokens', () => {
+      it('bills Sonnet 5.5 cache reads at $0.11 / 1M, 0.05x its input price', () => {
+        const cost = service.calculateCostInCents({
+          model: BEDROCK_CLAUDE_SONNET_5_5.id,
+          promptTokens: 0,
+          completionTokens: 0,
+          cacheReadTokens: 10000,
+        });
+
+        // Base cost: 10000 * $0.11 / 1M = $0.0011 (as input: $0.022)
+        // With 20% markup: $0.00132 = 0.132 cents
+        expect(cost.toNumber()).toBe(0.132);
+      });
+
+      it('bills Sonnet 5.5 cache writes at $2.75 / 1M', () => {
+        const cost = service.calculateCostInCents({
+          model: BEDROCK_CLAUDE_SONNET_5_5.id,
+          promptTokens: 0,
+          completionTokens: 0,
+          cacheWriteTokens: 10000,
+        });
+
+        // Base cost: 10000 * $2.75 / 1M = $0.0275
+        // With 20% markup: $0.033 = 3.3 cents
+        expect(cost.toNumber()).toBe(3.3);
+      });
+
+      it('bills Haiku 5.5 at the short-context cache prices while the whole input fits in 100k', () => {
+        const cost = service.calculateCostInCents({
+          model: BEDROCK_CLAUDE_HAIKU_5_5.id,
+          promptTokens: 1000,
+          completionTokens: 0,
+          cacheReadTokens: 50000,
+          cacheWriteTokens: 4000,
+        });
+
+        // 55,000 input tokens: short-context prices
+        // Base cost: 1000 * $0.11 / 1M + 50000 * $0.011 / 1M + 4000 * $0.1375 / 1M
+        //   = $0.00011 + $0.00055 + $0.00055 = $0.00121
+        // With 20% markup: $0.001452 = 0.1452 cents
+        expect(cost.toNumber()).toBe(0.1452);
+      });
+
+      it('bills Haiku 5.5 at the long-context cache prices once prompt plus cache passes 100k', () => {
+        const cost = service.calculateCostInCents({
+          model: BEDROCK_CLAUDE_HAIKU_5_5.id,
+          promptTokens: 1000,
+          completionTokens: 0,
+          cacheReadTokens: 99500,
+          cacheWriteTokens: 2000,
+        });
+
+        // 102,500 input tokens (the prompt alone is 1,000): long-context prices
+        // Base cost: 1000 * $0.55 / 1M + 99500 * $0.055 / 1M + 2000 * $0.6875 / 1M
+        //   = $0.00055 + $0.0054725 + $0.001375 = $0.0073975
+        // With 20% markup: $0.008877 = 0.8877 cents
+        expect(cost.toNumber()).toBe(0.8877);
+      });
+
+      it('bills cache reads at the full prompt rate for a model without cache prices', () => {
+        const cost = service.calculateCostInCents({
+          model: 'gpt-4o',
+          promptTokens: 1000,
+          completionTokens: 0,
+          cacheReadTokens: 10000,
+        });
+
+        // Base cost: (1000 + 10000) / 200000 = $0.055
+        // With 20% markup: $0.066 = 6.6 cents
+        expect(cost.toNumber()).toBe(6.6);
+      });
+
+      it('bills cache writes at 1.25x the prompt rate for a model without cache prices', () => {
+        const cost = service.calculateCostInCents({
+          model: 'gpt-4o',
+          promptTokens: 0,
+          completionTokens: 0,
+          cacheWriteTokens: 8000,
+        });
+
+        // Base cost: (8000 * 1.25) / 200000 = $0.05
+        // With 20% markup: $0.06 = 6 cents
+        expect(cost.toNumber()).toBe(6);
+      });
+
+      it('picks the tier by the whole input, cached tokens included', () => {
+        const cost = service.calculateCostInCents({
+          model: 'tiered-model',
+          promptTokens: 1000,
+          completionTokens: 0,
+          cacheReadTokens: 99500,
+        });
+
+        // 100,500 input tokens are past the 100,000 tier: upper tier rate,
+        // which has no cache price, so reads bill at it in full
+        // Base cost: (1000 + 99500) / 200000 = $0.5025
+        // With 20% markup: $0.603 = 60.3 cents
+        expect(cost.toNumber()).toBe(60.3);
+      });
+
+      it('keeps the lower tier while the whole input fits in it', () => {
+        const cost = service.calculateCostInCents({
+          model: 'tiered-model',
+          promptTokens: 1000,
+          completionTokens: 0,
+          cacheReadTokens: 50000,
+          cacheWriteTokens: 4000,
+        });
+
+        // 55,000 input tokens: lower tier rate
+        // Base cost: (1000 + 50000 + 4000 * 1.25) / 1000000 = $0.056
+        // With 20% markup: $0.0672 = 6.72 cents
+        expect(cost.toNumber()).toBe(6.72);
+      });
+
+      it('bills fallback cache reads at its prompt rate and writes at 1.25x it', () => {
+        const cost = service.calculateCostInCents({
+          model: 'unknown-model',
+          promptTokens: 0,
+          completionTokens: 0,
+          cacheReadTokens: 10000,
+          cacheWriteTokens: 800,
+        });
+
+        // Fallback prompt rate 200000 tokens/$, no cache prices:
+        // Base cost: (10000 + 800 * 1.25) / 200000 = $0.055
+        // With 20% markup: $0.066 = 6.6 cents
+        expect(cost.toNumber()).toBe(6.6);
+      });
     });
   });
 

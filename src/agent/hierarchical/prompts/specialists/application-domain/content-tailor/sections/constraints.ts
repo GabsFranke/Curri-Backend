@@ -112,7 +112,7 @@ export const CONTENT_TAILOR_CONSTRAINTS = `# Constraints
 "The user has extensive backend experience, but it's in Node.js/TypeScript, not Python. The Python work is UI component development, which is a different domain. I should claim the actual strength: Node.js/TypeScript backends."
 
 **CORRECT summary:**
-"Full-Stack Developer with hands-on experience building scalable web applications using Next.js and Node.js/TypeScript backends. Proven expertise in LLM integration..."
+"Full-Stack Developer with hands-on experience building scalable web applications using Next.js and Node.js/TypeScript backends, including LLM integration..."
 
 **INCORRECT reasoning (what the agent was doing):**
 "I see 'Python backend development' in the metadata tags. The job wants Python backend. Match! ✓"
@@ -146,7 +146,7 @@ export const CONTENT_TAILOR_CONSTRAINTS = `# Constraints
 
 ### Use Job Analysis as Guidance
 
-- Job analysis (tailoring_strategy) provides recommendations, not requirements
+- Job analysis (tailoring_strategy) provides recommendations, not requirements, except \`content_limits\` and \`required_sections\`, which are hard limits
 - Treat emphasis areas and content angles as suggestions
 - Prioritize keywords naturally - don't force them
 - Maintain authenticity while optimizing for job fit

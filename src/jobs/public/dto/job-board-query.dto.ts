@@ -174,6 +174,48 @@ export class JobBoardFeedResponseDto {
 
   @ApiProperty({ type: JobBoardSearchStateDto })
   search: JobBoardSearchStateDto;
+
+  @ApiProperty({
+    description:
+      'Jobs the list draws from: the base set (the latest jobs, or what a search found), duplicates dropped, before filters; at most 2,000',
+  })
+  baseTotal: number;
+
+  @ApiProperty({
+    description:
+      'More jobs match than the base set holds (2,000): the list has only the newest, or the first a search found, and total counts within those',
+  })
+  baseCapped: boolean;
+}
+
+/** `GET /job-board/stats` response: the whole board, as a visitor can find it. */
+export class JobBoardStatsResponseDto {
+  @ApiProperty({
+    description:
+      'Open jobs a visitor can find: public-board sources, with a description, not expired, posted (or first found) in the last 30 days and seen in the last 14 days. Jobs on two sites count twice.',
+  })
+  jobs: number;
+
+  @ApiProperty({
+    description:
+      'Distinct companies of those jobs, by company stack key (case, accents, punctuation and trailing legal words ignored; placeholders such as "Confidential" are no company)',
+  })
+  companies: number;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    format: 'date-time',
+    description:
+      'The oldest last run of the company job board sites that are warm: when the boards were last all checked. Null when no site is warm.',
+  })
+  checkedAt: string | null;
+
+  @ApiProperty({
+    format: 'date-time',
+    description: 'When these numbers were counted (kept up to 30 min)',
+  })
+  computedAt: string;
 }
 
 /** `GET /job-board/postings/:postingId` response. */

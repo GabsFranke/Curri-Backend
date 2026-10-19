@@ -16,7 +16,7 @@ import {
 } from './board-discovery.service';
 import { BoardRefresher } from './board-refresher.service';
 import { BoardRegistryService } from './board-registry.service';
-import { BOARD_SITES, boardSiteSwitch } from './board-sites';
+import { BOARD_SITES, boardSiteDisabled, boardSiteSwitch } from './board-sites';
 
 /** Exit code of a run that finished, or found another run alive. */
 export const BOARD_JOB_EXIT_OK = 0;
@@ -257,9 +257,10 @@ export class BoardIndexJob {
     signal: AbortSignal,
   ): Promise<void> {
     const sites = BOARD_SITES.filter((site) => {
-      const flag = boardSiteSwitch(site);
-      if (process.env[flag] === 'true') {
-        this.logger.log(`Board index ${site}: not read (${flag}=true)`);
+      if (boardSiteDisabled(site)) {
+        this.logger.log(
+          `Board index ${site}: not read (${boardSiteSwitch(site)}=true)`,
+        );
         return false;
       }
       return true;

@@ -10,7 +10,6 @@ import {
 } from '../core/custom-description.util';
 import { FeedWhereResolver } from '../core/feed-where.resolver';
 import {
-  FREE_MATCH_JOB_LIMIT,
   MAX_JOBS_PER_RUN,
   MAX_SELECTION_IDS,
   SELECTION_READ_SLACK,
@@ -66,7 +65,10 @@ export interface ResolvedSelection {
    * too short read before the cap was reached.
    */
   unscorableJobs: number;
-  /** 50 for `ids`, 200 otherwise, 25 when the run would be free. */
+  /**
+   * 50 for `ids`, 200 otherwise; when the run would be free, at most the
+   * free scores left ({@link capOf}).
+   */
   cap: number;
   /** More postings matched than the cap (or `n`) let in. */
   capped: boolean;
@@ -78,9 +80,17 @@ export interface ResolvedSelection {
 export interface ResolveSelectionOptions {
   /** Posting ids pending in the user's active runs. */
   pending: ReadonlySet<string>;
-  /** The run would use the free match (25-job cap). */
-  free: boolean;
+  /**
+   * Free scores the user has left when the run would be free (its jobs are
+   * capped at that many); 0 for a paid run.
+   */
+  freeLeft: number;
   now?: Date;
+}
+
+/** A selection's cap: `paidCap`, or the free scores left when fewer and the run is free. */
+function capOf(paidCap: number, options: ResolveSelectionOptions): number {
+  return options.freeLeft > 0 ? Math.min(paidCap, options.freeLeft) : paidCap;
 }
 
 /** The state and posting fields a run needs from each selected row. */
@@ -172,8 +182,8 @@ export function outdatedFeedQuery(
  *   window), then those whose score is outdated for one of the reasons
  *   (`scoreOutdatedReason`; never `description`, which the user
  *   re-scores from its card), by relevance, at most the cap.
- *   `matchingJobs` counts them. A normal paid run re-judges them (the
- *   free match when it applies), extracting requirements no longer cached.
+ *   `matchingJobs` counts them. A normal run re-judges them (free while
+ *   free scores are left), extracting requirements no longer cached.
  * - `stacks`: the unscored rows of view `all` passing the filters as the
  *   feed applies them (`matchTiers` included), whose stack key
  *   (`feedStackKey`: the company key, or `posting:<id>` for a placeholder
@@ -257,17 +267,19 @@ export class ScoreSelectionResolver {
     const notPending = known.filter(
       (row) => !options.pending.has(row.posting_id),
     );
-    const states = notPending.filter((row) => isScorable(row));
-    const cap = options.free ? FREE_MATCH_JOB_LIMIT : MAX_SELECTION_IDS;
+    const scorable = notPending.filter((row) => isScorable(row));
+    const cap = capOf(MAX_SELECTION_IDS, options);
+    // A free run takes the first ids, in request order, up to the free scores left.
+    const states = scorable.slice(0, cap);
     return {
       kind: 'ids',
       states,
       notFound: requested.filter((id) => !byId.has(id)),
       matchingJobs: known.length,
       alreadyQueuedJobs: known.length - notPending.length,
-      unscorableJobs: notPending.length - states.length,
+      unscorableJobs: notPending.length - scorable.length,
       cap,
-      capped: states.length > cap,
+      capped: scorable.length > cap,
       json: { kind: 'ids', postingIds: requested },
     };
   }
@@ -380,7 +392,7 @@ export class ScoreSelectionResolver {
     const notPending = matching.filter(
       (row) => !options.pending.has(row.posting_id),
     );
-    const cap = options.free ? FREE_MATCH_JOB_LIMIT : MAX_JOBS_PER_RUN;
+    const cap = capOf(MAX_JOBS_PER_RUN, options);
     // An excerpt is told without its description.
     const notExcerpt = notPending.filter(
       (row) =>
@@ -440,7 +452,7 @@ export class ScoreSelectionResolver {
       AND: [feed.where, { match_scored_at: null }],
     };
     const pending = [...options.pending];
-    const cap = options.free ? FREE_MATCH_JOB_LIMIT : MAX_JOBS_PER_RUN;
+    const cap = capOf(MAX_JOBS_PER_RUN, options);
     const limit = Math.min(cap, n ?? cap);
     const open: Prisma.UserJobStateWhereInput =
       pending.length > 0

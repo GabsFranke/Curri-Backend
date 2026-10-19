@@ -147,7 +147,7 @@ export class GraphStreamHandlerService {
       // Create billing key: use message ID if available, otherwise use token counts + model as fingerprint
       const billingKey =
         messageId ||
-        `${chunkTokenUsage.model}-${chunkTokenUsage.promptTokens}-${chunkTokenUsage.completionTokens}`;
+        `${chunkTokenUsage.model}-${chunkTokenUsage.promptTokens}-${chunkTokenUsage.completionTokens}-${chunkTokenUsage.cacheReadTokens ?? 0}-${chunkTokenUsage.cacheWriteTokens ?? 0}`;
 
       // Check if we've already billed for this LLM call
       if (billedMessageIds?.has(billingKey)) {
@@ -194,7 +194,7 @@ export class GraphStreamHandlerService {
           billedMessageIds?.add(billingKey);
 
           this.logger.debug(
-            `Hierarchical billing: ${chunkCredits.toFixed(4)} cents (tier: ${hierarchicalContext.tier}, agent: ${hierarchicalContext.activeAgent || 'none'}, model: ${chunkTokenUsage.model}, tokens: ${chunkTokenUsage.promptTokens}+${chunkTokenUsage.completionTokens}, billingKey: ${billingKey})`,
+            `Hierarchical billing: ${chunkCredits.toFixed(4)} cents (tier: ${hierarchicalContext.tier}, agent: ${hierarchicalContext.activeAgent || 'none'}, model: ${chunkTokenUsage.model}, tokens: ${chunkTokenUsage.promptTokens}+${chunkTokenUsage.completionTokens}, cache read/write: ${chunkTokenUsage.cacheReadTokens ?? 0}/${chunkTokenUsage.cacheWriteTokens ?? 0}, billingKey: ${billingKey})`,
           );
         } catch (error) {
           if (error instanceof InsufficientFundsException) {
@@ -231,7 +231,9 @@ export class GraphStreamHandlerService {
                     model: chunkTokenUsage?.model,
                     tokensAttempted:
                       (chunkTokenUsage?.promptTokens || 0) +
-                      (chunkTokenUsage?.completionTokens || 0),
+                      (chunkTokenUsage?.completionTokens || 0) +
+                      (chunkTokenUsage?.cacheReadTokens || 0) +
+                      (chunkTokenUsage?.cacheWriteTokens || 0),
                   },
                 },
               }),

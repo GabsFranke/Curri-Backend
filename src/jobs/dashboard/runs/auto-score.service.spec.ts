@@ -71,7 +71,7 @@ describe('AutoScoreService', () => {
   let prisma: {
     userJobState: { count: jest.Mock; findMany: jest.Mock };
     jobSearchRun: { updateMany: jest.Mock };
-    jobMatchRun: { findFirst: jest.Mock };
+    jobMatchRun: { findMany: jest.Mock };
     $queryRaw: jest.Mock;
   };
   let userState: Record<'countFilledSections' | 'activeRuns', jest.Mock>;
@@ -94,7 +94,7 @@ describe('AutoScoreService', () => {
           ]),
       },
       jobSearchRun: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-      jobMatchRun: { findFirst: jest.fn().mockResolvedValue(null) },
+      jobMatchRun: { findMany: jest.fn().mockResolvedValue([]) },
       $queryRaw: jest.fn().mockResolvedValue([]),
     };
     userState = {
@@ -489,8 +489,8 @@ describe('AutoScoreService', () => {
     });
   });
 
-  it('skips a user with fewer than 3 profile sections, reading nothing else', async () => {
-    userState.countFilledSections.mockResolvedValue(2);
+  it('skips a user with no filled profile section, reading nothing else', async () => {
+    userState.countFilledSections.mockResolvedValue(0);
 
     const outcome = await service.enqueueFor(searchRun());
 
@@ -560,11 +560,23 @@ describe('AutoScoreService', () => {
   });
 
   it('recovers the outcome of a lapsed run from the auto run it queued, counted as all there is, else not_started', async () => {
-    prisma.jobMatchRun.findFirst.mockResolvedValueOnce({
-      id: 'auto-run',
-      total: 12,
-      estimated_cost_cents: null,
-    });
+    prisma.jobMatchRun.findMany.mockResolvedValueOnce([
+      // The automatic free match an older run queued is not its auto-score run.
+      {
+        id: 'old-free-match',
+        total: 25,
+        estimated_cost_cents: null,
+        free: true,
+        selection: { kind: 'ids', postingIds: [] },
+      },
+      {
+        id: 'auto-run',
+        total: 12,
+        estimated_cost_cents: null,
+        free: true,
+        selection: { kind: 'auto', searchRunId: 'search-1', filters: {} },
+      },
+    ]);
 
     const recovered = await recoveredAutoScore(
       prisma as unknown as PrismaService,

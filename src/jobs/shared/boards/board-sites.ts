@@ -38,3 +38,15 @@ export const LEVER_EU_HOST = 'jobs.eu.lever.co';
 export function boardSiteSwitch(site: BoardSite): string {
   return `JOBS_${site.toUpperCase()}_DISABLED`;
 }
+
+/**
+ * Whether `site` is switched off here: its {@link boardSiteSwitch} is
+ * `true`. The board index job does not read such a site, and the board
+ * stats leave its last run out of their check date.
+ */
+export function boardSiteDisabled(
+  site: BoardSite,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return env[boardSiteSwitch(site)] === 'true';
+}

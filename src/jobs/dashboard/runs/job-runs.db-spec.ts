@@ -63,7 +63,10 @@ import { JobSearchService } from '../../shared/services/job-search.service';
 import type { JobListing, SearchQuery } from '../../types/job.types';
 import { contentHashForUser } from '../core/custom-description.util';
 import { FeedWhereResolver } from '../core/feed-where.resolver';
-import { FEED_MAX_POSTINGS } from '../core/jobs-dashboard.constants';
+import {
+  FEED_MAX_POSTINGS,
+  FREE_SCORES,
+} from '../core/jobs-dashboard.constants';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
 import { JobFeedService } from '../feed/job-feed.service';
 import { JobsStatusService } from '../feed/jobs-status.service';
@@ -394,16 +397,8 @@ function buildHarness() {
   const searchRuns = new SearchRunsService(
     prisma,
     jobSearch,
-    new SearchRunWorker(
-      prisma,
-      jobSearch,
-      writer,
-      matchRuns,
-      autoScore,
-      logger,
-    ),
+    new SearchRunWorker(prisma, jobSearch, writer, autoScore, logger),
     scheduler as unknown as JobRunScheduler,
-    userState,
     logger,
   );
   const feed = new JobFeedService(
@@ -504,8 +499,19 @@ describe('job runs on a real database (5899)', () => {
   });
 
   /** A new user with `balanceCents` and, when `freeEligible`, 3 filled sections. */
+  /**
+   * A user with a balance and a profile to score against: one filled
+   * section, three with `freeEligible`, none with `profile: false`. Only a
+   * `freeEligible` user, or one created with `freeScores`, keeps the 25 free
+   * scores; every other user has used them all, so its scores are paid.
+   */
   async function createUser(
-    options: { balanceCents?: number; freeEligible?: boolean } = {},
+    options: {
+      balanceCents?: number;
+      freeEligible?: boolean;
+      profile?: boolean;
+      freeScores?: boolean;
+    } = {},
   ): Promise<string> {
     const userId = `auth0|runs-test-${randomUUID()}`;
     users.push(userId);
@@ -518,13 +524,14 @@ describe('job runs on a real database (5899)', () => {
         purchased_balance_usd_cents: balance,
       },
     });
-    if (options.freeEligible) {
+    const sections = options.freeEligible
+      ? [SectionType.SKILLS, SectionType.EXPERIENCE, SectionType.EDUCATION]
+      : options.profile === false
+        ? []
+        : [SectionType.SKILLS];
+    if (sections.length > 0) {
       await h.prisma.profileItemVersion.createMany({
-        data: [
-          SectionType.SKILLS,
-          SectionType.EXPERIENCE,
-          SectionType.EDUCATION,
-        ].map((section) => ({
+        data: sections.map((section) => ({
           auth0_user_id: userId,
           canonical_id: randomUUID(),
           section_type: section,
@@ -535,7 +542,19 @@ describe('job runs on a real database (5899)', () => {
         })),
       });
     }
+    if (!options.freeEligible && !options.freeScores) {
+      await setFreeScoresUsed(userId, FREE_SCORES);
+    }
     return userId;
+  }
+
+  /** Sets how many of the user's free scores are used. */
+  async function setFreeScoresUsed(userId: string, used: number) {
+    await h.prisma.jobsFreeMatchClaim.upsert({
+      where: { auth0_user_id: userId },
+      create: { auth0_user_id: userId, jobs_used: used },
+      update: { jobs_used: used },
+    });
   }
 
   async function setDraft(
@@ -906,22 +925,22 @@ describe('job runs on a real database (5899)', () => {
       ).toBe(0);
     });
 
-    it('autoFreeMatch starts the free match on the run postings', async () => {
+    it('autoFreeMatch starts no free match: auto-score scores the run postings on the free scores', async () => {
       const userId = await createUser({ freeEligible: true });
       await setDraft(userId, ['free chain']);
 
       const queued = await h.searchRuns.start(userId, { autoFreeMatch: true });
-      expect(queued.freeMatch?.status).toBe('requested');
+      expect(queued.freeMatch).toBeNull();
       await h.scheduler.take()();
 
       const done = await h.searchRuns.get(userId, queued.id);
-      expect(done.freeMatch).toMatchObject({ status: 'started', reason: null });
-      expect(done.freeMatch?.postingIds).toHaveLength(3);
+      expect(done.freeMatch).toBeNull();
+      expect(done.autoScore).toMatchObject({ status: 'queued', queued: 3 });
       const matchRun = await h.prisma.jobMatchRun.findUniqueOrThrow({
-        where: { id: done.freeMatch?.matchRunId as string },
+        where: { id: done.autoScore?.matchRunId as string },
       });
-      expect(matchRun.free).toBe(true);
-      expect(await h.userState.isFreeMatchUsed(userId)).toBe(true);
+      expect(matchRun).toMatchObject({ free: true, origin: 'auto', total: 3 });
+      expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES - 3);
 
       await h.scheduler.drain();
       expect(await chargesOf(userId)).toHaveLength(0);
@@ -931,56 +950,18 @@ describe('job runs on a real database (5899)', () => {
         free: true,
         costCents: 0,
         freeMatchUsed: true,
+        freeScoresUsed: 3,
       });
+      expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES - 3);
     });
 
-    it('keeps the started free match of a run recovered right after it started', async () => {
+    it('recovers a run of an older release that asked for the free match with no free match outcome', async () => {
       const userId = await createUser({ freeEligible: true });
-      await setDraft(userId, [`recovered chain ${randomUUID().slice(0, 8)}`]);
-      const queued = await h.searchRuns.start(userId, { autoFreeMatch: true });
-      // The search worker's lease lapses as the free match starts, and a
-      // poll recovers the run before the worker has stored the outcome.
-      const start = h.matchRuns.startFreeMatch.bind(
-        h.matchRuns,
-      ) as MatchRunsService['startFreeMatch'];
-      const spy = jest
-        .spyOn(h.matchRuns, 'startFreeMatch')
-        .mockImplementation(async (...args) => {
-          const matchRun = await start(...args);
-          await h.prisma.jobSearchRun.update({
-            where: { id: queued.id },
-            data: { lease_expires_at: new Date(Date.now() - 1000) },
-          });
-          await h.searchRuns.recoverExpired(userId);
-          return matchRun;
-        });
-      try {
-        await h.scheduler.take()();
-      } finally {
-        spy.mockRestore();
-      }
-
-      const recovered = await h.searchRuns.get(userId, queued.id);
-      const matchRun = await h.prisma.jobMatchRun.findFirstOrThrow({
-        where: { auth0_user_id: userId },
-      });
-      expect(recovered).toMatchObject({
-        status: 'failed',
-        error: 'INTERRUPTED',
-        freeMatch: { status: 'started', matchRunId: matchRun.id, reason: null },
-      });
-      expect(recovered.freeMatch?.postingIds).toHaveLength(3);
-      await h.scheduler.drain();
-    });
-
-    it('recovers a run whose free match is already claimed as unavailable, not as still available', async () => {
-      const userId = await createUser({ freeEligible: true });
-      await h.userState.claimFreeMatch(userId);
       const search = await h.prisma.jobSearchRun.create({
         data: {
           auth0_user_id: userId,
           status: 'running',
-          queries: ['claimed'],
+          queries: ['older release'],
           auto_free_match: true,
           lease_expires_at: new Date(Date.now() - 1000),
         },
@@ -989,23 +970,13 @@ describe('job runs on a real database (5899)', () => {
       expect(await h.searchRuns.get(userId, search.id)).toMatchObject({
         status: 'failed',
         error: 'INTERRUPTED',
-        freeMatch: {
-          status: 'unavailable',
-          matchRunId: null,
-          postingIds: [],
-          reason: null,
-        },
+        freeMatch: null,
       });
     });
 
-    it('autoFreeMatch never starts a paid match when the free match is used', async () => {
-      const userId = await createUser({
-        balanceCents: 1000,
-        freeEligible: true,
-      });
-      await h.userState.claimFreeMatch(userId);
-      await setDraft(userId, ['used free match']);
-      // Auto-score (on by default) would queue a paid run of its own.
+    it('autoFreeMatch never starts a run once every free score is used and auto-score is off', async () => {
+      const userId = await createUser({ balanceCents: 1000 });
+      await setDraft(userId, ['used free scores']);
       await h.prisma.jobsUserSettings.update({
         where: { auth0_user_id: userId },
         data: { auto_score: false },
@@ -1015,11 +986,7 @@ describe('job runs on a real database (5899)', () => {
       await h.scheduler.drain();
 
       const done = await h.searchRuns.get(userId, queued.id);
-      expect(done.freeMatch).toMatchObject({
-        status: 'unavailable',
-        matchRunId: null,
-        reason: 'FREE_MATCH_UNAVAILABLE',
-      });
+      expect(done.freeMatch).toBeNull();
       expect(
         await h.prisma.jobMatchRun.count({ where: { auth0_user_id: userId } }),
       ).toBe(0);
@@ -2096,7 +2063,8 @@ describe('job runs on a real database (5899)', () => {
           const charges = await chargesOf(userId);
           expect(charges).toHaveLength(1);
           expect(charges[0].amount_cents.toNumber()).toBe(-costOf(usage));
-          expect(await h.userState.isFreeMatchUsed(userId)).toBe(false);
+          // Paid: every free score was used already, and none was given back.
+          expect(await h.userState.freeScoresLeft(userId)).toBe(0);
 
           const states = await h.prisma.userJobState.findMany({
             where: { auth0_user_id: userId },
@@ -2239,7 +2207,7 @@ describe('job runs on a real database (5899)', () => {
           });
         });
 
-        it('uses the free match like any other run when it is available', async () => {
+        it('uses the free scores like any other run while some are left', async () => {
           const userId = await createUser({
             balanceCents: 0,
             freeEligible: true,
@@ -2266,7 +2234,9 @@ describe('job runs on a real database (5899)', () => {
             scored: 2,
           });
           expect(await chargesOf(userId)).toHaveLength(0);
-          expect(await h.userState.isFreeMatchUsed(userId)).toBe(true);
+          expect(await h.userState.freeScoresLeft(userId)).toBe(
+            FREE_SCORES - 2,
+          );
         });
       });
 
@@ -3194,7 +3164,7 @@ describe('job runs on a real database (5899)', () => {
         expect(await runOf(waiting.id)).toMatchObject({ status: 'completed' });
       });
 
-      it('cancels a run queued for over 2 hours (EXPIRED), never charges it, and gives a free one its claim back', async () => {
+      it('cancels a run queued for over 2 hours (EXPIRED), never charges it, and gives a free one its free scores back', async () => {
         const userId = await createUser({ balanceCents: 1000 });
         const [a, b] = await seedMany(userId, 2);
         const old = new Date(Date.now() - 3 * HOUR);
@@ -3208,7 +3178,8 @@ describe('job runs on a real database (5899)', () => {
             created_at: old,
           },
         });
-        await h.userState.claimFreeMatch(userId);
+        // The free run took its one free score when it was queued.
+        await setFreeScoresUsed(userId, FREE_SCORES - 4);
         const free = await h.prisma.jobMatchRun.create({
           data: {
             auth0_user_id: userId,
@@ -3234,7 +3205,7 @@ describe('job runs on a real database (5899)', () => {
           status: 'cancelled',
           error: 'EXPIRED',
         });
-        expect(await h.userState.isFreeMatchUsed(userId)).toBe(false);
+        expect(await h.userState.freeScoresLeft(userId)).toBe(5);
         expect(await chargesOf(userId)).toHaveLength(0);
         expect(h.extractor.extractRequirementsWithUsage.mock.calls.length).toBe(
           calls,
@@ -3299,7 +3270,7 @@ describe('job runs on a real database (5899)', () => {
         }
       });
 
-      it('a queued run is never claimable before its free claim and reservation commit', async () => {
+      it('a queued run is never claimable before its free scores and reservation commit', async () => {
         const userId = await createUser({ freeEligible: true });
         const [a] = await seedMany(userId, 1);
         let inserted!: () => void;
@@ -3351,7 +3322,7 @@ describe('job runs on a real database (5899)', () => {
           queuedIds: [],
           alreadyQueued: 0,
           selection: { kind: 'ids', postingIds: [a] },
-          freeEligible: true,
+          freeLeft: FREE_SCORES,
         });
         await insertedSignal;
 
@@ -3361,12 +3332,12 @@ describe('job runs on a real database (5899)', () => {
             where: { auth0_user_id: userId },
           }),
         ).toBe(0);
-        expect(await h.userState.isFreeMatchUsed(userId)).toBe(false);
+        expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES);
 
         commit();
         const { run } = await enqueue;
         expect(run.free).toBe(true);
-        expect(await h.userState.isFreeMatchUsed(userId)).toBe(true);
+        expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES - 1);
         await h.scheduler.drain();
         expect(await runOf(run.id)).toMatchObject({ status: 'completed' });
       });
@@ -3421,7 +3392,7 @@ describe('job runs on a real database (5899)', () => {
               queuedIds: [],
               alreadyQueued: 0,
               selection: { kind: 'ids', postingIds: [] },
-              freeEligible: false,
+              freeLeft: 0,
             }),
           ]);
 
@@ -3443,6 +3414,405 @@ describe('job runs on a real database (5899)', () => {
         } finally {
           await small.$disconnect();
         }
+      });
+    });
+
+    describe('free scores', () => {
+      const claimOf = async (userId: string) =>
+        (
+          await h.prisma.jobsFreeMatchClaim.findUnique({
+            where: { auth0_user_id: userId },
+          })
+        )?.jobs_used ?? 0;
+
+      it('two requests racing for the last free scores never take more than are left: each is free, capped at what is left', async () => {
+        const userId = await createUser({
+          balanceCents: 1000,
+          freeScores: true,
+        });
+        await setFreeScoresUsed(userId, FREE_SCORES - 3);
+        const a = await seedMany(userId, 2);
+        const b = await seedMany(userId, 2);
+
+        const runs = await Promise.all([
+          h.matchRuns.start(userId, { postingIds: a }),
+          h.matchRuns.start(userId, { postingIds: b }),
+        ]);
+
+        expect(runs.map((run) => run.free)).toEqual([true, true]);
+        expect(runs.map((run) => run.total).sort()).toEqual([1, 2]);
+        expect(await claimOf(userId)).toBe(FREE_SCORES);
+        expect(await h.userState.freeScoresLeft(userId)).toBe(0);
+
+        await h.scheduler.drain();
+        expect(await chargesOf(userId)).toHaveLength(0);
+        expect(await claimOf(userId)).toBe(FREE_SCORES);
+      });
+
+      it('a request after the last free score is paid; one that expects free gets 409 FREE_MATCH_UNAVAILABLE and takes nothing', async () => {
+        const userId = await createUser({
+          balanceCents: 1000,
+          freeScores: true,
+        });
+        await setFreeScoresUsed(userId, FREE_SCORES - 1);
+        const [a, b, c] = await seedMany(userId, 3);
+
+        const free = await h.matchRuns.start(userId, { postingIds: [a] });
+        const paid = await h.matchRuns.start(userId, { postingIds: [b] });
+        const refused = await h.matchRuns
+          .start(userId, { postingIds: [c], expectFree: true })
+          .catch((error: unknown) => error);
+
+        expect(free).toMatchObject({ free: true, total: 1 });
+        expect(paid).toMatchObject({ free: false, total: 1 });
+        expect(errorBody(refused).code).toBe('FREE_MATCH_UNAVAILABLE');
+        expect(
+          await h.prisma.jobMatchRun.count({
+            where: { auth0_user_id: userId },
+          }),
+        ).toBe(2);
+        expect(await claimOf(userId)).toBe(FREE_SCORES);
+        await h.scheduler.drain();
+      });
+
+      it('the bounded take holds without the lock too: concurrent takes past the free scores left take nothing', async () => {
+        const userId = await createUser({ freeScores: true });
+        const take = (count: number) =>
+          h.prisma.$transaction((tx) =>
+            h.userState.takeFreeScoresTx(tx, userId, count),
+          );
+
+        // No claim row yet: the first take inserts it.
+        expect(await take(FREE_SCORES + 1)).toBe(false);
+        expect(await take(FREE_SCORES - 3)).toBe(true);
+        expect((await Promise.all([take(2), take(2)])).sort()).toEqual([
+          false,
+          true,
+        ]);
+        expect(await claimOf(userId)).toBe(FREE_SCORES - 1);
+        expect(await take(1)).toBe(true);
+        expect(await take(1)).toBe(false);
+        expect(await claimOf(userId)).toBe(FREE_SCORES);
+      });
+
+      it('the estimate says how many free scores are left and caps the selection at them, at no cost', async () => {
+        const userId = await createUser({ balanceCents: 0, freeScores: true });
+        await setFreeScoresUsed(userId, FREE_SCORES - 2);
+        const postingIds = await seedMany(userId, 3);
+
+        const estimate = await h.matchRuns.estimate(userId, { postingIds });
+
+        expect(estimate).toMatchObject({
+          free: true,
+          freeScoresLeft: 2,
+          freeMatchUsed: false,
+          cap: 2,
+          capped: true,
+          selectedJobs: 2,
+          estimatedCostCents: 0,
+          sufficientBalance: true,
+        });
+        // An estimate takes nothing.
+        expect(await h.userState.freeScoresLeft(userId)).toBe(2);
+      });
+
+      it('a card Score takes one free score while some are left, then the next card is paid in a run of its own', async () => {
+        const userId = await createUser({
+          balanceCents: 1000,
+          freeScores: true,
+        });
+        await setFreeScoresUsed(userId, FREE_SCORES - 1);
+        const [a, b] = await seedMany(userId, 2);
+
+        const first = await h.matchRuns.scoreCard(userId, a);
+        const second = await h.matchRuns.scoreCard(userId, b);
+
+        expect(first.run).toMatchObject({ free: true, total: 1 });
+        expect(second.run).toMatchObject({ free: false, total: 1 });
+        expect(second.run.id).not.toBe(first.run.id);
+        expect(await claimOf(userId)).toBe(FREE_SCORES);
+        await h.scheduler.drain();
+        expect((await runOf(first.run.id)).cost_cents?.toNumber()).toBe(0);
+      });
+
+      it('422 PROFILE_EMPTY for an estimate, a run and a card Score against a profile with no filled section, taking nothing', async () => {
+        const userId = await createUser({
+          balanceCents: 1000,
+          profile: false,
+          freeScores: true,
+        });
+        const [postingId] = await seedMany(userId, 1);
+
+        const refusals = await Promise.all([
+          h.matchRuns
+            .estimate(userId, { postingIds: [postingId] })
+            .catch((error: unknown) => error),
+          h.matchRuns
+            .start(userId, { postingIds: [postingId] })
+            .catch((error: unknown) => error),
+          h.matchRuns
+            .scoreCard(userId, postingId)
+            .catch((error: unknown) => error),
+        ]);
+
+        for (const refusal of refusals) {
+          expect(errorBody(refusal).code).toBe('PROFILE_EMPTY');
+          expect((refusal as HttpException).getStatus()).toBe(422);
+        }
+        expect(
+          await h.prisma.jobMatchRun.count({
+            where: { auth0_user_id: userId },
+          }),
+        ).toBe(0);
+        expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES);
+      });
+
+      it('an interrupted free run keeps the free scores of the jobs it scored and gives the rest back, once', async () => {
+        const userId = await createUser({ freeScores: true });
+        await setFreeScoresUsed(userId, 3);
+        const postingIds = await seedMany(userId, 3);
+        const run = await h.prisma.jobMatchRun.create({
+          data: {
+            auth0_user_id: userId,
+            status: 'running',
+            posting_ids: postingIds,
+            total: 3,
+            scored: 1,
+            free: true,
+            lease_expires_at: new Date(Date.now() - 1000),
+          },
+        });
+
+        await h.settlement.recoverExpired(userId);
+        await h.settlement.recoverExpired(userId);
+
+        expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES - 1);
+        expect(await h.settlement.settleFree(run.id)).toBe(0);
+        expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES - 1);
+        expect((await h.matchRuns.get(userId, run.id)).charge).toMatchObject({
+          free: true,
+          costCents: 0,
+          freeScoresUsed: 1,
+        });
+      });
+
+      it('status reports the free scores left of 25, available only with a filled profile section', async () => {
+        const status = new JobsStatusService(
+          h.prisma,
+          h.userState,
+          h.jobSearch,
+        );
+        const fresh = await createUser({ freeScores: true });
+        const empty = await createUser({ profile: false, freeScores: true });
+
+        expect(await status.getStatus(fresh)).toMatchObject({
+          freeScoresLeft: FREE_SCORES,
+          freeScoresTotal: FREE_SCORES,
+          freeMatchAvailable: true,
+          freeMatchUsed: false,
+          profileSectionsFilled: 1,
+          profileSectionsRequired: 1,
+        });
+        expect(await status.getStatus(empty)).toMatchObject({
+          freeScoresLeft: FREE_SCORES,
+          freeMatchAvailable: false,
+          profileSectionsFilled: 0,
+        });
+
+        await setFreeScoresUsed(fresh, FREE_SCORES - 4);
+        expect(await status.getStatus(fresh)).toMatchObject({
+          freeScoresLeft: 4,
+          freeMatchAvailable: true,
+          freeMatchUsed: false,
+        });
+        await setFreeScoresUsed(fresh, FREE_SCORES);
+        expect(await status.getStatus(fresh)).toMatchObject({
+          freeScoresLeft: 0,
+          freeMatchAvailable: false,
+          freeMatchUsed: true,
+        });
+      });
+
+      it('a claim row written without a count (the previous revision, during a deploy) reads as every free score used', async () => {
+        const column = await h.prisma.$queryRaw<
+          Array<{ is_nullable: string; column_default: string | null }>
+        >`
+          SELECT is_nullable, column_default
+          FROM information_schema.columns
+          WHERE table_schema = 'user_content'
+            AND table_name = 'jobs_free_match_claims'
+            AND column_name = 'jobs_used'
+        `;
+        expect(column).toEqual([{ is_nullable: 'NO', column_default: '25' }]);
+
+        const userId = await createUser({ freeScores: true });
+        // The insert of the previous revision's free match claim.
+        await h.prisma.$executeRaw`
+          INSERT INTO "user_content"."jobs_free_match_claims"
+            (auth0_user_id, claimed_at)
+          VALUES (${userId}, CURRENT_TIMESTAMP)
+        `;
+
+        expect(await claimOf(userId)).toBe(FREE_SCORES);
+        expect(await h.userState.freeScoresLeft(userId)).toBe(0);
+        const status = new JobsStatusService(
+          h.prisma,
+          h.userState,
+          h.jobSearch,
+        );
+        expect(await status.getStatus(userId)).toMatchObject({
+          freeScoresLeft: 0,
+          freeMatchAvailable: false,
+          freeMatchUsed: true,
+        });
+      });
+
+      it('the jobs_free_scores migration marks every ended free run settled, and only those', async () => {
+        const userId = await createUser();
+        const [a, b, c, d] = await seedMany(userId, 4);
+        const finished = new Date(Date.now() - 3 * HOUR);
+        const run = (data: Partial<Prisma.JobMatchRunUncheckedCreateInput>) =>
+          h.prisma.jobMatchRun.create({
+            data: {
+              auth0_user_id: userId,
+              status: 'completed',
+              posting_ids: [],
+              total: 1,
+              ...data,
+            },
+          });
+        // Free match runs of the previous revision: never settled.
+        const ended = await run({
+          free: true,
+          posting_ids: [a],
+          finished_at: finished,
+        });
+        const undated = await run({
+          free: true,
+          status: 'cancelled',
+          posting_ids: [b],
+        });
+        const queued = await run({
+          free: true,
+          status: 'queued',
+          posting_ids: [c],
+        });
+        const unpaid = await run({ posting_ids: [d], finished_at: finished });
+        const sql = readFileSync(
+          join(
+            __dirname,
+            '../../../../prisma/migrations/20261025100000_jobs_free_scores/migration.sql',
+          ),
+          'utf8',
+        );
+        // The column is in place: only the runs update runs again, rolled
+        // back so no other row of this database changes.
+        const update = sql.slice(sql.indexOf('UPDATE'));
+        expect(update).toContain('"job_match_runs"');
+        const rollback = new Error('rollback');
+
+        let after: Array<{
+          id: string;
+          charged_at: Date | null;
+          cost_cents: Prisma.Decimal | null;
+        }> = [];
+        await expect(
+          h.prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(update);
+            after = await tx.jobMatchRun.findMany({
+              where: { auth0_user_id: userId },
+              select: { id: true, charged_at: true, cost_cents: true },
+            });
+            throw rollback;
+          }),
+        ).rejects.toBe(rollback);
+
+        const byId = new Map(after.map((row) => [row.id, row]));
+        expect(byId.get(ended.id)?.charged_at).toEqual(finished);
+        expect(byId.get(ended.id)?.cost_cents?.toNumber()).toBe(0);
+        expect(byId.get(undated.id)?.charged_at).not.toBeNull();
+        expect(byId.get(undated.id)?.cost_cents?.toNumber()).toBe(0);
+        expect(byId.get(queued.id)?.charged_at).toBeNull();
+        expect(byId.get(unpaid.id)).toMatchObject({
+          charged_at: null,
+          cost_cents: null,
+        });
+      });
+
+      it('the recovery settles a free run that ended without its settlement, giving its unused free scores back once', async () => {
+        const userId = await createUser({ freeScores: true });
+        await setFreeScoresUsed(userId, 3);
+        const postingIds = await seedMany(userId, 3);
+        // Its worker died between the terminal compare-and-set and the
+        // settlement (or the settlement failed).
+        const run = await h.prisma.jobMatchRun.create({
+          data: {
+            auth0_user_id: userId,
+            status: 'completed',
+            posting_ids: postingIds,
+            total: 3,
+            scored: 1,
+            free: true,
+            finished_at: new Date(),
+          },
+        });
+
+        await Promise.all([
+          h.settlement.recoverExpired(userId),
+          h.settlement.recoverExpired(userId),
+        ]);
+        await h.matchRuns.get(userId, run.id);
+
+        expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES - 1);
+        const settled = await runOf(run.id);
+        expect(settled.charged_at).not.toBeNull();
+        expect(settled.cost_cents?.toNumber()).toBe(0);
+        expect(await chargesOf(userId)).toHaveLength(0);
+      });
+
+      it('a second auto-score call for a search run (a zombie worker) gets its free auto run back, with no paid run after it', async () => {
+        const userId = await createUser({
+          balanceCents: 1000,
+          freeScores: true,
+        });
+        await setFreeScoresUsed(userId, FREE_SCORES - 2);
+        const postingIds = await seedMany(userId, 4);
+        const search = await h.prisma.jobSearchRun.create({
+          data: {
+            auth0_user_id: userId,
+            status: 'completed',
+            queries: ['zombie'],
+          },
+        });
+        const states = await h.prisma.userJobState.findMany({
+          where: { auth0_user_id: userId, posting_id: { in: postingIds } },
+          select: { posting_id: true, custom_description: true, posting: true },
+        });
+        const byId = new Map(states.map((row) => [row.posting_id, row]));
+        const jobs = await h.pricing.price(
+          postingIds.map((id) => byId.get(id)!),
+        );
+        const input = (): AutoEnqueueInput => ({
+          searchRunId: search.id,
+          limitAtStartCents: 500,
+          readCandidates: candidatesOf(jobs),
+          selection: { kind: 'auto', searchRunId: search.id, filters: {} },
+        });
+
+        const first = await h.queue.enqueueAuto(userId, input());
+        expect(first.run).toMatchObject({ free: true, total: 2 });
+        expect(await h.userState.freeScoresLeft(userId)).toBe(0);
+
+        const second = await h.queue.enqueueAuto(userId, input());
+
+        expect(second.run?.id).toBe(first.run?.id);
+        expect(second).toMatchObject({ queued: 2, candidates: 2 });
+        expect(
+          await h.prisma.jobMatchRun.count({
+            where: { search_run_id: search.id },
+          }),
+        ).toBe(1);
+        h.scheduler.clear();
       });
     });
 
@@ -3482,7 +3852,7 @@ describe('job runs on a real database (5899)', () => {
         const resolved = await h.selections.resolve(
           userId,
           { kind: 'filters', filters, view: 'all' },
-          { pending: new Set(), free: false },
+          { pending: new Set(), freeLeft: 0 },
         );
         const withTiers = await h.selections.resolve(
           userId,
@@ -3491,7 +3861,7 @@ describe('job runs on a real database (5899)', () => {
             filters: { ...filters, matchTiers: ['strong'] },
             view: 'all',
           },
-          { pending: new Set(), free: false },
+          { pending: new Set(), freeLeft: 0 },
         );
 
         expect(unscored).toEqual([
@@ -3691,7 +4061,7 @@ describe('job runs on a real database (5899)', () => {
           const selection = stacksOf([key], filters);
           const both = await h.selections.resolve(userId, selection, {
             pending: new Set(),
-            free: false,
+            freeLeft: 0,
           });
           expect(both.states.map((state) => state.posting_id)).toEqual(
             ids.slice(0, 2),
@@ -3708,7 +4078,7 @@ describe('job runs on a real database (5899)', () => {
           await markScored(userId, ids[0]);
           const one = await h.selections.resolve(userId, selection, {
             pending: new Set(),
-            free: false,
+            freeLeft: 0,
           });
           expect(one.states.map((state) => state.posting_id)).toEqual([ids[1]]);
 
@@ -3851,10 +4221,10 @@ describe('job runs on a real database (5899)', () => {
     const settings = () =>
       new ScoreSettingsService(h.prisma, h.userState, h.settlement);
 
-    /** A user with a filled profile who already used the free match. */
+    /** A user with a filled profile who already used every free score. */
     async function scorer(balanceCents = 1000): Promise<string> {
       const userId = await createUser({ balanceCents, freeEligible: true });
-      await h.userState.claimFreeMatch(userId);
+      await setFreeScoresUsed(userId, FREE_SCORES);
       return userId;
     }
 
@@ -4052,7 +4422,7 @@ describe('job runs on a real database (5899)', () => {
       const resolved = await h.selections.resolve(
         userId,
         outcome.remainingSelection!,
-        { pending: new Set(autoRun.posting_ids), free: false },
+        { pending: new Set(autoRun.posting_ids), freeLeft: 0 },
       );
       expect(resolved.states.map((state) => state.posting_id)).toEqual(
         leftovers,
@@ -4060,23 +4430,25 @@ describe('job runs on a real database (5899)', () => {
     });
 
     it('counts the candidates under the lock, so jobs scored meanwhile are counted nowhere and the counts add up', async () => {
-      const userId = await createUser({
-        balanceCents: 10_000,
-        freeEligible: true,
-      });
+      const userId = await scorer(10_000);
       await setDraft(userId, queries(`race ${randomUUID().slice(0, 8)}`, 10));
       const queued = await h.searchRuns.start(userId, {});
       const spy = jest
         .spyOn(h.queue, 'enqueueAuto')
         .mockImplementationOnce(async (user, input) => {
-          // The free match scores 3 of its postings as auto-score starts.
-          const free = (await h.prisma.jobMatchRun.findFirst({
-            where: { search_run_id: queued.id, free: true },
-          }))!;
+          // Another run scores 3 of the candidates as auto-score starts.
+          const scoredMeanwhile = await h.prisma.userJobState.findMany({
+            where: { auth0_user_id: user, last_run_id: queued.id },
+            orderBy: { relevance_rank: 'asc' },
+            take: 3,
+            select: { posting_id: true },
+          });
           await h.prisma.userJobState.updateMany({
             where: {
               auth0_user_id: user,
-              posting_id: { in: free.posting_ids.slice(0, 3) },
+              posting_id: {
+                in: scoredMeanwhile.map((row) => row.posting_id),
+              },
             },
             data: { match_scored_at: new Date(), match_overall: 70 },
           });
@@ -4091,14 +4463,8 @@ describe('job runs on a real database (5899)', () => {
       h.scheduler.clear();
 
       const outcome = (await h.searchRuns.get(userId, queued.id)).autoScore!;
-      expect(outcome).toMatchObject({
-        candidates: 27,
-        inOtherRuns: 22,
-        queued: 5,
-        leftUnscored: 0,
-        stoppedBy: null,
-        remainingSelection: null,
-      });
+      expect(outcome).toMatchObject({ candidates: 27, inOtherRuns: 0 });
+      expect(outcome.queued + outcome.leftUnscored).toBe(27);
     });
 
     it('counts every unscorable row, past the first 210 too, so nothing is left with nothing said', async () => {
@@ -4349,19 +4715,13 @@ describe('job runs on a real database (5899)', () => {
       h.scheduler.clear();
     });
 
-    it('turning auto-score off cancels the queued paid auto run, charged 0, and keeps the free match', async () => {
-      const userId = await createUser({
-        balanceCents: 1000,
-        freeEligible: true,
-      });
+    it('turning auto-score off cancels the queued paid auto run, charged 0', async () => {
+      const userId = await scorer();
       const tag = `cancel ${randomUUID().slice(0, 8)}`;
       await setDraft(userId, queries(tag, 10));
       const queued = await h.searchRuns.start(userId, {});
       await h.scheduler.take()();
       const autoRun = (await autoRunOf(queued.id))!;
-      const freeRun = (await h.prisma.jobMatchRun.findFirst({
-        where: { search_run_id: queued.id, free: true },
-      }))!;
       expect(autoRun.status).toBe('queued');
 
       const saved = await settings().put(userId, { autoScore: false });
@@ -4378,79 +4738,97 @@ describe('job runs on a real database (5899)', () => {
       });
       expect(cancelled.charged_at).not.toBeNull();
       expect(cancelled.cost_cents?.toNumber()).toBe(0);
-      expect((await runOfId(freeRun.id)).status).toBe('queued');
-
       await h.scheduler.drain();
-      expect((await runOfId(freeRun.id)).status).toBe('completed');
       expect(await chargesOf(userId)).toHaveLength(0);
     });
 
-    it('starts the free match whenever it is available, before the paid auto run, which leaves its 25 out', async () => {
+    it('turning auto-score off cancels a queued free auto run, which gives its free scores back', async () => {
+      const userId = await createUser({
+        balanceCents: 1000,
+        freeEligible: true,
+      });
+      await setDraft(
+        userId,
+        queries(`free off ${randomUUID().slice(0, 8)}`, 2),
+      );
+      const queued = await h.searchRuns.start(userId, {});
+      await h.scheduler.take()();
+      const autoRun = (await h.prisma.jobMatchRun.findFirst({
+        where: { search_run_id: queued.id, free: true },
+      }))!;
+      expect(autoRun).toMatchObject({ status: 'queued', total: 6 });
+      expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES - 6);
+
+      const saved = await settings().put(userId, { autoScore: false });
+
+      expect(saved.cancelledRunIds).toEqual([autoRun.id]);
+      expect(await runOfId(autoRun.id)).toMatchObject({
+        status: 'cancelled',
+        error: 'AUTO_SCORE_OFF',
+      });
+      expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES);
+      await h.scheduler.drain();
+      expect(await chargesOf(userId)).toHaveLength(0);
+    });
+
+    it('scores the first candidates free while free scores are left, offering the rest, and never starts a free match', async () => {
       const userId = await createUser({
         balanceCents: 1000,
         freeEligible: true,
       });
       await setDraft(userId, queries(`free ${randomUUID().slice(0, 8)}`, 10));
 
-      // The client did not ask for it.
       const queued = await h.searchRuns.start(userId, {});
-      expect(queued.freeMatch).toMatchObject({ status: 'requested' });
+      expect(queued.freeMatch).toBeNull();
       await h.scheduler.take()();
 
       const run = await h.searchRuns.get(userId, queued.id);
-      expect(run.freeMatch).toMatchObject({ status: 'started' });
+      expect(run.freeMatch).toBeNull();
       expect(run.autoScore).toMatchObject({
         status: 'queued',
         candidates: 30,
-        inOtherRuns: 25,
-        queued: 5,
-        leftUnscored: 0,
+        inOtherRuns: 0,
+        queued: 25,
+        leftUnscored: 5,
         stoppedBy: null,
-        remainingSelection: null,
+        estimatedCostCents: 0,
+        remainingSelection: { kind: 'top', n: 5 },
       });
-      const free = await runOfId(run.freeMatch!.matchRunId!);
-      const paid = (await autoRunOf(queued.id))!;
-      expect(free).toMatchObject({ free: true, origin: 'auto', total: 25 });
-      expect(free.queue_seq).toBeLessThan(paid.queue_seq);
-      expect(
-        paid.posting_ids.filter((id) => free.posting_ids.includes(id)),
-      ).toEqual([]);
+      const free = await runOfId(run.autoScore!.matchRunId!);
+      expect(free).toMatchObject({
+        free: true,
+        origin: 'auto',
+        total: 25,
+        estimated_cost_cents: null,
+      });
+      expect(await h.userState.freeScoresLeft(userId)).toBe(0);
 
       await h.scheduler.drain();
-      const [freeDone, paidDone] = await Promise.all([
-        runOfId(free.id),
-        runOfId(paid.id),
-      ]);
-      expect(freeDone.status).toBe('completed');
-      expect(paidDone.status).toBe('completed');
-      expect(freeDone.finished_at!.getTime()).toBeLessThanOrEqual(
-        paidDone.started_at!.getTime(),
-      );
-      expect(await chargesOf(userId)).toHaveLength(1);
+      expect((await runOfId(free.id)).status).toBe('completed');
+      expect(await chargesOf(userId)).toHaveLength(0);
+      expect(await h.userState.freeScoresLeft(userId)).toBe(0);
     });
 
-    it('covers every candidate with the paid run when the free match claim is lost', async () => {
+    it('covers every candidate with a paid run once the free scores are all used before the worker gets there', async () => {
       const userId = await createUser({
         balanceCents: 1000,
         freeEligible: true,
       });
       await setDraft(userId, queries(`lost ${randomUUID().slice(0, 8)}`, 4));
       const queued = await h.searchRuns.start(userId, {});
-      // Another tab used the free match before the worker got to it.
-      await h.userState.claimFreeMatch(userId);
+      // Another tab used the free scores before the worker got to them.
+      await setFreeScoresUsed(userId, FREE_SCORES);
       await h.scheduler.take()();
 
       const run = await h.searchRuns.get(userId, queued.id);
-      expect(run.freeMatch).toMatchObject({
-        status: 'unavailable',
-        reason: 'FREE_MATCH_UNAVAILABLE',
-      });
+      expect(run.freeMatch).toBeNull();
       expect(run.autoScore).toMatchObject({
         status: 'queued',
         candidates: 12,
         inOtherRuns: 0,
         queued: 12,
       });
+      expect((await autoRunOf(queued.id))!.free).toBe(false);
       h.scheduler.clear();
     });
 
@@ -4476,8 +4854,8 @@ describe('job runs on a real database (5899)', () => {
       expect(await autoRunOf(queued.id)).toBeNull();
     });
 
-    it('skips a user with fewer than 3 profile sections', async () => {
-      const userId = await createUser({ balanceCents: 1000 });
+    it('skips a user with no filled profile section', async () => {
+      const userId = await createUser({ balanceCents: 1000, profile: false });
       await setDraft(userId, queries(`thin ${randomUUID().slice(0, 8)}`, 1));
       const queued = await h.searchRuns.start(userId, {});
       await h.scheduler.take()();
@@ -5061,7 +5439,11 @@ describe('job runs on a real database (5899)', () => {
 
     /** A user with a small profile: one experience and one skill. */
     async function withProfile(balanceCents: number): Promise<string> {
-      const userId = await createUser({ balanceCents });
+      const userId = await createUser({
+        balanceCents,
+        profile: false,
+        freeScores: true,
+      });
       for (const [section, data] of [
         [
           SectionType.EXPERIENCE,
@@ -5152,7 +5534,7 @@ describe('job runs on a real database (5899)', () => {
       expect(suggested.charge.costCents).toBe(costOf([SUGGEST_USAGE]));
     });
 
-    it('builds again for free while the free match is unused, then charges a build after it, and serves the cached list of the current profile with no call', async () => {
+    it('builds again for free while free scores are left, then charges a build once they are all used, and serves the cached list of the current profile with no call', async () => {
       const userId = await withProfile(1000);
       await h.searchDraft.build(userId, 'seed');
       const before = suggestCalls();
@@ -5162,8 +5544,8 @@ describe('job runs on a real database (5899)', () => {
       expect(suggestCalls()).toBe(before);
       expect(cached.charge).toBeNull();
 
-      // A profile edit after the free match: a paid rebuild.
-      await h.userState.claimFreeMatch(userId);
+      // A profile edit once every free score is used: a paid rebuild.
+      await setFreeScoresUsed(userId, FREE_SCORES);
       await h.prisma.profileItemVersion.create({
         data: {
           auth0_user_id: userId,
@@ -5202,7 +5584,7 @@ describe('job runs on a real database (5899)', () => {
 
     it('refuses a paid build the balance does not cover with 402, and writes nothing', async () => {
       const userId = await withProfile(0);
-      await h.userState.claimFreeMatch(userId);
+      await setFreeScoresUsed(userId, FREE_SCORES);
       const before = suggestCalls();
 
       await expect(h.searchDraft.build(userId, 'seed')).rejects.toBeInstanceOf(
@@ -5435,7 +5817,6 @@ describe('job runs on a real database (5899)', () => {
       await h.prisma.savedJobSearch.create({
         data: { auth0_user_id: userId, name: 'kept search', queries: ['x'] },
       });
-      await h.userState.claimFreeMatch(userId);
       await insertMatchRun(userId, { status: 'completed' });
       await h.prisma.jobSearchRun.create({
         data: { auth0_user_id: userId, status: 'completed', queries: ['x'] },
@@ -5480,82 +5861,26 @@ describe('job runs on a real database (5899)', () => {
         ).not.toContain(userId);
       }
 
-      await expect(h.userState.claimFreeMatch(userId)).rejects.toBeInstanceOf(
-        Prisma.PrismaClientKnownRequestError,
-      );
+      await expect(
+        h.prisma.$transaction((tx) =>
+          h.userState.takeFreeScoresTx(tx, userId, 1),
+        ),
+      ).rejects.toBeInstanceOf(Prisma.PrismaClientKnownRequestError);
       expect(await jobsRowsOf(userId)).toEqual([0, 0, 0, 0, 0, 0]);
     });
   });
 
   describe('recovery', () => {
-    it('keeps a started free match the worker stores between the reads and the update of a recovery', async () => {
-      const userId = await createUser({ freeEligible: true });
-      const run = await h.prisma.jobSearchRun.create({
-        data: {
-          auth0_user_id: userId,
-          status: 'running',
-          queries: ['race'],
-          auto_free_match: true,
-          lease_expires_at: new Date(Date.now() - 1000),
-        },
-      });
-      const started = {
-        status: 'started',
-        matchRunId: randomUUID(),
-        postingIds: [randomUUID()],
-        reason: null,
-      };
-      // Right after the recovery reads the claim, the (throttled) worker
-      // claims the free match and stores the started outcome by id.
-      const { prisma } = h;
-      const racing = new Proxy(prisma, {
-        get(target, property) {
-          if (property !== 'jobsFreeMatchClaim') {
-            return Reflect.get(target, property) as unknown;
-          }
-          return {
-            findUnique: async (
-              args: Prisma.JobsFreeMatchClaimFindUniqueArgs,
-            ) => {
-              const read = await target.jobsFreeMatchClaim.findUnique(args);
-              await h.userState.claimFreeMatch(userId);
-              await target.jobSearchRun.updateMany({
-                where: { id: run.id },
-                data: { free_match_outcome: started },
-              });
-              return read;
-            },
-          };
-        },
-      });
-      const recovery = new SearchRunsService(
-        racing,
-        h.jobSearch,
-        undefined as unknown as SearchRunWorker,
-        h.scheduler as unknown as JobRunScheduler,
-        h.userState,
-        { warn: jest.fn() } as unknown as LoggerService,
-      );
-
-      await recovery.recoverExpired(userId);
-
-      expect(await h.searchRuns.get(userId, run.id)).toMatchObject({
-        status: 'failed',
-        error: 'INTERRUPTED',
-        freeMatch: started,
-      });
-      expect(await h.userState.isFreeMatchUsed(userId)).toBe(true);
-    });
-
-    it('only the compare-and-set winner releases the free claim of a run that used nothing', async () => {
+    it('only the compare-and-set winner gives back the free scores of a run that scored nothing', async () => {
       const userId = await createUser();
-      await h.userState.claimFreeMatch(userId);
+      // The free run took its one free score when it was queued.
+      await setFreeScoresUsed(userId, 1);
       await insertMatchRun(userId, {
         status: 'running',
         free: true,
         leaseExpiresAt: new Date(Date.now() - 1000),
       });
-      const release = jest.spyOn(h.userState, 'releaseFreeMatch');
+      const giveBack = jest.spyOn(h.userState, 'giveBackFreeScores');
 
       try {
         await Promise.all([
@@ -5563,25 +5888,29 @@ describe('job runs on a real database (5899)', () => {
           h.settlement.recoverExpired(userId),
           h.settlement.recoverExpired(userId),
         ]);
-        expect(release.mock.calls.filter(([id]) => id === userId)).toHaveLength(
-          1,
-        );
+        expect(
+          giveBack.mock.calls.filter(([, id]) => id === userId),
+        ).toHaveLength(1);
       } finally {
-        release.mockRestore();
+        giveBack.mockRestore();
       }
-      expect(await h.userState.isFreeMatchUsed(userId)).toBe(false);
+      expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES);
       const [run] = await h.prisma.jobMatchRun.findMany({
         where: { auth0_user_id: userId },
       });
       expect((await h.matchRuns.get(userId, run.id)).charge).toMatchObject({
         free: true,
         freeMatchUsed: false,
+        freeScoresUsed: 0,
       });
+      // Settled once: a later settle gives nothing back again.
+      expect(await h.settlement.settleFree(run.id)).toBe(0);
+      expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES);
     });
 
-    it('a free run that scored cached postings keeps the claim', async () => {
+    it('a free run keeps the free score of every job it scored, cached or not', async () => {
       const userId = await createUser();
-      await h.userState.claimFreeMatch(userId);
+      await setFreeScoresUsed(userId, 1);
       const run = await insertMatchRun(userId, {
         status: 'running',
         free: true,
@@ -5591,16 +5920,17 @@ describe('job runs on a real database (5899)', () => {
 
       await h.settlement.recoverExpired(userId);
 
-      expect(await h.userState.isFreeMatchUsed(userId)).toBe(true);
+      expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES - 1);
       expect((await h.matchRuns.get(userId, run.id)).charge).toMatchObject({
         free: true,
         freeMatchUsed: true,
+        freeScoresUsed: 1,
       });
     });
 
-    it('a free run that scored nothing but used tokens keeps the claim and says so', async () => {
+    it('a free run that scored nothing but used tokens gives its free scores back and says so', async () => {
       const userId = await createUser();
-      await h.userState.claimFreeMatch(userId);
+      await setFreeScoresUsed(userId, 1);
       const run = await insertMatchRun(userId, {
         status: 'running',
         free: true,
@@ -5610,12 +5940,13 @@ describe('job runs on a real database (5899)', () => {
 
       const dto = await h.matchRuns.get(userId, run.id);
 
-      expect(await h.userState.isFreeMatchUsed(userId)).toBe(true);
+      expect(await h.userState.freeScoresLeft(userId)).toBe(FREE_SCORES);
       expect(dto).toMatchObject({ status: 'failed', scored: 0 });
       expect(dto.charge).toMatchObject({
         free: true,
         costCents: 0,
-        freeMatchUsed: true,
+        freeMatchUsed: false,
+        freeScoresUsed: 0,
       });
     });
 
@@ -5641,7 +5972,7 @@ describe('job runs on a real database (5899)', () => {
       expect(searchDto).toMatchObject({
         status: 'failed',
         error: 'INTERRUPTED',
-        freeMatch: { status: 'no_results' },
+        freeMatch: null,
       });
       // Waiting is not a failure: the read pumps its idle lane.
       expect(active.runs).toEqual([

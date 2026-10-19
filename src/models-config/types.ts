@@ -1,12 +1,20 @@
 export interface LlmSimpleCost {
   promptTokensPerDollar: number;
   completionTokensPerDollar: number;
+  /** Prompt cache reads; without it they bill at the full prompt rate. */
+  cacheReadTokensPerDollar?: number;
+  /** Prompt cache writes with the 5-minute TTL; without it, 1.25x prompt. */
+  cacheWriteTokensPerDollar?: number;
 }
 
 export interface LlmTieredCost {
   upTo: number; // Max prompt tokens for this tier
   promptTokensPerDollar: number;
   completionTokensPerDollar: number;
+  /** Prompt cache reads; without it they bill at the full prompt rate. */
+  cacheReadTokensPerDollar?: number;
+  /** Prompt cache writes with the 5-minute TTL; without it, 1.25x prompt. */
+  cacheWriteTokensPerDollar?: number;
 }
 
 export type LlmCost = LlmSimpleCost | LlmTieredCost[];

@@ -8,7 +8,7 @@ import {
 import { PrismaService } from '../../database/prisma.service';
 import { LoggerService } from '../../logger/logger.service';
 import { accountNotFoundError } from '../dto/jobs-http-errors';
-import { SUGGEST_LOCK_MS } from './core/jobs-dashboard.constants';
+import { FREE_SCORES, SUGGEST_LOCK_MS } from './core/jobs-dashboard.constants';
 import { isJsonObject } from './json-object.util';
 import {
   ACTIVE_RUN_STATUSES,
@@ -52,8 +52,8 @@ const CONTENT_CHECKED_SECTIONS = new Set<SectionType>([
 ]);
 
 /**
- * Per-user Jobs For You state: the one-time free match claim, preference
- * entries (the cached query build), profile completeness and the per-user
+ * Per-user Jobs For You state: the free scores, preference entries (the
+ * cached query build), profile completeness and the per-user
  * billed-operation lock.
  */
 @Injectable()
@@ -92,67 +92,70 @@ export class JobsUserStateService {
     ).length;
   }
 
-  /** Whether the user has already used (claimed) the free match. */
-  async isFreeMatchUsed(userId: string): Promise<boolean> {
-    const claim = await this.prisma.jobsFreeMatchClaim.findUnique({
+  /**
+   * How many of the {@link FREE_SCORES} free scores the user has left
+   * (none used without a row). Pass the transaction client of
+   * {@link withBilledOperationLock} when deciding under the lock.
+   */
+  async freeScoresLeft(
+    userId: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<number> {
+    const row = await client.jobsFreeMatchClaim.findUnique({
       where: { auth0_user_id: userId },
-      select: { auth0_user_id: true },
+      select: { jobs_used: true },
     });
-    return claim !== null;
+    return Math.max(0, FREE_SCORES - (row?.jobs_used ?? 0));
   }
 
   /**
-   * Atomically claims the one-time free match.
+   * Takes `count` free scores inside the caller's transaction, all or none:
+   * one `INSERT ... ON CONFLICT DO UPDATE` adds them to `jobs_used` only
+   * while the total stays within {@link FREE_SCORES} (a missing row is
+   * created), so whatever runs concurrently, more than are left are never
+   * taken, and the statement never raises on a conflict. Callers decide
+   * `count` from {@link freeScoresLeft} read under the billed-operation
+   * lock, where every take of the user happens. The take commits or rolls
+   * back with the transaction.
    *
-   * The claim is a row keyed by user id, so the insert itself is the lock:
-   * of two concurrent claims (even on different instances) exactly one
-   * succeeds, and the other hits the primary key.
-   *
-   * @returns `true` when this call claimed it, `false` when it was already used
+   * @returns whether they were taken
    */
-  async claimFreeMatch(userId: string): Promise<boolean> {
-    try {
-      await this.prisma.jobsFreeMatchClaim.create({
-        data: { auth0_user_id: userId },
-      });
-      return true;
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        return false;
-      }
-      throw error;
-    }
-  }
-
-  /**
-   * {@link claimFreeMatch} inside the caller's transaction: an
-   * `INSERT ... ON CONFLICT DO NOTHING`, so a claim already taken never
-   * raises (a `P2002` would abort the transaction). The claim commits or
-   * rolls back with the transaction.
-   *
-   * @returns `true` when this transaction claimed it
-   */
-  async claimFreeMatchTx(
+  async takeFreeScoresTx(
     tx: Prisma.TransactionClient,
     userId: string,
+    count: number,
   ): Promise<boolean> {
-    const claimed = await tx.$queryRaw<Array<{ auth0_user_id: string }>>`
-      INSERT INTO "user_content"."jobs_free_match_claims" (auth0_user_id, claimed_at)
-      VALUES (${userId}, CURRENT_TIMESTAMP)
-      ON CONFLICT (auth0_user_id) DO NOTHING
-      RETURNING auth0_user_id
+    if (!Number.isInteger(count) || count <= 0 || count > FREE_SCORES) {
+      return false;
+    }
+    const taken = await tx.$queryRaw<Array<{ jobs_used: number }>>`
+      INSERT INTO "user_content"."jobs_free_match_claims" (auth0_user_id, claimed_at, jobs_used)
+      VALUES (${userId}, CURRENT_TIMESTAMP, ${count})
+      ON CONFLICT (auth0_user_id) DO UPDATE
+        SET jobs_used = "jobs_free_match_claims".jobs_used + EXCLUDED.jobs_used
+        WHERE "jobs_free_match_claims".jobs_used + EXCLUDED.jobs_used <= ${FREE_SCORES}
+      RETURNING jobs_used
     `;
-    return claimed.length === 1;
+    return taken.length === 1;
   }
 
-  /** Gives the free match back (no job could be scored). Idempotent. */
-  async releaseFreeMatch(userId: string): Promise<void> {
-    await this.prisma.jobsFreeMatchClaim.deleteMany({
-      where: { auth0_user_id: userId },
-    });
+  /**
+   * Gives `count` free scores back (the jobs a free run did not score),
+   * never below none used; a user without a row has none to give back.
+   */
+  async giveBackFreeScores(
+    client: Prisma.TransactionClient,
+    userId: string,
+    count: number,
+  ): Promise<void> {
+    if (count <= 0) {
+      return;
+    }
+    await client.$executeRaw`
+      UPDATE "user_content"."jobs_free_match_claims"
+      SET jobs_used = GREATEST(0, jobs_used - ${count})
+      WHERE auth0_user_id = ${userId}
+    `;
   }
 
   /**
@@ -208,7 +211,7 @@ export class JobsUserStateService {
    * example a `P2002`) cannot run another statement, so:
    * - inside `fn`, read what could conflict first (see {@link activeRuns})
    *   and decide from that read, or use `ON CONFLICT` (see
-   *   {@link claimFreeMatchTx});
+   *   {@link takeFreeScoresTx});
    * - handle a `P2002` only around this call, with a fresh query outside the
    *   transaction.
    *

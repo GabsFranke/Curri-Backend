@@ -9,7 +9,10 @@
  * sites with the real search service and query log (a slow site, a warm
  * board site, a site that needs the end user); and on 300,000 postings
  * the base read walks `job_postings_latest_idx` with no sort, in under
- * 200 ms.
+ * 200 ms. Also the board import into a signed-in user's inbox
+ * (`board-import.service.ts`): the board's jobs in its order, its filters,
+ * its searches, the rows already in the inbox left as they are, and a job
+ * on two sites kept under the copy the user has.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -26,6 +29,9 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../../database/prisma.service';
 import type { LoggerService } from '../../logger/logger.service';
 import { FeedWhereResolver } from '../dashboard/core/feed-where.resolver';
+import { FEED_MAX_POSTINGS } from '../dashboard/core/jobs-dashboard.constants';
+import { BoardImportService } from '../dashboard/feed/board-import.service';
+import { RunResultsWriter } from '../dashboard/runs/run-results.writer';
 import type { SalaryOptionsService } from '../dashboard/feed/salary-options.service';
 import type {
   JobProvider,
@@ -46,8 +52,10 @@ import type { JobBoardFeedQueryDto } from './dto/job-board-query.dto';
 import {
   BOARD_SEARCH_WAIT_MS,
   JobBoardFeedService,
+  boardVisibleSql,
   latestJobsSql,
 } from './job-board-feed.service';
+import { JobBoardStatsService } from './job-board-stats.service';
 import { JobBoardWhereResolver } from './job-board-where.resolver';
 
 jest.setTimeout(600_000);
@@ -74,6 +82,12 @@ const BULK_PAID = `zz-board-test-${RUN}-bulk-paid`;
 const FAST = `zz-board-test-${RUN}-fast`;
 const SLOW = `zz-board-test-${RUN}-slow`;
 const END_USER = `zz-board-test-${RUN}-end-user`;
+/** The board stats' own postings, counted apart from the others. */
+const STATS = `zz-board-test-${RUN}-stats`;
+/** Company job board sites of the stats' check date (board_index_sites). */
+const STATS_SITES = [`${STATS}-warm-old`, `${STATS}-warm`, `${STATS}-cold`];
+/** Exactly 2,000 jobs, then one more: when the base counts as capped. */
+const CAP = `zz-board-test-${RUN}-cap`;
 const SOURCES = [
   BOARD,
   OPEN,
@@ -84,6 +98,8 @@ const SOURCES = [
   FAST,
   SLOW,
   END_USER,
+  STATS,
+  CAP,
 ];
 const USER = `auth0|board-test-${RUN}`;
 const DAY = 24 * 60 * 60 * 1000;
@@ -452,9 +468,32 @@ describe('the public job board on a real database (5899)', () => {
     });
   });
 
+  /** Users of the board import, each with an empty inbox. */
+  const importUsers: string[] = [];
+  async function importUser(): Promise<string> {
+    const userId = `${USER}-import-${importUsers.length}`;
+    await prisma.appUser.create({
+      data: {
+        auth0_user_id: userId,
+        email: `${RUN}-import-${importUsers.length}@board.test`,
+      },
+    });
+    importUsers.push(userId);
+    return userId;
+  }
+
+  /** The inbox of a user, in its relevance order. */
+  const inboxOf = (userId: string) =>
+    prisma.userJobState.findMany({
+      where: { auth0_user_id: userId },
+      orderBy: { relevance_rank: 'asc' },
+    });
+
   afterAll(async () => {
     // Cascades to its job states.
-    await prisma.appUser.deleteMany({ where: { auth0_user_id: USER } });
+    await prisma.appUser.deleteMany({
+      where: { auth0_user_id: { in: [USER, ...importUsers] } },
+    });
     // Cascades to their listings.
     await prisma.jobPosting.deleteMany({ where: { source: { in: SOURCES } } });
     await prisma.providerQueryFetch.deleteMany({
@@ -463,8 +502,20 @@ describe('the public job board on a real database (5899)', () => {
     await prisma.companyBoard.deleteMany({
       where: { site: { in: [BOARD, BULK_BOARD] } },
     });
+    await prisma.boardIndexSite.deleteMany({
+      where: { site: { in: STATS_SITES } },
+    });
     await prisma.$disconnect();
   });
+
+  /** Board stats over `sources`, counted fresh (a new service has no kept numbers). */
+  function statsService(sources: string[]): JobBoardStatsService {
+    return new JobBoardStatsService(
+      asService,
+      { getPublicBoardSources: () => sources } as unknown as JobSearchService,
+      logger,
+    );
+  }
 
   describe('the base rule', () => {
     let base: string[];
@@ -532,6 +583,124 @@ describe('the public job board on a real database (5899)', () => {
         'par5',
       ]);
     });
+  });
+
+  describe('the board stats', () => {
+    beforeAll(async () => {
+      const readYesterday = await board('stats-read-yesterday', 1);
+      const stats = { source: STATS };
+      // Counted: one company spelled two ways, another, two placeholders, a board job.
+      await posting('statsAcmeInc', { ...stats, company: 'Acme, Inc.' });
+      await posting('statsAcmeCaps', { ...stats, company: 'ACME' });
+      await posting('statsAcmeLabs', { ...stats, company: 'Acme Labs' });
+      await posting('statsConfidential', { ...stats, company: 'Confidential' });
+      await posting('statsUnknown', { ...stats, company: 'Unknown Company' });
+      await posting('statsBoard', {
+        ...stats,
+        company: 'Board Co',
+        lastSeenDaysAgo: 30,
+        boards: [readYesterday],
+      });
+      // Not counted: the rule leaves each one out.
+      const hidden = { ...stats, company: 'Hidden Co' };
+      await posting('statsOld', { ...hidden, postedDaysAgo: 31 });
+      await posting('statsExpired', { ...hidden, expiresInDays: -1 });
+      await posting('statsUnseen', { ...hidden, lastSeenDaysAgo: 15 });
+      await posting('statsUndescribed', {
+        ...hidden,
+        description: '',
+        descriptionComplete: false,
+      });
+      await posting('statsPaid', { source: PAID, company: 'Paid Stats Co' });
+
+      // The check date: the oldest run of a warm site; a cold site never counts.
+      await prisma.boardIndexSite.createMany({
+        data: [
+          {
+            site: STATS_SITES[0],
+            warm_at: new Date('2000-01-05T00:00:00.000Z'),
+            last_run_at: new Date('2000-01-10T06:00:00.000Z'),
+          },
+          {
+            site: STATS_SITES[1],
+            warm_at: new Date('2000-01-05T00:00:00.000Z'),
+            last_run_at: new Date('2000-02-10T06:00:00.000Z'),
+          },
+          {
+            site: STATS_SITES[2],
+            warm_at: null,
+            last_run_at: new Date('1999-01-01T00:00:00.000Z'),
+          },
+        ],
+      });
+    });
+
+    it('counts the jobs the rule lets through and their companies by stack key, with the oldest warm site run', async () => {
+      const stats = await statsService([STATS]).stats();
+
+      expect(stats).toMatchObject({
+        // Acme, Inc.; ACME; Acme Labs; Confidential; Unknown Company; Board Co.
+        jobs: 6,
+        // acme, acme labs, board co: placeholders name no company.
+        companies: 3,
+        checkedAt: '2000-01-10T06:00:00.000Z',
+      });
+      expect(Date.parse(stats.computedAt)).toBeGreaterThan(Date.now() - 60_000);
+    });
+
+    it("counts the board list's own postings, a job on two sites twice", async () => {
+      const service = boardService();
+      const listed = await boardIds(service);
+      const stats = await statsService([BOARD, OPEN, EXCERPT]).stats();
+
+      // dupBoard and dupOpen are one job on the list, two rows in the count.
+      expect(listed).toHaveLength(22);
+      expect(stats.jobs).toBe(listed.length + 1);
+      // Age, Seen, Text, Dup, Stackwise (two spellings), Initech, Parity One to Six.
+      expect(stats.companies).toBe(12);
+      await expect(service.getFeed({})).resolves.toMatchObject({
+        baseCapped: false,
+      });
+    });
+  });
+
+  it('is capped only when more than 2,000 jobs match: not at exactly 2,000, and at 2,001 it keeps the newest 2,000', async () => {
+    const urlPrefix = `https://jobs.example/${RUN}/cap/`;
+    const seed = (from: number, to: number) => prisma.$executeRaw`
+      INSERT INTO "user_content"."job_postings"
+        (id, source, external_id, title, company, description, url,
+         posted_at, content_hash, search_words, first_seen_at, last_seen_at,
+         updated_at)
+      SELECT gen_random_uuid()::text, ${CAP}, 'cap-' || n, 'Cap Engineer ' || n,
+             'Cap Co ' || (n % 50), 'The text.',
+             ${urlPrefix}::text || n,
+             now() AT TIME ZONE 'UTC' - make_interval(mins => n),
+             'hash', ARRAY['engineer'],
+             now() AT TIME ZONE 'UTC' - interval '2 days',
+             now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+      FROM generate_series(${from}::int, ${to}::int) AS n
+    `;
+    await seed(1, 2000);
+    const exact = await boardService([CAP]).getFeed({});
+    expect(exact).toMatchObject({
+      total: 2000,
+      baseTotal: 2000,
+      baseCapped: false,
+    });
+
+    // The 2,001st is the oldest: it is the extra row, never listed.
+    await seed(2001, 2001);
+    const over = await boardService([CAP]).getFeed({ limit: 50, page: 40 });
+    expect(over).toMatchObject({
+      total: 2000,
+      baseTotal: 2000,
+      baseCapped: true,
+      hasMore: false,
+    });
+    expect(over.items.map((item) => item.job.title)).not.toContain(
+      'Cap Engineer 2001',
+    );
+    await prisma.jobPosting.deleteMany({ where: { source: CAP } });
   });
 
   it('sorts by found (posted, else first seen) and by posted (undated last)', async () => {
@@ -726,6 +895,214 @@ describe('the public job board on a real database (5899)', () => {
     expect(index?.indexdef).toBe(
       'CREATE INDEX job_postings_latest_idx ON user_content.job_postings USING btree (COALESCE(posted_at, first_seen_at) DESC, id)',
     );
+  });
+
+  describe('board import into the inbox', () => {
+    const importer = () =>
+      new BoardImportService(asService, boardService(), new RunResultsWriter());
+
+    it("brings the board's latest jobs into an empty inbox in the board's order, found now, with no search run", async () => {
+      const userId = await importUser();
+      const latest = await boardIds(boardService());
+
+      expect(await importer().importBoard(userId, {})).toEqual({
+        added: latest.length,
+      });
+
+      const inbox = await inboxOf(userId);
+      expect(inbox.map((row) => row.posting_id)).toEqual(latest);
+      expect(inbox.map((row) => row.relevance_rank)).toEqual(
+        latest.map((_, rank) => rank),
+      );
+      for (const row of inbox) {
+        expect(row).toMatchObject({
+          last_run_id: null,
+          seen_at: null,
+          saved_at: null,
+          match_overall: null,
+        });
+        expect(row.first_found_at.getTime()).toBe(row.last_found_at.getTime());
+      }
+    });
+
+    it("applies the board's filters, in the board's order", async () => {
+      const userId = await importUser();
+      const remote = await boardIds(boardService(), { remote: true });
+      expect(remote.length).toBeGreaterThan(0);
+
+      const result = await importer().importBoard(userId, { remote: true });
+
+      expect(result).toEqual({ added: remote.length });
+      expect((await inboxOf(userId)).map((row) => row.posting_id)).toEqual(
+        remote,
+      );
+    });
+
+    it('never touches a row already in the inbox, and a second import adds nothing', async () => {
+      const userId = await importUser();
+      const kept = await prisma.userJobState.create({
+        data: {
+          auth0_user_id: userId,
+          posting_id: ids.par1,
+          first_found_at: daysAgo(9),
+          last_found_at: daysAgo(9),
+          relevance_rank: 7,
+          seen_at: daysAgo(8),
+          saved_at: daysAgo(8),
+          applied_at: daysAgo(7),
+          match_overall: 82,
+          match_tier: 'strong',
+        },
+      });
+      const latest = await boardIds(boardService());
+      expect(latest).toContain(ids.par1);
+
+      expect(await importer().importBoard(userId, {})).toEqual({
+        added: latest.length - 1,
+      });
+      expect(await importer().importBoard(userId, {})).toEqual({ added: 0 });
+
+      expect(
+        await prisma.userJobState.findUniqueOrThrow({ where: { id: kept.id } }),
+      ).toEqual(kept);
+      expect(
+        await prisma.userJobState.count({ where: { auth0_user_id: userId } }),
+      ).toBe(latest.length);
+    });
+
+    it('adds no second row for a job on two sites the user applied to under the copy the board dropped, and leaves the job out when that copy is hidden', async () => {
+      const latest = await boardIds(boardService());
+      expect(latest).toContain(ids.dupBoard);
+      expect(latest).not.toContain(ids.dupOpen);
+      const applied = await importUser();
+      const appliedRow = await prisma.userJobState.create({
+        data: {
+          auth0_user_id: applied,
+          posting_id: ids.dupOpen,
+          first_found_at: daysAgo(9),
+          last_found_at: daysAgo(9),
+          applied_at: daysAgo(7),
+        },
+      });
+      const hidden = await importUser();
+      await prisma.userJobState.create({
+        data: {
+          auth0_user_id: hidden,
+          posting_id: ids.dupOpen,
+          first_found_at: daysAgo(9),
+          last_found_at: daysAgo(9),
+          hidden_at: daysAgo(7),
+        },
+      });
+
+      for (const userId of [applied, hidden]) {
+        expect(await importer().importBoard(userId, {})).toEqual({
+          added: latest.length - 1,
+        });
+        const inbox = (await inboxOf(userId)).map((row) => row.posting_id);
+        expect(inbox).toHaveLength(latest.length);
+        expect(inbox).toContain(ids.dupOpen);
+        expect(inbox).not.toContain(ids.dupBoard);
+      }
+      expect(
+        await prisma.userJobState.findUniqueOrThrow({
+          where: { id: appliedRow.id },
+        }),
+      ).toEqual(appliedRow);
+    });
+
+    it('keeps the inbox within its cap: the import prunes the oldest plain rows in its transaction, never a kept one', async () => {
+      const userId = await importUser();
+      // A full inbox of an older search: plain rows of a paid source (never
+      // on the board), the oldest one saved.
+      await prisma.$executeRaw`
+        INSERT INTO "user_content"."job_postings"
+          (id, source, external_id, title, company, description,
+           description_complete, url, content_hash, search_words,
+           first_seen_at, last_seen_at, updated_at)
+        SELECT gen_random_uuid()::text, ${PAID}, 'cap-' || n, 'Engineer',
+               'Cap Co', 'The text.', true, 'https://cap.example/' || n,
+               'hash', ARRAY['engineer'],
+               now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC',
+               now() AT TIME ZONE 'UTC'
+        FROM generate_series(1, ${FEED_MAX_POSTINGS}) AS n
+      `;
+      await prisma.$executeRaw`
+        INSERT INTO "user_content"."user_job_states"
+          (id, auth0_user_id, posting_id, first_found_at, last_found_at,
+           relevance_rank, saved_at, updated_at)
+        SELECT gen_random_uuid()::text, ${userId}, p.id,
+               now() AT TIME ZONE 'UTC' - interval '5 days',
+               now() AT TIME ZONE 'UTC' - interval '5 days',
+               substring(p.external_id from 5)::int - 1,
+               CASE WHEN p.external_id = ${`cap-${FEED_MAX_POSTINGS}`}
+                    THEN now() AT TIME ZONE 'UTC' END,
+               now() AT TIME ZONE 'UTC'
+        FROM "user_content"."job_postings" p
+        WHERE p.source = ${PAID} AND p.external_id LIKE 'cap-%'
+      `;
+      const latest = await boardIds(boardService());
+
+      expect(await importer().importBoard(userId, {})).toEqual({
+        added: latest.length,
+      });
+
+      const inbox = await prisma.userJobState.findMany({
+        where: { auth0_user_id: userId },
+        select: { posting_id: true, saved_at: true },
+      });
+      // The saved row stays beyond the cap.
+      expect(inbox).toHaveLength(FEED_MAX_POSTINGS + 1);
+      const kept = new Set(inbox.map((row) => row.posting_id));
+      expect(latest.every((id) => kept.has(id))).toBe(true);
+      expect(inbox.filter((row) => row.saved_at !== null)).toHaveLength(1);
+      const plainLeft = await prisma.userJobState.count({
+        where: {
+          auth0_user_id: userId,
+          saved_at: null,
+          posting: { source: PAID },
+        },
+      });
+      expect(plainLeft).toBe(FEED_MAX_POSTINGS - latest.length);
+    });
+
+    it('skips a posting deleted between the board read and the insert, inserting the others', async () => {
+      const userId = await importUser();
+      const latest = await boardIds(boardService());
+      const gone = 'a7f3c1de-0000-4000-8000-000000000000';
+      const board = boardService();
+      jest.spyOn(board, 'orderedIds').mockResolvedValue({
+        ids: [latest[0], gone, ...latest.slice(1)],
+        copies: {},
+      });
+
+      expect(
+        await new BoardImportService(
+          asService,
+          board,
+          new RunResultsWriter(),
+        ).importBoard(userId, {}),
+      ).toEqual({ added: latest.length });
+
+      const inbox = await inboxOf(userId);
+      expect(inbox.map((row) => row.posting_id)).toEqual(latest);
+      // Each keeps its place in the board's list.
+      expect(inbox.map((row) => row.relevance_rank)).toEqual([
+        0,
+        ...latest.slice(1).map((_, index) => index + 2),
+      ]);
+    });
+
+    it('answers 404 ACCOUNT_NOT_FOUND for a user with no account row, writing nothing', async () => {
+      const nobody = `${USER}-nobody`;
+
+      await expect(importer().importBoard(nobody, {})).rejects.toMatchObject({
+        response: { code: 'ACCOUNT_NOT_FOUND' },
+      });
+      expect(
+        await prisma.userJobState.count({ where: { auth0_user_id: nobody } }),
+      ).toBe(0);
+    });
   });
 
   describe('visitor searches (stub job sites, the real search service)', () => {
@@ -1026,6 +1403,33 @@ describe('the public job board on a real database (5899)', () => {
       expect(once.flat()).toHaveLength(4);
     });
 
+    it("imports a board search's jobs in the order the search found them, its filters on top, never one without its text", async () => {
+      const importer = new BoardImportService(
+        asService,
+        boardOver(searchService([new FastSite()])),
+        new RunResultsWriter(),
+      );
+      const all = await importUser();
+      const remote = await importUser();
+
+      expect(await importer.importBoard(all, { q: ['import qa'] })).toEqual({
+        added: 4,
+      });
+      expect(
+        await importer.importBoard(remote, { q: ['import qa'], remote: true }),
+      ).toEqual({ added: 1 });
+
+      const namesOf = async (userId: string) =>
+        externalIds((await inboxOf(userId)).map((row) => row.posting_id));
+      expect(await namesOf(all)).toEqual([
+        'import qa-1',
+        'import qa-2',
+        'import qa-3',
+        'import qa-4',
+      ]);
+      expect(await namesOf(remote)).toEqual(['import qa-2']);
+    });
+
     it('joins the facets to the running call of the feed when both carry remote (one call, the same search)', async () => {
       const slow = new SlowSite();
       const board = boardOver(searchService([slow]));
@@ -1143,7 +1547,8 @@ describe('the public job board on a real database (5899)', () => {
         ]);
       }
       expect(walk).toBeDefined();
-      expect(walk?.['Actual Rows']).toBe(2000);
+      // 2,000 kept and one more that only says more jobs match.
+      expect(walk?.['Actual Rows']).toBe(2001);
       expect(nodes.map((node) => node['Node Type'])).not.toContain('Sort');
       expect(
         nodes.map((node) => node['Node Type']).includes('Incremental Sort'),
@@ -1156,7 +1561,7 @@ describe('the public job board on a real database (5899)', () => {
           latestJobsSql([BULK_BOARD], new Date(), 30),
         );
         times.push(performance.now() - start);
-        expect(rows).toHaveLength(2000);
+        expect(rows).toHaveLength(2001);
       }
       const feedTimes: number[] = [];
       for (let run = 0; run < 5; run += 1) {
@@ -1165,7 +1570,28 @@ describe('the public job board on a real database (5899)', () => {
         const feed = await boardService([BULK_BOARD]).getFeed({ stack: true });
         feedTimes.push(performance.now() - start);
         expect(feed.total).toBe(2000);
+        expect(feed).toMatchObject({ baseCapped: true, baseTotal: 2000 });
       }
+      // The board stats count the whole visible set, past the list's cap.
+      const statsStart = performance.now();
+      const stats = await statsService([BULK_BOARD]).stats();
+      const statsMs = performance.now() - statsStart;
+      const [recount] = await prisma.$queryRaw<
+        Array<{ jobs: number; companies: number }>
+      >(Prisma.sql`
+        SELECT count(*)::int AS jobs, count(DISTINCT p.company)::int AS companies
+        FROM "user_content"."job_postings" p
+        WHERE ${boardVisibleSql('p', [BULK_BOARD], new Date(), 30)}
+      `);
+      console.info(
+        `Board stats on 300,000 postings: ${stats.jobs} jobs from ${stats.companies} companies, counted in ${statsMs.toFixed(0)} ms`,
+      );
+      expect(stats.jobs).toBe(recount.jobs);
+      expect(stats.jobs).toBeGreaterThan(2000);
+      // Generous: about 1.5 s on this seed; a regression shows long before the 30 s statement timeout.
+      expect(statsMs).toBeLessThan(10_000);
+      // "Bulk 0" to "Bulk 4999": one key each.
+      expect(stats.companies).toBe(recount.companies);
       const median = (values: number[]) =>
         [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
       console.info(

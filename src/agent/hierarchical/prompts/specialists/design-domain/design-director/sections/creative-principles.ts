@@ -164,18 +164,18 @@ Some users will have all sections, others only 3-4. Your layout should:
 
 ## Typography Palette
 
-Choose from these Google Fonts combinations, or create your own pairing:
+Choose from these Google Fonts combinations, or pair other fonts from the Available Fonts list:
 
 ### Serif + Sans Combinations
 - **Playfair Display + Source Sans Pro** - Elegant, editorial, sophisticated
 - **Merriweather + Open Sans** - Traditional, readable, trustworthy
-- **Lora + Roboto** - Warm, approachable, modern
+- **PT Serif + Roboto** - Warm, approachable, modern
 - **Crimson Text + Lato** - Classic, refined, professional
 
 ### Sans + Sans Combinations
 - **Raleway + Roboto** - Modern, corporate, clean (used in "The Executive")
 - **Montserrat + Open Sans** - Clean, versatile, contemporary
-- **Poppins + Inter** - Geometric, friendly, tech-forward
+- **Montserrat + Inter** - Geometric, friendly, tech-forward
 - **Raleway + Lato** - Elegant, spacious, professional
 
 ### Unified Typography
@@ -183,12 +183,6 @@ Choose from these Google Fonts combinations, or create your own pairing:
 - **Roboto** - Friendly, open, versatile
 - **Open Sans** - Humanist, warm, accessible
 - **Lato** - Balanced, professional, clean
-
-### With Monospace Accents
-Any of the above + **Roboto Mono** or **Source Code Pro** for:
-- Technical details (code, URLs, technical skills)
-- Date ranges or metadata
-- Creating visual contrast
 
 ### Typography Principles
 - **Contrast creates hierarchy**: Pair fonts with different personalities

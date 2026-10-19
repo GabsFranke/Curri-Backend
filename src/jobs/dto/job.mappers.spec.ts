@@ -1151,7 +1151,7 @@ describe('toSearchRunDto', () => {
     ).toBe('failed');
   });
 
-  it('reports a requested free match until the worker stores an outcome', () => {
+  it('reports no free match for a run without a stored one (search runs no longer start one)', () => {
     expect(
       toSearchRunDto(
         searchRun({
@@ -1160,12 +1160,7 @@ describe('toSearchRunDto', () => {
           started_at: null,
         }),
       ).freeMatch,
-    ).toEqual({
-      status: 'requested',
-      matchRunId: null,
-      postingIds: [],
-      reason: null,
-    });
+    ).toBeNull();
   });
 
   it('maps a stored free match outcome and the error code', () => {
@@ -1278,6 +1273,7 @@ describe('toMatchRunDto', () => {
       jobsMatched: 2,
       cachedJobs: 1,
       freeMatchUsed: false,
+      freeScoresUsed: 0,
     });
   });
 
@@ -1300,31 +1296,28 @@ describe('toMatchRunDto', () => {
   });
 
   it.each([
-    ['scored a job', { scored: 1 }, true],
+    ['scored a job of 3', { scored: 1 }, true, 1],
+    ['scored all 3', { scored: 3 }, true, 3],
     [
-      'scored nothing but used tokens',
+      'scored nothing but used tokens (the 3 free scores went back)',
       {
         scored: 0,
         usage: [
           { model: 'quality-model', promptTokens: 9, completionTokens: 1 },
         ],
       },
-      true,
-    ],
-    ['used nothing (the free match was given back)', { scored: 0 }, false],
-    [
-      'recorded only malformed usage',
-      { scored: 0, usage: [{ model: 'quality-model' }] },
       false,
+      0,
     ],
+    ['scored nothing', { scored: 0 }, false, 0],
   ])(
-    'reports freeMatchUsed of a terminal free run that %s',
-    (_label, overrides: Partial<JobMatchRun>, used) => {
-      expect(
-        toMatchRunDto(
-          matchRun({ status: 'completed', free: true, ...overrides }),
-        ).charge?.freeMatchUsed,
-      ).toBe(used);
+    'reports the free scores kept by a terminal free run that %s',
+    (_label, overrides: Partial<JobMatchRun>, used, kept) => {
+      const charge = toMatchRunDto(
+        matchRun({ status: 'completed', free: true, ...overrides }),
+      ).charge;
+      expect(charge?.freeMatchUsed).toBe(used);
+      expect(charge?.freeScoresUsed).toBe(kept);
     },
   );
 

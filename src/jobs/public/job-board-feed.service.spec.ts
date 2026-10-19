@@ -165,7 +165,7 @@ describe('toBoardFeedItem', () => {
 });
 
 describe('latestJobsSql', () => {
-  it('reads the public sources newest first by the index expression, at most 2,000', () => {
+  it('reads the public sources newest first by the index expression, at most 2,001 (one to tell more match)', () => {
     const sql = latestJobsSql(['ashby', 'careerjet'], NOW, 30);
     const text = sql.text.replace(/\s+/g, ' ');
 
@@ -183,7 +183,7 @@ describe('latestJobsSql', () => {
     );
     expect(sql.values[0]).toEqual(['ashby', 'careerjet']);
     expect(sql.values[1]).toEqual(daysAgo(30));
-    expect(sql.values).toContain(BOARD_BASE_MAX_ROWS);
+    expect(sql.values[sql.values.length - 1]).toBe(BOARD_BASE_MAX_ROWS + 1);
     expect(BOARD_BASE_MAX_ROWS).toBe(2000);
   });
 });
@@ -310,6 +310,33 @@ describe('JobBoardFeedService', () => {
     expect(where.resolve.mock.calls[0][0]).toEqual(['a', 'b', 'd']);
   });
 
+  it('gives the import the ids in board order with the copies merged into each, and the feed only the ids', async () => {
+    latestRows = [
+      latest('a', { company: 'Globex', title: 'Engineer', is_remote: true }),
+      latest('b'),
+      latest('c', {
+        source: 'himalayas',
+        company: 'Globex',
+        title: 'Engineer',
+        is_remote: true,
+      }),
+      latest('d'),
+    ];
+
+    await expect(service.orderedIds({}, undefined, 10)).resolves.toEqual({
+      ids: ['a', 'b', 'd'],
+      copies: { a: ['c'] },
+    });
+    await expect(service.orderedIds({}, undefined, 1)).resolves.toEqual({
+      ids: ['a'],
+      copies: { a: ['c'] },
+    });
+    await expect(service.getFeed({})).resolves.toMatchObject({
+      total: 3,
+      baseTotal: 3,
+    });
+  });
+
   it('answers with no counts and a settled search', async () => {
     const feed = await service.getFeed({});
 
@@ -318,6 +345,55 @@ describe('JobBoardFeedService', () => {
       pending: false,
       degraded: false,
       unavailable: false,
+    });
+    expect(feed.baseCapped).toBe(false);
+    expect(feed.baseTotal).toBe(3);
+  });
+
+  const rowsOf = (count: number): Row[] =>
+    Array.from({ length: count }, (_, index) => latest(`j${index}`));
+
+  it('is not capped at exactly 2,000 latest jobs: all of them are the base', async () => {
+    latestRows = rowsOf(BOARD_BASE_MAX_ROWS);
+
+    const feed = await service.getFeed({});
+
+    expect(where.resolve.mock.calls[0][0]).toHaveLength(BOARD_BASE_MAX_ROWS);
+    expect(feed).toMatchObject({
+      baseCapped: false,
+      baseTotal: BOARD_BASE_MAX_ROWS,
+    });
+  });
+
+  it('is capped when the read brings a 2,001st row, which it never lists', async () => {
+    latestRows = rowsOf(BOARD_BASE_MAX_ROWS + 1);
+
+    const feed = await service.getFeed({});
+
+    const base = where.resolve.mock.calls[0][0] as string[];
+    expect(base).toHaveLength(BOARD_BASE_MAX_ROWS);
+    expect(base).not.toContain(`j${BOARD_BASE_MAX_ROWS}`);
+    expect(feed).toMatchObject({
+      baseCapped: true,
+      baseTotal: BOARD_BASE_MAX_ROWS,
+    });
+  });
+
+  it('counts the base after duplicates are dropped, and keeps it capped by the rows read', async () => {
+    latestRows = rowsOf(BOARD_BASE_MAX_ROWS + 1);
+    // Two of the first 2,000 are one job on two sites: the base holds 1,999.
+    const twin = { company: 'Globex', title: 'Engineer', is_remote: true };
+    latestRows[0] = latest('j0', twin);
+    latestRows[1] = latest('j1', { ...twin, source: 'himalayas' });
+
+    const feed = await service.getFeed({});
+
+    expect(where.resolve.mock.calls[0][0]).toHaveLength(
+      BOARD_BASE_MAX_ROWS - 1,
+    );
+    expect(feed).toMatchObject({
+      baseCapped: true,
+      baseTotal: BOARD_BASE_MAX_ROWS - 1,
     });
   });
 
@@ -328,6 +404,7 @@ describe('JobBoardFeedService', () => {
       search.gather = jest.fn(() =>
         Promise.resolve({
           ids: ['c', 'a', 'b'],
+          copies: { a: ['a-copy'] },
           pending: true,
           degraded: false,
           unavailable: false,
@@ -348,7 +425,11 @@ describe('JobBoardFeedService', () => {
           { query: 'vue', filters: { remote: true, country: 'AR' } },
           { query: 'vue', filters: { remote: true, country: 'BR' } },
         ],
-        { waitMs: BOARD_SEARCH_WAIT_MS, client, maxIds: BOARD_BASE_MAX_ROWS },
+        {
+          waitMs: BOARD_SEARCH_WAIT_MS,
+          client,
+          maxIds: BOARD_BASE_MAX_ROWS + 1,
+        },
       );
       expect(BOARD_SEARCH_WAIT_MS).toBe(3000);
       expect(where.resolve.mock.calls[0][0]).toEqual(['c', 'a', 'b']);
@@ -360,13 +441,52 @@ describe('JobBoardFeedService', () => {
       expect(latestReads()).toHaveLength(0);
     });
 
+    it('says the base is capped when the search found more than 2,000 jobs, keeping the first 2,000, and not at exactly 2,000', async () => {
+      const ids = (count: number) =>
+        Array.from({ length: count }, (_, index) => `s${index}`);
+      const found = (count: number) => ({
+        ids: ids(count),
+        copies: {},
+        pending: false,
+        degraded: false,
+        unavailable: false,
+      });
+      search.gather = jest
+        .fn()
+        .mockResolvedValueOnce(found(BOARD_BASE_MAX_ROWS + 1))
+        .mockResolvedValueOnce(found(BOARD_BASE_MAX_ROWS));
+
+      await expect(service.getFeed({ q: ['react'] })).resolves.toMatchObject({
+        baseCapped: true,
+        baseTotal: BOARD_BASE_MAX_ROWS,
+      });
+      expect(where.resolve.mock.calls[0][0]).toEqual(ids(BOARD_BASE_MAX_ROWS));
+      await expect(service.getFeed({ q: ['react'] })).resolves.toMatchObject({
+        baseCapped: false,
+        baseTotal: BOARD_BASE_MAX_ROWS,
+      });
+    });
+
+    it("gives the import the search's copies of the ids it returns only", async () => {
+      const query = { q: ['react'], sort: 'relevance' as const };
+
+      await expect(service.orderedIds(query, client, 2)).resolves.toEqual({
+        ids: ['c', 'a'],
+        copies: { a: ['a-copy'] },
+      });
+      await expect(service.orderedIds(query, client, 1)).resolves.toEqual({
+        ids: ['c'],
+        copies: {},
+      });
+    });
+
     it('searches once with no country without Locations, and without the end user when there is none', async () => {
       await service.getFeed({ q: ['react'] });
 
       expect(search.gather).toHaveBeenCalledWith([{ query: 'react' }], {
         waitMs: BOARD_SEARCH_WAIT_MS,
         client: undefined,
-        maxIds: BOARD_BASE_MAX_ROWS,
+        maxIds: BOARD_BASE_MAX_ROWS + 1,
       });
     });
 
@@ -407,7 +527,11 @@ describe('JobBoardFeedService', () => {
 
       expect(search.gather).toHaveBeenCalledWith(
         [{ query: 'react', filters: { country: 'AR' } }],
-        { waitMs: BOARD_SEARCH_WAIT_MS, client, maxIds: BOARD_BASE_MAX_ROWS },
+        {
+          waitMs: BOARD_SEARCH_WAIT_MS,
+          client,
+          maxIds: BOARD_BASE_MAX_ROWS + 1,
+        },
       );
       expect(prisma.jobPosting.findMany).toHaveBeenCalledWith(
         expect.objectContaining({

@@ -336,7 +336,8 @@ export class SearchDraftService {
    *    {@link QUERY_PROMPT_VERSION}, the profile fingerprint the scores use
    *    and the sorted non-English Location languages; its queries pass the
    *    word guard again) is returned with no call and no charge. A cached
-   *    empty list counts only while the free match is unused: a paid build
+   *    empty list counts only while the user has free scores left: a paid
+   *    build
    *    calls again, so a user can always pay to retry.
    * 2. Without anything to build from (no experience, skills or about-me
    *    text), or for a `seed` into a draft that has queries: no call, and
@@ -346,9 +347,9 @@ export class SearchDraftService {
    *    suggest), each with a reason,
    *    holding the suggest lock (`suggest_started_at`: 409
    *    `MATCH_IN_PROGRESS` while a suggestion or another build runs):
-   *    - free while the free match is unused (its tokens are logged, not
-   *      billed);
-   *    - after it, paid: the balance pre-check of suggest (402), and the
+   *    - free while the user has free scores left (its tokens are logged,
+   *      not billed);
+   *    - once they are all used, paid: the balance pre-check of suggest (402), and the
    *      actual usage charged once, after the draft is written.
    *    A failed call is a 503: nothing is charged, cached or written. The
    *    list is cached with the prompt version, the fingerprint and the
@@ -365,21 +366,23 @@ export class SearchDraftService {
     userId: string,
     mode: BuildQueriesMode = 'seed',
   ): Promise<BuildQueriesResponseDto> {
-    const [profile, freeMatchUsed, preferences, settings] = await Promise.all([
+    const [profile, freeScoresLeft, preferences, settings] = await Promise.all([
       this.matchingService.readProfile(userId),
-      this.userState.isFreeMatchUsed(userId),
+      this.userState.freeScoresLeft(userId),
       this.userState.getPreferences(userId),
       this.prisma.jobsUserSettings.findUnique({
         where: { auth0_user_id: userId },
       }),
     ]);
+    // Free while the user has free scores left, paid once they are all used.
+    const paid = freeScoresLeft === 0;
     const cached = readCachedBuild(preferences[INITIAL_QUERIES_PREFERENCE]);
     if (
       cached &&
       cached.fingerprint === profile.fingerprint &&
       cached.languages.join(',') ===
         buildLanguages(toDraftFields(settings).locations).join(',') &&
-      (cached.queries.length > 0 || !freeMatchUsed)
+      (cached.queries.length > 0 || !paid)
     ) {
       return this.writeBuilt(userId, mode, cached);
     }
@@ -414,13 +417,7 @@ export class SearchDraftService {
     );
 
     try {
-      return await this.runBuild(
-        userId,
-        mode,
-        profile,
-        freeMatchUsed,
-        locations,
-      );
+      return await this.runBuild(userId, mode, profile, paid, locations);
     } finally {
       await this.releaseSuggestion(userId, startedAt);
     }
@@ -431,10 +428,10 @@ export class SearchDraftService {
     userId: string,
     mode: BuildQueriesMode,
     profile: ModelProfile,
-    freeMatchUsed: boolean,
+    paid: boolean,
     locations: string[],
   ): Promise<BuildQueriesResponseDto> {
-    if (freeMatchUsed) {
+    if (paid) {
       await this.assertCanPay(
         userId,
         this.billing.estimateSuggestCostCents(
@@ -465,7 +462,7 @@ export class SearchDraftService {
     }
 
     const built = toBuiltList(result.suggestions);
-    if (built.queries.length > 0 || !freeMatchUsed) {
+    if (built.queries.length > 0 || !paid) {
       await this.cacheBuild(userId, built, {
         fingerprint: profile.fingerprint,
         languages: buildLanguages(locations),
@@ -473,7 +470,7 @@ export class SearchDraftService {
     }
     const response = await this.writeBuilt(userId, mode, built);
 
-    if (!freeMatchUsed) {
+    if (!paid) {
       if (result.usage) {
         this.logger.log(
           `Free query build for user ${userId}: ${result.usage.promptTokens} prompt + ${result.usage.completionTokens} completion tokens (${result.usage.model}), not billed`,

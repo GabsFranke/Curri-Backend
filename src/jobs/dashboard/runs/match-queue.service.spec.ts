@@ -83,7 +83,7 @@ async function failure(promise: Promise<unknown>) {
 describe('MatchQueueService', () => {
   let tx: {
     jobMatchRun: Record<
-      'create' | 'updateMany' | 'findUniqueOrThrow',
+      'create' | 'updateMany' | 'findUniqueOrThrow' | 'findMany',
       jest.Mock
     >;
     $queryRaw: jest.Mock;
@@ -104,7 +104,12 @@ describe('MatchQueueService', () => {
   let runs: Array<ReturnType<typeof active>>;
   let lockDone: boolean;
   let userState: Record<
-    'withBilledOperationLock' | 'activeRuns' | 'claimFreeMatchTx' | 'heldCents',
+    | 'withBilledOperationLock'
+    | 'activeRuns'
+    | 'freeScoresLeft'
+    | 'takeFreeScoresTx'
+    | 'countFilledSections'
+    | 'heldCents',
     jest.Mock
   >;
   let billing: Record<
@@ -124,7 +129,7 @@ describe('MatchQueueService', () => {
     queuedIds: [],
     alreadyQueued: 0,
     selection: { kind: 'ids', postingIds: ['a', 'b', 'c'] },
-    freeEligible: false,
+    freeLeft: 0,
     ...overrides,
   });
 
@@ -142,6 +147,7 @@ describe('MatchQueueService', () => {
             ...(runs.find((run) => run.id === where.id) ?? { id: where.id }),
           }),
         ),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       $queryRaw: jest.fn().mockResolvedValue([{ remaining: 1 }]),
       userJobState: {
@@ -181,7 +187,9 @@ describe('MatchQueueService', () => {
         },
       ),
       activeRuns: jest.fn(() => Promise.resolve(runs)),
-      claimFreeMatchTx: jest.fn().mockResolvedValue(true),
+      freeScoresLeft: jest.fn().mockResolvedValue(0),
+      takeFreeScoresTx: jest.fn().mockResolvedValue(true),
+      countFilledSections: jest.fn().mockResolvedValue(3),
       // Reservations as the real service sums them, with no ended run.
       heldCents: jest.fn(
         (
@@ -265,10 +273,7 @@ describe('MatchQueueService', () => {
       ];
       const before = Date.now();
 
-      const queued = await queue.enqueue(
-        USER,
-        input({ notFound: ['gone'], searchRunId: 'search-1' }),
-      );
+      const queued = await queue.enqueue(USER, input({ notFound: ['gone'] }));
 
       expect(tx.jobMatchRun.create).toHaveBeenCalledWith({
         data: {
@@ -282,7 +287,6 @@ describe('MatchQueueService', () => {
           free: false,
           estimated_cost_cents: 4.5,
           selection: { kind: 'ids', postingIds: ['a', 'b', 'c'] },
-          search_run_id: 'search-1',
           lease_expires_at: expect.any(Date),
         },
       });
@@ -300,7 +304,7 @@ describe('MatchQueueService', () => {
       // The balance is read through the lock's transaction.
       expect(billing.getBalanceCents).toHaveBeenCalledWith(USER, tx);
       expect(scheduler.schedule).toHaveBeenCalledTimes(1);
-      expect(userState.claimFreeMatchTx).not.toHaveBeenCalled();
+      expect(userState.takeFreeScoresTx).not.toHaveBeenCalled();
     });
 
     it('leaves postings pending in other runs out, a running run keeping only what it has not skipped', async () => {
@@ -442,60 +446,73 @@ describe('MatchQueueService', () => {
       });
     });
 
-    it('claims the free match in the same transaction and reserves nothing', async () => {
-      const queued = await queue.enqueue(USER, input({ freeEligible: true }));
+    it('takes one free score per job in the same transaction and reserves nothing', async () => {
+      userState.freeScoresLeft.mockResolvedValue(25);
 
-      expect(userState.claimFreeMatchTx).toHaveBeenCalledWith(tx, USER);
+      const queued = await queue.enqueue(USER, input({ freeLeft: 25 }));
+
+      expect(userState.freeScoresLeft).toHaveBeenCalledWith(USER, tx);
+      expect(userState.takeFreeScoresTx).toHaveBeenCalledWith(tx, USER, 3);
       expect(tx.jobMatchRun.create.mock.calls[0][0].data).toMatchObject({
         free: true,
         estimated_cost_cents: null,
+        posting_ids: ['a', 'b', 'c'],
+        total: 3,
       });
       expect(billing.getBalanceCents).not.toHaveBeenCalled();
       expect(queued.run.free).toBe(true);
     });
 
-    it('caps the free match at 25: 400 MATCH_LIMIT_EXCEEDED, or 409 FREE_MATCH_UNAVAILABLE with expectFree', async () => {
-      const states = Array.from({ length: 26 }, (_, i) => state(`f${i}`));
+    it('queues only the first jobs, up to the free scores left under the lock', async () => {
+      userState.freeScoresLeft.mockResolvedValue(2);
 
-      expect(
-        await failure(
-          queue.enqueue(USER, input({ states, freeEligible: true })),
-        ),
-      ).toMatchObject({
-        status: 400,
-        code: 'MATCH_LIMIT_EXCEEDED',
-        details: { maxJobs: 25 },
+      await queue.enqueue(USER, input({ freeLeft: 25 }));
+
+      expect(userState.takeFreeScoresTx).toHaveBeenCalledWith(tx, USER, 2);
+      expect(tx.jobMatchRun.create.mock.calls[0][0].data).toMatchObject({
+        free: true,
+        posting_ids: ['a', 'b'],
+        total: 2,
       });
-      expect(
-        await failure(
-          queue.enqueue(
-            USER,
-            input({ states, freeEligible: true, expectFree: true }),
-          ),
-        ),
-      ).toMatchObject({ status: 409, code: 'FREE_MATCH_UNAVAILABLE' });
-      expect(userState.claimFreeMatchTx).not.toHaveBeenCalled();
     });
 
-    it('a lost claim is 409 FREE_MATCH_UNAVAILABLE with expectFree, never a paid run', async () => {
-      userState.claimFreeMatchTx.mockResolvedValue(false);
+    it('none left under the lock is 409 FREE_MATCH_UNAVAILABLE with expectFree, never a paid run', async () => {
+      userState.freeScoresLeft.mockResolvedValue(0);
 
       expect(
         await failure(
-          queue.enqueue(USER, input({ freeEligible: true, expectFree: true })),
+          queue.enqueue(USER, input({ freeLeft: 3, expectFree: true })),
         ),
-      ).toMatchObject({ code: 'FREE_MATCH_UNAVAILABLE' });
+      ).toMatchObject({
+        code: 'FREE_MATCH_UNAVAILABLE',
+        message: 'No free scores are left.',
+      });
+      expect(userState.takeFreeScoresTx).not.toHaveBeenCalled();
       expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
     });
 
-    it('a lost claim without expectFree is priced as a paid run', async () => {
-      userState.claimFreeMatchTx.mockResolvedValue(false);
+    it('none left under the lock without expectFree is priced as a paid run', async () => {
+      userState.freeScoresLeft.mockResolvedValue(0);
 
-      await queue.enqueue(USER, input({ freeEligible: true }));
+      await queue.enqueue(USER, input({ freeLeft: 3 }));
 
       expect(tx.jobMatchRun.create.mock.calls[0][0].data).toMatchObject({
         free: false,
         estimated_cost_cents: 4.5,
+        total: 3,
+      });
+    });
+
+    it('a refused take is priced as a paid run of every job', async () => {
+      userState.freeScoresLeft.mockResolvedValue(2);
+      userState.takeFreeScoresTx.mockResolvedValue(false);
+
+      await queue.enqueue(USER, input({ freeLeft: 25 }));
+
+      expect(tx.jobMatchRun.create.mock.calls[0][0].data).toMatchObject({
+        free: false,
+        estimated_cost_cents: 4.5,
+        posting_ids: ['a', 'b', 'c'],
       });
     });
 
@@ -512,20 +529,21 @@ describe('MatchQueueService', () => {
     });
 
     it('answers 409 ESTIMATE_CHANGED when the paid estimate the user agreed to would be free now', async () => {
+      userState.freeScoresLeft.mockResolvedValue(25);
       expect(
         await failure(
-          queue.enqueue(USER, input({ freeEligible: true, maxCostCents: 4.5 })),
+          queue.enqueue(USER, input({ freeLeft: 25, maxCostCents: 4.5 })),
         ),
       ).toMatchObject({
         status: 409,
         code: 'ESTIMATE_CHANGED',
         details: { estimatedCostCents: 0 },
       });
-      expect(userState.claimFreeMatchTx).not.toHaveBeenCalled();
+      expect(userState.takeFreeScoresTx).not.toHaveBeenCalled();
       expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
 
       // A free estimate agreed to (0) runs free.
-      await queue.enqueue(USER, input({ freeEligible: true, maxCostCents: 0 }));
+      await queue.enqueue(USER, input({ freeLeft: 25, maxCostCents: 0 }));
       expect(tx.jobMatchRun.create.mock.calls[0][0].data).toMatchObject({
         free: true,
       });
@@ -625,6 +643,65 @@ describe('MatchQueueService', () => {
       });
       expect(billing.getBalanceCents).toHaveBeenCalledWith(USER, tx);
       expect(scheduler.schedule).toHaveBeenCalledTimes(1);
+    });
+
+    it('queues a free auto run of as many candidates as free scores are left, reading no limit or balance', async () => {
+      userState.freeScoresLeft.mockResolvedValue(3);
+
+      const decision = await queue.enqueueAuto(USER, autoInput());
+
+      expect(userState.freeScoresLeft).toHaveBeenCalledWith(USER, tx);
+      expect(userState.takeFreeScoresTx).toHaveBeenCalledWith(tx, USER, 3);
+      expect(tx.jobMatchRun.create).toHaveBeenCalledWith({
+        data: {
+          auth0_user_id: USER,
+          status: 'queued',
+          origin: 'auto',
+          lane: 'bulk',
+          posting_ids: ['j0', 'j1', 'j2'],
+          total: 3,
+          free: true,
+          estimated_cost_cents: null,
+          selection: { kind: 'auto', searchRunId: 'search-1', filters: {} },
+          search_run_id: 'search-1',
+          lease_expires_at: expect.any(Date),
+        },
+      });
+      expect(decision).toMatchObject({
+        skipReason: null,
+        candidates: 4,
+        queued: 3,
+        stoppedBy: null,
+        estimatedCostCents: 0,
+        balanceCents: null,
+        availableCents: null,
+      });
+      expect(billing.getBalanceCents).not.toHaveBeenCalled();
+      expect(billing.largestAffordablePrefix).not.toHaveBeenCalled();
+      expect(scheduler.schedule).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes every candidate free when more free scores are left than candidates', async () => {
+      userState.freeScoresLeft.mockResolvedValue(25);
+
+      const decision = await queue.enqueueAuto(USER, autoInput());
+
+      expect(userState.takeFreeScoresTx).toHaveBeenCalledWith(tx, USER, 4);
+      expect(decision).toMatchObject({ queued: 4, estimatedCostCents: 0 });
+    });
+
+    it('skips a free run with auto-score turned off since the search started', async () => {
+      userState.freeScoresLeft.mockResolvedValue(25);
+      tx.jobsUserSettings.findUnique.mockResolvedValue({
+        auto_score: false,
+        auto_score_limit_cents: 500,
+        score_settings_updated_at: new Date(),
+      });
+
+      const decision = await queue.enqueueAuto(USER, autoInput());
+
+      expect(decision).toMatchObject({ run: null, skipReason: 'disabled' });
+      expect(userState.takeFreeScoresTx).not.toHaveBeenCalled();
     });
 
     it('reads the candidates in the lock transaction, one more than fits', async () => {
@@ -824,18 +901,69 @@ describe('MatchQueueService', () => {
       },
     );
 
-    it('returns the auto run a second worker of the search run already queued', async () => {
-      tx.jobMatchRun.create.mockRejectedValue(uniqueViolation());
-      prisma.jobMatchRun.findFirst.mockResolvedValue({
-        id: 'auto-0',
-        total: 4,
-        estimated_cost_cents: new Prisma.Decimal(6),
-      });
+    it('returns the auto-score run the search run already has, under the lock, taking no free score and inserting no paid run after a free one', async () => {
+      userState.freeScoresLeft.mockResolvedValue(0);
+      tx.jobMatchRun.findMany.mockResolvedValue([
+        // The automatic free match an older search run queued is not it.
+        {
+          id: 'old-free-match',
+          total: 25,
+          free: true,
+          selection: { kind: 'ids' },
+        },
+        {
+          id: 'free-auto',
+          total: 3,
+          estimated_cost_cents: null,
+          free: true,
+          selection: { kind: 'auto', searchRunId: 'search-1' },
+        },
+      ]);
 
       const decision = await queue.enqueueAuto(USER, autoInput());
 
-      expect(prisma.jobMatchRun.findFirst).toHaveBeenCalledWith({
-        where: { search_run_id: 'search-1', free: false },
+      expect(tx.jobMatchRun.findMany).toHaveBeenCalledWith({
+        where: { search_run_id: 'search-1', origin: 'auto' },
+      });
+      expect(decision).toMatchObject({
+        run: { id: 'free-auto' },
+        skipReason: null,
+        limitCents: 150,
+        candidates: 3,
+        inOtherRuns: 0,
+        unscorable: 0,
+        queued: 3,
+        stoppedBy: null,
+        estimatedCostCents: 0,
+      });
+      expect(userState.takeFreeScoresTx).not.toHaveBeenCalled();
+      expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
+      expect(billing.getBalanceCents).not.toHaveBeenCalled();
+    });
+
+    it('returns the auto run a second worker of the search run already queued', async () => {
+      tx.jobMatchRun.create.mockRejectedValue(uniqueViolation());
+      prisma.jobMatchRun.findMany.mockResolvedValue([
+        // The automatic free match an older search run queued is not it.
+        {
+          id: 'old-free-match',
+          total: 25,
+          free: true,
+          selection: { kind: 'ids' },
+        },
+        {
+          id: 'auto-0',
+          total: 4,
+          estimated_cost_cents: new Prisma.Decimal(6),
+          free: false,
+          selection: { kind: 'auto', searchRunId: 'search-1' },
+        },
+      ]);
+
+      const decision = await queue.enqueueAuto(USER, autoInput());
+
+      expect(prisma.jobMatchRun.findMany).toHaveBeenCalledWith({
+        where: { search_run_id: 'search-1', origin: 'auto' },
       });
       expect(decision).toMatchObject({
         run: { id: 'auto-0' },
@@ -914,7 +1042,83 @@ describe('MatchQueueService', () => {
       },
     );
 
-    it('inserts a new single-lane card run, paid, never free', async () => {
+    it('answers 422 PROFILE_EMPTY for a profile with no filled section, before any lock', async () => {
+      userState.countFilledSections.mockResolvedValue(0);
+
+      expect(await failure(queue.scoreCard(USER, 'p'))).toMatchObject({
+        status: 422,
+        code: 'PROFILE_EMPTY',
+      });
+      expect(userState.withBilledOperationLock).not.toHaveBeenCalled();
+    });
+
+    it('inserts a free single-lane card run while free scores are left, taking one and checking no balance', async () => {
+      userState.freeScoresLeft.mockResolvedValue(4);
+
+      const card = await queue.scoreCard(USER, 'p');
+
+      expect(userState.freeScoresLeft).toHaveBeenCalledWith(USER, tx);
+      expect(userState.takeFreeScoresTx).toHaveBeenCalledWith(tx, USER, 1);
+      expect(tx.jobMatchRun.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          origin: 'card',
+          lane: 'single',
+          posting_ids: ['p'],
+          free: true,
+          estimated_cost_cents: null,
+        }),
+      });
+      expect(billing.getBalanceCents).not.toHaveBeenCalled();
+      expect(card).toMatchObject({ scoring: 'queued' });
+    });
+
+    it('appends a free card to the newest queued free single-lane run, never to a paid one', async () => {
+      userState.freeScoresLeft.mockResolvedValue(4);
+      runs = [
+        active({
+          id: 'free-roomy',
+          lane: 'single',
+          free: true,
+          estimated_cost_cents: null,
+          total: 2,
+          queue_seq: 1,
+        }),
+        active({ id: 'paid-roomy', lane: 'single', total: 4, queue_seq: 2 }),
+      ];
+
+      await queue.scoreCard(USER, 'p');
+
+      expect(tx.jobMatchRun.updateMany).toHaveBeenCalledWith({
+        where: { id: 'free-roomy', status: 'queued', total: { lt: 10 } },
+        data: { posting_ids: { push: 'p' }, total: { increment: 1 } },
+      });
+      expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
+    });
+
+    it('appends a paid card to the newest queued paid single-lane run, never to a free one', async () => {
+      runs = [
+        active({ id: 'paid-roomy', lane: 'single', total: 4, queue_seq: 1 }),
+        active({
+          id: 'free-roomy',
+          lane: 'single',
+          free: true,
+          estimated_cost_cents: null,
+          total: 2,
+          queue_seq: 2,
+        }),
+      ];
+
+      await queue.scoreCard(USER, 'p');
+
+      expect(tx.jobMatchRun.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ id: 'paid-roomy' }),
+        }),
+      );
+      expect(userState.takeFreeScoresTx).not.toHaveBeenCalled();
+    });
+
+    it('inserts a new paid single-lane card run when no free score is left', async () => {
       runs = [
         active({ lane: 'single', status: 'running', posting_ids: ['x'] }),
       ];

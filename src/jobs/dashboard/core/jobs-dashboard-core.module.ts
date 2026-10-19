@@ -11,7 +11,7 @@ import { ProfileFingerprintService } from './profile-fingerprint.service';
 
 /**
  * Per-user services shared by every Jobs For You dashboard module: user
- * state (free match claim, preferences, billed-operation lock), billing,
+ * state (free scores, preferences, billed-operation lock), billing,
  * query building, the profile fingerprint and the feed query resolver (the
  * feed and the scoring selections). One instance each for the app.
  */

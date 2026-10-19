@@ -26,7 +26,7 @@ describe('JobsStatusService', () => {
     savedJobSearch: { count: jest.Mock };
     jobSearchRun: { findFirst: jest.Mock };
   };
-  let userState: { isFreeMatchUsed: jest.Mock; countFilledSections: jest.Mock };
+  let userState: { freeScoresLeft: jest.Mock; countFilledSections: jest.Mock };
   let jobSearch: { getRegisteredSources: jest.Mock };
   let service: JobsStatusService;
 
@@ -36,7 +36,7 @@ describe('JobsStatusService', () => {
       jobSearchRun: { findFirst: jest.fn().mockResolvedValue(null) },
     };
     userState = {
-      isFreeMatchUsed: jest.fn().mockResolvedValue(false),
+      freeScoresLeft: jest.fn().mockResolvedValue(25),
       countFilledSections: jest.fn().mockResolvedValue(3),
     };
     jobSearch = {
@@ -49,12 +49,14 @@ describe('JobsStatusService', () => {
     );
   });
 
-  it('reports a first-time user: free match available, no previous search', async () => {
+  it('reports a first-time user: every free score left, no previous search', async () => {
     await expect(service.getStatus(USER)).resolves.toEqual({
+      freeScoresLeft: 25,
+      freeScoresTotal: 25,
       freeMatchAvailable: true,
       freeMatchUsed: false,
       profileSectionsFilled: 3,
-      profileSectionsRequired: 3,
+      profileSectionsRequired: 1,
       freeMatchJobLimit: 25,
       paidMatchJobLimit: 50,
       savedSearchesCount: 4,
@@ -68,17 +70,19 @@ describe('JobsStatusService', () => {
   });
 
   it.each([
-    [false, 2, false],
-    [true, 5, false],
-    [false, 3, true],
+    [25, 0, false, false],
+    [25, 1, true, false],
+    [3, 4, true, false],
+    [0, 5, false, true],
   ])(
-    'freeMatchUsed %s with %i filled sections: freeMatchAvailable %s',
-    async (used, filled, available) => {
-      userState.isFreeMatchUsed.mockResolvedValue(used);
+    '%i free scores left with %i filled sections: freeMatchAvailable %s, freeMatchUsed %s',
+    async (left, filled, available, used) => {
+      userState.freeScoresLeft.mockResolvedValue(left);
       userState.countFilledSections.mockResolvedValue(filled);
 
       const status = await service.getStatus(USER);
 
+      expect(status.freeScoresLeft).toBe(left);
       expect(status.freeMatchAvailable).toBe(available);
       expect(status.freeMatchUsed).toBe(used);
     },

@@ -99,7 +99,7 @@ create_template({
 })
 \`\`\`
 - Returns template_id for use in subsequent steps
-- Initializes empty layout with all 10 section placeholders
+- Initializes empty layout with all 11 section placeholders
 - Initializes empty sections object
 - Initializes empty CSS layers
 - Applies style_variables from specified styles
@@ -108,12 +108,12 @@ create_template({
 \`\`\`
 set_layout({
   template_id: "...",
-  html: "<!-- Layout with {{#> section 'name'}}{{/section}} placeholders -->"
+  html: '<!-- Layout with {{#> section "name"}}{{/section}} placeholders -->'
 })
 \`\`\`
 - Layout defines the structural container (header, columns, grid)
-- Must include placeholders for all 10 required sections
-- Use \`{{#> section 'section_name'}}{{/section}}\` syntax
+- Must include placeholders for all 11 required sections
+- Use \`{{#> section "section_name"}}{{/section}}\` syntax (double quotes; single quotes are rejected)
 - **NO user data expressions** in layout (only structure)
 - **NO data-path attributes** in layout
 - **Use partial syntax** \`{{#> section}}\` for placeholders
@@ -174,11 +174,11 @@ set_section({
 - ❌ Outer wrapper containers around the entire section
 
 **Section Types:**
-- **Array Sections**: experience, education, projects, certifications, awards, publications, volunteer_experience
+- **Array Sections**: experience, education, projects, certifications, awards, publications, volunteer_experience, languages
   - Must use \`{{#each}}\` loops
   - Must have \`data-deletable-item\` on direct child of loop
   - Must use \`{{@index}}\` in data-paths inside loops
-- **Singleton Sections**: about_me, summary, skills, languages
+- **Singleton Sections**: about_me, summary, skills
   - No loops required
   - Direct data binding with data-editable elements
 
@@ -196,7 +196,6 @@ set_style_variables({ template_id: "...", variables: { colors: {...}, typography
 - Typography base styles (font families, base sizes)
 - Spacing between sections
 - Header/footer positioning
-- Responsive breakpoints
 - Overall page constraints (A4 size, margins)
 
 **Example Global CSS:**
@@ -209,7 +208,7 @@ set_style_variables({ template_id: "...", variables: { colors: {...}, typography
 
 .cv-body {
   display: grid;
-  grid-template-columns: 300px 1fr;
+  grid-template-columns: var(--layout-sidebar-width) 1fr;
   gap: var(--layout-gap);
 }
 
@@ -229,7 +228,7 @@ h1, h2, h3 {
 **Example Section CSS (experience):**
 \`\`\`css
 .job-card {
-  border-left: 3px solid var(--colors-primary);
+  border-left: var(--layout-accent-border-width) solid var(--colors-primary);
   padding-left: var(--layout-indent);
   margin-bottom: var(--layout-item-gap);
 }

@@ -25,20 +25,37 @@ export class SearchRunSummaryDto {
 export class SearchStatusDto {
   @ApiProperty({
     description:
-      '!freeMatchUsed && profileSectionsFilled >= profileSectionsRequired',
+      'Free scores the user has left: any score (a card, the Score dialog, auto-score) takes from them first, one per job',
+    example: 25,
+  })
+  freeScoresLeft: number;
+
+  @ApiProperty({
+    description: 'Free scores every user starts with',
+    example: 25,
+  })
+  freeScoresTotal: number;
+
+  @ApiProperty({
+    description:
+      'freeScoresLeft > 0 && profileSectionsFilled >= profileSectionsRequired',
   })
   freeMatchAvailable: boolean;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'freeScoresLeft === 0' })
   freeMatchUsed: boolean;
 
   @ApiProperty({ description: 'Distinct ACTIVE profile sections (0-10)' })
   profileSectionsFilled: number;
 
-  @ApiProperty({ example: 3 })
+  @ApiProperty({
+    description:
+      'Filled profile sections a score needs (below it a score request is 422 PROFILE_EMPTY)',
+    example: 1,
+  })
   profileSectionsRequired: number;
 
-  @ApiProperty({ example: 25 })
+  @ApiProperty({ description: '== freeScoresTotal', example: 25 })
   freeMatchJobLimit: number;
 
   @ApiProperty({ example: 50 })

@@ -42,9 +42,14 @@ describe('MatchRunSettlementService', () => {
   let prisma: {
     jobMatchRun: Record<'findUnique' | 'findMany' | 'updateMany', jest.Mock>;
     transaction: { findUnique: jest.Mock };
+    $transaction: jest.Mock;
+  };
+  /** The free settle's transaction client. */
+  let tx: {
+    jobMatchRun: Record<'updateMany' | 'findUniqueOrThrow', jest.Mock>;
   };
   let billing: { chargeUsage: jest.Mock };
-  let userState: { releaseFreeMatch: jest.Mock };
+  let userState: { giveBackFreeScores: jest.Mock };
   let logger: Record<'log' | 'warn' | 'error', jest.Mock>;
   let service: MatchRunSettlementService;
 
@@ -56,7 +61,19 @@ describe('MatchRunSettlementService', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       transaction: { findUnique: jest.fn().mockResolvedValue(null) },
+      $transaction: jest.fn(),
     };
+    tx = {
+      jobMatchRun: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: jest
+          .fn()
+          .mockResolvedValue({ auth0_user_id: USER, total: 10, scored: 4 }),
+      },
+    };
+    prisma.$transaction.mockImplementation(
+      (callback: (client: unknown) => Promise<unknown>) => callback(tx),
+    );
     billing = {
       chargeUsage: jest.fn().mockResolvedValue({
         free: false,
@@ -65,7 +82,9 @@ describe('MatchRunSettlementService', () => {
         completionTokens: 160,
       }),
     };
-    userState = { releaseFreeMatch: jest.fn().mockResolvedValue(undefined) };
+    userState = {
+      giveBackFreeScores: jest.fn().mockResolvedValue(undefined),
+    };
     logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
     service = new MatchRunSettlementService(
       prisma as unknown as PrismaService,
@@ -283,42 +302,57 @@ describe('MatchRunSettlementService', () => {
     });
   });
 
-  describe('releaseFreeClaimIfUnused', () => {
-    it('releases the claim of a free run that scored nothing and used no tokens', async () => {
-      prisma.jobMatchRun.findUnique.mockResolvedValue(
-        runRow({ free: true, scored: 0, usage: [] }),
-      );
+  describe('settleFree', () => {
+    it('records the run as settled once and gives back the free scores of the jobs it did not score', async () => {
+      await expect(service.settleFree('run-1')).resolves.toBe(6);
 
-      await expect(service.releaseFreeClaimIfUnused('run-1')).resolves.toBe(
-        true,
-      );
-      expect(userState.releaseFreeMatch).toHaveBeenCalledWith(USER);
+      expect(tx.jobMatchRun.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'run-1',
+          free: true,
+          charged_at: null,
+          status: { in: ['completed', 'failed', 'cancelled'] },
+        },
+        data: { charged_at: expect.any(Date), cost_cents: 0 },
+      });
+      expect(userState.giveBackFreeScores).toHaveBeenCalledWith(tx, USER, 6);
+      expect(logger.log).toHaveBeenCalledTimes(1);
     });
 
-    it.each([
-      ['scored only cached postings', { free: true, scored: 1, usage: [] }],
-      ['spent tokens', { free: true, scored: 0, usage: USAGE }],
-      ['is paid', { free: false, scored: 0, usage: [] }],
-    ])('keeps the claim when the run %s', async (_label, overrides) => {
-      prisma.jobMatchRun.findUnique.mockResolvedValue(runRow(overrides));
+    it('keeps a free score for every job scored, cached or not', async () => {
+      tx.jobMatchRun.findUniqueOrThrow.mockResolvedValue({
+        auth0_user_id: USER,
+        total: 3,
+        scored: 3,
+      });
 
-      await expect(service.releaseFreeClaimIfUnused('run-1')).resolves.toBe(
-        false,
-      );
-      expect(userState.releaseFreeMatch).not.toHaveBeenCalled();
+      await expect(service.settleFree('run-1')).resolves.toBe(0);
+      expect(userState.giveBackFreeScores).toHaveBeenCalledWith(tx, USER, 0);
+      expect(logger.log).not.toHaveBeenCalled();
+    });
+
+    it('gives nothing back for a run settled already (a second settle)', async () => {
+      tx.jobMatchRun.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(service.settleFree('run-1')).resolves.toBe(0);
+      expect(tx.jobMatchRun.findUniqueOrThrow).not.toHaveBeenCalled();
+      expect(userState.giveBackFreeScores).not.toHaveBeenCalled();
+    });
+
+    it('never throws: a failed settle is logged', async () => {
+      prisma.$transaction.mockRejectedValue(new Error('down'));
+
+      await expect(service.settleFree('run-1')).resolves.toBe(0);
+      expect(logger.error).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('settleEnded', () => {
-    it('gives an unused free match back, and charges a paid run', async () => {
-      prisma.jobMatchRun.findUnique.mockResolvedValueOnce(
-        runRow({ free: true, scored: 0, usage: [] }),
-      );
-
+    it('settles a free run on its free scores, and charges a paid run', async () => {
       await service.settleEnded({ id: 'run-1', free: true });
       await service.settleEnded({ id: 'run-1', free: false });
 
-      expect(userState.releaseFreeMatch).toHaveBeenCalledWith(USER);
+      expect(userState.giveBackFreeScores).toHaveBeenCalledWith(tx, USER, 6);
       expect(billing.chargeUsage).toHaveBeenCalledTimes(1);
     });
 
@@ -342,14 +376,14 @@ describe('MatchRunSettlementService', () => {
 
     it('fails each lapsed running run by compare-and-set and settles only the runs it won (queued runs wait)', async () => {
       prisma.jobMatchRun.findMany
-        .mockResolvedValueOnce([{ id: 'won' }, { id: 'lost' }])
+        .mockResolvedValueOnce([
+          { id: 'won', free: true },
+          { id: 'lost', free: true },
+        ])
         .mockResolvedValueOnce([]);
       prisma.jobMatchRun.updateMany.mockImplementation(
         ({ where }: { where: { id: string } }) =>
           Promise.resolve({ count: where.id === 'won' ? 1 : 0 }),
-      );
-      prisma.jobMatchRun.findUnique.mockResolvedValue(
-        runRow({ free: true, scored: 0, usage: [] }),
       );
 
       await service.recoverExpired(USER, now);
@@ -360,7 +394,7 @@ describe('MatchRunSettlementService', () => {
           status: 'running',
           OR: [{ lease_expires_at: null }, { lease_expires_at: { lt: now } }],
         },
-        select: { id: true },
+        select: { id: true, free: true },
       });
       expect(prisma.jobMatchRun.updateMany).toHaveBeenCalledWith({
         where: {
@@ -375,17 +409,23 @@ describe('MatchRunSettlementService', () => {
           lease_expires_at: null,
         },
       });
-      expect(prisma.jobMatchRun.findUnique).toHaveBeenCalledTimes(1);
-      expect(prisma.jobMatchRun.findUnique).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: 'won' } }),
+      expect(tx.jobMatchRun.updateMany).toHaveBeenCalledTimes(1);
+      expect(tx.jobMatchRun.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ id: 'won' }),
+        }),
       );
-      expect(userState.releaseFreeMatch).toHaveBeenCalledTimes(1);
+      expect(userState.giveBackFreeScores).toHaveBeenCalledTimes(1);
     });
 
-    it('charges every terminal paid run whose charge has not gone through', async () => {
+    it('settles every terminal run not settled yet: charges a paid one, gives a free one its unused free scores back', async () => {
       prisma.jobMatchRun.findMany
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ id: 'unpaid-1' }, { id: 'unpaid-2' }]);
+        .mockResolvedValueOnce([
+          { id: 'unpaid-1', free: false },
+          { id: 'free-1', free: true },
+          { id: 'unpaid-2', free: false },
+        ]);
       prisma.jobMatchRun.findUnique.mockImplementation(
         ({ where }: { where: { id: string } }) =>
           Promise.resolve(runRow({ id: where.id })),
@@ -396,11 +436,10 @@ describe('MatchRunSettlementService', () => {
       expect(prisma.jobMatchRun.findMany).toHaveBeenNthCalledWith(2, {
         where: {
           auth0_user_id: USER,
-          free: false,
           charged_at: null,
           status: { in: ['completed', 'failed', 'cancelled'] },
         },
-        select: { id: true },
+        select: { id: true, free: true },
       });
       expect(
         billing.chargeUsage.mock.calls.map(([, , , , options]) => options),
@@ -408,6 +447,17 @@ describe('MatchRunSettlementService', () => {
         { idempotencyKey: 'jobs-match-run:unpaid-1', maxCostCents: 2.5 },
         { idempotencyKey: 'jobs-match-run:unpaid-2', maxCostCents: 2.5 },
       ]);
+      expect(tx.jobMatchRun.updateMany).toHaveBeenCalledTimes(1);
+      expect(tx.jobMatchRun.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: 'free-1',
+            free: true,
+            charged_at: null,
+          }),
+        }),
+      );
+      expect(userState.giveBackFreeScores).toHaveBeenCalledTimes(1);
     });
   });
 });

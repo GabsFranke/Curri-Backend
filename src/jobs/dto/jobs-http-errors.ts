@@ -24,7 +24,8 @@ import {
  *   (`details.estimatedCostCents`)
  * - `RUN_NOT_CANCELLABLE` 409: the match run is no longer queued
  *   (`details.status`)
- * - `FREE_MATCH_UNAVAILABLE` 409: `expectFree` could not be honoured
+ * - `FREE_MATCH_UNAVAILABLE` 409: `expectFree` could not be honoured (no
+ *   free score left)
  * - `SEARCH_IN_PROGRESS` 409: `details.runId` of the active search run
  * - `DRAFT_EMPTY` 400: search run or saved search with no draft queries
  * - `LOCATION_REQUIRED` 400: search run with no draft Location
@@ -41,6 +42,10 @@ import {
  * - `DESCRIPTION_TOO_SHORT` 422: the posting cannot be scored: it only has
  *   the source's short excerpt and no pasted full description, or too
  *   little description
+ * - `PROFILE_EMPTY` 422: a score request of a user whose profile has no
+ *   filled section (a score compares the job with the profile)
+ * - `STATS_UNAVAILABLE` 503: the board stats were never counted on this
+ *   instance and counting them failed
  */
 export type JobsErrorCode =
   | 'JOB_NOT_FOUND'
@@ -66,7 +71,9 @@ export type JobsErrorCode =
   | 'CV_NOT_FOUND'
   | 'UNKNOWN_CURRENCY'
   | 'ACCOUNT_NOT_FOUND'
-  | 'DESCRIPTION_TOO_SHORT';
+  | 'DESCRIPTION_TOO_SHORT'
+  | 'PROFILE_EMPTY'
+  | 'STATS_UNAVAILABLE';
 
 /**
  * Body of a jobs domain error. `AllExceptionsFilter` nests it whole under the
@@ -119,6 +126,19 @@ export function descriptionTooShortError(): HttpException {
     'DESCRIPTION_TOO_SHORT',
     HttpStatus.UNPROCESSABLE_ENTITY,
     'This job only has a short description. Add its full description to score it.',
+  );
+}
+
+/**
+ * The 422 `PROFILE_EMPTY` error: the user's profile has no filled section,
+ * so there is nothing to compare a job with. Free or paid, no score is
+ * made.
+ */
+export function profileEmptyError(): HttpException {
+  return jobsHttpError(
+    'PROFILE_EMPTY',
+    HttpStatus.UNPROCESSABLE_ENTITY,
+    'Add your profile first: a score compares the job with it.',
   );
 }
 

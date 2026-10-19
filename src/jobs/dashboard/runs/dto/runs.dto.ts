@@ -81,7 +81,7 @@ export type ActiveRunStatus = (typeof ACTIVE_RUN_STATUSES)[number];
 /**
  * What queued a match run: the Score dialog (`manual`, an `outdated`
  * selection too), a card's Score button (`card`) or a search run (`auto`:
- * its free match and its auto-score run). `refresh` is only read: runs of
+ * its auto-score run, or the automatic free match older runs queued). `refresh` is only read: runs of
  * an earlier automatic refresh of outdated scores; nothing queues one now.
  */
 export const MATCH_RUN_ORIGINS = ['manual', 'card', 'auto', 'refresh'] as const;
@@ -89,7 +89,7 @@ export type MatchRunOrigin = (typeof MATCH_RUN_ORIGINS)[number];
 
 /**
  * Match run lanes, each a FIFO queue per user with at most one running
- * run: `bulk` (Score dialog, auto-score and the free match) and `single`
+ * run: `bulk` (Score dialog and auto-score) and `single`
  * (card clicks), so a card never waits behind a long bulk run.
  */
 export const MATCH_RUN_LANES = ['bulk', 'single'] as const;
@@ -206,7 +206,11 @@ export class ProviderFailureDto {
   reason: ProviderFailureReason;
 }
 
-/** The automatic free match of a first-time search run (contract 3.1 `FreeMatchOutcome`). */
+/**
+ * The automatic free match an older search run stored (contract 3.1
+ * `FreeMatchOutcome`). Search runs no longer start one: free scores are
+ * used by any score instead.
+ */
 export class FreeMatchOutcomeDto {
   @ApiProperty({ enum: [...FREE_MATCH_OUTCOME_STATUSES] })
   status: FreeMatchOutcomeStatus;
@@ -222,7 +226,7 @@ export class FreeMatchOutcomeDto {
   @ApiProperty({
     type: [String],
     description:
-      'Postings chosen for the free match: top N of this run by relevance, not hidden',
+      'Postings chosen for the free match: top N of this run by relevance, neither hidden nor applied',
   })
   postingIds: string[];
 
@@ -334,9 +338,9 @@ export type OutdatedSelectionReason =
  * `all`) whose score is outdated for one of `reasons` (both when absent):
  * `profile` (the profile changed since) or `scorer` (an earlier scorer or
  * format). Never a changed description, which the user re-scores from its
- * card. Best relevance first, at most 200 (25 as the free match). A normal
+ * card. Best relevance first, at most 200 (when free, at most the free scores left). A normal
  * run started by the user: priced, estimated and charged like any other
- * (the free match when it applies), its requirements read from the cache
+ * (free while free scores are left), its requirements read from the cache
  * or extracted.
  */
 export class OutdatedSelectionDto {
@@ -379,7 +383,7 @@ export class OutdatedSelectionDto {
  * the rows of view `all` passing `filters` as the feed applies them
  * (`matchTiers` included), whose stack key is listed (a `posting:<id>` key
  * is that one posting). In the order of `stackKeys`, then `sort` inside
- * each stack; at most 200 (25 as the free match).
+ * each stack; at most 200 (when free, at most the free scores left).
  */
 export class StacksSelectionDto {
   @ApiProperty({ enum: ['stacks'] })
@@ -471,7 +475,7 @@ export type AutoScoreOutcomeStatus =
  *   job (`requiredCents`);
  * - `limit_too_low`: the limit does not cover the first job;
  * - `queue_full`: too many runs or postings already wait;
- * - `profile_incomplete`: fewer than 3 profile sections are filled.
+ * - `profile_incomplete`: no profile section is filled.
  */
 export const AUTO_SCORE_SKIP_REASONS = [
   'disabled',
@@ -564,13 +568,13 @@ export class AutoScoreOutcomeDto {
 
   @ApiProperty({
     description:
-      'Found by this run, unscored, pass the filters, not hidden, scorable',
+      'Found by this run, unscored, pass the filters, neither hidden nor applied, scorable',
   })
   candidates: number;
 
   @ApiProperty({
     description:
-      'Of the candidates, already queued or scoring in other runs (the free match included); not counted twice',
+      'Of the candidates, already queued or scoring in other runs; not counted twice',
   })
   inOtherRuns: number;
 
@@ -681,7 +685,7 @@ export class SearchRunDto {
     type: FreeMatchOutcomeDto,
     nullable: true,
     description:
-      'null unless the run started the free match: requested by the client, or auto-score was on while the free match was available',
+      'The automatic free match an older run started; null for runs since free scores replaced it (search runs no longer start one)',
   })
   freeMatch: FreeMatchOutcomeDto | null;
 
@@ -724,9 +728,15 @@ export class MatchChargeDto extends ChargeSummaryDto {
 
   @ApiProperty({
     description:
-      'true when this run used the one-time free match (a free run that scored a job or used tokens keeps it); false for paid runs and for a free run that used nothing, whose free match was given back',
+      'true when this free run kept free scores (it scored at least one job); false for paid runs and for a free run that scored none',
   })
   freeMatchUsed: boolean;
+
+  @ApiProperty({
+    description:
+      'Free scores this run kept: one per job a free run scored (the jobs it did not score were given back); 0 for paid runs',
+  })
+  freeScoresUsed: number;
 }
 
 /** A match run (contract 3.1 `MatchRun`). */
@@ -767,7 +777,10 @@ export class MatchRunDto {
   })
   searchRunId: string | null;
 
-  @ApiProperty({ description: 'true = the one-time free match' })
+  @ApiProperty({
+    description:
+      'true = a free run on the free scores (no reservation, never charged)',
+  })
   free: boolean;
 
   @ApiProperty({ type: [String] })
@@ -852,14 +865,24 @@ export class MatchEstimateDto {
   alreadyScoredJobs: number;
 
   @ApiProperty({
-    description: 'This request would use the one-time free match',
+    description:
+      'This request would be free: the user has free scores left. A free request holds at most freeScoresLeft jobs (the rest of the selection waits for a later, paid request)',
   })
   free: boolean;
 
-  @ApiProperty()
+  @ApiProperty({
+    description:
+      'Free scores the user has left (of 25); any score takes from them first, one per job',
+  })
+  freeScoresLeft: number;
+
+  @ApiProperty({ description: 'freeScoresLeft === 0' })
   freeMatchUsed: boolean;
 
-  @ApiProperty({ description: 'profileSectionsFilled >= 3' })
+  @ApiProperty({
+    description:
+      'profileSectionsFilled >= 1 (a score request without it is 422 PROFILE_EMPTY)',
+  })
   freeMatchEligible: boolean;
 
   @ApiProperty()
@@ -867,7 +890,7 @@ export class MatchEstimateDto {
 
   @ApiProperty({
     description:
-      '25 when free, else 50 for ids and 200 for filters, top, outdated and stacks',
+      '50 for ids and 200 for filters, top, outdated and stacks; when free, at most freeScoresLeft',
   })
   maxJobs: number;
 
@@ -919,7 +942,10 @@ export class ScoreEstimateDto extends MatchEstimateDto {
   @ApiProperty({ description: '== maxJobs' })
   cap: number;
 
-  @ApiProperty({ description: 'More postings matched than the cap or n' })
+  @ApiProperty({
+    description:
+      'More postings matched than the cap or n: when free, the selection was cut to the free scores left',
+  })
   capped: boolean;
 
   @ApiProperty({
@@ -954,7 +980,7 @@ export class StartSearchRunRequestDto {
 
   @ApiPropertyOptional({
     description:
-      'true = when the run finishes, start the one-time free match on its top postings (never a paid match). With auto-score on, the server also starts it whenever it is available.',
+      'No effect: a search run no longer starts a free match by itself (auto-score, when on, uses the free scores first). Still accepted so older clients that send it are not refused.',
   })
   @IsOptional()
   @Transform(toBooleanFlag)
@@ -1035,7 +1061,7 @@ function IsCents(): PropertyDecorator {
 export class StartMatchRunRequestDto extends MatchEstimateRequestDto {
   @ApiPropertyOptional({
     description:
-      'true = only run as the one-time free match. When it cannot be granted the request fails with 409 FREE_MATCH_UNAVAILABLE and never falls back to a paid match.',
+      'true = only run free, on the free scores left. When none is left the request fails with 409 FREE_MATCH_UNAVAILABLE and never falls back to a paid run.',
   })
   @IsOptional()
   @Transform(toBooleanFlag)

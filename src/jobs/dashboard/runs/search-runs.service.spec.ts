@@ -4,7 +4,6 @@ import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
 import { ProviderBudgetExceededError } from '../../shared/errors/job-errors';
 import type { JobSearchService } from '../../shared/services/job-search.service';
-import type { JobsUserStateService } from '../jobs-user-state.service';
 import type { JobRunScheduler } from './job-run.scheduler';
 import { RUN_LEASE_MS } from './run-lease';
 import type { SearchRunWorker } from './search-run.worker';
@@ -63,10 +62,8 @@ describe('SearchRunsService', () => {
       'findFirst' | 'findMany' | 'create' | 'deleteMany' | 'updateMany',
       jest.Mock
     >;
-    jobsFreeMatchClaim: { findUnique: jest.Mock };
-    jobMatchRun: { findFirst: jest.Mock; findUnique: jest.Mock };
+    jobMatchRun: { findMany: jest.Mock; findUnique: jest.Mock };
   };
-  let userState: Record<'isFreeMatchUsed' | 'countFilledSections', jest.Mock>;
   let jobSearch: {
     countProviderMissesBySource: jest.Mock;
     reserveProviderCalls: jest.Mock;
@@ -98,15 +95,10 @@ describe('SearchRunsService', () => {
         deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
-      jobsFreeMatchClaim: { findUnique: jest.fn().mockResolvedValue(null) },
       jobMatchRun: {
-        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
         findUnique: jest.fn().mockResolvedValue(null),
       },
-    };
-    userState = {
-      isFreeMatchUsed: jest.fn().mockResolvedValue(false),
-      countFilledSections: jest.fn().mockResolvedValue(3),
     };
     jobSearch = {
       countProviderMissesBySource: jest
@@ -121,7 +113,6 @@ describe('SearchRunsService', () => {
       jobSearch as unknown as JobSearchService,
       worker as unknown as SearchRunWorker,
       scheduler as unknown as JobRunScheduler,
-      userState as unknown as JobsUserStateService,
       { warn: jest.fn() } as unknown as LoggerService,
     );
   });
@@ -135,7 +126,7 @@ describe('SearchRunsService', () => {
       ...scoring,
     });
 
-    it('snapshots auto-score and its limit, and starts the free match whenever it is available', async () => {
+    it('snapshots auto-score and its limit, and never starts a free match itself', async () => {
       prisma.jobsUserSettings.findUnique.mockResolvedValue(
         draft({ auto_score: true, auto_score_limit_cents: 250 }),
       );
@@ -148,37 +139,16 @@ describe('SearchRunsService', () => {
       expect(data).toMatchObject({
         auto_score: true,
         auto_score_limit_cents: 250,
-        auto_free_match: true,
+        auto_free_match: false,
       });
       expect(dto.autoScore).toMatchObject({
         status: 'requested',
         limitCents: 250,
       });
-      expect(dto.freeMatch).toMatchObject({ status: 'requested' });
+      expect(dto.freeMatch).toBeNull();
     });
 
-    it.each([
-      ['used', true, 3],
-      ['out of reach', false, 2],
-    ])(
-      'leaves the free match alone when it is %s',
-      async (_label, used, sections) => {
-        userState.isFreeMatchUsed.mockResolvedValue(used);
-        userState.countFilledSections.mockResolvedValue(sections);
-        prisma.jobsUserSettings.findUnique.mockResolvedValue(
-          draft({ auto_score: true, auto_score_limit_cents: 100 }),
-        );
-
-        await service.start(USER, {});
-
-        expect(prisma.jobSearchRun.create.mock.calls[0][0].data).toMatchObject({
-          auto_score: true,
-          auto_free_match: false,
-        });
-      },
-    );
-
-    it('snapshots auto-score off with no limit, never checking the free match', async () => {
+    it('snapshots auto-score off with no limit', async () => {
       prisma.jobsUserSettings.findUnique.mockResolvedValue(
         draft({ auto_score: false, auto_score_limit_cents: 300 }),
       );
@@ -190,7 +160,6 @@ describe('SearchRunsService', () => {
         auto_score_limit_cents: null,
         auto_free_match: false,
       });
-      expect(userState.isFreeMatchUsed).not.toHaveBeenCalled();
       expect(dto.autoScore).toBeNull();
     });
 
@@ -214,7 +183,8 @@ describe('SearchRunsService', () => {
         filters: { remote: true, salaryMin: 60000 },
         locations: ['AR', 'BR'],
         refresh: true,
-        auto_free_match: true,
+        // An older client still asks for the free match: it changes nothing.
+        auto_free_match: false,
       });
       expect(data.lease_expires_at.getTime()).toBeGreaterThanOrEqual(
         before + RUN_LEASE_MS,
@@ -233,7 +203,7 @@ describe('SearchRunsService', () => {
       expect(dto).toMatchObject({
         status: 'queued',
         locations: ['AR', 'BR'],
-        freeMatch: { status: 'requested' },
+        freeMatch: null,
       });
       // The client is never stored with the run.
       expect(JSON.stringify(data)).not.toContain('203.0.113.7');
@@ -338,14 +308,9 @@ describe('SearchRunsService', () => {
   describe('reads and recovery', () => {
     const now = new Date('2026-10-08T10:00:00Z');
 
-    it('fails lapsed runs as INTERRUPTED and closes a pending free match', async () => {
+    it('fails lapsed runs as INTERRUPTED, writing no free match outcome', async () => {
       prisma.jobSearchRun.findMany.mockResolvedValue([
-        { id: 'auto', auto_free_match: true, free_match_outcome: null },
-        {
-          id: 'done-chain',
-          auto_free_match: true,
-          free_match_outcome: { status: 'started' },
-        },
+        { id: 'older', auto_free_match: true, free_match_outcome: null },
         { id: 'plain', auto_free_match: false, free_match_outcome: null },
       ]);
 
@@ -360,8 +325,6 @@ describe('SearchRunsService', () => {
         select: {
           id: true,
           filters: true,
-          auto_free_match: true,
-          free_match_outcome: true,
           auto_score: true,
           auto_score_limit_cents: true,
           auto_score_outcome: true,
@@ -374,105 +337,16 @@ describe('SearchRunsService', () => {
         lease_expires_at: null,
       };
       expect(prisma.jobSearchRun.updateMany.mock.calls).toEqual([
-        [
-          {
-            where: {
-              id: 'auto',
-              ...lapsed,
-              free_match_outcome: { equals: Prisma.DbNull },
-            },
-            data: {
-              ...interrupted,
-              free_match_outcome: {
-                status: 'no_results',
-                matchRunId: null,
-                postingIds: [],
-                reason: null,
-              },
-            },
-          },
-        ],
-        [{ where: { id: 'done-chain', ...lapsed }, data: interrupted }],
+        [{ where: { id: 'older', ...lapsed }, data: interrupted }],
         [{ where: { id: 'plain', ...lapsed }, data: interrupted }],
       ]);
-      expect(prisma.jobsFreeMatchClaim.findUnique).toHaveBeenCalledTimes(1);
-      expect(prisma.jobsFreeMatchClaim.findUnique).toHaveBeenCalledWith({
-        where: { auth0_user_id: USER },
-        select: { auth0_user_id: true },
-      });
     });
 
-    it('never reports a claimed free match as still available after recovery', async () => {
-      prisma.jobSearchRun.findMany.mockResolvedValue([
-        { id: 'auto', auto_free_match: true, free_match_outcome: null },
-      ]);
-      prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue({
-        auth0_user_id: USER,
-      });
-
-      await service.recoverExpired(USER, now);
-
-      expect(prisma.jobSearchRun.updateMany).toHaveBeenCalledWith({
-        where: expect.objectContaining({ id: 'auto' }) as unknown,
-        data: expect.objectContaining({
-          error: 'INTERRUPTED',
-          free_match_outcome: {
-            status: 'unavailable',
-            matchRunId: null,
-            postingIds: [],
-            reason: null,
-          },
-        }) as unknown,
-      });
-    });
-
-    it('keeps an outcome stored since its read with a status-only compare-and-set', async () => {
-      prisma.jobSearchRun.findMany.mockResolvedValue([
-        { id: 'auto', auto_free_match: true, free_match_outcome: null },
-      ]);
-      // The worker stored `started` after the read: the guarded update misses.
-      prisma.jobSearchRun.updateMany
-        .mockResolvedValueOnce({ count: 0 })
-        .mockResolvedValueOnce({ count: 1 });
-
-      await service.recoverExpired(USER, now);
-
-      const lapsed = {
-        status: { in: ['queued', 'running'] },
-        OR: [{ lease_expires_at: null }, { lease_expires_at: { lt: now } }],
-      };
-      const calls = prisma.jobSearchRun.updateMany.mock.calls as Array<
-        [{ where: Record<string, unknown>; data: Record<string, unknown> }]
-      >;
-      expect(calls).toHaveLength(3);
-      expect(calls[0][0].where).toEqual({
-        id: 'auto',
-        ...lapsed,
-        free_match_outcome: { equals: Prisma.DbNull },
-      });
-      expect(calls[1][0]).toEqual({
-        where: { id: 'auto', ...lapsed },
-        data: {
-          status: 'failed',
-          error: 'INTERRUPTED',
-          finished_at: now,
-          lease_expires_at: null,
-        },
-      });
-      // Only where none is stored: the worker's outcome stays.
-      expect(calls[2][0].where).toEqual({
-        id: 'auto',
-        free_match_outcome: { equals: Prisma.DbNull },
-      });
-    });
-
-    it('records the auto-score run a lapsed run queued, or not_started, with its free match in one update', async () => {
+    it('records the auto-score run a lapsed run queued, or not_started, in one update', async () => {
       prisma.jobSearchRun.findMany.mockResolvedValue([
         {
           id: 'queued-auto',
           filters: { remote: true, matchTiers: ['strong'] },
-          auto_free_match: true,
-          free_match_outcome: null,
           auto_score: true,
           auto_score_limit_cents: 150,
           auto_score_outcome: null,
@@ -480,20 +354,22 @@ describe('SearchRunsService', () => {
         {
           id: 'never',
           filters: { remote: true },
-          auto_free_match: false,
-          free_match_outcome: null,
           auto_score: true,
           auto_score_limit_cents: 150,
           auto_score_outcome: null,
         },
       ]);
-      prisma.jobMatchRun.findFirst
-        .mockResolvedValueOnce({
-          id: 'match-9',
-          total: 40,
-          estimated_cost_cents: new Prisma.Decimal('61.5'),
-        })
-        .mockResolvedValueOnce(null);
+      prisma.jobMatchRun.findMany
+        .mockResolvedValueOnce([
+          {
+            id: 'match-9',
+            total: 40,
+            estimated_cost_cents: new Prisma.Decimal('61.5'),
+            free: false,
+            selection: { kind: 'auto', searchRunId: 'queued-auto' },
+          },
+        ])
+        .mockResolvedValueOnce([]);
 
       await service.recoverExpired(USER, now);
 
@@ -502,12 +378,10 @@ describe('SearchRunsService', () => {
       >;
       expect(calls[0][0].where).toMatchObject({
         id: 'queued-auto',
-        free_match_outcome: { equals: Prisma.DbNull },
         auto_score_outcome: { equals: Prisma.DbNull },
       });
       expect(calls[0][0].data).toMatchObject({
         status: 'failed',
-        free_match_outcome: { status: 'no_results' },
         auto_score_outcome: {
           status: 'queued',
           matchRunId: 'match-9',
@@ -516,9 +390,16 @@ describe('SearchRunsService', () => {
           limitCents: 150,
         },
       });
-      expect(prisma.jobMatchRun.findFirst).toHaveBeenCalledWith({
-        where: { search_run_id: 'queued-auto', free: false },
-        select: { id: true, total: true, estimated_cost_cents: true },
+      expect(calls[0][0].data).not.toHaveProperty('free_match_outcome');
+      expect(prisma.jobMatchRun.findMany).toHaveBeenCalledWith({
+        where: { search_run_id: 'queued-auto', origin: 'auto' },
+        select: {
+          id: true,
+          total: true,
+          estimated_cost_cents: true,
+          free: true,
+          selection: true,
+        },
       });
       expect(calls[1][0].data).toMatchObject({
         auto_score_outcome: {
@@ -532,16 +413,13 @@ describe('SearchRunsService', () => {
           },
         },
       });
-      expect(calls[1][0].data).not.toHaveProperty('free_match_outcome');
     });
 
-    it('fills each missing outcome where none is stored after a status-only compare-and-set', async () => {
+    it('keeps an outcome stored since its read: a status-only compare-and-set, then a fill only where none is stored', async () => {
       prisma.jobSearchRun.findMany.mockResolvedValue([
         {
           id: 'raced',
           filters: {},
-          auto_free_match: true,
-          free_match_outcome: null,
           auto_score: true,
           auto_score_limit_cents: 100,
           auto_score_outcome: null,
@@ -569,10 +447,6 @@ describe('SearchRunsService', () => {
             finished_at: now,
             lease_expires_at: null,
           },
-        },
-        {
-          where: { id: 'raced', free_match_outcome: { equals: Prisma.DbNull } },
-          data: { free_match_outcome: expect.objectContaining({}) },
         },
         {
           where: { id: 'raced', auto_score_outcome: { equals: Prisma.DbNull } },

@@ -20,7 +20,7 @@ export class DeleteLayoutTool extends BaseTemplateDesignerTool {
     super(templatesService, auth0UserId, thumbnailDebounceService, {
       name: 'delete_layout',
       description:
-        'Use this tool to delete (reset) the layout for a template. This will reset the layout to a default empty structure containing all 10 required section placeholders.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
+        'Use this tool to delete (reset) the layout for a template. This will reset the layout to a default empty structure containing all 11 required section placeholders.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: DeleteLayoutDtoSchema,
     });
 

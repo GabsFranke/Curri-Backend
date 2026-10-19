@@ -189,9 +189,10 @@ describe('JobFeedService', () => {
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn((args: CountArgs) => {
           const where = args.where;
+          // The new count's where also holds applied_at and hidden_at.
+          if ('first_found_at' in where) return Promise.resolve(4);
           if ('saved_at' in where) return Promise.resolve(2);
           if ('applied_at' in where) return Promise.resolve(1);
-          if ('first_found_at' in where) return Promise.resolve(4);
           if ('hidden_at' in where) return Promise.resolve(3);
           return Promise.resolve(total);
         }),
@@ -587,6 +588,7 @@ describe('JobFeedService', () => {
             first_found_at: { gte: startedAt },
             seen_at: null,
             hidden_at: null,
+            applied_at: null,
           },
         ]),
       );
@@ -1029,6 +1031,7 @@ describe('JobFeedService', () => {
       expect(prisma.userJobState.findMany.mock.calls[0][0].where).toEqual({
         auth0_user_id: USER,
         hidden_at: null,
+        applied_at: null,
       });
     });
   });

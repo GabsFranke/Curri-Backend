@@ -65,7 +65,7 @@ Save updated layout HTML.
 
 ### delete_layout
 Reset layout to default empty structure.
-- Resets layout_html to default with all 10 placeholders
+- Resets layout_html to default with all 11 placeholders
 - Preserves sections and CSS
 
 ## **Section Management Tools**
@@ -166,7 +166,6 @@ Update style variables.
 - Typography base styles
 - Spacing and margins between sections
 - Header/footer positioning
-- Responsive breakpoints
 
 **Use Section CSS for:**
 - Section-specific layouts (e.g., experience cards, skills grid)
@@ -177,7 +176,7 @@ Update style variables.
 **Example:**
 \`\`\`
 Global CSS: .template-container { display: grid; grid-template-columns: 1fr 2fr; }
-Section CSS (experience): .job-card { border-left: 3px solid var(--colors-primary); }
+Section CSS (experience): .job-card { border-left: var(--layout-accent-border-width) solid var(--colors-primary); }
 \`\`\`
 
 ## **Common Mistakes to Avoid**

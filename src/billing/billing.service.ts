@@ -21,6 +21,9 @@ import {
 } from '../models-config/llm.config';
 import { BillingConfiguration } from '../config/billing.config';
 
+// Anthropic's 5-minute cache write premium, for a model with no write price
+export const DEFAULT_CACHE_WRITE_PRICE_RATIO = 1.25;
+
 /**
  * Custom exception for insufficient funds scenarios
  */
@@ -673,7 +676,7 @@ export class BillingService {
   ): Decimal {
     if (!options.quiet) {
       this.logger.debug(
-        `Calculating cost for model ${usage.model}: ${usage.promptTokens} prompt tokens, ${usage.completionTokens} completion tokens`,
+        `Calculating cost for model ${usage.model}: ${usage.promptTokens} prompt tokens, ${usage.completionTokens} completion tokens, ${usage.cacheReadTokens ?? 0} cache read tokens, ${usage.cacheWriteTokens ?? 0} cache write tokens`,
       );
     }
 
@@ -692,11 +695,16 @@ export class BillingService {
       let costTier: LlmSimpleCost;
 
       if (isTieredCost(modelCosts)) {
-        // Tiered pricing logic
-        const tier = modelCosts.find((t) => usage.promptTokens <= t.upTo);
+        // Tiered pricing logic: the tier follows the whole input, cached
+        // tokens included
+        const inputTokens =
+          usage.promptTokens +
+          (usage.cacheReadTokens ?? 0) +
+          (usage.cacheWriteTokens ?? 0);
+        const tier = modelCosts.find((t) => inputTokens <= t.upTo);
         if (!tier) {
           this.logger.warn(
-            `No suitable pricing tier found for model ${usage.model} with ${usage.promptTokens} prompt tokens. Using fallback.`,
+            `No suitable pricing tier found for model ${usage.model} with ${inputTokens} input tokens. Using fallback.`,
           );
           return this.calculateFallbackCost(usage);
         }
@@ -707,9 +715,7 @@ export class BillingService {
       }
 
       // Calculate base cost in dollars using Decimal for precision
-      const promptCostDollars = new Decimal(usage.promptTokens).dividedBy(
-        costTier.promptTokensPerDollar,
-      );
+      const promptCostDollars = this.promptCostDollars(usage, costTier);
       const completionCostDollars = new Decimal(
         usage.completionTokens,
       ).dividedBy(costTier.completionTokensPerDollar);
@@ -843,9 +849,11 @@ export class BillingService {
       `Using fallback pricing (${this.fallbackModelName}) for model: ${usage.model}`,
     );
 
-    const promptCostDollars = new Decimal(usage.promptTokens).dividedBy(
-      this.fallbackPromptTPD,
-    );
+    // The fallback has no cache prices: the default rule prices cache tokens
+    const promptCostDollars = this.promptCostDollars(usage, {
+      promptTokensPerDollar: this.fallbackPromptTPD,
+      completionTokensPerDollar: this.fallbackCompletionTPD,
+    });
     const completionCostDollars = new Decimal(usage.completionTokens).dividedBy(
       this.fallbackCompletionTPD,
     );
@@ -858,6 +866,35 @@ export class BillingService {
 
     // Convert to cents with 4 decimal places precision
     return totalCostDollars.times(100).toDecimalPlaces(4);
+  }
+
+  /**
+   * Dollar cost of the input: prompt tokens at the prompt rate, cache reads
+   * and cache writes at the tier's cache prices. Without them, reads bill at
+   * the full prompt rate (never under a model's real price) and writes at
+   * DEFAULT_CACHE_WRITE_PRICE_RATIO times it.
+   */
+  private promptCostDollars(usage: TokenUsage, cost: LlmSimpleCost): Decimal {
+    const cacheReadTokensPerDollar =
+      cost.cacheReadTokensPerDollar ?? cost.promptTokensPerDollar;
+    const cacheWriteTokensPerDollar =
+      cost.cacheWriteTokensPerDollar ??
+      new Decimal(cost.promptTokensPerDollar).dividedBy(
+        DEFAULT_CACHE_WRITE_PRICE_RATIO,
+      );
+
+    return new Decimal(usage.promptTokens)
+      .dividedBy(cost.promptTokensPerDollar)
+      .plus(
+        new Decimal(usage.cacheReadTokens ?? 0).dividedBy(
+          cacheReadTokensPerDollar,
+        ),
+      )
+      .plus(
+        new Decimal(usage.cacheWriteTokens ?? 0).dividedBy(
+          cacheWriteTokensPerDollar,
+        ),
+      );
   }
 
   /**
