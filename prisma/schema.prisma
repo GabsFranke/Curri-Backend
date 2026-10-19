@@ -494,6 +494,9 @@ model CvMetadata {
   tags                           String[]                    @default([])
   last_downloaded_at             DateTime?                   @map("last_downloaded_at")
   application_count              Int                         @default(0) @map("application_count")
+  status_before_archive          CvStatus?                   @map("status_before_archive") // the status an archive replaced, which restore puts back; null = restore to DRAFT
+  seniority                      String?                     @map("seniority") // 'intern' | 'entry' | 'mid' | 'senior' | 'lead' | 'director' from job_title (classifySeniority); null = no job title
+  role_category                  String?                     @map("role_category") // a ROLE_CATEGORIES value from the cached extraction of the posting Tailor CV wrote; null = none
 
   chat_session ChatSession?    @relation(fields: [chat_session_id], references: [id])
   applications CvApplication[]
