@@ -28,7 +28,9 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../../database/prisma.service';
 import type { LoggerService } from '../../logger/logger.service';
 import { FeedWhereResolver } from '../dashboard/core/feed-where.resolver';
+import { FEED_MAX_POSTINGS } from '../dashboard/core/jobs-dashboard.constants';
 import { BoardImportService } from '../dashboard/feed/board-import.service';
+import { RunResultsWriter } from '../dashboard/runs/run-results.writer';
 import type { SalaryOptionsService } from '../dashboard/feed/salary-options.service';
 import type {
   JobProvider,
@@ -755,7 +757,8 @@ describe('the public job board on a real database (5899)', () => {
   });
 
   describe('board import into the inbox', () => {
-    const importer = () => new BoardImportService(asService, boardService());
+    const importer = () =>
+      new BoardImportService(asService, boardService(), new RunResultsWriter());
 
     it("brings the board's latest jobs into an empty inbox in the board's order, found now, with no search run", async () => {
       const userId = await importUser();
@@ -824,6 +827,87 @@ describe('the public job board on a real database (5899)', () => {
       expect(
         await prisma.userJobState.count({ where: { auth0_user_id: userId } }),
       ).toBe(latest.length);
+    });
+
+    it('keeps the inbox within its cap: the import prunes the oldest plain rows in its transaction, never a kept one', async () => {
+      const userId = await importUser();
+      // A full inbox of an older search: plain rows of a paid source (never
+      // on the board), the oldest one saved.
+      await prisma.$executeRaw`
+        INSERT INTO "user_content"."job_postings"
+          (id, source, external_id, title, company, description,
+           description_complete, url, content_hash, search_words,
+           first_seen_at, last_seen_at, updated_at)
+        SELECT gen_random_uuid()::text, ${PAID}, 'cap-' || n, 'Engineer',
+               'Cap Co', 'The text.', true, 'https://cap.example/' || n,
+               'hash', ARRAY['engineer'],
+               now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC',
+               now() AT TIME ZONE 'UTC'
+        FROM generate_series(1, ${FEED_MAX_POSTINGS}) AS n
+      `;
+      await prisma.$executeRaw`
+        INSERT INTO "user_content"."user_job_states"
+          (id, auth0_user_id, posting_id, first_found_at, last_found_at,
+           relevance_rank, saved_at, updated_at)
+        SELECT gen_random_uuid()::text, ${userId}, p.id,
+               now() AT TIME ZONE 'UTC' - interval '5 days',
+               now() AT TIME ZONE 'UTC' - interval '5 days',
+               substring(p.external_id from 5)::int - 1,
+               CASE WHEN p.external_id = ${`cap-${FEED_MAX_POSTINGS}`}
+                    THEN now() AT TIME ZONE 'UTC' END,
+               now() AT TIME ZONE 'UTC'
+        FROM "user_content"."job_postings" p
+        WHERE p.source = ${PAID} AND p.external_id LIKE 'cap-%'
+      `;
+      const latest = await boardIds(boardService());
+
+      expect(await importer().importBoard(userId, {})).toEqual({
+        added: latest.length,
+      });
+
+      const inbox = await prisma.userJobState.findMany({
+        where: { auth0_user_id: userId },
+        select: { posting_id: true, saved_at: true },
+      });
+      // The saved row stays beyond the cap.
+      expect(inbox).toHaveLength(FEED_MAX_POSTINGS + 1);
+      const kept = new Set(inbox.map((row) => row.posting_id));
+      expect(latest.every((id) => kept.has(id))).toBe(true);
+      expect(inbox.filter((row) => row.saved_at !== null)).toHaveLength(1);
+      const plainLeft = await prisma.userJobState.count({
+        where: {
+          auth0_user_id: userId,
+          saved_at: null,
+          posting: { source: PAID },
+        },
+      });
+      expect(plainLeft).toBe(FEED_MAX_POSTINGS - latest.length);
+    });
+
+    it('skips a posting deleted between the board read and the insert, inserting the others', async () => {
+      const userId = await importUser();
+      const latest = await boardIds(boardService());
+      const gone = 'a7f3c1de-0000-4000-8000-000000000000';
+      const board = boardService();
+      jest
+        .spyOn(board, 'orderedIds')
+        .mockResolvedValue([latest[0], gone, ...latest.slice(1)]);
+
+      expect(
+        await new BoardImportService(
+          asService,
+          board,
+          new RunResultsWriter(),
+        ).importBoard(userId, {}),
+      ).toEqual({ added: latest.length });
+
+      const inbox = await inboxOf(userId);
+      expect(inbox.map((row) => row.posting_id)).toEqual(latest);
+      // Each keeps its place in the board's list.
+      expect(inbox.map((row) => row.relevance_rank)).toEqual([
+        0,
+        ...latest.slice(1).map((_, index) => index + 2),
+      ]);
     });
 
     it('answers 404 ACCOUNT_NOT_FOUND for a user with no account row, writing nothing', async () => {
@@ -1140,6 +1224,7 @@ describe('the public job board on a real database (5899)', () => {
       const importer = new BoardImportService(
         asService,
         boardOver(searchService([new FastSite()])),
+        new RunResultsWriter(),
       );
       const all = await importUser();
       const remote = await importUser();

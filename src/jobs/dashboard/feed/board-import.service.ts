@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { accountNotFoundError } from '../../dto/jobs-http-errors';
 import type { SearchClient } from '../../interfaces/job-provider.interface';
 import type { JobBoardFeedQueryDto } from '../../public/dto/job-board-query.dto';
 import { JobBoardFeedService } from '../../public/job-board-feed.service';
+import { RunResultsWriter } from '../runs/run-results.writer';
 import type {
   BoardImportRequestDto,
   BoardImportResponseDto,
@@ -42,6 +42,7 @@ export class BoardImportService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly board: JobBoardFeedService,
+    private readonly writer: RunResultsWriter,
   ) {}
 
   /**
@@ -54,6 +55,13 @@ export class BoardImportService {
    * no search run. A posting already in the inbox keeps its row as it is
    * (seen, saved, hidden, applied, its score): the insert skips it. No call
    * beyond the board's own search, no model call, no charge.
+   *
+   * One transaction inserts the rows and caps the inbox
+   * (`RunResultsWriter.pruneFeed`, as a search run does: the imported rows
+   * are the newest, so they stay). A posting deleted since the board read
+   * it (a closed board posting the board index pruned) is skipped: the
+   * postings are first locked `FOR KEY SHARE` in id order, which keeps them
+   * until the transaction ends, and the ids not found are dropped.
    *
    * @param client - The user, for the job sites that need the end user
    * @throws 400 `UNKNOWN_CURRENCY` for a salary currency with no rate
@@ -69,33 +77,45 @@ export class BoardImportService {
       client,
       BOARD_IMPORT_MAX,
     );
-    if (ids.length === 0) {
-      return { added: 0 };
-    }
-    const now = new Date();
-    try {
-      const { count } = await this.prisma.userJobState.createMany({
-        data: ids.map((postingId, rank) => ({
-          auth0_user_id: userId,
-          posting_id: postingId,
-          first_found_at: now,
-          last_found_at: now,
-          relevance_rank: rank,
-        })),
-        skipDuplicates: true,
+    const added = await this.prisma.$transaction(async (tx) => {
+      const account = await tx.appUser.count({
+        where: { auth0_user_id: userId },
       });
-      return { added: count };
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2003' &&
-        (await this.prisma.appUser.count({
-          where: { auth0_user_id: userId },
-        })) === 0
-      ) {
+      if (account === 0) {
         throw accountNotFoundError();
       }
-      throw error;
-    }
+      if (ids.length === 0) {
+        return 0;
+      }
+      const stored = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "user_content"."job_postings"
+        WHERE id = ANY(${ids}::text[])
+        ORDER BY id
+        FOR KEY SHARE
+      `;
+      const present = new Set(stored.map((row) => row.id));
+      const now = new Date();
+      const { count } = await tx.userJobState.createMany({
+        data: ids.flatMap((postingId, rank) =>
+          present.has(postingId)
+            ? [
+                {
+                  auth0_user_id: userId,
+                  posting_id: postingId,
+                  first_found_at: now,
+                  last_found_at: now,
+                  relevance_rank: rank,
+                },
+              ]
+            : [],
+        ),
+        skipDuplicates: true,
+      });
+      if (count > 0) {
+        await this.writer.pruneFeed(tx, userId);
+      }
+      return count;
+    });
+    return { added };
   }
 }
