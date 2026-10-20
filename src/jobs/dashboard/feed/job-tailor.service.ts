@@ -375,8 +375,14 @@ function toTailoredJob(
   };
 }
 
-/** One line of untrusted text: control chars stripped, whitespace collapsed. */
-function cleanLine(text: unknown, maxLength = TAILOR_FIELD_MAX_CHARS): string {
+/**
+ * One line of untrusted text: control chars stripped, whitespace collapsed.
+ * The posting title and company as a tailor writes them onto the CV.
+ */
+export function cleanLine(
+  text: unknown,
+  maxLength = TAILOR_FIELD_MAX_CHARS,
+): string {
   return sanitizeUntrustedText(text, maxLength).replace(/\s+/g, ' ').trim();
 }
 

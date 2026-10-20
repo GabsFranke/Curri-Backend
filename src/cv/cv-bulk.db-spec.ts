@@ -1,9 +1,11 @@
 /**
  * Real-database checks of `POST /cvs/bulk` (CvBulkService) and the CV
- * seniority backfill: ownership, archive then restore, restore of a CV
+ * facet backfill: ownership, archive then restore, restore of a CV
  * archived before status_before_archive existed, favorite and tags keeping
- * updated_at, the 30-tag cap, delete removing the row and its
- * applications, and the backfill keeping updated_at.
+ * updated_at, the 30-tag cap, a CV deleted mid-request, delete removing the
+ * row and its applications, and the seniority and role backfills keeping
+ * updated_at (the role taken from the posting the CV holds, a pasted
+ * description's key, the CV's own user only).
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -12,9 +14,8 @@
  *     npx jest src/cv --testRegex='db-spec\.ts$' --coverage=false --runInBand
  *
  * The bulk checks write rows of two users made for the run, deleted with
- * everything under them at the end. The backfill classifies every
- * unclassified CV, not only this file's, so its check runs in one
- * transaction that is rolled back.
+ * everything under them at the end. The backfills read every CV, not only
+ * this file's, so their checks run in a transaction that is rolled back.
  */
 import { randomUUID } from 'crypto';
 import { CvStatus, Prisma, PrismaClient } from '@prisma/client';
@@ -22,7 +23,8 @@ import type { PrismaService } from '../database/prisma.service';
 import type { LoggerService } from '../logger/logger.service';
 import type { StorageService } from '../storage/storage.service.interface';
 import { CvBulkService } from './cv-bulk.service';
-import { CvSeniorityBackfillService } from './cv-seniority-backfill.service';
+import { jobContentHash } from '../jobs/shared/postings/content-hash.util';
+import { CvFacetBackfillService } from './cv-facet-backfill.service';
 import { CvService } from './cv.service';
 import type { BulkCvActionDto } from './dto/cv.dto';
 
@@ -40,7 +42,7 @@ const USER = `auth0|cv-bulk-test-${RUN}`;
 const OTHER = `auth0|cv-bulk-test-other-${RUN}`;
 const UPDATED_AT = new Date('2026-01-01T00:00:00.000Z');
 
-/** Thrown at the end of the backfill's transaction to roll it back. */
+/** Thrown at the end of a backfill check's transaction to roll it back. */
 class Rollback extends Error {}
 
 describe('CV bulk actions on a real database (5899)', () => {
@@ -376,51 +378,20 @@ describe('CV bulk actions on a real database (5899)', () => {
     ).not.toBeNull();
   });
 
-  it('backfills seniority from the job title, keeping updated_at', async () => {
+  /**
+   * Runs `check` in a transaction that is rolled back: the backfills read
+   * every CV of the database, not only this file's.
+   */
+  const inRollback = async (
+    check: (tx: Prisma.TransactionClient) => Promise<void>,
+  ): Promise<void> => {
     const outcome = prisma.$transaction(
       async (tx) => {
-        const insert = (jobTitle: string | null, seniority: string | null) =>
-          tx.$queryRaw<Array<{ id: string }>>`
-            INSERT INTO "user_content"."cv_metadata"
-              (id, auth0_user_id, template_id, status, job_title, seniority,
-               created_at, updated_at)
-            VALUES (${randomUUID()}, ${USER}, ${templateId}, 'DRAFT',
-                    ${jobTitle}, ${seniority}, now(), ${UPDATED_AT})
-            RETURNING id
-          `;
-        const [[senior], [blank], [none], [kept]] = await Promise.all([
-          insert('Senior Backend Engineer', null),
-          insert('   ', null),
-          insert(null, null),
-          insert('Junior Developer', 'lead'),
-        ]);
-
-        const service = new CvSeniorityBackfillService(
-          tx as unknown as PrismaService,
-          logger,
-        );
-        expect(await service.backfill()).toBeGreaterThanOrEqual(1);
-
-        const rows = await tx.cvMetadata.findMany({
-          where: { id: { in: [senior.id, blank.id, none.id, kept.id] } },
-          select: { id: true, seniority: true, updated_at: true },
-        });
-        const byId = new Map(rows.map((row) => [row.id, row]));
-        expect(byId.get(senior.id)).toMatchObject({
-          seniority: 'senior',
-          updated_at: UPDATED_AT,
-        });
-        expect(byId.get(blank.id)?.seniority).toBeNull();
-        expect(byId.get(none.id)?.seniority).toBeNull();
-        expect(byId.get(kept.id)?.seniority).toBe('lead');
-
-        // The check at the next startup: nothing left.
-        expect(await service.backfill()).toBe(0);
+        await check(tx);
         throw new Rollback();
       },
       { timeout: 60_000, maxWait: 10_000 },
     );
-
     // An assertion that failed inside is thrown as itself.
     await outcome.then(
       () => {
@@ -432,5 +403,170 @@ describe('CV bulk actions on a real database (5899)', () => {
         }
       },
     );
+  };
+
+  it('backfills seniority from the job title, keeping updated_at', async () => {
+    await inRollback(async (tx) => {
+      const insert = (jobTitle: string | null, seniority: string | null) =>
+        tx.$queryRaw<Array<{ id: string }>>`
+          INSERT INTO "user_content"."cv_metadata"
+            (id, auth0_user_id, template_id, status, job_title, seniority,
+             created_at, updated_at)
+          VALUES (${randomUUID()}, ${USER}, ${templateId}, 'DRAFT',
+                  ${jobTitle}, ${seniority}, now(), ${UPDATED_AT})
+          RETURNING id
+        `;
+      const [[senior], [blank], [none], [kept]] = await Promise.all([
+        insert('Senior Backend Engineer', null),
+        insert('   ', null),
+        insert(null, null),
+        insert('Junior Developer', 'lead'),
+      ]);
+
+      const service = new CvFacetBackfillService(
+        tx as unknown as PrismaService,
+        logger,
+      );
+      expect(await service.backfillSeniority()).toBeGreaterThanOrEqual(1);
+
+      const rows = await tx.cvMetadata.findMany({
+        where: { id: { in: [senior.id, blank.id, none.id, kept.id] } },
+        select: { id: true, seniority: true, updated_at: true },
+      });
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      expect(byId.get(senior.id)).toMatchObject({
+        seniority: 'senior',
+        updated_at: UPDATED_AT,
+      });
+      expect(byId.get(blank.id)?.seniority).toBeNull();
+      expect(byId.get(none.id)?.seniority).toBeNull();
+      expect(byId.get(kept.id)?.seniority).toBe('lead');
+
+      // The check at the next startup: nothing left.
+      expect(await service.backfillSeniority()).toBe(0);
+    });
+  });
+
+  it('backfills the role of a Tailor CV from the posting it holds, keeping updated_at', async () => {
+    await inRollback(async (tx) => {
+      const posting = (n: string, title: string, company: string) =>
+        tx.jobPosting.create({
+          data: {
+            source: `cv-bulk-test-${RUN}`,
+            external_id: n,
+            title,
+            company,
+            description: `Description ${n}`,
+            content_hash: `hash-${RUN}-${n}`,
+            search_words: [],
+          },
+        });
+      const cv = (jobTitle: string, company: string, role: string | null) =>
+        tx.cvMetadata
+          .create({
+            data: {
+              auth0_user_id: USER,
+              template_id: templateId,
+              status: CvStatus.DRAFT,
+              job_title: jobTitle,
+              company_name: company,
+              role_category: role,
+              updated_at: UPDATED_AT,
+            },
+          })
+          .then((row) => row.id);
+      const state = (
+        user: string,
+        postingId: string,
+        cvId: string,
+        updatedAt: Date,
+        customDescription: string | null = null,
+      ) => tx.$executeRaw`
+        INSERT INTO "user_content"."user_job_states"
+          (id, auth0_user_id, posting_id, tailored_cv_id, custom_description,
+           created_at, updated_at)
+        VALUES (${randomUUID()}, ${user}, ${postingId}, ${cvId},
+                ${customDescription}, now(), ${updatedAt})
+      `;
+      const cache = (jobHash: string, role: string) =>
+        tx.jobRequirementsCache.create({
+          data: {
+            job_hash: jobHash,
+            must_have_skills: [],
+            nice_to_have_skills: [],
+            seniority_level: 'mid',
+            role_category: role,
+            model_used: 'test',
+          },
+        });
+      const older = new Date('2026-02-01T00:00:00.000Z');
+      const newer = new Date('2026-03-01T00:00:00.000Z');
+
+      // Tailored from `held` (title cleaned as the tailor writes it), then a
+      // newer state points at it too: the CV holds `held`, which wins.
+      const held = await posting('held', '  Senior   iOS Engineer ', 'Acme');
+      const other = await posting('other', 'Data Engineer', 'Globex');
+      const twoStates = await cv('Senior iOS Engineer', 'Acme', null);
+      await state(USER, held.id, twoStates, older);
+      await state(USER, other.id, twoStates, newer);
+      await cache(held.content_hash, 'Mobile');
+      await cache(other.content_hash, 'data');
+
+      // A pasted description keys the extraction, not the posting hash.
+      const pastedPosting = await posting('pasted', 'Backend Dev', 'Initech');
+      const pasted = 'The full description the user pasted, with details.';
+      const pastedCv = await cv('Backend Dev', 'Initech', null);
+      await state(USER, pastedPosting.id, pastedCv, older, pasted);
+      await cache(
+        jobContentHash({
+          title: pastedPosting.title,
+          company: pastedPosting.company,
+          description: pasted,
+        }),
+        'backend',
+      );
+      await cache(pastedPosting.content_hash, 'qa');
+
+      // Another user's state never names a CV's role; a set role is kept.
+      const foreignPosting = await posting(
+        'foreign',
+        'Security Eng',
+        'Umbrella',
+      );
+      const foreignCv = await cv('Security Eng', 'Umbrella', null);
+      await state(OTHER, foreignPosting.id, foreignCv, newer);
+      await cache(foreignPosting.content_hash, 'security');
+      const setCv = await cv('Data Engineer', 'Globex', 'design');
+      const setPosting = await posting('set', 'Data Engineer', 'Globex');
+      await state(USER, setPosting.id, setCv, newer);
+      await cache(setPosting.content_hash, 'data');
+
+      const service = new CvFacetBackfillService(
+        tx as unknown as PrismaService,
+        logger,
+      );
+      expect(await service.backfillRoles()).toBe(2);
+
+      const rows = await tx.cvMetadata.findMany({
+        where: { id: { in: [twoStates, pastedCv, foreignCv, setCv] } },
+        select: { id: true, role_category: true, updated_at: true },
+      });
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      expect(byId.get(twoStates)).toEqual({
+        id: twoStates,
+        role_category: 'mobile',
+        updated_at: UPDATED_AT,
+      });
+      expect(byId.get(pastedCv)).toEqual({
+        id: pastedCv,
+        role_category: 'backend',
+        updated_at: UPDATED_AT,
+      });
+      expect(byId.get(foreignCv)?.role_category).toBeNull();
+      expect(byId.get(setCv)?.role_category).toBe('design');
+
+      // The check at the next startup writes nothing more.
+      expect(await service.backfillRoles()).toBe(0);
+    });
   });
 });
