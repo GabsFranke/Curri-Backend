@@ -542,9 +542,9 @@ export class UsersService {
         where: { auth0_user_id: auth0UserId },
       });
 
-      // Delete CV applications
+      // Delete job applications (with their events), with or without a CV
       await this.prisma.cvApplication.deleteMany({
-        where: { cv_metadata: { auth0_user_id: auth0UserId } },
+        where: { auth0_user_id: auth0UserId },
       });
 
       // Delete CVs

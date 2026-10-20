@@ -457,6 +457,17 @@ describe('UsersService', () => {
       }
     });
 
+    it('deleteUser deletes the job applications by their owner, so those without a CV go too', async () => {
+      await service.deleteUser(auth0UserId);
+
+      expect(prisma.cvApplication.deleteMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId },
+      });
+      expect(
+        prisma.cvApplication.deleteMany.mock.invocationCallOrder[0],
+      ).toBeLessThan(prisma.appUser.delete.mock.invocationCallOrder[0]);
+    });
+
     it('deleteUser stops before deleting the user when a jobs table delete fails', async () => {
       prisma.userJobState.deleteMany.mockRejectedValue(new Error('db down'));
 
