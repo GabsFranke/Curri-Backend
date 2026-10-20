@@ -27,6 +27,8 @@ import {
   ApplicationDetail,
   ApplicationWithCv,
   CreateApplicationDto,
+  SAVED_JOBS_MAX,
+  SavedJob,
   UpdateApplicationDto,
 } from './dto/applications.dto';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
@@ -53,6 +55,20 @@ export class ApplicationsController {
     @Req() req: AuthenticatedRequest,
   ): Promise<ApplicationWithCv[]> {
     return this.applicationsService.listApplications(req.user.auth0_user_id);
+  }
+
+  // Declared before the `:id` routes, so `saved-jobs` is never read as an id.
+  @Get('saved-jobs')
+  @ApiOperation({
+    summary: 'List the jobs you saved in Jobs For You and have not applied to',
+    description: `Saved, not marked applied, not hidden, and with no application of yours for the posting. Newest saved first, at most ${SAVED_JOBS_MAX}. tailored_cv_id is null when that CV no longer exists.`,
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Your saved jobs.',
+  })
+  async findSavedJobs(@Req() req: AuthenticatedRequest): Promise<SavedJob[]> {
+    return this.applicationsService.listSavedJobs(req.user.auth0_user_id);
   }
 
   @Get(':id')

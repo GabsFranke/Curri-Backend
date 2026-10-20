@@ -7,6 +7,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import type { CvApplication, CvApplicationEvent } from '@prisma/client';
+import type { MatchTier } from '../../jobs/types/job-search.types';
 import { CreateCvApplicationDto, UpdateCvApplicationDto } from './cv.dto';
 
 /** `source` of an application made from a Jobs For You posting, unless given. */
@@ -79,4 +80,22 @@ export type ApplicationEvent = Omit<CvApplicationEvent, 'application_id'>;
 /** `GET /applications/:id`: the application and its events, oldest first. */
 export type ApplicationDetail = ApplicationWithCv & {
   events: ApplicationEvent[];
+};
+
+/** Most jobs `GET /applications/saved-jobs` returns. */
+export const SAVED_JOBS_MAX = 200;
+
+/** `GET /applications/saved-jobs`: a job saved in Jobs For You, not applied to. */
+export type SavedJob = {
+  posting_id: string;
+  title: string;
+  company: string;
+  location: string;
+  is_remote: boolean;
+  url: string;
+  saved_at: Date;
+  match_tier: MatchTier | null;
+  match_overall: number | null;
+  /** Only while that CV exists and is the user's. */
+  tailored_cv_id: string | null;
 };

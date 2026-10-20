@@ -19,8 +19,11 @@ import {
   ApplicationWithCv,
   CreateApplicationDto,
   JOBS_FOR_YOU_SOURCE,
+  SAVED_JOBS_MAX,
+  SavedJob,
   UpdateApplicationDto,
 } from './dto/applications.dto';
+import { MATCH_TIERS } from '../jobs/dto/job-search-filters.dto';
 
 /** The part of the CV an application names that the API returns. */
 const CV_SELECT = { select: { id: true, cv_name: true } } as const;
@@ -82,6 +85,79 @@ export class ApplicationsService {
       return this.unexpected(
         error,
         'listing applications',
+        `user ${auth0UserId}`,
+      );
+    }
+  }
+
+  /**
+   * The jobs the caller saved in Jobs For You and has not applied to yet:
+   * saved, not marked applied, not hidden, and with no application of the
+   * caller. Newest saved first, at most {@link SAVED_JOBS_MAX}.
+   */
+  async listSavedJobs(auth0UserId: string): Promise<SavedJob[]> {
+    this.logger.log(`Listing saved jobs for user ${auth0UserId}`);
+
+    try {
+      const states = await this.prisma.userJobState.findMany({
+        where: {
+          auth0_user_id: auth0UserId,
+          saved_at: { not: null },
+          applied_at: null,
+          hidden_at: null,
+          posting: { applications: { none: { auth0_user_id: auth0UserId } } },
+        },
+        orderBy: [{ saved_at: 'desc' }, { id: 'asc' }],
+        take: SAVED_JOBS_MAX,
+        select: {
+          posting_id: true,
+          saved_at: true,
+          match_tier: true,
+          match_overall: true,
+          tailored_cv_id: true,
+          posting: {
+            select: {
+              title: true,
+              company: true,
+              location: true,
+              is_remote: true,
+              url: true,
+            },
+          },
+        },
+      });
+
+      // A tailored CV the user deleted since is not named.
+      const tailoredIds = states.flatMap((state) =>
+        state.tailored_cv_id ? [state.tailored_cv_id] : [],
+      );
+      const ownCvs = new Set(
+        tailoredIds.length === 0
+          ? []
+          : (
+              await this.prisma.cvMetadata.findMany({
+                where: { id: { in: tailoredIds }, auth0_user_id: auth0UserId },
+                select: { id: true },
+              })
+            ).map((cv) => cv.id),
+      );
+
+      return states.map(({ posting, ...state }) => ({
+        posting_id: state.posting_id,
+        ...posting,
+        saved_at: state.saved_at as Date,
+        match_tier:
+          MATCH_TIERS.find((tier) => tier === state.match_tier) ?? null,
+        match_overall: state.match_overall,
+        tailored_cv_id:
+          state.tailored_cv_id && ownCvs.has(state.tailored_cv_id)
+            ? state.tailored_cv_id
+            : null,
+      }));
+    } catch (error) {
+      return this.unexpected(
+        error,
+        'listing saved jobs',
         `user ${auth0UserId}`,
       );
     }

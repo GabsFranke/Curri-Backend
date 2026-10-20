@@ -74,10 +74,14 @@ describe('ApplicationsService', () => {
   const mockPrismaService = {
     cvMetadata: {
       findUnique: jest.fn(),
+      findMany: jest.fn(),
     },
     cvApplication: {
       findMany: jest.fn(),
       findFirst: jest.fn(),
+    },
+    userJobState: {
+      findMany: jest.fn(),
     },
     $transaction: jest.fn(),
   };
@@ -158,6 +162,84 @@ describe('ApplicationsService', () => {
         NotFoundException,
       );
       expect(mockPrismaService.cvApplication.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('listSavedJobs', () => {
+    const savedAt = new Date('2026-10-12T00:00:00Z');
+    const state = (postingId: string, overrides: object = {}) => ({
+      posting_id: postingId,
+      saved_at: savedAt,
+      match_tier: null,
+      match_overall: null,
+      tailored_cv_id: null,
+      posting: {
+        title: 'Platform Engineer',
+        company: 'Globex',
+        location: 'Berlin, DE',
+        is_remote: false,
+        url: 'https://example.test/jobs/1',
+      },
+      ...overrides,
+    });
+
+    it('reads saved jobs not applied, hidden or tracked, newest saved first, at most 200', async () => {
+      mockPrismaService.userJobState.findMany.mockResolvedValue([]);
+
+      await expect(service.listSavedJobs(USER)).resolves.toEqual([]);
+
+      expect(mockPrismaService.userJobState.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            auth0_user_id: USER,
+            saved_at: { not: null },
+            applied_at: null,
+            hidden_at: null,
+            posting: { applications: { none: { auth0_user_id: USER } } },
+          },
+          orderBy: [{ saved_at: 'desc' }, { id: 'asc' }],
+          take: 200,
+        }),
+      );
+      expect(mockPrismaService.cvMetadata.findMany).not.toHaveBeenCalled();
+    });
+
+    it("names a tailored CV only while it is the caller's, and a known match tier only", async () => {
+      mockPrismaService.userJobState.findMany.mockResolvedValue([
+        state('p1', {
+          match_tier: 'strong',
+          match_overall: 86,
+          tailored_cv_id: CV_A,
+        }),
+        state('p2', { match_tier: 'excellent', tailored_cv_id: CV_B }),
+      ]);
+      mockPrismaService.cvMetadata.findMany.mockResolvedValue([{ id: CV_A }]);
+
+      const saved = await service.listSavedJobs(USER);
+
+      expect(mockPrismaService.cvMetadata.findMany).toHaveBeenCalledWith({
+        where: { id: { in: [CV_A, CV_B] }, auth0_user_id: USER },
+        select: { id: true },
+      });
+      expect(saved).toEqual([
+        {
+          posting_id: 'p1',
+          title: 'Platform Engineer',
+          company: 'Globex',
+          location: 'Berlin, DE',
+          is_remote: false,
+          url: 'https://example.test/jobs/1',
+          saved_at: savedAt,
+          match_tier: 'strong',
+          match_overall: 86,
+          tailored_cv_id: CV_A,
+        },
+        expect.objectContaining({
+          posting_id: 'p2',
+          match_tier: null,
+          tailored_cv_id: null,
+        }),
+      ]);
     });
   });
 

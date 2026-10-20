@@ -25,6 +25,7 @@ import {
   CvApplicationStage,
   CvApplicationStatus,
   CvStatus,
+  Prisma,
   PrismaClient,
 } from '@prisma/client';
 import { NotFoundException, ValidationPipe } from '@nestjs/common';
@@ -670,6 +671,108 @@ describe('Applications tracker on a real database (5899)', () => {
         (await service.getApplication(USER, application.id)).posting_id,
       ).toBeNull();
     });
+  });
+
+  it('lists the saved jobs not applied, hidden or tracked, newest saved first, naming only an existing tailored CV of the user', async () => {
+    const at = (day: number) =>
+      new Date(`2026-10-${String(day).padStart(2, '0')}T00:00:00.000Z`);
+    const cvId = await createCv();
+    const deletedCv = await createCv();
+    const foreignCv = await createCv(OTHER);
+    const [
+      older,
+      newer,
+      tailored,
+      deletedTailored,
+      foreignTailored,
+      notSaved,
+      applied,
+      hidden,
+      tracked,
+      trackedByOther,
+    ] = await Promise.all(
+      [
+        'older',
+        'newer',
+        'tailored',
+        'deleted-tailored',
+        'foreign-tailored',
+        'not-saved',
+        'applied',
+        'hidden',
+        'tracked',
+        'tracked-by-other',
+      ].map((n) => createPosting(`saved-${n}`)),
+    );
+    const saved = (
+      postingId: string,
+      day: number,
+      data: Partial<Prisma.UserJobStateCreateManyInput> = {},
+    ) => ({
+      auth0_user_id: USER,
+      posting_id: postingId,
+      saved_at: at(day),
+      ...data,
+    });
+    await prisma.userJobState.createMany({
+      data: [
+        saved(older, 1),
+        saved(newer, 9, { match_tier: 'strong', match_overall: 88 }),
+        saved(tailored, 5, { tailored_cv_id: cvId }),
+        saved(deletedTailored, 4, { tailored_cv_id: deletedCv }),
+        saved(foreignTailored, 3, { tailored_cv_id: foreignCv }),
+        saved(notSaved, 8, { saved_at: null }),
+        saved(applied, 8, { applied_at: at(10) }),
+        saved(hidden, 8, { hidden_at: at(10) }),
+        saved(tracked, 8),
+        saved(trackedByOther, 2),
+        // Another user's saved job.
+        { ...saved(older, 7), auth0_user_id: OTHER },
+      ],
+    });
+    await prisma.cvApplication.createMany({
+      data: [
+        {
+          auth0_user_id: USER,
+          posting_id: tracked,
+          company_name: 'Tracked',
+          application_date: at(10),
+        },
+        {
+          auth0_user_id: OTHER,
+          posting_id: trackedByOther,
+          company_name: 'Tracked by another user',
+          application_date: at(10),
+        },
+      ],
+    });
+    await prisma.cvMetadata.delete({ where: { id: deletedCv } });
+
+    const jobs = await service.listSavedJobs(USER);
+
+    expect(jobs.map((job) => [job.posting_id, job.tailored_cv_id])).toEqual([
+      [newer, null],
+      [tailored, cvId],
+      [deletedTailored, null],
+      [foreignTailored, null],
+      [trackedByOther, null],
+      [older, null],
+    ]);
+    expect(jobs[0]).toEqual({
+      posting_id: newer,
+      title: 'Engineer saved-newer',
+      company: 'Globex saved-newer',
+      location: '',
+      is_remote: false,
+      url: 'https://example.test/saved-newer',
+      saved_at: at(9),
+      match_tier: 'strong',
+      match_overall: 88,
+      tailored_cv_id: null,
+    });
+    expect(
+      (await service.listSavedJobs(OTHER)).map((job) => job.posting_id),
+    ).toEqual([older]);
   });
 
   it("leaves another user's application, its events and the CV counts alone on PATCH and DELETE", async () => {
