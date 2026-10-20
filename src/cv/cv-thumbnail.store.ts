@@ -45,14 +45,22 @@ export function isOwnCvThumbnailPath(
   return /^(-[0-9a-z]+)?\.(jpg|webp)$/.test(rest);
 }
 
-/** When a thumbnail file was generated (from its `-<time>.webp` name), or null for older names. */
-export function cvThumbnailGeneratedAt(fileNameOrUrl: string): number | null {
-  const match = /\/cv-[^/]+-([0-9a-z]+)\.webp$/.exec(fileNameOrUrl);
+/**
+ * When a thumbnail file was generated or copied (from its `-<time>` name: 8
+ * base-36 digits of milliseconds until 2059), or null for other names. An
+ * older `cv-<uuid>.jpg` ends in 12 hex digits, so it never reads as a time.
+ */
+export function cvThumbnailGeneratedAt(
+  fileNameOrUrl: string,
+  now: number = Date.now(),
+): number | null {
+  const match = /\/cv-.+-([0-9a-z]{8})\.(webp|jpg)$/.exec(fileNameOrUrl);
   if (!match) {
     return null;
   }
   const time = parseInt(match[1], 36);
-  return Number.isFinite(time) ? time : null;
+  // A time ahead of now is not one this code wrote.
+  return Number.isFinite(time) && time <= now ? time : null;
 }
 
 /**

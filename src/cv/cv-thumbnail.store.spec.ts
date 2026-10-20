@@ -58,6 +58,17 @@ describe('cv-thumbnail.store', () => {
       ),
     ).toBe(time);
     expect(cvThumbnailGeneratedAt('thumbnails/u/cvs/cv-1.jpg')).toBeNull();
+    // A copied JPEG carries its time too; an old one named by its UUID does not.
+    expect(
+      cvThumbnailGeneratedAt(
+        `thumbnails/u/cvs/cv-123e4567-e89b-12d3-a456-426614174000-${time.toString(36)}.jpg`,
+      ),
+    ).toBe(time);
+    expect(
+      cvThumbnailGeneratedAt(
+        'thumbnails/u/cvs/cv-123e4567-e89b-12d3-a456-426614174000.jpg',
+      ),
+    ).toBeNull();
     expect(
       cvThumbnailGeneratedAt('thumbnails/public/templates/template-1.jpg'),
     ).toBeNull();

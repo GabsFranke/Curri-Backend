@@ -270,6 +270,8 @@ describe('CvService - Advanced CV Management', () => {
         null,
         null,
       ]);
+      // A key that is not the CV's own is not passed on (the client would ask to sign it).
+      expect(result.data[3].thumbnail_storage_location_key).toBeNull();
     });
 
     it('returns seniority and role_category for each CV', async () => {

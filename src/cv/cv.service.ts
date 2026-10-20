@@ -886,19 +886,29 @@ export class CvService {
     const cvsWithThumbnails = await Promise.all(
       cvs.map(async (cv) => {
         let thumbnailUrl: string | null = null;
-
-        if (
+        const ownKey =
           cv.thumbnail_storage_location_key &&
           this.isOwnThumbnailKey(
             auth0_user_id,
             cv.id,
             cv.thumbnail_storage_location_key,
           )
+            ? cv.thumbnail_storage_location_key
+            : null;
+
+        // CVs with content and no thumbnail (a timer lost to a restart), an
+        // old JPEG one or a key that is not theirs get one generated, in the
+        // list's order (most recently updated first).
+        if (
+          (!ownKey || needsCvThumbnail(ownKey)) &&
+          hasCvContent(cv.preview_content)
         ) {
+          this.thumbnailDebounceService.ensureCvThumbnail(auth0_user_id, cv.id);
+        }
+
+        if (ownKey) {
           try {
-            thumbnailUrl = await this.storageService.getCacheableUrl(
-              cv.thumbnail_storage_location_key,
-            );
+            thumbnailUrl = await this.storageService.getCacheableUrl(ownKey);
           } catch (error) {
             this.logger.warn(
               `Failed to generate thumbnail URL for CV ${cv.id}: ${(error as Error).message}`,
@@ -909,25 +919,12 @@ export class CvService {
 
         return {
           ...cv,
+          // A key that is not the CV's own file is not shown (the client would ask to sign it)
+          thumbnail_storage_location_key: ownKey,
           thumbnailUrl,
         };
       }),
     );
-
-    // CVs with content and no thumbnail (a timer lost to a restart), an old
-    // JPEG one or a key that is not theirs get one generated.
-    for (const cv of cvs) {
-      if (
-        this.needsThumbnail(
-          auth0_user_id,
-          cv.id,
-          cv.thumbnail_storage_location_key,
-        ) &&
-        hasCvContent(cv.preview_content)
-      ) {
-        this.thumbnailDebounceService.ensureCvThumbnail(auth0_user_id, cv.id);
-      }
-    }
 
     return {
       data: cvsWithThumbnails,
@@ -2096,10 +2093,15 @@ export class CvService {
     cvId: string,
     storageKey: string,
   ): boolean {
+    const sanitizedUserId = sanitizeUserIdForStorage(auth0UserId);
+    // Cheap check first: the storage parses (and logs an error for) any other key.
+    if (!storageKey.includes(`thumbnails/${sanitizedUserId}/cvs/cv-${cvId}`)) {
+      return false;
+    }
     try {
       return isOwnCvThumbnailPath(
         this.storageService.getPathFromUrl(storageKey),
-        sanitizeUserIdForStorage(auth0UserId),
+        sanitizedUserId,
         cvId,
       );
     } catch {
