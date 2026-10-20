@@ -321,6 +321,39 @@ describe('ApplicationsService', () => {
       });
     });
 
+    // A release that predates the stage column changed the status alone.
+    it.each([
+      // An open status implies the stage it is at.
+      [
+        CvApplicationStatus.INTERVIEWING,
+        CvApplicationStage.APPLIED,
+        CvApplicationStatus.REJECTED,
+        CvApplicationStage.INTERVIEWING,
+      ],
+      [
+        CvApplicationStatus.ACCEPTED,
+        CvApplicationStage.APPLIED,
+        CvApplicationStatus.WITHDRAWN,
+        CvApplicationStage.OFFER,
+      ],
+      // A closed one keeps the stage stored.
+      [
+        CvApplicationStatus.REJECTED,
+        CvApplicationStage.INTERVIEWING,
+        CvApplicationStatus.WITHDRAWN,
+        CvApplicationStage.INTERVIEWING,
+      ],
+    ])(
+      'from %s with a stored stage %s, %s is at stage %s',
+      async (status, stage, newStatus, expected) => {
+        locked({ status, stage, cv_metadata_id: null });
+
+        await service.updateApplication(USER, APP_ID, { status: newStatus });
+
+        expect(data().stage).toBe(expected);
+      },
+    );
+
     it.each([
       ['the same status', { status: CvApplicationStatus.OFFER }],
       ['other fields', { notes: 'Call back Monday' }],

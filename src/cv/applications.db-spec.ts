@@ -318,6 +318,30 @@ describe('Applications tracker on a real database (5899)', () => {
     ]);
   });
 
+  it('takes the stage from the status a release before the stage column moved to', async () => {
+    const { id } = await add();
+    // The previous release, running between the migration and the deploy,
+    // writes the status alone.
+    await prisma.$executeRaw`
+      UPDATE "user_content"."cv_applications"
+      SET status = 'INTERVIEWING'
+      WHERE id = ${id}
+    `;
+
+    const rejected = await service.updateApplication(USER, id, {
+      status: REJECTED,
+    });
+
+    expect(rejected).toMatchObject({
+      status: REJECTED,
+      stage: CvApplicationStage.INTERVIEWING,
+    });
+    expect(await events(id)).toEqual([
+      { from_status: null, to_status: APPLIED },
+      { from_status: INTERVIEWING, to_status: REJECTED },
+    ]);
+  });
+
   it("counts an application on its CV through create, a CV change, a removed CV and delete, and refuses another user's CV", async () => {
     const cvA = await createCv();
     const cvB = await createCv();

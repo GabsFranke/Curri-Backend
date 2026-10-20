@@ -217,7 +217,14 @@ export class ApplicationsService {
           data.follow_up_date = new Date(fields.follow_up_date);
         }
         if (fields.status && fields.status !== current.status) {
-          data.stage = nextApplicationStage(fields.status, current.stage);
+          // From the stage the current status implies (an open status sets
+          // it), so a status changed without its stage, by a release that
+          // predates the column, does not leave the stage behind.
+          const currentStage = nextApplicationStage(
+            current.status,
+            current.stage,
+          );
+          data.stage = nextApplicationStage(fields.status, currentStage);
           data.events = {
             create: { from_status: current.status, to_status: fields.status },
           };
