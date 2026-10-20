@@ -66,9 +66,9 @@ describe('ApplicationsService', () => {
       findUnique: jest.fn(),
     },
     userJobState: {
-      createMany: jest.fn(),
       updateMany: jest.fn(),
     },
+    $executeRaw: jest.fn(),
   };
 
   const mockPrismaService = {
@@ -306,7 +306,7 @@ describe('ApplicationsService', () => {
       expect(created).toBe(true);
       expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
       expect(tx.jobPosting.findUnique).not.toHaveBeenCalled();
-      expect(tx.userJobState.createMany).not.toHaveBeenCalled();
+      expect(tx.$executeRaw).not.toHaveBeenCalled();
       expect(tx.cvApplication.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           auth0_user_id: USER,
@@ -423,22 +423,20 @@ describe('ApplicationsService', () => {
           application_url: 'https://example.test/jobs/1',
           source: 'jobs-for-you',
         });
-        // A state row when the posting is not in the feed, and applied_at
-        // set only while it is null: no other mark is written.
-        expect(tx.userJobState.createMany).toHaveBeenCalledWith({
-          data: [
-            {
-              auth0_user_id: USER,
-              posting_id: POSTING,
-              applied_at: expect.any(Date),
-            },
-          ],
-          skipDuplicates: true,
-        });
-        expect(tx.userJobState.updateMany).toHaveBeenCalledWith({
-          where: { auth0_user_id: USER, posting_id: POSTING, applied_at: null },
-          data: { applied_at: expect.any(Date) },
-        });
+        // One upsert of the state row: applied_at only while it is null
+        // (the database checks cover the marks it keeps).
+        expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+        const [sql, ...values] = tx.$executeRaw.mock.calls[0] as [
+          TemplateStringsArray,
+          ...unknown[],
+        ];
+        expect(sql.join('?')).toContain(
+          'ON CONFLICT (auth0_user_id, posting_id) DO UPDATE',
+        );
+        expect(sql.join('?')).toContain(
+          'applied_at = COALESCE(s.applied_at, EXCLUDED.applied_at)',
+        );
+        expect(values).toEqual(expect.arrayContaining([USER, POSTING]));
       });
 
       it('keeps the fields given over the posting', async () => {
@@ -468,7 +466,7 @@ describe('ApplicationsService', () => {
         ).rejects.toThrow(NotFoundException);
         expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
         expect(tx.cvApplication.create).not.toHaveBeenCalled();
-        expect(tx.userJobState.createMany).not.toHaveBeenCalled();
+        expect(tx.$executeRaw).not.toHaveBeenCalled();
       });
 
       it('returns the application the caller already has for the posting, unchanged', async () => {

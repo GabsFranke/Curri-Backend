@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   BadRequestException,
   HttpException,
@@ -537,28 +538,28 @@ export class ApplicationsService {
    * Marks the user's Jobs For You state for the posting applied, as
    * `POST postings/:postingId/applied` does: `applied_at` set to now only
    * while it is null, no other mark touched. A posting not in the user's
-   * feed gets a state row (with the feed's defaults), applied.
+   * feed gets a state row, found now, applied. One statement: the conflict
+   * locks an existing row, so a feed prune cannot delete it unmarked
+   * between finding it and marking it.
    */
   private async markPostingApplied(
     tx: Prisma.TransactionClient,
     auth0UserId: string,
     postingId: string,
   ): Promise<void> {
-    const now = new Date();
-    await tx.userJobState.createMany({
-      data: [
-        { auth0_user_id: auth0UserId, posting_id: postingId, applied_at: now },
-      ],
-      skipDuplicates: true,
-    });
-    await tx.userJobState.updateMany({
-      where: {
-        auth0_user_id: auth0UserId,
-        posting_id: postingId,
-        applied_at: null,
-      },
-      data: { applied_at: now },
-    });
+    // Prisma binds a Date as timestamptz; the columns hold UTC timestamps.
+    const now = Prisma.sql`${new Date()}::timestamptz AT TIME ZONE 'UTC'`;
+    await tx.$executeRaw`
+      INSERT INTO "user_content"."user_job_states" AS s
+        (id, auth0_user_id, posting_id, applied_at, first_found_at,
+         last_found_at, created_at, updated_at)
+      VALUES (${randomUUID()}, ${auth0UserId}, ${postingId}, ${now}, ${now},
+              ${now}, ${now}, ${now})
+      ON CONFLICT (auth0_user_id, posting_id) DO UPDATE
+      SET applied_at = COALESCE(s.applied_at, EXCLUDED.applied_at),
+          updated_at = CASE WHEN s.applied_at IS NULL
+            THEN EXCLUDED.updated_at ELSE s.updated_at END
+    `;
   }
 
   /**
