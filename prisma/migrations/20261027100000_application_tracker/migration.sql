@@ -49,13 +49,15 @@ CREATE TABLE "user_content"."cv_application_events" (
 
 -- History of existing applications: added as APPLIED on the application
 -- date and, when the status is another one, a change to it at the last
--- update (never before the application date).
+-- update (never before the application date). No time is after the
+-- migration's (UTC, as the timestamp columns hold): an application date
+-- in the future counts as now.
 INSERT INTO "user_content"."cv_application_events" ("id", "application_id", "from_status", "to_status", "created_at")
-SELECT gen_random_uuid()::text, "id", NULL, 'APPLIED', "application_date"
+SELECT gen_random_uuid()::text, "id", NULL, 'APPLIED', LEAST("application_date", now() AT TIME ZONE 'UTC')
 FROM "user_content"."cv_applications";
 
 INSERT INTO "user_content"."cv_application_events" ("id", "application_id", "from_status", "to_status", "created_at")
-SELECT gen_random_uuid()::text, "id", 'APPLIED', "status", GREATEST("updated_at", "application_date")
+SELECT gen_random_uuid()::text, "id", 'APPLIED', "status", GREATEST("updated_at", LEAST("application_date", now() AT TIME ZONE 'UTC'))
 FROM "user_content"."cv_applications"
 WHERE "status" <> 'APPLIED';
 

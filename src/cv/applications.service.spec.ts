@@ -57,6 +57,9 @@ describe('ApplicationsService', () => {
     cvMetadata: {
       updateMany: jest.fn(),
     },
+    cvApplicationEvent: {
+      findFirst: jest.fn(),
+    },
   };
 
   const mockPrismaService = {
@@ -314,6 +317,7 @@ describe('ApplicationsService', () => {
             create: {
               from_status: CvApplicationStatus.INTERVIEWING,
               to_status: CvApplicationStatus.REJECTED,
+              created_at: expect.any(Date),
             },
           },
         }),
@@ -354,6 +358,51 @@ describe('ApplicationsService', () => {
       },
     );
 
+    it('dates a status change now, after an older latest event', async () => {
+      locked({
+        status: CvApplicationStatus.APPLIED,
+        stage: CvApplicationStage.APPLIED,
+        cv_metadata_id: null,
+      });
+      tx.cvApplicationEvent.findFirst.mockResolvedValue({
+        created_at: new Date('2026-01-01T00:00:00.000Z'),
+      });
+      const before = Date.now();
+
+      await service.updateApplication(USER, APP_ID, {
+        status: CvApplicationStatus.INTERVIEWING,
+      });
+
+      expect(tx.cvApplicationEvent.findFirst).toHaveBeenCalledWith({
+        where: { application_id: APP_ID },
+        orderBy: { created_at: 'desc' },
+        select: { created_at: true },
+      });
+      const createdAt = (
+        data().events as { create: { created_at: Date } }
+      ).create.created_at.getTime();
+      expect(createdAt).toBeGreaterThanOrEqual(before);
+      expect(createdAt).toBeLessThanOrEqual(Date.now());
+    });
+
+    it('dates a status change 1 ms after a latest event ahead of the clock', async () => {
+      locked({
+        status: CvApplicationStatus.APPLIED,
+        stage: CvApplicationStage.APPLIED,
+        cv_metadata_id: null,
+      });
+      const ahead = new Date(Date.now() + 60 * 60 * 1000);
+      tx.cvApplicationEvent.findFirst.mockResolvedValue({ created_at: ahead });
+
+      await service.updateApplication(USER, APP_ID, {
+        status: CvApplicationStatus.INTERVIEWING,
+      });
+
+      expect(
+        (data().events as { create: { created_at: Date } }).create.created_at,
+      ).toEqual(new Date(ahead.getTime() + 1));
+    });
+
     it.each([
       ['the same status', { status: CvApplicationStatus.OFFER }],
       ['other fields', { notes: 'Call back Monday' }],
@@ -368,6 +417,7 @@ describe('ApplicationsService', () => {
 
       expect(data()).not.toHaveProperty('events');
       expect(data()).not.toHaveProperty('stage');
+      expect(tx.cvApplicationEvent.findFirst).not.toHaveBeenCalled();
       expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
     });
 

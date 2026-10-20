@@ -186,10 +186,30 @@ describe('Applications tracker on a real database (5899)', () => {
           // Applied after its last update: both events at its date.
           [ACCEPTED]: await insert(cvB, ACCEPTED, '2026-10-05T00:00:00.000Z'),
         };
+        // Dated in the future: both events at the migration's time.
+        const future = await insert(cvB, REJECTED, '2099-01-01T00:00:00.000Z');
 
         for (const statement of backfills) {
           await tx.$executeRawUnsafe(statement);
         }
+
+        // now() is the transaction's start, the time the migration runs at.
+        const [{ migratedAt }] = await tx.$queryRaw<
+          Array<{ migratedAt: Date }>
+        >`SELECT (now() AT TIME ZONE 'UTC')::timestamp(3) AS "migratedAt"`;
+        expect(
+          await tx.cvApplicationEvent.findMany({
+            where: { application_id: future },
+            orderBy: [
+              { created_at: 'asc' },
+              { from_status: { sort: 'asc', nulls: 'first' } },
+            ],
+            select: { from_status: true, to_status: true, created_at: true },
+          }),
+        ).toEqual([
+          { from_status: null, to_status: APPLIED, created_at: migratedAt },
+          { from_status: APPLIED, to_status: REJECTED, created_at: migratedAt },
+        ]);
 
         const rows = await tx.cvApplication.findMany({
           where: { id: { in: Object.values(ids) } },
@@ -316,6 +336,32 @@ describe('Applications tracker on a real database (5899)', () => {
       { from_status: null, to_status: INTERVIEWING },
       { from_status: INTERVIEWING, to_status: REJECTED },
     ]);
+  });
+
+  it('dates each status change after the one before, even one dated ahead of the clock', async () => {
+    const { id } = await add();
+    // Two changes in a row, as fast as they go.
+    await service.updateApplication(USER, id, { status: INTERVIEWING });
+    await service.updateApplication(USER, id, { status: OFFER });
+    // An event dated ahead of this clock, as by a server whose clock is.
+    const ahead = new Date(Date.now() + 60 * 60 * 1000);
+    await prisma.cvApplicationEvent.updateMany({
+      where: { application_id: id, to_status: OFFER },
+      data: { created_at: ahead },
+    });
+    await service.updateApplication(USER, id, { status: ACCEPTED });
+
+    const { events: history } = await service.getApplication(USER, id);
+    expect(history.map((e) => [e.from_status, e.to_status])).toEqual([
+      [null, APPLIED],
+      [APPLIED, INTERVIEWING],
+      [INTERVIEWING, OFFER],
+      [OFFER, ACCEPTED],
+    ]);
+    const times = history.map((e) => e.created_at.getTime());
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(new Set(times).size).toBe(times.length);
+    expect(history[3].created_at).toEqual(new Date(ahead.getTime() + 1));
   });
 
   it('takes the stage from the status a release before the stage column moved to', async () => {

@@ -101,9 +101,9 @@ export class ApplicationsService {
               to_status: true,
               created_at: true,
             },
-            // "Added" first when a change has the same time (the migration
-            // dates both events of an application at its application date
-            // when that is after its last update).
+            // A status change is dated after the latest event; "added" goes
+            // first for the backfilled events of an application the
+            // migration dated both at the same time.
             orderBy: [
               { created_at: 'asc' },
               { from_status: { sort: 'asc', nulls: 'first' } },
@@ -225,8 +225,22 @@ export class ApplicationsService {
             current.stage,
           );
           data.stage = nextApplicationStage(fields.status, currentStage);
+          // Dated after the application's latest event, read under the row
+          // lock, so its history is in time order whatever the clocks or
+          // transaction start times.
+          const latest = await tx.cvApplicationEvent.findFirst({
+            where: { application_id: applicationId },
+            orderBy: { created_at: 'desc' },
+            select: { created_at: true },
+          });
           data.events = {
-            create: { from_status: current.status, to_status: fields.status },
+            create: {
+              from_status: current.status,
+              to_status: fields.status,
+              created_at: new Date(
+                Math.max(Date.now(), (latest?.created_at.getTime() ?? 0) + 1),
+              ),
+            },
           };
         }
         if (newCvId !== undefined && newCvId !== current.cv_metadata_id) {
