@@ -482,6 +482,36 @@ describe('Applications tracker on a real database (5899)', () => {
     });
   });
 
+  /** The application's row, events and the counts of `cvIds`, to compare. */
+  const snapshot = async (id: string, cvIds: string[]) => ({
+    application: await prisma.cvApplication.findUnique({ where: { id } }),
+    events: await prisma.cvApplicationEvent.findMany({
+      where: { application_id: id },
+      orderBy: { created_at: 'asc' },
+    }),
+    counts: await Promise.all(cvIds.map(applicationCount)),
+  });
+
+  it("leaves another user's application, its events and the CV counts alone on PATCH and DELETE", async () => {
+    const cvId = await createCv();
+    const foreignCv = await createCv(OTHER);
+    const { id } = await add({ cv_id: cvId, status: INTERVIEWING });
+    const before = await snapshot(id, [cvId, foreignCv]);
+    expect(before.counts).toEqual([1, 0]);
+
+    await expect(
+      service.updateApplication(OTHER, id, { status: REJECTED }),
+    ).rejects.toThrow(NotFoundException);
+    await expect(
+      service.updateApplication(OTHER, id, { cv_id: foreignCv }),
+    ).rejects.toThrow(NotFoundException);
+    await expect(service.deleteApplication(OTHER, id)).rejects.toThrow(
+      NotFoundException,
+    );
+
+    expect(await snapshot(id, [cvId, foreignCv])).toEqual(before);
+  });
+
   it("limits the deprecated per-CV routes to the CV's own applications", async () => {
     const cvA = await createCv();
     const cvB = await createCv();
@@ -491,12 +521,16 @@ describe('Applications tracker on a real database (5899)', () => {
     const listed = await service.listApplications(USER, cvA);
 
     expect(listed.map((application) => application.id)).toEqual([ofA.id]);
+    // Through the other CV of the same user: not found, nothing written.
+    const before = await snapshot(ofA.id, [cvA, cvB]);
     await expect(
-      service.updateApplication(USER, ofA.id, { notes: 'x' }, cvB),
+      service.updateApplication(USER, ofA.id, { status: REJECTED }, cvB),
     ).rejects.toThrow(NotFoundException);
     await expect(service.deleteApplication(USER, ofA.id, cvB)).rejects.toThrow(
       NotFoundException,
     );
+    expect(await snapshot(ofA.id, [cvA, cvB])).toEqual(before);
+
     await expect(
       service.updateApplication(USER, ofA.id, { notes: 'x' }, cvA),
     ).resolves.toMatchObject({ notes: 'x' });
