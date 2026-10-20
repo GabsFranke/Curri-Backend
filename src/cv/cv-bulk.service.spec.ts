@@ -16,8 +16,12 @@ function build(owned: string[] = [OWN_A, OWN_B]) {
     cvMetadata: {
       findMany: jest.fn(() => Promise.resolve(owned.map((id) => ({ id })))),
     },
-    $executeRaw: jest.fn(() => Promise.resolve(1)),
-    $queryRaw: jest.fn(() => Promise.resolve([] as Array<{ id: string }>)),
+    // Every owned CV found by the UPDATE, unless a test says otherwise.
+    $queryRaw: jest.fn(() =>
+      Promise.resolve(
+        owned.map((id): { id: string; has_tags?: boolean } => ({ id })),
+      ),
+    ),
   };
   const cvService = {
     deleteCv: jest.fn(
@@ -69,11 +73,10 @@ describe('CvBulkService', () => {
       succeeded: [OWN_A],
       failed: [{ id: FOREIGN, reason: 'not_found' }],
     });
-    expect(sqlOf(prisma.$executeRaw.mock.calls[0]).values).toEqual([
+    expect(sqlOf(prisma.$queryRaw.mock.calls[0]).values).toEqual([
       true,
       [OWN_A],
       USER,
-      true,
     ]);
   });
 
@@ -87,7 +90,7 @@ describe('CvBulkService', () => {
       failed: [{ id: FOREIGN, reason: 'not_found' }],
     });
     expect(cvService.deleteCv).not.toHaveBeenCalled();
-    expect(prisma.$executeRaw).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
   it('archives the CVs not archived yet, keeping their status, and not updated_at', async () => {
@@ -99,12 +102,12 @@ describe('CvBulkService', () => {
     });
 
     expect(result).toEqual({ succeeded: [OWN_B, OWN_A], failed: [] });
-    const { text, values } = sqlOf(prisma.$executeRaw.mock.calls[0]);
+    const { text, values } = sqlOf(prisma.$queryRaw.mock.calls[0]);
     expect(text).toContain(
-      "SET status_before_archive = status, status = 'ARCHIVED'",
+      "SET status_before_archive = CASE WHEN status = 'ARCHIVED' THEN status_before_archive ELSE status END, status = 'ARCHIVED'",
     );
     expect(text).toContain(
-      "WHERE id = ANY(?::text[]) AND auth0_user_id = ? AND status <> 'ARCHIVED'",
+      'WHERE id = ANY(?::text[]) AND auth0_user_id = ? RETURNING id',
     );
     expect(text).not.toContain('updated_at');
     expect(values).toEqual([[OWN_B, OWN_A], USER]);
@@ -119,11 +122,14 @@ describe('CvBulkService', () => {
     });
 
     expect(result.succeeded).toEqual([OWN_A, OWN_B]);
-    const { text } = sqlOf(prisma.$executeRaw.mock.calls[0]);
+    const { text } = sqlOf(prisma.$queryRaw.mock.calls[0]);
     expect(text).toContain(
-      "SET status = COALESCE(status_before_archive, 'DRAFT'), status_before_archive = NULL",
+      "SET status = CASE WHEN status = 'ARCHIVED' THEN COALESCE(status_before_archive, 'DRAFT') ELSE status END",
     );
-    expect(text).toContain("AND status = 'ARCHIVED'");
+    expect(text).toContain(
+      "status_before_archive = CASE WHEN status = 'ARCHIVED' THEN NULL ELSE status_before_archive END",
+    );
+    expect(text).toContain('RETURNING id');
     expect(text).not.toContain('updated_at');
   });
 
@@ -136,15 +142,19 @@ describe('CvBulkService', () => {
     const result = await apply(service, { action, ids: [OWN_A, OWN_B] });
 
     expect(result.succeeded).toEqual([OWN_A, OWN_B]);
-    const { text, values } = sqlOf(prisma.$executeRaw.mock.calls[0]);
+    const { text, values } = sqlOf(prisma.$queryRaw.mock.calls[0]);
     expect(text).toContain('SET is_favorite = ?');
+    expect(text).toContain('RETURNING id');
     expect(text).not.toContain('updated_at');
-    expect(values).toEqual([favorite, [OWN_A, OWN_B], USER, favorite]);
+    expect(values).toEqual([favorite, [OWN_A, OWN_B], USER]);
   });
 
   it('adds the new tags once, and fails the CVs over the cap as tag_limit', async () => {
     const { service, prisma } = build();
-    prisma.$queryRaw.mockResolvedValueOnce([{ id: OWN_B }]);
+    prisma.$queryRaw.mockResolvedValueOnce([
+      { id: OWN_A, has_tags: false },
+      { id: OWN_B, has_tags: true },
+    ]);
 
     const result = await apply(service, {
       action: 'add_tags',
@@ -157,17 +167,21 @@ describe('CvBulkService', () => {
       failed: [{ id: OWN_A, reason: 'tag_limit' }],
     });
     const { text, values } = sqlOf(prisma.$queryRaw.mock.calls[0]);
-    expect(text).toContain('RETURNING c.id');
     expect(text).toContain(
       "<= GREATEST(cardinality(COALESCE(c.tags, '{}')), ?)",
+    );
+    expect(text).toContain('ELSE c.tags END');
+    expect(text).toContain(
+      "RETURNING c.id, COALESCE(c.tags, '{}') @> ?::text[] AS has_tags",
     );
     expect(text).not.toContain('updated_at');
     expect(values).toEqual([
       ['backend', 'remote'],
+      30,
+      ['backend', 'remote'],
       [OWN_A, OWN_B],
       USER,
       ['backend', 'remote'],
-      30,
     ]);
   });
 
@@ -181,16 +195,42 @@ describe('CvBulkService', () => {
     });
 
     expect(result.succeeded).toEqual([OWN_A, OWN_B]);
-    const { text, values } = sqlOf(prisma.$executeRaw.mock.calls[0]);
+    const { text, values } = sqlOf(prisma.$queryRaw.mock.calls[0]);
+    expect(text).toContain('SET tags = CASE WHEN c.tags && ?::text[]');
     expect(text).toContain('WHERE n.t <> ALL (?::text[])');
-    expect(text).toContain('AND c.tags && ?::text[]');
+    expect(text).toContain('RETURNING c.id');
     expect(text).not.toContain('updated_at');
-    expect(values).toEqual([['remote'], [OWN_A, OWN_B], USER, ['remote']]);
+    expect(values).toEqual([['remote'], ['remote'], [OWN_A, OWN_B], USER]);
   });
+
+  it.each([
+    ['archive', undefined],
+    ['restore', undefined],
+    ['favorite', undefined],
+    ['remove_tags', ['remote']],
+    ['add_tags', ['remote']],
+  ] as const)(
+    '%s fails a CV deleted after the ownership query as not_found',
+    async (action, tags) => {
+      const { service, prisma } = build();
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: OWN_B, has_tags: true }]);
+
+      const result = await apply(service, {
+        action,
+        ids: [OWN_A, OWN_B],
+        ...(tags && { tags: [...tags] }),
+      });
+
+      expect(result).toEqual({
+        succeeded: [OWN_B],
+        failed: [{ id: OWN_A, reason: 'not_found' }],
+      });
+    },
+  );
 
   it('fails every owned CV as error when the statement fails', async () => {
     const { service, prisma, logger } = build([OWN_A]);
-    prisma.$executeRaw.mockRejectedValueOnce(new Error('connection lost'));
+    prisma.$queryRaw.mockRejectedValueOnce(new Error('connection lost'));
 
     const result = await apply(service, {
       action: 'archive',
@@ -223,7 +263,7 @@ describe('CvBulkService', () => {
     if (!result.success) {
       expect(result.error).toBeInstanceOf(InternalServerErrorException);
     }
-    expect(prisma.$executeRaw).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
   describe('delete', () => {

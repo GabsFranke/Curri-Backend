@@ -1575,6 +1575,14 @@ export class CvService {
       if (error instanceof HttpException) {
         return failure(error);
       }
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025' // Deleted by another request meanwhile
+      ) {
+        return failure(
+          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
+        );
+      }
       this.logger.error(
         `Error deleting CV ${cvId}: ${(error as Error).message}`,
         (error as Error).stack,

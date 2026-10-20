@@ -9,8 +9,12 @@ import { StyleGenerationService } from './style-generation.service';
 import { HandlebarsService } from './handlebars.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
-import { ConflictException, NotFoundException } from '@nestjs/common';
-import { CvStatus } from '@prisma/client';
+import {
+  ConflictException,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
+import { CvStatus, Prisma } from '@prisma/client';
 
 describe('CvService - Advanced CV Management', () => {
   let service: CvService;
@@ -24,6 +28,7 @@ describe('CvService - Advanced CV Management', () => {
       create: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
+      delete: jest.fn(),
       count: jest.fn(),
     },
     $transaction: jest.fn(),
@@ -593,6 +598,45 @@ describe('CvService - Advanced CV Management', () => {
       expect(mockPrismaService.cvMetadata.findUnique).toHaveBeenCalledWith({
         where: { id: cvId, auth0_user_id: auth0UserId },
       });
+    });
+  });
+
+  describe('deleteCv', () => {
+    beforeEach(() => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+        id: 'cv1',
+        pdf_storage_location_key: null,
+        thumbnail_storage_location_key: null,
+      });
+    });
+
+    it('answers NotFoundException for a CV deleted between the read and the delete', async () => {
+      mockPrismaService.cvMetadata.delete.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('Record to delete not found', {
+          code: 'P2025',
+          clientVersion: 'test',
+        }),
+      );
+
+      const result = await service.deleteCv('user123', 'cv1');
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error).toBeInstanceOf(NotFoundException);
+      }
+    });
+
+    it('answers InternalServerErrorException for any other delete failure', async () => {
+      mockPrismaService.cvMetadata.delete.mockRejectedValueOnce(
+        new Error('connection lost'),
+      );
+
+      const result = await service.deleteCv('user123', 'cv1');
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error).toBeInstanceOf(InternalServerErrorException);
+      }
     });
   });
 

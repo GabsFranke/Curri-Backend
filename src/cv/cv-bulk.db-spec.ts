@@ -304,6 +304,46 @@ describe('CV bulk actions on a real database (5899)', () => {
     ).toEqual({ succeeded: [above], failed: [] });
   });
 
+  it('fails a CV deleted after the ownership query as not_found', async () => {
+    const kept = await createCv({ tags: ['a'] });
+    const gone = randomUUID();
+    // The ownership query still finds `gone`, as if it was deleted just after.
+    const racing = new CvBulkService(
+      {
+        cvMetadata: {
+          findMany: () => Promise.resolve([{ id: kept }, { id: gone }]),
+        },
+        $queryRaw: (...args: Parameters<typeof prisma.$queryRaw>) =>
+          prisma.$queryRaw(...args),
+      } as unknown as PrismaService,
+      cvService,
+      logger,
+    );
+
+    for (const dto of [
+      { action: 'archive', ids: [kept, gone] },
+      { action: 'restore', ids: [kept, gone] },
+      { action: 'favorite', ids: [kept, gone] },
+      { action: 'add_tags', ids: [kept, gone], tags: ['b'] },
+      { action: 'remove_tags', ids: [kept, gone], tags: ['a'] },
+    ] as BulkCvActionDto[]) {
+      const result = await racing.applyBulkAction(USER, dto);
+      expect(result).toEqual({
+        success: true,
+        data: {
+          succeeded: [kept],
+          failed: [{ id: gone, reason: 'not_found' }],
+        },
+      });
+    }
+    expect(await read(kept)).toMatchObject({
+      status: CvStatus.DRAFT,
+      is_favorite: true,
+      tags: ['b'],
+      updated_at: UPDATED_AT,
+    });
+  });
+
   it('deletes the CV, its stored files and its applications', async () => {
     storage.delete.mockClear();
     const id = await createCv({ pdf_storage_location_key: `cvs/${RUN}.pdf` });

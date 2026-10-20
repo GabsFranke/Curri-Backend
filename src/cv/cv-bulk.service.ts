@@ -22,10 +22,11 @@ export const CV_BULK_DELETE_CONCURRENCY = 5;
 /**
  * `POST /cvs/bulk`: one action on several of the caller's CVs, answered per
  * CV. Ids that are not the caller's fail as `not_found`, exactly like
- * missing ones. Delete goes through {@link CvService.deleteCv}, so storage
- * cleanup and the application cascade are those of a single delete. Every
- * other action is one raw UPDATE that leaves `updated_at` alone: organizing
- * CVs does not move them in a list sorted by it.
+ * missing ones, and so do CVs deleted while the request runs. Delete goes
+ * through {@link CvService.deleteCv}, so storage cleanup and the
+ * application cascade are those of a single delete. Every other action is
+ * one raw UPDATE that leaves `updated_at` alone: organizing CVs does not
+ * move them in a list sorted by it.
  */
 @Injectable()
 export class CvBulkService {
@@ -137,8 +138,10 @@ export class CvBulkService {
    * Applies a non-delete action to the owned `ids` in one statement, which
    * also checks the owner. Archive keeps the status it replaces in
    * `status_before_archive` and restore puts it back (DRAFT when there is
-   * none), as {@link CvService.updateCvStatus} does. A failed statement
-   * fails every CV as `error`.
+   * none), as {@link CvService.updateCvStatus} does. The no-op cases are
+   * decided in SET, so the statement returns every CV it found: one it
+   * does not return was deleted after the ownership query and fails as
+   * `not_found`. A failed statement fails every CV as `error`.
    */
   private async updateAll(
     auth0_user_id: string,
@@ -147,74 +150,74 @@ export class CvBulkService {
     tags: string[],
   ): Promise<Map<string, CvBulkFailureReason>> {
     const reasons = new Map<string, CvBulkFailureReason>();
+    let written: Array<{ id: string; has_tags?: boolean }>;
     try {
       switch (action) {
         case 'archive':
-          await this.prisma.$executeRaw`
+          written = await this.prisma.$queryRaw`
             UPDATE "user_content"."cv_metadata"
-            SET status_before_archive = status, status = 'ARCHIVED'
+            SET status_before_archive = CASE WHEN status = 'ARCHIVED'
+                  THEN status_before_archive ELSE status END,
+                status = 'ARCHIVED'
             WHERE id = ANY(${ids}::text[]) AND auth0_user_id = ${auth0_user_id}
-              AND status <> 'ARCHIVED'
+            RETURNING id
           `;
           break;
         case 'restore':
-          await this.prisma.$executeRaw`
+          written = await this.prisma.$queryRaw`
             UPDATE "user_content"."cv_metadata"
-            SET status = COALESCE(status_before_archive, 'DRAFT'),
-                status_before_archive = NULL
+            SET status = CASE WHEN status = 'ARCHIVED'
+                  THEN COALESCE(status_before_archive, 'DRAFT') ELSE status END,
+                status_before_archive = CASE WHEN status = 'ARCHIVED'
+                  THEN NULL ELSE status_before_archive END
             WHERE id = ANY(${ids}::text[]) AND auth0_user_id = ${auth0_user_id}
-              AND status = 'ARCHIVED'
+            RETURNING id
           `;
           break;
         case 'favorite':
-        case 'unfavorite': {
-          const favorite = action === 'favorite';
-          await this.prisma.$executeRaw`
+        case 'unfavorite':
+          written = await this.prisma.$queryRaw`
             UPDATE "user_content"."cv_metadata"
-            SET is_favorite = ${favorite}
+            SET is_favorite = ${action === 'favorite'}
             WHERE id = ANY(${ids}::text[]) AND auth0_user_id = ${auth0_user_id}
-              AND is_favorite <> ${favorite}
+            RETURNING id
           `;
           break;
-        }
         case 'add_tags': {
           // New tags go after the CV's own, in request order. A CV whose
-          // tags would pass CV_MAX_TAGS is left out and fails as
-          // `tag_limit`; one with nothing new to add is a no-op, even
-          // above the cap (PATCH /cvs/:id sets tags without one).
+          // tags would pass CV_MAX_TAGS keeps them and returns has_tags
+          // false (`tag_limit`); one with nothing new to add is a no-op,
+          // even above the cap (PATCH /cvs/:id sets tags without one).
           const added = [...new Set(tags)];
-          const written = await this.prisma.$queryRaw<{ id: string }[]>`
+          written = await this.prisma.$queryRaw`
             UPDATE "user_content"."cv_metadata" AS c
-            SET tags = COALESCE(c.tags, '{}') || ARRAY(
-              SELECT n.t FROM unnest(${added}::text[]) WITH ORDINALITY AS n(t, i)
-              WHERE n.t <> ALL (COALESCE(c.tags, '{}'))
-              ORDER BY n.i
-            )
-            WHERE c.id = ANY(${ids}::text[]) AND c.auth0_user_id = ${auth0_user_id}
-              AND cardinality(COALESCE(c.tags, '{}')) + (
+            SET tags = CASE
+              WHEN cardinality(COALESCE(c.tags, '{}')) + (
                 SELECT count(*) FROM unnest(${added}::text[]) AS n(t)
                 WHERE n.t <> ALL (COALESCE(c.tags, '{}'))
               ) <= GREATEST(cardinality(COALESCE(c.tags, '{}')), ${CV_MAX_TAGS})
-            RETURNING c.id
+              THEN COALESCE(c.tags, '{}') || ARRAY(
+                SELECT n.t FROM unnest(${added}::text[]) WITH ORDINALITY AS n(t, i)
+                WHERE n.t <> ALL (COALESCE(c.tags, '{}'))
+                ORDER BY n.i
+              )
+              ELSE c.tags
+            END
+            WHERE c.id = ANY(${ids}::text[]) AND c.auth0_user_id = ${auth0_user_id}
+            RETURNING c.id, COALESCE(c.tags, '{}') @> ${added}::text[] AS has_tags
           `;
-          const writtenIds = new Set(written.map((row) => row.id));
-          for (const id of ids) {
-            if (!writtenIds.has(id)) {
-              reasons.set(id, 'tag_limit');
-            }
-          }
           break;
         }
         case 'remove_tags':
-          await this.prisma.$executeRaw`
+          written = await this.prisma.$queryRaw`
             UPDATE "user_content"."cv_metadata" AS c
-            SET tags = ARRAY(
-              SELECT n.t FROM unnest(c.tags) WITH ORDINALITY AS n(t, i)
-              WHERE n.t <> ALL (${tags}::text[])
-              ORDER BY n.i
-            )
+            SET tags = CASE WHEN c.tags && ${tags}::text[] THEN ARRAY(
+                SELECT n.t FROM unnest(c.tags) WITH ORDINALITY AS n(t, i)
+                WHERE n.t <> ALL (${tags}::text[])
+                ORDER BY n.i
+              ) ELSE c.tags END
             WHERE c.id = ANY(${ids}::text[]) AND c.auth0_user_id = ${auth0_user_id}
-              AND c.tags && ${tags}::text[]
+            RETURNING c.id
           `;
           break;
       }
@@ -227,6 +230,17 @@ export class CvBulkService {
       );
       for (const id of ids) {
         reasons.set(id, 'error');
+      }
+      return reasons;
+    }
+
+    const found = new Map(written.map((row) => [row.id, row]));
+    for (const id of ids) {
+      const row = found.get(id);
+      if (!row) {
+        reasons.set(id, 'not_found');
+      } else if (row.has_tags === false) {
+        reasons.set(id, 'tag_limit');
       }
     }
     return reasons;
