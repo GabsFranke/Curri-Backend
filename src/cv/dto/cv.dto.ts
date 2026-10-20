@@ -640,10 +640,47 @@ export class CreateCvApplicationDto {
   source?: string;
 }
 
-// DTO for updating a CV application
+/** Validates a PATCH field that is given, null included. */
+const isGiven = (_dto: object, value: unknown) => value !== undefined;
+
+/**
+ * DTO for updating a CV application. A field left out keeps its value and
+ * null clears an optional one; company_name, application_date and status
+ * are required, so null is refused.
+ */
 export class UpdateCvApplicationDto extends PartialType(
-  CreateCvApplicationDto,
-) {}
+  OmitType(CreateCvApplicationDto, [
+    'company_name',
+    'application_date',
+    'status',
+  ] as const),
+) {
+  @ApiPropertyOptional({
+    example: 'Acme Corp',
+    description: 'Company name; null is refused',
+  })
+  @ValidateIf(isGiven)
+  @IsString()
+  @IsNotEmpty()
+  company_name?: string;
+
+  @ApiPropertyOptional({
+    example: '2025-10-26T00:00:00Z',
+    description: 'Application date; null is refused',
+  })
+  @ValidateIf(isGiven)
+  @IsDateString()
+  application_date?: string;
+
+  @ApiPropertyOptional({
+    enum: CvApplicationStatus,
+    example: CvApplicationStatus.INTERVIEWING,
+    description: 'Application status; null is refused',
+  })
+  @ValidateIf(isGiven)
+  @IsEnum(CvApplicationStatus)
+  status?: CvApplicationStatus;
+}
 
 /** Actions `POST /cvs/bulk` applies. */
 export const CV_BULK_ACTIONS = [

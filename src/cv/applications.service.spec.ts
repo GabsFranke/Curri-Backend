@@ -9,6 +9,7 @@ import {
   CvApplicationStatus,
 } from '@prisma/client';
 import { ApplicationsService } from './applications.service';
+import type { UpdateApplicationDto } from './dto/applications.dto';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 
@@ -425,6 +426,31 @@ describe('ApplicationsService', () => {
         service.updateApplication(USER, APP_ID, { notes: 'x' }),
       ).rejects.toThrow(NotFoundException);
       expect(tx.cvApplication.update).not.toHaveBeenCalled();
+    });
+
+    it('clears the optional fields given as null', async () => {
+      locked({
+        status: CvApplicationStatus.APPLIED,
+        stage: CvApplicationStage.APPLIED,
+        cv_metadata_id: null,
+      });
+      const cleared = {
+        job_title: null,
+        notes: null,
+        application_url: null,
+        contact_person: null,
+        follow_up_date: null,
+        priority: null,
+        source: null,
+      };
+
+      await service.updateApplication(
+        USER,
+        APP_ID,
+        cleared as unknown as UpdateApplicationDto,
+      );
+
+      expect(data()).toEqual(cleared);
     });
 
     it('turns dates into Dates and keeps a cleared follow-up date null', async () => {

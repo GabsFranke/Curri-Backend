@@ -21,15 +21,17 @@ import { randomUUID } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import {
+  CvApplicationPriority,
   CvApplicationStage,
   CvApplicationStatus,
   CvStatus,
   PrismaClient,
 } from '@prisma/client';
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, ValidationPipe } from '@nestjs/common';
 import type { PrismaService } from '../database/prisma.service';
 import type { LoggerService } from '../logger/logger.service';
 import { ApplicationsService } from './applications.service';
+import { UpdateApplicationDto } from './dto/applications.dto';
 
 jest.setTimeout(120_000);
 
@@ -352,6 +354,62 @@ describe('Applications tracker on a real database (5899)', () => {
     expect(await applicationCount(cvA)).toBe(0);
     expect(await prisma.cvApplication.count({ where: { id } })).toBe(0);
     expect(await events(id)).toEqual([]);
+  });
+
+  it('clears every optional field a PATCH body gives as null, and keeps the rest', async () => {
+    // The app's global pipe (main.ts), as the PATCH body goes through it.
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+    });
+    const { id } = await service.createApplication(USER, {
+      company_name: `Acme ${RUN}`,
+      application_date: '2026-10-01T00:00:00.000Z',
+      status: INTERVIEWING,
+      job_title: 'Backend Engineer',
+      notes: 'Referred by Sam',
+      application_url: 'https://example.test/jobs/1',
+      contact_person: 'Jane Smith',
+      follow_up_date: '2026-10-15T00:00:00.000Z',
+      priority: CvApplicationPriority.HIGH,
+      source: 'LinkedIn',
+    });
+    const cleared = {
+      job_title: null,
+      notes: null,
+      application_url: null,
+      contact_person: null,
+      follow_up_date: null,
+      priority: null,
+      source: null,
+    };
+
+    const body = (await pipe.transform(cleared, {
+      type: 'body',
+      metatype: UpdateApplicationDto,
+    })) as UpdateApplicationDto;
+    await service.updateApplication(USER, id, body);
+
+    expect(
+      await prisma.cvApplication.findUniqueOrThrow({
+        where: { id },
+        select: {
+          ...Object.fromEntries(
+            Object.keys(cleared).map((field) => [field, true]),
+          ),
+          company_name: true,
+          application_date: true,
+          status: true,
+        },
+      }),
+    ).toEqual({
+      ...cleared,
+      company_name: `Acme ${RUN}`,
+      application_date: new Date('2026-10-01T00:00:00.000Z'),
+      status: INTERVIEWING,
+    });
   });
 
   it("limits the deprecated per-CV routes to the CV's own applications", async () => {

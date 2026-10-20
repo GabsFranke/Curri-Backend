@@ -1,5 +1,20 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { CreateApplicationDto, UpdateApplicationDto } from './applications.dto';
+import { UpdateCvApplicationDto } from './cv.dto';
+
+/** Fields a PATCH clears with null. */
+const OPTIONAL_FIELDS = [
+  'job_title',
+  'notes',
+  'application_url',
+  'contact_person',
+  'follow_up_date',
+  'priority',
+  'source',
+] as const;
+
+/** Fields of required columns: a PATCH may leave them out, not null them. */
+const REQUIRED_FIELDS = ['company_name', 'application_date', 'status'] as const;
 
 describe('application DTOs', () => {
   // The app's global pipe (main.ts).
@@ -38,5 +53,52 @@ describe('application DTOs', () => {
     ['a stage: only status changes set it', { stage: 'OFFER' }],
   ])('refuses %s', async (_case, body) => {
     await expect(update(body)).rejects.toThrow(BadRequestException);
+  });
+
+  // The deprecated per-CV PATCH validates with UpdateCvApplicationDto, the
+  // base of UpdateApplicationDto.
+  describe.each([
+    ['PATCH /applications/:id', UpdateApplicationDto],
+    ['PATCH /cvs/:cvId/applications/:id', UpdateCvApplicationDto],
+  ])('%s', (_route, metatype) => {
+    const patch = (body: Record<string, unknown>) =>
+      pipe.transform(body, { type: 'body', metatype });
+
+    it.each(REQUIRED_FIELDS)('refuses %s null', async (field) => {
+      await expect(patch({ [field]: null })).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it.each(OPTIONAL_FIELDS)('takes %s null, to clear it', async (field) => {
+      await expect(patch({ [field]: null })).resolves.toMatchObject({
+        [field]: null,
+      });
+    });
+
+    it('takes a body without the required fields', async () => {
+      await expect(patch({ notes: 'Call back Monday' })).resolves.toMatchObject(
+        { notes: 'Call back Monday' },
+      );
+    });
+
+    it('takes the required fields with values', async () => {
+      const body = {
+        company_name: 'Globex',
+        application_date: '2026-10-02T00:00:00Z',
+        status: 'INTERVIEWING',
+      };
+
+      await expect(patch(body)).resolves.toMatchObject(body);
+    });
+
+    it.each([
+      ['an empty company name', { company_name: '' }],
+      ['an application date that is not a date', { application_date: 'soon' }],
+      ['an unknown status', { status: 'GHOSTED' }],
+      ['an unknown priority', { priority: 'URGENT' }],
+    ])('still refuses %s', async (_case, body) => {
+      await expect(patch(body)).rejects.toThrow(BadRequestException);
+    });
   });
 });
