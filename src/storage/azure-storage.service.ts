@@ -14,7 +14,9 @@ import {
 import type {
   StorageService,
   UploadedFileResponse,
+  UploadOptions,
 } from './storage.service.interface';
+import { CacheableUrlMemo, cacheableUrlWindow } from './cacheable-url.util';
 import {} from './storage.service.interface';
 import { LoggerService } from 'src/logger/logger.service';
 
@@ -24,6 +26,7 @@ export class AzureStorageService implements StorageService {
   private readonly containerName: string;
   private readonly accountName: string;
   private readonly accountKey: string;
+  private readonly cacheableUrls = new CacheableUrlMemo();
 
   constructor(
     private readonly configService: ConfigService,
@@ -97,6 +100,7 @@ export class AzureStorageService implements StorageService {
     fileBuffer: Buffer,
     fileName: string,
     contentType: string,
+    options?: UploadOptions,
   ): Promise<UploadedFileResponse> {
     const containerClient = this.blobServiceClient.getContainerClient(
       this.containerName,
@@ -105,7 +109,12 @@ export class AzureStorageService implements StorageService {
 
     try {
       await blockBlobClient.upload(fileBuffer, fileBuffer.length, {
-        blobHTTPHeaders: { blobContentType: contentType },
+        blobHTTPHeaders: {
+          blobContentType: contentType,
+          ...(options?.cacheControl && {
+            blobCacheControl: options.cacheControl,
+          }),
+        },
       });
 
       this.logger.log(
@@ -461,5 +470,48 @@ export class AzureStorageService implements StorageService {
     this.logger.log(`Generating SAS URL for Azure storage key: ${storageKey}`);
     const storagePath = this.getPathFromUrl(storageKey);
     return await this.getDownloadUrl(storagePath);
+  }
+
+  getCacheableUrl(storageKey: string): Promise<string> {
+    // Local storage - return the URL as-is
+    if (storageKey.startsWith('/')) {
+      return Promise.resolve(storageKey);
+    }
+
+    const filePath = this.getPathFromUrl(storageKey);
+    const { startsAt, expiresAt } = cacheableUrlWindow();
+    const known = this.cacheableUrls.get(filePath, startsAt);
+    if (known) {
+      return Promise.resolve(known);
+    }
+
+    try {
+      // Signing a SAS token is local work: no request to Azure.
+      const blobClient = this.blobServiceClient
+        .getContainerClient(this.containerName)
+        .getBlobClient(filePath);
+      // A fixed start and expiry give the same SAS token all hour.
+      const sasToken = generateBlobSASQueryParameters(
+        {
+          containerName: this.containerName,
+          blobName: filePath,
+          permissions: BlobSASPermissions.parse('r'),
+          startsOn: new Date(startsAt),
+          expiresOn: new Date(expiresAt),
+        },
+        new StorageSharedKeyCredential(this.accountName, this.accountKey),
+      ).toString();
+      const url = `${blobClient.url}?${sasToken}`;
+      this.cacheableUrls.set(filePath, startsAt, url);
+      return Promise.resolve(url);
+    } catch (e: unknown) {
+      this.logger.error(
+        `Failed to generate a cacheable SAS URL for ${filePath}: ${e instanceof Error ? e.message : String(e)}`,
+        e instanceof Error ? e.stack : undefined,
+      );
+      return Promise.reject(
+        new InternalServerErrorException('Could not sign the file URL.'),
+      );
+    }
   }
 }

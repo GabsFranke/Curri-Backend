@@ -265,4 +265,9 @@ export class LocalStorageService implements StorageService {
     const storagePath = this.getPathFromUrl(storageKey);
     return await this.getDownloadUrl(storagePath);
   }
+
+  async getCacheableUrl(storageKey: string): Promise<string> {
+    // Local URLs carry no signature: they are the same on every request.
+    return this.getPublicUrl(storageKey);
+  }
 }
