@@ -30,6 +30,12 @@ import { MATCH_TIERS } from '../jobs/dto/job-search-filters.dto';
 /** The part of the CV an application names that the API returns. */
 const CV_SELECT = { select: { id: true, cv_name: true } } as const;
 
+/** What {@link ApplicationsService} reads of an application it locks. */
+type LockedApplication = Pick<
+  CvApplication,
+  'status' | 'stage' | 'cv_metadata_id' | 'posting_id'
+>;
+
 /** Prisma's unique constraint violation. */
 const isUniqueViolation = (error: unknown): boolean =>
   error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -409,7 +415,12 @@ export class ApplicationsService {
     }
   }
 
-  /** Deletes the application and its events; its CV's count goes down. */
+  /**
+   * Deletes the application and its events; its CV's count goes down. An
+   * application made from a posting also clears the user's applied mark on
+   * it, so a saved job is back among the saved jobs and Jobs For You no
+   * longer shows it as applied; no other mark is touched.
+   */
   async deleteApplication(
     auth0UserId: string,
     applicationId: string,
@@ -430,6 +441,16 @@ export class ApplicationsService {
         await tx.cvApplication.delete({ where: { id: applicationId } });
         if (current.cv_metadata_id) {
           await this.addToCvCount(tx, auth0UserId, current.cv_metadata_id, -1);
+        }
+        if (current.posting_id) {
+          await tx.userJobState.updateMany({
+            where: {
+              auth0_user_id: auth0UserId,
+              posting_id: current.posting_id,
+              applied_at: { not: null },
+            },
+            data: { applied_at: null },
+          });
         }
       });
 
@@ -571,11 +592,9 @@ export class ApplicationsService {
     auth0UserId: string,
     applicationId: string,
     cvId?: string,
-  ): Promise<Pick<CvApplication, 'status' | 'stage' | 'cv_metadata_id'>> {
-    const [application] = await tx.$queryRaw<
-      Array<Pick<CvApplication, 'status' | 'stage' | 'cv_metadata_id'>>
-    >`
-      SELECT status, stage, cv_metadata_id
+  ): Promise<LockedApplication> {
+    const [application] = await tx.$queryRaw<LockedApplication[]>`
+      SELECT status, stage, cv_metadata_id, posting_id
       FROM "user_content"."cv_applications"
       WHERE id = ${applicationId} AND auth0_user_id = ${auth0UserId}
       ${cvId !== undefined ? Prisma.sql`AND cv_metadata_id = ${cvId}` : Prisma.empty}

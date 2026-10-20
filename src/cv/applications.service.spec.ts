@@ -94,8 +94,9 @@ describe('ApplicationsService', () => {
 
   /** The application the update and delete lock and read. */
   const locked = (
-    current: Pick<CvApplication, 'status' | 'stage' | 'cv_metadata_id'>,
-  ) => tx.$queryRaw.mockResolvedValue([current]);
+    current: Pick<CvApplication, 'status' | 'stage' | 'cv_metadata_id'> &
+      Partial<Pick<CvApplication, 'posting_id'>>,
+  ) => tx.$queryRaw.mockResolvedValue([{ posting_id: null, ...current }]);
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -900,6 +901,28 @@ describe('ApplicationsService', () => {
 
       expect(tx.cvApplication.delete).toHaveBeenCalled();
       expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
+      expect(tx.userJobState.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('clears the applied mark of the posting the application was made from', async () => {
+      const POSTING = 'b2c3d4e5-f6a7-4901-8345-67890abcdef1';
+      locked({
+        status: CvApplicationStatus.APPLIED,
+        stage: CvApplicationStage.APPLIED,
+        cv_metadata_id: null,
+        posting_id: POSTING,
+      });
+
+      await service.deleteApplication(USER, APP_ID);
+
+      expect(tx.userJobState.updateMany).toHaveBeenCalledWith({
+        where: {
+          auth0_user_id: USER,
+          posting_id: POSTING,
+          applied_at: { not: null },
+        },
+        data: { applied_at: null },
+      });
     });
 
     it("answers 404 for another user's application and deletes nothing", async () => {

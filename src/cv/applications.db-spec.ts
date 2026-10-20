@@ -661,6 +661,54 @@ describe('Applications tracker on a real database (5899)', () => {
       expect(await applicationCount(cvId)).toBe(0);
     });
 
+    it('puts a saved job back among the saved jobs when its application is deleted, keeping saved_at, through DELETE and bulk delete', async () => {
+      const savedAt = new Date('2026-10-10T00:00:00.000Z');
+      const [single, inBulk] = await Promise.all([
+        createPosting('back-single'),
+        createPosting('back-bulk'),
+      ]);
+      await prisma.userJobState.createMany({
+        data: [single, inBulk].map((postingId) => ({
+          auth0_user_id: USER,
+          posting_id: postingId,
+          saved_at: savedAt,
+        })),
+      });
+      const savedIds = async () =>
+        (await service.listSavedJobs(USER)).map((job) => job.posting_id);
+      const marks = (postingId: string) =>
+        prisma.userJobState.findUniqueOrThrow({
+          where: {
+            auth0_user_id_posting_id: {
+              auth0_user_id: USER,
+              posting_id: postingId,
+            },
+          },
+          select: { saved_at: true, applied_at: true },
+        });
+
+      const one = await fromPosting(single);
+      const two = await fromPosting(inBulk);
+      expect(await savedIds()).not.toEqual(expect.arrayContaining([single]));
+      expect((await marks(single)).applied_at).not.toBeNull();
+
+      await service.deleteApplication(USER, one.application.id);
+      await service.applyBulkAction(USER, {
+        action: 'delete',
+        ids: [two.application.id],
+      });
+
+      expect(await savedIds()).toEqual(
+        expect.arrayContaining([single, inBulk]),
+      );
+      for (const postingId of [single, inBulk]) {
+        expect(await marks(postingId)).toEqual({
+          saved_at: savedAt,
+          applied_at: null,
+        });
+      }
+    });
+
     it('keeps the application of a deleted posting, without it', async () => {
       const postingId = await createPosting('deleted');
       const { application } = await fromPosting(postingId);
@@ -747,8 +795,27 @@ describe('Applications tracker on a real database (5899)', () => {
       ],
     });
     await prisma.cvMetadata.delete({ where: { id: deletedCv } });
+    // An application without a posting tracks none of them.
+    await add();
 
-    const jobs = await service.listSavedJobs(USER);
+    // Only this test's postings: other tests save jobs for the same users.
+    const own = new Set([
+      older,
+      newer,
+      tailored,
+      deletedTailored,
+      foreignTailored,
+      notSaved,
+      applied,
+      hidden,
+      tracked,
+      trackedByOther,
+    ]);
+    const savedJobs = async (user: string) =>
+      (await service.listSavedJobs(user)).filter((job) =>
+        own.has(job.posting_id),
+      );
+    const jobs = await savedJobs(USER);
 
     expect(jobs.map((job) => [job.posting_id, job.tailored_cv_id])).toEqual([
       [newer, null],
@@ -770,9 +837,9 @@ describe('Applications tracker on a real database (5899)', () => {
       match_overall: 88,
       tailored_cv_id: null,
     });
-    expect(
-      (await service.listSavedJobs(OTHER)).map((job) => job.posting_id),
-    ).toEqual([older]);
+    expect((await savedJobs(OTHER)).map((job) => job.posting_id)).toEqual([
+      older,
+    ]);
   });
 
   describe('bulk', () => {
