@@ -81,6 +81,7 @@ describe('ApplicationsService', () => {
       findMany: jest.fn(),
     },
     $transaction: jest.fn(),
+    $executeRaw: jest.fn(),
   };
 
   const mockLoggerService = {
@@ -503,6 +504,14 @@ describe('ApplicationsService', () => {
           include: { cv_metadata: { select: { id: true, cv_name: true } } },
         });
         expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+        // Marked applied again, with the upsert a new application uses.
+        expect(mockPrismaService.$executeRaw).toHaveBeenCalledTimes(1);
+        const [sql, ...values] = mockPrismaService.$executeRaw.mock
+          .calls[0] as [TemplateStringsArray, ...unknown[]];
+        expect(sql.join('?')).toContain(
+          'applied_at = COALESCE(s.applied_at, EXCLUDED.applied_at)',
+        );
+        expect(values).toEqual(expect.arrayContaining([USER, POSTING]));
       });
 
       it('returns the application another request made for the posting meanwhile', async () => {
@@ -525,6 +534,7 @@ describe('ApplicationsService', () => {
         expect(created).toBe(false);
         expect(application.id).toBe(existing.id);
         expect(mockLoggerService.error).not.toHaveBeenCalled();
+        expect(mockPrismaService.$executeRaw).toHaveBeenCalledTimes(1);
       });
     });
   });

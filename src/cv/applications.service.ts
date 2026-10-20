@@ -320,6 +320,12 @@ export class ApplicationsService {
         const existing = await this.findPostingApplication(
           auth0UserId,
           postingId,
+        ).catch((retryError: unknown) =>
+          this.unexpected(
+            retryError,
+            'creating the application',
+            `user ${auth0UserId}`,
+          ),
         );
         if (existing) {
           return { application: existing, created: false };
@@ -565,7 +571,11 @@ export class ApplicationsService {
     }
   }
 
-  /** The caller's application for the posting, if any. */
+  /**
+   * The caller's application for the posting, if any, unchanged. Applied
+   * means having an application, so the job is marked applied again (as
+   * for a new one) when the user unmarked it in Jobs For You since.
+   */
   private async findPostingApplication(
     auth0UserId: string,
     postingId: string,
@@ -574,7 +584,11 @@ export class ApplicationsService {
       where: { auth0_user_id: auth0UserId, posting_id: postingId },
       include: { cv_metadata: CV_SELECT },
     });
-    return application ? withCv(application) : null;
+    if (!application) {
+      return null;
+    }
+    await this.markPostingApplied(this.prisma, auth0UserId, postingId);
+    return withCv(application);
   }
 
   /**

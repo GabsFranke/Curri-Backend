@@ -559,6 +559,44 @@ describe('Applications tracker on a real database (5899)', () => {
       expect(other.application.id).not.toBe(first.application.id);
     });
 
+    it('marks the job applied again when the user unmarked it and records the application again, unchanged', async () => {
+      const postingId = await createPosting('unmarked');
+      const savedAt = new Date('2026-10-10T00:00:00.000Z');
+      await prisma.userJobState.create({
+        data: { auth0_user_id: USER, posting_id: postingId, saved_at: savedAt },
+      });
+      const first = await fromPosting(postingId);
+      const state = () =>
+        prisma.userJobState.findUniqueOrThrow({
+          where: {
+            auth0_user_id_posting_id: {
+              auth0_user_id: USER,
+              posting_id: postingId,
+            },
+          },
+          select: { saved_at: true, applied_at: true },
+        });
+      // Unmarked applied in Jobs For You.
+      await prisma.userJobState.updateMany({
+        where: { auth0_user_id: USER, posting_id: postingId },
+        data: { applied_at: null },
+      });
+      const before = new Date();
+
+      const again = await service.createApplication(USER, {
+        posting_id: postingId,
+        application_date: '2026-10-21T00:00:00.000Z',
+        status: REJECTED,
+      });
+
+      expect(again).toEqual({ application: first.application, created: false });
+      const marks = await state();
+      expect(marks.saved_at).toEqual(savedAt);
+      expect(marks.applied_at?.getTime()).toBeGreaterThanOrEqual(
+        before.getTime(),
+      );
+    });
+
     it('makes one application when two requests for the posting come at once', async () => {
       const postingId = await createPosting('at-once');
       const cvId = await createCv();
