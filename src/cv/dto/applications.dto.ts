@@ -1,10 +1,39 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsUUID } from 'class-validator';
+import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  ValidateIf,
+} from 'class-validator';
 import type { CvApplication, CvApplicationEvent } from '@prisma/client';
 import { CreateCvApplicationDto, UpdateCvApplicationDto } from './cv.dto';
 
-/** `POST /applications` body: an application, sent with one of your CVs or none. */
-export class CreateApplicationDto extends CreateCvApplicationDto {
+/** `source` of an application made from a Jobs For You posting, unless given. */
+export const JOBS_FOR_YOU_SOURCE = 'jobs-for-you';
+
+/**
+ * `POST /applications` body: an application, sent with one of your CVs or
+ * none, and made from a Jobs For You posting or not. With `posting_id`,
+ * `company_name`, `job_title` and `application_url` default to the
+ * posting's, so `company_name` is required only without it.
+ */
+export class CreateApplicationDto extends OmitType(CreateCvApplicationDto, [
+  'company_name',
+] as const) {
+  @ApiPropertyOptional({
+    example: 'Acme Corp',
+    description:
+      "Company name; required without posting_id, else the posting's",
+  })
+  @ValidateIf(
+    (dto: CreateApplicationDto, value: unknown) =>
+      value !== undefined || dto.posting_id == null,
+  )
+  @IsString()
+  @IsNotEmpty()
+  company_name?: string;
+
   @ApiPropertyOptional({
     format: 'uuid',
     example: 'a1b2c3d4-e5f6-4890-9234-567890abcdef',
@@ -13,6 +42,16 @@ export class CreateApplicationDto extends CreateCvApplicationDto {
   @IsOptional()
   @IsUUID()
   cv_id?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    example: 'b2c3d4e5-f6a7-4901-8345-67890abcdef1',
+    description:
+      'The Jobs For You posting the application is for. One application per posting: when you already have one, it is returned unchanged with 200.',
+  })
+  @IsOptional()
+  @IsUUID()
+  posting_id?: string;
 }
 
 /** `PATCH /applications/:id` body. */

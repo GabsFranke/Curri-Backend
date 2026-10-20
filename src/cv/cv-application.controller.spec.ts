@@ -49,7 +49,9 @@ describe('CvApplicationController (HTTP)', () => {
 
   beforeEach(async () => {
     service = {
-      createApplication: jest.fn().mockResolvedValue({ id: APP_ID }),
+      createApplication: jest
+        .fn()
+        .mockResolvedValue({ application: { id: APP_ID }, created: true }),
       listApplications: jest.fn().mockResolvedValue([]),
       updateApplication: jest.fn().mockResolvedValue({ id: APP_ID }),
       deleteApplication: jest.fn().mockResolvedValue(undefined),

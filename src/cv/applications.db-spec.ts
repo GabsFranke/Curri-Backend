@@ -89,16 +89,35 @@ describe('Applications tracker on a real database (5899)', () => {
       })
     ).application_count;
 
-  const add = (
+  const add = async (
     fields: { status?: CvApplicationStatus; cv_id?: string } = {},
     user = USER,
     applicationDate = '2026-10-01T00:00:00.000Z',
   ) =>
-    service.createApplication(user, {
-      company_name: `Acme ${RUN}`,
-      application_date: applicationDate,
-      ...fields,
-    });
+    (
+      await service.createApplication(user, {
+        company_name: `Acme ${RUN}`,
+        application_date: applicationDate,
+        ...fields,
+      })
+    ).application;
+
+  /** A Jobs For You posting made for the run, deleted at the end. */
+  const createPosting = async (n: string, url = `https://example.test/${n}`) =>
+    (
+      await prisma.jobPosting.create({
+        data: {
+          source: `applications-test-${RUN}`,
+          external_id: n,
+          title: `Engineer ${n}`,
+          company: `Globex ${n}`,
+          description: `Description ${n}`,
+          url,
+          content_hash: `hash-${RUN}-${n}`,
+          search_words: [],
+        },
+      })
+    ).id;
 
   const events = (applicationId: string) =>
     prisma.cvApplicationEvent.findMany({
@@ -130,6 +149,9 @@ describe('Applications tracker on a real database (5899)', () => {
       where: { auth0_user_id: { in: [USER, OTHER] } },
     });
     await prisma.template.deleteMany({ where: { id: templateId } });
+    await prisma.jobPosting.deleteMany({
+      where: { source: `applications-test-${RUN}` },
+    });
     const [{ left }] = await prisma.$queryRaw<Array<{ left: number }>>`
       SELECT count(*)::int AS left FROM "user_content"."cv_applications"
       WHERE auth0_user_id IN (${USER}, ${OTHER})
@@ -434,7 +456,9 @@ describe('Applications tracker on a real database (5899)', () => {
       transform: true,
       transformOptions: { enableImplicitConversion: true },
     });
-    const { id } = await service.createApplication(USER, {
+    const {
+      application: { id },
+    } = await service.createApplication(USER, {
       company_name: `Acme ${RUN}`,
       application_date: '2026-10-01T00:00:00.000Z',
       status: INTERVIEWING,
@@ -490,6 +514,162 @@ describe('Applications tracker on a real database (5899)', () => {
       orderBy: { created_at: 'asc' },
     }),
     counts: await Promise.all(cvIds.map(applicationCount)),
+  });
+
+  describe('from a Jobs For You posting', () => {
+    const fromPosting = (postingId: string, user = USER, cvId?: string) =>
+      service.createApplication(user, {
+        posting_id: postingId,
+        application_date: '2026-10-20T00:00:00.000Z',
+        status: INTERVIEWING,
+        cv_id: cvId,
+      });
+
+    it("makes one application per user and posting, with the posting's fields, and returns it unchanged after", async () => {
+      const postingId = await createPosting('one-per-user');
+      const cvId = await createCv();
+
+      const first = await fromPosting(postingId, USER, cvId);
+      const again = await service.createApplication(USER, {
+        posting_id: postingId,
+        application_date: '2026-10-21T00:00:00.000Z',
+        status: REJECTED,
+      });
+      const other = await fromPosting(postingId, OTHER);
+
+      expect(first.created).toBe(true);
+      expect(first.application).toMatchObject({
+        posting_id: postingId,
+        company_name: 'Globex one-per-user',
+        job_title: 'Engineer one-per-user',
+        application_url: 'https://example.test/one-per-user',
+        source: 'jobs-for-you',
+        status: INTERVIEWING,
+        stage: CvApplicationStage.INTERVIEWING,
+        cv: { id: cvId, cv_name: 'Backend CV' },
+      });
+      expect(again).toEqual({ application: first.application, created: false });
+      expect(await events(first.application.id)).toEqual([
+        { from_status: null, to_status: INTERVIEWING },
+      ]);
+      expect(await applicationCount(cvId)).toBe(1);
+      // Another user's application for the same posting is their own.
+      expect(other.created).toBe(true);
+      expect(other.application.id).not.toBe(first.application.id);
+    });
+
+    it('makes one application when two requests for the posting come at once', async () => {
+      const postingId = await createPosting('at-once');
+      const cvId = await createCv();
+
+      // Both requests find no application, then wait on the CV another
+      // transaction holds, so the second insert meets the first's row.
+      let requests: Promise<Awaited<ReturnType<typeof fromPosting>>[]> =
+        Promise.resolve([]);
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`
+          SELECT 1 FROM "user_content"."cv_metadata"
+          WHERE id = ${cvId}
+          FOR NO KEY UPDATE
+        `;
+        requests = Promise.all([
+          fromPosting(postingId, USER, cvId),
+          fromPosting(postingId, USER, cvId),
+        ]);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      });
+      const results = await requests;
+
+      expect(results.map((r) => r.created).sort()).toEqual([false, true]);
+      expect(results[0].application.id).toBe(results[1].application.id);
+      expect(
+        await prisma.cvApplication.count({
+          where: { auth0_user_id: USER, posting_id: postingId },
+        }),
+      ).toBe(1);
+      expect(await applicationCount(cvId)).toBe(1);
+    });
+
+    it('marks the job applied in Jobs For You, keeping its other marks, and adds a posting not in the feed as applied', async () => {
+      const saved = await createPosting('saved');
+      const appliedBefore = await createPosting('applied-before');
+      const notInFeed = await createPosting('not-in-feed', '');
+      const savedAt = new Date('2026-10-10T00:00:00.000Z');
+      const seenAt = new Date('2026-10-11T00:00:00.000Z');
+      const foundAt = new Date('2026-10-09T00:00:00.000Z');
+      const appliedAt = new Date('2026-10-12T00:00:00.000Z');
+      await prisma.userJobState.createMany({
+        data: [
+          {
+            auth0_user_id: USER,
+            posting_id: saved,
+            saved_at: savedAt,
+            seen_at: seenAt,
+            first_found_at: foundAt,
+            last_found_at: foundAt,
+          },
+          {
+            auth0_user_id: USER,
+            posting_id: appliedBefore,
+            applied_at: appliedAt,
+          },
+        ],
+      });
+      const before = new Date();
+
+      await fromPosting(saved);
+      await fromPosting(appliedBefore);
+      const made = await fromPosting(notInFeed);
+
+      const state = (postingId: string) =>
+        prisma.userJobState.findUniqueOrThrow({
+          where: {
+            auth0_user_id_posting_id: {
+              auth0_user_id: USER,
+              posting_id: postingId,
+            },
+          },
+        });
+      const savedState = await state(saved);
+      expect(savedState).toMatchObject({
+        saved_at: savedAt,
+        seen_at: seenAt,
+        first_found_at: foundAt,
+        last_found_at: foundAt,
+        hidden_at: null,
+      });
+      expect(savedState.applied_at?.getTime()).toBeGreaterThanOrEqual(
+        before.getTime(),
+      );
+      expect((await state(appliedBefore)).applied_at).toEqual(appliedAt);
+      expect((await state(notInFeed)).applied_at).not.toBeNull();
+      // The posting has no http(s) url.
+      expect(made.application.application_url).toBeNull();
+    });
+
+    it('answers 404 for a posting that does not exist and writes nothing', async () => {
+      const cvId = await createCv();
+      const missing = randomUUID();
+
+      await expect(fromPosting(missing, USER, cvId)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(
+        await prisma.cvApplication.count({ where: { posting_id: missing } }),
+      ).toBe(0);
+      expect(await applicationCount(cvId)).toBe(0);
+    });
+
+    it('keeps the application of a deleted posting, without it', async () => {
+      const postingId = await createPosting('deleted');
+      const { application } = await fromPosting(postingId);
+
+      await prisma.jobPosting.delete({ where: { id: postingId } });
+
+      expect(
+        (await service.getApplication(USER, application.id)).posting_id,
+      ).toBeNull();
+    });
   });
 
   it("leaves another user's application, its events and the CV counts alone on PATCH and DELETE", async () => {

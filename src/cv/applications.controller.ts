@@ -11,6 +11,7 @@ import {
   ParseUUIDPipe,
   UseGuards,
   Req,
+  Res,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -29,6 +30,7 @@ import {
   UpdateApplicationDto,
 } from './dto/applications.dto';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
+import type { Response } from 'express';
 
 @ApiTags('Applications')
 @Controller('applications')
@@ -83,7 +85,7 @@ export class ApplicationsController {
   @ApiOperation({
     summary: 'Add a job application',
     description:
-      'With cv_id (one of your CVs), the application names that CV and counts in its application_count. Its history starts with one event, from_status null.',
+      "With cv_id (one of your CVs), the application names that CV and counts in its application_count. With posting_id (a Jobs For You posting), company_name, job_title and application_url default to the posting's, source to jobs-for-you, and your job state for the posting is marked applied; when you already have an application for that posting, it is returned unchanged with 200. Its history starts with one event, from_status null.",
   })
   @ApiBody({ type: CreateApplicationDto })
   @ApiResponse({
@@ -91,21 +93,31 @@ export class ApplicationsController {
     description: 'The application has been successfully created.',
   })
   @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Your application for that posting, unchanged.',
+  })
+  @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
     description: 'Invalid input data.',
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
-    description: 'CV not found or unauthorized.',
+    description: 'CV or posting not found, or the CV is not yours.',
   })
   async create(
     @Body() dto: CreateApplicationDto,
     @Req() req: AuthenticatedRequest,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<ApplicationWithCv> {
-    return this.applicationsService.createApplication(
-      req.user.auth0_user_id,
-      dto,
-    );
+    const { application, created } =
+      await this.applicationsService.createApplication(
+        req.user.auth0_user_id,
+        dto,
+      );
+    if (!created) {
+      res.status(HttpStatus.OK);
+    }
+    return application;
   }
 
   @Patch(':id')

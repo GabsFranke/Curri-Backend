@@ -526,6 +526,8 @@ model CvApplication {
   app_user         AppUser                @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
   cv_metadata_id   String?                @map("cv_metadata_id") // the CV it was sent with; null = none, or that CV was deleted
   cv_metadata      CvMetadata?            @relation(fields: [cv_metadata_id], references: [id], onDelete: SetNull)
+  posting_id       String?                @map("posting_id") // the Jobs For You posting it was made from; null = none, or that posting was deleted
+  posting          JobPosting?            @relation(fields: [posting_id], references: [id], onDelete: SetNull)
   company_name     String                 @map("company_name")
   job_title        String?                @map("job_title")
   application_date DateTime               @map("application_date")
@@ -542,7 +544,9 @@ model CvApplication {
 
   events CvApplicationEvent[]
 
+  @@unique([auth0_user_id, posting_id]) // one application per posting; applications without one never collide
   @@index([cv_metadata_id])
+  @@index([posting_id])
   @@index([auth0_user_id, application_date(sort: Desc)])
   @@map("cv_applications")
   @@schema("user_content")
@@ -773,6 +777,7 @@ model JobPosting {
   user_states    UserJobState[]
   board_listings BoardListing[]
   board_state    BoardPostingState?
+  applications   CvApplication[]
 
   // Hand-written partial indexes (migration 20261021100100), invisible to
   // the differ: job_postings_board_search_idx, job_postings_undescribed_idx,

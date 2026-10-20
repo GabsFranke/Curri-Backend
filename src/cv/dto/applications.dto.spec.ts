@@ -42,6 +42,35 @@ describe('application DTOs', () => {
     });
   });
 
+  describe('POST with a posting', () => {
+    const POSTING_ID = 'b2c3d4e5-f6a7-4901-8345-67890abcdef1';
+    const date = { application_date: '2026-10-20' };
+
+    it('takes no company name with a posting_id', async () => {
+      await expect(
+        create({ ...date, posting_id: POSTING_ID }),
+      ).resolves.toMatchObject({ posting_id: POSTING_ID });
+    });
+
+    it('takes a company name with a posting_id', async () => {
+      await expect(
+        create({ ...date, posting_id: POSTING_ID, company_name: 'Globex' }),
+      ).resolves.toMatchObject({ company_name: 'Globex' });
+    });
+
+    it.each([
+      ['no company name and no posting_id', { ...date }],
+      ['a company name of null', { ...date, company_name: null }],
+      [
+        'an empty company name, even with a posting_id',
+        { ...date, posting_id: POSTING_ID, company_name: '' },
+      ],
+      ['a posting_id that is not a UUID', { ...date, posting_id: 'p-1' }],
+    ])('refuses %s', async (_case, body) => {
+      await expect(create(body)).rejects.toThrow(BadRequestException);
+    });
+  });
+
   it('takes cv_id null on update, to remove the CV', async () => {
     await expect(update({ cv_id: null })).resolves.toMatchObject({
       cv_id: null,

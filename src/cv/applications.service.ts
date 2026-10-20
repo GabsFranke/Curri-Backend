@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   HttpException,
   Injectable,
   InternalServerErrorException,
@@ -17,11 +18,17 @@ import {
   ApplicationDetail,
   ApplicationWithCv,
   CreateApplicationDto,
+  JOBS_FOR_YOU_SOURCE,
   UpdateApplicationDto,
 } from './dto/applications.dto';
 
 /** The part of the CV an application names that the API returns. */
 const CV_SELECT = { select: { id: true, cv_name: true } } as const;
+
+/** Prisma's unique constraint violation. */
+const isUniqueViolation = (error: unknown): boolean =>
+  error instanceof Prisma.PrismaClientKnownRequestError &&
+  error.code === 'P2002';
 
 /** A row read with `include: { cv_metadata: CV_SELECT }`, as the API returns it. */
 const withCv = ({
@@ -130,51 +137,98 @@ export class ApplicationsService {
   /**
    * Creates the application with its first event (added with its status)
    * and its stage. With a CV: 404 unless it is the caller's, and its
-   * `application_count` goes up.
+   * `application_count` goes up. With a posting: 404 when it does not
+   * exist; the company, job title and URL default to the posting's and the
+   * source to {@link JOBS_FOR_YOU_SOURCE}, and the user's job state for it
+   * is marked applied in the same transaction. One application per user and
+   * posting: an existing one is returned unchanged, with `created` false.
    */
   async createApplication(
     auth0UserId: string,
     dto: CreateApplicationDto,
-  ): Promise<ApplicationWithCv> {
-    const { cv_id: cvId, ...fields } = dto;
+  ): Promise<{ application: ApplicationWithCv; created: boolean }> {
+    const { cv_id: cvId, posting_id: postingId, ...fields } = dto;
     this.logger.log(
-      `Creating application for user ${auth0UserId}${cvId ? ` and CV ${cvId}` : ''}`,
+      `Creating application for user ${auth0UserId}${cvId ? ` and CV ${cvId}` : ''}${postingId ? ` for posting ${postingId}` : ''}`,
     );
 
     try {
+      if (postingId) {
+        const existing = await this.findPostingApplication(
+          auth0UserId,
+          postingId,
+        );
+        if (existing) {
+          return { application: existing, created: false };
+        }
+      }
+
       const status = fields.status ?? CvApplicationStatus.APPLIED;
       const application = await this.prisma.$transaction(async (tx) => {
+        const posting = postingId
+          ? await tx.jobPosting.findUnique({
+              where: { id: postingId },
+              select: { company: true, title: true, url: true },
+            })
+          : null;
+        if (postingId && !posting) {
+          throw new NotFoundException(
+            `Job posting with ID "${postingId}" not found.`,
+          );
+        }
+        const companyName = fields.company_name ?? posting?.company;
+        if (!companyName) {
+          throw new BadRequestException(
+            'company_name is required without posting_id.',
+          );
+        }
         if (cvId) {
           await this.addToCvCount(tx, auth0UserId, cvId, 1);
         }
-        return tx.cvApplication.create({
+        const created = await tx.cvApplication.create({
           data: {
             auth0_user_id: auth0UserId,
             cv_metadata_id: cvId ?? null,
-            company_name: fields.company_name,
-            job_title: fields.job_title,
+            posting_id: postingId ?? null,
+            company_name: companyName,
+            job_title: fields.job_title ?? posting?.title,
             application_date: new Date(fields.application_date),
             status,
             stage: nextApplicationStage(status, CvApplicationStage.APPLIED),
             notes: fields.notes,
-            application_url: fields.application_url,
+            // A posting's url is empty when it is not http(s).
+            application_url: fields.application_url ?? (posting?.url || null),
             contact_person: fields.contact_person,
             follow_up_date: fields.follow_up_date
               ? new Date(fields.follow_up_date)
               : null,
             priority: fields.priority,
-            source: fields.source,
+            source: fields.source ?? (posting ? JOBS_FOR_YOU_SOURCE : null),
             events: { create: { from_status: null, to_status: status } },
           },
           include: { cv_metadata: CV_SELECT },
         });
+        if (postingId) {
+          await this.markPostingApplied(tx, auth0UserId, postingId);
+        }
+        return created;
       });
 
       this.logger.log(
         `Successfully created application with ID: ${application.id} for user ${auth0UserId}`,
       );
-      return withCv(application);
+      return { application: withCv(application), created: true };
     } catch (error) {
+      // Another request made the application for this posting meanwhile.
+      if (postingId && isUniqueViolation(error)) {
+        const existing = await this.findPostingApplication(
+          auth0UserId,
+          postingId,
+        );
+        if (existing) {
+          return { application: existing, created: false };
+        }
+      }
       return this.unexpected(
         error,
         'creating the application',
@@ -325,6 +379,46 @@ export class ApplicationsService {
     if (!cv) {
       throw this.cvNotFound(cvId);
     }
+  }
+
+  /** The caller's application for the posting, if any. */
+  private async findPostingApplication(
+    auth0UserId: string,
+    postingId: string,
+  ): Promise<ApplicationWithCv | null> {
+    const application = await this.prisma.cvApplication.findFirst({
+      where: { auth0_user_id: auth0UserId, posting_id: postingId },
+      include: { cv_metadata: CV_SELECT },
+    });
+    return application ? withCv(application) : null;
+  }
+
+  /**
+   * Marks the user's Jobs For You state for the posting applied, as
+   * `POST postings/:postingId/applied` does: `applied_at` set to now only
+   * while it is null, no other mark touched. A posting not in the user's
+   * feed gets a state row (with the feed's defaults), applied.
+   */
+  private async markPostingApplied(
+    tx: Prisma.TransactionClient,
+    auth0UserId: string,
+    postingId: string,
+  ): Promise<void> {
+    const now = new Date();
+    await tx.userJobState.createMany({
+      data: [
+        { auth0_user_id: auth0UserId, posting_id: postingId, applied_at: now },
+      ],
+      skipDuplicates: true,
+    });
+    await tx.userJobState.updateMany({
+      where: {
+        auth0_user_id: auth0UserId,
+        posting_id: postingId,
+        applied_at: null,
+      },
+      data: { applied_at: now },
+    });
   }
 
   /**

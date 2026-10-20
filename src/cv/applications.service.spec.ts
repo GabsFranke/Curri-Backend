@@ -7,6 +7,7 @@ import {
   CvApplication,
   CvApplicationStage,
   CvApplicationStatus,
+  Prisma,
 } from '@prisma/client';
 import { ApplicationsService } from './applications.service';
 import type { UpdateApplicationDto } from './dto/applications.dto';
@@ -27,6 +28,7 @@ const row = (
   id: APP_ID,
   auth0_user_id: USER,
   cv_metadata_id: null,
+  posting_id: null,
   company_name: 'Acme',
   job_title: 'Backend Engineer',
   application_date: new Date('2026-10-01T00:00:00Z'),
@@ -59,6 +61,13 @@ describe('ApplicationsService', () => {
     },
     cvApplicationEvent: {
       findFirst: jest.fn(),
+    },
+    jobPosting: {
+      findUnique: jest.fn(),
+    },
+    userJobState: {
+      createMany: jest.fn(),
+      updateMany: jest.fn(),
     },
   };
 
@@ -206,13 +215,22 @@ describe('ApplicationsService', () => {
     it('creates an application without a CV, added as APPLIED, touching no CV', async () => {
       tx.cvApplication.create.mockResolvedValue(row());
 
-      const result = await service.createApplication(USER, dto);
+      const { application: result, created } = await service.createApplication(
+        USER,
+        dto,
+      );
 
+      expect(created).toBe(true);
       expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
+      expect(tx.jobPosting.findUnique).not.toHaveBeenCalled();
+      expect(tx.userJobState.createMany).not.toHaveBeenCalled();
       expect(tx.cvApplication.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           auth0_user_id: USER,
           cv_metadata_id: null,
+          posting_id: null,
+          company_name: 'Acme',
+          source: null,
           status: CvApplicationStatus.APPLIED,
           stage: CvApplicationStage.APPLIED,
           application_date: new Date(dto.application_date),
@@ -256,7 +274,7 @@ describe('ApplicationsService', () => {
         }),
       );
 
-      const result = await service.createApplication(USER, {
+      const { application: result } = await service.createApplication(USER, {
         ...dto,
         cv_id: CV_A,
       });
@@ -287,6 +305,134 @@ describe('ApplicationsService', () => {
         InternalServerErrorException,
       );
       expect(mockLoggerService.error).toHaveBeenCalled();
+    });
+
+    describe('from a Jobs For You posting', () => {
+      const POSTING = 'b2c3d4e5-f6a7-4901-8345-67890abcdef1';
+      const posting = {
+        company: 'Globex',
+        title: 'Platform Engineer',
+        url: 'https://example.test/jobs/1',
+      };
+      const fromPosting = {
+        posting_id: POSTING,
+        application_date: '2026-10-20',
+      };
+
+      beforeEach(() => {
+        mockPrismaService.cvApplication.findFirst.mockResolvedValue(null);
+        tx.jobPosting.findUnique.mockResolvedValue(posting);
+        tx.cvApplication.create.mockResolvedValue(row({ posting_id: POSTING }));
+      });
+
+      it("takes the posting's company, title and url, the jobs-for-you source, and marks the job applied", async () => {
+        const { created } = await service.createApplication(USER, fromPosting);
+
+        expect(created).toBe(true);
+        expect(tx.jobPosting.findUnique).toHaveBeenCalledWith({
+          where: { id: POSTING },
+          select: { company: true, title: true, url: true },
+        });
+        expect(tx.cvApplication.create.mock.calls[0][0].data).toMatchObject({
+          posting_id: POSTING,
+          company_name: 'Globex',
+          job_title: 'Platform Engineer',
+          application_url: 'https://example.test/jobs/1',
+          source: 'jobs-for-you',
+        });
+        // A state row when the posting is not in the feed, and applied_at
+        // set only while it is null: no other mark is written.
+        expect(tx.userJobState.createMany).toHaveBeenCalledWith({
+          data: [
+            {
+              auth0_user_id: USER,
+              posting_id: POSTING,
+              applied_at: expect.any(Date),
+            },
+          ],
+          skipDuplicates: true,
+        });
+        expect(tx.userJobState.updateMany).toHaveBeenCalledWith({
+          where: { auth0_user_id: USER, posting_id: POSTING, applied_at: null },
+          data: { applied_at: expect.any(Date) },
+        });
+      });
+
+      it('keeps the fields given over the posting', async () => {
+        tx.jobPosting.findUnique.mockResolvedValue({ ...posting, url: '' });
+
+        await service.createApplication(USER, {
+          ...fromPosting,
+          company_name: 'Globex Inc',
+          job_title: 'Staff Engineer',
+          source: 'Referral',
+        });
+
+        expect(tx.cvApplication.create.mock.calls[0][0].data).toMatchObject({
+          company_name: 'Globex Inc',
+          job_title: 'Staff Engineer',
+          // The posting has no http(s) url.
+          application_url: null,
+          source: 'Referral',
+        });
+      });
+
+      it('answers 404 for a posting that does not exist and writes nothing', async () => {
+        tx.jobPosting.findUnique.mockResolvedValue(null);
+
+        await expect(
+          service.createApplication(USER, { ...fromPosting, cv_id: CV_A }),
+        ).rejects.toThrow(NotFoundException);
+        expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
+        expect(tx.cvApplication.create).not.toHaveBeenCalled();
+        expect(tx.userJobState.createMany).not.toHaveBeenCalled();
+      });
+
+      it('returns the application the caller already has for the posting, unchanged', async () => {
+        const existing = row({
+          posting_id: POSTING,
+          cv_metadata_id: CV_A,
+          cv_metadata: { id: CV_A, cv_name: 'Backend CV' },
+        });
+        mockPrismaService.cvApplication.findFirst.mockResolvedValue(existing);
+
+        const { application, created } = await service.createApplication(USER, {
+          ...fromPosting,
+          status: CvApplicationStatus.OFFER,
+          cv_id: CV_B,
+        });
+
+        expect(created).toBe(false);
+        expect(application.id).toBe(existing.id);
+        expect(application.cv).toEqual({ id: CV_A, cv_name: 'Backend CV' });
+        expect(mockPrismaService.cvApplication.findFirst).toHaveBeenCalledWith({
+          where: { auth0_user_id: USER, posting_id: POSTING },
+          include: { cv_metadata: { select: { id: true, cv_name: true } } },
+        });
+        expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('returns the application another request made for the posting meanwhile', async () => {
+        const existing = row({ posting_id: POSTING });
+        mockPrismaService.cvApplication.findFirst
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(existing);
+        tx.cvApplication.create.mockRejectedValue(
+          new Prisma.PrismaClientKnownRequestError('Unique constraint', {
+            code: 'P2002',
+            clientVersion: Prisma.prismaVersion.client,
+          }),
+        );
+
+        const { application, created } = await service.createApplication(
+          USER,
+          fromPosting,
+        );
+
+        expect(created).toBe(false);
+        expect(application.id).toBe(existing.id);
+        expect(mockLoggerService.error).not.toHaveBeenCalled();
+      });
     });
   });
 

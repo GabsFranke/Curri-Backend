@@ -67,10 +67,11 @@ export class CvApplicationController {
     @Req() req: AuthenticatedRequest,
   ): Promise<ApplicationWithCv> {
     const auth0UserId = req.user.auth0_user_id;
-    return this.applicationsService.createApplication(auth0UserId, {
-      ...dto,
-      cv_id: cvId,
-    });
+    const { application } = await this.applicationsService.createApplication(
+      auth0UserId,
+      { ...dto, cv_id: cvId },
+    );
+    return application;
   }
 
   @Get()
