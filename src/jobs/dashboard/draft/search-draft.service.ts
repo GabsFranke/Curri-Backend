@@ -581,9 +581,10 @@ export class SearchDraftService {
    * 2. `count = min(3, 10 - queries)`, plus 1 per non-English Location
    *    language in the first term (`maxSuggestionsFor`); 0 returns the
    *    draft with no model call and no charge.
-   * 3. Without a `request` and without anything to build searches from in
-   *    the profile (`hasSearchSignal`): 422 `PROFILE_EMPTY`, no call, no
-   *    charge. Then pre-checks the estimated cost plus what the user's
+   * 3. With nothing to suggest from (no `request`, no searches in the draft
+   *    and nothing to build searches from in the profile,
+   *    `hasSearchSignal`): 422 `PROFILE_EMPTY`, no call, no charge. Then
+   *    pre-checks the estimated cost plus what the user's
    *    queued and running paid match runs reserve (402).
    * 4. Calls the fast model with the whole profile and the `request` (what
    *    the user says they are looking for), when there is one. A failure
@@ -661,7 +662,7 @@ export class SearchDraftService {
     request: string,
   ): Promise<SuggestQueriesResponseDto> {
     const profile = await this.matchingService.readProfile(userId);
-    if (!request && !profile.hasSearchSignal) {
+    if (!request && queries.length === 0 && !profile.hasSearchSignal) {
       throw jobsHttpError(
         'PROFILE_EMPTY',
         HttpStatus.UNPROCESSABLE_ENTITY,

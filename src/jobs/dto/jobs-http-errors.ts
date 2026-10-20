@@ -44,7 +44,8 @@ import {
  *   little description
  * - `PROFILE_EMPTY` 422: a score request of a user whose profile has no
  *   filled section (a score compares the job with the profile), or a query
- *   suggestion with no request and nothing in the profile to suggest from
+ *   suggestion with nothing to suggest from (no request, no draft searches,
+ *   nothing in the profile)
  * - `STATS_UNAVAILABLE` 503: the board stats were never counted on this
  *   instance and counting them failed
  */

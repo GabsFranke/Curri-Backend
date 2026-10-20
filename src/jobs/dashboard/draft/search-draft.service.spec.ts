@@ -656,11 +656,30 @@ describe('SearchDraftService', () => {
       expect(billing.chargeUsage).toHaveBeenCalledTimes(1);
     });
 
+    it('suggests from the draft searches when nothing is described and the profile is empty', async () => {
+      setUp(settings({ draft_queries: ['react developer'] }));
+      matching.readProfile.mockResolvedValue({
+        ...PROFILE,
+        hasSearchSignal: false,
+      });
+
+      await service.suggest(USER);
+
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
+        PROFILE.input,
+        ['react developer'],
+        3,
+        [],
+        expect.any(Date),
+        '',
+      );
+    });
+
     it.each([
       ['no request', undefined],
       ['a blank request', ' \u0000 '],
     ])(
-      'returns 422 PROFILE_EMPTY for %s and an empty profile, with no call, no charge and the lock released',
+      'returns 422 PROFILE_EMPTY for %s, no searches and an empty profile, with no call, no charge and the lock released',
       async (_case, request) => {
         setUp(settings({ draft_queries: [] }));
         matching.readProfile.mockResolvedValue({

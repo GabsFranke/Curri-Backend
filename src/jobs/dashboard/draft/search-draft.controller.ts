@@ -92,7 +92,7 @@ export class SearchDraftController {
   })
   @ApiUnprocessableEntityResponse({
     description:
-      'PROFILE_EMPTY: no request and nothing in the profile to suggest from; nothing was charged',
+      'PROFILE_EMPTY: nothing to suggest from (no request, no searches in the draft, nothing in the profile); nothing was charged',
   })
   @ApiServiceUnavailableResponse({
     description: 'The model call failed; nothing was charged',
