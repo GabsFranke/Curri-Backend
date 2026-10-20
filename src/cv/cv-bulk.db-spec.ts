@@ -23,6 +23,7 @@ import type { PrismaService } from '../database/prisma.service';
 import type { LoggerService } from '../logger/logger.service';
 import type { StorageService } from '../storage/storage.service.interface';
 import { CvBulkService } from './cv-bulk.service';
+import { saveCvThumbnailKey } from './cv-thumbnail.store';
 import { jobContentHash } from '../jobs/shared/postings/content-hash.util';
 import { CvFacetBackfillService } from './cv-facet-backfill.service';
 import { CvService } from './cv.service';
@@ -567,6 +568,40 @@ describe('CV bulk actions on a real database (5899)', () => {
 
       // The check at the next startup writes nothing more.
       expect(await service.backfillRoles()).toBe(0);
+    });
+  });
+
+  it("saves a CV's thumbnail key without touching updated_at, and only for its owner", async () => {
+    const id = await createCv({
+      thumbnail_storage_location_key:
+        'https://example.test/thumbnails/u/cvs/cv-old.jpg',
+    });
+
+    expect(
+      await saveCvThumbnailKey(
+        asService,
+        USER,
+        id,
+        'https://example.test/thumbnails/u/cvs/cv-new.webp',
+      ),
+    ).toBe(true);
+    expect(
+      await saveCvThumbnailKey(
+        asService,
+        OTHER,
+        id,
+        'https://example.test/other.webp',
+      ),
+    ).toBe(false);
+
+    const row = await prisma.cvMetadata.findUniqueOrThrow({
+      where: { id },
+      select: { thumbnail_storage_location_key: true, updated_at: true },
+    });
+    expect(row).toEqual({
+      thumbnail_storage_location_key:
+        'https://example.test/thumbnails/u/cvs/cv-new.webp',
+      updated_at: UPDATED_AT,
     });
   });
 });

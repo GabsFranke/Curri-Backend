@@ -33,6 +33,16 @@ import type { DeepPartial } from 'src/common/types/deep-partial.type';
 import { LoggerService } from '../logger/logger.service';
 import { HandlebarsService } from './handlebars.service';
 import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
+import {
+  CV_THUMBNAIL_CACHE_CONTROL,
+  CV_THUMBNAIL_CONTENT_TYPE,
+  CV_THUMBNAIL_HEIGHT,
+  CV_THUMBNAIL_WEBP_QUALITY,
+  CV_THUMBNAIL_WIDTH,
+  cvThumbnailPath,
+  needsCvThumbnail,
+  saveCvThumbnailKey,
+} from './cv-thumbnail.store';
 import type { RoleCategory } from '../jobs/shared/types/job-requirements.types';
 import { cvSeniority } from './cv-seniority.util';
 
@@ -247,6 +257,11 @@ export class CvService {
       );
       this.logger.log(
         `Saved CV job context - title: ${newCv.job_title}, company: ${newCv.company_name}, url: ${newCv.job_post_url}`,
+      );
+      // A new CV gets its thumbnail too; the AI's first writes push it back.
+      this.thumbnailDebounceService.scheduleCvThumbnailGeneration(
+        auth0_user_id,
+        newCv.id,
       );
       return success(newCv);
     } catch (error) {
@@ -869,7 +884,7 @@ export class CvService {
 
         if (cv.thumbnail_storage_location_key) {
           try {
-            thumbnailUrl = await this.storageService.getPublicUrl(
+            thumbnailUrl = await this.storageService.getCacheableUrl(
               cv.thumbnail_storage_location_key,
             );
           } catch (error) {
@@ -886,6 +901,13 @@ export class CvService {
         };
       }),
     );
+
+    // CVs with no thumbnail (a timer lost to a restart) or an old JPEG one get one generated.
+    for (const cv of cvs) {
+      if (needsCvThumbnail(cv.thumbnail_storage_location_key)) {
+        this.thumbnailDebounceService.ensureCvThumbnail(auth0_user_id, cv.id);
+      }
+    }
 
     return {
       data: cvsWithThumbnails,
@@ -1228,8 +1250,8 @@ export class CvService {
       throw new NotFoundException(`CV ${cvId} does not have a thumbnail`);
     }
 
-    // Use centralized method to resolve storage key to public URL
-    return await this.storageService.getPublicUrl(
+    // The same URL all hour, so the browser caches the image
+    return await this.storageService.getCacheableUrl(
       cvMetadata.thumbnail_storage_location_key,
     );
   }
@@ -1845,7 +1867,12 @@ export class CvService {
             originalCv.thumbnail_storage_location_key,
           );
           const sanitizedUserId = sanitizeUserIdForStorage(auth0_user_id);
-          const destinationPath = `thumbnails/${sanitizedUserId}/cvs/cv-${newCv.id}.jpg`;
+          // Same format as the source (an old .jpg is replaced when the gallery lists it)
+          const destinationPath = cvThumbnailPath(
+            sanitizedUserId,
+            newCv.id,
+            sourcePath.endsWith('.jpg') ? '.jpg' : undefined,
+          );
 
           const copyResult = await this.storageService.copy(
             sourcePath,
@@ -1947,42 +1974,58 @@ export class CvService {
         ({} as StyleVariables);
       const mergedStyles = merge({}, baseStyles, styleOverrides);
 
-      // Generate thumbnail with smaller size for CV list view (matching template display size)
+      // A gallery-tile-sized WebP: sharp at tile size, a few KB
       const thumbnailBuffer =
         await this.thumbnailGenerationService.generateThumbnail(
           compiledHtml,
           mergedStyles,
           composed.css,
           {
-            width: 60,
-            height: 80,
+            width: CV_THUMBNAIL_WIDTH,
+            height: CV_THUMBNAIL_HEIGHT,
+            format: 'webp',
+            quality: CV_THUMBNAIL_WEBP_QUALITY,
           },
         );
 
       this.logger.log(`Generated thumbnail image for CV ${cvId}`);
 
-      // Determine storage path (sanitize user ID for filesystem compatibility)
+      // A new path per generation (sanitized user ID for filesystem compatibility)
       const sanitizedUserId = sanitizeUserIdForStorage(auth0_user_id);
-      const storagePath = `thumbnails/${sanitizedUserId}/cvs/cv-${cvId}.jpg`;
+      const storagePath = cvThumbnailPath(sanitizedUserId, cvId);
 
       // Upload to storage
       const uploadResult = await this.storageService.upload(
         thumbnailBuffer,
         storagePath,
-        'image/jpeg',
+        CV_THUMBNAIL_CONTENT_TYPE,
+        { cacheControl: CV_THUMBNAIL_CACHE_CONTROL },
       );
 
       this.logger.log(
         `Uploaded thumbnail for CV ${cvId} to ${uploadResult.path}`,
       );
 
-      // Update CV with thumbnail URL
-      await this.prisma.cvMetadata.update({
-        where: { id: cvId },
-        data: { thumbnail_storage_location_key: uploadResult.url },
-      });
+      // Without touching updated_at: a new thumbnail is not a change to the CV
+      const saved = await saveCvThumbnailKey(
+        this.prisma,
+        auth0_user_id,
+        cvId,
+        uploadResult.url,
+      );
+      if (!saved) {
+        // The CV was deleted meanwhile: drop the file just uploaded
+        await this.deleteThumbnailFile(uploadResult.url, cvId);
+        return failure(new NotFoundException(`CV with ID ${cvId} not found.`));
+      }
 
       this.logger.log(`Successfully updated CV ${cvId} with thumbnail URL`);
+
+      // The previous thumbnail file is no longer referenced
+      const previousKey = cvWithTemplate.thumbnail_storage_location_key;
+      if (previousKey && previousKey !== uploadResult.url) {
+        await this.deleteThumbnailFile(previousKey, cvId);
+      }
 
       return success(uploadResult.url);
     } catch (error) {
@@ -1999,6 +2042,22 @@ export class CvService {
         new InternalServerErrorException(
           `Could not generate thumbnail for CV ${cvId}.`,
         ),
+      );
+    }
+  }
+
+  /** Deletes a thumbnail file; a failure is only logged (the orphan cleanup finds it later). */
+  private async deleteThumbnailFile(
+    storageKey: string,
+    cvId: string,
+  ): Promise<void> {
+    try {
+      await this.storageService.delete(
+        this.storageService.getPathFromUrl(storageKey),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not delete thumbnail file of CV ${cvId}: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
     }
   }

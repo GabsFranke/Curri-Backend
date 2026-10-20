@@ -115,6 +115,7 @@ describe('ThumbnailGenerationService', () => {
         resize: jest.fn().mockReturnThis(),
         sharpen: jest.fn().mockReturnThis(),
         jpeg: jest.fn().mockReturnThis(),
+        webp: jest.fn().mockReturnThis(),
         toBuffer: jest.fn().mockResolvedValue(Buffer.from('mock-jpeg')),
       };
 
@@ -227,6 +228,26 @@ describe('ThumbnailGenerationService', () => {
         trellisQuantisation: true,
         overshootDeringing: true,
       });
+    });
+
+    it('saves a WebP at the size and quality asked for, without the JPEG settings', async () => {
+      await service.generateThumbnail(
+        mockHtmlContent,
+        mockStyleVariables,
+        mockBaseCss,
+        { width: 160, height: 226, format: 'webp', quality: 60 },
+      );
+
+      expect(mockSharpInstance.resize).toHaveBeenCalledWith(160, 226, {
+        kernel: 'lanczos3',
+        fit: 'cover',
+        position: 'top',
+      });
+      expect(mockSharpInstance.webp).toHaveBeenCalledWith({
+        quality: 60,
+        effort: 5,
+      });
+      expect(mockSharpInstance.jpeg).not.toHaveBeenCalled();
     });
 
     it('should close browser even if error occurs', async () => {

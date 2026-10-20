@@ -14,11 +14,33 @@ interface DebounceEntry {
   lastModifiedAt: number;
 }
 
+interface QueuedGeneration {
+  resourceId: string;
+  resourceType: 'cv' | 'template';
+  run: () => Promise<void>;
+  /** Queued by `ensureCvThumbnail` (none or an old one): a failure backs off. */
+  ensured: boolean;
+}
+
 @Injectable()
 export class ThumbnailDebounceService implements OnModuleDestroy {
   private readonly debounceMap = new Map<string, DebounceEntry>();
   private readonly DEBOUNCE_DELAY_MS = 2 * 60 * 1000; // 2 minutes
   private diagnosticInterval: NodeJS.Timeout;
+
+  /**
+   * Generations wait here and run one at a time: each launches Puppeteer, and
+   * opening a gallery can ask for many thumbnails at once.
+   */
+  private readonly queue: QueuedGeneration[] = [];
+  private readonly queuedIds = new Set<string>();
+  private readonly runningIds = new Set<string>();
+  private draining = false;
+  /** Beyond this many waiting generations new ones are dropped (a later list asks again). */
+  private readonly MAX_QUEUED = 500;
+  /** When an ensured CV thumbnail failed: it is not ensured again for a while. */
+  private readonly ensureFailedAt = new Map<string, number>();
+  private readonly ENSURE_FAILURE_BACKOFF_MS = 30 * 60 * 1000; // 30 minutes
 
   constructor(
     @Inject(forwardRef(() => CvService))
@@ -51,12 +73,50 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
    * Cancels any pending generation and schedules a new one
    */
   scheduleCvThumbnailGeneration(auth0UserId: string, cvId: string): void {
-    this.scheduleGeneration(cvId, 'cv', async () => {
-      this.logger.log(
-        `Executing debounced CV thumbnail generation for CV ${cvId}`,
-      );
-      await this.cvService.generateCvThumbnail(auth0UserId, cvId);
+    this.scheduleGeneration(cvId, 'cv', () =>
+      this.generateCvThumbnail(auth0UserId, cvId),
+    );
+  }
+
+  /**
+   * Generates a CV's thumbnail soon, without the 2-minute wait, unless one is
+   * already scheduled, queued or running for it, or an ensured one failed in
+   * the last 30 minutes. For CVs that have no thumbnail or an old one: the CV
+   * list asks for them, which also repairs timers lost to a restart.
+   */
+  ensureCvThumbnail(auth0UserId: string, cvId: string): void {
+    if (
+      this.debounceMap.has(cvId) ||
+      this.queuedIds.has(cvId) ||
+      this.runningIds.has(cvId)
+    ) {
+      return;
+    }
+    const failedAt = this.ensureFailedAt.get(cvId);
+    if (failedAt !== undefined) {
+      if (Date.now() - failedAt < this.ENSURE_FAILURE_BACKOFF_MS) {
+        return;
+      }
+      this.ensureFailedAt.delete(cvId);
+    }
+    this.enqueue({
+      resourceId: cvId,
+      resourceType: 'cv',
+      run: () => this.generateCvThumbnail(auth0UserId, cvId),
+      ensured: true,
     });
+  }
+
+  /** Generates and saves a CV's thumbnail; throws when it failed, so the queue logs it. */
+  private async generateCvThumbnail(
+    auth0UserId: string,
+    cvId: string,
+  ): Promise<void> {
+    this.logger.log(`Generating CV thumbnail for CV ${cvId}`);
+    const result = await this.cvService.generateCvThumbnail(auth0UserId, cvId);
+    if (!result.success) {
+      throw result.error;
+    }
   }
 
   /**
@@ -91,40 +151,16 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
 
     // Schedule new generation
     const timeoutHandle = setTimeout(() => {
-      try {
-        this.logger.log(
-          `Debounce period elapsed for ${resourceType} ${resourceId}, generating thumbnail...`,
-        );
-
-        // Execute generation (fire and forget)
-        generationFn()
-          .then(() => {
-            this.logger.log(
-              `Successfully generated thumbnail for ${resourceType} ${resourceId}`,
-            );
-          })
-          .catch((error) => {
-            this.logger.error(
-              `Failed to generate thumbnail for ${resourceType} ${resourceId}: ${
-                error instanceof Error ? error.message : String(error)
-              }`,
-              error instanceof Error ? error.stack : undefined,
-            );
-          })
-          .finally(() => {
-            // Clean up from map after generation completes
-            this.debounceMap.delete(resourceId);
-          });
-      } catch (error) {
-        this.logger.error(
-          `Timeout callback error for ${resourceType} ${resourceId}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-          error instanceof Error ? error.stack : undefined,
-        );
-        // Clean up on error
-        this.debounceMap.delete(resourceId);
-      }
+      this.debounceMap.delete(resourceId);
+      this.logger.log(
+        `Debounce period elapsed for ${resourceType} ${resourceId}, queueing thumbnail generation...`,
+      );
+      this.enqueue({
+        resourceId,
+        resourceType,
+        run: generationFn,
+        ensured: false,
+      });
     }, this.DEBOUNCE_DELAY_MS);
 
     // Store the new timeout
@@ -137,6 +173,60 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
     this.logger.debug(
       `Scheduled ${resourceType} thumbnail generation for ${resourceId} in ${this.DEBOUNCE_DELAY_MS / 1000}s`,
     );
+  }
+
+  /** Adds a generation to the queue (once per resource) and starts the queue. */
+  private enqueue(item: QueuedGeneration): void {
+    if (this.queuedIds.has(item.resourceId)) {
+      // Already waiting: it renders the resource as it is when its turn comes.
+      return;
+    }
+    if (this.queue.length >= this.MAX_QUEUED) {
+      this.logger.warn(
+        `Thumbnail queue full (${this.MAX_QUEUED}); skipped ${item.resourceType} ${item.resourceId}`,
+      );
+      return;
+    }
+    this.queue.push(item);
+    this.queuedIds.add(item.resourceId);
+    void this.drain();
+  }
+
+  /** Runs the queued generations one at a time until the queue is empty. */
+  private async drain(): Promise<void> {
+    if (this.draining) {
+      return;
+    }
+    this.draining = true;
+    try {
+      let item = this.queue.shift();
+      while (item) {
+        this.queuedIds.delete(item.resourceId);
+        this.runningIds.add(item.resourceId);
+        try {
+          await item.run();
+          this.ensureFailedAt.delete(item.resourceId);
+          this.logger.log(
+            `Successfully generated thumbnail for ${item.resourceType} ${item.resourceId}`,
+          );
+        } catch (error) {
+          if (item.ensured) {
+            this.ensureFailedAt.set(item.resourceId, Date.now());
+          }
+          this.logger.error(
+            `Failed to generate thumbnail for ${item.resourceType} ${item.resourceId}: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+            error instanceof Error ? error.stack : undefined,
+          );
+        } finally {
+          this.runningIds.delete(item.resourceId);
+        }
+        item = this.queue.shift();
+      }
+    } finally {
+      this.draining = false;
+    }
   }
 
   /**
@@ -190,6 +280,9 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
       clearTimeout(entry.timeoutHandle);
     }
     this.debounceMap.clear();
+    // Not the one running: it finishes on its own.
+    this.queue.length = 0;
+    this.queuedIds.clear();
     this.logger.debug('Cleared all pending thumbnail generations');
   }
 
@@ -198,12 +291,14 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
    */
   getStatus(): {
     pendingCount: number;
+    queuedCount: number;
     cvCount: number;
     templateCount: number;
   } {
     const entries = Array.from(this.debounceMap.values());
     return {
       pendingCount: entries.length,
+      queuedCount: this.queue.length,
       cvCount: entries.filter((e) => e.resourceType === 'cv').length,
       templateCount: entries.filter((e) => e.resourceType === 'template')
         .length,

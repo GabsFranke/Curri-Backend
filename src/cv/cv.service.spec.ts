@@ -32,12 +32,17 @@ describe('CvService - Advanced CV Management', () => {
       count: jest.fn(),
     },
     $transaction: jest.fn(),
+    $executeRaw: jest.fn(),
   };
 
   const mockStorageService = {
     upload: jest.fn(),
     getDownloadUrl: jest.fn(),
     delete: jest.fn(),
+    copy: jest.fn(),
+    getPathFromUrl: jest.fn(),
+    getPublicUrl: jest.fn(),
+    getCacheableUrl: jest.fn(),
   };
 
   const mockPdfGenerationService = {
@@ -46,6 +51,7 @@ describe('CvService - Advanced CV Management', () => {
 
   const mockTemplatesService = {
     getTemplateById: jest.fn(),
+    composeTemplate: jest.fn(),
   };
 
   const mockStyleGenerationService = {
@@ -69,7 +75,8 @@ describe('CvService - Advanced CV Management', () => {
   };
 
   const mockThumbnailDebounceService = {
-    debounceThumbnailGeneration: jest.fn(),
+    scheduleCvThumbnailGeneration: jest.fn(),
+    ensureCvThumbnail: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -192,6 +199,42 @@ describe('CvService - Advanced CV Management', () => {
       expect(result.totalPages).toBe(3);
     });
 
+    it('asks for a thumbnail for CVs with none or an old JPEG one, and signs links for the hour', async () => {
+      const bucket = 'https://storage.googleapis.com/b/thumbnails/user123/cvs';
+      mockPrismaService.$transaction.mockResolvedValue([
+        [
+          { id: 'none', thumbnail_storage_location_key: null },
+          { id: 'old', thumbnail_storage_location_key: `${bucket}/cv-old.jpg` },
+          {
+            id: 'new',
+            thumbnail_storage_location_key: `${bucket}/cv-new-x.webp`,
+          },
+        ],
+        3,
+      ]);
+      mockStorageService.getCacheableUrl.mockResolvedValue(
+        'signed-for-the-hour',
+      );
+
+      const result = await service.listCvsForUser('user123', 1, 10);
+
+      expect(mockThumbnailDebounceService.ensureCvThumbnail.mock.calls).toEqual(
+        [
+          ['user123', 'none'],
+          ['user123', 'old'],
+        ],
+      );
+      expect(mockStorageService.getCacheableUrl).toHaveBeenCalledWith(
+        `${bucket}/cv-new-x.webp`,
+      );
+      expect(mockStorageService.getPublicUrl).not.toHaveBeenCalled();
+      expect(result.data.map((cv) => cv.thumbnailUrl)).toEqual([
+        null,
+        'signed-for-the-hour',
+        'signed-for-the-hour',
+      ]);
+    });
+
     it('returns seniority and role_category for each CV', async () => {
       const cv = {
         id: 'cv1',
@@ -245,6 +288,14 @@ describe('CvService - Advanced CV Management', () => {
         ]
       )[0].data;
 
+    it('schedules a thumbnail for the new CV', async () => {
+      await createWithTitle('Senior Frontend Engineer');
+
+      expect(
+        mockThumbnailDebounceService.scheduleCvThumbnailGeneration,
+      ).toHaveBeenCalledWith('user123', 'cv-new');
+    });
+
     it('sets seniority from the job title and no role', async () => {
       const result = await createWithTitle('Senior Frontend Engineer');
 
@@ -285,6 +336,80 @@ describe('CvService - Advanced CV Management', () => {
         seniority: 'mid',
         role_category: 'data',
       });
+    });
+  });
+
+  describe('generateCvThumbnail', () => {
+    const bucket = 'https://storage.googleapis.com/b/';
+    const oldKey = `${bucket}thumbnails/user123/cvs/cv-cv1.jpg`;
+
+    beforeEach(() => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+        id: 'cv1',
+        auth0_user_id: 'user123',
+        preview_content: {},
+        section_visibility: null,
+        section_metadata: null,
+        style_overrides: null,
+        thumbnail_storage_location_key: oldKey,
+        template: { id: 't1', style_variables: {} },
+      });
+      mockTemplatesService.composeTemplate.mockResolvedValue({
+        html: '<p>CV</p>',
+        css: 'p {}',
+        variables: {},
+      });
+      mockHandlebarsService.compile.mockReturnValue('<p>CV</p>');
+      mockThumbnailGenerationService.generateThumbnail.mockResolvedValue(
+        Buffer.from('webp'),
+      );
+      mockStorageService.upload.mockImplementation(
+        (_buffer: Buffer, path: string) =>
+          Promise.resolve({ path, url: `${bucket}${path}` }),
+      );
+      mockStorageService.getPathFromUrl.mockImplementation((url: string) =>
+        url.replace(bucket, ''),
+      );
+      mockStorageService.delete.mockResolvedValue(undefined);
+      mockPrismaService.$executeRaw.mockResolvedValue(1);
+    });
+
+    it('saves a 160 x 226 WebP under a new name, keeps updated_at and deletes the old file', async () => {
+      const result = await service.generateCvThumbnail('user123', 'cv1');
+
+      expect(
+        mockThumbnailGenerationService.generateThumbnail,
+      ).toHaveBeenCalledWith('<p>CV</p>', expect.anything(), 'p {}', {
+        width: 160,
+        height: 226,
+        format: 'webp',
+        quality: 60,
+      });
+      const [, path, contentType, options] = mockStorageService.upload.mock
+        .calls[0] as [Buffer, string, string, unknown];
+      expect(path).toMatch(/^thumbnails\/[^/]+\/cvs\/cv-cv1-[a-z0-9]+\.webp$/);
+      expect(contentType).toBe('image/webp');
+      expect(options).toEqual({ cacheControl: 'private, max-age=3600' });
+      // Raw SQL, not a Prisma update (which would bump updated_at).
+      expect(mockPrismaService.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(mockPrismaService.cvMetadata.update).not.toHaveBeenCalled();
+      expect(mockStorageService.delete).toHaveBeenCalledWith(
+        'thumbnails/user123/cvs/cv-cv1.jpg',
+      );
+      expect(result).toEqual({ success: true, data: `${bucket}${path}` });
+    });
+
+    it('drops the new file and fails as not found when the CV was deleted meanwhile', async () => {
+      mockPrismaService.$executeRaw.mockResolvedValue(0);
+
+      const result = await service.generateCvThumbnail('user123', 'cv1');
+
+      const [, path] = mockStorageService.upload.mock.calls[0] as [
+        Buffer,
+        string,
+      ];
+      expect(result.success).toBe(false);
+      expect(mockStorageService.delete.mock.calls).toEqual([[path]]);
     });
   });
 
