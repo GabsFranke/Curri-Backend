@@ -36,6 +36,9 @@ import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.util
 import type { RoleCategory } from '../jobs/shared/types/job-requirements.types';
 import { cvSeniority } from './cv-seniority.util';
 
+/** Reads and conditional writes `updateCvStatus` tries before a 409. */
+const CV_STATUS_WRITE_ATTEMPTS = 3;
+
 @Injectable()
 export class CvService {
   constructor(
@@ -1702,37 +1705,63 @@ export class CvService {
       `Updating status for CV ID: ${cvId} to ${status} for user ${auth0_user_id}`,
     );
     try {
-      // Ensure the CV exists and belongs to the user before updating
-      const existingCv = await this.prisma.cvMetadata.findFirst({
-        where: { id: cvId, auth0_user_id },
-      });
+      for (let attempt = 1; attempt <= CV_STATUS_WRITE_ATTEMPTS; attempt++) {
+        // Ensure the CV exists and belongs to the user before updating
+        const existingCv = await this.prisma.cvMetadata.findFirst({
+          where: { id: cvId, auth0_user_id },
+        });
 
-      if (!existingCv) {
-        return failure(
-          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
+        if (!existingCv) {
+          return failure(
+            new NotFoundException(
+              `CV with ID ${cvId} not found for this user.`,
+            ),
+          );
+        }
+
+        // An archive keeps the status it replaces, for restore to put back;
+        // leaving ARCHIVED clears it.
+        const data: Prisma.CvMetadataUpdateManyMutationInput = { status };
+        if (
+          status === CvStatus.ARCHIVED &&
+          existingCv.status !== CvStatus.ARCHIVED
+        ) {
+          data.status_before_archive = existingCv.status;
+        } else if (
+          status !== CvStatus.ARCHIVED &&
+          existingCv.status === CvStatus.ARCHIVED
+        ) {
+          data.status_before_archive = null;
+        }
+
+        // Written only while the status is still the one read, so a
+        // concurrent change cannot leave a wrong status_before_archive.
+        const { count } = await this.prisma.cvMetadata.updateMany({
+          where: { id: cvId, auth0_user_id, status: existingCv.status },
+          data,
+        });
+        if (count === 1) {
+          const updatedCv = await this.prisma.cvMetadata.findUnique({
+            where: { id: cvId },
+          });
+          if (!updatedCv) {
+            return failure(
+              new NotFoundException(
+                `CV with ID ${cvId} not found for this user.`,
+              ),
+            );
+          }
+          return success(updatedCv);
+        }
+        this.logger.warn(
+          `Status of CV ${cvId} changed during the update, attempt ${attempt}/${CV_STATUS_WRITE_ATTEMPTS}`,
         );
       }
-
-      // An archive keeps the status it replaces, for restore to put back;
-      // leaving ARCHIVED clears it.
-      const data: Prisma.CvMetadataUpdateInput = { status };
-      if (
-        status === CvStatus.ARCHIVED &&
-        existingCv.status !== CvStatus.ARCHIVED
-      ) {
-        data.status_before_archive = existingCv.status;
-      } else if (
-        status !== CvStatus.ARCHIVED &&
-        existingCv.status === CvStatus.ARCHIVED
-      ) {
-        data.status_before_archive = null;
-      }
-
-      const updatedCv = await this.prisma.cvMetadata.update({
-        where: { id: cvId },
-        data,
-      });
-      return success(updatedCv);
+      return failure(
+        new ConflictException(
+          'The CV status changed during the update. Please retry.',
+        ),
+      );
     } catch (error) {
       this.logger.error(
         `Error updating status for CV ${cvId}: ${(error as Error).message}`,

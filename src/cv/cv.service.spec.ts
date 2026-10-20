@@ -9,7 +9,7 @@ import { StyleGenerationService } from './style-generation.service';
 import { HandlebarsService } from './handlebars.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { CvStatus } from '@prisma/client';
 
 describe('CvService - Advanced CV Management', () => {
@@ -23,6 +23,7 @@ describe('CvService - Advanced CV Management', () => {
       findFirst: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
       count: jest.fn(),
     },
     $transaction: jest.fn(),
@@ -604,51 +605,112 @@ describe('CvService - Advanced CV Management', () => {
         id: cvId,
         status: current,
       });
-      mockPrismaService.cvMetadata.update.mockResolvedValue({
+      mockPrismaService.cvMetadata.updateMany.mockResolvedValue({ count: 1 });
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
         id: cvId,
         status: next,
       });
       return service.updateCvStatus(auth0UserId, cvId, next);
     };
 
-    it('keeps the status an archive replaces', async () => {
+    /** The write, conditional on the status that was read. */
+    const writeOf = (current: CvStatus, data: Record<string, unknown>) => ({
+      where: { id: cvId, auth0_user_id: auth0UserId, status: current },
+      data,
+    });
+
+    it('keeps the status an archive replaces, and returns the fresh row', async () => {
       const result = await updateFrom(CvStatus.FINALIZED, CvStatus.ARCHIVED);
 
-      expect(result.success).toBe(true);
-      expect(mockPrismaService.cvMetadata.update).toHaveBeenCalledWith({
-        where: { id: cvId },
-        data: {
+      expect(result).toEqual({
+        success: true,
+        data: { id: cvId, status: CvStatus.ARCHIVED },
+      });
+      expect(mockPrismaService.cvMetadata.updateMany).toHaveBeenCalledWith(
+        writeOf(CvStatus.FINALIZED, {
           status: CvStatus.ARCHIVED,
           status_before_archive: CvStatus.FINALIZED,
-        },
+        }),
+      );
+      expect(mockPrismaService.cvMetadata.findUnique).toHaveBeenCalledWith({
+        where: { id: cvId },
       });
     });
 
     it('leaves the kept status alone when the CV is archived already', async () => {
       await updateFrom(CvStatus.ARCHIVED, CvStatus.ARCHIVED);
 
-      expect(mockPrismaService.cvMetadata.update).toHaveBeenCalledWith({
-        where: { id: cvId },
-        data: { status: CvStatus.ARCHIVED },
-      });
+      expect(mockPrismaService.cvMetadata.updateMany).toHaveBeenCalledWith(
+        writeOf(CvStatus.ARCHIVED, { status: CvStatus.ARCHIVED }),
+      );
     });
 
     it('clears the kept status when the CV leaves ARCHIVED', async () => {
       await updateFrom(CvStatus.ARCHIVED, CvStatus.DRAFT);
 
-      expect(mockPrismaService.cvMetadata.update).toHaveBeenCalledWith({
-        where: { id: cvId },
-        data: { status: CvStatus.DRAFT, status_before_archive: null },
-      });
+      expect(mockPrismaService.cvMetadata.updateMany).toHaveBeenCalledWith(
+        writeOf(CvStatus.ARCHIVED, {
+          status: CvStatus.DRAFT,
+          status_before_archive: null,
+        }),
+      );
     });
 
     it('writes only the status between other statuses', async () => {
       await updateFrom(CvStatus.DRAFT, CvStatus.FINALIZED);
 
-      expect(mockPrismaService.cvMetadata.update).toHaveBeenCalledWith({
-        where: { id: cvId },
-        data: { status: CvStatus.FINALIZED },
+      expect(mockPrismaService.cvMetadata.updateMany).toHaveBeenCalledWith(
+        writeOf(CvStatus.DRAFT, { status: CvStatus.FINALIZED }),
+      );
+    });
+
+    it('reads again when the status changed between the read and the write', async () => {
+      mockPrismaService.cvMetadata.findFirst
+        .mockResolvedValueOnce({ id: cvId, status: CvStatus.DRAFT })
+        .mockResolvedValueOnce({ id: cvId, status: CvStatus.FINALIZED });
+      mockPrismaService.cvMetadata.updateMany
+        .mockResolvedValueOnce({ count: 0 })
+        .mockResolvedValueOnce({ count: 1 });
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+        id: cvId,
+        status: CvStatus.ARCHIVED,
       });
+
+      const result = await service.updateCvStatus(
+        auth0UserId,
+        cvId,
+        CvStatus.ARCHIVED,
+      );
+
+      expect(result.success).toBe(true);
+      expect(mockPrismaService.cvMetadata.updateMany).toHaveBeenCalledTimes(2);
+      expect(mockPrismaService.cvMetadata.updateMany).toHaveBeenLastCalledWith(
+        writeOf(CvStatus.FINALIZED, {
+          status: CvStatus.ARCHIVED,
+          status_before_archive: CvStatus.FINALIZED,
+        }),
+      );
+    });
+
+    it('answers 409 when the status keeps changing', async () => {
+      mockPrismaService.cvMetadata.findFirst.mockResolvedValue({
+        id: cvId,
+        status: CvStatus.DRAFT,
+      });
+      mockPrismaService.cvMetadata.updateMany.mockResolvedValue({ count: 0 });
+
+      const result = await service.updateCvStatus(
+        auth0UserId,
+        cvId,
+        CvStatus.ARCHIVED,
+      );
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error).toBeInstanceOf(ConflictException);
+      }
+      expect(mockPrismaService.cvMetadata.updateMany).toHaveBeenCalledTimes(3);
+      expect(mockPrismaService.cvMetadata.findUnique).not.toHaveBeenCalled();
     });
 
     it("returns NotFoundException for a CV that is not the user's", async () => {
@@ -667,7 +729,7 @@ describe('CvService - Advanced CV Management', () => {
       expect(mockPrismaService.cvMetadata.findFirst).toHaveBeenCalledWith({
         where: { id: cvId, auth0_user_id: auth0UserId },
       });
-      expect(mockPrismaService.cvMetadata.update).not.toHaveBeenCalled();
+      expect(mockPrismaService.cvMetadata.updateMany).not.toHaveBeenCalled();
     });
   });
 });
