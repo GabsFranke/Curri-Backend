@@ -45,6 +45,13 @@ import {
   PARTIAL_FILTER_KEY_SUFFIX,
 } from '../postings/provider-query-log.service';
 import { JobvenProvider } from '../providers/jobven.provider';
+import { BingJobsProvider } from '../providers/openwebninja/bing-jobs.provider';
+import { GlassdoorProvider } from '../providers/openwebninja/glassdoor.provider';
+import { GoogleJobsProvider } from '../providers/openwebninja/google-jobs.provider';
+import { IndeedProvider } from '../providers/openwebninja/indeed.provider';
+import { LinkedInProvider } from '../providers/openwebninja/linkedin.provider';
+import { MonsterProvider } from '../providers/openwebninja/monster.provider';
+import { ZipRecruiterProvider } from '../providers/openwebninja/ziprecruiter.provider';
 import { ReedProvider } from '../providers/reed.provider';
 import { SerpApiProvider } from '../providers/serpapi.provider';
 import { TheirStackProvider } from '../providers/theirstack.provider';
@@ -4398,12 +4405,19 @@ describe('JobSearchService.gather (the public board search)', () => {
     expect(named(db, answer.ids.slice(-1))).toEqual(['a-1999']);
   });
 
-  it('never calls TheirStack, Jobven, Reed or SerpApi, with or without an end user', async () => {
+  it('never calls TheirStack, Jobven, Reed, SerpApi or the OpenWeb Ninja sources, with or without an end user', async () => {
     const paid: JobProvider[] = [
       new TheirStackProvider(),
       new JobvenProvider(),
       new ReedProvider(),
       new SerpApiProvider(),
+      new IndeedProvider(),
+      new LinkedInProvider(),
+      new GoogleJobsProvider(),
+      new BingJobsProvider(),
+      new MonsterProvider(),
+      new GlassdoorProvider(),
+      new ZipRecruiterProvider(),
     ];
     const calls = paid.flatMap((provider) => [
       jest

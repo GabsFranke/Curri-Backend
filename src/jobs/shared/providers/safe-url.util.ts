@@ -17,3 +17,14 @@ export function httpUrlOrEmpty(raw: unknown): string {
     return '';
   }
 }
+
+/** `url` (an http(s) URL) without its `utm_*` query parameters. */
+export function withoutUtmParams(url: string): string {
+  const parsed = new URL(url);
+  for (const name of [...parsed.searchParams.keys()]) {
+    if (name.toLowerCase().startsWith('utm_')) {
+      parsed.searchParams.delete(name);
+    }
+  }
+  return parsed.toString();
+}

@@ -14,6 +14,13 @@ import { FixtureJobProvider } from './fixture.provider';
 import { HimalayasProvider } from './himalayas.provider';
 import { JobicyProvider } from './jobicy.provider';
 import { JobvenProvider } from './jobven.provider';
+import { BingJobsProvider } from './openwebninja/bing-jobs.provider';
+import { GlassdoorProvider } from './openwebninja/glassdoor.provider';
+import { GoogleJobsProvider } from './openwebninja/google-jobs.provider';
+import { IndeedProvider } from './openwebninja/indeed.provider';
+import { LinkedInProvider } from './openwebninja/linkedin.provider';
+import { MonsterProvider } from './openwebninja/monster.provider';
+import { ZipRecruiterProvider } from './openwebninja/ziprecruiter.provider';
 import { ReedProvider } from './reed.provider';
 import { RemoteOkProvider } from './remoteok.provider';
 import { SerpApiProvider } from './serpapi.provider';
@@ -90,6 +97,41 @@ const providers: RegistryProviders = {
     syndicationAllowed: false,
     publicBoard: false,
   } as SerpApiProvider,
+  indeed: {
+    source: 'indeed',
+    syndicationAllowed: false,
+    publicBoard: false,
+  } as IndeedProvider,
+  linkedIn: {
+    source: 'linkedin',
+    syndicationAllowed: false,
+    publicBoard: false,
+  } as LinkedInProvider,
+  googleJobs: {
+    source: 'googlejobs',
+    syndicationAllowed: false,
+    publicBoard: false,
+  } as GoogleJobsProvider,
+  bingJobs: {
+    source: 'bing',
+    syndicationAllowed: false,
+    publicBoard: false,
+  } as BingJobsProvider,
+  monster: {
+    source: 'monster',
+    syndicationAllowed: false,
+    publicBoard: false,
+  } as MonsterProvider,
+  glassdoor: {
+    source: 'glassdoor',
+    syndicationAllowed: false,
+    publicBoard: false,
+  } as GlassdoorProvider,
+  zipRecruiter: {
+    source: 'ziprecruiter',
+    syndicationAllowed: false,
+    publicBoard: false,
+  } as ZipRecruiterProvider,
   fantastic: {
     source: 'fantastic',
     syndicationAllowed: false,
@@ -113,6 +155,20 @@ const FREE_SOURCES = [
 
 /** Every free source id, in registration order. */
 const FREE = FREE_SOURCES.map(([, source]) => source);
+
+/** The OpenWeb Ninja sources in registration order: switch, source, log label. */
+const OPENWEBNINJA_SOURCES = [
+  ['JOBS_INDEED_DISABLED', 'indeed', 'Indeed'],
+  ['JOBS_LINKEDIN_DISABLED', 'linkedin', 'LinkedIn'],
+  ['JOBS_GOOGLEJOBS_DISABLED', 'googlejobs', 'Google Jobs (OpenWeb Ninja)'],
+  ['JOBS_BING_DISABLED', 'bing', 'Bing Jobs'],
+  ['JOBS_MONSTER_DISABLED', 'monster', 'Monster'],
+  ['JOBS_GLASSDOOR_DISABLED', 'glassdoor', 'Glassdoor'],
+  ['JOBS_ZIPRECRUITER_DISABLED', 'ziprecruiter', 'ZipRecruiter'],
+] as const;
+
+/** Every OpenWeb Ninja source id, in registration order. */
+const OPENWEBNINJA = OPENWEBNINJA_SOURCES.map(([, source]) => source);
 
 /** An environment with every free source switched off. */
 const NO_FREE_SOURCES = Object.fromEntries(
@@ -152,6 +208,7 @@ describe('createProviderRegistry', () => {
       JOBVEN_API_KEY: 'key',
       REED_API_KEY: 'key',
       SERPAPI_API_KEY: 'key',
+      OPENWEBNINJA_API_KEY: 'key',
       JOBS_FIXTURE_PROVIDER: 'true',
     });
 
@@ -162,6 +219,7 @@ describe('createProviderRegistry', () => {
       'jobven',
       'reed',
       'serpapi',
+      ...OPENWEBNINJA,
       'fixture',
     ]);
     expect(registry.get('serpapi')).toBe(providers.serpApi);
@@ -260,6 +318,66 @@ describe('createProviderRegistry', () => {
       expect(build({ [keyVar]: 'key', [flag]: value }).getSources()).toContain(
         source,
       );
+    });
+  });
+
+  describe('OpenWeb Ninja sources', () => {
+    it('registers all seven after the other keyed sources when OPENWEBNINJA_API_KEY is set', () => {
+      const registry = build({ OPENWEBNINJA_API_KEY: 'key' });
+
+      expect(registry.getSources()).toEqual([...FREE, ...OPENWEBNINJA]);
+      expect(registry.get('indeed')).toBe(providers.indeed);
+      expect(registry.get('ziprecruiter')).toBe(providers.zipRecruiter);
+      expect(mockLog).not.toHaveBeenCalledWith(
+        expect.stringContaining('OpenWeb Ninja'),
+      );
+    });
+
+    it.each([undefined, '', '  '])(
+      'only describes all seven, keeping their listing terms, with one log line, when the key is %p',
+      (key) => {
+        const registry = build({ OPENWEBNINJA_API_KEY: key });
+
+        expect(registry.getSources()).toEqual(FREE);
+        for (const source of OPENWEBNINJA) {
+          expect(registry.get(source)).toBeUndefined();
+          expect(registry.getListingTerms(source)).toEqual({
+            attributionName: null,
+            syndicationAllowed: false,
+          });
+        }
+        expect(mockWarn).not.toHaveBeenCalled();
+        expect(
+          mockLog.mock.calls.filter(([line]) =>
+            String(line).includes('OpenWeb Ninja sources'),
+          ),
+        ).toHaveLength(1);
+        expect(mockLog).toHaveBeenCalledWith(
+          'OpenWeb Ninja sources (Indeed, LinkedIn, Google Jobs (OpenWeb Ninja), Bing Jobs, Monster, Glassdoor, ZipRecruiter) not registered: OPENWEBNINJA_API_KEY is not set',
+        );
+      },
+    );
+
+    describe.each(OPENWEBNINJA_SOURCES)('%s', (flag, source, label) => {
+      it(`only describes ${label}, and logs it, when true even with the key`, () => {
+        const registry = build({ OPENWEBNINJA_API_KEY: 'key', [flag]: 'true' });
+
+        expect(registry.get(source)).toBeUndefined();
+        expect(registry.getSources()).toEqual([
+          ...FREE,
+          ...OPENWEBNINJA.filter((each) => each !== source),
+        ]);
+        expect(registry.getListingTerms(source).syndicationAllowed).toBe(false);
+        expect(mockLog).toHaveBeenCalledWith(
+          `${label} job provider disabled (${flag}=true)`,
+        );
+      });
+
+      it.each(['false', '1', 'TRUE', ''])(`ignores ${flag}=%p`, (value) => {
+        expect(
+          build({ OPENWEBNINJA_API_KEY: 'key', [flag]: value }).getSources(),
+        ).toContain(source);
+      });
     });
   });
 
@@ -411,6 +529,7 @@ describe('createProviderRegistry', () => {
       'JOBVEN_API_KEY',
       'REED_API_KEY',
       'SERPAPI_API_KEY',
+      'OPENWEBNINJA_API_KEY',
       'CAREERJET_API_KEY',
       'JOBS_FIXTURE_PROVIDER=true',
     ]) {

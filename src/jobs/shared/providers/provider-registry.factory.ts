@@ -10,6 +10,13 @@ import { FixtureJobProvider } from './fixture.provider';
 import { HimalayasProvider } from './himalayas.provider';
 import { JobicyProvider } from './jobicy.provider';
 import { JobvenProvider } from './jobven.provider';
+import { BingJobsProvider } from './openwebninja/bing-jobs.provider';
+import { GlassdoorProvider } from './openwebninja/glassdoor.provider';
+import { GoogleJobsProvider } from './openwebninja/google-jobs.provider';
+import { IndeedProvider } from './openwebninja/indeed.provider';
+import { LinkedInProvider } from './openwebninja/linkedin.provider';
+import { MonsterProvider } from './openwebninja/monster.provider';
+import { ZipRecruiterProvider } from './openwebninja/ziprecruiter.provider';
 import { ProviderRegistry } from './provider-registry';
 import { ReedProvider } from './reed.provider';
 import { RemoteOkProvider } from './remoteok.provider';
@@ -32,9 +39,29 @@ export interface RegistryProviders {
   jobven: JobvenProvider;
   reed: ReedProvider;
   serpApi: SerpApiProvider;
+  indeed: IndeedProvider;
+  linkedIn: LinkedInProvider;
+  googleJobs: GoogleJobsProvider;
+  bingJobs: BingJobsProvider;
+  monster: MonsterProvider;
+  glassdoor: GlassdoorProvider;
+  zipRecruiter: ZipRecruiterProvider;
   fantastic: FantasticJobsProvider;
   fixture: FixtureJobProvider;
 }
+
+/** The OpenWeb Ninja sources in registration order: provider, log label, switch. */
+const OPENWEBNINJA_SOURCES: ReadonlyArray<
+  [keyof RegistryProviders, string, string]
+> = [
+  ['indeed', 'Indeed', 'JOBS_INDEED_DISABLED'],
+  ['linkedIn', 'LinkedIn', 'JOBS_LINKEDIN_DISABLED'],
+  ['googleJobs', 'Google Jobs (OpenWeb Ninja)', 'JOBS_GOOGLEJOBS_DISABLED'],
+  ['bingJobs', 'Bing Jobs', 'JOBS_BING_DISABLED'],
+  ['monster', 'Monster', 'JOBS_MONSTER_DISABLED'],
+  ['glassdoor', 'Glassdoor', 'JOBS_GLASSDOOR_DISABLED'],
+  ['zipRecruiter', 'ZipRecruiter', 'JOBS_ZIPRECRUITER_DISABLED'],
+];
 
 /**
  * Builds the {@link ProviderRegistry} from the environment.
@@ -63,7 +90,15 @@ export interface RegistryProviders {
  *    - Reed (UK searches only), when `REED_API_KEY` is set, unless
  *      `JOBS_REED_DISABLED=true`;
  *    - SerpApi (Google Jobs), when `SERPAPI_API_KEY` is set, unless
- *      `JOBS_SERPAPI_DISABLED=true`.
+ *      `JOBS_SERPAPI_DISABLED=true`;
+ *    - the OpenWeb Ninja sources, when `OPENWEBNINJA_API_KEY` is set, each
+ *      unless its switch is `true`: Indeed (`JOBS_INDEED_DISABLED`),
+ *      LinkedIn (`JOBS_LINKEDIN_DISABLED`), Google Jobs
+ *      (`JOBS_GOOGLEJOBS_DISABLED`), Bing Jobs (`JOBS_BING_DISABLED`),
+ *      Monster (`JOBS_MONSTER_DISABLED`), Glassdoor
+ *      (`JOBS_GLASSDOOR_DISABLED`), ZipRecruiter
+ *      (`JOBS_ZIPRECRUITER_DISABLED`). Without the key all seven are
+ *      described and one line is logged.
  * 4. The dev fixture provider, only when `JOBS_FIXTURE_PROVIDER=true` and
  *    `NODE_ENV` is not `production` (in production the flag is ignored with a
  *    warning).
@@ -149,6 +184,19 @@ export function createProviderRegistry(
   add(providers.reed, 'Reed', 'JOBS_REED_DISABLED', 'REED_API_KEY');
   add(providers.serpApi, 'SerpApi', 'JOBS_SERPAPI_DISABLED', 'SERPAPI_API_KEY');
 
+  if (env.OPENWEBNINJA_API_KEY?.trim()) {
+    for (const [name, label, flag] of OPENWEBNINJA_SOURCES) {
+      add(providers[name], label, flag);
+    }
+  } else {
+    for (const [name] of OPENWEBNINJA_SOURCES) {
+      registry.describe(providers[name]);
+    }
+    logger.log(
+      `OpenWeb Ninja sources (${OPENWEBNINJA_SOURCES.map(([, label]) => label).join(', ')}) not registered: OPENWEBNINJA_API_KEY is not set`,
+    );
+  }
+
   registry.describe(providers.fantastic);
 
   if (env.JOBS_FIXTURE_PROVIDER === 'true') {
@@ -166,7 +214,7 @@ export function createProviderRegistry(
 
   if (registry.getSources().length === 0) {
     logger.warn(
-      'No job providers registered: unset the JOBS_<NAME>_DISABLED switch of a free source (Greenhouse, Lever, Ashby, SmartRecruiters, Himalayas, Jobicy, RemoteOK, Workable), set THEIRSTACK_API_KEY, JOBVEN_API_KEY, REED_API_KEY, SERPAPI_API_KEY or CAREERJET_API_KEY with CAREERJET_REFERER, or set JOBS_FIXTURE_PROVIDER=true outside production',
+      'No job providers registered: unset the JOBS_<NAME>_DISABLED switch of a free source (Greenhouse, Lever, Ashby, SmartRecruiters, Himalayas, Jobicy, RemoteOK, Workable), set THEIRSTACK_API_KEY, JOBVEN_API_KEY, REED_API_KEY, SERPAPI_API_KEY, OPENWEBNINJA_API_KEY or CAREERJET_API_KEY with CAREERJET_REFERER, or set JOBS_FIXTURE_PROVIDER=true outside production',
     );
   }
 

@@ -183,7 +183,7 @@ A Careerjet 403 that names an IP other than `35.184.137.44` means a request left
 | `JOBS_PROVIDER_BUDGET_MAX_CALLS` | `60` | Most requests to each source per user in a 10 minute window. A positive integer. | No | No | Service |
 | `JOBS_PAGING_BUDGET_MAX_CALLS` | half the budget | Pages after the first are reserved only while a source's used budget stays within this. An integer from 0, at most the budget. | No | No | Service |
 | `JOBS_MAX_PAGES_PER_QUERY` | `3` | Most pages one search reads from a paging source (a source's own limit may be lower). A positive integer. | No | No | Service |
-| `JOBS_PROVIDER_QUOTA_RECHECK_MS` | `21600000` (6 h) | Pause of a paid source whose allowance ran out when no reset time is known (TheirStack, Jobven, SerpApi). | No | No | Service |
+| `JOBS_PROVIDER_QUOTA_RECHECK_MS` | `21600000` (6 h) | Pause of a paid source whose allowance ran out when no reset time is known (TheirStack, Jobven, SerpApi, the OpenWeb Ninja sources). | No | No | Service |
 | `JOBS_MATCH_CONCURRENCY` | `4` | Jobs of one match batch evaluated at once (each: its posting reading, then its judge call), 1 to 8. | No | No | Service |
 | `JOBS_EXTRACTION_MAX_INFLIGHT` | `3` | Quality-model extraction calls in flight per process, 1 to 16. | No | No | Service |
 | `JOBS_JUDGE_MAX_INFLIGHT` | `6` | Judge calls in flight per process, 1 to 32. | No | No | Service |
@@ -209,10 +209,17 @@ A Careerjet 403 that names an IP other than `35.184.137.44` means a request left
 | `JOBS_JOBVEN_DISABLED` | Jobven | Service |
 | `JOBS_REED_DISABLED` | Reed | Service |
 | `JOBS_SERPAPI_DISABLED` | SerpApi (Google Jobs) | Service |
+| `JOBS_INDEED_DISABLED` | Indeed (OpenWeb Ninja) | Service |
+| `JOBS_LINKEDIN_DISABLED` | LinkedIn (OpenWeb Ninja) | Service |
+| `JOBS_GOOGLEJOBS_DISABLED` | Google Jobs (OpenWeb Ninja) | Service |
+| `JOBS_BING_DISABLED` | Bing Jobs (OpenWeb Ninja) | Service |
+| `JOBS_MONSTER_DISABLED` | Monster (OpenWeb Ninja) | Service |
+| `JOBS_GLASSDOOR_DISABLED` | Glassdoor (OpenWeb Ninja) | Service |
+| `JOBS_ZIPRECRUITER_DISABLED` | ZipRecruiter (OpenWeb Ninja; US and Canada only) | Service |
 
 ### 2.5 Keyed sources
 
-A keyed source is searched only when its key is set (and its switch is not `true`). Without its key a source is skipped, logged once at startup for TheirStack, Jobven, Reed and SerpApi; Careerjet without its key is skipped without a log line.
+A keyed source is searched only when its key is set (and its switch is not `true`). Without its key a source is skipped, logged once at startup for TheirStack, Jobven, Reed and SerpApi, and in one line for the seven OpenWeb Ninja sources; Careerjet without its key is skipped without a log line.
 
 | Variable | Default | What it does | Required | Secret |
 |---|---|---|---|---|
@@ -222,6 +229,7 @@ A keyed source is searched only when its key is set (and its switch is not `true
 | `JOBVEN_API_KEY` | none | Jobven API key. | For Jobven | Yes |
 | `REED_API_KEY` | none | Reed API key (UK searches only). | For Reed | Yes |
 | `SERPAPI_API_KEY` | none | SerpApi API key (Google Jobs). | For SerpApi | Yes |
+| `OPENWEBNINJA_API_KEY` | none | OpenWeb Ninja API key, one for its Real-Time Indeed Data, Real-Time LinkedIn Data and Real-Time Jobs Data APIs (Indeed, LinkedIn, Google Jobs, Bing, Monster, Glassdoor, ZipRecruiter). | For those seven | Yes |
 
 All read by the service only.
 
@@ -260,6 +268,8 @@ All optional, read by the service only. A `*_MIN_INTERVAL_MS` is the shortest ga
 | `REED_MIN_INTERVAL_MS` | `250` |
 | `SERPAPI_QUERY_TTL_MS` | `86400000` (24 h) |
 | `SERPAPI_MIN_INTERVAL_MS` | `1000` |
+| `OPENWEBNINJA_QUERY_TTL_MS` | `86400000` (24 h), every OpenWeb Ninja source |
+| `OPENWEBNINJA_MIN_INTERVAL_MS` | `1000`, per OpenWeb Ninja source |
 
 The board index job reads none of these: its readers have their own clients, one request a second per site.
 

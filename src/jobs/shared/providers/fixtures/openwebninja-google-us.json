@@ -1,0 +1,155 @@
+{
+  "status": "OK",
+  "request_id": "fd924cd0-8aa6-43c0-b415-2686160c8a72",
+  "parameters": {
+    "query": "react developer remote",
+    "page": 1,
+    "num_pages": 1,
+    "date_posted": "week",
+    "country": "us",
+    "language": "en"
+  },
+  "data": [
+    {
+      "job_id": "dS1lSldiZlhON2UzYXBDRkFBQUFBQT09OkVzd0JDb3dCUVVwcFZEUjBTV1l4YVZjd1VHOXNNRWh1UzJreVEyUXhXVzAxTWtKR2QwcFBSVlZqZEhwSmVGWnllVTVvY1hGNWNtdE1NM1pqZHpCV1NsTnFNa0paTWxJMWJrMXpXVWwxT1RWclptcERUVTltU0U5RWRqVm1hREp1UTBwdWNIWkJaM3BsVmpVd1NsWmhUSFJMWWtOT2RVTmpSalpuYjFFdFJXZEJielF4UTBZdGVERTJUM0ZGUVc1cVpVY1NGekowU0ZoaGMyRklUVW96WlhKMVJWQjJOMDgzYTFGckdpSkJSSE55T1daUllsSTRObTFxT1V4a2IzWjRTa2MzTFZKbGFVNXJRVXd5VlRsUg",
+      "job_title": "Fullstack Javascript Engineer (React + Node) - Remote Work | REF#305597",
+      "employer_name": "BairesDev",
+      "employer_logo": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQglKt0C8YWL9FkIMiaaWUwqmP7yn7MOatG4uFN&s=0",
+      "employer_website": "https://www.bairesdev.com",
+      "job_publisher": "LinkedIn",
+      "job_employment_type": "Full-time",
+      "job_employment_types": [
+        "FULLTIME"
+      ],
+      "job_apply_link": "https://www.linkedin.com/jobs/view/fullstack-javascript-engineer-react-%2B-node-remote-work-ref%23305597-at-bairesdev-4476501434",
+      "job_apply_is_direct": false,
+      "apply_options": [
+        {
+          "apply_link": "https://www.linkedin.com/jobs/view/fullstack-javascript-engineer-react-%2B-node-remote-work-ref%23305597-at-bairesdev-4476501434",
+          "is_direct": false,
+          "publisher": "LinkedIn"
+        }
+      ],
+      "job_description": "At BairesDev®, we've been leading the way in technology projects for over 15 years. We deliver cutting-edge solutions to giants like Google and the most innovative startups in Silicon Valley.\n\nOur diverse 4,000+ team, composed of the world's Top 1% of tech talent, works remotely on roles that drive significant impact worldwide.\n\nWhen you apply for this position, you're taking the first step in a p...",
+      "job_is_remote": true,
+      "job_posted_at": "7 days ago",
+      "job_posted_at_timestamp": 1791849600,
+      "job_posted_at_datetime_utc": "2026-10-13T00:00:00.000Z",
+      "job_location": "Anywhere",
+      "job_city": null,
+      "job_state": null,
+      "job_country": null,
+      "job_latitude": null,
+      "job_longitude": null,
+      "job_benefits": null,
+      "job_benefits_strings": null,
+      "job_google_link": "https://www.google.com/search?q=jobs&gl=us&hl=en&udm=8#vhid=vt%3D20/docid%3Du-eJWbfXN7e3apCFAAAAAA%3D%3D&vssid=jobs-detail-viewer",
+      "job_salary": null,
+      "job_salary_string": null,
+      "job_min_salary": null,
+      "job_max_salary": null,
+      "job_salary_period": null,
+      "job_highlights": {},
+      "job_onet_soc": null,
+      "job_onet_job_zone": null,
+      "employer_reviews": null,
+      "job_uid": "u-eJWbfXN7e3apCFAAAAAA=="
+    },
+    {
+      "job_id": "RVpzTFRhYklKUndReGtlTUFBQUFBQT09OkVzd0JDb3dCUVVwcFZEUjBTMFpzVlY5a2RVVnBiVFZ0WjNGeFEycENabHB0UTBvd1lWTklNWFZNV0hWR2FrSjZhR1JpTFZCMU5XaHVVMmxOUVd4RFYxUXlZMWd4V2xoU2QzRkZTbEZDTVVoWVZHSjVRVFZwTW14YVowWlJNVXBmZVhSQ1IzUk1aa3hrUkhOTFEwSlNaa2xDWkhONk55MVZVRWRGT0hsd1FuaE9kR1pmUVdwVU4wMXZUVmRKTVRORlNERVNGekowU0ZoaGMyRklUVW96WlhKMVJWQjJOMDgzYTFGckdpSkJSSE55T1daVVpFaHFjMGxWVlRRMFgyeHlUR1JMTUdacU9WVlhVMWR0WWtsQg",
+      "job_title": "Full-Stack Developer (React / Next.js)",
+      "employer_name": "WiserBrand",
+      "employer_logo": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRsHYjQ52-iPhnQhhayjxb_Blp2NvfTZPEx5DI2&s=0",
+      "employer_website": "https://wiserbrand.com",
+      "job_publisher": "JobLeads",
+      "job_employment_type": "Full-time",
+      "job_employment_types": [
+        "FULLTIME"
+      ],
+      "job_apply_link": "https://www.jobleads.com/us/job/full-stack-developer-react-next-js--united-states--eee6645e56fc6032333605b41343f660f",
+      "job_apply_is_direct": false,
+      "apply_options": [
+        {
+          "apply_link": "https://www.jobleads.com/us/job/full-stack-developer-react-next-js--united-states--eee6645e56fc6032333605b41343f660f",
+          "is_direct": false,
+          "publisher": "JobLeads"
+        }
+      ],
+      "job_description": "• 6+ years of experience in software development in a team environment.\n• Strong TypeScript skills and experience with both Next.js App Router and Pages Router\n• Experience with a headless CMS; Contentful is a plus\n• Node.js experience on the server, as well as REST and GraphQL APIs\n• Relational databases and an ORM (we use Prisma with MariaDB as well as Neon Postgres and Redis)\n• Working knowledg...",
+      "job_is_remote": true,
+      "job_posted_at": "4 days ago",
+      "job_posted_at_timestamp": 1792108800,
+      "job_posted_at_datetime_utc": "2026-10-16T00:00:00.000Z",
+      "job_location": "Anywhere",
+      "job_city": null,
+      "job_state": null,
+      "job_country": null,
+      "job_latitude": null,
+      "job_longitude": null,
+      "job_benefits": [
+        "paid_time_off",
+        "health_insurance"
+      ],
+      "job_benefits_strings": [
+        "Paid time off",
+        "Health insurance"
+      ],
+      "job_google_link": "https://www.google.com/search?q=jobs&gl=us&hl=en&udm=8#vhid=vt%3D20/docid%3DEZsLTabIJRwQxkeMAAAAAA%3D%3D&vssid=jobs-detail-viewer",
+      "job_salary": null,
+      "job_salary_string": "120K-150K a year",
+      "job_min_salary": 120000,
+      "job_max_salary": 150000,
+      "job_salary_period": "YEAR",
+      "job_highlights": {},
+      "job_onet_soc": null,
+      "job_onet_job_zone": null,
+      "employer_reviews": null,
+      "job_uid": "EZsLTabIJRwQxkeMAAAAAA=="
+    },
+    {
+      "job_id": "VU1rZGZQTk5BOFFNV1I3aUFBQUFBQT09OkVzd0JDb3dCUVVwcFZEUjBTbEZEV2tNdGJGVlZPV1Y1ZFRsWldEaGpMVEl6WXpOc2NucDFlblUxZDFNMVNYQmtNbmc1TkZOR2JtMVNPRTVaUzJsaE5XaEVSVmhDT1MxeWJEQlNURzFvU2s5S2FFaGZYekJoVkZWYVMwNU5PRlJtVEhSa2NtcEZXV2hvV2tWb1VXOVNMWFp3ZWxJeFVsWldjMFZGYkcxc1FtaFdkbXAzVkZONGNGVjFjM2syUWxoSlZIQVNGekowU0ZoaGMyRklUVW96WlhKMVJWQjJOMDgzYTFGckdpSkJSSE55T1daVFh5MHhMVkl6UlZONFoxWTBVbUl6VDNwSVVtMVNjMjl5UVdSQg",
+      "job_title": "Urgently Hiring: Remote React.js Developer Jobs",
+      "employer_name": "remote quest jobs",
+      "employer_logo": "https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://us.remotejobs.dedyn.io&size=128",
+      "employer_website": "https://us.remotejobs.dedyn.io",
+      "job_publisher": "Remote Quest Jobs",
+      "job_employment_type": "Full-time",
+      "job_employment_types": [
+        "FULLTIME"
+      ],
+      "job_apply_link": "https://us.remotejobs.dedyn.io/job/3668190",
+      "job_apply_is_direct": false,
+      "apply_options": [
+        {
+          "apply_link": "https://us.remotejobs.dedyn.io/job/3668190",
+          "is_direct": false,
+          "publisher": "Remote Quest Jobs"
+        }
+      ],
+      "job_description": "Role reputed company:\n• Position: Remote React.js Developer\n• Compensation: a competitive salary\n• Company: reputed company\n• Location: Remote\n• Start Date: Immediate openings available\n\nÂ\n\nÂ\nAbout the role:\nWork from home with top U.S. software companies and earn in U.S. dollars. At reputed company, we are looking for React.js developers who will be responsible for the entire web development proc...",
+      "job_is_remote": true,
+      "job_posted_at": "4 days ago",
+      "job_posted_at_timestamp": 1792108800,
+      "job_posted_at_datetime_utc": "2026-10-16T00:00:00.000Z",
+      "job_location": "Anywhere",
+      "job_city": null,
+      "job_state": null,
+      "job_country": null,
+      "job_latitude": null,
+      "job_longitude": null,
+      "job_benefits": null,
+      "job_benefits_strings": null,
+      "job_google_link": "https://www.google.com/search?q=jobs&gl=us&hl=en&udm=8#vhid=vt%3D20/docid%3DUMkdfPNNA8QMWR7iAAAAAA%3D%3D&vssid=jobs-detail-viewer",
+      "job_salary": null,
+      "job_salary_string": null,
+      "job_min_salary": null,
+      "job_max_salary": null,
+      "job_salary_period": null,
+      "job_highlights": {},
+      "job_onet_soc": null,
+      "job_onet_job_zone": null,
+      "employer_reviews": null,
+      "job_uid": "UMkdfPNNA8QMWR7iAAAAAA=="
+    }
+  ]
+}

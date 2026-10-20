@@ -37,7 +37,7 @@ import {
   MAX_ALLOWANCE_PAUSE_MS,
   ProviderAllowance,
 } from './provider-allowance';
-import { httpUrlOrEmpty } from './safe-url.util';
+import { httpUrlOrEmpty, withoutUtmParams } from './safe-url.util';
 
 /**
  * Top level of `GET /search.json?engine=google_jobs`.
@@ -930,17 +930,6 @@ function applyUrl(job: SerpApiJob): string {
     }
   }
   return httpUrlOrEmpty(job.share_link);
-}
-
-/** `url` (an http(s) URL) without its `utm_*` query parameters. */
-function withoutUtmParams(url: string): string {
-  const parsed = new URL(url);
-  for (const name of [...parsed.searchParams.keys()]) {
-    if (name.toLowerCase().startsWith('utm_')) {
-      parsed.searchParams.delete(name);
-    }
-  }
-  return parsed.toString();
 }
 
 /**
