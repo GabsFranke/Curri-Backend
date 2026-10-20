@@ -803,6 +803,73 @@ describe('ApplicationsService', () => {
     });
   });
 
+  describe('applyBulkAction', () => {
+    const [ONE, TWO, THREE] = [
+      '11111111-1111-4111-8111-111111111111',
+      '22222222-2222-4222-8222-222222222222',
+      '33333333-3333-4333-8333-333333333333',
+    ];
+
+    it('moves each application on its own, answering per id in request order', async () => {
+      const update = jest
+        .spyOn(service, 'updateApplication')
+        .mockImplementation((_user, id) => {
+          if (id === TWO) {
+            return Promise.reject(new NotFoundException());
+          }
+          if (id === THREE) {
+            return Promise.reject(new InternalServerErrorException());
+          }
+          return Promise.resolve({ ...row({ id }), cv: null });
+        });
+
+      const result = await service.applyBulkAction(USER, {
+        action: 'move',
+        ids: [THREE, ONE, TWO],
+        status: CvApplicationStatus.REJECTED,
+      });
+
+      expect(update.mock.calls).toEqual([
+        [USER, THREE, { status: CvApplicationStatus.REJECTED }],
+        [USER, ONE, { status: CvApplicationStatus.REJECTED }],
+        [USER, TWO, { status: CvApplicationStatus.REJECTED }],
+      ]);
+      expect(result).toEqual({
+        succeeded: [ONE],
+        failed: [
+          { id: THREE, reason: 'error' },
+          { id: TWO, reason: 'not_found' },
+        ],
+        applications: [expect.objectContaining({ id: ONE })],
+      });
+    });
+
+    it('deletes each application on its own, returning no applications', async () => {
+      const remove = jest
+        .spyOn(service, 'deleteApplication')
+        .mockImplementation((_user, id) =>
+          id === TWO
+            ? Promise.reject(new NotFoundException())
+            : Promise.resolve(),
+        );
+
+      const result = await service.applyBulkAction(USER, {
+        action: 'delete',
+        ids: [ONE, TWO],
+      });
+
+      expect(remove.mock.calls).toEqual([
+        [USER, ONE],
+        [USER, TWO],
+      ]);
+      expect(result).toEqual({
+        succeeded: [ONE],
+        failed: [{ id: TWO, reason: 'not_found' }],
+        applications: [],
+      });
+    });
+  });
+
   describe('deleteApplication', () => {
     it('deletes the application and takes it off its CV count', async () => {
       locked({

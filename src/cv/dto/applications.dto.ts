@@ -1,12 +1,24 @@
-import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
+  IsDefined,
+  IsEnum,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
+  ValidateBy,
   ValidateIf,
 } from 'class-validator';
-import type { CvApplication, CvApplicationEvent } from '@prisma/client';
+import {
+  CvApplicationStatus,
+  type CvApplication,
+  type CvApplicationEvent,
+} from '@prisma/client';
 import type { MatchTier } from '../../jobs/types/job-search.types';
 import { CreateCvApplicationDto, UpdateCvApplicationDto } from './cv.dto';
 
@@ -99,3 +111,94 @@ export type SavedJob = {
   /** Only while that CV exists and is the user's. */
   tailored_cv_id: string | null;
 };
+
+/** Actions `POST /applications/bulk` applies. */
+export const APPLICATION_BULK_ACTIONS = ['move', 'delete'] as const;
+export type ApplicationBulkAction = (typeof APPLICATION_BULK_ACTIONS)[number];
+
+/** Most applications one bulk request may name. */
+export const APPLICATION_BULK_MAX_IDS = 100;
+
+/** `POST /applications/bulk` body. */
+export class BulkApplicationActionDto {
+  @ApiProperty({ enum: [...APPLICATION_BULK_ACTIONS], example: 'move' })
+  @IsIn(APPLICATION_BULK_ACTIONS)
+  action: ApplicationBulkAction;
+
+  @ApiProperty({
+    type: [String],
+    minItems: 1,
+    maxItems: APPLICATION_BULK_MAX_IDS,
+    uniqueItems: true,
+    description: `Application ids (UUIDs), 1 to ${APPLICATION_BULK_MAX_IDS}, no repeats`,
+    example: ['a1b2c3d4-e5f6-4890-9234-567890abcdef'],
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(APPLICATION_BULK_MAX_IDS)
+  @ArrayUnique()
+  @IsUUID('all', { each: true })
+  ids: string[];
+
+  @ApiPropertyOptional({
+    enum: CvApplicationStatus,
+    example: CvApplicationStatus.REJECTED,
+    description: 'The status to move to: required for move, refused for delete',
+  })
+  // Validated for move, and whenever given, so that a status sent with
+  // delete fails the check below instead of being ignored.
+  @ValidateIf(
+    (dto: BulkApplicationActionDto) =>
+      dto.action === 'move' || dto.status !== undefined,
+  )
+  @ValidateBy({
+    name: 'statusOnlyForMove',
+    validator: {
+      validate: (_value, args) =>
+        (args?.object as BulkApplicationActionDto | undefined)?.action ===
+        'move',
+      defaultMessage: () => 'status is only allowed for move',
+    },
+  })
+  @IsDefined({ message: 'status is required for move' })
+  @IsEnum(CvApplicationStatus)
+  status?: CvApplicationStatus;
+}
+
+/** Why a bulk action failed for one application. */
+export const APPLICATION_BULK_FAILURE_REASONS = ['not_found', 'error'] as const;
+export type ApplicationBulkFailureReason =
+  (typeof APPLICATION_BULK_FAILURE_REASONS)[number];
+
+export class BulkApplicationActionFailureDto {
+  @ApiProperty({ example: 'a1b2c3d4-e5f6-4890-9234-567890abcdef' })
+  id: string;
+
+  @ApiProperty({
+    enum: [...APPLICATION_BULK_FAILURE_REASONS],
+    description:
+      "not_found: not one of the caller's applications; error: the write failed",
+  })
+  reason: ApplicationBulkFailureReason;
+}
+
+/** `POST /applications/bulk` response. */
+export class BulkApplicationActionResultDto {
+  @ApiProperty({
+    type: [String],
+    description:
+      'Ids the action succeeded for, in request order; a move to the status an application has counts, with no event',
+  })
+  succeeded: string[];
+
+  @ApiProperty({ type: [BulkApplicationActionFailureDto] })
+  failed: BulkApplicationActionFailureDto[];
+
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'object' },
+    description:
+      'The moved applications after the move, as GET /applications returns them, in request order; empty for delete',
+  })
+  applications: ApplicationWithCv[];
+}

@@ -775,6 +775,84 @@ describe('Applications tracker on a real database (5899)', () => {
     ).toEqual([older]);
   });
 
+  describe('bulk', () => {
+    it("moves the caller's applications each on its own, with an event only for a real change, and fails another user's and missing ids", async () => {
+      const cvId = await createCv();
+      const applied = await add({ cv_id: cvId });
+      const interviewing = await add({ status: INTERVIEWING });
+      const rejected = await add({ status: REJECTED });
+      const foreign = await add({ status: INTERVIEWING }, OTHER);
+      const missing = randomUUID();
+
+      const result = await service.applyBulkAction(USER, {
+        action: 'move',
+        ids: [applied.id, foreign.id, interviewing.id, missing, rejected.id],
+        status: REJECTED,
+      });
+
+      expect(result.succeeded).toEqual([
+        applied.id,
+        interviewing.id,
+        rejected.id,
+      ]);
+      expect(result.failed).toEqual([
+        { id: foreign.id, reason: 'not_found' },
+        { id: missing, reason: 'not_found' },
+      ]);
+      expect(
+        result.applications.map((a) => [a.id, a.status, a.stage, a.cv?.id]),
+      ).toEqual([
+        [applied.id, REJECTED, CvApplicationStage.APPLIED, cvId],
+        [interviewing.id, REJECTED, CvApplicationStage.INTERVIEWING, undefined],
+        [rejected.id, REJECTED, CvApplicationStage.APPLIED, undefined],
+      ]);
+      expect(await events(interviewing.id)).toEqual([
+        { from_status: null, to_status: INTERVIEWING },
+        { from_status: INTERVIEWING, to_status: REJECTED },
+      ]);
+      // Already rejected: no event.
+      expect(await events(rejected.id)).toEqual([
+        { from_status: null, to_status: REJECTED },
+      ]);
+      expect(
+        await prisma.cvApplication.findUniqueOrThrow({
+          where: { id: foreign.id },
+          select: { status: true },
+        }),
+      ).toEqual({ status: INTERVIEWING });
+      expect(await events(foreign.id)).toHaveLength(1);
+      expect(await applicationCount(cvId)).toBe(1);
+    });
+
+    it("deletes the caller's applications each on its own, taking them off their CV, and leaves another user's", async () => {
+      const cvId = await createCv();
+      const withCv = await add({ cv_id: cvId });
+      const withoutCv = await add();
+      const foreign = await add({}, OTHER);
+
+      const result = await service.applyBulkAction(USER, {
+        action: 'delete',
+        ids: [withCv.id, foreign.id, withoutCv.id],
+      });
+
+      expect(result).toEqual({
+        succeeded: [withCv.id, withoutCv.id],
+        failed: [{ id: foreign.id, reason: 'not_found' }],
+        applications: [],
+      });
+      expect(
+        await prisma.cvApplication.count({
+          where: { id: { in: [withCv.id, withoutCv.id] } },
+        }),
+      ).toBe(0);
+      expect(await events(withCv.id)).toEqual([]);
+      expect(await applicationCount(cvId)).toBe(0);
+      expect(
+        await prisma.cvApplication.count({ where: { id: foreign.id } }),
+      ).toBe(1);
+    });
+  });
+
   it("leaves another user's application, its events and the CV counts alone on PATCH and DELETE", async () => {
     const cvId = await createCv();
     const foreignCv = await createCv(OTHER);

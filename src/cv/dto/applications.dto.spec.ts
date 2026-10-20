@@ -1,5 +1,9 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
-import { CreateApplicationDto, UpdateApplicationDto } from './applications.dto';
+import {
+  BulkApplicationActionDto,
+  CreateApplicationDto,
+  UpdateApplicationDto,
+} from './applications.dto';
 import { UpdateCvApplicationDto } from './cv.dto';
 
 /** Fields a PATCH clears with null. */
@@ -68,6 +72,44 @@ describe('application DTOs', () => {
       ['a posting_id that is not a UUID', { ...date, posting_id: 'p-1' }],
     ])('refuses %s', async (_case, body) => {
       await expect(create(body)).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('POST /applications/bulk', () => {
+    const bulk = (body: Record<string, unknown>) =>
+      pipe.transform(body, {
+        type: 'body',
+        metatype: BulkApplicationActionDto,
+      });
+    const ids = [CV_ID];
+
+    it.each([
+      ['a move with a status', { action: 'move', ids, status: 'REJECTED' }],
+      ['a delete', { action: 'delete', ids }],
+    ])('takes %s', async (_case, body) => {
+      await expect(bulk(body)).resolves.toMatchObject(body);
+    });
+
+    const hundredAndOne = Array.from(
+      { length: 101 },
+      (_, n) => `a1b2c3d4-e5f6-4890-9234-${String(n).padStart(12, '0')}`,
+    );
+
+    it.each([
+      ['a move without a status', { action: 'move', ids }],
+      ['a move to null', { action: 'move', ids, status: null }],
+      [
+        'a move to an unknown status',
+        { action: 'move', ids, status: 'GHOSTED' },
+      ],
+      ['a delete with a status', { action: 'delete', ids, status: 'REJECTED' }],
+      ['an unknown action', { action: 'archive', ids }],
+      ['no ids', { action: 'delete', ids: [] }],
+      ['101 ids', { action: 'delete', ids: hundredAndOne }],
+      ['a repeated id', { action: 'delete', ids: [CV_ID, CV_ID] }],
+      ['an id that is not a UUID', { action: 'delete', ids: ['app-1'] }],
+    ])('refuses %s', async (_case, body) => {
+      await expect(bulk(body)).rejects.toThrow(BadRequestException);
     });
   });
 

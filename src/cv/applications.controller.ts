@@ -26,6 +26,8 @@ import { ApplicationsService } from './applications.service';
 import {
   ApplicationDetail,
   ApplicationWithCv,
+  BulkApplicationActionDto,
+  BulkApplicationActionResultDto,
   CreateApplicationDto,
   SAVED_JOBS_MAX,
   SavedJob,
@@ -55,6 +57,35 @@ export class ApplicationsController {
     @Req() req: AuthenticatedRequest,
   ): Promise<ApplicationWithCv[]> {
     return this.applicationsService.listApplications(req.user.auth0_user_id);
+  }
+
+  // Declared before the `:id` routes, so `bulk` is never read as an id.
+  @Post('bulk')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Move or delete several applications',
+    description:
+      'move (with status) or delete on 1 to 100 of your applications, each on its own as PATCH and DELETE do, answered per id. Ids that are not your applications fail as not_found; one failure never undoes another.',
+  })
+  @ApiBody({ type: BulkApplicationActionDto })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description:
+      'The ids the action succeeded and failed for, and the moved applications.',
+    type: BulkApplicationActionResultDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid input data.',
+  })
+  async bulk(
+    @Body() dto: BulkApplicationActionDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<BulkApplicationActionResultDto> {
+    return this.applicationsService.applyBulkAction(
+      req.user.auth0_user_id,
+      dto,
+    );
   }
 
   // Declared before the `:id` routes, so `saved-jobs` is never read as an id.

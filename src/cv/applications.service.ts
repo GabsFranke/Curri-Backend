@@ -17,6 +17,8 @@ import { nextApplicationStage } from './cv-application-stage.util';
 import {
   ApplicationDetail,
   ApplicationWithCv,
+  BulkApplicationActionDto,
+  BulkApplicationActionResultDto,
   CreateApplicationDto,
   JOBS_FOR_YOU_SOURCE,
   SAVED_JOBS_MAX,
@@ -441,6 +443,47 @@ export class ApplicationsService {
         `application ${applicationId} of user ${auth0UserId}`,
       );
     }
+  }
+
+  /**
+   * `POST /applications/bulk`: moves or deletes each named application on
+   * its own, in request order, exactly as PATCH and DELETE do (row lock,
+   * stage rule, one event per real status change, CV counts). A failure of
+   * one never undoes another: an id that is not one of the caller's
+   * applications fails as `not_found`, any other failure as `error`.
+   */
+  async applyBulkAction(
+    auth0UserId: string,
+    dto: BulkApplicationActionDto,
+  ): Promise<BulkApplicationActionResultDto> {
+    this.logger.log(
+      `Bulk ${dto.action} of ${dto.ids.length} applications for user ${auth0UserId}`,
+    );
+    const result: BulkApplicationActionResultDto = {
+      succeeded: [],
+      failed: [],
+      applications: [],
+    };
+    for (const id of dto.ids) {
+      try {
+        if (dto.action === 'move') {
+          result.applications.push(
+            await this.updateApplication(auth0UserId, id, {
+              status: dto.status,
+            }),
+          );
+        } else {
+          await this.deleteApplication(auth0UserId, id);
+        }
+        result.succeeded.push(id);
+      } catch (error) {
+        result.failed.push({
+          id,
+          reason: error instanceof NotFoundException ? 'not_found' : 'error',
+        });
+      }
+    }
+    return result;
   }
 
   /** @throws NotFoundException if the CV is not the caller's */
