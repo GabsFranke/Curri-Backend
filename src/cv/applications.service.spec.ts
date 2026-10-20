@@ -392,6 +392,28 @@ describe('ApplicationsService', () => {
       expect(data()).not.toHaveProperty('cv_id');
     });
 
+    it.each([
+      [CV_A, CV_B],
+      [CV_B, CV_A],
+    ])(
+      'writes the counts of a move from %s to %s in CV id order',
+      async (from, to) => {
+        locked({
+          status: CvApplicationStatus.APPLIED,
+          stage: CvApplicationStage.APPLIED,
+          cv_metadata_id: from,
+        });
+
+        await service.updateApplication(USER, APP_ID, { cv_id: to });
+
+        expect(
+          tx.cvMetadata.updateMany.mock.calls.map(
+            ([args]: [{ where: { id: string } }]) => args.where.id,
+          ),
+        ).toEqual([CV_A, CV_B]);
+      },
+    );
+
     it('removes the CV with cv_id null and takes the application off its count', async () => {
       locked({
         status: CvApplicationStatus.APPLIED,

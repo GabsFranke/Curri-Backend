@@ -487,4 +487,39 @@ describe('Applications tracker on a real database (5899)', () => {
     expect(status).toBe(history[2].to_status);
     expect(stage).toBe(CvApplicationStage.INTERVIEWING);
   });
+
+  it('moves two applications between two CVs in opposite directions at once without a deadlock', async () => {
+    const cvA = await createCv();
+    const cvB = await createCv();
+    const first = await add({ cv_id: cvA });
+    const second = await add({ cv_id: cvB });
+
+    // Both moves start while another transaction holds the two CVs, so they
+    // reach the counts together when it is released.
+    let moves: Promise<unknown> = Promise.resolve();
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT 1 FROM "user_content"."cv_metadata"
+        WHERE id IN (${cvA}, ${cvB})
+        FOR NO KEY UPDATE
+      `;
+      moves = Promise.all([
+        service.updateApplication(USER, first.id, { cv_id: cvB }),
+        service.updateApplication(USER, second.id, { cv_id: cvA }),
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    await moves;
+
+    expect([await applicationCount(cvA), await applicationCount(cvB)]).toEqual([
+      1, 1,
+    ]);
+    const rows = await prisma.cvApplication.findMany({
+      where: { id: { in: [first.id, second.id] } },
+      select: { id: true, cv_metadata_id: true },
+    });
+    expect(
+      Object.fromEntries(rows.map((r) => [r.id, r.cv_metadata_id])),
+    ).toEqual({ [first.id]: cvB, [second.id]: cvA });
+  });
 });

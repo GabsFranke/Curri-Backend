@@ -230,16 +230,15 @@ export class ApplicationsService {
           };
         }
         if (newCvId !== undefined && newCvId !== current.cv_metadata_id) {
-          if (newCvId !== null) {
-            await this.addToCvCount(tx, auth0UserId, newCvId, 1);
-          }
-          if (current.cv_metadata_id) {
-            await this.addToCvCount(
-              tx,
-              auth0UserId,
-              current.cv_metadata_id,
-              -1,
-            );
+          // In CV id order, so two opposite moves at once lock the two CVs
+          // in the same order and cannot deadlock.
+          const counts = [
+            { id: newCvId, delta: 1 as const },
+            { id: current.cv_metadata_id, delta: -1 as const },
+          ].flatMap(({ id, delta }) => (id ? [{ id, delta }] : []));
+          counts.sort((a, b) => (a.id < b.id ? -1 : 1));
+          for (const { id, delta } of counts) {
+            await this.addToCvCount(tx, auth0UserId, id, delta);
           }
           data.cv_metadata_id = newCvId;
         }
