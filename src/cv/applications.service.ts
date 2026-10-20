@@ -1,0 +1,385 @@
+import {
+  HttpException,
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  CvApplication,
+  CvApplicationStage,
+  CvApplicationStatus,
+  Prisma,
+} from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { LoggerService } from '../logger/logger.service';
+import { nextApplicationStage } from './cv-application-stage.util';
+import {
+  ApplicationDetail,
+  ApplicationWithCv,
+  CreateApplicationDto,
+  UpdateApplicationDto,
+} from './dto/applications.dto';
+
+/** The part of the CV an application names that the API returns. */
+const CV_SELECT = { select: { id: true, cv_name: true } } as const;
+
+/** A row read with `include: { cv_metadata: CV_SELECT }`, as the API returns it. */
+const withCv = ({
+  cv_metadata,
+  ...application
+}: CvApplication & {
+  cv_metadata: ApplicationWithCv['cv'];
+}): ApplicationWithCv => ({ ...application, cv: cv_metadata });
+
+/**
+ * The caller's job applications (`/applications`, and the deprecated
+ * `/cvs/:cvId/applications`). An application belongs to its user and may
+ * name the CV it was sent with; that CV's `application_count` counts it.
+ * Every status change writes an event and the new `stage`
+ * ({@link nextApplicationStage}) in the transaction of the change. The
+ * optional `cvId` of the per-CV routes limits a call to that CV's
+ * applications: another one is 404.
+ */
+@Injectable()
+export class ApplicationsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly logger: LoggerService,
+  ) {}
+
+  /** Newest application date first. Not paginated. */
+  async listApplications(
+    auth0UserId: string,
+    cvId?: string,
+  ): Promise<ApplicationWithCv[]> {
+    this.logger.log(
+      `Listing applications for user ${auth0UserId}${cvId ? ` and CV ${cvId}` : ''}`,
+    );
+
+    try {
+      if (cvId !== undefined) {
+        await this.verifyCvOwnership(auth0UserId, cvId);
+      }
+
+      const applications = await this.prisma.cvApplication.findMany({
+        where: { auth0_user_id: auth0UserId, cv_metadata_id: cvId },
+        orderBy: [{ application_date: 'desc' }, { created_at: 'desc' }],
+        include: { cv_metadata: CV_SELECT },
+      });
+
+      this.logger.log(
+        `Found ${applications.length} applications for user ${auth0UserId}`,
+      );
+      return applications.map(withCv);
+    } catch (error) {
+      return this.unexpected(
+        error,
+        'listing applications',
+        `user ${auth0UserId}`,
+      );
+    }
+  }
+
+  /** The application with its status changes, oldest first. */
+  async getApplication(
+    auth0UserId: string,
+    applicationId: string,
+  ): Promise<ApplicationDetail> {
+    this.logger.log(
+      `Getting application ${applicationId} for user ${auth0UserId}`,
+    );
+
+    try {
+      const application = await this.prisma.cvApplication.findFirst({
+        where: { id: applicationId, auth0_user_id: auth0UserId },
+        include: {
+          cv_metadata: CV_SELECT,
+          events: {
+            select: {
+              id: true,
+              from_status: true,
+              to_status: true,
+              created_at: true,
+            },
+            // "Added" first when a change has the same time (the migration
+            // dates both events of an application at its application date
+            // when that is after its last update).
+            orderBy: [
+              { created_at: 'asc' },
+              { from_status: { sort: 'asc', nulls: 'first' } },
+            ],
+          },
+        },
+      });
+
+      if (!application) {
+        throw this.applicationNotFound(applicationId);
+      }
+
+      const { events, ...row } = application;
+      return { ...withCv(row), events };
+    } catch (error) {
+      return this.unexpected(
+        error,
+        'getting the application',
+        `application ${applicationId} of user ${auth0UserId}`,
+      );
+    }
+  }
+
+  /**
+   * Creates the application with its first event (added with its status)
+   * and its stage. With a CV: 404 unless it is the caller's, and its
+   * `application_count` goes up.
+   */
+  async createApplication(
+    auth0UserId: string,
+    dto: CreateApplicationDto,
+  ): Promise<ApplicationWithCv> {
+    const { cv_id: cvId, ...fields } = dto;
+    this.logger.log(
+      `Creating application for user ${auth0UserId}${cvId ? ` and CV ${cvId}` : ''}`,
+    );
+
+    try {
+      const status = fields.status ?? CvApplicationStatus.APPLIED;
+      const application = await this.prisma.$transaction(async (tx) => {
+        if (cvId) {
+          await this.addToCvCount(tx, auth0UserId, cvId, 1);
+        }
+        return tx.cvApplication.create({
+          data: {
+            auth0_user_id: auth0UserId,
+            cv_metadata_id: cvId ?? null,
+            company_name: fields.company_name,
+            job_title: fields.job_title,
+            application_date: new Date(fields.application_date),
+            status,
+            stage: nextApplicationStage(status, CvApplicationStage.APPLIED),
+            notes: fields.notes,
+            application_url: fields.application_url,
+            contact_person: fields.contact_person,
+            follow_up_date: fields.follow_up_date
+              ? new Date(fields.follow_up_date)
+              : null,
+            priority: fields.priority,
+            source: fields.source,
+            events: { create: { from_status: null, to_status: status } },
+          },
+          include: { cv_metadata: CV_SELECT },
+        });
+      });
+
+      this.logger.log(
+        `Successfully created application with ID: ${application.id} for user ${auth0UserId}`,
+      );
+      return withCv(application);
+    } catch (error) {
+      return this.unexpected(
+        error,
+        'creating the application',
+        `user ${auth0UserId}`,
+      );
+    }
+  }
+
+  /**
+   * Updates the given fields. A new status writes one event (old to new)
+   * and the new stage; a new `cv_id` (404 unless the caller's) moves the
+   * application from the old CV's count to the new one's, and null removes
+   * the CV.
+   */
+  async updateApplication(
+    auth0UserId: string,
+    applicationId: string,
+    dto: UpdateApplicationDto,
+    cvId?: string,
+  ): Promise<ApplicationWithCv> {
+    const { cv_id: newCvId, ...fields } = dto;
+    this.logger.log(
+      `Updating application ${applicationId} for user ${auth0UserId}`,
+    );
+
+    try {
+      const application = await this.prisma.$transaction(async (tx) => {
+        const current = await this.lockApplication(
+          tx,
+          auth0UserId,
+          applicationId,
+          cvId,
+        );
+
+        const data: Prisma.CvApplicationUncheckedUpdateInput = { ...fields };
+        if (fields.application_date) {
+          data.application_date = new Date(fields.application_date);
+        }
+        if (fields.follow_up_date) {
+          data.follow_up_date = new Date(fields.follow_up_date);
+        }
+        if (fields.status && fields.status !== current.status) {
+          data.stage = nextApplicationStage(fields.status, current.stage);
+          data.events = {
+            create: { from_status: current.status, to_status: fields.status },
+          };
+        }
+        if (newCvId !== undefined && newCvId !== current.cv_metadata_id) {
+          if (newCvId !== null) {
+            await this.addToCvCount(tx, auth0UserId, newCvId, 1);
+          }
+          if (current.cv_metadata_id) {
+            await this.addToCvCount(
+              tx,
+              auth0UserId,
+              current.cv_metadata_id,
+              -1,
+            );
+          }
+          data.cv_metadata_id = newCvId;
+        }
+
+        return tx.cvApplication.update({
+          where: { id: applicationId },
+          data,
+          include: { cv_metadata: CV_SELECT },
+        });
+      });
+
+      this.logger.log(
+        `Successfully updated application ${applicationId} for user ${auth0UserId}`,
+      );
+      return withCv(application);
+    } catch (error) {
+      return this.unexpected(
+        error,
+        'updating the application',
+        `application ${applicationId} of user ${auth0UserId}`,
+      );
+    }
+  }
+
+  /** Deletes the application and its events; its CV's count goes down. */
+  async deleteApplication(
+    auth0UserId: string,
+    applicationId: string,
+    cvId?: string,
+  ): Promise<void> {
+    this.logger.log(
+      `Deleting application ${applicationId} for user ${auth0UserId}`,
+    );
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const current = await this.lockApplication(
+          tx,
+          auth0UserId,
+          applicationId,
+          cvId,
+        );
+        await tx.cvApplication.delete({ where: { id: applicationId } });
+        if (current.cv_metadata_id) {
+          await this.addToCvCount(tx, auth0UserId, current.cv_metadata_id, -1);
+        }
+      });
+
+      this.logger.log(
+        `Successfully deleted application ${applicationId} for user ${auth0UserId}`,
+      );
+    } catch (error) {
+      this.unexpected(
+        error,
+        'deleting the application',
+        `application ${applicationId} of user ${auth0UserId}`,
+      );
+    }
+  }
+
+  /** @throws NotFoundException if the CV is not the caller's */
+  private async verifyCvOwnership(
+    auth0UserId: string,
+    cvId: string,
+  ): Promise<void> {
+    const cv = await this.prisma.cvMetadata.findUnique({
+      where: { id: cvId, auth0_user_id: auth0UserId },
+      select: { id: true },
+    });
+    if (!cv) {
+      throw this.cvNotFound(cvId);
+    }
+  }
+
+  /**
+   * Adds `delta` to the `application_count` of the caller's CV `cvId`.
+   * Adding is also the ownership check: 404 when the CV is not theirs. The
+   * write locks the CV until the transaction ends, so it cannot be deleted
+   * before the application names it.
+   */
+  private async addToCvCount(
+    tx: Prisma.TransactionClient,
+    auth0UserId: string,
+    cvId: string,
+    delta: 1 | -1,
+  ): Promise<void> {
+    const { count } = await tx.cvMetadata.updateMany({
+      where: { id: cvId, auth0_user_id: auth0UserId },
+      data: { application_count: { increment: delta } },
+    });
+    if (count === 0 && delta > 0) {
+      throw this.cvNotFound(cvId);
+    }
+  }
+
+  /**
+   * Reads the caller's application (of CV `cvId` when given) and locks it
+   * until the transaction ends, so two changes at once each see the status
+   * the other wrote. 404 when it is not found.
+   */
+  private async lockApplication(
+    tx: Prisma.TransactionClient,
+    auth0UserId: string,
+    applicationId: string,
+    cvId?: string,
+  ): Promise<Pick<CvApplication, 'status' | 'stage' | 'cv_metadata_id'>> {
+    const [application] = await tx.$queryRaw<
+      Array<Pick<CvApplication, 'status' | 'stage' | 'cv_metadata_id'>>
+    >`
+      SELECT status, stage, cv_metadata_id
+      FROM "user_content"."cv_applications"
+      WHERE id = ${applicationId} AND auth0_user_id = ${auth0UserId}
+      ${cvId !== undefined ? Prisma.sql`AND cv_metadata_id = ${cvId}` : Prisma.empty}
+      FOR NO KEY UPDATE
+    `;
+    if (!application) {
+      throw this.applicationNotFound(applicationId);
+    }
+    return application;
+  }
+
+  private cvNotFound(cvId: string): NotFoundException {
+    return new NotFoundException(
+      `CV with ID "${cvId}" not found or you do not have access to it.`,
+    );
+  }
+
+  private applicationNotFound(applicationId: string): NotFoundException {
+    return new NotFoundException(
+      `Application with ID "${applicationId}" not found or you do not have access to it.`,
+    );
+  }
+
+  /**
+   * Rethrows an HTTP error; logs any other with `subject` and answers 500
+   * without its details.
+   */
+  private unexpected(error: unknown, action: string, subject: string): never {
+    if (error instanceof HttpException) {
+      throw error;
+    }
+    this.logger.error(
+      `Error ${action} (${subject}): ${(error as Error).message}`,
+      (error as Error).stack,
+    );
+    throw new InternalServerErrorException(
+      `An unexpected error occurred while ${action}.`,
+    );
+  }
+}

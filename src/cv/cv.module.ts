@@ -12,7 +12,8 @@ import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 import { CvService } from './cv.service';
 import { CvController } from './cv.controller';
-import { CvApplicationService } from './cv-application.service';
+import { ApplicationsService } from './applications.service';
+import { ApplicationsController } from './applications.controller';
 import { CvApplicationController } from './cv-application.controller';
 import { PrismaService } from '../database/prisma.service'; // Import PrismaService if not provided by DatabaseModule
 import { TemplatePreviewService } from './template-preview.service';
@@ -44,6 +45,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     TemplatesController,
     TemplateStylesController,
     CvController,
+    ApplicationsController,
     CvApplicationController,
     ThumbnailController,
   ],
@@ -56,7 +58,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     ThumbnailDebounceService,
     CvService,
     CvBulkService,
-    CvApplicationService,
+    ApplicationsService,
     TemplatePreviewService,
     HandlebarsService,
     ThumbnailCleanupService,

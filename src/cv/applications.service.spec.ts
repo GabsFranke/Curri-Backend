@@ -1,0 +1,488 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import {
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  CvApplication,
+  CvApplicationStage,
+  CvApplicationStatus,
+} from '@prisma/client';
+import { ApplicationsService } from './applications.service';
+import { PrismaService } from '../database/prisma.service';
+import { LoggerService } from '../logger/logger.service';
+
+const USER = 'auth0|user-1';
+const APP_ID = 'a1b2c3d4-e5f6-4890-9234-567890abcdef';
+const CV_A = 'cv-a';
+const CV_B = 'cv-b';
+
+/** A row as Prisma returns it with `include: { cv_metadata }`. */
+const row = (
+  overrides: Partial<CvApplication> & {
+    cv_metadata?: { id: string; cv_name: string | null } | null;
+  } = {},
+) => ({
+  id: APP_ID,
+  auth0_user_id: USER,
+  cv_metadata_id: null,
+  company_name: 'Acme',
+  job_title: 'Backend Engineer',
+  application_date: new Date('2026-10-01T00:00:00Z'),
+  status: CvApplicationStatus.APPLIED,
+  stage: CvApplicationStage.APPLIED,
+  notes: null,
+  application_url: null,
+  contact_person: null,
+  follow_up_date: null,
+  priority: null,
+  source: null,
+  created_at: new Date('2026-10-01T10:00:00Z'),
+  updated_at: new Date('2026-10-01T10:00:00Z'),
+  cv_metadata: null,
+  ...overrides,
+});
+
+describe('ApplicationsService', () => {
+  let service: ApplicationsService;
+
+  const tx = {
+    $queryRaw: jest.fn(),
+    cvApplication: {
+      create: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+    },
+    cvMetadata: {
+      updateMany: jest.fn(),
+    },
+  };
+
+  const mockPrismaService = {
+    cvMetadata: {
+      findUnique: jest.fn(),
+    },
+    cvApplication: {
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+    },
+    $transaction: jest.fn(),
+  };
+
+  const mockLoggerService = {
+    log: jest.fn(),
+    error: jest.fn(),
+    warn: jest.fn(),
+  };
+
+  /** The application the update and delete lock and read. */
+  const locked = (
+    current: Pick<CvApplication, 'status' | 'stage' | 'cv_metadata_id'>,
+  ) => tx.$queryRaw.mockResolvedValue([current]);
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ApplicationsService,
+        { provide: PrismaService, useValue: mockPrismaService },
+        { provide: LoggerService, useValue: mockLoggerService },
+      ],
+    }).compile();
+
+    service = module.get<ApplicationsService>(ApplicationsService);
+
+    jest.resetAllMocks();
+    mockPrismaService.$transaction.mockImplementation(
+      (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+    );
+    tx.cvMetadata.updateMany.mockResolvedValue({ count: 1 });
+  });
+
+  describe('listApplications', () => {
+    it("returns the caller's applications, newest application date first, each with its CV", async () => {
+      mockPrismaService.cvApplication.findMany.mockResolvedValue([
+        row({
+          cv_metadata_id: CV_A,
+          cv_metadata: { id: CV_A, cv_name: 'Backend CV' },
+        }),
+        row({ id: 'app-2' }),
+      ]);
+
+      const result = await service.listApplications(USER);
+
+      expect(mockPrismaService.cvApplication.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER, cv_metadata_id: undefined },
+        orderBy: [{ application_date: 'desc' }, { created_at: 'desc' }],
+        include: { cv_metadata: { select: { id: true, cv_name: true } } },
+      });
+      expect(mockPrismaService.cvMetadata.findUnique).not.toHaveBeenCalled();
+      expect(result[0].cv).toEqual({ id: CV_A, cv_name: 'Backend CV' });
+      expect(result[0]).not.toHaveProperty('cv_metadata');
+      expect(result[1].cv).toBeNull();
+    });
+
+    it("lists one of the caller's CVs only after checking it is theirs", async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue({ id: CV_A });
+      mockPrismaService.cvApplication.findMany.mockResolvedValue([]);
+
+      await service.listApplications(USER, CV_A);
+
+      expect(mockPrismaService.cvMetadata.findUnique).toHaveBeenCalledWith({
+        where: { id: CV_A, auth0_user_id: USER },
+        select: { id: true },
+      });
+      expect(mockPrismaService.cvApplication.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { auth0_user_id: USER, cv_metadata_id: CV_A },
+        }),
+      );
+    });
+
+    it("answers 404 for another user's CV", async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(null);
+
+      await expect(service.listApplications(USER, CV_B)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(mockPrismaService.cvApplication.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getApplication', () => {
+    it('returns the application with its CV and its events', async () => {
+      const events = [
+        {
+          id: 'e1',
+          from_status: null,
+          to_status: CvApplicationStatus.APPLIED,
+          created_at: new Date('2026-10-01T10:00:00Z'),
+        },
+        {
+          id: 'e2',
+          from_status: CvApplicationStatus.APPLIED,
+          to_status: CvApplicationStatus.INTERVIEWING,
+          created_at: new Date('2026-10-05T10:00:00Z'),
+        },
+      ];
+      mockPrismaService.cvApplication.findFirst.mockResolvedValue({
+        ...row({
+          status: CvApplicationStatus.INTERVIEWING,
+          stage: CvApplicationStage.INTERVIEWING,
+          cv_metadata_id: CV_A,
+          cv_metadata: { id: CV_A, cv_name: null },
+        }),
+        events,
+      });
+
+      const result = await service.getApplication(USER, APP_ID);
+
+      expect(
+        mockPrismaService.cvApplication.findFirst.mock.calls[0][0].where,
+      ).toEqual({ id: APP_ID, auth0_user_id: USER });
+      expect(result.cv).toEqual({ id: CV_A, cv_name: null });
+      expect(result.events).toEqual(events);
+    });
+
+    it("answers 404 for another user's application", async () => {
+      mockPrismaService.cvApplication.findFirst.mockResolvedValue(null);
+
+      await expect(service.getApplication(USER, APP_ID)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('createApplication', () => {
+    const dto = {
+      company_name: 'Acme',
+      job_title: 'Backend Engineer',
+      application_date: '2026-10-01T00:00:00Z',
+    };
+
+    it('creates an application without a CV, added as APPLIED, touching no CV', async () => {
+      tx.cvApplication.create.mockResolvedValue(row());
+
+      const result = await service.createApplication(USER, dto);
+
+      expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
+      expect(tx.cvApplication.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          auth0_user_id: USER,
+          cv_metadata_id: null,
+          status: CvApplicationStatus.APPLIED,
+          stage: CvApplicationStage.APPLIED,
+          application_date: new Date(dto.application_date),
+          events: {
+            create: {
+              from_status: null,
+              to_status: CvApplicationStatus.APPLIED,
+            },
+          },
+        }),
+        include: { cv_metadata: { select: { id: true, cv_name: true } } },
+      });
+      expect(result.cv).toBeNull();
+    });
+
+    it('sets the stage and the first event from the status it is added with', async () => {
+      tx.cvApplication.create.mockResolvedValue(row());
+
+      await service.createApplication(USER, {
+        ...dto,
+        status: CvApplicationStatus.ACCEPTED,
+      });
+
+      expect(tx.cvApplication.create.mock.calls[0][0].data).toMatchObject({
+        status: CvApplicationStatus.ACCEPTED,
+        stage: CvApplicationStage.OFFER,
+        events: {
+          create: {
+            from_status: null,
+            to_status: CvApplicationStatus.ACCEPTED,
+          },
+        },
+      });
+    });
+
+    it("names one of the caller's CVs and counts the application on it", async () => {
+      tx.cvApplication.create.mockResolvedValue(
+        row({
+          cv_metadata_id: CV_A,
+          cv_metadata: { id: CV_A, cv_name: 'Backend CV' },
+        }),
+      );
+
+      const result = await service.createApplication(USER, {
+        ...dto,
+        cv_id: CV_A,
+      });
+
+      expect(tx.cvMetadata.updateMany).toHaveBeenCalledWith({
+        where: { id: CV_A, auth0_user_id: USER },
+        data: { application_count: { increment: 1 } },
+      });
+      expect(tx.cvApplication.create.mock.calls[0][0].data.cv_metadata_id).toBe(
+        CV_A,
+      );
+      expect(result.cv).toEqual({ id: CV_A, cv_name: 'Backend CV' });
+    });
+
+    it("answers 404 for another user's CV and creates nothing", async () => {
+      tx.cvMetadata.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.createApplication(USER, { ...dto, cv_id: CV_B }),
+      ).rejects.toThrow(NotFoundException);
+      expect(tx.cvApplication.create).not.toHaveBeenCalled();
+    });
+
+    it('answers 500 without the details when the write fails', async () => {
+      tx.cvApplication.create.mockRejectedValue(new Error('connection lost'));
+
+      await expect(service.createApplication(USER, dto)).rejects.toThrow(
+        InternalServerErrorException,
+      );
+      expect(mockLoggerService.error).toHaveBeenCalled();
+    });
+  });
+
+  describe('updateApplication', () => {
+    beforeEach(() => {
+      tx.cvApplication.update.mockResolvedValue(row());
+    });
+
+    const data = () => tx.cvApplication.update.mock.calls[0][0].data;
+
+    it('writes one event and the stage of the rule on a status change', async () => {
+      locked({
+        status: CvApplicationStatus.INTERVIEWING,
+        stage: CvApplicationStage.INTERVIEWING,
+        cv_metadata_id: null,
+      });
+
+      await service.updateApplication(USER, APP_ID, {
+        status: CvApplicationStatus.REJECTED,
+      });
+
+      expect(tx.cvApplication.update).toHaveBeenCalledWith({
+        where: { id: APP_ID },
+        data: expect.objectContaining({
+          status: CvApplicationStatus.REJECTED,
+          stage: CvApplicationStage.INTERVIEWING,
+          events: {
+            create: {
+              from_status: CvApplicationStatus.INTERVIEWING,
+              to_status: CvApplicationStatus.REJECTED,
+            },
+          },
+        }),
+        include: { cv_metadata: { select: { id: true, cv_name: true } } },
+      });
+    });
+
+    it.each([
+      ['the same status', { status: CvApplicationStatus.OFFER }],
+      ['other fields', { notes: 'Call back Monday' }],
+    ])('writes no event and no stage for %s', async (_case, dto) => {
+      locked({
+        status: CvApplicationStatus.OFFER,
+        stage: CvApplicationStage.OFFER,
+        cv_metadata_id: CV_A,
+      });
+
+      await service.updateApplication(USER, APP_ID, dto);
+
+      expect(data()).not.toHaveProperty('events');
+      expect(data()).not.toHaveProperty('stage');
+      expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("moves the application to another of the caller's CVs and its count", async () => {
+      locked({
+        status: CvApplicationStatus.APPLIED,
+        stage: CvApplicationStage.APPLIED,
+        cv_metadata_id: CV_A,
+      });
+
+      await service.updateApplication(USER, APP_ID, { cv_id: CV_B });
+
+      expect(tx.cvMetadata.updateMany).toHaveBeenCalledWith({
+        where: { id: CV_B, auth0_user_id: USER },
+        data: { application_count: { increment: 1 } },
+      });
+      expect(tx.cvMetadata.updateMany).toHaveBeenCalledWith({
+        where: { id: CV_A, auth0_user_id: USER },
+        data: { application_count: { increment: -1 } },
+      });
+      expect(data().cv_metadata_id).toBe(CV_B);
+      expect(data()).not.toHaveProperty('cv_id');
+    });
+
+    it('removes the CV with cv_id null and takes the application off its count', async () => {
+      locked({
+        status: CvApplicationStatus.APPLIED,
+        stage: CvApplicationStage.APPLIED,
+        cv_metadata_id: CV_A,
+      });
+
+      await service.updateApplication(USER, APP_ID, { cv_id: null });
+
+      expect(tx.cvMetadata.updateMany).toHaveBeenCalledTimes(1);
+      expect(tx.cvMetadata.updateMany).toHaveBeenCalledWith({
+        where: { id: CV_A, auth0_user_id: USER },
+        data: { application_count: { increment: -1 } },
+      });
+      expect(data().cv_metadata_id).toBeNull();
+    });
+
+    it('names a CV for an application without one, counting it there only', async () => {
+      locked({
+        status: CvApplicationStatus.APPLIED,
+        stage: CvApplicationStage.APPLIED,
+        cv_metadata_id: null,
+      });
+
+      await service.updateApplication(USER, APP_ID, { cv_id: CV_A });
+
+      expect(tx.cvMetadata.updateMany).toHaveBeenCalledTimes(1);
+      expect(tx.cvMetadata.updateMany).toHaveBeenCalledWith({
+        where: { id: CV_A, auth0_user_id: USER },
+        data: { application_count: { increment: 1 } },
+      });
+    });
+
+    it('leaves the counts alone when cv_id is the CV it already names', async () => {
+      locked({
+        status: CvApplicationStatus.APPLIED,
+        stage: CvApplicationStage.APPLIED,
+        cv_metadata_id: CV_A,
+      });
+
+      await service.updateApplication(USER, APP_ID, { cv_id: CV_A });
+
+      expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
+      expect(data()).not.toHaveProperty('cv_metadata_id');
+    });
+
+    it("answers 404 for another user's CV and updates nothing", async () => {
+      locked({
+        status: CvApplicationStatus.APPLIED,
+        stage: CvApplicationStage.APPLIED,
+        cv_metadata_id: CV_A,
+      });
+      tx.cvMetadata.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.updateApplication(USER, APP_ID, { cv_id: CV_B }),
+      ).rejects.toThrow(NotFoundException);
+      expect(tx.cvApplication.update).not.toHaveBeenCalled();
+    });
+
+    it("answers 404 for another user's application", async () => {
+      tx.$queryRaw.mockResolvedValue([]);
+
+      await expect(
+        service.updateApplication(USER, APP_ID, { notes: 'x' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(tx.cvApplication.update).not.toHaveBeenCalled();
+    });
+
+    it('turns dates into Dates and keeps a cleared follow-up date null', async () => {
+      locked({
+        status: CvApplicationStatus.APPLIED,
+        stage: CvApplicationStage.APPLIED,
+        cv_metadata_id: null,
+      });
+
+      await service.updateApplication(USER, APP_ID, {
+        application_date: '2026-10-02T00:00:00Z',
+        follow_up_date: null as unknown as string,
+      });
+
+      expect(data().application_date).toEqual(new Date('2026-10-02T00:00:00Z'));
+      expect(data().follow_up_date).toBeNull();
+    });
+  });
+
+  describe('deleteApplication', () => {
+    it('deletes the application and takes it off its CV count', async () => {
+      locked({
+        status: CvApplicationStatus.APPLIED,
+        stage: CvApplicationStage.APPLIED,
+        cv_metadata_id: CV_A,
+      });
+
+      await service.deleteApplication(USER, APP_ID);
+
+      expect(tx.cvApplication.delete).toHaveBeenCalledWith({
+        where: { id: APP_ID },
+      });
+      expect(tx.cvMetadata.updateMany).toHaveBeenCalledWith({
+        where: { id: CV_A, auth0_user_id: USER },
+        data: { application_count: { increment: -1 } },
+      });
+    });
+
+    it('touches no CV for an application without one', async () => {
+      locked({
+        status: CvApplicationStatus.REJECTED,
+        stage: CvApplicationStage.APPLIED,
+        cv_metadata_id: null,
+      });
+
+      await service.deleteApplication(USER, APP_ID);
+
+      expect(tx.cvApplication.delete).toHaveBeenCalled();
+      expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("answers 404 for another user's application and deletes nothing", async () => {
+      tx.$queryRaw.mockResolvedValue([]);
+
+      await expect(service.deleteApplication(USER, APP_ID)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(tx.cvApplication.delete).not.toHaveBeenCalled();
+    });
+  });
+});

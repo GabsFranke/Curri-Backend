@@ -1,0 +1,408 @@
+/**
+ * Real-database checks of the applications tracker: the backfills of
+ * migration 20261027100000_application_tracker (owner, stage, history,
+ * updated_at kept), a deleted CV keeping its applications without a CV,
+ * and ApplicationsService (only the caller's rows, each with its CV; a
+ * status change writing one event and the stage of the rule; CV counts;
+ * the per-CV scope of the deprecated routes; two changes at once).
+ *
+ * Not part of the default suite (the file name does not end in
+ * `.spec.ts`). Run it against the throwaway database only:
+ *
+ *   CV_BULK_TEST_DATABASE_URL=postgresql://curri:curri@localhost:5899/curri_jobs_test \
+ *     npx jest src/cv --testRegex='db-spec\.ts$' --coverage=false --runInBand
+ *
+ * The checks write rows of two users made for the run, deleted with
+ * everything under them at the end. The migration's backfill statements
+ * touch every application, so their check runs in a transaction that is
+ * rolled back.
+ */
+import { randomUUID } from 'crypto';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import {
+  CvApplicationStage,
+  CvApplicationStatus,
+  CvStatus,
+  PrismaClient,
+} from '@prisma/client';
+import { NotFoundException } from '@nestjs/common';
+import type { PrismaService } from '../database/prisma.service';
+import type { LoggerService } from '../logger/logger.service';
+import { ApplicationsService } from './applications.service';
+
+jest.setTimeout(120_000);
+
+const DB_URL = process.env.CV_BULK_TEST_DATABASE_URL ?? '';
+if (!/^postgresql:\/\/[^@\s]+@localhost:5899\/curri_jobs_test$/.test(DB_URL)) {
+  throw new Error(
+    'Set CV_BULK_TEST_DATABASE_URL to the throwaway 5899 curri_jobs_test database',
+  );
+}
+
+const RUN = randomUUID().slice(0, 8);
+const USER = `auth0|applications-test-${RUN}`;
+const OTHER = `auth0|applications-test-other-${RUN}`;
+const MIGRATION = join(
+  __dirname,
+  '../../prisma/migrations/20261027100000_application_tracker/migration.sql',
+);
+
+const { APPLIED, INTERVIEWING, OFFER, REJECTED, WITHDRAWN, ACCEPTED } =
+  CvApplicationStatus;
+
+/** Thrown at the end of the backfill check's transaction to roll it back. */
+class Rollback extends Error {}
+
+describe('Applications tracker on a real database (5899)', () => {
+  const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+  const logger = {
+    log: jest.fn(),
+    error: jest.fn(),
+    warn: jest.fn(),
+  } as unknown as LoggerService;
+  const service = new ApplicationsService(
+    prisma as unknown as PrismaService,
+    logger,
+  );
+  let templateId = '';
+
+  const createCv = async (user = USER, cvName = 'Backend CV') =>
+    (
+      await prisma.cvMetadata.create({
+        data: {
+          auth0_user_id: user,
+          cv_name: cvName,
+          template_id: templateId,
+          status: CvStatus.DRAFT,
+        },
+      })
+    ).id;
+
+  const applicationCount = async (cvId: string) =>
+    (
+      await prisma.cvMetadata.findUniqueOrThrow({
+        where: { id: cvId },
+        select: { application_count: true },
+      })
+    ).application_count;
+
+  const add = (
+    fields: { status?: CvApplicationStatus; cv_id?: string } = {},
+    user = USER,
+    applicationDate = '2026-10-01T00:00:00.000Z',
+  ) =>
+    service.createApplication(user, {
+      company_name: `Acme ${RUN}`,
+      application_date: applicationDate,
+      ...fields,
+    });
+
+  const events = (applicationId: string) =>
+    prisma.cvApplicationEvent.findMany({
+      where: { application_id: applicationId },
+      orderBy: { created_at: 'asc' },
+      select: { from_status: true, to_status: true },
+    });
+
+  beforeAll(async () => {
+    await prisma.appUser.createMany({
+      data: [
+        { auth0_user_id: USER, email: `applications-${RUN}@example.test` },
+        {
+          auth0_user_id: OTHER,
+          email: `applications-other-${RUN}@example.test`,
+        },
+      ],
+    });
+    templateId = (
+      await prisma.template.create({
+        data: { name: `applications-test-${RUN}` },
+      })
+    ).id;
+  });
+
+  afterAll(async () => {
+    // CVs, applications and their events go with their user.
+    await prisma.appUser.deleteMany({
+      where: { auth0_user_id: { in: [USER, OTHER] } },
+    });
+    await prisma.template.deleteMany({ where: { id: templateId } });
+    const [{ left }] = await prisma.$queryRaw<Array<{ left: number }>>`
+      SELECT count(*)::int AS left FROM "user_content"."cv_applications"
+      WHERE auth0_user_id IN (${USER}, ${OTHER})
+    `;
+    await prisma.$disconnect();
+    expect(left).toBe(0);
+  });
+
+  it('backfills the owner, the stage and the history of applications stored before the tracker, keeping updated_at', async () => {
+    // The migration's UPDATE and INSERT statements, in order.
+    const backfills = readFileSync(MIGRATION, 'utf8')
+      .split('\n')
+      .filter((line) => !line.startsWith('--'))
+      .join('\n')
+      .split(';')
+      .map((statement) => statement.trim())
+      .filter((statement) => /^(UPDATE|INSERT)\b/.test(statement));
+    expect(backfills).toHaveLength(5);
+
+    const cvA = await createCv();
+    const cvB = await createCv(USER, 'Frontend CV');
+    const updatedAt = new Date('2026-09-20T00:00:00.000Z');
+    const outcome = prisma.$transaction(
+      async (tx) => {
+        // As stored before the migration: no events, the default stage, and
+        // an owner that is not yet the CV's.
+        const insert = async (
+          cvId: string,
+          status: CvApplicationStatus,
+          applicationDate: string,
+        ) =>
+          (
+            await tx.cvApplication.create({
+              data: {
+                auth0_user_id: OTHER,
+                cv_metadata_id: cvId,
+                company_name: `Backfill ${status}`,
+                application_date: new Date(applicationDate),
+                status,
+                updated_at: updatedAt,
+              },
+            })
+          ).id;
+        const ids = {
+          [APPLIED]: await insert(cvA, APPLIED, '2026-09-01T00:00:00.000Z'),
+          [INTERVIEWING]: await insert(
+            cvA,
+            INTERVIEWING,
+            '2026-09-02T00:00:00.000Z',
+          ),
+          [OFFER]: await insert(cvA, OFFER, '2026-09-03T00:00:00.000Z'),
+          [REJECTED]: await insert(cvB, REJECTED, '2026-09-04T00:00:00.000Z'),
+          [WITHDRAWN]: await insert(cvB, WITHDRAWN, '2026-09-05T00:00:00.000Z'),
+          // Applied after its last update: both events at its date.
+          [ACCEPTED]: await insert(cvB, ACCEPTED, '2026-10-05T00:00:00.000Z'),
+        };
+
+        for (const statement of backfills) {
+          await tx.$executeRawUnsafe(statement);
+        }
+
+        const rows = await tx.cvApplication.findMany({
+          where: { id: { in: Object.values(ids) } },
+          include: {
+            events: {
+              orderBy: [
+                { created_at: 'asc' },
+                { from_status: { sort: 'asc', nulls: 'first' } },
+              ],
+              select: { from_status: true, to_status: true, created_at: true },
+            },
+          },
+        });
+        const byStatus = new Map(rows.map((row) => [row.status, row]));
+        expect(rows.map((row) => row.auth0_user_id)).toEqual(
+          rows.map(() => USER),
+        );
+        expect(rows.map((row) => row.updated_at)).toEqual(
+          rows.map(() => updatedAt),
+        );
+        expect(
+          Object.fromEntries(rows.map((row) => [row.status, row.stage])),
+        ).toEqual({
+          [APPLIED]: CvApplicationStage.APPLIED,
+          [INTERVIEWING]: CvApplicationStage.INTERVIEWING,
+          [OFFER]: CvApplicationStage.OFFER,
+          [REJECTED]: CvApplicationStage.APPLIED,
+          [WITHDRAWN]: CvApplicationStage.APPLIED,
+          [ACCEPTED]: CvApplicationStage.OFFER,
+        });
+        expect(byStatus.get(APPLIED)?.events).toEqual([
+          {
+            from_status: null,
+            to_status: APPLIED,
+            created_at: new Date('2026-09-01T00:00:00.000Z'),
+          },
+        ]);
+        expect(byStatus.get(REJECTED)?.events).toEqual([
+          {
+            from_status: null,
+            to_status: APPLIED,
+            created_at: new Date('2026-09-04T00:00:00.000Z'),
+          },
+          { from_status: APPLIED, to_status: REJECTED, created_at: updatedAt },
+        ]);
+        expect(byStatus.get(ACCEPTED)?.events).toEqual([
+          {
+            from_status: null,
+            to_status: APPLIED,
+            created_at: new Date('2026-10-05T00:00:00.000Z'),
+          },
+          {
+            from_status: APPLIED,
+            to_status: ACCEPTED,
+            created_at: new Date('2026-10-05T00:00:00.000Z'),
+          },
+        ]);
+        throw new Rollback();
+      },
+      { timeout: 60_000, maxWait: 10_000 },
+    );
+    // An assertion that failed inside is thrown as itself.
+    await outcome.then(
+      () => {
+        throw new Error('the transaction was not rolled back');
+      },
+      (error: unknown) => {
+        if (!(error instanceof Rollback)) {
+          throw error;
+        }
+      },
+    );
+  });
+
+  it('keeps the applications of a deleted CV, without a CV', async () => {
+    const cvId = await createCv();
+    const { id } = await add({ cv_id: cvId });
+
+    await prisma.cvMetadata.delete({ where: { id: cvId } });
+
+    const application = await service.getApplication(USER, id);
+    expect(application.cv_metadata_id).toBeNull();
+    expect(application.cv).toBeNull();
+    expect(application.events).toHaveLength(1);
+  });
+
+  it("lists only the caller's applications, newest application date first, each with its CV", async () => {
+    const cvId = await createCv(USER, 'Data CV');
+    const older = await add({ cv_id: cvId }, USER, '2026-08-01T00:00:00.000Z');
+    const newer = await add({}, USER, '2026-11-01T00:00:00.000Z');
+    const sameDayLater = await add({}, USER, '2026-11-01T00:00:00.000Z');
+    const foreign = await add({}, OTHER);
+
+    const listed = await service.listApplications(USER);
+
+    const ids = listed.map((application) => application.id);
+    expect(ids).not.toContain(foreign.id);
+    expect(ids.indexOf(sameDayLater.id)).toBeLessThan(ids.indexOf(newer.id));
+    expect(ids.indexOf(newer.id)).toBeLessThan(ids.indexOf(older.id));
+    expect(listed.find((a) => a.id === older.id)?.cv).toEqual({
+      id: cvId,
+      cv_name: 'Data CV',
+    });
+    expect(listed.find((a) => a.id === newer.id)?.cv).toBeNull();
+    await expect(service.getApplication(USER, foreign.id)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('keeps the stage INTERVIEWING when an interviewing application is rejected, with one event per status change', async () => {
+    const { id } = await add({ status: INTERVIEWING });
+
+    const rejected = await service.updateApplication(USER, id, {
+      status: REJECTED,
+    });
+    await service.updateApplication(USER, id, { status: REJECTED });
+    await service.updateApplication(USER, id, { notes: 'Not this time' });
+
+    expect(rejected).toMatchObject({
+      status: REJECTED,
+      stage: CvApplicationStage.INTERVIEWING,
+    });
+    expect(await events(id)).toEqual([
+      { from_status: null, to_status: INTERVIEWING },
+      { from_status: INTERVIEWING, to_status: REJECTED },
+    ]);
+  });
+
+  it("counts an application on its CV through create, a CV change, a removed CV and delete, and refuses another user's CV", async () => {
+    const cvA = await createCv();
+    const cvB = await createCv();
+    const foreignCv = await createCv(OTHER);
+
+    const { id } = await add({ cv_id: cvA });
+    expect([await applicationCount(cvA), await applicationCount(cvB)]).toEqual([
+      1, 0,
+    ]);
+
+    const moved = await service.updateApplication(USER, id, { cv_id: cvB });
+    expect(moved.cv?.id).toBe(cvB);
+    expect([await applicationCount(cvA), await applicationCount(cvB)]).toEqual([
+      0, 1,
+    ]);
+
+    await expect(
+      service.updateApplication(USER, id, { cv_id: foreignCv }),
+    ).rejects.toThrow(NotFoundException);
+    await expect(add({ cv_id: foreignCv })).rejects.toThrow(NotFoundException);
+    expect(await applicationCount(foreignCv)).toBe(0);
+    expect(
+      await prisma.cvApplication.count({
+        where: { cv_metadata_id: foreignCv },
+      }),
+    ).toBe(0);
+
+    const removed = await service.updateApplication(USER, id, { cv_id: null });
+    expect(removed.cv).toBeNull();
+    expect(await applicationCount(cvB)).toBe(0);
+
+    await service.updateApplication(USER, id, { cv_id: cvA });
+    await service.deleteApplication(USER, id);
+    expect(await applicationCount(cvA)).toBe(0);
+    expect(await prisma.cvApplication.count({ where: { id } })).toBe(0);
+    expect(await events(id)).toEqual([]);
+  });
+
+  it("limits the deprecated per-CV routes to the CV's own applications", async () => {
+    const cvA = await createCv();
+    const cvB = await createCv();
+    const ofA = await add({ cv_id: cvA });
+    await add({ cv_id: cvB });
+
+    const listed = await service.listApplications(USER, cvA);
+
+    expect(listed.map((application) => application.id)).toEqual([ofA.id]);
+    await expect(
+      service.updateApplication(USER, ofA.id, { notes: 'x' }, cvB),
+    ).rejects.toThrow(NotFoundException);
+    await expect(service.deleteApplication(USER, ofA.id, cvB)).rejects.toThrow(
+      NotFoundException,
+    );
+    await expect(
+      service.updateApplication(USER, ofA.id, { notes: 'x' }, cvA),
+    ).resolves.toMatchObject({ notes: 'x' });
+  });
+
+  it('chains the events of two status changes sent at once', async () => {
+    const { id } = await add();
+
+    // Both changes start while another transaction holds the row, so they
+    // reach it together when it is released.
+    let changes: Promise<unknown> = Promise.resolve();
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT 1 FROM "user_content"."cv_applications"
+        WHERE id = ${id}
+        FOR NO KEY UPDATE
+      `;
+      changes = Promise.all([
+        service.updateApplication(USER, id, { status: INTERVIEWING }),
+        service.updateApplication(USER, id, { status: REJECTED }),
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    await changes;
+
+    // The second change read the status the first one wrote.
+    const history = await events(id);
+    expect(history).toHaveLength(3);
+    expect(history[1].from_status).toBe(history[0].to_status);
+    expect(history[2].from_status).toBe(history[1].to_status);
+    const { status, stage } = await prisma.cvApplication.findUniqueOrThrow({
+      where: { id },
+    });
+    expect(status).toBe(history[2].to_status);
+    expect(stage).toBe(CvApplicationStage.INTERVIEWING);
+  });
+});
