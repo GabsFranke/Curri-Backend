@@ -217,16 +217,25 @@ export class JobTailorService {
    * the description the user pasted, else the posting's), through
    * {@link normalizeRoleCategory} (older rows hold free text). Null when
    * there is no extraction or it names no role. No extraction is made here.
+   * The role is optional, so a failed lookup is logged and read as none
+   * rather than failing the tailor.
    */
   private async cachedRoleCategory(
     posting: Pick<JobPosting, 'title' | 'company' | 'content_hash'>,
     customDescription: string | null,
   ): Promise<RoleCategory | null> {
-    const cached = await this.prisma.jobRequirementsCache.findUnique({
-      where: { job_hash: contentHashForUser(posting, customDescription) },
-      select: { role_category: true },
-    });
-    return normalizeRoleCategory(cached?.role_category) || null;
+    try {
+      const cached = await this.prisma.jobRequirementsCache.findUnique({
+        where: { job_hash: contentHashForUser(posting, customDescription) },
+        select: { role_category: true },
+      });
+      return normalizeRoleCategory(cached?.role_category) || null;
+    } catch (error) {
+      this.logger.warn(
+        `Tailor role lookup failed, writing no role: ${String(error)}`,
+      );
+      return null;
+    }
   }
 
   /**

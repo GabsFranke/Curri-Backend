@@ -315,6 +315,21 @@ describe('JobTailorService', () => {
       );
     });
 
+    it('tailors with no role when the lookup fails, and logs it', async () => {
+      prisma.jobRequirementsCache.findUnique.mockRejectedValueOnce(
+        new Error('connection lost'),
+      );
+
+      const response = await tailor({ templateId: PUBLIC_TEMPLATE });
+
+      expect(response).toMatchObject({ cvId: 'cv-new', created: true });
+      expect(cv.createCvDraft.mock.calls[0][11]).toBeNull();
+      expect(state?.tailored_cv_id).toBe('cv-new');
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('connection lost'),
+      );
+    });
+
     it.each([
       ['no extraction', undefined],
       ['an extraction that names no role', 'Engineering'],
