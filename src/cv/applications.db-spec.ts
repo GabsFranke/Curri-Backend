@@ -709,6 +709,52 @@ describe('Applications tracker on a real database (5899)', () => {
       }
     });
 
+    it('answers 404 for a posting deleted while the application is made, and writes nothing', async () => {
+      const postingId = await createPosting('deleted-meanwhile');
+      const cvId = await createCv();
+
+      // The request reads the posting while another transaction deletes
+      // it, and goes on once that delete is committed.
+      let request: Promise<unknown> = Promise.resolve();
+      await prisma.$transaction(async (tx) => {
+        await tx.jobPosting.delete({ where: { id: postingId } });
+        request = fromPosting(postingId, USER, cvId);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      });
+
+      await expect(request).rejects.toThrow(NotFoundException);
+      expect(
+        await prisma.cvApplication.count({
+          where: { company_name: 'Globex deleted-meanwhile' },
+        }),
+      ).toBe(0);
+      expect(await applicationCount(cvId)).toBe(0);
+    });
+
+    it('names a posting with no company "Unknown company", and an empty title and url null', async () => {
+      const postingId = (
+        await prisma.jobPosting.create({
+          data: {
+            source: `applications-test-${RUN}`,
+            external_id: 'empty-fields',
+            title: '',
+            company: '',
+            description: 'Description',
+            content_hash: `hash-${RUN}-empty-fields`,
+            search_words: [],
+          },
+        })
+      ).id;
+
+      const { application } = await fromPosting(postingId);
+
+      expect(application).toMatchObject({
+        company_name: 'Unknown company',
+        job_title: null,
+        application_url: null,
+      });
+    });
+
     it('keeps the application of a deleted posting, without it', async () => {
       const postingId = await createPosting('deleted');
       const { application } = await fromPosting(postingId);

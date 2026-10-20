@@ -62,9 +62,6 @@ describe('ApplicationsService', () => {
     cvApplicationEvent: {
       findFirst: jest.fn(),
     },
-    jobPosting: {
-      findUnique: jest.fn(),
-    },
     userJobState: {
       updateMany: jest.fn(),
     },
@@ -305,7 +302,7 @@ describe('ApplicationsService', () => {
 
       expect(created).toBe(true);
       expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
-      expect(tx.jobPosting.findUnique).not.toHaveBeenCalled();
+      expect(tx.$queryRaw).not.toHaveBeenCalled();
       expect(tx.$executeRaw).not.toHaveBeenCalled();
       expect(tx.cvApplication.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
@@ -404,7 +401,7 @@ describe('ApplicationsService', () => {
 
       beforeEach(() => {
         mockPrismaService.cvApplication.findFirst.mockResolvedValue(null);
-        tx.jobPosting.findUnique.mockResolvedValue(posting);
+        tx.$queryRaw.mockResolvedValue([posting]);
         tx.cvApplication.create.mockResolvedValue(row({ posting_id: POSTING }));
       });
 
@@ -412,10 +409,13 @@ describe('ApplicationsService', () => {
         const { created } = await service.createApplication(USER, fromPosting);
 
         expect(created).toBe(true);
-        expect(tx.jobPosting.findUnique).toHaveBeenCalledWith({
-          where: { id: POSTING },
-          select: { company: true, title: true, url: true },
-        });
+        // Read under a key share lock.
+        const [readSql, ...readValues] = tx.$queryRaw.mock.calls[0] as [
+          TemplateStringsArray,
+          ...unknown[],
+        ];
+        expect(readSql.join('?')).toContain('FOR KEY SHARE');
+        expect(readValues).toEqual([POSTING]);
         expect(tx.cvApplication.create.mock.calls[0][0].data).toMatchObject({
           posting_id: POSTING,
           company_name: 'Globex',
@@ -440,7 +440,7 @@ describe('ApplicationsService', () => {
       });
 
       it('keeps the fields given over the posting', async () => {
-        tx.jobPosting.findUnique.mockResolvedValue({ ...posting, url: '' });
+        tx.$queryRaw.mockResolvedValue([{ ...posting, url: '' }]);
 
         await service.createApplication(USER, {
           ...fromPosting,
@@ -458,8 +458,20 @@ describe('ApplicationsService', () => {
         });
       });
 
+      it('names a posting with no company "Unknown company", and an empty title and url null', async () => {
+        tx.$queryRaw.mockResolvedValue([{ company: '', title: '', url: '' }]);
+
+        await service.createApplication(USER, fromPosting);
+
+        expect(tx.cvApplication.create.mock.calls[0][0].data).toMatchObject({
+          company_name: 'Unknown company',
+          job_title: null,
+          application_url: null,
+        });
+      });
+
       it('answers 404 for a posting that does not exist and writes nothing', async () => {
-        tx.jobPosting.findUnique.mockResolvedValue(null);
+        tx.$queryRaw.mockResolvedValue([]);
 
         await expect(
           service.createApplication(USER, { ...fromPosting, cv_id: CV_A }),

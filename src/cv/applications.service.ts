@@ -31,6 +31,9 @@ import { MATCH_TIERS } from '../jobs/dto/job-search-filters.dto';
 /** The part of the CV an application names that the API returns. */
 const CV_SELECT = { select: { id: true, cv_name: true } } as const;
 
+/** `company_name` of an application made from a posting with no company. */
+const UNKNOWN_COMPANY = 'Unknown company';
+
 /** What {@link ApplicationsService} reads of an application it locks. */
 type LockedApplication = Pick<
   CvApplication,
@@ -250,18 +253,27 @@ export class ApplicationsService {
 
       const status = fields.status ?? CvApplicationStatus.APPLIED;
       const application = await this.prisma.$transaction(async (tx) => {
-        const posting = postingId
-          ? await tx.jobPosting.findUnique({
-              where: { id: postingId },
-              select: { company: true, title: true, url: true },
-            })
-          : null;
+        // Locked until the transaction ends, so a posting deleted meanwhile
+        // is not found here (404) instead of failing the insert.
+        const [posting] = postingId
+          ? await tx.$queryRaw<
+              Array<{ company: string; title: string; url: string }>
+            >`
+              SELECT company, title, url FROM "user_content"."job_postings"
+              WHERE id = ${postingId}
+              FOR KEY SHARE
+            `
+          : [];
         if (postingId && !posting) {
           throw new NotFoundException(
             `Job posting with ID "${postingId}" not found.`,
           );
         }
-        const companyName = fields.company_name ?? posting?.company;
+        // A posting may have an empty company, title or url ('' when not
+        // http(s)): no company is "Unknown company", the others null.
+        const companyName =
+          fields.company_name ??
+          (posting && (posting.company || UNKNOWN_COMPANY));
         if (!companyName) {
           throw new BadRequestException(
             'company_name is required without posting_id.',
@@ -276,12 +288,11 @@ export class ApplicationsService {
             cv_metadata_id: cvId ?? null,
             posting_id: postingId ?? null,
             company_name: companyName,
-            job_title: fields.job_title ?? posting?.title,
+            job_title: fields.job_title ?? (posting?.title || null),
             application_date: new Date(fields.application_date),
             status,
             stage: nextApplicationStage(status, CvApplicationStage.APPLIED),
             notes: fields.notes,
-            // A posting's url is empty when it is not http(s).
             application_url: fields.application_url ?? (posting?.url || null),
             contact_person: fields.contact_person,
             follow_up_date: fields.follow_up_date

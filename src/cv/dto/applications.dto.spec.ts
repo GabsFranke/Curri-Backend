@@ -66,6 +66,10 @@ describe('application DTOs', () => {
       ['no company name and no posting_id', { ...date }],
       ['a company name of null', { ...date, company_name: null }],
       [
+        'a company name of null, even with a posting_id',
+        { ...date, posting_id: POSTING_ID, company_name: null },
+      ],
+      [
         'an empty company name, even with a posting_id',
         { ...date, posting_id: POSTING_ID, company_name: '' },
       ],
