@@ -87,17 +87,20 @@ describe('application DTOs', () => {
       });
     const ids = [CV_ID];
 
+    const uuids = (count: number) =>
+      Array.from(
+        { length: count },
+        (_, n) => `a1b2c3d4-e5f6-4890-9234-${String(n).padStart(12, '0')}`,
+      );
+    const hundredAndOne = uuids(101);
+
     it.each([
       ['a move with a status', { action: 'move', ids, status: 'REJECTED' }],
       ['a delete', { action: 'delete', ids }],
+      ['exactly 100 ids', { action: 'delete', ids: uuids(100) }],
     ])('takes %s', async (_case, body) => {
       await expect(bulk(body)).resolves.toMatchObject(body);
     });
-
-    const hundredAndOne = Array.from(
-      { length: 101 },
-      (_, n) => `a1b2c3d4-e5f6-4890-9234-${String(n).padStart(12, '0')}`,
-    );
 
     it.each([
       ['a move without a status', { action: 'move', ids }],

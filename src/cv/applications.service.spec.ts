@@ -821,29 +821,50 @@ describe('ApplicationsService', () => {
       '33333333-3333-4333-8333-333333333333',
     ];
 
-    it('moves each application on its own, answering per id in request order', async () => {
-      const update = jest
-        .spyOn(service, 'updateApplication')
-        .mockImplementation((_user, id) => {
-          if (id === TWO) {
-            return Promise.reject(new NotFoundException());
-          }
-          if (id === THREE) {
-            return Promise.reject(new InternalServerErrorException());
-          }
-          return Promise.resolve({ ...row({ id }), cv: null });
-        });
+    /**
+     * The lock query answers TWO as missing, and the write of THREE fails:
+     * each id goes on its own.
+     */
+    beforeEach(() => {
+      tx.$queryRaw.mockImplementation((_sql: unknown, id: string) =>
+        Promise.resolve(
+          id === TWO
+            ? []
+            : [
+                {
+                  status: CvApplicationStatus.APPLIED,
+                  stage: CvApplicationStage.APPLIED,
+                  cv_metadata_id: null,
+                  posting_id: null,
+                },
+              ],
+        ),
+      );
+      const write = ({ where }: { where: { id: string } }) =>
+        where.id === THREE
+          ? Promise.reject(new Error('connection lost'))
+          : Promise.resolve(row({ id: where.id }));
+      tx.cvApplication.update.mockImplementation(write);
+      tx.cvApplication.delete.mockImplementation(write);
+    });
 
+    it('moves each application on its own, answering per id in request order, with one log line', async () => {
       const result = await service.applyBulkAction(USER, {
         action: 'move',
         ids: [THREE, ONE, TWO],
         status: CvApplicationStatus.REJECTED,
       });
 
-      expect(update.mock.calls).toEqual([
-        [USER, THREE, { status: CvApplicationStatus.REJECTED }],
-        [USER, ONE, { status: CvApplicationStatus.REJECTED }],
-        [USER, TWO, { status: CvApplicationStatus.REJECTED }],
+      expect(
+        tx.cvApplication.update.mock.calls.map(
+          ([args]: [{ where: { id: string }; data: object }]) => [
+            args.where.id,
+            args.data,
+          ],
+        ),
+      ).toEqual([
+        [THREE, expect.objectContaining({ status: 'REJECTED' })],
+        [ONE, expect.objectContaining({ status: 'REJECTED' })],
       ]);
       expect(result).toEqual({
         succeeded: [ONE],
@@ -851,33 +872,31 @@ describe('ApplicationsService', () => {
           { id: THREE, reason: 'error' },
           { id: TWO, reason: 'not_found' },
         ],
-        applications: [expect.objectContaining({ id: ONE })],
+        applications: [expect.objectContaining({ id: ONE, cv: null })],
       });
+      expect(mockLoggerService.log.mock.calls).toEqual([
+        [`Bulk move of 3 applications for user ${USER}: 1 succeeded, 2 failed`],
+      ]);
+      // The unexpected failure is logged with its id.
+      expect(mockLoggerService.error).toHaveBeenCalledTimes(1);
+      expect(mockLoggerService.error.mock.calls[0][0]).toContain(THREE);
     });
 
     it('deletes each application on its own, returning no applications', async () => {
-      const remove = jest
-        .spyOn(service, 'deleteApplication')
-        .mockImplementation((_user, id) =>
-          id === TWO
-            ? Promise.reject(new NotFoundException())
-            : Promise.resolve(),
-        );
-
       const result = await service.applyBulkAction(USER, {
         action: 'delete',
         ids: [ONE, TWO],
       });
 
-      expect(remove.mock.calls).toEqual([
-        [USER, ONE],
-        [USER, TWO],
+      expect(tx.cvApplication.delete.mock.calls).toEqual([
+        [{ where: { id: ONE } }],
       ]);
       expect(result).toEqual({
         succeeded: [ONE],
         failed: [{ id: TWO, reason: 'not_found' }],
         applications: [],
       });
+      expect(mockLoggerService.log).toHaveBeenCalledTimes(1);
     });
   });
 

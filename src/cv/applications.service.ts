@@ -345,79 +345,21 @@ export class ApplicationsService {
     dto: UpdateApplicationDto,
     cvId?: string,
   ): Promise<ApplicationWithCv> {
-    const { cv_id: newCvId, ...fields } = dto;
     this.logger.log(
       `Updating application ${applicationId} for user ${auth0UserId}`,
     );
 
     try {
-      const application = await this.prisma.$transaction(async (tx) => {
-        const current = await this.lockApplication(
-          tx,
-          auth0UserId,
-          applicationId,
-          cvId,
-        );
-
-        const data: Prisma.CvApplicationUncheckedUpdateInput = { ...fields };
-        if (fields.application_date) {
-          data.application_date = new Date(fields.application_date);
-        }
-        if (fields.follow_up_date) {
-          data.follow_up_date = new Date(fields.follow_up_date);
-        }
-        if (fields.status && fields.status !== current.status) {
-          // From the stage the current status implies (an open status sets
-          // it), so a status changed without its stage, by a release that
-          // predates the column, does not leave the stage behind.
-          const currentStage = nextApplicationStage(
-            current.status,
-            current.stage,
-          );
-          data.stage = nextApplicationStage(fields.status, currentStage);
-          // Dated after the application's latest event, read under the row
-          // lock, so its history is in time order whatever the clocks or
-          // transaction start times.
-          const latest = await tx.cvApplicationEvent.findFirst({
-            where: { application_id: applicationId },
-            orderBy: { created_at: 'desc' },
-            select: { created_at: true },
-          });
-          data.events = {
-            create: {
-              from_status: current.status,
-              to_status: fields.status,
-              created_at: new Date(
-                Math.max(Date.now(), (latest?.created_at.getTime() ?? 0) + 1),
-              ),
-            },
-          };
-        }
-        if (newCvId !== undefined && newCvId !== current.cv_metadata_id) {
-          // In CV id order, so two opposite moves at once lock the two CVs
-          // in the same order and cannot deadlock.
-          const counts = [
-            { id: newCvId, delta: 1 as const },
-            { id: current.cv_metadata_id, delta: -1 as const },
-          ].flatMap(({ id, delta }) => (id ? [{ id, delta }] : []));
-          counts.sort((a, b) => (a.id < b.id ? -1 : 1));
-          for (const { id, delta } of counts) {
-            await this.addToCvCount(tx, auth0UserId, id, delta);
-          }
-          data.cv_metadata_id = newCvId;
-        }
-
-        return tx.cvApplication.update({
-          where: { id: applicationId },
-          data,
-          include: { cv_metadata: CV_SELECT },
-        });
-      });
-
+      const application = await this.writeUpdate(
+        auth0UserId,
+        applicationId,
+        dto,
+        cvId,
+      );
       this.logger.log(
         `Successfully updated application ${applicationId} for user ${auth0UserId}`,
       );
-      return withCv(application);
+      return application;
     } catch (error) {
       return this.unexpected(
         error,
@@ -443,29 +385,7 @@ export class ApplicationsService {
     );
 
     try {
-      await this.prisma.$transaction(async (tx) => {
-        const current = await this.lockApplication(
-          tx,
-          auth0UserId,
-          applicationId,
-          cvId,
-        );
-        await tx.cvApplication.delete({ where: { id: applicationId } });
-        if (current.cv_metadata_id) {
-          await this.addToCvCount(tx, auth0UserId, current.cv_metadata_id, -1);
-        }
-        if (current.posting_id) {
-          await tx.userJobState.updateMany({
-            where: {
-              auth0_user_id: auth0UserId,
-              posting_id: current.posting_id,
-              applied_at: { not: null },
-            },
-            data: { applied_at: null },
-          });
-        }
-      });
-
+      await this.writeDelete(auth0UserId, applicationId, cvId);
       this.logger.log(
         `Successfully deleted application ${applicationId} for user ${auth0UserId}`,
       );
@@ -489,9 +409,6 @@ export class ApplicationsService {
     auth0UserId: string,
     dto: BulkApplicationActionDto,
   ): Promise<BulkApplicationActionResultDto> {
-    this.logger.log(
-      `Bulk ${dto.action} of ${dto.ids.length} applications for user ${auth0UserId}`,
-    );
     const result: BulkApplicationActionResultDto = {
       succeeded: [],
       failed: [],
@@ -501,22 +418,137 @@ export class ApplicationsService {
       try {
         if (dto.action === 'move') {
           result.applications.push(
-            await this.updateApplication(auth0UserId, id, {
-              status: dto.status,
-            }),
+            await this.writeUpdate(auth0UserId, id, { status: dto.status }),
           );
         } else {
-          await this.deleteApplication(auth0UserId, id);
+          await this.writeDelete(auth0UserId, id);
         }
         result.succeeded.push(id);
       } catch (error) {
-        result.failed.push({
-          id,
-          reason: error instanceof NotFoundException ? 'not_found' : 'error',
-        });
+        if (error instanceof NotFoundException) {
+          result.failed.push({ id, reason: 'not_found' });
+        } else {
+          this.logger.error(
+            `Error in bulk ${dto.action} of application ${id} for user ${auth0UserId}: ${(error as Error).message}`,
+            (error as Error).stack,
+          );
+          result.failed.push({ id, reason: 'error' });
+        }
       }
     }
+    this.logger.log(
+      `Bulk ${dto.action} of ${dto.ids.length} applications for user ${auth0UserId}: ${result.succeeded.length} succeeded, ${result.failed.length} failed`,
+    );
     return result;
+  }
+
+  /**
+   * The write of {@link updateApplication}, without its logs and error
+   * mapping (a bulk action logs once per request).
+   */
+  private async writeUpdate(
+    auth0UserId: string,
+    applicationId: string,
+    dto: UpdateApplicationDto,
+    cvId?: string,
+  ): Promise<ApplicationWithCv> {
+    const { cv_id: newCvId, ...fields } = dto;
+    const application = await this.prisma.$transaction(async (tx) => {
+      const current = await this.lockApplication(
+        tx,
+        auth0UserId,
+        applicationId,
+        cvId,
+      );
+
+      const data: Prisma.CvApplicationUncheckedUpdateInput = { ...fields };
+      if (fields.application_date) {
+        data.application_date = new Date(fields.application_date);
+      }
+      if (fields.follow_up_date) {
+        data.follow_up_date = new Date(fields.follow_up_date);
+      }
+      if (fields.status && fields.status !== current.status) {
+        // From the stage the current status implies (an open status sets
+        // it), so a status changed without its stage, by a release that
+        // predates the column, does not leave the stage behind.
+        const currentStage = nextApplicationStage(
+          current.status,
+          current.stage,
+        );
+        data.stage = nextApplicationStage(fields.status, currentStage);
+        // Dated after the application's latest event, read under the row
+        // lock, so its history is in time order whatever the clocks or
+        // transaction start times.
+        const latest = await tx.cvApplicationEvent.findFirst({
+          where: { application_id: applicationId },
+          orderBy: { created_at: 'desc' },
+          select: { created_at: true },
+        });
+        data.events = {
+          create: {
+            from_status: current.status,
+            to_status: fields.status,
+            created_at: new Date(
+              Math.max(Date.now(), (latest?.created_at.getTime() ?? 0) + 1),
+            ),
+          },
+        };
+      }
+      if (newCvId !== undefined && newCvId !== current.cv_metadata_id) {
+        // In CV id order, so two opposite moves at once lock the two CVs
+        // in the same order and cannot deadlock.
+        const counts = [
+          { id: newCvId, delta: 1 as const },
+          { id: current.cv_metadata_id, delta: -1 as const },
+        ].flatMap(({ id, delta }) => (id ? [{ id, delta }] : []));
+        counts.sort((a, b) => (a.id < b.id ? -1 : 1));
+        for (const { id, delta } of counts) {
+          await this.addToCvCount(tx, auth0UserId, id, delta);
+        }
+        data.cv_metadata_id = newCvId;
+      }
+
+      return tx.cvApplication.update({
+        where: { id: applicationId },
+        data,
+        include: { cv_metadata: CV_SELECT },
+      });
+    });
+    return withCv(application);
+  }
+
+  /**
+   * The write of {@link deleteApplication}, without its logs and error
+   * mapping (a bulk action logs once per request).
+   */
+  private async writeDelete(
+    auth0UserId: string,
+    applicationId: string,
+    cvId?: string,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const current = await this.lockApplication(
+        tx,
+        auth0UserId,
+        applicationId,
+        cvId,
+      );
+      await tx.cvApplication.delete({ where: { id: applicationId } });
+      if (current.cv_metadata_id) {
+        await this.addToCvCount(tx, auth0UserId, current.cv_metadata_id, -1);
+      }
+      if (current.posting_id) {
+        await tx.userJobState.updateMany({
+          where: {
+            auth0_user_id: auth0UserId,
+            posting_id: current.posting_id,
+            applied_at: { not: null },
+          },
+          data: { applied_at: null },
+        });
+      }
+    });
   }
 
   /** @throws NotFoundException if the CV is not the caller's */
