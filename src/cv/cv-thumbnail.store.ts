@@ -26,6 +26,60 @@ export function cvThumbnailPath(
   return `thumbnails/${sanitizedUserId}/cvs/cv-${cvId}-${now.toString(36)}${extension}`;
 }
 
+/**
+ * True when a storage path is one of this CV's own thumbnails
+ * (`thumbnails/<user>/cvs/cv-<id>.jpg` or `cv-<id>-<time>.webp`). Thumbnails
+ * are only ever signed, replaced or deleted through such a path, never through
+ * a key pointing elsewhere.
+ */
+export function isOwnCvThumbnailPath(
+  storagePath: string,
+  sanitizedUserId: string,
+  cvId: string,
+): boolean {
+  const prefix = `thumbnails/${sanitizedUserId}/cvs/cv-${cvId}`;
+  if (!storagePath.startsWith(prefix)) {
+    return false;
+  }
+  const rest = storagePath.slice(prefix.length);
+  return /^(-[0-9a-z]+)?\.(jpg|webp)$/.test(rest);
+}
+
+/** When a thumbnail file was generated (from its `-<time>.webp` name), or null for older names. */
+export function cvThumbnailGeneratedAt(fileNameOrUrl: string): number | null {
+  const match = /\/cv-[^/]+-([0-9a-z]+)\.webp$/.exec(fileNameOrUrl);
+  if (!match) {
+    return null;
+  }
+  const time = parseInt(match[1], 36);
+  return Number.isFinite(time) ? time : null;
+}
+
+/**
+ * True when a CV's content has something to show (a name, a summary or any
+ * entry): an empty draft keeps the gallery's typeset placeholder instead of a
+ * blank page.
+ */
+export function hasCvContent(content: unknown): boolean {
+  if (!content || typeof content !== 'object') {
+    return false;
+  }
+  return Object.values(content as Record<string, unknown>).some(hasValue);
+}
+
+function hasValue(value: unknown): boolean {
+  if (typeof value === 'string') {
+    return value.trim().length > 0;
+  }
+  if (Array.isArray(value)) {
+    return value.length > 0;
+  }
+  if (value && typeof value === 'object') {
+    return Object.values(value as Record<string, unknown>).some(hasValue);
+  }
+  return false;
+}
+
 /** A CV needs a thumbnail generated when it has none, or an old JPEG one. */
 export function needsCvThumbnail(
   storageKey: string | null | undefined,
@@ -33,21 +87,35 @@ export function needsCvThumbnail(
   return !storageKey || !storageKey.endsWith(CV_THUMBNAIL_EXTENSION);
 }
 
+/** What happened to a thumbnail key save. */
+export type CvThumbnailSave = 'saved' | 'superseded' | 'missing';
+
 /**
  * Saves a CV's thumbnail key with raw SQL, leaving `updated_at` alone (a
- * Prisma update would bump it and move the CV into "Latest"). Returns false
- * when the CV is gone or not the user's.
+ * Prisma update would bump it and move the CV into "Latest"), and only if the
+ * key is still `previousKey`: when two renders of one CV overlap (two
+ * instances), the first to save wins and the other is told it was
+ * `superseded`. `missing` when the CV is gone or not the user's.
  */
 export async function saveCvThumbnailKey(
-  prisma: Pick<PrismaService, '$executeRaw'>,
+  prisma: Pick<PrismaService, '$executeRaw' | '$queryRaw'>,
   auth0UserId: string,
   cvId: string,
   storageKey: string,
-): Promise<boolean> {
+  previousKey: string | null,
+): Promise<CvThumbnailSave> {
   const updated = await prisma.$executeRaw`
     UPDATE "user_content"."cv_metadata"
     SET "thumbnail_storage_location_key" = ${storageKey}
     WHERE "id" = ${cvId} AND "auth0_user_id" = ${auth0UserId}
+      AND "thumbnail_storage_location_key" IS NOT DISTINCT FROM ${previousKey}
   `;
-  return updated > 0;
+  if (updated > 0) {
+    return 'saved';
+  }
+  const rows = await prisma.$queryRaw<Array<{ found: number }>>`
+    SELECT 1 AS found FROM "user_content"."cv_metadata"
+    WHERE "id" = ${cvId} AND "auth0_user_id" = ${auth0UserId}
+  `;
+  return rows.length > 0 ? 'superseded' : 'missing';
 }

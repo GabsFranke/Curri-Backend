@@ -64,7 +64,7 @@ describe('CV bulk actions on a real database (5899)', () => {
     logger,
     {} as never,
     {} as never,
-    {} as never,
+    { cancelPendingGeneration: jest.fn() } as never,
   );
   const bulk = new CvBulkService(asService, cvService, logger);
   let templateId = '';
@@ -571,37 +571,47 @@ describe('CV bulk actions on a real database (5899)', () => {
     });
   });
 
-  it("saves a CV's thumbnail key without touching updated_at, and only for its owner", async () => {
-    const id = await createCv({
-      thumbnail_storage_location_key:
-        'https://example.test/thumbnails/u/cvs/cv-old.jpg',
-    });
+  it("saves a CV's thumbnail key over the key it read, without touching updated_at", async () => {
+    const OLD = 'https://example.test/thumbnails/u/cvs/cv-old.jpg';
+    const NEW = 'https://example.test/thumbnails/u/cvs/cv-new.webp';
+    const id = await createCv({ thumbnail_storage_location_key: OLD });
+    const none = await createCv();
 
+    // Another user's CV, and a missing one.
+    expect(await saveCvThumbnailKey(asService, OTHER, id, NEW, OLD)).toBe(
+      'missing',
+    );
+    expect(
+      await saveCvThumbnailKey(asService, USER, randomUUID(), NEW, OLD),
+    ).toBe('missing');
+    // Saved over the key read; a CV with none takes a null previous key.
+    expect(await saveCvThumbnailKey(asService, USER, id, NEW, OLD)).toBe(
+      'saved',
+    );
+    expect(await saveCvThumbnailKey(asService, USER, none, NEW, null)).toBe(
+      'saved',
+    );
+    // A render that read the old key after another one saved: superseded, nothing written.
     expect(
       await saveCvThumbnailKey(
         asService,
         USER,
         id,
-        'https://example.test/thumbnails/u/cvs/cv-new.webp',
+        'https://example.test/late.webp',
+        OLD,
       ),
-    ).toBe(true);
-    expect(
-      await saveCvThumbnailKey(
-        asService,
-        OTHER,
-        id,
-        'https://example.test/other.webp',
-      ),
-    ).toBe(false);
+    ).toBe('superseded');
 
-    const row = await prisma.cvMetadata.findUniqueOrThrow({
-      where: { id },
-      select: { thumbnail_storage_location_key: true, updated_at: true },
+    const rows = await prisma.cvMetadata.findMany({
+      where: { id: { in: [id, none] } },
+      select: {
+        thumbnail_storage_location_key: true,
+        updated_at: true,
+      },
     });
-    expect(row).toEqual({
-      thumbnail_storage_location_key:
-        'https://example.test/thumbnails/u/cvs/cv-new.webp',
-      updated_at: UPDATED_AT,
-    });
+    expect(rows).toEqual([
+      { thumbnail_storage_location_key: NEW, updated_at: UPDATED_AT },
+      { thumbnail_storage_location_key: NEW, updated_at: UPDATED_AT },
+    ]);
   });
 });

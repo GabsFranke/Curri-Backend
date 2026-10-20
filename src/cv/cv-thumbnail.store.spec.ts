@@ -1,4 +1,10 @@
-import { cvThumbnailPath, needsCvThumbnail } from './cv-thumbnail.store';
+import {
+  cvThumbnailGeneratedAt,
+  cvThumbnailPath,
+  hasCvContent,
+  isOwnCvThumbnailPath,
+  needsCvThumbnail,
+} from './cv-thumbnail.store';
 
 describe('cv-thumbnail.store', () => {
   it('names each generation of a CV thumbnail differently, in WebP by default', () => {
@@ -28,5 +34,50 @@ describe('cv-thumbnail.store', () => {
         'https://storage.googleapis.com/b/thumbnails/u/cvs/cv-1-abc.webp',
       ),
     ).toBe(false);
+  });
+
+  it("recognises only the CV's own thumbnail files", () => {
+    const own = (path: string) => isOwnCvThumbnailPath(path, 'user_1', 'cv-1');
+
+    expect(own('thumbnails/user_1/cvs/cv-cv-1.jpg')).toBe(true);
+    expect(own('thumbnails/user_1/cvs/cv-cv-1-kx3f.webp')).toBe(true);
+    // Another user's, another CV's (even one whose id starts the same), a template's.
+    expect(own('thumbnails/user_2/cvs/cv-cv-1.jpg')).toBe(false);
+    expect(own('thumbnails/user_1/cvs/cv-cv-12.jpg')).toBe(false);
+    expect(own('thumbnails/public/templates/template-1.jpg')).toBe(false);
+    expect(own('thumbnails/user_1/cvs/cv-cv-1-kx3f.webp/../../x.jpg')).toBe(
+      false,
+    );
+  });
+
+  it('reads when a file was generated from its name', () => {
+    const time = Date.UTC(2026, 9, 20);
+    expect(
+      cvThumbnailGeneratedAt(
+        `https://storage.googleapis.com/b/thumbnails/u/cvs/cv-1-${time.toString(36)}.webp`,
+      ),
+    ).toBe(time);
+    expect(cvThumbnailGeneratedAt('thumbnails/u/cvs/cv-1.jpg')).toBeNull();
+    expect(
+      cvThumbnailGeneratedAt('thumbnails/public/templates/template-1.jpg'),
+    ).toBeNull();
+  });
+
+  it('sees content in a name, a summary or any entry, not in an empty draft', () => {
+    const emptyDraft = {
+      about_me: { full_name: '', target_job_title: '', email: '', phone: '' },
+      summary: '  ',
+      experience: [],
+      skills: { categorized: [] },
+    };
+    expect(hasCvContent(emptyDraft)).toBe(false);
+    expect(hasCvContent(null)).toBe(false);
+    expect(
+      hasCvContent({ ...emptyDraft, about_me: { full_name: 'Ana Ruiz' } }),
+    ).toBe(true);
+    expect(hasCvContent({ ...emptyDraft, summary: 'Engineer' })).toBe(true);
+    expect(
+      hasCvContent({ ...emptyDraft, experience: [{ title: 'Dev' }] }),
+    ).toBe(true);
   });
 });

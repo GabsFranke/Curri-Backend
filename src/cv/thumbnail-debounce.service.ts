@@ -2,6 +2,7 @@ import {
   Injectable,
   Inject,
   forwardRef,
+  NotFoundException,
   OnModuleDestroy,
 } from '@nestjs/common';
 import { LoggerService } from '../logger/logger.service';
@@ -18,7 +19,7 @@ interface QueuedGeneration {
   resourceId: string;
   resourceType: 'cv' | 'template';
   run: () => Promise<void>;
-  /** Queued by `ensureCvThumbnail` (none or an old one): a failure backs off. */
+  /** Queued by `ensureCvThumbnail` (the CV list's repair): a failure backs off. */
   ensured: boolean;
 }
 
@@ -29,16 +30,20 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
   private diagnosticInterval: NodeJS.Timeout;
 
   /**
-   * Generations wait here and run one at a time: each launches Puppeteer, and
-   * opening a gallery can ask for many thumbnails at once.
+   * Generations wait in two lanes and run one at a time (each launches
+   * Puppeteer): changes (an edit, a template) first and never dropped, then
+   * the CV list's repairs, which can be many after a deploy and are capped.
    */
-  private readonly queue: QueuedGeneration[] = [];
+  private readonly changeLane: QueuedGeneration[] = [];
+  private readonly repairLane: QueuedGeneration[] = [];
   private readonly queuedIds = new Set<string>();
   private readonly runningIds = new Set<string>();
   private draining = false;
-  /** Beyond this many waiting generations new ones are dropped (a later list asks again). */
-  private readonly MAX_QUEUED = 500;
-  /** When an ensured CV thumbnail failed: it is not ensured again for a while. */
+  /** Set on shutdown: nothing new is queued or started. */
+  private stopped = false;
+  /** Beyond this many waiting repairs new ones are dropped (a later list asks again). */
+  private readonly MAX_QUEUED_REPAIRS = 500;
+  /** When a repair failed: the CV is not repaired again for a while. */
   private readonly ensureFailedAt = new Map<string, number>();
   private readonly ENSURE_FAILURE_BACKOFF_MS = 30 * 60 * 1000; // 30 minutes
 
@@ -65,6 +70,7 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
     if (this.diagnosticInterval) {
       clearInterval(this.diagnosticInterval);
     }
+    this.stopped = true;
     this.clearAll();
   }
 
@@ -74,15 +80,16 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
    */
   scheduleCvThumbnailGeneration(auth0UserId: string, cvId: string): void {
     this.scheduleGeneration(cvId, 'cv', () =>
-      this.generateCvThumbnail(auth0UserId, cvId),
+      this.generateCvThumbnail(auth0UserId, cvId, false),
     );
   }
 
   /**
-   * Generates a CV's thumbnail soon, without the 2-minute wait, unless one is
-   * already scheduled, queued or running for it, or an ensured one failed in
-   * the last 30 minutes. For CVs that have no thumbnail or an old one: the CV
-   * list asks for them, which also repairs timers lost to a restart.
+   * Repairs a CV's thumbnail soon, without the 2-minute wait, unless a
+   * generation is already scheduled, queued or running for it, or a repair
+   * failed in the last 30 minutes. For CVs the list finds with no thumbnail
+   * or an old one (which also covers timers lost to a restart); the
+   * generation checks again first, since another instance may have done it.
    */
   ensureCvThumbnail(auth0UserId: string, cvId: string): void {
     if (
@@ -102,19 +109,29 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
     this.enqueue({
       resourceId: cvId,
       resourceType: 'cv',
-      run: () => this.generateCvThumbnail(auth0UserId, cvId),
+      run: () => this.generateCvThumbnail(auth0UserId, cvId, true),
       ensured: true,
     });
   }
 
-  /** Generates and saves a CV's thumbnail; throws when it failed, so the queue logs it. */
+  /**
+   * Generates and saves a CV's thumbnail; throws when it failed, so the queue
+   * logs it. A CV deleted meanwhile is skipped, not a failure.
+   */
   private async generateCvThumbnail(
     auth0UserId: string,
     cvId: string,
+    onlyIfNeeded: boolean,
   ): Promise<void> {
     this.logger.log(`Generating CV thumbnail for CV ${cvId}`);
-    const result = await this.cvService.generateCvThumbnail(auth0UserId, cvId);
+    const result = await this.cvService.generateCvThumbnail(auth0UserId, cvId, {
+      onlyIfNeeded,
+    });
     if (!result.success) {
+      if (result.error instanceof NotFoundException) {
+        this.logger.log(`Skipped the thumbnail of CV ${cvId}: it is gone`);
+        return;
+      }
       throw result.error;
     }
   }
@@ -175,21 +192,39 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
     );
   }
 
-  /** Adds a generation to the queue (once per resource) and starts the queue. */
+  /**
+   * Queues a generation (once per resource) and starts the queue. A change
+   * for a resource waiting as a repair moves it to the change lane.
+   */
   private enqueue(item: QueuedGeneration): void {
-    if (this.queuedIds.has(item.resourceId)) {
-      // Already waiting: it renders the resource as it is when its turn comes.
+    if (this.stopped) {
       return;
     }
-    if (this.queue.length >= this.MAX_QUEUED) {
+    if (this.queuedIds.has(item.resourceId)) {
+      const waitingRepair = this.repairLane.findIndex(
+        (queued) => queued.resourceId === item.resourceId,
+      );
+      if (!item.ensured && waitingRepair !== -1) {
+        this.repairLane.splice(waitingRepair, 1);
+        this.changeLane.push(item);
+      }
+      // Otherwise already waiting: it renders the resource as it is when its turn comes.
+      return;
+    }
+    if (item.ensured && this.repairLane.length >= this.MAX_QUEUED_REPAIRS) {
       this.logger.warn(
-        `Thumbnail queue full (${this.MAX_QUEUED}); skipped ${item.resourceType} ${item.resourceId}`,
+        `Thumbnail repair queue full (${this.MAX_QUEUED_REPAIRS}); skipped ${item.resourceType} ${item.resourceId}`,
       );
       return;
     }
-    this.queue.push(item);
+    (item.ensured ? this.repairLane : this.changeLane).push(item);
     this.queuedIds.add(item.resourceId);
     void this.drain();
+  }
+
+  /** The next generation to run: changes before repairs. */
+  private nextGeneration(): QueuedGeneration | undefined {
+    return this.changeLane.shift() ?? this.repairLane.shift();
   }
 
   /** Runs the queued generations one at a time until the queue is empty. */
@@ -199,7 +234,7 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
     }
     this.draining = true;
     try {
-      let item = this.queue.shift();
+      let item = this.stopped ? undefined : this.nextGeneration();
       while (item) {
         this.queuedIds.delete(item.resourceId);
         this.runningIds.add(item.resourceId);
@@ -207,7 +242,7 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
           await item.run();
           this.ensureFailedAt.delete(item.resourceId);
           this.logger.log(
-            `Successfully generated thumbnail for ${item.resourceType} ${item.resourceId}`,
+            `Thumbnail generation done for ${item.resourceType} ${item.resourceId}`,
           );
         } catch (error) {
           if (item.ensured) {
@@ -222,7 +257,7 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
         } finally {
           this.runningIds.delete(item.resourceId);
         }
-        item = this.queue.shift();
+        item = this.stopped ? undefined : this.nextGeneration();
       }
     } finally {
       this.draining = false;
@@ -230,7 +265,8 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
   }
 
   /**
-   * Cancel pending thumbnail generation for a resource
+   * Cancels a resource's scheduled and queued generations (e.g. a CV being
+   * deleted). One already running finishes on its own.
    */
   cancelPendingGeneration(resourceId: string): void {
     const existing = this.debounceMap.get(resourceId);
@@ -241,6 +277,17 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
         `Cancelled pending ${existing.resourceType} thumbnail generation for ${resourceId}`,
       );
     }
+    if (this.queuedIds.delete(resourceId)) {
+      for (const lane of [this.changeLane, this.repairLane]) {
+        const index = lane.findIndex(
+          (queued) => queued.resourceId === resourceId,
+        );
+        if (index !== -1) {
+          lane.splice(index, 1);
+        }
+      }
+    }
+    this.ensureFailedAt.delete(resourceId);
   }
 
   /**
@@ -281,7 +328,8 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
     }
     this.debounceMap.clear();
     // Not the one running: it finishes on its own.
-    this.queue.length = 0;
+    this.changeLane.length = 0;
+    this.repairLane.length = 0;
     this.queuedIds.clear();
     this.logger.debug('Cleared all pending thumbnail generations');
   }
@@ -298,7 +346,7 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
     const entries = Array.from(this.debounceMap.values());
     return {
       pendingCount: entries.length,
-      queuedCount: this.queue.length,
+      queuedCount: this.changeLane.length + this.repairLane.length,
       cvCount: entries.filter((e) => e.resourceType === 'cv').length,
       templateCount: entries.filter((e) => e.resourceType === 'template')
         .length,

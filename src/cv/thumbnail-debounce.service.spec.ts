@@ -1,10 +1,14 @@
-import { InternalServerErrorException } from '@nestjs/common';
+import {
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import { failure, success } from '../common/types/result.type';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 
 describe('ThumbnailDebounceService', () => {
   const MINUTE = 60 * 1000;
   let generateCvThumbnail: jest.Mock;
+  let generateAndUploadThumbnail: jest.Mock;
   let service: ThumbnailDebounceService;
 
   /** Lets queued promise callbacks run (the queue awaits each generation). */
@@ -19,12 +23,17 @@ describe('ThumbnailDebounceService', () => {
     return { promise, finish: () => finish() };
   };
 
+  /** The CV ids generated so far, in order. */
+  const generatedIds = () =>
+    generateCvThumbnail.mock.calls.map(([, cvId]) => cvId as string);
+
   beforeEach(() => {
     jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
     generateCvThumbnail = jest.fn().mockResolvedValue(success('url'));
+    generateAndUploadThumbnail = jest.fn().mockResolvedValue(undefined);
     service = new ThumbnailDebounceService(
       { generateCvThumbnail } as never,
-      { generateAndUploadThumbnail: jest.fn() } as never,
+      { generateAndUploadThumbnail } as never,
       {
         log: jest.fn(),
         debug: jest.fn(),
@@ -49,11 +58,12 @@ describe('ThumbnailDebounceService', () => {
 
     jest.advanceTimersByTime(1);
     await flush();
-    expect(generateCvThumbnail).toHaveBeenCalledTimes(1);
-    expect(generateCvThumbnail).toHaveBeenCalledWith('user', 'cv-1');
+    expect(generateCvThumbnail.mock.calls).toEqual([
+      ['user', 'cv-1', { onlyIfNeeded: false }],
+    ]);
   });
 
-  it('generates an ensured thumbnail at once, and only once while it is queued or running', async () => {
+  it('repairs at once, asking the generation to check first, and only once while queued or running', async () => {
     const first = pending();
     generateCvThumbnail.mockReturnValueOnce(first.promise);
 
@@ -61,7 +71,9 @@ describe('ThumbnailDebounceService', () => {
     service.ensureCvThumbnail('user', 'cv-1');
     await flush();
     service.ensureCvThumbnail('user', 'cv-1');
-    expect(generateCvThumbnail).toHaveBeenCalledTimes(1);
+    expect(generateCvThumbnail.mock.calls).toEqual([
+      ['user', 'cv-1', { onlyIfNeeded: true }],
+    ]);
 
     first.finish();
     await flush();
@@ -79,25 +91,66 @@ describe('ThumbnailDebounceService', () => {
     expect(generateCvThumbnail).not.toHaveBeenCalled();
   });
 
-  it('runs one generation at a time, in order', async () => {
+  it('runs one generation at a time, changes before repairs', async () => {
     const first = pending();
     generateCvThumbnail.mockReturnValueOnce(first.promise);
-
-    service.ensureCvThumbnail('user', 'cv-1');
-    service.ensureCvThumbnail('user', 'cv-2');
+    service.ensureCvThumbnail('user', 'repair-1');
     await flush();
-    expect(generateCvThumbnail.mock.calls).toEqual([['user', 'cv-1']]);
+
+    service.ensureCvThumbnail('user', 'repair-2');
+    service.scheduleCvThumbnailGeneration('user', 'edited');
+    service.scheduleTemplateThumbnailGeneration('template-1');
+    jest.advanceTimersByTime(2 * MINUTE);
+    await flush();
+    expect(generatedIds()).toEqual(['repair-1']);
 
     first.finish();
     await flush();
-    expect(generateCvThumbnail.mock.calls).toEqual([
-      ['user', 'cv-1'],
-      ['user', 'cv-2'],
-    ]);
+    expect(generatedIds()).toEqual(['repair-1', 'edited', 'repair-2']);
+    // The template ran between the two, through the same queue.
+    expect(generateAndUploadThumbnail).toHaveBeenCalledWith('template-1');
     expect(service.getStatus().queuedCount).toBe(0);
   });
 
-  it('waits 30 minutes before ensuring a CV whose ensured thumbnail failed', async () => {
+  it('moves a CV waiting as a repair ahead when it is edited', async () => {
+    const first = pending();
+    generateCvThumbnail.mockReturnValueOnce(first.promise);
+    service.ensureCvThumbnail('user', 'running');
+    await flush();
+    service.ensureCvThumbnail('user', 'repair');
+    service.ensureCvThumbnail('user', 'both');
+    service.scheduleCvThumbnailGeneration('user', 'both');
+    jest.advanceTimersByTime(2 * MINUTE);
+
+    first.finish();
+    await flush();
+    expect(generatedIds()).toEqual(['running', 'both', 'repair']);
+    expect(generateCvThumbnail.mock.calls[1]).toEqual([
+      'user',
+      'both',
+      { onlyIfNeeded: false },
+    ]);
+  });
+
+  it('caps waiting repairs at 500 but never drops a change', async () => {
+    const first = pending();
+    generateCvThumbnail.mockReturnValueOnce(first.promise);
+    service.ensureCvThumbnail('user', 'running');
+    await flush();
+
+    for (let i = 0; i < 501; i++) {
+      service.ensureCvThumbnail('user', `cv-${i}`);
+    }
+    service.scheduleCvThumbnailGeneration('user', 'edited');
+    jest.advanceTimersByTime(2 * MINUTE);
+    expect(service.getStatus().queuedCount).toBe(501);
+
+    first.finish();
+    await flush();
+    expect(generatedIds()[1]).toBe('edited');
+  });
+
+  it('waits 30 minutes before repairing a CV whose repair failed', async () => {
     generateCvThumbnail.mockResolvedValueOnce(
       failure(new InternalServerErrorException('Puppeteer crashed')),
     );
@@ -114,7 +167,7 @@ describe('ThumbnailDebounceService', () => {
     expect(generateCvThumbnail).toHaveBeenCalledTimes(2);
   });
 
-  it('still generates after an edit when an ensured thumbnail failed', async () => {
+  it('still generates after an edit when a repair failed', async () => {
     generateCvThumbnail.mockResolvedValueOnce(
       failure(new InternalServerErrorException('Puppeteer crashed')),
     );
@@ -127,18 +180,40 @@ describe('ThumbnailDebounceService', () => {
     expect(generateCvThumbnail).toHaveBeenCalledTimes(2);
   });
 
-  it('drops new generations once 500 are waiting', async () => {
+  it('treats a CV deleted meanwhile as done, not as a failure', async () => {
+    generateCvThumbnail.mockResolvedValueOnce(
+      failure(new NotFoundException('gone')),
+    );
+    service.ensureCvThumbnail('user', 'cv-1');
+    await flush();
+
+    service.ensureCvThumbnail('user', 'cv-1');
+    await flush();
+    expect(generateCvThumbnail).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels a CV's scheduled and queued generations", async () => {
     const first = pending();
     generateCvThumbnail.mockReturnValueOnce(first.promise);
     service.ensureCvThumbnail('user', 'running');
     await flush();
+    service.ensureCvThumbnail('user', 'queued');
+    service.scheduleCvThumbnailGeneration('user', 'scheduled');
 
-    for (let i = 0; i < 501; i++) {
-      service.ensureCvThumbnail('user', `cv-${i}`);
-    }
-    expect(service.getStatus().queuedCount).toBe(500);
-
+    service.cancelPendingGeneration('queued');
+    service.cancelPendingGeneration('scheduled');
+    jest.advanceTimersByTime(2 * MINUTE);
     first.finish();
     await flush();
+
+    expect(generatedIds()).toEqual(['running']);
+  });
+
+  it('queues and starts nothing after shutdown', async () => {
+    service.onModuleDestroy();
+    service.ensureCvThumbnail('user', 'cv-1');
+    await flush();
+
+    expect(generateCvThumbnail).not.toHaveBeenCalled();
   });
 });

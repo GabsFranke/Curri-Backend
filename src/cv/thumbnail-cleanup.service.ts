@@ -3,6 +3,10 @@ import { PrismaService } from '../database/prisma.service';
 import type { StorageService } from '../storage/storage.service.interface';
 import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 import { LoggerService } from '../logger/logger.service';
+import { cvThumbnailGeneratedAt } from './cv-thumbnail.store';
+
+/** A CV thumbnail file this young may be uploaded but not saved on its CV yet: kept. */
+const RECENT_THUMBNAIL_MS = 24 * 60 * 60 * 1000;
 
 export interface CleanupResult {
   totalOrphaned: number;
@@ -44,14 +48,32 @@ export class ThumbnailCleanupService {
       `Found ${templates.length} templates with ${validThumbnailUrls.size} valid thumbnails`,
     );
 
+    // CV thumbnails live under thumbnails/ too: the ones CVs point to are valid
+    const cvs = await this.prisma.cvMetadata.findMany({
+      where: { thumbnail_storage_location_key: { not: null } },
+      select: { thumbnail_storage_location_key: true },
+    });
+    for (const cv of cvs) {
+      if (cv.thumbnail_storage_location_key) {
+        validThumbnailUrls.add(cv.thumbnail_storage_location_key);
+      }
+    }
+    this.logger.log(`Found ${cvs.length} CVs with a thumbnail`);
+
     // List all files in thumbnails directory
     const allThumbnails = await this.storageService.listFiles('thumbnails/');
     this.logger.log(`Found ${allThumbnails.length} thumbnail files in storage`);
 
-    // Find orphaned thumbnails
-    const orphanedThumbnails = allThumbnails.filter(
-      (fileUrl) => !validThumbnailUrls.has(fileUrl),
-    );
+    // Find orphaned thumbnails (not a file generated in the last day, whose
+    // CV may not point to it yet)
+    const now = Date.now();
+    const orphanedThumbnails = allThumbnails.filter((fileUrl) => {
+      if (validThumbnailUrls.has(fileUrl)) {
+        return false;
+      }
+      const generatedAt = cvThumbnailGeneratedAt(fileUrl);
+      return generatedAt === null || now - generatedAt > RECENT_THUMBNAIL_MS;
+    });
 
     this.logger.log(
       `Identified ${orphanedThumbnails.length} orphaned thumbnails`,

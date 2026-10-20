@@ -40,6 +40,8 @@ import {
   CV_THUMBNAIL_WEBP_QUALITY,
   CV_THUMBNAIL_WIDTH,
   cvThumbnailPath,
+  hasCvContent,
+  isOwnCvThumbnailPath,
   needsCvThumbnail,
   saveCvThumbnailKey,
 } from './cv-thumbnail.store';
@@ -258,11 +260,14 @@ export class CvService {
       this.logger.log(
         `Saved CV job context - title: ${newCv.job_title}, company: ${newCv.company_name}, url: ${newCv.job_post_url}`,
       );
-      // A new CV gets its thumbnail too; the AI's first writes push it back.
-      this.thumbnailDebounceService.scheduleCvThumbnailGeneration(
-        auth0_user_id,
-        newCv.id,
-      );
+      // A new CV with content gets its thumbnail too (an empty draft gets one
+      // with the AI's first writes, which schedule it).
+      if (hasCvContent(finalContent)) {
+        this.thumbnailDebounceService.scheduleCvThumbnailGeneration(
+          auth0_user_id,
+          newCv.id,
+        );
+      }
       return success(newCv);
     } catch (error) {
       if (error instanceof HttpException) {
@@ -882,7 +887,14 @@ export class CvService {
       cvs.map(async (cv) => {
         let thumbnailUrl: string | null = null;
 
-        if (cv.thumbnail_storage_location_key) {
+        if (
+          cv.thumbnail_storage_location_key &&
+          this.isOwnThumbnailKey(
+            auth0_user_id,
+            cv.id,
+            cv.thumbnail_storage_location_key,
+          )
+        ) {
           try {
             thumbnailUrl = await this.storageService.getCacheableUrl(
               cv.thumbnail_storage_location_key,
@@ -902,9 +914,17 @@ export class CvService {
       }),
     );
 
-    // CVs with no thumbnail (a timer lost to a restart) or an old JPEG one get one generated.
+    // CVs with content and no thumbnail (a timer lost to a restart), an old
+    // JPEG one or a key that is not theirs get one generated.
     for (const cv of cvs) {
-      if (needsCvThumbnail(cv.thumbnail_storage_location_key)) {
+      if (
+        this.needsThumbnail(
+          auth0_user_id,
+          cv.id,
+          cv.thumbnail_storage_location_key,
+        ) &&
+        hasCvContent(cv.preview_content)
+      ) {
         this.thumbnailDebounceService.ensureCvThumbnail(auth0_user_id, cv.id);
       }
     }
@@ -1246,7 +1266,14 @@ export class CvService {
     }
     const cvMetadata = cvMetadataResult.data;
 
-    if (!cvMetadata.thumbnail_storage_location_key) {
+    if (
+      !cvMetadata.thumbnail_storage_location_key ||
+      !this.isOwnThumbnailKey(
+        auth0_user_id,
+        cvId,
+        cvMetadata.thumbnail_storage_location_key,
+      )
+    ) {
       throw new NotFoundException(`CV ${cvId} does not have a thumbnail`);
     }
 
@@ -1423,10 +1450,6 @@ export class CvService {
       if (updateDto.tags !== undefined) {
         dataToUpdate.tags = updateDto.tags;
       }
-      if (updateDto.thumbnail_storage_location_key !== undefined) {
-        dataToUpdate.thumbnail_storage_location_key =
-          updateDto.thumbnail_storage_location_key;
-      }
       if (updateDto.job_description !== undefined) {
         dataToUpdate.job_description = updateDto.job_description;
       }
@@ -1571,20 +1594,16 @@ export class CvService {
         }
       }
 
-      // Delete thumbnail from storage if it exists
+      // No thumbnail generation for a CV about to go
+      this.thumbnailDebounceService.cancelPendingGeneration(cvId);
+
+      // Delete its thumbnail file, if it has one of its own (a failure is only logged)
       if (cvMetadata.thumbnail_storage_location_key) {
-        try {
-          const thumbnailPath = this.storageService.getPathFromUrl(
-            cvMetadata.thumbnail_storage_location_key,
-          );
-          await this.storageService.delete(thumbnailPath);
-          this.logger.log(`Deleted thumbnail for CV ${cvId}`);
-        } catch (thumbnailError) {
-          // Log but don't fail the deletion - thumbnail might already be gone
-          this.logger.warn(
-            `Could not delete thumbnail for CV ${cvId}: ${thumbnailError instanceof Error ? thumbnailError.message : 'Unknown error'}`,
-          );
-        }
+        await this.deleteThumbnailFile(
+          auth0_user_id,
+          cvId,
+          cvMetadata.thumbnail_storage_location_key,
+        );
       }
 
       await this.prisma.cvMetadata.delete({
@@ -1857,8 +1876,15 @@ export class CvService {
         `Created new CV with ID: ${newCv.id} as a duplicate of ${cvId}`,
       );
 
-      // Copy thumbnail if original has one
-      if (originalCv.thumbnail_storage_location_key) {
+      // Copy thumbnail if original has one of its own
+      if (
+        originalCv.thumbnail_storage_location_key &&
+        this.isOwnThumbnailKey(
+          auth0_user_id,
+          cvId,
+          originalCv.thumbnail_storage_location_key,
+        )
+      ) {
         this.logger.log(
           `Original CV has a thumbnail. Copying it for new CV ${newCv.id}`,
         );
@@ -1915,10 +1941,16 @@ export class CvService {
    * Generate and store CV thumbnail
    * Public method that can be called by ThumbnailDebounceService
    */
+  /**
+   * Renders and saves a CV's thumbnail. With `onlyIfNeeded` (the CV list's
+   * repair) it does nothing, and returns null, when the CV has a current
+   * thumbnail by now (another instance made it) or nothing to show.
+   */
   async generateCvThumbnail(
     auth0_user_id: string,
     cvId: string,
-  ): Promise<Result<string, HttpException>> {
+    options: { onlyIfNeeded?: boolean } = {},
+  ): Promise<Result<string | null, HttpException>> {
     this.logger.log(`Generating thumbnail for CV ${cvId}`);
 
     try {
@@ -1941,6 +1973,15 @@ export class CvService {
             `CV with ID ${cvId} or its template not found.`,
           ),
         );
+      }
+
+      const previousKey = cvWithTemplate.thumbnail_storage_location_key;
+      if (
+        options.onlyIfNeeded &&
+        (!this.needsThumbnail(auth0_user_id, cvId, previousKey) ||
+          !hasCvContent(cvWithTemplate.preview_content))
+      ) {
+        return success(null);
       }
 
       // Get composed template (layout + sections)
@@ -2006,25 +2047,28 @@ export class CvService {
         `Uploaded thumbnail for CV ${cvId} to ${uploadResult.path}`,
       );
 
-      // Without touching updated_at: a new thumbnail is not a change to the CV
+      // Without touching updated_at (a new thumbnail is not a change to the
+      // CV), and only over the key read above
       const saved = await saveCvThumbnailKey(
         this.prisma,
         auth0_user_id,
         cvId,
         uploadResult.url,
+        previousKey,
       );
-      if (!saved) {
-        // The CV was deleted meanwhile: drop the file just uploaded
-        await this.deleteThumbnailFile(uploadResult.url, cvId);
-        return failure(new NotFoundException(`CV with ID ${cvId} not found.`));
+      if (saved !== 'saved') {
+        // Deleted meanwhile, or another render saved first: drop this file
+        await this.deleteThumbnailFile(auth0_user_id, cvId, uploadResult.url);
+        return saved === 'missing'
+          ? failure(new NotFoundException(`CV with ID ${cvId} not found.`))
+          : success(null);
       }
 
       this.logger.log(`Successfully updated CV ${cvId} with thumbnail URL`);
 
       // The previous thumbnail file is no longer referenced
-      const previousKey = cvWithTemplate.thumbnail_storage_location_key;
       if (previousKey && previousKey !== uploadResult.url) {
-        await this.deleteThumbnailFile(previousKey, cvId);
+        await this.deleteThumbnailFile(auth0_user_id, cvId, previousKey);
       }
 
       return success(uploadResult.url);
@@ -2046,11 +2090,51 @@ export class CvService {
     }
   }
 
-  /** Deletes a thumbnail file; a failure is only logged (the orphan cleanup finds it later). */
-  private async deleteThumbnailFile(
-    storageKey: string,
+  /** True when a stored key is one of this CV's own thumbnail files (see isOwnCvThumbnailPath). */
+  private isOwnThumbnailKey(
+    auth0UserId: string,
     cvId: string,
+    storageKey: string,
+  ): boolean {
+    try {
+      return isOwnCvThumbnailPath(
+        this.storageService.getPathFromUrl(storageKey),
+        sanitizeUserIdForStorage(auth0UserId),
+        cvId,
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  /** A CV needs a thumbnail when it has none, an old JPEG one, or a key that is not its own. */
+  private needsThumbnail(
+    auth0UserId: string,
+    cvId: string,
+    storageKey: string | null,
+  ): boolean {
+    return (
+      !storageKey ||
+      needsCvThumbnail(storageKey) ||
+      !this.isOwnThumbnailKey(auth0UserId, cvId, storageKey)
+    );
+  }
+
+  /**
+   * Deletes one of this CV's own thumbnail files (any other key is left
+   * alone); a failure is only logged (the weekly orphan cleanup finds it).
+   */
+  private async deleteThumbnailFile(
+    auth0UserId: string,
+    cvId: string,
+    storageKey: string,
   ): Promise<void> {
+    if (!this.isOwnThumbnailKey(auth0UserId, cvId, storageKey)) {
+      this.logger.warn(
+        `Not deleting thumbnail key of CV ${cvId}: not one of its thumbnail files`,
+      );
+      return;
+    }
     try {
       await this.storageService.delete(
         this.storageService.getPathFromUrl(storageKey),

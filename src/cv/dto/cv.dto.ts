@@ -297,6 +297,7 @@ export class UpdateCvMetadataDto extends PartialType(
     'error_message', // Usually managed by the system
     'application_count', // Managed by the system
     'last_downloaded_at', // Will be defined with proper validation below
+    'thumbnail_storage_location_key', // Written only by thumbnail generation: a stored key is signed and later deleted
     'seniority', // Derived from job_title
     'role_category', // Written by Tailor CV only
   ] as const),
