@@ -17,6 +17,7 @@ import {
 } from '../shared/llm/untrusted-text.util';
 import { cleanModelText } from '../shared/matching/match-judge.reply';
 import { queryKey } from '../shared/query-dedupe.util';
+import { MAX_SUGGEST_REQUEST_LENGTH } from './draft/dto/draft.dto';
 
 /** Most queries one build writes ("Build from my profile", the first visit). */
 export const MAX_BUILT_QUERIES = 7;
@@ -182,8 +183,10 @@ export function dedupeQueries(
  * The user message of a suggest or build call: today's date (UTC) on its
  * own line, the whole profile (`buildProfileInput`, already fenced and
  * without personal details), the existing queries fenced as untrusted, what
- * to write in each non-English Location language (their codes come from
- * validated Locations, not from the user's text), and how many to return.
+ * the candidate says they are looking for (suggest only, fenced, when they
+ * wrote something), what to write in each non-English Location language
+ * (their codes come from validated Locations, not from the user's text),
+ * and how many to return.
  */
 export function buildSuggestMessage(
   profileInput: string,
@@ -191,6 +194,7 @@ export function buildSuggestMessage(
   languages: readonly string[],
   count: number,
   today: Date,
+  request = '',
 ): string {
   const queries = existing
     .map((query) => sanitizeUntrustedText(query, PROMPT_QUERY_MAX_CHARS))
@@ -200,6 +204,12 @@ export function buildSuggestMessage(
     profileInput,
     wrapUntrusted('existing_queries', JSON.stringify(queries)),
   ];
+  const wanted = sanitizeUntrustedText(request, MAX_SUGGEST_REQUEST_LENGTH);
+  if (wanted) {
+    parts.push(
+      `What the candidate is looking for, in their words:\n${wrapUntrusted('request', wanted)}`,
+    );
+  }
   if (languages.length > 0) {
     const names = languages
       .map((language) => `${languageName(language)} (${language})`)
@@ -219,15 +229,16 @@ export function buildSuggestMessage(
 
 /**
  * Characters one suggest or build call sends: the system prompt plus the
- * user message for `profileInput`, `existing`, the draft `locations` and
- * `count`, built by the same path as the call. Sizes the billing estimate
- * without an LLM call.
+ * user message for `profileInput`, `existing`, the draft `locations`,
+ * `count` and the suggest `request`, built by the same path as the call.
+ * Sizes the billing estimate without an LLM call.
  */
 export function suggestPromptChars(
   profileInput: string,
   existing: readonly string[],
   locations: readonly string[],
   count: number,
+  request = '',
 ): number {
   return (
     SUGGEST_SYSTEM_PROMPT.length +
@@ -238,6 +249,7 @@ export function suggestPromptChars(
       count,
       // Every date of years 1000 to 9999 has the same length.
       new Date(0),
+      request,
     ).length
   );
 }
@@ -327,6 +339,8 @@ export class QueryBuilderService {
    *
    * @param profileInput - `buildProfileInput` of the user's ACTIVE items
    * @param today - the date the message names (UTC)
+   * @param request - what the candidate says they are looking for (suggest
+   *   only); blank for none
    * @throws when the model call itself fails (nothing was consumed)
    */
   async suggestQueries(
@@ -335,6 +349,7 @@ export class QueryBuilderService {
     count: number,
     locations: readonly string[] = [],
     today: Date = new Date(),
+    request = '',
   ): Promise<QuerySuggestions> {
     const limit = Math.max(0, count);
     if (limit === 0) {
@@ -352,6 +367,7 @@ export class QueryBuilderService {
       localLanguages(locations),
       limit,
       today,
+      request,
     );
 
     const response = await withThrottleRetry(

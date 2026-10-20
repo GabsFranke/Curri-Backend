@@ -3,6 +3,7 @@ import { validate } from 'class-validator';
 import {
   BuildQueriesRequestDto,
   PutSearchDraftRequestDto,
+  SuggestQueriesRequestDto,
 } from '../dashboard/draft/dto/draft.dto';
 import {
   FeedQueryDto,
@@ -436,6 +437,33 @@ describe('BuildQueriesRequestDto', () => {
     expect(
       (await check(BuildQueriesRequestDto, { mode: 'append' })).errors,
     ).toContain('mode');
+  });
+});
+
+describe('SuggestQueriesRequestDto', () => {
+  it('takes no request, a blank one, or up to 300 characters, trimmed', async () => {
+    expect((await check(SuggestQueriesRequestDto, {})).errors).toEqual([]);
+    expect(
+      (await check(SuggestQueriesRequestDto, { request: '   ' })).value.request,
+    ).toBe('');
+    const { value, errors } = await check(SuggestQueriesRequestDto, {
+      request: `  ${'a'.repeat(300)}  `,
+    });
+    expect(errors).toEqual([]);
+    expect(value.request).toBe('a'.repeat(300));
+  });
+
+  it('rejects a longer request, a non-string and unknown fields', async () => {
+    expect(
+      (await check(SuggestQueriesRequestDto, { request: 'a'.repeat(301) }))
+        .errors,
+    ).toContain('request');
+    expect(
+      (await check(SuggestQueriesRequestDto, { request: ['a', 'b'] })).errors,
+    ).toContain('request');
+    expect(
+      (await check(SuggestQueriesRequestDto, { prompt: 'x' })).errors,
+    ).toContain('prompt');
   });
 });
 

@@ -337,8 +337,9 @@ export class JobsBillingService {
   /**
    * Estimated cost of one fast-model suggest or build call for the
    * profile block `profileInput` (`buildProfileInput`), the user's
-   * `existing` queries and the draft `locations`, asking for `count`
-   * queries: the prompt the call will send ({@link suggestPromptChars}), and
+   * `existing` queries, the draft `locations` and the suggest `request`,
+   * asking for `count` queries: the prompt the call will send
+   * ({@link suggestPromptChars}), and
    * {@link SUGGEST_COMPLETION_TOKENS_PER_QUERY} per query (never fewer than
    * {@link MAX_SUGGESTIONS}), twice that with a Chinese, Japanese or Korean
    * Location language. Makes no LLM call.
@@ -348,6 +349,7 @@ export class JobsBillingService {
     existing: string[],
     locations: readonly string[],
     count: number,
+    request = '',
   ): number {
     const scriptFactor = localLanguages(locations).some((language) =>
       UNSPACED_SCRIPT_LANGUAGES.has(language),
@@ -362,7 +364,7 @@ export class JobsBillingService {
       .calculateCostInCents({
         model: this.modelName('fast'),
         promptTokens: tokensOf(
-          suggestPromptChars(profileInput, existing, locations, count),
+          suggestPromptChars(profileInput, existing, locations, count, request),
         ),
         completionTokens: withHeadroom(completion),
       })

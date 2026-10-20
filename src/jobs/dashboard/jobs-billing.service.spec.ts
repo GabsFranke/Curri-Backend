@@ -581,6 +581,24 @@ describe('JobsBillingService', () => {
         );
       });
 
+      it('counts what the user is looking for in the prompt', () => {
+        const request = 'remote fintech backend roles, no agencies';
+        service.estimateSuggestCostCents(profileInput, existing, [], 3);
+        service.estimateSuggestCostCents(
+          profileInput,
+          existing,
+          [],
+          3,
+          request,
+        );
+
+        const [without, withRequest] = pricedOn('fast-model');
+        expect(withRequest.promptTokens).toBe(
+          tokensOf(suggestPromptChars(profileInput, existing, [], 3, request)),
+        );
+        expect(withRequest.promptTokens).toBeGreaterThan(without.promptTokens);
+      });
+
       it('covers a live suggest call within 2x (a 750-char profile, 5 queries, Argentina: 619 prompt and 228 completion tokens)', () => {
         const live = `<profile>\n${'x'.repeat(729)}\n</profile>`;
         const queries = [
