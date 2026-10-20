@@ -23,10 +23,10 @@ export const CV_BULK_DELETE_CONCURRENCY = 5;
  * `POST /cvs/bulk`: one action on several of the caller's CVs, answered per
  * CV. Ids that are not the caller's fail as `not_found`, exactly like
  * missing ones, and so do CVs deleted while the request runs. Delete goes
- * through {@link CvService.deleteCv}, so storage cleanup and the
- * application cascade are those of a single delete. Every other action is
- * one raw UPDATE that leaves `updated_at` alone: organizing CVs does not
- * move them in a list sorted by it.
+ * through {@link CvService.deleteCv}, so storage cleanup is that of a
+ * single delete (the CV's applications stay, without a CV). Every other
+ * action is one raw UPDATE that leaves `updated_at` alone: organizing CVs
+ * does not move them in a list sorted by it.
  */
 @Injectable()
 export class CvBulkService {

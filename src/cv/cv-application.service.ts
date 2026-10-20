@@ -65,6 +65,7 @@ export class CvApplicationService {
         // Create the application
         const application = await tx.cvApplication.create({
           data: {
+            auth0_user_id: auth0UserId,
             cv_metadata_id: cvId,
             company_name: dto.company_name,
             job_title: dto.job_title,

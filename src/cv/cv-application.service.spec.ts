@@ -6,6 +6,7 @@ import { NotFoundException } from '@nestjs/common';
 import {
   CvApplication,
   CvApplicationStatus,
+  CvApplicationStage,
   CvApplicationPriority,
 } from '@prisma/client';
 
@@ -76,10 +77,12 @@ describe('CvApplicationService', () => {
       const mockApplication: CvApplication = {
         id: 'app123',
         cv_metadata_id: cvId,
+        auth0_user_id: auth0UserId,
         company_name: dto.company_name,
         job_title: dto.job_title,
         application_date: new Date(dto.application_date),
         status: dto.status,
+        stage: CvApplicationStage.APPLIED,
         notes: null,
         application_url: null,
         contact_person: null,
@@ -139,10 +142,12 @@ describe('CvApplicationService', () => {
         {
           id: 'app1',
           cv_metadata_id: cvId,
+          auth0_user_id: auth0UserId,
           company_name: 'Acme Corp',
           job_title: 'Senior Developer',
           application_date: new Date('2025-10-26'),
           status: CvApplicationStatus.APPLIED,
+          stage: CvApplicationStage.APPLIED,
           notes: null,
           application_url: null,
           contact_person: null,
@@ -181,10 +186,12 @@ describe('CvApplicationService', () => {
       const mockApplication: CvApplication = {
         id: applicationId,
         cv_metadata_id: cvId,
+        auth0_user_id: auth0UserId,
         company_name: 'Acme Corp',
         job_title: 'Senior Developer',
         application_date: new Date('2025-10-26'),
         status: CvApplicationStatus.INTERVIEWING,
+        stage: CvApplicationStage.INTERVIEWING,
         notes: null,
         application_url: null,
         contact_person: null,

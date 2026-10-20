@@ -144,6 +144,16 @@ enum CvApplicationStatus {
   @@schema("user_content")
 }
 
+// The last open stage of an application (nextApplicationStage): where a
+// REJECTED or WITHDRAWN application closed.
+enum CvApplicationStage {
+  APPLIED
+  INTERVIEWING
+  OFFER
+
+  @@schema("user_content")
+}
+
 enum CvApplicationPriority {
   HIGH
   MEDIUM
@@ -211,6 +221,7 @@ model AppUser {
   job_search_runs       JobSearchRun[]
   job_match_runs        JobMatchRun[]
   jobs_user_settings    JobsUserSettings?
+  cv_applications       CvApplication[]
 
   @@index([welcome_bonus_granted])
   @@map("app_users")
@@ -511,12 +522,15 @@ model CvMetadata {
 
 model CvApplication {
   id               String                 @id @default(uuid())
-  cv_metadata_id   String                 @map("cv_metadata_id")
-  cv_metadata      CvMetadata             @relation(fields: [cv_metadata_id], references: [id], onDelete: Cascade)
+  auth0_user_id    String                 @map("auth0_user_id")
+  app_user         AppUser                @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
+  cv_metadata_id   String?                @map("cv_metadata_id") // the CV it was sent with; null = none, or that CV was deleted
+  cv_metadata      CvMetadata?            @relation(fields: [cv_metadata_id], references: [id], onDelete: SetNull)
   company_name     String                 @map("company_name")
   job_title        String?                @map("job_title")
   application_date DateTime               @map("application_date")
   status           CvApplicationStatus    @default(APPLIED)
+  stage            CvApplicationStage     @default(APPLIED) // nextApplicationStage of each status change
   notes            String?                @db.Text
   application_url  String?                @map("application_url") @db.Text
   contact_person   String?                @map("contact_person") @db.Text
@@ -526,8 +540,25 @@ model CvApplication {
   created_at       DateTime               @default(now()) @map("created_at")
   updated_at       DateTime               @updatedAt @map("updated_at")
 
+  events CvApplicationEvent[]
+
   @@index([cv_metadata_id])
+  @@index([auth0_user_id, application_date(sort: Desc)])
   @@map("cv_applications")
+  @@schema("user_content")
+}
+
+// One status change of an application; from_status null = the application was added.
+model CvApplicationEvent {
+  id             String               @id @default(uuid())
+  application_id String               @map("application_id")
+  application    CvApplication        @relation(fields: [application_id], references: [id], onDelete: Cascade)
+  from_status    CvApplicationStatus? @map("from_status")
+  to_status      CvApplicationStatus  @map("to_status")
+  created_at     DateTime             @default(now()) @map("created_at")
+
+  @@index([application_id, created_at])
+  @@map("cv_application_events")
   @@schema("user_content")
 }
 

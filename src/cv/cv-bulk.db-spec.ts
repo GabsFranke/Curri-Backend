@@ -3,9 +3,9 @@
  * facet backfill: ownership, archive then restore, restore of a CV
  * archived before status_before_archive existed, favorite and tags keeping
  * updated_at, the 30-tag cap, a CV deleted mid-request, delete removing the
- * row and its applications, and the seniority and role backfills keeping
- * updated_at (the role taken from the posting the CV holds, a pasted
- * description's key, the CV's own user only).
+ * row and keeping its applications without a CV, and the seniority and role
+ * backfills keeping updated_at (the role taken from the posting the CV
+ * holds, a pasted description's key, the CV's own user only).
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -347,12 +347,13 @@ describe('CV bulk actions on a real database (5899)', () => {
     });
   });
 
-  it('deletes the CV, its stored files and its applications', async () => {
+  it('deletes the CV and its stored files, and keeps its applications without a CV', async () => {
     storage.delete.mockClear();
     const id = await createCv({ pdf_storage_location_key: `cvs/${RUN}.pdf` });
     const kept = await createCv();
     await prisma.cvApplication.createMany({
       data: [1, 2].map((n) => ({
+        auth0_user_id: USER,
         cv_metadata_id: id,
         company_name: `Acme ${n}`,
         application_date: new Date(),
@@ -368,8 +369,14 @@ describe('CV bulk actions on a real database (5899)', () => {
     });
     expect(await prisma.cvMetadata.findUnique({ where: { id } })).toBeNull();
     expect(
-      await prisma.cvApplication.count({ where: { cv_metadata_id: id } }),
-    ).toBe(0);
+      await prisma.cvApplication.findMany({
+        where: {
+          auth0_user_id: USER,
+          company_name: { in: ['Acme 1', 'Acme 2'] },
+        },
+        select: { cv_metadata_id: true },
+      }),
+    ).toEqual([{ cv_metadata_id: null }, { cv_metadata_id: null }]);
     expect(storage.delete).toHaveBeenCalledWith(`cvs/${RUN}.pdf`);
     expect(
       await prisma.cvMetadata.findUnique({ where: { id: foreign } }),
