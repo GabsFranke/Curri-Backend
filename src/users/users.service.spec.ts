@@ -418,6 +418,44 @@ describe('UsersService', () => {
       }
     });
 
+    it('exportUserData lists every job application of the user with its events, and CVs without them', async () => {
+      const application = {
+        id: 'app1',
+        auth0_user_id: auth0UserId,
+        cv_metadata_id: null,
+        company_name: 'Acme',
+        status: 'REJECTED',
+        stage: 'INTERVIEWING',
+        events: [
+          { id: 'e1', from_status: null, to_status: 'INTERVIEWING' },
+          { id: 'e2', from_status: 'INTERVIEWING', to_status: 'REJECTED' },
+        ],
+      };
+      const cv = { id: 'cv1', auth0_user_id: auth0UserId, cv_name: 'My CV' };
+      prisma.cvApplication.findMany.mockResolvedValue([application]);
+      prisma.cvMetadata.findMany.mockResolvedValue([cv]);
+
+      const result = await service.exportUserData(auth0UserId);
+
+      expect(result.applications).toEqual([application]);
+      expect(result.cvs).toEqual([cv]);
+      expect(prisma.cvApplication.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: [{ application_date: 'desc' }, { created_at: 'desc' }],
+        include: {
+          events: {
+            orderBy: [
+              { created_at: 'asc' },
+              { from_status: { sort: 'asc', nulls: 'first' } },
+            ],
+          },
+        },
+      });
+      expect(prisma.cvMetadata.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId },
+      });
+    });
+
     it('deleteUser deletes the user rows of every Jobs For You table before the user', async () => {
       await service.deleteUser(auth0UserId);
 
