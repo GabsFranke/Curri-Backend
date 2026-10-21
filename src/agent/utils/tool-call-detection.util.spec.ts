@@ -58,6 +58,17 @@ describe('Tool Call Detection Utility', () => {
       expect(result.formats).toContain('additional_kwargs.tool_calls');
     });
 
+    it('should give a call with blank args empty arguments', () => {
+      const message = new AIMessage('');
+      (message as any).additional_kwargs = {
+        tool_calls: [{ id: 'toolu_123', name: 'list_user_cvs', args: '' }],
+      };
+
+      expect(detectToolCalls(message).toolCalls).toEqual([
+        { id: 'toolu_123', name: 'list_user_cvs', args: {} },
+      ]);
+    });
+
     it('should avoid duplicates when tool_calls and additional_kwargs both present', () => {
       const message = new AIMessage({
         content: '',
@@ -586,6 +597,8 @@ describe('Tool Call Detection Utility', () => {
     it.each([
       ['args: null', '{"name":"list_user_cvs","args":null}'],
       ['no args key', '{"name":"list_user_cvs"}'],
+      ['arguments: ""', '{"name":"list_user_cvs","arguments":""}'],
+      ['arguments: " "', '{"name":"list_user_cvs","arguments":" "}'],
     ])('should give a JSON tool call with %s empty arguments', (_, json) => {
       const message = new AIMessage(`<tool_call>${json}</tool_call>`);
 

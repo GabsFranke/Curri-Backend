@@ -99,17 +99,18 @@ function safeJsonParse(text: string): unknown {
 
 /**
  * A tool call found outside `tool_calls`, with its arguments as an object.
- * Models write them under `args` or `arguments`, at times as a JSON string.
- * Arguments that are still not an object make it a malformed_tool_call
- * holding what was sent, which the tool node answers with an error the
- * model can act on.
+ * Models write them under `args` or `arguments`, at times as a JSON string
+ * (a blank one for a tool that takes none). Arguments that are still not
+ * an object make it a malformed_tool_call holding what was sent, which the
+ * tool node answers with an error the model can act on.
  */
 function toolCallFrom(
   id: string,
   call: FunctionCallStructure,
 ): ExtractedToolCall {
   const sent = call.args ?? call.arguments ?? {};
-  const args = typeof sent === 'string' ? safeJsonParse(sent) : sent;
+  const args =
+    typeof sent !== 'string' ? sent : sent.trim() ? safeJsonParse(sent) : {};
   if (typeof args === 'object' && args !== null && !Array.isArray(args)) {
     return { id, name: call.name, args: args as Record<string, unknown> };
   }
