@@ -10,6 +10,15 @@ import { cvSeniority } from './cv-seniority.util';
 /** CVs read per batch, by each pass. */
 export const CV_FACET_BACKFILL_BATCH_SIZE = 500;
 
+/**
+ * Key of the Postgres advisory lock that lets one app instance at a time
+ * run the backfill.
+ */
+export const CV_FACET_BACKFILL_LOCK_KEY = 7_310_520_812;
+
+/** Longest the backfill may hold the transaction of its lock. */
+const LOCK_TRANSACTION_TIMEOUT_MS = 10 * 60 * 1000;
+
 /** A CV the seniority pass classifies ({@link unclassifiedCvsQuery}). */
 interface UnclassifiedRow {
   id: string;
@@ -106,8 +115,9 @@ function tailorStateOf(
  *
  * Neither touches `updated_at`, so no CV moves in a list sorted by it.
  * Runs once on application bootstrap, in the background: startup does not
- * wait for it and a failure is only logged. Skipped when
- * `NODE_ENV === 'test'` or `CV_FACET_BACKFILL_DISABLED === 'true'`.
+ * wait for it and a failure is only logged. One instance at a time runs
+ * it ({@link backfill}). Skipped when `NODE_ENV === 'test'` or
+ * `CV_FACET_BACKFILL_DISABLED === 'true'`.
  */
 @Injectable()
 export class CvFacetBackfillService implements OnApplicationBootstrap {
@@ -126,10 +136,37 @@ export class CvFacetBackfillService implements OnApplicationBootstrap {
     void this.backfill();
   }
 
-  /** The seniority pass, then the role pass. Neither throws. */
+  /**
+   * The seniority pass, then the role pass, while this instance holds the
+   * advisory lock {@link CV_FACET_BACKFILL_LOCK_KEY}: an instance that
+   * starts while another runs them skips both. The lock's transaction only
+   * holds the lock (on its one connection); the passes commit batch by
+   * batch on their own. Never throws.
+   */
   async backfill(): Promise<void> {
-    await this.backfillSeniority();
-    await this.backfillRoles();
+    try {
+      await this.prisma.$transaction(
+        async (tx) => {
+          const [{ locked }] = await tx.$queryRaw<Array<{ locked: boolean }>>`
+            SELECT pg_try_advisory_xact_lock(${CV_FACET_BACKFILL_LOCK_KEY}::bigint) AS locked
+          `;
+          if (!locked) {
+            this.logger.log(
+              'CV facet backfill: skipped, another instance is running it',
+            );
+            return;
+          }
+          await this.backfillSeniority();
+          await this.backfillRoles();
+        },
+        { timeout: LOCK_TRANSACTION_TIMEOUT_MS },
+      );
+    } catch (error) {
+      this.logger.error(
+        `CV facet backfill lock failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
   }
 
   /**

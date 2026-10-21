@@ -1,6 +1,7 @@
 import { jobContentHash } from '../jobs/shared/postings/content-hash.util';
 import {
   CV_FACET_BACKFILL_BATCH_SIZE,
+  CV_FACET_BACKFILL_LOCK_KEY,
   CvFacetBackfillService,
 } from './cv-facet-backfill.service';
 
@@ -16,15 +17,20 @@ function rows(count: number, from = 0): Row[] {
   }));
 }
 
-function build() {
+/** The service over a mocked client; the lock's transaction gets `locked`. */
+function build(locked = true) {
+  const tx = { $queryRaw: jest.fn().mockResolvedValue([{ locked }]) };
   const prisma = {
     $queryRaw: jest.fn(),
     $executeRaw: jest.fn(),
+    $transaction: jest.fn((run: (client: typeof tx) => Promise<unknown>) =>
+      run(tx),
+    ),
     jobRequirementsCache: { findMany: jest.fn() },
   };
   const logger = { log: jest.fn(), error: jest.fn(), warn: jest.fn() };
   const service = new CvFacetBackfillService(prisma as never, logger as never);
-  return { service, prisma, logger };
+  return { service, prisma, tx, logger };
 }
 
 /** The SQL text and bound values of one mocked raw call. */
@@ -87,6 +93,7 @@ describe('CvFacetBackfillService', () => {
       );
 
       expect(service.onApplicationBootstrap()).toBeUndefined();
+      await new Promise((resolve) => setImmediate(resolve));
       expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
       expect(logger.log).not.toHaveBeenCalled();
 
@@ -97,6 +104,50 @@ describe('CvFacetBackfillService', () => {
       );
       expect(logger.log).toHaveBeenCalledWith(
         'CV role backfill: wrote 0 CV(s)',
+      );
+    });
+  });
+
+  describe('backfill', () => {
+    it('runs both passes while it holds the advisory lock, outside its transaction', async () => {
+      const { service, prisma, tx } = build();
+      prisma.$queryRaw.mockResolvedValue([]);
+
+      await service.backfill();
+
+      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+        timeout: 10 * 60 * 1000,
+      });
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(textOf(tx.$queryRaw.mock.calls[0])).toContain(
+        'SELECT pg_try_advisory_xact_lock(?::bigint) AS locked',
+      );
+      expect(tx.$queryRaw.mock.calls[0][1]).toBe(CV_FACET_BACKFILL_LOCK_KEY);
+      // The seniority candidates, then the role candidates.
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+    });
+
+    it('skips both passes when another instance holds the lock', async () => {
+      const { service, prisma, logger } = build(false);
+
+      await service.backfill();
+
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(logger.log).toHaveBeenCalledWith(
+        'CV facet backfill: skipped, another instance is running it',
+      );
+    });
+
+    it('logs a failure of the lock instead of throwing', async () => {
+      const { service, prisma, logger } = build();
+      prisma.$transaction.mockRejectedValueOnce(new Error('pool timeout'));
+
+      await expect(service.backfill()).resolves.toBeUndefined();
+
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledWith(
+        'CV facet backfill lock failed: pool timeout',
+        expect.any(String),
       );
     });
   });

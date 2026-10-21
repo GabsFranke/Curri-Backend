@@ -3,9 +3,10 @@
  * facet backfill: ownership, archive then restore, restore of a CV
  * archived before status_before_archive existed, favorite and tags keeping
  * updated_at, the 30-tag cap, a CV deleted mid-request, delete removing the
- * row and keeping its applications without a CV, and the seniority and role
+ * row and keeping its applications without a CV, the seniority and role
  * backfills keeping updated_at (the role taken from the posting the CV
- * holds, a pasted description's key, the CV's own user only).
+ * holds, a pasted description's key, the CV's own user only), and the
+ * backfill's advisory lock.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -25,7 +26,10 @@ import type { StorageService } from '../storage/storage.service.interface';
 import { CvBulkService } from './cv-bulk.service';
 import { saveCvThumbnailKey } from './cv-thumbnail.store';
 import { jobContentHash } from '../jobs/shared/postings/content-hash.util';
-import { CvFacetBackfillService } from './cv-facet-backfill.service';
+import {
+  CV_FACET_BACKFILL_LOCK_KEY,
+  CvFacetBackfillService,
+} from './cv-facet-backfill.service';
 import { CvService } from './cv.service';
 import type { BulkCvActionDto } from './dto/cv.dto';
 
@@ -576,6 +580,30 @@ describe('CV bulk actions on a real database (5899)', () => {
       // The check at the next startup writes nothing more.
       expect(await service.backfillRoles()).toBe(0);
     });
+  });
+
+  it('runs the backfill on one instance at a time, under its advisory lock', async () => {
+    const service = new CvFacetBackfillService(asService, logger);
+    const seniority = jest
+      .spyOn(service, 'backfillSeniority')
+      .mockResolvedValue(0);
+    const roles = jest.spyOn(service, 'backfillRoles').mockResolvedValue(0);
+
+    // Another instance holds the lock while this one starts.
+    await prisma.$transaction(async (tx) => {
+      const [{ locked }] = await tx.$queryRaw<Array<{ locked: boolean }>>`
+        SELECT pg_try_advisory_xact_lock(${CV_FACET_BACKFILL_LOCK_KEY}::bigint) AS locked
+      `;
+      expect(locked).toBe(true);
+      await service.backfill();
+    });
+    expect(seniority).not.toHaveBeenCalled();
+    expect(roles).not.toHaveBeenCalled();
+
+    // Released with that transaction: the next start runs both passes.
+    await service.backfill();
+    expect(seniority).toHaveBeenCalledTimes(1);
+    expect(roles).toHaveBeenCalledTimes(1);
   });
 
   it("saves a CV's thumbnail key over the key it read, without touching updated_at", async () => {
