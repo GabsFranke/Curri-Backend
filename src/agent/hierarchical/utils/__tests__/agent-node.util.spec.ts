@@ -5,6 +5,8 @@ import {
   HumanMessage,
   ToolMessage,
 } from '@langchain/core/messages';
+import { tool } from '@langchain/core/tools';
+import { z } from 'zod';
 import { LoggerService } from 'src/logger/logger.service';
 import { executeAgentNode, AgentNodeConfig } from '../agent-node.util';
 import { type AgentState } from '../../../types/agent-state';
@@ -257,9 +259,16 @@ describe('executeAgentNode tool-call recovery', () => {
         calls.push(messages);
         return Promise.resolve(reply);
       }),
+      bindTools: (): BaseChatModel => llm,
     } as unknown as BaseChatModel;
     return { llm, calls };
   };
+
+  const getCvById = tool(() => '', {
+    name: 'get_cv_by_id',
+    description: 'Get a CV',
+    schema: z.object({ cvId: z.string().optional() }),
+  });
 
   it('sends a malformed tool name from history as a name the provider accepts', async () => {
     const state = stateWith([
@@ -309,4 +318,32 @@ describe('executeAgentNode tool-call recovery', () => {
       expect.objectContaining({ name: 'get_cv_by_id', args: { cvId: 'cv-1' } }),
     ]);
   });
+
+  it.each([
+    [
+      '"arguments"',
+      '{"name":"get_cv_by_id","arguments":{"cvId":"cv-1"}}',
+      { cvId: 'cv-1' },
+    ],
+    ['args: null', '{"name":"get_cv_by_id","args":null}', {}],
+    ['no args', '{"name":"get_cv_by_id"}', {}],
+  ])(
+    'returns a tool call written as text with %s as a call to the bound tool',
+    async (_, json, args) => {
+      const model = replyingLlm(
+        new AIMessage(`<tool_call>${json}</tool_call>`),
+      );
+
+      const update = await executeAgentNode(
+        stateWith([new HumanMessage('Show my CV')]),
+        model.llm,
+        logger,
+        { ...config, tools: [getCvById] },
+      );
+
+      expect((update.messages[0] as AIMessage).tool_calls).toEqual([
+        expect.objectContaining({ name: 'get_cv_by_id', args }),
+      ]);
+    },
+  );
 });

@@ -49,7 +49,10 @@ export interface ToolCallDetectionResult {
 
 interface FunctionCallStructure {
   name: string;
-  args: Record<string, unknown>;
+  /** As the model wrote them, see toolCallFrom */
+  args?: unknown;
+  /** Where the Hermes/Qwen text format puts the arguments */
+  arguments?: unknown;
 }
 
 interface GlmContentItem {
@@ -94,6 +97,29 @@ function safeJsonParse(text: string): unknown {
   }
 }
 
+/**
+ * A tool call found outside `tool_calls`, with its arguments as an object.
+ * Models write them under `args` or `arguments`, at times as a JSON string.
+ * Arguments that are still not an object make it a malformed_tool_call
+ * holding what was sent, which the tool node answers with an error the
+ * model can act on.
+ */
+function toolCallFrom(
+  id: string,
+  call: FunctionCallStructure,
+): ExtractedToolCall {
+  const sent = call.args ?? call.arguments ?? {};
+  const args = typeof sent === 'string' ? safeJsonParse(sent) : sent;
+  if (typeof args === 'object' && args !== null && !Array.isArray(args)) {
+    return { id, name: call.name, args: args as Record<string, unknown> };
+  }
+  return {
+    id,
+    name: MALFORMED_TOOL_CALL_NAME,
+    args: { name: call.name, args: sent },
+  };
+}
+
 const GLM_ARGUMENT_REGEX =
   /<arg_key>(.*?)<\/arg_key>\s*<arg_value>(.*?)<\/arg_value>/gs;
 
@@ -134,12 +160,12 @@ export function toolCallMarkupStart(text: string): number {
  * Handles nested and double-encoded JSON formats (e.g., from GLM models)
  *
  * @param content - Array of content items (may contain nested JSON strings)
- * @returns Array of function calls with name and args
+ * @returns Array of function calls as written
  */
 function extractFunctionCallsFromContent(
   content: unknown[],
-): Array<{ name: string; args: Record<string, unknown> }> {
-  const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+): FunctionCallStructure[] {
+  const calls: FunctionCallStructure[] = [];
 
   for (const item of content) {
     if (typeof item === 'string') {
@@ -158,18 +184,12 @@ function extractFunctionCallsFromContent(
           parsed.functionCall &&
           parsed.functionCall.name
         ) {
-          calls.push({
-            name: parsed.functionCall.name,
-            args: parsed.functionCall.args || {},
-          });
+          calls.push(parsed.functionCall);
         }
       }
     } else if (isGlmContentItem(item)) {
       if (item.functionCall && item.functionCall.name) {
-        calls.push({
-          name: item.functionCall.name,
-          args: item.functionCall.args || {},
-        });
+        calls.push(item.functionCall);
       }
     }
   }
@@ -310,16 +330,17 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
     const additionalToolCalls = message.additional_kwargs.tool_calls as Array<{
       id?: string;
       name?: string;
-      args?: Record<string, unknown>;
+      args?: unknown;
       [key: string]: unknown;
     }>;
     for (const call of additionalToolCalls) {
       if (call.name) {
-        toolCalls.push({
-          id: call.id || `additional_${Date.now()}`,
-          name: call.name,
-          args: call.args || {},
-        });
+        toolCalls.push(
+          toolCallFrom(call.id || `additional_${Date.now()}`, {
+            ...call,
+            name: call.name,
+          }),
+        );
       }
     }
     // Raw OpenAI-format calls have no top-level name; LangChain parses those
@@ -351,11 +372,9 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
     if (functionCalls.length > 0) {
       // Convert to normalized format with generated IDs
       for (let i = 0; i < functionCalls.length; i++) {
-        toolCalls.push({
-          id: `functionCall_${i}_${Date.now()}`,
-          name: functionCalls[i].name,
-          args: functionCalls[i].args,
-        });
+        toolCalls.push(
+          toolCallFrom(`functionCall_${i}_${Date.now()}`, functionCalls[i]),
+        );
       }
       formats.push('content.functionCall');
 
@@ -393,26 +412,19 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
             parsed.functionCall &&
             parsed.functionCall.name)
         ) {
-          const name = isFunctionCallStructure(parsed)
-            ? parsed.name
-            : parsed.functionCall!.name;
-          const args = isFunctionCallStructure(parsed)
-            ? parsed.args
-            : parsed.functionCall!.args || {};
-
-          toolCalls.push({
-            id: `xml_tool_call_${i}_${Date.now()}`,
-            name,
-            args,
-          });
+          toolCalls.push(
+            toolCallFrom(
+              `xml_tool_call_${i}_${Date.now()}`,
+              isFunctionCallStructure(parsed) ? parsed : parsed.functionCall!,
+            ),
+          );
         } else {
           const glmCall =
             parsed === null ? parseGlmToolCall(jsonContent) : null;
           if (glmCall) {
-            toolCalls.push({
-              id: `xml_tool_call_${i}_${Date.now()}`,
-              ...glmCall,
-            });
+            toolCalls.push(
+              toolCallFrom(`xml_tool_call_${i}_${Date.now()}`, glmCall),
+            );
           } else {
             unparsedBlocks.push(i);
           }
@@ -468,11 +480,12 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
           const functionCalls = extractFunctionCallsFromContent(parsed);
           if (functionCalls.length > 0) {
             for (let i = 0; i < functionCalls.length; i++) {
-              toolCalls.push({
-                id: `functionCall_${i}_${Date.now()}`,
-                name: functionCalls[i].name,
-                args: functionCalls[i].args,
-              });
+              toolCalls.push(
+                toolCallFrom(
+                  `functionCall_${i}_${Date.now()}`,
+                  functionCalls[i],
+                ),
+              );
             }
             formats.push('content.string.functionCall');
 
@@ -511,11 +524,12 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
                 .functionCall?.name;
 
             if (funcName) {
-              toolCalls.push({
-                id: `functionCall_0_${Date.now()}`,
-                name: funcName,
-                args: parsed.functionCall?.args || {},
-              });
+              toolCalls.push(
+                toolCallFrom(`functionCall_0_${Date.now()}`, {
+                  ...parsed.functionCall,
+                  name: funcName,
+                }),
+              );
               formats.push('content.string.functionCall');
 
               // Found tool calls - return immediately

@@ -278,6 +278,56 @@ describe('normalizeToolCalls', () => {
     });
   });
 
+  it.each([
+    ['arguments', '{"name":"search_profile","arguments":{"query":"python"}}'],
+    [
+      'a double-encoded string',
+      '{"name":"search_profile","args":"{\\"query\\":\\"python\\"}"}',
+    ],
+  ])('moves a JSON tool call with %s into tool_calls', (_, json) => {
+    const response = new AIMessage(`<tool_call>${json}</tool_call>`);
+
+    const normalized = normalizeToolCalls(response, [searchProfile]);
+
+    expect(normalized.tool_calls).toEqual([
+      expect.objectContaining({
+        name: 'search_profile',
+        args: { query: 'python' },
+      }),
+    ]);
+  });
+
+  it.each([
+    ['args: null', '{"name":"search_profile","args":null}'],
+    ['no args key', '{"name":"search_profile"}'],
+  ])(
+    'moves a JSON tool call with %s into tool_calls with empty arguments',
+    (_, json) => {
+      const response = new AIMessage(`<tool_call>${json}</tool_call>`);
+
+      const normalized = normalizeToolCalls(response, [searchProfile]);
+
+      expect(normalized.tool_calls).toEqual([
+        expect.objectContaining({ name: 'search_profile', args: {} }),
+      ]);
+    },
+  );
+
+  it('turns a JSON tool call whose arguments are not an object into a malformed tool call', () => {
+    const response = new AIMessage(
+      '<tool_call>{"name":"search_profile","args":["python"]}</tool_call>',
+    );
+
+    const normalized = normalizeToolCalls(response, [searchProfile]);
+
+    expect(normalized.tool_calls).toEqual([
+      expect.objectContaining({
+        name: 'malformed_tool_call',
+        args: { name: 'search_profile', args: ['python'] },
+      }),
+    ]);
+  });
+
   it('keeps GLM values as strings when the tool is unknown', () => {
     const response = new AIMessage(
       '<tool_call>unknown_tool\n<arg_key>limit</arg_key>\n<arg_value>5</arg_value>\n</tool_call>',

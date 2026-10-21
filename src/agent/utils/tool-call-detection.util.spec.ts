@@ -158,6 +158,24 @@ describe('Tool Call Detection Utility', () => {
       expect(result.formats).toContain('content.string.functionCall');
     });
 
+    it('should parse functionCall arguments sent as a JSON string', () => {
+      const message = new AIMessage({
+        content: [
+          {
+            type: 'functionCall',
+            functionCall: { name: 'update_profile', args: '{"field":"name"}' },
+          },
+        ],
+      });
+
+      expect(detectToolCalls(message).toolCalls).toEqual([
+        expect.objectContaining({
+          name: 'update_profile',
+          args: { field: 'name' },
+        }),
+      ]);
+    });
+
     it('should handle only functionCall with no text', () => {
       const message = new AIMessage({
         content: [
@@ -451,6 +469,51 @@ describe('Tool Call Detection Utility', () => {
 
       expect(detectToolCalls(message).hasToolCalls).toBe(false);
     });
+
+    it.each([
+      ['arguments', '{"name":"get_cv","arguments":{"cvId":"cv-1"}}'],
+      [
+        'a double-encoded string',
+        '{"name":"get_cv","args":"{\\"cvId\\":\\"cv-1\\"}"}',
+      ],
+    ])('should read the arguments of a JSON tool call from %s', (_, json) => {
+      const message = new AIMessage(`<tool_call>${json}</tool_call>`);
+
+      expect(detectToolCalls(message).toolCalls).toEqual([
+        expect.objectContaining({ name: 'get_cv', args: { cvId: 'cv-1' } }),
+      ]);
+    });
+
+    it.each([
+      ['args: null', '{"name":"list_user_cvs","args":null}'],
+      ['no args key', '{"name":"list_user_cvs"}'],
+    ])('should give a JSON tool call with %s empty arguments', (_, json) => {
+      const message = new AIMessage(`<tool_call>${json}</tool_call>`);
+
+      expect(detectToolCalls(message).toolCalls).toEqual([
+        expect.objectContaining({ name: 'list_user_cvs', args: {} }),
+      ]);
+    });
+
+    it.each([
+      ['a list', [1, 2]],
+      ['a number', 5],
+      ['a string that is not JSON', 'cv-1'],
+    ])(
+      'should report a JSON tool call whose arguments are %s as malformed',
+      (_, args) => {
+        const message = new AIMessage(
+          `<tool_call>${JSON.stringify({ name: 'get_cv', args })}</tool_call>`,
+        );
+
+        expect(detectToolCalls(message).toolCalls).toEqual([
+          expect.objectContaining({
+            name: 'malformed_tool_call',
+            args: { name: 'get_cv', args },
+          }),
+        ]);
+      },
+    );
 
     it('should report a tool_call block it cannot parse next to one it can', () => {
       const badBlock =

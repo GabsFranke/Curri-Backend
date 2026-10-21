@@ -165,9 +165,10 @@ function withValidToolMessageName(toolMessage: ToolMessage): ToolMessage {
  * - Calls found in the reply text (JSON or GLM markup) move to `tool_calls`,
  *   typed from the tool's schema, and leave the text, so each result pairs
  *   with its call in the history the provider checks.
- * - A call whose arguments are not a JSON object (LangChain puts it in
- *   `invalid_tool_calls`) becomes a `malformed_tool_call` holding what was
- *   sent.
+ * - A call whose arguments are not a JSON object becomes a
+ *   `malformed_tool_call` holding what was sent: LangChain puts such a call
+ *   in `invalid_tool_calls`, and detectToolCalls makes the one written as
+ *   text a `malformed_tool_call` itself.
  * - Tool-call markup that cannot be parsed becomes one `malformed_tool_call`
  *   holding the text, instead of ending the turn as a final answer. Markup
  *   inside reasoning tags does not count.
@@ -263,7 +264,13 @@ function typeArgsFromSchema(
   ) as { schema?: unknown } | undefined;
   const schema = tool?.schema ? jsonSchemaOf(tool.schema) : undefined;
   const properties = schema?.properties;
-  if (!properties) {
+  const args: unknown = toolCall.args;
+  if (
+    !properties ||
+    typeof args !== 'object' ||
+    args === null ||
+    Array.isArray(args)
+  ) {
     return toolCall.args;
   }
 
