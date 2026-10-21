@@ -116,6 +116,7 @@ describe('CvFacetBackfillService', () => {
       await service.backfill();
 
       expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+        maxWait: 10_000,
         timeout: 10 * 60 * 1000,
       });
       expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
@@ -148,6 +149,28 @@ describe('CvFacetBackfillService', () => {
       expect(logger.error).toHaveBeenCalledWith(
         'CV facet backfill lock failed: pool timeout',
         expect.any(String),
+      );
+    });
+
+    it('warns, logging no failure, when the lock expired while both passes ran', async () => {
+      const { service, prisma, tx, logger } = build();
+      prisma.$queryRaw.mockResolvedValue([]);
+      const expired = new Error(
+        'Transaction already closed: A commit cannot be executed on an expired transaction.',
+      );
+      prisma.$transaction.mockImplementationOnce(
+        async (run: (client: typeof tx) => Promise<unknown>) => {
+          await run(tx);
+          throw expired;
+        },
+      );
+
+      await expect(service.backfill()).resolves.toBeUndefined();
+
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        `CV facet backfill: both passes ran, but the lock's transaction ended before them (${expired.message})`,
       );
     });
   });

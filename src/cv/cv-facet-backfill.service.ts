@@ -19,6 +19,9 @@ export const CV_FACET_BACKFILL_LOCK_KEY = 7_310_520_812;
 /** Longest the backfill may hold the transaction of its lock. */
 const LOCK_TRANSACTION_TIMEOUT_MS = 10 * 60 * 1000;
 
+/** Longest the lock's transaction waits for a connection (the pool is busy at boot). */
+const LOCK_TRANSACTION_MAX_WAIT_MS = 10_000;
+
 /** A CV the seniority pass classifies ({@link unclassifiedCvsQuery}). */
 interface UnclassifiedRow {
   id: string;
@@ -141,9 +144,11 @@ export class CvFacetBackfillService implements OnApplicationBootstrap {
    * advisory lock {@link CV_FACET_BACKFILL_LOCK_KEY}: an instance that
    * starts while another runs them skips both. The lock's transaction only
    * holds the lock (on its one connection); the passes commit batch by
-   * batch on their own. Never throws.
+   * batch on their own, so when that transaction ends before them (it
+   * expired), their work is kept and only a warning is logged. Never throws.
    */
   async backfill(): Promise<void> {
+    let passesRan = false;
     try {
       await this.prisma.$transaction(
         async (tx) => {
@@ -158,12 +163,23 @@ export class CvFacetBackfillService implements OnApplicationBootstrap {
           }
           await this.backfillSeniority();
           await this.backfillRoles();
+          passesRan = true;
         },
-        { timeout: LOCK_TRANSACTION_TIMEOUT_MS },
+        {
+          maxWait: LOCK_TRANSACTION_MAX_WAIT_MS,
+          timeout: LOCK_TRANSACTION_TIMEOUT_MS,
+        },
       );
     } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Unknown error';
+      if (passesRan) {
+        this.logger.warn(
+          `CV facet backfill: both passes ran, but the lock's transaction ended before them (${reason})`,
+        );
+        return;
+      }
       this.logger.error(
-        `CV facet backfill lock failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        `CV facet backfill lock failed: ${reason}`,
         error instanceof Error ? error.stack : undefined,
       );
     }
