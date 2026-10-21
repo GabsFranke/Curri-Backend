@@ -419,10 +419,19 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
     }
   }
 
+  // The reply's text: array content (Anthropic while streaming with tools,
+  // Bedrock with reasoning blocks) holds it in its text blocks
+  const replyText =
+    typeof message.content === 'string'
+      ? message.content
+      : Array.isArray(message.content)
+        ? extractTextFromContent(message.content).join('')
+        : '';
+
   // Check 4: XML-style <tool_call> tags (older models, custom implementations)
-  if (typeof message.content === 'string') {
+  if (replyText) {
     const xmlToolCallRegex = /<tool_call>(.*?)<\/tool_call>/gs;
-    const matches = Array.from(message.content.matchAll(xmlToolCallRegex));
+    const matches = Array.from(replyText.matchAll(xmlToolCallRegex));
 
     if (matches.length > 0) {
       const unparsedBlocks: number[] = [];
@@ -467,10 +476,7 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
         formats.push('content.xml.tool_call');
 
         // Extract text content by removing tool_call tags
-        const textWithoutToolCalls = message.content.replace(
-          xmlToolCallRegex,
-          '',
-        );
+        const textWithoutToolCalls = replyText.replace(xmlToolCallRegex, '');
         if (textWithoutToolCalls.trim().length > 0) {
           textContent = textWithoutToolCalls.trim();
           hasTextContent = true;
@@ -583,8 +589,8 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
   }
 
   // No tool calls found in any format - extract text content if not already done
-  if (!hasTextContent && typeof message.content === 'string') {
-    textContent = message.content;
+  if (!hasTextContent) {
+    textContent = replyText;
     hasTextContent = textContent.trim().length > 0;
   }
 

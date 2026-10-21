@@ -374,6 +374,30 @@ describe('normalizeToolCalls', () => {
     expect(normalized.tool_calls![0].args).toEqual({ text });
   });
 
+  it('returns an answer in content blocks unchanged', () => {
+    const response = new AIMessage({
+      content: [{ type: 'text', text: 'Here is your CV summary.' }],
+    });
+
+    expect(normalizeToolCalls(response, [searchProfile])).toBe(response);
+  });
+
+  it('turns tool-call markup in a content block into a malformed tool call', () => {
+    const text =
+      'Let me save that. <function_calls><invoke name="save_cv"></invoke></function_calls>';
+    const response = new AIMessage({ content: [{ type: 'text', text }] });
+
+    const normalized = normalizeToolCalls(response, [searchProfile]);
+
+    expect(normalized.content).toBe('Let me save that.');
+    expect(normalized.tool_calls).toEqual([
+      expect.objectContaining({
+        name: 'malformed_tool_call',
+        args: { text },
+      }),
+    ]);
+  });
+
   it('ignores tool-call markup inside reasoning tags', () => {
     const response = new AIMessage(
       '<think>I could write <tool_call> here, but no.</think>Here is your CV summary.',

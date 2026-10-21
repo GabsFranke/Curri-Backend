@@ -52,6 +52,41 @@ describe('invokeWithRetry empty replies', () => {
     expect(model.invoke).toHaveBeenCalledTimes(2);
   });
 
+  it('returns an answer to a tool result written in content blocks without asking again', async () => {
+    const answer = new AIMessage({
+      content: [
+        { type: 'reasoning_content', reasoningText: { text: 'It failed.' } },
+        { type: 'text', text: 'I could not update your CV.' },
+      ],
+    });
+    const model = scriptedModel(answer, new AIMessage('Unused.'));
+
+    const reply = await invokeWithRetry(
+      model.runnable,
+      afterToolResult,
+      logger,
+    );
+
+    expect(reply).toBe(answer);
+    expect(model.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again when the reply to a tool result has only empty content blocks', async () => {
+    const model = scriptedModel(
+      new AIMessage({ content: [{ type: 'text', text: '' }] }),
+      new AIMessage('Fixed it.'),
+    );
+
+    const reply = await invokeWithRetry(
+      model.runnable,
+      afterToolResult,
+      logger,
+    );
+
+    expect(reply?.content).toBe('Fixed it.');
+    expect(model.invoke).toHaveBeenCalledTimes(2);
+  });
+
   it('asks again only once', async () => {
     const model = scriptedModel(
       new AIMessage(''),

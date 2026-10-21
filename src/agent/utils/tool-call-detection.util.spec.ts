@@ -241,6 +241,61 @@ describe('Tool Call Detection Utility', () => {
     });
   });
 
+  describe('Text in content blocks (Anthropic, Bedrock)', () => {
+    it('should read the text blocks as the reply text', () => {
+      const message = new AIMessage({
+        content: [
+          { type: 'reasoning_content', reasoningText: { text: 'Thinking.' } },
+          { type: 'text', text: 'Here is ' },
+          { type: 'text', text: 'your CV.' },
+        ],
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(false);
+      expect(result.hasTextContent).toBe(true);
+      expect(result.textContent).toBe('Here is your CV.');
+    });
+
+    it('should detect GLM markup in a text block', () => {
+      const message = new AIMessage({
+        content: [
+          {
+            type: 'text',
+            text: 'Saving. <tool_call>update_about_me<arg_key>summary</arg_key><arg_value>Engineer</arg_value></tool_call>',
+          },
+        ],
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.toolCalls).toEqual([
+        expect.objectContaining({
+          name: 'update_about_me',
+          args: { summary: 'Engineer' },
+        }),
+      ]);
+      expect(result.formats).toContain('content.xml.tool_call');
+      expect(result.textContent).toBe('Saving.');
+    });
+
+    it.each([
+      ['no blocks', []],
+      ['an empty text block', [{ type: 'text', text: '' }]],
+      [
+        'only a reasoning block',
+        [{ type: 'reasoning_content', reasoningText: { text: 'Hmm.' } }],
+      ],
+    ])('should find no text in %s', (_, content) => {
+      const result = detectToolCalls(new AIMessage({ content }));
+
+      expect(result.hasToolCalls).toBe(false);
+      expect(result.hasTextContent).toBe(false);
+      expect(result.textContent).toBe('');
+    });
+  });
+
   describe('Plain text messages', () => {
     it('should handle plain text string', () => {
       const message = new AIMessage({
