@@ -62,7 +62,7 @@ export class TemplateRepository {
       // Section CSS layer
       section_css: (createTemplateDto.section_css ||
         {}) as unknown as Prisma.JsonObject,
-      preview_image_url: createTemplateDto.preview_image_url || null,
+      // preview_image_url is not taken: only the template's thumbnail code writes it
       is_public: createTemplateDto.is_public || false,
     };
 
@@ -238,8 +238,7 @@ export class TemplateRepository {
     if (updateTemplateDto.section_css !== undefined)
       updateData.section_css =
         updateTemplateDto.section_css as unknown as Prisma.JsonObject;
-    if (updateTemplateDto.preview_image_url !== undefined)
-      updateData.preview_image_url = updateTemplateDto.preview_image_url;
+    // preview_image_url is not taken: only the template's thumbnail code writes it
     if (updateTemplateDto.is_public !== undefined)
       updateData.is_public = updateTemplateDto.is_public;
 
