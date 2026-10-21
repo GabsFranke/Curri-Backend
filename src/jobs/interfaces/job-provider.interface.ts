@@ -118,7 +118,7 @@ export interface ProviderListingTerms {
  *
  * Besides `source`, `search` and `getJob`, a provider declares optional
  * traits (search filters, query-log TTL, attribution, syndication, public
- * board, end-user requirement, paging); {@link providerTraits} resolves them with
+ * board, metering, end-user requirement, paging); {@link providerTraits} resolves them with
  * their defaults, in one place. `canSearch` says per search whether a
  * request would be made.
  *
@@ -164,6 +164,15 @@ export interface JobProvider {
    * Dashboard search runs still use it. Default true.
    */
   readonly publicBoard?: boolean;
+
+  /**
+   * true when every request spends a limited allowance (a monthly quota or
+   * credits, free plans included). A search run's `refresh` does not
+   * bypass the query log for it, and a run reads its search's partial
+   * entry too, so a search cut short is not fetched again within the
+   * provider's TTL. Default false.
+   */
+  readonly metered?: boolean;
 
   /**
    * true when the provider can only search for an identified end user
@@ -243,6 +252,8 @@ export interface ProviderTraits {
   syndicationAllowed: boolean;
   /** Whether the public board searches it. Default true. */
   publicBoard: boolean;
+  /** Whether every request spends a limited allowance. Default false. */
+  metered: boolean;
   /** Whether it can only search for an identified end user. Default false. */
   requiresClient: boolean;
   /** Currency of its salaries that come without one; undefined when unknown. */
@@ -263,6 +274,7 @@ export function providerTraits(provider?: JobProvider): ProviderTraits {
     attributionName: name ? name : null,
     syndicationAllowed: provider?.syndicationAllowed === true,
     publicBoard: provider?.publicBoard !== false,
+    metered: provider?.metered === true,
     requiresClient: provider?.requiresClient === true,
     defaultSalaryCurrency:
       provider?.defaultSalaryCurrency?.trim().toUpperCase() || undefined,

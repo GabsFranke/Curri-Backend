@@ -393,6 +393,7 @@ export class SerpApiProvider implements JobProvider {
   readonly syndicationAllowed = false;
   /** Every request spends the monthly quota: dashboard runs only. */
   readonly publicBoard = false;
+  readonly metered = true;
   readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [
     'country',
   ];

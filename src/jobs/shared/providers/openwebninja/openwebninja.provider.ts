@@ -41,6 +41,7 @@ export const DEFAULT_OPENWEBNINJA_QUERY_TTL_MS = 24 * 60 * 60 * 1000;
  * (Glassdoor did, live) and live pages took 2 to 19 s; a dashboard search
  * run waits `SEARCH_RUN_PROVIDER_TIMEOUT_MS` (60 s) per search, its pages
  * and retries included, which is why the slower sources read fewer pages.
+ * An attempt that times out is not retried.
  */
 export const OPENWEBNINJA_REQUEST_TIMEOUT_MS = 28_000;
 
@@ -156,7 +157,8 @@ export interface OpenWebNinjaSource {
  * meanwhile, logged once, never shown to the user). Each source has its
  * own allowance, so when an API's quota runs out each of its sources
  * pauses on its own first refused request. A 429 that names a rate limit
- * is waited out and retried. Other failures are thrown as
+ * is waited out and retried; a network error or a 5xx is retried once, a
+ * request with no answer in time is not. Other failures are thrown as
  * {@link JobProviderError}: 401 and 403 ("Not subscribed to this API") are
  * `not_configured`, logged once; a 200 whose `status` is not `OK` is
  * `http`. The key travels as the `x-api-key` header (so errors keep no
@@ -179,6 +181,7 @@ export abstract class OpenWebNinjaProvider implements JobProvider {
   readonly syndicationAllowed = false;
   /** Every request spends the monthly quota: dashboard runs only. */
   readonly publicBoard = false;
+  readonly metered = true;
   readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [
     'country',
     'remote',
@@ -223,6 +226,8 @@ export abstract class OpenWebNinjaProvider implements JobProvider {
         DEFAULT_MIN_INTERVAL_MS,
       ),
       timeoutMs: OPENWEBNINJA_REQUEST_TIMEOUT_MS,
+      // The API may bill a request it answers too late.
+      retryTimeouts: false,
       requestHeaders: () => ({ 'x-api-key': this.apiKey }),
       // A response body could echo the key.
       secretValues: () => [this.apiKey],

@@ -1729,6 +1729,23 @@ describe('JobSearchService', () => {
       expect(provider.search).toHaveBeenCalledTimes(4);
     });
 
+    it("keeps a metered provider's fresh entries on refresh", async () => {
+      const free = new ProviderA(async () => []);
+      const metered = Object.assign(new ProviderB(async () => []), {
+        metered: true,
+      });
+      const { service } = buildHarness([free, metered]);
+
+      await service.fetchPostings([{ query: 'react' }]);
+      const refreshed = await service.fetchPostings([{ query: 'react' }], {
+        refresh: true,
+      });
+
+      expect(free.search).toHaveBeenCalledTimes(2);
+      expect(metered.search).toHaveBeenCalledTimes(1);
+      expect(refreshed.providerCalls).toBe(1);
+    });
+
     it('keys entries by the remote filter', async () => {
       const provider = new ProviderA(async () => []);
       const { service, db } = buildHarness([provider]);
@@ -2429,6 +2446,19 @@ describe('JobSearchService', () => {
       await expect(
         service.countProviderMisses(['react', 'vue'], null, true),
       ).resolves.toBe(2);
+    });
+
+    it("counts a metered provider's fresh entries as hits on refresh", async () => {
+      const free = new ProviderA(async () => []);
+      const metered = Object.assign(new ProviderB(async () => []), {
+        metered: true,
+      });
+      const { service } = buildHarness([free, metered]);
+      await service.fetchPostings([{ query: 'react' }]);
+
+      await expect(
+        service.countProviderMissesBySource(['react', 'vue'], null, true),
+      ).resolves.toEqual({ 'provider-a': 2, 'provider-b': 1 });
     });
 
     it('is 0 with no registered provider', async () => {
@@ -3636,6 +3666,36 @@ describe('JobSearchService', () => {
           FULL,
           PARTIAL,
         ]);
+      });
+
+      it('is taken with no call by a later run when the provider is metered, so a search its deadline cut short is not bought again', async () => {
+        const start = Date.now();
+        let elapsed = 0;
+        jest.spyOn(Date, 'now').mockImplementation(() => start + elapsed);
+        const provider = Object.assign(
+          new PagedProvider(async (query, page) => {
+            if (page === 1) {
+              elapsed += 1_000;
+            }
+            return pageOf(query.query, page);
+          }),
+          { metered: true },
+        );
+        const { service, db } = buildHarness([provider]);
+        const first = await service.fetchPostings(ARGENTINA, {
+          ...RUN,
+          providerTimeoutMs: 1_000,
+        });
+        expect(db.fetches.map((row) => row.filter_key)).toEqual([PARTIAL]);
+
+        provider.searchPage.mockClear();
+        const later = await service.fetchPostings(ARGENTINA, OTHER_RUN);
+
+        expect(provider.searchPage).not.toHaveBeenCalled();
+        expect(later.providerCalls).toBe(0);
+        expect(later.postings.map((row) => row.id)).toEqual(
+          first.postings.map((row) => row.id),
+        );
       });
 
       it('logs under the partial key after a page that failed or was not sent, and a later run pages again', async () => {

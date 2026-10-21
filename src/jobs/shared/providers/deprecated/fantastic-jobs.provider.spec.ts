@@ -129,6 +129,7 @@ describe('FantasticJobsProvider', () => {
       expect(provider).not.toHaveProperty('attributionName');
       expect(provider.syndicationAllowed).toBe(false);
       expect(provider.publicBoard).toBe(false);
+      expect(provider.metered).toBe(true);
       expect(provider.supportedSearchFilters).toEqual(['country']);
     });
 

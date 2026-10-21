@@ -129,6 +129,7 @@ describe('OpenWeb Ninja sources', () => {
       const provider = new Provider();
 
       expect(provider.source).toBe(source);
+      expect(provider.metered).toBe(true);
       expect(provider.publicBoard).toBe(false);
       expect(provider.syndicationAllowed).toBe(false);
       expect(provider.supportedSearchFilters).toEqual(['country', 'remote']);

@@ -69,12 +69,14 @@ function axiosError(
   message: string,
   options: {
     status?: number;
+    code?: string;
     data?: unknown;
     headers?: Record<string, string>;
   },
 ): Error {
   return Object.assign(new Error(message), {
     isAxiosError: true,
+    code: options.code,
     // An AxiosError carries the request, its key header included.
     config: { headers: { 'x-api-key': KEY } },
     response:
@@ -233,6 +235,7 @@ describe('OpenWebNinjaProvider (through IndeedProvider)', () => {
   describe('configuration', () => {
     it('is metered: off the public board, no attribution, no syndication', () => {
       expect(provider.source).toBe('indeed');
+      expect(provider.metered).toBe(true);
       expect(provider.publicBoard).toBe(false);
       expect(provider.syndicationAllowed).toBe(false);
       expect(provider).not.toHaveProperty('attributionName');
@@ -438,6 +441,32 @@ describe('OpenWebNinjaProvider (through IndeedProvider)', () => {
         'Indeed (OpenWeb Ninja) /realtime-indeed-data/search throttled (HTTP 429); waiting 1000ms and retrying',
       );
       expect(provider.canSearch()).toBe(true);
+    });
+  });
+
+  describe('retries', () => {
+    it('sends no second request after a timeout', async () => {
+      mockGet.mockRejectedValue(
+        axiosError('timeout of 28000ms exceeded', { code: 'ECONNABORTED' }),
+      );
+
+      const error = await settleWithTimers(searchAr());
+
+      expect(error).toMatchObject({ kind: 'timeout' });
+      expect(mockGet).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries a 5xx once', async () => {
+      mockGet
+        .mockRejectedValueOnce(
+          axiosError('Request failed with status code 503', { status: 503 }),
+        )
+        .mockResolvedValueOnce({ data: INDEED_AR });
+
+      const result = await settleWithTimers(searchAr());
+
+      expect(result).toMatchObject({ hasMore: false });
+      expect(mockGet).toHaveBeenCalledTimes(2);
     });
   });
 

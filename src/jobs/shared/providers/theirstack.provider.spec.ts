@@ -180,6 +180,7 @@ describe('TheirStackProvider', () => {
   describe('configuration', () => {
     it('is metered: off the public board, no attribution', () => {
       expect(provider.source).toBe('theirstack');
+      expect(provider.metered).toBe(true);
       expect(provider.publicBoard).toBe(false);
       expect(provider).not.toHaveProperty('attributionName');
     });

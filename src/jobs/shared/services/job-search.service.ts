@@ -315,10 +315,11 @@ export function searchesPerLocation(
  *
  * 1. **Query log**: a (provider, query, country and remote filter) fetched
  *    within the provider's TTL (`queryLogTtlMs`, else the log TTL) reuses
- *    the posting ids stored in `provider_query_fetches` (unless `refresh`),
- *    across instances and restarts. Only the filters a provider honours
- *    (`supportedSearchFilters`) reach it and its keys, so searches that
- *    differ in a filter it ignores are one task for it.
+ *    the posting ids stored in `provider_query_fetches` (unless `refresh`,
+ *    which a `metered` provider ignores), across instances and restarts.
+ *    Only the filters a provider honours (`supportedSearchFilters`) reach
+ *    it and its keys, so searches that differ in a filter it ignores are
+ *    one task for it.
  * 2. **Fetch**: the misses call the provider concurrently, each guarded by a
  *    timeout. Results are upserted into `job_postings` (bumping
  *    `last_seen_at`) and logged. A provider that throws or hangs is reported
@@ -848,7 +849,8 @@ export class JobSearchService {
    * How many provider requests a search of `queries` would make now: the
    * (registered provider, query, Location) triples with no fresh query-log
    * entry (each provider by its own TTL), or every triple when `refresh` is
-   * set (D16). Without locations each query counts once, as in
+   * set (D16), but a `metered` provider's, which `refresh` does not bypass.
+   * Without locations each query counts once, as in
    * {@link locationFilters}.
    *
    * Each miss counts its first page only: the pages after it (providers
@@ -859,8 +861,9 @@ export class JobSearchService {
    * is a run's: an entry holding a partial answer (its partial key,
    * {@link PARTIAL_FILTER_KEY_SUFFIX}: the public board's page 1, or a
    * run's pages up to an early stop) is a miss, as a run fetches the task
-   * again to page it. A run whose paging share is spent takes that entry
-   * instead (see `pagingShareSpent`), so for it the count may be high.
+   * again to page it. A run whose paging share is spent, and a `metered`
+   * provider's task, take that entry instead (see `pagingShareSpent` and
+   * `firstPage`), so for them the count may be high.
    *
    * Accepted risk (security review L2): the query log is shared across
    * users, so a count below the number of triples tells the caller that
@@ -936,7 +939,7 @@ export class JobSearchService {
           queries,
           [{ source: provider.source, ttlMs: this.queryLogTtlOf(provider) }],
           [filterKey],
-          refresh,
+          refresh && !providerTraits(provider).metered,
         );
         // Read after the await: the groups of one provider run concurrently.
         counts[normalizeSource(provider.source)] += misses;
@@ -1171,17 +1174,20 @@ export class JobSearchService {
 
   /**
    * The first page of a task: its fresh query-log entry (unless
-   * `refresh`), else the provider's page 1 ({@link fetchPage}), logged
-   * unless the task pages further. A `logOnly` task the log does not
-   * answer is skipped, with no provider call and no log write: an empty
-   * answer logged for it would hide the provider from every later search.
+   * `refresh`, which a `metered` provider's task ignores), else the
+   * provider's page 1 ({@link fetchPage}), logged unless the task pages
+   * further. A `logOnly` task the log does not answer is skipped, with no
+   * provider call and no log write: an empty answer logged for it would
+   * hide the provider from every later search.
    *
    * A task that reads page 1 only of a provider that pages for a run
    * ({@link readsFirstPageOnly}: the public board) logs it under its
    * partial key ({@link PARTIAL_FILTER_KEY_SUFFIX}), and reads the full
    * entry first, then that one. So does the read of a run's task whose
    * paging share is spent ({@link pagingShareSpent}): the run stops at page
-   * 1 anyway, so a partial entry is as much as it would fetch. Every other
+   * 1 anyway, so a partial entry is as much as it would fetch. So does the
+   * read of a `metered` provider's task: a search a run's deadline cut
+   * short is not bought again within the provider's TTL. Every other
    * task reads the full key only. A run's task logs under the full key
    * unless its paging stops early ({@link fetchMorePages}), so a run that
    * can page never takes a board's single page, or a short fetch of
@@ -1194,11 +1200,12 @@ export class JobSearchService {
     const { filterKey } = task.query;
     const partialKey = `${filterKey}${PARTIAL_FILTER_KEY_SUFFIX}`;
     const firstPageOnly = this.readsFirstPageOnly(task, call.pagingUser);
+    const { metered } = providerTraits(task.provider);
     const readKeys =
-      firstPageOnly || this.pagingShareSpent(task, call.pagingUser)
+      firstPageOnly || metered || this.pagingShareSpent(task, call.pagingUser)
         ? [filterKey, partialKey]
         : [filterKey];
-    if (call.refresh !== true) {
+    if (call.refresh !== true || metered) {
       for (const key of readKeys) {
         const fresh = await this.queryLog.getFresh(
           task.provider.source,

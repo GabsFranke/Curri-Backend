@@ -971,7 +971,7 @@ export class ScoreEstimateDto extends MatchEstimateDto {
 export class StartSearchRunRequestDto {
   @ApiPropertyOptional({
     description:
-      'true bypasses the shared query log, so every query x provider task calls its provider',
+      'true bypasses the shared query log, so every query x provider task calls its provider, except for the metered providers (a monthly quota or credits), whose fresh entries are still used',
   })
   @IsOptional()
   @Transform(toBooleanFlag)

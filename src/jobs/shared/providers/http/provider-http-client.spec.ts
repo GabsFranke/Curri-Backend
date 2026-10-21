@@ -271,6 +271,36 @@ describe('ProviderHttpClient', () => {
       expect(mockGet).toHaveBeenCalledTimes(2);
     });
 
+    it.each(['ECONNABORTED', 'ETIMEDOUT'])(
+      'does not retry a timeout (%s) with retryTimeouts false',
+      async (code) => {
+        jest.useFakeTimers();
+        mockGet.mockRejectedValue(axiosError('timeout', { code }));
+
+        const error = await settle(
+          client({ retryTimeouts: false }).get('/search', {}),
+        );
+
+        expect(error).toMatchObject({ kind: 'timeout' });
+        expect(mockGet).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('still retries a 5xx and a network error with retryTimeouts false', async () => {
+      jest.useFakeTimers();
+      mockGet
+        .mockRejectedValueOnce(axiosError('Unavailable', { status: 503 }))
+        .mockRejectedValueOnce(axiosError('reset', { code: 'ECONNRESET' }))
+        .mockResolvedValueOnce({ data: 'ok' });
+
+      await expect(
+        settle(
+          client({ retryTimeouts: false, maxRetries: 2 }).get('/search', {}),
+        ),
+      ).resolves.toBe('ok');
+      expect(mockGet).toHaveBeenCalledTimes(3);
+    });
+
     it.each([400, 404, 408])(
       'fails fast on HTTP %s as http',
       async (status) => {

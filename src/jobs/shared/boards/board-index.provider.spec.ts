@@ -157,6 +157,7 @@ describe('BoardIndexProvider', () => {
       attributionName: null,
       syndicationAllowed: false,
       publicBoard: true,
+      metered: false,
       requiresClient: false,
       defaultSalaryCurrency: undefined,
       paging: { pageSize: 60, maxPages: 3 },

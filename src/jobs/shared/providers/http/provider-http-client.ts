@@ -87,6 +87,11 @@ export interface ProviderHttpClientConfig {
   timeoutMs?: number;
   /** Retries after a network error, a timeout or a 5xx (default 1). */
   maxRetries?: number;
+  /**
+   * false: an attempt that got no response in time is not retried (a
+   * metered API may bill a request it answers too late). Default true.
+   */
+  retryTimeouts?: boolean;
   /** Wait before a retry (default 1000 ms). */
   retryDelayMs?: number;
   /**
@@ -164,8 +169,9 @@ type SendAttempt<T> = (
 /**
  * The HTTP side of a job provider: one GET or POST at a time through a
  * {@link RequestSpacer} shared by every caller of the provider, with a
- * per-attempt timeout, retries after network errors, timeouts and 5xx, and
- * failures mapped to {@link JobProviderError} reason codes:
+ * per-attempt timeout, retries after network errors, timeouts (unless
+ * `retryTimeouts` is false) and 5xx, and failures mapped to
+ * {@link JobProviderError} reason codes:
  *
  * - aborted (the caller's signal) or no response in time: `timeout`;
  * - a `quota_exhausted` verdict (see
@@ -535,12 +541,18 @@ export class ProviderHttpClient {
     );
   }
 
-  /** Network errors, timeouts and 5xx are retried; 4xx are not. */
+  /**
+   * Network errors, timeouts (unless `retryTimeouts` is false) and 5xx are
+   * retried; 4xx are not.
+   */
   private isRetryable(error: unknown): boolean {
     if (!axios.isAxiosError(error)) {
       return false;
     }
     const status = error.response?.status;
+    if (status === undefined && isTimeout(error.code)) {
+      return this.config.retryTimeouts !== false;
+    }
     return status === undefined || status >= 500;
   }
 
