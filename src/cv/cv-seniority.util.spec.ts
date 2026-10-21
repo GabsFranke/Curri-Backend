@@ -18,6 +18,11 @@ describe('cvSeniority', () => {
     ['Jr', 'entry'],
     ['Pleno', 'mid'],
     ['SSR', 'mid'],
+    ['Senior Frontend Engineer (React, SSR)', 'senior'],
+    ['Senior Next.js Engineer - SSR', 'senior'],
+    ['Desarrollador .NET Ssr/Sr', 'senior'],
+    ['Analista Funcional SSr - Sr', 'senior'],
+    ['Desarrollador Semi Senior / Senior', 'senior'],
   ])('classifies %p as %p', (title, seniority) => {
     expect(cvSeniority(title)).toBe(seniority);
   });

@@ -158,6 +158,24 @@ describe('classifySeniority', () => {
     expect(classifySeniority(title)).toBe('mid');
   });
 
+  it.each<[string, Seniority]>([
+    // SSR as server-side rendering, and Ssr/Sr ranges, next to senior.
+    ['Senior Frontend Engineer (React, SSR)', 'senior'],
+    ['Senior Next.js Engineer - SSR', 'senior'],
+    ['Desarrollador .NET Ssr/Sr', 'senior'],
+    ['Analista Funcional SSr - Sr', 'senior'],
+    // A range takes its higher level, as "Junior / Senior" does.
+    ['Desarrollador Semi Senior / Senior', 'senior'],
+    ['Desarrollador Junior / Semi Senior', 'mid'],
+    ['Semi Senior Tech Lead', 'lead'],
+    ['Pasante Semi Senior', 'intern'],
+    // A numeral before a semi senior is still not trailing.
+    ['Analista I Semi Senior', 'mid'],
+    ['Developer Semi Senior III', 'senior'],
+  ])('"%s" is %s (semi senior and ssr)', (title, expected) => {
+    expect(classifySeniority(title)).toBe(expected);
+  });
+
   it('reads titles with odd whitespace like single spaces', () => {
     expect(classifySeniority('  Head \n\t of   Data ')).toBe('director');
     expect(classifySeniority('Software Engineer   III  ')).toBe('senior');

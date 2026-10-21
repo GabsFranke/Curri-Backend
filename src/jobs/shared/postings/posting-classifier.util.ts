@@ -98,6 +98,22 @@ function isStaffLevel(title: string): boolean {
   );
 }
 
+/** "senior", "sr", "sr." or "snr" as a whole word. */
+const SENIOR = wholeWords(['senior', 'sr\\.?', 'snr']);
+
+/** Semi Senior (LatAm's mid level, between Junior and Senior) and its short form. */
+const SEMI_SENIOR = wholeWords(['semi[- ]?senior', 'semi[- ]?sr\\.?']);
+const EVERY_SEMI_SENIOR = new RegExp(SEMI_SENIOR.source, 'giu');
+
+/**
+ * The title with each Semi Senior read as "semi": its "senior" is not the
+ * senior level. A word stays in its place, so a level numeral before it is
+ * still not trailing.
+ */
+function withoutSemiSenior(title: string): string {
+  return title.replace(EVERY_SEMI_SENIOR, 'semi');
+}
+
 /** Seniority rules in priority order; the first that matches wins. */
 const SENIORITY_RULES: ReadonlyArray<
   [Seniority, Array<(title: string) => boolean>]
@@ -170,16 +186,16 @@ const SENIORITY_RULES: ReadonlyArray<
     ],
   ],
   [
-    // Semi Senior is LatAm's mid level, between Junior and Senior.
-    'mid',
-    [matches(wholeWords(['semi[- ]?senior', 'semi[- ]?sr\\.?', 'ssr\\.?']))],
-  ],
-  [
     'senior',
     [
-      matches(wholeWords(['senior', 'sr\\.?', 'snr'])),
+      (title) => SENIOR.test(withoutSemiSenior(title)),
       matches(trailingNumeral(['III', 'IV', 'V'])),
     ],
+  ],
+  [
+    // After senior: "Semi Senior / Senior" is senior, like "Junior / Senior".
+    'mid',
+    [matches(SEMI_SENIOR)],
   ],
   [
     'entry',
@@ -220,16 +236,19 @@ function matches(pattern: RegExp): (title: string) => boolean {
  * 3. `lead`: lead, principal, architect, distinguished, lider, arquiteto,
  *    arquitecto, and staff before a tech or IC role word or with no non-tech
  *    role noun in the title
- * 4. `mid`: semi senior, semi-senior, semisenior, semi sr, ssr
- * 5. `senior`: senior, sr, sr., snr, or a trailing level numeral III, IV, V
+ * 4. `senior`: senior, sr, sr., snr (not the one of a semi senior), or a
+ *    trailing level numeral III, IV, V
+ * 5. `mid`: semi senior, semi-senior, semisenior, semi sr
  * 6. `entry`: junior, jr, jr., entry, entry-level, graduate, new grad,
  *    associate, trainee, apprentice, or a trailing level numeral I
- * 7. `mid`: everything else (mid, intermediate, a trailing II, no keyword)
+ * 7. `mid`: everything else (mid, intermediate, ssr, a trailing II, no
+ *    keyword)
  *
  * Words with a feminine form (estagiaria, becaria, diretora, arquiteta...)
  * match in both. So "Senior Staff Engineer" is `lead`, "Associate Director"
- * is `director`, "Desarrollador Semi Senior", "Staff Accountant" and
- * "Internal Tools Engineer" are `mid`.
+ * is `director`, "Desarrollador Semi Senior / Senior" and "Senior Engineer
+ * (React, SSR)" are `senior`, "Desarrollador Semi Senior", "Staff
+ * Accountant" and "Internal Tools Engineer" are `mid`.
  */
 export function classifySeniority(title: string): Seniority {
   const text = collapseWhitespace(
