@@ -10,7 +10,12 @@ describe('TemplateRepository', () => {
     const prisma = {
       template: {
         create: jest.fn((args: unknown) => Promise.resolve(args)),
-        findFirst: jest.fn(() => Promise.resolve({ id: 't1' })),
+        findFirst: jest.fn(
+          (): Promise<unknown> => Promise.resolve({ id: 't1' }),
+        ),
+        findUnique: jest.fn((args: { where: { id: string } }) =>
+          Promise.resolve({ id: args.where.id }),
+        ),
         update: jest.fn((args: unknown) => Promise.resolve(args)),
       },
     };
@@ -44,5 +49,23 @@ describe('TemplateRepository', () => {
     });
 
     expect(dataOf(prisma.template.update)).toEqual({ name: 'Renamed' });
+  });
+
+  it("gives a duplicate no preview_image_url, not the original's key", async () => {
+    const { prisma, repository } = build();
+    prisma.template.findFirst.mockResolvedValueOnce({
+      id: 't1',
+      name: 'Mine',
+      preview_image_url: FOREIGN,
+      styleRelations: [],
+    });
+    prisma.template.create.mockResolvedValueOnce({ id: 't2' });
+
+    await repository.duplicateTemplate('t1', 'auth0|user-1');
+
+    expect(dataOf(prisma.template.create)).toMatchObject({
+      name: 'Mine (Copy)',
+      preview_image_url: null,
+    });
   });
 });

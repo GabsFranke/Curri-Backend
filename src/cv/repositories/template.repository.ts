@@ -323,7 +323,8 @@ export class TemplateRepository {
       sections: originalTemplate.sections as unknown as Prisma.JsonObject,
       global_css: originalTemplate.global_css,
       section_css: originalTemplate.section_css as unknown as Prisma.JsonObject,
-      preview_image_url: originalTemplate.preview_image_url,
+      // No preview yet: the service copies the original's file to the copy's own path
+      preview_image_url: null,
       is_public: false, // Copies are private by default
     };
 

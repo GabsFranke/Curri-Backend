@@ -1,4 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
+import type { PrismaService } from '../database/prisma.service';
+import { TemplateRepository } from './repositories/template.repository';
 import { TemplatesService } from './templates.service';
 
 const BUCKET = 'https://storage.googleapis.com/b/';
@@ -9,15 +11,18 @@ const OWN = `${BUCKET}thumbnails/auth0_user-1/templates/template-t1.jpg`;
 const FOREIGN = `${BUCKET}thumbnails/public/templates/template-public-1.jpg`;
 
 describe('TemplatesService previews', () => {
-  const build = () => {
+  /** The service over mocks; `repositoryOf` gives it another repository. */
+  const build = (repositoryOf?: (prisma: object) => unknown) => {
     const prisma = {
-      template: { findUnique: jest.fn(), update: jest.fn() },
+      template: {
+        findUnique: jest.fn(),
+        findFirst: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+      },
     };
     const repository = {
       deleteTemplate: jest.fn(() => Promise.resolve()),
-      duplicateTemplate: jest.fn(() =>
-        Promise.resolve(template({ id: 't2', preview_image_url: null })),
-      ),
       findTemplatesForUser: jest.fn(),
     };
     const storage = {
@@ -41,7 +46,7 @@ describe('TemplatesService previews', () => {
     };
     const service = new TemplatesService(
       prisma as never,
-      repository as never,
+      (repositoryOf ? repositoryOf(prisma) : repository) as never,
       {} as never,
       logger as never,
       {} as never,
@@ -194,29 +199,57 @@ describe('TemplatesService previews', () => {
     });
   });
 
-  describe('duplicateTemplate', () => {
-    it("copies the original's own preview to the copy's path", async () => {
-      const { service, prisma, storage } = build();
-      prisma.template.findUnique.mockResolvedValue(template());
+  describe('duplicateTemplate (through the repository)', () => {
+    /** The service over the real repository, duplicating `original` as t2. */
+    const duplicating = (original: ReturnType<typeof template>) => {
+      const built = build(
+        (prisma) => new TemplateRepository(prisma as PrismaService),
+      );
+      const { findUnique, findFirst, create } = built.prisma.template;
+      let copy: Record<string, unknown> = {};
+      findFirst.mockResolvedValue({ ...original, styleRelations: [] });
+      create.mockImplementation(({ data }: { data: object }) => {
+        copy = { ...data, id: 't2', auth0_user_id: USER };
+        return Promise.resolve(copy);
+      });
+      findUnique.mockImplementation(({ where }: { where: { id: string } }) =>
+        Promise.resolve(where.id === original.id ? original : copy),
+      );
+      return built;
+    };
+
+    /** The data the copy was created with. */
+    const createdData = (create: jest.Mock) =>
+      (create.mock.calls[0] as [{ data: Record<string, unknown> }])[0].data;
+
+    it("creates the copy with no preview, then gives it a copy of the original's own file", async () => {
+      const { service, prisma, storage } = duplicating(template());
 
       await service.duplicateTemplate('t1', USER);
 
+      expect(createdData(prisma.template.create).preview_image_url).toBeNull();
       expect(storage.copy.mock.calls).toEqual([
         [
           'thumbnails/auth0_user-1/templates/template-t1.jpg',
           'thumbnails/auth0_user-1/templates/template-t2.jpg',
         ],
       ]);
+      expect(prisma.template.update).toHaveBeenCalledWith({
+        where: { id: 't2' },
+        data: {
+          preview_image_url: `${BUCKET}thumbnails/auth0_user-1/templates/template-t2.jpg`,
+        },
+      });
     });
 
-    it('copies no file the preview key points at that is not its own', async () => {
-      const { service, prisma, storage } = build();
-      prisma.template.findUnique.mockResolvedValue(
+    it('copies no file the preview key points at that is not its own, and the copy keeps no key', async () => {
+      const { service, prisma, storage } = duplicating(
         template({ preview_image_url: FOREIGN }),
       );
 
       await service.duplicateTemplate('t1', USER);
 
+      expect(createdData(prisma.template.create).preview_image_url).toBeNull();
       expect(storage.copy).not.toHaveBeenCalled();
       expect(prisma.template.update).not.toHaveBeenCalled();
     });
