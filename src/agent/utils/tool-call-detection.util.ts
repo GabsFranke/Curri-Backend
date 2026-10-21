@@ -120,13 +120,13 @@ function toolCallFrom(
   };
 }
 
-const GLM_ARGUMENT_REGEX =
-  /<arg_key>(.*?)<\/arg_key>\s*<arg_value>(.*?)<\/arg_value>/gs;
-
 /**
  * Parses the body of a GLM tool call: the tool name, then arg_key/arg_value
  * pairs. GLM writes string values as-is and other values as JSON, so the
  * values are kept as written for the caller to type from the tool's schema.
+ *
+ * The pairs are found with indexOf in one pass: a lazy regex over many
+ * unclosed tags backtracks in cubic time and blocks the event loop.
  */
 function parseGlmToolCall(body: string): FunctionCallStructure | null {
   const argumentsStart = body.indexOf('<arg_key>');
@@ -138,8 +138,31 @@ function parseGlmToolCall(body: string): FunctionCallStructure | null {
   }
 
   const args: Record<string, unknown> = {};
-  for (const [, key, value] of body.matchAll(GLM_ARGUMENT_REGEX)) {
-    args[key.trim()] = value;
+  let keyTag = argumentsStart;
+  while (keyTag !== -1) {
+    const keyStart = keyTag + '<arg_key>'.length;
+    const keyEnd = body.indexOf('</arg_key>', keyStart);
+    if (keyEnd === -1) {
+      break;
+    }
+    let next = keyEnd + '</arg_key>'.length;
+    while (/\s/.test(body.charAt(next))) {
+      next++;
+    }
+    // A key not followed by its value is skipped
+    if (body.startsWith('<arg_value>', next)) {
+      const valueStart = next + '<arg_value>'.length;
+      const valueEnd = body.indexOf('</arg_value>', valueStart);
+      if (valueEnd === -1) {
+        break;
+      }
+      args[body.slice(keyStart, keyEnd).trim()] = body.slice(
+        valueStart,
+        valueEnd,
+      );
+      next = valueEnd + '</arg_value>'.length;
+    }
+    keyTag = body.indexOf('<arg_key>', next);
   }
   return { name, args };
 }

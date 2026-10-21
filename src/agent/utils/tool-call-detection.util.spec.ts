@@ -449,6 +449,50 @@ describe('Tool Call Detection Utility', () => {
       expect(result.formats).toContain('content.xml.tool_call');
     });
 
+    it.each([
+      [
+        'whitespace around the tags',
+        ' <arg_key> id </arg_key> \n\t <arg_value>1</arg_value>\n',
+        { id: '1' },
+      ],
+      [
+        'a value with markup-like text and newlines',
+        '<arg_key>html</arg_key><arg_value><b>a</b>\n<i>b</i></arg_value>',
+        { html: '<b>a</b>\n<i>b</i>' },
+      ],
+      [
+        'a key with no value',
+        '<arg_key>lost</arg_key><arg_key>id</arg_key><arg_value>1</arg_value>',
+        { id: '1' },
+      ],
+      [
+        'a last value with no closing tag',
+        '<arg_key>id</arg_key><arg_value>1</arg_value><arg_key>x</arg_key><arg_value>2',
+        { id: '1' },
+      ],
+    ])('should read GLM arguments with %s', (_, body, args) => {
+      const message = new AIMessage(`<tool_call>get_cv${body}</tool_call>`);
+
+      expect(detectToolCalls(message).toolCalls).toEqual([
+        expect.objectContaining({ name: 'get_cv', args }),
+      ]);
+    });
+
+    it('should read GLM markup with many unclosed values quickly', () => {
+      // 25.6 KB: the regex this replaced took seconds on it
+      const body = '<arg_key>k</arg_key><arg_value>v'.repeat(800);
+      const message = new AIMessage(`<tool_call>save_cv${body}</tool_call>`);
+
+      const started = performance.now();
+      const result = detectToolCalls(message);
+      const elapsed = performance.now() - started;
+
+      expect(elapsed).toBeLessThan(50);
+      expect(result.toolCalls).toEqual([
+        expect.objectContaining({ name: 'save_cv', args: {} }),
+      ]);
+    });
+
     it('should detect a GLM tool call without arguments', () => {
       const message = new AIMessage({
         content: '<tool_call>list_user_cvs</tool_call>',
