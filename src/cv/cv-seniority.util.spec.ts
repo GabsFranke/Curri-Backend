@@ -5,6 +5,19 @@ describe('cvSeniority', () => {
     ['Senior Frontend Engineer', 'senior'],
     ['Junior Developer', 'entry'],
     ['Product Designer', 'mid'],
+    ['Desenvolvedor Sênior', 'senior'],
+    ['Analista Sênior', 'senior'],
+    ['Engenheiro de Software Sênior', 'senior'],
+    ['Desenvolvedor Júnior', 'entry'],
+    ['Analista Júnior', 'entry'],
+    ['Desarrollador Semi Senior', 'mid'],
+    ['Estagiário de TI', 'intern'],
+    ['Pasante de Sistemas', 'intern'],
+    ['Senior', 'senior'],
+    ['Sr', 'senior'],
+    ['Jr', 'entry'],
+    ['Pleno', 'mid'],
+    ['SSR', 'mid'],
   ])('classifies %p as %p', (title, seniority) => {
     expect(cvSeniority(title)).toBe(seniority);
   });

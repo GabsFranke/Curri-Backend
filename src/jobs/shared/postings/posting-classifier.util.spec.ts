@@ -116,6 +116,48 @@ describe('classifySeniority', () => {
     expect(classifySeniority(title)).toBe(expected);
   });
 
+  it.each<[string, Seniority]>([
+    ['Desenvolvedor Sênior', 'senior'],
+    ['Analista Sênior', 'senior'],
+    ['Engenheiro de Software Sênior', 'senior'],
+    ['Desarrolladora Sénior', 'senior'],
+    ['Desenvolvedor Júnior', 'entry'],
+    ['Analista Júnior', 'entry'],
+    ['Desarrollador Semi Senior', 'mid'],
+    ['Desarrollador Semi-Senior', 'mid'],
+    ['Analista Semisenior', 'mid'],
+    ['Desarrollador Semi Sr.', 'mid'],
+    ['Desarrollador SSR', 'mid'],
+    ['Desarrollador Ssr.', 'mid'],
+    ['Analista Pleno', 'mid'],
+    ['Desarrollador Sr', 'senior'],
+    ['Desarrollador Jr', 'entry'],
+    ['Estagiário de TI', 'intern'],
+    ['Estagiária de Marketing', 'intern'],
+    ['Estágio em Desenvolvimento', 'intern'],
+    ['Pasante de Sistemas', 'intern'],
+    ['Becario de Desarrollo', 'intern'],
+    ['Practicante de Software', 'intern'],
+    ['Stagiaire Développeur', 'intern'],
+    ['Praktikant Softwareentwicklung', 'intern'],
+    ['Werkstudentin Data Science', 'intern'],
+    ['Líder Técnico', 'lead'],
+    ['Tech Líder', 'lead'],
+    ['Arquiteto de Software', 'lead'],
+    ['Arquitecta de Soluciones', 'lead'],
+    ['Diretor de Tecnologia', 'director'],
+    ['Directora de Producto', 'director'],
+  ])('"%s" is %s (Portuguese, Spanish, French, German)', (title, expected) => {
+    expect(classifySeniority(title)).toBe(expected);
+  });
+
+  it.each([
+    ['Liderança Comercial', 'no "lider" inside "Liderança"'],
+    ['Semiconductor Engineer', 'no "semi" level in "Semiconductor"'],
+  ])('"%s" is mid (%s)', (title) => {
+    expect(classifySeniority(title)).toBe('mid');
+  });
+
   it('reads titles with odd whitespace like single spaces', () => {
     expect(classifySeniority('  Head \n\t of   Data ')).toBe('director');
     expect(classifySeniority('Software Engineer   III  ')).toBe('senior');

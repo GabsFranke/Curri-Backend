@@ -15,6 +15,11 @@ function collapseWhitespace(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+/** Text without its accents: "Sênior" as "Senior", "Estagiário" as "Estagiario". */
+function withoutAccents(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '');
+}
+
 /** Any of `words` (regex sources) as a whole word, case-insensitive. */
 function wholeWords(words: readonly string[], notFollowedBy = ''): RegExp {
   return new RegExp(
@@ -102,7 +107,20 @@ const SENIORITY_RULES: ReadonlyArray<
     [
       matches(
         wholeWords(
-          ['intern', 'internship', 'co-op', 'coop'],
+          [
+            'intern',
+            'internship',
+            'co-op',
+            'coop',
+            'estagiari[oa]',
+            'estagio',
+            'pasante',
+            'becari[oa]',
+            'practicante',
+            'stagiaire',
+            'praktikant(?:in)?',
+            'werkstudent(?:in)?',
+          ],
           // "Internship Coordinator" runs the program, it is not one.
           '(?! (?:program|coordinator|manager|recruiter|specialist|director|lead|advisor|administrator|liaison)(?![\\p{L}\\p{N}]))',
         ),
@@ -114,7 +132,8 @@ const SENIORITY_RULES: ReadonlyArray<
     [
       matches(
         wholeWords([
-          'director',
+          'directora?',
+          'diretora?',
           'head\\s+of',
           'vp',
           'svp',
@@ -136,9 +155,24 @@ const SENIORITY_RULES: ReadonlyArray<
   [
     'lead',
     [
-      matches(wholeWords(['lead', 'principal', 'architect', 'distinguished'])),
+      matches(
+        wholeWords([
+          'lead',
+          'principal',
+          'architect',
+          'distinguished',
+          'lider',
+          'arquitet[oa]',
+          'arquitect[oa]',
+        ]),
+      ),
       isStaffLevel,
     ],
+  ],
+  [
+    // Semi Senior is LatAm's mid level, between Junior and Senior.
+    'mid',
+    [matches(wholeWords(['semi[- ]?senior', 'semi[- ]?sr\\.?', 'ssr\\.?']))],
   ],
   [
     'senior',
@@ -174,24 +208,33 @@ function matches(pattern: RegExp): (title: string) => boolean {
 
 /**
  * Seniority of a posting from its title (contract 2.2). Whole words,
- * case-insensitive, first rule that matches wins:
+ * case-insensitive and read without accents ("Sênior" is senior), first
+ * rule that matches wins:
  *
- * 1. `intern`: intern, internship, co-op, coop (not when followed by a
- *    program role: "Internship Coordinator", "Internship Program Manager")
- * 2. `director`: director, head of, vp, svp, evp, vice president, chief,
- *    ceo, cfo, coo, cmo, cto, cio, ciso, cpo
- * 3. `lead`: lead, principal, architect, distinguished, and staff before a
- *    tech or IC role word or with no non-tech role noun in the title
- * 4. `senior`: senior, sr, sr., snr, or a trailing level numeral III, IV, V
- * 5. `entry`: junior, jr, jr., entry, entry-level, graduate, new grad,
+ * 1. `intern`: intern, internship, co-op, coop, estagiario, estagio,
+ *    pasante, becario, practicante, stagiaire, praktikant, werkstudent (not
+ *    when followed by a program role: "Internship Coordinator",
+ *    "Internship Program Manager")
+ * 2. `director`: director, diretor, head of, vp, svp, evp, vice president,
+ *    chief, ceo, cfo, coo, cmo, cto, cio, ciso, cpo
+ * 3. `lead`: lead, principal, architect, distinguished, lider, arquiteto,
+ *    arquitecto, and staff before a tech or IC role word or with no non-tech
+ *    role noun in the title
+ * 4. `mid`: semi senior, semi-senior, semisenior, semi sr, ssr
+ * 5. `senior`: senior, sr, sr., snr, or a trailing level numeral III, IV, V
+ * 6. `entry`: junior, jr, jr., entry, entry-level, graduate, new grad,
  *    associate, trainee, apprentice, or a trailing level numeral I
- * 6. `mid`: everything else (mid, intermediate, a trailing II, no keyword)
+ * 7. `mid`: everything else (mid, intermediate, a trailing II, no keyword)
  *
- * So "Senior Staff Engineer" is `lead`, "Associate Director" is `director`,
- * "Staff Accountant" and "Internal Tools Engineer" are `mid`.
+ * Words with a feminine form (estagiaria, becaria, diretora, arquiteta...)
+ * match in both. So "Senior Staff Engineer" is `lead`, "Associate Director"
+ * is `director`, "Desarrollador Semi Senior", "Staff Accountant" and
+ * "Internal Tools Engineer" are `mid`.
  */
 export function classifySeniority(title: string): Seniority {
-  const text = collapseWhitespace(typeof title === 'string' ? title : '');
+  const text = collapseWhitespace(
+    withoutAccents(typeof title === 'string' ? title : ''),
+  );
   for (const [seniority, rules] of SENIORITY_RULES) {
     if (rules.some((rule) => rule(text))) {
       return seniority;
