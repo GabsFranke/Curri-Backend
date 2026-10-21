@@ -852,6 +852,9 @@ model UserJobState {
   created_at                    DateTime   @default(now()) @map("created_at")
   updated_at                    DateTime   @updatedAt @map("updated_at")
 
+  // Hand-written partial index (migration 20261029100000), invisible to the
+  // differ: user_job_states_tailored_cv_id_idx, (tailored_cv_id) WHERE
+  // tailored_cv_id IS NOT NULL, for the CV facet backfill's role pass.
   @@unique([auth0_user_id, posting_id])
   @@index([auth0_user_id, first_found_at(sort: Desc)])
   @@index([auth0_user_id, last_found_at(sort: Desc), relevance_rank])
