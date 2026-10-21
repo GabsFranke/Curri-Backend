@@ -297,6 +297,7 @@ export class TheirStackProvider implements JobProvider {
   readonly syndicationAllowed = false;
   /** Every job returned costs a credit: dashboard runs only. */
   readonly publicBoard = false;
+  readonly metered = true;
   readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [
     'country',
     'remote',

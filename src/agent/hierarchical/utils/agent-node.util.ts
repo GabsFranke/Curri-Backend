@@ -14,6 +14,10 @@ import {
 import { hasAnyToolCalls } from '../../utils/tool-call-detection.util';
 import { filterMessagesForProvider } from './filter-messages-for-provider.util';
 import { addPromptCachePoint } from './add-prompt-cache-point.util';
+import {
+  normalizeToolCalls,
+  repairToolCallHistory,
+} from './tool-call-recovery.util';
 import { quotaEventEmitter } from '../../utils/quota-event-emitter';
 
 /**
@@ -116,14 +120,17 @@ export async function executeAgentNode(
     // Build messages with agent system prompt
     // Pass agentName and agentTier for todo filtering
 
-    const messages = await buildAgentMessages(
-      config.systemPrompt,
-      state,
-      config.agentName,
-      config.agentType, // agentType is already 'supervisor' | 'coordinator' | 'specialist'
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      config.todoService,
-      logger,
+    // Tool calls the provider would reject are repaired in what is sent
+    const messages = repairToolCallHistory(
+      await buildAgentMessages(
+        config.systemPrompt,
+        state,
+        config.agentName,
+        config.agentType, // agentType is already 'supervisor' | 'coordinator' | 'specialist'
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+        config.todoService,
+        logger,
+      ),
     );
 
     logger.debug(
@@ -351,6 +358,16 @@ export async function executeAgentNode(
       logger.log(
         `${config.agentName} completed request using fallback provider`,
       );
+    }
+
+    // A tool call written as text, or with broken arguments, becomes one the
+    // tool node can answer
+    const recoveredResponse = normalizeToolCalls(response, config.tools);
+    if (recoveredResponse !== response) {
+      logger.warn(
+        `${config.agentName} made a tool call that could not run as sent - recovered it for the tool node`,
+      );
+      response = recoveredResponse;
     }
 
     // Extract text content from structured response (handles Google Gemini format)

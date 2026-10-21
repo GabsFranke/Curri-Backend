@@ -480,6 +480,8 @@ describe('SearchDraftService', () => {
         ['react developer'],
         3,
         [],
+        expect.any(Date),
+        '',
       );
       expect(storedAtCharge).toEqual({
         queries: [
@@ -536,6 +538,7 @@ describe('SearchDraftService', () => {
         queries,
         [],
         2,
+        '',
       );
       expect(billing.assertSufficientBalance).toHaveBeenCalledWith(USER, 0.25);
       expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
@@ -543,6 +546,8 @@ describe('SearchDraftService', () => {
         queries,
         2,
         [],
+        expect.any(Date),
+        '',
       );
       expect(
         billing.assertSufficientBalance.mock.invocationCallOrder[0],
@@ -565,12 +570,15 @@ describe('SearchDraftService', () => {
         ['react developer'],
         4,
         ['DE'],
+        expect.any(Date),
+        '',
       );
       expect(billing.estimateSuggestCostCents).toHaveBeenCalledWith(
         PROFILE.input,
         ['react developer'],
         ['DE'],
         4,
+        '',
       );
 
       const queries = tenQueries().slice(0, 7);
@@ -581,6 +589,8 @@ describe('SearchDraftService', () => {
         queries,
         3,
         ['DE'],
+        expect.any(Date),
+        '',
       );
     });
 
@@ -599,8 +609,98 @@ describe('SearchDraftService', () => {
         ['react developer'],
         3,
         ['US', 'IN'],
+        expect.any(Date),
+        '',
       );
     });
+
+    it('sends what the user is looking for, cleaned, to the estimate and the model', async () => {
+      setUp(settings({ draft_queries: ['react developer'] }));
+
+      await service.suggest(USER, '  remote fintech\u0000 roles  ');
+
+      expect(billing.estimateSuggestCostCents).toHaveBeenCalledWith(
+        PROFILE.input,
+        ['react developer'],
+        [],
+        3,
+        'remote fintech roles',
+      );
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
+        PROFILE.input,
+        ['react developer'],
+        3,
+        [],
+        expect.any(Date),
+        'remote fintech roles',
+      );
+    });
+
+    it('suggests from the request alone when the profile has nothing to suggest from', async () => {
+      setUp(settings({ draft_queries: [] }));
+      matching.readProfile.mockResolvedValue({
+        ...PROFILE,
+        hasSearchSignal: false,
+      });
+
+      await service.suggest(USER, 'junior data analyst');
+
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
+        PROFILE.input,
+        [],
+        3,
+        [],
+        expect.any(Date),
+        'junior data analyst',
+      );
+      expect(billing.chargeUsage).toHaveBeenCalledTimes(1);
+    });
+
+    it('suggests from the draft searches when nothing is described and the profile is empty', async () => {
+      setUp(settings({ draft_queries: ['react developer'] }));
+      matching.readProfile.mockResolvedValue({
+        ...PROFILE,
+        hasSearchSignal: false,
+      });
+
+      await service.suggest(USER);
+
+      expect(queryBuilder.suggestQueries).toHaveBeenCalledWith(
+        PROFILE.input,
+        ['react developer'],
+        3,
+        [],
+        expect.any(Date),
+        '',
+      );
+    });
+
+    it.each([
+      ['no request', undefined],
+      ['a blank request', ' \u0000 '],
+    ])(
+      'returns 422 PROFILE_EMPTY for %s, no searches and an empty profile, with no call, no charge and the lock released',
+      async (_case, request) => {
+        setUp(settings({ draft_queries: [] }));
+        matching.readProfile.mockResolvedValue({
+          ...PROFILE,
+          hasSearchSignal: false,
+        });
+
+        const { status, body } = await httpError(
+          service.suggest(USER, request),
+        );
+
+        expect(status).toBe(422);
+        expect(body).toEqual(
+          expect.objectContaining({ code: 'PROFILE_EMPTY' }),
+        );
+        expect(billing.assertSufficientBalance).not.toHaveBeenCalled();
+        expect(queryBuilder.suggestQueries).not.toHaveBeenCalled();
+        expect(billing.chargeUsage).not.toHaveBeenCalled();
+        expect(db.row?.suggest_started_at).toBeNull();
+      },
+    );
 
     it('makes no LLM call and charges nothing for a full draft', async () => {
       setUp(settings({ draft_queries: tenQueries() }));

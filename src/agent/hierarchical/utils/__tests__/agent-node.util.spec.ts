@@ -1,5 +1,12 @@
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { AIMessage, BaseMessage, HumanMessage } from '@langchain/core/messages';
+import {
+  AIMessage,
+  BaseMessage,
+  HumanMessage,
+  ToolMessage,
+} from '@langchain/core/messages';
+import { tool } from '@langchain/core/tools';
+import { z } from 'zod';
 import { LoggerService } from 'src/logger/logger.service';
 import { executeAgentNode, AgentNodeConfig } from '../agent-node.util';
 import { type AgentState } from '../../../types/agent-state';
@@ -214,6 +221,129 @@ describe('executeAgentNode prompt cache point', () => {
       );
 
       expect(typeof fallback.calls[0][0].content).toBe('string');
+    },
+  );
+});
+
+describe('executeAgentNode tool-call recovery', () => {
+  const logger = {
+    log: jest.fn(),
+    debug: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+  } as unknown as LoggerService;
+
+  const config: AgentNodeConfig = {
+    agentType: 'specialist',
+    agentName: 'cv_assembler',
+    systemPrompt: 'You assemble CVs.',
+    allowedNodes: ['__end__'],
+    provider: 'bedrock',
+  };
+
+  const malformedName = 'data</arg_key><arg_value>{...}';
+
+  const stateWith = (messages: BaseMessage[]) =>
+    ({
+      messages,
+      context: {},
+      routing: { context: {} },
+      specialist_messages: [],
+    }) as unknown as AgentState;
+
+  /** A model that records the messages it is invoked with. */
+  const replyingLlm = (reply: AIMessage) => {
+    const calls: BaseMessage[][] = [];
+    const llm = {
+      invoke: jest.fn((messages: BaseMessage[]) => {
+        calls.push(messages);
+        return Promise.resolve(reply);
+      }),
+      bindTools: (): BaseChatModel => llm,
+    } as unknown as BaseChatModel;
+    return { llm, calls };
+  };
+
+  const getCvById = tool(() => '', {
+    name: 'get_cv_by_id',
+    description: 'Get a CV',
+    schema: z.object({ cvId: z.string().optional() }),
+  });
+
+  it('sends a malformed tool name from history as a name the provider accepts', async () => {
+    const state = stateWith([
+      new HumanMessage('Assemble my CV'),
+      new AIMessage({
+        content: '',
+        tool_calls: [{ id: 'tooluse_1', name: malformedName, args: {} }],
+      }),
+      new ToolMessage({
+        content: 'Error: Tool call failed',
+        name: '[MALFORMED_XML_SYNTAX]',
+        tool_call_id: 'tooluse_1',
+      }),
+    ]);
+    const model = replyingLlm(new AIMessage('Retrying the call properly.'));
+
+    await executeAgentNode(state, model.llm, logger, config);
+
+    const sent = model.calls[0];
+    expect((sent[2] as AIMessage).tool_calls?.[0].name).toBe(
+      'malformed_tool_call',
+    );
+    expect((sent[3] as ToolMessage).name).toBe('malformed_tool_call');
+    expect((state.messages[1] as AIMessage).tool_calls?.[0].name).toBe(
+      malformedName,
+    );
+  });
+
+  it('returns a tool call written as text as a real tool call', async () => {
+    const model = replyingLlm(
+      new AIMessage(
+        '<tool_call>{"name":"get_cv_by_id","args":{"cvId":"cv-1"}}</tool_call>',
+      ),
+    );
+
+    const update = await executeAgentNode(
+      stateWith([new HumanMessage('Show my CV')]),
+      model.llm,
+      logger,
+      config,
+    );
+
+    const reply = update.messages[0] as AIMessage;
+    expect(reply.content).toBe('');
+    expect(reply.name).toBe('cv_assembler');
+    expect(reply.tool_calls).toEqual([
+      expect.objectContaining({ name: 'get_cv_by_id', args: { cvId: 'cv-1' } }),
+    ]);
+  });
+
+  it.each([
+    [
+      '"arguments"',
+      '{"name":"get_cv_by_id","arguments":{"cvId":"cv-1"}}',
+      { cvId: 'cv-1' },
+    ],
+    ['args: null', '{"name":"get_cv_by_id","args":null}', {}],
+    ['no args', '{"name":"get_cv_by_id"}', {}],
+  ])(
+    'returns a tool call written as text with %s as a call to the bound tool',
+    async (_, json, args) => {
+      const model = replyingLlm(
+        new AIMessage(`<tool_call>${json}</tool_call>`),
+      );
+
+      const update = await executeAgentNode(
+        stateWith([new HumanMessage('Show my CV')]),
+        model.llm,
+        logger,
+        { ...config, tools: [getCvById] },
+      );
+
+      expect((update.messages[0] as AIMessage).tool_calls).toEqual([
+        expect.objectContaining({ name: 'get_cv_by_id', args }),
+      ]);
     },
   );
 });

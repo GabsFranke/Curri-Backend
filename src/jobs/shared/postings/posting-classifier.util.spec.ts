@@ -116,6 +116,66 @@ describe('classifySeniority', () => {
     expect(classifySeniority(title)).toBe(expected);
   });
 
+  it.each<[string, Seniority]>([
+    ['Desenvolvedor Sênior', 'senior'],
+    ['Analista Sênior', 'senior'],
+    ['Engenheiro de Software Sênior', 'senior'],
+    ['Desarrolladora Sénior', 'senior'],
+    ['Desenvolvedor Júnior', 'entry'],
+    ['Analista Júnior', 'entry'],
+    ['Desarrollador Semi Senior', 'mid'],
+    ['Desarrollador Semi-Senior', 'mid'],
+    ['Analista Semisenior', 'mid'],
+    ['Desarrollador Semi Sr.', 'mid'],
+    ['Desarrollador SSR', 'mid'],
+    ['Desarrollador Ssr.', 'mid'],
+    ['Analista Pleno', 'mid'],
+    ['Desarrollador Sr', 'senior'],
+    ['Desarrollador Jr', 'entry'],
+    ['Estagiário de TI', 'intern'],
+    ['Estagiária de Marketing', 'intern'],
+    ['Estágio em Desenvolvimento', 'intern'],
+    ['Pasante de Sistemas', 'intern'],
+    ['Becario de Desarrollo', 'intern'],
+    ['Practicante de Software', 'intern'],
+    ['Stagiaire Développeur', 'intern'],
+    ['Praktikant Softwareentwicklung', 'intern'],
+    ['Werkstudentin Data Science', 'intern'],
+    ['Líder Técnico', 'lead'],
+    ['Tech Líder', 'lead'],
+    ['Arquiteto de Software', 'lead'],
+    ['Arquitecta de Soluciones', 'lead'],
+    ['Diretor de Tecnologia', 'director'],
+    ['Directora de Producto', 'director'],
+  ])('"%s" is %s (Portuguese, Spanish, French, German)', (title, expected) => {
+    expect(classifySeniority(title)).toBe(expected);
+  });
+
+  it.each([
+    ['Liderança Comercial', 'no "lider" inside "Liderança"'],
+    ['Semiconductor Engineer', 'no "semi" level in "Semiconductor"'],
+  ])('"%s" is mid (%s)', (title) => {
+    expect(classifySeniority(title)).toBe('mid');
+  });
+
+  it.each<[string, Seniority]>([
+    // SSR as server-side rendering, and Ssr/Sr ranges, next to senior.
+    ['Senior Frontend Engineer (React, SSR)', 'senior'],
+    ['Senior Next.js Engineer - SSR', 'senior'],
+    ['Desarrollador .NET Ssr/Sr', 'senior'],
+    ['Analista Funcional SSr - Sr', 'senior'],
+    // A range takes its higher level, as "Junior / Senior" does.
+    ['Desarrollador Semi Senior / Senior', 'senior'],
+    ['Desarrollador Junior / Semi Senior', 'mid'],
+    ['Semi Senior Tech Lead', 'lead'],
+    ['Pasante Semi Senior', 'intern'],
+    // A numeral before a semi senior is still not trailing.
+    ['Analista I Semi Senior', 'mid'],
+    ['Developer Semi Senior III', 'senior'],
+  ])('"%s" is %s (semi senior and ssr)', (title, expected) => {
+    expect(classifySeniority(title)).toBe(expected);
+  });
+
   it('reads titles with odd whitespace like single spaces', () => {
     expect(classifySeniority('  Head \n\t of   Data ')).toBe('director');
     expect(classifySeniority('Software Engineer   III  ')).toBe('senior');

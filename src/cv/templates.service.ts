@@ -207,11 +207,20 @@ export class TemplatesService {
         templates.map(async (template) => {
           const dto = this.mapTemplateToDto(template);
 
+          // A key that is not the template's own file is neither signed nor
+          // passed on (the client would ask to sign it)
+          if (
+            template.preview_image_url &&
+            !this.isOwnThumbnailKey(template, template.preview_image_url)
+          ) {
+            dto.preview_image_url = null;
+          }
+
           // Generate thumbnail URL if available (templates use preview_image_url, not thumbnail_storage_location_key)
-          if (template.preview_image_url) {
+          if (dto.preview_image_url) {
             try {
               dto.thumbnailUrl = await this.storageService.getPublicUrl(
-                template.preview_image_url,
+                dto.preview_image_url,
               );
               this.logger.debug(`Set thumbnailUrl for template ${template.id}`);
             } catch (error) {
@@ -348,15 +357,25 @@ export class TemplatesService {
       // Fetch template to get thumbnail URL before deletion
       const template = await this.prisma.template.findUnique({
         where: { id: templateId },
-        select: { preview_image_url: true },
+        select: { id: true, auth0_user_id: true, preview_image_url: true },
       });
 
       // Delete template from database
       await this.templateRepository.deleteTemplate(templateId, auth0_user_id);
       this.logger.log(`Deleted template with ID: ${templateId}`);
 
+      // A key that is not one of the template's own files is left alone
+      const ownPreview =
+        template?.preview_image_url &&
+        this.isOwnThumbnailKey(template, template.preview_image_url);
+      if (template?.preview_image_url && !ownPreview) {
+        this.logger.warn(
+          `Not deleting the preview of template ${templateId}: not one of its thumbnail files`,
+        );
+      }
+
       // Delete thumbnail from storage if it exists
-      if (template?.preview_image_url) {
+      if (template?.preview_image_url && ownPreview) {
         try {
           const thumbnailPath = this.storageService.getPathFromUrl(
             template.preview_image_url,
@@ -422,8 +441,14 @@ export class TemplatesService {
       );
       this.logger.log(`Duplicated template with new ID: ${newTemplate.id}`);
 
-      // Now, handle the thumbnail copy
-      if (originalTemplate.preview_image_url) {
+      // Now, handle the thumbnail copy: only of the original's own file
+      if (
+        originalTemplate.preview_image_url &&
+        this.isOwnThumbnailKey(
+          originalTemplate,
+          originalTemplate.preview_image_url,
+        )
+      ) {
         this.logger.log(
           `Original template has a thumbnail. Copying it for new template ${newTemplate.id}`,
         );
@@ -664,6 +689,15 @@ export class TemplatesService {
       );
     }
 
+    if (!this.isOwnThumbnailKey(template, template.preview_image_url)) {
+      this.logger.warn(
+        `Not signing the preview of template ${templateId}: not one of its thumbnail files`,
+      );
+      throw new NotFoundException(
+        `Template ${templateId} does not have a thumbnail`,
+      );
+    }
+
     // Use centralized method to resolve storage key to public URL
     return await this.storageService.getPublicUrl(template.preview_image_url);
   }
@@ -683,6 +717,45 @@ export class TemplatesService {
       return `thumbnails/${sanitizedUserId}/templates/template-${template.id}.jpg`;
     }
     return `thumbnails/public/templates/template-${template.id}.jpg`;
+  }
+
+  /**
+   * True when a stored preview key is one of this template's own thumbnail
+   * files: where {@link getThumbnailPath} puts it, or where it was put
+   * before October 29 2025 (the raw user id, no `templates/` folder, a
+   * `-<time>` suffix). A preview is only ever signed, copied or deleted
+   * through such a key, never through one pointing elsewhere.
+   */
+  private isOwnThumbnailKey(
+    template: { id: string; auth0_user_id: string | null },
+    storageKey: string,
+  ): boolean {
+    // Cheap check first: the storage parses (and logs an error for) any other key.
+    if (!storageKey.includes(`/template-${template.id}`)) {
+      return false;
+    }
+    let storagePath: string;
+    try {
+      storagePath = this.storageService.getPathFromUrl(storageKey);
+    } catch {
+      return false;
+    }
+    const folders = template.auth0_user_id
+      ? [
+          sanitizeUserIdForStorage(template.auth0_user_id),
+          template.auth0_user_id,
+        ]
+      : ['public'];
+    return folders.some((folder) =>
+      [
+        `thumbnails/${folder}/templates/template-${template.id}`,
+        `thumbnails/${folder}/template-${template.id}`,
+      ].some(
+        (prefix) =>
+          storagePath.startsWith(prefix) &&
+          /^(-\d+)?\.jpg$/.test(storagePath.slice(prefix.length)),
+      ),
+    );
   }
 
   private mapTemplateToDto(

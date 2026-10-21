@@ -24,6 +24,13 @@ import { FixtureJobProvider } from './providers/fixture.provider';
 import { HimalayasProvider } from './providers/himalayas.provider';
 import { JobicyProvider } from './providers/jobicy.provider';
 import { JobvenProvider } from './providers/jobven.provider';
+import { BingJobsProvider } from './providers/openwebninja/bing-jobs.provider';
+import { GlassdoorProvider } from './providers/openwebninja/glassdoor.provider';
+import { GoogleJobsProvider } from './providers/openwebninja/google-jobs.provider';
+import { IndeedProvider } from './providers/openwebninja/indeed.provider';
+import { LinkedInProvider } from './providers/openwebninja/linkedin.provider';
+import { MonsterProvider } from './providers/openwebninja/monster.provider';
+import { ZipRecruiterProvider } from './providers/openwebninja/ziprecruiter.provider';
 import { ProviderRegistry } from './providers/provider-registry';
 import { createProviderRegistry } from './providers/provider-registry.factory';
 import { ReedProvider } from './providers/reed.provider';
@@ -71,6 +78,13 @@ import { JobSearchService } from './services/job-search.service';
     JobvenProvider,
     ReedProvider,
     SerpApiProvider,
+    IndeedProvider,
+    LinkedInProvider,
+    GoogleJobsProvider,
+    BingJobsProvider,
+    MonsterProvider,
+    GlassdoorProvider,
+    ZipRecruiterProvider,
     FantasticJobsProvider,
     FixtureJobProvider,
     {
@@ -90,6 +104,13 @@ import { JobSearchService } from './services/job-search.service';
         jobven: JobvenProvider,
         reed: ReedProvider,
         serpApi: SerpApiProvider,
+        indeed: IndeedProvider,
+        linkedIn: LinkedInProvider,
+        googleJobs: GoogleJobsProvider,
+        bingJobs: BingJobsProvider,
+        monster: MonsterProvider,
+        glassdoor: GlassdoorProvider,
+        zipRecruiter: ZipRecruiterProvider,
         fantastic: FantasticJobsProvider,
         fixture: FixtureJobProvider,
       ) =>
@@ -107,6 +128,13 @@ import { JobSearchService } from './services/job-search.service';
           jobven,
           reed,
           serpApi,
+          indeed,
+          linkedIn,
+          googleJobs,
+          bingJobs,
+          monster,
+          glassdoor,
+          zipRecruiter,
           fantastic,
           fixture,
         }),
@@ -124,6 +152,13 @@ import { JobSearchService } from './services/job-search.service';
         JobvenProvider,
         ReedProvider,
         SerpApiProvider,
+        IndeedProvider,
+        LinkedInProvider,
+        GoogleJobsProvider,
+        BingJobsProvider,
+        MonsterProvider,
+        GlassdoorProvider,
+        ZipRecruiterProvider,
         FantasticJobsProvider,
         FixtureJobProvider,
       ],

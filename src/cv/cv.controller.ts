@@ -18,7 +18,10 @@ import {
 } from '@nestjs/common';
 import { CvStatus } from '@prisma/client';
 import { CvService } from './cv.service';
+import { CvBulkService } from './cv-bulk.service';
 import {
+  BulkCvActionDto,
+  BulkCvActionResultDto,
   UpdateCvMetadataDto,
   CvMetadataDto,
   PaginatedCvMetadataListDto,
@@ -45,7 +48,10 @@ import type { AuthenticatedRequest } from '../auth/authenticated-request.interfa
 @UseGuards(AuthGuard('jwt')) // Protect all routes in this controller
 @ApiBearerAuth() // Indicates that JWT is expected for Swagger
 export class CvController {
-  constructor(private readonly cvService: CvService) {}
+  constructor(
+    private readonly cvService: CvService,
+    private readonly cvBulkService: CvBulkService,
+  ) {}
 
   @Get() // Uncommented
   @ApiOperation({ summary: 'List all CVs for the authenticated user' })
@@ -75,6 +81,39 @@ export class CvController {
   ): Promise<PaginatedCvMetadataListDto> {
     const auth0UserId = req.user.auth0_user_id;
     return this.cvService.listCvsForUser(auth0UserId, page, limit);
+  }
+
+  // Declared before the `:id` routes, so `bulk` is never read as a CV id.
+  @Post('bulk')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Apply one action to several CVs',
+    description:
+      'Delete, archive, restore, favorite, unfavorite, add_tags or remove_tags on 1 to 100 of your CVs, answered per CV. Ids that are not your CVs fail as not_found. Every action but delete leaves updated_at as it was.',
+  })
+  @ApiBody({ type: BulkCvActionDto })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'The CVs the action succeeded and failed for.',
+    type: BulkCvActionResultDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid input data.',
+  })
+  async bulk(
+    @Body() bulkCvActionDto: BulkCvActionDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<BulkCvActionResultDto> {
+    const auth0UserId = req.user.auth0_user_id;
+    const result = await this.cvBulkService.applyBulkAction(
+      auth0UserId,
+      bulkCvActionDto,
+    );
+    if (!result.success) {
+      throw result.error;
+    }
+    return result.data;
   }
 
   @Get(':id')

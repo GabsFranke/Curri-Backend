@@ -10,6 +10,7 @@
  * - additional_kwargs.tool_calls (Anthropic edge cases)
  * - functionCall in content array (Gemini mixed content, rare)
  * - XML-style tags: <tool_call>{"name":"tool","args":{}}</tool_call> (legacy)
+ * - GLM's own format: <tool_call>tool<arg_key>k</arg_key><arg_value>v</arg_value></tool_call>
  * - Double-encoded JSON (GLM/Qwen edge cases)
  *
  * This utility provides a single source of truth for:
@@ -22,6 +23,10 @@
  */
 
 import { BaseMessage } from '@langchain/core/messages';
+import {
+  isValidToolName,
+  MALFORMED_TOOL_CALL_NAME,
+} from './tool-error-handler.util';
 
 export interface ExtractedToolCall {
   id: string;
@@ -44,7 +49,10 @@ export interface ToolCallDetectionResult {
 
 interface FunctionCallStructure {
   name: string;
-  args: Record<string, unknown>;
+  /** As the model wrote them, see toolCallFrom */
+  args?: unknown;
+  /** Where the Hermes/Qwen text format puts the arguments */
+  arguments?: unknown;
 }
 
 interface GlmContentItem {
@@ -90,16 +98,98 @@ function safeJsonParse(text: string): unknown {
 }
 
 /**
+ * A tool call found outside `tool_calls`, with its arguments as an object.
+ * Models write them under `args` or `arguments`, at times as a JSON string
+ * (a blank one for a tool that takes none). Arguments that are still not
+ * an object make it a malformed_tool_call holding what was sent, which the
+ * tool node answers with an error the model can act on.
+ */
+function toolCallFrom(
+  id: string,
+  call: FunctionCallStructure,
+): ExtractedToolCall {
+  const sent = call.args ?? call.arguments ?? {};
+  const args =
+    typeof sent !== 'string' ? sent : sent.trim() ? safeJsonParse(sent) : {};
+  if (typeof args === 'object' && args !== null && !Array.isArray(args)) {
+    return { id, name: call.name, args: args as Record<string, unknown> };
+  }
+  return {
+    id,
+    name: MALFORMED_TOOL_CALL_NAME,
+    args: { name: call.name, args: sent },
+  };
+}
+
+/**
+ * Parses the body of a GLM tool call: the tool name, then arg_key/arg_value
+ * pairs. GLM writes string values as-is and other values as JSON, so the
+ * values are kept as written for the caller to type from the tool's schema.
+ *
+ * The pairs are found with indexOf in one pass: a lazy regex over many
+ * unclosed tags backtracks in cubic time and blocks the event loop.
+ */
+function parseGlmToolCall(body: string): FunctionCallStructure | null {
+  const argumentsStart = body.indexOf('<arg_key>');
+  const name = (
+    argumentsStart === -1 ? body : body.slice(0, argumentsStart)
+  ).trim();
+  if (!isValidToolName(name)) {
+    return null;
+  }
+
+  const args: Record<string, unknown> = {};
+  let keyTag = argumentsStart;
+  while (keyTag !== -1) {
+    const keyStart = keyTag + '<arg_key>'.length;
+    const keyEnd = body.indexOf('</arg_key>', keyStart);
+    if (keyEnd === -1) {
+      break;
+    }
+    let next = keyEnd + '</arg_key>'.length;
+    while (/\s/.test(body.charAt(next))) {
+      next++;
+    }
+    // A key not followed by its value is skipped
+    if (body.startsWith('<arg_value>', next)) {
+      const valueStart = next + '<arg_value>'.length;
+      const valueEnd = body.indexOf('</arg_value>', valueStart);
+      if (valueEnd === -1) {
+        break;
+      }
+      args[body.slice(keyStart, keyEnd).trim()] = body.slice(
+        valueStart,
+        valueEnd,
+      );
+      next = valueEnd + '</arg_value>'.length;
+    }
+    keyTag = body.indexOf('<arg_key>', next);
+  }
+  return { name, args };
+}
+
+const TOOL_CALL_MARKUP_REGEX =
+  /<\/?(tool_call|arg_key|arg_value|function_calls)>|<invoke\s+name=/i;
+
+/**
+ * Where tool-call markup starts in text, or -1: a tool call the model wrote
+ * into its reply instead of making it through function calling.
+ */
+export function toolCallMarkupStart(text: string): number {
+  return text.search(TOOL_CALL_MARKUP_REGEX);
+}
+
+/**
  * Recursively extracts function calls from content array
  * Handles nested and double-encoded JSON formats (e.g., from GLM models)
  *
  * @param content - Array of content items (may contain nested JSON strings)
- * @returns Array of function calls with name and args
+ * @returns Array of function calls as written
  */
 function extractFunctionCallsFromContent(
   content: unknown[],
-): Array<{ name: string; args: Record<string, unknown> }> {
-  const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+): FunctionCallStructure[] {
+  const calls: FunctionCallStructure[] = [];
 
   for (const item of content) {
     if (typeof item === 'string') {
@@ -118,18 +208,12 @@ function extractFunctionCallsFromContent(
           parsed.functionCall &&
           parsed.functionCall.name
         ) {
-          calls.push({
-            name: parsed.functionCall.name,
-            args: parsed.functionCall.args || {},
-          });
+          calls.push(parsed.functionCall);
         }
       }
     } else if (isGlmContentItem(item)) {
       if (item.functionCall && item.functionCall.name) {
-        calls.push({
-          name: item.functionCall.name,
-          args: item.functionCall.args || {},
-        });
+        calls.push(item.functionCall);
       }
     }
   }
@@ -270,34 +354,39 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
     const additionalToolCalls = message.additional_kwargs.tool_calls as Array<{
       id?: string;
       name?: string;
-      args?: Record<string, unknown>;
+      args?: unknown;
       [key: string]: unknown;
     }>;
     for (const call of additionalToolCalls) {
       if (call.name) {
-        toolCalls.push({
-          id: call.id || `additional_${Date.now()}`,
-          name: call.name,
-          args: call.args || {},
-        });
+        toolCalls.push(
+          toolCallFrom(call.id || `additional_${Date.now()}`, {
+            ...call,
+            name: call.name,
+          }),
+        );
       }
     }
-    formats.push('additional_kwargs.tool_calls');
+    // Raw OpenAI-format calls have no top-level name; LangChain parses those
+    // into tool_calls/invalid_tool_calls, so fall through when none matched
+    if (toolCalls.length > 0) {
+      formats.push('additional_kwargs.tool_calls');
 
-    // Extract text content
-    if (typeof message.content === 'string') {
-      textContent = message.content;
-      hasTextContent = textContent.trim().length > 0;
+      // Extract text content
+      if (typeof message.content === 'string') {
+        textContent = message.content;
+        hasTextContent = textContent.trim().length > 0;
+      }
+
+      // Found tool calls - return immediately
+      return {
+        hasToolCalls: true,
+        toolCalls,
+        formats,
+        hasTextContent,
+        textContent: textContent.trim(),
+      };
     }
-
-    // Found tool calls - return immediately
-    return {
-      hasToolCalls: true,
-      toolCalls,
-      formats,
-      hasTextContent,
-      textContent: textContent.trim(),
-    };
   }
 
   // Check 3: functionCall in content array (Gemini mixed content, rare)
@@ -307,11 +396,9 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
     if (functionCalls.length > 0) {
       // Convert to normalized format with generated IDs
       for (let i = 0; i < functionCalls.length; i++) {
-        toolCalls.push({
-          id: `functionCall_${i}_${Date.now()}`,
-          name: functionCalls[i].name,
-          args: functionCalls[i].args,
-        });
+        toolCalls.push(
+          toolCallFrom(`functionCall_${i}_${Date.now()}`, functionCalls[i]),
+        );
       }
       formats.push('content.functionCall');
 
@@ -333,12 +420,22 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
     }
   }
 
+  // The reply's text: array content (Anthropic while streaming with tools,
+  // Bedrock with reasoning blocks) holds it in its text blocks
+  const replyText =
+    typeof message.content === 'string'
+      ? message.content
+      : Array.isArray(message.content)
+        ? extractTextFromContent(message.content).join('')
+        : '';
+
   // Check 4: XML-style <tool_call> tags (older models, custom implementations)
-  if (typeof message.content === 'string') {
+  if (replyText) {
     const xmlToolCallRegex = /<tool_call>(.*?)<\/tool_call>/gs;
-    const matches = Array.from(message.content.matchAll(xmlToolCallRegex));
+    const matches = Array.from(replyText.matchAll(xmlToolCallRegex));
 
     if (matches.length > 0) {
+      const unparsedBlocks: number[] = [];
       for (let i = 0; i < matches.length; i++) {
         const jsonContent = matches[i][1].trim();
         const parsed = safeJsonParse(jsonContent);
@@ -348,29 +445,39 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
             parsed.functionCall &&
             parsed.functionCall.name)
         ) {
-          const name = isFunctionCallStructure(parsed)
-            ? parsed.name
-            : parsed.functionCall!.name;
-          const args = isFunctionCallStructure(parsed)
-            ? parsed.args
-            : parsed.functionCall!.args || {};
-
-          toolCalls.push({
-            id: `xml_tool_call_${i}_${Date.now()}`,
-            name,
-            args,
-          });
+          toolCalls.push(
+            toolCallFrom(
+              `xml_tool_call_${i}_${Date.now()}`,
+              isFunctionCallStructure(parsed) ? parsed : parsed.functionCall!,
+            ),
+          );
+        } else {
+          const glmCall =
+            parsed === null ? parseGlmToolCall(jsonContent) : null;
+          if (glmCall) {
+            toolCalls.push(
+              toolCallFrom(`xml_tool_call_${i}_${Date.now()}`, glmCall),
+            );
+          } else {
+            unparsedBlocks.push(i);
+          }
         }
       }
 
       if (toolCalls.length > 0) {
+        // A block that could not be parsed still gets an answer: the tool
+        // node replies to malformed_tool_call with an error the model can act on
+        for (const i of unparsedBlocks) {
+          toolCalls.push({
+            id: `xml_tool_call_${i}_${Date.now()}`,
+            name: MALFORMED_TOOL_CALL_NAME,
+            args: { text: matches[i][0] },
+          });
+        }
         formats.push('content.xml.tool_call');
 
         // Extract text content by removing tool_call tags
-        const textWithoutToolCalls = message.content.replace(
-          xmlToolCallRegex,
-          '',
-        );
+        const textWithoutToolCalls = replyText.replace(xmlToolCallRegex, '');
         if (textWithoutToolCalls.trim().length > 0) {
           textContent = textWithoutToolCalls.trim();
           hasTextContent = true;
@@ -403,11 +510,12 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
           const functionCalls = extractFunctionCallsFromContent(parsed);
           if (functionCalls.length > 0) {
             for (let i = 0; i < functionCalls.length; i++) {
-              toolCalls.push({
-                id: `functionCall_${i}_${Date.now()}`,
-                name: functionCalls[i].name,
-                args: functionCalls[i].args,
-              });
+              toolCalls.push(
+                toolCallFrom(
+                  `functionCall_${i}_${Date.now()}`,
+                  functionCalls[i],
+                ),
+              );
             }
             formats.push('content.string.functionCall');
 
@@ -446,11 +554,12 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
                 .functionCall?.name;
 
             if (funcName) {
-              toolCalls.push({
-                id: `functionCall_0_${Date.now()}`,
-                name: funcName,
-                args: parsed.functionCall?.args || {},
-              });
+              toolCalls.push(
+                toolCallFrom(`functionCall_0_${Date.now()}`, {
+                  ...parsed.functionCall,
+                  name: funcName,
+                }),
+              );
               formats.push('content.string.functionCall');
 
               // Found tool calls - return immediately
@@ -481,8 +590,8 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
   }
 
   // No tool calls found in any format - extract text content if not already done
-  if (!hasTextContent && typeof message.content === 'string') {
-    textContent = message.content;
+  if (!hasTextContent) {
+    textContent = replyText;
     hasTextContent = textContent.trim().length > 0;
   }
 
@@ -533,7 +642,7 @@ function unescapeContent(content: string): string {
  * Some LLMs use XML-style tags like <think>, <reasoning>, etc. to show their
  * internal thought process. These should be stripped before showing content to users.
  */
-function removeReasoningTags(content: string): string {
+export function removeReasoningTags(content: string): string {
   // List of reasoning tags to remove (case-insensitive)
   const reasoningTags = [
     'think',

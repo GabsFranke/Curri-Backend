@@ -1,4 +1,9 @@
-import { ApiProperty, PartialType, OmitType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  PartialType,
+  OmitType,
+} from '@nestjs/swagger';
 import {
   IsString,
   IsOptional,
@@ -10,8 +15,16 @@ import {
   IsObject,
   IsArray,
   IsDateString,
+  IsIn,
+  ArrayMinSize,
+  ArrayMaxSize,
+  ArrayUnique,
+  IsDefined,
+  Length,
+  ValidateBy,
+  ValidateIf,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   CvStatus,
   CvApplicationStatus,
@@ -20,6 +33,9 @@ import {
 } from '@prisma/client';
 import type { DeepPartial } from 'src/common/types/deep-partial.type';
 import type { StyleVariables } from '../style-generation.service';
+import { SENIORITIES } from '../../jobs/types/job-search.types';
+import { ROLE_CATEGORIES } from '../../jobs/shared/types/job-requirements.types';
+import { trimStringItems } from '../../jobs/dto/dto-transforms';
 
 // For representing a full CvMetadata object, often used as a response
 export class CvMetadataDto {
@@ -166,6 +182,28 @@ export class CvMetadataDto {
   @ApiProperty({ example: 3 })
   application_count: number;
 
+  @ApiProperty({
+    enum: [...SENIORITIES],
+    nullable: true,
+    required: false,
+    description:
+      'From the job title, as job postings are classified; null without a job title',
+  })
+  @IsOptional()
+  @IsIn(SENIORITIES)
+  seniority?: string | null;
+
+  @ApiProperty({
+    enum: [...ROLE_CATEGORIES],
+    nullable: true,
+    required: false,
+    description:
+      'From the cached extraction of the posting a Tailor CV wrote; null when there is none',
+  })
+  @IsOptional()
+  @IsIn(ROLE_CATEGORIES)
+  role_category?: string | null;
+
   @ApiProperty()
   created_at: Date;
 
@@ -259,6 +297,9 @@ export class UpdateCvMetadataDto extends PartialType(
     'error_message', // Usually managed by the system
     'application_count', // Managed by the system
     'last_downloaded_at', // Will be defined with proper validation below
+    'thumbnail_storage_location_key', // Written only by thumbnail generation: a stored key is signed and later deleted
+    'seniority', // Derived from job_title
+    'role_category', // Written by Tailor CV only
   ] as const),
 ) {
   @ApiProperty({ example: 'My Updated CV Name', required: false })
@@ -599,7 +640,157 @@ export class CreateCvApplicationDto {
   source?: string;
 }
 
-// DTO for updating a CV application
+/** Validates a PATCH field that is given, null included. */
+const isGiven = (_dto: object, value: unknown) => value !== undefined;
+
+/**
+ * DTO for updating a CV application. A field left out keeps its value and
+ * null clears an optional one; company_name, application_date and status
+ * are required, so null is refused.
+ */
 export class UpdateCvApplicationDto extends PartialType(
-  CreateCvApplicationDto,
-) {}
+  OmitType(CreateCvApplicationDto, [
+    'company_name',
+    'application_date',
+    'status',
+  ] as const),
+) {
+  @ApiPropertyOptional({
+    example: 'Acme Corp',
+    description: 'Company name; null is refused',
+  })
+  @ValidateIf(isGiven)
+  @IsString()
+  @IsNotEmpty()
+  company_name?: string;
+
+  @ApiPropertyOptional({
+    example: '2025-10-26T00:00:00Z',
+    description: 'Application date; null is refused',
+  })
+  @ValidateIf(isGiven)
+  @IsDateString()
+  application_date?: string;
+
+  @ApiPropertyOptional({
+    enum: CvApplicationStatus,
+    example: CvApplicationStatus.INTERVIEWING,
+    description: 'Application status; null is refused',
+  })
+  @ValidateIf(isGiven)
+  @IsEnum(CvApplicationStatus)
+  status?: CvApplicationStatus;
+}
+
+/** Actions `POST /cvs/bulk` applies. */
+export const CV_BULK_ACTIONS = [
+  'delete',
+  'archive',
+  'restore',
+  'favorite',
+  'unfavorite',
+  'add_tags',
+  'remove_tags',
+] as const;
+export type CvBulkAction = (typeof CV_BULK_ACTIONS)[number];
+
+/** Most CVs one bulk request may name. */
+export const CV_BULK_MAX_IDS = 100;
+
+/** Most tags one bulk tag request may name. */
+export const CV_BULK_MAX_TAGS = 20;
+
+/** Longest tag a bulk tag request may name, after trimming. */
+export const CV_TAG_MAX_LENGTH = 50;
+
+/** Most tags a CV may hold after a bulk `add_tags`. */
+export const CV_MAX_TAGS = 30;
+
+/** Whether `action` takes `tags`. */
+export function isCvTagAction(action: unknown): boolean {
+  return action === 'add_tags' || action === 'remove_tags';
+}
+
+/** `POST /cvs/bulk` body. */
+export class BulkCvActionDto {
+  @ApiProperty({ enum: [...CV_BULK_ACTIONS], example: 'archive' })
+  @IsIn(CV_BULK_ACTIONS)
+  action: CvBulkAction;
+
+  @ApiProperty({
+    type: [String],
+    minItems: 1,
+    maxItems: CV_BULK_MAX_IDS,
+    uniqueItems: true,
+    description: `CV ids (UUIDs), 1 to ${CV_BULK_MAX_IDS}, no repeats`,
+    example: ['a1b2c3d4-e5f6-4890-9234-567890abcdef'],
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(CV_BULK_MAX_IDS)
+  @ArrayUnique()
+  @IsUUID('all', { each: true })
+  ids: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    minItems: 1,
+    maxItems: CV_BULK_MAX_TAGS,
+    description: `Required for add_tags and remove_tags, rejected for the other actions: 1 to ${CV_BULK_MAX_TAGS} tags, each trimmed and 1 to ${CV_TAG_MAX_LENGTH} chars`,
+    example: ['backend', 'remote'],
+  })
+  // Validated for the tag actions, and whenever given, so that tags sent
+  // with another action fail the check below instead of being ignored.
+  @ValidateIf(
+    (dto: BulkCvActionDto) =>
+      isCvTagAction(dto.action) || dto.tags !== undefined,
+  )
+  @ValidateBy({
+    name: 'tagsOnlyForTagActions',
+    validator: {
+      validate: (_value, args) =>
+        isCvTagAction((args?.object as BulkCvActionDto | undefined)?.action),
+      defaultMessage: () => 'tags is only allowed for add_tags and remove_tags',
+    },
+  })
+  @IsDefined({ message: 'tags is required for add_tags and remove_tags' })
+  @Transform(trimStringItems)
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(CV_BULK_MAX_TAGS)
+  @IsString({ each: true })
+  @Length(1, CV_TAG_MAX_LENGTH, { each: true })
+  tags?: string[];
+}
+
+/** Why a bulk action failed for one CV. */
+export const CV_BULK_FAILURE_REASONS = [
+  'not_found',
+  'error',
+  'tag_limit',
+] as const;
+export type CvBulkFailureReason = (typeof CV_BULK_FAILURE_REASONS)[number];
+
+export class BulkCvActionFailureDto {
+  @ApiProperty({ example: 'a1b2c3d4-e5f6-4890-9234-567890abcdef' })
+  id: string;
+
+  @ApiProperty({
+    enum: [...CV_BULK_FAILURE_REASONS],
+    description: `not_found: not one of the caller's CVs; tag_limit: the tags would exceed ${CV_MAX_TAGS}; error: the write failed`,
+  })
+  reason: CvBulkFailureReason;
+}
+
+/** `POST /cvs/bulk` response. */
+export class BulkCvActionResultDto {
+  @ApiProperty({
+    type: [String],
+    description:
+      'Ids the action succeeded for, in request order; a no-op (archiving an archived CV) counts',
+  })
+  succeeded: string[];
+
+  @ApiProperty({ type: [BulkCvActionFailureDto] })
+  failed: BulkCvActionFailureDto[];
+}

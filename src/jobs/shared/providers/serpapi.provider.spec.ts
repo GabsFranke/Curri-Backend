@@ -156,6 +156,7 @@ describe('SerpApiProvider', () => {
   describe('configuration', () => {
     it('is metered: off the public board, no attribution', () => {
       expect(provider.source).toBe('serpapi');
+      expect(provider.metered).toBe(true);
       expect(provider.publicBoard).toBe(false);
       expect(provider).not.toHaveProperty('attributionName');
     });

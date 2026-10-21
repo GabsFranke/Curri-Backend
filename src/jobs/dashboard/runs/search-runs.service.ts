@@ -61,7 +61,8 @@ export class SearchRunsService {
    *    (the consent of this search). It never starts a free match by
    *    itself: auto-score, when on, uses the free scores first.
    * 5. Reserves each provider's budget for its query-log misses, one task
-   *    per provider, query and Location (every task with `refresh`) that
+   *    per provider, query and Location (with `refresh`, every task of a
+   *    provider that is not metered) that
    *    would make a request. Over any budget the run is deleted: 429
    *    `PROVIDER_BUDGET_EXCEEDED` with `details.retryAfterSeconds`.
    * 6. Schedules the worker with `client`, the end user who asked (in

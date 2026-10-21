@@ -359,6 +359,7 @@ export class FantasticJobsProvider implements JobProvider {
   readonly source = FANTASTIC_SOURCE;
   readonly syndicationAllowed = false;
   readonly publicBoard = false;
+  readonly metered = true;
   readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [
     'country',
   ];

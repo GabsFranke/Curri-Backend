@@ -21,6 +21,7 @@ import {
   ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { AuthenticatedRequest } from '../../../auth/authenticated-request.interface';
 import {
@@ -28,6 +29,7 @@ import {
   BuildQueriesResponseDto,
   PutSearchDraftRequestDto,
   SearchDraftDto,
+  SuggestQueriesRequestDto,
   SuggestQueriesResponseDto,
 } from './dto/draft.dto';
 import { SearchDraftService } from './search-draft.service';
@@ -75,9 +77,10 @@ export class SearchDraftController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Append up to 3 AI job titles to the draft, plus one per non-English Location language (billed per token)',
+      'Append up to 3 AI job titles to the draft, plus one per non-English Location language, from what the user describes and the profile (billed per token)',
   })
   @ApiOkResponse({ type: SuggestQueriesResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid body' })
   @ApiPaymentRequiredResponse({
     description:
       'Insufficient balance for the estimate plus what queued and running match runs reserve',
@@ -87,13 +90,21 @@ export class SearchDraftController {
     description:
       'MATCH_IN_PROGRESS: another query suggestion or a build is running (match runs never block it)',
   })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'PROFILE_EMPTY: nothing to suggest from (no request, no searches in the draft, nothing in the profile); nothing was charged',
+  })
   @ApiServiceUnavailableResponse({
     description: 'The model call failed; nothing was charged',
   })
   suggest(
     @Req() req: AuthenticatedRequest,
+    @Body() body: SuggestQueriesRequestDto,
   ): Promise<SuggestQueriesResponseDto> {
-    return this.searchDraftService.suggest(req.user.auth0_user_id);
+    return this.searchDraftService.suggest(
+      req.user.auth0_user_id,
+      body?.request,
+    );
   }
 
   @Post('queries/build')

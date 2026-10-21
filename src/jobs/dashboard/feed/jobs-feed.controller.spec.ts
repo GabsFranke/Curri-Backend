@@ -174,6 +174,7 @@ describe('JobsFeedController (HTTP)', () => {
     jobSearchRun: { findFirst: jest.Mock };
     jobsUserSettings: { findUnique: jest.Mock };
     currencyRate: { findMany: jest.Mock };
+    jobRequirementsCache: { findUnique: jest.Mock };
     $queryRaw: jest.Mock;
   };
   let cv: { createCvDraft: jest.Mock; patchCvMetadata: jest.Mock };
@@ -204,6 +205,7 @@ describe('JobsFeedController (HTTP)', () => {
       jobSearchRun: { findFirst: jest.fn() },
       jobsUserSettings: { findUnique: jest.fn() },
       currencyRate: { findMany: jest.fn() },
+      jobRequirementsCache: { findUnique: jest.fn() },
       $queryRaw: jest.fn(),
     };
     cv = { createCvDraft: jest.fn(), patchCvMetadata: jest.fn() };
@@ -336,6 +338,7 @@ describe('JobsFeedController (HTTP)', () => {
       })),
     );
     prisma.$queryRaw.mockResolvedValue([{ posting_id: POSTING }]);
+    prisma.jobRequirementsCache.findUnique.mockResolvedValue(null);
     cv.createCvDraft.mockResolvedValue({
       success: true,
       data: { id: 'cv-new', cv_name: 'Frontend Engineer at Quillberry' },

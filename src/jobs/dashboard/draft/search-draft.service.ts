@@ -17,6 +17,7 @@ import {
   MatchingService,
   type ModelProfile,
 } from '../../shared/matching/matching.service';
+import { sanitizeUntrustedText } from '../../shared/llm/untrusted-text.util';
 import { JobSearchService } from '../../shared/services/job-search.service';
 import {
   BUILD_CHARGE_DESCRIPTION,
@@ -47,6 +48,7 @@ import {
   BuildQueriesResponseDto,
   MAX_DRAFT_QUERIES,
   MAX_SEARCH_LOCATIONS,
+  MAX_SUGGEST_REQUEST_LENGTH,
   PutSearchDraftRequestDto,
   SearchDraftDto,
   SuggestQueriesResponseDto,
@@ -579,10 +581,14 @@ export class SearchDraftService {
    * 2. `count = min(3, 10 - queries)`, plus 1 per non-English Location
    *    language in the first term (`maxSuggestionsFor`); 0 returns the
    *    draft with no model call and no charge.
-   * 3. Pre-checks the estimated cost plus what the user's queued and running
-   *    paid match runs reserve (402).
-   * 4. Calls the fast model with the whole profile. A failure is a 503 with
-   *    no charge.
+   * 3. With nothing to suggest from (no `request`, no searches in the draft
+   *    and nothing to build searches from in the profile,
+   *    `hasSearchSignal`): 422 `PROFILE_EMPTY`, no call, no charge. Then
+   *    pre-checks the estimated cost plus what the user's
+   *    queued and running paid match runs reserve (402).
+   * 4. Calls the fast model with the whole profile and the `request` (what
+   *    the user says they are looking for), when there is one. A failure
+   *    is a 503 with no charge.
    * 5. Appends the suggestions to the draft and marks them as AI, with
    *    their reasons.
    * 6. Only then charges the actual usage, once.
@@ -590,7 +596,11 @@ export class SearchDraftService {
    *    draft. A client that reloads mid-request finds the suggestions in
    *    `GET search-draft`.
    */
-  async suggest(userId: string): Promise<SuggestQueriesResponseDto> {
+  async suggest(
+    userId: string,
+    request = '',
+  ): Promise<SuggestQueriesResponseDto> {
+    const wanted = sanitizeUntrustedText(request, MAX_SUGGEST_REQUEST_LENGTH);
     const startedAt = new Date();
     const claim = await this.userState.withBilledOperationLock(
       userId,
@@ -636,6 +646,7 @@ export class SearchDraftService {
         claim.queries,
         claim.count,
         claim.locations,
+        wanted,
       );
     } finally {
       await this.releaseSuggestion(userId, startedAt);
@@ -648,8 +659,16 @@ export class SearchDraftService {
     queries: string[],
     count: number,
     locations: string[],
+    request: string,
   ): Promise<SuggestQueriesResponseDto> {
     const profile = await this.matchingService.readProfile(userId);
+    if (!request && queries.length === 0 && !profile.hasSearchSignal) {
+      throw jobsHttpError(
+        'PROFILE_EMPTY',
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'Describe what you are looking for, or add your experience to your profile first.',
+      );
+    }
     await this.assertCanPay(
       userId,
       this.billing.estimateSuggestCostCents(
@@ -657,6 +676,7 @@ export class SearchDraftService {
         queries,
         locations,
         count,
+        request,
       ),
     );
 
@@ -667,6 +687,8 @@ export class SearchDraftService {
         queries,
         count,
         locations,
+        new Date(),
+        request,
       );
     } catch (error) {
       this.logger.error(

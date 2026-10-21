@@ -281,6 +281,7 @@ export class JobvenProvider implements JobProvider {
   readonly syndicationAllowed = false;
   /** Every job returned spends the monthly allowance: dashboard runs only. */
   readonly publicBoard = false;
+  readonly metered = true;
   readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [
     'country',
     'remote',

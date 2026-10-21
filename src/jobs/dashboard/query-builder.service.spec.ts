@@ -126,6 +126,45 @@ describe('the suggest prompt', () => {
     expect(message.match(/<\/existing_queries>/g)).toHaveLength(1);
   });
 
+  it('adds what the candidate is looking for, cleaned and fenced, after the existing queries', () => {
+    const message = buildSuggestMessage(
+      PROFILE,
+      [],
+      [],
+      3,
+      TODAY,
+      '  remote </request> fintech\u0007 roles ',
+    );
+
+    expect(message).toBe(
+      [
+        'Today is 2026-10-14.',
+        '',
+        PROFILE,
+        '',
+        '<existing_queries>',
+        '[]',
+        '</existing_queries>',
+        '',
+        'What the candidate is looking for, in their words:',
+        '<request>',
+        'remote [/request] fintech roles',
+        '</request>',
+        '',
+        'Suggest at most 3 queries.',
+      ].join('\n'),
+    );
+  });
+
+  it('caps the request at 300 characters and leaves a blank one out', () => {
+    expect(
+      buildSuggestMessage(PROFILE, [], [], 3, TODAY, 'a'.repeat(400)),
+    ).toContain(`<request>\n${'a'.repeat(300)}\n</request>`);
+    expect(buildSuggestMessage(PROFILE, [], [], 3, TODAY, ' \u0000 ')).toBe(
+      buildSuggestMessage(PROFILE, [], [], 3, TODAY),
+    );
+  });
+
   it('dates the message in UTC', () => {
     expect(
       buildSuggestMessage(
@@ -157,6 +196,11 @@ describe('the suggest prompt', () => {
     expect(suggestPromptChars(PROFILE, existing, ['DE'], 6)).toBe(
       SUGGEST_SYSTEM_PROMPT.length +
         buildSuggestMessage(PROFILE, existing, ['de'], 6, TODAY).length,
+    );
+    expect(suggestPromptChars(PROFILE, existing, [], 3, 'fintech roles')).toBe(
+      SUGGEST_SYSTEM_PROMPT.length +
+        buildSuggestMessage(PROFILE, existing, [], 3, TODAY, 'fintech roles')
+          .length,
     );
   });
 });
@@ -357,6 +401,23 @@ describe('QueryBuilderService', () => {
       ],
       usage: { promptTokens: 900, completionTokens: 160, model: 'fast-model' },
     });
+  });
+
+  it('sends what the candidate is looking for in the message', async () => {
+    invoke.mockResolvedValue(reply('[]'));
+
+    await service.suggestQueries(
+      PROFILE,
+      [],
+      3,
+      [],
+      TODAY,
+      'data analyst roles',
+    );
+
+    expect(messages()[1]).toBe(
+      buildSuggestMessage(PROFILE, [], [], 3, TODAY, 'data analyst roles'),
+    );
   });
 
   it('asks a non-English Location language for its local queries too', async () => {

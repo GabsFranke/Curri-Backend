@@ -3,11 +3,18 @@ export interface UploadedFileResponse {
   url: string; // A publicly accessible URL or a URL that can be used to retrieve the file
 }
 
+/** Optional settings of an uploaded file. */
+export interface UploadOptions {
+  /** The Cache-Control the storage serves the file with (e.g. 'private, max-age=3600'). */
+  cacheControl?: string;
+}
+
 export interface StorageService {
   upload(
     fileBuffer: Buffer,
     fileName: string,
     contentType: string,
+    options?: UploadOptions,
   ): Promise<UploadedFileResponse>;
 
   getDownloadUrl(filePath: string): Promise<string>;
@@ -46,6 +53,14 @@ export interface StorageService {
    * @returns A promise that resolves to a publicly accessible URL (signed URL for cloud storage, direct URL for local).
    */
   getPublicUrl(storageKey: string): Promise<string>;
+
+  /**
+   * Like getPublicUrl, but the URL stays the same for the whole current hour
+   * (signed from the start of the hour, valid for two hours), so a browser can
+   * cache the file under it. Served inline, for images such as thumbnails.
+   * @param storageKey - The storage location key (local path or full URL).
+   */
+  getCacheableUrl(storageKey: string): Promise<string>;
 }
 
 // It can be useful to define a token for dependency injection

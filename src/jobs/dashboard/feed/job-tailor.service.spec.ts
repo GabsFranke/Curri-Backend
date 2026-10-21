@@ -8,6 +8,7 @@ import {
 import { CvService } from '../../../cv/cv.service';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
+import { jobContentHash } from '../../shared/postings/content-hash.util';
 import { TAILOR_LOCK_MS } from '../core/jobs-dashboard.constants';
 import { TailorCvRequestDto } from './dto/feed.dto';
 import { JobTailorService } from './job-tailor.service';
@@ -20,6 +21,8 @@ const FOREIGN_TEMPLATE = '5b3f4e6d-7c8b-49aa-9cde-f01234567890';
 const EXISTING_CV = '0b4f7c1e-2a3d-4e5f-8a9b-0c1d2e3f4a5b';
 const DESCRIPTION = `${'Own the design system. '.repeat(60)}\u0007Ship it.`;
 const CLEAN_DESCRIPTION = DESCRIPTION.replace('\u0007', '');
+const POSTING_TITLE = '  Senior   Frontend Engineer ';
+const POSTING_HASH = 'posting-content-hash';
 
 interface StateRow {
   tailored_cv_id: string | null;
@@ -55,10 +58,12 @@ async function expectHttpError(
 describe('JobTailorService', () => {
   let state: StateRow | null;
   let cvs: Map<string, string>;
+  let roles: Map<string, string>;
   let prisma: {
     userJobState: { findUnique: jest.Mock; updateMany: jest.Mock };
     cvMetadata: { findFirst: jest.Mock };
     template: { findFirst: jest.Mock };
+    jobRequirementsCache: { findUnique: jest.Mock };
   };
   let cv: { createCvDraft: jest.Mock; patchCvMetadata: jest.Mock };
   let logger: { warn: jest.Mock };
@@ -67,6 +72,7 @@ describe('JobTailorService', () => {
   beforeEach(() => {
     state = { tailored_cv_id: null, tailor_started_at: null };
     cvs = new Map([[EXISTING_CV, 'My CV']]);
+    roles = new Map();
 
     prisma = {
       userJobState: {
@@ -76,10 +82,11 @@ describe('JobTailorService', () => {
               tailored_cv_id: state.tailored_cv_id,
               custom_description: state.custom_description ?? null,
               posting: {
-                title: '  Senior   Frontend Engineer ',
+                title: POSTING_TITLE,
                 company: 'Quillberry',
                 description: DESCRIPTION,
                 url: 'https://jobs.example.com/fx-1',
+                content_hash: POSTING_HASH,
               },
             },
           ),
@@ -114,6 +121,15 @@ describe('JobTailorService', () => {
           Promise.resolve(
             [PUBLIC_TEMPLATE, OWN_TEMPLATE].includes(where.id)
               ? { id: where.id }
+              : null,
+          ),
+        ),
+      },
+      jobRequirementsCache: {
+        findUnique: jest.fn(({ where }: { where: { job_hash: string } }) =>
+          Promise.resolve(
+            roles.has(where.job_hash)
+              ? { role_category: roles.get(where.job_hash) }
               : null,
           ),
         ),
@@ -162,6 +178,11 @@ describe('JobTailorService', () => {
       'Senior Frontend Engineer',
       'Quillberry',
       'https://jobs.example.com/fx-1',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      null,
     );
     expect(response).toEqual({
       cvId: 'cv-new',
@@ -199,6 +220,11 @@ describe('JobTailorService', () => {
       'Senior Frontend Engineer',
       'Quillberry',
       'https://jobs.example.com/fx-1',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      null,
     );
     expect(response.job.jobDescription).toBe(
       'Pasted full description. With details.',
@@ -235,6 +261,7 @@ describe('JobTailorService', () => {
       company_name: 'Quillberry',
       job_description: CLEAN_DESCRIPTION,
       job_post_url: 'https://jobs.example.com/fx-1',
+      role_category: null,
     });
     expect(response).toMatchObject({
       cvId: EXISTING_CV,
@@ -247,6 +274,76 @@ describe('JobTailorService', () => {
       tailor_started_at: null,
     });
     expect(cv.createCvDraft).not.toHaveBeenCalled();
+  });
+
+  describe('role category', () => {
+    it("gives a new CV the posting's cached role, normalized", async () => {
+      roles.set(POSTING_HASH, 'Front-end');
+
+      await tailor({ templateId: PUBLIC_TEMPLATE });
+
+      expect(prisma.jobRequirementsCache.findUnique).toHaveBeenCalledWith({
+        where: { job_hash: POSTING_HASH },
+        select: { role_category: true },
+      });
+      expect(cv.createCvDraft.mock.calls[0][11]).toBe('frontend');
+    });
+
+    it('reads the role of the description the user pasted', async () => {
+      const pasted = 'Pasted full description of a mobile role.';
+      state = {
+        tailored_cv_id: null,
+        tailor_started_at: null,
+        custom_description: pasted,
+      };
+      roles.set(POSTING_HASH, 'frontend');
+      roles.set(
+        jobContentHash({
+          title: POSTING_TITLE,
+          company: 'Quillberry',
+          description: pasted,
+        }),
+        'mobile',
+      );
+
+      await tailor({ cvId: EXISTING_CV });
+
+      expect(cv.patchCvMetadata).toHaveBeenCalledWith(
+        USER,
+        EXISTING_CV,
+        expect.objectContaining({ role_category: 'mobile' }),
+      );
+    });
+
+    it('tailors with no role when the lookup fails, and logs it', async () => {
+      prisma.jobRequirementsCache.findUnique.mockRejectedValueOnce(
+        new Error('connection lost'),
+      );
+
+      const response = await tailor({ templateId: PUBLIC_TEMPLATE });
+
+      expect(response).toMatchObject({ cvId: 'cv-new', created: true });
+      expect(cv.createCvDraft.mock.calls[0][11]).toBeNull();
+      expect(state?.tailored_cv_id).toBe('cv-new');
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('connection lost'),
+      );
+    });
+
+    it.each([
+      ['no extraction', undefined],
+      ['an extraction that names no role', 'Engineering'],
+    ])('writes no role for %s', async (_label, cached) => {
+      if (cached !== undefined) roles.set(POSTING_HASH, cached);
+
+      await tailor({ cvId: EXISTING_CV });
+
+      expect(cv.patchCvMetadata).toHaveBeenCalledWith(
+        USER,
+        EXISTING_CV,
+        expect.objectContaining({ role_category: null }),
+      );
+    });
   });
 
   describe('reuse (D8)', () => {

@@ -410,8 +410,20 @@ export class UsersService {
       // Get all CVs
       const cvs = await this.prisma.cvMetadata.findMany({
         where: { auth0_user_id: auth0UserId },
+      });
+
+      // Get job applications, with or without a CV, each with its status
+      // history oldest first ("added" first when two changes share a time)
+      const applications = await this.prisma.cvApplication.findMany({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: [{ application_date: 'desc' }, { created_at: 'desc' }],
         include: {
-          applications: true,
+          events: {
+            orderBy: [
+              { created_at: 'asc' },
+              { from_status: { sort: 'asc', nulls: 'first' } },
+            ],
+          },
         },
       });
 
@@ -490,6 +502,7 @@ export class UsersService {
         },
         profile: profileVersions,
         cvs: cvs,
+        applications: applications,
         chatHistory: chatSessions,
         subscription: subscription,
         transactions: transactions,
@@ -542,9 +555,9 @@ export class UsersService {
         where: { auth0_user_id: auth0UserId },
       });
 
-      // Delete CV applications
+      // Delete job applications (with their events), with or without a CV
       await this.prisma.cvApplication.deleteMany({
-        where: { cv_metadata: { auth0_user_id: auth0UserId } },
+        where: { auth0_user_id: auth0UserId },
       });
 
       // Delete CVs

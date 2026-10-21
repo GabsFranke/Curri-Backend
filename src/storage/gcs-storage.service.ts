@@ -9,7 +9,9 @@ import { Storage as GcsStorageClient } from '@google-cloud/storage';
 import type {
   StorageService,
   UploadedFileResponse,
+  UploadOptions,
 } from './storage.service.interface';
+import { CacheableUrlMemo, cacheableUrlWindow } from './cacheable-url.util';
 import {} from './storage.service.interface';
 import { LoggerService } from 'src/logger/logger.service';
 
@@ -17,6 +19,7 @@ import { LoggerService } from 'src/logger/logger.service';
 export class GcsStorageService implements StorageService {
   private readonly storage: GcsStorageClient;
   private readonly bucketName: string;
+  private readonly cacheableUrls = new CacheableUrlMemo();
 
   constructor(
     private readonly configService: ConfigService,
@@ -52,6 +55,7 @@ export class GcsStorageService implements StorageService {
     fileBuffer: Buffer,
     fileName: string,
     contentType: string,
+    options?: UploadOptions,
   ): Promise<UploadedFileResponse> {
     const bucket = this.storage.bucket(this.bucketName);
     const file = bucket.file(fileName);
@@ -62,7 +66,10 @@ export class GcsStorageService implements StorageService {
       // 1. Bucket-level IAM policies (for truly public files)
       // 2. Signed URLs (for temporary access to private files)
       await file.save(fileBuffer, {
-        metadata: { contentType },
+        metadata: {
+          contentType,
+          ...(options?.cacheControl && { cacheControl: options.cacheControl }),
+        },
       });
 
       this.logger.log(
@@ -370,25 +377,70 @@ export class GcsStorageService implements StorageService {
     return url.substring(prefix.length);
   }
 
-  async getPublicUrl(storageKey: string): Promise<string> {
+  /**
+   * The object path to sign for a storage key, or null when the key is
+   * already a URL to use as it is (a local path, or a URL on another host).
+   */
+  private signablePath(storageKey: string): string | null {
     // Check if it's a local URL (starts with /)
     if (storageKey.startsWith('/')) {
-      return storageKey;
+      return null;
     }
 
     const gcsPrefix = `https://storage.googleapis.com/${this.bucketName}/`;
-    // Check if it's a GCS URL for our bucket — generate a signed URL
+    // Check if it's a GCS URL for our bucket — sign its path
     if (storageKey.startsWith(gcsPrefix)) {
-      const storagePath = storageKey.substring(gcsPrefix.length);
-      return await this.getDownloadUrl(storagePath);
+      return storageKey.substring(gcsPrefix.length);
     }
 
-    // Other full URLs (non-GCS) — return as-is
+    // Other full URLs (non-GCS) — use as-is
     if (storageKey.startsWith('http://') || storageKey.startsWith('https://')) {
+      return null;
+    }
+
+    // Bare GCS path
+    return storageKey;
+  }
+
+  async getPublicUrl(storageKey: string): Promise<string> {
+    const storagePath = this.signablePath(storageKey);
+    return storagePath === null
+      ? storageKey
+      : await this.getDownloadUrl(storagePath);
+  }
+
+  async getCacheableUrl(storageKey: string): Promise<string> {
+    const storagePath = this.signablePath(storageKey);
+    if (storagePath === null) {
       return storageKey;
     }
 
-    // Bare GCS path — generate signed URL
-    return await this.getDownloadUrl(storageKey);
+    const { startsAt, expiresAt } = cacheableUrlWindow();
+    const known = this.cacheableUrls.get(storagePath, startsAt);
+    if (known) {
+      return known;
+    }
+
+    try {
+      // V4 signs the time it is "accessible at" into the URL: pinned to the
+      // start of the hour, the URL is the same for every request this hour.
+      const [url] = await this.storage
+        .bucket(this.bucketName)
+        .file(storagePath)
+        .getSignedUrl({
+          version: 'v4',
+          action: 'read',
+          accessibleAt: startsAt,
+          expires: expiresAt,
+        });
+      this.cacheableUrls.set(storagePath, startsAt, url);
+      return url;
+    } catch (e: unknown) {
+      this.logger.error(
+        `Failed to generate a cacheable signed URL for ${storagePath}: ${e instanceof Error ? e.message : String(e)}`,
+        e instanceof Error ? e.stack : undefined,
+      );
+      throw new InternalServerErrorException('Could not sign the file URL.');
+    }
   }
 }

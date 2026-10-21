@@ -21,6 +21,10 @@ export class ThumbnailGenerationService {
     options?: {
       width?: number;
       height?: number;
+      /** `jpeg` (default, quality 100) or `webp` (smaller files at the same size). */
+      format?: 'jpeg' | 'webp';
+      /** WebP quality, 1 to 100 (default 60). */
+      quality?: number;
     },
   ): Promise<Buffer> {
     let browser: puppeteer.Browser | null = null;
@@ -113,16 +117,19 @@ export class ThumbnailGenerationService {
       );
       const targetWidth = options?.width || 600;
       const targetHeight = options?.height || 848;
-      const jpegBuffer = await this.resizeToThumbnail(
+      const format = options?.format ?? 'jpeg';
+      const thumbnailBuffer = await this.resizeToThumbnail(
         screenshotBuffer,
         targetWidth,
         targetHeight,
+        format,
+        options?.quality ?? 60,
       );
 
       this.logger.log(
-        `Thumbnail generated successfully (${targetWidth}x${targetHeight}). Original: ${screenshotBuffer.length} bytes, Resized JPEG: ${jpegBuffer.length} bytes (${Math.round((1 - jpegBuffer.length / screenshotBuffer.length) * 100)}% reduction)`,
+        `Thumbnail generated successfully (${targetWidth}x${targetHeight}). Original: ${screenshotBuffer.length} bytes, Resized ${format.toUpperCase()}: ${thumbnailBuffer.length} bytes (${Math.round((1 - thumbnailBuffer.length / screenshotBuffer.length) * 100)}% reduction)`,
       );
-      return jpegBuffer;
+      return thumbnailBuffer;
     } catch (error) {
       let errorMessage = 'Failed to generate thumbnail with Puppeteer';
       let errorStack: string | undefined = undefined;
@@ -187,10 +194,12 @@ export class ThumbnailGenerationService {
     screenshotBuffer: Buffer | Uint8Array,
     width: number,
     height: number,
+    format: 'jpeg' | 'webp',
+    webpQuality: number,
   ): Promise<Buffer> {
     // Resize from A4 (1588x2246 at 2x) to target thumbnail size
     // Less aggressive downscaling = better quality
-    return sharp(screenshotBuffer)
+    const resized = sharp(screenshotBuffer)
       .resize(width, height, {
         kernel: 'lanczos3', // Highest quality resize algorithm
         fit: 'cover', // Maintain aspect ratio, crop if needed
@@ -200,7 +209,14 @@ export class ThumbnailGenerationService {
         sigma: 0.8, // Moderate sharpening (less aggressive for larger output)
         m1: 1.0, // Sharpening threshold
         m2: 0.5, // Edge detection
-      })
+      });
+
+    if (format === 'webp') {
+      // A CV page is mostly white with text: WebP keeps it sharp in a few KB.
+      return resized.webp({ quality: webpQuality, effort: 5 }).toBuffer();
+    }
+
+    return resized
       .jpeg({
         quality: 100, // Higher quality for better text
         chromaSubsampling: '4:4:4', // No chroma subsampling for better text

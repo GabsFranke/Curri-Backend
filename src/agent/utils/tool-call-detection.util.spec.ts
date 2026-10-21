@@ -5,6 +5,7 @@ import {
   extractToolCalls,
   extractTextContent,
   hasTextContent,
+  toolCallMarkupStart,
 } from './tool-call-detection.util';
 
 describe('Tool Call Detection Utility', () => {
@@ -55,6 +56,17 @@ describe('Tool Call Detection Utility', () => {
       expect(result.toolCalls).toHaveLength(1);
       expect(result.toolCalls[0].name).toBe('get_profile');
       expect(result.formats).toContain('additional_kwargs.tool_calls');
+    });
+
+    it('should give a call with blank args empty arguments', () => {
+      const message = new AIMessage('');
+      (message as any).additional_kwargs = {
+        tool_calls: [{ id: 'toolu_123', name: 'list_user_cvs', args: '' }],
+      };
+
+      expect(detectToolCalls(message).toolCalls).toEqual([
+        { id: 'toolu_123', name: 'list_user_cvs', args: {} },
+      ]);
     });
 
     it('should avoid duplicates when tool_calls and additional_kwargs both present', () => {
@@ -157,6 +169,24 @@ describe('Tool Call Detection Utility', () => {
       expect(result.formats).toContain('content.string.functionCall');
     });
 
+    it('should parse functionCall arguments sent as a JSON string', () => {
+      const message = new AIMessage({
+        content: [
+          {
+            type: 'functionCall',
+            functionCall: { name: 'update_profile', args: '{"field":"name"}' },
+          },
+        ],
+      });
+
+      expect(detectToolCalls(message).toolCalls).toEqual([
+        expect.objectContaining({
+          name: 'update_profile',
+          args: { field: 'name' },
+        }),
+      ]);
+    });
+
     it('should handle only functionCall with no text', () => {
       const message = new AIMessage({
         content: [
@@ -219,6 +249,61 @@ describe('Tool Call Detection Utility', () => {
       expect(result.hasTextContent).toBe(true);
       expect(result.textContent).toBe('Nested text');
       expect(result.hasToolCalls).toBe(true);
+    });
+  });
+
+  describe('Text in content blocks (Anthropic, Bedrock)', () => {
+    it('should read the text blocks as the reply text', () => {
+      const message = new AIMessage({
+        content: [
+          { type: 'reasoning_content', reasoningText: { text: 'Thinking.' } },
+          { type: 'text', text: 'Here is ' },
+          { type: 'text', text: 'your CV.' },
+        ],
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(false);
+      expect(result.hasTextContent).toBe(true);
+      expect(result.textContent).toBe('Here is your CV.');
+    });
+
+    it('should detect GLM markup in a text block', () => {
+      const message = new AIMessage({
+        content: [
+          {
+            type: 'text',
+            text: 'Saving. <tool_call>update_about_me<arg_key>summary</arg_key><arg_value>Engineer</arg_value></tool_call>',
+          },
+        ],
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.toolCalls).toEqual([
+        expect.objectContaining({
+          name: 'update_about_me',
+          args: { summary: 'Engineer' },
+        }),
+      ]);
+      expect(result.formats).toContain('content.xml.tool_call');
+      expect(result.textContent).toBe('Saving.');
+    });
+
+    it.each([
+      ['no blocks', []],
+      ['an empty text block', [{ type: 'text', text: '' }]],
+      [
+        'only a reasoning block',
+        [{ type: 'reasoning_content', reasoningText: { text: 'Hmm.' } }],
+      ],
+    ])('should find no text in %s', (_, content) => {
+      const result = detectToolCalls(new AIMessage({ content }));
+
+      expect(result.hasToolCalls).toBe(false);
+      expect(result.hasTextContent).toBe(false);
+      expect(result.textContent).toBe('');
     });
   });
 
@@ -408,6 +493,202 @@ describe('Tool Call Detection Utility', () => {
       expect(result.hasTextContent).toBe(true);
       expect(result.textContent).toContain('Text');
       expect(result.textContent).toContain('more text');
+    });
+
+    it("should detect tool calls in GLM's arg_key/arg_value format", () => {
+      const message = new AIMessage({
+        content:
+          'Saving. <tool_call>update_about_me\n<arg_key>summary</arg_key>\n<arg_value>Engineer since 2020</arg_value>\n<arg_key>data</arg_key>\n<arg_value>{"a":1}</arg_value>\n</tool_call>',
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(true);
+      expect(result.toolCalls).toHaveLength(1);
+      expect(result.toolCalls[0].name).toBe('update_about_me');
+      // Values stay as written: the caller types them from the tool's schema
+      expect(result.toolCalls[0].args).toEqual({
+        summary: 'Engineer since 2020',
+        data: '{"a":1}',
+      });
+      expect(result.textContent).toBe('Saving.');
+      expect(result.formats).toContain('content.xml.tool_call');
+    });
+
+    it.each([
+      [
+        'whitespace around the tags',
+        ' <arg_key> id </arg_key> \n\t <arg_value>1</arg_value>\n',
+        { id: '1' },
+      ],
+      [
+        'a value with markup-like text and newlines',
+        '<arg_key>html</arg_key><arg_value><b>a</b>\n<i>b</i></arg_value>',
+        { html: '<b>a</b>\n<i>b</i>' },
+      ],
+      [
+        'a key with no value',
+        '<arg_key>lost</arg_key><arg_key>id</arg_key><arg_value>1</arg_value>',
+        { id: '1' },
+      ],
+      [
+        'a last value with no closing tag',
+        '<arg_key>id</arg_key><arg_value>1</arg_value><arg_key>x</arg_key><arg_value>2',
+        { id: '1' },
+      ],
+    ])('should read GLM arguments with %s', (_, body, args) => {
+      const message = new AIMessage(`<tool_call>get_cv${body}</tool_call>`);
+
+      expect(detectToolCalls(message).toolCalls).toEqual([
+        expect.objectContaining({ name: 'get_cv', args }),
+      ]);
+    });
+
+    it('should read GLM markup with many unclosed values quickly', () => {
+      // 25.6 KB: the regex this replaced took seconds on it
+      const body = '<arg_key>k</arg_key><arg_value>v'.repeat(800);
+      const message = new AIMessage(`<tool_call>save_cv${body}</tool_call>`);
+
+      const started = performance.now();
+      const result = detectToolCalls(message);
+      const elapsed = performance.now() - started;
+
+      expect(elapsed).toBeLessThan(50);
+      expect(result.toolCalls).toEqual([
+        expect.objectContaining({ name: 'save_cv', args: {} }),
+      ]);
+    });
+
+    it('should detect a GLM tool call without arguments', () => {
+      const message = new AIMessage({
+        content: '<tool_call>list_user_cvs</tool_call>',
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.toolCalls).toHaveLength(1);
+      expect(result.toolCalls[0].name).toBe('list_user_cvs');
+      expect(result.toolCalls[0].args).toEqual({});
+    });
+
+    it('should not detect a GLM tool call whose name is not a tool name', () => {
+      const message = new AIMessage({
+        content:
+          '<tool_call>update about me\n<arg_key>a</arg_key><arg_value>b</arg_value></tool_call>',
+      });
+
+      expect(detectToolCalls(message).hasToolCalls).toBe(false);
+    });
+
+    it.each([
+      ['arguments', '{"name":"get_cv","arguments":{"cvId":"cv-1"}}'],
+      [
+        'a double-encoded string',
+        '{"name":"get_cv","args":"{\\"cvId\\":\\"cv-1\\"}"}',
+      ],
+    ])('should read the arguments of a JSON tool call from %s', (_, json) => {
+      const message = new AIMessage(`<tool_call>${json}</tool_call>`);
+
+      expect(detectToolCalls(message).toolCalls).toEqual([
+        expect.objectContaining({ name: 'get_cv', args: { cvId: 'cv-1' } }),
+      ]);
+    });
+
+    it.each([
+      ['args: null', '{"name":"list_user_cvs","args":null}'],
+      ['no args key', '{"name":"list_user_cvs"}'],
+      ['arguments: ""', '{"name":"list_user_cvs","arguments":""}'],
+      ['arguments: " "', '{"name":"list_user_cvs","arguments":" "}'],
+    ])('should give a JSON tool call with %s empty arguments', (_, json) => {
+      const message = new AIMessage(`<tool_call>${json}</tool_call>`);
+
+      expect(detectToolCalls(message).toolCalls).toEqual([
+        expect.objectContaining({ name: 'list_user_cvs', args: {} }),
+      ]);
+    });
+
+    it.each([
+      ['a list', [1, 2]],
+      ['a number', 5],
+      ['a string that is not JSON', 'cv-1'],
+    ])(
+      'should report a JSON tool call whose arguments are %s as malformed',
+      (_, args) => {
+        const message = new AIMessage(
+          `<tool_call>${JSON.stringify({ name: 'get_cv', args })}</tool_call>`,
+        );
+
+        expect(detectToolCalls(message).toolCalls).toEqual([
+          expect.objectContaining({
+            name: 'malformed_tool_call',
+            args: { name: 'get_cv', args },
+          }),
+        ]);
+      },
+    );
+
+    it('should report a tool_call block it cannot parse next to one it can', () => {
+      const badBlock =
+        '<tool_call>bad name<arg_key>k</arg_key><arg_value>v</arg_value></tool_call>';
+      const message = new AIMessage({
+        content: `<tool_call>{"name":"tool1","args":{}}</tool_call> and ${badBlock}`,
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.toolCalls.map((call) => call.name)).toEqual([
+        'tool1',
+        'malformed_tool_call',
+      ]);
+      expect(result.toolCalls[1].args).toEqual({ text: badBlock });
+      expect(result.toolCalls[0].id).not.toBe(result.toolCalls[1].id);
+    });
+  });
+
+  describe('additional_kwargs.tool_calls without names', () => {
+    it('should not report tool calls it could not extract', () => {
+      const message = new AIMessage({
+        content: 'Updating.',
+        tool_calls: [],
+        additional_kwargs: {
+          tool_calls: [
+            {
+              id: 'call_1',
+              type: 'function',
+              function: { name: 'save_cv', arguments: '{bad' },
+            },
+          ],
+        },
+      });
+
+      const result = detectToolCalls(message);
+
+      expect(result.hasToolCalls).toBe(false);
+      expect(result.textContent).toBe('Updating.');
+    });
+  });
+
+  describe('toolCallMarkupStart', () => {
+    it.each([
+      '<tool_call>save_cv</tool_call>',
+      'text <arg_key>id</arg_key><arg_value>1</arg_value>',
+      '<function_calls><invoke name="save_cv"></invoke></function_calls>',
+      '<invoke name="save_cv">',
+    ])('should find tool-call markup in %s', (text) => {
+      expect(toolCallMarkupStart(text)).toBeGreaterThanOrEqual(0);
+    });
+
+    it('should return where the markup starts', () => {
+      expect(toolCallMarkupStart('Saving. <tool_call>x</tool_call>')).toBe(8);
+    });
+
+    it.each([
+      'Your CV uses <strong> for headings.',
+      'Use the tool_call budget wisely.',
+      'I will invoke the save step next.',
+      '',
+    ])('should not find tool-call markup in %s', (text) => {
+      expect(toolCallMarkupStart(text)).toBe(-1);
     });
   });
 

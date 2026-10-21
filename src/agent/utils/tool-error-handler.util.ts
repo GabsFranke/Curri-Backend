@@ -6,6 +6,22 @@
  * excessively long names).
  */
 
+/**
+ * Name given to a tool call that could not be sent or run as written: a name
+ * the provider would reject, or a call the model wrote as text in its reply.
+ */
+export const MALFORMED_TOOL_CALL_NAME = 'malformed_tool_call';
+
+/**
+ * Bedrock's ToolUseBlock name constraint (1-64 characters of [a-zA-Z0-9_-]).
+ * A history holding a tool call whose name breaks it fails the whole request.
+ */
+const VALID_TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
+
+export function isValidToolName(toolName: string): boolean {
+  return VALID_TOOL_NAME.test(toolName);
+}
+
 export interface ToolErrorResult {
   /** Whether the tool name is malformed */
   isMalformed: boolean;
@@ -36,6 +52,20 @@ export interface ToolErrorResult {
  * ```
  */
 export function detectMalformedToolName(toolName: string): ToolErrorResult {
+  // A tool call that could not run as sent, recovered by normalizeToolCalls
+  // or renamed in history by repairToolCallHistory
+  if (toolName === MALFORMED_TOOL_CALL_NAME) {
+    return {
+      isMalformed: true,
+      sanitizedName: MALFORMED_TOOL_CALL_NAME,
+      errorMessage:
+        'Tool call failed: Your tool call was malformed, so it did not run. Either it was written as text in your reply instead of being made through function calling, or its tool name or arguments were not valid.\n\n' +
+        'What you sent is in the arguments of this call.\n\n' +
+        '✅ Correct format: Call the tool through function calling, with a valid tool name and its arguments as a JSON object.\n\n' +
+        'Please make the tool call again.',
+    };
+  }
+
   // Check for XML-like patterns
   if (
     toolName.includes('<') ||

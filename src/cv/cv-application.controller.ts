@@ -21,20 +21,28 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
-import { CvApplicationService } from './cv-application.service';
+import { ApplicationsService } from './applications.service';
 import { CreateCvApplicationDto, UpdateCvApplicationDto } from './dto/cv.dto';
+import type { ApplicationWithCv } from './dto/applications.dto';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
-import { CvApplication } from '@prisma/client';
 
+/**
+ * Deprecated per-CV application routes, kept for one release for clients
+ * that predate `/applications`. They act only on the given CV's
+ * applications (another one is 404) through {@link ApplicationsService}.
+ */
 @ApiTags('CV Applications')
 @Controller('cvs/:cvId/applications')
 @UseGuards(AuthGuard('jwt'))
 @ApiBearerAuth()
 export class CvApplicationController {
-  constructor(private readonly cvApplicationService: CvApplicationService) {}
+  constructor(private readonly applicationsService: ApplicationsService) {}
 
   @Post()
-  @ApiOperation({ summary: 'Create a new job application' })
+  @ApiOperation({
+    summary: 'Create a new job application (use POST /applications)',
+    deprecated: true,
+  })
   @ApiParam({
     name: 'cvId',
     description: 'UUID of the CV to add application to',
@@ -57,13 +65,20 @@ export class CvApplicationController {
     @Param('cvId', ParseUUIDPipe) cvId: string,
     @Body() dto: CreateCvApplicationDto,
     @Req() req: AuthenticatedRequest,
-  ): Promise<CvApplication> {
+  ): Promise<ApplicationWithCv> {
     const auth0UserId = req.user.auth0_user_id;
-    return this.cvApplicationService.createApplication(auth0UserId, cvId, dto);
+    const { application } = await this.applicationsService.createApplication(
+      auth0UserId,
+      { ...dto, cv_id: cvId },
+    );
+    return application;
   }
 
   @Get()
-  @ApiOperation({ summary: 'List all applications for a CV' })
+  @ApiOperation({
+    summary: 'List all applications for a CV (use GET /applications)',
+    deprecated: true,
+  })
   @ApiParam({
     name: 'cvId',
     description: 'UUID of the CV to list applications for',
@@ -80,13 +95,16 @@ export class CvApplicationController {
   async findAll(
     @Param('cvId', ParseUUIDPipe) cvId: string,
     @Req() req: AuthenticatedRequest,
-  ): Promise<CvApplication[]> {
+  ): Promise<ApplicationWithCv[]> {
     const auth0UserId = req.user.auth0_user_id;
-    return this.cvApplicationService.listApplications(auth0UserId, cvId);
+    return this.applicationsService.listApplications(auth0UserId, cvId);
   }
 
   @Patch(':applicationId')
-  @ApiOperation({ summary: 'Update an application' })
+  @ApiOperation({
+    summary: 'Update an application (use PATCH /applications/:id)',
+    deprecated: true,
+  })
   @ApiParam({
     name: 'cvId',
     description: 'UUID of the CV',
@@ -115,19 +133,22 @@ export class CvApplicationController {
     @Param('applicationId', ParseUUIDPipe) applicationId: string,
     @Body() dto: UpdateCvApplicationDto,
     @Req() req: AuthenticatedRequest,
-  ): Promise<CvApplication> {
+  ): Promise<ApplicationWithCv> {
     const auth0UserId = req.user.auth0_user_id;
-    return this.cvApplicationService.updateApplication(
+    return this.applicationsService.updateApplication(
       auth0UserId,
-      cvId,
       applicationId,
       dto,
+      cvId,
     );
   }
 
   @Delete(':applicationId')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Delete an application' })
+  @ApiOperation({
+    summary: 'Delete an application (use DELETE /applications/:id)',
+    deprecated: true,
+  })
   @ApiParam({
     name: 'cvId',
     description: 'UUID of the CV',
@@ -152,10 +173,10 @@ export class CvApplicationController {
     @Req() req: AuthenticatedRequest,
   ): Promise<void> {
     const auth0UserId = req.user.auth0_user_id;
-    await this.cvApplicationService.deleteApplication(
+    await this.applicationsService.deleteApplication(
       auth0UserId,
-      cvId,
       applicationId,
+      cvId,
     );
   }
 }

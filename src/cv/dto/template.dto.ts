@@ -125,7 +125,11 @@ export class CreateTemplateDto {
   @IsObject()
   section_css?: Record<string, string>;
 
-  @ApiProperty({ example: 'https://example.com/preview.png', required: false })
+  @ApiProperty({
+    description:
+      'Ignored: only the server writes a template preview. Still accepted so clients that send it are not refused.',
+    required: false,
+  })
   @IsOptional()
   @IsString()
   preview_image_url?: string;
@@ -199,7 +203,11 @@ export class UpdateTemplateDto {
   @IsObject()
   section_css?: Record<string, string>;
 
-  @ApiProperty({ example: 'https://example.com/preview.png', required: false })
+  @ApiProperty({
+    description:
+      'Ignored: only the server writes a template preview. Still accepted so clients that send it are not refused.',
+    required: false,
+  })
   @IsOptional()
   @IsString()
   preview_image_url?: string;

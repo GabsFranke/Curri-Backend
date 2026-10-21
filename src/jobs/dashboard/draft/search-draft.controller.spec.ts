@@ -216,14 +216,39 @@ describe('SearchDraftController (HTTP)', () => {
     });
   });
 
-  it('POST search-draft/suggest returns 200 with the suggest response', async () => {
-    const res = await http()
-      .post(`${BASE}/search-draft/suggest`)
-      .set(auth)
-      .expect(200);
+  describe('POST search-draft/suggest', () => {
+    it('returns 200 with the suggest response, with no request without a body', async () => {
+      const res = await http()
+        .post(`${BASE}/search-draft/suggest`)
+        .set(auth)
+        .expect(200);
 
-    expect(service.suggest).toHaveBeenCalledWith(USER);
-    expect(res.body.draft).toEqual(DRAFT);
+      expect(service.suggest).toHaveBeenCalledWith(USER, undefined);
+      expect(res.body.draft).toEqual(DRAFT);
+    });
+
+    it.each([
+      [{}, undefined],
+      [{ request: '  remote fintech roles ' }, 'remote fintech roles'],
+    ])('passes %p as request %p', async (body, request) => {
+      await http()
+        .post(`${BASE}/search-draft/suggest`)
+        .set(auth)
+        .send(body)
+        .expect(200);
+
+      expect(service.suggest).toHaveBeenCalledWith(USER, request);
+    });
+
+    it('rejects a request over 300 characters with 400', async () => {
+      await http()
+        .post(`${BASE}/search-draft/suggest`)
+        .set(auth)
+        .send({ request: 'a'.repeat(301) })
+        .expect(400);
+
+      expect(service.suggest).not.toHaveBeenCalled();
+    });
   });
 
   describe('POST queries/build', () => {

@@ -12,7 +12,8 @@ import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 import { CvService } from './cv.service';
 import { CvController } from './cv.controller';
-import { CvApplicationService } from './cv-application.service';
+import { ApplicationsService } from './applications.service';
+import { ApplicationsController } from './applications.controller';
 import { CvApplicationController } from './cv-application.controller';
 import { PrismaService } from '../database/prisma.service'; // Import PrismaService if not provided by DatabaseModule
 import { TemplatePreviewService } from './template-preview.service';
@@ -28,6 +29,8 @@ import { CssValidationService } from './css-validation.service';
 import { TemplateCssService } from './template-css.service';
 import { TemplateCompositionService } from './template-composition.service';
 import { ThumbnailController } from './thumbnail.controller';
+import { CvFacetBackfillService } from './cv-facet-backfill.service';
+import { CvBulkService } from './cv-bulk.service';
 
 import { LoggerModule } from 'src/logger/logger.module';
 
@@ -42,6 +45,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     TemplatesController,
     TemplateStylesController,
     CvController,
+    ApplicationsController,
     CvApplicationController,
     ThumbnailController,
   ],
@@ -53,7 +57,8 @@ import { LoggerModule } from 'src/logger/logger.module';
     ThumbnailGenerationService,
     ThumbnailDebounceService,
     CvService,
-    CvApplicationService,
+    CvBulkService,
+    ApplicationsService,
     TemplatePreviewService,
     HandlebarsService,
     ThumbnailCleanupService,
@@ -66,6 +71,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     CssValidationService,
     TemplateCssService,
     TemplateCompositionService,
+    CvFacetBackfillService,
     PrismaService, // Provide PrismaService directly if not using DatabaseModule for it here
   ],
   exports: [

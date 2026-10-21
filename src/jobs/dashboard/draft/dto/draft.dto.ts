@@ -10,7 +10,11 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ChargeSummaryDto } from '../../../dto/charge-summary.dto';
-import { toCountryCodes, trimStringItems } from '../../../dto/dto-transforms';
+import {
+  toCountryCodes,
+  trimString,
+  trimStringItems,
+} from '../../../dto/dto-transforms';
 import { JobSearchFiltersDto } from '../../../dto/job-search-filters.dto';
 import { ISO_COUNTRY_CODES } from '../../../shared/countries/countries.util';
 import { FEED_SORTS } from '../../feed/dto/feed.dto';
@@ -187,6 +191,24 @@ export class PutSearchDraftRequestDto {
     message: 'each location must be an ISO 3166-1 alpha-2 country code',
   })
   locations?: string[];
+}
+
+/** Longest description of what the user is looking for that a suggestion takes. */
+export const MAX_SUGGEST_REQUEST_LENGTH = 300;
+
+/** `POST /dashboard/jobs/search-draft/suggest` body; no body is the same as an empty one. */
+export class SuggestQueriesRequestDto {
+  @ApiPropertyOptional({
+    description:
+      'What the user is looking for, in their words ("Describe what you are looking for"); the suggestions follow it and the profile. Trimmed; absent or blank: from the profile alone.',
+    maxLength: MAX_SUGGEST_REQUEST_LENGTH,
+    example: 'remote fintech backend roles',
+  })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @Length(0, MAX_SUGGEST_REQUEST_LENGTH)
+  request?: string;
 }
 
 /** `POST /dashboard/jobs/queries/build` body (contract 3.2 `BuildQueriesRequest`). */

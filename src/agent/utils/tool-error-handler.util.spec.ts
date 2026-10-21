@@ -1,6 +1,8 @@
 import {
   detectMalformedToolName,
   createToolNotFoundError,
+  isValidToolName,
+  MALFORMED_TOOL_CALL_NAME,
 } from './tool-error-handler.util';
 
 describe('tool-error-handler.util', () => {
@@ -105,6 +107,36 @@ describe('tool-error-handler.util', () => {
 
       expect(sanitizedName).toContain('[MALFORMED_LONG_NAME:');
       expect(errorMessage).toContain('120 characters');
+    });
+
+    it('should explain a tool call that was written as text', () => {
+      const { sanitizedName, errorMessage } = createToolNotFoundError(
+        MALFORMED_TOOL_CALL_NAME,
+      );
+
+      expect(sanitizedName).toBe(MALFORMED_TOOL_CALL_NAME);
+      expect(errorMessage).toContain('written as text');
+      expect(errorMessage).toContain('did not run');
+    });
+  });
+
+  describe('isValidToolName', () => {
+    it.each(['route_to', 'get-cv', 'tool1', 'x'.repeat(64)])(
+      'should accept %s',
+      (name) => {
+        expect(isValidToolName(name)).toBe(true);
+      },
+    );
+
+    it.each([
+      '',
+      'x'.repeat(65),
+      'data</arg_key><arg_value>{...}',
+      'tool name',
+      'tool.name',
+      '[MALFORMED_XML_SYNTAX]',
+    ])('should reject %s', (name) => {
+      expect(isValidToolName(name)).toBe(false);
     });
   });
 });
