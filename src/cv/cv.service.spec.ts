@@ -274,6 +274,45 @@ describe('CvService - Advanced CV Management', () => {
       expect(result.data[3].thumbnail_storage_location_key).toBeNull();
     });
 
+    it('repairs a WebP thumbnail generated more than 5 minutes before the CV was last updated, and keeps a newer one', async () => {
+      const own = `${BUCKET}thumbnails/user123/cvs`;
+      const generated = Date.UTC(2026, 0, 15, 12);
+      const key = (id: string) =>
+        `${own}/cv-${id}-${generated.toString(36)}.webp`;
+      mockPrismaService.$transaction.mockResolvedValue([
+        [
+          {
+            id: 'stale',
+            thumbnail_storage_location_key: key('stale'),
+            preview_content: CONTENT,
+            updated_at: new Date(generated + 6 * 60 * 1000),
+          },
+          {
+            id: 'current',
+            thumbnail_storage_location_key: key('current'),
+            preview_content: CONTENT,
+            updated_at: new Date(generated - 60 * 1000),
+          },
+        ],
+        2,
+      ]);
+      mockStorageService.getPathFromUrl.mockImplementation(fromBucketUrl);
+      mockStorageService.getCacheableUrl.mockResolvedValue(
+        'signed-for-the-hour',
+      );
+
+      const result = await service.listCvsForUser('user123', 1, 10);
+
+      expect(mockThumbnailDebounceService.ensureCvThumbnail.mock.calls).toEqual(
+        [['user123', 'stale']],
+      );
+      // The stale image still shows until the new one is saved.
+      expect(result.data.map((cv) => cv.thumbnailUrl)).toEqual([
+        'signed-for-the-hour',
+        'signed-for-the-hour',
+      ]);
+    });
+
     it('returns seniority and role_category for each CV', async () => {
       const cv = {
         id: 'cv1',
@@ -505,6 +544,27 @@ describe('CvService - Advanced CV Management', () => {
       expect(
         mockThumbnailGenerationService.generateThumbnail,
       ).not.toHaveBeenCalled();
+    });
+
+    it('as a repair, renders again a thumbnail generated more than 5 minutes before the CV was last updated', async () => {
+      const generated = Date.UTC(2026, 0, 15, 12);
+      const staleKey = `${BUCKET}thumbnails/user123/cvs/cv-cv1-${generated.toString(36)}.webp`;
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValueOnce({
+        ...cvRow(staleKey),
+        updated_at: new Date(generated + 6 * 60 * 1000),
+      });
+
+      const result = await service.generateCvThumbnail('user123', 'cv1', {
+        onlyIfNeeded: true,
+      });
+
+      expect(result).toEqual({
+        success: true,
+        data: `${BUCKET}${uploadedPath()}`,
+      });
+      expect(mockStorageService.delete.mock.calls).toEqual([
+        [`thumbnails/user123/cvs/cv-cv1-${generated.toString(36)}.webp`],
+      ]);
     });
 
     it("replaces a key that is not the CV's own without deleting that file", async () => {

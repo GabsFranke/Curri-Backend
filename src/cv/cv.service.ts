@@ -897,10 +897,11 @@ export class CvService {
             : null;
 
         // CVs with content and no thumbnail (a timer lost to a restart), an
-        // old JPEG one or a key that is not theirs get one generated, in the
-        // list's order (most recently updated first).
+        // old JPEG one, one older than their last update or a key that is not
+        // theirs get one generated, in the list's order (most recently
+        // updated first).
         if (
-          (!ownKey || needsCvThumbnail(ownKey)) &&
+          (!ownKey || needsCvThumbnail(ownKey, cv.updated_at)) &&
           hasCvContent(cv.preview_content)
         ) {
           this.thumbnailDebounceService.ensureCvThumbnail(auth0_user_id, cv.id);
@@ -1975,7 +1976,12 @@ export class CvService {
       const previousKey = cvWithTemplate.thumbnail_storage_location_key;
       if (
         options.onlyIfNeeded &&
-        (!this.needsThumbnail(auth0_user_id, cvId, previousKey) ||
+        (!this.needsThumbnail(
+          auth0_user_id,
+          cvId,
+          previousKey,
+          cvWithTemplate.updated_at,
+        ) ||
           !hasCvContent(cvWithTemplate.preview_content))
       ) {
         return success(null);
@@ -2109,15 +2115,19 @@ export class CvService {
     }
   }
 
-  /** A CV needs a thumbnail when it has none, an old JPEG one, or a key that is not its own. */
+  /**
+   * A CV needs a thumbnail when it has none, an old JPEG one, one older than
+   * its last update (see needsCvThumbnail), or a key that is not its own.
+   */
   private needsThumbnail(
     auth0UserId: string,
     cvId: string,
     storageKey: string | null,
+    updatedAt: Date,
   ): boolean {
     return (
       !storageKey ||
-      needsCvThumbnail(storageKey) ||
+      needsCvThumbnail(storageKey, updatedAt) ||
       !this.isOwnThumbnailKey(auth0UserId, cvId, storageKey)
     );
   }

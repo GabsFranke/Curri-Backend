@@ -88,11 +88,31 @@ function hasValue(value: unknown): boolean {
   return false;
 }
 
-/** A CV needs a thumbnail generated when it has none, or an old JPEG one. */
+/**
+ * How long after its thumbnail was generated a CV may be updated before the
+ * thumbnail counts as stale (writes right after a render, clock skew).
+ */
+export const CV_THUMBNAIL_STALE_MARGIN_MS = 5 * 60 * 1000;
+
+/**
+ * A CV needs a thumbnail generated when it has none, an old JPEG one, or,
+ * given when the CV was last updated, one generated more than
+ * {@link CV_THUMBNAIL_STALE_MARGIN_MS} before that: its render after an
+ * edit was lost (a deploy during the debounce) or failed.
+ */
 export function needsCvThumbnail(
   storageKey: string | null | undefined,
+  updatedAt?: Date | null,
 ): boolean {
-  return !storageKey || !storageKey.endsWith(CV_THUMBNAIL_EXTENSION);
+  if (!storageKey || !storageKey.endsWith(CV_THUMBNAIL_EXTENSION)) {
+    return true;
+  }
+  const generatedAt = cvThumbnailGeneratedAt(storageKey);
+  return (
+    !!updatedAt &&
+    generatedAt !== null &&
+    updatedAt.getTime() > generatedAt + CV_THUMBNAIL_STALE_MARGIN_MS
+  );
 }
 
 /** What happened to a thumbnail key save. */

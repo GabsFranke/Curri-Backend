@@ -36,6 +36,24 @@ describe('cv-thumbnail.store', () => {
     ).toBe(false);
   });
 
+  it('asks for a thumbnail generated more than 5 minutes before the CV was last updated', () => {
+    const generated = Date.UTC(2026, 0, 15, 12);
+    const key = `https://storage.googleapis.com/b/thumbnails/u/cvs/cv-1-${generated.toString(36)}.webp`;
+    const updatedAfter = (ms: number) => new Date(generated + ms);
+
+    expect(needsCvThumbnail(key, updatedAfter(5 * 60 * 1000 + 1))).toBe(true);
+    expect(needsCvThumbnail(key, updatedAfter(5 * 60 * 1000))).toBe(false);
+    expect(needsCvThumbnail(key, updatedAfter(-60 * 1000))).toBe(false);
+    expect(needsCvThumbnail(key)).toBe(false);
+    // No time in the name: nothing to compare.
+    expect(
+      needsCvThumbnail(
+        'https://storage.googleapis.com/b/thumbnails/u/cvs/cv-1-abc.webp',
+        updatedAfter(60 * 60 * 1000),
+      ),
+    ).toBe(false);
+  });
+
   it("recognises only the CV's own thumbnail files", () => {
     const own = (path: string) => isOwnCvThumbnailPath(path, 'user_1', 'cv-1');
 
