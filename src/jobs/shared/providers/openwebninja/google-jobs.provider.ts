@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { ProviderPaging } from '../../../interfaces/job-provider.interface';
+import { JobListing } from '../../../types/job.types';
 import { searchCountryName } from '../../countries/countries.util';
 import { marketLanguages } from '../../countries/market-languages.util';
+import { stringOr } from '../../postings/listing-normalizers';
+import { JSearchJob, jsearchListing } from './jsearch-job.mapping';
 import {
   OpenWebNinjaProvider,
   OpenWebNinjaSearch,
@@ -23,6 +26,12 @@ export const GOOGLE_JOBS_PAGING: ProviderPaging = {
   maxPages: 2,
 };
 
+/** A Google Jobs job: the JSearch job plus the field read here. */
+interface GoogleJob extends JSearchJob {
+  /** The posting's Google docid. */
+  job_uid?: unknown;
+}
+
 /**
  * Google for Jobs through OpenWeb Ninja's Real-Time Jobs Data API (see
  * {@link OpenWebNinjaProvider}).
@@ -32,7 +41,8 @@ export const GOOGLE_JOBS_PAGING: ProviderPaging = {
  * name>" (the API asks for the place inside the query), `country` = its
  * code and `language` = its first market language; with the remote filter,
  * `work_from_home=true`. Jobs carry the full description and the first
- * apply link Google lists.
+ * apply link Google lists, and are keyed on Google's docid
+ * ({@link listingOf}).
  */
 @Injectable()
 export class GoogleJobsProvider extends OpenWebNinjaProvider {
@@ -69,4 +79,33 @@ export class GoogleJobsProvider extends OpenWebNinjaProvider {
     }
     return params;
   }
+
+  /**
+   * The JSearch listing, keyed on the posting's docid. `job_id` decodes to
+   * `<docid>:<token>` and the token changes between searches (as in
+   * SerpApi's Google results, see serpApiJobId), so a job found again would
+   * be a new posting: the id is `job_uid`, else the decoded `job_id` up to
+   * its first `:`, else `job_id` as given.
+   */
+  protected listingOf(job: object): JobListing | null {
+    const listing = jsearchListing(job as JSearchJob, this.source);
+    if (listing) {
+      listing.id = googleDocId(job as GoogleJob) ?? listing.id;
+    }
+    return listing;
+  }
+}
+
+/** The docid of a Google Jobs job; undefined when it names none. */
+function googleDocId({ job_uid, job_id }: GoogleJob): string | undefined {
+  const uid = stringOr(job_uid, '').trim();
+  if (uid) {
+    return uid;
+  }
+  const decoded = Buffer.from(stringOr(job_id, '').trim(), 'base64').toString(
+    'utf8',
+  );
+  const end = decoded.indexOf(':');
+  const docid = end > 0 ? decoded.slice(0, end).trim() : '';
+  return docid || undefined;
 }

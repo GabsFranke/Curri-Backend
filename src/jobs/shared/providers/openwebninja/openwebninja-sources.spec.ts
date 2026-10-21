@@ -49,6 +49,14 @@ const GLASSDOOR_US = fixture('openwebninja-glassdoor-us') as {
 };
 
 /**
+ * A real Google Jobs search (2026-10-20, US): each `job_id` decodes to
+ * `<docid>:<token>`, and `job_uid` is the docid.
+ */
+const GOOGLE_US = fixture('openwebninja-google-us') as {
+  data: Array<Record<string, unknown>>;
+};
+
+/**
  * ZipRecruiter's documented search example, as a search card returns it
  * (detail-only fields null): live US searches on 2026-10-20 returned no
  * jobs, so there is no real answer to save.
@@ -228,6 +236,47 @@ describe('OpenWeb Ninja sources', () => {
         date_posted: 'month',
       });
     });
+
+    it("keys each job on Google's docid, its job_uid", async () => {
+      mockGet.mockResolvedValue({ data: GOOGLE_US });
+
+      const listings = await new GoogleJobsProvider().search({
+        query: 'react developer',
+      });
+
+      expect(listings.map((listing) => listing.id)).toEqual([
+        'u-eJWbfXN7e3apCFAAAAAA==',
+        'EZsLTabIJRwQxkeMAAAAAA==',
+        'UMkdfPNNA8QMWR7iAAAAAA==',
+      ]);
+    });
+
+    it.each([
+      ['with', (job: Record<string, unknown>) => job],
+      [
+        'without',
+        (job: Record<string, unknown>) => ({ ...job, job_uid: undefined }),
+      ],
+    ])(
+      'gives a job found again under another token the same id, %s job_uid',
+      async (_, keepUid) => {
+        const [job] = GOOGLE_US.data;
+        const docid = 'u-eJWbfXN7e3apCFAAAAAA==';
+        const idUnder = async (token: string) => {
+          const jobId = Buffer.from(`${docid}:${token}`).toString('base64');
+          mockGet.mockResolvedValueOnce({
+            data: { ...GOOGLE_US, data: [keepUid({ ...job, job_id: jobId })] },
+          });
+          const [listing] = await new GoogleJobsProvider().search({
+            query: 'react developer',
+          });
+          return listing.id;
+        };
+
+        expect(await idUnder('EswBCowBQUppVDR0SWYx')).toBe(docid);
+        expect(await idUnder('EswBCowBQUppVDR0S0Zs')).toBe(docid);
+      },
+    );
   });
 
   describe('Bing Jobs', () => {
