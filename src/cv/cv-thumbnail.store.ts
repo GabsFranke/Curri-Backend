@@ -98,7 +98,10 @@ export const CV_THUMBNAIL_STALE_MARGIN_MS = 5 * 60 * 1000;
  * A CV needs a thumbnail generated when it has none, an old JPEG one, or,
  * given when the CV was last updated, one generated more than
  * {@link CV_THUMBNAIL_STALE_MARGIN_MS} before that: its render after an
- * edit was lost (a deploy during the debounce) or failed.
+ * edit was lost (a deploy during the debounce) or failed. `updated_at` also
+ * moves on writes that leave the page as it was (an application's count, a
+ * download, a PDF, a favorite), so each of those costs one render too: a
+ * known cost, kept for a check that needs no column of its own.
  */
 export function needsCvThumbnail(
   storageKey: string | null | undefined,
