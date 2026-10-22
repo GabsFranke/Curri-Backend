@@ -18,7 +18,6 @@ import {
   normalizeToolCalls,
   repairToolCallHistory,
 } from './tool-call-recovery.util';
-import { quotaEventEmitter } from '../../utils/quota-event-emitter';
 
 /**
  * Extracts text content from LLM response
@@ -263,18 +262,8 @@ export async function executeAgentNode(
             taskId: state.context?.taskId as string | undefined,
           });
 
+          // Never sent to the user (logged, and handleQuotaError emails the admin): which provider is out of quota is ours to know.
           if (quotaResult.shouldFallback) {
-            // Emit FALLBACK_ACTIVE event
-            quotaEventEmitter.emitQuotaEvent({
-              type: 'FALLBACK_ACTIVE',
-              agentName: config.agentName,
-              provider: config.provider,
-              fallbackProvider: quotaResult.fallbackProvider || undefined,
-              message: `Service issue detected. Switching to backup system...`,
-              sessionId: state.context?.sessionId as string | undefined,
-              taskId: state.context?.taskId as string | undefined,
-            });
-
             // Bind tools to fallback LLM if needed
             const fallbackLlmToUse =
               config.tools && config.tools.length > 0
@@ -313,16 +302,6 @@ export async function executeAgentNode(
             logger.log(
               `${config.agentName} successfully used fallback provider: ${quotaResult.fallbackProvider || 'unknown'}`,
             );
-
-            // Emit FALLBACK_SUCCESS event
-            quotaEventEmitter.emitQuotaEvent({
-              type: 'FALLBACK_SUCCESS',
-              agentName: config.agentName,
-              fallbackProvider: quotaResult.fallbackProvider || undefined,
-              message: 'Connected successfully. Processing your request...',
-              sessionId: state.context?.sessionId as string | undefined,
-              taskId: state.context?.taskId as string | undefined,
-            });
           } else {
             throw error; // No fallback available
           }

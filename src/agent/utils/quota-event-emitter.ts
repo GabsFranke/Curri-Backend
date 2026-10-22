@@ -1,10 +1,8 @@
 import { EventEmitter } from 'events';
 
 export interface QuotaEvent {
-  type: 'QUOTA_WARNING' | 'FALLBACK_ACTIVE' | 'FALLBACK_SUCCESS';
+  type: 'QUOTA_WARNING';
   agentName: string;
-  provider?: string;
-  fallbackProvider?: string;
   message: string;
   retryDelay?: number; // Delay in milliseconds before retry
   sessionId?: string;

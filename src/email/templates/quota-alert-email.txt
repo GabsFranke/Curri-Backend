@@ -37,7 +37,6 @@ RECOMMENDED ACTIONS
 - Contact the primary provider to increase quota limits
 - Monitor service health and user impact
 {{/if}}
-- Review recent quota notifications: {{dashboardUrl}}
 - Check application logs for additional context
 
 {{#if hasUsageStats}}

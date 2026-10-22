@@ -20,10 +20,7 @@ export interface QuotaNotification {
 
 @Injectable()
 export class NotificationService {
-  private quotaNotifications: QuotaNotification[] = [];
-  private readonly MAX_NOTIFICATIONS = 100; // Keep last 100 notifications
   private adminEmail: string;
-  private frontendUrl: string;
 
   constructor(
     private readonly logger: LoggerService,
@@ -35,14 +32,11 @@ export class NotificationService {
       'ADMIN_EMAIL',
       'admin@curri.com',
     );
-    this.frontendUrl = this.configService.get<string>(
-      'FRONTEND_URL',
-      'http://localhost:3000',
-    );
   }
 
   /**
-   * Log and store a quota error notification
+   * Log a quota error and email the admin. Never served to users: which
+   * provider is out of quota, and whose request hit it, is ours to know.
    */
   notifyQuotaError(
     quotaError: QuotaError,
@@ -58,12 +52,6 @@ export class NotificationService {
       userId: context?.userId,
       taskId: context?.taskId,
     };
-
-    // Store notification
-    this.quotaNotifications.push(notification);
-    if (this.quotaNotifications.length > this.MAX_NOTIFICATIONS) {
-      this.quotaNotifications.shift(); // Remove oldest
-    }
 
     // Log with appropriate level
     const logMessage = this.formatLogMessage(notification);
@@ -137,7 +125,6 @@ export class NotificationService {
         isRateLimit: notification.errorType === 'rate_limit',
         userId: notification.userId,
         taskId: notification.taskId,
-        dashboardUrl: `${this.frontendUrl}/api/v1/llm-proxy/quota-notifications`,
         retryAfter: undefined, // TODO: Add retryAfter to QuotaNotification if needed
 
         // Usage stats
@@ -237,41 +224,5 @@ export class NotificationService {
     html: string,
   ): Promise<void> {
     await this.emailService.sendGenericEmail(to, subject, text, html);
-  }
-
-  /**
-   * Get recent quota notifications
-   */
-  getRecentNotifications(limit = 10): QuotaNotification[] {
-    return this.quotaNotifications.slice(-limit).reverse();
-  }
-
-  /**
-   * Get quota error count by provider
-   */
-  getQuotaErrorStats(): Record<string, number> {
-    const stats: Record<string, number> = {};
-
-    for (const notification of this.quotaNotifications) {
-      stats[notification.provider] = (stats[notification.provider] || 0) + 1;
-    }
-
-    return stats;
-  }
-
-  /**
-   * Clear old notifications (for maintenance)
-   */
-  clearOldNotifications(olderThanHours = 24): void {
-    const cutoffTime = new Date();
-    cutoffTime.setHours(cutoffTime.getHours() - olderThanHours);
-
-    this.quotaNotifications = this.quotaNotifications.filter(
-      (n) => n.timestamp > cutoffTime,
-    );
-
-    this.logger.log(
-      `Cleared quota notifications older than ${olderThanHours} hours`,
-    );
   }
 }

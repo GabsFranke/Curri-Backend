@@ -84,8 +84,6 @@ describe('LlmProxyService', () => {
           provide: NotificationService,
           useValue: {
             notifyQuotaError: jest.fn(),
-            getRecentNotifications: jest.fn().mockReturnValue([]),
-            getQuotaErrorStats: jest.fn().mockReturnValue({}),
           },
         },
       ],
