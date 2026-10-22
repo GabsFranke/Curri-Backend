@@ -55,11 +55,7 @@ import {
   PARTIAL_FILTER_KEY_SUFFIX,
 } from '../postings/provider-query-log.service';
 import { DeduplicationService } from '../providers/deduplication.service';
-import {
-  queryWordAlternatives,
-  searchWordSet,
-  sharesSearchWord,
-} from '../providers/feed-search.util';
+import { searchWordSet, sharesSearchWord } from '../providers/feed-search.util';
 import { ProviderRegistry } from '../providers/provider-registry';
 
 /**
@@ -1258,10 +1254,14 @@ export class JobSearchService {
    * `failures`; one whose allowance is used up, or a `logOnly` task its
    * log did not answer, counts in `skippedTasks`. Log-hit rows are read
    * once for every task (`rows.load`), and a logged posting a task's
-   * Location cannot apply to is left out. A row of a provider whose search
-   * is loose (`looseSearch`) is left out when its title has no word of any
-   * of the tasks' queries ({@link keptByTitleRule}); the query log and the
-   * stored postings keep it, since other searches share them.
+   * Location cannot apply to is left out. A job is left out when every
+   * copy of it is a row of a provider whose search is loose
+   * (`looseSearch`) with no word of the search, of any of the tasks'
+   * queries, in its title ({@link sharesSearchWord} over
+   * {@link searchWordSet}, so common words such as "de" or "remote" do
+   * not count). A task whose own query has no word left (written in Greek
+   * script, say) keeps its rows. The query log and the stored postings
+   * keep every row, since other searches share them.
    *
    * @returns The entries, and how many rows there were before
    *   deduplication
@@ -1289,6 +1289,11 @@ export class JobSearchService {
     const failures: JobSearchProviderFailure[] = [];
     let skippedTasks = 0;
     const searchWords = searchWordSet(tasks.map((task) => task.query.text));
+    // Rows of loose searches whose title has no word of the search, and
+    // rows a loose search keeps whatever their title (its query has no word
+    // the rule reads): see `unrelated` below.
+    const unrelatedKeys = new Set<string>();
+    const exemptKeys = new Set<string>();
 
     settled.forEach((outcome, index) => {
       if (outcome === undefined) {
@@ -1296,19 +1301,27 @@ export class JobSearchService {
       }
       const { provider, query } = tasks[index];
       const looseSearch = providerTraits(provider).looseSearch;
-      const kept = (taskRows: T[]): T[] => {
+      const checked = looseSearch && searchWordSet([query.text]).size > 0;
+      const marked = (taskRows: T[]): T[] => {
         if (!looseSearch) {
           return taskRows;
         }
-        const related = taskRows.filter((row) =>
-          keptByTitleRule(query.text, searchWords, row.title),
-        );
-        if (related.length < taskRows.length) {
+        let left = 0;
+        for (const row of taskRows) {
+          const key = postingKey(row.source, row.external_id);
+          if (!checked) {
+            exemptKeys.add(key);
+          } else if (!sharesSearchWord(row.title, searchWords)) {
+            unrelatedKeys.add(key);
+            left += 1;
+          }
+        }
+        if (left > 0) {
           this.logger.debug(
-            `${provider.source} "${query.text}": ${taskRows.length - related.length} of ${taskRows.length} postings left out, the title has none of the search words`,
+            `${provider.source} "${query.text}": ${left} of ${taskRows.length} postings left out, the title has none of the search words`,
           );
         }
-        return related;
+        return taskRows;
       };
 
       if (outcome.status === 'rejected' && isAllowanceUsedUp(outcome.reason)) {
@@ -1354,7 +1367,7 @@ export class JobSearchService {
       if ('fetched' in outcome.value) {
         pagesByTask.push(
           outcome.value.fetched.pages.map((page) =>
-            kept(page.rows.map((row) => rows.fromFetched(row))),
+            marked(page.rows.map((row) => rows.fromFetched(row))),
           ),
         );
         return;
@@ -1373,7 +1386,7 @@ export class JobSearchService {
         );
       // A log entry keeps no page boundaries: cut it at the page size.
       pagesByTask.push(
-        inPages(kept(logged), providerTraits(provider).paging?.pageSize),
+        inPages(marked(logged), providerTraits(provider).paging?.pageSize),
       );
     });
     const found = interleavePages(pagesByTask);
@@ -1388,13 +1401,26 @@ export class JobSearchService {
         positions.set(key, index);
       }
     });
+    /**
+     * Every copy of a deduplicated job is a loose search's row with no word
+     * of the search in its title. A job with any other copy stays, with
+     * all its copies, so the state of each copy still reaches the results
+     * (a job hidden under one source's copy stays hidden under another).
+     */
+    const unrelated = (listing: JobListing): boolean =>
+      [
+        postingKey(listing.source, listing.id),
+        ...Object.entries(listing.sourceIds ?? {}).map(([source, id]) =>
+          postingKey(source, id),
+        ),
+      ].every((key) => unrelatedKeys.has(key) && !exemptKeys.has(key));
     const ranked: Array<{ entry: FetchedEntry<T>; position: number }> = [];
     // Deduplicated in task order: the first copy in it is the one kept.
     for (const listing of this.deduplicationService.deduplicate(
       pagesByTask.flat(2).map((row) => rows.toListing(row)),
     )) {
       const posting = rowByKey.get(postingKey(listing.source, listing.id));
-      if (posting) {
+      if (posting && !unrelated(listing)) {
         ranked.push({
           entry: {
             posting,
@@ -2125,25 +2151,6 @@ function interleavePages<T>(pagesByTask: T[][][]): T[] {
     }
   }
   return rows;
-}
-
-/**
- * Whether the title rule of a loose search (`looseSearch`) keeps a job
- * titled `title` that the query `text` found: the title has a word of the
- * whole search, any of its queries (`searchWords`, {@link searchWordSet}),
- * so a job one query found and another names is kept. A query with no
- * word the rule reads (one written in Greek, Cyrillic or Japanese script)
- * is not checked: the source's answer to it is kept as it is.
- */
-function keptByTitleRule(
-  text: string,
-  searchWords: ReadonlySet<string>,
-  title: string,
-): boolean {
-  return (
-    queryWordAlternatives(text).length === 0 ||
-    sharesSearchWord(title, searchWords)
-  );
 }
 
 /**

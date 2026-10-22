@@ -2716,7 +2716,7 @@ describe('JobSearchService', () => {
       expect(db.fetches[0].posting_ids).toHaveLength(4);
     });
 
-    it('applies to answers read from the query log', async () => {
+    it('drops them from older query-log entries too', async () => {
       const provider = new ProviderA(async () => reachListings());
       const { service, db } = buildHarness([provider]);
       await service.fetchPostings([{ query: 'react' }]);
@@ -2822,7 +2822,102 @@ describe('JobSearchService', () => {
       expect(result.postings).toHaveLength(5);
     });
 
-    it('drops them from older query-log entries too', async () => {
+    it('keeps a job found by one query and named by another, from the query log too', async () => {
+      const provider = loose(
+        new ProviderA(async (query) =>
+          query.query === 'backend junior'
+            ? [
+                listing({ id: 'full-stack', title: 'Full-Stack Developer' }),
+                listing({
+                  id: 'media',
+                  title: 'Media Buyer (iGaming)',
+                  url: 'https://example.com/jobs/media',
+                }),
+              ]
+            : [],
+        ),
+      );
+      const { service } = buildHarness([provider]);
+      // Logged by a search of "backend junior" alone: every row is logged.
+      await service.fetchPostings([{ query: 'backend junior' }]);
+      provider.search.mockClear();
+
+      const result = await service.fetchPostings([
+        { query: 'backend junior' },
+        { query: 'junior developer' },
+      ]);
+
+      expect(provider.search).toHaveBeenCalledTimes(1);
+      expect(provider.search.mock.calls[0][0].query).toBe('junior developer');
+      expect(result.postings.map((row) => row.external_id)).toEqual([
+        'full-stack',
+      ]);
+    });
+
+    it('does not count common words such as "de" or "remote"', async () => {
+      const provider = loose(
+        new ProviderA(async () => [
+          listing({ id: 'analyst', title: 'Analista de Datos Junior' }),
+          listing({
+            id: 'sales',
+            title: 'Ejecutivo de Ventas',
+            url: 'https://example.com/jobs/sales',
+          }),
+          listing({
+            id: 'accountant',
+            title: 'Remote Public Accountant for an Accounting Firm',
+            url: 'https://example.com/jobs/accountant',
+          }),
+        ]),
+      );
+      const { service } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([
+        { query: 'analista de datos' },
+        { query: 'remote frontend' },
+      ]);
+
+      expect(result.postings.map((row) => row.external_id)).toEqual([
+        'analyst',
+      ]);
+    });
+
+    it('keeps every answer of a search with no word left (only "remote")', async () => {
+      const provider = loose(new ProviderA(async () => looseListings()));
+      const { service } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([{ query: 'remote' }]);
+
+      expect(result.postings).toHaveLength(5);
+    });
+
+    it('keeps an unrelated job that another source also found, with every copy', async () => {
+      // One job on two sites: the same link and title.
+      const twin = {
+        url: 'https://same.example/accountant',
+        title: 'Remote Public Accountant for an Accounting Firm',
+      };
+      const providerA = loose(
+        new ProviderA(async () => [listing({ id: 'a-1', ...twin })]),
+      );
+      const providerB = new ProviderB(async () => [
+        listing({ id: 'b-1', source: 'provider-b', ...twin }),
+      ]);
+      const { service, db } = buildHarness([providerA, providerB]);
+
+      const result = await service.fetchPostings([
+        { query: 'frontend junior' },
+      ]);
+
+      const idOf = (externalId: string) =>
+        db.postings.find((row) => row.external_id === externalId)?.id;
+      expect(result.postings.map((row) => row.external_id)).toEqual(['a-1']);
+      expect(result.copies).toEqual({
+        [idOf('a-1') as string]: [idOf('b-1')],
+      });
+    });
+
+    it('applies to answers read from the query log', async () => {
       const provider = new ProviderA(async () => looseListings());
       const { service } = buildHarness([provider]);
       // Logged before the provider's search counted as loose.
@@ -2842,7 +2937,7 @@ describe('JobSearchService', () => {
       ]);
     });
 
-    it('pages on past pages whose titles have none of the search words', async () => {
+    it('reads every page and leaves out the unrelated rows of each', async () => {
       const offTopic = (page: number): ProviderPage => ({
         hasMore: true,
         listings: ['Accountant', 'Copywriter'].map((title) =>

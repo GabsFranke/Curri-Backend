@@ -129,7 +129,7 @@ describe('sharesSearchWord', () => {
     expect(sharesSearchWord(title, words)).toBe(true);
   });
 
-  it('drops a title with none of the words, even if the description has them', () => {
+  it('drops a title with none of the words', () => {
     expect(
       sharesSearchWord(
         'Remote Public Accountant for an Accounting Firm',
@@ -160,6 +160,32 @@ describe('sharesSearchWord', () => {
     expect(
       sharesSearchWord('Full Stack Engineer', searchWordSet(['fullstack'])),
     ).toBe(true);
+  });
+
+  it('leaves out common words: articles, prepositions and "remote"', () => {
+    expect(searchWordSet(['analista de datos', 'remote frontend'])).toEqual(
+      new Set([
+        'analista',
+        'analistade',
+        'dedato',
+        'dato',
+        'remotefrontend',
+        'frontend',
+      ]),
+    );
+    expect(
+      sharesSearchWord(
+        'Ejecutivo de Ventas',
+        searchWordSet(['analista de datos']),
+      ),
+    ).toBe(false);
+    expect(
+      sharesSearchWord(
+        'Remote Public Accountant for an Accounting Firm',
+        searchWordSet(['remote frontend']),
+      ),
+    ).toBe(false);
+    expect(searchWordSet(['remote'])).toEqual(new Set());
   });
 
   it('shares nothing without words', () => {
