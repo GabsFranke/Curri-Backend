@@ -198,20 +198,23 @@ describe('AutoScoreService', () => {
 
     const feed = buildFeedQuery(
       { remote: true, view: 'all', sort: 'relevance' },
-      { userId: USER, now: new Date() },
+      { userId: USER, now: new Date(), searchRunId: 'search-1' },
     );
     const [findArgs] = prisma.userJobState.findMany.mock
       .calls[0] as unknown as [Prisma.UserJobStateFindManyArgs];
     const base = findArgs.where as { AND: unknown[] };
-    expect(base.AND).toHaveLength(3);
+    expect(base.AND).toHaveLength(2);
     expect((base.AND[0] as { auth0_user_id: string }).auth0_user_id).toBe(USER);
     expect(JSON.stringify(base.AND[0])).toContain('"is_remote":true');
     expect(JSON.stringify(base.AND[0])).not.toContain('match_tier');
+    // The run's own jobs, not the newest run's: no run is read.
+    expect((base.AND[0] as { AND: unknown[] }).AND[0]).toEqual({
+      hidden_at: null,
+      applied_at: null,
+      last_run_id: 'search-1',
+    });
     expect(Object.keys(feed.where)).toEqual(Object.keys(base.AND[0] as object));
-    expect(base.AND.slice(1)).toEqual([
-      { last_run_id: 'search-1' },
-      { match_scored_at: null },
-    ]);
+    expect(base.AND[1]).toEqual({ match_scored_at: null });
     // The feed's relevance order, as "score the rest" resolves.
     expect(findArgs.orderBy).toEqual([
       { last_found_at: 'desc' },

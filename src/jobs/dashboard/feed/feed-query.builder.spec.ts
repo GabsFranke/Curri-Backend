@@ -99,6 +99,26 @@ describe('buildFeedQuery', () => {
       expect(conditionsOf({ view, datePosted: 'any' })).toEqual([condition]);
     });
 
+    it("all: the jobs of the user's newest search run only, when there is one", () => {
+      const { where } = buildFeedQuery(
+        { datePosted: 'any' },
+        { userId: USER, now: NOW, searchRunId: 'run-2' },
+      );
+      expect(where.AND).toEqual([
+        { hidden_at: null, applied_at: null, last_run_id: 'run-2' },
+      ]);
+    });
+
+    it('saved, applied and hidden hold the marked jobs of every search', () => {
+      for (const view of ['saved', 'applied', 'hidden'] as const) {
+        const { where } = buildFeedQuery(
+          { view, datePosted: 'any' },
+          { userId: USER, now: NOW, searchRunId: 'run-2' },
+        );
+        expect(JSON.stringify(where)).not.toContain('last_run_id');
+      }
+    });
+
     it('saved and applied views do not exclude hidden postings', () => {
       for (const view of ['saved', 'applied'] as const) {
         const json = JSON.stringify(conditionsOf({ view }));
@@ -626,6 +646,29 @@ describe('buildTermMatchQuery', () => {
     expect(sql?.values).toEqual(values);
   });
 
+  it("scans view all's jobs of the newest search run only, the run id bound", () => {
+    const sql = buildTermMatchQuery(
+      USER,
+      { titleIncludes: ['Go'], datePosted: 'any' },
+      NOW,
+      'run-2',
+    );
+
+    expect(textOf(sql)).toBe(
+      `${SELECT} AND s.hidden_at IS NULL AND s.applied_at IS NULL AND s.last_run_id = $2 AND (p.title ~* $3)`,
+    );
+    expect(sql?.values).toEqual([USER, 'run-2', termsPattern(['Go'])]);
+    // Other views hold the marked jobs of every search.
+    expect(
+      buildTermMatchQuery(
+        USER,
+        { view: 'saved', titleIncludes: ['Go'] },
+        NOW,
+        'run-2',
+      )?.values,
+    ).not.toContain('run-2');
+  });
+
   it('never interpolates a term into the SQL text', () => {
     const term = "x'); DROP TABLE job_postings; --";
     const sql = buildTermMatchQuery(
@@ -649,6 +692,19 @@ describe('feedViewWhere', () => {
     expect(feedViewWhere(USER, view)).toEqual({
       auth0_user_id: USER,
       ...condition,
+    });
+  });
+
+  it('all: the jobs of the newest search run, when there is one', () => {
+    expect(feedViewWhere(USER, 'all', 'run-2')).toEqual({
+      auth0_user_id: USER,
+      hidden_at: null,
+      applied_at: null,
+      last_run_id: 'run-2',
+    });
+    expect(feedViewWhere(USER, 'saved', 'run-2')).toEqual({
+      auth0_user_id: USER,
+      saved_at: { not: null },
     });
   });
 });

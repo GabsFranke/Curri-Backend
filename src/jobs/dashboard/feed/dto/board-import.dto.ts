@@ -75,7 +75,7 @@ export class BoardImportRequestDto extends OmitType(
 export class BoardImportResponseDto {
   @ApiProperty({
     description:
-      'Postings that entered the inbox (those already in it are left as they are)',
+      'Postings new to the inbox (those already in it keep their marks and score)',
   })
   added: number;
 }

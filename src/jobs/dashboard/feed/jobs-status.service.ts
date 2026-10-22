@@ -56,7 +56,9 @@ export class JobsStatusService {
 
   /**
    * The user's newest `completed` or `partial` search run (by creation), or
-   * null. Its `started_at` is the "new" cut-off of the feed (D11).
+   * null: whether the user searched before, and when. (The feed shows, and
+   * measures "new" from, the newest run of any status:
+   * `FeedWhereResolver.newestSearchRun`.)
    */
   latestCompletedRun(userId: string): Promise<JobSearchRun | null> {
     return this.prisma.jobSearchRun.findFirst({

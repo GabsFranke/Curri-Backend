@@ -101,20 +101,21 @@ interface Seed {
 }
 
 /**
- * P1..P6. Runs: R1 (3 days ago) and R2 (1 hour ago), both completed, plus a
- * later failed run that must not count as the latest. Seniority and years
- * come from the backfill of the title and description.
+ * P1..P6. Runs: R1 (3 days ago) and R2 (1 hour ago), both completed; R2 is
+ * the newest search, so view all holds its jobs. Seniority and years come
+ * from the backfill of the title and description.
  * - P1: R2 rank 0, remote, max 120k, posted 2d, scored strong (current fp);
  *   senior, 5 years, FULLTIME
  * - P2: R2 rank 1, on-site, min 80k only, posted 40d (stale), scored
  *   moderate with an old fingerprint (outdated); mid, 2 years, CONTRACTOR
- * - P3: R1 rank 0, remote, no salary, no posted date, unseen by providers
- *   for 20d (stale), saved; entry, no years, FULLTIME
- * - P4: R1 rank 1, on-site, max 50k, posted 70d, saved + hidden + applied;
- *   director, 10 years, no employment type
+ * - P3: first R1, re-found by R2 at rank 3, remote, no salary, no posted
+ *   date, unseen by providers for 20d (stale), saved; entry, no years,
+ *   FULLTIME
+ * - P4: R1 rank 5 (an earlier search only), on-site, max 50k, posted 70d,
+ *   saved + hidden + applied; director, 10 years, no employment type
  * - P5: R2 rank 2, source B, remote, 200k-250k, posted 1d, seen, tailored
  *   CV that does not exist; lead, 8 years, PARTTIME
- * - P6: first R1, re-found by R2 at rank 3, on-site, min 90k max 60k
+ * - P6: first R1, re-found by R2 at rank 4, on-site, min 90k max 60k
  *   (COALESCE takes max), posted 5d; 0 years, INTERN, seniority reset to
  *   null after the backfill (an unclassified posting counts as mid)
  */
@@ -160,8 +161,8 @@ const SEEDS: Record<number, Seed> = {
     postedDaysAgo: null,
     lastSeenDaysAgo: 20,
     firstRun: 1,
-    lastRun: 1,
-    rank: 0,
+    lastRun: 2,
+    rank: 3,
     marks: { saved: true },
   },
   4: {
@@ -176,7 +177,7 @@ const SEEDS: Record<number, Seed> = {
     lastSeenDaysAgo: 3,
     firstRun: 1,
     lastRun: 1,
-    rank: 1,
+    rank: 5,
     marks: { saved: true, hidden: true, applied: true },
   },
   5: {
@@ -206,7 +207,7 @@ const SEEDS: Record<number, Seed> = {
     lastSeenDaysAgo: 0,
     firstRun: 1,
     lastRun: 2,
-    rank: 3,
+    rank: 4,
   },
 };
 
@@ -296,7 +297,6 @@ describe('jobs feed on a real database (5899)', () => {
   const feed = new JobFeedService(
     asService,
     fingerprints,
-    status,
     registry,
     new FeedWhereResolver(asService, rates),
     new JobCacheService(asService, {
@@ -372,7 +372,6 @@ describe('jobs feed on a real database (5899)', () => {
     for (const [runStatus, startedAt] of [
       ['completed', runStarts[1]],
       ['completed', runStarts[2]],
-      ['failed', new Date(now - 600_000)],
     ] as const) {
       const run = await prisma.jobSearchRun.create({
         data: {
@@ -728,7 +727,7 @@ describe('jobs feed on a real database (5899)', () => {
       [
         'sort relevance, latest run in provider order',
         { sort: 'relevance' },
-        ['P1', 'P2', 'P5', 'P6', 'P3'],
+        ['P1', 'P2', 'P5', 'P3', 'P6'],
       ],
       [
         'combined',
@@ -803,7 +802,7 @@ describe('jobs feed on a real database (5899)', () => {
       expect((error as HttpException).getStatus()).toBe(404);
     });
 
-    it('status: the latest completed run, not the later failed one', async () => {
+    it('status: the latest completed run', async () => {
       const response = await status.getStatus(USER);
 
       expect(response.hasPreviousSearch).toBe(true);
@@ -811,6 +810,64 @@ describe('jobs feed on a real database (5899)', () => {
         id: runIds[1],
         startedAt: runStarts[2].toISOString(),
       });
+    });
+
+    it('a newer search shows only its own jobs, marked jobs of every search staying in their views; one that failed shows none, while status still names the latest completed run', async () => {
+      const later = await prisma.jobSearchRun.create({
+        data: {
+          auth0_user_id: USER,
+          status: 'completed',
+          queries: ['vue'],
+          started_at: new Date(now - 60_000),
+          finished_at: new Date(now - 50_000),
+          created_at: new Date(now - 60_000),
+        },
+      });
+      try {
+        // It found P1 again, and nothing new.
+        await prisma.userJobState.updateMany({
+          where: { auth0_user_id: USER, posting_id: ids[1] },
+          data: { last_run_id: later.id },
+        });
+
+        const all = await feed.getFeed(USER, {});
+        expect(names(all.items)).toEqual(['P1']);
+        expect(all.total).toBe(1);
+        expect(all.items[0].isNew).toBe(false);
+        expect(all.counts.new).toBe(0);
+        expect((await feed.getFacets(USER, 'all')).total).toBe(1);
+        // P4 was found by an earlier search only.
+        expect(
+          names((await feed.getFeed(USER, { view: 'saved' })).items),
+        ).toEqual(expect.arrayContaining(['P3', 'P4']));
+
+        const failed = await prisma.jobSearchRun.create({
+          data: {
+            auth0_user_id: USER,
+            status: 'failed',
+            queries: ['svelte'],
+            started_at: new Date(now - 30_000),
+            finished_at: new Date(now - 20_000),
+            created_at: new Date(now - 30_000),
+          },
+        });
+        try {
+          const none = await feed.getFeed(USER, {});
+          expect(none.items).toEqual([]);
+          expect(none.total).toBe(0);
+          expect((await status.getStatus(USER)).lastCompletedRun).toMatchObject(
+            { id: later.id },
+          );
+        } finally {
+          await prisma.jobSearchRun.delete({ where: { id: failed.id } });
+        }
+      } finally {
+        await prisma.userJobState.updateMany({
+          where: { auth0_user_id: USER, posting_id: ids[1] },
+          data: { last_run_id: runIds[1] },
+        });
+        await prisma.jobSearchRun.delete({ where: { id: later.id } });
+      }
     });
   });
 
