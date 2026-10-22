@@ -55,6 +55,7 @@ import {
   PARTIAL_FILTER_KEY_SUFFIX,
 } from '../postings/provider-query-log.service';
 import { DeduplicationService } from '../providers/deduplication.service';
+import { matchesSearch } from '../providers/feed-search.util';
 import { ProviderRegistry } from '../providers/provider-registry';
 
 /**
@@ -1253,7 +1254,8 @@ export class JobSearchService {
    * `failures`; one whose allowance is used up, or a `logOnly` task its
    * log did not answer, counts in `skippedTasks`. Log-hit rows are read
    * once for every task (`rows.load`), and a logged posting a task's
-   * Location cannot apply to is left out.
+   * Location cannot apply to, or whose title a loose search's title rule
+   * drops (`looseSearch`), is left out.
    *
    * @returns The entries, and how many rows there were before
    *   deduplication
@@ -1338,14 +1340,18 @@ export class JobSearchService {
       this.logger.debug(
         `Query log hit: ${provider.source} "${query.text}" (${outcome.value.cachedIds.length} postings)`,
       );
-      // Entries logged before the per-Location rule (or by another task
-      // shape) may hold postings the Location cannot apply to.
+      // Entries logged before the per-Location rule or the title rule of a
+      // loose search (or by another task shape) may hold postings either
+      // would drop.
       const country = query.filters.country;
+      const { looseSearch } = providerTraits(provider);
       const logged = outcome.value.cachedIds
         .map((id) => cachedRows.get(id))
         .filter(
           (row): row is T =>
-            !!row && (country === undefined || rowOpenToCountry(row, country)),
+            !!row &&
+            (country === undefined || rowOpenToCountry(row, country)) &&
+            (!looseSearch || matchesSearch(query.text, row.title)),
         );
       // A log entry keeps no page boundaries: cut it at the page size.
       pagesByTask.push(
@@ -1396,9 +1402,12 @@ export class JobSearchService {
    * kept), for every provider and the public board. A task for one
    * Location country then keeps only the listings open to it
    * ({@link isOpenToCountry}): a remote listing restricted to other
-   * countries is not stored, whatever the provider returned. A listing
+   * countries is not stored, whatever the provider returned. For a
+   * provider with a `looseSearch`, only the listings whose title matches
+   * every word of the query ({@link matchesSearch}) are kept. A listing
    * with a salary but no currency gets the provider's
-   * `defaultSalaryCurrency`, when it declares one.
+   * `defaultSalaryCurrency`, when it declares one. Paging still follows
+   * every listing the provider answered (`listingIds`), kept or not.
    *
    * A page of stored postings (`ProviderPage.postings`: a warm board site
    * answers from the catalog) is used as it is: the same filters keep or
@@ -1458,13 +1467,22 @@ export class JobSearchService {
     }
 
     const country = query.filters.country;
-    const defaultCurrency = providerTraits(provider).defaultSalaryCurrency;
-    const eligible = recent.filter(
+    const { defaultSalaryCurrency: defaultCurrency, looseSearch } =
+      providerTraits(provider);
+    const open = recent.filter(
       (listing) => country === undefined || isOpenToCountry(listing, country),
     );
-    if (eligible.length < recent.length) {
+    if (open.length < recent.length) {
       this.logger.debug(
-        `${provider.source} "${query.text}" ${country ?? ''}: ${recent.length - eligible.length} of ${recent.length} listings dropped, not open to the Location country`,
+        `${provider.source} "${query.text}" ${country ?? ''}: ${recent.length - open.length} of ${recent.length} listings dropped, not open to the Location country`,
+      );
+    }
+    const eligible = looseSearch
+      ? open.filter((listing) => matchesSearch(query.text, listing.title))
+      : open;
+    if (eligible.length < open.length) {
+      this.logger.debug(
+        `${provider.source} "${query.text}" page ${page}: ${open.length - eligible.length} of ${open.length} listings dropped, the title lacks a search word`,
       );
     }
     const stored = storedPostingsOf(result, listings as JobListing[]);

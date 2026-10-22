@@ -13,8 +13,10 @@ export function searchWords(text: string): string[] {
 }
 
 /**
- * Our search for sources that have none (a whole feed read at once): the
- * rule Himalayas, Jobicy and Careerjet apply on their side. A job matches
+ * Our search for sources that have none (a whole feed read at once), and
+ * the filter on the answers of sources whose own search is loose
+ * (`looseSearch`: Workable, Jobicy): the rule Himalayas and Careerjet
+ * apply on their side. A job matches
  * when every word of `query` ({@link searchWords}) matches a word of its
  * `title` or of one of its `tags`, in any order, in one of these ways:
  *

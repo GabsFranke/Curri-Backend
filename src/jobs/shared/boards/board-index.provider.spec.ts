@@ -160,6 +160,7 @@ describe('BoardIndexProvider', () => {
       metered: false,
       requiresClient: false,
       defaultSalaryCurrency: undefined,
+      looseSearch: false,
       paging: { pageSize: 60, maxPages: 3 },
     });
   });

@@ -99,6 +99,10 @@ describe('WorkableProvider', () => {
       expect(provider.syndicationAllowed).toBe(false);
     });
 
+    it('has a loose search (a search keeps the titles with every word)', () => {
+      expect(provider.looseSearch).toBe(true);
+    });
+
     it('supports the country and remote search filters', () => {
       expect(provider.supportedSearchFilters).toEqual(['country', 'remote']);
     });

@@ -21,6 +21,7 @@ describe('providerTraits', () => {
       metered: false,
       requiresClient: false,
       defaultSalaryCurrency: undefined,
+      looseSearch: false,
     });
     expect(providerTraits(undefined)).toEqual(providerTraits(bare));
     expect(
@@ -40,6 +41,7 @@ describe('providerTraits', () => {
         publicBoard: false,
         metered: true,
         requiresClient: true,
+        looseSearch: true,
       }),
     ).toEqual({
       searchFilters: ['country'],
@@ -49,6 +51,7 @@ describe('providerTraits', () => {
       publicBoard: false,
       metered: true,
       requiresClient: true,
+      looseSearch: true,
     });
   });
 

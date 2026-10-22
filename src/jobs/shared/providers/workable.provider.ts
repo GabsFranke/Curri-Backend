@@ -134,7 +134,10 @@ export function workableCountryCodes(locations: unknown): string[] {
  * UNDOCUMENTED: the user chose it on 2026-10-14 over the documented
  * per-company widget, and it can change or disappear without notice. It
  * takes `query` (sent as typed; results are relevance-ranked, neither
- * strict AND nor plain OR), `location` (an English country name, see
+ * strict AND nor plain OR: after the jobs that match every word come jobs
+ * that match one, "frontend junior" answered a Junior Accountant, hence
+ * {@link looseSearch}: a search keeps only the jobs whose title matches
+ * every word), `location` (an English country name, see
  * {@link searchCountryName}) for
  * `filters.country` and `workplace=remote` for `filters.remote`, and
  * answers pages of 20 with a `nextPageToken`. `searchPage` reads later
@@ -164,6 +167,7 @@ export class WorkableProvider implements JobProvider {
   readonly source = WORKABLE_SOURCE;
   readonly attributionName = WORKABLE_ATTRIBUTION_NAME;
   readonly syndicationAllowed = false;
+  readonly looseSearch = true;
   readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [
     'country',
     'remote',
