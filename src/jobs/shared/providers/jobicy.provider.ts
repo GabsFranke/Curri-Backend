@@ -395,8 +395,8 @@ export function jobicyPubDate(value: unknown): Date {
  * to countries other than the Location's are dropped (a region search
  * returns them). Jobicy matches the query's words anywhere in the posting
  * ("jr engineer" answered a Sales Enablement Manager), hence
- * {@link looseSearch}: a search keeps only the jobs whose title matches
- * every word. Every job is remote, so `filters.remote` is not a
+ * {@link looseSearch}: a search keeps only the jobs whose title has a
+ * query word. Every job is remote, so `filters.remote` is not a
  * supported search filter. `getJob` always returns null: the public detail page reads the
  * stored posting.
  *

@@ -2716,7 +2716,7 @@ describe('JobSearchService', () => {
       expect(db.fetches[0].posting_ids).toHaveLength(4);
     });
 
-    it('drops them from older query-log entries too', async () => {
+    it('applies to answers read from the query log', async () => {
       const provider = new ProviderA(async () => reachListings());
       const { service, db } = buildHarness([provider]);
       await service.fetchPostings([{ query: 'react' }]);
@@ -2752,17 +2752,21 @@ describe('JobSearchService', () => {
   });
 
   describe('a loose search', () => {
-    /** What Workable answered for "frontend junior": one word is enough. */
+    /** What Workable answered for "frontend junior": a word anywhere is enough. */
     const looseListings = () => [
       listing({ id: 'frontend', title: 'Junior Frontend Developer' }),
-      listing({ id: 'accountant', title: 'Junior Accountant' }),
-      listing({ id: 'senior', title: 'Senior Frontend Engineer' }),
-      listing({ id: 'front-end', title: 'Front-End Engineer (Junior)' }),
+      listing({
+        id: 'unrelated',
+        title: 'Remote Public Accountant for an Accounting Firm',
+      }),
+      listing({ id: 'senior', title: 'Senior Front-End Engineer' }),
+      listing({ id: 'copywriter', title: 'Copywriter' }),
+      listing({ id: 'junior', title: 'Junior Accountant' }),
     ];
     const loose = <P extends JobProvider>(provider: P): P =>
       Object.assign(provider, { looseSearch: true });
 
-    it('keeps only the listings whose title has every search word', async () => {
+    it('shows only the listings whose title has a search word, and stores and logs them all', async () => {
       const provider = loose(new ProviderA(async () => looseListings()));
       const { service, db } = buildHarness([provider]);
 
@@ -2772,13 +2776,39 @@ describe('JobSearchService', () => {
 
       expect(result.postings.map((row) => row.external_id)).toEqual([
         'frontend',
-        'front-end',
+        'senior',
+        'junior',
       ]);
-      expect(db.postings.map((row) => row.external_id).sort()).toEqual([
-        'front-end',
-        'frontend',
+      // Other searches share the stored postings and the query log.
+      expect(db.postings).toHaveLength(5);
+      expect(db.fetches[0].posting_ids).toHaveLength(5);
+    });
+
+    it('keeps a job one query found when another query of the search names it', async () => {
+      const provider = loose(
+        new ProviderA(async (query) =>
+          query.query === 'backend junior'
+            ? [
+                listing({ id: 'full-stack', title: 'Full-Stack Developer' }),
+                listing({
+                  id: 'media',
+                  title: 'Media Buyer (iGaming)',
+                  url: 'https://example.com/jobs/media',
+                }),
+              ]
+            : [],
+        ),
+      );
+      const { service } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([
+        { query: 'backend junior' },
+        { query: 'junior developer' },
       ]);
-      expect(db.fetches[0].posting_ids).toHaveLength(2);
+
+      expect(result.postings.map((row) => row.external_id)).toEqual([
+        'full-stack',
+      ]);
     });
 
     it('keeps every listing of a provider whose search is not loose', async () => {
@@ -2789,7 +2819,7 @@ describe('JobSearchService', () => {
         { query: 'frontend junior' },
       ]);
 
-      expect(result.postings).toHaveLength(4);
+      expect(result.postings).toHaveLength(5);
     });
 
     it('drops them from older query-log entries too', async () => {
@@ -2807,11 +2837,12 @@ describe('JobSearchService', () => {
       expect(provider.search).not.toHaveBeenCalled();
       expect(result.postings.map((row) => row.external_id)).toEqual([
         'frontend',
-        'front-end',
+        'senior',
+        'junior',
       ]);
     });
 
-    it('pages on past pages whose titles all lack a search word', async () => {
+    it('pages on past pages whose titles have none of the search words', async () => {
       const offTopic = (page: number): ProviderPage => ({
         hasMore: true,
         listings: ['Accountant', 'Copywriter'].map((title) =>
@@ -2850,14 +2881,17 @@ describe('JobSearchService', () => {
 
     it('keeps the answer to a query with no word the rule reads (Greek)', async () => {
       const provider = loose(
-        new ProviderA(async () => [
-          listing({ id: 'greek', title: 'Μηχανικός Λογισμικού' }),
-        ]),
+        new ProviderA(async (query) =>
+          query.query === 'react developer'
+            ? []
+            : [listing({ id: 'greek', title: 'Μηχανικός Λογισμικού' })],
+        ),
       );
       const { service } = buildHarness([provider]);
 
       const result = await service.fetchPostings([
         { query: 'Μηχανικός Λογισμικού' },
+        { query: 'react developer' },
       ]);
 
       expect(result.postings.map((row) => row.external_id)).toEqual(['greek']);
@@ -4150,6 +4184,24 @@ describe('JobSearchService.gather (the public board search)', () => {
     expect(second.pending).toBe(false);
     expect(fast.search).toHaveBeenCalledTimes(1);
     expect(slow.provider.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a loose source only the jobs whose title has a search word', async () => {
+    const provider = Object.assign(
+      new ProviderA(async () => [
+        { ...jobOf('provider-a', 'a-1'), title: 'Junior Frontend Developer' },
+        {
+          ...jobOf('provider-a', 'a-2'),
+          title: 'Remote Public Accountant for an Accounting Firm',
+        },
+      ]),
+      { looseSearch: true },
+    );
+    const { service, db } = buildHarness([provider]);
+
+    const result = await service.gather([{ query: 'frontend junior' }], WAIT);
+
+    expect(named(db, result.ids)).toEqual(['a-1']);
   });
 
   it('gives the stored postings merged into each id it returns, within maxIds', async () => {

@@ -191,11 +191,12 @@ export interface JobProvider {
   readonly defaultSalaryCurrency?: string;
 
   /**
-   * true when the provider's own search also answers jobs that match only
-   * some of the query's words, or match them only in the description: a
-   * search keeps only its listings whose title matches every word
-   * (`matchesSearch`; a query in a script it cannot read, such as Greek,
-   * is not checked). Default false: its answer is kept as it is.
+   * true when the provider's own search also answers jobs whose title has
+   * none of the query's words (a match in the description only): a search
+   * shows only its listings whose title has a word of the search, of any
+   * of its queries (`sharesSearchWord`; a query in a script it cannot
+   * read, such as Greek, is not checked). Default false: its answer is
+   * shown as it is.
    */
   readonly looseSearch?: boolean;
 
@@ -267,7 +268,7 @@ export interface ProviderTraits {
   requiresClient: boolean;
   /** Currency of its salaries that come without one; undefined when unknown. */
   defaultSalaryCurrency?: string;
-  /** Whether a search keeps only its listings whose title matches every query word. Default false. */
+  /** Whether a search keeps only its listings whose title has a query word. Default false. */
   looseSearch: boolean;
   /** How it pages; undefined (one request per search) unless it has `searchPage`. */
   paging?: ProviderPaging;

@@ -99,7 +99,7 @@ describe('WorkableProvider', () => {
       expect(provider.syndicationAllowed).toBe(false);
     });
 
-    it('has a loose search (a search keeps the titles with every word)', () => {
+    it('has a loose search (a search keeps the titles with a search word)', () => {
       expect(provider.looseSearch).toBe(true);
     });
 

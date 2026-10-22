@@ -56,8 +56,9 @@ import {
 } from '../postings/provider-query-log.service';
 import { DeduplicationService } from '../providers/deduplication.service';
 import {
-  matchesSearch,
   queryWordAlternatives,
+  searchWordSet,
+  sharesSearchWord,
 } from '../providers/feed-search.util';
 import { ProviderRegistry } from '../providers/provider-registry';
 
@@ -1257,8 +1258,10 @@ export class JobSearchService {
    * `failures`; one whose allowance is used up, or a `logOnly` task its
    * log did not answer, counts in `skippedTasks`. Log-hit rows are read
    * once for every task (`rows.load`), and a logged posting a task's
-   * Location cannot apply to, or whose title a loose search's title rule
-   * drops (`looseSearch`), is left out.
+   * Location cannot apply to is left out. A row of a provider whose search
+   * is loose (`looseSearch`) is left out when its title has no word of any
+   * of the tasks' queries ({@link keptByTitleRule}); the query log and the
+   * stored postings keep it, since other searches share them.
    *
    * @returns The entries, and how many rows there were before
    *   deduplication
@@ -1285,12 +1288,28 @@ export class JobSearchService {
     const pagesByTask: T[][][] = [];
     const failures: JobSearchProviderFailure[] = [];
     let skippedTasks = 0;
+    const searchWords = searchWordSet(tasks.map((task) => task.query.text));
 
     settled.forEach((outcome, index) => {
       if (outcome === undefined) {
         return;
       }
       const { provider, query } = tasks[index];
+      const looseSearch = providerTraits(provider).looseSearch;
+      const kept = (taskRows: T[]): T[] => {
+        if (!looseSearch) {
+          return taskRows;
+        }
+        const related = taskRows.filter((row) =>
+          keptByTitleRule(query.text, searchWords, row.title),
+        );
+        if (related.length < taskRows.length) {
+          this.logger.debug(
+            `${provider.source} "${query.text}": ${taskRows.length - related.length} of ${taskRows.length} postings left out, the title has none of the search words`,
+          );
+        }
+        return related;
+      };
 
       if (outcome.status === 'rejected' && isAllowanceUsedUp(outcome.reason)) {
         // The provider's allowance logs the pause; nothing reaches the
@@ -1335,7 +1354,7 @@ export class JobSearchService {
       if ('fetched' in outcome.value) {
         pagesByTask.push(
           outcome.value.fetched.pages.map((page) =>
-            page.rows.map((row) => rows.fromFetched(row)),
+            kept(page.rows.map((row) => rows.fromFetched(row))),
           ),
         );
         return;
@@ -1343,22 +1362,18 @@ export class JobSearchService {
       this.logger.debug(
         `Query log hit: ${provider.source} "${query.text}" (${outcome.value.cachedIds.length} postings)`,
       );
-      // Entries logged before the per-Location rule or the title rule of a
-      // loose search (or by another task shape) may hold postings either
-      // would drop.
+      // Entries logged before the per-Location rule (or by another task
+      // shape) may hold postings the Location cannot apply to.
       const country = query.filters.country;
-      const { looseSearch } = providerTraits(provider);
       const logged = outcome.value.cachedIds
         .map((id) => cachedRows.get(id))
         .filter(
           (row): row is T =>
-            !!row &&
-            (country === undefined || rowOpenToCountry(row, country)) &&
-            (!looseSearch || keptByTitleRule(query.text, row.title)),
+            !!row && (country === undefined || rowOpenToCountry(row, country)),
         );
       // A log entry keeps no page boundaries: cut it at the page size.
       pagesByTask.push(
-        inPages(logged, providerTraits(provider).paging?.pageSize),
+        inPages(kept(logged), providerTraits(provider).paging?.pageSize),
       );
     });
     const found = interleavePages(pagesByTask);
@@ -1405,12 +1420,9 @@ export class JobSearchService {
    * kept), for every provider and the public board. A task for one
    * Location country then keeps only the listings open to it
    * ({@link isOpenToCountry}): a remote listing restricted to other
-   * countries is not stored, whatever the provider returned. For a
-   * provider with a `looseSearch`, only the listings whose title matches
-   * every word of the query are kept ({@link keptByTitleRule}). A listing
+   * countries is not stored, whatever the provider returned. A listing
    * with a salary but no currency gets the provider's
-   * `defaultSalaryCurrency`, when it declares one. Paging still follows
-   * every listing the provider answered (`listingIds`), kept or not.
+   * `defaultSalaryCurrency`, when it declares one.
    *
    * A page of stored postings (`ProviderPage.postings`: a warm board site
    * answers from the catalog) is used as it is: the same filters keep or
@@ -1470,22 +1482,13 @@ export class JobSearchService {
     }
 
     const country = query.filters.country;
-    const { defaultSalaryCurrency: defaultCurrency, looseSearch } =
-      providerTraits(provider);
-    const open = recent.filter(
+    const defaultCurrency = providerTraits(provider).defaultSalaryCurrency;
+    const eligible = recent.filter(
       (listing) => country === undefined || isOpenToCountry(listing, country),
     );
-    if (open.length < recent.length) {
+    if (eligible.length < recent.length) {
       this.logger.debug(
-        `${provider.source} "${query.text}" ${country ?? ''}: ${recent.length - open.length} of ${recent.length} listings dropped, not open to the Location country`,
-      );
-    }
-    const eligible = looseSearch
-      ? open.filter((listing) => keptByTitleRule(query.text, listing.title))
-      : open;
-    if (eligible.length < open.length) {
-      this.logger.debug(
-        `${provider.source} "${query.text}" page ${page}: ${open.length - eligible.length} of ${open.length} listings dropped, the title lacks a search word`,
+        `${provider.source} "${query.text}" ${country ?? ''}: ${recent.length - eligible.length} of ${recent.length} listings dropped, not open to the Location country`,
       );
     }
     const stored = storedPostingsOf(result, listings as JobListing[]);
@@ -2126,13 +2129,21 @@ function interleavePages<T>(pagesByTask: T[][][]): T[] {
 
 /**
  * Whether the title rule of a loose search (`looseSearch`) keeps a job
- * titled `title` for the query `text`: the title matches every word of it
- * ({@link matchesSearch}). A query with no word the rule reads (one
- * written in Greek, Cyrillic or Japanese script) is not checked: the
- * source's answer is kept as it is.
+ * titled `title` that the query `text` found: the title has a word of the
+ * whole search, any of its queries (`searchWords`, {@link searchWordSet}),
+ * so a job one query found and another names is kept. A query with no
+ * word the rule reads (one written in Greek, Cyrillic or Japanese script)
+ * is not checked: the source's answer to it is kept as it is.
  */
-function keptByTitleRule(text: string, title: string): boolean {
-  return queryWordAlternatives(text).length === 0 || matchesSearch(text, title);
+function keptByTitleRule(
+  text: string,
+  searchWords: ReadonlySet<string>,
+  title: string,
+): boolean {
+  return (
+    queryWordAlternatives(text).length === 0 ||
+    sharesSearchWord(title, searchWords)
+  );
 }
 
 /**

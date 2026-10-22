@@ -135,9 +135,10 @@ export function workableCountryCodes(locations: unknown): string[] {
  * per-company widget, and it can change or disappear without notice. It
  * takes `query` (sent as typed; results are relevance-ranked, neither
  * strict AND nor plain OR: after the jobs that match every word come jobs
- * that match one, "frontend junior" answered a Junior Accountant, hence
- * {@link looseSearch}: a search keeps only the jobs whose title matches
- * every word), `location` (an English country name, see
+ * that match one, even in the description only: "frontend junior"
+ * answered "Remote Public Accountant for an Accounting Firm", hence
+ * {@link looseSearch}: a search keeps only the jobs whose title has a
+ * query word), `location` (an English country name, see
  * {@link searchCountryName}) for
  * `filters.country` and `workplace=remote` for `filters.remote`, and
  * answers pages of 20 with a `nextPageToken`. `searchPage` reads later

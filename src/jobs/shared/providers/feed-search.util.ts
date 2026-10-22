@@ -13,10 +13,8 @@ export function searchWords(text: string): string[] {
 }
 
 /**
- * Our search for sources that have none (a whole feed read at once), and
- * the filter on the answers of sources whose own search is loose
- * (`looseSearch`: Workable, Jobicy): the rule Himalayas and Careerjet
- * apply on their side. A job matches
+ * Our search for sources that have none (a whole feed read at once): the
+ * rule Himalayas and Careerjet apply on their side. A job matches
  * when every word of `query` ({@link searchWords}) matches a word of its
  * `title` or of one of its `tags`, in any order, in one of these ways:
  *
@@ -47,6 +45,32 @@ export function matchesSearch(
   }
   const words = matchWordSet(title, tags);
   return groups.every((group) => group.some((word) => words.has(word)));
+}
+
+/**
+ * Every word a search of several `queries` may match, for
+ * {@link sharesSearchWord}: each alternative of each word of each query
+ * ({@link queryWordAlternatives}). Empty when no query has a word.
+ */
+export function searchWordSet(queries: readonly string[]): Set<string> {
+  return new Set(
+    queries.flatMap((query) => queryWordAlternatives(query).flat()),
+  );
+}
+
+/**
+ * Whether `title` has at least one of `words` ({@link searchWordSet}),
+ * each matched as {@link matchesSearch} matches a query word: the filter
+ * on the answers of sources whose own search is loose (`looseSearch`:
+ * Workable, Jobicy), which drops only the jobs that share no word with the
+ * search ("frontend junior" keeps "Junior Accountant" and drops "Remote
+ * Public Accountant for an Accounting Firm"). No words: nothing is shared.
+ */
+export function sharesSearchWord(
+  title: string,
+  words: ReadonlySet<string>,
+): boolean {
+  return [...matchWordSet(title)].some((word) => words.has(word));
 }
 
 /**
