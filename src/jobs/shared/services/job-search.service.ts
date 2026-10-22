@@ -55,7 +55,10 @@ import {
   PARTIAL_FILTER_KEY_SUFFIX,
 } from '../postings/provider-query-log.service';
 import { DeduplicationService } from '../providers/deduplication.service';
-import { matchesSearch } from '../providers/feed-search.util';
+import {
+  matchesSearch,
+  queryWordAlternatives,
+} from '../providers/feed-search.util';
 import { ProviderRegistry } from '../providers/provider-registry';
 
 /**
@@ -1351,7 +1354,7 @@ export class JobSearchService {
           (row): row is T =>
             !!row &&
             (country === undefined || rowOpenToCountry(row, country)) &&
-            (!looseSearch || matchesSearch(query.text, row.title)),
+            (!looseSearch || keptByTitleRule(query.text, row.title)),
         );
       // A log entry keeps no page boundaries: cut it at the page size.
       pagesByTask.push(
@@ -1404,7 +1407,7 @@ export class JobSearchService {
    * ({@link isOpenToCountry}): a remote listing restricted to other
    * countries is not stored, whatever the provider returned. For a
    * provider with a `looseSearch`, only the listings whose title matches
-   * every word of the query ({@link matchesSearch}) are kept. A listing
+   * every word of the query are kept ({@link keptByTitleRule}). A listing
    * with a salary but no currency gets the provider's
    * `defaultSalaryCurrency`, when it declares one. Paging still follows
    * every listing the provider answered (`listingIds`), kept or not.
@@ -1478,7 +1481,7 @@ export class JobSearchService {
       );
     }
     const eligible = looseSearch
-      ? open.filter((listing) => matchesSearch(query.text, listing.title))
+      ? open.filter((listing) => keptByTitleRule(query.text, listing.title))
       : open;
     if (eligible.length < open.length) {
       this.logger.debug(
@@ -2119,6 +2122,17 @@ function interleavePages<T>(pagesByTask: T[][][]): T[] {
     }
   }
   return rows;
+}
+
+/**
+ * Whether the title rule of a loose search (`looseSearch`) keeps a job
+ * titled `title` for the query `text`: the title matches every word of it
+ * ({@link matchesSearch}). A query with no word the rule reads (one
+ * written in Greek, Cyrillic or Japanese script) is not checked: the
+ * source's answer is kept as it is.
+ */
+function keptByTitleRule(text: string, title: string): boolean {
+  return queryWordAlternatives(text).length === 0 || matchesSearch(text, title);
 }
 
 /**

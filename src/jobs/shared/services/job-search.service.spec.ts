@@ -2811,16 +2811,21 @@ describe('JobSearchService', () => {
       ]);
     });
 
-    it('pages on past a page whose titles all lack a search word', async () => {
+    it('pages on past pages whose titles all lack a search word', async () => {
+      const offTopic = (page: number): ProviderPage => ({
+        hasMore: true,
+        listings: ['Accountant', 'Copywriter'].map((title) =>
+          listing({
+            id: `${title}-${page}`,
+            title,
+            url: `https://x.com/${title}/${page}`,
+          }),
+        ),
+      });
       const provider = loose(
         new PagedProvider(async (_query, page) =>
-          page === 1
-            ? {
-                hasMore: true,
-                listings: ['Accountant', 'Copywriter'].map((title) =>
-                  listing({ id: title, title, url: `https://x.com/${title}` }),
-                ),
-              }
+          page < 3
+            ? offTopic(page)
             : {
                 hasMore: false,
                 listings: [
@@ -2839,8 +2844,23 @@ describe('JobSearchService', () => {
         budgetUserId: 'auth0|loose-user',
       });
 
-      expect(provider.searchPage).toHaveBeenCalledTimes(2);
+      expect(provider.searchPage).toHaveBeenCalledTimes(3);
       expect(result.postings.map((row) => row.external_id)).toEqual(['match']);
+    });
+
+    it('keeps the answer to a query with no word the rule reads (Greek)', async () => {
+      const provider = loose(
+        new ProviderA(async () => [
+          listing({ id: 'greek', title: 'Μηχανικός Λογισμικού' }),
+        ]),
+      );
+      const { service } = buildHarness([provider]);
+
+      const result = await service.fetchPostings([
+        { query: 'Μηχανικός Λογισμικού' },
+      ]);
+
+      expect(result.postings.map((row) => row.external_id)).toEqual(['greek']);
     });
   });
 

@@ -194,7 +194,8 @@ export interface JobProvider {
    * true when the provider's own search also answers jobs that match only
    * some of the query's words, or match them only in the description: a
    * search keeps only its listings whose title matches every word
-   * (`matchesSearch`). Default false: its answer is kept as it is.
+   * (`matchesSearch`; a query in a script it cannot read, such as Greek,
+   * is not checked). Default false: its answer is kept as it is.
    */
   readonly looseSearch?: boolean;
 
