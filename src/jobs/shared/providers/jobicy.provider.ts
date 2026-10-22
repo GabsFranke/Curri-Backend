@@ -393,9 +393,10 @@ export function jobicyPubDate(value: unknown): Date {
  * (or a request in flight) is reused {@link JOBICY_RESPONSE_REUSE_MS} long
  * for the same `geo` and `tag`, then filtered per country: jobs restricted
  * to countries other than the Location's are dropped (a region search
- * returns them). Titles are not filtered: Jobicy matches every query word
- * anywhere in the posting, and the user's own title and keyword filters
- * decide what to keep. Every job is remote, so `filters.remote` is not a
+ * returns them). Jobicy matches the query's words anywhere in the posting
+ * ("jr engineer" answered a Sales Enablement Manager), hence
+ * {@link looseSearch}: a search keeps only the jobs whose title has a
+ * query word. Every job is remote, so `filters.remote` is not a
  * supported search filter. `getJob` always returns null: the public detail page reads the
  * stored posting.
  *
@@ -423,6 +424,7 @@ export class JobicyProvider implements JobProvider {
   readonly source = JOBICY_SOURCE;
   readonly attributionName = JOBICY_ATTRIBUTION_NAME;
   readonly syndicationAllowed = false;
+  readonly looseSearch = true;
   readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [
     'country',
   ];

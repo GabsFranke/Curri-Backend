@@ -14,7 +14,7 @@ export function searchWords(text: string): string[] {
 
 /**
  * Our search for sources that have none (a whole feed read at once): the
- * rule Himalayas, Jobicy and Careerjet apply on their side. A job matches
+ * rule Himalayas and Careerjet apply on their side. A job matches
  * when every word of `query` ({@link searchWords}) matches a word of its
  * `title` or of one of its `tags`, in any order, in one of these ways:
  *
@@ -45,6 +45,61 @@ export function matchesSearch(
   }
   const words = matchWordSet(title, tags);
   return groups.every((group) => group.some((word) => words.has(word)));
+}
+
+/**
+ * Words too common to tie a job to a search ({@link searchWords} form):
+ * articles, prepositions and conjunctions of the languages searches are
+ * written in ("analista de datos" would keep "Ejecutivo de Ventas"), and
+ * "remote" with its Spanish and Portuguese forms (how a job is done, not
+ * what it is).
+ */
+const COMMON_WORDS: ReadonlySet<string> = new Set(
+  [
+    // English
+    'a an and at by for from in of on or the to with',
+    // Spanish
+    'al con de del el en la las lo los o para por un una y',
+    // Portuguese
+    'com da das do dos e em na no um uma',
+    // French
+    'au aux des du et le les pour',
+    // German
+    'das der die fur im mit und von',
+    // Italian
+    'di il per',
+    // How the job is done
+    'remote remota remoto',
+  ].flatMap((words) => words.split(' ')),
+);
+
+/**
+ * Every word a search of several `queries` may match, for
+ * {@link sharesSearchWord}: each alternative of each word of each query
+ * ({@link queryWordAlternatives}) but the {@link COMMON_WORDS}. Empty when
+ * no query has a word left.
+ */
+export function searchWordSet(queries: readonly string[]): Set<string> {
+  return new Set(
+    queries
+      .flatMap((query) => queryWordAlternatives(query).flat())
+      .filter((word) => !COMMON_WORDS.has(word)),
+  );
+}
+
+/**
+ * Whether `title` has at least one of `words` ({@link searchWordSet}),
+ * each matched as {@link matchesSearch} matches a query word: the filter
+ * on the answers of sources whose own search is loose (`looseSearch`:
+ * Workable, Jobicy), which hides only the jobs that share no word with the
+ * search ("frontend junior" keeps "Junior Accountant" and hides "Remote
+ * Public Accountant for an Accounting Firm"). No words: nothing is shared.
+ */
+export function sharesSearchWord(
+  title: string,
+  words: ReadonlySet<string>,
+): boolean {
+  return [...matchWordSet(title)].some((word) => words.has(word));
 }
 
 /**

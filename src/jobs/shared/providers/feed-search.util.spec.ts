@@ -2,7 +2,9 @@ import {
   matchWordSet,
   matchesSearch,
   queryWordAlternatives,
+  searchWordSet,
   searchWords,
+  sharesSearchWord,
 } from './feed-search.util';
 
 describe('searchWords', () => {
@@ -113,6 +115,83 @@ describe('matchesSearch', () => {
       expect(matchesSearch(query, 'Frontend Developer', ['react'])).toBe(false);
     },
   );
+});
+
+describe('sharesSearchWord', () => {
+  const words = searchWordSet(['frontend junior']);
+
+  it.each([
+    'Junior Frontend Developer',
+    'Senior Front-End Engineer',
+    'Junior Accountant',
+    'Fullstack Frontends Lead',
+  ])('keeps %p for "frontend junior" (one word is enough)', (title) => {
+    expect(sharesSearchWord(title, words)).toBe(true);
+  });
+
+  it('drops a title with none of the words', () => {
+    expect(
+      sharesSearchWord(
+        'Remote Public Accountant for an Accounting Firm',
+        words,
+      ),
+    ).toBe(false);
+    expect(
+      sharesSearchWord(
+        'Sales Enablement Manager',
+        searchWordSet(['jr engineer']),
+      ),
+    ).toBe(false);
+  });
+
+  it('takes the words of every query of the search', () => {
+    const search = searchWordSet(['backend junior', 'junior developer']);
+    expect(sharesSearchWord('Full-Stack Developer', search)).toBe(true);
+    expect(sharesSearchWord('Media Buyer (iGaming)', search)).toBe(false);
+  });
+
+  it('matches joined words as matchesSearch does', () => {
+    expect(
+      sharesSearchWord(
+        'Fullstack Engineer',
+        searchWordSet(['full stack developer']),
+      ),
+    ).toBe(true);
+    expect(
+      sharesSearchWord('Full Stack Engineer', searchWordSet(['fullstack'])),
+    ).toBe(true);
+  });
+
+  it('leaves out common words: articles, prepositions and "remote"', () => {
+    expect(searchWordSet(['analista de datos', 'remote frontend'])).toEqual(
+      new Set([
+        'analista',
+        'analistade',
+        'dedato',
+        'dato',
+        'remotefrontend',
+        'frontend',
+      ]),
+    );
+    expect(
+      sharesSearchWord(
+        'Ejecutivo de Ventas',
+        searchWordSet(['analista de datos']),
+      ),
+    ).toBe(false);
+    expect(
+      sharesSearchWord(
+        'Remote Public Accountant for an Accounting Firm',
+        searchWordSet(['remote frontend']),
+      ),
+    ).toBe(false);
+    expect(searchWordSet(['remote'])).toEqual(new Set());
+  });
+
+  it('shares nothing without words', () => {
+    expect(searchWordSet(['', ' - '])).toEqual(new Set());
+    expect(sharesSearchWord('Frontend Developer', new Set())).toBe(false);
+  });
 });
 
 describe('matchWordSet', () => {

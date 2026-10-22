@@ -92,8 +92,6 @@ export class AgentStreamingService {
           type: event.type,
           payload: {
             agentName: event.agentName,
-            provider: event.provider,
-            fallbackProvider: event.fallbackProvider,
             message: event.message,
             retryDelay: event.retryDelay,
           },

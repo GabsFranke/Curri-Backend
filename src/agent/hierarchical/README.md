@@ -361,9 +361,8 @@ All errors include user-friendly messages and detailed context for logging.
 **Fallback Handling**: The system automatically handles quota errors by falling back to alternative LLM providers:
 1. Detects quota errors (ThrottlingException, rate_limit_exceeded, etc.)
 2. Checks if fallback LLM is available
-3. Emits `FALLBACK_ACTIVE` event (UI notification)
-4. Retries with fallback LLM
-5. Emits `FALLBACK_SUCCESS` event on success
+3. Retries with fallback LLM
+4. Logs the switch and its outcome, and emails the admin a quota alert; nothing is sent to the user
 
 **Deferred Routing Error Handling**: When tools fail during deferred routing, the system cancels routing and returns detailed errors to the agent for retry.
 

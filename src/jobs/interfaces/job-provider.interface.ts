@@ -191,6 +191,16 @@ export interface JobProvider {
   readonly defaultSalaryCurrency?: string;
 
   /**
+   * true when the provider's own search also answers jobs whose title has
+   * none of the query's words (a match in the description only): a search
+   * shows only its listings whose title has a word of the search, of any
+   * of its queries (`sharesSearchWord`; a query in a script it cannot
+   * read, such as Greek, is not checked). Default false: its answer is
+   * shown as it is.
+   */
+  readonly looseSearch?: boolean;
+
+  /**
    * Whether `search` would make a request for this query at all (default
    * true). A provider that answers some searches without one (a country it
    * has no site for) says so here, so those searches are neither run,
@@ -258,6 +268,8 @@ export interface ProviderTraits {
   requiresClient: boolean;
   /** Currency of its salaries that come without one; undefined when unknown. */
   defaultSalaryCurrency?: string;
+  /** Whether a search keeps only its listings whose title has a query word. Default false. */
+  looseSearch: boolean;
   /** How it pages; undefined (one request per search) unless it has `searchPage`. */
   paging?: ProviderPaging;
 }
@@ -278,6 +290,7 @@ export function providerTraits(provider?: JobProvider): ProviderTraits {
     requiresClient: provider?.requiresClient === true,
     defaultSalaryCurrency:
       provider?.defaultSalaryCurrency?.trim().toUpperCase() || undefined,
+    looseSearch: provider?.looseSearch === true,
     paging: provider?.searchPage ? provider.paging : undefined,
   };
 }

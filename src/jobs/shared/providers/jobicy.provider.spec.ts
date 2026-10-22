@@ -143,6 +143,10 @@ describe('JobicyProvider', () => {
       expect(provider.syndicationAllowed).toBe(false);
     });
 
+    it('has a loose search (a search keeps the titles with a search word)', () => {
+      expect(provider.looseSearch).toBe(true);
+    });
+
     it('supports the country search filter only (every job is remote)', () => {
       expect(provider.supportedSearchFilters).toEqual(['country']);
     });
