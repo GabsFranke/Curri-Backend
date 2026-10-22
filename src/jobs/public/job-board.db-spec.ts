@@ -900,8 +900,14 @@ describe('the public job board on a real database (5899)', () => {
   describe('board import into the inbox', () => {
     const importer = () =>
       new BoardImportService(asService, boardService(), new RunResultsWriter());
+    /** The user's newest search run: the one view `all` shows. */
+    const newestRun = (userId: string) =>
+      prisma.jobSearchRun.findFirstOrThrow({
+        where: { auth0_user_id: userId },
+        orderBy: { created_at: 'desc' },
+      });
 
-    it("brings the board's latest jobs into an empty inbox in the board's order, found now, with no search run", async () => {
+    it("brings the board's latest jobs into an empty inbox in the board's order, found now, as the user's newest search", async () => {
       const userId = await importUser();
       const latest = await boardIds(boardService());
 
@@ -909,6 +915,14 @@ describe('the public job board on a real database (5899)', () => {
         added: latest.length,
       });
 
+      const run = await newestRun(userId);
+      expect(run).toMatchObject({
+        status: 'completed',
+        queries: [],
+        locations: [],
+        postings_found: latest.length,
+        new_postings: latest.length,
+      });
       const inbox = await inboxOf(userId);
       expect(inbox.map((row) => row.posting_id)).toEqual(latest);
       expect(inbox.map((row) => row.relevance_rank)).toEqual(
@@ -916,12 +930,13 @@ describe('the public job board on a real database (5899)', () => {
       );
       for (const row of inbox) {
         expect(row).toMatchObject({
-          last_run_id: null,
+          last_run_id: run.id,
           seen_at: null,
           saved_at: null,
           match_overall: null,
         });
         expect(row.first_found_at.getTime()).toBe(row.last_found_at.getTime());
+        expect(row.first_found_at.getTime()).toBe(run.started_at?.getTime());
       }
     });
 
@@ -938,7 +953,7 @@ describe('the public job board on a real database (5899)', () => {
       );
     });
 
-    it('never touches a row already in the inbox, and a second import adds nothing', async () => {
+    it('keeps the marks and score of a row already in the inbox, giving it the run and its place; a second import adds nothing', async () => {
       const userId = await importUser();
       const kept = await prisma.userJobState.create({
         data: {
@@ -962,9 +977,16 @@ describe('the public job board on a real database (5899)', () => {
       });
       expect(await importer().importBoard(userId, {})).toEqual({ added: 0 });
 
+      const run = await newestRun(userId);
       expect(
         await prisma.userJobState.findUniqueOrThrow({ where: { id: kept.id } }),
-      ).toEqual(kept);
+      ).toEqual({
+        ...kept,
+        last_found_at: run.started_at,
+        last_run_id: run.id,
+        relevance_rank: latest.indexOf(ids.par1),
+        updated_at: expect.any(Date) as Date,
+      });
       expect(
         await prisma.userJobState.count({ where: { auth0_user_id: userId } }),
       ).toBe(latest.length);
@@ -1004,11 +1026,18 @@ describe('the public job board on a real database (5899)', () => {
         expect(inbox).toContain(ids.dupOpen);
         expect(inbox).not.toContain(ids.dupBoard);
       }
+      // The applied copy is the row recorded: its marks stay.
       expect(
         await prisma.userJobState.findUniqueOrThrow({
           where: { id: appliedRow.id },
         }),
-      ).toEqual(appliedRow);
+      ).toEqual({
+        ...appliedRow,
+        last_found_at: expect.any(Date) as Date,
+        last_run_id: (await newestRun(applied)).id,
+        relevance_rank: expect.any(Number) as number,
+        updated_at: expect.any(Date) as Date,
+      });
     });
 
     it('keeps the inbox within its cap: the import prunes the oldest plain rows in its transaction, never a kept one', async () => {
@@ -1086,11 +1115,61 @@ describe('the public job board on a real database (5899)', () => {
 
       const inbox = await inboxOf(userId);
       expect(inbox.map((row) => row.posting_id)).toEqual(latest);
-      // Each keeps its place in the board's list.
-      expect(inbox.map((row) => row.relevance_rank)).toEqual([
-        0,
-        ...latest.slice(1).map((_, index) => index + 2),
-      ]);
+      // Places count the recorded jobs, as in a search run.
+      expect(inbox.map((row) => row.relevance_rank)).toEqual(
+        latest.map((_, rank) => rank),
+      );
+    });
+
+    it('answers 409 SEARCH_IN_PROGRESS while a search runs, writing nothing: that search keeps the All view', async () => {
+      const userId = await importUser();
+      const running = await prisma.jobSearchRun.create({
+        data: { auth0_user_id: userId, status: 'running', queries: ['qa'] },
+      });
+
+      await expect(importer().importBoard(userId, {})).rejects.toMatchObject({
+        response: {
+          code: 'SEARCH_IN_PROGRESS',
+          details: { runId: running.id },
+        },
+      });
+      expect(await inboxOf(userId)).toEqual([]);
+      expect((await newestRun(userId)).id).toBe(running.id);
+    });
+
+    it('leaves the newest search to one started while the board was read', async () => {
+      const userId = await importUser();
+      const latest = await boardIds(boardService());
+      const board = boardService();
+      let search = '';
+      jest.spyOn(board, 'orderedIds').mockImplementation(async () => {
+        // Started and ended while the board was read.
+        search = (
+          await prisma.jobSearchRun.create({
+            data: {
+              auth0_user_id: userId,
+              status: 'completed',
+              queries: ['qa'],
+              started_at: new Date(),
+              finished_at: new Date(),
+            },
+          })
+        ).id;
+        return { ids: latest, copies: {} };
+      });
+
+      await new BoardImportService(
+        asService,
+        board,
+        new RunResultsWriter(),
+      ).importBoard(userId, {});
+
+      const runs = await prisma.jobSearchRun.findMany({
+        where: { auth0_user_id: userId },
+        orderBy: { created_at: 'desc' },
+      });
+      expect(runs.map((run) => run.id)[0]).toBe(search);
+      expect(runs).toHaveLength(2);
     });
 
     it('answers 404 ACCOUNT_NOT_FOUND for a user with no account row, writing nothing', async () => {

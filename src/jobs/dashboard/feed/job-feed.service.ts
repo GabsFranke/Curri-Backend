@@ -55,7 +55,6 @@ import {
   scoreOutdatedReason,
   newCountWhere,
 } from './feed-query.builder';
-import { JobsStatusService } from './jobs-status.service';
 
 export {
   type FacetRow,
@@ -164,7 +163,7 @@ export function toJobRequirementsDto(
 /** Per-request inputs of {@link toFeedItem}. */
 export interface FeedItemContext {
   now: Date;
-  /** `started_at` of the latest completed or partial run, null when none. */
+  /** `started_at` of the user's newest search run, null when none or not started. */
   latestRunStartedAt: Date | null;
   /** The user's current profile fingerprint. */
   fingerprint: string;
@@ -193,7 +192,6 @@ export class JobFeedService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly fingerprints: ProfileFingerprintService,
-    private readonly status: JobsStatusService,
     private readonly providers: ProviderRegistry,
     private readonly feedWhere: FeedWhereResolver,
     private readonly jobCache: JobCacheService,
@@ -203,7 +201,9 @@ export class JobFeedService {
   /**
    * `GET feed`: one page of the view, filtered and sorted in SQL, with the
    * badge counts (independent of view and filters). A page past the end
-   * returns no items and `hasMore: false`.
+   * returns no items and `hasMore: false`. View `all` holds the jobs of
+   * the user's newest search run ({@link FeedWhereResolver.newestSearchRun}),
+   * which is also the run "new" is measured from.
    *
    * The query comes from {@link FeedWhereResolver}, which first resolves
    * the free-text filters and converts the salary minimum to annual USD:
@@ -216,23 +216,22 @@ export class JobFeedService {
    */
   async getFeed(userId: string, query: FeedQueryDto): Promise<FeedResponseDto> {
     const now = new Date();
-    const feed = await this.feedWhere.resolve(userId, query, now);
+    const latestRun = await this.feedWhere.newestSearchRun(userId);
+    const feed = await this.feedWhere.resolve(userId, query, now, latestRun);
     const counts = feedCountWheres(userId);
     const all = (query.view ?? 'all') === 'all';
 
-    const [read, saved, applied, hidden, latestRun, fingerprint] =
-      await Promise.all([
-        all && query.stackKey !== undefined
-          ? this.readStackKeyPage(userId, feed, query.stackKey)
-          : all && query.stack === true && !query.companies?.length
-            ? this.readStackedPage(userId, feed)
-            : this.readFlatPage(feed),
-        this.prisma.userJobState.count({ where: counts.saved }),
-        this.prisma.userJobState.count({ where: counts.applied }),
-        this.prisma.userJobState.count({ where: counts.hidden }),
-        this.status.latestCompletedRun(userId),
-        this.fingerprints.compute(userId),
-      ]);
+    const [read, saved, applied, hidden, fingerprint] = await Promise.all([
+      all && query.stackKey !== undefined
+        ? this.readStackKeyPage(userId, feed, query.stackKey)
+        : all && query.stack === true && !query.companies?.length
+          ? this.readStackedPage(userId, feed)
+          : this.readFlatPage(feed),
+      this.prisma.userJobState.count({ where: counts.saved }),
+      this.prisma.userJobState.count({ where: counts.applied }),
+      this.prisma.userJobState.count({ where: counts.hidden }),
+      this.fingerprints.compute(userId),
+    ]);
 
     const { rows } = read;
     const latestRunStartedAt = latestRun?.started_at ?? null;
@@ -375,15 +374,18 @@ export class JobFeedService {
 
   /**
    * `GET feed/facets`: value counts over every row of `view` (only the view
-   * condition: no filters, no date rule), for the filter dialog. One read of
+   * condition: no filters, no date rule; view `all` = the jobs of the newest
+   * search run, as in {@link getFeed}), for the filter dialog. One read of
    * the view's rows; feeds are capped near 2000 rows per user.
    */
   async getFacets(
     userId: string,
     view: FeedView = 'all',
   ): Promise<FeedFacetsResponseDto> {
+    const searchRun =
+      view === 'all' ? await this.feedWhere.newestSearchRun(userId) : null;
     const rows = await this.prisma.userJobState.findMany({
-      where: feedViewWhere(userId, view),
+      where: feedViewWhere(userId, view, searchRun?.id),
       select: {
         match_tier: true,
         posting: {
@@ -426,7 +428,7 @@ export class JobFeedService {
         },
         include: { posting: true },
       }),
-      this.status.latestCompletedRun(userId),
+      this.feedWhere.newestSearchRun(userId),
       this.fingerprints.compute(userId),
     ]);
     if (!row) {

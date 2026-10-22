@@ -40,6 +40,12 @@ export interface FeedQueryContext {
   userId: string;
   now: Date;
   /**
+   * The search run whose jobs view `all` shows (`last_run_id`): the user's
+   * newest ({@link FeedWhereResolver}). Absent when the user never
+   * searched: view `all` then shows every row.
+   */
+  searchRunId?: string;
+  /**
    * Ids of the user's postings that match every free-text filter of the
    * request ({@link buildTermMatchQuery}); absent when it sets none.
    */
@@ -126,9 +132,10 @@ export type FeedFlagRow = Pick<
  * Feed `where`, `orderBy` and paging for one request (filters contract 2.4).
  * Pure: no I/O, every age rule measured from `ctx.now`.
  *
- * - view: `all` = neither hidden nor applied; `saved`, `applied`, `hidden`
- *   = that timestamp set (saved and applied postings stay in their views
- *   when hidden).
+ * - view: `all` = the jobs of the user's newest search run
+ *   (`ctx.searchRunId`), neither hidden nor applied; `saved`, `applied`,
+ *   `hidden` = that timestamp set, whatever search found the job (saved
+ *   and applied postings stay in their views when hidden).
  * - `datePosted`: an explicit window keeps postings posted within it (no
  *   posted date is excluded); `any` is no limit. Absent: view `all` drops
  *   postings posted more than 60 days ago (no posted date is kept), other
@@ -164,7 +171,7 @@ export function buildFeedQuery(
     where: {
       auth0_user_id: ctx.userId,
       AND: [
-        viewCondition(view),
+        viewCondition(view, ctx.searchRunId),
         ...datePostedConditions(params.datePosted, view, ctx.now),
         ...filterConditions(params, view, ctx),
       ],
@@ -215,20 +222,24 @@ export const FEED_SORT_ORDERS: Record<
 /**
  * `where` of every row of the user's `view`, with no filter and no date
  * rule: the rows the facets count.
+ *
+ * @param searchRunId - see {@link FeedQueryContext.searchRunId}
  */
 export function feedViewWhere(
   userId: string,
   view: FeedView,
+  searchRunId?: string,
 ): Prisma.UserJobStateWhereInput {
-  return { auth0_user_id: userId, ...viewCondition(view) };
+  return { auth0_user_id: userId, ...viewCondition(view, searchRunId) };
 }
 
 /**
  * `where` of the `new` badge count, the rows {@link isNewState} flags. Like
  * every count it ignores the request's view and filters.
  *
- * @param latestRunStartedAt - `started_at` of the user's latest completed or
- * partial search run; the count is 0 (no query) when there is none
+ * @param latestRunStartedAt - `started_at` of the user's newest search run
+ * (the one view `all` shows); the count is 0 (no query) when there is none
+ * or it has not started
  */
 export function newCountWhere(
   userId: string,
@@ -256,10 +267,11 @@ export function feedCountWheres(userId: string): FeedCountWheres {
 }
 
 /**
- * "New" (D11): the posting entered the feed with the latest completed or
- * partial run (`first_found_at >= run.started_at`), was never opened and is
+ * "New" (D11): the posting entered the feed with the user's newest search
+ * run (`first_found_at >= run.started_at`), was never opened and is
  * neither hidden nor applied (so it is in view `all`). False when there is
- * no such run.
+ * no such run or it has not started; nothing is new while it runs, as its
+ * jobs are recorded when it ends.
  */
 export function isNewState(
   row: Pick<
@@ -365,12 +377,20 @@ export function scoreOutdatedReason(
  * {@link viewCondition} as SQL on `user_job_states AS s`, so the term query
  * reads only the rows the feed query can keep.
  */
-const VIEW_SQL: Record<FeedView, Prisma.Sql> = {
-  all: Prisma.sql`s.hidden_at IS NULL AND s.applied_at IS NULL`,
-  saved: Prisma.sql`s.saved_at IS NOT NULL`,
-  applied: Prisma.sql`s.applied_at IS NOT NULL`,
-  hidden: Prisma.sql`s.hidden_at IS NOT NULL`,
-};
+function viewSql(view: FeedView, searchRunId?: string): Prisma.Sql {
+  switch (view) {
+    case 'saved':
+      return Prisma.sql`s.saved_at IS NOT NULL`;
+    case 'applied':
+      return Prisma.sql`s.applied_at IS NOT NULL`;
+    case 'hidden':
+      return Prisma.sql`s.hidden_at IS NOT NULL`;
+    case 'all':
+      return searchRunId === undefined
+        ? Prisma.sql`s.hidden_at IS NULL AND s.applied_at IS NULL`
+        : Prisma.sql`s.hidden_at IS NULL AND s.applied_at IS NULL AND s.last_run_id = ${searchRunId}`;
+  }
+}
 
 /**
  * The ONE raw query resolving a feed request's free-text filters: the ids of
@@ -384,12 +404,14 @@ const VIEW_SQL: Record<FeedView, Prisma.Sql> = {
  * same conditions {@link buildFeedQuery} applies, measured from `now`), so
  * the result intersected with the feed query is unchanged.
  *
+ * @param searchRunId - see {@link FeedQueryContext.searchRunId}
  * @returns The query, or null when the request sets no free-text list
  */
 export function buildTermMatchQuery(
   userId: string,
   params: FeedQueryDto,
   now: Date,
+  searchRunId?: string,
 ): Prisma.Sql | null {
   const conditions = termConditionsSql(params, 'p');
   if (conditions.length === 0) {
@@ -405,12 +427,15 @@ export function buildTermMatchQuery(
     FROM "user_content"."user_job_states" AS s
     JOIN "user_content"."job_postings" AS p ON p.id = s.posting_id
     WHERE s.auth0_user_id = ${userId}
-      AND ${VIEW_SQL[view]}
+      AND ${viewSql(view, searchRunId)}
       AND ${Prisma.join(conditions, ' AND ')}
   `;
 }
 
-function viewCondition(view: FeedView): Prisma.UserJobStateWhereInput {
+function viewCondition(
+  view: FeedView,
+  searchRunId?: string,
+): Prisma.UserJobStateWhereInput {
   switch (view) {
     case 'saved':
       return { saved_at: { not: null } };
@@ -419,7 +444,9 @@ function viewCondition(view: FeedView): Prisma.UserJobStateWhereInput {
     case 'hidden':
       return { hidden_at: { not: null } };
     case 'all':
-      return { hidden_at: null, applied_at: null };
+      return searchRunId === undefined
+        ? { hidden_at: null, applied_at: null }
+        : { hidden_at: null, applied_at: null, last_run_id: searchRunId };
   }
 }
 

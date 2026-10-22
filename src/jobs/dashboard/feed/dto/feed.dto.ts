@@ -105,7 +105,12 @@ export function isFeedSort(value: unknown): value is FeedSort {
  * documented on each property.
  */
 export class FeedQueryDto {
-  @ApiPropertyOptional({ enum: [...FEED_VIEWS], default: 'all' })
+  @ApiPropertyOptional({
+    enum: [...FEED_VIEWS],
+    default: 'all',
+    description:
+      "all = the jobs of the user's newest search run (a board import counts as one; every job when the user never searched), neither hidden nor applied; saved, applied, hidden = the jobs with that mark, whatever search found them",
+  })
   @IsOptional()
   @IsIn(FEED_VIEWS)
   view?: FeedView;
@@ -438,7 +443,7 @@ export class FeedItemDto {
 
   @ApiProperty({
     description:
-      'Entered the feed with the latest completed or partial run, never opened, neither hidden nor applied',
+      "Entered the feed with the user's newest search run, never opened, neither hidden nor applied",
   })
   isNew: boolean;
 
@@ -586,7 +591,12 @@ export const MAX_FACET_VALUES = 100;
 
 /** `GET /dashboard/jobs/feed/facets` query string. */
 export class FeedFacetsQueryDto {
-  @ApiPropertyOptional({ enum: [...FEED_VIEWS], default: 'all' })
+  @ApiPropertyOptional({
+    enum: [...FEED_VIEWS],
+    default: 'all',
+    description:
+      "all = the jobs of the user's newest search run (a board import counts as one; every job when the user never searched), neither hidden nor applied; saved, applied, hidden = the jobs with that mark, whatever search found them",
+  })
   @IsOptional()
   @IsIn(FEED_VIEWS)
   view?: FeedView;

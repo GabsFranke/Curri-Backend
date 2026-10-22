@@ -112,13 +112,17 @@ export class JobsFeedController {
   @Throttle(PUBLIC_JOBS_THROTTLE)
   @ApiOperation({
     summary:
-      "Bring the public board's jobs into the inbox: the latest jobs, or the board search sent (words, Location, filters), at most 200, leaving the jobs already in it as they are",
+      "Bring the public board's jobs into the inbox as the newest search (what the All view shows): the latest jobs, or the board search sent (words, Location, filters), at most 200; jobs already in it keep their marks and score",
   })
   @ApiOkResponse({ type: BoardImportResponseDto })
   @ApiBadRequestResponse({
     description: 'Invalid body, or UNKNOWN_CURRENCY',
   })
   @ApiNotFoundResponse({ description: 'ACCOUNT_NOT_FOUND' })
+  @ApiConflictResponse({
+    description:
+      'SEARCH_IN_PROGRESS (details.runId): a search of the user is queued or running, and keeps the All view',
+  })
   @ApiTooManyRequestsResponse({ description: 'More than 60 requests/min' })
   importBoard(
     @Req() req: AuthenticatedRequest,

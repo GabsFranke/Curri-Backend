@@ -159,6 +159,16 @@ export function runNotFound(): HttpException {
   return jobsHttpError('RUN_NOT_FOUND', HttpStatus.NOT_FOUND, 'Run not found');
 }
 
+/** 409 `SEARCH_IN_PROGRESS`, with `details.runId` of the active run. */
+export function searchInProgressError(runId: string | null): HttpException {
+  return jobsHttpError(
+    'SEARCH_IN_PROGRESS',
+    HttpStatus.CONFLICT,
+    'A search is already running for this account.',
+    runId ? { runId } : undefined,
+  );
+}
+
 /** The 404 `ACCOUNT_NOT_FOUND` error: the user has no account row. */
 export function accountNotFoundError(): HttpException {
   return jobsHttpError(

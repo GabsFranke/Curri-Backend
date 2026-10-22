@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { type JobSearchRun, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import type { SearchClient } from '../../interfaces/job-provider.interface';
@@ -13,6 +13,7 @@ import {
   jobsHttpError,
   mapJobsError,
   runNotFound,
+  searchInProgressError,
 } from '../../dto/jobs-http-errors';
 import { isUniqueViolation } from '../../shared/postings/job-postings.service';
 import { JobSearchService } from '../../shared/services/job-search.service';
@@ -283,7 +284,7 @@ export class SearchRunsService {
   ): Promise<JobSearchRun> {
     const active = await this.findActiveId(userId);
     if (active) {
-      throw searchInProgress(active);
+      throw searchInProgressError(active);
     }
     const now = new Date();
     try {
@@ -305,7 +306,7 @@ export class SearchRunsService {
       if (!isUniqueViolation(error)) {
         throw error;
       }
-      throw searchInProgress(await this.findActiveId(userId));
+      throw searchInProgressError(await this.findActiveId(userId));
     }
   }
 
@@ -320,14 +321,4 @@ export class SearchRunsService {
     });
     return active?.id ?? null;
   }
-}
-
-/** 409 `SEARCH_IN_PROGRESS`, with `details.runId` of the active run. */
-function searchInProgress(runId: string | null): HttpException {
-  return jobsHttpError(
-    'SEARCH_IN_PROGRESS',
-    HttpStatus.CONFLICT,
-    'A search is already running for this account.',
-    runId ? { runId } : undefined,
-  );
 }

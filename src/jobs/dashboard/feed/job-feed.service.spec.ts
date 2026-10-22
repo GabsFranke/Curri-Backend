@@ -25,7 +25,6 @@ import {
   toFeedFacets,
   toJobRequirementsDto,
 } from './job-feed.service';
-import { JobsStatusService } from './jobs-status.service';
 
 const USER = 'auth0|user-1';
 const POSTING_A = '11111111-1111-4111-8111-111111111111';
@@ -172,10 +171,10 @@ describe('JobFeedService', () => {
       findUnique: jest.Mock;
     };
     cvMetadata: { findMany: jest.Mock };
+    jobSearchRun: { findFirst: jest.Mock };
     $queryRaw: jest.Mock;
   };
   let fingerprints: { compute: jest.Mock };
-  let status: { latestCompletedRun: jest.Mock };
   let jobCache: { getByHashes: jest.Mock };
   let userState: { activeRuns: jest.Mock };
   let registry: ProviderRegistry;
@@ -199,10 +198,10 @@ describe('JobFeedService', () => {
         findUnique: jest.fn().mockResolvedValue(null),
       },
       cvMetadata: { findMany: jest.fn().mockResolvedValue([]) },
+      jobSearchRun: { findFirst: jest.fn().mockResolvedValue(null) },
       $queryRaw: jest.fn().mockResolvedValue([]),
     };
     fingerprints = { compute: jest.fn().mockResolvedValue('fp-current') };
-    status = { latestCompletedRun: jest.fn().mockResolvedValue(null) };
     jobCache = { getByHashes: jest.fn().mockResolvedValue(new Map()) };
     userState = { activeRuns: jest.fn().mockResolvedValue([]) };
     registry = new ProviderRegistry();
@@ -216,7 +215,6 @@ describe('JobFeedService', () => {
     service = new JobFeedService(
       prisma as unknown as PrismaService,
       fingerprints as unknown as ProfileFingerprintService,
-      status as unknown as JobsStatusService,
       registry,
       new FeedWhereResolver(
         prisma as unknown as PrismaService,
@@ -279,7 +277,7 @@ describe('JobFeedService', () => {
 
     it('maps rows to feed items with a snippet, state, flags and the stored match', async () => {
       const startedAt = daysAgo(1);
-      status.latestCompletedRun.mockResolvedValue(run(startedAt));
+      prisma.jobSearchRun.findFirst.mockResolvedValue(run(startedAt));
       const row = stateRow({ ...scoredOverrides('fp-current') });
       prisma.userJobState.findMany.mockResolvedValue([row]);
 
@@ -391,7 +389,7 @@ describe('JobFeedService', () => {
     });
 
     it('flags an outdated score, a stale posting and a seen posting', async () => {
-      status.latestCompletedRun.mockResolvedValue(run(daysAgo(1)));
+      prisma.jobSearchRun.findFirst.mockResolvedValue(run(daysAgo(1)));
       prisma.userJobState.findMany.mockResolvedValue([
         stateRow({
           ...scoredOverrides('fp-old'),
@@ -560,7 +558,7 @@ describe('JobFeedService', () => {
 
     it('counts saved, applied, hidden and new independently of the view and filters', async () => {
       const startedAt = daysAgo(1);
-      status.latestCompletedRun.mockResolvedValue(run(startedAt));
+      prisma.jobSearchRun.findFirst.mockResolvedValue(run(startedAt));
 
       const response = await service.getFeed(USER, {
         view: 'hidden',
@@ -647,6 +645,41 @@ describe('JobFeedService', () => {
 
       const { where } = prisma.userJobState.findMany.mock.calls[0][0];
       expect(where.AND).toContainEqual({ posting_id: { in: [] } });
+    });
+
+    it('view all holds the jobs of the newest search run, read once and also the run new is measured from', async () => {
+      const startedAt = daysAgo(1);
+      prisma.jobSearchRun.findFirst.mockResolvedValue(run(startedAt));
+      prisma.userJobState.findMany.mockResolvedValue([stateRow()]);
+
+      const response = await service.getFeed(USER, {});
+
+      expect(prisma.jobSearchRun.findFirst).toHaveBeenCalledTimes(1);
+      expect(prisma.jobSearchRun.findFirst).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER },
+        orderBy: { created_at: 'desc' },
+        select: { id: true, started_at: true },
+      });
+      const { where } = prisma.userJobState.findMany.mock.calls[0][0];
+      expect(where.AND[0]).toEqual({
+        hidden_at: null,
+        applied_at: null,
+        last_run_id: 'run-1',
+      });
+      expect(response.items[0].isNew).toBe(true);
+    });
+
+    it('nothing is new while the newest search has not started', async () => {
+      prisma.jobSearchRun.findFirst.mockResolvedValue({
+        id: 'run-2',
+        started_at: null,
+      });
+
+      const response = await service.getFeed(USER, {});
+
+      expect(response.counts.new).toBe(0);
+      const { where } = prisma.userJobState.findMany.mock.calls[0][0];
+      expect(where.AND[0]).toMatchObject({ last_run_id: 'run-2' });
     });
 
     it('without a finished run nothing is new and the new count makes no query', async () => {
@@ -1033,6 +1066,25 @@ describe('JobFeedService', () => {
         hidden_at: null,
         applied_at: null,
       });
+    });
+
+    it("counts view all's jobs of the newest search run, and every marked job in the other views", async () => {
+      prisma.jobSearchRun.findFirst.mockResolvedValue(run(daysAgo(1)));
+
+      await service.getFacets(USER, 'all');
+      await service.getFacets(USER, 'hidden');
+
+      expect(prisma.userJobState.findMany.mock.calls[0][0].where).toEqual({
+        auth0_user_id: USER,
+        hidden_at: null,
+        applied_at: null,
+        last_run_id: 'run-1',
+      });
+      expect(prisma.userJobState.findMany.mock.calls[1][0].where).toEqual({
+        auth0_user_id: USER,
+        hidden_at: { not: null },
+      });
+      expect(prisma.jobSearchRun.findFirst).toHaveBeenCalledTimes(1);
     });
   });
 

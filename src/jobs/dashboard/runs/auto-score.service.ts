@@ -200,8 +200,8 @@ export function autoScoreJson(
  * under the lock (settings read again, packing within min(limit,
  * available)) and counts the candidates in that transaction
  * ({@link readCandidates}), so the counts add up and "score the rest"
- * (`top` over the same filters, the newest search first) resolves to
- * exactly the scorable ones left. A user with no filled profile section
+ * (`top` over the same filters, in view `all`: the newest search's jobs)
+ * resolves to exactly the scorable ones left. A user with no filled profile section
  * ({@link PROFILE_SECTIONS_REQUIRED}) is skipped (`profile_incomplete`):
  * scoring against an empty profile buys no signal.
  */
@@ -255,12 +255,15 @@ export class AutoScoreService {
     }
 
     const filters = scoringFilters(run);
+    // View `all` of this run, even if another search started since.
     const feed = await this.feedWhere.resolve(
       userId,
       selectionFeedQuery(filters, 'all'),
+      undefined,
+      run,
     );
     const base: Prisma.UserJobStateWhereInput = {
-      AND: [feed.where, { last_run_id: run.id }, { match_scored_at: null }],
+      AND: [feed.where, { match_scored_at: null }],
     };
     const rows = await this.classifyRows(base);
 

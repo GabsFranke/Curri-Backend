@@ -49,6 +49,7 @@ describe('ScoreSelectionResolver', () => {
   let prisma: {
     userJobState: { findMany: jest.Mock; count: jest.Mock };
     jobPosting: { findMany: jest.Mock };
+    jobSearchRun: { findFirst: jest.Mock };
     $queryRaw: jest.Mock;
   };
   /** The postings `jobPosting.findMany` reads in full, by id. */
@@ -69,6 +70,8 @@ describe('ScoreSelectionResolver', () => {
           ),
         ),
       },
+      // A user who never searched: view `all` is every row.
+      jobSearchRun: { findFirst: jest.fn().mockResolvedValue(null) },
       $queryRaw: jest.fn().mockResolvedValue([]),
     };
     const rates = { rateFor: jest.fn().mockResolvedValue(1) };
@@ -593,6 +596,24 @@ describe('ScoreSelectionResolver', () => {
       );
 
       expect(resolved).toMatchObject({ capped: false, matchingJobs: 2 });
+    });
+
+    it("selects from view all's jobs of the newest search run only", async () => {
+      prisma.jobSearchRun.findFirst.mockResolvedValue({
+        id: 'run-9',
+        started_at: NOW,
+      });
+
+      await resolver.resolve(
+        USER,
+        { kind: 'top', n: 5 },
+        { pending: new Set(), freeLeft: 0, now: NOW },
+      );
+
+      const [args] = prisma.userJobState.findMany.mock.calls[0] as [
+        Prisma.UserJobStateFindManyArgs,
+      ];
+      expect(JSON.stringify(args.where)).toContain('"last_run_id":"run-9"');
     });
 
     it('counts the excerpts it leaves out, and is not capped by them', async () => {

@@ -404,7 +404,6 @@ function buildHarness() {
   const feed = new JobFeedService(
     prisma,
     new ProfileFingerprintService(prisma),
-    new JobsStatusService(prisma, userState, jobSearch),
     registry,
     feedWhere,
     new JobCacheService(prisma, logger),
