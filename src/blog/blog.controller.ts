@@ -37,6 +37,7 @@ import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { Observable, catchError, throwError } from 'rxjs';
 import { Public } from '../common/decorators/public.decorator';
+import { SkipThrottleForSsr } from '../common/guards/throttle.guard';
 import { publicJobsTracker } from '../jobs/public/public-throttle.util';
 import { BlogPublishKeyGuard } from './blog-publish-key.guard';
 import { BlogService } from './blog.service';
@@ -65,7 +66,9 @@ export const BLOG_PUBLIC_RATE_LIMIT = 300;
  * The list and post routes' `@Throttle` options, as the public jobs
  * routes': every throttler tracks clients with `publicJobsTracker`, and the
  * `long` one allows {@link BLOG_PUBLIC_RATE_LIMIT} a minute, well above the
- * jobs routes' since the reads are cheap.
+ * jobs routes' since the reads are cheap. The frontend's server rendering
+ * (a valid SSR key) is not throttled there: its cached fetches send no
+ * visitor IP, so all of them would share the frontend's one bucket.
  */
 export const BLOG_PUBLIC_THROTTLE: Parameters<typeof Throttle>[0] = {
   short: { getTracker: publicJobsTracker },
@@ -114,6 +117,7 @@ export class BlogController {
 
   @Get('posts')
   @Throttle(BLOG_PUBLIC_THROTTLE)
+  @SkipThrottleForSsr()
   @ApiOperation({ summary: 'List blog posts, newest first' })
   @ApiOkResponse({ description: '{ items, page, pageSize, total }' })
   list(@Query() query: BlogPostListQueryDto): Promise<BlogPostList> {
@@ -125,6 +129,7 @@ export class BlogController {
 
   @Get('posts/:slug')
   @Throttle(BLOG_PUBLIC_THROTTLE)
+  @SkipThrottleForSsr()
   @ApiOperation({ summary: 'Get one blog post with its markdown' })
   @ApiNotFoundResponse({ description: 'No post with that slug' })
   get(@Param('slug') slug: string): Promise<BlogPostDetail> {

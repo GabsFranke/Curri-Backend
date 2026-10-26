@@ -18,6 +18,7 @@ import {
 } from './blog.controller';
 import { BlogPublishKeyGuard } from './blog-publish-key.guard';
 import { BlogService } from './blog.service';
+import { JOBS_SSR_KEY_HEADER } from '../jobs/public/public-throttle.util';
 
 const KEY = 'test-blog-key-0123456789abcdef0123456789abcdef';
 
@@ -317,10 +318,21 @@ describe('BlogController (HTTP)', () => {
       app = await createApp(blogService, () => publishKey, STRICT);
     });
 
-    const statuses = async (path: string, times: number) => {
+    const SSR_KEY = 'ssr-key-0123456789abcdef0123456789abcdef';
+
+    afterEach(() => {
+      delete process.env.JOBS_SSR_SHARED_KEY;
+    });
+
+    /** Statuses of `times` GETs, with `x-curri-ssr-key: ssrKey` when given. */
+    const statuses = async (path: string, times: number, ssrKey?: string) => {
       const result: number[] = [];
       for (let i = 0; i < times; i++) {
-        result.push((await request(server()).get(path)).status);
+        const req = request(server()).get(path);
+        if (ssrKey !== undefined) {
+          req.set(JOBS_SSR_KEY_HEADER, ssrKey);
+        }
+        result.push((await req).status);
       }
       return result;
     };
@@ -340,6 +352,32 @@ describe('BlogController (HTTP)', () => {
 
       expect(await statuses('/api/v1/blog/posts', 3)).toEqual([200, 200, 429]);
       expect(await statuses('/api/v1/blog/posts/a', 3)).toEqual([
+        200, 200, 429,
+      ]);
+    });
+
+    it('never throttles the list and the post for the SSR server (a valid key)', async () => {
+      process.env.JOBS_SSR_SHARED_KEY = SSR_KEY;
+      blogService.get.mockRejectedValue(new NotFoundException());
+
+      expect(await statuses('/api/v1/blog/posts?page=7', 6, SSR_KEY)).toEqual(
+        Array(6).fill(200),
+      );
+      expect(await statuses('/api/v1/blog/posts/missing', 6, SSR_KEY)).toEqual(
+        Array(6).fill(404),
+      );
+    });
+
+    it('throttles a wrong SSR key, and any key while none is set', async () => {
+      process.env.JOBS_SSR_SHARED_KEY = SSR_KEY;
+      blogService.get.mockResolvedValue({ slug: 'a' });
+
+      expect(await statuses('/api/v1/blog/posts', 3, 'wrong-key')).toEqual([
+        200, 200, 429,
+      ]);
+
+      delete process.env.JOBS_SSR_SHARED_KEY;
+      expect(await statuses('/api/v1/blog/posts/a', 3, SSR_KEY)).toEqual([
         200, 200, 429,
       ]);
     });
