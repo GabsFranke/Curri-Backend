@@ -46,6 +46,7 @@ import {
   BLOG_MAX_IMAGE_BYTES,
   BLOG_MAX_IMAGES,
   BlogPostListQueryDto,
+  blogSearchWords,
   parseBlogPostField,
   type BlogPostDetail,
   type BlogPostList,
@@ -118,12 +119,15 @@ export class BlogController {
   @Get('posts')
   @Throttle(BLOG_PUBLIC_THROTTLE)
   @SkipThrottleForSsr()
-  @ApiOperation({ summary: 'List blog posts, newest first' })
+  @ApiOperation({
+    summary: 'List blog posts, newest first, optionally those matching q',
+  })
   @ApiOkResponse({ description: '{ items, page, pageSize, total }' })
   list(@Query() query: BlogPostListQueryDto): Promise<BlogPostList> {
     return this.blogService.list(
       query.page ?? 1,
       query.pageSize ?? BLOG_DEFAULT_PAGE_SIZE,
+      blogSearchWords(query.q),
     );
   }
 

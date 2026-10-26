@@ -4,6 +4,7 @@ import { validate } from 'class-validator';
 import {
   BlogPostListQueryDto,
   CreateBlogPostDto,
+  blogSearchWords,
   parseBlogPostField,
 } from './blog.dto';
 
@@ -177,5 +178,46 @@ describe('BlogPostListQueryDto', () => {
     expect(await errors({ pageSize: '51' })).toEqual(['pageSize']);
     expect(await errors({ page: '0' })).toEqual(['page']);
     expect(await errors({ page: 'two' })).toEqual(['page']);
+  });
+
+  const query = (q: string) => plainToInstance(BlogPostListQueryDto, { q });
+
+  it('trims q and drops it when blank', () => {
+    expect(query('  cover letter 	').q).toBe('cover letter');
+    expect(query('   ').q).toBeUndefined();
+    expect(query('').q).toBeUndefined();
+  });
+
+  it('takes a q of up to 200 characters and 10 words', async () => {
+    const words = (n: number) =>
+      Array.from({ length: n }, (_, i) => `w${i}`).join(' ');
+
+    expect(await errors({ q: '   ' })).toEqual([]);
+    expect(await errors({ q: 'x'.repeat(200) })).toEqual([]);
+    expect(await errors({ q: ` ${'x'.repeat(200)} ` })).toEqual([]);
+    expect(await errors({ q: 'x'.repeat(201) })).toEqual(['q']);
+    expect(await errors({ q: words(10) })).toEqual([]);
+    expect(await errors({ q: words(11) })).toEqual(['q']);
+  });
+
+  it('names the word limit in its message', async () => {
+    const [error] = await validate(
+      plainToInstance(BlogPostListQueryDto, { q: 'a b c d e f g h i j k' }),
+    );
+
+    expect(Object.values(error.constraints ?? {})).toContain(
+      'q must have at most 10 words',
+    );
+  });
+});
+
+describe('blogSearchWords', () => {
+  it('splits q on any whitespace, and gives no words without q', () => {
+    expect(blogSearchWords('cover  letter	tips')).toEqual([
+      'cover',
+      'letter',
+      'tips',
+    ]);
+    expect(blogSearchWords(undefined)).toEqual([]);
   });
 });

@@ -1,9 +1,10 @@
 /**
  * Real-database checks of the blog (`blog.service.ts`): a post and its
  * images written in one go and read back, the list's order and total, the
- * image lookup by post, two publishes racing for one slug (one 409, its
- * files deleted, the winner's kept) and a delete taking the image rows
- * with it (cascade).
+ * search (every word, in any field, any case), a post's previous and next
+ * (ties by id), the image lookup by post, two publishes racing for one
+ * slug (one 409, its files deleted, the winner's kept) and a delete taking
+ * the image rows with it (cascade).
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -200,6 +201,107 @@ describe('Blog on a real database (5899)', () => {
       coverImageAlt: null,
       publishedAt: '2100-01-03T00:00:00.000Z',
     });
+  });
+
+  /** A post without images, its fields overridden, published at `at`. */
+  const writePost = async (
+    slug: string,
+    at: Date,
+    fields: Partial<CreateBlogPostDto> = {},
+  ) => {
+    await service.create(
+      {
+        ...post(slug),
+        coverImage: undefined,
+        images: [],
+        bodyMarkdown: 'Body',
+        ...fields,
+      },
+      [],
+    );
+    await prisma.blogPost.update({
+      where: { slug },
+      data: { published_at: at },
+    });
+  };
+
+  it('searches every word, each in any field and any case, page by page', async () => {
+    const word = `zq${RUN}`;
+    const day = (n: number) => new Date(Date.UTC(1950, 0, n));
+    const both = `${SLUG_PREFIX}-search-both`;
+    const upper = `${SLUG_PREFIX}-search-upper`;
+    const alphaOnly = `${SLUG_PREFIX}-search-alpha`;
+    const betaOnly = `${SLUG_PREFIX}-search-beta`;
+    await writePost(both, day(1), {
+      title: `Tailor a CV ${word}alpha`,
+      bodyMarkdown: `Text ${word}beta text`,
+    });
+    await writePost(upper, day(2), {
+      description: `About ${word.toUpperCase()}ALPHA`,
+      excerpt: `${word}Beta`,
+    });
+    await writePost(alphaOnly, day(3), { excerpt: `${word}alpha` });
+    await writePost(betaOnly, day(4), { bodyMarkdown: `${word}BETA` });
+
+    const slugs = (list: { items: { slug: string }[] }) =>
+      list.items.map((item) => item.slug);
+
+    const bothWords = await service.list(1, 12, [
+      `${word}ALPHA`,
+      `${word}beta`,
+    ]);
+    expect(slugs(bothWords)).toEqual([upper, both]);
+    expect(bothWords.total).toBe(2);
+
+    const first = await service.list(1, 2, [`${word}alpha`]);
+    const second = await service.list(2, 2, [`${word}alpha`]);
+    expect(slugs(first)).toEqual([alphaOnly, upper]);
+    expect(slugs(second)).toEqual([both]);
+    expect([first.total, second.total]).toEqual([3, 3]);
+
+    expect(await service.list(1, 12, [`${word}gamma`])).toMatchObject({
+      items: [],
+      total: 0,
+    });
+  });
+
+  it('links each post to the closest older and newer one, ties by id, the same both ways', async () => {
+    // The oldest and the newest posts of the database, and two in between
+    // published at the same time.
+    const oldest = `${SLUG_PREFIX}-nav-oldest`;
+    const tieA = `${SLUG_PREFIX}-nav-tie-a`;
+    const tieB = `${SLUG_PREFIX}-nav-tie-b`;
+    const newest = `${SLUG_PREFIX}-nav-newest`;
+    const tie = new Date(Date.UTC(2150, 0, 1));
+    await writePost(oldest, new Date(Date.UTC(1900, 0, 1)));
+    await writePost(tieA, tie);
+    await writePost(tieB, tie);
+    await writePost(newest, new Date(Date.UTC(2200, 0, 1)));
+    const [lower, higher] = (
+      await prisma.blogPost.findMany({
+        where: { slug: { in: [tieA, tieB] } },
+        orderBy: { id: 'asc' },
+        select: { slug: true },
+      })
+    ).map((row) => row.slug);
+    const link = (slug: string) => ({ slug, title: `Post ${slug}` });
+
+    const first = await service.get(oldest);
+    const middleOlder = await service.get(lower);
+    const middleNewer = await service.get(higher);
+    const last = await service.get(newest);
+
+    expect(first.previous).toBeNull();
+    expect(first.next).not.toBeNull();
+    expect(last.next).toBeNull();
+    expect(last.previous).toEqual(link(higher));
+    expect(middleNewer).toMatchObject({
+      previous: link(lower),
+      next: link(newest),
+    });
+    expect(middleOlder.next).toEqual(link(higher));
+    expect(middleOlder.previous).not.toBeNull();
+    expect(middleOlder.previous?.slug).not.toBe(higher);
   });
 
   it('lets one of two publishes racing for a slug win, and deletes the files of the other', async () => {

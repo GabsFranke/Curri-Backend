@@ -81,6 +81,7 @@ describe('BlogService', () => {
       findMany: jest.Mock;
       count: jest.Mock;
       findUnique: jest.Mock;
+      findFirst: jest.Mock;
       create: jest.Mock;
       delete: jest.Mock;
     };
@@ -102,6 +103,7 @@ describe('BlogService', () => {
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
         findUnique: jest.fn().mockResolvedValue(null),
+        findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({}),
         delete: jest.fn().mockResolvedValue({}),
       },
@@ -378,11 +380,13 @@ describe('BlogService', () => {
 
       expect(prisma.blogPost.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          orderBy: [{ published_at: 'desc' }, { slug: 'asc' }],
+          where: {},
+          orderBy: [{ published_at: 'desc' }, { id: 'desc' }],
           skip: 24,
           take: 12,
         }),
       );
+      expect(prisma.blogPost.count).toHaveBeenCalledWith({ where: {} });
       expect(result).toEqual({
         items: [
           {
@@ -403,6 +407,27 @@ describe('BlogService', () => {
       });
     });
 
+    it('keeps the posts with every word in some field, any case, and counts them', async () => {
+      prisma.blogPost.count.mockResolvedValue(3);
+
+      const result = await service.list(2, 12, ['Resume', 'ats']);
+
+      const anyField = (word: string) => ({
+        OR: [
+          { title: { contains: word, mode: 'insensitive' } },
+          { description: { contains: word, mode: 'insensitive' } },
+          { excerpt: { contains: word, mode: 'insensitive' } },
+          { body_markdown: { contains: word, mode: 'insensitive' } },
+        ],
+      });
+      const where = { AND: [anyField('Resume'), anyField('ats')] };
+      expect(prisma.blogPost.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where, skip: 12, take: 12 }),
+      );
+      expect(prisma.blogPost.count).toHaveBeenCalledWith({ where });
+      expect(result).toMatchObject({ page: 2, pageSize: 12, total: 3 });
+    });
+
     it('gives null cover fields to a post without a cover', async () => {
       prisma.blogPost.findMany.mockResolvedValue([
         row('a', { cover_image_file: null }),
@@ -421,8 +446,12 @@ describe('BlogService', () => {
     it('returns the post with its markdown and images', async () => {
       prisma.blogPost.findUnique.mockResolvedValue({
         ...row('a'),
+        id: 'id-a',
         body_markdown: '![Cover](/blog/images/a/cover.webp)',
       });
+      prisma.blogPost.findFirst
+        .mockResolvedValueOnce({ slug: 'older', title: 'Older' })
+        .mockResolvedValueOnce({ slug: 'newer', title: 'Newer' });
 
       await expect(service.get('a')).resolves.toEqual({
         slug: 'a',
@@ -448,10 +477,58 @@ describe('BlogService', () => {
             height: 600,
           },
         ],
+        previous: { slug: 'older', title: 'Older' },
+        next: { slug: 'newer', title: 'Newer' },
       });
       expect(prisma.blogPost.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({ where: { slug: 'a' } }),
       );
+    });
+
+    it('takes previous and next from the order newest first, ties by id', async () => {
+      const at = new Date('2026-10-20T10:00:00.000Z');
+      prisma.blogPost.findUnique.mockResolvedValue({
+        ...row('a', { published_at: at }),
+        id: 'id-a',
+        body_markdown: 'Text',
+      });
+
+      await service.get('a');
+
+      const select = { slug: true, title: true };
+      expect(prisma.blogPost.findFirst).toHaveBeenNthCalledWith(1, {
+        where: {
+          OR: [
+            { published_at: { lt: at } },
+            { published_at: at, id: { lt: 'id-a' } },
+          ],
+        },
+        orderBy: [{ published_at: 'desc' }, { id: 'desc' }],
+        select,
+      });
+      expect(prisma.blogPost.findFirst).toHaveBeenNthCalledWith(2, {
+        where: {
+          OR: [
+            { published_at: { gt: at } },
+            { published_at: at, id: { gt: 'id-a' } },
+          ],
+        },
+        orderBy: [{ published_at: 'asc' }, { id: 'asc' }],
+        select,
+      });
+    });
+
+    it('gives null previous and next to a post with no older or newer one', async () => {
+      prisma.blogPost.findUnique.mockResolvedValue({
+        ...row('only'),
+        id: 'id-only',
+        body_markdown: 'Text',
+      });
+
+      await expect(service.get('only')).resolves.toMatchObject({
+        previous: null,
+        next: null,
+      });
     });
 
     it('answers 404 for an unknown slug', async () => {

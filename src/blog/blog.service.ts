@@ -51,6 +51,37 @@ const SUMMARY_SELECT = {
 
 type SummaryRow = Prisma.BlogPostGetPayload<{ select: typeof SUMMARY_SELECT }>;
 
+/**
+ * Newest first, ties by id: the one total order the list pages through and
+ * a post's previous and next follow.
+ */
+const NEWEST_FIRST: Prisma.BlogPostOrderByWithRelationInput[] = [
+  { published_at: 'desc' },
+  { id: 'desc' },
+];
+
+/** The fields a search word is looked for in. */
+const SEARCH_FIELDS = [
+  'title',
+  'description',
+  'excerpt',
+  'body_markdown',
+] as const;
+
+/**
+ * Posts with every word in one of {@link SEARCH_FIELDS}, any case. A
+ * scan with ILIKE: enough at blog scale, so no search index.
+ */
+function searchWhere(words: string[]): Prisma.BlogPostWhereInput {
+  return {
+    AND: words.map((word) => ({
+      OR: SEARCH_FIELDS.map((field) => ({
+        [field]: { contains: word, mode: 'insensitive' },
+      })),
+    })),
+  };
+}
+
 /** A listed image and its uploaded file. */
 interface UploadedImage {
   image: BlogImageInputDto;
@@ -85,15 +116,22 @@ export class BlogService {
     private readonly logger: LoggerService,
   ) {}
 
-  async list(page: number, pageSize: number): Promise<BlogPostList> {
+  /** One page of the posts, or of those matching every search word. */
+  async list(
+    page: number,
+    pageSize: number,
+    words: string[] = [],
+  ): Promise<BlogPostList> {
+    const where = words.length > 0 ? searchWhere(words) : {};
     const [posts, total] = await Promise.all([
       this.prisma.blogPost.findMany({
+        where,
         select: SUMMARY_SELECT,
-        orderBy: [{ published_at: 'desc' }, { slug: 'asc' }],
+        orderBy: NEWEST_FIRST,
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
-      this.prisma.blogPost.count(),
+      this.prisma.blogPost.count({ where }),
     ]);
     return { items: posts.map(toSummary), page, pageSize, total };
   }
@@ -103,6 +141,7 @@ export class BlogService {
       where: { slug },
       select: {
         ...SUMMARY_SELECT,
+        id: true,
         body_markdown: true,
         images: {
           select: { file_name: true, alt: true, width: true, height: true },
@@ -113,6 +152,29 @@ export class BlogService {
     if (!post) {
       throw postNotFound(slug);
     }
+    const at = post.published_at;
+    const [previous, next] = await Promise.all([
+      this.prisma.blogPost.findFirst({
+        where: {
+          OR: [
+            { published_at: { lt: at } },
+            { published_at: at, id: { lt: post.id } },
+          ],
+        },
+        orderBy: NEWEST_FIRST,
+        select: { slug: true, title: true },
+      }),
+      this.prisma.blogPost.findFirst({
+        where: {
+          OR: [
+            { published_at: { gt: at } },
+            { published_at: at, id: { gt: post.id } },
+          ],
+        },
+        orderBy: [{ published_at: 'asc' }, { id: 'asc' }],
+        select: { slug: true, title: true },
+      }),
+    ]);
     return {
       ...toSummary(post),
       bodyMarkdown: post.body_markdown,
@@ -122,6 +184,8 @@ export class BlogService {
         width: image.width,
         height: image.height,
       })),
+      previous,
+      next,
     };
   }
 

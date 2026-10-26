@@ -1,6 +1,6 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayUnique,
@@ -52,6 +52,8 @@ export const BLOG_DEFAULT_PAGE_SIZE = 12;
 export const BLOG_MAX_PAGE_SIZE = 50;
 /** Highest list page served: far beyond the posts there will be, and a bounded OFFSET. */
 export const BLOG_MAX_PAGE = 10_000;
+export const BLOG_SEARCH_MAX_LENGTH = 200;
+export const BLOG_SEARCH_MAX_WORDS = 10;
 
 /** One entry of `post.images`: an uploaded file and how to show it. */
 export class BlogImageInputDto {
@@ -143,6 +145,30 @@ export class BlogPostListQueryDto {
   @Min(1)
   @Max(BLOG_MAX_PAGE_SIZE)
   pageSize?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Search: posts with every word in their title, description, excerpt or body, any case',
+    maxLength: BLOG_SEARCH_MAX_LENGTH,
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() || undefined : value,
+  )
+  @IsString()
+  @MaxLength(BLOG_SEARCH_MAX_LENGTH)
+  @Matches(
+    new RegExp(String.raw`^\S+(?:\s+\S+){0,${BLOG_SEARCH_MAX_WORDS - 1}}$`),
+    {
+      message: `q must have at most ${BLOG_SEARCH_MAX_WORDS} words`,
+    },
+  )
+  q?: string;
+}
+
+/** The words of a list query's `q`, or none when it has no search. */
+export function blogSearchWords(q: string | undefined): string[] {
+  return q ? q.split(/\s+/) : [];
 }
 
 /** The pipe options of `main.ts`, for the `post` field the global pipe cannot see inside. */
@@ -208,9 +234,19 @@ export interface BlogImageView {
   height: number;
 }
 
+/** A neighbouring post, for the links under a post. */
+export interface BlogPostLink {
+  slug: string;
+  title: string;
+}
+
 export interface BlogPostDetail extends BlogPostSummary {
   bodyMarkdown: string;
   images: BlogImageView[];
+  /** The closest older post (by `publishedAt`, then id), or null. */
+  previous: BlogPostLink | null;
+  /** The closest newer post, or null. */
+  next: BlogPostLink | null;
 }
 
 export interface PublishedBlogPost {

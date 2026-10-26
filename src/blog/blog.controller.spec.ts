@@ -125,17 +125,51 @@ describe('BlogController (HTTP)', () => {
       const res = await request(server()).get('/api/v1/blog/posts').expect(200);
 
       expect(res.body).toEqual({ items: [], page: 1, pageSize: 12, total: 0 });
-      expect(blogService.list).toHaveBeenCalledWith(1, 12);
+      expect(blogService.list).toHaveBeenCalledWith(1, 12, []);
     });
 
     it('takes page and pageSize, and refuses a pageSize over 50', async () => {
       await request(server())
         .get('/api/v1/blog/posts?page=2&pageSize=50')
         .expect(200);
-      expect(blogService.list).toHaveBeenCalledWith(2, 50);
+      expect(blogService.list).toHaveBeenCalledWith(2, 50, []);
 
       await request(server()).get('/api/v1/blog/posts?pageSize=51').expect(400);
       await request(server()).get('/api/v1/blog/posts?page=0').expect(400);
+    });
+
+    it('searches the words of q, and ignores a blank q', async () => {
+      await request(server())
+        .get('/api/v1/blog/posts')
+        .query({ q: '  ATS  resume ', page: 2 })
+        .expect(200);
+      expect(blogService.list).toHaveBeenLastCalledWith(2, 12, [
+        'ATS',
+        'resume',
+      ]);
+
+      await request(server())
+        .get('/api/v1/blog/posts')
+        .query({ q: '   ' })
+        .expect(200);
+      expect(blogService.list).toHaveBeenLastCalledWith(1, 12, []);
+    });
+
+    it('answers 400 for a q over 200 characters or 10 words', async () => {
+      const tooLong = await request(server())
+        .get('/api/v1/blog/posts')
+        .query({ q: 'x'.repeat(201) })
+        .expect(400);
+      const tooMany = await request(server())
+        .get('/api/v1/blog/posts')
+        .query({ q: 'a b c d e f g h i j k' })
+        .expect(400);
+
+      expect(JSON.stringify(tooLong.body)).toContain('q must be shorter');
+      expect(JSON.stringify(tooMany.body)).toContain(
+        'q must have at most 10 words',
+      );
+      expect(blogService.list).not.toHaveBeenCalled();
     });
   });
 
