@@ -2172,30 +2172,87 @@ describe('JobSearchService', () => {
         id: 'gh-2',
         source: 'greenhouse',
         url: 'https://x.com/gh-2',
-        postedDate: daysAgo(DEFAULT_MAX_POSTING_AGE_DAYS + 5),
+        postedDate: daysAgo(DEFAULT_MAX_POSTING_AGE_DAYS + 15),
+      });
+      const usOnly = storedRow('stored-3', {
+        id: 'gh-3',
+        source: 'greenhouse',
+        url: 'https://x.com/gh-3',
+        isRemote: true,
+        remoteScope: 'restricted',
+        locationRestrictions: ['US'],
       });
       const provider = new PagedProvider(
         async () => ({
-          listings: [recent, old].map(postingToListing),
-          postings: [recent, old],
+          listings: [recent, old, usOnly].map(postingToListing),
+          postings: [recent, old, usOnly],
           hasMore: false,
         }),
         'greenhouse',
       );
       const { service, db } = buildHarness([provider]);
 
-      const result = await service.fetchPostings([{ query: 'react' }]);
+      const result = await service.fetchPostings([
+        { query: 'react', filters: { country: 'AR' } },
+      ]);
 
-      expect(result.postings).toEqual([recent]);
+      // An old posting is kept; one not open to the Location is not.
+      expect(result.postings).toEqual([recent, old]);
       expect(db.jobPosting.upsert).not.toHaveBeenCalled();
       expect(db.postings).toEqual([]);
       expect(db.fetches).toEqual([
         expect.objectContaining({
           source: 'greenhouse',
           query_key: 'react',
-          posting_ids: ['stored-1'],
+          filter_key: `country=AR${PARTIAL_FILTER_KEY_SUFFIX}`,
+          posting_ids: ['stored-1', 'stored-2'],
         }),
       ]);
+    });
+
+    it("pages on through stored postings whatever their age (no quota), where a paid page's age ends the paging", async () => {
+      const run = { budgetUserId: 'auth0|stored-paging-user' };
+      /** Page `page` of 2 postings posted 45 days ago, as stored rows or not. */
+      const oldPage = (page: number, stored: boolean): ProviderPage => {
+        const rows = [1, 2].map((n) =>
+          storedRow(`stored-${page}-${n}`, {
+            id: `gh-${page}-${n}`,
+            source: 'greenhouse',
+            title: `Engineer greenhouse ${page} ${n}`,
+            url: `https://x.com/gh-${page}-${n}`,
+            postedDate: daysAgo(45),
+          }),
+        );
+        return {
+          listings: rows.map(postingToListing),
+          ...(stored ? { postings: rows } : {}),
+          hasMore: true,
+          newestPostedAt: daysAgo(45),
+        };
+      };
+      const board = new PagedProvider(
+        async (_query, page) => oldPage(page, true),
+        'greenhouse',
+      );
+      const paid = new PagedProvider(
+        async (_query, page) => oldPage(page, false),
+        'greenhouse',
+      );
+
+      const fromBoard = await buildHarness([board]).service.fetchPostings(
+        [{ query: 'engineer' }],
+        run,
+      );
+      await buildHarness([paid]).service.fetchPostings(
+        [{ query: 'engineer' }],
+        run,
+      );
+
+      expect(board.searchPage).toHaveBeenCalledTimes(
+        DEFAULT_MAX_PAGES_PER_QUERY,
+      );
+      expect(fromBoard.postings).toHaveLength(2 * DEFAULT_MAX_PAGES_PER_QUERY);
+      expect(paid.searchPage).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -3326,7 +3383,7 @@ describe('JobSearchService', () => {
       expect(requested(provider).sort()).toEqual(['react 1', 'vue 1', 'vue 2']);
     });
 
-    it('stops after a page with no posting within the max age', async () => {
+    it('stops after a page with no posting within the max age, keeping that page', async () => {
       const provider = new PagedProvider(async (query, page) => {
         if (query.query === 'old') {
           return pageOf('old', page, { ageDays: 45 });
@@ -3336,7 +3393,7 @@ describe('JobSearchService', () => {
         mixed.listings[1].postedDate = daysAgo(45);
         return mixed;
       });
-      const { service } = buildHarness([provider]);
+      const { service, db } = buildHarness([provider]);
 
       const result = await service.fetchPostings(
         [{ query: 'old' }, { query: 'mixed' }],
@@ -3349,11 +3406,18 @@ describe('JobSearchService', () => {
         'mixed 3',
         'old 1',
       ]);
-      expect(result.postings.map((row) => row.external_id)).toEqual([
+      // Every listing fetched is stored and found, the old ones too.
+      expect(result.postings.map((row) => row.external_id).sort()).toEqual([
         'mixed-1-1',
+        'mixed-1-2',
         'mixed-2-1',
+        'mixed-2-2',
         'mixed-3-1',
+        'mixed-3-2',
+        'old-1-1',
+        'old-1-2',
       ]);
+      expect(db.posting('provider-a', 'old-1-1')).toBeDefined();
     });
 
     it('keeps paging past a page the provider filtered empty, unless its raw dates are old', async () => {
@@ -4131,6 +4195,8 @@ describe('JobSearchService', () => {
 
   describe('max posting age', () => {
     const env = { ...process.env };
+    /** A user's run: only a run pages. */
+    const RUN = { budgetUserId: 'auth0|age-user' };
 
     afterEach(() => {
       process.env = { ...env };
@@ -4150,7 +4216,7 @@ describe('JobSearchService', () => {
       }),
     ];
 
-    it(`drops listings older than JOBS_MAX_POSTING_AGE_DAYS (default ${DEFAULT_MAX_POSTING_AGE_DAYS}) before storing, keeping undated ones`, async () => {
+    it(`stores listings of every age, past JOBS_MAX_POSTING_AGE_DAYS (default ${DEFAULT_MAX_POSTING_AGE_DAYS}) too, and undated ones`, async () => {
       const provider = new ProviderA(async () => jobs);
       const { service, logger, db } = buildHarness([provider]);
 
@@ -4158,43 +4224,53 @@ describe('JobSearchService', () => {
 
       expect(DEFAULT_MAX_POSTING_AGE_DAYS).toBe(30);
       expect(result.postings.map((row) => row.external_id).sort()).toEqual([
+        'old',
         'recent',
         'undated',
       ]);
-      expect(db.posting('provider-a', 'old')).toBeUndefined();
-      expect(logger.debug).toHaveBeenCalledWith(
-        'provider-a "react" page 1: 1 of 3 listings older than 30 days dropped',
+      expect(db.posting('provider-a', 'old')).toBeDefined();
+      expect(logger.debug).not.toHaveBeenCalledWith(
+        expect.stringContaining('older than'),
       );
     });
 
-    it('reads the max age from the environment', async () => {
-      process.env.JOBS_MAX_POSTING_AGE_DAYS = '7';
-      const strict = buildHarness([new ProviderA(async () => jobs)]);
-      process.env.JOBS_MAX_POSTING_AGE_DAYS = 'soon';
-      const fallback = buildHarness([new ProviderA(async () => jobs)]);
-
-      const fromStrict = await strict.service.fetchPostings([
-        { query: 'react' },
-      ]);
-      const fromFallback = await fallback.service.fetchPostings([
-        { query: 'react' },
-      ]);
-
-      expect(fromStrict.postings.map((row) => row.external_id)).toEqual([
-        'undated',
-      ]);
-      expect(fromFallback.postings).toHaveLength(2);
-    });
-
-    it('applies to the public board too', async () => {
+    it('keeps them on the public board too', async () => {
       const { service } = buildHarness([new ProviderA(async () => jobs)]);
 
       const result = await service.search([{ query: 'react' }]);
 
       expect(result.jobs.map((job) => job.id).sort()).toEqual([
+        'old',
         'recent',
         'undated',
       ]);
+    });
+
+    it('reads the age that ends the paging from the environment', async () => {
+      const tenDaysOld = () =>
+        new PagedProvider(async (query, page) =>
+          pageOf(query.query, page, { ageDays: 10 }),
+        );
+      process.env.JOBS_MAX_POSTING_AGE_DAYS = '7';
+      const strict = tenDaysOld();
+      const fromStrict = await buildHarness([strict]).service.fetchPostings(
+        [{ query: 'react' }],
+        RUN,
+      );
+      process.env.JOBS_MAX_POSTING_AGE_DAYS = 'soon';
+      const fallback = tenDaysOld();
+      await buildHarness([fallback]).service.fetchPostings(
+        [{ query: 'react' }],
+        RUN,
+      );
+
+      // Within 7 days nothing of page 1 is recent: no page 2, page 1 kept.
+      expect(strict.searchPage).toHaveBeenCalledTimes(1);
+      expect(fromStrict.postings).toHaveLength(2);
+      // An invalid value is the default 30 days: every page is recent.
+      expect(fallback.searchPage).toHaveBeenCalledTimes(
+        DEFAULT_MAX_PAGES_PER_QUERY,
+      );
     });
   });
 

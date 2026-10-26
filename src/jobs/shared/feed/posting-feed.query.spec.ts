@@ -60,7 +60,7 @@ describe('postingFilterParts', () => {
     expect(parts).toEqual({
       notStale: {
         AND: [
-          { OR: [{ posted_at: null }, { posted_at: { gte: daysAgo(30) } }] },
+          { OR: [{ posted_at: null }, { posted_at: { gte: daysAgo(90) } }] },
           { OR: [{ expires_at: null }, { expires_at: { gte: NOW } }] },
           SEEN,
         ],

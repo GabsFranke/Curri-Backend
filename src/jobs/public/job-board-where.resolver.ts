@@ -20,8 +20,9 @@ import type { JobBoardFeedQueryDto } from './dto/job-board-query.dto';
  *    made only when the request sets one;
  * 3. `id IN base` with a description (a search may find a posting still
  *    waiting for its text, whose detail answers 404), and every posting
- *    condition: an explicit `datePosted` window (the base already bounds
- *    age, so an absent one sets none), then
+ *    condition: an explicit `datePosted` window (an absent one sets none,
+ *    and the base sets no age rule either: the board shows open jobs of
+ *    every age), then
  *    {@link postingFilterConditions}, then the free-text ids.
  * Database reads only.
  */

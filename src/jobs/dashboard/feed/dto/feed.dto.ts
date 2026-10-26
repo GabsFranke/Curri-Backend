@@ -449,7 +449,7 @@ export class FeedItemDto {
 
   @ApiProperty({
     description:
-      '"May be closed": posted more than 30 days ago, not seen for 14 days (no search returned it and no board listing it was read), or past its expiry date',
+      '"May be closed": posted more than 90 days ago, not seen for 14 days (no search returned it and no board listing it was read), or past its expiry date',
   })
   isStale: boolean;
 

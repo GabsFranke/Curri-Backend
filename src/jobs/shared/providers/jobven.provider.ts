@@ -224,7 +224,7 @@ export function jobvenVerdict({
  * `search` calls `GET /v1/public/jobs` with `q` = the query text
  * ({@link jobvenQuery}; Jobven matches it against titles, every word in
  * any order), `postedAfter` = now minus `JOBS_MAX_POSTING_AGE_DAYS` (Unix
- * seconds, so no allowance is spent on jobs the search service drops),
+ * seconds, so the allowance goes to recent jobs only),
  * `descriptionFormat=plain` and `limit` 100 (clamped by Jobven to the
  * plan's page, see {@link JOBVEN_PAGING}); with a Location, `country` =
  * its code; with the remote filter, `remoteType[]=remote`. A query with no
@@ -271,7 +271,8 @@ export function jobvenVerdict({
  * - `JOBVEN_QUERY_TTL_MS`: query-log freshness
  *   (default {@link DEFAULT_JOBVEN_QUERY_TTL_MS})
  * - `JOBS_MAX_POSTING_AGE_DAYS`: oldest posting searched, in days
- *   ({@link maxPostingAgeDays}, shared with the search service)
+ *   ({@link maxPostingAgeDays}; the search service's paging stop reads it
+ *   too)
  * - `JOBS_PROVIDER_QUOTA_RECHECK_MS`: pause when the allowance is used up
  *   and no reset time is given (see {@link ProviderAllowance})
  */

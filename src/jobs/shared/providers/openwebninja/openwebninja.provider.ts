@@ -64,8 +64,7 @@ export type PostedWindow = 'today' | '3days' | 'week' | 'month' | 'all';
 /**
  * The narrowest `date_posted` window that holds every posting up to
  * `maxAgeDays` old (`JOBS_MAX_POSTING_AGE_DAYS`, 30 by default: `month`),
- * so no request is spent on postings the search service drops; `all` past
- * 30 days.
+ * so the quota goes to recent postings only; `all` past 30 days.
  */
 export function postedWindow(maxAgeDays: number): PostedWindow {
   if (maxAgeDays <= 1) {
@@ -172,7 +171,8 @@ export interface OpenWebNinjaSource {
  * - `OPENWEBNINJA_QUERY_TTL_MS`: query-log freshness
  *   (default {@link DEFAULT_OPENWEBNINJA_QUERY_TTL_MS})
  * - `JOBS_MAX_POSTING_AGE_DAYS`: oldest posting searched, in days
- *   ({@link maxPostingAgeDays}, shared with the search service)
+ *   ({@link maxPostingAgeDays}; the search service's paging stop reads it
+ *   too)
  * - `JOBS_PROVIDER_QUOTA_RECHECK_MS`: pause when the quota is used up (see
  *   {@link ProviderAllowance})
  */

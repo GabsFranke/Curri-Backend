@@ -15,8 +15,10 @@ import { LeverProvider } from '../providers/ats/lever.provider';
 import { SmartRecruitersProvider } from '../providers/ats/smartrecruiters.provider';
 import { BoardIndexProvider } from './board-index.provider';
 import {
+  BOARD_INDEX_STATEMENT_TIMEOUT_MS,
   BOARD_INDEX_WARM_CACHE_MS,
   BoardIndexSearchService,
+  boardSearchTimeoutMs,
 } from './board-index-search.service';
 
 const mockWarn = jest.fn();
@@ -108,9 +110,12 @@ function setup(warm: boolean | Error = true) {
       return Promise.resolve([row('1')]);
     },
   );
-  const executeRaw = jest.fn((sql: TemplateStringsArray) => ({
-    executed: sql.join('?'),
-  }));
+  const executeRaw = jest.fn(
+    (sql: TemplateStringsArray, ...values: unknown[]) => ({
+      executed: sql.join('?'),
+      values,
+    }),
+  );
   // A batch transaction: its statements, already made, settle in order.
   const transaction = jest.fn((statements: unknown[]) =>
     Promise.all(statements),
@@ -305,7 +310,7 @@ describe('BoardIndexProvider', () => {
   });
 
   describe('the index search', () => {
-    it('binds the site, the query words, the filters, the cutoff and the page', async () => {
+    it('binds the site, the query words, the filters and the page, and no posting date', async () => {
       const { index, searches } = setup(true);
 
       await index.searchPage(
@@ -318,20 +323,32 @@ describe('BoardIndexProvider', () => {
       );
 
       const [sql] = searches();
-      expect(sql.values).toEqual(
-        expect.arrayContaining([
-          'greenhouse',
-          ['front', 'frontend'],
-          ['end', 'frontend'],
-          'AR',
-          new Date(T0 - 30 * DAY),
-          121,
-          61,
-          60,
-        ]),
-      );
+      // The country twice (remote reach, on-site country), then the limit
+      // (a page and one more) and the offset of page 2.
+      expect(sql.values).toEqual([
+        'greenhouse',
+        ['front', 'frontend'],
+        ['end', 'frontend'],
+        'AR',
+        'AR',
+        61,
+        60,
+      ]);
       expect(sql.sql).toContain('p.is_remote AND');
       expect(sql.sql).not.toMatch(/'AR'|frontend/);
+    });
+
+    it('is one scan in the order of the board search index, whatever the posting age', async () => {
+      const { index, searches } = setup(true);
+
+      await index.searchPage('greenhouse', { query: 'engineer' }, { page: 1 });
+
+      const text = searches()[0].sql.replace(/\s+/g, ' ');
+      expect(text).not.toContain('UNION');
+      expect(text).not.toMatch(/posted_at (>=|IS NULL)/);
+      expect(text).toContain(
+        'ORDER BY p.posted_at DESC NULLS LAST, p.id LIMIT ? OFFSET ?',
+      );
     });
 
     it('answers 60 a page and says when more follow, newest date first', async () => {
@@ -361,21 +378,49 @@ describe('BoardIndexProvider', () => {
       ).toMatchObject({ hasMore: false });
     });
 
-    it('plans every search for its own values: SET LOCAL plan_cache_mode, then the query, in one transaction', async () => {
+    it('plans every search for its own values and bounds its time: SET LOCAL plan_cache_mode and statement_timeout, then the query, in one transaction', async () => {
       const { index, queryRaw, executeRaw, transaction } = setup(true);
 
       await index.searchPage('greenhouse', { query: 'kotlin' }, { page: 1 });
 
       expect(transaction).toHaveBeenCalledTimes(1);
       const [statements] = transaction.mock.calls[0];
-      expect(statements).toHaveLength(2);
-      expect(executeRaw).toHaveBeenCalledTimes(1);
+      expect(statements).toHaveLength(3);
+      expect(executeRaw).toHaveBeenCalledTimes(2);
       expect(executeRaw.mock.calls[0][0].join('?')).toBe(
         'SET LOCAL plan_cache_mode = force_custom_plan',
       );
+      expect(executeRaw.mock.calls[1][0].join('?')).toBe(
+        "SELECT set_config('statement_timeout', ?, true)",
+      );
+      // No deadline (the dry run): the most a search is given.
+      expect(executeRaw.mock.calls[1].slice(1)).toEqual([
+        String(BOARD_INDEX_STATEMENT_TIMEOUT_MS),
+      ]);
       expect(statements[0]).toBe(executeRaw.mock.results[0].value);
+      expect(statements[1]).toBe(executeRaw.mock.results[1].value);
       const search = queryRaw.mock.calls.findIndex(([sql]) => 'sql' in sql);
-      expect(statements[1]).toBe(queryRaw.mock.results[search].value);
+      expect(statements[2]).toBe(queryRaw.mock.results[search].value);
+    });
+
+    it("sets the statement timeout to what is left of the provider call's deadline", async () => {
+      const { provider, executeRaw } = setup(true);
+
+      await provider.searchPage(
+        { query: 'kotlin' },
+        { page: 2, deadline: T0 + 12_345 },
+      );
+
+      expect(executeRaw.mock.calls[1].slice(1)).toEqual(['12345']);
+    });
+
+    it('bounds the statement timeout: at most 30 s, at least 1 ms (0 would turn it off)', () => {
+      expect(BOARD_INDEX_STATEMENT_TIMEOUT_MS).toBe(30_000);
+      expect(boardSearchTimeoutMs(undefined, T0)).toBe(30_000);
+      expect(boardSearchTimeoutMs(T0 + 60_000, T0)).toBe(30_000);
+      expect(boardSearchTimeoutMs(T0 + 2_500, T0)).toBe(2_500);
+      expect(boardSearchTimeoutMs(T0, T0)).toBe(1);
+      expect(boardSearchTimeoutMs(T0 - 5_000, T0)).toBe(1);
     });
 
     it('fails as http when the search transaction fails', async () => {
@@ -388,6 +433,25 @@ describe('BoardIndexProvider', () => {
         constructor: JobProviderError,
         kind: 'http',
         provider: 'greenhouse',
+      });
+    });
+
+    it('fails as http when the search outlives its statement timeout', async () => {
+      const { provider, transaction } = setup(true);
+      transaction.mockRejectedValueOnce(
+        new Error('canceling statement due to statement timeout'),
+      );
+
+      await expect(
+        provider.searchPage(
+          { query: 'engineer' },
+          { page: 1, deadline: T0 + 1_000 },
+        ),
+      ).rejects.toMatchObject({
+        constructor: JobProviderError,
+        kind: 'http',
+        provider: 'greenhouse',
+        message: 'Board index greenhouse: the index search failed',
       });
     });
 

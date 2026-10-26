@@ -213,9 +213,12 @@ export function reedIsRemote(
  * failed or was not loaded by the deadline, and its page is then
  * `incomplete`, so the next search asks again (a detail still loading is
  * kept for it; a failed one is asked again after 10 minutes). A result
- * posted before the max posting age (its search `date`) gets no detail
- * request, as the search service drops it anyway; it keeps its snippet
- * and leaves the page complete.
+ * posted before the max posting age (its search `date`) is not returned,
+ * as a date window on the request would leave it out: it gets no detail
+ * request, so no quota goes to old jobs, and its snippet never overwrites
+ * a job stored complete while it was recent. An undated result is
+ * returned. `newestPostedAt` still reads every raw result, so a page of
+ * old results only ends the search's paging.
  *
  * The salary comes from the detail only, annualized from its `salaryType`
  * (search amounts have no period); the `yearly*` fields are not read, as
@@ -240,8 +243,9 @@ export function reedIsRemote(
  * - `REED_API_KEY`: the API key (required)
  * - `REED_MIN_INTERVAL_MS`: minimum gap between request starts
  *   (default {@link DEFAULT_MIN_INTERVAL_MS}; 0 disables spacing)
- * - `JOBS_MAX_POSTING_AGE_DAYS`: results posted longer ago get no detail
- *   request ({@link maxPostingAgeDays}, shared with the search service)
+ * - `JOBS_MAX_POSTING_AGE_DAYS`: results posted longer ago are not
+ *   returned and get no detail request ({@link maxPostingAgeDays}; the
+ *   search service's paging stop reads it too)
  */
 @Injectable()
 export class ReedProvider implements JobProvider {
@@ -257,7 +261,7 @@ export class ReedProvider implements JobProvider {
 
   private readonly logger = new LoggerService(ReedProvider.name);
   private readonly apiKey: string;
-  /** Results posted longer ago get no detail request (`JOBS_MAX_POSTING_AGE_DAYS`). */
+  /** Results posted longer ago are left out (`JOBS_MAX_POSTING_AGE_DAYS`). */
   private readonly maxPostingAgeMs: number;
   private readonly http: ProviderHttpClient;
   /** Job details by job id. */
@@ -310,8 +314,8 @@ export class ReedProvider implements JobProvider {
    * One page of {@link search} (`page` 1 to 3). `hasMore` reads the raw
    * `totalResults`; `newestPostedAt` is the newest raw search `date`; the
    * page is `incomplete` when a detail failed or was not loaded in time.
-   * A result whose search `date` is past the max posting age keeps its
-   * snippet without a detail request, and leaves the page complete.
+   * A result whose search `date` is past the max posting age is left out,
+   * with no detail request, and leaves the page complete.
    */
   async searchPage(
     query: SearchQuery,
@@ -372,20 +376,25 @@ export class ReedProvider implements JobProvider {
       );
     }
 
-    // The search service drops a job posted before the max age: no detail for it.
+    // A job posted before the max age is not returned, as a date window on
+    // the request would leave it out: no detail, no quota, and no snippet
+    // overwriting a job stored complete while it was recent.
     const cutoff = Date.now() - this.maxPostingAgeMs;
     const jobIds = [...ids];
-    const recent = jobIds.filter((_, index) => {
-      const posted = reedDate(readable[index].date);
-      return posted === undefined || posted.getTime() >= cutoff;
+    const kept = readable.flatMap((result, index) => {
+      const posted = reedDate(result.date);
+      return posted === undefined || posted.getTime() >= cutoff
+        ? [{ result, id: jobIds[index] }]
+        : [];
     });
+    const recent = kept.map(({ id }) => id);
     const loaded = await this.loadDetails(recent, callOptions);
     const outcomes = new Map(recent.map((id, index) => [id, loaded[index]]));
     const listings: JobListing[] = [];
     let notLoaded = 0;
     let failed = 0;
-    readable.forEach((result, index) => {
-      const outcome = outcomes.get(jobIds[index]);
+    kept.forEach(({ result, id }) => {
+      const outcome = outcomes.get(id);
       let detail: ReedJobDetail | undefined;
       if (outcome?.status === 'fulfilled') {
         detail = outcome.value;
@@ -411,6 +420,9 @@ export class ReedProvider implements JobProvider {
       typeof total === 'number' && Number.isFinite(total)
         ? page * REED_PAGING.pageSize < total
         : results.length >= REED_PAGING.pageSize;
+    // From every raw result, those left out above too: a result left out
+    // has a date, so a page of old results only always carries its date,
+    // and the search service asks for no further page after it.
     const newestPostedAt = newestDate(
       (results as unknown[]).map((result) =>
         result && typeof result === 'object'

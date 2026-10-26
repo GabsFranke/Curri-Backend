@@ -2,13 +2,15 @@
  * Real-database checks of the board index search over `job_postings`: the
  * search SQL returns exactly what the live feed search (`searchFeeds`:
  * `matchesSearch` and the remote and country filters) accepts of the open
- * postings a search may show; a posting the job wrote equals what a search
- * would have stored from the live mapping of the same job; the warm switch
- * picks the index or the live path; a search through
+ * postings a search may show, of any age; a posting the job wrote equals
+ * what a search would have stored from the live mapping of the same job;
+ * the warm switch picks the index or the live path; a search through
  * `JobSearchService.fetchPostings` answers a warm site with its stored
- * postings and writes none; and on 300,000 postings the query walks no
- * old row for a common word and uses the words index for a rare one (row
- * counts, not times).
+ * postings and writes none; and on 300,000 postings the query walks only
+ * about a page of the newest rows for a common word and uses the words
+ * index for a rare one (row counts, not times), the plan and time of two
+ * common words never together are printed, and a search past its
+ * deadline is stopped by its statement timeout.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -37,6 +39,7 @@ import type {
 } from '../../types/job.types';
 import { ExchangeRatesService } from '../currency/exchange-rates.service';
 import { usdConverter } from '../currency/usd-converter';
+import { JobProviderError } from '../errors/job-errors';
 import { jobContentHash } from '../extraction/requirement-extractor.service';
 import { JobPostingsService } from '../postings/job-postings.service';
 import { listingToPostingData } from '../postings/posting.mapper';
@@ -291,7 +294,8 @@ describe('board index search on a real database (5899)', () => {
   });
 
   describe('the search SQL', () => {
-    it('returns exactly what the live feed search accepts of the jobs a search may show', async () => {
+    it('returns exactly what the live feed search accepts of the jobs a search may show, of any age', async () => {
+      // The max posting age does not limit what a search shows.
       process.env.JOBS_MAX_POSTING_AGE_DAYS = '30';
       const site = newSite();
       const now = Date.now();
@@ -358,6 +362,12 @@ describe('board index search on a real database (5899)', () => {
           postedAt: ago(10),
         },
         {
+          id: 'fs-old',
+          title: 'Full Stack Engineer',
+          country: 'AR',
+          postedAt: ago(45),
+        },
+        {
           id: 'fs-undated',
           title: 'Fullstack Developer',
           remote: { scope: 'unknown' },
@@ -372,12 +382,6 @@ describe('board index search on a real database (5899)', () => {
         postedAt: ago(11),
       };
       const hidden: JobSpec[] = [
-        {
-          id: 'fs-old',
-          title: 'Full Stack Engineer',
-          country: 'AR',
-          postedAt: ago(31),
-        },
         {
           id: 'swe-undescribed',
           title: 'Software Engineers',
@@ -546,11 +550,6 @@ describe('board index search on a real database (5899)', () => {
       }
       return checked;
     }
-
-    beforeEach(() => {
-      // The fixtures were fetched on 2026-10-14; every age is shown here.
-      process.env.JOBS_MAX_POSTING_AGE_DAYS = '36500';
-    });
 
     it('Greenhouse: equals the live mapping of every job', async () => {
       const site = newSite();
@@ -769,7 +768,7 @@ describe('board index search on a real database (5899)', () => {
         >`
           SELECT generic_plans::int, custom_plans::int
           FROM pg_prepared_statements
-          WHERE statement LIKE ${'%"job_postings"%UNION ALL%'}
+          WHERE statement LIKE ${'%"job_postings"%p.search_words &&%'}
         `;
         expect(plans).toEqual([{ generic_plans: 0, custom_plans: 7 }]);
       } finally {
@@ -904,8 +903,7 @@ describe('board index search on a real database (5899)', () => {
   });
 
   describe('the plan on 300,000 postings (row counts, not times)', () => {
-    it('walks no old row for a common word, and uses the words index for a rare one', async () => {
-      process.env.JOBS_MAX_POSTING_AGE_DAYS = '30';
+    it('walks about a page of the newest rows for a common word, uses the words index for a rare one, finds old postings, and stops a search past its deadline', async () => {
       const site = newSite();
       const other = newSite();
       // 270,000 postings of the site: 1% undated, 25% within the last 29
@@ -950,28 +948,23 @@ describe('board index search on a real database (5899)', () => {
       `;
       try {
         await prisma.$executeRaw`ANALYZE "user_content"."job_postings"`;
-        const cutoff = new Date(Date.now() - 30 * DAY);
-        const [{ shown, total }] = await prisma.$queryRaw<
-          Array<{ shown: number; total: number }>
+        const [{ described, total }] = await prisma.$queryRaw<
+          Array<{ described: number; total: number }>
         >`
-          SELECT (count(*) FILTER (
-                    WHERE description_complete
-                      AND (posted_at >= ${cutoff}::timestamptz AT TIME ZONE 'UTC'
-                        OR posted_at IS NULL)
-                  ))::int AS shown,
+          SELECT (count(*) FILTER (WHERE description_complete))::int AS described,
                  count(*)::int AS total
           FROM "user_content"."job_postings" WHERE source = ${site}
         `;
         expect(total).toBe(270_000);
-        expect(shown).toBe(56_700);
+        expect(described).toBe(256_500);
 
+        const query = (groups: string[][]) =>
+          buildBoardSearchQuery({ site, groups, page: 1, pageSize: 60 });
         const explain = async (groups: string[][]) => {
           const [row] = await prisma.$queryRaw<
             Array<{ 'QUERY PLAN': Array<{ Plan: Record<string, unknown> }> }>
           >(
-            Prisma.sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${buildBoardSearchQuery(
-              { site, groups, cutoff, page: 1, pageSize: 60 },
-            )}`,
+            Prisma.sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${query(groups)}`,
           );
           return planNodes(row['QUERY PLAN'][0].Plan);
         };
@@ -988,9 +981,17 @@ describe('board index search on a real database (5899)', () => {
               0,
             );
 
+        // About 61 rows (the page and the extra row) and the designers
+        // between them; never the 229,500 described "engineer" rows.
         const common = await explain([['engineer']]);
         expect(walked(common)).toBeGreaterThan(0);
-        expect(walked(common)).toBeLessThanOrEqual(shown);
+        expect(walked(common)).toBeLessThanOrEqual(2 * 61);
+        expect(
+          common.some(
+            (node) => node['Index Name'] === 'job_postings_board_search_idx',
+          ),
+        ).toBe(true);
+        expect(common.map((node) => node['Node Type'])).not.toContain('Sort');
 
         // Its 9 postings are all recent and described.
         const rare = await explain([['w12348']]);
@@ -999,6 +1000,62 @@ describe('board index search on a real database (5899)', () => {
             (node) => node['Index Name'] === 'job_postings_search_words_idx',
           ),
         ).toBe(true);
+
+        // Its 9 postings were all posted 31 days ago or more: all found.
+        const old = await prisma.$queryRaw<JobPosting[]>(query([['w2']]));
+        expect(old).toHaveLength(9);
+        for (const posting of old) {
+          expect(posting.posted_at!.getTime()).toBeLessThan(
+            Date.now() - 30 * DAY,
+          );
+        }
+
+        // Two common words no posting has together, the worst case with no
+        // age bound: its plan and time are printed, not asserted.
+        const [never] = await prisma.$queryRaw<
+          Array<{
+            'QUERY PLAN': Array<{
+              Plan: Record<string, unknown>;
+              'Execution Time': number;
+            }>;
+          }>
+        >(
+          Prisma.sql`EXPLAIN (ANALYZE, FORMAT JSON) ${query([['engineer'], ['designer']])}`,
+        );
+        const neverPlan = never['QUERY PLAN'][0];
+        const describeNode = (node: Record<string, unknown>): string =>
+          [
+            typeof node['Node Type'] === 'string' ? node['Node Type'] : '',
+            typeof node['Index Name'] === 'string'
+              ? `on ${node['Index Name']}`
+              : '',
+            `rows ${Number(node['Actual Rows'])}`,
+            node['Rows Removed by Filter'] === undefined
+              ? ''
+              : `removed by filter ${Number(node['Rows Removed by Filter'])}`,
+          ]
+            .filter((part) => part !== '')
+            .join(' ');
+        console.info(
+          `Two common words never together, on 270,000 postings: ${planNodes(neverPlan.Plan).map(describeNode).join(' | ')}; ${neverPlan['Execution Time'].toFixed(1)} ms`,
+        );
+
+        // A search past its deadline is stopped by Postgres (its statement
+        // timeout) and fails as the provider's http error.
+        const failed = await new BoardIndexSearchService(asService)
+          .searchPage(
+            site,
+            { query: 'engineer designer' },
+            {
+              page: 1,
+              deadline: Date.now() + 1,
+              dryRunIgnoresWarmState: true,
+            },
+          )
+          .catch((error: unknown) => error);
+        expect(failed).toBeInstanceOf(JobProviderError);
+        expect(failed).toMatchObject({ kind: 'http', provider: site });
+        expect(String((failed as Error).cause)).toMatch(/statement timeout/);
       } finally {
         await prisma.$executeRaw`
           DELETE FROM "user_content"."job_postings"

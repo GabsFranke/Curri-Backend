@@ -58,11 +58,11 @@ export abstract class BoardIndexProvider implements JobProvider {
   }
 
   /**
-   * One page from the index when the site is warm, else from the live
-   * path.
+   * One page from the index when the site is warm (its statement timeout
+   * what is left of the call's `deadline`), else from the live path.
    *
-   * @throws JobProviderError `http` when the index cannot be read; the
-   *   live path's own failures otherwise
+   * @throws JobProviderError `http` when the index cannot be read or its
+   *   search times out; the live path's own failures otherwise
    */
   async searchPage(
     query: SearchQuery,
@@ -70,6 +70,7 @@ export abstract class BoardIndexProvider implements JobProvider {
   ): Promise<ProviderPage> {
     const indexed = await this.index.searchPage(this.source, query, {
       page: options.page,
+      deadline: options.deadline,
     });
     return indexed ?? this.liveSearchPage(query, options);
   }

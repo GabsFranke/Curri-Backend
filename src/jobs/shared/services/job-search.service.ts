@@ -181,9 +181,16 @@ interface FetchedPage {
   /** Whether the provider has results after this page. */
   hasMore: boolean;
   /**
-   * Whether the page held a posting within the max age: by its raw
-   * `newestPostedAt` when the provider gives one, else by its listings (an
-   * empty page counts, as its postings were filtered by the provider).
+   * Whether a further page may be asked for, as far as age goes: for a
+   * provider whose pages cost a request, whether the page held a posting
+   * within the max posting age (`JOBS_MAX_POSTING_AGE_DAYS`), by its raw
+   * `newestPostedAt` when the provider gives one, else by its listings
+   * (an undated one counts as recent; an empty page counts, as its
+   * postings were filtered by the provider). A page of stored postings
+   * (`ProviderPage.postings`: a warm board site answering from the
+   * catalog) costs no quota and is always current, so a search pages
+   * through old board jobs too. Every listing is kept whatever its age;
+   * this only keeps paid paging off old listings.
    */
   current: boolean;
   /** Ids of the listings the provider returned, before any filtering. */
@@ -362,7 +369,13 @@ export class JobSearchService {
    * need.
    */
   private readonly pagingBudgetCalls: number;
-  /** Listings posted longer ago are not stored (`JOBS_MAX_POSTING_AGE_DAYS`). */
+  /**
+   * A provider whose pages cost a request is asked for a further page
+   * only after a page with a posting this recent
+   * (`JOBS_MAX_POSTING_AGE_DAYS`, `FetchedPage.current`), so paging spends
+   * no quota on old listings; it decides nothing about what is stored or
+   * shown.
+   */
   private readonly maxPostingAgeMs: number;
   /**
    * The public board's first-page calls, running or finished unlogged, by
@@ -1441,19 +1454,21 @@ export class JobSearchService {
    * Fetches one page of a task (page 1 through `search` unless the provider
    * pages), within what is left of the task's `deadline`, and stores it.
    *
-   * Listings posted longer ago than the max age
-   * (`JOBS_MAX_POSTING_AGE_DAYS`) are dropped first (undated ones are
-   * kept), for every provider and the public board. A task for one
-   * Location country then keeps only the listings open to it
-   * ({@link isOpenToCountry}): a remote listing restricted to other
-   * countries is not stored, whatever the provider returned. A listing
-   * with a salary but no currency gets the provider's
+   * Every listing is kept whatever its age, for every provider and the
+   * public board; the max posting age (`JOBS_MAX_POSTING_AGE_DAYS`) only
+   * sets whether a page that cost a request counts as recent
+   * (`FetchedPage.current`), which decides whether a further page is
+   * asked for. A task for one Location country keeps only the listings
+   * open to it ({@link isOpenToCountry}): a remote listing restricted to
+   * other countries is not stored, whatever the provider returned. A
+   * listing with a salary but no currency gets the provider's
    * `defaultSalaryCurrency`, when it declares one.
    *
    * A page of stored postings (`ProviderPage.postings`: a warm board site
    * answers from the catalog) is used as it is: the same filters keep or
    * drop each posting with its listing, and nothing is written (no upsert,
-   * so no `last_seen_at` either).
+   * so no `last_seen_at` either). It is always current, whatever its
+   * dates.
    *
    * @throws JobProviderError when the call fails or times out, or the
    *   provider answers something that is not a list
@@ -1498,26 +1513,20 @@ export class JobSearchService {
     const present = (listings as Array<JobListing | null>).filter(
       (listing): listing is JobListing => !!listing,
     );
-    const cutoff = Date.now() - this.maxPostingAgeMs;
-    const recent = present.filter((listing) => postedSince(listing, cutoff));
-    const newest = result.newestPostedAt?.getTime();
-    if (recent.length < present.length) {
-      this.logger.debug(
-        `${provider.source} "${query.text}" page ${page}: ${present.length - recent.length} of ${present.length} listings older than ${Math.round(this.maxPostingAgeMs / DAY_MS)} days dropped`,
-      );
-    }
 
     const country = query.filters.country;
     const defaultCurrency = providerTraits(provider).defaultSalaryCurrency;
-    const eligible = recent.filter(
+    const eligible = present.filter(
       (listing) => country === undefined || isOpenToCountry(listing, country),
     );
-    if (eligible.length < recent.length) {
+    if (eligible.length < present.length) {
       this.logger.debug(
-        `${provider.source} "${query.text}" ${country ?? ''}: ${recent.length - eligible.length} of ${recent.length} listings dropped, not open to the Location country`,
+        `${provider.source} "${query.text}" ${country ?? ''}: ${present.length - eligible.length} of ${present.length} listings dropped, not open to the Location country`,
       );
     }
     const stored = storedPostingsOf(result, listings as JobListing[]);
+    const cutoff = Date.now() - this.maxPostingAgeMs;
+    const newest = result.newestPostedAt?.getTime();
 
     return {
       rows: stored
@@ -1530,10 +1539,13 @@ export class JobSearchService {
             ),
           ),
       hasMore: result.hasMore === true,
+      // A page of stored postings costs no quota: its age never ends the paging.
       current:
-        newest !== undefined && !Number.isNaN(newest)
+        stored !== undefined ||
+        (newest !== undefined && !Number.isNaN(newest)
           ? newest >= cutoff
-          : present.length === 0 || recent.length > 0,
+          : present.length === 0 ||
+            present.some((listing) => postedSince(listing, cutoff))),
       listingIds: present.map((listing) => listing.id),
       incomplete: result.incomplete === true,
     };
@@ -1595,16 +1607,17 @@ export class JobSearchService {
    * Fetches the pages after the first of a task while every rule holds:
    * the page is within the provider's `paging.maxPages` and
    * `JOBS_MAX_PAGES_PER_QUERY`; the previous page said more follow, was
-   * recent (see `FetchedPage.current`) and added a listing no earlier page
-   * had (a provider that ignores the page answers the same jobs); the
-   * paging share of the user's budget of the provider affords the page
-   * ({@link reservePage}); and the task's deadline has not passed. A page
-   * that fails ends the paging without failing the task: what was fetched
-   * is kept. A page the request queue refused before sending it gives its
-   * reservation back and is not counted. A page that found the provider's
-   * allowance used up also leaves the fetch unlogged
-   * (`TaskFetch.allowanceUsedUp`), and so does an `incomplete` page (see
-   * {@link logFetch}).
+   * current (see `FetchedPage.current`: it held a recent posting, or it
+   * was a page of stored postings, which costs no quota and is never too
+   * old) and added a listing no earlier page had (a provider that ignores
+   * the page answers the same jobs); the paging share of the user's budget
+   * of the provider affords the page ({@link reservePage}); and the task's
+   * deadline has not passed. A page that fails ends the paging without
+   * failing the task: what was fetched is kept. A page the request queue
+   * refused before sending it gives its reservation back and is not
+   * counted. A page that found the provider's allowance used up also
+   * leaves the fetch unlogged (`TaskFetch.allowanceUsedUp`), and so does
+   * an `incomplete` page (see {@link logFetch}).
    *
    * The page limits and what the previous page said (no more follow,
    * nothing recent, nothing new) are the fetch's natural end: any run with

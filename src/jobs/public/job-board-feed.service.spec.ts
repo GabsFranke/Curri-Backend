@@ -166,7 +166,7 @@ describe('toBoardFeedItem', () => {
 
 describe('latestJobsSql', () => {
   it('reads the public sources newest first by the index expression, at most 2,001 (one to tell more match)', () => {
-    const sql = latestJobsSql(['ashby', 'careerjet'], NOW, 30);
+    const sql = latestJobsSql(['ashby', 'careerjet'], NOW);
     const text = sql.text.replace(/\s+/g, ' ');
 
     expect(text).toContain('WHERE p.source = ANY($1::text[])');
@@ -174,17 +174,25 @@ describe('latestJobsSql', () => {
     expect(text).toContain(
       'AND (p.expires_at IS NULL OR p.expires_at > now())',
     );
-    expect(text).toContain(
-      "AND coalesce(p.posted_at, p.first_seen_at) >= ($2::timestamptz AT TIME ZONE 'UTC')",
-    );
     expect(text).toContain('seen_l.posting_id = p.id');
     expect(text).toContain(
       'ORDER BY coalesce(p.posted_at, p.first_seen_at) DESC, p.id LIMIT $',
     );
     expect(sql.values[0]).toEqual(['ashby', 'careerjet']);
-    expect(sql.values[1]).toEqual(daysAgo(30));
     expect(sql.values[sql.values.length - 1]).toBe(BOARD_BASE_MAX_ROWS + 1);
     expect(BOARD_BASE_MAX_ROWS).toBe(2000);
+  });
+
+  it('has no posting age rule: only the seen rule binds a date (twice)', () => {
+    const sql = latestJobsSql(['ashby'], NOW);
+    const where = sql.text.replace(/\s+/g, ' ').split(' ORDER BY ')[0];
+
+    expect(where).not.toContain('posted_at');
+    expect(where).not.toContain('first_seen_at');
+    expect(sql.values.filter((value) => value instanceof Date)).toEqual([
+      daysAgo(14),
+      daysAgo(14),
+    ]);
   });
 });
 

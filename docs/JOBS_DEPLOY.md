@@ -178,7 +178,7 @@ A Careerjet 403 that names an IP other than `35.184.137.44` means a request left
 
 | Variable | Default | What it does | Required | Secret | Read by |
 |---|---|---|---|---|---|
-| `JOBS_MAX_POSTING_AGE_DAYS` | `30` | Listings posted longer ago are not stored; the job describes jobs within this age first and counts them for a site's warm check. A positive number. | No | No | Service, Job |
+| `JOBS_MAX_POSTING_AGE_DAYS` | `30` | Keeps paid quota on recent jobs: the paid APIs bring in jobs this recent only (OpenWeb Ninja and Jobven ask for no older one, Reed returns none of the older results it gets), and a search asks a source whose pages cost a request for a further page only after a page with a job this recent (the board index, which costs nothing, pages on regardless). It sets no age on the board or searches: they show every open job stored, of any age (the signed-in inbox's default posted-within view is a separate filter). The job describes jobs within this age first and counts them for a site's warm check. A positive number. | No | No | Service, Job |
 | `JOBS_QUERY_LOG_TTL_MINUTES` | `15` | Query-log freshness of a source without its own TTL. A positive integer. | No | No | Service |
 | `JOBS_PROVIDER_BUDGET_MAX_CALLS` | `60` | Most requests to each source per user in a 10 minute window. A positive integer. | No | No | Service |
 | `JOBS_PAGING_BUDGET_MAX_CALLS` | half the budget | Pages after the first are reserved only while a source's used budget stays within this. An integer from 0, at most the budget. | No | No | Service |

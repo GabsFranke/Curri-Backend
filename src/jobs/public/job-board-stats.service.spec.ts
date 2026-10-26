@@ -110,6 +110,19 @@ describe('JobBoardStatsService', () => {
     });
   });
 
+  it('counts open jobs of every age: no posting date in the count, only the seen rule binds a date', async () => {
+    await service.stats();
+
+    const sql = tx.$queryRaw.mock.calls[0][0] as Prisma.Sql;
+    expect(sql.text).not.toContain('posted_at');
+    expect(sql.text).not.toContain('first_seen_at');
+    const seenSince = new Date(NOW.getTime() - 14 * 24 * 60 * 60 * 1000);
+    expect(sql.values.filter((value) => value instanceof Date)).toEqual([
+      seenSince,
+      seenSince,
+    ]);
+  });
+
   it('counts in a transaction whose reads stop after 30 s, set before the count', async () => {
     await service.stats();
 

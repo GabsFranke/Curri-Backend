@@ -10,7 +10,6 @@ import { LoggerService } from '../../logger/logger.service';
 import { jobsHttpError } from '../dto/jobs-http-errors';
 import { BOARD_SITES, boardSiteDisabled } from '../shared/boards/board-sites';
 import { companyStackKey } from '../shared/postings/company-key.util';
-import { maxPostingAgeDays } from '../shared/postings/posting.constants';
 import { JobSearchService } from '../shared/services/job-search.service';
 import type { JobBoardStatsResponseDto } from './dto/job-board-query.dto';
 import { boardVisibleSql } from './job-board-feed.service';
@@ -139,7 +138,6 @@ export class JobBoardStatsService implements OnApplicationBootstrap {
       'p',
       this.search.getPublicBoardSources(),
       now,
-      maxPostingAgeDays(),
     );
     const disabled = BOARD_SITES.filter((site) => boardSiteDisabled(site));
     const { rows, sites } = await this.prisma.$transaction(
