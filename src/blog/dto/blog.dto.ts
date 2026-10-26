@@ -7,6 +7,7 @@ import {
   IsArray,
   IsInt,
   IsNotEmpty,
+  IsNotIn,
   IsOptional,
   IsString,
   Matches,
@@ -18,6 +19,11 @@ import {
 
 export const BLOG_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const BLOG_SLUG_MAX_LENGTH = 80;
+/**
+ * Slugs no post may take: the frontend sends `/blog/images/...` to the image
+ * redirect, so a post at `/blog/images` could never be reached.
+ */
+export const BLOG_RESERVED_SLUGS: readonly string[] = ['images'];
 export const BLOG_TITLE_MAX_LENGTH = 120;
 export const BLOG_DESCRIPTION_MAX_LENGTH = 300;
 export const BLOG_EXCERPT_MAX_LENGTH = 500;
@@ -70,6 +76,9 @@ export class CreateBlogPostDto {
   @IsString()
   @MaxLength(BLOG_SLUG_MAX_LENGTH)
   @Matches(BLOG_SLUG_PATTERN)
+  @IsNotIn(BLOG_RESERVED_SLUGS, {
+    message: 'slug $value is reserved: /blog/images/ serves post images',
+  })
   slug: string;
 
   @IsString()

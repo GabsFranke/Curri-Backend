@@ -45,11 +45,12 @@ type BlogServiceMock = {
 async function createApp(
   blogService: BlogServiceMock,
   publishKey: () => string | undefined,
+  throttlers: Parameters<typeof ThrottlerModule.forRoot>[0] = [
+    { name: 'long', ttl: 60_000, limit: 200 },
+  ],
 ): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({
-    imports: [
-      ThrottlerModule.forRoot([{ name: 'long', ttl: 60_000, limit: 200 }]),
-    ],
+    imports: [ThrottlerModule.forRoot(throttlers)],
     controllers: [BlogController],
     providers: [
       { provide: APP_GUARD, useClass: CustomThrottlerGuard },
@@ -299,6 +300,48 @@ describe('BlogController (HTTP)', () => {
         .delete('/api/v1/blog/posts/missing')
         .set('Authorization', `Bearer ${KEY}`)
         .expect(404);
+    });
+  });
+
+  describe('rate limits', () => {
+    // The throttler names of app.module; `short` allows 2 requests, so a
+    // throttled route answers the third with 429.
+    const STRICT = [
+      { name: 'short', ttl: 60_000, limit: 2 },
+      { name: 'medium', ttl: 60_000, limit: 1_000 },
+      { name: 'long', ttl: 60_000, limit: 1_000 },
+    ];
+
+    beforeEach(async () => {
+      await app.close();
+      app = await createApp(blogService, () => publishKey, STRICT);
+    });
+
+    const statuses = async (path: string, times: number) => {
+      const result: number[] = [];
+      for (let i = 0; i < times; i++) {
+        result.push((await request(server()).get(path)).status);
+      }
+      return result;
+    };
+
+    it('never throttles the image redirect', async () => {
+      blogService.imageLocation.mockResolvedValue(
+        'https://api.curri-ai.com/static/blog/a/id/cover.webp',
+      );
+
+      expect(await statuses('/api/v1/blog/images/a/cover.webp', 6)).toEqual(
+        Array(6).fill(302),
+      );
+    });
+
+    it('throttles the list and the post', async () => {
+      blogService.get.mockResolvedValue({ slug: 'a' });
+
+      expect(await statuses('/api/v1/blog/posts', 3)).toEqual([200, 200, 429]);
+      expect(await statuses('/api/v1/blog/posts/a', 3)).toEqual([
+        200, 200, 429,
+      ]);
     });
   });
 });

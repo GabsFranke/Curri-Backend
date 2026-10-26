@@ -33,7 +33,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { Observable, catchError, throwError } from 'rxjs';
 import { Public } from '../common/decorators/public.decorator';
@@ -58,15 +58,14 @@ import {
  */
 export const BLOG_IMAGE_REDIRECT_CACHE_CONTROL = 'public, max-age=3000';
 
-/** Requests per minute per tracked client on each public blog route. */
+/** Requests per minute per tracked client on the list and post routes. */
 export const BLOG_PUBLIC_RATE_LIMIT = 300;
 
 /**
- * The public routes' `@Throttle` options, as the public jobs routes': every
- * throttler tracks clients with `publicJobsTracker`, and the `long` one
- * allows {@link BLOG_PUBLIC_RATE_LIMIT} a minute. The reads are cheap and
- * image requests reach us through the frontend's rewrite, so the limit is
- * well above the jobs routes'.
+ * The list and post routes' `@Throttle` options, as the public jobs
+ * routes': every throttler tracks clients with `publicJobsTracker`, and the
+ * `long` one allows {@link BLOG_PUBLIC_RATE_LIMIT} a minute, well above the
+ * jobs routes' since the reads are cheap.
  */
 export const BLOG_PUBLIC_THROTTLE: Parameters<typeof Throttle>[0] = {
   short: { getTracker: publicJobsTracker },
@@ -132,8 +131,14 @@ export class BlogController {
     return this.blogService.get(slug);
   }
 
+  /**
+   * Not throttled: image requests reach us through the frontend's rewrite,
+   * so every visitor would share one client's limit (a post with 6 images
+   * would stop loading at about 50 page views a minute). Every throttler of
+   * `ThrottlerModule.forRoot` in app.module is skipped.
+   */
   @Get('images/:slug/:file')
-  @Throttle(BLOG_PUBLIC_THROTTLE)
+  @SkipThrottle({ short: true, medium: true, long: true })
   @ApiOperation({ summary: 'Redirect to a blog image' })
   @ApiFoundResponse({ description: 'Location: the stored file' })
   @ApiNotFoundResponse({ description: 'No such image on that post' })

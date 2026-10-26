@@ -82,6 +82,13 @@ describe('parseBlogPostField', () => {
     }
   });
 
+  it('rejects the reserved slug images, naming it', async () => {
+    expect(await rejection(withPost({ slug: 'images' }))).toContain(
+      'slug images is reserved',
+    );
+    expect(await rejection(withPost({ slug: 'images-of-cvs' }))).toBeNull();
+  });
+
   it('caps the title at 120, the description at 300, and requires text', async () => {
     expect(await rejection(withPost({ title: 't'.repeat(120) }))).toBeNull();
     expect(await rejection(withPost({ title: 't'.repeat(121) }))).toContain(
