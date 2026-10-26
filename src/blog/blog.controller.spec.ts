@@ -1,0 +1,304 @@
+import {
+  ConflictException,
+  INestApplication,
+  NotFoundException,
+  ValidationPipe,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { APP_GUARD, HttpAdapterHost } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
+import request from 'supertest';
+import { AllExceptionsFilter } from '../common/filters/all-exceptions.filter';
+import { CustomThrottlerGuard } from '../common/guards/throttle.guard';
+import { LoggerService } from '../logger/logger.service';
+import {
+  BLOG_IMAGE_REDIRECT_CACHE_CONTROL,
+  BlogController,
+} from './blog.controller';
+import { BlogPublishKeyGuard } from './blog-publish-key.guard';
+import { BlogService } from './blog.service';
+
+const KEY = 'test-blog-key-0123456789abcdef0123456789abcdef';
+
+const POST = {
+  slug: 'tailor-a-cv',
+  title: 'Tailor a CV',
+  description: 'How to tailor a CV.',
+  excerpt: 'A short guide.',
+  bodyMarkdown: '![The editor](images/editor.png)',
+  coverImage: 'editor.png',
+  images: [{ file: 'editor.png', alt: 'The editor', width: 1440, height: 900 }],
+};
+
+const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
+
+type BlogServiceMock = {
+  list: jest.Mock;
+  get: jest.Mock;
+  imageLocation: jest.Mock;
+  create: jest.Mock;
+  remove: jest.Mock;
+};
+
+/** Same pipeline as `main.ts` (pipe options, filter, prefix) plus the global throttler guard. */
+async function createApp(
+  blogService: BlogServiceMock,
+  publishKey: () => string | undefined,
+): Promise<INestApplication> {
+  const moduleRef = await Test.createTestingModule({
+    imports: [
+      ThrottlerModule.forRoot([{ name: 'long', ttl: 60_000, limit: 200 }]),
+    ],
+    controllers: [BlogController],
+    providers: [
+      { provide: APP_GUARD, useClass: CustomThrottlerGuard },
+      { provide: BlogService, useValue: blogService },
+      {
+        provide: ConfigService,
+        useValue: {
+          get: (name: string) =>
+            name === 'BLOG_PUBLISH_API_KEY' ? publishKey() : undefined,
+        },
+      },
+      { provide: LoggerService, useValue: { warn: jest.fn() } },
+      BlogPublishKeyGuard,
+    ],
+  }).compile();
+
+  const app = moduleRef.createNestApplication();
+  app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost)));
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+    }),
+  );
+  app.setGlobalPrefix('api/v1');
+  await app.init();
+  return app;
+}
+
+describe('BlogController (HTTP)', () => {
+  let app: INestApplication;
+  let blogService: BlogServiceMock;
+  let publishKey: string | undefined;
+
+  beforeEach(async () => {
+    publishKey = KEY;
+    blogService = {
+      list: jest
+        .fn()
+        .mockResolvedValue({ items: [], page: 1, pageSize: 12, total: 0 }),
+      get: jest.fn(),
+      imageLocation: jest.fn(),
+      create: jest
+        .fn()
+        .mockResolvedValue({ slug: 'tailor-a-cv', url: '/blog/tailor-a-cv' }),
+      remove: jest.fn().mockResolvedValue(undefined),
+    };
+    app = await createApp(blogService, () => publishKey);
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  const server = () => app.getHttpServer();
+
+  const publish = (post: unknown = POST, auth = `Bearer ${KEY}`) =>
+    request(server())
+      .post('/api/v1/blog/posts')
+      .set('Authorization', auth)
+      .field('post', typeof post === 'string' ? post : JSON.stringify(post))
+      .attach('images', PNG, {
+        filename: 'editor.png',
+        contentType: 'image/png',
+      });
+
+  describe('GET /blog/posts', () => {
+    it('lists page 1 of 12 by default, without a login', async () => {
+      const res = await request(server()).get('/api/v1/blog/posts').expect(200);
+
+      expect(res.body).toEqual({ items: [], page: 1, pageSize: 12, total: 0 });
+      expect(blogService.list).toHaveBeenCalledWith(1, 12);
+    });
+
+    it('takes page and pageSize, and refuses a pageSize over 50', async () => {
+      await request(server())
+        .get('/api/v1/blog/posts?page=2&pageSize=50')
+        .expect(200);
+      expect(blogService.list).toHaveBeenCalledWith(2, 50);
+
+      await request(server()).get('/api/v1/blog/posts?pageSize=51').expect(400);
+      await request(server()).get('/api/v1/blog/posts?page=0').expect(400);
+    });
+  });
+
+  describe('GET /blog/posts/:slug', () => {
+    it('returns the post', async () => {
+      blogService.get.mockResolvedValue({ slug: 'tailor-a-cv' });
+
+      const res = await request(server())
+        .get('/api/v1/blog/posts/tailor-a-cv')
+        .expect(200);
+
+      expect(res.body).toEqual({ slug: 'tailor-a-cv' });
+      expect(blogService.get).toHaveBeenCalledWith('tailor-a-cv');
+    });
+
+    it('answers 404 for an unknown slug', async () => {
+      blogService.get.mockRejectedValue(new NotFoundException());
+
+      await request(server()).get('/api/v1/blog/posts/missing').expect(404);
+    });
+  });
+
+  describe('GET /blog/images/:slug/:file', () => {
+    it('redirects to the stored file with a 50-minute Cache-Control', async () => {
+      blogService.imageLocation.mockResolvedValue(
+        'https://api.curri-ai.com/static/blog/tailor-a-cv/id/editor.png',
+      );
+
+      const res = await request(server())
+        .get('/api/v1/blog/images/tailor-a-cv/editor.png')
+        .expect(302);
+
+      expect(res.headers.location).toBe(
+        'https://api.curri-ai.com/static/blog/tailor-a-cv/id/editor.png',
+      );
+      expect(res.headers['cache-control']).toBe(
+        BLOG_IMAGE_REDIRECT_CACHE_CONTROL,
+      );
+      expect(blogService.imageLocation).toHaveBeenCalledWith(
+        'tailor-a-cv',
+        'editor.png',
+      );
+    });
+
+    it('answers 404 for an image not on that post', async () => {
+      blogService.imageLocation.mockRejectedValue(new NotFoundException());
+
+      const res = await request(server())
+        .get('/api/v1/blog/images/tailor-a-cv/other.png')
+        .expect(404);
+      expect(res.headers.location).toBeUndefined();
+    });
+  });
+
+  describe('POST /blog/posts', () => {
+    it('publishes with the key: 201 and the post URL', async () => {
+      const res = await publish().expect(201);
+
+      expect(res.body).toEqual({
+        slug: 'tailor-a-cv',
+        url: '/blog/tailor-a-cv',
+      });
+      const [post, files] = blogService.create.mock.calls[0];
+      expect(post).toEqual(POST);
+      expect(files).toHaveLength(1);
+      expect(files[0]).toMatchObject({
+        fieldname: 'images',
+        originalname: 'editor.png',
+        mimetype: 'image/png',
+        size: PNG.length,
+      });
+      expect(Buffer.compare(files[0].buffer, PNG)).toBe(0);
+    });
+
+    it('answers 401 without the header, with another scheme or a wrong key', async () => {
+      await request(server())
+        .post('/api/v1/blog/posts')
+        .field('post', JSON.stringify(POST))
+        .expect(401);
+      await publish(POST, `Basic ${KEY}`).expect(401);
+      await publish(POST, 'Bearer wrong-key').expect(401);
+
+      expect(blogService.create).not.toHaveBeenCalled();
+    });
+
+    it('answers 401 to everyone when BLOG_PUBLISH_API_KEY is unset', async () => {
+      publishKey = undefined;
+
+      await publish().expect(401);
+      expect(blogService.create).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 for a missing, malformed or invalid post field', async () => {
+      await request(server())
+        .post('/api/v1/blog/posts')
+        .set('Authorization', `Bearer ${KEY}`)
+        .attach('images', PNG, 'editor.png')
+        .expect(400);
+      await publish('{not json').expect(400);
+      await publish({ ...POST, slug: 'Not A Slug' }).expect(400);
+
+      expect(blogService.create).not.toHaveBeenCalled();
+    });
+
+    it('answers 400, not 413, for an image over 5 MB', async () => {
+      const res = await request(server())
+        .post('/api/v1/blog/posts')
+        .set('Authorization', `Bearer ${KEY}`)
+        .field('post', JSON.stringify(POST))
+        .attach('images', Buffer.alloc(5 * 1024 * 1024 + 1), {
+          filename: 'editor.png',
+          contentType: 'image/png',
+        })
+        .expect(400);
+
+      expect(res.body.message).toMatchObject({
+        message: 'Each image must be at most 5 MB',
+      });
+      expect(blogService.create).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 for more than 20 images', async () => {
+      let req = request(server())
+        .post('/api/v1/blog/posts')
+        .set('Authorization', `Bearer ${KEY}`)
+        .field('post', JSON.stringify(POST));
+      for (let i = 0; i < 21; i++) {
+        req = req.attach('images', PNG, {
+          filename: `shot-${i}.png`,
+          contentType: 'image/png',
+        });
+      }
+
+      await req.expect(400);
+      expect(blogService.create).not.toHaveBeenCalled();
+    });
+
+    it("passes the service's 409 for a duplicate slug through", async () => {
+      blogService.create.mockRejectedValue(new ConflictException());
+
+      await publish().expect(409);
+    });
+  });
+
+  describe('DELETE /blog/posts/:slug', () => {
+    it('deletes with the key: 204', async () => {
+      await request(server())
+        .delete('/api/v1/blog/posts/tailor-a-cv')
+        .set('Authorization', `Bearer ${KEY}`)
+        .expect(204);
+
+      expect(blogService.remove).toHaveBeenCalledWith('tailor-a-cv');
+    });
+
+    it('answers 401 without the key, and 404 for an unknown slug', async () => {
+      await request(server())
+        .delete('/api/v1/blog/posts/tailor-a-cv')
+        .expect(401);
+      expect(blogService.remove).not.toHaveBeenCalled();
+
+      blogService.remove.mockRejectedValue(new NotFoundException());
+      await request(server())
+        .delete('/api/v1/blog/posts/missing')
+        .set('Authorization', `Bearer ${KEY}`)
+        .expect(404);
+    });
+  });
+});

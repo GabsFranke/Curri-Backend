@@ -1,0 +1,188 @@
+import {
+  BadRequestException,
+  Body,
+  CallHandler,
+  Controller,
+  Delete,
+  ExecutionContext,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Injectable,
+  NestInterceptor,
+  Param,
+  PayloadTooLargeException,
+  Post,
+  Query,
+  Res,
+  UploadedFiles,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiConsumes,
+  ApiFoundResponse,
+  ApiNoContentResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
+import { Observable, catchError, throwError } from 'rxjs';
+import { Public } from '../common/decorators/public.decorator';
+import { publicJobsTracker } from '../jobs/public/public-throttle.util';
+import { BlogPublishKeyGuard } from './blog-publish-key.guard';
+import { BlogService } from './blog.service';
+import {
+  BLOG_DEFAULT_PAGE_SIZE,
+  BLOG_MAX_IMAGE_BYTES,
+  BLOG_MAX_IMAGES,
+  BlogPostListQueryDto,
+  parseBlogPostField,
+  type BlogPostDetail,
+  type BlogPostList,
+  type PublishedBlogPost,
+} from './dto/blog.dto';
+
+/**
+ * The image redirect may be cached for 50 minutes: a signed URL is the same
+ * for the hour it was made in and valid for two (`getCacheableUrl`), so a
+ * cached redirect never outlives its target.
+ */
+export const BLOG_IMAGE_REDIRECT_CACHE_CONTROL = 'public, max-age=3000';
+
+/** Requests per minute per tracked client on each public blog route. */
+export const BLOG_PUBLIC_RATE_LIMIT = 300;
+
+/**
+ * The public routes' `@Throttle` options, as the public jobs routes': every
+ * throttler tracks clients with `publicJobsTracker`, and the `long` one
+ * allows {@link BLOG_PUBLIC_RATE_LIMIT} a minute. The reads are cheap and
+ * image requests reach us through the frontend's rewrite, so the limit is
+ * well above the jobs routes'.
+ */
+export const BLOG_PUBLIC_THROTTLE: Parameters<typeof Throttle>[0] = {
+  short: { getTracker: publicJobsTracker },
+  medium: { getTracker: publicJobsTracker },
+  long: {
+    limit: BLOG_PUBLIC_RATE_LIMIT,
+    ttl: 60_000,
+    getTracker: publicJobsTracker,
+  },
+};
+
+/**
+ * Multer answers a file over the size limit with a 413; the API answers
+ * every invalid image with a 400.
+ */
+@Injectable()
+export class ImageTooLargeInterceptor implements NestInterceptor {
+  intercept(
+    _context: ExecutionContext,
+    next: CallHandler,
+  ): Observable<unknown> {
+    return next
+      .handle()
+      .pipe(
+        catchError((error: unknown) =>
+          throwError(() =>
+            error instanceof PayloadTooLargeException
+              ? new BadRequestException('Each image must be at most 5 MB')
+              : error,
+          ),
+        ),
+      );
+  }
+}
+
+/**
+ * The public blog (`/blog`): reads for everyone, and publishing for the
+ * holder of `BLOG_PUBLISH_API_KEY`. Every route is `@Public()`, so no user
+ * login is asked for; `BlogPublishKeyGuard` alone protects the writes.
+ */
+@ApiTags('Blog')
+@Public()
+@Controller('blog')
+export class BlogController {
+  constructor(private readonly blogService: BlogService) {}
+
+  @Get('posts')
+  @Throttle(BLOG_PUBLIC_THROTTLE)
+  @ApiOperation({ summary: 'List blog posts, newest first' })
+  @ApiOkResponse({ description: '{ items, page, pageSize, total }' })
+  list(@Query() query: BlogPostListQueryDto): Promise<BlogPostList> {
+    return this.blogService.list(
+      query.page ?? 1,
+      query.pageSize ?? BLOG_DEFAULT_PAGE_SIZE,
+    );
+  }
+
+  @Get('posts/:slug')
+  @Throttle(BLOG_PUBLIC_THROTTLE)
+  @ApiOperation({ summary: 'Get one blog post with its markdown' })
+  @ApiNotFoundResponse({ description: 'No post with that slug' })
+  get(@Param('slug') slug: string): Promise<BlogPostDetail> {
+    return this.blogService.get(slug);
+  }
+
+  @Get('images/:slug/:file')
+  @Throttle(BLOG_PUBLIC_THROTTLE)
+  @ApiOperation({ summary: 'Redirect to a blog image' })
+  @ApiFoundResponse({ description: 'Location: the stored file' })
+  @ApiNotFoundResponse({ description: 'No such image on that post' })
+  async image(
+    @Param('slug') slug: string,
+    @Param('file') file: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const location = await this.blogService.imageLocation(slug, file);
+    res.setHeader('Cache-Control', BLOG_IMAGE_REDIRECT_CACHE_CONTROL);
+    res.redirect(HttpStatus.FOUND, location);
+  }
+
+  /**
+   * Multipart: the `post` field (JSON) and one `images` part per image, its
+   * file name the image's `file`. No multer storage is set, so files stay
+   * in memory (`file.buffer`).
+   */
+  @Post('posts')
+  @UseGuards(BlogPublishKeyGuard)
+  @UseInterceptors(
+    ImageTooLargeInterceptor,
+    FilesInterceptor('images', BLOG_MAX_IMAGES, {
+      limits: { fileSize: BLOG_MAX_IMAGE_BYTES },
+    }),
+  )
+  @ApiBearerAuth()
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Publish a blog post with its images' })
+  @ApiBadRequestResponse({ description: 'Invalid post or images' })
+  @ApiUnauthorizedResponse({ description: 'Missing or wrong key' })
+  @ApiConflictResponse({ description: 'A post with that slug exists' })
+  async create(
+    @Body('post') postField: unknown,
+    @UploadedFiles() files: Express.Multer.File[] | undefined,
+  ): Promise<PublishedBlogPost> {
+    const post = await parseBlogPostField(postField);
+    return this.blogService.create(post, files ?? []);
+  }
+
+  @Delete('posts/:slug')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(BlogPublishKeyGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Delete a blog post and its images' })
+  @ApiNoContentResponse({ description: 'Deleted' })
+  @ApiUnauthorizedResponse({ description: 'Missing or wrong key' })
+  @ApiNotFoundResponse({ description: 'No post with that slug' })
+  async remove(@Param('slug') slug: string): Promise<void> {
+    await this.blogService.remove(slug);
+  }
+}
