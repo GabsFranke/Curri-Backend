@@ -37,6 +37,11 @@ export const BLOG_IMAGE_ALT_MAX_LENGTH = 300;
 export const BLOG_IMAGE_MAX_DIMENSION = 10_000;
 export const BLOG_MAX_IMAGES = 20;
 export const BLOG_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+/**
+ * All images of one publish together: Cloud Run refuses an HTTP/1 request
+ * over 32 MiB before it reaches the app, so the images stay well under it.
+ */
+export const BLOG_MAX_TOTAL_IMAGE_BYTES = 30 * 1024 * 1024;
 export const BLOG_IMAGE_CONTENT_TYPES: readonly string[] = [
   'image/png',
   'image/jpeg',

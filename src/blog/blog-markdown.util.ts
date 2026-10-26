@@ -10,17 +10,32 @@ export function blogPostUrl(slug: string): string {
 
 const IMAGE_FILE = '[a-z0-9][a-z0-9._-]*\\.(?:png|jpe?g|webp)';
 
+/** A fenced block or a code span: matched first, so code is left as written. */
+const CODE = '(```[\\s\\S]*?```|~~~[\\s\\S]*?~~~|`[^`\\n]+`)';
+
 /**
- * Code first, so a reference shown inside a fenced block or a code span is
- * left as written; then the target of an inline link or image
- * (`](images/a.png` or `](<images/a.png>`) and of a reference definition
- * (`[id]: images/a.png`).
+ * Code, then the target of an inline link or image (`](images/a.png` or
+ * `](<images/a.png>`) and of a reference definition (`[id]: images/a.png`).
  */
 const CODE_OR_IMAGE_TARGET = new RegExp(
   [
-    '(```[\\s\\S]*?```|~~~[\\s\\S]*?~~~|`[^`\\n]+`)',
+    CODE,
     `(\\]\\(\\s*<?)images\\/(${IMAGE_FILE})(?=>?(?:\\s|\\)))`,
     `(^ {0,3}\\[[^\\]\\n]+\\]:[ \\t]*<?)images\\/(${IMAGE_FILE})(?=>?(?:\\s|$))`,
+  ].join('|'),
+  'gm',
+);
+
+/**
+ * Code, then a link, image or reference definition target that starts
+ * with `images/` or `./images/`: after the rewrite, one it could not serve
+ * (`./images/a.png`, `images/a.png?v=1`, `images/A.png`).
+ */
+const CODE_OR_LOCAL_TARGET = new RegExp(
+  [
+    CODE,
+    '\\]\\(\\s*<?((?:\\.\\/)?images\\/[^\\s)>]*)',
+    '^ {0,3}\\[[^\\]\\n]+\\]:[ \\t]*<?((?:\\.\\/)?images\\/[^\\s>]*)',
   ].join('|'),
   'gm',
 );
@@ -29,12 +44,14 @@ const CODE_OR_IMAGE_TARGET = new RegExp(
  * Points the `images/<file>` targets of a post's links and images at
  * {@link blogImageUrl}. Text that only mentions such a path, and code, is
  * not changed. Returns the files referenced, so the caller can check each
- * one was uploaded.
+ * one was uploaded, and the `images/` or `./images/` targets it could not
+ * rewrite (`unresolved`), so the caller can refuse a post that would show
+ * a broken image.
  */
 export function rewriteBlogImageRefs(
   markdown: string,
   slug: string,
-): { markdown: string; files: string[] } {
+): { markdown: string; files: string[]; unresolved: string[] } {
   const files = new Set<string>();
   const rewritten = markdown.replace(
     CODE_OR_IMAGE_TARGET,
@@ -54,5 +71,8 @@ export function rewriteBlogImageRefs(
       return `${inlinePrefix ?? definitionPrefix ?? ''}${blogImageUrl(slug, file)}`;
     },
   );
-  return { markdown: rewritten, files: [...files] };
+  const unresolved = [...rewritten.matchAll(CODE_OR_LOCAL_TARGET)].flatMap(
+    (match) => match[2] ?? match[3] ?? [],
+  );
+  return { markdown: rewritten, files: [...files], unresolved };
 }

@@ -263,6 +263,25 @@ describe('BlogService', () => {
       expect(logger.warn).toHaveBeenCalledTimes(2);
     });
 
+    it('takes images of exactly 30 MB together', async () => {
+      const images = Array.from({ length: 6 }, (_, i) => ({
+        file: `shot-${i}.png`,
+        alt: `Shot ${i}`,
+        width: 800,
+        height: 600,
+      }));
+      const files = images.map(({ file }) =>
+        upload(file, 'image/png', 5 * 1024 * 1024),
+      );
+
+      await service.create(
+        post({ images, coverImage: undefined, bodyMarkdown: 'Text' }),
+        files,
+      );
+
+      expect(storage.upload).toHaveBeenCalledTimes(6);
+    });
+
     it.each([
       [
         'an upload not in images',
@@ -308,6 +327,32 @@ describe('BlogService', () => {
         post({ bodyMarkdown: '![Gone](images/gone.png)' }),
         uploads(),
         'not in images: gone.png',
+      ],
+      [
+        'markdown linking to images/ or ./images/ targets it cannot serve',
+        post({
+          bodyMarkdown:
+            '![Editor](./images/editor.png)\n\n[board]: images/board.webp?v=2',
+        }),
+        uploads(),
+        'cannot serve: ./images/editor.png, images/board.webp?v=2',
+      ],
+      [
+        'images over 30 MB together',
+        post({
+          images: Array.from({ length: 7 }, (_, i) => ({
+            file: `shot-${i}.png`,
+            alt: `Shot ${i}`,
+            width: 800,
+            height: 600,
+          })),
+          coverImage: undefined,
+          bodyMarkdown: 'Text',
+        }),
+        Array.from({ length: 7 }, (_, i) =>
+          upload(`shot-${i}.png`, 'image/png', 4.5 * 1024 * 1024),
+        ),
+        'Images total 31.5 MB; a post takes at most 30 MB of images',
       ],
     ])(
       'answers 400 for %s, before storing anything',

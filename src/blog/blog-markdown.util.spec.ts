@@ -58,21 +58,45 @@ describe('rewriteBlogImageRefs', () => {
 
   it('leaves text, other paths and code as written', () => {
     const markdown = [
-      'Save it as images/board.png on your computer.',
+      'Save it as images/board.png or ./images/board.png on your computer.',
       '![Remote](https://example.com/images/board.png)',
-      '![Relative](./images/board.png)',
       '![Other](myimages/board.png)',
-      '![Not an image](images/notes.txt)',
-      '![Upper case](images/Board.png)',
-      'Write `![x](images/board.png)` to show it.',
+      'Write `![x](./images/board.png)` to show it.',
       '```markdown',
-      '![x](images/board.png)',
+      '![x](images/board.png?v=1)',
       '```',
       '~~~',
-      '[ref]: images/board.png',
+      '[ref]: ./images/board.png',
       '~~~',
     ].join('\n');
 
-    expect(rewrite(markdown)).toEqual({ markdown, files: [] });
+    expect(rewrite(markdown)).toEqual({ markdown, files: [], unresolved: [] });
+  });
+
+  it('reports the images/ and ./images/ targets it cannot rewrite, leaving them as written', () => {
+    const markdown = [
+      '![Relative](./images/board.png)',
+      '![Query](images/board.png?v=1)',
+      '![Not an image](images/notes.txt)',
+      '[Upper case](<images/Board.png>)',
+      '![Served](images/served.png)',
+      '[id]: ./images/ref.png "Ref"',
+      '[id2]: images/ref.png#top',
+    ].join('\n');
+
+    const result = rewrite(markdown);
+
+    expect(result.files).toEqual(['served.png']);
+    expect(result.unresolved).toEqual([
+      './images/board.png',
+      'images/board.png?v=1',
+      'images/notes.txt',
+      'images/Board.png',
+      './images/ref.png',
+      'images/ref.png#top',
+    ]);
+    expect(result.markdown).toBe(
+      markdown.replace('images/served.png', '/blog/images/my-post/served.png'),
+    );
   });
 });

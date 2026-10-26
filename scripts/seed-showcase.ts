@@ -13,11 +13,15 @@
  * and is rewritten on the next run (the profile items and the history of
  * each application are replaced); rows it did not write are left alone.
  * Dates are relative to the run, so the account always reads as recent.
- * Like `seed:demo -- --auth0-id`, it refuses an account holding profile
- * items it did not write, unless --force is passed.
  *
- * The account also has its consent given and the tutorial completed, so no
- * dialog covers the app, and the $10 starting balance of seed:demo.
+ * The account it creates has its consent given and the $10 starting
+ * balance of seed:demo (with its purchase transaction); every run marks the
+ * tutorial completed, so no dialog covers the app. An account that already
+ * exists keeps its email, balances and consent.
+ *
+ * Unless --force is passed, it refuses an existing account it did not
+ * create (no showcase credit transaction), such as a real user's, and, like
+ * `seed:demo -- --auth0-id`, one holding profile items it did not write.
  */
 
 import { createHash } from 'crypto';
@@ -782,6 +786,14 @@ const APPLICATIONS: ShowcaseApplication[] = [
 
 type Tx = Prisma.TransactionClient;
 
+/** The purchase that marks an account this script created. */
+const creditsKey = (auth0UserId: string) =>
+  `showcase-initial-credits:${auth0UserId}`;
+
+/**
+ * Creates the account with its balance, consent and purchase transaction;
+ * an existing one only gets the tutorial marked completed.
+ */
 async function seedUser(tx: Tx, auth0UserId: string) {
   const existing = await tx.appUser.findUnique({
     where: { auth0_user_id: auth0UserId },
@@ -791,43 +803,35 @@ async function seedUser(tx: Tx, auth0UserId: string) {
     ...((existing?.preferences as Prisma.JsonObject | null) ?? {}),
     tutorial: { currentStep: 'complete' },
   };
-  const balances = {
-    balance_usd_cents: INITIAL_CREDITS_CENTS,
-    purchased_balance_usd_cents: INITIAL_CREDITS_CENTS,
-    subscription_balance_usd_cents: 0,
-  };
-  const consent = {
-    terms_accepted_at: daysAgo(45),
-    privacy_accepted_at: daysAgo(45),
-  };
-  // An existing account keeps its email: it may be the one its login wrote.
-  await tx.appUser.upsert({
-    where: { auth0_user_id: auth0UserId },
-    update: { ...balances, ...consent, preferences },
-    create: {
+  if (existing) {
+    await tx.appUser.update({
+      where: { auth0_user_id: auth0UserId },
+      data: { preferences },
+    });
+    return;
+  }
+
+  await tx.appUser.create({
+    data: {
       auth0_user_id: auth0UserId,
       email: showcaseEmail(auth0UserId),
-      ...balances,
-      ...consent,
+      balance_usd_cents: INITIAL_CREDITS_CENTS,
+      purchased_balance_usd_cents: INITIAL_CREDITS_CENTS,
+      subscription_balance_usd_cents: 0,
+      terms_accepted_at: daysAgo(45),
+      privacy_accepted_at: daysAgo(45),
       preferences,
     },
   });
-
-  const idempotencyKey = `showcase-initial-credits:${auth0UserId}`;
-  const transaction = {
-    type: TransactionType.PURCHASE,
-    amount_cents: INITIAL_CREDITS_CENTS,
-    balance_after_cents: INITIAL_CREDITS_CENTS,
-    description: 'Initial demo user credits',
-    metadata: { source: 'showcase_seed_script' },
-  };
-  await tx.transaction.upsert({
-    where: { idempotency_key: idempotencyKey },
-    update: transaction,
-    create: {
+  await tx.transaction.create({
+    data: {
       auth0_user_id: auth0UserId,
-      idempotency_key: idempotencyKey,
-      ...transaction,
+      idempotency_key: creditsKey(auth0UserId),
+      type: TransactionType.PURCHASE,
+      amount_cents: INITIAL_CREDITS_CENTS,
+      balance_after_cents: INITIAL_CREDITS_CENTS,
+      description: 'Initial demo user credits',
+      metadata: { source: 'showcase_seed_script' },
     },
   });
 }
@@ -1111,6 +1115,26 @@ async function main() {
   const auth0UserId = getOpt('auth0-id') ?? DEFAULT_AUTH0_ID;
   const persona = loadPersona();
   const items = profileItems(auth0UserId, persona);
+
+  const [user, credits] = await Promise.all([
+    prisma.appUser.findUnique({
+      where: { auth0_user_id: auth0UserId },
+      select: { auth0_user_id: true },
+    }),
+    prisma.transaction.findUnique({
+      where: { idempotency_key: creditsKey(auth0UserId) },
+      select: { id: true },
+    }),
+  ]);
+  if (user && !credits && !hasFlag('force')) {
+    console.error(
+      `Refusing to seed: ${auth0UserId} is an existing account this script did not create.\n` +
+        `Seeding would add the showcase CVs, applications and jobs to it. Pass --force ` +
+        `if that is genuinely what you want.`,
+    );
+    process.exitCode = 1;
+    return;
+  }
 
   const foreignItems = await prisma.profileItemVersion.count({
     where: {

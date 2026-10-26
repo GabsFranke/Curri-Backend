@@ -22,6 +22,7 @@ import {
 import {
   BLOG_IMAGE_CONTENT_TYPES,
   BLOG_MAX_IMAGE_BYTES,
+  BLOG_MAX_TOTAL_IMAGE_BYTES,
   type BlogImageInputDto,
   type BlogPostDetail,
   type BlogPostList,
@@ -162,6 +163,11 @@ export class BlogService {
     const images = this.matchUploads(post, files);
     const listed = new Set(images.map(({ image }) => image.file));
     const body = rewriteBlogImageRefs(post.bodyMarkdown, post.slug);
+    if (body.unresolved.length > 0) {
+      throw new BadRequestException(
+        `bodyMarkdown links to images it cannot serve: ${body.unresolved.join(', ')}. Reference each image as images/<file>, with <file> one of images`,
+      );
+    }
     const unlisted = body.files.filter((file) => !listed.has(file));
     if (unlisted.length > 0) {
       throw new BadRequestException(
@@ -251,8 +257,9 @@ export class BlogService {
 
   /**
    * Each listed image with its uploaded file, in the order of `images`.
-   * Every upload must be a png, jpeg or webp listed in `images`, every
-   * listed image uploaded once, and `coverImage` one of them.
+   * Every upload must be a png, jpeg or webp of at most 5 MB listed in
+   * `images`, all of them together at most 30 MB, every listed image
+   * uploaded once, and `coverImage` one of them.
    */
   private matchUploads(
     post: CreateBlogPostDto,
@@ -283,6 +290,12 @@ export class BlogService {
         );
       }
       uploads.set(file.originalname, file);
+    }
+    const totalBytes = files.reduce((total, file) => total + file.size, 0);
+    if (totalBytes > BLOG_MAX_TOTAL_IMAGE_BYTES) {
+      throw new BadRequestException(
+        `Images total ${(totalBytes / 1024 / 1024).toFixed(1)} MB; a post takes at most 30 MB of images`,
+      );
     }
 
     if (post.coverImage !== undefined && !listed.has(post.coverImage)) {
