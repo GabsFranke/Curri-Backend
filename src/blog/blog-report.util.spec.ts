@@ -1,11 +1,5 @@
 import { escapeHtml, reportToHtml } from './blog-report.util';
 
-/** The paragraphs of the HTML, without the wrapper. */
-const paragraphs = (html: string) =>
-  [...html.matchAll(/<p style="margin:0 0 1em">([\s\S]*?)<\/p>/g)].map(
-    (match) => match[1],
-  );
-
 describe('escapeHtml', () => {
   it('escapes the characters that are markup in HTML', () => {
     expect(escapeHtml(`<b>"Tom" & 'Jerry'</b>`)).toBe(
@@ -15,53 +9,84 @@ describe('escapeHtml', () => {
 });
 
 describe('reportToHtml', () => {
-  it('escapes the text, so markup in the report is shown, not run', () => {
-    const html = reportToHtml('<script>alert("x")</script> & <img src=x>');
-
-    expect(html).not.toContain('<script>');
-    expect(html).not.toContain('<img');
-    expect(paragraphs(html)).toEqual([
-      '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &lt;img src=x&gt;',
-    ]);
-  });
-
-  it('keeps paragraphs and line breaks', () => {
+  it('renders headings, lists, emphasis and paragraphs', () => {
     const html = reportToHtml(
-      '# Report\r\nPublished today.\r\n\r\n\r\n- one\n- two\n  \nEnd',
+      [
+        '# Published',
+        '## Draft replies',
+        '### Reddit',
+        '',
+        'First line',
+        'second line',
+        '',
+        '- one',
+        '- **two**',
+      ].join('\n'),
     );
 
-    expect(paragraphs(html)).toEqual([
-      '# Report<br>\nPublished today.',
-      '- one<br>\n- two',
-      'End',
-    ]);
-  });
-
-  it('makes http(s) URLs links, leaving out the punctuation around them', () => {
-    const [line] = paragraphs(
-      reportToHtml(
-        'See https://curri-ai.com/blog/a-post. Also [the list](https://curri-ai.com/blog?page=2&q=cv), <https://example.com/x>, and http://example.org!',
-      ),
-    );
-
-    expect(line).toBe(
-      'See <a href="https://curri-ai.com/blog/a-post">https://curri-ai.com/blog/a-post</a>. ' +
-        'Also [the list](<a href="https://curri-ai.com/blog?page=2&amp;q=cv">https://curri-ai.com/blog?page=2&amp;q=cv</a>), ' +
-        '&lt;<a href="https://example.com/x">https://example.com/x</a>&gt;, ' +
-        'and <a href="http://example.org">http://example.org</a>!',
+    expect(html).toContain('<h1>Published</h1>');
+    expect(html).toContain('<h2>Draft replies</h2>');
+    expect(html).toContain('<h3>Reddit</h3>');
+    expect(html).toContain('<p>First line<br>second line</p>');
+    expect(html).toContain(
+      '<ul>\n<li>one</li>\n<li><strong>two</strong></li>\n</ul>',
     );
   });
 
-  it('links only http(s) URLs, and no quote can leave the href', () => {
-    const [line] = paragraphs(
-      reportToHtml(
-        'javascript:alert(1) ftp://example.com https://example.com/"onmouseover="x',
-      ),
+  it('sets a quote apart with a left border and padding', () => {
+    const html = reportToHtml('> A reply to post\n> on two lines');
+
+    const style = /<blockquote style="([^"]*)">/.exec(html)?.[1] ?? '';
+    expect(style).toContain('border-left:4px solid');
+    expect(style).toContain('padding:');
+    expect(html).toContain('<p>A reply to post<br>on two lines</p>');
+  });
+
+  it('makes links and bare URLs clickable, leaving out the punctuation after them', () => {
+    const html = reportToHtml(
+      'See https://curri-ai.com/blog/a-post. Also [the list](https://curri-ai.com/blog?page=2&q=cv) or write to me@example.com',
     );
 
-    expect(line).toBe(
-      'javascript:alert(1) ftp://example.com ' +
-        '<a href="https://example.com/">https://example.com/</a>&quot;onmouseover=&quot;x',
+    expect(html).toContain(
+      'See <a href="https://curri-ai.com/blog/a-post">https://curri-ai.com/blog/a-post</a>. ',
     );
+    expect(html).toContain(
+      '<a href="https://curri-ai.com/blog?page=2&amp;q=cv">the list</a>',
+    );
+    expect(html).toContain(
+      '<a href="mailto:me@example.com">me@example.com</a>',
+    );
+  });
+
+  it('shows raw HTML escaped, so the report cannot add markup', () => {
+    const html = reportToHtml(
+      '<script>alert("x")</script>\n\nInline <b>bold</b> and <img src=x onerror=alert(1)>',
+    );
+
+    expect(html).not.toMatch(/<script|<b>|<img/);
+    expect(html).toContain('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
+    expect(html).toContain(
+      'Inline &lt;b&gt;bold&lt;/b&gt; and &lt;img src=x onerror=alert(1)&gt;',
+    );
+  });
+
+  it('keeps only the text of a link that is not http(s) or mailto, and loads no image', () => {
+    const html = reportToHtml(
+      '[bad](javascript:alert(1)) ![shot](https://example.com/a.png) ![d](data:image/png;base64,AA)',
+    );
+
+    expect(html).not.toMatch(/javascript:|data:|<img/);
+    expect(html).toContain(
+      '<p>bad <a href="https://example.com/a.png">shot</a> d</p>',
+    );
+  });
+
+  it('wraps the report in a container styled inline, for Gmail', () => {
+    const html = reportToHtml('Text');
+
+    expect(html).toMatch(/^<div style="[^"]*font-size:15px[^"]*">/);
+    expect(html).toContain('max-width:680px');
+    expect(html).toContain('<p>Text</p>');
+    expect(html.endsWith('</div>')).toBe(true);
   });
 });

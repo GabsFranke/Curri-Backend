@@ -1,3 +1,5 @@
+import { Marked } from 'marked';
+
 const HTML_ESCAPES: Record<string, string> = {
   '&': '&amp;',
   '<': '&lt;',
@@ -10,40 +12,51 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char]);
 }
 
-/** An http(s) URL: up to whitespace, a quote or an angle bracket. */
-const URL_PATTERN = /https?:\/\/[^\s<>"'`]+/g;
+/** Links that open a page or a mail: no `javascript:` or `data:` target. */
+const SAFE_HREF = /^(https?:|mailto:)/i;
 
-/** Punctuation that ends a sentence or a markdown link rather than the URL. */
-const TRAILING_PUNCTUATION = /[.,;:!?)\]]+$/;
-
-/** One line as HTML: escaped, its http(s) URLs made links. */
-function lineToHtml(line: string): string {
-  let html = '';
-  let last = 0;
-  for (const match of line.matchAll(URL_PATTERN)) {
-    const url = match[0].replace(TRAILING_PUNCTUATION, '');
-    const start = match.index;
-    html += escapeHtml(line.slice(last, start));
-    html += `<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>`;
-    last = start + url.length;
-  }
-  return html + escapeHtml(line.slice(last));
-}
+const CONTAINER_STYLE =
+  "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#1f2328;max-width:680px";
+const BLOCKQUOTE_STYLE =
+  'margin:0 0 1em;padding:0.5em 1em;border-left:4px solid #d0d7de;background:#f6f8fa;color:#424a53';
 
 /**
- * The HTML version of a report: the text as written (no markdown
- * rendering), escaped, with clickable http(s) links, a paragraph per
- * blank-line-separated block and a line break per line.
+ * Markdown as email HTML (GFM, so bare URLs are links too). The report
+ * quotes text from the web, so nothing in it becomes markup of its own:
+ * raw HTML is shown escaped, a link to anything but http(s) or mailto is
+ * only its text, and an image is a link to it (no remote image loads).
+ */
+const reportMarkdown = new Marked({
+  gfm: true,
+  breaks: true,
+  renderer: {
+    html({ text }) {
+      return escapeHtml(text);
+    },
+    link({ href, tokens }) {
+      const text = this.parser.parseInline(tokens);
+      return SAFE_HREF.test(href)
+        ? `<a href="${escapeHtml(href)}">${text}</a>`
+        : text;
+    },
+    image({ href, text }) {
+      const label = escapeHtml(text || href);
+      return SAFE_HREF.test(href)
+        ? `<a href="${escapeHtml(href)}">${label}</a>`
+        : label;
+    },
+    blockquote({ tokens }) {
+      return `<blockquote style="${BLOCKQUOTE_STYLE}">\n${this.parser.parse(tokens)}</blockquote>\n`;
+    },
+  },
+});
+
+/**
+ * The HTML version of a report: its markdown rendered (headings, lists,
+ * quotes, emphasis, links) in a container with inline styles, which is
+ * what Gmail keeps.
  */
 export function reportToHtml(markdown: string): string {
-  const paragraphs = markdown
-    .replace(/\r\n?/g, '\n')
-    .split(/\n[ \t]*\n/)
-    .map((block) => block.trim())
-    .filter((block) => block.length > 0)
-    .map(
-      (block) =>
-        `<p style="margin:0 0 1em">${block.split('\n').map(lineToHtml).join('<br>\n')}</p>`,
-    );
-  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5">\n${paragraphs.join('\n')}\n</div>`;
+  const body = reportMarkdown.parse(markdown, { async: false });
+  return `<div style="${CONTAINER_STYLE}">\n${body}</div>`;
 }
