@@ -1,0 +1,15 @@
+{
+  "slug": "how-to-tailor-resume-for-each-job-fast",
+  "title": "How to Tailor Your Resume for Each Job Without Burning Out",
+  "description": "Stop rewriting your resume for every application. Use a master record, a few base versions and a five-minute pass per job, step by step in Curri.",
+  "excerpt": "Tailoring your resume does not mean rewriting it for every job. Here is a three-layer system that takes five to ten minutes per application, and how to run it in Curri.",
+  "coverImage": "cover.jpg",
+  "images": [
+    { "file": "cover.jpg", "alt": "The Jobs For You page in Curri with job search terms, the Score jobs button and the chat panel" },
+    { "file": "profile.jpg", "alt": "The My Profile page in Curri with the About Me section: name, contact details, location, professional summary and links" },
+    { "file": "my-cvs.jpg", "alt": "The My CVs page showing four CVs, each with its status, tags and number of applications" },
+    { "file": "jobs.jpg", "alt": "The Jobs For You page with search terms, the Score jobs button and job cards with Tailor CV, Apply and Score actions" },
+    { "file": "tailor-dialog.jpg", "alt": "The Tailor your CV dialog with New CV and Existing CV options, a template picker, an optional CV name and instructions for the AI" },
+    { "file": "applications.jpg", "alt": "The Applications page with follow-ups that need attention, a job search summary chart and a board of applications by stage" }
+  ]
+}

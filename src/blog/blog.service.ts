@@ -1,0 +1,421 @@
+import { randomUUID } from 'crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { LoggerService } from '../logger/logger.service';
+import {
+  STORAGE_SERVICE,
+  type StorageService,
+} from '../storage/storage.service.interface';
+import {
+  blogImageUrl,
+  blogPostUrl,
+  rewriteBlogImageRefs,
+} from './blog-markdown.util';
+import {
+  BLOG_IMAGE_CONTENT_TYPES,
+  BLOG_MAX_IMAGE_BYTES,
+  BLOG_MAX_TOTAL_IMAGE_BYTES,
+  type BlogImageInputDto,
+  type BlogPostDetail,
+  type BlogPostList,
+  type BlogPostSummary,
+  type CreateBlogPostDto,
+  type PublishedBlogPost,
+} from './dto/blog.dto';
+
+/**
+ * Cache-Control the storage serves an image with: its redirect URL is the
+ * same all hour (`getCacheableUrl`), so the browser may keep it that long.
+ */
+export const BLOG_IMAGE_CACHE_CONTROL = 'public, max-age=3600';
+
+/** The columns of a post the list and the post's head need. */
+const SUMMARY_SELECT = {
+  slug: true,
+  title: true,
+  description: true,
+  excerpt: true,
+  cover_image_file: true,
+  published_at: true,
+  updated_at: true,
+  images: { select: { file_name: true, alt: true } },
+} as const satisfies Prisma.BlogPostSelect;
+
+type SummaryRow = Prisma.BlogPostGetPayload<{ select: typeof SUMMARY_SELECT }>;
+
+/**
+ * Newest first, ties by id: the one total order the list pages through and
+ * a post's previous and next follow.
+ */
+const NEWEST_FIRST: Prisma.BlogPostOrderByWithRelationInput[] = [
+  { published_at: 'desc' },
+  { id: 'desc' },
+];
+
+/** The fields a search word is looked for in. */
+const SEARCH_FIELDS = [
+  'title',
+  'description',
+  'excerpt',
+  'body_markdown',
+] as const;
+
+/**
+ * Posts with every word in one of {@link SEARCH_FIELDS}, any case. A
+ * scan with ILIKE: enough at blog scale, so no search index.
+ */
+function searchWhere(words: string[]): Prisma.BlogPostWhereInput {
+  return {
+    AND: words.map((word) => ({
+      OR: SEARCH_FIELDS.map((field) => ({
+        [field]: { contains: word, mode: 'insensitive' },
+      })),
+    })),
+  };
+}
+
+/** A listed image and its uploaded file. */
+interface UploadedImage {
+  image: BlogImageInputDto;
+  upload: Express.Multer.File;
+}
+
+/** Prisma's unique constraint violation. */
+const isUniqueViolation = (error: unknown): boolean =>
+  error instanceof Prisma.PrismaClientKnownRequestError &&
+  error.code === 'P2002';
+
+/** Prisma's "record to delete does not exist". */
+const isMissingRecord = (error: unknown): boolean =>
+  error instanceof Prisma.PrismaClientKnownRequestError &&
+  error.code === 'P2025';
+
+const postNotFound = (slug: string) =>
+  new NotFoundException(`Blog post ${slug} not found`);
+
+/**
+ * The public blog: posts with their images, published and deleted through
+ * the key-protected routes. Images live in the storage service; the API
+ * points at them through `/blog/images/<slug>/<file>`, which redirects to
+ * the stored file.
+ */
+@Injectable()
+export class BlogService {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
+    private readonly configService: ConfigService,
+    private readonly logger: LoggerService,
+  ) {}
+
+  /** One page of the posts, or of those matching every search word. */
+  async list(
+    page: number,
+    pageSize: number,
+    words: string[] = [],
+  ): Promise<BlogPostList> {
+    const where = words.length > 0 ? searchWhere(words) : {};
+    const [posts, total] = await Promise.all([
+      this.prisma.blogPost.findMany({
+        where,
+        select: SUMMARY_SELECT,
+        orderBy: NEWEST_FIRST,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.blogPost.count({ where }),
+    ]);
+    return { items: posts.map(toSummary), page, pageSize, total };
+  }
+
+  async get(slug: string): Promise<BlogPostDetail> {
+    const post = await this.prisma.blogPost.findUnique({
+      where: { slug },
+      select: {
+        ...SUMMARY_SELECT,
+        id: true,
+        body_markdown: true,
+        images: {
+          select: { file_name: true, alt: true, width: true, height: true },
+          orderBy: { file_name: 'asc' },
+        },
+      },
+    });
+    if (!post) {
+      throw postNotFound(slug);
+    }
+    const at = post.published_at;
+    const [previous, next] = await Promise.all([
+      this.prisma.blogPost.findFirst({
+        where: {
+          OR: [
+            { published_at: { lt: at } },
+            { published_at: at, id: { lt: post.id } },
+          ],
+        },
+        orderBy: NEWEST_FIRST,
+        select: { slug: true, title: true },
+      }),
+      this.prisma.blogPost.findFirst({
+        where: {
+          OR: [
+            { published_at: { gt: at } },
+            { published_at: at, id: { gt: post.id } },
+          ],
+        },
+        orderBy: [{ published_at: 'asc' }, { id: 'asc' }],
+        select: { slug: true, title: true },
+      }),
+    ]);
+    return {
+      ...toSummary(post),
+      bodyMarkdown: post.body_markdown,
+      images: post.images.map((image) => ({
+        url: blogImageUrl(post.slug, image.file_name),
+        alt: image.alt,
+        width: image.width,
+        height: image.height,
+      })),
+      previous,
+      next,
+    };
+  }
+
+  /**
+   * The absolute URL an image redirects to. Local storage gives a relative
+   * `/static/...` URL, which is put under `BACKEND_URL`; signed cloud URLs
+   * are absolute already.
+   */
+  async imageLocation(slug: string, file: string): Promise<string> {
+    const image = await this.prisma.blogImage.findFirst({
+      where: { file_name: file, post: { slug } },
+      select: { storage_key: true },
+    });
+    if (!image) {
+      throw new NotFoundException(`Blog image ${slug}/${file} not found`);
+    }
+    const url = await this.storage.getCacheableUrl(image.storage_key);
+    if (!url.startsWith('/')) {
+      return url;
+    }
+    const backendUrl = this.configService
+      .get<string>('BACKEND_URL', 'http://localhost:3001')
+      .replace(/\/+$/, '');
+    return `${backendUrl}${url}`;
+  }
+
+  /**
+   * Publishes a post: checks the uploads against `post.images`, stores each
+   * image, then writes the post and its images in one transaction (a nested
+   * create). When the write fails, the files just stored are deleted. They
+   * go to a folder of their own (`blog/<slug>/<upload id>/`), so a publish
+   * that loses a race for the slug cannot overwrite or delete the files of
+   * the post that won it.
+   */
+  async create(
+    post: CreateBlogPostDto,
+    files: Express.Multer.File[],
+  ): Promise<PublishedBlogPost> {
+    const images = this.matchUploads(post, files);
+    const listed = new Set(images.map(({ image }) => image.file));
+    const body = rewriteBlogImageRefs(post.bodyMarkdown, post.slug);
+    if (body.unresolved.length > 0) {
+      throw new BadRequestException(
+        `bodyMarkdown links to images it cannot serve: ${body.unresolved.join(', ')}. Reference each image as images/<file>, with <file> one of images`,
+      );
+    }
+    const unlisted = body.files.filter((file) => !listed.has(file));
+    if (unlisted.length > 0) {
+      throw new BadRequestException(
+        `bodyMarkdown references images not in images: ${unlisted.join(', ')}`,
+      );
+    }
+
+    const existing = await this.prisma.blogPost.findUnique({
+      where: { slug: post.slug },
+      select: { id: true },
+    });
+    if (existing) {
+      throw duplicateSlug(post.slug);
+    }
+
+    const folder = `blog/${post.slug}/${randomUUID()}`;
+    const storageKeys: string[] = [];
+    try {
+      for (const { image, upload } of images) {
+        const stored = await this.storage.upload(
+          upload.buffer,
+          `${folder}/${image.file}`,
+          upload.mimetype,
+          { cacheControl: BLOG_IMAGE_CACHE_CONTROL },
+        );
+        storageKeys.push(stored.url);
+      }
+
+      await this.prisma.blogPost.create({
+        data: {
+          slug: post.slug,
+          title: post.title,
+          description: post.description,
+          excerpt: post.excerpt,
+          body_markdown: body.markdown,
+          cover_image_file: post.coverImage ?? null,
+          images: {
+            create: images.map(({ image, upload }, index) => ({
+              file_name: image.file,
+              storage_key: storageKeys[index],
+              content_type: upload.mimetype,
+              alt: image.alt,
+              width: image.width,
+              height: image.height,
+              bytes: upload.size,
+            })),
+          },
+        },
+      });
+    } catch (error) {
+      await this.deleteFiles(storageKeys, post.slug);
+      if (isUniqueViolation(error)) {
+        throw duplicateSlug(post.slug);
+      }
+      throw error;
+    }
+
+    this.logger.log(
+      `Published blog post ${post.slug} with ${images.length} images`,
+    );
+    return { slug: post.slug, url: blogPostUrl(post.slug) };
+  }
+
+  /** Deletes a post, its image rows (cascade) and then its stored files. */
+  async remove(slug: string): Promise<void> {
+    const post = await this.prisma.blogPost.findUnique({
+      where: { slug },
+      select: { id: true, images: { select: { storage_key: true } } },
+    });
+    if (!post) {
+      throw postNotFound(slug);
+    }
+    try {
+      await this.prisma.blogPost.delete({ where: { id: post.id } });
+    } catch (error) {
+      if (isMissingRecord(error)) {
+        throw postNotFound(slug);
+      }
+      throw error;
+    }
+    await this.deleteFiles(
+      post.images.map((image) => image.storage_key),
+      slug,
+    );
+    this.logger.log(`Deleted blog post ${slug}`);
+  }
+
+  /**
+   * Each listed image with its uploaded file, in the order of `images`.
+   * Every upload must be a png, jpeg or webp of at most 5 MB listed in
+   * `images`, all of them together at most 30 MB, every listed image
+   * uploaded once, and `coverImage` one of them.
+   */
+  private matchUploads(
+    post: CreateBlogPostDto,
+    files: Express.Multer.File[],
+  ): UploadedImage[] {
+    const images = post.images ?? [];
+    const listed = new Set(images.map((image) => image.file));
+    const uploads = new Map<string, Express.Multer.File>();
+    for (const file of files) {
+      if (!listed.has(file.originalname)) {
+        throw new BadRequestException(
+          `Uploaded file ${file.originalname} is not in images`,
+        );
+      }
+      if (uploads.has(file.originalname)) {
+        throw new BadRequestException(
+          `Uploaded file ${file.originalname} more than once`,
+        );
+      }
+      if (!BLOG_IMAGE_CONTENT_TYPES.includes(file.mimetype)) {
+        throw new BadRequestException(
+          `Image ${file.originalname} must be png, jpeg or webp, not ${file.mimetype}`,
+        );
+      }
+      if (file.size > BLOG_MAX_IMAGE_BYTES) {
+        throw new BadRequestException(
+          `Image ${file.originalname} is larger than 5 MB`,
+        );
+      }
+      uploads.set(file.originalname, file);
+    }
+    const totalBytes = files.reduce((total, file) => total + file.size, 0);
+    if (totalBytes > BLOG_MAX_TOTAL_IMAGE_BYTES) {
+      throw new BadRequestException(
+        `Images total ${(totalBytes / 1024 / 1024).toFixed(1)} MB; a post takes at most 30 MB of images`,
+      );
+    }
+
+    if (post.coverImage != null && !listed.has(post.coverImage)) {
+      throw new BadRequestException(
+        `coverImage ${post.coverImage} is not in images`,
+      );
+    }
+    const matched: UploadedImage[] = [];
+    const missing: string[] = [];
+    for (const image of images) {
+      const upload = uploads.get(image.file);
+      if (upload) {
+        matched.push({ image, upload });
+      } else {
+        missing.push(image.file);
+      }
+    }
+    if (missing.length > 0) {
+      throw new BadRequestException(
+        `Images not uploaded: ${missing.join(', ')}`,
+      );
+    }
+    return matched;
+  }
+
+  /**
+   * Deletes stored files; a failure is only logged, so it neither hides the
+   * error being handled nor undoes a delete that already happened.
+   */
+  private async deleteFiles(storageKeys: string[], slug: string) {
+    for (const storageKey of storageKeys) {
+      try {
+        await this.storage.delete(this.storage.getPathFromUrl(storageKey));
+      } catch (error) {
+        this.logger.warn(
+          `Could not delete an image file of blog post ${slug}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+  }
+}
+
+const duplicateSlug = (slug: string) =>
+  new ConflictException(`A blog post with slug ${slug} already exists`);
+
+function toSummary(post: SummaryRow): BlogPostSummary {
+  const cover = post.cover_image_file;
+  return {
+    slug: post.slug,
+    title: post.title,
+    description: post.description,
+    excerpt: post.excerpt,
+    coverImageUrl: cover ? blogImageUrl(post.slug, cover) : null,
+    coverImageAlt:
+      post.images.find((image) => image.file_name === cover)?.alt ?? null,
+    publishedAt: post.published_at.toISOString(),
+    updatedAt: post.updated_at.toISOString(),
+  };
+}

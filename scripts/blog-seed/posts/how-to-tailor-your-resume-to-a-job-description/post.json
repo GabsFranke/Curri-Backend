@@ -1,0 +1,17 @@
+{
+  "slug": "how-to-tailor-your-resume-to-a-job-description",
+  "title": "How to Tailor Your Resume to a Job Description Without Starting Over",
+  "description": "How to tailor your resume to a job description fast: keep one master profile, target the must-haves, make a fitted copy and track which one you sent.",
+  "excerpt": "Rewriting your resume for every application is slow, and one generic copy rarely works. Here is a five-step routine for tailoring each resume in Curri without starting from scratch.",
+  "coverImage": "cover.jpg",
+  "images": [
+    { "file": "cover.jpg", "alt": "The Tailor your CV dialog in Curri's Jobs For You page, with New CV selected, a template menu, an optional CV name and an Instructions for the AI field" },
+    { "file": "profile.png", "alt": "The My Profile page of a demo account, with the About Me section showing name, contact details, professional summary and links, and the PDF import button at the top right" },
+    { "file": "job-details.png", "alt": "A job's details in Jobs For You: title, company, location, salary and experience chips, Apply and Tailor CV buttons, a How you match box with a See how you match button, and the full job description" },
+    { "file": "tailor-existing-cv.png", "alt": "The Tailor your CV dialog with Existing CV selected, a Choose a CV menu, a note that the job title, company, description and link are written onto this CV, and an optional Instructions for the AI field" },
+    { "file": "duplicate-cv.png", "alt": "The My CVs page with four CVs from a demo account and the More menu open on one of them, showing Open, Applications, Duplicate, Archive and Delete" },
+    { "file": "cv-generator.png", "alt": "The CV Generator panel with fields for Job Description (required), Job Title, Company Name, Job Post Link and optional Instructions for the AI, plus Clear and Generate CV buttons" },
+    { "file": "tailored-cv-editor.png", "alt": "A tailored CV for a full stack developer role open in the Curri editor, with the toolbar above it and the chat panel on the right" },
+    { "file": "applications-cv-filter.png", "alt": "The Applications page of a demo account with the CV filter menu open, listing All CVs, No CV and each CV by name, above a Needs attention list and a job search summary chart" }
+  ]
+}
