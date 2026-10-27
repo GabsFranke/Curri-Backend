@@ -512,7 +512,8 @@ export function showcaseChats(sources: ChatSources): ShowcaseChat[] {
         kind: 'tool',
         agent,
         tool: 'add_skill_category',
-        message: `Adding your ${category.category_name.toLowerCase()} skills`,
+        // "UI engineering" keeps its acronym; "Frameworks" reads "frameworks".
+        message: `Adding your ${category.category_name.replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())} skills`,
         input: {
           cvId: cobaltuneCvId,
           skill_category: category as Prisma.InputJsonObject,
