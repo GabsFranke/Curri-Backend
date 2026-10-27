@@ -20,8 +20,10 @@ import { ConflictException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../database/prisma.service';
+import type { EmailService } from '../email/email.service';
 import type { LoggerService } from '../logger/logger.service';
 import type { StorageService } from '../storage/storage.service.interface';
+import { BlogReportService } from './blog-report.service';
 import { BlogService } from './blog.service';
 import type { CreateBlogPostDto } from './dto/blog.dto';
 
@@ -367,5 +369,44 @@ describe('Blog on a real database (5899)', () => {
       );
     }
     await expect(service.remove(slug)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('keeps each report with its post and lists them newest first, a resent one replacing the old', async () => {
+    const reports = new BlogReportService(
+      prisma as unknown as PrismaService,
+      {
+        sendGenericEmail: jest.fn().mockResolvedValue({}),
+      } as unknown as EmailService,
+      {
+        get: (name: string) =>
+          name === 'BLOG_REPORT_EMAIL' ? 'owner@example.test' : undefined,
+      } as unknown as ConfigService,
+      {
+        log: jest.fn(),
+        warn: jest.fn(),
+        error: jest.fn(),
+      } as unknown as LoggerService,
+    );
+    const [first, second, silent] = ['first', 'second', 'silent'].map(
+      (name) => `${SLUG_PREFIX}-report-${name}`,
+    );
+    for (const slug of [first, second, silent]) {
+      await service.create(post(slug), [file('cover.png'), file('shot.png')]);
+    }
+
+    await reports.send(first, '# First report');
+    await reports.send(second, '# Second report');
+    await reports.send(first, '# First report, sent again');
+
+    const ours = (await reports.list(50)).items.filter((item) =>
+      item.slug.startsWith(SLUG_PREFIX),
+    );
+    expect(ours.map((item) => [item.slug, item.markdown])).toEqual([
+      [first, '# First report, sent again'],
+      [second, '# Second report'],
+    ]);
+    expect(ours.every((item) => item.reportedAt >= item.publishedAt)).toBe(
+      true,
+    );
   });
 });

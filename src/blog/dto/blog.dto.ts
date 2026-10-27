@@ -265,6 +265,38 @@ export interface SentBlogReport {
   previewUrl?: string;
 }
 
+export const BLOG_REPORTS_DEFAULT_LIMIT = 20;
+export const BLOG_REPORTS_MAX_LIMIT = 50;
+
+/** Query of `GET /blog/reports`. */
+export class BlogReportListQueryDto {
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: BLOG_REPORTS_MAX_LIMIT,
+    default: BLOG_REPORTS_DEFAULT_LIMIT,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(BLOG_REPORTS_MAX_LIMIT)
+  limit?: number;
+}
+
+/** One stored report: the post it is about and its markdown. */
+export interface BlogReportEntry {
+  slug: string;
+  title: string;
+  publishedAt: string;
+  reportedAt: string;
+  markdown: string;
+}
+
+/** `GET /blog/reports`: the latest reports, newest first. */
+export interface BlogReportList {
+  items: BlogReportEntry[];
+}
+
 export interface PublishedBlogPost {
   slug: string;
   /** `/blog/<slug>` */

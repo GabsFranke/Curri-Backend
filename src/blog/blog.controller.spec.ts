@@ -52,7 +52,10 @@ async function createApp(
   throttlers: Parameters<typeof ThrottlerModule.forRoot>[0] = [
     { name: 'long', ttl: 60_000, limit: 200 },
   ],
-  reportService: { send: jest.Mock } = { send: jest.fn() },
+  reportService: { send: jest.Mock; list: jest.Mock } = {
+    send: jest.fn(),
+    list: jest.fn(),
+  },
 ): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({
     imports: [ThrottlerModule.forRoot(throttlers)],
@@ -91,7 +94,7 @@ async function createApp(
 describe('BlogController (HTTP)', () => {
   let app: INestApplication;
   let blogService: BlogServiceMock;
-  let reportService: { send: jest.Mock };
+  let reportService: { send: jest.Mock; list: jest.Mock };
   let publishKey: string | undefined;
 
   beforeEach(async () => {
@@ -107,7 +110,10 @@ describe('BlogController (HTTP)', () => {
         .mockResolvedValue({ slug: 'tailor-a-cv', url: '/blog/tailor-a-cv' }),
       remove: jest.fn().mockResolvedValue(undefined),
     };
-    reportService = { send: jest.fn().mockResolvedValue({ sent: true }) };
+    reportService = {
+      send: jest.fn().mockResolvedValue({ sent: true }),
+      list: jest.fn().mockResolvedValue({ items: [] }),
+    };
     app = await createApp(
       blogService,
       () => publishKey,
@@ -393,6 +399,48 @@ describe('BlogController (HTTP)', () => {
 
       reportService.send.mockRejectedValueOnce(new BadGatewayException());
       await report({ markdown: '# Report' }).expect(502);
+    });
+  });
+
+  describe('GET /blog/reports', () => {
+    const reports = (query = '', auth = `Bearer ${KEY}`) =>
+      request(server())
+        .get(`/api/v1/blog/reports${query}`)
+        .set('Authorization', auth);
+
+    it('lists the latest 20 reports with the key, or as many as limit asks', async () => {
+      const items = [
+        {
+          slug: 'tailor-a-cv',
+          title: 'Tailor a CV',
+          publishedAt: '2026-10-20T10:00:00.000Z',
+          reportedAt: '2026-10-20T10:05:00.000Z',
+          markdown: '# Report',
+        },
+      ];
+      reportService.list.mockResolvedValue({ items });
+
+      const res = await reports().expect(200);
+      expect(res.body).toEqual({ items });
+      expect(reportService.list).toHaveBeenCalledWith(20);
+
+      await reports('?limit=5').expect(200);
+      expect(reportService.list).toHaveBeenLastCalledWith(5);
+    });
+
+    it('answers 400 for a limit outside 1 to 50', async () => {
+      await reports('?limit=0').expect(400);
+      await reports('?limit=51').expect(400);
+      expect(reportService.list).not.toHaveBeenCalled();
+    });
+
+    it('answers 401 without the key, with a wrong one, or while the key is unset', async () => {
+      await request(server()).get('/api/v1/blog/reports').expect(401);
+      await reports('', 'Bearer wrong-key').expect(401);
+      publishKey = undefined;
+      await reports().expect(401);
+
+      expect(reportService.list).not.toHaveBeenCalled();
     });
   });
 

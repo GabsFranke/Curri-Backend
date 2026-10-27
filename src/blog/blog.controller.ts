@@ -47,12 +47,15 @@ import {
   BLOG_DEFAULT_PAGE_SIZE,
   BLOG_MAX_IMAGE_BYTES,
   BLOG_MAX_IMAGES,
+  BLOG_REPORTS_DEFAULT_LIMIT,
   BlogPostListQueryDto,
   blogSearchWords,
   parseBlogPostField,
   type BlogPostDetail,
   type BlogPostList,
   BlogReportDto,
+  BlogReportListQueryDto,
+  type BlogReportList,
   type PublishedBlogPost,
   type SentBlogReport,
 } from './dto/blog.dto';
@@ -211,6 +214,22 @@ export class BlogController {
     @Body() body: BlogReportDto,
   ): Promise<SentBlogReport> {
     return this.blogReportService.send(slug, body.markdown);
+  }
+
+  /** For the agent: which threads and sources earlier runs used. */
+  @Get('reports')
+  @UseGuards(BlogPublishKeyGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "The agent's latest reports, newest first" })
+  @ApiOkResponse({
+    description:
+      '{ items: [{ slug, title, publishedAt, reportedAt, markdown }] }',
+  })
+  @ApiUnauthorizedResponse({ description: 'Missing or wrong key' })
+  listReports(@Query() query: BlogReportListQueryDto): Promise<BlogReportList> {
+    return this.blogReportService.list(
+      query.limit ?? BLOG_REPORTS_DEFAULT_LIMIT,
+    );
   }
 
   @Delete('posts/:slug')

@@ -14,7 +14,9 @@ const REPORT =
 
 describe('BlogReportService', () => {
   let recipient: string | undefined;
-  let prisma: { blogPost: { findUnique: jest.Mock } };
+  let prisma: {
+    blogPost: { findUnique: jest.Mock; update: jest.Mock; findMany: jest.Mock };
+  };
   let email: { sendGenericEmail: jest.Mock };
   let logger: { log: jest.Mock; warn: jest.Mock; error: jest.Mock };
   let service: BlogReportService;
@@ -24,6 +26,8 @@ describe('BlogReportService', () => {
     prisma = {
       blogPost: {
         findUnique: jest.fn().mockResolvedValue({ title: 'Tailor a CV' }),
+        update: jest.fn().mockResolvedValue({}),
+        findMany: jest.fn().mockResolvedValue([]),
       },
     };
     email = { sendGenericEmail: jest.fn().mockResolvedValue({}) };
@@ -49,6 +53,10 @@ describe('BlogReportService', () => {
     expect(prisma.blogPost.findUnique).toHaveBeenCalledWith({
       where: { slug: 'tailor-a-cv' },
       select: { title: true },
+    });
+    expect(prisma.blogPost.update).toHaveBeenCalledWith({
+      where: { slug: 'tailor-a-cv' },
+      data: { report_markdown: REPORT, reported_at: expect.any(Date) as Date },
     });
     expect(email.sendGenericEmail).toHaveBeenCalledTimes(1);
     const [to, subject, text, html] = email.sendGenericEmail.mock
@@ -81,6 +89,7 @@ describe('BlogReportService', () => {
       );
     }
     expect(prisma.blogPost.findUnique).not.toHaveBeenCalled();
+    expect(prisma.blogPost.update).not.toHaveBeenCalled();
     expect(email.sendGenericEmail).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('BLOG_REPORT_EMAIL is not set'),
@@ -93,10 +102,11 @@ describe('BlogReportService', () => {
     await expect(service.send('missing', REPORT)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+    expect(prisma.blogPost.update).not.toHaveBeenCalled();
     expect(email.sendGenericEmail).not.toHaveBeenCalled();
   });
 
-  it('answers 502 when sending fails, logging the error but not returning it', async () => {
+  it('answers 502 when sending fails, with the report kept, logging the error but not returning it', async () => {
     email.sendGenericEmail.mockRejectedValue(
       new Error('Invalid login: 535 smtp.example.com credentials rejected'),
     );
@@ -106,9 +116,46 @@ describe('BlogReportService', () => {
       .catch((e: unknown) => e)) as BadGatewayException;
 
     expect(error).toBeInstanceOf(BadGatewayException);
+    expect(prisma.blogPost.update).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(error.getResponse())).not.toContain('smtp');
     expect(logger.error).toHaveBeenCalledWith(
       expect.stringContaining('535 smtp.example.com'),
     );
+  });
+
+  it('lists the kept reports, newest first, with their posts', async () => {
+    prisma.blogPost.findMany.mockResolvedValue([
+      {
+        slug: 'tailor-a-cv',
+        title: 'Tailor a CV',
+        published_at: new Date('2026-10-20T10:00:00.000Z'),
+        reported_at: new Date('2026-10-20T10:05:00.000Z'),
+        report_markdown: REPORT,
+      },
+    ]);
+
+    await expect(service.list(20)).resolves.toEqual({
+      items: [
+        {
+          slug: 'tailor-a-cv',
+          title: 'Tailor a CV',
+          publishedAt: '2026-10-20T10:00:00.000Z',
+          reportedAt: '2026-10-20T10:05:00.000Z',
+          markdown: REPORT,
+        },
+      ],
+    });
+    expect(prisma.blogPost.findMany).toHaveBeenCalledWith({
+      where: { report_markdown: { not: null } },
+      orderBy: { reported_at: 'desc' },
+      take: 20,
+      select: {
+        slug: true,
+        title: true,
+        published_at: true,
+        reported_at: true,
+        report_markdown: true,
+      },
+    });
   });
 });

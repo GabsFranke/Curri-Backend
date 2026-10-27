@@ -9,12 +9,14 @@ import { PrismaService } from '../database/prisma.service';
 import { EmailService } from '../email/email.service';
 import { LoggerService } from '../logger/logger.service';
 import { reportToHtml } from './blog-report.util';
-import type { SentBlogReport } from './dto/blog.dto';
+import type { BlogReportList, SentBlogReport } from './dto/blog.dto';
 
 /**
  * Emails the blog agent's report on a post it published to
- * `BLOG_REPORT_EMAIL`. The recipient comes from the environment only, so
- * the publish key cannot be used to send mail anywhere else.
+ * `BLOG_REPORT_EMAIL`, and keeps it with the post. The recipient comes from
+ * the environment only, so the publish key cannot be used to send mail
+ * anywhere else. Later runs read the kept reports (`list`) to see which
+ * threads and sources earlier ones used.
  */
 @Injectable()
 export class BlogReportService {
@@ -40,6 +42,13 @@ export class BlogReportService {
       throw new NotFoundException(`Blog post ${slug} not found`);
     }
 
+    // Kept before the email goes out, so a failed send still leaves it on
+    // record; a report sent again replaces the earlier one.
+    await this.prisma.blogPost.update({
+      where: { slug },
+      data: { report_markdown: markdown, reported_at: new Date() },
+    });
+
     let previewUrl: string | undefined;
     try {
       ({ previewUrl } = await this.emailService.sendGenericEmail(
@@ -58,5 +67,30 @@ export class BlogReportService {
 
     this.logger.log(`Sent the blog report for ${slug}`);
     return previewUrl ? { sent: true, previewUrl } : { sent: true };
+  }
+
+  /** The latest `limit` kept reports, newest first. */
+  async list(limit: number): Promise<BlogReportList> {
+    const posts = await this.prisma.blogPost.findMany({
+      where: { report_markdown: { not: null } },
+      orderBy: { reported_at: 'desc' },
+      take: limit,
+      select: {
+        slug: true,
+        title: true,
+        published_at: true,
+        reported_at: true,
+        report_markdown: true,
+      },
+    });
+    return {
+      items: posts.map((post) => ({
+        slug: post.slug,
+        title: post.title,
+        publishedAt: post.published_at.toISOString(),
+        reportedAt: (post.reported_at ?? post.published_at).toISOString(),
+        markdown: post.report_markdown ?? '',
+      })),
+    };
   }
 }
