@@ -211,6 +211,21 @@ describe('BlogService', () => {
       });
     });
 
+    it('takes a null coverImage as no cover', async () => {
+      await service.create(
+        post({
+          bodyMarkdown: 'Text only',
+          coverImage: null,
+          images: undefined,
+        }),
+        [],
+      );
+
+      expect(prisma.blogPost.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ cover_image_file: null }),
+      });
+    });
+
     it('answers 409 for a slug in use, before uploading anything', async () => {
       prisma.blogPost.findUnique.mockResolvedValue({ id: 'existing' });
 

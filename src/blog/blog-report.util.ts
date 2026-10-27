@@ -23,16 +23,24 @@ const BLOCKQUOTE_STYLE =
 /**
  * Markdown as email HTML (GFM, so bare URLs are links too). The report
  * quotes text from the web, so nothing in it becomes markup of its own:
- * raw HTML is shown escaped, a link to anything but http(s) or mailto is
- * only its text, and an image is a link to it (no remote image loads).
+ * raw HTML is not parsed as HTML at all, so it is text and escaped as
+ * text, a link to anything but http(s) or mailto is only its text, and an
+ * image is a link to it (no remote image loads). Not parsing it matters:
+ * an HTML token for an opening `<pre>`, `<code>`, `<kbd>` or `<script>`
+ * makes marked emit the text after it unescaped, to the end of the report.
  */
 const reportMarkdown = new Marked({
   gfm: true,
   breaks: true,
-  renderer: {
-    html({ text }) {
-      return escapeHtml(text);
+  tokenizer: {
+    html() {
+      return undefined;
     },
+    tag() {
+      return undefined;
+    },
+  },
+  renderer: {
     link({ href, tokens }) {
       const text = this.parser.parseInline(tokens);
       return SAFE_HREF.test(href)

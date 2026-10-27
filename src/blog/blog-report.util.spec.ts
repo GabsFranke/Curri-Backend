@@ -70,6 +70,20 @@ describe('reportToHtml', () => {
     );
   });
 
+  it('keeps escaping the text after a quoted <kbd>, <code>, <pre> or <script>', () => {
+    for (const tag of ['kbd', 'code', 'pre', 'script']) {
+      const html = reportToHtml(
+        `A quote: <${tag}>\n\nLater with <img src=//evil.example/t.png and a<b`,
+      );
+
+      expect(html).not.toMatch(/<img|<b|<kbd|<code|<pre|<script/);
+      expect(html).toContain(`A quote: &lt;${tag}&gt;`);
+      expect(html).toContain(
+        'Later with &lt;img src=//evil.example/t.png and a&lt;b',
+      );
+    }
+  });
+
   it('keeps only the text of a link that is not http(s) or mailto, and loads no image', () => {
     const html = reportToHtml(
       '[bad](javascript:alert(1)) ![shot](https://example.com/a.png) ![d](data:image/png;base64,AA)',

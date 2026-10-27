@@ -109,11 +109,11 @@ export class CreateBlogPostDto {
   @MaxLength(BLOG_BODY_MAX_LENGTH)
   bodyMarkdown: string;
 
-  /** The `file` of one of `images`; none = no cover. */
+  /** The `file` of one of `images`; none or null = no cover. */
   @IsOptional()
   @IsString()
   @Matches(BLOG_IMAGE_FILE_PATTERN)
-  coverImage?: string;
+  coverImage?: string | null;
 
   @IsOptional()
   @IsArray()

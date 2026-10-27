@@ -150,7 +150,8 @@ export class BlogController {
   /**
    * Not throttled: image requests reach us through the frontend's rewrite,
    * so every visitor would share one client's limit (a post with 6 images
-   * would stop loading at about 50 page views a minute). Every throttler of
+   * would stop loading at about 33 page views a minute, the global 200
+   * requests a minute over 6). Every throttler of
    * `ThrottlerModule.forRoot` in app.module is skipped.
    */
   @Get('images/:slug/:file')

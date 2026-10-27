@@ -362,7 +362,7 @@ export class BlogService {
       );
     }
 
-    if (post.coverImage !== undefined && !listed.has(post.coverImage)) {
+    if (post.coverImage != null && !listed.has(post.coverImage)) {
       throw new BadRequestException(
         `coverImage ${post.coverImage} is not in images`,
       );
