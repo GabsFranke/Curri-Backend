@@ -249,6 +249,22 @@ export interface BlogPostDetail extends BlogPostSummary {
   next: BlogPostLink | null;
 }
 
+export const BLOG_REPORT_MAX_LENGTH = 50_000;
+
+/** Body of `POST /blog/posts/:slug/report`: the agent's report, in markdown. */
+export class BlogReportDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(BLOG_REPORT_MAX_LENGTH)
+  markdown: string;
+}
+
+export interface SentBlogReport {
+  sent: true;
+  /** The message on Ethereal, when the email service uses its test account (local development). */
+  previewUrl?: string;
+}
+
 export interface PublishedBlogPost {
   slug: string;
   /** `/blog/<slug>` */

@@ -311,13 +311,15 @@ export class EmailService {
    * @param subject - Email subject
    * @param text - Plain text content
    * @param html - HTML content
+   * @returns `previewUrl`: where to read the message when it went to the
+   *   development test account (Ethereal); absent for a real transport
    */
   async sendGenericEmail(
     to: string,
     subject: string,
     text: string,
     html: string,
-  ): Promise<void> {
+  ): Promise<{ previewUrl?: string }> {
     try {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const info: nodemailer.SentMessageInfo = await this.transporter.sendMail({
@@ -333,14 +335,13 @@ export class EmailService {
         `Generic email sent to ${to}. Subject: "${subject}". Message ID: ${String(info.messageId)}`,
       );
 
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+      const previewUrl = nodemailer.getTestMessageUrl(info) || undefined;
       // Log preview URL for development
-      if (process.env.NODE_ENV === 'development') {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-        const previewUrl = nodemailer.getTestMessageUrl(info);
-        if (previewUrl) {
-          this.logger.log(`Preview URL: ${String(previewUrl)}`);
-        }
+      if (previewUrl && process.env.NODE_ENV === 'development') {
+        this.logger.log(`Preview URL: ${previewUrl}`);
       }
+      return previewUrl ? { previewUrl } : {};
     } catch (error) {
       this.logger.error(
         `Failed to send generic email to ${to}: ${error instanceof Error ? error.message : String(error)}`,

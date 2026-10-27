@@ -1,7 +1,9 @@
 import {
+  BadGatewayException,
   ConflictException,
   INestApplication,
   NotFoundException,
+  ServiceUnavailableException,
   ValidationPipe,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -17,6 +19,7 @@ import {
   BlogController,
 } from './blog.controller';
 import { BlogPublishKeyGuard } from './blog-publish-key.guard';
+import { BlogReportService } from './blog-report.service';
 import { BlogService } from './blog.service';
 import { JOBS_SSR_KEY_HEADER } from '../jobs/public/public-throttle.util';
 
@@ -49,6 +52,7 @@ async function createApp(
   throttlers: Parameters<typeof ThrottlerModule.forRoot>[0] = [
     { name: 'long', ttl: 60_000, limit: 200 },
   ],
+  reportService: { send: jest.Mock } = { send: jest.fn() },
 ): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({
     imports: [ThrottlerModule.forRoot(throttlers)],
@@ -56,6 +60,7 @@ async function createApp(
     providers: [
       { provide: APP_GUARD, useClass: CustomThrottlerGuard },
       { provide: BlogService, useValue: blogService },
+      { provide: BlogReportService, useValue: reportService },
       {
         provide: ConfigService,
         useValue: {
@@ -86,6 +91,7 @@ async function createApp(
 describe('BlogController (HTTP)', () => {
   let app: INestApplication;
   let blogService: BlogServiceMock;
+  let reportService: { send: jest.Mock };
   let publishKey: string | undefined;
 
   beforeEach(async () => {
@@ -101,7 +107,13 @@ describe('BlogController (HTTP)', () => {
         .mockResolvedValue({ slug: 'tailor-a-cv', url: '/blog/tailor-a-cv' }),
       remove: jest.fn().mockResolvedValue(undefined),
     };
-    app = await createApp(blogService, () => publishKey);
+    reportService = { send: jest.fn().mockResolvedValue({ sent: true }) };
+    app = await createApp(
+      blogService,
+      () => publishKey,
+      undefined,
+      reportService,
+    );
   });
 
   afterEach(async () => {
@@ -311,6 +323,76 @@ describe('BlogController (HTTP)', () => {
       blogService.create.mockRejectedValue(new ConflictException());
 
       await publish().expect(409);
+    });
+  });
+
+  describe('POST /blog/posts/:slug/report', () => {
+    const report = (body: unknown, auth = `Bearer ${KEY}`) =>
+      request(server())
+        .post('/api/v1/blog/posts/tailor-a-cv/report')
+        .set('Authorization', auth)
+        .send(body as object);
+
+    it('sends the report with the key: 202 { sent: true }', async () => {
+      const res = await report({ markdown: '# Report' }).expect(202);
+
+      expect(res.body).toEqual({ sent: true });
+      expect(reportService.send).toHaveBeenCalledWith(
+        'tailor-a-cv',
+        '# Report',
+      );
+    });
+
+    it('passes the preview URL of a test-account message through', async () => {
+      reportService.send.mockResolvedValue({
+        sent: true,
+        previewUrl: 'https://ethereal.email/message/abc',
+      });
+
+      const res = await report({ markdown: '# Report' }).expect(202);
+
+      expect(res.body).toEqual({
+        sent: true,
+        previewUrl: 'https://ethereal.email/message/abc',
+      });
+    });
+
+    it('answers 401 without the key, with a wrong one, or while the key is unset', async () => {
+      await request(server())
+        .post('/api/v1/blog/posts/tailor-a-cv/report')
+        .send({ markdown: '# Report' })
+        .expect(401);
+      await report({ markdown: '# Report' }, 'Bearer wrong-key').expect(401);
+      publishKey = undefined;
+      await report({ markdown: '# Report' }).expect(401);
+
+      expect(reportService.send).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 for missing, empty or too long markdown, and for a recipient in the body', async () => {
+      await report({}).expect(400);
+      await report({ markdown: '' }).expect(400);
+      await report({ markdown: 'x'.repeat(50_001) }).expect(400);
+      await report({
+        markdown: '# Report',
+        to: 'someone@example.com',
+      }).expect(400);
+      await report({ markdown: 'x'.repeat(50_000) }).expect(202);
+
+      expect(reportService.send).toHaveBeenCalledTimes(1);
+    });
+
+    it("passes the service's 404, 503 and 502 through", async () => {
+      reportService.send.mockRejectedValueOnce(new NotFoundException());
+      await report({ markdown: '# Report' }).expect(404);
+
+      reportService.send.mockRejectedValueOnce(
+        new ServiceUnavailableException(),
+      );
+      await report({ markdown: '# Report' }).expect(503);
+
+      reportService.send.mockRejectedValueOnce(new BadGatewayException());
+      await report({ markdown: '# Report' }).expect(502);
     });
   });
 

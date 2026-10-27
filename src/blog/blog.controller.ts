@@ -21,6 +21,7 @@ import {
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import {
+  ApiAcceptedResponse,
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
@@ -40,6 +41,7 @@ import { Public } from '../common/decorators/public.decorator';
 import { SkipThrottleForSsr } from '../common/guards/throttle.guard';
 import { publicJobsTracker } from '../jobs/public/public-throttle.util';
 import { BlogPublishKeyGuard } from './blog-publish-key.guard';
+import { BlogReportService } from './blog-report.service';
 import { BlogService } from './blog.service';
 import {
   BLOG_DEFAULT_PAGE_SIZE,
@@ -50,7 +52,9 @@ import {
   parseBlogPostField,
   type BlogPostDetail,
   type BlogPostList,
+  BlogReportDto,
   type PublishedBlogPost,
+  type SentBlogReport,
 } from './dto/blog.dto';
 
 /**
@@ -114,7 +118,10 @@ export class ImageTooLargeInterceptor implements NestInterceptor {
 @Public()
 @Controller('blog')
 export class BlogController {
-  constructor(private readonly blogService: BlogService) {}
+  constructor(
+    private readonly blogService: BlogService,
+    private readonly blogReportService: BlogReportService,
+  ) {}
 
   @Get('posts')
   @Throttle(BLOG_PUBLIC_THROTTLE)
@@ -186,6 +193,23 @@ export class BlogController {
   ): Promise<PublishedBlogPost> {
     const post = await parseBlogPostField(postField);
     return this.blogService.create(post, files ?? []);
+  }
+
+  @Post('posts/:slug/report')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @UseGuards(BlogPublishKeyGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "Email the agent's report on a post to BLOG_REPORT_EMAIL",
+  })
+  @ApiAcceptedResponse({ description: '{ sent: true, previewUrl? }' })
+  @ApiUnauthorizedResponse({ description: 'Missing or wrong key' })
+  @ApiNotFoundResponse({ description: 'No post with that slug' })
+  report(
+    @Param('slug') slug: string,
+    @Body() body: BlogReportDto,
+  ): Promise<SentBlogReport> {
+    return this.blogReportService.send(slug, body.markdown);
   }
 
   @Delete('posts/:slug')
