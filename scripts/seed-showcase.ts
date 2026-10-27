@@ -1,9 +1,15 @@
 /**
  * Seeds one showcase account for screenshots of the app: Maya Patel's
  * profile from demo-personas.json, four CVs in four templates, eight job
- * applications across the board, and a Jobs For You search with the
- * fixture postings (two of them saved). No LLM, network or job site call:
+ * applications across the board, a Jobs For You search with the fixture
+ * postings (two of them saved, all scored: seed-showcase-matches.ts),
+ * three finished chat conversations (seed-showcase-chats.ts) and the usage
+ * charges of those chats and scores. No LLM, network or job site call:
  * everything is written straight to the database, in one transaction.
+ *
+ * The chat panel opens a new empty chat on a fresh page load; it shows a
+ * seeded conversation once it is opened from History (blog-agent's
+ * shot.mjs --login opens the newest one).
  *
  *   npm run seed:showcase -- --auth0-id=<sub>   (default auth0|demo-showcase)
  *
@@ -46,9 +52,18 @@ import {
 import { nextApplicationStage } from '../src/cv/cv-application-stage.util';
 import { cvSeniority } from '../src/cv/cv-seniority.util';
 import { JOBS_FOR_YOU_SOURCE } from '../src/cv/dto/applications.dto';
+import { MATCH_CHARGE_DESCRIPTION } from '../src/jobs/dashboard/core/jobs-dashboard.constants';
+import {
+  MATCH_SCORE_VERSION,
+  MATCH_SCORER_VERSION,
+} from '../src/jobs/shared/matching/match-judge.reply';
+import { profileFingerprint } from '../src/jobs/shared/matching/profile-input';
 import { listingToPostingData } from '../src/jobs/shared/postings/posting.mapper';
 import { FIXTURE_JOBS } from '../src/jobs/shared/providers/fixture-jobs.data';
 import { FIXTURE_SOURCE } from '../src/jobs/shared/providers/fixture.provider';
+import { toMatchTier } from '../src/jobs/types/job-search.types';
+import { chatRows, showcaseChats } from './seed-showcase-chats';
+import { MATCHES } from './seed-showcase-matches';
 
 const prisma = new PrismaClient();
 
@@ -113,6 +128,17 @@ function loadPersona(): DemoPersona {
 const showcaseEmail = (auth0UserId: string) =>
   `${auth0UserId.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}@showcase.curri.demo`;
 
+/** The persona's About Me item, from its contact fields. */
+const aboutMe = (persona: DemoPersona): Prisma.InputJsonObject => ({
+  name: persona.name,
+  lastName: persona.lastName,
+  email: persona.email,
+  phone: persona.phone,
+  location: persona.location,
+  description: persona.summary,
+  links: persona.links,
+});
+
 /**
  * The persona's profile items, one ACTIVE version each, written as
  * seed-new-personas.ts writes them (About Me from the persona's contact
@@ -121,20 +147,7 @@ const showcaseEmail = (auth0UserId: string) =>
  */
 function profileItems(auth0UserId: string, persona: DemoPersona) {
   const sections: [SectionType, Prisma.InputJsonObject[]][] = [
-    [
-      SectionType.ABOUT_ME,
-      [
-        {
-          name: persona.name,
-          lastName: persona.lastName,
-          email: persona.email,
-          phone: persona.phone,
-          location: persona.location,
-          description: persona.summary,
-          links: persona.links,
-        },
-      ],
-    ],
+    [SectionType.ABOUT_ME, [aboutMe(persona)]],
     [SectionType.EXPERIENCE, persona.experience],
     [SectionType.EDUCATION, persona.education],
     [SectionType.SKILLS, persona.skills],
@@ -792,9 +805,10 @@ const creditsKey = (auth0UserId: string) =>
 
 /**
  * Creates the account with its balance, consent and purchase transaction;
- * an existing one only gets the tutorial marked completed.
+ * an existing one only gets the tutorial marked completed. Returns whether
+ * it created the account.
  */
-async function seedUser(tx: Tx, auth0UserId: string) {
+async function seedUser(tx: Tx, auth0UserId: string): Promise<boolean> {
   const existing = await tx.appUser.findUnique({
     where: { auth0_user_id: auth0UserId },
     select: { preferences: true },
@@ -808,7 +822,7 @@ async function seedUser(tx: Tx, auth0UserId: string) {
       where: { auth0_user_id: auth0UserId },
       data: { preferences },
     });
-    return;
+    return false;
   }
 
   await tx.appUser.create({
@@ -832,8 +846,11 @@ async function seedUser(tx: Tx, auth0UserId: string) {
       balance_after_cents: INITIAL_CREDITS_CENTS,
       description: 'Initial demo user credits',
       metadata: { source: 'showcase_seed_script' },
+      // When the account was made, before any usage.
+      created_at: daysAgo(45),
     },
   });
+  return true;
 }
 
 async function seedProfile(
@@ -846,13 +863,19 @@ async function seedProfile(
   await tx.profileItemVersion.createMany({ data: items });
 }
 
-/** The fixture postings, as the fixture provider returns them now; their ids by fixture id. */
-async function seedPostings(tx: Tx): Promise<Map<string, string>> {
+/** A seeded posting: its id and the content hash its scores are recorded under. */
+interface SeededPosting {
+  id: string;
+  content_hash: string;
+}
+
+/** The fixture postings, as the fixture provider returns them now, by fixture id. */
+async function seedPostings(tx: Tx): Promise<Map<string, SeededPosting>> {
   const wanted = new Set([
     ...FOUND_JOBS.map((job) => job.fixtureId),
     ...APPLICATIONS.flatMap((app) => (app.fixtureId ? [app.fixtureId] : [])),
   ]);
-  const ids = new Map<string, string>();
+  const postings = new Map<string, SeededPosting>();
   for (const job of FIXTURE_JOBS.filter((fixture) => wanted.has(fixture.id))) {
     const data = listingToPostingData(
       {
@@ -881,11 +904,11 @@ async function seedPostings(tx: Tx): Promise<Map<string, string>> {
       },
       update: data,
       create: data,
-      select: { id: true },
+      select: { id: true, content_hash: true },
     });
-    ids.set(job.id, posting.id);
+    postings.set(job.id, posting);
   }
-  return ids;
+  return postings;
 }
 
 async function seedCvs(
@@ -941,15 +964,28 @@ async function seedCvs(
   return ids;
 }
 
+/**
+ * The search run, the account's state of each posting it found with its
+ * match score, the draft search and the saved search. The scores are
+ * current: recorded under the posting's content hash, the profile's
+ * fingerprint and this scorer version, a minute after the run. Returns
+ * when they were scored.
+ */
 async function seedJobs(
   tx: Tx,
   auth0UserId: string,
-  postingIds: Map<string, string>,
+  postings: Map<string, SeededPosting>,
   cvIds: Map<string, string>,
-): Promise<void> {
+): Promise<Date> {
   const runId = stableId(auth0UserId, 'search-run');
   const startedAt = hoursAgo(2);
   const finishedAt = new Date(startedAt.getTime() + 40_000);
+  const scoredAt = new Date(finishedAt.getTime() + 60_000);
+  const activeVersions = await tx.profileItemVersion.findMany({
+    where: { auth0_user_id: auth0UserId, status: ProfileItemStatus.ACTIVE },
+    select: { id: true },
+  });
+  const fingerprint = profileFingerprint(activeVersions.map((v) => v.id));
   const run = {
     auth0_user_id: auth0UserId,
     status: 'completed',
@@ -978,7 +1014,12 @@ async function seedJobs(
     ),
   );
   for (const [rank, job] of FOUND_JOBS.entries()) {
-    const postingId = postingIds.get(job.fixtureId) as string;
+    const posting = postings.get(job.fixtureId) as SeededPosting;
+    const postingId = posting.id;
+    const match = MATCHES[job.fixtureId];
+    if (!match) {
+      throw new Error(`No match score for fixture ${job.fixtureId}`);
+    }
     const state = {
       first_found_at:
         job.foundDaysAgo === 0 ? startedAt : daysAgo(job.foundDaysAgo),
@@ -995,6 +1036,17 @@ async function seedJobs(
       tailored_cv_id: job.tailoredCvKey
         ? (cvIds.get(job.tailoredCvKey) ?? null)
         : null,
+      match_overall: match.overall,
+      match_tier: toMatchTier(match.overall),
+      match_score: {
+        version: MATCH_SCORE_VERSION,
+        model: 'claude-sonnet-5-5',
+        ...match,
+      } as Prisma.InputJsonObject,
+      match_scored_at: scoredAt,
+      match_profile_fingerprint: fingerprint,
+      match_content_hash: posting.content_hash,
+      match_scorer_version: MATCH_SCORER_VERSION,
     };
     await tx.userJobState.upsert({
       where: {
@@ -1040,12 +1092,13 @@ async function seedJobs(
       ...savedSearch,
     },
   });
+  return scoredAt;
 }
 
 async function seedApplications(
   tx: Tx,
   auth0UserId: string,
-  postingIds: Map<string, string>,
+  postings: Map<string, SeededPosting>,
   cvIds: Map<string, string>,
 ): Promise<void> {
   for (const app of APPLICATIONS) {
@@ -1061,7 +1114,7 @@ async function seedApplications(
       auth0_user_id: auth0UserId,
       cv_metadata_id: app.cvKey ? (cvIds.get(app.cvKey) ?? null) : null,
       posting_id: app.fixtureId
-        ? (postingIds.get(app.fixtureId) ?? null)
+        ? (postings.get(app.fixtureId)?.id ?? null)
         : null,
       company_name: fixture?.company ?? (app.company as string),
       job_title: fixture?.title ?? app.jobTitle ?? null,
@@ -1111,6 +1164,136 @@ async function seedApplications(
   }
 }
 
+/** A usage charge the seed writes, as a DEDUCTION. */
+interface UsageCharge {
+  key: string;
+  at: Date;
+  costCents: number;
+  description: string;
+  sessionId: string | null;
+  metadata: Prisma.InputJsonObject;
+}
+
+/**
+ * The chat conversations of seed-showcase-chats.ts: each session is
+ * rewritten with its messages and todos, and the CV a conversation made
+ * is linked to it. Returns what each turn cost.
+ */
+async function seedChats(
+  tx: Tx,
+  auth0UserId: string,
+  persona: DemoPersona,
+  cvIds: Map<string, string>,
+): Promise<UsageCharge[]> {
+  const templates = await tx.template.findMany({
+    where: { seed_key: { not: null } },
+    select: { id: true, name: true, description: true },
+    orderBy: { name: 'asc' },
+  });
+  const content = (key: string) =>
+    (CVS.find((cv) => cv.key === key) as ShowcaseCv).content;
+  const chats = showcaseChats({
+    cvIds,
+    templates,
+    frontendCv: content('frontend'),
+    cobaltuneCv: content('cobaltune'),
+    persona: {
+      about: aboutMe(persona),
+      experience: persona.experience,
+      education: persona.education,
+      skills: persona.skills,
+      projects: persona.projects ?? [],
+      certifications: persona.certifications ?? [],
+    },
+  });
+
+  const charges: UsageCharge[] = [];
+  for (const chat of chats) {
+    const sessionId = stableId(auth0UserId, 'chat', chat.key);
+    const startedAt = daysAgo(chat.daysAgo);
+    const rows = chatRows(chat, sessionId, auth0UserId, startedAt, stableId);
+
+    await tx.chatHistory.deleteMany({ where: { session_id: sessionId } });
+    await tx.todo.deleteMany({ where: { session_id: sessionId } });
+    const session = {
+      auth0_user_id: auth0UserId,
+      title: null,
+      parent_session_id: null,
+      active_context: chat.context ?? Prisma.DbNull,
+      active_context_updated_at: chat.context ? startedAt : null,
+      created_at: startedAt,
+      updated_at: rows.lastAt,
+    };
+    await tx.chatSession.upsert({
+      where: { id: sessionId },
+      update: session,
+      create: { id: sessionId, ...session },
+    });
+    await tx.chatHistory.createMany({ data: rows.history });
+    await tx.todo.createMany({ data: rows.todos });
+
+    if (chat.createdCvKey) {
+      await tx.cvMetadata.update({
+        where: { id: cvIds.get(chat.createdCvKey) as string },
+        data: { chat_session_id: sessionId },
+      });
+    }
+    rows.charges.forEach((turn, index) =>
+      charges.push({
+        key: `${chat.key}:${index}`,
+        at: turn.at,
+        costCents: turn.costCents,
+        description: 'AI agent usage',
+        sessionId,
+        metadata: {},
+      }),
+    );
+  }
+  return charges;
+}
+
+/**
+ * The account's usage after its starting credits, oldest first, each a
+ * DEDUCTION as BillingService.deductBalance writes it and keyed so a run
+ * rewrites it. Returns the balance they leave, in cents.
+ */
+async function seedUsage(
+  tx: Tx,
+  auth0UserId: string,
+  charges: UsageCharge[],
+): Promise<number> {
+  let balance = INITIAL_CREDITS_CENTS;
+  for (const charge of [...charges].sort(
+    (a, b) => a.at.getTime() - b.at.getTime(),
+  )) {
+    balance = Math.round((balance - charge.costCents) * 10_000) / 10_000;
+    const key = `showcase-usage:${auth0UserId}:${charge.key}`;
+    const row = {
+      auth0_user_id: auth0UserId,
+      type: TransactionType.DEDUCTION,
+      amount_cents: -charge.costCents,
+      balance_after_cents: balance,
+      description: charge.description,
+      session_id: charge.sessionId,
+      metadata: {
+        ...charge.metadata,
+        subscriptionDeduction: 0,
+        purchasedDeduction: charge.costCents,
+      },
+      created_at: charge.at,
+    };
+    await tx.transaction.upsert({
+      where: { idempotency_key: key },
+      update: row,
+      create: { idempotency_key: key, ...row },
+    });
+  }
+  return balance;
+}
+
+/** What scoring the found jobs cost, in cents. */
+const MATCHING_COST_CENTS = 6.3;
+
 async function main() {
   const auth0UserId = getOpt('auth0-id') ?? DEFAULT_AUTH0_ID;
   const persona = loadPersona();
@@ -1155,14 +1338,42 @@ async function main() {
   console.log(
     `Seeding the showcase account ${auth0UserId} (${persona.name} ${persona.lastName})...`,
   );
-  await prisma.$transaction(
+  const { chats, balance } = await prisma.$transaction(
     async (tx) => {
-      await seedUser(tx, auth0UserId);
+      const created = await seedUser(tx, auth0UserId);
       await seedProfile(tx, items);
-      const postingIds = await seedPostings(tx);
+      const postings = await seedPostings(tx);
       const cvIds = await seedCvs(tx, auth0UserId);
-      await seedJobs(tx, auth0UserId, postingIds, cvIds);
-      await seedApplications(tx, auth0UserId, postingIds, cvIds);
+      const scoredAt = await seedJobs(tx, auth0UserId, postings, cvIds);
+      await seedApplications(tx, auth0UserId, postings, cvIds);
+      const charges = await seedChats(tx, auth0UserId, persona, cvIds);
+      const balance = await seedUsage(tx, auth0UserId, [
+        ...charges,
+        {
+          key: 'job-matching',
+          at: new Date(scoredAt.getTime() + 2_000),
+          costCents: MATCHING_COST_CENTS,
+          description: MATCH_CHARGE_DESCRIPTION,
+          sessionId: null,
+          metadata: {
+            origin: 'manual',
+            jobsMatched: FOUND_JOBS.length,
+            cachedJobs: 0,
+            extractedJobs: FOUND_JOBS.length,
+          },
+        },
+      ]);
+      // A new account's balance is what its seeded usage leaves.
+      if (created) {
+        await tx.appUser.update({
+          where: { auth0_user_id: auth0UserId },
+          data: {
+            balance_usd_cents: balance,
+            purchased_balance_usd_cents: balance,
+          },
+        });
+      }
+      return { chats: charges.length, balance: created ? balance : null };
     },
     { timeout: 120_000 },
   );
@@ -1173,9 +1384,16 @@ async function main() {
   );
   console.log(`  applications: ${APPLICATIONS.length}`);
   console.log(
-    `  Jobs For You: 1 search run with ${FOUND_JOBS.length} fixture postings, 1 saved search`,
+    `  Jobs For You: 1 search run with ${FOUND_JOBS.length} scored fixture postings, 1 saved search`,
   );
-  console.log(`  balance: $${(INITIAL_CREDITS_CENTS / 100).toFixed(2)}`);
+  console.log(
+    `  chats: 3 conversations (${chats} turns), each charged as usage`,
+  );
+  console.log(
+    balance === null
+      ? '  balance: unchanged (existing account)'
+      : `  balance: $${(balance / 100).toFixed(2)}`,
+  );
   console.log('Done.');
 }
 
