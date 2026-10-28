@@ -509,7 +509,12 @@ export class BoardRefresher {
     };
   }
 
-  /** The oldest posting date a search shows (`JOBS_MAX_POSTING_AGE_DAYS`). */
+  /**
+   * The oldest posting date a job counts as recent from
+   * (`JOBS_MAX_POSTING_AGE_DAYS`): the description backlog fetches the
+   * texts of jobs posted since then (or undated) first, and the warm
+   * latch waits for those only. A search shows jobs of every age.
+   */
   private cutoff(): Date {
     return new Date(this.now().getTime() - maxPostingAgeDays() * DAY_MS);
   }

@@ -1,0 +1,666 @@
+import {
+  BadRequestException,
+  ConflictException,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
+import type { PrismaService } from '../database/prisma.service';
+import type { LoggerService } from '../logger/logger.service';
+import type { StorageService } from '../storage/storage.service.interface';
+import { BLOG_IMAGE_CACHE_CONTROL, BlogService } from './blog.service';
+import type { CreateBlogPostDto } from './dto/blog.dto';
+
+const STORAGE_BASE = 'https://storage.example.com/bucket/';
+
+function prismaError(code: string) {
+  return new Prisma.PrismaClientKnownRequestError(`Prisma ${code}`, {
+    code,
+    clientVersion: 'test',
+  });
+}
+
+function upload(
+  originalname: string,
+  mimetype = 'image/png',
+  size = 1234,
+): Express.Multer.File {
+  return {
+    fieldname: 'images',
+    originalname,
+    mimetype,
+    size,
+    buffer: Buffer.from(originalname),
+  } as Express.Multer.File;
+}
+
+function post(overrides: Partial<CreateBlogPostDto> = {}): CreateBlogPostDto {
+  return {
+    slug: 'tailor-a-cv',
+    title: 'Tailor a CV',
+    description: 'How to tailor a CV.',
+    excerpt: 'A short guide.',
+    bodyMarkdown:
+      'Intro\n\n![The editor](images/editor.png)\n\n[Board](images/board.webp)',
+    coverImage: 'editor.png',
+    images: [
+      { file: 'editor.png', alt: 'The editor', width: 1440, height: 900 },
+      { file: 'board.webp', alt: 'The board', width: 1200, height: 800 },
+    ],
+    ...overrides,
+  };
+}
+
+const uploads = () => [
+  upload('board.webp', 'image/webp', 99),
+  upload('editor.png'),
+];
+
+/** A stored post row with the columns the list and the post read. */
+function row(slug: string, overrides: Record<string, unknown> = {}) {
+  return {
+    slug,
+    title: `Title ${slug}`,
+    description: `Description ${slug}`,
+    excerpt: `Excerpt ${slug}`,
+    cover_image_file: 'cover.webp',
+    published_at: new Date('2026-10-20T10:00:00.000Z'),
+    updated_at: new Date('2026-10-21T10:00:00.000Z'),
+    images: [
+      { file_name: 'cover.webp', alt: 'Cover', width: 1440, height: 900 },
+      { file_name: 'shot.png', alt: 'Shot', width: 800, height: 600 },
+    ],
+    ...overrides,
+  };
+}
+
+describe('BlogService', () => {
+  let prisma: {
+    blogPost: {
+      findMany: jest.Mock;
+      count: jest.Mock;
+      findUnique: jest.Mock;
+      findFirst: jest.Mock;
+      create: jest.Mock;
+      delete: jest.Mock;
+    };
+    blogImage: { findFirst: jest.Mock };
+  };
+  let storage: {
+    upload: jest.Mock;
+    delete: jest.Mock;
+    getPathFromUrl: jest.Mock;
+    getCacheableUrl: jest.Mock;
+  };
+  let backendUrl: string | undefined;
+  let logger: { log: jest.Mock; warn: jest.Mock };
+  let service: BlogService;
+
+  beforeEach(() => {
+    prisma = {
+      blogPost: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+        findUnique: jest.fn().mockResolvedValue(null),
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({}),
+        delete: jest.fn().mockResolvedValue({}),
+      },
+      blogImage: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    storage = {
+      upload: jest.fn((_buffer: Buffer, path: string) =>
+        Promise.resolve({ path, url: `${STORAGE_BASE}${path}` }),
+      ),
+      delete: jest.fn().mockResolvedValue(undefined),
+      getPathFromUrl: jest.fn((url: string) => url.slice(STORAGE_BASE.length)),
+      getCacheableUrl: jest.fn(),
+    };
+    backendUrl = undefined;
+    const config = {
+      get: jest.fn((name: string, fallback?: string) =>
+        name === 'BACKEND_URL' ? (backendUrl ?? fallback) : undefined,
+      ),
+    };
+    logger = { log: jest.fn(), warn: jest.fn() };
+    service = new BlogService(
+      prisma as unknown as PrismaService,
+      storage as unknown as StorageService,
+      config as unknown as ConfigService,
+      logger as unknown as LoggerService,
+    );
+  });
+
+  /** The storage paths uploaded, in order. */
+  const uploadedPaths = () =>
+    storage.upload.mock.calls.map(([, path]) => path as string);
+
+  describe('create', () => {
+    it('stores each image in a folder of its own and writes the post with them', async () => {
+      await expect(service.create(post(), uploads())).resolves.toEqual({
+        slug: 'tailor-a-cv',
+        url: '/blog/tailor-a-cv',
+      });
+
+      const paths = uploadedPaths();
+      expect(paths).toHaveLength(2);
+      const folder = paths[0].slice(0, paths[0].lastIndexOf('/'));
+      expect(folder).toMatch(/^blog\/tailor-a-cv\/[0-9a-f-]{36}$/);
+      expect(paths).toEqual([`${folder}/editor.png`, `${folder}/board.webp`]);
+      expect(storage.upload).toHaveBeenCalledWith(
+        Buffer.from('editor.png'),
+        `${folder}/editor.png`,
+        'image/png',
+        { cacheControl: BLOG_IMAGE_CACHE_CONTROL },
+      );
+
+      expect(prisma.blogPost.create).toHaveBeenCalledWith({
+        data: {
+          slug: 'tailor-a-cv',
+          title: 'Tailor a CV',
+          description: 'How to tailor a CV.',
+          excerpt: 'A short guide.',
+          body_markdown:
+            'Intro\n\n![The editor](/blog/images/tailor-a-cv/editor.png)\n\n[Board](/blog/images/tailor-a-cv/board.webp)',
+          cover_image_file: 'editor.png',
+          images: {
+            create: [
+              {
+                file_name: 'editor.png',
+                storage_key: `${STORAGE_BASE}${folder}/editor.png`,
+                content_type: 'image/png',
+                alt: 'The editor',
+                width: 1440,
+                height: 900,
+                bytes: 1234,
+              },
+              {
+                file_name: 'board.webp',
+                storage_key: `${STORAGE_BASE}${folder}/board.webp`,
+                content_type: 'image/webp',
+                alt: 'The board',
+                width: 1200,
+                height: 800,
+                bytes: 99,
+              },
+            ],
+          },
+        },
+      });
+      expect(storage.delete).not.toHaveBeenCalled();
+    });
+
+    it('publishes a post without images or cover', async () => {
+      await service.create(
+        post({
+          bodyMarkdown: 'Text only',
+          coverImage: undefined,
+          images: undefined,
+        }),
+        [],
+      );
+
+      expect(storage.upload).not.toHaveBeenCalled();
+      expect(prisma.blogPost.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          body_markdown: 'Text only',
+          cover_image_file: null,
+          images: { create: [] },
+        }),
+      });
+    });
+
+    it('takes a null coverImage as no cover', async () => {
+      await service.create(
+        post({
+          bodyMarkdown: 'Text only',
+          coverImage: null,
+          images: undefined,
+        }),
+        [],
+      );
+
+      expect(prisma.blogPost.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ cover_image_file: null }),
+      });
+    });
+
+    it('answers 409 for a slug in use, before uploading anything', async () => {
+      prisma.blogPost.findUnique.mockResolvedValue({ id: 'existing' });
+
+      await expect(service.create(post(), uploads())).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(storage.upload).not.toHaveBeenCalled();
+      expect(prisma.blogPost.create).not.toHaveBeenCalled();
+    });
+
+    it('deletes the files it stored and answers 409 when it loses the race for the slug', async () => {
+      prisma.blogPost.create.mockRejectedValue(prismaError('P2002'));
+
+      await expect(service.create(post(), uploads())).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(storage.delete.mock.calls.map(([path]) => path)).toEqual(
+        uploadedPaths(),
+      );
+    });
+
+    it('deletes the files it stored and rethrows when the write fails', async () => {
+      const failure = new Error('connection lost');
+      prisma.blogPost.create.mockRejectedValue(failure);
+
+      await expect(service.create(post(), uploads())).rejects.toBe(failure);
+      expect(storage.delete).toHaveBeenCalledTimes(2);
+    });
+
+    it('deletes the files already stored when an upload fails, and keeps the upload error', async () => {
+      const failure = new InternalServerErrorException('upload failed');
+      storage.upload
+        .mockImplementationOnce((_buffer: Buffer, path: string) =>
+          Promise.resolve({ path, url: `${STORAGE_BASE}${path}` }),
+        )
+        .mockRejectedValueOnce(failure);
+
+      await expect(service.create(post(), uploads())).rejects.toBe(failure);
+      expect(storage.delete.mock.calls.map(([path]) => path)).toEqual([
+        uploadedPaths()[0],
+      ]);
+      expect(prisma.blogPost.create).not.toHaveBeenCalled();
+    });
+
+    it('still answers with the write error when deleting a file fails', async () => {
+      prisma.blogPost.create.mockRejectedValue(prismaError('P2002'));
+      storage.delete.mockRejectedValue(new Error('storage down'));
+
+      await expect(service.create(post(), uploads())).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(logger.warn).toHaveBeenCalledTimes(2);
+    });
+
+    it('takes images of exactly 30 MB together', async () => {
+      const images = Array.from({ length: 6 }, (_, i) => ({
+        file: `shot-${i}.png`,
+        alt: `Shot ${i}`,
+        width: 800,
+        height: 600,
+      }));
+      const files = images.map(({ file }) =>
+        upload(file, 'image/png', 5 * 1024 * 1024),
+      );
+
+      await service.create(
+        post({ images, coverImage: undefined, bodyMarkdown: 'Text' }),
+        files,
+      );
+
+      expect(storage.upload).toHaveBeenCalledTimes(6);
+    });
+
+    it.each([
+      [
+        'an upload not in images',
+        post(),
+        [...uploads(), upload('extra.png')],
+        'extra.png is not in images',
+      ],
+      [
+        'a listed image not uploaded',
+        post(),
+        [upload('editor.png')],
+        'Images not uploaded: board.webp',
+      ],
+      [
+        'a file uploaded twice',
+        post(),
+        [...uploads(), upload('editor.png')],
+        'editor.png more than once',
+      ],
+      [
+        'a file that is not png, jpeg or webp',
+        post(),
+        [upload('board.webp', 'image/gif'), upload('editor.png')],
+        'must be png, jpeg or webp',
+      ],
+      [
+        'a file over 5 MB',
+        post(),
+        [
+          upload('board.webp', 'image/webp', 5 * 1024 * 1024 + 1),
+          upload('editor.png'),
+        ],
+        'larger than 5 MB',
+      ],
+      [
+        'a cover that is not one of the images',
+        post({ coverImage: 'other.png' }),
+        uploads(),
+        'coverImage other.png is not in images',
+      ],
+      [
+        'markdown that references an image not in images',
+        post({ bodyMarkdown: '![Gone](images/gone.png)' }),
+        uploads(),
+        'not in images: gone.png',
+      ],
+      [
+        'markdown linking to images/ or ./images/ targets it cannot serve',
+        post({
+          bodyMarkdown:
+            '![Editor](./images/editor.png)\n\n[board]: images/board.webp?v=2',
+        }),
+        uploads(),
+        'cannot serve: ./images/editor.png, images/board.webp?v=2',
+      ],
+      [
+        'images over 30 MB together',
+        post({
+          images: Array.from({ length: 7 }, (_, i) => ({
+            file: `shot-${i}.png`,
+            alt: `Shot ${i}`,
+            width: 800,
+            height: 600,
+          })),
+          coverImage: undefined,
+          bodyMarkdown: 'Text',
+        }),
+        Array.from({ length: 7 }, (_, i) =>
+          upload(`shot-${i}.png`, 'image/png', 4.5 * 1024 * 1024),
+        ),
+        'Images total 31.5 MB; a post takes at most 30 MB of images',
+      ],
+    ])(
+      'answers 400 for %s, before storing anything',
+      async (_case, input, files, message) => {
+        const error = await service
+          .create(input, files)
+          .catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(BadRequestException);
+        expect((error as BadRequestException).message).toContain(message);
+        expect(prisma.blogPost.findUnique).not.toHaveBeenCalled();
+        expect(storage.upload).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('list', () => {
+    it('reads one page, newest first, with the total', async () => {
+      prisma.blogPost.findMany.mockResolvedValue([row('b'), row('a')]);
+      prisma.blogPost.count.mockResolvedValue(30);
+
+      const result = await service.list(3, 12);
+
+      expect(prisma.blogPost.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {},
+          orderBy: [{ published_at: 'desc' }, { id: 'desc' }],
+          skip: 24,
+          take: 12,
+        }),
+      );
+      expect(prisma.blogPost.count).toHaveBeenCalledWith({ where: {} });
+      expect(result).toEqual({
+        items: [
+          {
+            slug: 'b',
+            title: 'Title b',
+            description: 'Description b',
+            excerpt: 'Excerpt b',
+            coverImageUrl: '/blog/images/b/cover.webp',
+            coverImageAlt: 'Cover',
+            publishedAt: '2026-10-20T10:00:00.000Z',
+            updatedAt: '2026-10-21T10:00:00.000Z',
+          },
+          expect.objectContaining({ slug: 'a' }),
+        ],
+        page: 3,
+        pageSize: 12,
+        total: 30,
+      });
+    });
+
+    it('keeps the posts with every word in some field, any case, and counts them', async () => {
+      prisma.blogPost.count.mockResolvedValue(3);
+
+      const result = await service.list(2, 12, ['Resume', 'ats']);
+
+      const anyField = (word: string) => ({
+        OR: [
+          { title: { contains: word, mode: 'insensitive' } },
+          { description: { contains: word, mode: 'insensitive' } },
+          { excerpt: { contains: word, mode: 'insensitive' } },
+          { body_markdown: { contains: word, mode: 'insensitive' } },
+        ],
+      });
+      const where = { AND: [anyField('Resume'), anyField('ats')] };
+      expect(prisma.blogPost.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where, skip: 12, take: 12 }),
+      );
+      expect(prisma.blogPost.count).toHaveBeenCalledWith({ where });
+      expect(result).toMatchObject({ page: 2, pageSize: 12, total: 3 });
+    });
+
+    it('gives null cover fields to a post without a cover', async () => {
+      prisma.blogPost.findMany.mockResolvedValue([
+        row('a', { cover_image_file: null }),
+      ]);
+
+      const { items } = await service.list(1, 12);
+
+      expect(items[0]).toMatchObject({
+        coverImageUrl: null,
+        coverImageAlt: null,
+      });
+    });
+  });
+
+  describe('get', () => {
+    it('returns the post with its markdown and images', async () => {
+      prisma.blogPost.findUnique.mockResolvedValue({
+        ...row('a'),
+        id: 'id-a',
+        body_markdown: '![Cover](/blog/images/a/cover.webp)',
+      });
+      prisma.blogPost.findFirst
+        .mockResolvedValueOnce({ slug: 'older', title: 'Older' })
+        .mockResolvedValueOnce({ slug: 'newer', title: 'Newer' });
+
+      await expect(service.get('a')).resolves.toEqual({
+        slug: 'a',
+        title: 'Title a',
+        description: 'Description a',
+        excerpt: 'Excerpt a',
+        coverImageUrl: '/blog/images/a/cover.webp',
+        coverImageAlt: 'Cover',
+        publishedAt: '2026-10-20T10:00:00.000Z',
+        updatedAt: '2026-10-21T10:00:00.000Z',
+        bodyMarkdown: '![Cover](/blog/images/a/cover.webp)',
+        images: [
+          {
+            url: '/blog/images/a/cover.webp',
+            alt: 'Cover',
+            width: 1440,
+            height: 900,
+          },
+          {
+            url: '/blog/images/a/shot.png',
+            alt: 'Shot',
+            width: 800,
+            height: 600,
+          },
+        ],
+        previous: { slug: 'older', title: 'Older' },
+        next: { slug: 'newer', title: 'Newer' },
+      });
+      expect(prisma.blogPost.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { slug: 'a' } }),
+      );
+    });
+
+    it('takes previous and next from the order newest first, ties by id', async () => {
+      const at = new Date('2026-10-20T10:00:00.000Z');
+      prisma.blogPost.findUnique.mockResolvedValue({
+        ...row('a', { published_at: at }),
+        id: 'id-a',
+        body_markdown: 'Text',
+      });
+
+      await service.get('a');
+
+      const select = { slug: true, title: true };
+      expect(prisma.blogPost.findFirst).toHaveBeenNthCalledWith(1, {
+        where: {
+          OR: [
+            { published_at: { lt: at } },
+            { published_at: at, id: { lt: 'id-a' } },
+          ],
+        },
+        orderBy: [{ published_at: 'desc' }, { id: 'desc' }],
+        select,
+      });
+      expect(prisma.blogPost.findFirst).toHaveBeenNthCalledWith(2, {
+        where: {
+          OR: [
+            { published_at: { gt: at } },
+            { published_at: at, id: { gt: 'id-a' } },
+          ],
+        },
+        orderBy: [{ published_at: 'asc' }, { id: 'asc' }],
+        select,
+      });
+    });
+
+    it('gives null previous and next to a post with no older or newer one', async () => {
+      prisma.blogPost.findUnique.mockResolvedValue({
+        ...row('only'),
+        id: 'id-only',
+        body_markdown: 'Text',
+      });
+
+      await expect(service.get('only')).resolves.toMatchObject({
+        previous: null,
+        next: null,
+      });
+    });
+
+    it('answers 404 for an unknown slug', async () => {
+      await expect(service.get('missing')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('imageLocation', () => {
+    const KEY = `${STORAGE_BASE}blog/a/id/cover.webp`;
+
+    beforeEach(() => {
+      prisma.blogImage.findFirst.mockResolvedValue({ storage_key: KEY });
+    });
+
+    it('looks the image up on its post', async () => {
+      storage.getCacheableUrl.mockResolvedValue('https://signed.example.com/x');
+
+      await service.imageLocation('a', 'cover.webp');
+
+      expect(prisma.blogImage.findFirst).toHaveBeenCalledWith({
+        where: { file_name: 'cover.webp', post: { slug: 'a' } },
+        select: { storage_key: true },
+      });
+      expect(storage.getCacheableUrl).toHaveBeenCalledWith(KEY);
+    });
+
+    it('passes an absolute URL through', async () => {
+      storage.getCacheableUrl.mockResolvedValue(
+        'https://storage.googleapis.com/b/blog/a/cover.webp?X-Goog-Signature=1',
+      );
+
+      await expect(service.imageLocation('a', 'cover.webp')).resolves.toBe(
+        'https://storage.googleapis.com/b/blog/a/cover.webp?X-Goog-Signature=1',
+      );
+    });
+
+    it('puts a relative local URL under BACKEND_URL', async () => {
+      storage.getCacheableUrl.mockResolvedValue('/static/blog/a/cover.webp');
+      backendUrl = 'https://api.curri-ai.com/';
+
+      await expect(service.imageLocation('a', 'cover.webp')).resolves.toBe(
+        'https://api.curri-ai.com/static/blog/a/cover.webp',
+      );
+    });
+
+    it('uses the local backend address when BACKEND_URL is unset', async () => {
+      storage.getCacheableUrl.mockResolvedValue('/static/blog/a/cover.webp');
+
+      await expect(service.imageLocation('a', 'cover.webp')).resolves.toBe(
+        'http://localhost:3001/static/blog/a/cover.webp',
+      );
+    });
+
+    it('answers 404 for an image not on that post', async () => {
+      prisma.blogImage.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.imageLocation('a', 'other.png'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(storage.getCacheableUrl).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('remove', () => {
+    const stored = (file: string) => ({
+      storage_key: `${STORAGE_BASE}blog/a/id/${file}`,
+    });
+
+    it('deletes the post, then its stored files', async () => {
+      prisma.blogPost.findUnique.mockResolvedValue({
+        id: 'post-1',
+        images: [stored('cover.webp'), stored('shot.png')],
+      });
+
+      await service.remove('a');
+
+      expect(prisma.blogPost.delete).toHaveBeenCalledWith({
+        where: { id: 'post-1' },
+      });
+      expect(storage.delete.mock.calls.map(([path]) => path)).toEqual([
+        'blog/a/id/cover.webp',
+        'blog/a/id/shot.png',
+      ]);
+      expect(prisma.blogPost.delete.mock.invocationCallOrder[0]).toBeLessThan(
+        storage.delete.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('answers 404 for an unknown slug, or one deleted meanwhile', async () => {
+      await expect(service.remove('missing')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+
+      prisma.blogPost.findUnique.mockResolvedValue({
+        id: 'post-1',
+        images: [],
+      });
+      prisma.blogPost.delete.mockRejectedValue(prismaError('P2025'));
+      await expect(service.remove('a')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(storage.delete).not.toHaveBeenCalled();
+    });
+
+    it('keeps the post deleted when a file cannot be deleted', async () => {
+      prisma.blogPost.findUnique.mockResolvedValue({
+        id: 'post-1',
+        images: [stored('cover.webp')],
+      });
+      storage.delete.mockRejectedValue(new Error('storage down'));
+
+      await expect(service.remove('a')).resolves.toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('blog post a'),
+      );
+    });
+  });
+});

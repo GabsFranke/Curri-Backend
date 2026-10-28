@@ -36,16 +36,28 @@ export function queryLogTtlMs(
 }
 
 /**
- * Default age (`JOBS_MAX_POSTING_AGE_DAYS`) past which a fetched listing is
- * dropped before it is stored; undated listings are kept.
+ * Default max posting age in days (`JOBS_MAX_POSTING_AGE_DAYS`, see
+ * {@link maxPostingAgeDays}).
  */
 export const DEFAULT_MAX_POSTING_AGE_DAYS = 30;
 
 /**
- * The age in days past which a fetched listing is dropped before it is
- * stored: `JOBS_MAX_POSTING_AGE_DAYS` (a positive number), else
- * {@link DEFAULT_MAX_POSTING_AGE_DAYS}. Shared by the search service and
- * the providers that spend no request on jobs it would drop.
+ * The max posting age in days: `JOBS_MAX_POSTING_AGE_DAYS` (a positive
+ * number), else {@link DEFAULT_MAX_POSTING_AGE_DAYS}. It keeps paid quota
+ * on recent jobs, and decides nothing else about what is stored or shown
+ * (the search service stores what a provider returns whatever its age,
+ * and the board and every search show open jobs of every age):
+ * - the paid APIs bring in jobs this recent only: OpenWeb Ninja
+ *   (`date_posted`) and Jobven (`postedAfter`) ask for no older one, and
+ *   Reed returns none of the older results it gets;
+ * - a search asks a provider whose pages cost a request for a further
+ *   page only after a page with a posting this recent
+ *   (`JobSearchService`), as a provider without a date window (SerpAPI)
+ *   answers older jobs on later pages; a page of stored postings (the
+ *   board index) costs nothing and never ends the paging by its age;
+ * - the board index job fetches the texts of board jobs this recent (or
+ *   undated) first, and its warm check waits for those only
+ *   (`BoardRefresher`).
  *
  * Read when a service or provider is constructed rather than at import, so
  * a value from `.env` (loaded by `ConfigModule` after the imports run)
@@ -71,7 +83,7 @@ export const QUERY_LOG_RETENTION_DAYS = 7;
 export const POSTING_RETENTION_DAYS = 90;
 
 /** A posting posted longer ago than this is "May be closed" (D12). */
-export const STALE_POSTED_DAYS = 30;
+export const STALE_POSTED_DAYS = 90;
 
 /**
  * A posting not seen for this long (the seen rule, `posting-seen.ts`) is

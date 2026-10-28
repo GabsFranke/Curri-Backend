@@ -664,7 +664,7 @@ describe('ReedProvider', () => {
       expect(detailRequests()).toHaveLength(2);
     });
 
-    it('asks no detail for a result past the max posting age, which leaves the page complete', async () => {
+    it('leaves out a result past the max posting age, asking no detail for it, and the page stays complete', async () => {
       // The default 30 days: Luton was posted on 08/09/2026, 37 days ago.
       delete process.env.JOBS_MAX_POSTING_AGE_DAYS;
       const fresh = new ReedProvider();
@@ -677,14 +677,49 @@ describe('ReedProvider', () => {
 
       expect(detailRequests()).toEqual([detailPath(SPECSAVERS)]);
       expect(page).not.toHaveProperty('incomplete');
-      const luton = byId(page.listings, MATCHTECH_LUTON);
-      expect(luton).toMatchObject({
-        location: 'Luton',
-        descriptionComplete: false,
-      });
-      expect(luton.description).toMatch(/^C# Software Engineer/);
-      expect(luton.salaryMin).toBeUndefined();
-      expect(luton.postedDate.toISOString()).toBe('2026-09-08T00:00:00.000Z');
+      expect(page.listings.map((listing) => listing.id)).toEqual([SPECSAVERS]);
+      expect(byId(page.listings, SPECSAVERS)).not.toHaveProperty(
+        'descriptionComplete',
+      );
+    });
+
+    it('answers a page of old results only with no listing and its raw newest date, so the search pages no further', async () => {
+      delete process.env.JOBS_MAX_POSTING_AGE_DAYS;
+      const fresh = new ReedProvider();
+      answers[SEARCH_PATH] = only(MATCHTECH_LUTON);
+
+      const page = await fresh.searchPage(
+        { query: 'software engineer', filters: { country: 'GB' } },
+        { page: 1 },
+      );
+
+      expect(detailRequests()).toEqual([]);
+      expect(page.listings).toEqual([]);
+      expect(page.newestPostedAt?.toISOString()).toBe(
+        '2026-09-08T00:00:00.000Z',
+      );
+      expect(page).not.toHaveProperty('incomplete');
+    });
+
+    it('returns an undated result, with its detail', async () => {
+      delete process.env.JOBS_MAX_POSTING_AGE_DAYS;
+      const fresh = new ReedProvider();
+      const luton = only(MATCHTECH_LUTON);
+      answers[SEARCH_PATH] = {
+        ...luton,
+        results: luton.results.map((result) => ({ ...result, date: '' })),
+      };
+
+      const page = await fresh.searchPage(
+        { query: 'software engineer', filters: { country: 'GB' } },
+        { page: 1 },
+      );
+
+      expect(detailRequests()).toEqual([detailPath(MATCHTECH_LUTON)]);
+      expect(page.listings.map((listing) => listing.id)).toEqual([
+        MATCHTECH_LUTON,
+      ]);
+      expect(page).not.toHaveProperty('newestPostedAt');
     });
 
     it('reads the max posting age from JOBS_MAX_POSTING_AGE_DAYS', async () => {
@@ -693,12 +728,13 @@ describe('ReedProvider', () => {
       const strict = new ReedProvider();
       answers[SEARCH_PATH] = only(SPECSAVERS, REED_EXETER);
 
-      await strict.searchPage(
+      const page = await strict.searchPage(
         { query: 'software engineer', filters: { country: 'GB' } },
         { page: 1 },
       );
 
       expect(detailRequests()).toEqual([detailPath(SPECSAVERS)]);
+      expect(page.listings.map((listing) => listing.id)).toEqual([SPECSAVERS]);
     });
 
     it('starts no detail once the deadline is within its margin, keeping every snippet', async () => {

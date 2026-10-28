@@ -106,8 +106,9 @@ interface Seed {
  * from the backfill of the title and description.
  * - P1: R2 rank 0, remote, max 120k, posted 2d, scored strong (current fp);
  *   senior, 5 years, FULLTIME
- * - P2: R2 rank 1, on-site, min 80k only, posted 40d (stale), scored
- *   moderate with an old fingerprint (outdated); mid, 2 years, CONTRACTOR
+ * - P2: R2 rank 1, on-site, min 80k only, posted 40d (not stale: within
+ *   90 days), scored moderate with an old fingerprint (outdated); mid, 2
+ *   years, CONTRACTOR
  * - P3: first R1, re-found by R2 at rank 3, remote, no salary, no posted
  *   date, unseen by providers for 20d (stale), saved; entry, no years,
  *   FULLTIME
@@ -615,7 +616,7 @@ describe('jobs feed on a real database (5899)', () => {
       };
 
       expect(flags(1)).toEqual([true, false, false]);
-      expect(flags(2)).toEqual([true, true, true]);
+      expect(flags(2)).toEqual([true, false, true]);
       expect(itemOf(items, 2).outdatedReason).toBe('profile');
       expect(itemOf(items, 1).outdatedReason).toBeNull();
       expect(flags(3)).toEqual([false, true, false]);
@@ -651,7 +652,11 @@ describe('jobs feed on a real database (5899)', () => {
         { datePosted: 'month' },
         ['P1', 'P5', 'P6'],
       ],
-      ['hideStale', { hideStale: true }, ['P1', 'P5', 'P6']],
+      [
+        'hideStale (P2 40d kept, P3 unseen out)',
+        { hideStale: true },
+        ['P1', 'P2', 'P5', 'P6'],
+      ],
       ['hideViewed', { hideViewed: true }, ['P1', 'P2', 'P3', 'P6']],
       [
         'hideViewed is ignored outside view all',

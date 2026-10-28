@@ -52,7 +52,7 @@ const POSTED_WITHIN_60 = {
 const NOT_STALE = {
   posting: {
     AND: [
-      { OR: [{ posted_at: null }, { posted_at: { gte: daysAgo(30) } }] },
+      { OR: [{ posted_at: null }, { posted_at: { gte: daysAgo(90) } }] },
       { OR: [{ expires_at: null }, { expires_at: { gte: NOW } }] },
       {
         OR: [
@@ -778,12 +778,14 @@ describe('feed flags', () => {
     it.each<[string, Date | null, Date, Date | null, boolean]>([
       ['posted today, seen today', NOW, NOW, null, false],
       ['no posted date, seen today', null, NOW, null, false],
-      ['posted 30 days ago exactly', daysAgo(30), NOW, null, false],
-      ['posted 31 days ago', daysAgo(31), NOW, null, true],
+      ['posted 31 days ago', daysAgo(31), NOW, null, false],
+      ['posted 60 days ago', daysAgo(60), NOW, null, false],
+      ['posted 90 days ago exactly', daysAgo(90), NOW, null, false],
+      ['posted 91 days ago', daysAgo(91), NOW, null, true],
       ['not seen for 14 days exactly', NOW, daysAgo(14), null, false],
       ['not seen for 15 days', NOW, daysAgo(15), null, true],
       ['no posted date, not seen for 20 days', null, daysAgo(20), null, true],
-      ['both stale', daysAgo(40), daysAgo(20), null, true],
+      ['both stale', daysAgo(100), daysAgo(20), null, true],
       ['expires tomorrow', NOW, NOW, daysAgo(-1), false],
       ['expires right now', NOW, NOW, NOW, false],
       ['expired yesterday', NOW, NOW, daysAgo(1), true],

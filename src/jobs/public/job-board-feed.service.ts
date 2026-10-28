@@ -39,10 +39,6 @@ import {
   mergedCopies,
   postingKey,
 } from '../shared/postings/posting.mapper';
-import {
-  DAY_MS,
-  maxPostingAgeDays,
-} from '../shared/postings/posting.constants';
 import { DeduplicationService } from '../shared/providers/deduplication.service';
 import {
   JobSearchService,
@@ -89,10 +85,9 @@ export type LatestRow = DedupRow;
  * The board's visibility rule, the ONE place it is spelled (the latest
  * jobs and the board stats read it): the `job_postings` row aliased
  * `alias` is from one of `sources`, has a description (a board job still
- * waiting for its text never shows; an excerpt does), is not expired, was
- * posted within `maxAgeDays` days (an undated one counted from its
- * first-seen date) and was seen within the seen rule's window
- * ({@link seenSinceSql}). Timestamps follow the house rules: the columns
+ * waiting for its text never shows; an excerpt does), is not expired and
+ * was seen within the seen rule's window ({@link seenSinceSql}), however
+ * long ago it was posted. Timestamps follow the house rules: the columns
  * hold UTC without a time zone.
  *
  * @throws Error when `alias` is not a plain identifier
@@ -101,36 +96,33 @@ export function boardVisibleSql(
   alias: string,
   sources: readonly string[],
   now: Date,
-  maxAgeDays: number,
 ): Prisma.Sql {
   // Validates the alias before it is written into the SQL.
   const seen = seenSinceSql(alias, unseenSince(now));
   const p = Prisma.raw(alias);
-  const ageCutoff = new Date(now.getTime() - maxAgeDays * DAY_MS);
   return Prisma.sql`${p}.source = ANY(${[...sources]}::text[])
       AND ${p}.description <> ''
       AND (${p}.expires_at IS NULL OR ${p}.expires_at > now())
-      AND coalesce(${p}.posted_at, ${p}.first_seen_at) >= (${ageCutoff}::timestamptz AT TIME ZONE 'UTC')
       AND ${seen}`;
 }
 
 /**
  * The latest jobs, one raw read newest first (`job_postings_latest_idx`,
  * walked in order with no sort): the postings {@link boardVisibleSql} lets
- * through, ordered by the same date expression as its age rule, at most
- * one more than {@link BOARD_BASE_MAX_ROWS}: that extra row only says more
- * jobs match than the base holds, and is never listed.
+ * through, ordered by the index's expression (the posting date, else the
+ * first-seen date of an undated posting), at most one more than
+ * {@link BOARD_BASE_MAX_ROWS}: that extra row only says more jobs match
+ * than the base holds, and is never listed.
  */
 export function latestJobsSql(
   sources: readonly string[],
   now: Date,
-  maxAgeDays: number,
 ): Prisma.Sql {
   return Prisma.sql`
     SELECT p.id, p.source, p.external_id, p.url, p.title, p.company,
            p.is_remote, p.remote_scope, p.location_restrictions
     FROM "user_content"."job_postings" p
-    WHERE ${boardVisibleSql('p', sources, now, maxAgeDays)}
+    WHERE ${boardVisibleSql('p', sources, now)}
     ORDER BY coalesce(p.posted_at, p.first_seen_at) DESC, p.id
     LIMIT ${BOARD_BASE_MAX_ROWS + 1}
   `;
@@ -524,11 +516,7 @@ export class JobBoardFeedService {
    */
   private async readLatest(now: Date): Promise<LatestIds> {
     const read = await this.prisma.$queryRaw<LatestRow[]>(
-      latestJobsSql(
-        this.search.getPublicBoardSources(),
-        now,
-        maxPostingAgeDays(),
-      ),
+      latestJobsSql(this.search.getPublicBoardSources(), now),
     );
     const rows = read.slice(0, BOARD_BASE_MAX_ROWS);
     const indexByKey = new Map(

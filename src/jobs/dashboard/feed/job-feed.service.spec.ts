@@ -394,7 +394,8 @@ describe('JobFeedService', () => {
         stateRow({
           ...scoredOverrides('fp-old'),
           seen_at: daysAgo(0.1),
-          posting: { posted_at: daysAgo(45) } as FeedRow['posting'],
+          // Posted more than 90 days ago: "May be closed".
+          posting: { posted_at: daysAgo(100) } as FeedRow['posting'],
         }),
       ]);
 

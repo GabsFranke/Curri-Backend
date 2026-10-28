@@ -329,7 +329,7 @@ exports[`dashboard feed query parity (snapshot taken before the move) hideStale,
                   },
                   {
                     "posted_at": {
-                      "gte": 2026-09-16T09:30:00.000Z,
+                      "gte": 2026-07-18T09:30:00.000Z,
                     },
                   },
                 ],
@@ -418,7 +418,7 @@ exports[`dashboard feed query parity (snapshot taken before the move) hideViewed
                   },
                   {
                     "posted_at": {
-                      "gte": 2026-09-16T09:30:00.000Z,
+                      "gte": 2026-07-18T09:30:00.000Z,
                     },
                   },
                 ],

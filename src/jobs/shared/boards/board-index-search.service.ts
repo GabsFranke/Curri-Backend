@@ -7,14 +7,12 @@ import type {
   ProviderPaging,
 } from '../../interfaces/job-provider.interface';
 import type { SearchQuery } from '../../types/job.types';
+import { DEFAULT_PROVIDER_TIMEOUT_MS } from '../../types/job-search.types';
 import { JobProviderError } from '../errors/job-errors';
-import { maxPostingAgeDays } from '../postings/posting.constants';
 import { postingToListing } from '../postings/posting.mapper';
 import { queryWordAlternatives } from '../providers/feed-search.util';
 import { buildBoardSearchQuery } from './board-index.query';
 import type { BoardSite } from './board-sites';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Paging of the four board providers on both paths: 60 a page (the feed
@@ -26,16 +24,46 @@ export const BOARD_INDEX_PAGING: ProviderPaging = { pageSize: 60, maxPages: 3 };
 /** How long an instance trusts the warm state it read of a site. */
 export const BOARD_INDEX_WARM_CACHE_MS = 60 * 1000;
 
+/**
+ * The longest one index search runs in Postgres: its `statement_timeout`
+ * when the caller gives no deadline (the dry run script), and the most it
+ * is ever given. It is the search service's default call timeout
+ * ({@link DEFAULT_PROVIDER_TIMEOUT_MS}, the public board's and a single
+ * search's); a dashboard run gives its calls 60 s, but a search still
+ * running after 30 s is a bad plan, not a slow page.
+ */
+export const BOARD_INDEX_STATEMENT_TIMEOUT_MS = DEFAULT_PROVIDER_TIMEOUT_MS;
+
 /** Options of {@link BoardIndexSearchService.searchPage}. */
 export interface BoardIndexSearchOptions {
   /** 1-based page. */
   page: number;
+  /**
+   * Epoch ms at which the caller stops waiting (the provider call's
+   * `deadline`): the search's `statement_timeout` is what is left of it,
+   * at most {@link BOARD_INDEX_STATEMENT_TIMEOUT_MS}.
+   */
+  deadline?: number;
   /**
    * Search the index whatever `warm_at` and `search_disabled` say. Only
    * the dry run script (`scripts/board-index-dry-run.ts`) sets it; a
    * provider never does.
    */
   dryRunIgnoresWarmState?: boolean;
+}
+
+/**
+ * The `statement_timeout` of an index search, in ms: what is left until
+ * `deadline`, at most {@link BOARD_INDEX_STATEMENT_TIMEOUT_MS}, and at
+ * least 1 (0 would turn the timeout off).
+ */
+export function boardSearchTimeoutMs(
+  deadline: number | undefined,
+  now: number = Date.now(),
+): number {
+  const left =
+    deadline === undefined ? BOARD_INDEX_STATEMENT_TIMEOUT_MS : deadline - now;
+  return Math.max(1, Math.min(BOARD_INDEX_STATEMENT_TIMEOUT_MS, left));
 }
 
 /**
@@ -47,11 +75,6 @@ export interface BoardIndexSearchOptions {
  * is set (by the job) and `search_disabled` is false (set by hand to send
  * the site back to its live path). Each instance reads that once a
  * {@link BOARD_INDEX_WARM_CACHE_MS} per site.
- *
- * @remarks
- * Environment variables (optional):
- * - `JOBS_MAX_POSTING_AGE_DAYS`: the oldest posting a search shows
- *   (default 30 days), as for every provider; the index keeps every age
  */
 @Injectable()
 export class BoardIndexSearchService {
@@ -97,13 +120,18 @@ export class BoardIndexSearchService {
    * words finds nothing. The page carries the stored postings themselves
    * (`postings`, written by the job with the company resolved) and their
    * listings ({@link postingToListing}); nothing is copied or written.
-   * `newestPostedAt` is the page's first date; the page holds postings
-   * posted within `JOBS_MAX_POSTING_AGE_DAYS` or undated.
+   * `newestPostedAt` is the page's first date; the page holds postings of
+   * every age, newest first and undated last.
    * The search runs in a transaction that first sets `plan_cache_mode` to
-   * `force_custom_plan`, so it is never run on a generic plan.
+   * `force_custom_plan`, so it is never run on a generic plan, and
+   * `statement_timeout` to what is left of the caller's deadline
+   * ({@link boardSearchTimeoutMs}): with no age bound, a bad plan could
+   * otherwise read a whole site, and the search service's timeout only
+   * stops waiting, while Postgres would keep the query running.
    *
-   * @throws JobProviderError `http` when the index search fails (a warm
-   *   state that cannot be read only means not warm, {@link isWarm})
+   * @throws JobProviderError `http` when the index search fails, a
+   *   statement timeout included (a warm state that cannot be read only
+   *   means not warm, {@link isWarm})
    */
   async searchPage(
     site: BoardSite,
@@ -119,18 +147,21 @@ export class BoardIndexSearchService {
         return { listings: [], hasMore: false };
       }
       const { pageSize } = BOARD_INDEX_PAGING;
+      const timeoutMs = boardSearchTimeoutMs(options.deadline);
       // The engine keeps one prepared statement per connection; after five
       // runs Postgres may give it a generic plan, which walks the ordering
       // index for a rare word. Each search is planned for its own values.
-      const [, rows] = await this.prisma.$transaction([
+      // SET takes no bound value: set_config(..., true) is SET LOCAL.
+      const [, , rows] = await this.prisma.$transaction([
         this.prisma.$executeRaw`SET LOCAL plan_cache_mode = force_custom_plan`,
+        this.prisma
+          .$executeRaw`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true)`,
         this.prisma.$queryRaw<JobPosting[]>(
           buildBoardSearchQuery({
             site,
             groups,
             remote: query.filters?.remote === true,
             country: query.filters?.country?.trim().toUpperCase() || undefined,
-            cutoff: new Date(Date.now() - maxPostingAgeDays() * DAY_MS),
             page: options.page,
             pageSize,
           }),

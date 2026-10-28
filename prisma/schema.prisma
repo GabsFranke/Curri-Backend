@@ -1046,3 +1046,43 @@ model BackgroundLease {
   @@map("background_leases")
   @@schema("user_content")
 }
+
+/// A public blog post, published through the key-protected blog API.
+model BlogPost {
+  id               String    @id @default(uuid())
+  slug             String    @unique
+  title            String
+  description      String // meta description
+  excerpt          String    @db.Text
+  body_markdown    String    @map("body_markdown") @db.Text // image references point at /blog/images/<slug>/<file>
+  cover_image_file String?   @map("cover_image_file") // file_name of one of its images; null = no cover
+  report_markdown  String?   @map("report_markdown") @db.Text // the agent's report on it (POST .../report), read back by GET /blog/reports
+  reported_at      DateTime? @map("reported_at")
+  published_at     DateTime  @default(now()) @map("published_at")
+  created_at       DateTime  @default(now()) @map("created_at")
+  updated_at       DateTime  @updatedAt @map("updated_at")
+
+  images BlogImage[]
+
+  @@index([published_at(sort: Desc)])
+  @@map("blog_posts")
+  @@schema("user_content")
+}
+
+/// An image of a blog post, served by redirect at /blog/images/<slug>/<file_name>.
+model BlogImage {
+  id           String   @id @default(uuid())
+  post_id      String   @map("post_id")
+  post         BlogPost @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  file_name    String   @map("file_name")
+  storage_key  String   @map("storage_key") @db.Text // the storage's URL of the file (getCacheableUrl, getPathFromUrl)
+  content_type String   @map("content_type")
+  alt          String
+  width        Int
+  height       Int
+  bytes        Int
+
+  @@unique([post_id, file_name])
+  @@map("blog_images")
+  @@schema("user_content")
+}
