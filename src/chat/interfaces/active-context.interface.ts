@@ -13,10 +13,16 @@ export interface ActiveContext {
   companyName?: string | null;
   jobDescription?: string | null;
   jobPostUrl?: string | null;
-  /** "line" when the context is a single CV line from the CV workspace. */
+  /** "line" for a single CV line, "profile" for a profile entry. */
   type?: string | null;
   /** The selected CV line's text, set with type "line". */
   lineText?: string | null;
+  /** The profile section of the entry, set with type "profile". */
+  section?: string | null;
+  /** The profile entry's label, set with type "profile". */
+  entry?: string | null;
+  /** The profile item's canonical_id, set with type "profile". */
+  canonicalId?: string | null;
 }
 
 /**
@@ -33,7 +39,8 @@ export function isActiveContextEmpty(
     !context.companyName &&
     !context.jobDescription &&
     !context.jobPostUrl &&
-    !context.lineText
+    !context.lineText &&
+    !context.entry
   );
 }
 
@@ -68,7 +75,10 @@ export function hasContextChanged(
     curr.jobDescription?.trim() !== inc.jobDescription?.trim() ||
     curr.jobPostUrl !== inc.jobPostUrl ||
     (curr.type ?? null) !== (inc.type ?? null) ||
-    (curr.lineText ?? null) !== (inc.lineText ?? null)
+    (curr.lineText ?? null) !== (inc.lineText ?? null) ||
+    (curr.section ?? null) !== (inc.section ?? null) ||
+    (curr.entry ?? null) !== (inc.entry ?? null) ||
+    (curr.canonicalId ?? null) !== (inc.canonicalId ?? null)
   );
 }
 
@@ -121,5 +131,9 @@ export function mergeContexts(
     jobPostUrl: inc.jobPostUrl !== undefined ? inc.jobPostUrl : curr.jobPostUrl,
     type: inc.type !== undefined ? inc.type : curr.type,
     lineText: inc.lineText !== undefined ? inc.lineText : curr.lineText,
+    section: inc.section !== undefined ? inc.section : curr.section,
+    entry: inc.entry !== undefined ? inc.entry : curr.entry,
+    canonicalId:
+      inc.canonicalId !== undefined ? inc.canonicalId : curr.canonicalId,
   };
 }

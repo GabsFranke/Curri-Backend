@@ -92,3 +92,41 @@ describe('active context', () => {
     });
   });
 });
+
+describe('active context for profile entries', () => {
+  const entry = (label: string, canonicalId = 'item-1'): ActiveContext => ({
+    type: 'profile',
+    section: 'Work Experience',
+    entry: label,
+    canonicalId,
+  });
+
+  it('counts a profile entry as context', () => {
+    expect(isActiveContextEmpty(entry('Engineer at Acme'))).toBe(false);
+  });
+
+  it('sees another profile entry as a change', () => {
+    expect(
+      hasContextChanged(
+        entry('Engineer at Acme'),
+        entry('Lead at Beta', 'item-2'),
+      ),
+    ).toBe(true);
+  });
+
+  it('sees the same profile entry as unchanged', () => {
+    expect(
+      hasContextChanged(entry('Engineer at Acme'), entry('Engineer at Acme')),
+    ).toBe(false);
+  });
+
+  it('merges the profile fields like the other fields', () => {
+    expect(
+      mergeContexts(entry('Engineer at Acme'), { entry: 'Lead at Beta' }),
+    ).toMatchObject({
+      section: 'Work Experience',
+      entry: 'Lead at Beta',
+      canonicalId: 'item-1',
+    });
+  });
+});

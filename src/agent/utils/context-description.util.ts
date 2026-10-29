@@ -25,6 +25,18 @@ export function buildContextDescription(
     contextDescription.push(`Selected CV line: "${context.lineText}"`);
   }
 
+  // A profile entry (or the whole profile) the user added to the chat.
+  if (context.type === 'profile' && typeof context.entry === 'string') {
+    const section =
+      typeof context.section === 'string' ? ` (${context.section})` : '';
+    contextDescription.push(`Profile entry: ${context.entry}${section}`);
+    if (typeof context.canonicalId === 'string') {
+      contextDescription.push(
+        `Profile item canonical_id: ${context.canonicalId}`,
+      );
+    }
+  }
+
   if (context.jobTitle && typeof context.jobTitle === 'string') {
     contextDescription.push(`Job Title: ${context.jobTitle}`);
   }
