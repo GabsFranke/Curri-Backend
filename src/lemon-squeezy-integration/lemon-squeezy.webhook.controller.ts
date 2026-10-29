@@ -708,7 +708,7 @@ export class LemonSqueezyWebhookController {
 
   /**
    * Handle subscription_cancelled webhook event
-   * Marks subscription as cancelled and clears subscription credits
+   * Marks the subscription to end at its period end; its credits stay until then
    */
   private async handleSubscriptionCancelled(
     event: SubscriptionCancelledEvent,
@@ -733,25 +733,21 @@ export class LemonSqueezyWebhookController {
       return;
     }
 
-    // Clear subscription credits (keeps purchased credits)
-    const clearedAmount = await this.billingService.clearSubscriptionCredits(
-      subscription.auth0_user_id,
-      subscriptionId,
-    );
-
-    // Update subscription status to fully canceled
+    // Lemon Squeezy sends this when the user cancels, while the paid period is
+    // still running (ends_at is in the future). The user keeps the plan and its
+    // credits until then; subscription_expired clears them when it ends.
     await this.prisma.subscription.updateMany({
       where: { subscription_id: subscriptionId },
       data: {
         status: 'CANCELED',
-        cancel_at_period_end: false, // No longer pending, it's actually canceled now
+        cancel_at_period_end: true,
         canceled_at: new Date(),
         current_period_end: endsAt ? new Date(endsAt) : undefined,
       },
     });
 
     this.logger.log(
-      `Subscription ${subscriptionId} fully canceled. Cleared ${clearedAmount.toString()} cents of subscription credits. User keeps purchased credits.`,
+      `Subscription ${subscriptionId} cancelled, ends ${endsAt ?? 'at period end'}. Credits stay until it expires.`,
     );
   }
 
