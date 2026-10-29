@@ -250,6 +250,7 @@ describe('Semantic Search E2E Tests', () => {
       };
 
       const updateResult = await profileVersionService.updateListItem({
+        userId: testUserId,
         canonicalId: createResult.canonical_id,
         data: updatedData,
         createdBy: CreatorType.USER,

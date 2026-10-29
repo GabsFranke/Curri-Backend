@@ -3,7 +3,11 @@ import { ProfileVersionController } from './profile-version.controller';
 import { ProfileVersionService } from './profile-version.service';
 import { LoggerService } from '../logger/logger.service';
 import { SectionType, ProfileItemStatus, CreatorType } from '@prisma/client';
-import { UnauthorizedException, BadRequestException } from '@nestjs/common';
+import {
+  UnauthorizedException,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 
 describe('ProfileVersionController', () => {
   let controller: ProfileVersionController;
@@ -22,6 +26,9 @@ describe('ProfileVersionController', () => {
     revertToVersion: jest.fn(),
     resolveConflict: jest.fn(),
     getVersionById: jest.fn(),
+    updateDraftData: jest.fn(),
+    updateListItem: jest.fn(),
+    deleteListItem: jest.fn(),
   };
 
   const mockLoggerService = {
@@ -187,24 +194,22 @@ describe('ProfileVersionController', () => {
       expect(result).toHaveProperty('versions', mockVersions);
       expect(result).toHaveProperty('current');
       expect(mockProfileVersionService.getVersionHistory).toHaveBeenCalledWith(
+        'auth0|123456',
         'experience-abc',
       );
     });
 
-    it('should throw UnauthorizedException when user does not own the item', async () => {
-      const mockVersions = [
-        { ...mockProfileItemVersion, auth0_user_id: 'auth0|different-user' },
-      ];
-      mockProfileVersionService.getVersionHistory.mockResolvedValue(
-        mockVersions,
+    it("is a 404 for another user's item", async () => {
+      mockProfileVersionService.getVersionHistory.mockRejectedValueOnce(
+        new NotFoundException(),
       );
 
       await expect(
         controller.getVersionHistory(
-          'experience-abc',
+          'experience-other',
           mockAuthenticatedRequest,
         ),
-      ).rejects.toThrow(UnauthorizedException);
+      ).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -365,20 +370,22 @@ describe('ProfileVersionController', () => {
       );
 
       expect(result).toEqual({ message: 'Draft deleted successfully' });
+      expect(mockProfileVersionService.getVersionById).toHaveBeenCalledWith(
+        'auth0|123456',
+        'version-123',
+      );
       expect(mockProfileVersionService.deleteDraft).toHaveBeenCalledWith(
         'version-123',
       );
     });
 
-    it('should throw UnauthorizedException when user does not own the version', async () => {
-      mockProfileVersionService.getVersionById.mockResolvedValue({
-        ...mockProfileItemVersion,
-        auth0_user_id: 'auth0|different-user',
-      });
+    it("is a 404 for another user's version", async () => {
+      mockProfileVersionService.getVersionById.mockResolvedValueOnce(null);
 
       await expect(
-        controller.deleteDraft('version-123', mockAuthenticatedRequest),
-      ).rejects.toThrow(UnauthorizedException);
+        controller.deleteDraft('version-other', mockAuthenticatedRequest),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockProfileVersionService.deleteDraft).not.toHaveBeenCalled();
     });
   });
 
@@ -406,6 +413,21 @@ describe('ProfileVersionController', () => {
         userEdited: false,
       });
     });
+
+    it("is a 404 for another user's version", async () => {
+      mockProfileVersionService.getVersionById.mockResolvedValueOnce(null);
+
+      await expect(
+        controller.promoteDraft(
+          'version-other',
+          { userEdited: false },
+          mockAuthenticatedRequest,
+        ),
+      ).rejects.toThrow(NotFoundException);
+      expect(
+        mockProfileVersionService.promoteDraftToActive,
+      ).not.toHaveBeenCalled();
+    });
   });
 
   describe('revertToVersion', () => {
@@ -429,6 +451,15 @@ describe('ProfileVersionController', () => {
         versionId: 'version-123',
       });
     });
+
+    it("is a 404 for another user's version", async () => {
+      mockProfileVersionService.getVersionById.mockResolvedValueOnce(null);
+
+      await expect(
+        controller.revertToVersion('version-other', mockAuthenticatedRequest),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockProfileVersionService.revertToVersion).not.toHaveBeenCalled();
+    });
   });
 
   describe('resolveConflict', () => {
@@ -448,10 +479,193 @@ describe('ProfileVersionController', () => {
 
       expect(result).toHaveProperty('version');
       expect(result).toHaveProperty('data');
+      expect(mockProfileVersionService.getVersionHistory).toHaveBeenCalledWith(
+        'auth0|123456',
+        'experience-abc',
+      );
       expect(mockProfileVersionService.resolveConflict).toHaveBeenCalledWith({
+        userId: 'auth0|123456',
         canonicalId: 'experience-abc',
         chosenVersionId: 'version-123',
       });
+    });
+
+    it("is a 404 for another user's item", async () => {
+      mockProfileVersionService.getVersionHistory.mockRejectedValueOnce(
+        new NotFoundException(),
+      );
+
+      await expect(
+        controller.resolveConflict(
+          'experience-other',
+          { chosenVersionId: 'version-other' },
+          mockAuthenticatedRequest,
+        ),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockProfileVersionService.resolveConflict).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateDraft', () => {
+    it("updates the caller's draft", async () => {
+      const draft = {
+        ...mockProfileItemVersion,
+        status: ProfileItemStatus.DRAFT,
+      };
+      mockProfileVersionService.getVersionById.mockResolvedValueOnce(draft);
+      mockProfileVersionService.updateDraftData.mockResolvedValueOnce(draft);
+
+      await controller.updateDraft(
+        'version-123',
+        { data: { job_title: 'Lead' } },
+        mockAuthenticatedRequest,
+      );
+
+      expect(mockProfileVersionService.getVersionById).toHaveBeenCalledWith(
+        'auth0|123456',
+        'version-123',
+      );
+      expect(mockProfileVersionService.updateDraftData).toHaveBeenCalledWith(
+        'version-123',
+        { job_title: 'Lead' },
+        undefined,
+      );
+    });
+
+    it("is a 404 for another user's version", async () => {
+      mockProfileVersionService.getVersionById.mockResolvedValueOnce(null);
+
+      await expect(
+        controller.updateDraft(
+          'version-other',
+          { data: { job_title: 'Hijacked' } },
+          mockAuthenticatedRequest,
+        ),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockProfileVersionService.updateDraftData).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateActiveItem', () => {
+    it("passes the caller's id with the canonical id", async () => {
+      mockProfileVersionService.updateListItem.mockResolvedValueOnce(
+        mockProfileItemVersion,
+      );
+
+      await controller.updateActiveItem(
+        'EXPERIENCE',
+        'experience-abc',
+        { data: { job_title: 'Lead' } },
+        mockAuthenticatedRequest,
+      );
+
+      expect(mockProfileVersionService.updateListItem).toHaveBeenCalledWith({
+        userId: 'auth0|123456',
+        canonicalId: 'experience-abc',
+        data: { job_title: 'Lead' },
+        createdBy: CreatorType.USER,
+      });
+    });
+
+    it("is a 404 for another user's item", async () => {
+      mockProfileVersionService.updateListItem.mockRejectedValueOnce(
+        new NotFoundException(),
+      );
+
+      await expect(
+        controller.updateActiveItem(
+          'EXPERIENCE',
+          'experience-other',
+          { data: { job_title: 'Hijacked' } },
+          mockAuthenticatedRequest,
+        ),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('deleteItem', () => {
+    it("passes the caller's id with the canonical id", async () => {
+      mockProfileVersionService.deleteListItem.mockResolvedValueOnce(undefined);
+
+      await controller.deleteItem(
+        'EXPERIENCE',
+        'experience-abc',
+        mockAuthenticatedRequest,
+      );
+
+      expect(mockProfileVersionService.deleteListItem).toHaveBeenCalledWith(
+        'auth0|123456',
+        'experience-abc',
+      );
+    });
+
+    it("is a 404 for another user's item", async () => {
+      mockProfileVersionService.deleteListItem.mockRejectedValueOnce(
+        new NotFoundException(),
+      );
+
+      await expect(
+        controller.deleteItem(
+          'EXPERIENCE',
+          'experience-other',
+          mockAuthenticatedRequest,
+        ),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('bulk draft actions', () => {
+    it("reports another user's version as not found on promote", async () => {
+      mockProfileVersionService.getVersionById
+        .mockResolvedValueOnce({
+          ...mockProfileItemVersion,
+          status: ProfileItemStatus.DRAFT,
+        })
+        .mockResolvedValueOnce(null);
+      mockProfileVersionService.promoteDraftToActive.mockResolvedValueOnce(
+        mockProfileItemVersion,
+      );
+
+      const result = await controller.bulkPromoteDrafts(
+        { versionIds: ['version-123', 'version-other'] },
+        mockAuthenticatedRequest,
+      );
+
+      expect(result.results).toHaveLength(1);
+      expect(result.errors).toEqual([
+        { versionId: 'version-other', error: 'Version not found' },
+      ]);
+      expect(
+        mockProfileVersionService.promoteDraftToActive,
+      ).toHaveBeenCalledTimes(1);
+      expect(mockProfileVersionService.getVersionById).toHaveBeenCalledWith(
+        'auth0|123456',
+        'version-other',
+      );
+    });
+
+    it("reports another user's version as not found on delete", async () => {
+      mockProfileVersionService.getVersionById
+        .mockResolvedValueOnce({
+          ...mockProfileItemVersion,
+          status: ProfileItemStatus.DRAFT,
+        })
+        .mockResolvedValueOnce(null);
+      mockProfileVersionService.deleteDraft.mockResolvedValueOnce(undefined);
+
+      const result = await controller.bulkDeleteDrafts(
+        { versionIds: ['version-123', 'version-other'] },
+        mockAuthenticatedRequest,
+      );
+
+      expect(result.successCount).toBe(1);
+      expect(result.errors).toEqual([
+        { versionId: 'version-other', error: 'Version not found' },
+      ]);
+      expect(mockProfileVersionService.deleteDraft).toHaveBeenCalledTimes(1);
+      expect(mockProfileVersionService.deleteDraft).toHaveBeenCalledWith(
+        'version-123',
+      );
     });
   });
 });

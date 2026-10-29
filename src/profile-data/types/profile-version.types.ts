@@ -68,6 +68,7 @@ export interface RevertToVersionOptions {
  * Options for resolving a conflict
  */
 export interface ResolveConflictOptions {
+  userId: string;
   canonicalId: string;
   chosenVersionId: string;
 }
@@ -114,6 +115,7 @@ export interface CreateListItemOptions {
  * Options for updating a list item
  */
 export interface UpdateListItemOptions {
+  userId: string;
   canonicalId: string;
   data: JsonValue;
   createdBy: CreatorType;

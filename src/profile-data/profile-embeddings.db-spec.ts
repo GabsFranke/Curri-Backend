@@ -298,7 +298,7 @@ describe('ProfileEmbeddingService.writeChunks', () => {
       data: EXPERIENCE,
     });
     proxy.generateEmbeddings.mockImplementationOnce(async (texts) => {
-      await versions.deleteListItem(canonicalId);
+      await versions.deleteListItem(userId, canonicalId);
       return texts.map((_text, index) => axis(index));
     });
 
@@ -332,7 +332,7 @@ describe('ProfileVersionService.deleteListItem', () => {
     await embeddings.writeChunks(active);
     await embeddings.writeChunks(other);
 
-    await versions.deleteListItem(canonicalId);
+    await versions.deleteListItem(userId, canonicalId);
 
     const statuses = await prisma.profileItemVersion.findMany({
       where: { canonical_id: canonicalId },

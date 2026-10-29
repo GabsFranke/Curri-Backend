@@ -214,7 +214,7 @@ describe('ProfileVersionService', () => {
         mockVersions,
       );
 
-      const result = await service.getVersionHistory('exp-1');
+      const result = await service.getVersionHistory('user123', 'exp-1');
 
       expect(result).toHaveLength(2);
       expect(result[0].version).toBe(2);
@@ -224,9 +224,9 @@ describe('ProfileVersionService', () => {
     it('should throw NotFoundException if no versions found', async () => {
       mockPrismaService.profileItemVersion.findMany.mockResolvedValue([]);
 
-      await expect(service.getVersionHistory('exp-999')).rejects.toThrow(
-        NotFoundException,
-      );
+      await expect(
+        service.getVersionHistory('user123', 'exp-999'),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -701,6 +701,7 @@ describe('ProfileVersionService', () => {
       });
 
       const result = await service.updateListItem({
+        userId: 'user123',
         canonicalId: 'experience-uuid-1',
         data: { job_title: 'Senior Developer', company_name: 'Company A' },
         createdBy: CreatorType.USER,
@@ -760,6 +761,7 @@ describe('ProfileVersionService', () => {
       });
 
       const result = await service.updateListItem({
+        userId: 'user123',
         canonicalId: 'experience-uuid-1',
         data: {
           job_title: 'Developer',
@@ -780,6 +782,7 @@ describe('ProfileVersionService', () => {
 
       await expect(
         service.updateListItem({
+          userId: 'user123',
           canonicalId: 'experience-uuid-999',
           data: { job_title: 'Developer' },
           createdBy: CreatorType.USER,
@@ -809,6 +812,7 @@ describe('ProfileVersionService', () => {
 
       await expect(
         service.updateListItem({
+          userId: 'user123',
           canonicalId: 'about_me-user123',
           data: { name: 'Jane' },
           createdBy: CreatorType.USER,
@@ -849,14 +853,14 @@ describe('ProfileVersionService', () => {
         async (callback: (client: typeof tx) => unknown) => callback(tx),
       );
 
-      await service.deleteListItem('experience-uuid-1');
+      await service.deleteListItem('user123', 'experience-uuid-1');
 
       expect(tx.profileItemVersion.updateMany).toHaveBeenCalledWith({
-        where: { canonical_id: 'experience-uuid-1' },
+        where: { canonical_id: 'experience-uuid-1', auth0_user_id: 'user123' },
         data: { status: ProfileItemStatus.ARCHIVED },
       });
       expect(tx.profileItemChunk.deleteMany).toHaveBeenCalledWith({
-        where: { canonical_id: 'experience-uuid-1' },
+        where: { canonical_id: 'experience-uuid-1', auth0_user_id: 'user123' },
       });
       // The archive comes first, so it waits for a chunk write in progress.
       expect(
@@ -873,7 +877,7 @@ describe('ProfileVersionService', () => {
       mockPrismaService.profileItemVersion.findFirst.mockResolvedValue(null);
 
       await expect(
-        service.deleteListItem('experience-uuid-999'),
+        service.deleteListItem('user123', 'experience-uuid-999'),
       ).rejects.toThrow(NotFoundException);
     });
 
@@ -897,9 +901,9 @@ describe('ProfileVersionService', () => {
         existingVersion,
       );
 
-      await expect(service.deleteListItem('about_me-user123')).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(
+        service.deleteListItem('user123', 'about_me-user123'),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 
@@ -1274,6 +1278,7 @@ describe('ProfileVersionService', () => {
 
             // Execute: Update list item as USER (creates ACTIVE)
             await service.updateListItem({
+              userId,
               canonicalId,
               data,
               createdBy: CreatorType.USER,
@@ -1505,6 +1510,7 @@ describe('ProfileVersionService', () => {
       });
 
       await service.updateListItem({
+        userId: 'user-1',
         canonicalId: 'experience-1',
         data: { job_title: 'Senior Developer' },
         createdBy: CreatorType.AGENT,
@@ -1706,6 +1712,7 @@ describe('ProfileVersionService', () => {
 
       await expect(
         service.updateListItem({
+          userId: 'user123',
           canonicalId: 'experience-1',
           data: {
             highlights: ['Led a team'],
@@ -1715,6 +1722,253 @@ describe('ProfileVersionService', () => {
         }),
       ).rejects.toThrow(/metadata\.evidence\.0\.highlight/);
       expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("another user's item reads as missing", () => {
+    const OWNER = 'auth0|owner';
+    const INTRUDER = 'auth0|intruder';
+    const CANONICAL_ID = 'experience-owned';
+
+    const row = <T extends { id: string }>(fields: T) => ({
+      auth0_user_id: OWNER,
+      canonical_id: CANONICAL_ID,
+      section_type: SectionType.EXPERIENCE,
+      parent_id: null,
+      created_by: CreatorType.USER,
+      created_at: new Date('2026-01-01T00:00:00Z'),
+      user_approved: true,
+      user_edited: true,
+      data: { job_title: 'Developer' },
+      ...fields,
+    });
+    const active = row({
+      id: 'v1',
+      version: 1,
+      status: ProfileItemStatus.ACTIVE,
+    });
+    const draft = row({
+      id: 'v2',
+      version: 2,
+      parent_id: 'v1',
+      status: ProfileItemStatus.DRAFT,
+      created_by: CreatorType.AGENT,
+      user_approved: false,
+      user_edited: false,
+      data: { job_title: 'Senior Developer' },
+    });
+    const rows = [active, draft];
+
+    /** The stored rows that equal every plain value of a Prisma `where`; operators are ignored. */
+    const matching = ({ where }: { where: Record<string, unknown> }) =>
+      rows.filter((stored) =>
+        Object.entries(where).every(
+          ([key, value]) =>
+            (typeof value === 'object' && value !== null) ||
+            (stored as Record<string, unknown>)[key] === value,
+        ),
+      );
+    const firstMatch = (args: { where: Record<string, unknown> }) =>
+      Promise.resolve(matching(args)[0] ?? null);
+    const created = ({ data }: { data: Record<string, unknown> }) =>
+      Promise.resolve({
+        id: 'v-new',
+        created_at: new Date('2026-01-02T00:00:00Z'),
+        ...data,
+      });
+
+    const tx = {
+      profileItemVersion: {
+        findFirst: jest.fn(),
+        update: jest.fn(),
+        create: jest.fn(),
+        updateMany: jest.fn(),
+        deleteMany: jest.fn(),
+      },
+      profileItemChunk: { deleteMany: jest.fn() },
+    };
+
+    beforeEach(() => {
+      const versions = mockPrismaService.profileItemVersion;
+      versions.findFirst.mockImplementation(firstMatch);
+      versions.findUnique.mockImplementation(firstMatch);
+      versions.findMany.mockImplementation((args) =>
+        Promise.resolve(matching(args)),
+      );
+      versions.create.mockImplementation(created);
+      versions.delete.mockResolvedValue({});
+
+      tx.profileItemVersion.findFirst.mockImplementation(firstMatch);
+      tx.profileItemVersion.update.mockImplementation(
+        ({
+          where,
+          data,
+        }: {
+          where: { id: string };
+          data: Record<string, unknown>;
+        }) =>
+          Promise.resolve({
+            ...rows.find((stored) => stored.id === where.id),
+            ...data,
+          }),
+      );
+      tx.profileItemVersion.create.mockImplementation(created);
+      tx.profileItemVersion.updateMany.mockResolvedValue({ count: 2 });
+      tx.profileItemVersion.deleteMany.mockResolvedValue({ count: 0 });
+      tx.profileItemChunk.deleteMany.mockResolvedValue({ count: 0 });
+      mockPrismaService.$transaction.mockImplementation(
+        async (callback: (client: typeof tx) => unknown) => callback(tx),
+      );
+    });
+
+    afterEach(() => {
+      Object.values(mockPrismaService.profileItemVersion).forEach((mock) =>
+        mock.mockReset(),
+      );
+      mockPrismaService.$transaction.mockReset();
+    });
+
+    describe('getVersionHistory', () => {
+      it('is a 404 for another user', async () => {
+        await expect(
+          service.getVersionHistory(INTRUDER, CANONICAL_ID),
+        ).rejects.toThrow(NotFoundException);
+      });
+
+      it("returns the owner's versions", async () => {
+        const versions = await service.getVersionHistory(OWNER, CANONICAL_ID);
+
+        expect(versions.map((version) => version.id)).toEqual(['v1', 'v2']);
+      });
+    });
+
+    describe('getVersionById', () => {
+      it('is null for another user', async () => {
+        await expect(
+          service.getVersionById(INTRUDER, 'v2'),
+        ).resolves.toBeNull();
+      });
+
+      it("returns the owner's version", async () => {
+        const version = await service.getVersionById(OWNER, 'v2');
+
+        expect(version?.id).toBe('v2');
+      });
+    });
+
+    describe('updateListItem', () => {
+      it('is a 404 for another user and writes nothing', async () => {
+        await expect(
+          service.updateListItem({
+            userId: INTRUDER,
+            canonicalId: CANONICAL_ID,
+            data: { job_title: 'Hijacked' },
+            createdBy: CreatorType.USER,
+          }),
+        ).rejects.toThrow(NotFoundException);
+        expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+      });
+
+      it("creates the owner's next active version", async () => {
+        const result = await service.updateListItem({
+          userId: OWNER,
+          canonicalId: CANONICAL_ID,
+          data: { job_title: 'Lead Developer' },
+          createdBy: CreatorType.USER,
+        });
+
+        expect(result).toMatchObject({
+          auth0_user_id: OWNER,
+          canonical_id: CANONICAL_ID,
+          version: 2,
+          parent_id: 'v1',
+          status: ProfileItemStatus.ACTIVE,
+        });
+      });
+    });
+
+    describe('deleteListItem', () => {
+      it('is a 404 for another user and archives nothing', async () => {
+        await expect(
+          service.deleteListItem(INTRUDER, CANONICAL_ID),
+        ).rejects.toThrow(NotFoundException);
+        expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+      });
+
+      it("archives the owner's versions", async () => {
+        await service.deleteListItem(OWNER, CANONICAL_ID);
+
+        expect(tx.profileItemVersion.updateMany).toHaveBeenCalledWith({
+          where: { canonical_id: CANONICAL_ID, auth0_user_id: OWNER },
+          data: { status: ProfileItemStatus.ARCHIVED },
+        });
+      });
+    });
+
+    describe('resolveConflict', () => {
+      it("is a 404 for another user's draft", async () => {
+        await expect(
+          service.resolveConflict({
+            userId: INTRUDER,
+            canonicalId: CANONICAL_ID,
+            chosenVersionId: 'v2',
+          }),
+        ).rejects.toThrow(NotFoundException);
+        expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+      });
+
+      it("promotes the owner's chosen draft", async () => {
+        const result = await service.resolveConflict({
+          userId: OWNER,
+          canonicalId: CANONICAL_ID,
+          chosenVersionId: 'v2',
+        });
+
+        expect(result).toMatchObject({
+          id: 'v2',
+          status: ProfileItemStatus.ACTIVE,
+        });
+      });
+    });
+
+    describe('createDraftVersion with a canonical id', () => {
+      it("starts a new item for another user's id and keeps the owner's draft", async () => {
+        const result = await service.createDraftVersion({
+          userId: INTRUDER,
+          sectionType: SectionType.EXPERIENCE,
+          data: { job_title: 'Hijacked' },
+          createdBy: CreatorType.AGENT,
+          canonicalId: CANONICAL_ID,
+        });
+
+        expect(result.auth0_user_id).toBe(INTRUDER);
+        expect(result.canonical_id).not.toBe(CANONICAL_ID);
+        expect(result.version).toBe(1);
+        expect(result.parent_id).toBeNull();
+        expect(
+          mockPrismaService.profileItemVersion.delete,
+        ).not.toHaveBeenCalled();
+      });
+
+      it("replaces the owner's draft on the owner's item", async () => {
+        const result = await service.createDraftVersion({
+          userId: OWNER,
+          sectionType: SectionType.EXPERIENCE,
+          data: { job_title: 'Principal Developer' },
+          createdBy: CreatorType.AGENT,
+          canonicalId: CANONICAL_ID,
+        });
+
+        expect(result).toMatchObject({
+          canonical_id: CANONICAL_ID,
+          version: 2,
+          parent_id: 'v1',
+          status: ProfileItemStatus.DRAFT,
+        });
+        expect(
+          mockPrismaService.profileItemVersion.delete,
+        ).toHaveBeenCalledWith({ where: { id: 'v2' } });
+      });
     });
   });
 });

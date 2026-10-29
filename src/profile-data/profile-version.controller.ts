@@ -21,6 +21,7 @@ import {
   UnauthorizedException,
   ParseBoolPipe,
   BadRequestException,
+  NotFoundException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import {
@@ -288,15 +289,11 @@ export class ProfileVersionController {
 
     this.logger.log(`GET /profile/versions/${canonicalId}`);
 
-    const versions =
-      await this.profileVersionService.getVersionHistory(canonicalId);
-
-    // Verify user owns this item
-    if (versions.length > 0 && versions[0].auth0_user_id !== auth0UserId) {
-      throw new UnauthorizedException(
-        'You do not have permission to view this item',
-      );
-    }
+    // Scoped to the caller: another user's item is a 404, like a missing one
+    const versions = await this.profileVersionService.getVersionHistory(
+      auth0UserId,
+      canonicalId,
+    );
 
     // For version history, return ItemVersion[] (flat structure), not ProfileItem[]
     const current = versions.find((v) => v.status === 'ACTIVE') || null;
@@ -524,16 +521,13 @@ export class ProfileVersionController {
     this.logger.log(`PUT /profile/versions/${versionId}`);
 
     // Get the version to verify ownership and status
-    const version = await this.profileVersionService.getVersionById(versionId);
+    const version = await this.profileVersionService.getVersionById(
+      auth0UserId,
+      versionId,
+    );
 
     if (!version) {
-      throw new BadRequestException('Version not found');
-    }
-
-    if (version.auth0_user_id !== auth0UserId) {
-      throw new UnauthorizedException(
-        'You do not have permission to update this version',
-      );
+      throw new NotFoundException('Version not found');
     }
 
     if (version.status !== 'DRAFT') {
@@ -606,6 +600,7 @@ export class ProfileVersionController {
     } else {
       // Use updateListItem for list sections
       result = await this.profileVersionService.updateListItem({
+        userId: auth0UserId,
         canonicalId,
         data: updateDto.data as JsonValue,
         createdBy: CreatorType.USER,
@@ -655,16 +650,13 @@ export class ProfileVersionController {
     this.logger.log(`DELETE /profile/versions/${versionId}`);
 
     // Get the version to verify ownership
-    const version = await this.profileVersionService.getVersionById(versionId);
+    const version = await this.profileVersionService.getVersionById(
+      auth0UserId,
+      versionId,
+    );
 
     if (!version) {
-      throw new BadRequestException('Version not found');
-    }
-
-    if (version.auth0_user_id !== auth0UserId) {
-      throw new UnauthorizedException(
-        'You do not have permission to delete this version',
-      );
+      throw new NotFoundException('Version not found');
     }
 
     await this.profileVersionService.deleteDraft(versionId);
@@ -709,7 +701,7 @@ export class ProfileVersionController {
     this.logger.log(`DELETE /profile/${sectionType}/${canonicalId}`);
 
     // Use deleteListItem (works for both single and list items)
-    await this.profileVersionService.deleteListItem(canonicalId);
+    await this.profileVersionService.deleteListItem(auth0UserId, canonicalId);
   }
 
   /**
@@ -760,15 +752,13 @@ export class ProfileVersionController {
     // Process each version
     for (const versionId of body.versionIds) {
       try {
-        // Verify ownership
-        const version =
-          await this.profileVersionService.getVersionById(versionId);
+        // Verify ownership: another user's version reads as missing
+        const version = await this.profileVersionService.getVersionById(
+          auth0UserId,
+          versionId,
+        );
         if (!version) {
           errors.push({ versionId, error: 'Version not found' });
-          continue;
-        }
-        if (version.auth0_user_id !== auth0UserId) {
-          errors.push({ versionId, error: 'Unauthorized' });
           continue;
         }
 
@@ -838,15 +828,13 @@ export class ProfileVersionController {
     // Process each version
     for (const versionId of body.versionIds) {
       try {
-        // Verify ownership
-        const version =
-          await this.profileVersionService.getVersionById(versionId);
+        // Verify ownership: another user's version reads as missing
+        const version = await this.profileVersionService.getVersionById(
+          auth0UserId,
+          versionId,
+        );
         if (!version) {
           errors.push({ versionId, error: 'Version not found' });
-          continue;
-        }
-        if (version.auth0_user_id !== auth0UserId) {
-          errors.push({ versionId, error: 'Unauthorized' });
           continue;
         }
 
@@ -909,16 +897,13 @@ export class ProfileVersionController {
     this.logger.log(`POST /profile/versions/${versionId}/promote`);
 
     // Get the version directly by ID to verify ownership
-    const version = await this.profileVersionService.getVersionById(versionId);
+    const version = await this.profileVersionService.getVersionById(
+      auth0UserId,
+      versionId,
+    );
 
     if (!version) {
-      throw new BadRequestException('Version not found');
-    }
-
-    if (version.auth0_user_id !== auth0UserId) {
-      throw new UnauthorizedException(
-        'You do not have permission to promote this version',
-      );
+      throw new NotFoundException('Version not found');
     }
 
     const result = await this.profileVersionService.promoteDraftToActive({
@@ -964,16 +949,13 @@ export class ProfileVersionController {
     this.logger.log(`POST /profile/versions/${versionId}/revert`);
 
     // Get the version to verify ownership and get canonical_id
-    const version = await this.profileVersionService.getVersionById(versionId);
+    const version = await this.profileVersionService.getVersionById(
+      auth0UserId,
+      versionId,
+    );
 
     if (!version) {
-      throw new BadRequestException('Version not found');
-    }
-
-    if (version.auth0_user_id !== auth0UserId) {
-      throw new UnauthorizedException(
-        'You do not have permission to revert this version',
-      );
+      throw new NotFoundException('Version not found');
     }
 
     const result = await this.profileVersionService.revertToVersion({
@@ -1024,21 +1006,14 @@ export class ProfileVersionController {
 
     this.logger.log(`POST /profile/conflicts/${canonicalId}/resolve`);
 
-    // Get the version to verify ownership
-    const versions =
-      await this.profileVersionService.getVersionHistory(canonicalId);
-
-    if (versions.length === 0) {
-      throw new BadRequestException('Canonical ID not found');
-    }
-
-    if (versions[0].auth0_user_id !== auth0UserId) {
-      throw new UnauthorizedException(
-        'You do not have permission to resolve this conflict',
-      );
-    }
+    // Verify ownership: 404 when the caller has no item with this id
+    await this.profileVersionService.getVersionHistory(
+      auth0UserId,
+      canonicalId,
+    );
 
     const result = await this.profileVersionService.resolveConflict({
+      userId: auth0UserId,
       canonicalId,
       chosenVersionId: resolveConflictDto.chosenVersionId,
     });
