@@ -136,6 +136,8 @@ export class TemplateCompositionService {
    * renders them through ordered_sections, in the CV's section_order. With
    * no section_order a run renders in the layout's order, as before. A run
    * keeps the text between its sections with the section that follows it.
+   * Its partials carry the run's index, so a section placed in two runs
+   * renders each run's own content.
    */
   private composeSections(
     layout: string,
@@ -164,7 +166,7 @@ export class TemplateCompositionService {
 
     let html = '';
     let cursor = 0;
-    for (const run of runs) {
+    runs.forEach((run, runIndex) => {
       html += layout.slice(cursor, run[0].index);
       if (run.length === 1) {
         html += wrap(run[0][1]);
@@ -177,14 +179,14 @@ export class TemplateCompositionService {
                   run[i - 1].index + run[i - 1][0].length,
                   match.index,
                 );
-          html += `{{#*inline "cv_section_${match[1]}"}}${before}${wrap(match[1])}{{/inline}}`;
+          html += `{{#*inline "cv_section_${match[1]}_${runIndex}"}}${before}${wrap(match[1])}{{/inline}}`;
         });
         const keys = run.map((match) => match[1]).join(',');
-        html += `{{#each (ordered_sections "${keys}")}}{{> (lookup . "partial") ..}}{{/each}}`;
+        html += `{{#each (ordered_sections "${keys}" ${runIndex})}}{{> (lookup . "partial") ..}}{{/each}}`;
       }
       const last = run[run.length - 1];
       cursor = last.index + last[0].length;
-    }
+    });
     return html + layout.slice(cursor);
   }
 

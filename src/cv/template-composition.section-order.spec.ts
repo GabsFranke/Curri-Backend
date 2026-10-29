@@ -179,6 +179,35 @@ describe('TemplateCompositionService section runs', () => {
     expect(sectionOrder(page)).not.toContain('summary');
   });
 
+  it('gives a section placed in two runs a partial in each, so each run renders its own', async () => {
+    const html = await compose({
+      seed_key: 'twice',
+      layout_html:
+        '<aside>{{#> section "skills"}}{{/section}}<!-- side -->{{#> section "experience"}}{{/section}}</aside>' +
+        '<main>{{#> section "summary"}}{{/section}}<!-- main -->{{#> section "experience"}}{{/section}}</main>',
+      sections: {
+        skills: '<p>Skills</p>',
+        summary: '<p>Summary</p>',
+        experience: '<p>Experience</p>',
+      },
+    });
+    const page = render(html, {
+      ...DEFAULT_PLACEHOLDER_DATA,
+      section_order: ['experience'],
+    });
+    const side = page.slice(0, page.indexOf('<main>'));
+    const main = page.slice(page.indexOf('<main>'));
+
+    expect(html).toContain('{{#*inline "cv_section_experience_0"}}');
+    expect(html).toContain('{{#*inline "cv_section_experience_1"}}');
+    expect(normalize(side)).toBe(
+      '<aside><!-- side --><p>Experience</p><p>Skills</p></aside>',
+    );
+    expect(normalize(main)).toBe(
+      '<main><!-- main --><p>Experience</p><p>Summary</p></main>',
+    );
+  });
+
   it('leaves a section placed alone, and placeholders split by markup, in place', async () => {
     const html = await compose(corporate_creative_fusionData);
 

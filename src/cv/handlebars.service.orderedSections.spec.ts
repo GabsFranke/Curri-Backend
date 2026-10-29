@@ -41,6 +41,19 @@ describe('HandlebarsService - ordered_sections helper', () => {
     );
   });
 
+  it("names each run's own partials when the call passes the run's index", () => {
+    const runs =
+      '{{#*inline "cv_section_skills_0"}}[side skills]{{/inline}}' +
+      '{{#*inline "cv_section_summary_0"}}[side summary]{{/inline}}' +
+      '{{#*inline "cv_section_skills_1"}}[main skills]{{/inline}}' +
+      '{{#each (ordered_sections "skills,summary" 0)}}{{> (lookup . "partial") ..}}{{/each}}|' +
+      '{{#each (ordered_sections "skills" 1)}}{{> (lookup . "partial") ..}}{{/each}}';
+
+    expect(service.compile(runs, { section_order: ['summary'] })).toBe(
+      '[side summary][side skills]|[main skills]',
+    );
+  });
+
   it('reads the order from the root, inside a block that changes the context', () => {
     const nested = `{{#with about}}${run}{{/with}}`;
     expect(
