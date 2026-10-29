@@ -13,6 +13,10 @@ export interface ActiveContext {
   companyName?: string | null;
   jobDescription?: string | null;
   jobPostUrl?: string | null;
+  /** "line" when the context is a single CV line from the CV workspace. */
+  type?: string | null;
+  /** The selected CV line's text, set with type "line". */
+  lineText?: string | null;
 }
 
 /**
@@ -28,7 +32,8 @@ export function isActiveContextEmpty(
     !context.jobTitle &&
     !context.companyName &&
     !context.jobDescription &&
-    !context.jobPostUrl
+    !context.jobPostUrl &&
+    !context.lineText
   );
 }
 
@@ -61,8 +66,35 @@ export function hasContextChanged(
     curr.companyName !== inc.companyName ||
     // Normalize whitespace for description comparison
     curr.jobDescription?.trim() !== inc.jobDescription?.trim() ||
-    curr.jobPostUrl !== inc.jobPostUrl
+    curr.jobPostUrl !== inc.jobPostUrl ||
+    (curr.type ?? null) !== (inc.type ?? null) ||
+    (curr.lineText ?? null) !== (inc.lineText ?? null)
   );
+}
+
+/**
+ * A single line from the CV the session is already about keeps that
+ * session's job fields, so a line edit still knows the target job.
+ */
+export function carryJobIntoLine(
+  previous: ActiveContext | null | undefined,
+  incoming: ActiveContext | null | undefined,
+): ActiveContext | null | undefined {
+  if (
+    !incoming ||
+    incoming.type !== 'line' ||
+    !previous ||
+    previous.cvId !== incoming.cvId
+  ) {
+    return incoming;
+  }
+  return {
+    jobTitle: previous.jobTitle,
+    companyName: previous.companyName,
+    jobDescription: previous.jobDescription,
+    jobPostUrl: previous.jobPostUrl,
+    ...incoming,
+  };
 }
 
 /**
@@ -87,5 +119,7 @@ export function mergeContexts(
         ? inc.jobDescription
         : curr.jobDescription,
     jobPostUrl: inc.jobPostUrl !== undefined ? inc.jobPostUrl : curr.jobPostUrl,
+    type: inc.type !== undefined ? inc.type : curr.type,
+    lineText: inc.lineText !== undefined ? inc.lineText : curr.lineText,
   };
 }

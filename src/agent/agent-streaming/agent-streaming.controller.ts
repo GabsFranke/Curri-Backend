@@ -40,6 +40,7 @@ import { ContentFactory } from '../services/content-factory.service';
 import {
   ActiveContext,
   hasContextChanged,
+  carryJobIntoLine,
 } from 'src/chat/interfaces/active-context.interface';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
@@ -222,10 +223,11 @@ export class AgentStreamingController {
     } else {
       // Existing session - check if context changed
       previousContext = existingSession.active_context as ActiveContext | null;
-      contextChanged = hasContextChanged(
+      const incomingContext = carryJobIntoLine(
         previousContext,
         invokeDto.context as unknown as ActiveContext,
       );
+      contextChanged = hasContextChanged(previousContext, incomingContext);
 
       // Check if context was already added in a previous message in this session
       // This prevents showing "Context Changed" on every message when context hasn't changed
@@ -249,17 +251,16 @@ export class AgentStreamingController {
         );
       }
 
-      if (contextChanged && invokeDto.context) {
+      if (contextChanged && incomingContext) {
         // Only update if there's new context to set (don't overwrite with null/undefined)
         await this.prisma.chatSession.update({
           where: { id: invokeDto.session_id },
           data: {
-            active_context:
-              invokeDto.context as unknown as Prisma.InputJsonValue,
+            active_context: incomingContext as unknown as Prisma.InputJsonValue,
             active_context_updated_at: new Date(),
           },
         });
-        activeContext = invokeDto.context as ActiveContext | null;
+        activeContext = incomingContext;
       } else {
         // Use existing session context if no new context provided
         activeContext = previousContext;
