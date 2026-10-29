@@ -23,6 +23,168 @@ export interface ActiveContext {
   entry?: string | null;
   /** The profile item's canonical_id, set with type "profile". */
   canonicalId?: string | null;
+  /**
+   * Every item the user added to the chat, in the order added. The fields
+   * above then hold what the agent's tools read: the latest CV, job,
+   * template, line or profile entry of the list.
+   */
+  items?: ActiveContextItem[] | null;
+}
+
+/** What one chat context item is. */
+export type ActiveContextItemType =
+  | 'cv'
+  | 'job'
+  | 'template'
+  | 'profile'
+  | 'line';
+
+/** One item the user added to the chat: a CV, job, template, profile entry or CV line. */
+export interface ActiveContextItem {
+  type: ActiveContextItemType;
+  /** The name the chat showed for it. */
+  label?: string;
+  cvId?: string;
+  cvName?: string;
+  jobTitle?: string;
+  companyName?: string;
+  jobDescription?: string;
+  jobPostUrl?: string;
+  templateId?: string;
+  templateName?: string;
+  lineText?: string;
+  section?: string;
+  entry?: string;
+  canonicalId?: string;
+}
+
+const ITEM_TYPES: readonly ActiveContextItemType[] = [
+  'cv',
+  'job',
+  'template',
+  'profile',
+  'line',
+];
+
+/** The text fields an item keeps; anything else a client sends is dropped. */
+const ITEM_FIELDS = [
+  'label',
+  'cvId',
+  'cvName',
+  'jobTitle',
+  'companyName',
+  'jobDescription',
+  'jobPostUrl',
+  'templateId',
+  'templateName',
+  'lineText',
+  'section',
+  'entry',
+  'canonicalId',
+] as const;
+
+const JOB_FIELDS = [
+  'jobTitle',
+  'companyName',
+  'jobDescription',
+  'jobPostUrl',
+] as const;
+
+/** The most items one message keeps. */
+export const MAX_CONTEXT_ITEMS = 20;
+
+/**
+ * The well-formed items of a client's list: a known type and the known
+ * text fields, at most MAX_CONTEXT_ITEMS.
+ */
+export function sanitizeContextItems(raw: unknown): ActiveContextItem[] {
+  if (!Array.isArray(raw)) return [];
+  const items: ActiveContextItem[] = [];
+  for (const entry of raw) {
+    if (items.length === MAX_CONTEXT_ITEMS) break;
+    if (!entry || typeof entry !== 'object') continue;
+    const record = entry as Record<string, unknown>;
+    const type = ITEM_TYPES.find((known) => known === record.type);
+    if (!type) continue;
+    const item: ActiveContextItem = { type };
+    for (const field of ITEM_FIELDS) {
+      const value = record[field];
+      if (typeof value === 'string' && value.trim() !== '') item[field] = value;
+    }
+    items.push(item);
+  }
+  return items;
+}
+
+/**
+ * The single-item fields for a list of items, which the agent's tools read.
+ * The latest item of each kind wins. A CV's own target job and template
+ * count only when the list has no job or template of its own.
+ */
+function flattenContextItems(items: ActiveContextItem[]): ActiveContext {
+  const flat: ActiveContext = {};
+  const hasJob = items.some((item) => item.type === 'job');
+  const hasTemplate = items.some((item) => item.type === 'template');
+  const copy = (item: ActiveContextItem, fields: readonly string[]) => {
+    for (const field of fields) {
+      const value = item[field as keyof ActiveContextItem];
+      if (value !== undefined) (flat as Record<string, unknown>)[field] = value;
+    }
+  };
+
+  for (const item of items) {
+    switch (item.type) {
+      case 'cv':
+        copy(item, ['cvId', 'cvName']);
+        if (!hasJob) copy(item, JOB_FIELDS);
+        if (!hasTemplate) copy(item, ['templateId']);
+        break;
+      case 'job':
+        copy(item, JOB_FIELDS);
+        break;
+      case 'template':
+        copy(item, ['templateId']);
+        break;
+      case 'line':
+        flat.type = 'line';
+        copy(item, ['cvId', 'cvName', 'lineText']);
+        break;
+      case 'profile':
+        flat.type = 'profile';
+        copy(item, ['section', 'entry', 'canonicalId']);
+        break;
+    }
+  }
+  return flat;
+}
+
+/**
+ * The context an invoke carries. A list of items (`items`) keeps the list
+ * and sets the single-item fields from it; an empty list is no context.
+ * The single object older clients send passes through unchanged.
+ */
+export function contextFromInvoke(
+  raw: Record<string, unknown> | null | undefined,
+): ActiveContext | null | undefined {
+  if (!raw || !Array.isArray(raw.items)) {
+    return raw as ActiveContext | null | undefined;
+  }
+  const items = sanitizeContextItems(raw.items);
+  if (items.length === 0) return null;
+  return { ...flattenContextItems(items), items };
+}
+
+/**
+ * A key that is the same for the same items, whatever order the database
+ * stored each item's fields in.
+ */
+function itemsKey(items: ActiveContextItem[] | null | undefined): string {
+  return JSON.stringify(
+    (items ?? []).map((item) => [
+      item.type,
+      ...ITEM_FIELDS.map((field) => item[field] ?? null),
+    ]),
+  );
 }
 
 /**
@@ -40,7 +202,8 @@ export function isActiveContextEmpty(
     !context.jobDescription &&
     !context.jobPostUrl &&
     !context.lineText &&
-    !context.entry
+    !context.entry &&
+    !context.items?.length
   );
 }
 
@@ -78,7 +241,8 @@ export function hasContextChanged(
     (curr.lineText ?? null) !== (inc.lineText ?? null) ||
     (curr.section ?? null) !== (inc.section ?? null) ||
     (curr.entry ?? null) !== (inc.entry ?? null) ||
-    (curr.canonicalId ?? null) !== (inc.canonicalId ?? null)
+    (curr.canonicalId ?? null) !== (inc.canonicalId ?? null) ||
+    itemsKey(curr.items) !== itemsKey(inc.items)
   );
 }
 
@@ -135,5 +299,6 @@ export function mergeContexts(
     entry: inc.entry !== undefined ? inc.entry : curr.entry,
     canonicalId:
       inc.canonicalId !== undefined ? inc.canonicalId : curr.canonicalId,
+    items: inc.items !== undefined ? inc.items : curr.items,
   };
 }

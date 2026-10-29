@@ -41,6 +41,7 @@ import {
   ActiveContext,
   hasContextChanged,
   carryJobIntoLine,
+  contextFromInvoke,
 } from 'src/chat/interfaces/active-context.interface';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
@@ -162,6 +163,16 @@ export class AgentStreamingController {
           HttpStatus.BAD_REQUEST,
         );
       }
+    }
+
+    // A list of context items also sets the single-item fields the tools read
+    if (invokeDto.context && typeof invokeDto.context === 'object') {
+      const context = contextFromInvoke(
+        invokeDto.context as Record<string, unknown>,
+      );
+      invokeDto.context = context
+        ? (context as unknown as Record<string, unknown>)
+        : undefined;
     }
 
     this.logger.log(

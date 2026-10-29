@@ -1,9 +1,13 @@
 import {
   ActiveContext,
+  ActiveContextItem,
+  MAX_CONTEXT_ITEMS,
   carryJobIntoLine,
+  contextFromInvoke,
   hasContextChanged,
   isActiveContextEmpty,
   mergeContexts,
+  sanitizeContextItems,
 } from './active-context.interface';
 
 const CV_ID = '1b4e28ba-2fa1-11d2-883f-0016d3cca427';
@@ -127,6 +131,187 @@ describe('active context for profile entries', () => {
       section: 'Work Experience',
       entry: 'Lead at Beta',
       canonicalId: 'item-1',
+    });
+  });
+});
+
+describe('context items', () => {
+  const cvItem: ActiveContextItem = {
+    type: 'cv',
+    label: 'Backend CV',
+    cvId: CV_ID,
+    cvName: 'Backend CV',
+    jobTitle: 'Platform Engineer',
+    companyName: 'Acme',
+    jobDescription: 'Run the platform.',
+    templateId: 'tpl-cv',
+  };
+  const lineItem: ActiveContextItem = {
+    type: 'line',
+    label: 'Led a team',
+    cvId: CV_ID,
+    cvName: 'Backend CV',
+    lineText: 'Led a team',
+  };
+  const jobItem: ActiveContextItem = {
+    type: 'job',
+    label: 'Staff Engineer at Beta',
+    jobTitle: 'Staff Engineer',
+    companyName: 'Beta',
+    jobDescription: 'Lead the platform team.',
+  };
+
+  describe('contextFromInvoke', () => {
+    it('passes the single object of older clients through unchanged', () => {
+      const single = { cvId: CV_ID, cvName: 'Backend CV' };
+      expect(contextFromInvoke(single)).toBe(single);
+      expect(contextFromInvoke(undefined)).toBeUndefined();
+    });
+
+    it('keeps a CV and a line of it together, the line setting the type', () => {
+      expect(contextFromInvoke({ items: [cvItem, lineItem] })).toEqual({
+        cvId: CV_ID,
+        cvName: 'Backend CV',
+        jobTitle: 'Platform Engineer',
+        companyName: 'Acme',
+        jobDescription: 'Run the platform.',
+        templateId: 'tpl-cv',
+        type: 'line',
+        lineText: 'Led a team',
+        items: [cvItem, lineItem],
+      });
+    });
+
+    it("lets a job item win over a CV's own target job, in any order", () => {
+      const context = contextFromInvoke({ items: [jobItem, cvItem] });
+      expect(context).toMatchObject({
+        cvId: CV_ID,
+        jobTitle: 'Staff Engineer',
+        companyName: 'Beta',
+        jobDescription: 'Lead the platform team.',
+      });
+    });
+
+    it('lets the latest item of a kind set the single fields', () => {
+      const second: ActiveContextItem = {
+        type: 'template',
+        templateId: 'tpl-2',
+        templateName: 'Second',
+      };
+      const context = contextFromInvoke({
+        items: [{ type: 'template', templateId: 'tpl-1' }, second],
+      });
+      expect(context?.templateId).toBe('tpl-2');
+    });
+
+    it('sets the profile fields from a profile entry', () => {
+      expect(
+        contextFromInvoke({
+          items: [
+            {
+              type: 'profile',
+              section: 'Work Experience',
+              entry: 'Engineer at Acme',
+              canonicalId: 'item-1',
+            },
+          ],
+        }),
+      ).toMatchObject({
+        type: 'profile',
+        section: 'Work Experience',
+        entry: 'Engineer at Acme',
+        canonicalId: 'item-1',
+      });
+    });
+
+    it('is no context for an empty list', () => {
+      expect(contextFromInvoke({ items: [] })).toBeNull();
+    });
+  });
+
+  describe('sanitizeContextItems', () => {
+    it('drops unknown types, non-objects, unknown fields and empty text', () => {
+      expect(
+        sanitizeContextItems([
+          { type: 'cv', cvId: CV_ID, status: 'ready', cvName: '  ' },
+          { type: 'spaceship', label: 'x' },
+          'cv',
+          null,
+          { type: 'job', jobTitle: 42, label: 'Job' },
+        ]),
+      ).toEqual([
+        { type: 'cv', cvId: CV_ID },
+        { type: 'job', label: 'Job' },
+      ]);
+    });
+
+    it(`keeps at most ${MAX_CONTEXT_ITEMS} items`, () => {
+      const many = Array.from({ length: MAX_CONTEXT_ITEMS + 5 }, (_, i) => ({
+        type: 'template',
+        templateId: `tpl-${i}`,
+      }));
+      expect(sanitizeContextItems(many)).toHaveLength(MAX_CONTEXT_ITEMS);
+    });
+
+    it('is empty for anything but a list', () => {
+      expect(sanitizeContextItems({ type: 'cv' })).toEqual([]);
+    });
+  });
+
+  it('counts a context with only items as not empty', () => {
+    expect(isActiveContextEmpty({ items: [jobItem] })).toBe(false);
+    expect(isActiveContextEmpty({ items: [] })).toBe(true);
+  });
+
+  describe('hasContextChanged with items', () => {
+    const withItems = (items: ActiveContextItem[]): ActiveContext =>
+      contextFromInvoke({ items }) as ActiveContext;
+
+    it('sees an added item as a change', () => {
+      expect(
+        hasContextChanged(withItems([cvItem]), withItems([cvItem, lineItem])),
+      ).toBe(true);
+    });
+
+    it('sees the same items as unchanged, whatever order their fields were stored in', () => {
+      const stored = JSON.parse(
+        JSON.stringify(withItems([cvItem, lineItem]), (_key, value: unknown) =>
+          value && typeof value === 'object' && !Array.isArray(value)
+            ? Object.fromEntries(Object.entries(value).reverse())
+            : value,
+        ),
+      ) as ActiveContext;
+      expect(hasContextChanged(stored, withItems([cvItem, lineItem]))).toBe(
+        false,
+      );
+    });
+
+    it('sees a moved item as a change', () => {
+      expect(
+        hasContextChanged(
+          withItems([jobItem, cvItem]),
+          withItems([cvItem, jobItem]),
+        ),
+      ).toBe(true);
+    });
+  });
+
+  it('merges items like the other fields', () => {
+    expect(mergeContexts({ items: [cvItem] }, { cvId: 'x' }).items).toEqual([
+      cvItem,
+    ]);
+    expect(
+      mergeContexts({ items: [cvItem] }, { items: [jobItem] }).items,
+    ).toEqual([jobItem]);
+  });
+
+  it("carries the session's job into a list whose line is from that CV", () => {
+    const incoming = contextFromInvoke({ items: [lineItem] });
+    expect(carryJobIntoLine(cvWithJob, incoming)).toMatchObject({
+      type: 'line',
+      lineText: 'Led a team',
+      jobTitle: 'Platform Engineer',
+      items: [lineItem],
     });
   });
 });

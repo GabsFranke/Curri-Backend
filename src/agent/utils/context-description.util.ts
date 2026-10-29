@@ -1,3 +1,90 @@
+import {
+  ActiveContextItem,
+  sanitizeContextItems,
+} from 'src/chat/interfaces/active-context.interface';
+
+const text = (value: unknown): string | undefined =>
+  typeof value === 'string' && value !== '' ? value : undefined;
+
+/** The job lines of a context or item; the description is never truncated, agents need all of it. */
+function jobLines(source: Record<string, unknown>): string[] {
+  const lines: string[] = [];
+  const jobTitle = text(source.jobTitle);
+  const companyName = text(source.companyName);
+  const jobDescription = text(source.jobDescription);
+  const jobPostUrl = text(source.jobPostUrl);
+  if (jobTitle) lines.push(`Job Title: ${jobTitle}`);
+  if (companyName) lines.push(`Company: ${companyName}`);
+  if (jobDescription) lines.push(`Job Description: ${jobDescription}`);
+  if (jobPostUrl) lines.push(`Job Post URL: ${jobPostUrl}`);
+  return lines;
+}
+
+/** "Name (ID: id)", or whichever of the two there is. */
+function named(name: string | undefined, id: string | undefined): string {
+  if (name && id) return `${name} (ID: ${id})`;
+  return name ?? id ?? '';
+}
+
+/** One item's lines: a heading, then its details. */
+function describeItem(item: ActiveContextItem): string[] {
+  const source = item as unknown as Record<string, unknown>;
+  switch (item.type) {
+    case 'cv': {
+      const lines = [`CV: ${named(item.cvName ?? item.label, item.cvId)}`];
+      if (item.templateId) lines.push(`Template ID: ${item.templateId}`);
+      return [...lines, ...jobLines(source)];
+    }
+    case 'job':
+      return [
+        `Job: ${item.label ?? item.jobTitle ?? item.companyName ?? 'Job'}`,
+        ...jobLines(source),
+      ];
+    case 'template':
+      return [
+        `Template: ${named(item.templateName ?? item.label, item.templateId)}`,
+      ];
+    case 'line': {
+      const from = named(item.cvName, item.cvId);
+      return [
+        `Selected CV line${from ? ` from ${from}` : ''}: "${item.lineText ?? item.label ?? ''}"`,
+      ];
+    }
+    case 'profile': {
+      const section = item.section ? ` (${item.section})` : '';
+      const lines = [
+        `Profile entry: ${item.entry ?? item.label ?? 'Your profile'}${section}`,
+      ];
+      if (item.canonicalId) {
+        lines.push(`Profile item canonical_id: ${item.canonicalId}`);
+      }
+      return lines;
+    }
+  }
+}
+
+/**
+ * Every item of a list, numbered, with its details indented under it. Job
+ * fields the session carried over from an earlier message (a line of the
+ * CV the chat is about keeps that CV's job) follow when no item names a job.
+ */
+function describeItems(
+  items: ActiveContextItem[],
+  context: Record<string, unknown>,
+): string {
+  const lines = [`Context items (${items.length}):`];
+  items.forEach((item, index) => {
+    const [heading, ...details] = describeItem(item);
+    lines.push(`${index + 1}. ${heading}`);
+    details.forEach((detail) => lines.push(`   ${detail}`));
+  });
+  const itemsNameAJob = items.some(
+    (item) => jobLines(item as unknown as Record<string, unknown>).length > 0,
+  );
+  if (!itemsNameAJob) lines.push(...jobLines(context));
+  return lines.join('\n');
+}
+
 /**
  * Build a human-readable context description for system messages
  * @param context - The context object containing CV, job, and template information
@@ -6,6 +93,10 @@
 export function buildContextDescription(
   context: Record<string, unknown>,
 ): string {
+  // A list of items (newer clients) names each one.
+  const items = sanitizeContextItems(context.items);
+  if (items.length > 0) return describeItems(items, context);
+
   const contextDescription: string[] = [];
 
   if (context.cvId && typeof context.cvId === 'string') {

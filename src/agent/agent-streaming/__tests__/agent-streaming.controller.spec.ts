@@ -164,5 +164,67 @@ describe('AgentStreamingController', () => {
       expect(chatService.addMessage).not.toHaveBeenCalled();
       expect(taskManagementService.createTask).not.toHaveBeenCalled();
     });
+
+    it('stores a list of context items with the single fields set from it', async () => {
+      prisma.chatSession.findUnique.mockResolvedValue({
+        id: SESSION_ID,
+        auth0_user_id: CALLER,
+        active_context: { cvId: 'cv-old' },
+        active_context_updated_at: new Date('2026-10-01T00:00:00Z'),
+      });
+      const items = [
+        { type: 'cv', cvId: 'cv-1', cvName: 'Backend CV', status: 'ready' },
+        {
+          type: 'line',
+          cvId: 'cv-1',
+          cvName: 'Backend CV',
+          lineText: 'Led a team',
+        },
+      ];
+
+      await controller.createTask(request(CALLER), {
+        ...invoke,
+        // FormData sends the context as JSON text
+        context: JSON.stringify({ items }),
+      });
+
+      expect(prisma.chatSession.update).toHaveBeenCalledWith({
+        where: { id: SESSION_ID, auth0_user_id: CALLER },
+        data: {
+          active_context: {
+            cvId: 'cv-1',
+            cvName: 'Backend CV',
+            type: 'line',
+            lineText: 'Led a team',
+            items: [
+              { type: 'cv', cvId: 'cv-1', cvName: 'Backend CV' },
+              {
+                type: 'line',
+                cvId: 'cv-1',
+                cvName: 'Backend CV',
+                lineText: 'Led a team',
+              },
+            ],
+          },
+          active_context_updated_at: expect.any(Date),
+        },
+      });
+    });
+
+    it('keeps the session context when the list is empty', async () => {
+      prisma.chatSession.findUnique.mockResolvedValue({
+        id: SESSION_ID,
+        auth0_user_id: CALLER,
+        active_context: { cvId: 'cv-old' },
+        active_context_updated_at: new Date('2026-10-01T00:00:00Z'),
+      });
+
+      await controller.createTask(request(CALLER), {
+        ...invoke,
+        context: JSON.stringify({ items: [] }),
+      });
+
+      expect(prisma.chatSession.update).not.toHaveBeenCalled();
+    });
   });
 });

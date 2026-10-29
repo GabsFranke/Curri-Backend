@@ -40,4 +40,88 @@ describe('buildContextDescription', () => {
       'No context provided',
     );
   });
+
+  describe('with a list of items', () => {
+    it('names each item, numbered, with its details under it', () => {
+      expect(
+        buildContextDescription({
+          cvId: 'cv-1',
+          items: [
+            {
+              type: 'cv',
+              cvId: 'cv-1',
+              cvName: 'Backend CV',
+              templateId: 'tpl-1',
+              jobTitle: 'Platform Engineer',
+            },
+            {
+              type: 'line',
+              cvId: 'cv-1',
+              cvName: 'Backend CV',
+              lineText: 'Led a team of four',
+            },
+            {
+              type: 'job',
+              label: 'Staff Engineer at Beta',
+              jobTitle: 'Staff Engineer',
+              companyName: 'Beta',
+              jobDescription: 'Lead the platform team.',
+              jobPostUrl: 'https://example.com/job',
+            },
+            { type: 'template', templateId: 'tpl-2', templateName: 'Modern' },
+            {
+              type: 'profile',
+              section: 'Work Experience',
+              entry: 'Engineer at Acme',
+              canonicalId: 'item-7',
+            },
+          ],
+        }),
+      ).toBe(
+        [
+          'Context items (5):',
+          '1. CV: Backend CV (ID: cv-1)',
+          '   Template ID: tpl-1',
+          '   Job Title: Platform Engineer',
+          '2. Selected CV line from Backend CV (ID: cv-1): "Led a team of four"',
+          '3. Job: Staff Engineer at Beta',
+          '   Job Title: Staff Engineer',
+          '   Company: Beta',
+          '   Job Description: Lead the platform team.',
+          '   Job Post URL: https://example.com/job',
+          '4. Template: Modern (ID: tpl-2)',
+          '5. Profile entry: Engineer at Acme (Work Experience)',
+          '   Profile item canonical_id: item-7',
+        ].join('\n'),
+      );
+    });
+
+    it('adds the job the session carried over when no item names one', () => {
+      expect(
+        buildContextDescription({
+          type: 'line',
+          lineText: 'Led a team',
+          jobTitle: 'Platform Engineer',
+          companyName: 'Acme',
+          items: [{ type: 'line', lineText: 'Led a team' }],
+        }),
+      ).toBe(
+        [
+          'Context items (1):',
+          '1. Selected CV line: "Led a team"',
+          'Job Title: Platform Engineer',
+          'Company: Acme',
+        ].join('\n'),
+      );
+    });
+
+    it('falls back to the single fields when the list has no usable item', () => {
+      expect(
+        buildContextDescription({
+          cvId: 'cv-1',
+          items: [{ type: 'unknown' }],
+        }),
+      ).toBe('CV: cv-1');
+    });
+  });
 });
