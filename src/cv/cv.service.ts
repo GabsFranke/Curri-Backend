@@ -1124,7 +1124,7 @@ export class CvService {
    * it (`UserJobState.tailored_cv_id`), else the posting its applications were
    * made from when they name just one. Null when neither does.
    */
-  private async postingIdForCv(
+  async postingIdForCv(
     auth0_user_id: string,
     cvId: string,
   ): Promise<string | null> {

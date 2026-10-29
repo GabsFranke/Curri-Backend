@@ -14,6 +14,7 @@ import request from 'supertest';
 import { AllExceptionsFilter } from '../common/filters/all-exceptions.filter';
 import { CvBulkService } from './cv-bulk.service';
 import { CvController } from './cv.controller';
+import { CvLineRewriteService } from './cv-line-rewrite.service';
 import { CvService } from './cv.service';
 
 const TEST_JWT_SECRET = 'cv-bulk-controller-spec-secret';
@@ -60,6 +61,7 @@ describe('CvController POST cvs/bulk (HTTP)', () => {
         TestJwtStrategy,
         { provide: CvService, useValue: {} },
         { provide: CvBulkService, useValue: bulk },
+        { provide: CvLineRewriteService, useValue: {} },
       ],
     }).compile();
 
