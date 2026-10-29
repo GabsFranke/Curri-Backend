@@ -1061,7 +1061,11 @@ export class CvService {
         );
       }
 
-      return success(cvWithTemplate as unknown as CvWithTemplateDto);
+      const posting_id = await this.postingIdForCv(auth0_user_id, cvId);
+      return success({
+        ...cvWithTemplate,
+        posting_id,
+      } as unknown as CvWithTemplateDto);
     } catch (error) {
       this.logger.error(
         `Error fetching CV with template for ID ${cvId}: ${
@@ -1075,6 +1079,30 @@ export class CvService {
         ),
       );
     }
+  }
+
+  /**
+   * The Jobs posting a CV was made for: the latest posting a tailor wrote onto
+   * it (`UserJobState.tailored_cv_id`), else the posting its applications were
+   * made from when they name just one. Null when neither does.
+   */
+  private async postingIdForCv(
+    auth0_user_id: string,
+    cvId: string,
+  ): Promise<string | null> {
+    const tailored = await this.prisma.userJobState.findFirst({
+      where: { auth0_user_id, tailored_cv_id: cvId },
+      orderBy: { updated_at: 'desc' },
+      select: { posting_id: true },
+    });
+    if (tailored) return tailored.posting_id;
+    const applications = await this.prisma.cvApplication.findMany({
+      where: { auth0_user_id, cv_metadata_id: cvId, posting_id: { not: null } },
+      distinct: ['posting_id'],
+      select: { posting_id: true },
+      take: 2,
+    });
+    return applications.length === 1 ? applications[0].posting_id : null;
   }
 
   async generateAndStorePdf(

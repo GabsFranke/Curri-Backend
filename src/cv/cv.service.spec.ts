@@ -31,6 +31,12 @@ describe('CvService - Advanced CV Management', () => {
       delete: jest.fn(),
       count: jest.fn(),
     },
+    userJobState: {
+      findFirst: jest.fn(),
+    },
+    cvApplication: {
+      findMany: jest.fn(),
+    },
     $transaction: jest.fn(),
     $executeRaw: jest.fn(),
     $queryRaw: jest.fn(),
@@ -1210,6 +1216,61 @@ describe('CvService - Advanced CV Management', () => {
         where: { id: cvId, auth0_user_id: auth0UserId },
       });
       expect(mockPrismaService.cvMetadata.updateMany).not.toHaveBeenCalled();
+    });
+  });
+  describe('getCvWithTemplate', () => {
+    const CV = { id: 'cv-1', cv_name: 'Frontend CV', template: { id: 't-1' } };
+
+    beforeEach(() => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(CV);
+    });
+
+    it('names the posting a tailor wrote onto the CV', async () => {
+      mockPrismaService.userJobState.findFirst.mockResolvedValue({
+        posting_id: 'posting-1',
+      });
+
+      const result = await service.getCvWithTemplate('user-1', 'cv-1');
+
+      expect(result).toEqual({
+        success: true,
+        data: { ...CV, posting_id: 'posting-1' },
+      });
+      expect(mockPrismaService.userJobState.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { auth0_user_id: 'user-1', tailored_cv_id: 'cv-1' },
+        }),
+      );
+      expect(mockPrismaService.cvApplication.findMany).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the posting of its applications when they name just one', async () => {
+      mockPrismaService.userJobState.findFirst.mockResolvedValue(null);
+      mockPrismaService.cvApplication.findMany.mockResolvedValue([
+        { posting_id: 'posting-2' },
+      ]);
+
+      const result = await service.getCvWithTemplate('user-1', 'cv-1');
+
+      expect(result).toEqual({
+        success: true,
+        data: { ...CV, posting_id: 'posting-2' },
+      });
+    });
+
+    it('names no posting when its applications were made from several', async () => {
+      mockPrismaService.userJobState.findFirst.mockResolvedValue(null);
+      mockPrismaService.cvApplication.findMany.mockResolvedValue([
+        { posting_id: 'a' },
+        { posting_id: 'b' },
+      ]);
+
+      const result = await service.getCvWithTemplate('user-1', 'cv-1');
+
+      expect(result).toEqual({
+        success: true,
+        data: { ...CV, posting_id: null },
+      });
     });
   });
 });

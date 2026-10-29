@@ -491,6 +491,14 @@ export class CvWithTemplateDto extends CvMetadataDto {
   @ValidateNested()
   @Type(() => DetailedTemplateDto)
   template: DetailedTemplateDto;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'The Jobs posting the CV was tailored for, else the one posting its applications were made from; null when none',
+  })
+  posting_id?: string | null;
 }
 
 // DTO for updating CV style overrides and section visibility
