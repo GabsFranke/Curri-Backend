@@ -40,7 +40,10 @@ import {
   UnknownJobSourceError,
 } from '../errors/job-errors';
 import { JobPostingsService } from '../postings/job-postings.service';
-import { maxPostingAgeDays } from '../postings/posting.constants';
+import {
+  MANUAL_POSTING_SOURCE,
+  maxPostingAgeDays,
+} from '../postings/posting.constants';
 import {
   type DedupRow,
   dedupListing,
@@ -822,6 +825,10 @@ export class JobSearchService {
     id: string,
     options: { providerTimeoutMs?: number } = {},
   ): Promise<JobListing | null> {
+    // A pasted posting is private to its user: never served here.
+    if (normalizeSource(source) === MANUAL_POSTING_SOURCE) {
+      return null;
+    }
     const known = await this.postings.findBySourceExternalId(source, id);
     if (known && (known.description_complete || !isBoardSite(known.source))) {
       return postingToListing(known);

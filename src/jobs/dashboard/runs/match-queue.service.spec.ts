@@ -986,6 +986,25 @@ describe('MatchQueueService', () => {
       });
     });
 
+    it("answers 404 JOB_NOT_FOUND for another user's pasted posting: only the caller's own state row is read", async () => {
+      // A pasted posting has a state row for the user who pasted it only.
+      prisma.userJobState.findUnique.mockResolvedValue(null);
+
+      expect(
+        await failure(queue.scoreCard('auth0|someone-else', 'pasted')),
+      ).toMatchObject({ status: 404, code: 'JOB_NOT_FOUND' });
+      expect(prisma.userJobState.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            auth0_user_id_posting_id: {
+              auth0_user_id: 'auth0|someone-else',
+              posting_id: 'pasted',
+            },
+          },
+        }),
+      );
+    });
+
     it.each([
       ['only the source excerpt', { description_complete: false }],
       ['too little description', { description: 'Senior React developer.' }],

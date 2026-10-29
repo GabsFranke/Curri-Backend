@@ -36,6 +36,9 @@ function build(params: FeedQueryDto, termMatchIds?: string[]) {
   return buildFeedQuery(params, { userId: USER, now: NOW, termMatchIds });
 }
 
+/** Every Jobs For You list and count leaves pasted postings out. */
+const NOT_PASTED_WHERE = { posting: { source: { not: 'manual' } } };
+
 /** The `AND` conditions of a built query. */
 function conditionsOf(
   params: FeedQueryDto,
@@ -75,6 +78,8 @@ describe('buildFeedQuery', () => {
     expect(query).toEqual({
       where: {
         auth0_user_id: USER,
+        // Pasted postings belong to the New CV page, never to this feed.
+        ...NOT_PASTED_WHERE,
         AND: [{ hidden_at: null, applied_at: null }, POSTED_WITHIN_60],
       },
       orderBy: [
@@ -691,6 +696,7 @@ describe('feedViewWhere', () => {
   ])('%s: the view condition only (no date rule)', (view, condition) => {
     expect(feedViewWhere(USER, view)).toEqual({
       auth0_user_id: USER,
+      ...NOT_PASTED_WHERE,
       ...condition,
     });
   });
@@ -698,12 +704,14 @@ describe('feedViewWhere', () => {
   it('all: the jobs of the newest search run, when there is one', () => {
     expect(feedViewWhere(USER, 'all', 'run-2')).toEqual({
       auth0_user_id: USER,
+      ...NOT_PASTED_WHERE,
       hidden_at: null,
       applied_at: null,
       last_run_id: 'run-2',
     });
     expect(feedViewWhere(USER, 'saved', 'run-2')).toEqual({
       auth0_user_id: USER,
+      ...NOT_PASTED_WHERE,
       saved_at: { not: null },
     });
   });
@@ -722,9 +730,21 @@ describe('feedStackKey', () => {
 describe('feed counts', () => {
   it('saved, applied and hidden count the set timestamps of the user', () => {
     expect(feedCountWheres(USER)).toEqual({
-      saved: { auth0_user_id: USER, saved_at: { not: null } },
-      applied: { auth0_user_id: USER, applied_at: { not: null } },
-      hidden: { auth0_user_id: USER, hidden_at: { not: null } },
+      saved: {
+        auth0_user_id: USER,
+        ...NOT_PASTED_WHERE,
+        saved_at: { not: null },
+      },
+      applied: {
+        auth0_user_id: USER,
+        ...NOT_PASTED_WHERE,
+        applied_at: { not: null },
+      },
+      hidden: {
+        auth0_user_id: USER,
+        ...NOT_PASTED_WHERE,
+        hidden_at: { not: null },
+      },
     });
   });
 
@@ -732,6 +752,7 @@ describe('feed counts', () => {
     const startedAt = daysAgo(1);
     expect(newCountWhere(USER, startedAt)).toEqual({
       auth0_user_id: USER,
+      ...NOT_PASTED_WHERE,
       first_found_at: { gte: startedAt },
       seen_at: null,
       hidden_at: null,

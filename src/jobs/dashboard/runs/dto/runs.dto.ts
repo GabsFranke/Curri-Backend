@@ -18,16 +18,23 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Length,
   Max,
+  MaxLength,
   Min,
   MinLength,
   ValidateBy,
   ValidateNested,
 } from 'class-validator';
 import { ChargeSummaryDto } from '../../../dto/charge-summary.dto';
-import { toBooleanFlag } from '../../../dto/dto-transforms';
+import { toBooleanFlag, trimString } from '../../../dto/dto-transforms';
 import { JobSearchFiltersDto } from '../../../dto/job-search-filters.dto';
 import type { ProviderFailureReason } from '../../../types/job-search.types';
+import {
+  CUSTOM_DESCRIPTION_MAX_CHARS,
+  CUSTOM_DESCRIPTION_MIN_CHARS,
+  cleanCustomDescription,
+} from '../../core/custom-description.util';
 import {
   MAX_JOBS_PER_RUN,
   MAX_SELECTION_IDS,
@@ -1093,4 +1100,59 @@ export class PostingScoreResponseDto {
 
   @ApiProperty({ type: MatchRunDto })
   run: MatchRunDto;
+}
+
+/** Longest title or company of a pasted posting. */
+export const MANUAL_POSTING_FIELD_MAX_CHARS = 300;
+
+/** Longest link of a pasted posting. */
+export const MANUAL_POSTING_URL_MAX_CHARS = 2048;
+
+/**
+ * `POST /dashboard/jobs/postings/manual` body: a job the user pasted on the
+ * New CV page, stored as a posting only they can see, then scored.
+ */
+export class ScoreManualPostingRequestDto {
+  @ApiPropertyOptional({
+    description: 'Job title, as posted (trimmed)',
+    maxLength: MANUAL_POSTING_FIELD_MAX_CHARS,
+  })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(MANUAL_POSTING_FIELD_MAX_CHARS)
+  title?: string;
+
+  @ApiPropertyOptional({
+    description: 'Company name, as posted (trimmed)',
+    maxLength: MANUAL_POSTING_FIELD_MAX_CHARS,
+  })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(MANUAL_POSTING_FIELD_MAX_CHARS)
+  company?: string;
+
+  @ApiProperty({
+    description: `The full job description. Trimmed and stripped of control characters, then ${CUSTOM_DESCRIPTION_MIN_CHARS} to ${CUSTOM_DESCRIPTION_MAX_CHARS} characters.`,
+    minLength: CUSTOM_DESCRIPTION_MIN_CHARS,
+    maxLength: CUSTOM_DESCRIPTION_MAX_CHARS,
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? cleanCustomDescription(value) : value,
+  )
+  @IsString()
+  @Length(CUSTOM_DESCRIPTION_MIN_CHARS, CUSTOM_DESCRIPTION_MAX_CHARS)
+  description: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Link to the original posting; stored only when it is http(s), else dropped',
+    maxLength: MANUAL_POSTING_URL_MAX_CHARS,
+  })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(MANUAL_POSTING_URL_MAX_CHARS)
+  url?: string;
 }

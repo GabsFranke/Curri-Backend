@@ -537,6 +537,8 @@ describe('JobsFeedController (HTTP)', () => {
       const args = prisma.userJobState.findMany.mock.calls[0][0];
       expect(args.where).toEqual({
         auth0_user_id: USER,
+        // Pasted postings are not Jobs For You jobs.
+        posting: { source: { not: 'manual' } },
         AND: [
           { saved_at: { not: null } },
           { posting: { is_remote: false } },
@@ -865,6 +867,7 @@ describe('JobsFeedController (HTTP)', () => {
       const args = prisma.userJobState.findMany.mock.calls[0][0];
       expect(args.where).toEqual({
         auth0_user_id: USER,
+        posting: { source: { not: 'manual' } },
         hidden_at: null,
         applied_at: null,
       });
@@ -904,6 +907,7 @@ describe('JobsFeedController (HTTP)', () => {
 
       expect(prisma.userJobState.findMany.mock.calls[0][0].where).toEqual({
         auth0_user_id: USER,
+        posting: { source: { not: 'manual' } },
         ...condition,
       });
     });

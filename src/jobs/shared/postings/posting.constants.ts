@@ -12,6 +12,14 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 /** Longest stored posting description, the same cap providers apply. */
 export const POSTING_DESCRIPTION_MAX_CHARS = 12_000;
 
+/**
+ * Source of a posting a user pasted (`POST dashboard/jobs/postings/manual`).
+ * Private to that user: its `external_id` hashes their id, no provider has
+ * this source, and the public board, the Jobs For You lists, the public
+ * detail and board discovery never read it.
+ */
+export const MANUAL_POSTING_SOURCE = 'manual';
+
 /** Query-log freshness when `JOBS_QUERY_LOG_TTL_MINUTES` is unset or invalid. */
 export const DEFAULT_QUERY_LOG_TTL_MINUTES = 15;
 

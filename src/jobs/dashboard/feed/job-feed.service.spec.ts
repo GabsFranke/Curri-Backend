@@ -579,11 +579,25 @@ describe('JobFeedService', () => {
       );
       expect(wheres).toEqual(
         expect.arrayContaining([
-          { auth0_user_id: USER, saved_at: { not: null } },
-          { auth0_user_id: USER, applied_at: { not: null } },
-          { auth0_user_id: USER, hidden_at: { not: null } },
           {
             auth0_user_id: USER,
+            posting: { source: { not: 'manual' } },
+            saved_at: { not: null },
+          },
+          {
+            auth0_user_id: USER,
+            posting: { source: { not: 'manual' } },
+            applied_at: { not: null },
+          },
+          {
+            auth0_user_id: USER,
+            posting: { source: { not: 'manual' } },
+            hidden_at: { not: null },
+          },
+          {
+            auth0_user_id: USER,
+            // Pasted postings are not Jobs For You jobs.
+            posting: { source: { not: 'manual' } },
             first_found_at: { gte: startedAt },
             seen_at: null,
             hidden_at: null,
@@ -834,7 +848,11 @@ describe('JobFeedService', () => {
       );
       // Every matching row, by the same where and order, with its company only.
       expect(read).toEqual({
-        where: { auth0_user_id: USER, AND: expect.any(Array) },
+        where: {
+          auth0_user_id: USER,
+          posting: { source: { not: 'manual' } },
+          AND: expect.any(Array),
+        },
         orderBy: expected.orderBy,
         select: { posting_id: true, posting: { select: { company: true } } },
       });
@@ -1036,7 +1054,11 @@ describe('JobFeedService', () => {
       const facets = await service.getFacets(USER, 'saved');
 
       expect(prisma.userJobState.findMany).toHaveBeenCalledWith({
-        where: { auth0_user_id: USER, saved_at: { not: null } },
+        where: {
+          auth0_user_id: USER,
+          posting: { source: { not: 'manual' } },
+          saved_at: { not: null },
+        },
         select: {
           match_tier: true,
           posting: {
@@ -1064,6 +1086,7 @@ describe('JobFeedService', () => {
 
       expect(prisma.userJobState.findMany.mock.calls[0][0].where).toEqual({
         auth0_user_id: USER,
+        posting: { source: { not: 'manual' } },
         hidden_at: null,
         applied_at: null,
       });
@@ -1077,12 +1100,14 @@ describe('JobFeedService', () => {
 
       expect(prisma.userJobState.findMany.mock.calls[0][0].where).toEqual({
         auth0_user_id: USER,
+        posting: { source: { not: 'manual' } },
         hidden_at: null,
         applied_at: null,
         last_run_id: 'run-1',
       });
       expect(prisma.userJobState.findMany.mock.calls[1][0].where).toEqual({
         auth0_user_id: USER,
+        posting: { source: { not: 'manual' } },
         hidden_at: { not: null },
       });
       expect(prisma.jobSearchRun.findFirst).toHaveBeenCalledTimes(1);

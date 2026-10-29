@@ -34,11 +34,13 @@ import {
   MatchRunDto,
   PostingScoreResponseDto,
   ScoreEstimateDto,
+  ScoreManualPostingRequestDto,
   SearchRunDto,
   StartMatchRunRequestDto,
   StartSearchRunRequestDto,
 } from './dto/runs.dto';
 import { searchClientOf } from '../../shared/services/search-client.util';
+import { ManualPostingsService } from './manual-postings.service';
 import { MatchRunsService } from './match-runs.service';
 import { SearchRunsService } from './search-runs.service';
 
@@ -47,8 +49,9 @@ import { SearchRunsService } from './search-runs.service';
  * the `queued` run; clients poll a search run (`GET search-runs/:runId`)
  * and the match queue (`GET match-runs/active`) about every 2 s while
  * something is `queued` or `running` (contract 3.5). Match runs queue per
- * user and lane; `POST postings/:postingId/score` scores one card. The
- * literal `latest` and `active` routes are declared before `:runId`.
+ * user and lane; `POST postings/:postingId/score` scores one card and
+ * `POST postings/manual` a job the user pasted. The literal `latest` and
+ * `active` routes are declared before `:runId`.
  */
 @ApiTags('Jobs (dashboard)')
 @ApiBearerAuth()
@@ -59,6 +62,7 @@ export class JobRunsController {
   constructor(
     private readonly searchRuns: SearchRunsService,
     private readonly matchRuns: MatchRunsService,
+    private readonly manualPostings: ManualPostingsService,
   ) {}
 
   @Post('search-runs')
@@ -214,6 +218,40 @@ export class JobRunsController {
     @Param('runId', ParseUUIDPipe) runId: string,
   ): Promise<MatchRunDto> {
     return this.matchRuns.cancel(req.user.auth0_user_id, runId);
+  }
+
+  @Post('postings/manual')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    summary:
+      'Store a pasted job as a posting only this user sees, save it, and score it like a card (free while free scores are left, else paid)',
+  })
+  @ApiAcceptedResponse({
+    type: PostingScoreResponseDto,
+    description:
+      'postingId is the stored posting (the same one for the same pasted text); poll the run as for a card score, then read GET postings/:postingId',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid body: description missing or not 200 to 12000 characters, title or company over 300, url over 2048',
+  })
+  @ApiPaymentRequiredResponse({
+    description:
+      'The estimate is above the balance minus what queued and running runs reserve',
+  })
+  @ApiNotFoundResponse({ description: 'ACCOUNT_NOT_FOUND' })
+  @ApiConflictResponse({
+    description: 'MATCH_QUEUE_FULL (details.maxRuns, details.maxJobs)',
+  })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'PROFILE_EMPTY: no profile section is filled, so there is nothing to score the job against. The posting stays saved; pasting the same text again reuses it.',
+  })
+  scoreManualPosting(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: ScoreManualPostingRequestDto,
+  ): Promise<PostingScoreResponseDto> {
+    return this.manualPostings.score(req.user.auth0_user_id, body);
   }
 
   @Post('postings/:postingId/score')

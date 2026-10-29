@@ -43,6 +43,11 @@ exports[`dashboard feed query parity (snapshot taken before the move) defaults 1
         },
       ],
       "auth0_user_id": "auth0|parity-user",
+      "posting": {
+        "source": {
+          "not": "manual",
+        },
+      },
     },
   },
   "terms": null,
@@ -119,6 +124,11 @@ exports[`dashboard feed query parity (snapshot taken before the move) eligible c
         },
       ],
       "auth0_user_id": "auth0|parity-user",
+      "posting": {
+        "source": {
+          "not": "manual",
+        },
+      },
     },
   },
   "terms": null,
@@ -194,6 +204,11 @@ exports[`dashboard feed query parity (snapshot taken before the move) every free
         },
       ],
       "auth0_user_id": "auth0|parity-user",
+      "posting": {
+        "source": {
+          "not": "manual",
+        },
+      },
     },
   },
   "terms": {
@@ -272,6 +287,11 @@ exports[`dashboard feed query parity (snapshot taken before the move) excludeWor
         },
       ],
       "auth0_user_id": "auth0|parity-user",
+      "posting": {
+        "source": {
+          "not": "manual",
+        },
+      },
     },
   },
   "terms": null,
@@ -374,6 +394,11 @@ exports[`dashboard feed query parity (snapshot taken before the move) hideStale,
         },
       ],
       "auth0_user_id": "auth0|parity-user",
+      "posting": {
+        "source": {
+          "not": "manual",
+        },
+      },
     },
   },
   "terms": null,
@@ -460,6 +485,11 @@ exports[`dashboard feed query parity (snapshot taken before the move) hideViewed
         },
       ],
       "auth0_user_id": "auth0|parity-user",
+      "posting": {
+        "source": {
+          "not": "manual",
+        },
+      },
     },
   },
   "terms": null,
@@ -541,6 +571,11 @@ exports[`dashboard feed query parity (snapshot taken before the move) remote fal
         },
       ],
       "auth0_user_id": "auth0|parity-user",
+      "posting": {
+        "source": {
+          "not": "manual",
+        },
+      },
     },
   },
   "terms": null,
@@ -655,6 +690,11 @@ exports[`dashboard feed query parity (snapshot taken before the move) remote tru
         },
       ],
       "auth0_user_id": "auth0|parity-user",
+      "posting": {
+        "source": {
+          "not": "manual",
+        },
+      },
     },
   },
   "terms": null,
@@ -749,6 +789,11 @@ exports[`dashboard feed query parity (snapshot taken before the move) salary con
         },
       ],
       "auth0_user_id": "auth0|parity-user",
+      "posting": {
+        "source": {
+          "not": "manual",
+        },
+      },
     },
   },
   "terms": null,
@@ -792,6 +837,11 @@ exports[`dashboard feed query parity (snapshot taken before the move) view appli
         },
       ],
       "auth0_user_id": "auth0|parity-user",
+      "posting": {
+        "source": {
+          "not": "manual",
+        },
+      },
     },
   },
   "terms": null,
@@ -828,6 +878,11 @@ exports[`dashboard feed query parity (snapshot taken before the move) view hidde
         },
       ],
       "auth0_user_id": "auth0|parity-user",
+      "posting": {
+        "source": {
+          "not": "manual",
+        },
+      },
     },
   },
   "terms": null,
@@ -866,6 +921,11 @@ exports[`dashboard feed query parity (snapshot taken before the move) view saved
         },
       ],
       "auth0_user_id": "auth0|parity-user",
+      "posting": {
+        "source": {
+          "not": "manual",
+        },
+      },
     },
   },
   "terms": null,

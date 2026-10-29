@@ -416,7 +416,7 @@ describe('ApplicationsService', () => {
           ...unknown[],
         ];
         expect(readSql.join('?')).toContain('FOR KEY SHARE');
-        expect(readValues).toEqual([POSTING]);
+        expect(readValues).toEqual([POSTING, 'manual', USER]);
         expect(tx.cvApplication.create.mock.calls[0][0].data).toMatchObject({
           posting_id: POSTING,
           company_name: 'Globex',
@@ -469,6 +469,21 @@ describe('ApplicationsService', () => {
           job_title: null,
           application_url: null,
         });
+      });
+
+      it("finds another user's pasted (manual) posting only through the caller's own state row", async () => {
+        // The read returns nothing for a manual posting the caller has no
+        // state for, so the 404 below covers it; here: the rule is in the SQL.
+        await service.createApplication(USER, fromPosting);
+
+        const [readSql, ...readValues] = tx.$queryRaw.mock.calls[0] as [
+          TemplateStringsArray,
+          ...unknown[],
+        ];
+        const sql = readSql.join('?').replace(/\s+/g, ' ');
+        expect(sql).toContain('p.source <> ? OR EXISTS');
+        expect(sql).toContain('s.posting_id = p.id AND s.auth0_user_id = ?');
+        expect(readValues).toEqual([POSTING, 'manual', USER]);
       });
 
       it('answers 404 for a posting that does not exist and writes nothing', async () => {

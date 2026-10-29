@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { JobProviderError } from '../errors/job-errors';
+import { MANUAL_POSTING_SOURCE } from '../postings/posting.constants';
 import { BackgroundLeaseService } from './background-lease.service';
 import { BoardRegistryService, type NewBoard } from './board-registry.service';
 import {
@@ -458,10 +459,12 @@ export class BoardDiscoveryService {
     // job_postings timestamps are UTC without a time zone. The source
     // condition is the predicate of job_postings_link_scan_idx as written
     // there (literals, in its order), so the planner can use the index.
+    // A posting a user pasted is private to them and never names a board.
     const rows = await this.prisma.$queryRaw<LinkRow[]>`
       SELECT url, company, created_at
       FROM "user_content"."job_postings"
       WHERE source NOT IN ('greenhouse', 'lever', 'ashby', 'smartrecruiters')
+        AND source <> ${MANUAL_POSTING_SOURCE}
         AND url ~* ${boardUrlPattern(site)}
         ${since ? Prisma.sql`AND updated_at > ${since}::timestamptz AT TIME ZONE 'UTC'` : Prisma.empty}
       ORDER BY updated_at DESC, id

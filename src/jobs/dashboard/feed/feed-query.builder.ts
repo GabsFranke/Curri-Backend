@@ -19,6 +19,7 @@ import type { DatePosted } from '../../dto/job-search-filters.dto';
 import {
   DAY_MS,
   DEFAULT_MAX_AGE_DAYS,
+  MANUAL_POSTING_SOURCE,
   STALE_POSTED_DAYS,
 } from '../../shared/postings/posting.constants';
 import {
@@ -129,6 +130,15 @@ export type FeedFlagRow = Pick<
 };
 
 /**
+ * Every Jobs For You list, facet and badge count leaves out the postings
+ * the user pasted ({@link MANUAL_POSTING_SOURCE}): they belong to the New
+ * CV page. A pasted posting's own detail and score still read by id.
+ */
+const NOT_PASTED = {
+  posting: { source: { not: MANUAL_POSTING_SOURCE } },
+} satisfies Prisma.UserJobStateWhereInput;
+
+/**
  * Feed `where`, `orderBy` and paging for one request (filters contract 2.4).
  * Pure: no I/O, every age rule measured from `ctx.now`.
  *
@@ -170,6 +180,7 @@ export function buildFeedQuery(
   return {
     where: {
       auth0_user_id: ctx.userId,
+      ...NOT_PASTED,
       AND: [
         viewCondition(view, ctx.searchRunId),
         ...datePostedConditions(params.datePosted, view, ctx.now),
@@ -230,7 +241,11 @@ export function feedViewWhere(
   view: FeedView,
   searchRunId?: string,
 ): Prisma.UserJobStateWhereInput {
-  return { auth0_user_id: userId, ...viewCondition(view, searchRunId) };
+  return {
+    auth0_user_id: userId,
+    ...NOT_PASTED,
+    ...viewCondition(view, searchRunId),
+  };
 }
 
 /**
@@ -247,6 +262,7 @@ export function newCountWhere(
 ): Prisma.UserJobStateWhereInput {
   return {
     auth0_user_id: userId,
+    ...NOT_PASTED,
     first_found_at: { gte: latestRunStartedAt },
     seen_at: null,
     hidden_at: null,
@@ -260,9 +276,13 @@ export function newCountWhere(
  */
 export function feedCountWheres(userId: string): FeedCountWheres {
   return {
-    saved: { auth0_user_id: userId, saved_at: { not: null } },
-    applied: { auth0_user_id: userId, applied_at: { not: null } },
-    hidden: { auth0_user_id: userId, hidden_at: { not: null } },
+    saved: { auth0_user_id: userId, ...NOT_PASTED, saved_at: { not: null } },
+    applied: {
+      auth0_user_id: userId,
+      ...NOT_PASTED,
+      applied_at: { not: null },
+    },
+    hidden: { auth0_user_id: userId, ...NOT_PASTED, hidden_at: { not: null } },
   };
 }
 

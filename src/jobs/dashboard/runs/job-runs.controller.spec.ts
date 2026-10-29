@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common/constants';
 import type { AuthenticatedRequest } from '../../../auth/authenticated-request.interface';
 import { JobRunsController } from './job-runs.controller';
+import type { ManualPostingsService } from './manual-postings.service';
 import type { MatchRunsService } from './match-runs.service';
 import type { SearchRunsService } from './search-runs.service';
 
@@ -32,9 +33,13 @@ describe('JobRunsController', () => {
     cancel: jest.fn().mockResolvedValue({ id: 'm1', status: 'cancelled' }),
     scoreCard: jest.fn().mockResolvedValue({ postingId: 'p1' }),
   };
+  const manualPostings = {
+    score: jest.fn().mockResolvedValue({ postingId: 'p2', scoring: 'queued' }),
+  };
   const controller = new JobRunsController(
     searchRuns as unknown as SearchRunsService,
     matchRuns as unknown as MatchRunsService,
+    manualPostings as unknown as ManualPostingsService,
   );
 
   const httpCode = (method: keyof JobRunsController) =>
@@ -47,6 +52,7 @@ describe('JobRunsController', () => {
     expect(httpCode('startSearchRun')).toBe(HttpStatus.ACCEPTED);
     expect(httpCode('startMatchRun')).toBe(HttpStatus.ACCEPTED);
     expect(httpCode('scorePosting')).toBe(HttpStatus.ACCEPTED);
+    expect(httpCode('scoreManualPosting')).toBe(HttpStatus.ACCEPTED);
     expect(httpCode('estimateMatchRun')).toBe(HttpStatus.OK);
     expect(httpCode('cancelMatchRun')).toBe(HttpStatus.OK);
   });
@@ -70,6 +76,10 @@ describe('JobRunsController', () => {
     expect(route('scorePosting')).toEqual([
       RequestMethod.POST,
       'postings/:postingId/score',
+    ]);
+    expect(route('scoreManualPosting')).toEqual([
+      RequestMethod.POST,
+      'postings/manual',
     ]);
   });
 
@@ -146,5 +156,15 @@ describe('JobRunsController', () => {
     expect(matchRuns.get).toHaveBeenCalledWith(USER, 'm1');
     expect(matchRuns.cancel).toHaveBeenCalledWith(USER, 'm1');
     expect(matchRuns.scoreCard).toHaveBeenCalledWith(USER, 'p1');
+  });
+
+  it('scores a pasted job for the signed-in user', async () => {
+    const body = { title: 'Engineer', description: 'x'.repeat(200) };
+
+    await expect(controller.scoreManualPosting(req, body)).resolves.toEqual({
+      postingId: 'p2',
+      scoring: 'queued',
+    });
+    expect(manualPostings.score).toHaveBeenCalledWith(USER, body);
   });
 });
