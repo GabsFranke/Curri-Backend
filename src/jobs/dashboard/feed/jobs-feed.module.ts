@@ -12,12 +12,14 @@ import { JobTailorService } from './job-tailor.service';
 import { JobsFeedController } from './jobs-feed.controller';
 import { JobsStatusService } from './jobs-status.service';
 import { SalaryOptionsService } from './salary-options.service';
+import { SavedGapsController } from './saved-gaps.controller';
+import { SavedGapsService } from './saved-gaps.service';
 
 /**
  * Authenticated feed routes under `dashboard/jobs` (contract 3.3):
  * `search-status`, `feed` (and `feed/board-import`, the public board's
  * jobs into the inbox), `postings/:postingId` and its state mutations and
- * tailor.
+ * tailor, and `saved/gaps` (unmet requirements of the saved jobs).
  */
 @Module({
   imports: [
@@ -27,7 +29,7 @@ import { SalaryOptionsService } from './salary-options.service';
     CvModule,
     PublicJobsModule,
   ],
-  controllers: [JobsFeedController],
+  controllers: [JobsFeedController, SavedGapsController],
   providers: [
     BoardImportService,
     // Stateless; the import caps the inbox with its prune.
@@ -37,6 +39,7 @@ import { SalaryOptionsService } from './salary-options.service';
     JobStatesService,
     JobTailorService,
     SalaryOptionsService,
+    SavedGapsService,
   ],
 })
 export class JobsFeedModule {}
