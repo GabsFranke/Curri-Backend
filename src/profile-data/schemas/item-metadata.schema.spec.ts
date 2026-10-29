@@ -185,9 +185,51 @@ describe('item metadata schemas', () => {
       expect(normalizeItemMetadata({ evidence }).evidence).toEqual(evidence);
     });
 
-    it('leaves wrong types for the schema to report', () => {
+    it.each([
+      ['a string', 'Python', ['Python']],
+      [
+        'a comma-separated string',
+        'Python, Go ,, SQL',
+        ['Python', 'Go', 'SQL'],
+      ],
+      ['a blank string', '   ', []],
+      ['a number', 3, ['3']],
+      [
+        'a mixed array',
+        [' React ', '', 5, null, { name: 'Vue' }, ['Go'], true],
+        ['React', '5'],
+      ],
+    ])(
+      'coerces legacy skills and technologies given as %s',
+      (_label, value, expected) => {
+        expect(
+          normalizeItemMetadata({ skills: value, technologies: value }),
+        ).toEqual({ skills: expected, technologies: expected });
+      },
+    );
+
+    it.each([
+      ['an object', { primary: 'Python' }],
+      ['null', null],
+      ['a boolean', true],
+    ])('drops legacy skills and technologies given as %s', (_label, value) => {
+      expect(
+        normalizeItemMetadata({
+          skills: value,
+          technologies: value,
+          team_size: '5',
+        }),
+      ).toEqual({ team_size: '5' });
+    });
+
+    it('dedupes coerced skills case-insensitively', () => {
+      expect(normalizeItemMetadata({ skills: 'Go, go, GO, Rust' })).toEqual({
+        skills: ['Go', 'Rust'],
+      });
+    });
+
+    it('leaves wrong evidence types for the schema to report', () => {
       const metadata = {
-        skills: 'Python',
         evidence: [{ highlight: '0', skills: 'Go' }],
       };
 
@@ -249,15 +291,34 @@ describe('item metadata schemas', () => {
         highlights: ['Led a team'],
         metadata: {
           skills: 'Leadership',
-          evidence: [{ highlight: 0, skills: 'Leadership' }],
+          evidence: [{ highlight: 'first', skills: 'Leadership' }],
         },
       });
 
       expect(result.success).toBe(false);
-      expect(!result.success && result.error).toContain('metadata.skills');
+      expect(!result.success && result.error).toContain(
+        'metadata.evidence.0.highlight',
+      );
       expect(!result.success && result.error).toContain(
         'metadata.evidence.0.skills',
       );
+      expect(!result.success && result.error).not.toContain('metadata.skills');
+    });
+
+    it('saves legacy string skills as a list instead of rejecting them', () => {
+      const result = parseItemDataMetadata(SectionType.EXPERIENCE, {
+        metadata: { skills: 'Leadership, Mentoring', technologies: 7 },
+      });
+
+      expect(result).toEqual({
+        success: true,
+        data: {
+          metadata: {
+            skills: ['Leadership', 'Mentoring'],
+            technologies: ['7'],
+          },
+        },
+      });
     });
 
     it('rejects metadata that is not an object', () => {

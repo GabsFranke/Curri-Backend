@@ -114,13 +114,45 @@ function dedupeStrings(values: unknown[]): unknown[] {
 }
 
 /**
+ * Coerces a legacy `skills` / `technologies` value to a string list:
+ * a string becomes one entry (or several, split on commas), a number
+ * becomes its string, an array keeps its non-empty trimmed strings and
+ * stringified numbers. Anything else returns undefined (the key is dropped).
+ */
+function coerceStringList(value: unknown): string[] | undefined {
+  const toEntries = (entry: unknown): string[] => {
+    if (typeof entry === 'number' && Number.isFinite(entry)) {
+      return [String(entry)];
+    }
+    if (typeof entry === 'string') {
+      return entry.split(',').map((part) => part.trim());
+    }
+    return [];
+  };
+
+  if (Array.isArray(value)) {
+    return value
+      .flatMap((entry) =>
+        typeof entry === 'string' ? [entry.trim()] : toEntries(entry),
+      )
+      .filter((entry) => entry.length > 0);
+  }
+  if (typeof value === 'string' || typeof value === 'number') {
+    return toEntries(value).filter((entry) => entry.length > 0);
+  }
+  return undefined;
+}
+
+/**
  * Brings metadata to the canonical shape without rejecting anything:
  * - legacy `{ "0": { key, value } }` entries become flat keys
- * - `skills`, `technologies` and each evidence entry's `skills` lose
- *   case-insensitive duplicates
+ * - `skills` and `technologies` are coerced to string lists (legacy items
+ *   may hold a string, a number or a mixed array) and lose case-insensitive
+ *   duplicates, as does each evidence entry's `skills`
  * - when `highlightCount` is given, evidence pointing outside the item's
  *   highlights is dropped
- * Values of the wrong type are left as they are, for the schema to report.
+ * Other values of the wrong type (evidence, details) are left as they are,
+ * for the schema to report.
  */
 export function normalizeItemMetadata(
   metadata: Record<string, unknown>,
@@ -143,8 +175,13 @@ export function normalizeItemMetadata(
   }
 
   for (const key of ['skills', 'technologies']) {
-    const list = normalized[key];
-    if (Array.isArray(list)) {
+    if (!(key in normalized) || normalized[key] === undefined) {
+      continue;
+    }
+    const list = coerceStringList(normalized[key]);
+    if (list === undefined) {
+      delete normalized[key];
+    } else {
       normalized[key] = dedupeStrings(list);
     }
   }

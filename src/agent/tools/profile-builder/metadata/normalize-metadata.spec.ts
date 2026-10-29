@@ -118,7 +118,6 @@ describe('BaseMetadataTool - normalizeMetadata', () => {
 
     expect(result).toEqual({
       technologies: ['Python'],
-      skills: null,
       languages: undefined,
     });
   });

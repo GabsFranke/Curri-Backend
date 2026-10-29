@@ -1584,17 +1584,45 @@ describe('ProfileVersionService', () => {
       data,
     });
 
-    it('rejects a list item whose skills are not an array', async () => {
+    it('saves a legacy item whose skills are a string', async () => {
+      mockPrismaService.profileItemVersion.create.mockImplementation(
+        (args: { data: { data: unknown } }) =>
+          Promise.resolve(storedVersion(args.data.data)),
+      );
+
+      await service.createListItem({
+        userId: 'user123',
+        sectionType: SectionType.EXPERIENCE,
+        data: {
+          job_title: 'Developer',
+          metadata: { skills: 'Python, Go', technologies: [' AWS ', 3, {}] },
+        },
+        createdBy: CreatorType.USER,
+      });
+
+      const stored = mockPrismaService.profileItemVersion.create.mock
+        .calls[0][0] as { data: { data: Record<string, unknown> } };
+      expect(stored.data.data.metadata).toEqual({
+        skills: ['Python', 'Go'],
+        technologies: ['AWS', '3'],
+      });
+    });
+
+    it('rejects a list item whose evidence skills are not an array', async () => {
       await expect(
         service.createListItem({
           userId: 'user123',
           sectionType: SectionType.EXPERIENCE,
-          data: { job_title: 'Developer', metadata: { skills: 'Python' } },
+          data: {
+            job_title: 'Developer',
+            highlights: ['Led a team'],
+            metadata: { evidence: [{ highlight: 0, skills: 'Python' }] },
+          },
           createdBy: CreatorType.USER,
         }),
       ).rejects.toThrow(
         new BadRequestException(
-          'Invalid metadata. metadata.skills: Expected array, received string',
+          'Invalid metadata. metadata.evidence.0.skills: Expected array, received string',
         ),
       );
       expect(
