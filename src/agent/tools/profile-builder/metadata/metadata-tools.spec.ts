@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BulkAddSectionMetadataTool } from './bulk-add-section-metadata.tool';
+import { BulkAddAboutMeMetadataTool } from './bulk-add-about-me-metadata.tool';
 import { BulkUpdateAboutMeMetadataTool } from './bulk-update-about-me-metadata.tool';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import { sendExtractedFactsTool } from '../../../hierarchical/tools/fact-extractor/send-extracted-facts.tool';
@@ -88,7 +89,20 @@ describe('metadata tools with typed facts', () => {
     expect(createDraftVersion).not.toHaveBeenCalled();
   });
 
-  it('accepts a details list on About Me', async () => {
+  it('describes About Me facts as plain keys, with no details list', () => {
+    for (const tool of [
+      new BulkAddAboutMeMetadataTool(profileVersionService, 'user-1'),
+      new BulkUpdateAboutMeMetadataTool(profileVersionService, 'user-1'),
+    ]) {
+      const metadata = (tool.schema as z.AnyZodObject).shape
+        .metadata as z.AnyZodObject;
+      expect(metadata.shape).not.toHaveProperty('details');
+      expect(metadata.description).toContain('"Work authorization"');
+      expect(metadata.description).not.toContain('"details"');
+    }
+  });
+
+  it('still keeps a details list sent to About Me as it is', async () => {
     const tool = new BulkUpdateAboutMeMetadataTool(
       profileVersionService,
       'user-1',
