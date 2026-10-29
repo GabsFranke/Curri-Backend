@@ -45,6 +45,7 @@ function build(
     sufficient?: boolean;
     answer?: string;
     invokeError?: Error;
+    profileItems?: Record<string, unknown>[];
   } = {},
 ) {
   const cv =
@@ -66,20 +67,22 @@ function build(
       }),
     },
     profileItemVersion: {
-      findMany: jest.fn().mockResolvedValue([
-        {
-          data: {
-            company_name: 'acme',
-            job_title: 'Data Analyst',
-            highlights: ['Built 12 Looker dashboards used by 40 sellers'],
-            metadata: {
-              evidence: [
-                { highlight: 0, skills: ['Looker'], metric: '40 sellers' },
-              ],
+      findMany: jest.fn().mockResolvedValue(
+        (
+          options.profileItems ?? [
+            {
+              company_name: 'acme',
+              job_title: 'Data Analyst',
+              highlights: ['Built 12 Looker dashboards used by 40 sellers'],
+              metadata: {
+                evidence: [
+                  { highlight: 0, skills: ['Looker'], metric: '40 sellers' },
+                ],
+              },
             },
-          },
-        },
-      ]),
+          ]
+        ).map((data) => ({ data })),
+      ),
     },
   };
   const cvService = {
@@ -224,6 +227,109 @@ describe('CvLineRewriteService', () => {
     });
   });
 
+  it('deducts what is left when the balance dropped below the cost, so the next check fails', async () => {
+    const { service, billing } = build();
+    billing.deductBalance.mockRejectedValueOnce(
+      new InsufficientFundsException(0.5, 0.2),
+    );
+
+    await expect(service.rewrite(USER, CV_ID, LINE)).resolves.toEqual({
+      text: 'Built sales dashboards',
+    });
+
+    expect(billing.deductBalance).toHaveBeenCalledTimes(2);
+    expect(billing.deductBalance).toHaveBeenLastCalledWith(
+      USER,
+      0.2,
+      expect.objectContaining({
+        description: REWRITE_LINE_DESCRIPTION,
+        extra: expect.objectContaining({
+          cvId: CV_ID,
+          costCents: 0.5,
+          partial: true,
+        }) as unknown,
+      }),
+    );
+  });
+
+  it('keeps the rewrite when the balance moves again during the partial deduction', async () => {
+    const { service, billing } = build();
+    billing.deductBalance
+      .mockRejectedValueOnce(new InsufficientFundsException(0.5, 0.2))
+      .mockRejectedValueOnce(new InsufficientFundsException(0.2, 0));
+
+    await expect(service.rewrite(USER, CV_ID, LINE)).resolves.toEqual({
+      text: 'Built sales dashboards',
+    });
+  });
+
+  it('does not charge when the cleaned reply is empty', async () => {
+    const { service, billing } = build({ answer: '"  "' });
+
+    await expect(service.rewrite(USER, CV_ID, LINE)).rejects.toBeInstanceOf(
+      BadGatewayException,
+    );
+    expect(billing.deductBalance).not.toHaveBeenCalled();
+  });
+
+  it('tells the model that facts come only from the line, the entry and the profile facts', async () => {
+    const { service, model } = build();
+
+    await service.rewrite(USER, CV_ID, LINE);
+
+    expect(sentTexts(model)[0]).toMatch(
+      /Facts come only from <line>, <entry> and <profile_facts>.*job posting only guides/,
+    );
+  });
+
+  it.each(['constructor', 'toString', '__proto__'])(
+    'keeps the free text "%s" as a fenced instruction',
+    async (instruction) => {
+      const { service, model } = build();
+
+      await service.rewrite(USER, CV_ID, { ...LINE, instruction });
+
+      expect(sentTexts(model)[1]).toContain(
+        `<instruction>\n${instruction}\n</instruction>`,
+      );
+    },
+  );
+
+  describe('profile facts of an entry with several profile items of its name', () => {
+    const stint = (job_title: string, highlight: string) => ({
+      company_name: 'Acme',
+      job_title,
+      highlights: [highlight],
+    });
+
+    it('takes the item whose second name field matches', async () => {
+      const { service, model } = build({
+        profileItems: [
+          stint('Intern', 'Filed reports'),
+          stint('Data Analyst', 'Built Looker dashboards'),
+        ],
+      });
+
+      await service.rewrite(USER, CV_ID, LINE);
+
+      expect(sentTexts(model)[1]).toContain('- Built Looker dashboards');
+      expect(sentTexts(model)[1]).not.toContain('Filed reports');
+    });
+
+    it('gives no profile facts when none matches on the second name field', async () => {
+      const { service, model } = build({
+        profileItems: [
+          stint('Intern', 'Filed reports'),
+          stint('Manager', 'Led the team'),
+        ],
+      });
+
+      await service.rewrite(USER, CV_ID, LINE);
+
+      expect(sentTexts(model)[1]).not.toContain('<profile_facts>');
+    });
+  });
+
   it('sends a system turn and a user turn, ending with the user', async () => {
     const { service, model } = build();
 
@@ -291,6 +397,12 @@ describe('cleanRewrite', () => {
     ['Rewritten line: Led a team of 4', 'Led a team of 4'],
     ['- Cut costs by **20%**', 'Cut costs by 20%'],
     ['Line one\n\nline two', 'Line one line two'],
+    ['\u201cBuilt sales dashboards\u201d', 'Built sales dashboards'],
+    ["'Built sales dashboards'", 'Built sales dashboards'],
+    ['"Led" the "Atlas" team', '"Led" the "Atlas" team'],
+    ['"Led the team" and "Atlas"', '"Led the team" and "Atlas"'],
+    ['Led the "Atlas" team', 'Led the "Atlas" team'],
+    ['"Led the team', '"Led the team'],
   ])('%j reads %j', (raw, text) => {
     expect(cleanRewrite(raw)).toBe(text);
   });
