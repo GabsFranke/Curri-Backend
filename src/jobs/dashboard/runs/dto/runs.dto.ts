@@ -1102,6 +1102,31 @@ export class PostingScoreResponseDto {
   run: MatchRunDto;
 }
 
+/**
+ * `POST /dashboard/jobs/postings/manual` response: the card's answer
+ * ({@link PostingScoreResponseDto}), or no run when the same text was
+ * pasted and scored before and that score is current.
+ */
+export class ManualPostingScoreResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  postingId: string;
+
+  @ApiProperty({
+    enum: ['queued', 'scoring'],
+    nullable: true,
+    description:
+      'queued: waiting in run (its queuePosition); scoring: run is running and will score it; null: the posting already has a current score, so nothing was queued or charged',
+  })
+  scoring: 'queued' | 'scoring' | null;
+
+  @ApiProperty({
+    type: MatchRunDto,
+    nullable: true,
+    description: 'null when nothing was queued',
+  })
+  run: MatchRunDto | null;
+}
+
 /** Longest title or company of a pasted posting. */
 export const MANUAL_POSTING_FIELD_MAX_CHARS = 300;
 

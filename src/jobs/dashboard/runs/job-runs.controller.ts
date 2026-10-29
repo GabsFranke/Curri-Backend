@@ -31,6 +31,7 @@ import type { AuthenticatedRequest } from '../../../auth/authenticated-request.i
 import {
   ActiveMatchRunResponseDto,
   LatestSearchRunResponseDto,
+  ManualPostingScoreResponseDto,
   MatchEstimateRequestDto,
   MatchRunDto,
   PostingScoreResponseDto,
@@ -244,9 +245,9 @@ export class JobRunsController {
       'Store a pasted job as a posting only this user sees, save it, and score it like a card (free while free scores are left, else paid)',
   })
   @ApiAcceptedResponse({
-    type: PostingScoreResponseDto,
+    type: ManualPostingScoreResponseDto,
     description:
-      'postingId is the stored posting (the same one for the same pasted text); poll the run as for a card score, then read GET postings/:postingId',
+      'postingId is the stored posting (the same one for the same pasted text); poll the run as for a card score, then read GET postings/:postingId. No run when that posting already has a current score.',
   })
   @ApiBadRequestResponse({
     description:
@@ -271,7 +272,7 @@ export class JobRunsController {
   scoreManualPosting(
     @Req() req: AuthenticatedRequest,
     @Body() body: ScoreManualPostingRequestDto,
-  ): Promise<PostingScoreResponseDto> {
+  ): Promise<ManualPostingScoreResponseDto> {
     return this.manualPostings.score(req.user.auth0_user_id, body);
   }
 

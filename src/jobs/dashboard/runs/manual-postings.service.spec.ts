@@ -1,5 +1,9 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 import type { JobPosting } from '@prisma/client';
+import {
+  MATCH_SCORE_VERSION,
+  MATCH_SCORER_VERSION,
+} from '../../shared/matching/match-judge.reply';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import type { PostingData } from '../../shared/postings/posting.mapper';
 import {
@@ -22,12 +26,17 @@ describe('ManualPostingsService', () => {
   let prisma: {
     appUser: { findUnique: jest.Mock };
     jobPosting: { upsert: jest.Mock; deleteMany: jest.Mock };
-    userJobState: { count: jest.Mock; deleteMany: jest.Mock };
+    userJobState: {
+      count: jest.Mock;
+      deleteMany: jest.Mock;
+      findUnique: jest.Mock;
+    };
     $transaction: jest.Mock;
     $queryRaw: jest.Mock;
   };
   let matchRuns: { scoreCard: jest.Mock };
   let userState: { countFilledSections: jest.Mock };
+  let fingerprints: { compute: jest.Mock };
   let service: ManualPostingsService;
 
   beforeEach(() => {
@@ -49,6 +58,11 @@ describe('ManualPostingsService', () => {
       userJobState: {
         count: jest.fn().mockResolvedValue(0),
         deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+        // The state row of a posting pasted before: not scored.
+        findUnique: jest.fn().mockResolvedValue({
+          match_score: null,
+          match_scored_at: null,
+        }),
       },
       $transaction: jest.fn((ops: Array<Promise<unknown>>) => Promise.all(ops)),
       // The state row: inserted by this paste.
@@ -64,6 +78,7 @@ describe('ManualPostingsService', () => {
       ),
     };
     userState = { countFilledSections: jest.fn().mockResolvedValue(3) };
+    fingerprints = { compute: jest.fn().mockResolvedValue('fp-1') };
     const postings = new JobPostingsService(
       prisma as never,
       { debug: jest.fn(), warn: jest.fn() } as never,
@@ -74,6 +89,7 @@ describe('ManualPostingsService', () => {
       postings,
       matchRuns as unknown as MatchRunsService,
       userState as never,
+      fingerprints as never,
       { setContext: jest.fn(), warn: jest.fn() } as never,
     );
   });
@@ -235,6 +251,91 @@ describe('ManualPostingsService', () => {
 
     await service.score(USER, { description: TEXT });
 
+    expect(matchRuns.scoreCard).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a text the user pasted and scored before', () => {
+    /** The state row of the posting, with a score made from the current posting, scorer and profile. */
+    const scoredState = {
+      match_score: {
+        version: MATCH_SCORE_VERSION,
+        model: 'fast-model',
+        overall: 80,
+        requirements: [],
+        experience: null,
+        role: null,
+        summary: 'A strong fit.',
+      },
+      match_scored_at: new Date('2026-10-20T12:00:00.000Z'),
+      match_profile_fingerprint: 'fp-1',
+      match_content_hash: 'hash-1',
+      match_scorer_version: MATCH_SCORER_VERSION,
+      custom_description: null,
+      posting: { title: '', company: '', content_hash: 'hash-1' },
+    };
+
+    beforeEach(() => {
+      prisma.$queryRaw.mockResolvedValue([{ inserted: false }]);
+    });
+
+    it('answers its current score without queueing or charging another', async () => {
+      prisma.userJobState.findUnique.mockResolvedValue(scoredState);
+      const postingId = postingIdOf(TEXT);
+
+      const answer = await service.score(USER, { description: TEXT });
+
+      expect(answer).toEqual({ postingId, scoring: null, run: null });
+      expect(matchRuns.scoreCard).not.toHaveBeenCalled();
+      expect(prisma.userJobState.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            auth0_user_id_posting_id: {
+              auth0_user_id: USER,
+              posting_id: postingId,
+            },
+          },
+        }),
+      );
+      expect(fingerprints.compute).toHaveBeenCalledWith(USER);
+    });
+
+    it.each([
+      ['the profile changed since', { match_profile_fingerprint: 'fp-0' }],
+      ['an earlier scorer made it', { match_scorer_version: 1 }],
+      [
+        'the posting changed since (another title)',
+        { match_content_hash: 'hash-0' },
+      ],
+    ])(
+      'scores it again when %s',
+      async (_why: string, overrides: Partial<typeof scoredState>) => {
+        prisma.userJobState.findUnique.mockResolvedValue({
+          ...scoredState,
+          ...overrides,
+        });
+
+        const answer = await service.score(USER, { description: TEXT });
+
+        expect(matchRuns.scoreCard).toHaveBeenCalledWith(
+          USER,
+          postingIdOf(TEXT),
+        );
+        expect(answer.run).toEqual({ id: 'run-1' });
+      },
+    );
+
+    it('scores it when it has no score yet', async () => {
+      await service.score(USER, { description: TEXT });
+
+      expect(matchRuns.scoreCard).toHaveBeenCalledTimes(1);
+      expect(fingerprints.compute).not.toHaveBeenCalled();
+    });
+  });
+
+  it('never reads a score for a posting this paste just saved', async () => {
+    await service.score(USER, { description: TEXT });
+
+    expect(prisma.userJobState.findUnique).not.toHaveBeenCalled();
     expect(matchRuns.scoreCard).toHaveBeenCalledTimes(1);
   });
 

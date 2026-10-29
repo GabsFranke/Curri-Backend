@@ -11,8 +11,10 @@ import {
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import { MANUAL_POSTING_SOURCE } from '../../shared/postings/posting.constants';
 import { PROFILE_SECTIONS_REQUIRED } from '../core/jobs-dashboard.constants';
+import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
+import { scoreOutdatedReason } from '../feed/feed-query.builder';
 import { JobsUserStateService } from '../jobs-user-state.service';
-import type { PostingScoreResponseDto } from './dto/runs.dto';
+import type { ManualPostingScoreResponseDto } from './dto/runs.dto';
 import { MatchRunsService } from './match-runs.service';
 
 /**
@@ -63,6 +65,7 @@ export class ManualPostingsService {
     private readonly postings: JobPostingsService,
     private readonly matchRuns: MatchRunsService,
     private readonly userState: JobsUserStateService,
+    private readonly fingerprints: ProfileFingerprintService,
     private readonly logger: LoggerService,
   ) {
     this.logger.setContext(ManualPostingsService.name);
@@ -74,8 +77,11 @@ export class ManualPostingsService {
    * {@link manualPostingExternalId}) the pasted posting, overwriting its
    * title, company and link with the latest paste; marks it saved for the
    * user (kept when already saved); then scores it as the card's Score
-   * does and answers the same. When the score is refused (any 4xx), a
-   * state row this paste inserted is deleted again, with the posting.
+   * does and answers the same. A posting the user pasted before whose
+   * score is current ({@link hasCurrentScore}) is not scored again: the
+   * answer has no run, and nothing is queued or charged. When the score is
+   * refused (any 4xx), a state row this paste inserted is deleted again,
+   * with the posting.
    *
    * @throws 404 `ACCOUNT_NOT_FOUND`, 422 `PROFILE_EMPTY` and 409
    *   `MANUAL_POSTINGS_LIMIT` before any write
@@ -86,7 +92,7 @@ export class ManualPostingsService {
   async score(
     userId: string,
     input: ManualPostingInput,
-  ): Promise<PostingScoreResponseDto> {
+  ): Promise<ManualPostingScoreResponseDto> {
     const externalId = manualPostingExternalId(userId, input.description);
     await this.assertCanPaste(userId, externalId);
     const [posting] = await this.postings.upsertListings([
@@ -107,6 +113,9 @@ export class ManualPostingsService {
       throw new Error(`The pasted posting of user ${userId} was not stored`);
     }
     const inserted = await this.saveForUser(userId, posting.id);
+    if (!inserted && (await this.hasCurrentScore(userId, posting.id))) {
+      return { postingId: posting.id, scoring: null, run: null };
+    }
     try {
       return await this.matchRuns.scoreCard(userId, posting.id);
     } catch (error) {
@@ -163,6 +172,40 @@ export class ManualPostingsService {
         { maxPostings: MAX_MANUAL_POSTINGS },
       );
     }
+  }
+
+  /**
+   * Whether the user's state row for the posting holds a score that is not
+   * outdated ({@link scoreOutdatedReason}: the same content, scorer and
+   * profile), so scoring it again would spend a free score or credit on
+   * the same answer.
+   */
+  private async hasCurrentScore(
+    userId: string,
+    postingId: string,
+  ): Promise<boolean> {
+    const state = await this.prisma.userJobState.findUnique({
+      where: {
+        auth0_user_id_posting_id: {
+          auth0_user_id: userId,
+          posting_id: postingId,
+        },
+      },
+      select: {
+        match_score: true,
+        match_scored_at: true,
+        match_profile_fingerprint: true,
+        match_content_hash: true,
+        match_scorer_version: true,
+        custom_description: true,
+        posting: { select: { title: true, company: true, content_hash: true } },
+      },
+    });
+    if (!state || state.match_score === null || !state.match_scored_at) {
+      return false;
+    }
+    const fingerprint = await this.fingerprints.compute(userId);
+    return scoreOutdatedReason(state, { fingerprint }) === null;
   }
 
   /**
