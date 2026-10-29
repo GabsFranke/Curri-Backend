@@ -519,7 +519,23 @@ export class ProfileChunkGeneratorService {
       for (const [key, value] of Object.entries(metadata)) {
         const newPath = path ? `${path}.${key}` : key;
 
-        if (Array.isArray(value)) {
+        if (!path && key === 'evidence' && Array.isArray(value)) {
+          // One chunk per highlight's evidence: its skills and metric, without the index
+          for (const entry of value) {
+            if (!entry || typeof entry !== 'object') continue;
+            const { skills, metric } = entry as Record<string, unknown>;
+            const strings = this.flattenToStrings(skills);
+            if (typeof metric === 'string' && metric.trim()) {
+              strings.push(metric.trim());
+            }
+            if (strings.length > 0) {
+              chunks.push({
+                type: ChunkType.METADATA,
+                text: strings.join(' '),
+              });
+            }
+          }
+        } else if (Array.isArray(value)) {
           // Found an array - flatten and create chunk
           const strings = this.flattenToStrings(value);
           if (strings.length > 0) {

@@ -29,6 +29,7 @@ import {
   UpdateListItemOptions,
 } from './types/profile-version.types';
 import { randomUUID } from 'crypto';
+import { parseItemDataMetadata } from './schemas/item-metadata.schema';
 import { deepEqual } from 'fast-equals';
 
 /**
@@ -289,7 +290,8 @@ export class ProfileVersionService {
   async createDraftVersion(
     options: CreateDraftVersionOptions,
   ): Promise<ProfileItemVersion> {
-    const { userId, sectionType, data, createdBy, canonicalId } = options;
+    const { userId, sectionType, createdBy, canonicalId } = options;
+    const data = this.validateItemMetadata(sectionType, options.data);
 
     this.logger.log(
       `Creating draft version, section: ${sectionType}, canonicalId: ${canonicalId || 'new'}`,
@@ -580,10 +582,12 @@ export class ProfileVersionService {
       );
     }
 
+    const validData = this.validateItemMetadata(version.section_type, data);
+
     const updated = await this.prisma.profileItemVersion.update({
       where: { id: versionId },
       data: {
-        data: data as Prisma.InputJsonValue,
+        data: validData as Prisma.InputJsonValue,
         user_edited: userEdited,
       },
     });
@@ -703,7 +707,7 @@ export class ProfileVersionService {
   async updateSingleItemSection(
     options: UpdateSingleItemSectionOptions,
   ): Promise<ProfileItemVersion> {
-    const { userId, sectionType, data, createdBy } = options;
+    const { userId, sectionType, createdBy } = options;
 
     this.logger.log(
       `Updating single item section ${sectionType}, createdBy: ${createdBy}`,
@@ -715,6 +719,11 @@ export class ProfileVersionService {
         `Section type ${String(sectionType)} is not a single-item section`,
       );
     }
+
+    const data = this.validateItemMetadata(
+      sectionType as SectionType,
+      options.data,
+    );
 
     // Generate deterministic canonical_id
     const canonicalId = this.generateCanonicalId(
@@ -851,7 +860,7 @@ export class ProfileVersionService {
   async createListItem(
     options: CreateListItemOptions,
   ): Promise<ProfileItemVersion> {
-    const { userId, sectionType, data, createdBy } = options;
+    const { userId, sectionType, createdBy } = options;
 
     this.logger.log(
       `Creating list item, section: ${sectionType}, createdBy: ${createdBy}`,
@@ -867,6 +876,11 @@ export class ProfileVersionService {
         `Section type ${sectionType} is not a list section`,
       );
     }
+
+    const data = this.validateItemMetadata(
+      sectionType as SectionType,
+      options.data,
+    );
 
     // Generate unique canonical_id for this item
     const canonicalId = this.generateCanonicalId(
@@ -922,7 +936,7 @@ export class ProfileVersionService {
   async updateListItem(
     options: UpdateListItemOptions,
   ): Promise<ProfileItemVersion> {
-    const { canonicalId, data, createdBy } = options;
+    const { canonicalId, createdBy } = options;
 
     this.logger.log(
       `Updating list item ${canonicalId}, createdBy: ${createdBy}`,
@@ -952,6 +966,11 @@ export class ProfileVersionService {
         `Cannot use updateListItem for single-item section ${currentActive.section_type}`,
       );
     }
+
+    const data = this.validateItemMetadata(
+      currentActive.section_type,
+      options.data,
+    );
 
     const nextVersion = currentActive.version + 1;
     const isUserCreated = createdBy === CreatorType.USER;
@@ -1110,6 +1129,21 @@ export class ProfileVersionService {
         `Archived ${versionsToArchive.length} old version(s) for canonical_id: ${canonicalId}`,
       );
     }
+  }
+
+  /**
+   * Normalize and validate the item's metadata against its section schema.
+   * Wrong types are rejected with a 400 that names each bad field.
+   */
+  private validateItemMetadata(
+    sectionType: SectionType,
+    data: JsonValue,
+  ): JsonValue {
+    const result = parseItemDataMetadata(sectionType, data);
+    if (!result.success) {
+      throw new BadRequestException(result.error);
+    }
+    return result.data as JsonValue;
   }
 
   /**

@@ -1567,4 +1567,126 @@ describe('ProfileVersionService', () => {
       );
     });
   });
+
+  describe('metadata validation on writes', () => {
+    const storedVersion = (data: unknown) => ({
+      id: 'v1',
+      auth0_user_id: 'user123',
+      canonical_id: 'experience-1',
+      section_type: SectionType.EXPERIENCE,
+      version: 1,
+      parent_id: null,
+      status: ProfileItemStatus.DRAFT,
+      created_by: CreatorType.USER,
+      created_at: new Date(),
+      user_approved: false,
+      user_edited: false,
+      data,
+    });
+
+    it('rejects a list item whose skills are not an array', async () => {
+      await expect(
+        service.createListItem({
+          userId: 'user123',
+          sectionType: SectionType.EXPERIENCE,
+          data: { job_title: 'Developer', metadata: { skills: 'Python' } },
+          createdBy: CreatorType.USER,
+        }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'Invalid metadata. metadata.skills: Expected array, received string',
+        ),
+      );
+      expect(
+        mockPrismaService.profileItemVersion.create,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('stores normalized metadata and keeps legacy keys', async () => {
+      mockPrismaService.profileItemVersion.create.mockImplementation(
+        (args: { data: { data: unknown } }) =>
+          Promise.resolve(storedVersion(args.data.data)),
+      );
+
+      await service.createDraftVersion({
+        userId: 'user123',
+        sectionType: SectionType.EXPERIENCE,
+        data: {
+          job_title: 'Developer',
+          highlights: ['Cut deploy time by 60%'],
+          metadata: {
+            '0': { key: 'technologies', value: ['Docker', 'docker'] },
+            team_size: '5',
+            languages: [{ English: 'C2' }],
+            evidence: [
+              { highlight: 0, skills: ['DevOps'], metric: '60%' },
+              { highlight: 4, skills: ['AWS'] },
+            ],
+          },
+        },
+        createdBy: CreatorType.AGENT,
+      });
+
+      const stored = mockPrismaService.profileItemVersion.create.mock
+        .calls[0][0] as { data: { data: Record<string, unknown> } };
+      expect(stored.data.data.metadata).toEqual({
+        technologies: ['Docker'],
+        team_size: '5',
+        languages: [{ English: 'C2' }],
+        evidence: [{ highlight: 0, skills: ['DevOps'], metric: '60%' }],
+      });
+    });
+
+    it('rejects About Me details over the length cap', async () => {
+      await expect(
+        service.updateSingleItemSection({
+          userId: 'user123',
+          sectionType: 'ABOUT_ME',
+          data: {
+            name: 'Ada',
+            metadata: {
+              details: [{ key: 'Notice period', value: 'x'.repeat(201) }],
+            },
+          },
+          createdBy: CreatorType.USER,
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+    });
+
+    it("validates a draft edit against the draft's section", async () => {
+      mockPrismaService.profileItemVersion.findUnique.mockResolvedValue({
+        ...storedVersion({}),
+        section_type: SectionType.ABOUT_ME,
+      });
+
+      await expect(
+        service.updateDraftData('v1', {
+          metadata: { details: [{ key: 'Notice period', value: 30 }] },
+        }),
+      ).rejects.toThrow(/metadata\.details\.0\.value/);
+      expect(
+        mockPrismaService.profileItemVersion.update,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('rejects an active list item edit with a bad evidence index', async () => {
+      mockPrismaService.profileItemVersion.findFirst.mockResolvedValue({
+        ...storedVersion({}),
+        status: ProfileItemStatus.ACTIVE,
+      });
+
+      await expect(
+        service.updateListItem({
+          canonicalId: 'experience-1',
+          data: {
+            highlights: ['Led a team'],
+            metadata: { evidence: [{ highlight: 'first', skills: [] }] },
+          },
+          createdBy: CreatorType.USER,
+        }),
+      ).rejects.toThrow(/metadata\.evidence\.0\.highlight/);
+      expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+    });
+  });
 });
