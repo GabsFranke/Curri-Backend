@@ -200,13 +200,20 @@ function flattenContextItems(items: ActiveContextItem[]): ActiveContext {
 /**
  * The context an invoke carries. A list of items (`items`) keeps the list
  * and sets the single-item fields from it; an empty list is no context.
- * The single object older clients send passes through unchanged.
+ * The single object older clients send keeps its fields, each text field cut
+ * to its MAX_FIELD_LENGTH like an item's.
  */
 export function contextFromInvoke(
   raw: Record<string, unknown> | null | undefined,
 ): ActiveContext | null | undefined {
-  if (!raw || !Array.isArray(raw.items)) {
-    return raw as ActiveContext | null | undefined;
+  if (!raw) return raw;
+  if (!Array.isArray(raw.items)) {
+    const [capped] = sanitizeContextItems([{ ...raw, type: 'cv' }]);
+    const single: Record<string, unknown> = { ...raw };
+    for (const field of ITEM_FIELDS) {
+      if (typeof raw[field] === 'string') single[field] = capped[field] ?? '';
+    }
+    return single as ActiveContext;
   }
   const items = sanitizeContextItems(raw.items);
   if (items.length === 0) return null;

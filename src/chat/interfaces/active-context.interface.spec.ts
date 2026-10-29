@@ -164,10 +164,25 @@ describe('context items', () => {
   };
 
   describe('contextFromInvoke', () => {
-    it('passes the single object of older clients through unchanged', () => {
-      const single = { cvId: CV_ID, cvName: 'Backend CV' };
-      expect(contextFromInvoke(single)).toBe(single);
+    it('keeps the single object of older clients as it is when it is within the caps', () => {
+      const single = { cvId: CV_ID, cvName: 'Backend CV', type: 'line' };
+      expect(contextFromInvoke(single)).toEqual(single);
       expect(contextFromInvoke(undefined)).toBeUndefined();
+    });
+
+    it('cuts each text field of the single object to its longest length', () => {
+      const context = contextFromInvoke({
+        cvId: CV_ID,
+        jobTitle: 't'.repeat(MAX_FIELD_LENGTH.jobTitle + 50),
+        jobDescription: 'd'.repeat(MAX_FIELD_LENGTH.jobDescription + 50),
+        lineText: 'l'.repeat(MAX_FIELD_LENGTH.lineText + 50),
+      });
+      expect(context).toEqual({
+        cvId: CV_ID,
+        jobTitle: 't'.repeat(MAX_FIELD_LENGTH.jobTitle),
+        jobDescription: 'd'.repeat(MAX_FIELD_LENGTH.jobDescription),
+        lineText: 'l'.repeat(MAX_FIELD_LENGTH.lineText),
+      });
     });
 
     it('keeps a CV and a line of it together, the line setting the type', () => {
