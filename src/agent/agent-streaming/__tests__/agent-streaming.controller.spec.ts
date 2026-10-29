@@ -5,6 +5,7 @@ import { LoggerService } from '../../../logger/logger.service';
 import { PrismaService } from '../../../database/prisma.service';
 import { ChatService } from '../../../chat/chat.service';
 import { TaskManagementService } from '../../../task-management/task-management.service';
+import { LangGraphCheckpointerService } from '../../services/langgraph-checkpointer.service';
 
 describe('AgentStreamingController', () => {
   const CALLER = 'auth0|caller';
@@ -26,6 +27,10 @@ describe('AgentStreamingController', () => {
     createTask: jest.fn(),
     // The agent run starts in the background; with no task it stops at once
     getTask: jest.fn(),
+  };
+  const checkpointer = { getTuple: jest.fn() };
+  const checkpointerService = {
+    getCheckpointer: jest.fn().mockResolvedValue(checkpointer),
   };
   const logger = {
     log: jest.fn(),
@@ -56,6 +61,10 @@ describe('AgentStreamingController', () => {
         { provide: ChatService, useValue: chatService },
         { provide: TaskManagementService, useValue: taskManagementService },
         { provide: LoggerService, useValue: logger },
+        {
+          provide: LangGraphCheckpointerService,
+          useValue: checkpointerService,
+        },
       ],
     })
       .useMocker(() => ({}))
@@ -66,6 +75,7 @@ describe('AgentStreamingController', () => {
     taskManagementService.createTask.mockResolvedValue({ taskId: 'task-1' });
     chatService.addMessage.mockResolvedValue({ success: true });
     prisma.chatHistory.findFirst.mockResolvedValue(null);
+    checkpointer.getTuple.mockResolvedValue(undefined);
   });
 
   describe('createTask', () => {
@@ -104,6 +114,7 @@ describe('AgentStreamingController', () => {
       });
 
       expect(result).toEqual({ taskId: 'task-1' });
+      expect(checkpointer.getTuple).not.toHaveBeenCalled();
       expect(prisma.chatSession.update).toHaveBeenCalledWith({
         where: { id: SESSION_ID, auth0_user_id: CALLER },
         data: {
@@ -130,6 +141,28 @@ describe('AgentStreamingController', () => {
           auth0_user_id: CALLER,
         }),
       });
+    });
+
+    it('is a 404 for a session with a saved conversation but no session row', async () => {
+      prisma.chatSession.findUnique.mockResolvedValue(null);
+      checkpointer.getTuple.mockResolvedValue({
+        config: { configurable: { thread_id: SESSION_ID } },
+        checkpoint: { id: 'checkpoint-1' },
+      });
+
+      const error = await controller
+        .createTask(request(CALLER), { ...invoke })
+        .catch((thrown: unknown) => thrown);
+
+      expect(checkpointer.getTuple).toHaveBeenCalledWith({
+        configurable: { thread_id: SESSION_ID },
+      });
+      expect(error).toBeInstanceOf(HttpException);
+      expect((error as HttpException).getStatus()).toBe(HttpStatus.NOT_FOUND);
+      expect((error as HttpException).message).toBe('Session not found');
+      expect(prisma.chatSession.create).not.toHaveBeenCalled();
+      expect(chatService.addMessage).not.toHaveBeenCalled();
+      expect(taskManagementService.createTask).not.toHaveBeenCalled();
     });
   });
 });

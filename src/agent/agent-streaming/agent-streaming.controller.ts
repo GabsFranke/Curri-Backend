@@ -209,6 +209,23 @@ export class AgentStreamingController {
     let contextAlreadyAddedInSession = false;
 
     if (!existingSession) {
+      // LangGraph loads the conversation saved under thread_id = session id.
+      // Every Prisma table keyed by a session id has a foreign key to its
+      // session row, but the checkpoint tables have neither that key nor an
+      // owner, and outlive a deleted account's session rows. A saved
+      // conversation with no session row is not the caller's.
+      const checkpointer =
+        await this.langGraphCheckpointerService.getCheckpointer();
+      const savedConversation = await checkpointer.getTuple({
+        configurable: { thread_id: invokeDto.session_id },
+      });
+      if (savedConversation) {
+        this.logger.warn(
+          `Session ${invokeDto.session_id} has a saved conversation but no session row; not creating it for user ${auth0UserId}`,
+        );
+        throw new HttpException('Session not found', HttpStatus.NOT_FOUND);
+      }
+
       // New session - create with active context
       this.logger.log(
         `Creating new session with context: ${JSON.stringify(invokeDto.context)}`,
