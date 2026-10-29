@@ -29,6 +29,7 @@ const mockPrismaService = {
 function userDataModelMocks() {
   const models = [
     'profileItemVersion',
+    'profileItemVersionArchive',
     'cvMetadata',
     'cvApplication',
     'chatSession',
@@ -562,6 +563,38 @@ describe('UsersService', () => {
       expect(
         prisma.cvApplication.deleteMany.mock.invocationCallOrder[0],
       ).toBeLessThan(prisma.appUser.delete.mock.invocationCallOrder[0]);
+    });
+
+    it('exportUserData includes the profile versions moved to the archive', async () => {
+      const version = { id: 'v11', auth0_user_id: auth0UserId, version: 11 };
+      const archived = { id: 'v1', auth0_user_id: auth0UserId, version: 1 };
+      prisma.profileItemVersion.findMany.mockResolvedValue([version]);
+      prisma.profileItemVersionArchive.findMany.mockResolvedValue([archived]);
+
+      const result = await service.exportUserData(auth0UserId);
+
+      expect(result.profile).toEqual([version]);
+      expect(result.profileArchive).toEqual([archived]);
+      expect(prisma.profileItemVersionArchive.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { archived_at: 'desc' },
+      });
+    });
+
+    it('deleteUser deletes the profile versions moved to the archive before the user', async () => {
+      await service.deleteUser(auth0UserId);
+
+      for (const model of [
+        'profileItemVersion',
+        'profileItemVersionArchive',
+      ] as const) {
+        expect(prisma[model].deleteMany).toHaveBeenCalledWith({
+          where: { auth0_user_id: auth0UserId },
+        });
+        expect(
+          prisma[model].deleteMany.mock.invocationCallOrder[0],
+        ).toBeLessThan(prisma.appUser.delete.mock.invocationCallOrder[0]);
+      }
     });
 
     it('deleteUser stops before deleting the user when a jobs table delete fails', async () => {

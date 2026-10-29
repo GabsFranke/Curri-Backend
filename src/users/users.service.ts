@@ -407,6 +407,12 @@ export class UsersService {
       const profileVersions = await this.prisma.profileItemVersion.findMany({
         where: { auth0_user_id: auth0UserId },
       });
+      // Old versions moved to the archive are the user's profile data too
+      const profileArchive =
+        await this.prisma.profileItemVersionArchive.findMany({
+          where: { auth0_user_id: auth0UserId },
+          orderBy: { archived_at: 'desc' },
+        });
 
       // Get all CVs
       const cvs = await this.prisma.cvMetadata.findMany({
@@ -518,6 +524,7 @@ export class UsersService {
           privacyAcceptedAt: user.privacy_accepted_at,
         },
         profile: profileVersions,
+        profileArchive: profileArchive,
         cvs: cvs,
         applications: applications,
         chatHistory: chatSessions,
@@ -585,8 +592,12 @@ export class UsersService {
         where: { auth0_user_id: auth0UserId },
       });
 
-      // Delete profile versions
+      // Delete profile versions, and the old versions moved to the archive
+      // (the archive has no relation to app_users, so nothing cascades to it)
       await this.prisma.profileItemVersion.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+      await this.prisma.profileItemVersionArchive.deleteMany({
         where: { auth0_user_id: auth0UserId },
       });
 
