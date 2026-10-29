@@ -333,4 +333,46 @@ describe('AddSkillCategoryTool', () => {
       expect(cvService.patchCvContent).toHaveBeenCalled();
     });
   });
+
+  describe('UPDATE_CV_SECTION ui action', () => {
+    it('carries the CV updated_at the write produced, so the editor can refresh its revision', async () => {
+      const updatedAt = new Date('2026-10-29T12:34:56.789Z');
+      cvService.getCvPreviewContent.mockResolvedValue({
+        success: true,
+        data: {},
+      });
+      cvService.patchCvContent.mockResolvedValue({
+        success: true,
+        data: {
+          id: mockCvId,
+          preview_content: { skills: { categorized: [] } },
+          updated_at: updatedAt,
+        } as any,
+      });
+      const emitUiAction = jest.fn();
+
+      await tool.invoke(
+        {
+          cvId: mockCvId,
+          skill_category: {
+            category_name: 'Backend Development',
+            skill_list: ['Python'],
+          },
+          user_facing_msg: 'Adding backend skills',
+        },
+        { configurable: { emitUiAction } },
+      );
+
+      expect(emitUiAction).toHaveBeenCalledTimes(1);
+      expect(emitUiAction.mock.calls[0][0]).toMatchObject({
+        type: 'UPDATE_CV_SECTION',
+        payload: {
+          cvId: mockCvId,
+          section: 'skills',
+          content: { categorized: [] },
+          updated_at: '2026-10-29T12:34:56.789Z',
+        },
+      });
+    });
+  });
 });

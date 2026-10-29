@@ -1272,5 +1272,226 @@ describe('CvService - Advanced CV Management', () => {
         data: { ...CV, posting_id: null },
       });
     });
+
+    it('still returns the CV, with no posting, when resolving the posting throws', async () => {
+      mockPrismaService.userJobState.findFirst.mockRejectedValue(
+        new Error('db down'),
+      );
+
+      const result = await service.getCvWithTemplate('user-1', 'cv-1');
+
+      expect(result).toEqual({
+        success: true,
+        data: { ...CV, posting_id: null },
+      });
+      expect(mockLoggerService.warn).toHaveBeenCalledWith(
+        expect.stringContaining('db down'),
+      );
+    });
+  });
+
+  describe('expected_updated_at (a save from a stale editor)', () => {
+    const REVISION = new Date('2026-10-29T10:00:00.000Z');
+    const STALE = '2026-10-29T09:59:59.000Z';
+    const SAVED = { id: 'cv-1', updated_at: new Date('2026-10-29T10:05:00Z') };
+
+    beforeEach(() => {
+      mockPrismaService.$transaction.mockImplementation(
+        (run: (tx: unknown) => unknown) => run(mockPrismaService),
+      );
+      mockPrismaService.cvMetadata.findUnique.mockReset();
+      mockPrismaService.cvMetadata.updateMany.mockReset();
+      mockPrismaService.cvMetadata.update.mockReset();
+    });
+
+    describe('updateCvContent', () => {
+      const payload = { preview_content: { summary: 'New' } };
+      const readRow = () =>
+        mockPrismaService.cvMetadata.findUnique
+          .mockResolvedValueOnce({
+            preview_content: {},
+            section_metadata: {},
+            updated_at: REVISION,
+          })
+          .mockResolvedValue(SAVED);
+
+      it('writes when the revision matches', async () => {
+        readRow();
+        mockPrismaService.cvMetadata.updateMany.mockResolvedValue({ count: 1 });
+
+        const result = await service.updateCvContent('user-1', 'cv-1', {
+          ...payload,
+          expected_updated_at: REVISION.toISOString(),
+        });
+
+        expect(result).toEqual({ success: true, data: SAVED });
+        expect(mockPrismaService.cvMetadata.updateMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              id: 'cv-1',
+              auth0_user_id: 'user-1',
+              updated_at: REVISION,
+            },
+          }),
+        );
+      });
+
+      it('refuses with a 409 and writes nothing when the revision differs', async () => {
+        readRow();
+
+        const result = await service.updateCvContent('user-1', 'cv-1', {
+          ...payload,
+          expected_updated_at: STALE,
+        });
+
+        expect(result.success).toBe(false);
+        if (!result.success) {
+          expect(result.error).toBeInstanceOf(ConflictException);
+          expect(result.error.message).toBe('This CV changed elsewhere.');
+        }
+        expect(mockPrismaService.cvMetadata.updateMany).not.toHaveBeenCalled();
+        // A stale editor is not retried: the CV was read once.
+        expect(mockPrismaService.cvMetadata.findUnique).toHaveBeenCalledTimes(
+          1,
+        );
+      });
+
+      it('skips the check when no revision is sent', async () => {
+        readRow();
+        mockPrismaService.cvMetadata.updateMany.mockResolvedValue({ count: 1 });
+
+        const result = await service.updateCvContent('user-1', 'cv-1', payload);
+
+        expect(result.success).toBe(true);
+        expect(mockPrismaService.cvMetadata.updateMany).toHaveBeenCalledTimes(
+          1,
+        );
+      });
+    });
+
+    describe('updateCvCustomization', () => {
+      const cv = {
+        id: 'cv-1',
+        template_id: 't-1',
+        style_overrides: {},
+        updated_at: REVISION,
+      };
+
+      it('writes, conditional on the revision it read, when it matches', async () => {
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+        mockPrismaService.cvMetadata.update.mockResolvedValue(SAVED);
+
+        const result = await service.updateCvCustomization('user-1', 'cv-1', {
+          section_order: ['summary'],
+          expected_updated_at: REVISION.toISOString(),
+        });
+
+        expect(result).toEqual({ success: true, data: SAVED });
+        expect(mockPrismaService.cvMetadata.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              id: 'cv-1',
+              auth0_user_id: 'user-1',
+              updated_at: REVISION,
+            },
+          }),
+        );
+      });
+
+      it('refuses with a 409 and writes nothing when the revision differs', async () => {
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+
+        const result = await service.updateCvCustomization('user-1', 'cv-1', {
+          section_order: ['summary'],
+          expected_updated_at: STALE,
+        });
+
+        expect(result.success).toBe(false);
+        if (!result.success) {
+          expect(result.error).toBeInstanceOf(ConflictException);
+        }
+        expect(mockPrismaService.cvMetadata.update).not.toHaveBeenCalled();
+      });
+
+      it('refuses with a 409 when a save lands between the read and the write', async () => {
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+        mockPrismaService.cvMetadata.update.mockRejectedValue(
+          new Prisma.PrismaClientKnownRequestError('not found', {
+            code: 'P2025',
+            clientVersion: 'test',
+          }),
+        );
+
+        const result = await service.updateCvCustomization('user-1', 'cv-1', {
+          section_order: ['summary'],
+          expected_updated_at: REVISION.toISOString(),
+        });
+
+        expect(result.success).toBe(false);
+        if (!result.success) {
+          expect(result.error).toBeInstanceOf(ConflictException);
+        }
+      });
+
+      it('skips the check when no revision is sent', async () => {
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+        mockPrismaService.cvMetadata.update.mockResolvedValue(SAVED);
+
+        await service.updateCvCustomization('user-1', 'cv-1', {
+          section_order: ['summary'],
+        });
+
+        expect(mockPrismaService.cvMetadata.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { id: 'cv-1', auth0_user_id: 'user-1' },
+          }),
+        );
+      });
+    });
+
+    describe.each(['patchCvMetadata', 'updateCvMetadata'] as const)(
+      '%s',
+      (method) => {
+        const cv = { id: 'cv-1', cv_name: 'Old', updated_at: REVISION };
+
+        it('writes when the revision matches', async () => {
+          mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+          mockPrismaService.cvMetadata.update.mockResolvedValue(SAVED);
+
+          const result = await service[method]('user-1', 'cv-1', {
+            cv_name: 'New',
+            expected_updated_at: REVISION.toISOString(),
+          });
+
+          expect(result).toEqual({ success: true, data: SAVED });
+        });
+
+        it('refuses with a 409 and writes nothing when the revision differs', async () => {
+          mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+
+          const result = await service[method]('user-1', 'cv-1', {
+            cv_name: 'New',
+            expected_updated_at: STALE,
+          });
+
+          expect(result.success).toBe(false);
+          if (!result.success) {
+            expect(result.error).toBeInstanceOf(ConflictException);
+          }
+          expect(mockPrismaService.cvMetadata.update).not.toHaveBeenCalled();
+        });
+
+        it('skips the check when no revision is sent', async () => {
+          mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+          mockPrismaService.cvMetadata.update.mockResolvedValue(SAVED);
+
+          const result = await service[method]('user-1', 'cv-1', {
+            cv_name: 'New',
+          });
+
+          expect(result.success).toBe(true);
+        });
+      },
+    );
   });
 });

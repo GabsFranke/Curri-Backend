@@ -79,6 +79,7 @@ export class UpdateSectionTitleTool extends BaseCvTool {
       cvId: args.cvId,
       section: 'section_metadata',
       content: updatedCv.section_metadata,
+      updated_at: updatedCv.updated_at.toISOString(),
     });
 
     return {

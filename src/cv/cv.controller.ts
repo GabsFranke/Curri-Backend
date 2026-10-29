@@ -509,6 +509,12 @@ export class CvController {
           format: 'uuid',
           description: 'Switch to a different template',
         },
+        expected_updated_at: {
+          type: 'string',
+          format: 'date-time',
+          description:
+            'The updated_at this client last saw; a different current value refuses the save with 409',
+        },
       },
     },
   })

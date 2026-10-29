@@ -15,6 +15,7 @@ import {
   IsObject,
   IsArray,
   IsDateString,
+  IsISO8601,
   IsIn,
   ArrayMinSize,
   ArrayMaxSize,
@@ -406,6 +407,15 @@ export class UpdateCvMetadataDto extends PartialType(
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @ApiPropertyOptional({
+    example: '2025-10-26T12:00:00.000Z',
+    description:
+      'The updated_at this client last saw. When it is no longer the current updated_at the save is refused with 409 and nothing is written. Omit to skip the check.',
+  })
+  @IsOptional()
+  @IsISO8601()
+  expected_updated_at?: string;
 }
 
 // For updating CV content (preview_content and section_metadata)
@@ -427,6 +437,15 @@ export class UpdateCvContentPayloadDto {
   @IsOptional()
   @IsObject()
   section_metadata?: DeepPartial<Prisma.JsonObject>;
+
+  @ApiPropertyOptional({
+    example: '2025-10-26T12:00:00.000Z',
+    description:
+      'The updated_at this client last saw. When it is no longer the current updated_at the save is refused with 409 and nothing is written. Omit to skip the check.',
+  })
+  @IsOptional()
+  @IsISO8601()
+  expected_updated_at?: string;
 }
 
 // For paginated list response
@@ -549,6 +568,15 @@ export class UpdateCvCustomizationDto {
   @IsOptional()
   @IsUUID()
   template_id?: string;
+
+  @ApiPropertyOptional({
+    example: '2025-10-26T12:00:00.000Z',
+    description:
+      'The updated_at this client last saw. When it is no longer the current updated_at the save is refused with 409 and nothing is written. Omit to skip the check.',
+  })
+  @IsOptional()
+  @IsISO8601()
+  expected_updated_at?: string;
 }
 
 // DTO for merging template and CV styles

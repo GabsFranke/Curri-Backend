@@ -86,6 +86,7 @@ export class DeleteProjectItemTool extends BaseCvTool {
       cvId: args.cvId,
       section: 'projects',
       content: (updatedCv.preview_content as CvPreviewContentType)?.projects,
+      updated_at: updatedCv.updated_at.toISOString(),
     });
 
     return {

@@ -92,6 +92,7 @@ export class DeleteCertificationItemTool extends BaseCvTool {
       section: 'certifications',
       content: (updatedCv.preview_content as CvPreviewContentType)
         ?.certifications,
+      updated_at: updatedCv.updated_at.toISOString(),
     });
 
     return {

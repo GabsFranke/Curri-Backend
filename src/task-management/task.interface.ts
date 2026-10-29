@@ -27,4 +27,6 @@ export interface ActiveTaskInfo {
   status: TaskStatus;
   createdAt: string;
   canReconnect: boolean;
+  /** The CV the run was started for (`context.cvId`), else null. */
+  cvId: string | null;
 }
