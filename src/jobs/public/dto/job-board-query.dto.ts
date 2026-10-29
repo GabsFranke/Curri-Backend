@@ -216,6 +216,15 @@ export class JobBoardStatsResponseDto {
     description: 'When these numbers were counted (kept up to 30 min)',
   })
   computedAt: string;
+
+  @ApiProperty({
+    type: [Number],
+    minItems: 60,
+    maxItems: 60,
+    description:
+      'The visible jobs by age in days: index d counts the jobs posted (else first seen) d days ago, 0 to 59 (a future date counts as 0, older jobs are left out). Always 60 entries.',
+  })
+  ageHistogram: number[];
 }
 
 /** `GET /job-board/postings/:postingId` response. */

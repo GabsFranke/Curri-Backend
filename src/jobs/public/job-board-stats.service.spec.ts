@@ -91,11 +91,12 @@ describe('JobBoardStatsService', () => {
       companies: 2,
       checkedAt: '2026-10-15T20:07:00.000Z',
       computedAt: NOW.toISOString(),
+      ageHistogram: new Array<number>(60).fill(0),
     });
 
     const sql = tx.$queryRaw.mock.calls[0][0] as Prisma.Sql;
     const text = sql.text.replace(/\s+/g, ' ');
-    expect(text).toContain('GROUP BY p.company');
+    expect(text).toContain('GROUP BY v.company');
     expect(text).toContain('WHERE p.source = ANY($1::text[])');
     expect(text).toContain("AND p.description <> ''");
     expect(text).toContain('seen_l.posting_id = p.id');
@@ -110,17 +111,54 @@ describe('JobBoardStatsService', () => {
     });
   });
 
-  it('counts open jobs of every age: no posting date in the count, only the seen rule binds a date', async () => {
+  it('counts open jobs of every age: only the seen rule binds a date in the visible jobs, the age cut is the histogram only', async () => {
     await service.stats();
 
     const sql = tx.$queryRaw.mock.calls[0][0] as Prisma.Sql;
-    expect(sql.text).not.toContain('posted_at');
-    expect(sql.text).not.toContain('first_seen_at');
+    const text = sql.text.replace(/\s+/g, ' ');
+    const visible = text.slice(0, text.indexOf('SELECT v.company'));
+    expect(visible).not.toContain('posted_at >');
+    expect(visible).not.toContain('first_seen_at >');
+    // The job and company counts group every visible row; only the
+    // histogram rows stop at 60 days.
+    expect(text).toMatch(
+      /SELECT v\.company, NULL::int AS day, count\(\*\)::int AS jobs FROM v GROUP BY v\.company UNION ALL/,
+    );
+    expect(text).toContain('WHERE a.day < $');
     const seenSince = new Date(NOW.getTime() - 14 * 24 * 60 * 60 * 1000);
     expect(sql.values.filter((value) => value instanceof Date)).toEqual([
       seenSince,
       seenSince,
+      NOW,
     ]);
+    expect(sql.values.at(-1)).toBe(60);
+  });
+
+  it('counts the visible jobs by day of age (posted, else first seen) in the same read, 60 days, 0 where none', async () => {
+    tx.$queryRaw.mockResolvedValueOnce([
+      { company: 'Globex', day: null, jobs: 4 },
+      { company: 'Initech', day: null, jobs: 3 },
+      { company: null, day: 0, jobs: 2 },
+      { company: null, day: 1, jobs: 4 },
+      { company: null, day: 59, jobs: 1 },
+    ]);
+
+    const stats = await service.stats();
+
+    // Day rows add to neither the job nor the company count.
+    expect(stats).toMatchObject({ jobs: 7, companies: 2 });
+    expect(stats.ageHistogram).toHaveLength(60);
+    expect(stats.ageHistogram.slice(0, 3)).toEqual([2, 4, 0]);
+    expect(stats.ageHistogram[59]).toBe(1);
+    expect(stats.ageHistogram.reduce((sum, count) => sum + count, 0)).toBe(7);
+    const text = (tx.$queryRaw.mock.calls[0][0] as Prisma.Sql).text.replace(
+      /\s+/g,
+      ' ',
+    );
+    expect(text).toContain(
+      'coalesce(p.posted_at, p.first_seen_at) AS fresh_at',
+    );
+    expect(text).toContain('GREATEST(0, floor(extract(epoch FROM (');
   });
 
   it('counts in a transaction whose reads stop after 30 s, set before the count', async () => {
