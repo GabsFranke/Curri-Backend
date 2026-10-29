@@ -102,22 +102,82 @@ describe('metadata tools with typed facts', () => {
     }
   });
 
-  it('still keeps a details list sent to About Me as it is', async () => {
+  const writtenMetadata = () =>
+    (
+      createDraftVersion.mock.calls[0][0] as {
+        data: { metadata: Record<string, unknown> };
+      }
+    ).data.metadata;
+
+  it('writes a details list sent to About Me as plain keys', async () => {
     const tool = new BulkUpdateAboutMeMetadataTool(
       profileVersionService,
       'user-1',
     );
-    const details = [{ key: 'Work authorization', value: 'EU citizen' }];
 
-    await tool.invoke({ metadata: { details } });
-
-    const { data } = createDraftVersion.mock.calls[0][0] as {
-      data: { metadata: Record<string, unknown> };
-    };
-    expect(data.metadata).toEqual({
-      languages: [{ English: 'Native' }],
-      details,
+    await tool.invoke({
+      metadata: {
+        details: [
+          { key: 'Work authorization', value: 'EU citizen' },
+          { key: 'Notice period', value: '' },
+        ],
+      },
     });
+
+    expect(writtenMetadata()).toEqual({
+      languages: [{ English: 'Native' }],
+      'Work authorization': 'EU citizen',
+    });
+  });
+
+  it.each([
+    ['update', BulkUpdateAboutMeMetadataTool],
+    ['add', BulkAddAboutMeMetadataTool],
+  ])(
+    'the %s tool drops a stored details row whose label the new metadata sets',
+    async (_name, Tool) => {
+      (
+        profileVersionService.getSingleItemSection as jest.Mock
+      ).mockResolvedValueOnce({
+        name: 'Ada',
+        metadata: {
+          details: [
+            { key: 'Notice period', value: '30 days' },
+            { key: 'Open to relocation', value: 'Yes' },
+            { key: 'Languages', value: 'German' },
+          ],
+          languages: ['English'],
+        },
+      });
+      const tool = new Tool(profileVersionService, 'user-1');
+
+      await tool.invoke({ metadata: { notice_period: '60 days' } });
+
+      expect(writtenMetadata()).toEqual({
+        languages: ['English'],
+        notice_period: '60 days',
+        'Open to relocation': 'Yes',
+      });
+    },
+  );
+
+  it('lets a new details row replace a stored key of its label', async () => {
+    (
+      profileVersionService.getSingleItemSection as jest.Mock
+    ).mockResolvedValueOnce({
+      name: 'Ada',
+      metadata: { 'Notice period': '30 days' },
+    });
+    const tool = new BulkUpdateAboutMeMetadataTool(
+      profileVersionService,
+      'user-1',
+    );
+
+    await tool.invoke({
+      metadata: { details: [{ key: 'notice period', value: '60 days' }] },
+    });
+
+    expect(writtenMetadata()).toEqual({ 'notice period': '60 days' });
   });
 
   describe('store_extracted_facts schema', () => {

@@ -55,13 +55,10 @@ export class BulkUpdateAboutMeMetadataTool extends BaseMetadataTool {
       (currentData.metadata as Record<string, unknown>) || {};
     const normalizedMetadata = this.normalizeMetadata(existingMetadata);
 
-    // Update metadata (merge with existing)
+    // Update metadata (merge with existing, details rows as plain keys)
     const newData = {
       ...currentData,
-      metadata: {
-        ...normalizedMetadata,
-        ...metadata,
-      },
+      metadata: this.mergeAboutMeMetadata(normalizedMetadata, metadata),
     };
 
     // Create draft version

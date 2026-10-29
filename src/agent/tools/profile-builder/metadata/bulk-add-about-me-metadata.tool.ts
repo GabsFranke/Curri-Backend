@@ -48,13 +48,13 @@ export class BulkAddAboutMeMetadataTool extends BaseMetadataTool {
         ? (currentDataRaw as Record<string, unknown>)
         : {};
 
-    // Merge new metadata into existing metadata
+    // Merge new metadata into existing metadata, details rows as plain keys
     const newData = {
       ...currentData,
-      metadata: {
-        ...((currentData.metadata as Record<string, unknown>) || {}),
-        ...metadata,
-      },
+      metadata: this.mergeAboutMeMetadata(
+        (currentData.metadata as Record<string, unknown>) || {},
+        metadata,
+      ),
     };
 
     // Create draft version

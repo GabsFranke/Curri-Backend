@@ -212,4 +212,69 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
   ): Record<string, unknown> {
     return normalizeItemMetadata(metadata, highlightCount);
   }
+
+  /**
+   * About Me's metadata after a write: `incoming` over `existing`, with every
+   * `details` row written as a plain key. A stored row whose label a key
+   * already has is dropped, so a stale "Notice period: 30 days" row cannot
+   * come back next to a newer "Notice period" key. An incoming row replaces a
+   * stored key of its label, but not an incoming key. A row without a key or
+   * a value is dropped, and `details` of any other shape is left as it is.
+   */
+  protected mergeAboutMeMetadata(
+    existing: Record<string, unknown>,
+    incoming: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const rowsOf = (details: unknown) =>
+      Array.isArray(details) &&
+      details.every((row) => typeof row === 'object' && row !== null)
+        ? (details as Array<Record<string, unknown>>)
+        : null;
+    const label = (key: string) =>
+      key
+        .trim()
+        .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+        .replace(/[_\s]+/g, ' ')
+        .toLowerCase();
+    const text = (value: unknown) =>
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean'
+        ? String(value).trim()
+        : '';
+
+    const incomingRows = rowsOf(incoming.details);
+    const existingRows = rowsOf(existing.details);
+    const merged: Record<string, unknown> = { ...existing, ...incoming };
+    const kept =
+      incoming.details !== undefined && !incomingRows
+        ? incoming.details
+        : incoming.details === undefined && !existingRows
+          ? existing.details
+          : undefined;
+    delete merged.details;
+    const keyed = (keys: string[], key: string) =>
+      keys.some((other) => other !== 'details' && label(other) === label(key));
+    const fromRows: string[] = [];
+    for (const row of incomingRows ?? []) {
+      const key = text(row.key);
+      const value = text(row.value);
+      if (key === '' || value === '') continue;
+      if (keyed(Object.keys(incoming), key) || keyed(fromRows, key)) continue;
+      for (const other of Object.keys(existing)) {
+        if (other !== 'details' && label(other) === label(key))
+          delete merged[other];
+      }
+      merged[key] = value;
+      fromRows.push(key);
+    }
+    for (const row of existingRows ?? []) {
+      const key = text(row.key);
+      const value = text(row.value);
+      if (key === '' || value === '' || keyed(Object.keys(merged), key))
+        continue;
+      merged[key] = value;
+    }
+    return kept === undefined ? merged : { ...merged, details: kept };
+  }
 }
