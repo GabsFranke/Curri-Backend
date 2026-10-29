@@ -1,7 +1,9 @@
 import {
   ActiveContext,
   ActiveContextItem,
+  MAX_CONTEXT_CHARS,
   MAX_CONTEXT_ITEMS,
+  MAX_FIELD_LENGTH,
   carryJobIntoLine,
   contextFromInvoke,
   hasContextChanged,
@@ -192,6 +194,45 @@ describe('context items', () => {
       });
     });
 
+    describe("a line of another CV than the CV item's", () => {
+      const otherLine: ActiveContextItem = {
+        type: 'line',
+        cvId: 'cv-other',
+        cvName: 'Other CV',
+        lineText: 'Shipped it',
+      };
+
+      it("keeps the CV item's CV when the line is not the latest item", () => {
+        const context = contextFromInvoke({
+          items: [cvItem, otherLine, jobItem],
+        });
+        expect(context).toMatchObject({
+          cvId: CV_ID,
+          cvName: 'Backend CV',
+          type: 'line',
+          lineText: 'Shipped it',
+        });
+      });
+
+      it("takes the line's CV when the line is the latest item", () => {
+        const context = contextFromInvoke({
+          items: [cvItem, jobItem, otherLine],
+        });
+        expect(context).toMatchObject({
+          cvId: 'cv-other',
+          cvName: 'Other CV',
+        });
+      });
+
+      it("takes the line's CV when there is no CV item", () => {
+        const context = contextFromInvoke({ items: [otherLine, jobItem] });
+        expect(context).toMatchObject({
+          cvId: 'cv-other',
+          cvName: 'Other CV',
+        });
+      });
+    });
+
     it('lets the latest item of a kind set the single fields', () => {
       const second: ActiveContextItem = {
         type: 'template',
@@ -255,6 +296,61 @@ describe('context items', () => {
 
     it('is empty for anything but a list', () => {
       expect(sanitizeContextItems({ type: 'cv' })).toEqual([]);
+    });
+
+    it('cuts each field to its longest length', () => {
+      const [item] = sanitizeContextItems([
+        {
+          type: 'job',
+          jobTitle: 't'.repeat(MAX_FIELD_LENGTH.jobTitle + 50),
+          jobDescription: 'd'.repeat(MAX_FIELD_LENGTH.jobDescription + 50),
+        },
+      ]);
+      expect(item.jobTitle).toBe('t'.repeat(MAX_FIELD_LENGTH.jobTitle));
+      expect(item.jobDescription).toBe(
+        'd'.repeat(MAX_FIELD_LENGTH.jobDescription),
+      );
+    });
+
+    it(`keeps at most ${MAX_CONTEXT_CHARS} characters across all items`, () => {
+      const jobs = ['A', 'B', 'C', 'D', 'E'].map((jobTitle) => ({
+        type: 'job',
+        jobTitle,
+        jobDescription: 'd'.repeat(MAX_FIELD_LENGTH.jobDescription),
+      }));
+      // 60000 characters hold two whole jobs (20001 each) and the third's
+      // title with a description 3 characters shorter; the rest are dropped
+      expect(
+        sanitizeContextItems(jobs).map((item) => [
+          item.jobTitle,
+          item.jobDescription?.length,
+        ]),
+      ).toEqual([
+        ['A', 20000],
+        ['B', 20000],
+        ['C', 19997],
+      ]);
+    });
+
+    it('drops the items that no longer fit at all', () => {
+      const big = {
+        type: 'job',
+        jobDescription: 'd'.repeat(MAX_FIELD_LENGTH.jobDescription),
+      };
+      const fill = Array.from(
+        {
+          length: Math.floor(
+            MAX_CONTEXT_CHARS / MAX_FIELD_LENGTH.jobDescription,
+          ),
+        },
+        () => big,
+      );
+      expect(
+        sanitizeContextItems([
+          ...fill,
+          { type: 'template', templateId: 'tpl' },
+        ]),
+      ).toHaveLength(fill.length);
     });
   });
 

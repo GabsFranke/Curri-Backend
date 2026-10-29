@@ -115,6 +115,47 @@ describe('buildContextDescription', () => {
       );
     });
 
+    it("indents a multi-line value's lines so they can't read as items", () => {
+      expect(
+        buildContextDescription({
+          items: [
+            {
+              type: 'job',
+              label: 'Staff Engineer at Beta',
+              jobDescription: 'Requirements:\n1. Go\r\n2. Kubernetes',
+            },
+            { type: 'line', lineText: 'Led a team\n1. of four' },
+          ],
+        }),
+      ).toBe(
+        [
+          'Context items (2):',
+          '1. Job: Staff Engineer at Beta',
+          '   Job Description: Requirements:',
+          '      1. Go',
+          '      2. Kubernetes',
+          '2. Selected CV line: "Led a team',
+          '   1. of four"',
+        ].join('\n'),
+      );
+    });
+
+    it('indents the lines of a carried-over job description', () => {
+      expect(
+        buildContextDescription({
+          jobDescription: 'Requirements:\n1. Go',
+          items: [{ type: 'line', lineText: 'Led a team' }],
+        }),
+      ).toBe(
+        [
+          'Context items (1):',
+          '1. Selected CV line: "Led a team"',
+          'Job Description: Requirements:',
+          '   1. Go',
+        ].join('\n'),
+      );
+    });
+
     it('falls back to the single fields when the list has no usable item', () => {
       expect(
         buildContextDescription({

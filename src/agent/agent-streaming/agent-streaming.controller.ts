@@ -167,9 +167,18 @@ export class AgentStreamingController {
 
     // A list of context items also sets the single-item fields the tools read
     if (invokeDto.context && typeof invokeDto.context === 'object') {
-      const context = contextFromInvoke(
-        invokeDto.context as Record<string, unknown>,
-      );
+      const raw = invokeDto.context as Record<string, unknown>;
+      if (
+        raw.items !== undefined &&
+        raw.items !== null &&
+        !Array.isArray(raw.items)
+      ) {
+        throw new HttpException(
+          'Invalid context format, items must be an array',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      const context = contextFromInvoke(raw);
       invokeDto.context = context
         ? (context as unknown as Record<string, unknown>)
         : undefined;

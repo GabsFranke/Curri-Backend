@@ -64,6 +64,13 @@ function describeItem(item: ActiveContextItem): string[] {
 }
 
 /**
+ * Indents every line after the first, so a multi-line value (a job posting's
+ * own "1. ..." lines) can't read as a numbered item of the list.
+ */
+const indentContinuation = (value: string, indent: string): string =>
+  value.replace(/\r?\n/g, `\n${indent}`);
+
+/**
  * Every item of a list, numbered, with its details indented under it. Job
  * fields the session carried over from an earlier message (a line of the
  * CV the chat is about keeps that CV's job) follow when no item names a job.
@@ -75,13 +82,19 @@ function describeItems(
   const lines = [`Context items (${items.length}):`];
   items.forEach((item, index) => {
     const [heading, ...details] = describeItem(item);
-    lines.push(`${index + 1}. ${heading}`);
-    details.forEach((detail) => lines.push(`   ${detail}`));
+    lines.push(`${index + 1}. ${indentContinuation(heading, '   ')}`);
+    details.forEach((detail) =>
+      lines.push(`   ${indentContinuation(detail, '      ')}`),
+    );
   });
   const itemsNameAJob = items.some(
     (item) => jobLines(item as unknown as Record<string, unknown>).length > 0,
   );
-  if (!itemsNameAJob) lines.push(...jobLines(context));
+  if (!itemsNameAJob) {
+    lines.push(
+      ...jobLines(context).map((line) => indentContinuation(line, '   ')),
+    );
+  }
   return lines.join('\n');
 }
 

@@ -93,13 +93,39 @@ const JOB_FIELDS = [
 /** The most items one message keeps. */
 export const MAX_CONTEXT_ITEMS = 20;
 
+/** The longest each field may be; longer text is cut. */
+export const MAX_FIELD_LENGTH: Record<(typeof ITEM_FIELDS)[number], number> = {
+  label: 300,
+  cvId: 200,
+  cvName: 300,
+  jobTitle: 300,
+  companyName: 300,
+  jobDescription: 20_000,
+  jobPostUrl: 2_000,
+  templateId: 200,
+  templateName: 300,
+  lineText: 1_000,
+  section: 300,
+  entry: 300,
+  canonicalId: 200,
+};
+
+/** The most text all items of one message keep together. */
+export const MAX_CONTEXT_CHARS = 60_000;
+
+const itemLength = (item: ActiveContextItem): number =>
+  ITEM_FIELDS.reduce((sum, field) => sum + (item[field]?.length ?? 0), 0);
+
 /**
  * The well-formed items of a client's list: a known type and the known
- * text fields, at most MAX_CONTEXT_ITEMS.
+ * text fields, each cut to its MAX_FIELD_LENGTH, at most MAX_CONTEXT_ITEMS.
+ * Past MAX_CONTEXT_CHARS in all, the item that crosses it keeps a shorter
+ * job description and the items after it are dropped.
  */
 export function sanitizeContextItems(raw: unknown): ActiveContextItem[] {
   if (!Array.isArray(raw)) return [];
   const items: ActiveContextItem[] = [];
+  let budget = MAX_CONTEXT_CHARS;
   for (const entry of raw) {
     if (items.length === MAX_CONTEXT_ITEMS) break;
     if (!entry || typeof entry !== 'object') continue;
@@ -109,8 +135,17 @@ export function sanitizeContextItems(raw: unknown): ActiveContextItem[] {
     const item: ActiveContextItem = { type };
     for (const field of ITEM_FIELDS) {
       const value = record[field];
-      if (typeof value === 'string' && value.trim() !== '') item[field] = value;
+      if (typeof value === 'string' && value.trim() !== '') {
+        item[field] = value.slice(0, MAX_FIELD_LENGTH[field]);
+      }
     }
+    const overflow = itemLength(item) - budget;
+    if (overflow > 0) {
+      const description = item.jobDescription ?? '';
+      if (overflow >= description.length) break;
+      item.jobDescription = description.slice(0, description.length - overflow);
+    }
+    budget -= itemLength(item);
     items.push(item);
   }
   return items;
@@ -119,12 +154,15 @@ export function sanitizeContextItems(raw: unknown): ActiveContextItem[] {
 /**
  * The single-item fields for a list of items, which the agent's tools read.
  * The latest item of each kind wins. A CV's own target job and template
- * count only when the list has no job or template of its own.
+ * count only when the list has no job or template of its own. A line's CV
+ * wins over a CV item's only when the line is the latest item of the list.
  */
 function flattenContextItems(items: ActiveContextItem[]): ActiveContext {
   const flat: ActiveContext = {};
+  const hasCv = items.some((item) => item.type === 'cv');
   const hasJob = items.some((item) => item.type === 'job');
   const hasTemplate = items.some((item) => item.type === 'template');
+  const latest = items[items.length - 1];
   const copy = (item: ActiveContextItem, fields: readonly string[]) => {
     for (const field of fields) {
       const value = item[field as keyof ActiveContextItem];
@@ -147,7 +185,8 @@ function flattenContextItems(items: ActiveContextItem[]): ActiveContext {
         break;
       case 'line':
         flat.type = 'line';
-        copy(item, ['cvId', 'cvName', 'lineText']);
+        if (!hasCv || item === latest) copy(item, ['cvId', 'cvName']);
+        copy(item, ['lineText']);
         break;
       case 'profile':
         flat.type = 'profile';

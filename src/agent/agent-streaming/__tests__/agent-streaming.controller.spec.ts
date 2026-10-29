@@ -226,5 +226,24 @@ describe('AgentStreamingController', () => {
 
       expect(prisma.chatSession.update).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['JSON text', JSON.stringify({ items: { type: 'cv' } })],
+      ['an object', { items: 'cv-1' }],
+    ])(
+      'is a 400 for context items that are not a list (%s)',
+      async (_, context) => {
+        const error = await controller
+          .createTask(request(CALLER), { ...invoke, context })
+          .catch((thrown: unknown) => thrown);
+
+        expect(error).toBeInstanceOf(HttpException);
+        expect((error as HttpException).getStatus()).toBe(
+          HttpStatus.BAD_REQUEST,
+        );
+        expect(prisma.chatSession.findUnique).not.toHaveBeenCalled();
+        expect(taskManagementService.createTask).not.toHaveBeenCalled();
+      },
+    );
   });
 });
