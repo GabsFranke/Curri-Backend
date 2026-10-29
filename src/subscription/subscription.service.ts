@@ -95,7 +95,8 @@ export class SubscriptionService {
         tier: 'FREE' as SubscriptionTier,
         monthlyCreditsCents: 0,
         pricePerMonth: 0,
-        description: 'Subscribe or Purchase credits to unlock all the features',
+        description:
+          'Buy credits when you need them, or subscribe for bonus credits',
       };
     }
 
