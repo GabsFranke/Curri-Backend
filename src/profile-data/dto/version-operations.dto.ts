@@ -6,6 +6,9 @@ import {
   IsBoolean,
   IsOptional,
   IsObject,
+  IsArray,
+  ArrayMaxSize,
+  IsUUID,
 } from 'class-validator';
 import { SectionType, CreatorType } from '@prisma/client';
 
@@ -115,6 +118,24 @@ export class PromoteDraftDto {
   @IsBoolean()
   @IsOptional()
   userEdited?: boolean;
+}
+
+/**
+ * DTO for bulk promote and bulk delete of draft versions.
+ * Version ids are Prisma uuid() values (v4), but the showcase seed writes
+ * v5-shaped ids, so any UUID version is accepted.
+ */
+export class BulkVersionIdsDto {
+  @ApiProperty({
+    type: [String],
+    maxItems: 100,
+    description: 'Version ids (UUIDs), at most 100',
+    example: ['123e4567-e89b-42d3-a456-426614174000'],
+  })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsUUID('all', { each: true })
+  versionIds: string[];
 }
 
 /**

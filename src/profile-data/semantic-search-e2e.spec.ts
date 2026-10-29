@@ -199,6 +199,7 @@ describe('Semantic Search E2E Tests', () => {
 
       // Promote to ACTIVE
       await profileVersionService.promoteDraftToActive({
+        userId: testUserId,
         versionId: draftResult.id,
       });
 

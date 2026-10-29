@@ -22,6 +22,7 @@ import {
   ParseBoolPipe,
   BadRequestException,
   NotFoundException,
+  HttpException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import {
@@ -41,6 +42,7 @@ import {
   UpdateDraftVersionDto,
   PromoteDraftDto,
   ResolveConflictDto,
+  BulkVersionIdsDto,
   ProfileItemVersionResponseDto,
   ProfileWithDraftsResponseDto,
   ConflictGroupResponseDto,
@@ -100,6 +102,21 @@ export class ProfileVersionController {
     versions: ProfileItemVersion[],
   ): ProfileItemView[] {
     return versions.map((v) => this.transformToProfileItem(v));
+  }
+
+  /**
+   * The error text a bulk action reports for one version: an HttpException's
+   * own message, or a generic text for anything else (logged here instead).
+   */
+  private bulkErrorText(error: unknown, versionId: string): string {
+    if (error instanceof HttpException) {
+      return error.message;
+    }
+    this.logger.error(
+      `Bulk action failed for version ${versionId}`,
+      error instanceof Error ? error.stack : String(error),
+    );
+    return 'Internal server error';
   }
 
   /**
@@ -536,6 +553,7 @@ export class ProfileVersionController {
 
     // Update the draft data in-place
     const result = await this.profileVersionService.updateDraftData(
+      auth0UserId,
       versionId,
       updateDraftDto.data as JsonValue,
       updateDraftDto.user_edited,
@@ -659,7 +677,7 @@ export class ProfileVersionController {
       throw new NotFoundException('Version not found');
     }
 
-    await this.profileVersionService.deleteDraft(versionId);
+    await this.profileVersionService.deleteDraft(auth0UserId, versionId);
 
     return { message: 'Draft deleted successfully' };
   }
@@ -714,24 +732,13 @@ export class ProfileVersionController {
     description:
       'Promotes multiple draft versions to active status in a single request',
   })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        versionIds: {
-          type: 'array',
-          items: { type: 'string' },
-          example: ['version-id-1', 'version-id-2'],
-        },
-      },
-    },
-  })
+  @ApiBody({ type: BulkVersionIdsDto })
   @ApiResponse({
     status: 200,
     description: 'Bulk promotion results',
   })
   async bulkPromoteDrafts(
-    @Body() body: { versionIds: string[] },
+    @Body() body: BulkVersionIdsDto,
     @Req() req: Request,
   ): Promise<{
     results: ProfileItemView[];
@@ -763,14 +770,12 @@ export class ProfileVersionController {
         }
 
         const result = await this.profileVersionService.promoteDraftToActive({
+          userId: auth0UserId,
           versionId,
         });
         results.push(this.transformToProfileItem(result));
       } catch (error) {
-        errors.push({
-          versionId,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        });
+        errors.push({ versionId, error: this.bulkErrorText(error, versionId) });
       }
     }
 
@@ -790,24 +795,13 @@ export class ProfileVersionController {
     summary: 'Bulk delete drafts',
     description: 'Deletes multiple draft versions in a single request',
   })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        versionIds: {
-          type: 'array',
-          items: { type: 'string' },
-          example: ['version-id-1', 'version-id-2'],
-        },
-      },
-    },
-  })
+  @ApiBody({ type: BulkVersionIdsDto })
   @ApiResponse({
     status: 200,
     description: 'Bulk deletion results',
   })
   async bulkDeleteDrafts(
-    @Body() body: { versionIds: string[] },
+    @Body() body: BulkVersionIdsDto,
     @Req() req: Request,
   ): Promise<{
     successCount: number;
@@ -838,13 +832,10 @@ export class ProfileVersionController {
           continue;
         }
 
-        await this.profileVersionService.deleteDraft(versionId);
+        await this.profileVersionService.deleteDraft(auth0UserId, versionId);
         successCount++;
       } catch (error) {
-        errors.push({
-          versionId,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        });
+        errors.push({ versionId, error: this.bulkErrorText(error, versionId) });
       }
     }
 
@@ -907,6 +898,7 @@ export class ProfileVersionController {
     }
 
     const result = await this.profileVersionService.promoteDraftToActive({
+      userId: auth0UserId,
       versionId,
       userEdited: promoteDraftDto?.userEdited,
     });
@@ -959,6 +951,7 @@ export class ProfileVersionController {
     }
 
     const result = await this.profileVersionService.revertToVersion({
+      userId: auth0UserId,
       canonicalId: version.canonical_id,
       versionId,
     });

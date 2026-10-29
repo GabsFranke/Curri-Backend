@@ -52,6 +52,7 @@ export interface CreateDraftVersionOptions {
  * Options for promoting a draft to active
  */
 export interface PromoteDraftOptions {
+  userId: string; // Another user's version reads as missing
   versionId: string;
   userEdited?: boolean; // Whether user edited before promoting
 }
@@ -60,6 +61,7 @@ export interface PromoteDraftOptions {
  * Options for reverting to a previous version
  */
 export interface RevertToVersionOptions {
+  userId: string; // Another user's version reads as missing
   canonicalId: string;
   versionId: string;
 }

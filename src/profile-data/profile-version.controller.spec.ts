@@ -7,7 +7,9 @@ import {
   UnauthorizedException,
   BadRequestException,
   NotFoundException,
+  ValidationPipe,
 } from '@nestjs/common';
+import { BulkVersionIdsDto } from './dto/version-operations.dto';
 
 describe('ProfileVersionController', () => {
   let controller: ProfileVersionController;
@@ -375,6 +377,7 @@ describe('ProfileVersionController', () => {
         'version-123',
       );
       expect(mockProfileVersionService.deleteDraft).toHaveBeenCalledWith(
+        'auth0|123456',
         'version-123',
       );
     });
@@ -409,6 +412,7 @@ describe('ProfileVersionController', () => {
       expect(
         mockProfileVersionService.promoteDraftToActive,
       ).toHaveBeenCalledWith({
+        userId: 'auth0|123456',
         versionId: 'version-123',
         userEdited: false,
       });
@@ -447,6 +451,7 @@ describe('ProfileVersionController', () => {
       expect(result).toHaveProperty('version');
       expect(result).toHaveProperty('data');
       expect(mockProfileVersionService.revertToVersion).toHaveBeenCalledWith({
+        userId: 'auth0|123456',
         canonicalId: 'experience-abc',
         versionId: 'version-123',
       });
@@ -526,6 +531,7 @@ describe('ProfileVersionController', () => {
         'version-123',
       );
       expect(mockProfileVersionService.updateDraftData).toHaveBeenCalledWith(
+        'auth0|123456',
         'version-123',
         { job_title: 'Lead' },
         undefined,
@@ -638,6 +644,12 @@ describe('ProfileVersionController', () => {
       expect(
         mockProfileVersionService.promoteDraftToActive,
       ).toHaveBeenCalledTimes(1);
+      expect(
+        mockProfileVersionService.promoteDraftToActive,
+      ).toHaveBeenCalledWith({
+        userId: 'auth0|123456',
+        versionId: 'version-123',
+      });
       expect(mockProfileVersionService.getVersionById).toHaveBeenCalledWith(
         'auth0|123456',
         'version-other',
@@ -664,8 +676,145 @@ describe('ProfileVersionController', () => {
       ]);
       expect(mockProfileVersionService.deleteDraft).toHaveBeenCalledTimes(1);
       expect(mockProfileVersionService.deleteDraft).toHaveBeenCalledWith(
+        'auth0|123456',
         'version-123',
       );
+    });
+
+    describe('error text', () => {
+      const draft = {
+        ...mockProfileItemVersion,
+        status: ProfileItemStatus.DRAFT,
+      };
+
+      beforeEach(() => {
+        mockProfileVersionService.getVersionById.mockResolvedValue(draft);
+      });
+
+      it("reports an HTTP error's own text on promote", async () => {
+        mockProfileVersionService.promoteDraftToActive.mockRejectedValueOnce(
+          new BadRequestException('Version version-123 is not a draft'),
+        );
+
+        const result = await controller.bulkPromoteDrafts(
+          { versionIds: ['version-123'] },
+          mockAuthenticatedRequest,
+        );
+
+        expect(result.errors).toEqual([
+          {
+            versionId: 'version-123',
+            error: 'Version version-123 is not a draft',
+          },
+        ]);
+      });
+
+      it('reports any other error on promote as an internal error and logs it', async () => {
+        mockProfileVersionService.promoteDraftToActive.mockRejectedValueOnce(
+          new Error('connect ECONNREFUSED 10.0.0.5:5432'),
+        );
+
+        const result = await controller.bulkPromoteDrafts(
+          { versionIds: ['version-123'] },
+          mockAuthenticatedRequest,
+        );
+
+        expect(result.errors).toEqual([
+          { versionId: 'version-123', error: 'Internal server error' },
+        ]);
+        expect(mockLoggerService.error).toHaveBeenCalledWith(
+          'Bulk action failed for version version-123',
+          expect.stringContaining('ECONNREFUSED'),
+        );
+      });
+
+      it("reports an HTTP error's own text on delete", async () => {
+        mockProfileVersionService.deleteDraft.mockRejectedValueOnce(
+          new BadRequestException('Version version-123 is not a draft'),
+        );
+
+        const result = await controller.bulkDeleteDrafts(
+          { versionIds: ['version-123'] },
+          mockAuthenticatedRequest,
+        );
+
+        expect(result.errors).toEqual([
+          {
+            versionId: 'version-123',
+            error: 'Version version-123 is not a draft',
+          },
+        ]);
+      });
+
+      it('reports any other error on delete as an internal error', async () => {
+        mockProfileVersionService.deleteDraft.mockRejectedValueOnce(
+          new Error('relation "profile_item_versions" does not exist'),
+        );
+
+        const result = await controller.bulkDeleteDrafts(
+          { versionIds: ['version-123'] },
+          mockAuthenticatedRequest,
+        );
+
+        expect(result.successCount).toBe(0);
+        expect(result.errors).toEqual([
+          { versionId: 'version-123', error: 'Internal server error' },
+        ]);
+      });
+    });
+
+    describe('body validation', () => {
+      // The options main.ts gives the global pipe
+      const pipe = new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+        transformOptions: { enableImplicitConversion: true },
+      });
+      const V4_ID = '3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b';
+      // The showcase seed writes ids shaped as UUID v5
+      const V5_ID = '3f2b8c1e-9a4d-5e6f-8b7a-1c2d3e4f5a6b';
+
+      const bodyType = (method: 'bulkPromoteDrafts' | 'bulkDeleteDrafts') =>
+        (
+          Reflect.getMetadata(
+            'design:paramtypes',
+            ProfileVersionController.prototype,
+            method,
+          ) as unknown[]
+        )[0];
+      const validate = (body: unknown) =>
+        pipe.transform(body, { type: 'body', metatype: BulkVersionIdsDto });
+
+      it.each(['bulkPromoteDrafts', 'bulkDeleteDrafts'] as const)(
+        '%s takes a BulkVersionIdsDto, so the pipe validates its body',
+        (method) => {
+          expect(bodyType(method)).toBe(BulkVersionIdsDto);
+        },
+      );
+
+      it('accepts up to 100 UUIDs of any version', async () => {
+        await expect(validate({ versionIds: [V4_ID, V5_ID] })).resolves.toEqual(
+          { versionIds: [V4_ID, V5_ID] },
+        );
+        await expect(
+          validate({ versionIds: Array.from({ length: 100 }, () => V4_ID) }),
+        ).resolves.toBeInstanceOf(BulkVersionIdsDto);
+      });
+
+      it.each([
+        ['a missing list', {}],
+        ['a list that is not an array', { versionIds: V4_ID }],
+        ['an id that is not a UUID', { versionIds: [V4_ID, 'version-1'] }],
+        ['an id that is not a string', { versionIds: [{ id: V4_ID }] }],
+        [
+          'more than 100 ids',
+          { versionIds: Array.from({ length: 101 }, () => V4_ID) },
+        ],
+        ['an unknown field', { versionIds: [V4_ID], userId: 'auth0|other' }],
+      ])('rejects %s', async (_case, body) => {
+        await expect(validate(body)).rejects.toThrow(BadRequestException);
+      });
     });
   });
 });

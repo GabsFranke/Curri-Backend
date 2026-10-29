@@ -410,15 +410,18 @@ describe('ProfileVersionService', () => {
         data: { job_title: 'Senior Developer' },
       };
 
-      mockPrismaService.profileItemVersion.findUnique.mockResolvedValue(
+      mockPrismaService.profileItemVersion.findFirst.mockResolvedValue(
         draftVersion,
       );
       mockPrismaService.profileItemVersion.delete.mockResolvedValue(
         draftVersion,
       );
 
-      await service.deleteDraft('v2');
+      await service.deleteDraft('user123', 'v2');
 
+      expect(
+        mockPrismaService.profileItemVersion.findFirst,
+      ).toHaveBeenCalledWith({ where: { id: 'v2', auth0_user_id: 'user123' } });
       expect(mockPrismaService.profileItemVersion.delete).toHaveBeenCalledWith({
         where: { id: 'v2' },
       });
@@ -440,11 +443,11 @@ describe('ProfileVersionService', () => {
         data: { job_title: 'Developer' },
       };
 
-      mockPrismaService.profileItemVersion.findUnique.mockResolvedValue(
+      mockPrismaService.profileItemVersion.findFirst.mockResolvedValue(
         activeVersion,
       );
 
-      await expect(service.deleteDraft('v1')).rejects.toThrow(
+      await expect(service.deleteDraft('user123', 'v1')).rejects.toThrow(
         BadRequestException,
       );
     });
@@ -1133,11 +1136,8 @@ describe('ProfileVersionService', () => {
               user_approved: true,
             };
 
-            mockPrismaService.profileItemVersion.findUnique.mockResolvedValue(
-              draftVersion,
-            );
             mockPrismaService.profileItemVersion.findFirst.mockResolvedValue(
-              null,
+              draftVersion,
             );
             mockPrismaService.$transaction.mockImplementation(
               async (callback) => {
@@ -1153,7 +1153,7 @@ describe('ProfileVersionService', () => {
             mockPrismaService.profileItemVersion.findMany.mockResolvedValue([]);
 
             // Execute: Promote draft to active
-            await service.promoteDraftToActive({ versionId });
+            await service.promoteDraftToActive({ userId, versionId });
 
             // Wait for async embedding generation to be called
             await new Promise((resolve) => setTimeout(resolve, 10));
@@ -1475,11 +1475,13 @@ describe('ProfileVersionService', () => {
         parent_id: 'v1',
         status: ProfileItemStatus.ACTIVE,
       };
-      mockPrismaService.profileItemVersion.findUnique.mockResolvedValue(target);
-      mockPrismaService.profileItemVersion.findFirst.mockResolvedValue(current);
+      mockPrismaService.profileItemVersion.findFirst
+        .mockResolvedValueOnce(target)
+        .mockResolvedValueOnce(current);
       transactionCreating(reverted);
 
       const result = await service.revertToVersion({
+        userId: 'user-1',
         canonicalId: 'experience-1',
         versionId: 'v1',
       });
@@ -1689,13 +1691,13 @@ describe('ProfileVersionService', () => {
     });
 
     it("validates a draft edit against the draft's section", async () => {
-      mockPrismaService.profileItemVersion.findUnique.mockResolvedValue({
+      mockPrismaService.profileItemVersion.findFirst.mockResolvedValue({
         ...storedVersion({}),
         section_type: SectionType.ABOUT_ME,
       });
 
       await expect(
-        service.updateDraftData('v1', {
+        service.updateDraftData('user123', 'v1', {
           metadata: { details: [{ key: 'Notice period', value: 30 }] },
         }),
       ).rejects.toThrow(/metadata\.details\.0\.value/);
@@ -1757,7 +1759,10 @@ describe('ProfileVersionService', () => {
       user_edited: false,
       data: { job_title: 'Senior Developer' },
     });
-    const rows = [active, draft];
+    /** The stored rows: the owner's item, plus any rows a test puts in. */
+    const rows: Array<
+      Record<string, unknown> & { id: string; auth0_user_id: string }
+    > = [active, draft];
 
     /** The stored rows that equal every plain value of a Prisma `where`; operators are ignored. */
     const matching = ({ where }: { where: Record<string, unknown> }) =>
@@ -1786,6 +1791,7 @@ describe('ProfileVersionService', () => {
         deleteMany: jest.fn(),
       },
       profileItemChunk: { deleteMany: jest.fn() },
+      profileItemVersionArchive: { create: jest.fn() },
     };
 
     beforeEach(() => {
@@ -1816,6 +1822,7 @@ describe('ProfileVersionService', () => {
       tx.profileItemVersion.updateMany.mockResolvedValue({ count: 2 });
       tx.profileItemVersion.deleteMany.mockResolvedValue({ count: 0 });
       tx.profileItemChunk.deleteMany.mockResolvedValue({ count: 0 });
+      tx.profileItemVersionArchive.create.mockResolvedValue({});
       mockPrismaService.$transaction.mockImplementation(
         async (callback: (client: typeof tx) => unknown) => callback(tx),
       );
@@ -1826,6 +1833,7 @@ describe('ProfileVersionService', () => {
         mock.mockReset(),
       );
       mockPrismaService.$transaction.mockReset();
+      rows.splice(0, rows.length, active, draft);
     });
 
     describe('getVersionHistory', () => {
@@ -1968,6 +1976,304 @@ describe('ProfileVersionService', () => {
         expect(
           mockPrismaService.profileItemVersion.delete,
         ).toHaveBeenCalledWith({ where: { id: 'v2' } });
+      });
+    });
+
+    describe('createDraftVersion for a single-item section', () => {
+      const CALLER_ABOUT_ME_ID = `about_me-${INTRUDER}`;
+
+      it("puts a draft sent with another user's id on the caller's own item", async () => {
+        const callerRow = <T extends { id: string }>(fields: T) =>
+          row({
+            auth0_user_id: INTRUDER,
+            canonical_id: CALLER_ABOUT_ME_ID,
+            section_type: SectionType.ABOUT_ME,
+            data: { name: 'Intruder' },
+            ...fields,
+          });
+        rows.push(
+          callerRow({ id: 'a1', version: 1, status: ProfileItemStatus.ACTIVE }),
+          callerRow({
+            id: 'a2',
+            version: 2,
+            parent_id: 'a1',
+            status: ProfileItemStatus.DRAFT,
+          }),
+        );
+
+        const result = await service.createDraftVersion({
+          userId: INTRUDER,
+          sectionType: SectionType.ABOUT_ME,
+          data: { name: 'Intruder', lastName: 'Draft' },
+          createdBy: CreatorType.AGENT,
+          canonicalId: `about_me-${OWNER}`,
+        });
+
+        expect(result).toMatchObject({
+          auth0_user_id: INTRUDER,
+          canonical_id: CALLER_ABOUT_ME_ID,
+          version: 2,
+          parent_id: 'a1',
+          status: ProfileItemStatus.DRAFT,
+        });
+        expect(
+          mockPrismaService.profileItemVersion.delete,
+        ).toHaveBeenCalledTimes(1);
+        expect(
+          mockPrismaService.profileItemVersion.delete,
+        ).toHaveBeenCalledWith({ where: { id: 'a2' } });
+      });
+    });
+
+    describe('version id methods', () => {
+      it("promoteDraftToActive is a 404 for another user's draft", async () => {
+        await expect(
+          service.promoteDraftToActive({ userId: INTRUDER, versionId: 'v2' }),
+        ).rejects.toThrow(NotFoundException);
+        expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+      });
+
+      it("revertToVersion is a 404 for another user's version", async () => {
+        await expect(
+          service.revertToVersion({
+            userId: INTRUDER,
+            canonicalId: CANONICAL_ID,
+            versionId: 'v1',
+          }),
+        ).rejects.toThrow(NotFoundException);
+        expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+      });
+
+      it("updateDraftData is a 404 for another user's draft", async () => {
+        await expect(
+          service.updateDraftData(INTRUDER, 'v2', { job_title: 'Hijacked' }),
+        ).rejects.toThrow(NotFoundException);
+        expect(
+          mockPrismaService.profileItemVersion.findFirst,
+        ).toHaveBeenCalledWith({
+          where: { id: 'v2', auth0_user_id: INTRUDER },
+        });
+        expect(
+          mockPrismaService.profileItemVersion.update,
+        ).not.toHaveBeenCalled();
+      });
+
+      it("deleteDraft is a 404 for another user's draft", async () => {
+        await expect(service.deleteDraft(INTRUDER, 'v2')).rejects.toThrow(
+          NotFoundException,
+        );
+        expect(
+          mockPrismaService.profileItemVersion.findFirst,
+        ).toHaveBeenCalledWith({
+          where: { id: 'v2', auth0_user_id: INTRUDER },
+        });
+        expect(
+          mockPrismaService.profileItemVersion.delete,
+        ).not.toHaveBeenCalled();
+      });
+
+      it("updates and deletes the owner's draft", async () => {
+        mockPrismaService.profileItemVersion.update.mockResolvedValue(draft);
+
+        await service.updateDraftData(OWNER, 'v2', { job_title: 'Lead' });
+        await service.deleteDraft(OWNER, 'v2');
+
+        expect(
+          mockPrismaService.profileItemVersion.update,
+        ).toHaveBeenCalledWith(
+          expect.objectContaining({ where: { id: 'v2' } }),
+        );
+        expect(
+          mockPrismaService.profileItemVersion.delete,
+        ).toHaveBeenCalledWith({ where: { id: 'v2' } });
+      });
+    });
+
+    /**
+     * Before drafts were scoped to the caller, another user could plant a
+     * draft on the owner's canonical id and promote it, so a stored id can
+     * hold both users' rows. The database's unique indexes reject a write
+     * that would collide with the other user's rows; the in-memory store does
+     * not enforce them, so these tests check which rows the writes reach.
+     */
+    describe('a canonical id shared with another user', () => {
+      const OWNER_ABOUT_ME_ID = `about_me-${OWNER}`;
+      const foreign = <T extends { id: string }>(fields: T) =>
+        row({
+          auth0_user_id: INTRUDER,
+          created_by: CreatorType.AGENT,
+          data: { job_title: 'Hijacked' },
+          ...fields,
+        });
+      /** The other user's rows on the owner's ids: theirs is the ACTIVE row. */
+      const foreignRows = [
+        foreign({ id: 'x3', version: 3, status: ProfileItemStatus.ACTIVE }),
+        foreign({ id: 'x4', version: 4, status: ProfileItemStatus.DRAFT }),
+        foreign({
+          id: 'x-about',
+          canonical_id: OWNER_ABOUT_ME_ID,
+          section_type: SectionType.ABOUT_ME,
+          version: 2,
+          status: ProfileItemStatus.ACTIVE,
+          data: { name: 'Hijacked' },
+        }),
+      ];
+      const ownerRows = [
+        { ...active, status: ProfileItemStatus.SUPERSEDED },
+        draft,
+        row({
+          id: 'o-about',
+          canonical_id: OWNER_ABOUT_ME_ID,
+          section_type: SectionType.ABOUT_ME,
+          version: 1,
+          status: ProfileItemStatus.SUPERSEDED,
+          data: { name: 'Owner' },
+        }),
+      ];
+
+      /**
+       * The other user's rows that any write matched. Operators in a `where`
+       * are ignored, so this is a superset of the rows the write reached.
+       */
+      const touchedForeignRows = () =>
+        [
+          mockPrismaService.profileItemVersion.update,
+          mockPrismaService.profileItemVersion.updateMany,
+          mockPrismaService.profileItemVersion.delete,
+          mockPrismaService.profileItemVersion.deleteMany,
+          tx.profileItemVersion.update,
+          tx.profileItemVersion.updateMany,
+          tx.profileItemVersion.deleteMany,
+        ]
+          .flatMap((write) => write.mock.calls.map(([args]) => args))
+          .flatMap((args) => matching(args))
+          .filter((stored) => stored.auth0_user_id === INTRUDER)
+          .map((stored) => stored.id);
+
+      beforeEach(() => {
+        // The other user's rows come first, where an unscoped lookup finds them
+        rows.splice(0, rows.length, ...foreignRows, ...ownerRows);
+      });
+
+      it("promote supersedes and deletes none of the other user's rows", async () => {
+        const result = await service.promoteDraftToActive({
+          userId: OWNER,
+          versionId: 'v2',
+        });
+
+        expect(result).toMatchObject({
+          id: 'v2',
+          status: ProfileItemStatus.ACTIVE,
+        });
+        expect(tx.profileItemVersion.findFirst).toHaveBeenCalledWith({
+          where: {
+            canonical_id: CANONICAL_ID,
+            auth0_user_id: OWNER,
+            status: ProfileItemStatus.ACTIVE,
+          },
+        });
+        expect(tx.profileItemVersion.deleteMany).toHaveBeenCalledWith({
+          where: {
+            canonical_id: CANONICAL_ID,
+            auth0_user_id: OWNER,
+            status: ProfileItemStatus.DRAFT,
+            id: { not: 'v2' },
+          },
+        });
+        expect(touchedForeignRows()).toEqual([]);
+      });
+
+      it("revert supersedes none of the other user's rows", async () => {
+        const result = await service.revertToVersion({
+          userId: OWNER,
+          canonicalId: CANONICAL_ID,
+          versionId: 'v1',
+        });
+
+        expect(result).toMatchObject({
+          auth0_user_id: OWNER,
+          canonical_id: CANONICAL_ID,
+          parent_id: 'v1',
+          status: ProfileItemStatus.ACTIVE,
+        });
+        expect(
+          mockPrismaService.profileItemVersion.findFirst,
+        ).toHaveBeenCalledWith({
+          where: {
+            canonical_id: CANONICAL_ID,
+            auth0_user_id: OWNER,
+            status: ProfileItemStatus.ACTIVE,
+          },
+          orderBy: { version: 'desc' },
+        });
+        expect(touchedForeignRows()).toEqual([]);
+      });
+
+      it("a single-item update supersedes none of the other user's rows", async () => {
+        const result = await service.updateSingleItemSection({
+          userId: OWNER,
+          sectionType: SectionType.ABOUT_ME,
+          data: { name: 'Owner', lastName: 'Updated' },
+          createdBy: CreatorType.USER,
+        });
+
+        expect(result).toMatchObject({
+          auth0_user_id: OWNER,
+          canonical_id: OWNER_ABOUT_ME_ID,
+          status: ProfileItemStatus.ACTIVE,
+        });
+        expect(
+          mockPrismaService.profileItemVersion.findFirst,
+        ).toHaveBeenCalledWith({
+          where: {
+            canonical_id: OWNER_ABOUT_ME_ID,
+            auth0_user_id: OWNER,
+            status: ProfileItemStatus.ACTIVE,
+          },
+          orderBy: { version: 'desc' },
+        });
+        expect(touchedForeignRows()).toEqual([]);
+      });
+
+      it("archive moves only the owner's oldest versions", async () => {
+        // Eleven owner versions, newest first as the query orders them, and
+        // two of the other user's with later version numbers
+        const ownerVersions = Array.from({ length: 11 }, (_, index) =>
+          row({
+            id: `o${11 - index}`,
+            version: 11 - index,
+            status: ProfileItemStatus.SUPERSEDED,
+          }),
+        );
+        rows.splice(
+          0,
+          rows.length,
+          foreign({ id: 'x12', version: 12, status: ProfileItemStatus.ACTIVE }),
+          foreign({ id: 'x13', version: 13, status: ProfileItemStatus.DRAFT }),
+          ...ownerVersions,
+        );
+
+        await service.archiveOldVersions(OWNER, CANONICAL_ID);
+
+        expect(
+          mockPrismaService.profileItemVersion.findMany,
+        ).toHaveBeenCalledWith({
+          where: {
+            canonical_id: CANONICAL_ID,
+            auth0_user_id: OWNER,
+            status: { not: ProfileItemStatus.ARCHIVED },
+          },
+          orderBy: { version: 'desc' },
+        });
+        expect(
+          tx.profileItemVersionArchive.create.mock.calls.map(
+            ([{ data }]) => `${data.auth0_user_id}:${data.id}`,
+          ),
+        ).toEqual([`${OWNER}:o1`]);
+        expect(tx.profileItemVersion.deleteMany).toHaveBeenCalledWith({
+          where: { id: { in: ['o1'] }, auth0_user_id: OWNER },
+        });
+        expect(touchedForeignRows()).toEqual([]);
       });
     });
   });
