@@ -188,10 +188,20 @@ export class AgentStreamingController {
       },
       select: {
         id: true,
+        auth0_user_id: true,
         active_context: true,
         active_context_updated_at: true,
       },
     });
+
+    // Another user's session reads as missing; its context is never read or
+    // overwritten
+    if (existingSession && existingSession.auth0_user_id !== auth0UserId) {
+      this.logger.warn(
+        `Session ${invokeDto.session_id} does not belong to user ${auth0UserId}`,
+      );
+      throw new HttpException('Session not found', HttpStatus.NOT_FOUND);
+    }
 
     let contextChanged = false;
     let previousContext: ActiveContext | null = null;
@@ -254,7 +264,7 @@ export class AgentStreamingController {
       if (contextChanged && incomingContext) {
         // Only update if there's new context to set (don't overwrite with null/undefined)
         await this.prisma.chatSession.update({
-          where: { id: invokeDto.session_id },
+          where: { id: invokeDto.session_id, auth0_user_id: auth0UserId },
           data: {
             active_context: incomingContext as unknown as Prisma.InputJsonValue,
             active_context_updated_at: new Date(),
