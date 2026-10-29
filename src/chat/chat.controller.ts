@@ -16,6 +16,7 @@ import { Result } from '../common/types/result.type';
 import type { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';
 import { LoggerService } from 'src/logger/logger.service';
 import { TodoService } from 'src/task-management/services/todo.service';
+import { PrismaService } from 'src/database/prisma.service';
 
 @Controller('chat')
 @UseGuards(AuthGuard('jwt'))
@@ -23,6 +24,7 @@ export class ChatController {
   constructor(
     private readonly chatService: ChatService,
     private readonly todoService: TodoService,
+    private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
   ) {}
 
@@ -202,6 +204,7 @@ export class ChatController {
    * @returns Array of todos in hierarchical order
    *
    * @throws {HttpException} 401 - User not authenticated
+   * @throws {HttpException} 404 - Session missing or owned by another user
    * @throws {HttpException} 500 - Failed to retrieve todos
    */
   @Get('sessions/:sessionId/todos')
@@ -229,6 +232,15 @@ export class ChatController {
     this.logger.log(
       `Fetching todos for session ${sessionId}, user ${auth0_user_id}`,
     );
+
+    // Another user's session reads as missing
+    const session = await this.prisma.chatSession.findUnique({
+      where: { id: sessionId, auth0_user_id },
+      select: { id: true },
+    });
+    if (!session) {
+      throw new HttpException('Session not found', HttpStatus.NOT_FOUND);
+    }
 
     try {
       const todos = await this.todoService.getTodos(sessionId);
