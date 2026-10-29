@@ -1105,6 +1105,10 @@ export class PostingScoreResponseDto {
 /** Longest title or company of a pasted posting. */
 export const MANUAL_POSTING_FIELD_MAX_CHARS = 300;
 
+/** A pasted string cleaned as a pasted description is; anything else as is. */
+const cleanPasted = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? cleanCustomDescription(value) : value;
+
 /** Longest link of a pasted posting. */
 export const MANUAL_POSTING_URL_MAX_CHARS = 2048;
 
@@ -1114,21 +1118,23 @@ export const MANUAL_POSTING_URL_MAX_CHARS = 2048;
  */
 export class ScoreManualPostingRequestDto {
   @ApiPropertyOptional({
-    description: 'Job title, as posted (trimmed)',
+    description:
+      'Job title, as posted (trimmed and stripped of control characters)',
     maxLength: MANUAL_POSTING_FIELD_MAX_CHARS,
   })
   @IsOptional()
-  @Transform(trimString)
+  @Transform(cleanPasted)
   @IsString()
   @MaxLength(MANUAL_POSTING_FIELD_MAX_CHARS)
   title?: string;
 
   @ApiPropertyOptional({
-    description: 'Company name, as posted (trimmed)',
+    description:
+      'Company name, as posted (trimmed and stripped of control characters)',
     maxLength: MANUAL_POSTING_FIELD_MAX_CHARS,
   })
   @IsOptional()
-  @Transform(trimString)
+  @Transform(cleanPasted)
   @IsString()
   @MaxLength(MANUAL_POSTING_FIELD_MAX_CHARS)
   company?: string;
@@ -1138,9 +1144,7 @@ export class ScoreManualPostingRequestDto {
     minLength: CUSTOM_DESCRIPTION_MIN_CHARS,
     maxLength: CUSTOM_DESCRIPTION_MAX_CHARS,
   })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? cleanCustomDescription(value) : value,
-  )
+  @Transform(cleanPasted)
   @IsString()
   @Length(CUSTOM_DESCRIPTION_MIN_CHARS, CUSTOM_DESCRIPTION_MAX_CHARS)
   description: string;

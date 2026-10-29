@@ -249,7 +249,13 @@ export function listingToPostingData(
       ? toRemoteScope(listing.remoteScope, restrictions)
       : null,
     expires_at: toDate(listing.expiresAt),
-    content_hash: jobContentHash({ title, company, description }),
+    content_hash: jobContentHash({
+      title,
+      company,
+      description,
+      source,
+      id: externalId,
+    }),
     search_words: [...matchWordSet(title)],
     last_seen_at: seenAt,
   };

@@ -29,13 +29,18 @@ export class AllExceptionsFilter implements ExceptionFilter {
         ? exception.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR;
 
+    // Only an HttpException's response reaches the client; any other
+    // error's message may name internals, so it is logged, not sent.
     let errorMessage: string | object = 'Internal server error';
+    let loggedMessage: string = errorMessage;
     if (exception instanceof HttpException) {
-      const excResponse = exception.getResponse();
-      errorMessage =
-        typeof excResponse === 'string' ? excResponse : excResponse;
+      errorMessage = exception.getResponse();
+      loggedMessage =
+        typeof errorMessage === 'string'
+          ? errorMessage
+          : JSON.stringify(errorMessage);
     } else if (exception instanceof Error) {
-      errorMessage = exception.message;
+      loggedMessage = exception.message;
     }
 
     const errorDetails =
@@ -44,7 +49,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const requestUrl: string = httpAdapter.getRequestUrl(request) as string;
     // Log the error (replace console.log with Winston logger)
     this.logger.error(
-      `HTTP Status: ${httpStatus} Error Message: ${typeof errorMessage === 'string' ? errorMessage : JSON.stringify(errorMessage)} Path: ${requestUrl}`,
+      `HTTP Status: ${httpStatus} Error Message: ${loggedMessage} Path: ${requestUrl}`,
       errorDetails, // Include stack trace or full error object
     );
 

@@ -45,6 +45,19 @@ describe('ScoreManualPostingRequestDto', () => {
     expect(parse({ description: TEXT }).errors).toEqual([]);
   });
 
+  it('strips control and bidi control characters from the title and company as from the description', () => {
+    const { dto, errors } = parse({
+      title: 'Backend\u0007 Engineer‮',
+      company: '⁦Glo\u0000bex⁩',
+      description: `‭${TEXT}`,
+    });
+
+    expect(errors).toEqual([]);
+    expect(dto.title).toBe('Backend Engineer');
+    expect(dto.company).toBe('Globex');
+    expect(dto.description).toBe(TEXT.trim());
+  });
+
   it('requires a description of 200 to 12000 characters', () => {
     expect(parse({}).errors).toEqual(['description']);
     expect(parse({ description: 'Too short.' }).errors).toEqual([

@@ -6,7 +6,10 @@ import {
   ROUTE_ARGS_METADATA,
 } from '@nestjs/common/constants';
 import type { AuthenticatedRequest } from '../../../auth/authenticated-request.interface';
-import { JobRunsController } from './job-runs.controller';
+import {
+  JobRunsController,
+  MANUAL_POSTING_RATE_LIMIT,
+} from './job-runs.controller';
 import type { ManualPostingsService } from './manual-postings.service';
 import type { MatchRunsService } from './match-runs.service';
 import type { SearchRunsService } from './search-runs.service';
@@ -166,5 +169,18 @@ describe('JobRunsController', () => {
       scoring: 'queued',
     });
     expect(manualPostings.score).toHaveBeenCalledWith(USER, body);
+  });
+
+  it("throttles a paste to 10 a minute on the app's long throttler, and no other route", () => {
+    const throttle = (method: keyof JobRunsController, key: string) =>
+      Reflect.getMetadata(
+        `THROTTLER:${key}long`,
+        JobRunsController.prototype[method],
+      ) as unknown;
+
+    expect(MANUAL_POSTING_RATE_LIMIT).toBe(10);
+    expect(throttle('scoreManualPosting', 'LIMIT')).toBe(10);
+    expect(throttle('scoreManualPosting', 'TTL')).toBe(60_000);
+    expect(throttle('scorePosting', 'LIMIT')).toBeUndefined();
   });
 });

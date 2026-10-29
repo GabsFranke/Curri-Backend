@@ -322,7 +322,10 @@ describe('UsersService', () => {
       prisma.jobsUserSettings.findUnique.mockResolvedValue(settings);
       prisma.jobSearchRun.findMany.mockResolvedValue([searchRun]);
       prisma.jobMatchRun.findMany.mockResolvedValue([matchRun]);
-      prisma.userJobState.findMany.mockResolvedValue([jobState]);
+      // The job states, then the descriptions of pasted jobs (none here).
+      prisma.userJobState.findMany
+        .mockResolvedValueOnce([jobState])
+        .mockResolvedValueOnce([]);
       prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue(claim);
 
       const result = await service.exportUserData(auth0UserId);
@@ -390,6 +393,47 @@ describe('UsersService', () => {
       expect(json).toContain('"queue_seq":7');
       expect(json).toContain('"estimated_cost_cents":"4.5"');
       expect(json).toContain('"auto_score_limit_cents":150');
+    });
+
+    it('exportUserData includes the description of a job the user pasted, and only of those', async () => {
+      const state = (postingId: string, source: string) => ({
+        id: `st-${postingId}`,
+        posting_id: postingId,
+        posting: {
+          source,
+          external_id: `ext-${postingId}`,
+          title: 'Backend Engineer',
+          company: 'Globex',
+          url: '',
+        },
+      });
+      prisma.userJobState.findMany
+        .mockResolvedValueOnce([state('p1', 'manual'), state('p2', 'jsearch')])
+        .mockResolvedValueOnce([
+          { posting_id: 'p1', posting: { description: 'My pasted job.' } },
+        ]);
+
+      const result = await service.exportUserData(auth0UserId);
+
+      expect(prisma.userJobState.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId, posting: { source: 'manual' } },
+        select: {
+          posting_id: true,
+          posting: { select: { description: true } },
+        },
+      });
+      const [pasted, found] = (
+        result.jobs as { jobStates: Array<{ posting: object }> }
+      ).jobStates;
+      expect(pasted.posting).toEqual({
+        source: 'manual',
+        externalId: 'ext-p1',
+        title: 'Backend Engineer',
+        company: 'Globex',
+        url: '',
+        description: 'My pasted job.',
+      });
+      expect(found.posting).not.toHaveProperty('description');
     });
 
     it('exportUserData reports a user without jobs data as empty lists and nulls', async () => {
@@ -485,12 +529,26 @@ describe('UsersService', () => {
       }
     });
 
-    it('deleteUser leaves the shared jobs tables untouched', async () => {
+    it('deleteUser deletes only the postings the user pasted from the shared jobs tables, before the job states', async () => {
       await service.deleteUser(auth0UserId);
 
+      expect(prisma.jobPosting.deleteMany).toHaveBeenCalledTimes(1);
+      expect(prisma.jobPosting.deleteMany).toHaveBeenCalledWith({
+        where: {
+          source: 'manual',
+          user_states: { some: { auth0_user_id: auth0UserId } },
+        },
+      });
+      expect(
+        prisma.jobPosting.deleteMany.mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        prisma.userJobState.deleteMany.mock.invocationCallOrder[0],
+      );
       for (const model of SHARED_JOBS_MODELS) {
-        for (const method of Object.values(prisma[model])) {
-          expect(method).not.toHaveBeenCalled();
+        for (const [name, method] of Object.entries(prisma[model])) {
+          if (model !== 'jobPosting' || name !== 'deleteMany') {
+            expect(method).not.toHaveBeenCalled();
+          }
         }
       }
     });

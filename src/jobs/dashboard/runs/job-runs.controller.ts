@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { Throttle } from '@nestjs/throttler';
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
@@ -40,9 +41,25 @@ import {
   StartSearchRunRequestDto,
 } from './dto/runs.dto';
 import { searchClientOf } from '../../shared/services/search-client.util';
-import { ManualPostingsService } from './manual-postings.service';
+import {
+  MAX_MANUAL_POSTINGS,
+  ManualPostingsService,
+} from './manual-postings.service';
 import { MatchRunsService } from './match-runs.service';
 import { SearchRunsService } from './search-runs.service';
+
+/** Pastes per minute per tracked client on `POST postings/manual`. */
+export const MANUAL_POSTING_RATE_LIMIT = 10;
+
+/**
+ * The `@Throttle` options of `POST postings/manual`: the app's `long`
+ * throttler lowered to {@link MANUAL_POSTING_RATE_LIMIT} a minute (the
+ * `short` and `medium` limits keep their values), since every paste stores
+ * a posting and may start a paid score.
+ */
+export const MANUAL_POSTING_THROTTLE: Parameters<typeof Throttle>[0] = {
+  long: { limit: MANUAL_POSTING_RATE_LIMIT, ttl: 60_000 },
+};
 
 /**
  * Background search and match runs (contract 3.3). POSTs return 202 with
@@ -241,12 +258,16 @@ export class JobRunsController {
   })
   @ApiNotFoundResponse({ description: 'ACCOUNT_NOT_FOUND' })
   @ApiConflictResponse({
-    description: 'MATCH_QUEUE_FULL (details.maxRuns, details.maxJobs)',
+    description: `MATCH_QUEUE_FULL (details.maxRuns, details.maxJobs); MANUAL_POSTINGS_LIMIT: the user keeps ${MAX_MANUAL_POSTINGS} pasted jobs and this text is not one of them (details.maxPostings)`,
   })
   @ApiUnprocessableEntityResponse({
     description:
-      'PROFILE_EMPTY: no profile section is filled, so there is nothing to score the job against. The posting stays saved; pasting the same text again reuses it.',
+      'PROFILE_EMPTY: no profile section is filled, so there is nothing to score the job against. Checked before anything is stored.',
   })
+  @ApiTooManyRequestsResponse({
+    description: `More than ${MANUAL_POSTING_RATE_LIMIT} pastes in a minute`,
+  })
+  @Throttle(MANUAL_POSTING_THROTTLE)
   scoreManualPosting(
     @Req() req: AuthenticatedRequest,
     @Body() body: ScoreManualPostingRequestDto,

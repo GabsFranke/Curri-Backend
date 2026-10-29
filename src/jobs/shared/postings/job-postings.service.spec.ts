@@ -368,28 +368,50 @@ describe('JobPostingsService', () => {
       await expect(service.deleteUnusedSeenBefore(date)).resolves.toBe(3);
       expect(prisma.jobPosting.deleteMany).toHaveBeenCalledWith({
         where: {
-          NOT: [
+          OR: [
             {
-              OR: [
-                { last_seen_at: { gte: date } },
+              NOT: [
                 {
-                  board_listings: {
-                    some: { board: { last_read_at: { gte: date } } },
+                  OR: [
+                    { last_seen_at: { gte: date } },
+                    {
+                      board_listings: {
+                        some: { board: { last_read_at: { gte: date } } },
+                      },
+                    },
+                  ],
+                },
+                {
+                  source: {
+                    in: ['greenhouse', 'lever', 'ashby', 'smartrecruiters'],
                   },
+                  expires_at: { not: null },
                 },
               ],
             },
-            {
-              source: {
-                in: ['greenhouse', 'lever', 'ashby', 'smartrecruiters'],
-              },
-              expires_at: { not: null },
-            },
+            { source: 'manual', applications: { none: {} } },
           ],
           board_listings: { none: {} },
           user_states: { none: {} },
         },
       });
+    });
+
+    it('deletes a pasted posting no feed holds whenever it was seen, unless an application links to it', async () => {
+      const { service, prisma } = build();
+      prisma.jobPosting.deleteMany.mockResolvedValue({ count: 1 });
+
+      await service.deleteUnusedSeenBefore(new Date('2026-07-10T03:15:00Z'));
+
+      const [{ where }] = prisma.jobPosting.deleteMany.mock.calls[0] as [
+        { where: { OR: unknown[]; user_states: unknown } },
+      ];
+      // The pasted branch carries no seen-date condition.
+      expect(where.OR).toContainEqual({
+        source: 'manual',
+        applications: { none: {} },
+      });
+      expect(where.user_states).toEqual({ none: {} });
     });
   });
 

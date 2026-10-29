@@ -167,6 +167,7 @@ describe('JobsFeedController (HTTP)', () => {
       count: jest.Mock;
       findUnique: jest.Mock;
       updateMany: jest.Mock;
+      deleteMany: jest.Mock;
     };
     cvMetadata: { findMany: jest.Mock; count: jest.Mock; findFirst: jest.Mock };
     template: { findFirst: jest.Mock };
@@ -194,6 +195,8 @@ describe('JobsFeedController (HTTP)', () => {
         count: jest.fn(),
         findUnique: jest.fn(),
         updateMany: jest.fn(),
+        // Unsaving a pasted posting deletes its row; the fixtures are found.
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       cvMetadata: {
         findMany: jest.fn(),

@@ -1,7 +1,9 @@
+import { HttpException, HttpStatus } from '@nestjs/common';
 import type { JobPosting } from '@prisma/client';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import type { PostingData } from '../../shared/postings/posting.mapper';
 import {
+  MAX_MANUAL_POSTINGS,
   ManualPostingsService,
   manualPostingExternalId,
 } from './manual-postings.service';
@@ -18,16 +20,22 @@ describe('ManualPostingsService', () => {
     update: Partial<PostingData>;
   }>;
   let prisma: {
-    jobPosting: { upsert: jest.Mock };
+    appUser: { findUnique: jest.Mock };
+    jobPosting: { upsert: jest.Mock; deleteMany: jest.Mock };
+    userJobState: { count: jest.Mock; deleteMany: jest.Mock };
     $transaction: jest.Mock;
-    $executeRaw: jest.Mock;
+    $queryRaw: jest.Mock;
   };
   let matchRuns: { scoreCard: jest.Mock };
+  let userState: { countFilledSections: jest.Mock };
   let service: ManualPostingsService;
 
   beforeEach(() => {
     upserts = [];
     prisma = {
+      appUser: {
+        findUnique: jest.fn().mockResolvedValue({ auth0_user_id: USER }),
+      },
       jobPosting: {
         upsert: jest.fn((args: (typeof upserts)[number]) => {
           upserts.push(args);
@@ -36,9 +44,15 @@ describe('ManualPostingsService', () => {
             ...args.create,
           } as unknown as JobPosting);
         }),
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      userJobState: {
+        count: jest.fn().mockResolvedValue(0),
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       $transaction: jest.fn((ops: Array<Promise<unknown>>) => Promise.all(ops)),
-      $executeRaw: jest.fn().mockResolvedValue(1),
+      // The state row: inserted by this paste.
+      $queryRaw: jest.fn().mockResolvedValue([{ inserted: true }]),
     };
     matchRuns = {
       scoreCard: jest.fn((_userId: string, postingId: string) =>
@@ -49,6 +63,7 @@ describe('ManualPostingsService', () => {
         }),
       ),
     };
+    userState = { countFilledSections: jest.fn().mockResolvedValue(3) };
     const postings = new JobPostingsService(
       prisma as never,
       { debug: jest.fn(), warn: jest.fn() } as never,
@@ -58,8 +73,22 @@ describe('ManualPostingsService', () => {
       prisma as never,
       postings,
       matchRuns as unknown as MatchRunsService,
+      userState as never,
+      { setContext: jest.fn(), warn: jest.fn() } as never,
     );
   });
+
+  /** The error `promise` rejects with. */
+  const rejection = (promise: Promise<unknown>): Promise<HttpException> =>
+    promise.then(
+      () => {
+        throw new Error('expected a rejection');
+      },
+      (error: unknown) => error as HttpException,
+    );
+
+  const postingIdOf = (text: string) =>
+    `id-of-${manualPostingExternalId(USER, text).slice(0, 8)}`;
 
   it('stores the pasted job as a complete manual posting keyed by a hash of the user and the text', async () => {
     await service.score(USER, {
@@ -109,10 +138,10 @@ describe('ManualPostingsService', () => {
 
   it("saves it in the user's own job states (kept when already saved), then scores it as a card", async () => {
     const answer = await service.score(USER, { description: TEXT });
-    const postingId = `id-of-${manualPostingExternalId(USER, TEXT).slice(0, 8)}`;
+    const postingId = postingIdOf(TEXT);
 
-    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
-    const [sql, ...values] = prisma.$executeRaw.mock.calls[0] as [
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    const [sql, ...values] = prisma.$queryRaw.mock.calls[0] as [
       TemplateStringsArray,
       ...unknown[],
     ];
@@ -122,11 +151,12 @@ describe('ManualPostingsService', () => {
     expect(text).toContain(
       'saved_at = COALESCE(s.saved_at, EXCLUDED.saved_at)',
     );
+    expect(text).toContain('RETURNING (s.xmax = 0) AS inserted');
     expect(values).toEqual(expect.arrayContaining([USER, postingId]));
 
     // The card's Score: free scores, reservation and storage are its own.
     expect(matchRuns.scoreCard).toHaveBeenCalledWith(USER, postingId);
-    expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       matchRuns.scoreCard.mock.invocationCallOrder[0],
     );
     expect(answer).toEqual({
@@ -136,16 +166,129 @@ describe('ManualPostingsService', () => {
     });
   });
 
-  it('lets a scoring error through, the posting and its saved state kept for the next paste', async () => {
-    const refusal = Object.assign(new Error('Payment required'), {
-      status: 402,
+  it.each([
+    [
+      'no account row',
+      () => prisma.appUser.findUnique.mockResolvedValue(null),
+      HttpStatus.NOT_FOUND,
+      'ACCOUNT_NOT_FOUND',
+    ],
+    [
+      'an empty profile',
+      () => userState.countFilledSections.mockResolvedValue(0),
+      HttpStatus.UNPROCESSABLE_ENTITY,
+      'PROFILE_EMPTY',
+    ],
+  ])(
+    'refuses %s before writing anything',
+    async (
+      _what: string,
+      arrange: () => void,
+      status: number,
+      code: string,
+    ) => {
+      arrange();
+
+      const error = await rejection(service.score(USER, { description: TEXT }));
+
+      expect(error).toBeInstanceOf(HttpException);
+      expect(error.getStatus()).toBe(status);
+      expect(error.getResponse()).toMatchObject({ code });
+      expect(prisma.jobPosting.upsert).not.toHaveBeenCalled();
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(matchRuns.scoreCard).not.toHaveBeenCalled();
+    },
+  );
+
+  it(`refuses a new text with 409 MANUAL_POSTINGS_LIMIT once the user keeps ${MAX_MANUAL_POSTINGS} pasted jobs`, async () => {
+    prisma.userJobState.count
+      .mockResolvedValueOnce(MAX_MANUAL_POSTINGS)
+      .mockResolvedValueOnce(0);
+
+    const error = await rejection(service.score(USER, { description: TEXT }));
+
+    expect(error.getStatus()).toBe(HttpStatus.CONFLICT);
+    expect(error.getResponse()).toMatchObject({
+      code: 'MANUAL_POSTINGS_LIMIT',
+      details: { maxPostings: MAX_MANUAL_POSTINGS },
     });
+    expect(prisma.userJobState.count).toHaveBeenNthCalledWith(1, {
+      where: { auth0_user_id: USER, posting: { source: 'manual' } },
+    });
+    expect(prisma.userJobState.count).toHaveBeenNthCalledWith(2, {
+      where: {
+        auth0_user_id: USER,
+        posting: {
+          source: 'manual',
+          external_id: manualPostingExternalId(USER, TEXT),
+        },
+      },
+    });
+    expect(prisma.jobPosting.upsert).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('lets a text the user pasted before through at the cap: it reuses its posting', async () => {
+    prisma.userJobState.count
+      .mockResolvedValueOnce(MAX_MANUAL_POSTINGS)
+      .mockResolvedValueOnce(1);
+
+    await service.score(USER, { description: TEXT });
+
+    expect(matchRuns.scoreCard).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [HttpStatus.PAYMENT_REQUIRED, 'Payment required'],
+    [HttpStatus.CONFLICT, 'MATCH_QUEUE_FULL'],
+    [HttpStatus.UNPROCESSABLE_ENTITY, 'PROFILE_EMPTY'],
+  ])(
+    'deletes the state row and posting it wrote when the score is refused with %i',
+    async (status: number, message: string) => {
+      const refusal = new HttpException(message, status);
+      matchRuns.scoreCard.mockRejectedValueOnce(refusal);
+      const postingId = postingIdOf(TEXT);
+
+      await expect(service.score(USER, { description: TEXT })).rejects.toBe(
+        refusal,
+      );
+      expect(prisma.userJobState.deleteMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER, posting_id: postingId },
+      });
+      expect(prisma.jobPosting.deleteMany).toHaveBeenCalledWith({
+        where: { id: postingId, source: 'manual', user_states: { none: {} } },
+      });
+    },
+  );
+
+  it('keeps a posting the user had pasted before when the score is refused', async () => {
+    prisma.$queryRaw.mockResolvedValue([{ inserted: false }]);
+    const refusal = new HttpException('Payment required', 402);
     matchRuns.scoreCard.mockRejectedValueOnce(refusal);
 
     await expect(service.score(USER, { description: TEXT })).rejects.toBe(
       refusal,
     );
     expect(upserts).toHaveLength(1);
-    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.userJobState.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.jobPosting.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps the rows on an unexpected error, and still answers the refusal when the delete fails', async () => {
+    const crash = new Error('connection reset');
+    matchRuns.scoreCard.mockRejectedValueOnce(crash);
+
+    await expect(service.score(USER, { description: TEXT })).rejects.toBe(
+      crash,
+    );
+    expect(prisma.userJobState.deleteMany).not.toHaveBeenCalled();
+
+    const refusal = new HttpException('Payment required', 402);
+    matchRuns.scoreCard.mockRejectedValueOnce(refusal);
+    prisma.userJobState.deleteMany.mockRejectedValueOnce(new Error('db down'));
+
+    await expect(service.score(USER, { description: TEXT })).rejects.toBe(
+      refusal,
+    );
   });
 });

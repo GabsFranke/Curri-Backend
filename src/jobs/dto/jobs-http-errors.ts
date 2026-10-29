@@ -32,6 +32,8 @@ import {
  * - `RUN_NOT_FOUND` 404: run id unknown or owned by another user
  * - `TAILOR_IN_PROGRESS` 409: another tailor for the same posting is running
  * - `SAVED_SEARCHES_LIMIT` 409, `SAVED_SEARCH_NOT_FOUND` 404
+ * - `MANUAL_POSTINGS_LIMIT` 409: the user keeps the most pasted jobs
+ *   allowed (`details.maxPostings`)
  * - `TAILOR_TARGET_INVALID` 400: exactly one of templateId / cvId
  * - `TEMPLATE_NOT_FOUND` 404
  * - `CV_NOT_FOUND` 404: the CV to tailor is not the user's
@@ -68,6 +70,7 @@ export type JobsErrorCode =
   | 'TAILOR_IN_PROGRESS'
   | 'SAVED_SEARCHES_LIMIT'
   | 'SAVED_SEARCH_NOT_FOUND'
+  | 'MANUAL_POSTINGS_LIMIT'
   | 'TAILOR_TARGET_INVALID'
   | 'TEMPLATE_NOT_FOUND'
   | 'CV_NOT_FOUND'
