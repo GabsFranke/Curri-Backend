@@ -3,13 +3,17 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { PassportStrategy } from '@nestjs/passport';
 import { Test } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import request from 'supertest';
 import { InsufficientFundsException } from '../billing/billing.service';
 import { AllExceptionsFilter } from '../common/filters/all-exceptions.filter';
 import { CvBulkService } from './cv-bulk.service';
 import { CvController } from './cv.controller';
-import { CvLineRewriteService } from './cv-line-rewrite.service';
+import {
+  CvLineRewriteService,
+  REWRITE_LINE_RATE_LIMIT,
+} from './cv-line-rewrite.service';
 import { CvService } from './cv.service';
 import { REWRITE_INSTRUCTION_MAX_LENGTH } from './dto/rewrite-line.dto';
 
@@ -50,6 +54,8 @@ describe('CvController POST cvs/:id/rewrite-line (HTTP)', () => {
       rewrite: jest.fn().mockResolvedValue({ text: 'Built sales dashboards' }),
     };
     const moduleRef = await Test.createTestingModule({
+      // The app's global ThrottlerModule: the route's own guard uses its storage.
+      imports: [ThrottlerModule.forRoot([{ ttl: 1000, limit: 1000 }])],
       controllers: [CvController],
       providers: [
         TestJwtStrategy,
@@ -129,6 +135,22 @@ describe('CvController POST cvs/:id/rewrite-line (HTTP)', () => {
     await request(app.getHttpServer()).post(URL).send(BODY).expect(401);
 
     expect(rewrite.rewrite).not.toHaveBeenCalled();
+  });
+
+  it('answers 429 over the per-user limit, and counts each user on their own', async () => {
+    for (let i = 0; i < REWRITE_LINE_RATE_LIMIT; i++) {
+      await post(BODY).expect(200);
+    }
+    await post(BODY).expect(429);
+
+    const other = new JwtService({ secret: TEST_JWT_SECRET }).sign({
+      sub: 'auth0|user-b',
+    });
+    await request(app.getHttpServer())
+      .post(URL)
+      .set({ Authorization: `Bearer ${other}` })
+      .send(BODY)
+      .expect(200);
   });
 
   it('passes a 402 for a balance below the estimate through', async () => {

@@ -8,6 +8,7 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { PassportStrategy } from '@nestjs/passport';
 import { Test } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { randomUUID } from 'crypto';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import request from 'supertest';
@@ -56,6 +57,8 @@ describe('CvController POST cvs/bulk (HTTP)', () => {
         .mockResolvedValue({ success: true, data: outcome }),
     };
     const moduleRef = await Test.createTestingModule({
+      // The app's global ThrottlerModule: the rewrite-line route's guard uses its storage.
+      imports: [ThrottlerModule.forRoot([{ ttl: 1000, limit: 1000 }])],
       controllers: [CvController],
       providers: [
         TestJwtStrategy,

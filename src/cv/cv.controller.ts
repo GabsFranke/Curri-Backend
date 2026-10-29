@@ -42,6 +42,7 @@ import {
 } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport'; // Import AuthGuard
 import { Throttle } from '@nestjs/throttler';
+import { UserThrottlerGuard } from '../common/guards/user-throttle.guard';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.interface'; // Import the defined interface
 import {
   CvLineRewriteService,
@@ -441,6 +442,8 @@ export class CvController {
 
   @Post(':id/rewrite-line')
   @HttpCode(HttpStatus.OK)
+  // After the class-level JWT guard, so the limit is per user, not per IP.
+  @UseGuards(UserThrottlerGuard)
   @Throttle(REWRITE_LINE_THROTTLE)
   @ApiOperation({
     summary: 'Rewrite one line of a CV with Curri (one paid model call)',
