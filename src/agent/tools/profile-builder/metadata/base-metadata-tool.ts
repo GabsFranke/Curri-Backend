@@ -11,6 +11,7 @@ import {
 } from '../../../hierarchical/utils/artifact-management.util';
 import { createUiAction } from '../../../dto/ui-action.factory';
 import { UiActionDto } from '../../../dto/ui-action.dto';
+import { normalizeItemMetadata } from '../../../../profile-data/schemas/item-metadata.schema';
 
 /**
  * Base class for metadata tools that use the versioning system
@@ -195,38 +196,20 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
   }
 
   /**
-   * Normalizes metadata from array-like structure to flat object.
+   * Normalizes metadata to the canonical shape.
    * Handles legacy data where metadata was stored as {"0": {key: "x", value: "y"}, "1": {...}}
-   * Converts to flat structure: {"x": "y", ...}
+   * and converts it to a flat structure {"x": "y", ...}. Also dedupes skills and
+   * technologies case-insensitively and, when highlightCount is given, drops
+   * evidence entries that point outside the item's highlights.
    *
    * @param metadata - Metadata object that may contain array-like structure
+   * @param highlightCount - Number of highlights on the item, if known
    * @returns Normalized flat metadata object
    */
   protected normalizeMetadata(
     metadata: Record<string, unknown>,
+    highlightCount?: number,
   ): Record<string, unknown> {
-    const normalized: Record<string, unknown> = {};
-
-    for (const key in metadata) {
-      const value = metadata[key];
-
-      // Check if this is an array-like entry with numeric key and {key, value} structure
-      if (
-        /^\d+$/.test(key) &&
-        value !== null &&
-        typeof value === 'object' &&
-        'key' in value &&
-        'value' in value
-      ) {
-        // Extract the actual key-value pair
-        const item = value as { key: string; value: unknown };
-        normalized[item.key] = item.value;
-      } else {
-        // Keep as-is (already in correct format)
-        normalized[key] = value;
-      }
-    }
-
-    return normalized;
+    return normalizeItemMetadata(metadata, highlightCount);
   }
 }

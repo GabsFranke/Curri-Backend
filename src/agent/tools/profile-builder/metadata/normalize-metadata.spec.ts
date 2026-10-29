@@ -20,8 +20,9 @@ class TestMetadataTool extends BaseMetadataTool {
   // Expose protected method for testing
   public testNormalizeMetadata(
     metadata: Record<string, unknown>,
+    highlightCount?: number,
   ): Record<string, unknown> {
-    return this.normalizeMetadata(metadata);
+    return this.normalizeMetadata(metadata, highlightCount);
   }
 }
 
@@ -119,6 +120,37 @@ describe('BaseMetadataTool - normalizeMetadata', () => {
       technologies: ['Python'],
       skills: null,
       languages: undefined,
+    });
+  });
+
+  it('should dedupe skills and technologies case-insensitively', () => {
+    const input = {
+      '0': { key: 'technologies', value: ['Python', 'python'] },
+      skills: ['Backend', 'backend', 'DevOps'],
+    };
+
+    const result = tool.testNormalizeMetadata(input);
+
+    expect(result).toEqual({
+      technologies: ['Python'],
+      skills: ['Backend', 'DevOps'],
+    });
+  });
+
+  it('should drop evidence entries whose highlight index is out of range', () => {
+    const input = {
+      skills: ['Backend'],
+      evidence: [
+        { highlight: 0, skills: ['Docker', 'docker'], metric: '60%' },
+        { highlight: 3, skills: ['AWS'] },
+      ],
+    };
+
+    const result = tool.testNormalizeMetadata(input, 2);
+
+    expect(result).toEqual({
+      skills: ['Backend'],
+      evidence: [{ highlight: 0, skills: ['Docker'], metric: '60%' }],
     });
   });
 });
