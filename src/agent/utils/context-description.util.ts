@@ -20,6 +20,11 @@ export function buildContextDescription(
     contextDescription.push(`Template ID: ${context.templateId}`);
   }
 
+  // A single CV line the user added to the chat from the CV workspace.
+  if (context.type === 'line' && typeof context.lineText === 'string') {
+    contextDescription.push(`Selected CV line: "${context.lineText}"`);
+  }
+
   if (context.jobTitle && typeof context.jobTitle === 'string') {
     contextDescription.push(`Job Title: ${context.jobTitle}`);
   }
