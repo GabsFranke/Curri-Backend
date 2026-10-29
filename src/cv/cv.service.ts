@@ -1120,6 +1120,7 @@ export class CvService {
       const cvDataForTemplate = {
         ...(cvMetadata.preview_content as object),
         section_visibility: cvMetadata.section_visibility,
+        section_order: cvMetadata.section_order,
         section_metadata: cvMetadata.section_metadata,
       };
 
@@ -1632,13 +1633,14 @@ export class CvService {
     }
   }
 
-  // New: Update CV customization (style_overrides and section_visibility) and optional template switch
+  // New: Update CV customization (style_overrides, section_visibility, section_order) and optional template switch
   async updateCvCustomization(
     auth0_user_id: string,
     cvId: string,
     customization: {
       style_overrides?: Record<string, unknown>;
       section_visibility?: Record<string, boolean>;
+      section_order?: string[];
       template_id?: string;
     },
   ): Promise<Result<CvMetadata, HttpException>> {
@@ -1708,6 +1710,9 @@ export class CvService {
       if (customization.section_visibility) {
         dataToUpdate.section_visibility =
           customization.section_visibility as unknown as Prisma.JsonObject;
+      }
+      if (customization.section_order) {
+        dataToUpdate.section_order = customization.section_order;
       }
       // Always update style_overrides with the merged result
       dataToUpdate.style_overrides =
@@ -1863,6 +1868,10 @@ export class CvService {
             originalCv.section_visibility === null
               ? Prisma.JsonNull
               : originalCv.section_visibility,
+          section_order:
+            originalCv.section_order === null
+              ? Prisma.JsonNull
+              : originalCv.section_order,
           section_metadata:
             originalCv.section_metadata === null
               ? Prisma.JsonNull
@@ -1996,6 +2005,7 @@ export class CvService {
       const cvDataForTemplate = {
         ...(cvWithTemplate.preview_content as object),
         section_visibility: cvWithTemplate.section_visibility,
+        section_order: cvWithTemplate.section_order,
         section_metadata: cvWithTemplate.section_metadata,
       };
 

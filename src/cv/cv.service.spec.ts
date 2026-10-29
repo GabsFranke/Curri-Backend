@@ -657,6 +657,77 @@ describe('CvService - Advanced CV Management', () => {
     });
   });
 
+  describe('section_order', () => {
+    const cv = {
+      id: 'cv1',
+      auth0_user_id: 'user123',
+      template_id: 'template1',
+      cv_name: 'My CV',
+      preview_content: CONTENT,
+      style_overrides: {},
+      section_visibility: { summary: true },
+      section_order: ['experience', 'summary'],
+      section_metadata: null,
+      thumbnail_storage_location_key: null,
+      template: { id: 'template1', style_variables: {} },
+    };
+
+    it('is saved by the customization endpoint, and left alone when not sent', async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+      mockPrismaService.cvMetadata.update.mockResolvedValue(cv);
+
+      await service.updateCvCustomization('user123', 'cv1', {
+        section_order: ['skills', 'experience'],
+      });
+      await service.updateCvCustomization('user123', 'cv1', {
+        section_visibility: { summary: false },
+      });
+
+      const [saved, untouched] = mockPrismaService.cvMetadata.update.mock
+        .calls as [{ data: Record<string, unknown> }][];
+      expect(saved[0].data.section_order).toEqual(['skills', 'experience']);
+      expect(untouched[0].data).not.toHaveProperty('section_order');
+    });
+
+    it('is copied by duplicate', async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+      mockPrismaService.cvMetadata.create.mockResolvedValue({ id: 'cv2' });
+
+      await service.duplicateCv('user123', 'cv1');
+
+      expect(mockPrismaService.cvMetadata.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          section_order: ['experience', 'summary'],
+        }) as unknown,
+      });
+    });
+
+    it('reaches the template when the thumbnail renders', async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+      mockTemplatesService.composeTemplate.mockResolvedValue({
+        html: '<p>CV</p>',
+        css: '',
+        variables: {},
+      });
+      mockHandlebarsService.compile.mockReturnValue('<p>CV</p>');
+      mockThumbnailGenerationService.generateThumbnail.mockResolvedValue(
+        Buffer.from('webp'),
+      );
+      mockStorageService.upload.mockResolvedValue({
+        path: 'p',
+        url: `${BUCKET}p`,
+      });
+      mockPrismaService.$executeRaw.mockResolvedValue(1);
+
+      await service.generateCvThumbnail('user123', 'cv1');
+
+      expect(mockHandlebarsService.compile).toHaveBeenCalledWith(
+        '<p>CV</p>',
+        expect.objectContaining({ section_order: ['experience', 'summary'] }),
+      );
+    });
+  });
+
   describe('patchCvMetadata', () => {
     const auth0UserId = 'user123';
     const cvId = 'cv123';

@@ -36,6 +36,7 @@ import type { StyleVariables } from '../style-generation.service';
 import { SENIORITIES } from '../../jobs/types/job-search.types';
 import { ROLE_CATEGORIES } from '../../jobs/shared/types/job-requirements.types';
 import { trimStringItems } from '../../jobs/dto/dto-transforms';
+import { VALID_SECTION_KEYS_TUPLE } from '../../agent/schemas/section-visibility.schema';
 
 // For representing a full CvMetadata object, often used as a response
 export class CvMetadataDto {
@@ -133,6 +134,16 @@ export class CvMetadataDto {
   @IsOptional()
   @IsObject()
   section_visibility?: Prisma.JsonValue | null;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      'Section keys in the order the user put them; sections not listed follow in the template order',
+    required: false,
+  })
+  @IsOptional()
+  @IsArray()
+  section_order?: Prisma.JsonValue | null;
 
   @ApiProperty({ example: 'Error during PDF generation.', required: false })
   @IsOptional()
@@ -507,6 +518,20 @@ export class UpdateCvCustomizationDto {
   @IsOptional()
   @IsObject()
   section_visibility?: Record<string, boolean>;
+
+  @ApiProperty({
+    type: [String],
+    enum: VALID_SECTION_KEYS_TUPLE,
+    description:
+      'Section keys in the order the user put them. Each column of the template renders its sections in this order; sections not listed follow in the template order.',
+    example: ['experience', 'summary', 'skills'],
+    required: false,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(VALID_SECTION_KEYS_TUPLE, { each: true })
+  section_order?: string[];
 
   @ApiProperty({
     example: 'new_template_id_uuid',
