@@ -5,6 +5,7 @@ import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { BillingService } from '../billing/billing.service';
 import { WelcomeBonusService } from './welcome-bonus.service';
+import { LangGraphCheckpointerService } from '../agent/services/langgraph-checkpointer.service';
 import { AppUser, Prisma } from '@prisma/client';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import {
@@ -90,6 +91,10 @@ describe('Users Integration Tests', () => {
         {
           provide: WelcomeBonusService,
           useValue: mockWelcomeBonusService,
+        },
+        {
+          provide: LangGraphCheckpointerService,
+          useValue: {},
         },
         {
           provide: LoggerService,

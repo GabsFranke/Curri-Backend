@@ -4,6 +4,7 @@ import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { BillingService } from '../billing/billing.service';
 import { WelcomeBonusService } from './welcome-bonus.service';
+import { LangGraphCheckpointerService } from '../agent/services/langgraph-checkpointer.service';
 import { AppUser, Prisma } from '@prisma/client';
 
 // Mock PrismaService
@@ -86,6 +87,12 @@ const mockBillingService = {
   calculateLlmCost: jest.fn(),
 };
 
+// Mock LangGraphCheckpointerService
+const mockCheckpointer = { deleteThread: jest.fn() };
+const mockCheckpointerService = {
+  getCheckpointer: jest.fn(),
+};
+
 // Mock WelcomeBonusService
 const mockWelcomeBonusService = {
   grantWelcomeBonusIfEligible: jest.fn().mockResolvedValue(false),
@@ -112,6 +119,10 @@ describe('UsersService', () => {
           provide: WelcomeBonusService,
           useValue: mockWelcomeBonusService,
         },
+        {
+          provide: LangGraphCheckpointerService,
+          useValue: mockCheckpointerService,
+        },
         // Provide a mock logger to suppress actual logging during tests if not explicitly tested
         {
           provide: LoggerService,
@@ -132,6 +143,8 @@ describe('UsersService', () => {
     prisma = module.get(PrismaService);
     // Reset mocks before each test
     jest.clearAllMocks();
+    mockCheckpointerService.getCheckpointer.mockResolvedValue(mockCheckpointer);
+    mockCheckpointer.deleteThread.mockResolvedValue(undefined);
   });
 
   it('should be defined', () => {
@@ -595,6 +608,42 @@ describe('UsersService', () => {
           prisma[model].deleteMany.mock.invocationCallOrder[0],
         ).toBeLessThan(prisma.appUser.delete.mock.invocationCallOrder[0]);
       }
+    });
+
+    it("deleteUser deletes the LangGraph thread of each of the user's sessions, child sessions included, before the session rows", async () => {
+      prisma.chatSession.findMany.mockResolvedValue([
+        { id: 'session-1' },
+        { id: 'child-session-1' },
+      ]);
+
+      await service.deleteUser(auth0UserId);
+
+      expect(prisma.chatSession.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId },
+        select: { id: true },
+      });
+      expect(mockCheckpointer.deleteThread.mock.calls).toEqual([
+        ['session-1'],
+        ['child-session-1'],
+      ]);
+      expect(
+        mockCheckpointer.deleteThread.mock.invocationCallOrder[1],
+      ).toBeLessThan(prisma.chatSession.deleteMany.mock.invocationCallOrder[0]);
+    });
+
+    it('deleteUser does not open the checkpointer for a user with no sessions', async () => {
+      await service.deleteUser(auth0UserId);
+
+      expect(mockCheckpointerService.getCheckpointer).not.toHaveBeenCalled();
+    });
+
+    it('deleteUser rethrows a checkpoint delete failure and deletes nothing', async () => {
+      prisma.chatSession.findMany.mockResolvedValue([{ id: 'session-1' }]);
+      mockCheckpointer.deleteThread.mockRejectedValue(new Error('pg down'));
+
+      await expect(service.deleteUser(auth0UserId)).rejects.toThrow('pg down');
+      expect(prisma.chatSession.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.appUser.delete).not.toHaveBeenCalled();
     });
 
     it('deleteUser stops before deleting the user when a jobs table delete fails', async () => {

@@ -11,6 +11,7 @@ import { BillingService } from '../billing/billing.service';
 import { WelcomeBonusService } from './welcome-bonus.service';
 import { mergeWith } from 'lodash';
 import { MANUAL_POSTING_SOURCE } from '../jobs/shared/postings/posting.constants';
+import { LangGraphCheckpointerService } from '../agent/services/langgraph-checkpointer.service';
 
 @Injectable()
 export class UsersService {
@@ -19,6 +20,7 @@ export class UsersService {
     private readonly logger: LoggerService,
     private readonly billingService: BillingService,
     private readonly welcomeBonusService: WelcomeBonusService,
+    private readonly checkpointer: LangGraphCheckpointerService,
   ) {}
 
   /**
@@ -571,6 +573,22 @@ export class UsersService {
     this.logger.log(`Deleting account for Auth0 User ID: ${auth0UserId}`);
     try {
       // Delete in order to respect foreign key constraints
+
+      // Delete the LangGraph conversations (thread_id = session id). The
+      // checkpoint tables have no key to the session rows and no owner, so
+      // they would outlive the account; the ids are read before the sessions
+      // go (child sessions carry the user's id too). A failure stops the
+      // delete with every row still there, so a retry finds the ids again.
+      const sessions = await this.prisma.chatSession.findMany({
+        where: { auth0_user_id: auth0UserId },
+        select: { id: true },
+      });
+      if (sessions.length > 0) {
+        const checkpointer = await this.checkpointer.getCheckpointer();
+        for (const { id } of sessions) {
+          await checkpointer.deleteThread(id);
+        }
+      }
 
       // Delete chat history
       await this.prisma.chatHistory.deleteMany({
