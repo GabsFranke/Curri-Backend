@@ -1278,6 +1278,114 @@ describe('BillingService', () => {
     });
   });
 
+  describe('renewSubscriptionCredits', () => {
+    const metadata = {
+      description: 'Monthly subscription credits',
+      lemonSqueezySubscriptionId: 'sub-1',
+      idempotencyKey: 'subscription:sub-1:monthly:2026-11-01T00:00:00.000Z',
+    };
+
+    // A user with 400 purchased and 600 subscription credits left over
+    function mockPeriodTransaction(existing: unknown = null) {
+      const tx = {
+        $queryRaw: jest.fn().mockResolvedValue([]),
+        appUser: {
+          findUnique: jest.fn().mockResolvedValue(mockUser),
+          update: jest.fn().mockImplementation(({ data }: any) =>
+            Promise.resolve({
+              ...mockUser,
+              balance_usd_cents: data.balance_usd_cents,
+            }),
+          ),
+        },
+        subscription: { update: jest.fn().mockResolvedValue({}) },
+        transaction: {
+          findUnique: jest.fn().mockResolvedValue(existing),
+          create: jest.fn().mockResolvedValue({}),
+        },
+      };
+      prismaService.$transaction.mockImplementation((cb: any) => cb(tx));
+      return tx;
+    }
+
+    it('replaces the leftover subscription credits with the plan credits', async () => {
+      const tx = mockPeriodTransaction();
+
+      const result = await service.renewSubscriptionCredits(
+        mockUser.auth0_user_id,
+        1000,
+        metadata,
+      );
+
+      expect(result.created).toBe(true);
+      expect(result.expiredCents.toString()).toBe('600');
+      const update = tx.appUser.update.mock.calls[0][0].data;
+      // 400 purchased + exactly the plan's 1000, not 400 + 600 + 1000
+      expect(update.balance_usd_cents.toString()).toBe('1400');
+      expect(update.subscription_balance_usd_cents.toString()).toBe('1000');
+      expect(update).not.toHaveProperty('purchased_balance_usd_cents');
+    });
+
+    it('logs the expired credits and the new grant', async () => {
+      const tx = mockPeriodTransaction();
+
+      await service.renewSubscriptionCredits(
+        mockUser.auth0_user_id,
+        1000,
+        metadata,
+      );
+
+      const rows = tx.transaction.create.mock.calls.map((c: any) => c[0].data);
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toMatchObject({
+        type: TransactionType.ADJUSTMENT,
+        subscription_id: 'sub-1',
+      });
+      expect(rows[0].amount_cents.toString()).toBe('-600');
+      expect(rows[0].balance_after_cents.toString()).toBe('400');
+      expect(rows[1]).toMatchObject({
+        type: TransactionType.SUBSCRIPTION_CREDIT,
+        idempotency_key: metadata.idempotencyKey,
+      });
+      expect(rows[1].amount_cents.toString()).toBe('1000');
+      expect(rows[1].balance_after_cents.toString()).toBe('1400');
+    });
+
+    it('does not log an expiry when no subscription credits are left', async () => {
+      const tx = mockPeriodTransaction();
+      tx.appUser.findUnique.mockResolvedValue({
+        ...mockUser,
+        balance_usd_cents: new Decimal(400),
+        subscription_balance_usd_cents: new Decimal(0),
+      });
+
+      await service.renewSubscriptionCredits(
+        mockUser.auth0_user_id,
+        1000,
+        metadata,
+      );
+
+      expect(tx.transaction.create).toHaveBeenCalledTimes(1);
+      expect(tx.transaction.create.mock.calls[0][0].data.type).toBe(
+        TransactionType.SUBSCRIPTION_CREDIT,
+      );
+    });
+
+    it('skips a period that was already granted', async () => {
+      const tx = mockPeriodTransaction({ id: 'existing' });
+
+      const result = await service.renewSubscriptionCredits(
+        mockUser.auth0_user_id,
+        1000,
+        metadata,
+      );
+
+      expect(result.created).toBe(false);
+      expect(tx.appUser.update).not.toHaveBeenCalled();
+      expect(tx.transaction.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('InsufficientFundsException', () => {
     it('should create exception with correct details', () => {
       const requiredCents = 1000;

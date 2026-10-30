@@ -27,6 +27,7 @@ import {
   UpdateApplicationDto,
 } from './dto/applications.dto';
 import { MATCH_TIERS } from '../jobs/dto/job-search-filters.dto';
+import { MANUAL_POSTING_SOURCE } from '../jobs/shared/postings/posting.constants';
 
 /** The part of the CV an application names that the API returns. */
 const CV_SELECT = { select: { id: true, cv_name: true } } as const;
@@ -254,14 +255,22 @@ export class ApplicationsService {
       const status = fields.status ?? CvApplicationStatus.APPLIED;
       const application = await this.prisma.$transaction(async (tx) => {
         // Locked until the transaction ends, so a posting deleted meanwhile
-        // is not found here (404) instead of failing the insert.
+        // is not found here (404) instead of failing the insert. A posting
+        // another user pasted is private to them: not found either.
         const [posting] = postingId
           ? await tx.$queryRaw<
               Array<{ company: string; title: string; url: string }>
             >`
-              SELECT company, title, url FROM "user_content"."job_postings"
-              WHERE id = ${postingId}
-              FOR KEY SHARE
+              SELECT p.company, p.title, p.url
+              FROM "user_content"."job_postings" p
+              WHERE p.id = ${postingId}
+                AND (p.source <> ${MANUAL_POSTING_SOURCE}
+                  OR EXISTS (
+                    SELECT 1 FROM "user_content"."user_job_states" s
+                    WHERE s.posting_id = p.id
+                      AND s.auth0_user_id = ${auth0UserId}
+                  ))
+              FOR KEY SHARE OF p
             `
           : [];
         if (postingId && !posting) {

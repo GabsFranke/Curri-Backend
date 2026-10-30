@@ -99,7 +99,6 @@ describe('toBoardFeedItem', () => {
       },
       isNew: false,
       isStale: false,
-      providerLastSeenAt: daysAgo(1).toISOString(),
       match: null,
       scoreOutdated: false,
       outdatedReason: null,
@@ -111,14 +110,23 @@ describe('toBoardFeedItem', () => {
     expect(item.job.description.length).toBeLessThan(LONG.length);
   });
 
-  it('is stale when neither a search nor a board saw it for 14 days', () => {
+  it('is not stale when nothing has seen it for 15 days: only its age and expiry make it stale', () => {
     const item = toBoardFeedItem(
       posting(),
       ctx({ boardSeenAt: new Map([['p-1', daysAgo(15)]]) }),
     );
 
-    expect(item.isStale).toBe(true);
+    expect(item.isStale).toBe(false);
     expect(item.state.lastFoundAt).toBe(daysAgo(15).toISOString());
+  });
+
+  it('is stale when posted more than 90 days ago or past its expiry', () => {
+    expect(
+      toBoardFeedItem(posting({ posted_at: daysAgo(91) }), ctx()).isStale,
+    ).toBe(true);
+    expect(
+      toBoardFeedItem(posting({ expires_at: daysAgo(1) }), ctx()).isStale,
+    ).toBe(true);
   });
 
   it('uses last_seen_at when it is later than the board read, the full text for the detail, and the cached skills', () => {
@@ -144,7 +152,7 @@ describe('toBoardFeedItem', () => {
       }),
     );
 
-    expect(item.providerLastSeenAt).toBe(daysAgo(2).toISOString());
+    expect(item.state.lastFoundAt).toBe(daysAgo(2).toISOString());
     expect(item.job.description).toBe(LONG);
     expect(item.requirements).toEqual({
       mustHaveSkills: ['React'],
@@ -166,7 +174,7 @@ describe('toBoardFeedItem', () => {
 
 describe('latestJobsSql', () => {
   it('reads the public sources newest first by the index expression, at most 2,001 (one to tell more match)', () => {
-    const sql = latestJobsSql(['ashby', 'careerjet'], NOW);
+    const sql = latestJobsSql(['ashby', 'careerjet']);
     const text = sql.text.replace(/\s+/g, ' ');
 
     expect(text).toContain('WHERE p.source = ANY($1::text[])');
@@ -174,7 +182,7 @@ describe('latestJobsSql', () => {
     expect(text).toContain(
       'AND (p.expires_at IS NULL OR p.expires_at > now())',
     );
-    expect(text).toContain('seen_l.posting_id = p.id');
+    expect(text).not.toContain('board_listings');
     expect(text).toContain(
       'ORDER BY coalesce(p.posted_at, p.first_seen_at) DESC, p.id LIMIT $',
     );
@@ -183,16 +191,13 @@ describe('latestJobsSql', () => {
     expect(BOARD_BASE_MAX_ROWS).toBe(2000);
   });
 
-  it('has no posting age rule: only the seen rule binds a date (twice)', () => {
-    const sql = latestJobsSql(['ashby'], NOW);
+  it('has no posting age or seen rule: no date is bound', () => {
+    const sql = latestJobsSql(['ashby']);
     const where = sql.text.replace(/\s+/g, ' ').split(' ORDER BY ')[0];
 
     expect(where).not.toContain('posted_at');
     expect(where).not.toContain('first_seen_at');
-    expect(sql.values.filter((value) => value instanceof Date)).toEqual([
-      daysAgo(14),
-      daysAgo(14),
-    ]);
+    expect(sql.values.filter((value) => value instanceof Date)).toEqual([]);
   });
 });
 

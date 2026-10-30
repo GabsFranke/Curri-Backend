@@ -19,17 +19,6 @@ import {
 const NOW = new Date('2026-10-16T12:00:00.000Z');
 const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (days: number): Date => new Date(NOW.getTime() - days * DAY);
-const SEEN = {
-  OR: [
-    { last_seen_at: { gte: daysAgo(14) } },
-    {
-      board_listings: {
-        some: { board: { last_read_at: { gte: daysAgo(14) } } },
-      },
-    },
-  ],
-};
-
 describe('postingFilterParts', () => {
   it('has no part without a filter (empty lists included)', () => {
     expect(
@@ -62,7 +51,6 @@ describe('postingFilterParts', () => {
         AND: [
           { OR: [{ posted_at: null }, { posted_at: { gte: daysAgo(90) } }] },
           { OR: [{ expires_at: null }, { expires_at: { gte: NOW } }] },
-          SEEN,
         ],
       },
       remote: { is_remote: false },

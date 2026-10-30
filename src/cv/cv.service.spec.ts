@@ -31,6 +31,15 @@ describe('CvService - Advanced CV Management', () => {
       delete: jest.fn(),
       count: jest.fn(),
     },
+    template: {
+      findUnique: jest.fn(),
+    },
+    userJobState: {
+      findFirst: jest.fn(),
+    },
+    cvApplication: {
+      findMany: jest.fn(),
+    },
     $transaction: jest.fn(),
     $executeRaw: jest.fn(),
     $queryRaw: jest.fn(),
@@ -657,6 +666,77 @@ describe('CvService - Advanced CV Management', () => {
     });
   });
 
+  describe('section_order', () => {
+    const cv = {
+      id: 'cv1',
+      auth0_user_id: 'user123',
+      template_id: 'template1',
+      cv_name: 'My CV',
+      preview_content: CONTENT,
+      style_overrides: {},
+      section_visibility: { summary: true },
+      section_order: ['experience', 'summary'],
+      section_metadata: null,
+      thumbnail_storage_location_key: null,
+      template: { id: 'template1', style_variables: {} },
+    };
+
+    it('is saved by the customization endpoint, and left alone when not sent', async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+      mockPrismaService.cvMetadata.update.mockResolvedValue(cv);
+
+      await service.updateCvCustomization('user123', 'cv1', {
+        section_order: ['skills', 'experience'],
+      });
+      await service.updateCvCustomization('user123', 'cv1', {
+        section_visibility: { summary: false },
+      });
+
+      const [saved, untouched] = mockPrismaService.cvMetadata.update.mock
+        .calls as [{ data: Record<string, unknown> }][];
+      expect(saved[0].data.section_order).toEqual(['skills', 'experience']);
+      expect(untouched[0].data).not.toHaveProperty('section_order');
+    });
+
+    it('is copied by duplicate', async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+      mockPrismaService.cvMetadata.create.mockResolvedValue({ id: 'cv2' });
+
+      await service.duplicateCv('user123', 'cv1');
+
+      expect(mockPrismaService.cvMetadata.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          section_order: ['experience', 'summary'],
+        }) as unknown,
+      });
+    });
+
+    it('reaches the template when the thumbnail renders', async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+      mockTemplatesService.composeTemplate.mockResolvedValue({
+        html: '<p>CV</p>',
+        css: '',
+        variables: {},
+      });
+      mockHandlebarsService.compile.mockReturnValue('<p>CV</p>');
+      mockThumbnailGenerationService.generateThumbnail.mockResolvedValue(
+        Buffer.from('webp'),
+      );
+      mockStorageService.upload.mockResolvedValue({
+        path: 'p',
+        url: `${BUCKET}p`,
+      });
+      mockPrismaService.$executeRaw.mockResolvedValue(1);
+
+      await service.generateCvThumbnail('user123', 'cv1');
+
+      expect(mockHandlebarsService.compile).toHaveBeenCalledWith(
+        '<p>CV</p>',
+        expect.objectContaining({ section_order: ['experience', 'summary'] }),
+      );
+    });
+  });
+
   describe('patchCvMetadata', () => {
     const auth0UserId = 'user123';
     const cvId = 'cv123';
@@ -1140,5 +1220,358 @@ describe('CvService - Advanced CV Management', () => {
       });
       expect(mockPrismaService.cvMetadata.updateMany).not.toHaveBeenCalled();
     });
+  });
+  describe('getCvWithTemplate', () => {
+    const CV = { id: 'cv-1', cv_name: 'Frontend CV', template: { id: 't-1' } };
+
+    beforeEach(() => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(CV);
+    });
+
+    it('names the posting a tailor wrote onto the CV', async () => {
+      mockPrismaService.userJobState.findFirst.mockResolvedValue({
+        posting_id: 'posting-1',
+      });
+
+      const result = await service.getCvWithTemplate('user-1', 'cv-1');
+
+      expect(result).toEqual({
+        success: true,
+        data: { ...CV, posting_id: 'posting-1' },
+      });
+      expect(mockPrismaService.userJobState.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { auth0_user_id: 'user-1', tailored_cv_id: 'cv-1' },
+        }),
+      );
+      expect(mockPrismaService.cvApplication.findMany).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the posting of its applications when they name just one', async () => {
+      mockPrismaService.userJobState.findFirst.mockResolvedValue(null);
+      mockPrismaService.cvApplication.findMany.mockResolvedValue([
+        { posting_id: 'posting-2' },
+      ]);
+
+      const result = await service.getCvWithTemplate('user-1', 'cv-1');
+
+      expect(result).toEqual({
+        success: true,
+        data: { ...CV, posting_id: 'posting-2' },
+      });
+    });
+
+    it('names no posting when its applications were made from several', async () => {
+      mockPrismaService.userJobState.findFirst.mockResolvedValue(null);
+      mockPrismaService.cvApplication.findMany.mockResolvedValue([
+        { posting_id: 'a' },
+        { posting_id: 'b' },
+      ]);
+
+      const result = await service.getCvWithTemplate('user-1', 'cv-1');
+
+      expect(result).toEqual({
+        success: true,
+        data: { ...CV, posting_id: null },
+      });
+    });
+
+    it('still returns the CV, with no posting, when resolving the posting throws', async () => {
+      mockPrismaService.userJobState.findFirst.mockRejectedValue(
+        new Error('db down'),
+      );
+
+      const result = await service.getCvWithTemplate('user-1', 'cv-1');
+
+      expect(result).toEqual({
+        success: true,
+        data: { ...CV, posting_id: null },
+      });
+      expect(mockLoggerService.warn).toHaveBeenCalledWith({
+        message: expect.stringContaining('db down') as unknown,
+        stack: expect.stringContaining('db down') as unknown,
+      });
+    });
+  });
+
+  describe('expected_updated_at (a save from a stale editor)', () => {
+    const REVISION = new Date('2026-10-29T10:00:00.000Z');
+    const STALE = '2026-10-29T09:59:59.000Z';
+    const SAVED = { id: 'cv-1', updated_at: new Date('2026-10-29T10:05:00Z') };
+
+    beforeEach(() => {
+      mockPrismaService.$transaction.mockImplementation(
+        (run: (tx: unknown) => unknown) => run(mockPrismaService),
+      );
+      mockPrismaService.cvMetadata.findUnique.mockReset();
+      mockPrismaService.cvMetadata.updateMany.mockReset();
+      mockPrismaService.cvMetadata.update.mockReset();
+    });
+
+    describe('updateCvContent', () => {
+      const payload = { preview_content: { summary: 'New' } };
+      const readRow = () =>
+        mockPrismaService.cvMetadata.findUnique
+          .mockResolvedValueOnce({
+            preview_content: {},
+            section_metadata: {},
+            updated_at: REVISION,
+          })
+          .mockResolvedValue(SAVED);
+
+      it('writes when the revision matches', async () => {
+        readRow();
+        mockPrismaService.cvMetadata.updateMany.mockResolvedValue({ count: 1 });
+
+        const result = await service.updateCvContent('user-1', 'cv-1', {
+          ...payload,
+          expected_updated_at: REVISION.toISOString(),
+        });
+
+        expect(result).toEqual({ success: true, data: SAVED });
+        expect(mockPrismaService.cvMetadata.updateMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              id: 'cv-1',
+              auth0_user_id: 'user-1',
+              updated_at: REVISION,
+            },
+          }),
+        );
+      });
+
+      it('refuses with a 409 and writes nothing when the revision differs', async () => {
+        readRow();
+
+        const result = await service.updateCvContent('user-1', 'cv-1', {
+          ...payload,
+          expected_updated_at: STALE,
+        });
+
+        expect(result.success).toBe(false);
+        if (!result.success) {
+          expect(result.error).toBeInstanceOf(ConflictException);
+          expect(result.error.message).toBe('This CV changed elsewhere.');
+        }
+        expect(mockPrismaService.cvMetadata.updateMany).not.toHaveBeenCalled();
+        // A stale editor is not retried: the CV was read once.
+        expect(mockPrismaService.cvMetadata.findUnique).toHaveBeenCalledTimes(
+          1,
+        );
+      });
+
+      it('skips the check when no revision is sent', async () => {
+        readRow();
+        mockPrismaService.cvMetadata.updateMany.mockResolvedValue({ count: 1 });
+
+        const result = await service.updateCvContent('user-1', 'cv-1', payload);
+
+        expect(result.success).toBe(true);
+        expect(mockPrismaService.cvMetadata.updateMany).toHaveBeenCalledTimes(
+          1,
+        );
+      });
+
+      it('replaces section_metadata instead of merging it', async () => {
+        mockPrismaService.cvMetadata.findUnique
+          .mockResolvedValueOnce({
+            preview_content: {},
+            section_metadata: {
+              summary: { title: 'A' },
+              skills: { title: 'B' },
+            },
+            updated_at: REVISION,
+          })
+          .mockResolvedValue(SAVED);
+        mockPrismaService.cvMetadata.updateMany.mockResolvedValue({ count: 1 });
+
+        await service.updateCvContent('user-1', 'cv-1', {
+          section_metadata: { summary: { title: 'A' } },
+        });
+
+        const { data } = mockPrismaService.cvMetadata.updateMany.mock
+          .calls[0][0] as { data: Record<string, unknown> };
+        expect(data.section_metadata).toEqual({ summary: { title: 'A' } });
+      });
+    });
+
+    describe('updateCvCustomization', () => {
+      const cv = {
+        id: 'cv-1',
+        template_id: 't-1',
+        style_overrides: {},
+        updated_at: REVISION,
+      };
+
+      it('writes, conditional on the revision it read, when it matches', async () => {
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+        mockPrismaService.cvMetadata.update.mockResolvedValue(SAVED);
+
+        const result = await service.updateCvCustomization('user-1', 'cv-1', {
+          section_order: ['summary'],
+          expected_updated_at: REVISION.toISOString(),
+        });
+
+        expect(result).toEqual({ success: true, data: SAVED });
+        expect(mockPrismaService.cvMetadata.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              id: 'cv-1',
+              auth0_user_id: 'user-1',
+              updated_at: REVISION,
+            },
+          }),
+        );
+      });
+
+      it('refuses with a 409 and writes nothing when the revision differs', async () => {
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+
+        const result = await service.updateCvCustomization('user-1', 'cv-1', {
+          section_order: ['summary'],
+          expected_updated_at: STALE,
+        });
+
+        expect(result.success).toBe(false);
+        if (!result.success) {
+          expect(result.error).toBeInstanceOf(ConflictException);
+        }
+        expect(mockPrismaService.cvMetadata.update).not.toHaveBeenCalled();
+      });
+
+      it('refuses with a 409 when a save lands between the read and the write', async () => {
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+        mockPrismaService.cvMetadata.update.mockRejectedValue(
+          new Prisma.PrismaClientKnownRequestError('not found', {
+            code: 'P2025',
+            clientVersion: 'test',
+          }),
+        );
+
+        const result = await service.updateCvCustomization('user-1', 'cv-1', {
+          section_order: ['summary'],
+          expected_updated_at: REVISION.toISOString(),
+        });
+
+        expect(result.success).toBe(false);
+        if (!result.success) {
+          expect(result.error).toBeInstanceOf(ConflictException);
+        }
+      });
+
+      it('skips the check when no revision is sent', async () => {
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+        mockPrismaService.cvMetadata.update.mockResolvedValue(SAVED);
+
+        await service.updateCvCustomization('user-1', 'cv-1', {
+          section_order: ['summary'],
+        });
+
+        expect(mockPrismaService.cvMetadata.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { id: 'cv-1', auth0_user_id: 'user-1' },
+          }),
+        );
+      });
+
+      describe('style_overrides', () => {
+        const styled = {
+          ...cv,
+          style_overrides: { colors: { primary: '#111', accent: '#222' } },
+        };
+        const savedOverrides = async (
+          customization: Parameters<typeof service.updateCvCustomization>[2],
+        ) => {
+          mockPrismaService.cvMetadata.findUnique.mockResolvedValue(styled);
+          mockPrismaService.cvMetadata.update.mockResolvedValue(SAVED);
+          await service.updateCvCustomization('user-1', 'cv-1', customization);
+          const { data } = mockPrismaService.cvMetadata.update.mock
+            .calls[0][0] as { data: Record<string, unknown> };
+          return data.style_overrides;
+        };
+
+        it('clears the stored overrides when {} is sent', async () => {
+          expect(await savedOverrides({ style_overrides: {} })).toEqual({});
+        });
+
+        it('keeps a removed key removed', async () => {
+          expect(
+            await savedOverrides({
+              style_overrides: { colors: { primary: '#111' } },
+            }),
+          ).toEqual({ colors: { primary: '#111' } });
+        });
+
+        it('leaves the stored overrides alone when none are sent', async () => {
+          expect(
+            await savedOverrides({ section_order: ['summary'] }),
+          ).toBeUndefined();
+        });
+
+        it('uses only the incoming overrides when the template changes', async () => {
+          mockPrismaService.template.findUnique.mockResolvedValue({
+            id: 't-2',
+          });
+          expect(
+            await savedOverrides({
+              template_id: 't-2',
+              style_overrides: { font: { size: 10 } },
+            }),
+          ).toEqual({ font: { size: 10 } });
+        });
+
+        it('clears the overrides when the template changes without any', async () => {
+          mockPrismaService.template.findUnique.mockResolvedValue({
+            id: 't-2',
+          });
+          expect(await savedOverrides({ template_id: 't-2' })).toEqual({});
+        });
+      });
+    });
+
+    describe.each(['patchCvMetadata', 'updateCvMetadata'] as const)(
+      '%s',
+      (method) => {
+        const cv = { id: 'cv-1', cv_name: 'Old', updated_at: REVISION };
+
+        it('writes when the revision matches', async () => {
+          mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+          mockPrismaService.cvMetadata.update.mockResolvedValue(SAVED);
+
+          const result = await service[method]('user-1', 'cv-1', {
+            cv_name: 'New',
+            expected_updated_at: REVISION.toISOString(),
+          });
+
+          expect(result).toEqual({ success: true, data: SAVED });
+        });
+
+        it('refuses with a 409 and writes nothing when the revision differs', async () => {
+          mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+
+          const result = await service[method]('user-1', 'cv-1', {
+            cv_name: 'New',
+            expected_updated_at: STALE,
+          });
+
+          expect(result.success).toBe(false);
+          if (!result.success) {
+            expect(result.error).toBeInstanceOf(ConflictException);
+          }
+          expect(mockPrismaService.cvMetadata.update).not.toHaveBeenCalled();
+        });
+
+        it('skips the check when no revision is sent', async () => {
+          mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+          mockPrismaService.cvMetadata.update.mockResolvedValue(SAVED);
+
+          const result = await service[method]('user-1', 'cv-1', {
+            cv_name: 'New',
+          });
+
+          expect(result.success).toBe(true);
+        });
+      },
+    );
   });
 });

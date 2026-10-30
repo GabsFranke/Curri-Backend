@@ -167,6 +167,7 @@ describe('JobsFeedController (HTTP)', () => {
       count: jest.Mock;
       findUnique: jest.Mock;
       updateMany: jest.Mock;
+      deleteMany: jest.Mock;
     };
     cvMetadata: { findMany: jest.Mock; count: jest.Mock; findFirst: jest.Mock };
     template: { findFirst: jest.Mock };
@@ -194,6 +195,8 @@ describe('JobsFeedController (HTTP)', () => {
         count: jest.fn(),
         findUnique: jest.fn(),
         updateMany: jest.fn(),
+        // Unsaving a pasted posting deletes its row; the fixtures are found.
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       cvMetadata: {
         findMany: jest.fn(),
@@ -537,6 +540,8 @@ describe('JobsFeedController (HTTP)', () => {
       const args = prisma.userJobState.findMany.mock.calls[0][0];
       expect(args.where).toEqual({
         auth0_user_id: USER,
+        // Pasted postings are not Jobs For You jobs.
+        posting: { source: { not: 'manual' } },
         AND: [
           { saved_at: { not: null } },
           { posting: { is_remote: false } },
@@ -792,18 +797,6 @@ describe('JobsFeedController (HTTP)', () => {
                   { expires_at: { gte: expect.any(Date) } },
                 ],
               },
-              {
-                OR: [
-                  { last_seen_at: { gte: expect.any(Date) } },
-                  {
-                    board_listings: {
-                      some: {
-                        board: { last_read_at: { gte: expect.any(Date) } },
-                      },
-                    },
-                  },
-                ],
-              },
             ],
           },
         },
@@ -865,6 +858,7 @@ describe('JobsFeedController (HTTP)', () => {
       const args = prisma.userJobState.findMany.mock.calls[0][0];
       expect(args.where).toEqual({
         auth0_user_id: USER,
+        posting: { source: { not: 'manual' } },
         hidden_at: null,
         applied_at: null,
       });
@@ -904,6 +898,7 @@ describe('JobsFeedController (HTTP)', () => {
 
       expect(prisma.userJobState.findMany.mock.calls[0][0].where).toEqual({
         auth0_user_id: USER,
+        posting: { source: { not: 'manual' } },
         ...condition,
       });
     });

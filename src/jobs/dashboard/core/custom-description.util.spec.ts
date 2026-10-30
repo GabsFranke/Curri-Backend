@@ -1,4 +1,10 @@
-import { EXCERPT_ONLY_WHERE, isScorable } from './custom-description.util';
+import { jobContentHash } from '../../shared/postings/content-hash.util';
+import {
+  EXCERPT_ONLY_WHERE,
+  cleanCustomDescription,
+  contentHashForUser,
+  isScorable,
+} from './custom-description.util';
 
 const LONG =
   'Build and ship product features with React and TypeScript. '.repeat(3);
@@ -37,5 +43,46 @@ describe('isScorable', () => {
       custom_description: null,
       posting: { description_complete: false },
     });
+  });
+});
+
+describe('cleanCustomDescription', () => {
+  it('strips control and bidi control characters and trims', () => {
+    expect(cleanCustomDescription(' ‮Ac\u0000me‬ ⁧Corp⁩\r\n')).toBe(
+      'Acme Corp',
+    );
+  });
+});
+
+describe('contentHashForUser', () => {
+  const posting = (source: string, externalId: string) => ({
+    title: 'Backend Engineer',
+    company: 'Globex',
+    content_hash: 'stored',
+    source,
+    external_id: externalId,
+  });
+
+  it("keys a pasted posting's text by its external id, so two users' pastes never share a cache entry", () => {
+    const mine = contentHashForUser(posting('manual', 'ext-mine'), LONG);
+
+    expect(contentHashForUser(posting('manual', 'ext-theirs'), LONG)).not.toBe(
+      mine,
+    );
+    expect(contentHashForUser(posting('manual', 'ext-mine'), LONG)).toBe(mine);
+  });
+
+  it('keys a found posting by its text alone, as before', () => {
+    expect(contentHashForUser(posting('jsearch', 'a'), LONG)).toBe(
+      contentHashForUser(posting('jsearch', 'b'), LONG),
+    );
+    expect(contentHashForUser(posting('jsearch', 'b'), LONG)).toBe(
+      jobContentHash({
+        title: 'Backend Engineer',
+        company: 'Globex',
+        description: LONG,
+      }),
+    );
+    expect(contentHashForUser(posting('manual', 'a'), null)).toBe('stored');
   });
 });

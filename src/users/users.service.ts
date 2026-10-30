@@ -10,6 +10,8 @@ import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import { BillingService } from '../billing/billing.service';
 import { WelcomeBonusService } from './welcome-bonus.service';
 import { mergeWith } from 'lodash';
+import { MANUAL_POSTING_SOURCE } from '../jobs/shared/postings/posting.constants';
+import { LangGraphCheckpointerService } from '../agent/services/langgraph-checkpointer.service';
 
 @Injectable()
 export class UsersService {
@@ -18,6 +20,7 @@ export class UsersService {
     private readonly logger: LoggerService,
     private readonly billingService: BillingService,
     private readonly welcomeBonusService: WelcomeBonusService,
+    private readonly checkpointer: LangGraphCheckpointerService,
   ) {}
 
   /**
@@ -406,6 +409,12 @@ export class UsersService {
       const profileVersions = await this.prisma.profileItemVersion.findMany({
         where: { auth0_user_id: auth0UserId },
       });
+      // Old versions moved to the archive are the user's profile data too
+      const profileArchive =
+        await this.prisma.profileItemVersionArchive.findMany({
+          where: { auth0_user_id: auth0UserId },
+          orderBy: { archived_at: 'desc' },
+        });
 
       // Get all CVs
       const cvs = await this.prisma.cvMetadata.findMany({
@@ -485,6 +494,22 @@ export class UsersService {
           },
         },
       });
+      // The description of a job the user pasted is their own text; other
+      // postings' descriptions are public and left out.
+      const pastedDescriptions = new Map(
+        (
+          await this.prisma.userJobState.findMany({
+            where: {
+              auth0_user_id: auth0UserId,
+              posting: { source: MANUAL_POSTING_SOURCE },
+            },
+            select: {
+              posting_id: true,
+              posting: { select: { description: true } },
+            },
+          })
+        ).map((row) => [row.posting_id, row.posting.description]),
+      );
       const jobsFreeMatchClaim =
         await this.prisma.jobsFreeMatchClaim.findUnique({
           where: { auth0_user_id: auth0UserId },
@@ -501,6 +526,7 @@ export class UsersService {
           privacyAcceptedAt: user.privacy_accepted_at,
         },
         profile: profileVersions,
+        profileArchive: profileArchive,
         cvs: cvs,
         applications: applications,
         chatHistory: chatSessions,
@@ -520,6 +546,9 @@ export class UsersService {
               title: posting.title,
               company: posting.company,
               url: posting.url,
+              ...(pastedDescriptions.has(state.posting_id)
+                ? { description: pastedDescriptions.get(state.posting_id) }
+                : {}),
             },
           })),
           freeMatchClaim: jobsFreeMatchClaim,
@@ -545,6 +574,22 @@ export class UsersService {
     try {
       // Delete in order to respect foreign key constraints
 
+      // Delete the LangGraph conversations (thread_id = session id). The
+      // checkpoint tables have no key to the session rows and no owner, so
+      // they would outlive the account; the ids are read before the sessions
+      // go (child sessions carry the user's id too). A failure stops the
+      // delete with every row still there, so a retry finds the ids again.
+      const sessions = await this.prisma.chatSession.findMany({
+        where: { auth0_user_id: auth0UserId },
+        select: { id: true },
+      });
+      if (sessions.length > 0) {
+        const checkpointer = await this.checkpointer.getCheckpointer();
+        for (const { id } of sessions) {
+          await checkpointer.deleteThread(id);
+        }
+      }
+
       // Delete chat history
       await this.prisma.chatHistory.deleteMany({
         where: { auth0_user_id: auth0UserId },
@@ -565,8 +610,12 @@ export class UsersService {
         where: { auth0_user_id: auth0UserId },
       });
 
-      // Delete profile versions
+      // Delete profile versions, and the old versions moved to the archive
+      // (the archive has no relation to app_users, so nothing cascades to it)
       await this.prisma.profileItemVersion.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+      await this.prisma.profileItemVersionArchive.deleteMany({
         where: { auth0_user_id: auth0UserId },
       });
 
@@ -589,13 +638,22 @@ export class UsersService {
       // deleting them here removes them even if a later step fails. Runs go
       // first: a worker writes job states only after its run row passes the
       // status/lease guard, so once the runs are gone no worker can re-insert
-      // job states behind this delete. job_postings and the provider query
-      // log hold no user data and are left untouched.
+      // job states behind this delete. The jobs the user pasted are their
+      // own text: those postings go before the job states that find them
+      // (their state rows cascade). Every other posting and the provider
+      // query log hold no user data and are left untouched.
       await this.prisma.jobSearchRun.deleteMany({
         where: { auth0_user_id: auth0UserId },
       });
       await this.prisma.jobMatchRun.deleteMany({
         where: { auth0_user_id: auth0UserId },
+      });
+      // Only the user who pasted a posting has a state row for it.
+      await this.prisma.jobPosting.deleteMany({
+        where: {
+          source: MANUAL_POSTING_SOURCE,
+          user_states: { some: { auth0_user_id: auth0UserId } },
+        },
       });
       await this.prisma.userJobState.deleteMany({
         where: { auth0_user_id: auth0UserId },

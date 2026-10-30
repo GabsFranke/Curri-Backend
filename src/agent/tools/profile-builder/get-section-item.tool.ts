@@ -46,6 +46,7 @@ export class GetSectionItemTool extends DynamicStructuredTool {
         try {
           // Get version history for this item
           const versions = await this.profileVersionService.getVersionHistory(
+            this.auth0UserId,
             canonicalId as string,
           );
 

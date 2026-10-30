@@ -3,14 +3,12 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { EmailService } from '../email/email.service';
 import { Auth0ManagementService } from '../auth/auth0-management.service';
 import { BillingService } from '../billing/billing.service';
-import { WaitlistEntry, WaitlistStatus, Prisma } from '@prisma/client';
-import { CreateWaitlistEntryDto } from './dto/create-waitlist-entry.dto';
+import { WaitlistEntry, WaitlistStatus } from '@prisma/client';
 import * as crypto from 'crypto';
 
 @Injectable()
@@ -19,78 +17,9 @@ export class WaitlistService {
     private prisma: PrismaService,
     private readonly logger: LoggerService,
     private emailService: EmailService,
-    private configService: ConfigService,
     private auth0ManagementService: Auth0ManagementService,
     private billingService: BillingService,
   ) {}
-
-  /**
-   * Check if waitlist is enabled
-   * @returns true if waitlist is enabled, false otherwise
-   */
-  isWaitlistEnabled(): boolean {
-    const enabled = this.configService.get<string>('WAITLIST_ENABLED', 'true');
-    // Treat empty/whitespace strings as default (true)
-    const trimmed = enabled.trim();
-    if (trimmed === '') {
-      return true;
-    }
-    return trimmed.toLowerCase() !== 'false';
-  }
-
-  /**
-   * Create a new waitlist entry
-   * @param createDto - Data for creating the waitlist entry
-   * @returns The created WaitlistEntry
-   * @throws ConflictException if email already exists
-   */
-  async create(createDto: CreateWaitlistEntryDto): Promise<WaitlistEntry> {
-    this.logger.debug(
-      `Attempting to create waitlist entry for email: ${createDto.email}`,
-    );
-
-    try {
-      const entry = await this.prisma.waitlistEntry.create({
-        data: {
-          email: createDto.email,
-          name: createDto.name,
-          status: WaitlistStatus.PENDING,
-          metadata: createDto.metadata as Prisma.InputJsonValue,
-        },
-      });
-
-      this.logger.log(
-        `Successfully created waitlist entry for email: ${createDto.email} (ID: ${entry.id})`,
-      );
-
-      // Send confirmation email (non-blocking)
-      void this.emailService
-        .sendConfirmationEmail(entry.email, entry.name || undefined)
-        .catch((error: unknown) => {
-          this.logger.error(
-            `Failed to send confirmation email to ${entry.email}: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        });
-
-      return entry;
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002' // Unique constraint violation
-      ) {
-        this.logger.warn(
-          `Duplicate email attempted for waitlist: ${createDto.email}`,
-        );
-        throw new ConflictException('This email is already on the waitlist');
-      }
-
-      this.logger.error(
-        `Error creating waitlist entry for ${createDto.email}: ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      throw error;
-    }
-  }
 
   /**
    * Find a waitlist entry by email

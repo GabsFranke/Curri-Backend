@@ -2,6 +2,7 @@ import {
   AIMessage,
   AIMessageChunk,
   BaseMessage,
+  HumanMessage,
 } from '@langchain/core/messages';
 import { Runnable } from '@langchain/core/runnables';
 import { LoggerService } from '../../logger/logger.service';
@@ -26,6 +27,29 @@ function endsWithToolResult(stateOrMessages: AgentState | BaseMessage[]) {
     ? stateOrMessages
     : stateOrMessages.messages;
   return messages?.[messages.length - 1]?.getType() === 'tool';
+}
+
+/**
+ * Newer Claude models (Haiku and others on Bedrock) refuse a conversation
+ * that ends with an assistant message ("does not support assistant message
+ * prefill"). When it does, add a user turn for this call only; the state
+ * itself is not changed.
+ */
+export function endWithUserTurn<T extends AgentState | BaseMessage[]>(
+  stateOrMessages: T,
+): T {
+  const messages: BaseMessage[] = Array.isArray(stateOrMessages)
+    ? stateOrMessages
+    : stateOrMessages.messages;
+  if (messages?.[messages.length - 1]?.getType() !== 'ai') {
+    return stateOrMessages;
+  }
+  const withTurn = [...messages, new HumanMessage('Continue.')];
+  return (
+    Array.isArray(stateOrMessages)
+      ? withTurn
+      : { ...stateOrMessages, messages: withTurn }
+  ) as T;
 }
 
 export async function invokeWithRetry(
@@ -70,7 +94,7 @@ export async function invokeWithRetry(
             logger.error(`LLM invocation error: ${errorMessage}`);
           },
         })
-        .invoke(stateOrMessages, {
+        .invoke(endWithUserTurn(stateOrMessages), {
           timeout: 120_000,
           ...(signal && { signal }),
         });

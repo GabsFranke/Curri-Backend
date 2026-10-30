@@ -285,12 +285,12 @@ describe('Security (e2e)', () => {
 
     it('should safely handle SQL injection attempts in body', () => {
       const sqlInjection = {
-        email: "admin'--",
-        name: "' OR '1'='1",
+        eventType: "admin'--",
+        step: "' OR '1'='1",
       };
 
       return request(app.getHttpServer())
-        .post('/api/v1/waitlist')
+        .post('/api/v1/users/tutorial-events')
         .send(sqlInjection)
         .expect((res: request.Response) => {
           // Should not execute SQL, should return 400 (validation error) or 401/403

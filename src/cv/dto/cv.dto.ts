@@ -15,6 +15,7 @@ import {
   IsObject,
   IsArray,
   IsDateString,
+  IsISO8601,
   IsIn,
   ArrayMinSize,
   ArrayMaxSize,
@@ -36,6 +37,7 @@ import type { StyleVariables } from '../style-generation.service';
 import { SENIORITIES } from '../../jobs/types/job-search.types';
 import { ROLE_CATEGORIES } from '../../jobs/shared/types/job-requirements.types';
 import { trimStringItems } from '../../jobs/dto/dto-transforms';
+import { VALID_SECTION_KEYS_TUPLE } from '../../agent/schemas/section-visibility.schema';
 
 // For representing a full CvMetadata object, often used as a response
 export class CvMetadataDto {
@@ -133,6 +135,16 @@ export class CvMetadataDto {
   @IsOptional()
   @IsObject()
   section_visibility?: Prisma.JsonValue | null;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      'Section keys in the order the user put them; sections not listed follow in the template order',
+    required: false,
+  })
+  @IsOptional()
+  @IsArray()
+  section_order?: Prisma.JsonValue | null;
 
   @ApiProperty({ example: 'Error during PDF generation.', required: false })
   @IsOptional()
@@ -395,6 +407,15 @@ export class UpdateCvMetadataDto extends PartialType(
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @ApiPropertyOptional({
+    example: '2025-10-26T12:00:00.000Z',
+    description:
+      'The updated_at this client last saw. When it is no longer the current updated_at the save is refused with 409 and nothing is written. Omit to skip the check.',
+  })
+  @IsOptional()
+  @IsISO8601()
+  expected_updated_at?: string;
 }
 
 // For updating CV content (preview_content and section_metadata)
@@ -410,12 +431,22 @@ export class UpdateCvContentPayloadDto {
 
   @ApiProperty({
     type: Object,
-    description: 'Partial section metadata updates',
+    description:
+      'The whole section metadata; it replaces the stored one, so a key left out is removed',
     required: false,
   })
   @IsOptional()
   @IsObject()
   section_metadata?: DeepPartial<Prisma.JsonObject>;
+
+  @ApiPropertyOptional({
+    example: '2025-10-26T12:00:00.000Z',
+    description:
+      'The updated_at this client last saw. When it is no longer the current updated_at the save is refused with 409 and nothing is written. Omit to skip the check.',
+  })
+  @IsOptional()
+  @IsISO8601()
+  expected_updated_at?: string;
 }
 
 // For paginated list response
@@ -480,13 +511,22 @@ export class CvWithTemplateDto extends CvMetadataDto {
   @ValidateNested()
   @Type(() => DetailedTemplateDto)
   template: DetailedTemplateDto;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'The Jobs posting the CV was tailored for, else the one posting its applications were made from; null when none',
+  })
+  posting_id?: string | null;
 }
 
 // DTO for updating CV style overrides and section visibility
 export class UpdateCvCustomizationDto {
   @ApiProperty({
     type: Object,
-    description: 'Style overrides as partial StyleVariables object',
+    description:
+      'The whole style overrides object (a partial StyleVariables object); it replaces the stored one, so {} resets the CV to its template. Omit to leave the stored overrides unchanged.',
     required: false,
   })
   @IsOptional()
@@ -509,6 +549,20 @@ export class UpdateCvCustomizationDto {
   section_visibility?: Record<string, boolean>;
 
   @ApiProperty({
+    type: [String],
+    enum: VALID_SECTION_KEYS_TUPLE,
+    description:
+      'Section keys in the order the user put them. Each column of the template renders its sections in this order; sections not listed follow in the template order.',
+    example: ['experience', 'summary', 'skills'],
+    required: false,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(VALID_SECTION_KEYS_TUPLE, { each: true })
+  section_order?: string[];
+
+  @ApiProperty({
     example: 'new_template_id_uuid',
     required: false,
     description: 'Switch to a different template',
@@ -516,6 +570,15 @@ export class UpdateCvCustomizationDto {
   @IsOptional()
   @IsUUID()
   template_id?: string;
+
+  @ApiPropertyOptional({
+    example: '2025-10-26T12:00:00.000Z',
+    description:
+      'The updated_at this client last saw. When it is no longer the current updated_at the save is refused with 409 and nothing is written. Omit to skip the check.',
+  })
+  @IsOptional()
+  @IsISO8601()
+  expected_updated_at?: string;
 }
 
 // DTO for merging template and CV styles

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { toJobStateDto } from '../../dto/job.mappers';
 import { jobNotFoundError } from '../../dto/jobs-http-errors';
+import { MANUAL_POSTING_SOURCE } from '../../shared/postings/posting.constants';
 import { JobStateResponseDto } from './dto/feed.dto';
 
 /** The user timestamps the state routes set and clear. */
@@ -40,9 +41,29 @@ export class JobStatesService {
     return this.setOnce(userId, postingId, 'saved_at');
   }
 
-  /** `DELETE postings/:postingId/save`. */
-  unsave(userId: string, postingId: string): Promise<JobStateResponseDto> {
-    return this.clear(userId, postingId, 'saved_at');
+  /**
+   * `DELETE postings/:postingId/save`. Unsaving a posting the user pasted
+   * ({@link MANUAL_POSTING_SOURCE}) removes it: no list shows a pasted
+   * posting, so its state row is deleted (the answer is the state as
+   * unsaved) unless the user applied to it or tailored a CV for it, and
+   * the posting cleanup then deletes the posting.
+   */
+  async unsave(
+    userId: string,
+    postingId: string,
+  ): Promise<JobStateResponseDto> {
+    const state = await this.clear(userId, postingId, 'saved_at');
+    await this.prisma.userJobState.deleteMany({
+      where: {
+        auth0_user_id: userId,
+        posting_id: postingId,
+        saved_at: null,
+        applied_at: null,
+        tailored_cv_id: null,
+        posting: { source: MANUAL_POSTING_SOURCE },
+      },
+    });
+    return state;
   }
 
   /** `POST postings/:postingId/hide`. */

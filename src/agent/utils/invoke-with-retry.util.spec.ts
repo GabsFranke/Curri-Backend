@@ -5,7 +5,7 @@ import {
   ToolMessage,
 } from '@langchain/core/messages';
 import { LoggerService } from '../../logger/logger.service';
-import { invokeWithRetry } from './invoke-with-retry.util';
+import { endWithUserTurn, invokeWithRetry } from './invoke-with-retry.util';
 
 describe('invokeWithRetry empty replies', () => {
   const logger = {
@@ -147,5 +147,34 @@ describe('invokeWithRetry empty replies', () => {
 
     expect(reply).toBeNull();
     expect(model.invoke).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('endWithUserTurn', () => {
+  it('adds a user turn when the conversation ends with an assistant message', () => {
+    const messages = [new HumanMessage('Tailor my CV'), new AIMessage('Sure')];
+    const result = endWithUserTurn(messages);
+    expect(result).toHaveLength(3);
+    expect(result[2].getType()).toBe('human');
+    expect(messages).toHaveLength(2);
+  });
+
+  it('leaves a conversation ending with a user message or tool result unchanged', () => {
+    const user = [new HumanMessage('Hi')];
+    const tool = [
+      new HumanMessage('Hi'),
+      new ToolMessage({ content: 'done', tool_call_id: 'call-1' }),
+    ];
+    expect(endWithUserTurn(user)).toBe(user);
+    expect(endWithUserTurn(tool)).toBe(tool);
+  });
+
+  it('adds the turn to a state object without changing the state itself', () => {
+    const state = {
+      messages: [new HumanMessage('Hi'), new AIMessage('Hello')],
+    } as unknown as Parameters<typeof endWithUserTurn>[0];
+    const result = endWithUserTurn(state) as { messages: BaseMessage[] };
+    expect(result.messages).toHaveLength(3);
+    expect((state as { messages: BaseMessage[] }).messages).toHaveLength(2);
   });
 });

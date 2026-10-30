@@ -2257,6 +2257,20 @@ describe('JobSearchService', () => {
   });
 
   describe('getJob', () => {
+    it('never serves a pasted (manual) posting, even when it is stored', async () => {
+      const { service, db } = buildHarness([]);
+      await new JobPostingsService(
+        db as never,
+        makeLogger() as never,
+        {
+          toUsd: () => null,
+        } as never,
+      ).upsertListings([listing({ id: 'pasted', source: 'manual' })]);
+      expect(db.postings).toHaveLength(1);
+
+      await expect(service.getJob('manual', 'pasted')).resolves.toBeNull();
+    });
+
     it('serves a posting stored by an earlier search without a provider call', async () => {
       const provider = new ProviderA(async () => [
         listing({ id: 'abc', url: 'https://x.com/abc', source: 'provider-a' }),

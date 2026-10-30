@@ -52,6 +52,7 @@ export interface CreateDraftVersionOptions {
  * Options for promoting a draft to active
  */
 export interface PromoteDraftOptions {
+  userId: string; // Another user's version reads as missing
   versionId: string;
   userEdited?: boolean; // Whether user edited before promoting
 }
@@ -60,6 +61,7 @@ export interface PromoteDraftOptions {
  * Options for reverting to a previous version
  */
 export interface RevertToVersionOptions {
+  userId: string; // Another user's version reads as missing
   canonicalId: string;
   versionId: string;
 }
@@ -68,6 +70,7 @@ export interface RevertToVersionOptions {
  * Options for resolving a conflict
  */
 export interface ResolveConflictOptions {
+  userId: string;
   canonicalId: string;
   chosenVersionId: string;
 }
@@ -114,6 +117,7 @@ export interface CreateListItemOptions {
  * Options for updating a list item
  */
 export interface UpdateListItemOptions {
+  userId: string;
   canonicalId: string;
   data: JsonValue;
   createdBy: CreatorType;

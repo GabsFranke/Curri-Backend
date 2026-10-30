@@ -11,6 +11,10 @@ import {
 } from '../../../hierarchical/utils/artifact-management.util';
 import { createUiAction } from '../../../dto/ui-action.factory';
 import { UiActionDto } from '../../../dto/ui-action.dto';
+import {
+  mergeEvidenceByHighlight,
+  normalizeItemMetadata,
+} from '../../../../profile-data/schemas/item-metadata.schema';
 
 /**
  * Base class for metadata tools that use the versioning system
@@ -195,38 +199,124 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
   }
 
   /**
-   * Normalizes metadata from array-like structure to flat object.
+   * Throws a tool error when the user has no item with this id, so a metadata
+   * write never starts a new item under a wrong id. Call it before any write.
+   */
+  protected async assertItemExists(
+    sectionType: SectionType,
+    canonicalId: string,
+  ): Promise<void> {
+    const exists = await this.profileVersionService.hasItem(
+      this.auth0UserId,
+      sectionType,
+      canonicalId,
+    );
+    if (!exists) {
+      throw new Error(
+        `No item with id ${canonicalId} exists in this section, so nothing was changed. Use the id of an existing item.`,
+      );
+    }
+  }
+
+  /**
+   * An item's metadata with `incoming` over `existing`. Incoming `evidence`
+   * is merged by highlight index instead of replacing the whole list: an
+   * incoming entry replaces the stored entry for its index, the others stay.
+   */
+  protected mergeItemMetadata(
+    existing: Record<string, unknown>,
+    incoming: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const merged = { ...existing, ...incoming };
+    if (incoming.evidence !== undefined) {
+      merged.evidence = mergeEvidenceByHighlight(
+        existing.evidence,
+        incoming.evidence,
+      );
+    }
+    return merged;
+  }
+
+  /**
+   * Normalizes metadata to the canonical shape.
    * Handles legacy data where metadata was stored as {"0": {key: "x", value: "y"}, "1": {...}}
-   * Converts to flat structure: {"x": "y", ...}
+   * and converts it to a flat structure {"x": "y", ...}. Also dedupes skills and
+   * technologies case-insensitively and, when highlightCount is given, drops
+   * evidence entries that point outside the item's highlights.
    *
    * @param metadata - Metadata object that may contain array-like structure
+   * @param highlightCount - Number of highlights on the item, if known
    * @returns Normalized flat metadata object
    */
   protected normalizeMetadata(
     metadata: Record<string, unknown>,
+    highlightCount?: number,
   ): Record<string, unknown> {
-    const normalized: Record<string, unknown> = {};
+    return normalizeItemMetadata(metadata, highlightCount);
+  }
 
-    for (const key in metadata) {
-      const value = metadata[key];
+  /**
+   * About Me's metadata after a write: `incoming` over `existing`, with every
+   * `details` row written as a plain key. A stored row whose label a key
+   * already has is dropped, so a stale "Notice period: 30 days" row cannot
+   * come back next to a newer "Notice period" key. An incoming row replaces a
+   * stored key of its label, but not an incoming key. A row without a key or
+   * a value is dropped, and `details` of any other shape is left as it is.
+   */
+  protected mergeAboutMeMetadata(
+    existing: Record<string, unknown>,
+    incoming: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const rowsOf = (details: unknown) =>
+      Array.isArray(details) &&
+      details.every((row) => typeof row === 'object' && row !== null)
+        ? (details as Array<Record<string, unknown>>)
+        : null;
+    const label = (key: string) =>
+      key
+        .trim()
+        .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+        .replace(/[_\s]+/g, ' ')
+        .toLowerCase();
+    const text = (value: unknown) =>
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean'
+        ? String(value).trim()
+        : '';
 
-      // Check if this is an array-like entry with numeric key and {key, value} structure
-      if (
-        /^\d+$/.test(key) &&
-        value !== null &&
-        typeof value === 'object' &&
-        'key' in value &&
-        'value' in value
-      ) {
-        // Extract the actual key-value pair
-        const item = value as { key: string; value: unknown };
-        normalized[item.key] = item.value;
-      } else {
-        // Keep as-is (already in correct format)
-        normalized[key] = value;
+    const incomingRows = rowsOf(incoming.details);
+    const existingRows = rowsOf(existing.details);
+    const merged: Record<string, unknown> = { ...existing, ...incoming };
+    const kept =
+      incoming.details !== undefined && !incomingRows
+        ? incoming.details
+        : incoming.details === undefined && !existingRows
+          ? existing.details
+          : undefined;
+    delete merged.details;
+    const keyed = (keys: string[], key: string) =>
+      keys.some((other) => other !== 'details' && label(other) === label(key));
+    const fromRows: string[] = [];
+    for (const row of incomingRows ?? []) {
+      const key = text(row.key);
+      const value = text(row.value);
+      if (key === '' || value === '') continue;
+      if (keyed(Object.keys(incoming), key) || keyed(fromRows, key)) continue;
+      for (const other of Object.keys(existing)) {
+        if (other !== 'details' && label(other) === label(key))
+          delete merged[other];
       }
+      merged[key] = value;
+      fromRows.push(key);
     }
-
-    return normalized;
+    for (const row of existingRows ?? []) {
+      const key = text(row.key);
+      const value = text(row.value);
+      if (key === '' || value === '' || keyed(Object.keys(merged), key))
+        continue;
+      merged[key] = value;
+    }
+    return kept === undefined ? merged : { ...merged, details: kept };
   }
 }

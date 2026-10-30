@@ -109,5 +109,43 @@ describe('ChatService', () => {
         expect(data.some((s) => s.id === 'child1')).toBe(false);
       }
     });
+
+    it("reads a listed session's context only from the user's own session", async () => {
+      // A message the user once added to another user's session lists that
+      // session; its context belongs to the other user and is not read
+      const testDate = new Date();
+      (prismaService.chatHistory.findMany as jest.Mock).mockResolvedValue([
+        { session_id: 'foreign-session' },
+      ]);
+      (prismaService.chatSession.findMany as jest.Mock).mockResolvedValue([]);
+      (prismaService.chatHistory.groupBy as jest.Mock).mockResolvedValue([
+        {
+          session_id: 'foreign-session',
+          _min: { timestamp: testDate, content: 'hello' },
+          _max: { timestamp: testDate },
+          _count: { id: 1 },
+        },
+      ]);
+      (prismaService.chatHistory.findFirst as jest.Mock).mockResolvedValue(
+        null,
+      );
+      // The stored session belongs to the other user
+      (prismaService.chatSession.findUnique as jest.Mock).mockImplementation(
+        ({ where }: { where: { id: string; auth0_user_id?: string } }) =>
+          Promise.resolve(
+            [undefined, 'other-user'].includes(where.auth0_user_id)
+              ? { active_context: { cvId: 'cv-other' } }
+              : null,
+          ),
+      );
+
+      const result = await chatService.getSessionsForUser('test-user');
+
+      expect(prismaService.chatSession.findUnique).toHaveBeenCalledWith({
+        where: { id: 'foreign-session', auth0_user_id: 'test-user' },
+        select: { active_context: true, active_context_updated_at: true },
+      });
+      expect(result.success && result.data[0].activeContext).toBeUndefined();
+    });
   });
 });

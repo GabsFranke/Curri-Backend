@@ -142,6 +142,33 @@ export class HandlebarsService {
         }
       },
     );
+    // A run of sections in a template column, in the CV's section_order:
+    // the listed sections first, in that order, then the others in the
+    // template's order. Each item names the inline partial composition made
+    // for that section (TemplateCompositionService): suffixed with the run's
+    // index when the call passes one, so two runs never share a partial.
+    Handlebars.registerHelper(
+      'ordered_sections',
+      (keys: string, ...rest: unknown[]) => {
+        const options = rest[rest.length - 1] as Handlebars.HelperOptions;
+        const suffix = rest.length > 1 ? `_${String(rest[0])}` : '';
+        const run = String(keys).split(',');
+        const root = (options.data as { root?: { section_order?: unknown } })
+          ?.root;
+        const order = Array.isArray(root?.section_order)
+          ? (root.section_order as unknown[])
+          : [];
+        const listed = order.filter(
+          (key, index): key is string =>
+            typeof key === 'string' &&
+            run.includes(key) &&
+            order.indexOf(key) === index,
+        );
+        return [...listed, ...run.filter((key) => !listed.includes(key))].map(
+          (key) => ({ key, partial: `cv_section_${key}${suffix}` }),
+        );
+      },
+    );
     Handlebars.registerHelper(
       'findByProperty',
       function (

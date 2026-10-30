@@ -1,21 +1,9 @@
-import {
-  boardSeenAt,
-  postingSeenAt,
-  seenSinceSql,
-  seenSinceWhere,
-  unseenSince,
-} from './posting-seen';
+import { boardSeenAt, postingSeenAt, seenSinceWhere } from './posting-seen';
 
 const NOW = new Date('2026-10-16T12:00:00.000Z');
 const SINCE = new Date('2026-10-02T12:00:00.000Z');
 
 describe('posting-seen', () => {
-  describe('unseenSince', () => {
-    it('is 14 days before now', () => {
-      expect(unseenSince(NOW)).toEqual(SINCE);
-    });
-  });
-
   describe('seenSinceWhere', () => {
     it('is a search hit since the cutoff, or a listing on a board read since', () => {
       expect(seenSinceWhere(SINCE)).toEqual({
@@ -28,24 +16,6 @@ describe('posting-seen', () => {
           },
         ],
       });
-    });
-  });
-
-  describe('seenSinceSql', () => {
-    it('probes the listings of the aliased posting once per row, the cutoff bound twice', () => {
-      const sql = seenSinceSql('p', SINCE);
-      const text = sql.text.replace(/\s+/g, ' ').trim();
-
-      expect(text).toBe(
-        `(p.last_seen_at >= ($1::timestamptz AT TIME ZONE 'UTC') OR EXISTS ( SELECT 1 FROM "user_content"."board_listings" seen_l JOIN "user_content"."company_boards" seen_b ON seen_b.id = seen_l.board_id WHERE seen_l.posting_id = p.id AND seen_b.last_read_at >= $2::timestamptz OFFSET 0 ))`,
-      );
-      expect(sql.values).toEqual([SINCE, SINCE]);
-    });
-
-    it('refuses an alias that is not a plain identifier', () => {
-      expect(() => seenSinceSql('p; DROP TABLE x', SINCE)).toThrow(
-        'Not a table alias: p; DROP TABLE x',
-      );
     });
   });
 

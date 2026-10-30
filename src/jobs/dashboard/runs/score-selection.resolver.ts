@@ -118,6 +118,8 @@ const OUTDATED_STATE_SELECT = {
       title: true,
       company: true,
       content_hash: true,
+      source: true,
+      external_id: true,
       description_complete: true,
     },
   },

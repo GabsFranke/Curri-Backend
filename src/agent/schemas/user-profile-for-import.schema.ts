@@ -1,14 +1,24 @@
 import { z } from 'zod';
+import {
+  aboutMeMetadataSchema,
+  itemMetadataSchema,
+} from '../../profile-data/schemas/item-metadata.schema';
 
-// Metadata schema as object (record)
-// Values can be any JSON type (string, number, boolean, array, object)
-const metadataSchema = z
-  .record(z.unknown())
+// Typed known keys (technologies, skills, evidence); other keys pass through
+const metadataSchema = itemMetadataSchema
   .optional()
   .describe(
     'Extracted facts (skills, technologies, qualities, metrics) as key-value pairs. ' +
-      'Use descriptive keys like "languages", "experience_level", "skills", "technologies", etc. ' +
-      'Values can be strings, numbers, arrays, or objects.',
+      '"technologies" and "skills" are string arrays. "evidence" lists, per highlight, ' +
+      'the skills it shows and the metric it proves: [{ "highlight": 0, "skills": ["..."], "metric": "..." }]. ' +
+      'Other descriptive keys like "languages" or "experience_level" are allowed with any JSON value.',
+  );
+
+const aboutMeMetadata = aboutMeMetadataSchema
+  .optional()
+  .describe(
+    'Extracted facts as key-value pairs, typed like item metadata. ' +
+      '"details" is a short key/value list such as [{ "key": "Work authorization", "value": "EU citizen" }].',
   );
 
 // Define Zod schemas for each section, mirroring the DTO structure and Prisma constraints
@@ -41,7 +51,7 @@ export const aboutMeSchema = z.object({
     )
     .optional()
     .describe('Professional links and social profiles.'),
-  metadata: metadataSchema,
+  metadata: aboutMeMetadata,
 });
 
 export const experienceSchema = z.object({

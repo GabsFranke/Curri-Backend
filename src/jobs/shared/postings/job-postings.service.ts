@@ -15,6 +15,7 @@ import {
   postingToListing,
 } from './posting.mapper';
 import { seenSinceWhere } from './posting-seen';
+import { MANUAL_POSTING_SOURCE } from './posting.constants';
 
 /**
  * Shared, public posting data (`job_postings`, no user id).
@@ -161,13 +162,23 @@ export class JobPostingsService {
    * unseen (an unchanged board job is never rewritten): the board index
    * job's prune owns it, a day after closing, inside its write queue with
    * lock-then-recheck, so a board batch reopening it never meets a delete.
+   *
+   * A posting the user pasted ({@link MANUAL_POSTING_SOURCE}) is deleted
+   * as soon as no user's feed holds it, however recently seen: only its
+   * user ever had a state row for it, so no one can reach it again. One
+   * an application still links to stays to the date rule.
    */
   async deleteUnusedSeenBefore(date: Date): Promise<number> {
     const { count } = await this.prisma.jobPosting.deleteMany({
       where: {
-        NOT: [
-          seenSinceWhere(date),
-          { source: { in: [...BOARD_SITES] }, expires_at: { not: null } },
+        OR: [
+          {
+            NOT: [
+              seenSinceWhere(date),
+              { source: { in: [...BOARD_SITES] }, expires_at: { not: null } },
+            ],
+          },
+          { source: MANUAL_POSTING_SOURCE, applications: { none: {} } },
         ],
         board_listings: { none: {} },
         user_states: { none: {} },

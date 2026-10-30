@@ -86,6 +86,7 @@ export class DeleteAwardItemTool extends BaseCvTool {
       cvId: args.cvId,
       section: 'awards',
       content: (updatedCv.preview_content as CvPreviewContentType)?.awards,
+      updated_at: updatedCv.updated_at.toISOString(),
     });
 
     return {

@@ -332,7 +332,7 @@ export class ChatService {
                 orderBy: { timestamp: 'desc' },
               }),
               this.prisma.chatSession.findUnique({
-                where: { id: session.session_id },
+                where: { id: session.session_id, auth0_user_id },
                 select: {
                   active_context: true,
                   active_context_updated_at: true,

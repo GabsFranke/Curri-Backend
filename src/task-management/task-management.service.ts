@@ -10,6 +10,13 @@ import { PrismaService } from 'src/database/prisma.service';
 import { Prisma } from '@prisma/client';
 import { LoggerService } from 'src/logger/logger.service';
 
+/** The CV a run targets: `context.cvId` of its invoke payload (or graph state). */
+const cvIdOfPayload = (payload: Prisma.JsonValue | null): string | null => {
+  const context = (payload as { context?: unknown } | null)?.context;
+  const cvId = (context as { cvId?: unknown } | null | undefined)?.cvId;
+  return typeof cvId === 'string' ? cvId : null;
+};
+
 @Injectable()
 export class TaskManagementService implements OnModuleInit {
   private readonly activeTasks = new Map<string, AgentTask>();
@@ -326,6 +333,7 @@ export class TaskManagementService implements OnModuleInit {
             status: task.status,
             createdAt: task.createdAt.toISOString(),
             canReconnect: true,
+            cvId: cvIdOfPayload(dbTask.payload),
           };
         }
       }
@@ -350,6 +358,7 @@ export class TaskManagementService implements OnModuleInit {
         status: dbTask.status as TaskStatus,
         createdAt: dbTask.createdAt.toISOString(),
         canReconnect: this.activeTasks.has(dbTask.id),
+        cvId: cvIdOfPayload(dbTask.payload),
       };
     }
 

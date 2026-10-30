@@ -69,6 +69,7 @@ export class DeleteCvSectionTool extends BaseCvTool {
       cvId: args.cvId,
       section: args.section_name,
       content: undefined,
+      updated_at: updatedCv.updated_at.toISOString(),
     });
 
     return {

@@ -86,6 +86,7 @@ export class DeleteLanguageItemTool extends BaseCvTool {
       cvId: args.cvId,
       section: 'languages',
       content: (updatedCv.preview_content as CvPreviewContentType)?.languages,
+      updated_at: updatedCv.updated_at.toISOString(),
     });
 
     return {

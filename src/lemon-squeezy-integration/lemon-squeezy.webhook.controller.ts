@@ -9,6 +9,7 @@ import {
   BadRequestException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { createHash } from 'crypto';
 import type { Request } from 'express';
 import { LemonSqueezyService } from './lemon-squeezy.service';
 import { BillingService } from '../billing/billing.service';
@@ -103,20 +104,21 @@ export class LemonSqueezyWebhookController {
 
     const eventId = event.data.id;
     const eventType = event.meta.event_name;
+    const eventKey = this.buildEventKey(event, rawBody);
 
     this.logger.log(`Processing webhook event: ${eventType} (ID: ${eventId})`);
 
     // Check idempotency
-    const isNewEvent = await this.ensureIdempotency(eventId);
+    const isNewEvent = await this.ensureIdempotency(eventKey);
     if (!isNewEvent) {
       this.logger.log(
-        `Event ${eventId} already processed, skipping (idempotent)`,
+        `Event ${eventKey} already processed, skipping (idempotent)`,
       );
       return { received: true };
     }
 
     // Route to appropriate handler with error recovery
-    await this.handleWebhookWithErrorRecovery(eventId, async () => {
+    await this.handleWebhookWithErrorRecovery(eventKey, async () => {
       switch (eventType) {
         case 'order_created':
           await this.handleOrderCreated(event as OrderCreatedEvent);
@@ -202,9 +204,29 @@ export class LemonSqueezyWebhookController {
   }
 
   /**
+   * Build the idempotency key for a webhook delivery.
+   * `data.id` is the id of the resource (subscription, order, invoice), so it is
+   * shared by every event about it and can't identify an event on its own. The
+   * event name and the resource's `updated_at` tell one event from the next; a
+   * redelivery carries the same values. Without `updated_at`, hash the body.
+   */
+  private buildEventKey(
+    event: LemonSqueezyWebhookEvent,
+    rawBody: string,
+  ): string {
+    const updatedAt = event.data.attributes?.updated_at;
+    const version =
+      typeof updatedAt === 'string' && updatedAt
+        ? updatedAt
+        : createHash('sha256').update(rawBody).digest('hex');
+
+    return `${event.meta.event_name}:${event.data.id}:${version}`;
+  }
+
+  /**
    * Ensure webhook event is processed only once (idempotency)
    * Uses atomic database constraint to prevent race conditions
-   * @param eventId The unique event ID from Lemon Squeezy
+   * @param eventId The idempotency key built by buildEventKey
    * @returns true if event is new, false if already processed
    */
   private async ensureIdempotency(eventId: string): Promise<boolean> {
@@ -592,8 +614,10 @@ export class LemonSqueezyWebhookController {
     const oldTier = existingSubscription.tier;
     const mappedStatus = this.mapLemonSqueezyStatus(status);
 
-    // Check if subscription is scheduled for cancellation
-    const isCanceledAtPeriodEnd = cancelled && endsAt !== null;
+    // Check if subscription is scheduled for cancellation. An expired one has
+    // already ended, so it is not "scheduled" any more.
+    const isCanceledAtPeriodEnd =
+      cancelled && endsAt !== null && mappedStatus !== 'CANCELED';
 
     // Prepare update data
     const updateData: {
@@ -607,7 +631,13 @@ export class LemonSqueezyWebhookController {
       tier: newTier,
       status: mappedStatus,
       plan_id: variantId,
-      current_period_end: renewsAt ? new Date(renewsAt) : undefined,
+      // A cancelled subscription has no renewal, it runs until ends_at
+      current_period_end:
+        isCanceledAtPeriodEnd && endsAt
+          ? new Date(endsAt)
+          : renewsAt
+            ? new Date(renewsAt)
+            : undefined,
       cancel_at_period_end: isCanceledAtPeriodEnd,
     };
 
@@ -708,7 +738,7 @@ export class LemonSqueezyWebhookController {
 
   /**
    * Handle subscription_cancelled webhook event
-   * Marks subscription as cancelled and clears subscription credits
+   * Marks the subscription to end at its period end; its credits stay until then
    */
   private async handleSubscriptionCancelled(
     event: SubscriptionCancelledEvent,
@@ -733,25 +763,20 @@ export class LemonSqueezyWebhookController {
       return;
     }
 
-    // Clear subscription credits (keeps purchased credits)
-    const clearedAmount = await this.billingService.clearSubscriptionCredits(
-      subscription.auth0_user_id,
-      subscriptionId,
-    );
-
-    // Update subscription status to fully canceled
+    // Lemon Squeezy sends this when the user cancels, while the paid period is
+    // still running (ends_at is in the future). The status stays as it is, so the
+    // user keeps the plan and its credits until then; subscription_expired ends it.
     await this.prisma.subscription.updateMany({
       where: { subscription_id: subscriptionId },
       data: {
-        status: 'CANCELED',
-        cancel_at_period_end: false, // No longer pending, it's actually canceled now
+        cancel_at_period_end: true,
         canceled_at: new Date(),
         current_period_end: endsAt ? new Date(endsAt) : undefined,
       },
     });
 
     this.logger.log(
-      `Subscription ${subscriptionId} fully canceled. Cleared ${clearedAmount.toString()} cents of subscription credits. User keeps purchased credits.`,
+      `Subscription ${subscriptionId} cancelled, ends ${endsAt ?? 'at period end'}. Credits stay until it expires.`,
     );
   }
 
@@ -777,6 +802,7 @@ export class LemonSqueezyWebhookController {
       data: {
         status: mappedStatus,
         cancel_at_period_end: false,
+        canceled_at: null,
         current_period_end: renewsAt ? new Date(renewsAt) : undefined,
       },
     });
@@ -809,7 +835,8 @@ export class LemonSqueezyWebhookController {
 
   /**
    * Handle subscription_payment_success webhook event
-   * Adds monthly credits to user's subscription balance
+   * Starts a new billing period: the plan's credits replace what is left of the
+   * previous period's subscription credits
    */
   private async handleSubscriptionPaymentSuccess(
     event: SubscriptionPaymentSuccessEvent,
@@ -817,10 +844,20 @@ export class LemonSqueezyWebhookController {
     const invoiceSubscriptionId =
       event.data.attributes.subscription_id.toString();
     const invoiceCreatedAt = event.data.attributes.created_at;
+    const billingReason = event.data.attributes.billing_reason;
 
     this.logger.log(
       `Processing subscription_payment_success: Subscription ${invoiceSubscriptionId}`,
     );
+
+    // The first invoice's credits are granted by subscription_created, and a plan
+    // change's by handleTierChange. Only a renewal starts a new period.
+    if (billingReason === 'initial' || billingReason === 'updated') {
+      this.logger.log(
+        `Invoice for subscription ${invoiceSubscriptionId} is not a renewal (${billingReason}), credits are granted elsewhere`,
+      );
+      return;
+    }
 
     // Look up subscription to get auth0UserId and variant_id
     const subscription = await this.prisma.subscription.findFirst({
@@ -868,11 +905,11 @@ export class LemonSqueezyWebhookController {
     );
 
     this.logger.log(
-      `Adding ${creditsCents} subscription credits with idempotency key ${idempotencyKey}`,
+      `Setting subscription credits to ${creditsCents} with idempotency key ${idempotencyKey}`,
     );
 
-    // Add monthly credits to subscription balance
-    const result = await this.billingService.addBalance(
+    // Unused subscription credits expire with the period, the plan's credits replace them
+    const result = await this.billingService.renewSubscriptionCredits(
       auth0UserId,
       creditsCents,
       {
@@ -883,7 +920,9 @@ export class LemonSqueezyWebhookController {
     );
 
     if (result.created) {
-      this.logger.log(`Successfully processed subscription_payment_success`);
+      this.logger.log(
+        `Successfully processed subscription_payment_success, ${result.expiredCents.toString()} cents of the previous period expired`,
+      );
     } else {
       this.logger.log(
         `Monthly credits for period ${periodStart.toISOString()} already granted (idempotent)`,
@@ -950,7 +989,9 @@ export class LemonSqueezyWebhookController {
         return 'ACTIVE';
       case 'cancelled':
       case 'canceled':
-        return 'CANCELED';
+        // Cancelled in Lemon Squeezy means it still runs until ends_at; the
+        // cancellation itself is tracked by cancel_at_period_end
+        return 'ACTIVE';
       case 'on_trial':
         return 'TRIALING';
       case 'past_due':
@@ -995,11 +1036,31 @@ export class LemonSqueezyWebhookController {
       return;
     }
 
+    // The subscription balance is one pool per user. If the user already has
+    // another live subscription (say a new plan bought while this one ran out),
+    // clearing it would wipe that plan's credits too.
+    const otherSubscription = await this.prisma.subscription.findFirst({
+      where: {
+        auth0_user_id: subscription.auth0_user_id,
+        subscription_id: { not: subscriptionId },
+        status: { in: ['ACTIVE', 'TRIALING', 'PASTDUE'] },
+      },
+      select: { subscription_id: true },
+    });
+
+    if (otherSubscription) {
+      this.logger.log(
+        `Subscription ${subscriptionId} expired while ${otherSubscription.subscription_id} is in use, keeping the subscription credits`,
+      );
+    }
+
     // Clear subscription credits (keeps purchased credits)
-    const clearedAmount = await this.billingService.clearSubscriptionCredits(
-      subscription.auth0_user_id,
-      subscriptionId,
-    );
+    const clearedAmount = otherSubscription
+      ? new Decimal(0)
+      : await this.billingService.clearSubscriptionCredits(
+          subscription.auth0_user_id,
+          subscriptionId,
+        );
 
     // Update subscription status to expired/canceled
     await this.prisma.subscription.updateMany({
@@ -1082,7 +1143,7 @@ export class LemonSqueezyWebhookController {
       },
     });
 
-    // Add monthly credits (same logic as payment_success)
+    // Start the period with the plan's credits (same logic as payment_success)
     const auth0UserId = subscription.auth0_user_id;
     const variantId = subscription.plan_id;
 
@@ -1117,10 +1178,10 @@ export class LemonSqueezyWebhookController {
     );
 
     this.logger.log(
-      `Adding ${creditsCents} recovered subscription credits with idempotency key ${idempotencyKey}`,
+      `Setting subscription credits to ${creditsCents} for recovered payment with idempotency key ${idempotencyKey}`,
     );
 
-    const result = await this.billingService.addBalance(
+    const result = await this.billingService.renewSubscriptionCredits(
       auth0UserId,
       creditsCents,
       {
@@ -1131,7 +1192,9 @@ export class LemonSqueezyWebhookController {
     );
 
     if (result.created) {
-      this.logger.log(`Successfully processed subscription_payment_recovered`);
+      this.logger.log(
+        `Successfully processed subscription_payment_recovered, ${result.expiredCents.toString()} cents of the previous period expired`,
+      );
     } else {
       this.logger.log(`Recovered payment credits already granted (idempotent)`);
     }

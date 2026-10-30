@@ -1,6 +1,7 @@
 import type { JobPosting } from '@prisma/client';
 import type { JobListing } from '../../types/job.types';
 import { matchWordSet } from '../providers/feed-search.util';
+import { jobContentHash } from './content-hash.util';
 import { POSTING_DESCRIPTION_MAX_CHARS } from './posting.constants';
 import {
   listingToPostingData,
@@ -40,6 +41,20 @@ function stored(data: ReturnType<typeof listingToPostingData>): JobPosting {
 
 describe('posting.mapper', () => {
   describe('listingToPostingData', () => {
+    it("keys a pasted posting's content hash by its external id too, as the requirement cache reads it from the stored listing", () => {
+      const pasted = (id: string) =>
+        listingToPostingData(listing({ id, source: 'manual' }), SEEN_AT)!;
+      const found = (id: string) =>
+        listingToPostingData(listing({ id }), SEEN_AT)!;
+
+      expect(pasted('hash-of-user-a').content_hash).not.toBe(
+        pasted('hash-of-user-b').content_hash,
+      );
+      expect(found('a').content_hash).toBe(found('b').content_hash);
+      const kept = stored(pasted('hash-of-user-a'));
+      expect(kept.content_hash).toBe(jobContentHash(postingToListing(kept)));
+    });
+
     it('returns null without a source or an external id', () => {
       expect(listingToPostingData(listing({ id: '' }), SEEN_AT)).toBeNull();
       expect(

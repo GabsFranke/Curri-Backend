@@ -16,6 +16,7 @@ describe('Experience Tools', () => {
     mockProfileVersionService = {
       getProfileWithDrafts: jest.fn(),
       createDraftVersion: jest.fn(),
+      hasItem: jest.fn().mockResolvedValue(true),
       getSectionType: jest.fn(),
     } as any;
 
@@ -269,6 +270,74 @@ describe('Experience Tools', () => {
     });
 
     // Note: Schema validation ensures items without ID are rejected before reaching the tool logic
+
+    it('should return a tool error and write nothing when no item has the id', async () => {
+      mockProfileVersionService.hasItem.mockImplementation(
+        async (_userId, _section, canonicalId) =>
+          canonicalId === 'experience-123',
+      );
+
+      const result = await updateTool.invoke({
+        updatedItems: [
+          { id: 'experience-123', company_name: 'Acme', job_title: 'Lead' },
+          {
+            id: 'experience-unknown',
+            company_name: 'Acme',
+            job_title: 'Ghost',
+          },
+        ],
+      });
+      const parsed = JSON.parse(result);
+
+      expect(parsed.error).toBe('ToolExecutionFailed');
+      expect(parsed.message).toContain('No item with id experience-unknown');
+      expect(parsed.message).not.toContain('experience-123');
+      expect(mockProfileVersionService.hasItem).toHaveBeenCalledWith(
+        mockUserId,
+        SectionType.EXPERIENCE,
+        'experience-unknown',
+      );
+      expect(
+        mockProfileVersionService.createDraftVersion,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should say how many evidence entries were dropped for a bad highlight index', async () => {
+      mockProfileVersionService.getProfileWithDrafts.mockResolvedValue({
+        active: [],
+        drafts: [],
+      });
+      mockProfileVersionService.createDraftVersion.mockImplementation(
+        async (options) =>
+          ({
+            id: 'version-2',
+            canonical_id: 'experience-123',
+            version: 2,
+            data: options.data,
+          }) as any,
+      );
+
+      const result = await updateTool.invoke({
+        updatedItems: [
+          {
+            id: 'experience-123',
+            company_name: 'Acme',
+            job_title: 'Engineer',
+            highlights: ['Built features'],
+            metadata: {
+              evidence: [
+                { highlight: 0, skills: ['Go'] },
+                { highlight: 4, skills: ['Rust'] },
+              ],
+            },
+          },
+        ],
+      });
+      const parsed = JSON.parse(result);
+
+      expect(parsed.summary).toContain('Updated 1 experience item');
+      expect(parsed.summary).toContain('1 evidence entry was dropped');
+    });
 
     it('should handle errors gracefully', async () => {
       const updatedItem = {

@@ -14,12 +14,22 @@ export const CUSTOM_DESCRIPTION_MIN_CHARS = 200;
 export const CUSTOM_DESCRIPTION_MAX_CHARS = 12000;
 
 /**
- * A pasted description as stored: line breaks normalized, control
- * characters removed, runs of blank lines collapsed, trimmed. Not capped,
- * so an over-long text fails validation instead of being cut.
+ * Bidi embedding, override and isolate controls: they can make the text
+ * shown read differently from the text stored.
+ */
+const BIDI_CONTROLS = /[‪-‮⁦-⁩]/g;
+
+/**
+ * Pasted text as stored (a description, and a pasted job's title and
+ * company): line breaks normalized, control and bidi control characters
+ * removed, runs of blank lines collapsed, trimmed. Not capped, so an
+ * over-long text fails validation instead of being cut.
  */
 export function cleanCustomDescription(text: unknown): string {
-  return sanitizeUntrustedText(text, Number.MAX_SAFE_INTEGER);
+  return sanitizeUntrustedText(
+    typeof text === 'string' ? text.replace(BIDI_CONTROLS, '') : text,
+    Number.MAX_SAFE_INTEGER,
+  );
 }
 
 /**
@@ -44,10 +54,13 @@ export function listingForUser(
  * {@link jobContentHash} of the title, company and their pasted
  * description when they pasted one, else the posting's `content_hash`.
  * Changing or removing the pasted text changes it, which makes a score
- * outdated.
+ * outdated. A pasted posting's key holds its external id (see
+ * {@link jobContentHash}), so its `source` and `external_id` are read
+ * when given.
  */
 export function contentHashForUser(
-  posting: Pick<JobPosting, 'title' | 'company' | 'content_hash'>,
+  posting: Pick<JobPosting, 'title' | 'company' | 'content_hash'> &
+    Partial<Pick<JobPosting, 'source' | 'external_id'>>,
   customDescription: string | null | undefined,
 ): string {
   return customDescription
@@ -55,6 +68,8 @@ export function contentHashForUser(
         title: posting.title,
         company: posting.company,
         description: customDescription,
+        source: posting.source,
+        id: posting.external_id,
       })
     : posting.content_hash;
 }

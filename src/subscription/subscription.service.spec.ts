@@ -16,7 +16,8 @@ describe('SubscriptionService', () => {
         tier: 'FREE',
         monthlyCreditsCents: 0,
         pricePerMonth: 0,
-        description: 'Subscribe or Purchase credits to unlock all the features',
+        description:
+          'Buy credits when you need them, or subscribe for bonus credits',
       },
       {
         tier: 'BASIC',
@@ -154,7 +155,8 @@ describe('SubscriptionService', () => {
         tier: 'FREE',
         monthlyCreditsCents: 0,
         pricePerMonth: 0,
-        description: 'Subscribe or Purchase credits to unlock all the features',
+        description:
+          'Buy credits when you need them, or subscribe for bonus credits',
       });
     });
 
