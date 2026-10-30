@@ -28,6 +28,8 @@ interface StateRow {
   tailored_cv_id: string | null;
   tailor_started_at: Date | null;
   custom_description?: string | null;
+  posting_source?: string;
+  posting_external_id?: string;
 }
 
 type UpdateArgs = {
@@ -87,6 +89,8 @@ describe('JobTailorService', () => {
                 description: DESCRIPTION,
                 url: 'https://jobs.example.com/fx-1',
                 content_hash: POSTING_HASH,
+                source: state.posting_source ?? 'greenhouse',
+                external_id: state.posting_external_id ?? 'fx-1',
               },
             },
           ),
@@ -246,6 +250,23 @@ describe('JobTailorService', () => {
     );
   });
 
+  it('reads the columns the pasted-posting content hash needs', async () => {
+    await tailor({ templateId: PUBLIC_TEMPLATE });
+
+    expect(prisma.userJobState.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({
+          posting: {
+            select: expect.objectContaining({
+              source: true,
+              external_id: true,
+            }) as unknown,
+          },
+        }) as unknown,
+      }),
+    );
+  });
+
   it('uses the given cvName', async () => {
     await tailor({ templateId: OWN_TEMPLATE, cvName: 'Quillberry CV' });
 
@@ -302,6 +323,35 @@ describe('JobTailorService', () => {
           title: POSTING_TITLE,
           company: 'Quillberry',
           description: pasted,
+        }),
+        'mobile',
+      );
+
+      await tailor({ cvId: EXISTING_CV });
+
+      expect(cv.patchCvMetadata).toHaveBeenCalledWith(
+        USER,
+        EXISTING_CV,
+        expect.objectContaining({ role_category: 'mobile' }),
+      );
+    });
+
+    it('reads the role of a pasted posting under the hash the worker records, which holds its external id', async () => {
+      const pasted = 'Pasted full description of a mobile role.';
+      state = {
+        tailored_cv_id: null,
+        tailor_started_at: null,
+        custom_description: pasted,
+        posting_source: 'manual',
+        posting_external_id: 'manual-ext-1',
+      };
+      roles.set(
+        jobContentHash({
+          title: POSTING_TITLE,
+          company: 'Quillberry',
+          description: pasted,
+          source: 'manual',
+          id: 'manual-ext-1',
         }),
         'mobile',
       );

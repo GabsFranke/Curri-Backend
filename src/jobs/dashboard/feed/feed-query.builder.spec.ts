@@ -5,6 +5,7 @@ import {
   MATCH_SCORE_VERSION,
   MATCH_SCORER_VERSION,
 } from '../../shared/matching/match-judge.reply';
+import { MANUAL_POSTING_SOURCE } from '../../shared/postings/posting.constants';
 import { FeedQueryDto } from './dto/feed.dto';
 import {
   FeedFlagRow,
@@ -927,6 +928,8 @@ describe('feed flags', () => {
         content_hash: 'hash-1',
         title: 'Engineer',
         company: 'Acme',
+        source: 'greenhouse',
+        external_id: 'job-1',
       },
     };
     const context = { fingerprint: 'fp-1' };
@@ -965,6 +968,25 @@ describe('feed flags', () => {
       [
         'scored with the pasted description',
         { custom_description: PASTED, match_content_hash: pastedHash },
+        null,
+      ],
+      [
+        'scored with the description pasted for a pasted posting (its hash holds the external id)',
+        {
+          custom_description: PASTED,
+          posting: {
+            ...scored.posting,
+            source: MANUAL_POSTING_SOURCE,
+            external_id: 'manual-ext-1',
+          },
+          match_content_hash: jobContentHash({
+            title: 'Engineer',
+            company: 'Acme',
+            description: PASTED,
+            source: MANUAL_POSTING_SOURCE,
+            id: 'manual-ext-1',
+          }),
+        },
         null,
       ],
       [

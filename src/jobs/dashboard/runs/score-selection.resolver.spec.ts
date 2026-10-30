@@ -136,7 +136,11 @@ describe('ScoreSelectionResolver', () => {
       expect(resolved.states.map((state) => state.posting_id)).toEqual(
         ids.slice(0, 7),
       );
-      expect(resolved).toMatchObject({ cap: 7, capped: true, matchingJobs: 30 });
+      expect(resolved).toMatchObject({
+        cap: 7,
+        capped: true,
+        matchingJobs: 30,
+      });
 
       const allFree = await resolver.resolve(
         USER,
@@ -311,6 +315,8 @@ describe('ScoreSelectionResolver', () => {
             title: true,
             company: true,
             content_hash: true,
+            source: true,
+            external_id: true,
             description_complete: true,
           },
         },

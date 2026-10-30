@@ -356,7 +356,12 @@ export type OutdatedRow = Pick<
   | 'match_content_hash'
   | 'match_scorer_version'
   | 'custom_description'
-> & { posting: Pick<JobPosting, 'title' | 'company' | 'content_hash'> };
+> & {
+  posting: Pick<
+    JobPosting,
+    'title' | 'company' | 'content_hash' | 'source' | 'external_id'
+  >;
+};
 
 /**
  * Why a stored score may be outdated (D13), or null when it is not (always

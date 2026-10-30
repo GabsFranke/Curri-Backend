@@ -14,6 +14,10 @@ import {
 import { AuthGuard } from '@nestjs/passport';
 import { Throttle } from '@nestjs/throttler';
 import {
+  USER_THROTTLER_NAME,
+  UserThrottlerGuard,
+} from '../../../common/guards/user-throttle.guard';
+import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -49,17 +53,17 @@ import {
 import { MatchRunsService } from './match-runs.service';
 import { SearchRunsService } from './search-runs.service';
 
-/** Pastes per minute per tracked client on `POST postings/manual`. */
+/** Pastes per minute per user on `POST postings/manual`. */
 export const MANUAL_POSTING_RATE_LIMIT = 10;
 
 /**
- * The `@Throttle` options of `POST postings/manual`: the app's `long`
- * throttler lowered to {@link MANUAL_POSTING_RATE_LIMIT} a minute (the
- * `short` and `medium` limits keep their values), since every paste stores
- * a posting and may start a paid score.
+ * The `@Throttle` options of `POST postings/manual`, read by
+ * `UserThrottlerGuard`: {@link MANUAL_POSTING_RATE_LIMIT} a minute per user
+ * (the app-wide IP limits still apply), since every paste stores a posting
+ * and may start a paid score.
  */
 export const MANUAL_POSTING_THROTTLE: Parameters<typeof Throttle>[0] = {
-  long: { limit: MANUAL_POSTING_RATE_LIMIT, ttl: 60_000 },
+  [USER_THROTTLER_NAME]: { limit: MANUAL_POSTING_RATE_LIMIT, ttl: 60_000 },
 };
 
 /**
@@ -268,6 +272,8 @@ export class JobRunsController {
   @ApiTooManyRequestsResponse({
     description: `More than ${MANUAL_POSTING_RATE_LIMIT} pastes in a minute`,
   })
+  // After the class-level JWT guard, so the limit is per user, not per IP.
+  @UseGuards(UserThrottlerGuard)
   @Throttle(MANUAL_POSTING_THROTTLE)
   scoreManualPosting(
     @Req() req: AuthenticatedRequest,

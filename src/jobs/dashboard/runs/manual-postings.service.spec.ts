@@ -4,6 +4,7 @@ import {
   MATCH_SCORE_VERSION,
   MATCH_SCORER_VERSION,
 } from '../../shared/matching/match-judge.reply';
+import { contentHashForUser } from '../core/custom-description.util';
 import { JobPostingsService } from '../../shared/postings/job-postings.service';
 import type { PostingData } from '../../shared/postings/posting.mapper';
 import {
@@ -37,6 +38,7 @@ describe('ManualPostingsService', () => {
   let matchRuns: { scoreCard: jest.Mock };
   let userState: { countFilledSections: jest.Mock };
   let fingerprints: { compute: jest.Mock };
+  let logger: { setContext: jest.Mock; warn: jest.Mock };
   let service: ManualPostingsService;
 
   beforeEach(() => {
@@ -79,6 +81,7 @@ describe('ManualPostingsService', () => {
     };
     userState = { countFilledSections: jest.fn().mockResolvedValue(3) };
     fingerprints = { compute: jest.fn().mockResolvedValue('fp-1') };
+    logger = { setContext: jest.fn(), warn: jest.fn() };
     const postings = new JobPostingsService(
       prisma as never,
       { debug: jest.fn(), warn: jest.fn() } as never,
@@ -90,7 +93,7 @@ describe('ManualPostingsService', () => {
       matchRuns as unknown as MatchRunsService,
       userState as never,
       fingerprints as never,
-      { setContext: jest.fn(), warn: jest.fn() } as never,
+      logger as never,
     );
   });
 
@@ -271,7 +274,13 @@ describe('ManualPostingsService', () => {
       match_content_hash: 'hash-1',
       match_scorer_version: MATCH_SCORER_VERSION,
       custom_description: null,
-      posting: { title: '', company: '', content_hash: 'hash-1' },
+      posting: {
+        title: '',
+        company: '',
+        content_hash: 'hash-1',
+        source: 'manual',
+        external_id: manualPostingExternalId(USER, TEXT),
+      },
     };
 
     beforeEach(() => {
@@ -297,6 +306,42 @@ describe('ManualPostingsService', () => {
         }),
       );
       expect(fingerprints.compute).toHaveBeenCalledWith(USER);
+    });
+
+    it('hashes a pasted posting with a custom description as the worker does, so it is not outdated', async () => {
+      const custom = `${TEXT} Extra detail the user added.`;
+      const { posting } = scoredState;
+      prisma.userJobState.findUnique.mockResolvedValue({
+        ...scoredState,
+        custom_description: custom,
+        // What the match worker records: the hash of the full posting row.
+        match_content_hash: contentHashForUser(
+          { ...posting, description: TEXT } as JobPosting,
+          custom,
+        ),
+      });
+
+      const answer = await service.score(USER, { description: TEXT });
+
+      expect(answer).toEqual({
+        postingId: postingIdOf(TEXT),
+        scoring: null,
+        run: null,
+      });
+      expect(matchRuns.scoreCard).not.toHaveBeenCalled();
+      // The columns the hash of a pasted posting keys on are read.
+      expect(prisma.userJobState.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({
+            posting: {
+              select: expect.objectContaining({
+                source: true,
+                external_id: true,
+              }) as unknown,
+            },
+          }) as unknown,
+        }),
+      );
     });
 
     it.each([
@@ -391,5 +436,10 @@ describe('ManualPostingsService', () => {
     await expect(service.score(USER, { description: TEXT })).rejects.toBe(
       refusal,
     );
+    expect(logger.warn).toHaveBeenCalledWith({
+      message: expect.stringContaining('db down') as unknown,
+      stack: expect.stringContaining('db down') as unknown,
+    });
+    expect(prisma.jobPosting.deleteMany).not.toHaveBeenCalled();
   });
 });

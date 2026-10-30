@@ -198,7 +198,15 @@ export class ManualPostingsService {
         match_content_hash: true,
         match_scorer_version: true,
         custom_description: true,
-        posting: { select: { title: true, company: true, content_hash: true } },
+        posting: {
+          select: {
+            title: true,
+            company: true,
+            content_hash: true,
+            source: true,
+            external_id: true,
+          },
+        },
       },
     });
     if (!state || state.match_score === null || !state.match_scored_at) {
@@ -211,8 +219,10 @@ export class ManualPostingsService {
   /**
    * Deletes the user's state row for a pasted posting whose score was
    * refused, then the posting when no state row holds it. A failure is
-   * logged, so the refusal still reaches the user (the posting cleanup
-   * deletes an orphaned pasted posting later).
+   * logged, so the refusal still reaches the user. If the first delete
+   * fails, nothing is deleted and the state row keeps holding the posting,
+   * which the posting cleanup leaves alone while any state row holds it; if
+   * only the second fails, the cleanup removes the orphaned posting later.
    */
   private async discard(userId: string, postingId: string): Promise<void> {
     try {
@@ -227,9 +237,10 @@ export class ManualPostingsService {
         },
       });
     } catch (error) {
-      this.logger.warn(
-        `Could not delete the refused pasted posting ${postingId} of user ${userId}: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.logger.warn({
+        message: `Could not delete the refused pasted posting ${postingId} of user ${userId}: ${error instanceof Error ? error.message : String(error)}`,
+        stack: error instanceof Error ? error.stack : undefined,
+      });
     }
   }
 

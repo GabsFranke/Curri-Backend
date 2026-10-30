@@ -7,6 +7,10 @@ import {
 } from '@nestjs/common/constants';
 import type { AuthenticatedRequest } from '../../../auth/authenticated-request.interface';
 import {
+  USER_THROTTLER_NAME,
+  UserThrottlerGuard,
+} from '../../../common/guards/user-throttle.guard';
+import {
   JobRunsController,
   MANUAL_POSTING_RATE_LIMIT,
 } from './job-runs.controller';
@@ -171,16 +175,21 @@ describe('JobRunsController', () => {
     expect(manualPostings.score).toHaveBeenCalledWith(USER, body);
   });
 
-  it("throttles a paste to 10 a minute on the app's long throttler, and no other route", () => {
+  it('throttles a paste to 10 a minute per user (after the JWT guard), and no other route', () => {
     const throttle = (method: keyof JobRunsController, key: string) =>
       Reflect.getMetadata(
-        `THROTTLER:${key}long`,
+        `THROTTLER:${key}${USER_THROTTLER_NAME}`,
         JobRunsController.prototype[method],
       ) as unknown;
+    const guards = (method: keyof JobRunsController) =>
+      (Reflect.getMetadata('__guards__', JobRunsController.prototype[method]) ??
+        []) as unknown[];
 
     expect(MANUAL_POSTING_RATE_LIMIT).toBe(10);
     expect(throttle('scoreManualPosting', 'LIMIT')).toBe(10);
     expect(throttle('scoreManualPosting', 'TTL')).toBe(60_000);
+    expect(guards('scoreManualPosting')).toEqual([UserThrottlerGuard]);
     expect(throttle('scorePosting', 'LIMIT')).toBeUndefined();
+    expect(guards('scorePosting')).toEqual([]);
   });
 });
