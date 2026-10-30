@@ -251,7 +251,7 @@ export class JobRunsController {
   @ApiAcceptedResponse({
     type: ManualPostingScoreResponseDto,
     description:
-      'postingId is the stored posting (the same one for the same pasted text); poll the run as for a card score, then read GET postings/:postingId. No run when that posting already has a current score.',
+      'postingId is the stored posting (the same one for the same pasted text); poll the run as for a card score, then read GET postings/:postingId. No run when that posting already has a current score, or when the body has score false (the posting is only stored and saved).',
   })
   @ApiBadRequestResponse({
     description:
