@@ -4,6 +4,7 @@ import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { BillingService } from '../billing/billing.service';
 import { WelcomeBonusService } from './welcome-bonus.service';
+import { LangGraphCheckpointerService } from '../agent/services/langgraph-checkpointer.service';
 import { AppUser, Prisma } from '@prisma/client';
 
 // Mock PrismaService
@@ -29,6 +30,7 @@ const mockPrismaService = {
 function userDataModelMocks() {
   const models = [
     'profileItemVersion',
+    'profileItemVersionArchive',
     'cvMetadata',
     'cvApplication',
     'chatSession',
@@ -85,6 +87,12 @@ const mockBillingService = {
   calculateLlmCost: jest.fn(),
 };
 
+// Mock LangGraphCheckpointerService
+const mockCheckpointer = { deleteThread: jest.fn() };
+const mockCheckpointerService = {
+  getCheckpointer: jest.fn(),
+};
+
 // Mock WelcomeBonusService
 const mockWelcomeBonusService = {
   grantWelcomeBonusIfEligible: jest.fn().mockResolvedValue(false),
@@ -111,6 +119,10 @@ describe('UsersService', () => {
           provide: WelcomeBonusService,
           useValue: mockWelcomeBonusService,
         },
+        {
+          provide: LangGraphCheckpointerService,
+          useValue: mockCheckpointerService,
+        },
         // Provide a mock logger to suppress actual logging during tests if not explicitly tested
         {
           provide: LoggerService,
@@ -131,6 +143,8 @@ describe('UsersService', () => {
     prisma = module.get(PrismaService);
     // Reset mocks before each test
     jest.clearAllMocks();
+    mockCheckpointerService.getCheckpointer.mockResolvedValue(mockCheckpointer);
+    mockCheckpointer.deleteThread.mockResolvedValue(undefined);
   });
 
   it('should be defined', () => {
@@ -322,7 +336,10 @@ describe('UsersService', () => {
       prisma.jobsUserSettings.findUnique.mockResolvedValue(settings);
       prisma.jobSearchRun.findMany.mockResolvedValue([searchRun]);
       prisma.jobMatchRun.findMany.mockResolvedValue([matchRun]);
-      prisma.userJobState.findMany.mockResolvedValue([jobState]);
+      // The job states, then the descriptions of pasted jobs (none here).
+      prisma.userJobState.findMany
+        .mockResolvedValueOnce([jobState])
+        .mockResolvedValueOnce([]);
       prisma.jobsFreeMatchClaim.findUnique.mockResolvedValue(claim);
 
       const result = await service.exportUserData(auth0UserId);
@@ -390,6 +407,47 @@ describe('UsersService', () => {
       expect(json).toContain('"queue_seq":7');
       expect(json).toContain('"estimated_cost_cents":"4.5"');
       expect(json).toContain('"auto_score_limit_cents":150');
+    });
+
+    it('exportUserData includes the description of a job the user pasted, and only of those', async () => {
+      const state = (postingId: string, source: string) => ({
+        id: `st-${postingId}`,
+        posting_id: postingId,
+        posting: {
+          source,
+          external_id: `ext-${postingId}`,
+          title: 'Backend Engineer',
+          company: 'Globex',
+          url: '',
+        },
+      });
+      prisma.userJobState.findMany
+        .mockResolvedValueOnce([state('p1', 'manual'), state('p2', 'jsearch')])
+        .mockResolvedValueOnce([
+          { posting_id: 'p1', posting: { description: 'My pasted job.' } },
+        ]);
+
+      const result = await service.exportUserData(auth0UserId);
+
+      expect(prisma.userJobState.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId, posting: { source: 'manual' } },
+        select: {
+          posting_id: true,
+          posting: { select: { description: true } },
+        },
+      });
+      const [pasted, found] = (
+        result.jobs as { jobStates: Array<{ posting: object }> }
+      ).jobStates;
+      expect(pasted.posting).toEqual({
+        source: 'manual',
+        externalId: 'ext-p1',
+        title: 'Backend Engineer',
+        company: 'Globex',
+        url: '',
+        description: 'My pasted job.',
+      });
+      expect(found.posting).not.toHaveProperty('description');
     });
 
     it('exportUserData reports a user without jobs data as empty lists and nulls', async () => {
@@ -485,12 +543,26 @@ describe('UsersService', () => {
       }
     });
 
-    it('deleteUser leaves the shared jobs tables untouched', async () => {
+    it('deleteUser deletes only the postings the user pasted from the shared jobs tables, before the job states', async () => {
       await service.deleteUser(auth0UserId);
 
+      expect(prisma.jobPosting.deleteMany).toHaveBeenCalledTimes(1);
+      expect(prisma.jobPosting.deleteMany).toHaveBeenCalledWith({
+        where: {
+          source: 'manual',
+          user_states: { some: { auth0_user_id: auth0UserId } },
+        },
+      });
+      expect(
+        prisma.jobPosting.deleteMany.mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        prisma.userJobState.deleteMany.mock.invocationCallOrder[0],
+      );
       for (const model of SHARED_JOBS_MODELS) {
-        for (const method of Object.values(prisma[model])) {
-          expect(method).not.toHaveBeenCalled();
+        for (const [name, method] of Object.entries(prisma[model])) {
+          if (model !== 'jobPosting' || name !== 'deleteMany') {
+            expect(method).not.toHaveBeenCalled();
+          }
         }
       }
     });
@@ -504,6 +576,74 @@ describe('UsersService', () => {
       expect(
         prisma.cvApplication.deleteMany.mock.invocationCallOrder[0],
       ).toBeLessThan(prisma.appUser.delete.mock.invocationCallOrder[0]);
+    });
+
+    it('exportUserData includes the profile versions moved to the archive', async () => {
+      const version = { id: 'v11', auth0_user_id: auth0UserId, version: 11 };
+      const archived = { id: 'v1', auth0_user_id: auth0UserId, version: 1 };
+      prisma.profileItemVersion.findMany.mockResolvedValue([version]);
+      prisma.profileItemVersionArchive.findMany.mockResolvedValue([archived]);
+
+      const result = await service.exportUserData(auth0UserId);
+
+      expect(result.profile).toEqual([version]);
+      expect(result.profileArchive).toEqual([archived]);
+      expect(prisma.profileItemVersionArchive.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId },
+        orderBy: { archived_at: 'desc' },
+      });
+    });
+
+    it('deleteUser deletes the profile versions moved to the archive before the user', async () => {
+      await service.deleteUser(auth0UserId);
+
+      for (const model of [
+        'profileItemVersion',
+        'profileItemVersionArchive',
+      ] as const) {
+        expect(prisma[model].deleteMany).toHaveBeenCalledWith({
+          where: { auth0_user_id: auth0UserId },
+        });
+        expect(
+          prisma[model].deleteMany.mock.invocationCallOrder[0],
+        ).toBeLessThan(prisma.appUser.delete.mock.invocationCallOrder[0]);
+      }
+    });
+
+    it("deleteUser deletes the LangGraph thread of each of the user's sessions, child sessions included, before the session rows", async () => {
+      prisma.chatSession.findMany.mockResolvedValue([
+        { id: 'session-1' },
+        { id: 'child-session-1' },
+      ]);
+
+      await service.deleteUser(auth0UserId);
+
+      expect(prisma.chatSession.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId },
+        select: { id: true },
+      });
+      expect(mockCheckpointer.deleteThread.mock.calls).toEqual([
+        ['session-1'],
+        ['child-session-1'],
+      ]);
+      expect(
+        mockCheckpointer.deleteThread.mock.invocationCallOrder[1],
+      ).toBeLessThan(prisma.chatSession.deleteMany.mock.invocationCallOrder[0]);
+    });
+
+    it('deleteUser does not open the checkpointer for a user with no sessions', async () => {
+      await service.deleteUser(auth0UserId);
+
+      expect(mockCheckpointerService.getCheckpointer).not.toHaveBeenCalled();
+    });
+
+    it('deleteUser rethrows a checkpoint delete failure and deletes nothing', async () => {
+      prisma.chatSession.findMany.mockResolvedValue([{ id: 'session-1' }]);
+      mockCheckpointer.deleteThread.mockRejectedValue(new Error('pg down'));
+
+      await expect(service.deleteUser(auth0UserId)).rejects.toThrow('pg down');
+      expect(prisma.chatSession.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.appUser.delete).not.toHaveBeenCalled();
     });
 
     it('deleteUser stops before deleting the user when a jobs table delete fails', async () => {

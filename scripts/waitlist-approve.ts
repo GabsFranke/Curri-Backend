@@ -160,7 +160,6 @@ async function main() {
       prisma as any,
       loggerService,
       emailService,
-      configService,
       auth0ManagementService,
       billingService,
     );

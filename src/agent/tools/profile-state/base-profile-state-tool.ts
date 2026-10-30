@@ -13,6 +13,10 @@ import {
   isValidResourceId,
 } from '../../hierarchical/utils/artifact-management.util';
 import { UiActionDto } from '../../dto/ui-action.dto';
+import {
+  droppedEvidenceNote,
+  remapEvidenceToHighlights,
+} from '../../../profile-data/schemas/item-metadata.schema';
 
 /**
  * Base class for profile state management tools
@@ -241,6 +245,52 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
   }
 
   /**
+   * Throws a tool error when the user has no item with one of these ids, so an
+   * update never starts a new item under a wrong id. Call it before any write,
+   * so a bad id creates nothing. Entries without an id are left to the caller.
+   */
+  protected async assertItemsExist(
+    sectionType: SectionType,
+    canonicalIds: Array<string | undefined>,
+  ): Promise<void> {
+    const missing: string[] = [];
+    for (const canonicalId of new Set(canonicalIds)) {
+      if (
+        canonicalId &&
+        !(await this.profileVersionService.hasItem(
+          this.auth0UserId,
+          sectionType,
+          canonicalId,
+        ))
+      ) {
+        missing.push(canonicalId);
+      }
+    }
+    if (missing.length > 0) {
+      throw new Error(
+        `No item with id ${missing.join(', ')} exists in this section, so nothing was updated. Use the id of an existing item.`,
+      );
+    }
+  }
+
+  /**
+   * The note to append to an update's summary when the evidence the agent sent
+   * points past the highlights the item ends up with. Empty when none does.
+   */
+  protected droppedEvidenceNote(
+    updatedItem: Record<string, unknown>,
+    mergedData: Record<string, unknown>,
+  ): string {
+    const sent = (updatedItem.metadata as Record<string, unknown> | undefined)
+      ?.evidence;
+    const highlights = mergedData.highlights;
+    return droppedEvidenceNote(
+      sent,
+      Array.isArray(highlights) ? highlights.length : 0,
+    );
+  }
+
+  /**
    * Transforms metadata for storage. Now that metadata is always an object in the schema,
    * this mainly handles backward compatibility with legacy array format if encountered.
    *
@@ -321,7 +371,10 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
    * - arrays (highlights, skills, etc.): Replaces array entirely instead of merging by index
    * - other fields: New values override existing
    *
-   * Normalizes legacy metadata structure before merging.
+   * Normalizes legacy metadata structure before merging. When `highlights` is
+   * replaced and the update sends no evidence of its own, the stored evidence
+   * follows each highlight's text to its new index (entries whose text is gone
+   * are dropped), since evidence points at highlights by index.
    *
    * @param existingData - Current data from database
    * @param updatedData - New data from agent
@@ -346,7 +399,7 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
 
     // Use lodash.mergeWith with custom array handling
     // Arrays are replaced entirely instead of merged by index
-    return mergeWith(
+    const merged = mergeWith(
       {},
       normalizedExisting,
       updatedData,
@@ -359,5 +412,24 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
         return undefined;
       },
     ) as T;
+
+    const metadata = merged.metadata as Record<string, unknown> | undefined;
+    const sentMetadata = updatedData.metadata as
+      | Record<string, unknown>
+      | undefined;
+    if (
+      Array.isArray(updatedData.highlights) &&
+      Array.isArray(normalizedExisting.highlights) &&
+      Array.isArray(metadata?.evidence) &&
+      sentMetadata?.evidence === undefined
+    ) {
+      metadata.evidence = remapEvidenceToHighlights(
+        metadata.evidence as unknown[],
+        normalizedExisting.highlights as unknown[],
+        updatedData.highlights as unknown[],
+      );
+    }
+
+    return merged;
   }
 }

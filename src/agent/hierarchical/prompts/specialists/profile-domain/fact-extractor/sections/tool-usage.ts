@@ -75,6 +75,11 @@ Each item contains:
   - **category**: Name of the fact category (e.g., "skills", "technologies", "metrics", "languages")
   - **items**: Simple string array for list-based facts (e.g., ["Python", "Docker"])
   - **structured_items**: Array of {key, value} pairs for complex facts (e.g., [{"key": "team_size", "value": "5"}])
+- **evidence** (optional): One entry per highlight of the item that shows skills or proves a number
+  - **highlight**: 0-based index into the item's existing highlights
+  - **skills**: The skills that highlight shows
+  - **metric**: The number it proves, only when the highlight contains a number (e.g., "60% faster deployments")
+  - Omit evidence when the item has no highlights
 
 **Common Fact Categories**:
 - **skills**: Leadership, DevOps, System Architecture (use items)
@@ -141,6 +146,10 @@ ${SPECIALISTS_ROUTE_TOOL}
             {"key": "uptime", "value": "99.9%"}
           ]
         }
+      ],
+      "evidence": [
+        {"highlight": 0, "skills": ["DevOps", "Kubernetes"], "metric": "60% faster deployments"},
+        {"highlight": 1, "skills": ["Leadership", "Mentoring"]}
       ]
     },
     {

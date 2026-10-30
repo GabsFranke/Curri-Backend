@@ -41,7 +41,19 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport'; // Import AuthGuard
+import { Throttle } from '@nestjs/throttler';
+import { UserThrottlerGuard } from '../common/guards/user-throttle.guard';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.interface'; // Import the defined interface
+import {
+  CvLineRewriteService,
+  REWRITE_LINE_RATE_LIMIT,
+  REWRITE_LINE_THROTTLE,
+} from './cv-line-rewrite.service';
+import {
+  REWRITE_INSTRUCTION_MAX_LENGTH,
+  RewriteLineDto,
+  RewriteLineResponseDto,
+} from './dto/rewrite-line.dto';
 
 @ApiTags('CVs')
 @Controller('cvs')
@@ -51,6 +63,7 @@ export class CvController {
   constructor(
     private readonly cvService: CvService,
     private readonly cvBulkService: CvBulkService,
+    private readonly cvLineRewriteService: CvLineRewriteService,
   ) {}
 
   @Get() // Uncommented
@@ -427,6 +440,52 @@ export class CvController {
     ) as unknown as Promise<CvMetadataDto>;
   }
 
+  @Post(':id/rewrite-line')
+  @HttpCode(HttpStatus.OK)
+  // After the class-level JWT guard, so the limit is per user, not per IP.
+  @UseGuards(UserThrottlerGuard)
+  @Throttle(REWRITE_LINE_THROTTLE)
+  @ApiOperation({
+    summary: 'Rewrite one line of a CV with Curri (one paid model call)',
+    description:
+      "Returns the rewritten text and leaves the CV as it is: the editor shows it as a tracked change. Uses the fast model of the given provider, and deducts the call's usage with its model name.",
+  })
+  @ApiParam({ name: 'id', description: 'UUID of the CV', type: String })
+  @ApiBody({ type: RewriteLineDto })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'The rewritten line.',
+    type: RewriteLineResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: `Invalid path, blank text, or an instruction over ${REWRITE_INSTRUCTION_MAX_LENGTH} characters.`,
+  })
+  @ApiResponse({
+    status: HttpStatus.PAYMENT_REQUIRED,
+    description: 'The balance is below the estimated cost.',
+  })
+  @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'CV not found.' })
+  @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description: 'LINE_CHANGED: the CV no longer holds `text` at `path`.',
+  })
+  @ApiResponse({
+    status: HttpStatus.TOO_MANY_REQUESTS,
+    description: `More than ${REWRITE_LINE_RATE_LIMIT} rewrites in a minute.`,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_GATEWAY,
+    description: 'The model call failed or returned no text.',
+  })
+  rewriteLine(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RewriteLineDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<RewriteLineResponseDto> {
+    return this.cvLineRewriteService.rewrite(req.user.auth0_user_id, id, dto);
+  }
+
   @Put(':id/content')
   @ApiOperation({
     summary: 'Update CV preview content (for inline editing)',
@@ -479,39 +538,14 @@ export class CvController {
   @Put(':id/customization')
   @ApiOperation({
     summary:
-      'Update CV customization (style overrides, section visibility, template switch)',
+      'Update CV customization (style overrides, section visibility, section order, template switch)',
   })
   @ApiParam({
     name: 'id',
     description: 'UUID of the CV to customize',
     type: String,
   })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        style_overrides: {
-          type: 'object',
-          description: 'Style overrides as partial StyleVariables object',
-        },
-        section_visibility: {
-          type: 'object',
-          description: 'Section visibility settings',
-          example: {
-            experience: true,
-            education: true,
-            skills: false,
-            projects: true,
-          },
-        },
-        template_id: {
-          type: 'string',
-          format: 'uuid',
-          description: 'Switch to a different template',
-        },
-      },
-    },
-  })
+  @ApiBody({ type: UpdateCvCustomizationDto })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'CV customization updated successfully.',

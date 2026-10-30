@@ -199,6 +199,7 @@ describe('Semantic Search E2E Tests', () => {
 
       // Promote to ACTIVE
       await profileVersionService.promoteDraftToActive({
+        userId: testUserId,
         versionId: draftResult.id,
       });
 
@@ -250,6 +251,7 @@ describe('Semantic Search E2E Tests', () => {
       };
 
       const updateResult = await profileVersionService.updateListItem({
+        userId: testUserId,
         canonicalId: createResult.canonical_id,
         data: updatedData,
         createdBy: CreatorType.USER,

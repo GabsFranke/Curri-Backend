@@ -84,6 +84,7 @@ export class AddVolunteerExperienceItemTool extends BaseCvTool {
       section: 'volunteer_experience',
       content: (updatedCv.preview_content as CvPreviewContentType)
         ?.volunteer_experience,
+      updated_at: updatedCv.updated_at.toISOString(),
     });
 
     return {

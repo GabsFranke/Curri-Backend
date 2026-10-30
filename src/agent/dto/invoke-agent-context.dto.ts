@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsUUID } from 'class-validator';
+import { IsArray, IsOptional, IsString, IsUUID } from 'class-validator';
 
 // This context can be expanded as more agents are added or more complex context is needed.
 export class InvokeAgentContextDto {
@@ -33,4 +33,13 @@ export class InvokeAgentContextDto {
   @IsOptional()
   @IsString()
   templateId?: string;
+
+  /**
+   * Every item the user added to the chat (CV, job, template, profile
+   * entry, CV line), each with its `type`. The controller keeps the known
+   * fields (`contextFromInvoke`).
+   */
+  @IsOptional()
+  @IsArray()
+  items?: Record<string, unknown>[];
 }

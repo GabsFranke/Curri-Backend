@@ -12,6 +12,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { Throttle } from '@nestjs/throttler';
+import {
+  USER_THROTTLER_NAME,
+  UserThrottlerGuard,
+} from '../../../common/guards/user-throttle.guard';
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
@@ -30,25 +35,45 @@ import type { AuthenticatedRequest } from '../../../auth/authenticated-request.i
 import {
   ActiveMatchRunResponseDto,
   LatestSearchRunResponseDto,
+  ManualPostingScoreResponseDto,
   MatchEstimateRequestDto,
   MatchRunDto,
   PostingScoreResponseDto,
   ScoreEstimateDto,
+  ScoreManualPostingRequestDto,
   SearchRunDto,
   StartMatchRunRequestDto,
   StartSearchRunRequestDto,
 } from './dto/runs.dto';
 import { searchClientOf } from '../../shared/services/search-client.util';
+import {
+  MAX_MANUAL_POSTINGS,
+  ManualPostingsService,
+} from './manual-postings.service';
 import { MatchRunsService } from './match-runs.service';
 import { SearchRunsService } from './search-runs.service';
+
+/** Pastes per minute per user on `POST postings/manual`. */
+export const MANUAL_POSTING_RATE_LIMIT = 10;
+
+/**
+ * The `@Throttle` options of `POST postings/manual`, read by
+ * `UserThrottlerGuard`: {@link MANUAL_POSTING_RATE_LIMIT} a minute per user
+ * (the app-wide IP limits still apply), since every paste stores a posting
+ * and may start a paid score.
+ */
+export const MANUAL_POSTING_THROTTLE: Parameters<typeof Throttle>[0] = {
+  [USER_THROTTLER_NAME]: { limit: MANUAL_POSTING_RATE_LIMIT, ttl: 60_000 },
+};
 
 /**
  * Background search and match runs (contract 3.3). POSTs return 202 with
  * the `queued` run; clients poll a search run (`GET search-runs/:runId`)
  * and the match queue (`GET match-runs/active`) about every 2 s while
  * something is `queued` or `running` (contract 3.5). Match runs queue per
- * user and lane; `POST postings/:postingId/score` scores one card. The
- * literal `latest` and `active` routes are declared before `:runId`.
+ * user and lane; `POST postings/:postingId/score` scores one card and
+ * `POST postings/manual` a job the user pasted. The literal `latest` and
+ * `active` routes are declared before `:runId`.
  */
 @ApiTags('Jobs (dashboard)')
 @ApiBearerAuth()
@@ -59,6 +84,7 @@ export class JobRunsController {
   constructor(
     private readonly searchRuns: SearchRunsService,
     private readonly matchRuns: MatchRunsService,
+    private readonly manualPostings: ManualPostingsService,
   ) {}
 
   @Post('search-runs')
@@ -214,6 +240,46 @@ export class JobRunsController {
     @Param('runId', ParseUUIDPipe) runId: string,
   ): Promise<MatchRunDto> {
     return this.matchRuns.cancel(req.user.auth0_user_id, runId);
+  }
+
+  @Post('postings/manual')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    summary:
+      'Store a pasted job as a posting only this user sees, save it, and score it like a card (free while free scores are left, else paid)',
+  })
+  @ApiAcceptedResponse({
+    type: ManualPostingScoreResponseDto,
+    description:
+      'postingId is the stored posting (the same one for the same pasted text); poll the run as for a card score, then read GET postings/:postingId. No run when that posting already has a current score.',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid body: description missing or not 200 to 12000 characters, title or company over 300, url over 2048',
+  })
+  @ApiPaymentRequiredResponse({
+    description:
+      'The estimate is above the balance minus what queued and running runs reserve',
+  })
+  @ApiNotFoundResponse({ description: 'ACCOUNT_NOT_FOUND' })
+  @ApiConflictResponse({
+    description: `MATCH_QUEUE_FULL (details.maxRuns, details.maxJobs); MANUAL_POSTINGS_LIMIT: the user keeps ${MAX_MANUAL_POSTINGS} pasted jobs and this text is not one of them (details.maxPostings)`,
+  })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'PROFILE_EMPTY: no profile section is filled, so there is nothing to score the job against. Checked before anything is stored.',
+  })
+  @ApiTooManyRequestsResponse({
+    description: `More than ${MANUAL_POSTING_RATE_LIMIT} pastes in a minute`,
+  })
+  // After the class-level JWT guard, so the limit is per user, not per IP.
+  @UseGuards(UserThrottlerGuard)
+  @Throttle(MANUAL_POSTING_THROTTLE)
+  scoreManualPosting(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: ScoreManualPostingRequestDto,
+  ): Promise<ManualPostingScoreResponseDto> {
+    return this.manualPostings.score(req.user.auth0_user_id, body);
   }
 
   @Post('postings/:postingId/score')

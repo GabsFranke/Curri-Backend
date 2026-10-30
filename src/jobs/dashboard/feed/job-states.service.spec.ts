@@ -22,6 +22,10 @@ type Where = Record<string, unknown>;
 function fakePrisma(rows: Row[], cvIds: string[]) {
   const matches = (row: Row, where: Where): boolean =>
     Object.entries(where).every(([key, condition]) => {
+      // `posting: { source }` reads the row's `source`, `jsearch` by default.
+      if (key === 'posting') {
+        return (row.source ?? 'jsearch') === (condition as Where).source;
+      }
       if (condition === null) return row[key] === null;
       if (typeof condition === 'object' && 'not' in condition) {
         return row[key] !== null;
@@ -35,6 +39,12 @@ function fakePrisma(rows: Row[], cvIds: string[]) {
         const hit = rows.filter((row) => matches(row, where));
         hit.forEach((row) => Object.assign(row, data));
         return Promise.resolve({ count: hit.length });
+      }),
+      deleteMany: jest.fn(({ where }: { where: Where }) => {
+        const kept = rows.filter((row) => !matches(row, where));
+        const count = rows.length - kept.length;
+        rows.splice(0, rows.length, ...kept);
+        return Promise.resolve({ count });
       }),
       findUnique: jest.fn(
         ({
@@ -189,6 +199,45 @@ describe('JobStatesService', () => {
       await expectJobNotFound(service[method](USER, FOREIGN_POSTING));
 
       expect(rows[1][column]).toEqual(expect.any(Date));
+    });
+  });
+
+  describe('unsave of a pasted posting', () => {
+    it('deletes its state row and answers the state as unsaved', async () => {
+      rows[0].source = 'manual';
+      rows[0].saved_at = FOUND_AT;
+
+      const response = await service.unsave(USER, POSTING);
+
+      expect(response.state.savedAt).toBeNull();
+      expect(rows).toHaveLength(1);
+      expect(rows[0].auth0_user_id).toBe(OTHER_USER);
+    });
+
+    it.each([
+      ['applied to', 'applied_at', FOUND_AT],
+      ['tailored a CV for', 'tailored_cv_id', 'cv-1'],
+    ])(
+      'keeps the row of one the user %s',
+      async (_what: string, column: string, value: unknown) => {
+        rows[0].source = 'manual';
+        rows[0].saved_at = FOUND_AT;
+        rows[0][column] = value;
+
+        await service.unsave(USER, POSTING);
+
+        expect(rows).toHaveLength(2);
+        expect(rows[0].saved_at).toBeNull();
+      },
+    );
+
+    it('keeps the row of a posting found by a search', async () => {
+      rows[0].saved_at = FOUND_AT;
+
+      await service.unsave(USER, POSTING);
+
+      expect(rows).toHaveLength(2);
+      expect(rows[0].saved_at).toBeNull();
     });
   });
 

@@ -116,60 +116,6 @@ export class EmailService {
   }
 
   /**
-   * Send confirmation email when user joins waitlist
-   * @param email - Recipient email address
-   * @param name - Optional recipient name
-   */
-  async sendConfirmationEmail(email: string, name?: string): Promise<void> {
-    this.logger.debug(`Sending confirmation email to ${email}`);
-
-    try {
-      const data: EmailTemplateData = { email, name };
-
-      // Load and compile templates
-      const htmlTemplate = await this.loadTemplate(
-        'confirmation-email',
-        'html',
-      );
-      const textTemplate = await this.loadTemplate('confirmation-email', 'txt');
-
-      const htmlContent = htmlTemplate(data);
-      const textContent = textTemplate(data);
-
-      // Send email
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const info: nodemailer.SentMessageInfo = await this.transporter.sendMail({
-        from: `"${this.fromName}" <${this.fromEmail}>`,
-        to: email,
-        subject: "You're on the Curri waitlist!",
-        text: textContent,
-        html: htmlContent,
-      });
-
-      this.logger.log(
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-        `Confirmation email sent to ${email}. Message ID: ${String(info.messageId)}`,
-      );
-
-      // Log preview URL for development
-      if (process.env.NODE_ENV === 'development') {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-        const previewUrl = nodemailer.getTestMessageUrl(info);
-        if (previewUrl) {
-          this.logger.log(`Preview URL: ${String(previewUrl)}`);
-        }
-      }
-    } catch (error) {
-      this.logger.error(
-        `Failed to send confirmation email to ${email}: ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      // Don't throw - we don't want email failures to break the waitlist submission
-      // The entry is already created, email is a nice-to-have
-    }
-  }
-
-  /**
    * Send invitation email with invite token
    * @param email - Recipient email address
    * @param token - Unique invite token

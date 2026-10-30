@@ -27,9 +27,17 @@ export const BOARD_STATS_RETRY_MS = 2 * 60_000;
  */
 export const BOARD_STATS_TRANSACTION_TIMEOUT_MS = 40_000;
 
-/** One company name of the visible jobs and how many of them it posted. */
-interface CompanyRow {
-  company: string;
+/** How many days of age the board stats' `ageHistogram` counts. */
+export const BOARD_AGE_HISTOGRAM_DAYS = 60;
+
+/**
+ * One row of the count: a company name of the visible jobs and how many of
+ * them it posted (`day` null), or a day of age and how many visible jobs
+ * are that old (`company` null).
+ */
+interface CountRow {
+  company: string | null;
+  day: number | null;
   jobs: number;
 }
 
@@ -41,7 +49,8 @@ interface CompanyRow {
  * reads rows, and merging duplicates is the list's job. With `checkedAt`,
  * the oldest last run of the warm company job board sites, so a stalled
  * site shows; a site switched off here ({@link boardSiteDisabled}) is left
- * out, since it will not run again.
+ * out, since it will not run again. With `ageHistogram`, the same jobs by
+ * age in days, for the home page's one dot per open job.
  *
  * Counted on the web service and kept per instance for
  * {@link BOARD_STATS_TTL_MS}: one count at a time (callers share it), in a
@@ -128,27 +137,41 @@ export class JobBoardStatsService implements OnApplicationBootstrap {
   }
 
   /**
-   * In one transaction whose reads stop after 30 s: the visible jobs
-   * grouped by company name (the job count is their sum), folded by
-   * {@link companyStackKey} in code, and the last runs of the warm sites
-   * not switched off here.
+   * In one transaction whose reads stop after 30 s, in one read: the
+   * visible jobs grouped by company name (the job count is their sum), folded by
+   * {@link companyStackKey} in code; the visible jobs by whole days of age
+   * (`coalesce(posted_at, first_seen_at)`, the board's own freshness, a
+   * future date as 0), the first {@link BOARD_AGE_HISTOGRAM_DAYS} days; and
+   * the last runs of the warm sites not switched off here.
    */
   private async count(now: Date): Promise<JobBoardStatsResponseDto> {
-    const visible = boardVisibleSql(
-      'p',
-      this.search.getPublicBoardSources(),
-      now,
-    );
+    const visible = boardVisibleSql('p', this.search.getPublicBoardSources());
     const disabled = BOARD_SITES.filter((site) => boardSiteDisabled(site));
     const { rows, sites } = await this.prisma.$transaction(
       async (tx) => {
         // A stuck read fails instead of holding every caller.
         await tx.$executeRaw`SET LOCAL statement_timeout = '30s'`;
-        const companies = await tx.$queryRaw<CompanyRow[]>(Prisma.sql`
-          SELECT p.company, count(*)::int AS jobs
-          FROM "user_content"."job_postings" p
-          WHERE ${visible}
-          GROUP BY p.company
+        // One scan: the visible jobs by company, then (rows with a day)
+        // by whole days of age.
+        const counted = await tx.$queryRaw<CountRow[]>(Prisma.sql`
+          WITH v AS (
+            SELECT p.company, coalesce(p.posted_at, p.first_seen_at) AS fresh_at
+            FROM "user_content"."job_postings" p
+            WHERE ${visible}
+          )
+          SELECT v.company, NULL::int AS day, count(*)::int AS jobs
+          FROM v
+          GROUP BY v.company
+          UNION ALL
+          SELECT NULL, a.day, count(*)::int
+          FROM (
+            SELECT GREATEST(0, floor(extract(epoch FROM (
+              ${now}::timestamptz AT TIME ZONE 'UTC' - v.fresh_at)) / 86400
+            ))::int AS day
+            FROM v
+          ) a
+          WHERE a.day < ${BOARD_AGE_HISTOGRAM_DAYS}
+          GROUP BY a.day
         `);
         const warm = await tx.boardIndexSite.findMany({
           where: {
@@ -158,16 +181,23 @@ export class JobBoardStatsService implements OnApplicationBootstrap {
           },
           select: { last_run_at: true },
         });
-        return { rows: companies, sites: warm };
+        return { rows: counted, sites: warm };
       },
       { timeout: BOARD_STATS_TRANSACTION_TIMEOUT_MS },
     );
 
     let jobs = 0;
     const companies = new Set<string>();
+    const ageHistogram = new Array<number>(BOARD_AGE_HISTOGRAM_DAYS).fill(0);
     for (const row of rows) {
+      if (typeof row.day === 'number') {
+        if (row.day >= 0 && row.day < BOARD_AGE_HISTOGRAM_DAYS) {
+          ageHistogram[row.day] = row.jobs;
+        }
+        continue;
+      }
       jobs += row.jobs;
-      const key = companyStackKey(row.company);
+      const key = companyStackKey(row.company ?? '');
       if (key !== null) {
         companies.add(key);
       }
@@ -181,6 +211,7 @@ export class JobBoardStatsService implements OnApplicationBootstrap {
       checkedAt:
         runs.length > 0 ? new Date(Math.min(...runs)).toISOString() : null,
       computedAt: now.toISOString(),
+      ageHistogram,
     };
   }
 }

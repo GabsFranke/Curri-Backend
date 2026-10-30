@@ -97,6 +97,7 @@ export class UpdatePublicationItemTool extends BaseCvTool {
       section: 'publications',
       content: (updatedCv.preview_content as CvPreviewContentType)
         ?.publications,
+      updated_at: updatedCv.updated_at.toISOString(),
     });
 
     return {

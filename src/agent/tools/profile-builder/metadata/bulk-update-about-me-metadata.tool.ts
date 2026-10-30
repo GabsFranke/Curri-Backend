@@ -1,17 +1,19 @@
 import { z } from 'zod';
 import { createUiAction } from '../../../dto/ui-action.factory';
 import { BaseMetadataTool } from './base-metadata-tool';
+import { itemMetadataSchema } from '../../../../profile-data/schemas/item-metadata.schema';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import { CreatorType } from '@prisma/client';
 import { JsonValue } from '@prisma/client/runtime/library';
 
 const bulkUpdateAboutMeMetadataSchema = z.object({
-  metadata: z
-    .record(z.unknown())
-    .describe(
-      'Metadata as object with key-value pairs to update in About Me. ' +
-        'Keys are field names (e.g., "languages", "experience_level"), values can be any JSON type.',
-    ),
+  metadata: itemMetadataSchema.describe(
+    'Metadata as object with key-value pairs to update in About Me. ' +
+      'Keys are field names (e.g., "languages", "experience_level"), values can be any JSON type. ' +
+      '"technologies" and "skills" are string arrays. "evidence" has one entry per highlight: ' +
+      '[{ "highlight": <0-based highlight index>, "skills": ["..."], "metric": "<number it proves, optional>" }]. ' +
+      'Short facts about the person are plain keys too, e.g. { "Work authorization": "EU citizen", "Notice period": "30 days" }.',
+  ),
 });
 
 export class BulkUpdateAboutMeMetadataTool extends BaseMetadataTool {
@@ -53,13 +55,10 @@ export class BulkUpdateAboutMeMetadataTool extends BaseMetadataTool {
       (currentData.metadata as Record<string, unknown>) || {};
     const normalizedMetadata = this.normalizeMetadata(existingMetadata);
 
-    // Update metadata (merge with existing)
+    // Update metadata (merge with existing, details rows as plain keys)
     const newData = {
       ...currentData,
-      metadata: {
-        ...normalizedMetadata,
-        ...metadata,
-      },
+      metadata: this.mergeAboutMeMetadata(normalizedMetadata, metadata),
     };
 
     // Create draft version

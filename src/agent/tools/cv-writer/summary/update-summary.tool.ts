@@ -55,6 +55,7 @@ export class UpdateSummaryTool extends BaseCvTool {
       cvId: args.cvId,
       section: 'summary',
       content: (updatedCv.preview_content as CvPreviewContentType)?.summary,
+      updated_at: updatedCv.updated_at.toISOString(),
     });
 
     return {

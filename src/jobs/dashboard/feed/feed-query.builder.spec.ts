@@ -5,6 +5,7 @@ import {
   MATCH_SCORE_VERSION,
   MATCH_SCORER_VERSION,
 } from '../../shared/matching/match-judge.reply';
+import { MANUAL_POSTING_SOURCE } from '../../shared/postings/posting.constants';
 import { FeedQueryDto } from './dto/feed.dto';
 import {
   FeedFlagRow,
@@ -36,6 +37,9 @@ function build(params: FeedQueryDto, termMatchIds?: string[]) {
   return buildFeedQuery(params, { userId: USER, now: NOW, termMatchIds });
 }
 
+/** Every Jobs For You list and count leaves pasted postings out. */
+const NOT_PASTED_WHERE = { posting: { source: { not: 'manual' } } };
+
 /** The `AND` conditions of a built query. */
 function conditionsOf(
   params: FeedQueryDto,
@@ -54,16 +58,6 @@ const NOT_STALE = {
     AND: [
       { OR: [{ posted_at: null }, { posted_at: { gte: daysAgo(90) } }] },
       { OR: [{ expires_at: null }, { expires_at: { gte: NOW } }] },
-      {
-        OR: [
-          { last_seen_at: { gte: daysAgo(14) } },
-          {
-            board_listings: {
-              some: { board: { last_read_at: { gte: daysAgo(14) } } },
-            },
-          },
-        ],
-      },
     ],
   },
 };
@@ -75,6 +69,8 @@ describe('buildFeedQuery', () => {
     expect(query).toEqual({
       where: {
         auth0_user_id: USER,
+        // Pasted postings belong to the New CV page, never to this feed.
+        ...NOT_PASTED_WHERE,
         AND: [{ hidden_at: null, applied_at: null }, POSTED_WITHIN_60],
       },
       orderBy: [
@@ -691,6 +687,7 @@ describe('feedViewWhere', () => {
   ])('%s: the view condition only (no date rule)', (view, condition) => {
     expect(feedViewWhere(USER, view)).toEqual({
       auth0_user_id: USER,
+      ...NOT_PASTED_WHERE,
       ...condition,
     });
   });
@@ -698,12 +695,14 @@ describe('feedViewWhere', () => {
   it('all: the jobs of the newest search run, when there is one', () => {
     expect(feedViewWhere(USER, 'all', 'run-2')).toEqual({
       auth0_user_id: USER,
+      ...NOT_PASTED_WHERE,
       hidden_at: null,
       applied_at: null,
       last_run_id: 'run-2',
     });
     expect(feedViewWhere(USER, 'saved', 'run-2')).toEqual({
       auth0_user_id: USER,
+      ...NOT_PASTED_WHERE,
       saved_at: { not: null },
     });
   });
@@ -722,9 +721,21 @@ describe('feedStackKey', () => {
 describe('feed counts', () => {
   it('saved, applied and hidden count the set timestamps of the user', () => {
     expect(feedCountWheres(USER)).toEqual({
-      saved: { auth0_user_id: USER, saved_at: { not: null } },
-      applied: { auth0_user_id: USER, applied_at: { not: null } },
-      hidden: { auth0_user_id: USER, hidden_at: { not: null } },
+      saved: {
+        auth0_user_id: USER,
+        ...NOT_PASTED_WHERE,
+        saved_at: { not: null },
+      },
+      applied: {
+        auth0_user_id: USER,
+        ...NOT_PASTED_WHERE,
+        applied_at: { not: null },
+      },
+      hidden: {
+        auth0_user_id: USER,
+        ...NOT_PASTED_WHERE,
+        hidden_at: { not: null },
+      },
     });
   });
 
@@ -732,6 +743,7 @@ describe('feed counts', () => {
     const startedAt = daysAgo(1);
     expect(newCountWhere(USER, startedAt)).toEqual({
       auth0_user_id: USER,
+      ...NOT_PASTED_WHERE,
       first_found_at: { gte: startedAt },
       seen_at: null,
       hidden_at: null,
@@ -775,27 +787,20 @@ describe('feed flags', () => {
   });
 
   describe('isStalePosting', () => {
-    it.each<[string, Date | null, Date, Date | null, boolean]>([
-      ['posted today, seen today', NOW, NOW, null, false],
-      ['no posted date, seen today', null, NOW, null, false],
-      ['posted 31 days ago', daysAgo(31), NOW, null, false],
-      ['posted 60 days ago', daysAgo(60), NOW, null, false],
-      ['posted 90 days ago exactly', daysAgo(90), NOW, null, false],
-      ['posted 91 days ago', daysAgo(91), NOW, null, true],
-      ['not seen for 14 days exactly', NOW, daysAgo(14), null, false],
-      ['not seen for 15 days', NOW, daysAgo(15), null, true],
-      ['no posted date, not seen for 20 days', null, daysAgo(20), null, true],
-      ['both stale', daysAgo(100), daysAgo(20), null, true],
-      ['expires tomorrow', NOW, NOW, daysAgo(-1), false],
-      ['expires right now', NOW, NOW, NOW, false],
-      ['expired yesterday', NOW, NOW, daysAgo(1), true],
-    ])('%s', (_label, postedAt, seenAt, expiresAt, expected) => {
+    it.each<[string, Date | null, Date | null, boolean]>([
+      ['posted today', NOW, null, false],
+      ['no posted date', null, null, false],
+      ['posted 31 days ago', daysAgo(31), null, false],
+      ['posted 60 days ago', daysAgo(60), null, false],
+      ['posted 90 days ago exactly', daysAgo(90), null, false],
+      ['posted 91 days ago', daysAgo(91), null, true],
+      ['expires tomorrow', NOW, daysAgo(-1), false],
+      ['expires right now', NOW, NOW, false],
+      ['expired yesterday', NOW, daysAgo(1), true],
+      ['no posted date, expired yesterday', null, daysAgo(1), true],
+    ])('%s', (_label, postedAt, expiresAt, expected) => {
       expect(
-        isStalePosting(
-          { posted_at: postedAt, expires_at: expiresAt },
-          seenAt,
-          NOW,
-        ),
+        isStalePosting({ posted_at: postedAt, expires_at: expiresAt }, NOW),
       ).toBe(expected);
     });
   });
@@ -906,6 +911,8 @@ describe('feed flags', () => {
         content_hash: 'hash-1',
         title: 'Engineer',
         company: 'Acme',
+        source: 'greenhouse',
+        external_id: 'job-1',
       },
     };
     const context = { fingerprint: 'fp-1' };
@@ -944,6 +951,25 @@ describe('feed flags', () => {
       [
         'scored with the pasted description',
         { custom_description: PASTED, match_content_hash: pastedHash },
+        null,
+      ],
+      [
+        'scored with the description pasted for a pasted posting (its hash holds the external id)',
+        {
+          custom_description: PASTED,
+          posting: {
+            ...scored.posting,
+            source: MANUAL_POSTING_SOURCE,
+            external_id: 'manual-ext-1',
+          },
+          match_content_hash: jobContentHash({
+            title: 'Engineer',
+            company: 'Acme',
+            description: PASTED,
+            source: MANUAL_POSTING_SOURCE,
+            id: 'manual-ext-1',
+          }),
+        },
         null,
       ],
       [

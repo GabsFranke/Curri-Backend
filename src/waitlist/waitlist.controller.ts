@@ -23,7 +23,6 @@ import {
 } from '@nestjs/swagger';
 import { WaitlistService } from './waitlist.service';
 import { LoggerService } from '../logger/logger.service';
-import { CreateWaitlistEntryDto } from './dto/create-waitlist-entry.dto';
 import { ApproveWaitlistEntriesDto } from './dto/approve-waitlist-entries.dto';
 import { Public } from '../common/decorators/public.decorator';
 import { ApiKeyAuth } from '../common/decorators/api-key-auth.decorator';
@@ -39,99 +38,6 @@ export class WaitlistController {
   ) {}
 
   // ==================== PUBLIC ENDPOINTS ====================
-
-  /**
-   * Check if waitlist is enabled
-   * GET /api/v1/waitlist/enabled
-   */
-  @Public()
-  @Get('enabled')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: 'Check if waitlist is enabled',
-    description: 'Returns whether the waitlist feature is currently enabled',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Waitlist enabled status',
-    schema: {
-      type: 'object',
-      properties: {
-        enabled: { type: 'boolean' },
-      },
-    },
-  })
-  isWaitlistEnabled(): { enabled: boolean } {
-    const enabled = this.waitlistService.isWaitlistEnabled();
-    this.logger.debug(`Waitlist enabled check: ${enabled}`);
-    return { enabled };
-  }
-
-  /**
-   * Submit to waitlist
-   * POST /api/v1/waitlist
-   */
-  @Public()
-  @Post()
-  @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({
-    summary: 'Submit to waitlist',
-    description: 'Create a new waitlist entry with email and optional name',
-  })
-  @ApiBody({ type: CreateWaitlistEntryDto })
-  @ApiResponse({
-    status: 201,
-    description: 'Successfully added to waitlist',
-    schema: {
-      type: 'object',
-      properties: {
-        id: { type: 'string', format: 'uuid' },
-        message: { type: 'string' },
-      },
-    },
-  })
-  @ApiResponse({
-    status: 400,
-    description: 'Invalid email format or missing required fields',
-  })
-  @ApiResponse({
-    status: 409,
-    description: 'Email already exists in waitlist',
-  })
-  async submitToWaitlist(
-    @Body() createDto: CreateWaitlistEntryDto,
-  ): Promise<{ id: string; message: string }> {
-    this.logger.log(
-      `Received waitlist submission request for email: ${createDto.email}`,
-    );
-
-    try {
-      const entry = await this.waitlistService.create(createDto);
-
-      this.logger.log(
-        `Successfully processed waitlist submission for email: ${createDto.email}`,
-      );
-
-      return {
-        id: entry.id,
-        message:
-          'Successfully added to waitlist. Check your email for confirmation.',
-      };
-    } catch (error) {
-      if (error instanceof ConflictException) {
-        this.logger.warn(
-          `Duplicate waitlist submission attempt for email: ${createDto.email}`,
-        );
-        throw error;
-      }
-
-      this.logger.error(
-        `Error processing waitlist submission for ${createDto.email}: ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      throw error;
-    }
-  }
 
   /**
    * Validate invite token

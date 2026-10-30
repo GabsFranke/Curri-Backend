@@ -8,12 +8,14 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { PassportStrategy } from '@nestjs/passport';
 import { Test } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { randomUUID } from 'crypto';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import request from 'supertest';
 import { AllExceptionsFilter } from '../common/filters/all-exceptions.filter';
 import { CvBulkService } from './cv-bulk.service';
 import { CvController } from './cv.controller';
+import { CvLineRewriteService } from './cv-line-rewrite.service';
 import { CvService } from './cv.service';
 
 const TEST_JWT_SECRET = 'cv-bulk-controller-spec-secret';
@@ -55,11 +57,14 @@ describe('CvController POST cvs/bulk (HTTP)', () => {
         .mockResolvedValue({ success: true, data: outcome }),
     };
     const moduleRef = await Test.createTestingModule({
+      // The app's global ThrottlerModule: the rewrite-line route's guard uses its storage.
+      imports: [ThrottlerModule.forRoot([{ ttl: 1000, limit: 1000 }])],
       controllers: [CvController],
       providers: [
         TestJwtStrategy,
         { provide: CvService, useValue: {} },
         { provide: CvBulkService, useValue: bulk },
+        { provide: CvLineRewriteService, useValue: {} },
       ],
     }).compile();
 

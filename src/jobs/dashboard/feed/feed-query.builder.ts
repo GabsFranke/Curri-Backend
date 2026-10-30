@@ -13,12 +13,12 @@ import {
   termConditionsSql,
 } from '../../shared/feed/posting-feed.query';
 import { MATCH_SCORER_VERSION } from '../../shared/matching/match-judge.reply';
-import { unseenSince } from '../../shared/postings/posting-seen';
 import { contentHashForUser } from '../core/custom-description.util';
 import type { DatePosted } from '../../dto/job-search-filters.dto';
 import {
   DAY_MS,
   DEFAULT_MAX_AGE_DAYS,
+  MANUAL_POSTING_SOURCE,
   STALE_POSTED_DAYS,
 } from '../../shared/postings/posting.constants';
 import {
@@ -129,6 +129,15 @@ export type FeedFlagRow = Pick<
 };
 
 /**
+ * Every Jobs For You list, facet and badge count leaves out the postings
+ * the user pasted ({@link MANUAL_POSTING_SOURCE}): they belong to the New
+ * CV page. A pasted posting's own detail and score still read by id.
+ */
+const NOT_PASTED = {
+  posting: { source: { not: MANUAL_POSTING_SOURCE } },
+} satisfies Prisma.UserJobStateWhereInput;
+
+/**
  * Feed `where`, `orderBy` and paging for one request (filters contract 2.4).
  * Pure: no I/O, every age rule measured from `ctx.now`.
  *
@@ -170,6 +179,7 @@ export function buildFeedQuery(
   return {
     where: {
       auth0_user_id: ctx.userId,
+      ...NOT_PASTED,
       AND: [
         viewCondition(view, ctx.searchRunId),
         ...datePostedConditions(params.datePosted, view, ctx.now),
@@ -230,7 +240,11 @@ export function feedViewWhere(
   view: FeedView,
   searchRunId?: string,
 ): Prisma.UserJobStateWhereInput {
-  return { auth0_user_id: userId, ...viewCondition(view, searchRunId) };
+  return {
+    auth0_user_id: userId,
+    ...NOT_PASTED,
+    ...viewCondition(view, searchRunId),
+  };
 }
 
 /**
@@ -247,6 +261,7 @@ export function newCountWhere(
 ): Prisma.UserJobStateWhereInput {
   return {
     auth0_user_id: userId,
+    ...NOT_PASTED,
     first_found_at: { gte: latestRunStartedAt },
     seen_at: null,
     hidden_at: null,
@@ -260,9 +275,13 @@ export function newCountWhere(
  */
 export function feedCountWheres(userId: string): FeedCountWheres {
   return {
-    saved: { auth0_user_id: userId, saved_at: { not: null } },
-    applied: { auth0_user_id: userId, applied_at: { not: null } },
-    hidden: { auth0_user_id: userId, hidden_at: { not: null } },
+    saved: { auth0_user_id: userId, ...NOT_PASTED, saved_at: { not: null } },
+    applied: {
+      auth0_user_id: userId,
+      ...NOT_PASTED,
+      applied_at: { not: null },
+    },
+    hidden: { auth0_user_id: userId, ...NOT_PASTED, hidden_at: { not: null } },
   };
 }
 
@@ -291,19 +310,16 @@ export function isNewState(
 
 /**
  * "May be closed" (D12): posted more than {@link STALE_POSTED_DAYS} days ago,
- * last seen (`seenAt`, the seen rule's `postingSeenAt`) before
- * {@link unseenSince}, or past the expiry date its provider set.
+ * or past the expiry date its provider set.
  */
 export function isStalePosting(
   posting: Pick<FeedFlagRow['posting'], 'posted_at' | 'expires_at'>,
-  seenAt: Date,
   now: Date,
 ): boolean {
   const postedBefore = daysBefore(now, STALE_POSTED_DAYS).getTime();
   return (
     (posting.posted_at !== null &&
       posting.posted_at.getTime() < postedBefore) ||
-    seenAt.getTime() < unseenSince(now).getTime() ||
     (posting.expires_at !== null &&
       posting.expires_at.getTime() < now.getTime())
   );
@@ -336,7 +352,12 @@ export type OutdatedRow = Pick<
   | 'match_content_hash'
   | 'match_scorer_version'
   | 'custom_description'
-> & { posting: Pick<JobPosting, 'title' | 'company' | 'content_hash'> };
+> & {
+  posting: Pick<
+    JobPosting,
+    'title' | 'company' | 'content_hash' | 'source' | 'external_id'
+  >;
+};
 
 /**
  * Why a stored score may be outdated (D13), or null when it is not (always

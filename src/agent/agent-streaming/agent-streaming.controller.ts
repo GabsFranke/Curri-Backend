@@ -40,6 +40,8 @@ import { ContentFactory } from '../services/content-factory.service';
 import {
   ActiveContext,
   hasContextChanged,
+  carryJobIntoLine,
+  contextFromInvoke,
 } from 'src/chat/interfaces/active-context.interface';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
@@ -163,6 +165,25 @@ export class AgentStreamingController {
       }
     }
 
+    // A list of context items also sets the single-item fields the tools read
+    if (invokeDto.context && typeof invokeDto.context === 'object') {
+      const raw = invokeDto.context as Record<string, unknown>;
+      if (
+        raw.items !== undefined &&
+        raw.items !== null &&
+        !Array.isArray(raw.items)
+      ) {
+        throw new HttpException(
+          'Invalid context format, items must be an array',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      const context = contextFromInvoke(raw);
+      invokeDto.context = context
+        ? (context as unknown as Record<string, unknown>)
+        : undefined;
+    }
+
     this.logger.log(
       `Context in DTO before session handling: ${JSON.stringify(invokeDto.context)}`,
     );
@@ -187,10 +208,20 @@ export class AgentStreamingController {
       },
       select: {
         id: true,
+        auth0_user_id: true,
         active_context: true,
         active_context_updated_at: true,
       },
     });
+
+    // Another user's session reads as missing; its context is never read or
+    // overwritten
+    if (existingSession && existingSession.auth0_user_id !== auth0UserId) {
+      this.logger.warn(
+        `Session ${invokeDto.session_id} does not belong to user ${auth0UserId}`,
+      );
+      throw new HttpException('Session not found', HttpStatus.NOT_FOUND);
+    }
 
     let contextChanged = false;
     let previousContext: ActiveContext | null = null;
@@ -198,6 +229,23 @@ export class AgentStreamingController {
     let contextAlreadyAddedInSession = false;
 
     if (!existingSession) {
+      // LangGraph loads the conversation saved under thread_id = session id.
+      // Every Prisma table keyed by a session id has a foreign key to its
+      // session row, but the checkpoint tables have neither that key nor an
+      // owner, and outlive a deleted account's session rows. A saved
+      // conversation with no session row is not the caller's.
+      const checkpointer =
+        await this.langGraphCheckpointerService.getCheckpointer();
+      const savedConversation = await checkpointer.getTuple({
+        configurable: { thread_id: invokeDto.session_id },
+      });
+      if (savedConversation) {
+        this.logger.warn(
+          `Session ${invokeDto.session_id} has a saved conversation but no session row; not creating it for user ${auth0UserId}`,
+        );
+        throw new HttpException('Session not found', HttpStatus.NOT_FOUND);
+      }
+
       // New session - create with active context
       this.logger.log(
         `Creating new session with context: ${JSON.stringify(invokeDto.context)}`,
@@ -222,10 +270,11 @@ export class AgentStreamingController {
     } else {
       // Existing session - check if context changed
       previousContext = existingSession.active_context as ActiveContext | null;
-      contextChanged = hasContextChanged(
+      const incomingContext = carryJobIntoLine(
         previousContext,
         invokeDto.context as unknown as ActiveContext,
       );
+      contextChanged = hasContextChanged(previousContext, incomingContext);
 
       // Check if context was already added in a previous message in this session
       // This prevents showing "Context Changed" on every message when context hasn't changed
@@ -249,17 +298,16 @@ export class AgentStreamingController {
         );
       }
 
-      if (contextChanged && invokeDto.context) {
+      if (contextChanged && incomingContext) {
         // Only update if there's new context to set (don't overwrite with null/undefined)
         await this.prisma.chatSession.update({
-          where: { id: invokeDto.session_id },
+          where: { id: invokeDto.session_id, auth0_user_id: auth0UserId },
           data: {
-            active_context:
-              invokeDto.context as unknown as Prisma.InputJsonValue,
+            active_context: incomingContext as unknown as Prisma.InputJsonValue,
             active_context_updated_at: new Date(),
           },
         });
-        activeContext = invokeDto.context as ActiveContext | null;
+        activeContext = incomingContext;
       } else {
         // Use existing session context if no new context provided
         activeContext = previousContext;

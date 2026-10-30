@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { createUiAction } from '../../../dto/ui-action.factory';
 import { BaseMetadataTool } from './base-metadata-tool';
+import {
+  droppedEvidenceNote,
+  itemMetadataSchema,
+} from '../../../../profile-data/schemas/item-metadata.schema';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import { CreatorType } from '@prisma/client';
 import { JsonValue } from '@prisma/client/runtime/library';
@@ -20,12 +24,12 @@ const bulkAddSectionMetadataSchema = z.object({
   canonicalId: z
     .string()
     .describe('The canonical ID of the specific item in the section'),
-  metadata: z
-    .record(z.unknown())
-    .describe(
-      'Metadata as object with key-value pairs to add to the item. ' +
-        'Keys are field names (e.g., "technologies", "skills"), values can be any JSON type.',
-    ),
+  metadata: itemMetadataSchema.describe(
+    'Metadata as object with key-value pairs to add to the item. ' +
+      'Keys are field names (e.g., "technologies", "skills"), values can be any JSON type. ' +
+      '"technologies" and "skills" are string arrays. "evidence" has one entry per highlight: ' +
+      '[{ "highlight": <0-based highlight index>, "skills": ["..."], "metric": "<number it proves, optional>" }].',
+  ),
 });
 
 export class BulkAddSectionMetadataTool extends BaseMetadataTool {
@@ -50,6 +54,7 @@ export class BulkAddSectionMetadataTool extends BaseMetadataTool {
     >;
 
     const prismaSection = this.getSectionType(sectionType);
+    await this.assertItemExists(prismaSection, canonicalId);
 
     // Get existing data (check drafts first, then active)
     let currentData: Record<string, unknown> = {};
@@ -88,10 +93,10 @@ export class BulkAddSectionMetadataTool extends BaseMetadataTool {
     // Merge new metadata into existing metadata
     const newData = {
       ...currentData,
-      metadata: {
-        ...((currentData.metadata as Record<string, unknown>) || {}),
-        ...metadata,
-      },
+      metadata: this.mergeItemMetadata(
+        (currentData.metadata as Record<string, unknown>) || {},
+        metadata,
+      ),
     };
 
     // Create draft version
@@ -123,7 +128,10 @@ export class BulkAddSectionMetadataTool extends BaseMetadataTool {
       .map(([key, value]) => `${key}: ${String(value)}`)
       .join(', ');
 
-    const summary = `Added ${fieldCount} metadata field(s) (${fieldsSummary}) to ${sectionType} item as draft`;
+    const summary = `Added ${fieldCount} metadata field(s) (${fieldsSummary}) to ${sectionType} item as draft${droppedEvidenceNote(
+      metadata.evidence,
+      Array.isArray(currentData.highlights) ? currentData.highlights.length : 0,
+    )}`;
 
     return { summary, uiAction };
   }

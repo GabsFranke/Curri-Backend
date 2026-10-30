@@ -96,6 +96,7 @@ export class UpdateExperienceItemTool extends BaseCvTool {
       cvId: args.cvId,
       section: 'experience',
       content: (updatedCv.preview_content as CvPreviewContentType)?.experience,
+      updated_at: updatedCv.updated_at.toISOString(),
     });
 
     return {

@@ -35,6 +35,7 @@ Contains raw facts extracted from text:
 - \`section_type\`: Which section the facts belong to
 - \`canonical_id\`: The item ID (if updating existing item)
 - \`facts\`: Array of fact categories with either \`items\` (string array) or \`structured_items\` (key-value pairs)
+- \`evidence\` (optional): Per-highlight skills and metric, pointing at the item's highlights by index
 
 **Converting FactExtractor Format to Metadata:**
 
@@ -47,6 +48,9 @@ When you receive extracted facts, convert them to metadata format following thes
 2. **For structured_items** (e.g., category "metrics" with structured_items [key: "team_size", value: "5"]):
    - Convert each structured item to a separate metadata entry
    - Example: key "team_size" with value "5"
+
+3. **For evidence** (per-highlight skills and metric, e.g. [{"highlight": 0, "skills": ["Kubernetes"], "metric": "60% faster deployments"}]):
+   - Store it unchanged as the metadata key "evidence"
 
 **Example:** If FactExtractor sends facts with category "skills" and items ["Python", "JavaScript", "TypeScript"], you convert this to ONE metadata entry with key "skills" and value ["Python", "JavaScript", "TypeScript"]. Never create three separate entries with the same key.
 

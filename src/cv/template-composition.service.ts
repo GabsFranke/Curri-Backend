@@ -5,6 +5,31 @@ import type { StyleVariables } from './style-generation.service';
 import { StyleGenerationService } from './style-generation.service';
 import { LoggerService } from '../logger/logger.service';
 
+/** Every section a layout can place, in the order of the default outline. */
+const SECTION_KEYS = [
+  'about_me',
+  'summary',
+  'experience',
+  'education',
+  'projects',
+  'skills',
+  'certifications',
+  'awards',
+  'publications',
+  'volunteer_experience',
+  'languages',
+];
+
+/** A layout's section placeholder: {{#> section "experience"}}{{/section}}. */
+const PLACEHOLDER = new RegExp(
+  `\\{\\{#>\\s*section\\s+"(${SECTION_KEYS.join('|')})"\\s*\\}\\}\\{\\{\\/section\\}\\}`,
+  'g',
+);
+
+/** What may sit between two sections of a run: whitespace and comments. */
+const RUN_GAP =
+  /^(?:\s|<!--[\s\S]*?-->|\{\{!--[\s\S]*?--\}\}|\{\{![^}]*\}\})*$/;
+
 export interface ComposedTemplate {
   html: string;
   css: string;
@@ -49,46 +74,11 @@ export class TemplateCompositionService {
     }
 
     // 2. Replace section placeholders with wrapped content
-    let html = template.layout_html || '';
     const sections = (template.sections as Record<string, string>) || {};
-    const emptySections: string[] = [];
-
-    // List of all required sections
-    const REQUIRED_SECTIONS = [
-      'about_me',
-      'summary',
-      'experience',
-      'education',
-      'projects',
-      'skills',
-      'certifications',
-      'awards',
-      'publications',
-      'volunteer_experience',
-      'languages',
-    ];
-
-    for (const sectionName of REQUIRED_SECTIONS) {
-      // Use regex to handle whitespace variations in placeholders
-      const placeholderRegex = new RegExp(
-        `\\{\\{#>\\s*section\\s+"${sectionName}"\\s*\\}\\}\\{\\{\\/section\\}\\}`,
-        'g',
-      );
-      const sectionContent = sections[sectionName] || '';
-
-      if (!sectionContent || sectionContent.trim() === '') {
-        emptySections.push(sectionName);
-        // Replace with empty wrapped section
-        const wrapped = `{{#render_section "${sectionName}"}}{{/render_section}}`;
-        html = html.replace(placeholderRegex, wrapped);
-      } else {
-        // Replace with wrapped section content
-        // Escape $ characters in section content to prevent String.replace() interpretation
-        const escapedContent = sectionContent.replace(/\$/g, '$$$$');
-        const wrapped = `{{#render_section "${sectionName}"}}${escapedContent}{{/render_section}}`;
-        html = html.replace(placeholderRegex, wrapped);
-      }
-    }
+    const emptySections = SECTION_KEYS.filter(
+      (name) => !sections[name] || sections[name].trim() === '',
+    );
+    const html = this.composeSections(template.layout_html || '', sections);
 
     // 3. Combine CSS layers
     const styleVariables =
@@ -136,6 +126,68 @@ export class TemplateCompositionService {
           .filter((v) => v !== ''),
       },
     };
+  }
+
+  /**
+   * Put each section's content in place of its placeholder, wrapped in
+   * render_section (which hides it when it is off or empty). Placeholders
+   * with only whitespace or comments between them form a run, one column's
+   * sections: each section of a run becomes an inline partial, and the run
+   * renders them through ordered_sections, in the CV's section_order. With
+   * no section_order a run renders in the layout's order, as before. A run
+   * keeps the text between its sections with the section that follows it.
+   * Its partials carry the run's index, so a section placed in two runs
+   * renders each run's own content.
+   */
+  private composeSections(
+    layout: string,
+    sections: Record<string, string>,
+  ): string {
+    const wrap = (name: string) => {
+      const content = sections[name] || '';
+      // Escaping is not needed: the content is concatenated, never passed to String.replace().
+      return `{{#render_section "${name}"}}${content.trim() === '' ? '' : content}{{/render_section}}`;
+    };
+
+    const runs: RegExpExecArray[][] = [];
+    for (const match of layout.matchAll(PLACEHOLDER)) {
+      const run = runs[runs.length - 1];
+      const previous = run?.[run.length - 1];
+      const between = previous
+        ? layout.slice(previous.index + previous[0].length, match.index)
+        : null;
+      const joins =
+        between !== null &&
+        RUN_GAP.test(between) &&
+        !run.some((item) => item[1] === match[1]);
+      if (joins) run.push(match);
+      else runs.push([match]);
+    }
+
+    let html = '';
+    let cursor = 0;
+    runs.forEach((run, runIndex) => {
+      html += layout.slice(cursor, run[0].index);
+      if (run.length === 1) {
+        html += wrap(run[0][1]);
+      } else {
+        run.forEach((match, i) => {
+          const before =
+            i === 0
+              ? ''
+              : layout.slice(
+                  run[i - 1].index + run[i - 1][0].length,
+                  match.index,
+                );
+          html += `{{#*inline "cv_section_${match[1]}_${runIndex}"}}${before}${wrap(match[1])}{{/inline}}`;
+        });
+        const keys = run.map((match) => match[1]).join(',');
+        html += `{{#each (ordered_sections "${keys}" ${runIndex})}}{{> (lookup . "partial") ..}}{{/each}}`;
+      }
+      const last = run[run.length - 1];
+      cursor = last.index + last[0].length;
+    });
+    return html + layout.slice(cursor);
   }
 
   /**

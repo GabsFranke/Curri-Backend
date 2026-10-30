@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createSendMessageTool } from '../send-specialist-message.tool';
+import { highlightEvidenceSchema } from '../../../../profile-data/schemas/item-metadata.schema';
 
 /**
  * Schema for a single fact category
@@ -47,6 +48,14 @@ const itemFactsSchema = z.object({
     .describe(
       'Array of fact categories extracted from this specific item. ' +
         'Each category can contain either simple items (strings) or structured items (key-value pairs).',
+    ),
+  evidence: z
+    .array(highlightEvidenceSchema)
+    .optional()
+    .describe(
+      "One entry per highlight of this item that shows skills or proves a number: highlight is the 0-based index into the item's existing highlights, " +
+        'skills are the skills that highlight shows, metric is the number it proves (only when the highlight contains a number). ' +
+        'Omit when the item has no highlights.',
     ),
 });
 

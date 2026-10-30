@@ -93,6 +93,9 @@ export class JobTailorService {
             description: true,
             url: true,
             content_hash: true,
+            // A pasted posting's content hash holds its external id
+            source: true,
+            external_id: true,
           },
         },
       },
@@ -221,7 +224,10 @@ export class JobTailorService {
    * rather than failing the tailor.
    */
   private async cachedRoleCategory(
-    posting: Pick<JobPosting, 'title' | 'company' | 'content_hash'>,
+    posting: Pick<
+      JobPosting,
+      'title' | 'company' | 'content_hash' | 'source' | 'external_id'
+    >,
     customDescription: string | null,
   ): Promise<RoleCategory | null> {
     try {

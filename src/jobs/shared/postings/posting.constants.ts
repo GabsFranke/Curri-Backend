@@ -12,6 +12,14 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 /** Longest stored posting description, the same cap providers apply. */
 export const POSTING_DESCRIPTION_MAX_CHARS = 12_000;
 
+/**
+ * Source of a posting a user pasted (`POST dashboard/jobs/postings/manual`).
+ * Private to that user: its `external_id` hashes their id, no provider has
+ * this source, and the public board, the Jobs For You lists, the public
+ * detail and board discovery never read it.
+ */
+export const MANUAL_POSTING_SOURCE = 'manual';
+
 /** Query-log freshness when `JOBS_QUERY_LOG_TTL_MINUTES` is unset or invalid. */
 export const DEFAULT_QUERY_LOG_TTL_MINUTES = 15;
 
@@ -82,14 +90,11 @@ export const QUERY_LOG_RETENTION_DAYS = 7;
  */
 export const POSTING_RETENTION_DAYS = 90;
 
-/** A posting posted longer ago than this is "May be closed" (D12). */
-export const STALE_POSTED_DAYS = 90;
-
 /**
- * A posting not seen for this long (the seen rule, `posting-seen.ts`) is
- * "May be closed" (D12).
+ * A posting posted longer ago than this, or past its `expires_at`, is "May
+ * be closed" (D12).
  */
-export const STALE_UNSEEN_DAYS = 14;
+export const STALE_POSTED_DAYS = 90;
 
 /** The default feed hides postings posted longer ago than this. */
 export const DEFAULT_MAX_AGE_DAYS = 60;

@@ -95,7 +95,8 @@ export class SubscriptionService {
         tier: 'FREE' as SubscriptionTier,
         monthlyCreditsCents: 0,
         pricePerMonth: 0,
-        description: 'Subscribe or Purchase credits to unlock all the features',
+        description:
+          'Buy credits when you need them, or subscribe for bonus credits',
       };
     }
 
@@ -211,7 +212,8 @@ export class SubscriptionService {
         return 'ACTIVE';
       case 'cancelled':
       case 'canceled':
-        return 'CANCELED';
+        // Still running until ends_at; cancel_at_period_end tracks the cancellation
+        return 'ACTIVE';
       case 'on_trial':
         return 'TRIALING';
       case 'past_due':

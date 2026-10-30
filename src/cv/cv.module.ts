@@ -31,6 +31,9 @@ import { TemplateCompositionService } from './template-composition.service';
 import { ThumbnailController } from './thumbnail.controller';
 import { CvFacetBackfillService } from './cv-facet-backfill.service';
 import { CvBulkService } from './cv-bulk.service';
+import { CvLineRewriteService } from './cv-line-rewrite.service';
+import { BillingModule } from '../billing/billing.module';
+import { LlmProxyModule } from '../llm-proxy/llm-proxy.module';
 
 import { LoggerModule } from 'src/logger/logger.module';
 
@@ -40,6 +43,8 @@ import { LoggerModule } from 'src/logger/logger.module';
     StorageModule, // To access StorageService via its exported token
     // DatabaseModule, // Only if PrismaService is scoped and exported by DatabaseModule
     LoggerModule,
+    BillingModule,
+    LlmProxyModule,
   ],
   controllers: [
     TemplatesController,
@@ -58,6 +63,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     ThumbnailDebounceService,
     CvService,
     CvBulkService,
+    CvLineRewriteService,
     ApplicationsService,
     TemplatePreviewService,
     HandlebarsService,

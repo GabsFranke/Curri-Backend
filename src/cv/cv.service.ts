@@ -48,6 +48,25 @@ import {
 import type { RoleCategory } from '../jobs/shared/types/job-requirements.types';
 import { cvSeniority } from './cv-seniority.util';
 
+/**
+ * A client's `expected_updated_at` is no longer the CV's revision: another tab
+ * or the agent saved first. Unlike the lock conflict inside a write, retrying
+ * cannot help, so it is never retried.
+ */
+class CvChangedElsewhereException extends ConflictException {
+  constructor() {
+    super('This CV changed elsewhere.');
+  }
+}
+
+/** True when the client named a revision (ms precision) that is not the current one. */
+const isStaleRevision = (current: Date, expected?: string): boolean =>
+  !!expected && new Date(expected).getTime() !== current.getTime();
+
+const isRecordNotFound = (error: unknown): boolean =>
+  error instanceof Prisma.PrismaClientKnownRequestError &&
+  error.code === 'P2025';
+
 /** Reads and conditional writes `updateCvStatus` tries before a 409. */
 const CV_STATUS_WRITE_ATTEMPTS = 3;
 
@@ -291,6 +310,8 @@ export class CvService {
     payload: {
       preview_content?: DeepPartial<CvPreviewContentType>;
       section_metadata?: DeepPartial<SectionMetadataRecord>;
+      /** The `updated_at` the client last saw; a different one is a 409. */
+      expected_updated_at?: string;
     },
     maxRetries = 3,
   ): Promise<Result<CvMetadata, HttpException>> {
@@ -305,7 +326,6 @@ export class CvService {
             where: { id: cvId, auth0_user_id },
             select: {
               preview_content: true,
-              section_metadata: true,
               updated_at: true,
             },
           });
@@ -314,6 +334,12 @@ export class CvService {
             throw new NotFoundException(
               `CV with ID "${cvId}" not found for this user.`,
             );
+          }
+
+          if (
+            isStaleRevision(existingCv.updated_at, payload.expected_updated_at)
+          ) {
+            throw new CvChangedElsewhereException();
           }
 
           const dataToUpdate: Prisma.CvMetadataUpdateInput = {};
@@ -327,15 +353,10 @@ export class CvService {
           }
 
           if (payload.section_metadata) {
-            const currentSectionMetadata =
-              (existingCv.section_metadata as SectionMetadataRecord) || {};
-            const newSectionMetadata = merge(
-              {},
-              currentSectionMetadata,
-              payload.section_metadata,
-            );
+            // Like preview_content, the frontend sends the whole section
+            // metadata, so replace it (a merge could never remove a key)
             dataToUpdate.section_metadata =
-              newSectionMetadata as Prisma.JsonObject;
+              payload.section_metadata as Prisma.JsonObject;
           }
 
           if (Object.keys(dataToUpdate).length === 0) {
@@ -375,7 +396,11 @@ export class CvService {
 
         return success(result as CvMetadata);
       } catch (error) {
-        if (error instanceof ConflictException && attempt < maxRetries) {
+        if (
+          error instanceof ConflictException &&
+          !(error instanceof CvChangedElsewhereException) &&
+          attempt < maxRetries
+        ) {
           this.logger.warn(
             `Optimistic lock conflict for CV ${cvId}, attempt ${attempt}/${maxRetries}. Retrying...`,
           );
@@ -1061,7 +1086,20 @@ export class CvService {
         );
       }
 
-      return success(cvWithTemplate as unknown as CvWithTemplateDto);
+      const posting_id = await this.postingIdForCv(auth0_user_id, cvId).catch(
+        (error: Error) => {
+          // LoggerService.warn takes no trace, so the stack rides in the object
+          this.logger.warn({
+            message: `Could not resolve the posting for CV ${cvId}: ${error.message}`,
+            stack: error.stack,
+          });
+          return null;
+        },
+      );
+      return success({
+        ...cvWithTemplate,
+        posting_id,
+      } as unknown as CvWithTemplateDto);
     } catch (error) {
       this.logger.error(
         `Error fetching CV with template for ID ${cvId}: ${
@@ -1075,6 +1113,30 @@ export class CvService {
         ),
       );
     }
+  }
+
+  /**
+   * The Jobs posting a CV was made for: the latest posting a tailor wrote onto
+   * it (`UserJobState.tailored_cv_id`), else the posting its applications were
+   * made from when they name just one. Null when neither does.
+   */
+  async postingIdForCv(
+    auth0_user_id: string,
+    cvId: string,
+  ): Promise<string | null> {
+    const tailored = await this.prisma.userJobState.findFirst({
+      where: { auth0_user_id, tailored_cv_id: cvId },
+      orderBy: { updated_at: 'desc' },
+      select: { posting_id: true },
+    });
+    if (tailored) return tailored.posting_id;
+    const applications = await this.prisma.cvApplication.findMany({
+      where: { auth0_user_id, cv_metadata_id: cvId, posting_id: { not: null } },
+      distinct: ['posting_id'],
+      select: { posting_id: true },
+      take: 2,
+    });
+    return applications.length === 1 ? applications[0].posting_id : null;
   }
 
   async generateAndStorePdf(
@@ -1120,6 +1182,7 @@ export class CvService {
       const cvDataForTemplate = {
         ...(cvMetadata.preview_content as object),
         section_visibility: cvMetadata.section_visibility,
+        section_order: cvMetadata.section_order,
         section_metadata: cvMetadata.section_metadata,
       };
 
@@ -1328,6 +1391,39 @@ export class CvService {
     }
   }
 
+  /**
+   * `cvMetadata.update`, refusing with a 409 when the client named a revision
+   * (`expected`) that is not the CV's current one. The write itself is
+   * conditional on the revision just read, so a save landing between that read
+   * and this write is refused too. Without `expected` it is a plain update.
+   */
+  private async updateGuardedByRevision(
+    auth0_user_id: string,
+    cvId: string,
+    current: Date,
+    expected: string | undefined,
+    data: Prisma.CvMetadataUncheckedUpdateInput | Prisma.CvMetadataUpdateInput,
+  ): Promise<CvMetadata> {
+    if (!expected) {
+      return this.prisma.cvMetadata.update({
+        where: { id: cvId, auth0_user_id },
+        data,
+      });
+    }
+    if (isStaleRevision(current, expected)) {
+      throw new CvChangedElsewhereException();
+    }
+    try {
+      return await this.prisma.cvMetadata.update({
+        where: { id: cvId, auth0_user_id, updated_at: current },
+        data,
+      });
+    } catch (error) {
+      if (isRecordNotFound(error)) throw new CvChangedElsewhereException();
+      throw error;
+    }
+  }
+
   async updateCvMetadata(
     auth0_user_id: string,
     cvId: string,
@@ -1360,16 +1456,19 @@ export class CvService {
         }
       }
 
-      const updatedCv = await this.prisma.cvMetadata.update({
-        where: { id: cvId, auth0_user_id },
-        data: {
+      const updatedCv = await this.updateGuardedByRevision(
+        auth0_user_id,
+        cvId,
+        existingCv.updated_at,
+        updateDto.expected_updated_at,
+        {
           ...(updateDto.cv_name && { cv_name: updateDto.cv_name }),
           ...(updateDto.is_favorite !== undefined && {
             is_favorite: updateDto.is_favorite,
           }),
           ...(updateDto.template_id && { template_id: updateDto.template_id }),
         },
-      });
+      );
       return success(updatedCv);
     } catch (error) {
       if (error instanceof HttpException) {
@@ -1481,10 +1580,13 @@ export class CvService {
             : updateDto.last_downloaded_at;
       }
 
-      const updatedCv = await this.prisma.cvMetadata.update({
-        where: { id: cvId, auth0_user_id },
-        data: dataToUpdate,
-      });
+      const updatedCv = await this.updateGuardedByRevision(
+        auth0_user_id,
+        cvId,
+        existingCv.updated_at,
+        updateDto.expected_updated_at,
+        dataToUpdate,
+      );
       return success(updatedCv);
     } catch (error) {
       if (error instanceof HttpException) {
@@ -1632,14 +1734,17 @@ export class CvService {
     }
   }
 
-  // New: Update CV customization (style_overrides and section_visibility) and optional template switch
+  // New: Update CV customization (style_overrides, section_visibility, section_order) and optional template switch
   async updateCvCustomization(
     auth0_user_id: string,
     cvId: string,
     customization: {
       style_overrides?: Record<string, unknown>;
       section_visibility?: Record<string, boolean>;
+      section_order?: string[];
       template_id?: string;
+      /** The `updated_at` the client last saw; a different one is a 409. */
+      expected_updated_at?: string;
     },
   ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
@@ -1661,25 +1766,13 @@ export class CvService {
         );
       }
 
-      // The incoming customization.style_overrides is a partial patch.
-      // However, if the template is being changed, we should reset style_overrides
-      // to avoid applying old customizations to the new template.
-      let mergedStyleOverrides: Record<string, unknown>;
-
-      if (
-        customization.template_id &&
-        customization.template_id !== existingCv.template_id
-      ) {
-        // Template is changing - use only the incoming style_overrides (typically empty)
-        mergedStyleOverrides = customization.style_overrides || {};
-      } else {
-        // Same template - merge with existing overrides
-        mergedStyleOverrides = merge(
-          {},
-          existingCv.style_overrides || {},
-          customization.style_overrides || {},
-        );
-      }
+      // The frontend always sends the whole style_overrides object, so it
+      // replaces the stored one (a merge could never remove a key or reset to
+      // the template). A template change likewise uses only the incoming
+      // overrides, so old customizations never apply to the new template.
+      const templateChanging =
+        !!customization.template_id &&
+        customization.template_id !== existingCv.template_id;
 
       // Validate template switch if provided
       if (customization.template_id) {
@@ -1709,14 +1802,23 @@ export class CvService {
         dataToUpdate.section_visibility =
           customization.section_visibility as unknown as Prisma.JsonObject;
       }
-      // Always update style_overrides with the merged result
-      dataToUpdate.style_overrides =
-        mergedStyleOverrides as unknown as Prisma.JsonObject;
+      if (customization.section_order) {
+        dataToUpdate.section_order = customization.section_order;
+      }
+      if (customization.style_overrides) {
+        dataToUpdate.style_overrides =
+          customization.style_overrides as unknown as Prisma.JsonObject;
+      } else if (templateChanging) {
+        dataToUpdate.style_overrides = {};
+      }
 
-      const updatedCv = await this.prisma.cvMetadata.update({
-        where: { id: cvId, auth0_user_id },
-        data: dataToUpdate,
-      });
+      const updatedCv = await this.updateGuardedByRevision(
+        auth0_user_id,
+        cvId,
+        existingCv.updated_at,
+        customization.expected_updated_at,
+        dataToUpdate,
+      );
 
       // Trigger debounced thumbnail generation after user manual style changes
       this.thumbnailDebounceService.scheduleCvThumbnailGeneration(
@@ -1863,6 +1965,10 @@ export class CvService {
             originalCv.section_visibility === null
               ? Prisma.JsonNull
               : originalCv.section_visibility,
+          section_order:
+            originalCv.section_order === null
+              ? Prisma.JsonNull
+              : originalCv.section_order,
           section_metadata:
             originalCv.section_metadata === null
               ? Prisma.JsonNull
@@ -1996,6 +2102,7 @@ export class CvService {
       const cvDataForTemplate = {
         ...(cvWithTemplate.preview_content as object),
         section_visibility: cvWithTemplate.section_visibility,
+        section_order: cvWithTemplate.section_order,
         section_metadata: cvWithTemplate.section_metadata,
       };
 
