@@ -1,11 +1,9 @@
 /**
- * Real-database checks of the seen rule (`posting-seen.ts`): its Prisma,
- * SQL and in-code forms agree on 13 postings at three cutoffs (a 404 read
- * moves a board's last read, a failed read does not); the daily cleanup
- * never deletes a posting a board lists, however long ago its board was
- * read; and on 300,000 postings and listings the feed's `hideStale` and
- * the SQL form reach `board_listings` only by a probe of
- * `board_listings_posting_id_idx` per row.
+ * Real-database checks of the seen rule (`posting-seen.ts`): its Prisma
+ * and in-code forms agree on 13 postings at three cutoffs (a 404 read
+ * moves a board's last read, a failed read does not); and the daily
+ * cleanup never deletes a posting a board lists, however long ago its
+ * board was read.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -18,22 +16,15 @@
  * called.
  */
 import { randomUUID } from 'crypto';
-import { Prisma, PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
-import { buildFeedQuery } from '../../dashboard/feed/feed-query.builder';
 import { BoardPostingsStore } from '../boards/board-postings.store';
 import type { BoardSite } from '../boards/board-sites';
 import type { ExchangeRatesService } from '../currency/exchange-rates.service';
 import { usdConverter } from '../currency/usd-converter';
 import { JobPostingsService } from './job-postings.service';
-import {
-  boardSeenAt,
-  postingSeenAt,
-  seenSinceSql,
-  seenSinceWhere,
-  unseenSince,
-} from './posting-seen';
+import { boardSeenAt, postingSeenAt, seenSinceWhere } from './posting-seen';
 
 jest.setTimeout(600_000);
 
@@ -47,32 +38,8 @@ if (!/^postgresql:\/\/[^@\s]+@localhost:5899\/curri_jobs_test$/.test(DB_URL)) {
 const RUN = randomUUID().slice(0, 8);
 /** The site of this file's boards and the source of its postings. */
 const SITE = `zz-seen-test-${RUN}` as BoardSite;
-const BULK = `zz-seen-test-${RUN}-bulk` as BoardSite;
 const USER = `auth0|seen-test-${RUN}`;
 const DAY = 24 * 60 * 60 * 1000;
-
-/** Every node of an `EXPLAIN (FORMAT JSON)` plan, subplans included. */
-function planNodes(
-  node: Record<string, unknown>,
-): Array<Record<string, unknown>> {
-  const children = (node.Plans as Array<Record<string, unknown>>) ?? [];
-  return [node, ...children.flatMap(planNodes)];
-}
-
-/** A logged Prisma query with its parameters written in as literals. */
-function inlined(query: string, params: string): string {
-  const values = JSON.parse(params) as Array<string | number | boolean | null>;
-  return query.replace(/\$(\d+)/g, (_match, n: string) => {
-    const value = values[Number(n) - 1];
-    if (value === null) {
-      return 'NULL';
-    }
-    if (typeof value === 'number' || typeof value === 'boolean') {
-      return String(value);
-    }
-    return `'${value.replace(/'/g, "''")}'`;
-  });
-}
 
 describe('the seen rule on a real database (5899)', () => {
   const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
@@ -136,15 +103,15 @@ describe('the seen rule on a real database (5899)', () => {
     await prisma.appUser.deleteMany({ where: { auth0_user_id: USER } });
     // Cascades to their listings.
     await prisma.jobPosting.deleteMany({
-      where: { source: { in: [SITE, BULK] } },
+      where: { source: SITE },
     });
     await prisma.companyBoard.deleteMany({
-      where: { site: { in: [SITE, BULK] } },
+      where: { site: SITE },
     });
     await prisma.$disconnect();
   });
 
-  it('the Prisma, SQL and in-code forms agree on 13 postings at three cutoffs', async () => {
+  it('the Prisma and in-code forms agree on 13 postings at three cutoffs', async () => {
     const b1 = await board('read-1', 1);
     const b13 = await board('read-13', 13);
     const b15 = await board('read-15', 15);
@@ -158,8 +125,7 @@ describe('the seen rule on a real database (5899)', () => {
     const ids: Record<string, string> = {
       search1: await posting('search1', daysAgo(1)),
       search13: await posting('search13', daysAgo(13)),
-      // 6 hours inside the 14-day cutoff: read in a far time zone without
-      // the UTC conversion, it would fall 8 hours outside it.
+      // 6 hours inside the 14-day cutoff.
       search14Less6h: await posting(
         'search14Less6h',
         new Date(daysAgo(14).getTime() + 6 * 60 * 60 * 1000),
@@ -240,18 +206,6 @@ describe('the seen rule on a real database (5899)', () => {
         where: { AND: [{ source: SITE }, seenSinceWhere(since)] },
         select: { id: true },
       });
-      const viaSql = await prisma.$queryRaw<Array<{ id: string }>>(
-        Prisma.sql`SELECT p.id FROM "user_content"."job_postings" p
-                   WHERE p.source = ${SITE} AND ${seenSinceSql('p', since)}`,
-      );
-      // The SQL form compares in UTC whatever the session's time zone.
-      const viaSqlFarZone = await prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SET LOCAL TIME ZONE 'Pacific/Kiritimati'`;
-        return tx.$queryRaw<Array<{ id: string }>>(
-          Prisma.sql`SELECT p.id FROM "user_content"."job_postings" p
-                     WHERE p.source = ${SITE} AND ${seenSinceSql('p', since)}`,
-        );
-      });
       const inCode = stored.filter(
         (row) =>
           postingSeenAt(row.last_seen_at, fromBoards.get(row.id)).getTime() >=
@@ -259,11 +213,8 @@ describe('the seen rule on a real database (5899)', () => {
       );
 
       expect([days, names(viaPrisma)]).toEqual([days, seen]);
-      expect([days, names(viaSql)]).toEqual([days, seen]);
-      expect([days, names(viaSqlFarZone)]).toEqual([days, seen]);
       expect([days, names(inCode)]).toEqual([days, seen]);
     }
-    expect(unseenSince(now)).toEqual(daysAgo(14));
   });
 
   it('the cleanup never deletes a posting a board lists, however long ago its board was read', async () => {
@@ -272,7 +223,7 @@ describe('the seen rule on a real database (5899)', () => {
     const longAgo = new Date('2000-06-01T00:00:00Z');
     const [{ others }] = await prisma.$queryRaw<Array<{ others: number }>>`
       SELECT count(*)::int AS others FROM "user_content"."job_postings"
-      WHERE last_seen_at < ${cutoff} AND source NOT IN (${SITE}, ${BULK})
+      WHERE last_seen_at < ${cutoff} AND source <> ${SITE}
     `;
     expect(others).toBe(0);
     const unread = await prisma.companyBoard.create({
@@ -311,206 +262,5 @@ describe('the seen rule on a real database (5899)', () => {
     expect(left.map((row) => row.id).sort()).toEqual(
       [listed, held, seenSince].sort(),
     );
-  });
-
-  describe('the plan on 300,000 postings and listings (row counts, not times)', () => {
-    it("reaches board_listings only by a probe of its posting index per row, for the feed's hideStale and the SQL form", async () => {
-      // 1,000 boards read 0 to 19 days ago; 300,000 postings, 90% last
-      // returned by a search 30 days ago; one listing each, a second for
-      // 10%; a user holding 2,000 of the old ones.
-      await prisma.$executeRaw`
-        INSERT INTO "user_content"."company_boards"
-          (id, site, slug, slug_key, status, origin, last_read_at, updated_at)
-        SELECT gen_random_uuid()::text, ${BULK}, 'b' || n, 'b' || n, 'active',
-               'list', now() - make_interval(days => n % 20),
-               now() AT TIME ZONE 'UTC'
-        FROM generate_series(1, 1000) AS n
-      `;
-      await prisma.$executeRaw`
-        INSERT INTO "user_content"."job_postings"
-          (id, source, external_id, title, company, description, url,
-           posted_at, seniority, content_hash, search_words, last_seen_at,
-           updated_at)
-        SELECT gen_random_uuid()::text, ${BULK}, 'bulk-' || n, 'Engineer',
-               'Bulk', 'The text.', 'https://jobs.example/' || n,
-               now() AT TIME ZONE 'UTC' - make_interval(days => n % 29), 'mid',
-               'hash', ARRAY['engineer'],
-               now() AT TIME ZONE 'UTC'
-                 - make_interval(days => CASE WHEN n % 10 = 0 THEN 1 ELSE 30 END),
-               now() AT TIME ZONE 'UTC'
-        FROM generate_series(1, 300000) AS n
-      `;
-      try {
-        // So the listings below find their board by its key.
-        await prisma.$executeRaw`ANALYZE "user_content"."company_boards"`;
-        await prisma.$executeRaw`
-          INSERT INTO "user_content"."board_listings" (board_id, posting_id)
-          SELECT b.id, p.id
-          FROM "user_content"."job_postings" p
-          JOIN "user_content"."company_boards" b
-            ON b.site = ${BULK}
-           AND b.slug_key = 'b' || (1 + substring(p.external_id FROM 6)::int % 1000)
-          WHERE p.source = ${BULK}
-          UNION ALL
-          SELECT b.id, p.id
-          FROM "user_content"."job_postings" p
-          JOIN "user_content"."company_boards" b
-            ON b.site = ${BULK}
-           AND b.slug_key = 'b' || (1 + (substring(p.external_id FROM 6)::int + 500) % 1000)
-          WHERE p.source = ${BULK}
-            AND substring(p.external_id FROM 6)::int % 10 = 3
-        `;
-        const held = await prisma.$executeRaw`
-          INSERT INTO "user_content"."user_job_states"
-            (id, auth0_user_id, posting_id, updated_at)
-          SELECT gen_random_uuid()::text, ${USER}, p.id, now() AT TIME ZONE 'UTC'
-          FROM "user_content"."job_postings" p
-          WHERE p.source = ${BULK}
-            AND substring(p.external_id FROM 6)::int % 150 = 7
-        `;
-        expect(held).toBe(2_000);
-        for (const table of [
-          'job_postings',
-          'board_listings',
-          'company_boards',
-          'user_job_states',
-        ]) {
-          await prisma.$executeRawUnsafe(`ANALYZE "user_content"."${table}"`);
-        }
-
-        const explain = async (sql: string) => {
-          const [row] = await prisma.$queryRawUnsafe<
-            Array<{ 'QUERY PLAN': Array<{ Plan: Record<string, unknown> }> }>
-          >(`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`);
-          return planNodes(row['QUERY PLAN'][0].Plan);
-        };
-        /**
-         * The board_listings nodes: every one a probe of its posting index
-         * that reads the listings of one posting (at most 2 here), never
-         * the table or the index as a whole.
-         */
-        const listingProbes = (nodes: Array<Record<string, unknown>>) => {
-          const listing = nodes.filter(
-            (node) => node['Relation Name'] === 'board_listings',
-          );
-          expect(listing.length).toBeGreaterThan(0);
-          for (const node of listing) {
-            expect([node['Node Type'], node['Index Name']]).toEqual([
-              expect.stringMatching(/^Index (Only )?Scan$/),
-              'board_listings_posting_id_idx',
-            ]);
-            expect(Number(node['Actual Rows'])).toBeLessThanOrEqual(2);
-          }
-          return listing.reduce<{ loops: number; rows: number }>(
-            (sum, node) => ({
-              loops: sum.loops + Number(node['Actual Loops'] ?? 0),
-              rows:
-                sum.rows +
-                Number(node['Actual Rows'] ?? 0) *
-                  Number(node['Actual Loops'] ?? 0),
-            }),
-            { loops: 0, rows: 0 },
-          );
-        };
-
-        // The feed's page and count queries with hideStale, as Prisma
-        // sends them.
-        const logging = new PrismaClient({
-          datasources: { db: { url: DB_URL } },
-          log: [{ emit: 'event', level: 'query' }],
-        });
-        const sent: Array<{ query: string; params: string }> = [];
-        logging.$on('query', (event) => {
-          sent.push({ query: event.query, params: event.params });
-        });
-        const feed = buildFeedQuery({ hideStale: true }, { userId: USER, now });
-        try {
-          const page = await logging.userJobState.findMany({
-            where: feed.where,
-            orderBy: feed.orderBy,
-            skip: feed.skip,
-            take: feed.take,
-            include: { posting: true },
-          });
-          const total = await logging.userJobState.count({
-            where: feed.where,
-          });
-          // Half the user's postings are on boards read 8 days ago, half
-          // on boards read 18 days ago.
-          expect(page).toHaveLength(20);
-          expect(total).toBe(1_000);
-        } finally {
-          await logging.$disconnect();
-        }
-        const feedQueries = sent.filter((each) =>
-          each.query.includes('board_listings'),
-        );
-        expect(feedQueries).toHaveLength(2);
-        for (const { query, params } of feedQueries) {
-          // A probe for each of the user's rows a search last saw 30 days
-          // ago, stopping at the first listing on a board read since.
-          const probes = listingProbes(await explain(inlined(query, params)));
-          expect(probes.loops).toBeGreaterThan(1);
-          process.stdout.write(
-            `hideStale ${query.startsWith('SELECT COUNT') ? 'count' : 'page'}: board_listings probes ${probes.loops}, rows ${probes.rows}\n`,
-          );
-        }
-
-        // The SQL form over the whole source, newest first, 2,000 kept.
-        const since = unseenSince(now);
-        const sqlForm = Prisma.sql`
-          SELECT p.id FROM "user_content"."job_postings" p
-          WHERE p.source = ${BULK} AND p.description_complete
-            AND ${seenSinceSql('p', since)}
-          ORDER BY p.posted_at DESC NULLS LAST, p.id
-          LIMIT 2000
-        `;
-        const nodes = await explain(
-          inlined(
-            sqlForm.text,
-            JSON.stringify(
-              sqlForm.values.map((value) =>
-                value instanceof Date ? value.toISOString() : value,
-              ),
-            ),
-          ),
-        );
-        const probes = listingProbes(nodes);
-        const walked = nodes
-          .filter((node) => node['Relation Name'] === 'job_postings')
-          .reduce(
-            (sum, node) =>
-              sum +
-              (Number(node['Actual Rows'] ?? 0) +
-                Number(node['Rows Removed by Filter'] ?? 0)) *
-                Number(node['Actual Loops'] ?? 1),
-            0,
-          );
-        expect(probes.loops).toBeGreaterThan(0);
-        expect(probes.loops).toBeLessThanOrEqual(walked);
-        expect(walked).toBeLessThan(10_000);
-        process.stdout.write(
-          `seenSinceSql: job_postings rows walked ${walked}, board_listings probes ${probes.loops}, rows ${probes.rows}\n`,
-        );
-      } finally {
-        await prisma.userJobState.deleteMany({
-          where: { auth0_user_id: USER, posting: { source: BULK } },
-        });
-        await prisma.$executeRaw`
-          DELETE FROM "user_content"."job_postings" WHERE source = ${BULK}
-        `;
-        await prisma.$executeRaw`
-          DELETE FROM "user_content"."company_boards" WHERE site = ${BULK}
-        `;
-        for (const table of [
-          'job_postings',
-          'board_listings',
-          'company_boards',
-          'user_job_states',
-        ]) {
-          await prisma.$executeRawUnsafe(`ANALYZE "user_content"."${table}"`);
-        }
-      }
-    });
   });
 });

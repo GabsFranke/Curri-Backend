@@ -1,9 +1,8 @@
 import { Prisma } from '@prisma/client';
-import { DAY_MS, STALE_UNSEEN_DAYS } from './posting.constants';
 
 /**
- * When a posting counts as seen: the ONE rule, in three forms that agree
- * (Prisma, SQL, in code). Nothing else spells it.
+ * When a posting counts as seen: the ONE rule, in two forms that agree
+ * (Prisma, in code). Nothing else spells it.
  *
  * A posting was last seen at the later of
  * - its `last_seen_at`: the last time a search returned it, or the board
@@ -13,17 +12,10 @@ import { DAY_MS, STALE_UNSEEN_DAYS } from './posting.constants';
  *   list, an empty list, a 404) moves it; a failed read does not, so a
  *   board that keeps failing stops vouching for its jobs.
  *
- * Unseen = last seen before {@link unseenSince}. No write keeps a posting
- * seen: its board's read does.
+ * The daily cleanup deletes the unseen ones that nothing holds. No write
+ * keeps a posting seen: its board's read does. "May be closed" does not
+ * read it.
  */
-
-/** A table alias of the SQL form: a plain identifier, never user text. */
-const ALIAS = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-/** The cutoff: a posting last seen before it is unseen ("May be closed"). */
-export function unseenSince(now: Date): Date {
-  return new Date(now.getTime() - STALE_UNSEEN_DAYS * DAY_MS);
-}
 
 /** Prisma form: the postings seen at or after `since`. */
 export function seenSinceWhere(since: Date): Prisma.JobPostingWhereInput {
@@ -33,29 +25,6 @@ export function seenSinceWhere(since: Date): Prisma.JobPostingWhereInput {
       { board_listings: { some: { board: { last_read_at: { gte: since } } } } },
     ],
   };
-}
-
-/**
- * SQL form: true when the `job_postings` row aliased `alias` was seen at
- * or after `since`. `OFFSET 0` keeps the listing check a probe per row
- * (`board_listings_posting_id_idx`, then the board's key): left alone, the
- * planner may hash every listing instead.
- *
- * @throws Error when `alias` is not a plain identifier
- */
-export function seenSinceSql(alias: string, since: Date): Prisma.Sql {
-  if (!ALIAS.test(alias)) {
-    throw new Error(`Not a table alias: ${alias}`);
-  }
-  const p = Prisma.raw(alias);
-  return Prisma.sql`(${p}.last_seen_at >= (${since}::timestamptz AT TIME ZONE 'UTC') OR EXISTS (
-    SELECT 1
-    FROM "user_content"."board_listings" seen_l
-    JOIN "user_content"."company_boards" seen_b ON seen_b.id = seen_l.board_id
-    WHERE seen_l.posting_id = ${p}.id
-      AND seen_b.last_read_at >= ${since}::timestamptz
-    OFFSET 0
-  ))`;
 }
 
 /**

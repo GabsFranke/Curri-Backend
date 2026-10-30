@@ -318,9 +318,6 @@ describe('JobFeedService', () => {
       expect(item.scoreOutdated).toBe(false);
       expect(item.outdatedReason).toBeNull();
       expect(item.scorable).toBe(true);
-      expect(item.providerLastSeenAt).toBe(
-        row.posting.last_seen_at.toISOString(),
-      );
     });
 
     it('adds the skill chips of the text to score and the scoring state of each item', async () => {
@@ -478,34 +475,20 @@ describe('JobFeedService', () => {
       expect(item.job.expiresAt).toEqual(expect.any(String));
     });
 
-    it('sees a posting when its board was last read, if a search saw it before: not stale until 14 days after that read', async () => {
+    it('does not flag a posting no search or board has returned for 30 days: only its age and expiry make one stale', async () => {
       prisma.userJobState.findMany.mockResolvedValue([
         stateRow({
-          posting: { last_seen_at: daysAgo(30) } as FeedRow['posting'],
+          posting: {
+            last_seen_at: daysAgo(30),
+            posted_at: daysAgo(30),
+          } as FeedRow['posting'],
         }),
-        stateRow({
-          posting_id: POSTING_B,
-          posting: { last_seen_at: daysAgo(30) } as FeedRow['posting'],
-        }),
-      ]);
-      const readYesterday = daysAgo(1);
-      const read15DaysAgo = daysAgo(15);
-      prisma.$queryRaw.mockResolvedValue([
-        { posting_id: POSTING_A, seen_at: readYesterday },
-        { posting_id: POSTING_B, seen_at: read15DaysAgo },
       ]);
 
-      const [a, b] = (await service.getFeed(USER, {})).items;
+      const [item] = (await service.getFeed(USER, {})).items;
 
-      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
-      expect([a.isStale, a.providerLastSeenAt]).toEqual([
-        false,
-        readYesterday.toISOString(),
-      ]);
-      expect([b.isStale, b.providerLastSeenAt]).toEqual([
-        true,
-        read15DaysAgo.toISOString(),
-      ]);
+      expect(item.isStale).toBe(false);
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
     });
 
     it('maps the reach and the listing terms of the posting source', async () => {
@@ -1134,25 +1117,6 @@ describe('JobFeedService', () => {
       expect(item.job.description).toBe(LONG_DESCRIPTION);
       expect(item.match?.overall).toBe(82);
       expect(item.scoreOutdated).toBe(false);
-    });
-
-    it('sees the posting when its board was last read, if later than its search hit', async () => {
-      prisma.userJobState.findUnique.mockResolvedValue(
-        stateRow({
-          posting: { last_seen_at: daysAgo(30) } as FeedRow['posting'],
-        }),
-      );
-      const read = daysAgo(2);
-      prisma.$queryRaw.mockResolvedValue([
-        { posting_id: POSTING_A, seen_at: read },
-      ]);
-
-      const { item } = await service.getDetail(USER, POSTING_A);
-
-      expect([item.isStale, item.providerLastSeenAt]).toEqual([
-        false,
-        read.toISOString(),
-      ]);
     });
 
     it('says whether the job can be scored: never an excerpt without its full description pasted', async () => {

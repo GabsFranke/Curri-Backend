@@ -7,8 +7,8 @@
  * tailor claim on real timestamps, and who can apply (location contract
  * 1.6: eligibility filters, reach facets, stale by expiry, the reach
  * columns' types), salaries in USD (the exchange-rate recompute and the
- * USD salary filter), the seen rule on a board posting (its board's last
- * read keeps it from being stale), and the company stacks (stacked pages
+ * USD salary filter), a posting no search or board has returned for weeks
+ * (not stale: only its age and expiry make one), and the company stacks (stacked pages
  * and the rest of one stack, timed over 2,000 rows).
  *
  * Not part of the default suite (the file name does not end in
@@ -110,7 +110,7 @@ interface Seed {
  *   90 days), scored moderate with an old fingerprint (outdated); mid, 2
  *   years, CONTRACTOR
  * - P3: first R1, re-found by R2 at rank 3, remote, no salary, no posted
- *   date, unseen by providers for 20d (stale), saved; entry, no years,
+ *   date, unseen by providers for 20d (not stale), saved; entry, no years,
  *   FULLTIME
  * - P4: R1 rank 5 (an earlier search only), on-site, max 50k, posted 70d,
  *   saved + hidden + applied; director, 10 years, no employment type
@@ -619,7 +619,7 @@ describe('jobs feed on a real database (5899)', () => {
       expect(flags(2)).toEqual([true, false, true]);
       expect(itemOf(items, 2).outdatedReason).toBe('profile');
       expect(itemOf(items, 1).outdatedReason).toBeNull();
-      expect(flags(3)).toEqual([false, true, false]);
+      expect(flags(3)).toEqual([false, false, false]);
       expect(flags(5)).toEqual([false, false, false]);
       expect(flags(6)).toEqual([false, false, false]);
       expect(itemOf(items, 1).match?.tier).toBe('strong');
@@ -653,9 +653,9 @@ describe('jobs feed on a real database (5899)', () => {
         ['P1', 'P5', 'P6'],
       ],
       [
-        'hideStale (P2 40d kept, P3 unseen out)',
+        'hideStale (P2 40d kept, P3 unseen for 20d kept)',
         { hideStale: true },
-        ['P1', 'P2', 'P5', 'P6'],
+        ['P1', 'P2', 'P5', 'P3', 'P6'],
       ],
       ['hideViewed', { hideViewed: true }, ['P1', 'P2', 'P3', 'P6']],
       [
@@ -1319,7 +1319,7 @@ describe('jobs feed on a real database (5899)', () => {
 
   /**
    * R1..R9 in REACH's feed (location contract L3, 1.6), all posted a day
-   * ago and seen by a provider today, so only an expiry makes one stale:
+   * ago, so only an expiry makes one stale:
    * - R1 remote restricted to AR and BR; R2 remote restricted to US
    * - R3 remote worldwide; R4 remote, reach unknown (legacy)
    * - R5 on-site in AR; R6 on-site in DE; R7 on-site, no country
@@ -1612,7 +1612,7 @@ describe('jobs feed on a real database (5899)', () => {
     });
   });
 
-  describe('the seen rule (a board posting)', () => {
+  describe('a board posting not returned for weeks', () => {
     let postingId = '';
     let boardId = '';
     const boardReadDaysAgo = (days: number) =>
@@ -1669,33 +1669,16 @@ describe('jobs feed on a real database (5899)', () => {
       await prisma.appUser.deleteMany({ where: { auth0_user_id: SEEN } });
     });
 
-    it('is seen when its board was read yesterday: not stale in the feed and the detail, and kept by hideStale', async () => {
-      await boardReadDaysAgo(1);
-
-      const [item] = await seenFeed({});
-
-      expect([item.postingId, item.isStale, item.providerLastSeenAt]).toEqual([
-        postingId,
-        false,
-        new Date(now - DAY).toISOString(),
-      ]);
-      expect(
-        (await seenFeed({ hideStale: true })).map((each) => each.postingId),
-      ).toEqual([postingId]);
-      expect((await feed.getDetail(SEEN, postingId)).item.isStale).toBe(false);
-    });
-
-    it('is stale once its board was last read 15 days ago: flagged, and dropped by hideStale', async () => {
+    it('is not stale when neither a search (30 days ago) nor its board (15 days ago) returned it lately: kept by hideStale, in the feed and the detail', async () => {
       await boardReadDaysAgo(15);
 
       const [item] = await seenFeed({});
 
-      expect([item.isStale, item.providerLastSeenAt]).toEqual([
-        true,
-        new Date(now - 15 * DAY).toISOString(),
-      ]);
-      expect(await seenFeed({ hideStale: true })).toEqual([]);
-      expect((await feed.getDetail(SEEN, postingId)).item.isStale).toBe(true);
+      expect([item.postingId, item.isStale]).toEqual([postingId, false]);
+      expect(
+        (await seenFeed({ hideStale: true })).map((each) => each.postingId),
+      ).toEqual([postingId]);
+      expect((await feed.getDetail(SEEN, postingId)).item.isStale).toBe(false);
     });
   });
 

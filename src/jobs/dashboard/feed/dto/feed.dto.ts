@@ -449,16 +449,9 @@ export class FeedItemDto {
 
   @ApiProperty({
     description:
-      '"May be closed": posted more than 90 days ago, not seen for 14 days (no search returned it and no board listing it was read), or past its expiry date',
+      '"May be closed": posted more than 90 days ago, or past its expiry date',
   })
   isStale: boolean;
-
-  @ApiProperty({
-    format: 'date-time',
-    description:
-      'Last time the posting was seen: a search returned it, or a board listing it was read',
-  })
-  providerLastSeenAt: string;
 
   @ApiProperty({ type: JobMatchScoreDto, nullable: true })
   match: JobMatchScoreDto | null;

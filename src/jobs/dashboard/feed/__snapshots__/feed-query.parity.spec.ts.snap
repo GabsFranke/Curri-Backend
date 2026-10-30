@@ -366,26 +366,6 @@ exports[`dashboard feed query parity (snapshot taken before the move) hideStale,
                   },
                 ],
               },
-              {
-                "OR": [
-                  {
-                    "last_seen_at": {
-                      "gte": 2026-10-02T09:30:00.000Z,
-                    },
-                  },
-                  {
-                    "board_listings": {
-                      "some": {
-                        "board": {
-                          "last_read_at": {
-                            "gte": 2026-10-02T09:30:00.000Z,
-                          },
-                        },
-                      },
-                    },
-                  },
-                ],
-              },
             ],
           },
         },
@@ -456,26 +436,6 @@ exports[`dashboard feed query parity (snapshot taken before the move) hideViewed
                   {
                     "expires_at": {
                       "gte": 2026-10-16T09:30:00.000Z,
-                    },
-                  },
-                ],
-              },
-              {
-                "OR": [
-                  {
-                    "last_seen_at": {
-                      "gte": 2026-10-02T09:30:00.000Z,
-                    },
-                  },
-                  {
-                    "board_listings": {
-                      "some": {
-                        "board": {
-                          "last_read_at": {
-                            "gte": 2026-10-02T09:30:00.000Z,
-                          },
-                        },
-                      },
                     },
                   },
                 ],

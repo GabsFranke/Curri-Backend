@@ -192,7 +192,7 @@ export class JobBoardFeedResponseDto {
 export class JobBoardStatsResponseDto {
   @ApiProperty({
     description:
-      'Open jobs a visitor can find: public-board sources, with a description, not expired and seen in the last 14 days, whenever they were posted. Jobs on two sites count twice.',
+      'Open jobs a visitor can find: public-board sources, with a description, and not expired, whenever they were posted. Jobs on two sites count twice.',
   })
   jobs: number;
 

@@ -145,11 +145,7 @@ export class JobBoardStatsService implements OnApplicationBootstrap {
    * the last runs of the warm sites not switched off here.
    */
   private async count(now: Date): Promise<JobBoardStatsResponseDto> {
-    const visible = boardVisibleSql(
-      'p',
-      this.search.getPublicBoardSources(),
-      now,
-    );
+    const visible = boardVisibleSql('p', this.search.getPublicBoardSources());
     const disabled = BOARD_SITES.filter((site) => boardSiteDisabled(site));
     const { rows, sites } = await this.prisma.$transaction(
       async (tx) => {

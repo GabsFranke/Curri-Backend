@@ -90,14 +90,11 @@ export const QUERY_LOG_RETENTION_DAYS = 7;
  */
 export const POSTING_RETENTION_DAYS = 90;
 
-/** A posting posted longer ago than this is "May be closed" (D12). */
-export const STALE_POSTED_DAYS = 90;
-
 /**
- * A posting not seen for this long (the seen rule, `posting-seen.ts`) is
- * "May be closed" (D12).
+ * A posting posted longer ago than this, or past its `expires_at`, is "May
+ * be closed" (D12).
  */
-export const STALE_UNSEEN_DAYS = 14;
+export const STALE_POSTED_DAYS = 90;
 
 /** The default feed hides postings posted longer ago than this. */
 export const DEFAULT_MAX_AGE_DAYS = 60;

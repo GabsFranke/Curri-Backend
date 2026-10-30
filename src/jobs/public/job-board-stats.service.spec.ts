@@ -99,7 +99,7 @@ describe('JobBoardStatsService', () => {
     expect(text).toContain('GROUP BY v.company');
     expect(text).toContain('WHERE p.source = ANY($1::text[])');
     expect(text).toContain("AND p.description <> ''");
-    expect(text).toContain('seen_l.posting_id = p.id');
+    expect(text).not.toContain('board_listings');
     expect(sql.values[0]).toEqual(['ashby', 'lever']);
     expect(tx.boardIndexSite.findMany).toHaveBeenCalledWith({
       where: {
@@ -111,7 +111,7 @@ describe('JobBoardStatsService', () => {
     });
   });
 
-  it('counts open jobs of every age: only the seen rule binds a date in the visible jobs, the age cut is the histogram only', async () => {
+  it('counts open jobs of every age: no date binds in the visible jobs, the age cut is the histogram only', async () => {
     await service.stats();
 
     const sql = tx.$queryRaw.mock.calls[0][0] as Prisma.Sql;
@@ -125,12 +125,7 @@ describe('JobBoardStatsService', () => {
       /SELECT v\.company, NULL::int AS day, count\(\*\)::int AS jobs FROM v GROUP BY v\.company UNION ALL/,
     );
     expect(text).toContain('WHERE a.day < $');
-    const seenSince = new Date(NOW.getTime() - 14 * 24 * 60 * 60 * 1000);
-    expect(sql.values.filter((value) => value instanceof Date)).toEqual([
-      seenSince,
-      seenSince,
-      NOW,
-    ]);
+    expect(sql.values.filter((value) => value instanceof Date)).toEqual([NOW]);
     expect(sql.values.at(-1)).toBe(60);
   });
 

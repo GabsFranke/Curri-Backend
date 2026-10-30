@@ -25,14 +25,10 @@ import {
   loadedStacks,
   pageStackKey,
   pageStacks,
+  tableAlias,
   toFeedFacets,
 } from '../shared/feed/posting-feed.query';
-import {
-  boardSeenAt,
-  postingSeenAt,
-  seenSinceSql,
-  unseenSince,
-} from '../shared/postings/posting-seen';
+import { boardSeenAt, postingSeenAt } from '../shared/postings/posting-seen';
 import {
   type DedupRow,
   dedupListing,
@@ -85,25 +81,20 @@ export type LatestRow = DedupRow;
  * The board's visibility rule, the ONE place it is spelled (the latest
  * jobs and the board stats read it): the `job_postings` row aliased
  * `alias` is from one of `sources`, has a description (a board job still
- * waiting for its text never shows; an excerpt does), is not expired and
- * was seen within the seen rule's window ({@link seenSinceSql}), however
- * long ago it was posted. Timestamps follow the house rules: the columns
- * hold UTC without a time zone.
+ * waiting for its text never shows; an excerpt does) and is not expired,
+ * however long ago it was posted or last seen. Timestamps follow the house
+ * rules: the columns hold UTC without a time zone.
  *
  * @throws Error when `alias` is not a plain identifier
  */
 export function boardVisibleSql(
   alias: string,
   sources: readonly string[],
-  now: Date,
 ): Prisma.Sql {
-  // Validates the alias before it is written into the SQL.
-  const seen = seenSinceSql(alias, unseenSince(now));
-  const p = Prisma.raw(alias);
+  const p = tableAlias(alias);
   return Prisma.sql`${p}.source = ANY(${[...sources]}::text[])
       AND ${p}.description <> ''
-      AND (${p}.expires_at IS NULL OR ${p}.expires_at > now())
-      AND ${seen}`;
+      AND (${p}.expires_at IS NULL OR ${p}.expires_at > now())`;
 }
 
 /**
@@ -114,15 +105,12 @@ export function boardVisibleSql(
  * {@link BOARD_BASE_MAX_ROWS}: that extra row only says more jobs match
  * than the base holds, and is never listed.
  */
-export function latestJobsSql(
-  sources: readonly string[],
-  now: Date,
-): Prisma.Sql {
+export function latestJobsSql(sources: readonly string[]): Prisma.Sql {
   return Prisma.sql`
     SELECT p.id, p.source, p.external_id, p.url, p.title, p.company,
            p.is_remote, p.remote_scope, p.location_restrictions
     FROM "user_content"."job_postings" p
-    WHERE ${boardVisibleSql('p', sources, now)}
+    WHERE ${boardVisibleSql('p', sources)}
     ORDER BY coalesce(p.posted_at, p.first_seen_at) DESC, p.id
     LIMIT ${BOARD_BASE_MAX_ROWS + 1}
   `;
@@ -143,11 +131,11 @@ export interface BoardItemContext {
 
 /**
  * A posting as a visitor's `FeedItem`: a neutral state (`firstFoundAt` =
- * `first_seen_at`, `lastFoundAt` = when it was last seen, nothing seen,
- * saved, hidden, applied or tailored), never new, no match and no scoring;
- * `isStale` and `providerLastSeenAt` from the seen rule
- * ({@link postingSeenAt}); `scorable` as for a user with no pasted
- * description; skill chips from the requirements cache (no model call).
+ * `first_seen_at`, `lastFoundAt` = when it was last seen by the seen rule
+ * ({@link postingSeenAt}), nothing seen, saved, hidden, applied or
+ * tailored), never new, no match and no scoring; `scorable` as for a user
+ * with no pasted description; skill chips from the requirements cache (no
+ * model call).
  */
 export function toBoardFeedItem(
   posting: JobPosting,
@@ -174,8 +162,7 @@ export function toBoardFeedItem(
       hasCustomDescription: false,
     },
     isNew: false,
-    isStale: isStalePosting(posting, seenAt, ctx.now),
-    providerLastSeenAt: seenAt.toISOString(),
+    isStale: isStalePosting(posting, ctx.now),
     match: null,
     scoreOutdated: false,
     outdatedReason: null,
@@ -495,7 +482,7 @@ export class JobBoardFeedService {
   private latestIds(): Promise<LatestIds> {
     const now = Date.now();
     if (!this.latest || this.latest.expiresAt <= now) {
-      const ids = this.readLatest(new Date(now));
+      const ids = this.readLatest();
       this.latest = { expiresAt: now + BOARD_LATEST_TTL_MS, ids };
       ids.catch(() => {
         if (this.latest?.ids === ids) {
@@ -514,9 +501,9 @@ export class JobBoardFeedService {
    * {@link BOARD_BASE_MAX_ROWS} rows are kept; capped when the read
    * returned more (its one extra row), so more jobs match than it holds.
    */
-  private async readLatest(now: Date): Promise<LatestIds> {
+  private async readLatest(): Promise<LatestIds> {
     const read = await this.prisma.$queryRaw<LatestRow[]>(
-      latestJobsSql(this.search.getPublicBoardSources(), now),
+      latestJobsSql(this.search.getPublicBoardSources()),
     );
     const rows = read.slice(0, BOARD_BASE_MAX_ROWS);
     const indexByKey = new Map(

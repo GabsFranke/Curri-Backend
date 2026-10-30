@@ -797,18 +797,6 @@ describe('JobsFeedController (HTTP)', () => {
                   { expires_at: { gte: expect.any(Date) } },
                 ],
               },
-              {
-                OR: [
-                  { last_seen_at: { gte: expect.any(Date) } },
-                  {
-                    board_listings: {
-                      some: {
-                        board: { last_read_at: { gte: expect.any(Date) } },
-                      },
-                    },
-                  },
-                ],
-              },
             ],
           },
         },

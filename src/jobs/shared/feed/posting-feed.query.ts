@@ -20,7 +20,6 @@ import { SENIORITIES } from '../../types/job-search.types';
 import type { Seniority } from '../../types/job-search.types';
 import { isCountryCode } from '../countries/countries.util';
 import { companyStackKey } from '../postings/company-key.util';
-import { seenSinceWhere, unseenSince } from '../postings/posting-seen';
 import { DAY_MS, STALE_POSTED_DAYS } from '../postings/posting.constants';
 
 /**
@@ -80,8 +79,7 @@ const PART_ORDER: ReadonlyArray<keyof PostingFilterParts> = [
 /**
  * The posting conditions of a request:
  * - `hideStale` drops "may be closed" postings: posted more than
- *   {@link STALE_POSTED_DAYS} days ago, unseen by the seen rule
- *   ({@link seenSinceWhere}), or past their expiry;
+ *   {@link STALE_POSTED_DAYS} days ago, or past their expiry;
  * - `remote` = `is_remote`; `employmentTypes` = `employment_type IN`;
  *   `seniorities` = `seniority IN`, an unclassified posting counting as
  *   `mid`; `maxYearsExperience` keeps `min_years_experience <= N` and null;
@@ -109,7 +107,6 @@ export function postingFilterParts(
           ],
         },
         { OR: [{ expires_at: null }, { expires_at: { gte: ctx.now } }] },
-        seenSinceWhere(unseenSince(ctx.now)),
       ],
     };
   }
@@ -659,7 +656,7 @@ function topFacetValues(counts: Map<string, number>): FeedFacetValueDto[] {
 /** A table alias of the SQL forms: a plain identifier, never user text. */
 const ALIAS = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-function tableAlias(alias: string): Prisma.Sql {
+export function tableAlias(alias: string): Prisma.Sql {
   if (!ALIAS.test(alias)) {
     throw new Error(`Not a table alias: ${alias}`);
   }

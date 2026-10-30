@@ -13,7 +13,6 @@ import {
   termConditionsSql,
 } from '../../shared/feed/posting-feed.query';
 import { MATCH_SCORER_VERSION } from '../../shared/matching/match-judge.reply';
-import { unseenSince } from '../../shared/postings/posting-seen';
 import { contentHashForUser } from '../core/custom-description.util';
 import type { DatePosted } from '../../dto/job-search-filters.dto';
 import {
@@ -311,19 +310,16 @@ export function isNewState(
 
 /**
  * "May be closed" (D12): posted more than {@link STALE_POSTED_DAYS} days ago,
- * last seen (`seenAt`, the seen rule's `postingSeenAt`) before
- * {@link unseenSince}, or past the expiry date its provider set.
+ * or past the expiry date its provider set.
  */
 export function isStalePosting(
   posting: Pick<FeedFlagRow['posting'], 'posted_at' | 'expires_at'>,
-  seenAt: Date,
   now: Date,
 ): boolean {
   const postedBefore = daysBefore(now, STALE_POSTED_DAYS).getTime();
   return (
     (posting.posted_at !== null &&
       posting.posted_at.getTime() < postedBefore) ||
-    seenAt.getTime() < unseenSince(now).getTime() ||
     (posting.expires_at !== null &&
       posting.expires_at.getTime() < now.getTime())
   );

@@ -1,8 +1,8 @@
 /**
  * Real-database checks of the public job board's latest jobs
  * (`job-board-feed.service.ts`): the base rule (public-board sources
- * only, a description, not expired, seen within 14 days by the seen rule,
- * however long ago it was posted), cross-site duplicates shown once, the
+ * only, a description, not expired, however long ago it was posted or last
+ * seen), cross-site duplicates shown once, the
  * dashboard's posting filters with the same meaning, sorts, company
  * stacks, facets, the detail's 404s, the latest-jobs index; visitor
  * searches over stub job sites with the real search service and query log
@@ -70,7 +70,7 @@ if (!/^postgresql:\/\/[^@\s]+@localhost:5899\/curri_jobs_test$/.test(DB_URL)) {
 const RUN = randomUUID().slice(0, 8);
 /** A board site: its postings are listed by boards. */
 const BOARD = `zz-board-test-${RUN}`;
-/** A public source searched live: seen by its last_seen_at only. */
+/** A public source searched live. */
 const OPEN = `zz-board-test-${RUN}-open`;
 /** A public source that gives only an excerpt (as Careerjet). */
 const EXCERPT = `zz-board-test-${RUN}-excerpt`;
@@ -269,8 +269,8 @@ describe('the public job board on a real database (5899)', () => {
       expiresInDays: 1,
     });
 
-    // The seen rule: a board job is never rewritten, so its last_seen_at
-    // is old; its board's last read vouches for it.
+    // No seen rule: a posting shows whenever a search or a board last
+    // returned it.
     const seen = { company: 'Seen Co' };
     await posting('seenBoardYesterday', {
       ...seen,
@@ -537,14 +537,14 @@ describe('the public job board on a real database (5899)', () => {
       expect(base).not.toContain('ageExpired');
     });
 
-    it('keeps a board job whose board was read yesterday, though no search saw it for 30 days; drops one whose board was last read 15 days ago', () => {
+    it('keeps a board job whatever the last read of its board, though no search saw it for 30 days', () => {
       expect(base).toContain('seenBoardYesterday');
-      expect(base).not.toContain('seenBoard15');
+      expect(base).toContain('seenBoard15');
     });
 
-    it('reads a live posting by its last_seen_at alone', () => {
+    it('keeps a live posting whatever its last_seen_at', () => {
       expect(base).toContain('seenSearch2');
-      expect(base).not.toContain('seenSearch15');
+      expect(base).toContain('seenSearch15');
     });
 
     it('drops a board job still waiting for its text, keeps an excerpt', () => {
@@ -571,7 +571,9 @@ describe('the public job board on a real database (5899)', () => {
         'stackOther2',
         'seenBoardYesterday',
         'stack3',
+        'seenBoard15',
         'seenSearch2',
+        'seenSearch15',
         'dupBoard',
         'stack4',
         'ageExpiresLater',
@@ -596,7 +598,8 @@ describe('the public job board on a real database (5899)', () => {
       const readYesterday = await board('stats-read-yesterday', 1);
       const stats = { source: STATS };
       // Counted: one company spelled two ways, another, two placeholders, a
-      // board job, and an open job posted 45 days ago.
+      // board job, an open job posted 45 days ago, and one no search has
+      // returned for 15 days.
       await posting('statsAcmeInc', { ...stats, company: 'Acme, Inc.' });
       await posting('statsAcmeCaps', { ...stats, company: 'ACME' });
       await posting('statsAcmeLabs', { ...stats, company: 'Acme Labs' });
@@ -613,10 +616,14 @@ describe('the public job board on a real database (5899)', () => {
         company: 'Acme Labs',
         postedDaysAgo: 45,
       });
+      await posting('statsUnseen', {
+        ...stats,
+        company: 'Unseen Co',
+        lastSeenDaysAgo: 15,
+      });
       // Not counted: the rule leaves each one out.
       const hidden = { ...stats, company: 'Hidden Co' };
       await posting('statsExpired', { ...hidden, expiresInDays: -1 });
-      await posting('statsUnseen', { ...hidden, lastSeenDaysAgo: 15 });
       await posting('statsUndescribed', {
         ...hidden,
         description: '',
@@ -650,10 +657,10 @@ describe('the public job board on a real database (5899)', () => {
       const stats = await statsService([STATS]).stats();
 
       expect(stats).toMatchObject({
-        // Acme, Inc.; ACME; Acme Labs twice; Confidential; Unknown Company; Board Co.
-        jobs: 7,
-        // acme, acme labs, board co: placeholders name no company.
-        companies: 3,
+        // Acme, Inc.; ACME; Acme Labs twice; Confidential; Unknown Company; Board Co; Unseen Co.
+        jobs: 8,
+        // acme, acme labs, board co, unseen co: placeholders name no company.
+        companies: 4,
         checkedAt: '2000-01-10T06:00:00.000Z',
       });
       expect(Date.parse(stats.computedAt)).toBeGreaterThan(Date.now() - 60_000);
@@ -665,7 +672,7 @@ describe('the public job board on a real database (5899)', () => {
       const stats = await statsService([BOARD, OPEN, EXCERPT]).stats();
 
       // dupBoard and dupOpen are one job on the list, two rows in the count.
-      expect(listed).toHaveLength(24);
+      expect(listed).toHaveLength(26);
       expect(stats.jobs).toBe(listed.length + 1);
       // Age, Seen, Text, Dup, Stackwise (two spellings), Initech, Parity One to Six.
       expect(stats.companies).toBe(12);
@@ -877,7 +884,6 @@ describe('the public job board on a real database (5899)', () => {
       expect(item).toMatchObject({
         postingId: ids.seenBoardYesterday,
         isStale: false,
-        providerLastSeenAt: daysAgo(1).toISOString(),
         state: { lastFoundAt: daysAgo(1).toISOString(), savedAt: null },
         match: null,
       });
@@ -1546,8 +1552,7 @@ describe('the public job board on a real database (5899)', () => {
 
   describe('the latest jobs over 300,000 postings (timing and row counts)', () => {
     it('walks job_postings_latest_idx newest first with no sort, in under 200 ms', async () => {
-      // 1,000 boards read 0 to 19 days ago (a quarter of them 15 or more,
-      // so their jobs are unseen); 270,000 board jobs posted 0 to 39 days
+      // 1,000 boards read 0 to 19 days ago; 270,000 board jobs posted 0 to 39 days
       // ago, last returned by a search 30 days ago, about 5% waiting for
       // their text, each listed by one board; 30,000 jobs of a paid source.
       // The moduli (40, 19, 997) share no factor, so the skipped jobs are
@@ -1599,16 +1604,13 @@ describe('the public job board on a real database (5899)', () => {
         await prisma.$executeRawUnsafe(`ANALYZE "user_content"."${table}"`);
       }
 
-      const sql = latestJobsSql([BULK_BOARD], new Date());
+      const sql = latestJobsSql([BULK_BOARD]);
       const [row] = await prisma.$queryRaw<
         Array<{ 'QUERY PLAN': Array<{ Plan: Record<string, unknown> }> }>
       >(Prisma.sql`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`);
       const nodes = planNodes(row['QUERY PLAN'][0].Plan);
       const walk = nodes.find(
         (node) => node['Index Name'] === 'job_postings_latest_idx',
-      );
-      const probes = nodes.filter(
-        (node) => node['Relation Name'] === 'board_listings',
       );
       const describeNode = (node: Record<string, unknown>): string =>
         [
@@ -1627,12 +1629,9 @@ describe('the public job board on a real database (5899)', () => {
       console.info(
         `Latest jobs EXPLAIN (ANALYZE) on 300,000 postings: ${nodes.map(describeNode).join(' | ')}`,
       );
-      for (const probe of probes) {
-        expect([probe['Node Type'], probe['Index Name']]).toEqual([
-          expect.stringMatching(/^Index (Only )?Scan$/),
-          'board_listings_posting_id_idx',
-        ]);
-      }
+      expect(
+        nodes.filter((node) => node['Relation Name'] === 'board_listings'),
+      ).toEqual([]);
       expect(walk).toBeDefined();
       // 2,000 kept and one more that only says more jobs match.
       expect(walk?.['Actual Rows']).toBe(2001);
@@ -1645,7 +1644,7 @@ describe('the public job board on a real database (5899)', () => {
       for (let run = 0; run < 7; run += 1) {
         const start = performance.now();
         const rows = await prisma.$queryRaw<unknown[]>(
-          latestJobsSql([BULK_BOARD], new Date()),
+          latestJobsSql([BULK_BOARD]),
         );
         times.push(performance.now() - start);
         expect(rows).toHaveLength(2001);
@@ -1668,7 +1667,7 @@ describe('the public job board on a real database (5899)', () => {
       >(Prisma.sql`
         SELECT count(*)::int AS jobs, count(DISTINCT p.company)::int AS companies
         FROM "user_content"."job_postings" p
-        WHERE ${boardVisibleSql('p', [BULK_BOARD], new Date())}
+        WHERE ${boardVisibleSql('p', [BULK_BOARD])}
       `);
       console.info(
         `Board stats on 300,000 postings: ${stats.jobs} jobs from ${stats.companies} companies, counted in ${statsMs.toFixed(0)} ms`,
