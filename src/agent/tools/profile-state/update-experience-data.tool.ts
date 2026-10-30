@@ -45,6 +45,14 @@ export class UpdateExperienceDataTool extends BaseProfileStateTool {
       skipped: [] as Record<string, unknown>[],
     };
 
+    // Fail before writing anything when an id belongs to no item of this user
+    await this.assertItemsExist(
+      sectionType,
+      updatedItems.map((item) => item.id),
+    );
+
+    let droppedEvidence = '';
+
     for (const updatedItem of updatedItems) {
       // The ID field should be the canonical_id
       const canonicalId = updatedItem.id;
@@ -76,6 +84,11 @@ export class UpdateExperienceDataTool extends BaseProfileStateTool {
             canonicalId,
           });
 
+        droppedEvidence += this.droppedEvidenceNote(
+          updatedItem as Record<string, unknown>,
+          mergedData,
+        );
+
         results.updated.push({
           ...(typeof draftVersion.data === 'object' &&
           draftVersion.data !== null
@@ -100,7 +113,7 @@ export class UpdateExperienceDataTool extends BaseProfileStateTool {
       skipped: results.skipped,
     });
 
-    const summary = `Updated ${results.updated.length} experience item(s), skipped ${results.skipped.length} item(s).`;
+    const summary = `Updated ${results.updated.length} experience item(s), skipped ${results.skipped.length} item(s).${droppedEvidence}`;
 
     return {
       summary,

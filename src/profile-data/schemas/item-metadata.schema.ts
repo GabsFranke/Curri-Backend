@@ -117,37 +117,143 @@ function dedupeStrings(values: unknown[]): unknown[] {
  * Coerces a legacy `skills` / `technologies` value to a string list:
  * a string becomes one entry (or several, split on commas), a number
  * becomes its string, an array keeps its non-empty trimmed strings and
- * stringified numbers. Anything else returns undefined (the key is dropped).
+ * stringified numbers, and an object or array of objects (for example
+ * `{ languages: ["Go"], cloud: ["AWS"] }`) is flattened to the strings it
+ * holds, nested arrays included. Anything else returns undefined (the key
+ * is dropped).
  */
 function coerceStringList(value: unknown): string[] | undefined {
-  const toEntries = (entry: unknown): string[] => {
+  const collect = (entry: unknown): string[] => {
+    if (typeof entry === 'string') {
+      return [entry.trim()];
+    }
     if (typeof entry === 'number' && Number.isFinite(entry)) {
       return [String(entry)];
     }
-    if (typeof entry === 'string') {
-      return entry.split(',').map((part) => part.trim());
+    if (Array.isArray(entry)) {
+      return entry.flatMap(collect);
+    }
+    if (isRecord(entry)) {
+      return Object.values(entry).flatMap(collect);
     }
     return [];
   };
 
-  if (Array.isArray(value)) {
+  if (typeof value === 'string') {
     return value
-      .flatMap((entry) =>
-        typeof entry === 'string' ? [entry.trim()] : toEntries(entry),
-      )
+      .split(',')
+      .map((part) => part.trim())
       .filter((entry) => entry.length > 0);
   }
-  if (typeof value === 'string' || typeof value === 'number') {
-    return toEntries(value).filter((entry) => entry.length > 0);
+  if (typeof value === 'number' || Array.isArray(value) || isRecord(value)) {
+    return collect(value).filter((entry) => entry.length > 0);
   }
   return undefined;
+}
+
+/** Whether an evidence entry points at a highlight outside `highlightCount`. */
+function pointsOutside(entry: unknown, highlightCount: number): boolean {
+  return (
+    isRecord(entry) &&
+    typeof entry.highlight === 'number' &&
+    (entry.highlight < 0 || entry.highlight >= highlightCount)
+  );
+}
+
+/**
+ * A short note for a tool result when some of the evidence an agent sent
+ * points outside the item's highlights (those entries are dropped on save),
+ * so the model can fix the indexes. Empty when nothing is out of range.
+ */
+export function droppedEvidenceNote(
+  evidence: unknown,
+  highlightCount: number,
+): string {
+  if (!Array.isArray(evidence)) {
+    return '';
+  }
+  const dropped = evidence.filter((entry) =>
+    pointsOutside(entry, highlightCount),
+  ).length;
+  return dropped === 0
+    ? ''
+    : ` ${dropped} evidence entr${dropped === 1 ? 'y was' : 'ies were'} dropped: highlight index out of range (the item has ${highlightCount} highlight(s), indexes start at 0).`;
+}
+
+/**
+ * Evidence after an item's highlights are replaced: each entry follows its
+ * highlight's text to the highlight's index in the new list, and an entry
+ * whose text is gone is dropped. Repeated texts are matched in order.
+ * Entries that do not point at a highlight are left as they are.
+ */
+export function remapEvidenceToHighlights(
+  evidence: unknown[],
+  oldHighlights: unknown[],
+  newHighlights: unknown[],
+): unknown[] {
+  const taken = new Set<number>();
+  const newIndexOf = new Map<number, number>();
+  oldHighlights.forEach((text, oldIndex) => {
+    const newIndex = newHighlights.findIndex(
+      (candidate, index) => candidate === text && !taken.has(index),
+    );
+    if (newIndex !== -1) {
+      taken.add(newIndex);
+      newIndexOf.set(oldIndex, newIndex);
+    }
+  });
+
+  return evidence
+    .flatMap((entry) => {
+      if (!isRecord(entry) || typeof entry.highlight !== 'number') {
+        return [entry];
+      }
+      const newIndex = newIndexOf.get(entry.highlight);
+      return newIndex === undefined ? [] : [{ ...entry, highlight: newIndex }];
+    })
+    .sort((a, b) => {
+      const indexOf = (entry: unknown) =>
+        isRecord(entry) && typeof entry.highlight === 'number'
+          ? entry.highlight
+          : Infinity;
+      return indexOf(a) - indexOf(b);
+    });
+}
+
+/**
+ * Evidence merged by highlight index: an incoming entry replaces the stored
+ * entry for its index and the other stored entries stay. Either side that
+ * is not a list is treated as empty.
+ */
+export function mergeEvidenceByHighlight(
+  existing: unknown,
+  incoming: unknown,
+): unknown[] {
+  const stored: unknown[] = Array.isArray(existing) ? existing : [];
+  const sent: unknown[] = Array.isArray(incoming) ? incoming : [];
+  const replaced = new Set(
+    sent.flatMap((entry) =>
+      isRecord(entry) && typeof entry.highlight === 'number'
+        ? [entry.highlight]
+        : [],
+    ),
+  );
+  return [
+    ...stored.filter(
+      (entry) =>
+        !isRecord(entry) ||
+        typeof entry.highlight !== 'number' ||
+        !replaced.has(entry.highlight),
+    ),
+    ...sent,
+  ];
 }
 
 /**
  * Brings metadata to the canonical shape without rejecting anything:
  * - legacy `{ "0": { key, value } }` entries become flat keys
  * - `skills` and `technologies` are coerced to string lists (legacy items
- *   may hold a string, a number or a mixed array) and lose case-insensitive
+ *   may hold a string, a number, a mixed array or an object of lists) and lose case-insensitive
  *   duplicates, as does each evidence entry's `skills`
  * - when `highlightCount` is given, evidence pointing outside the item's
  *   highlights is dropped
@@ -190,10 +296,7 @@ export function normalizeItemMetadata(
     normalized.evidence = (normalized.evidence as unknown[])
       .filter(
         (entry) =>
-          highlightCount === undefined ||
-          !isRecord(entry) ||
-          typeof entry.highlight !== 'number' ||
-          (entry.highlight >= 0 && entry.highlight < highlightCount),
+          highlightCount === undefined || !pointsOutside(entry, highlightCount),
       )
       .map((entry) => {
         if (!isRecord(entry)) {

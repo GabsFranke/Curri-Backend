@@ -11,7 +11,10 @@ import {
 } from '../../../hierarchical/utils/artifact-management.util';
 import { createUiAction } from '../../../dto/ui-action.factory';
 import { UiActionDto } from '../../../dto/ui-action.dto';
-import { normalizeItemMetadata } from '../../../../profile-data/schemas/item-metadata.schema';
+import {
+  mergeEvidenceByHighlight,
+  normalizeItemMetadata,
+} from '../../../../profile-data/schemas/item-metadata.schema';
 
 /**
  * Base class for metadata tools that use the versioning system
@@ -193,6 +196,45 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
       throw new Error(`Unknown section type: ${sectionType}`);
     }
     return mapped;
+  }
+
+  /**
+   * Throws a tool error when the user has no item with this id, so a metadata
+   * write never starts a new item under a wrong id. Call it before any write.
+   */
+  protected async assertItemExists(
+    sectionType: SectionType,
+    canonicalId: string,
+  ): Promise<void> {
+    const exists = await this.profileVersionService.hasItem(
+      this.auth0UserId,
+      sectionType,
+      canonicalId,
+    );
+    if (!exists) {
+      throw new Error(
+        `No item with id ${canonicalId} exists in this section, so nothing was changed. Use the id of an existing item.`,
+      );
+    }
+  }
+
+  /**
+   * An item's metadata with `incoming` over `existing`. Incoming `evidence`
+   * is merged by highlight index instead of replacing the whole list: an
+   * incoming entry replaces the stored entry for its index, the others stay.
+   */
+  protected mergeItemMetadata(
+    existing: Record<string, unknown>,
+    incoming: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const merged = { ...existing, ...incoming };
+    if (incoming.evidence !== undefined) {
+      merged.evidence = mergeEvidenceByHighlight(
+        existing.evidence,
+        incoming.evidence,
+      );
+    }
+    return merged;
   }
 
   /**

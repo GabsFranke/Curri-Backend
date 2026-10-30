@@ -291,6 +291,29 @@ export class ProfileVersionService {
   }
 
   /**
+   * Whether the user has an active or draft item with this canonical id
+   * @param userId - Auth0 user ID
+   * @param sectionType - Section the item belongs to
+   * @param canonicalId - Canonical ID to look for
+   */
+  async hasItem(
+    userId: string,
+    sectionType: SectionType,
+    canonicalId: string,
+  ): Promise<boolean> {
+    const found = await this.prisma.profileItemVersion.findFirst({
+      where: {
+        canonical_id: canonicalId,
+        auth0_user_id: userId,
+        section_type: sectionType,
+        status: { in: [ProfileItemStatus.ACTIVE, ProfileItemStatus.DRAFT] },
+      },
+      select: { id: true },
+    });
+    return found !== null;
+  }
+
+  /**
    * Create a draft version
    * @param options - Creation options
    * @returns Created draft version
@@ -361,9 +384,10 @@ export class ProfileVersionService {
 
       if (parentVersion) {
         nextVersion = parentVersion.version + 1;
-      } else {
-        // The caller has no item with this id: it is unused or another
-        // user's. Both start a new item, so the id is never shared.
+      } else if (!existingDraft) {
+        // The caller has nothing under this id: it is unused or another
+        // user's. Both start a new item, so the id is never shared. A draft
+        // of the caller's own (an item staged but never accepted) keeps its id.
         finalCanonicalId = this.generateCanonicalId(sectionType, userId);
       }
     } else {

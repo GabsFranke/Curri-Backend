@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BulkAddSectionMetadataTool } from './bulk-add-section-metadata.tool';
+import { BulkUpdateSectionMetadataTool } from './bulk-update-section-metadata.tool';
 import { BulkAddAboutMeMetadataTool } from './bulk-add-about-me-metadata.tool';
 import { BulkUpdateAboutMeMetadataTool } from './bulk-update-about-me-metadata.tool';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
@@ -16,8 +17,11 @@ describe('metadata tools with typed facts', () => {
       }),
   );
 
+  const hasItem = jest.fn().mockResolvedValue(true);
+
   const profileVersionService = {
     createDraftVersion,
+    hasItem,
     getProfileWithDrafts: jest.fn().mockResolvedValue({
       drafts: [],
       active: [
@@ -39,6 +43,8 @@ describe('metadata tools with typed facts', () => {
 
   beforeEach(() => {
     createDraftVersion.mockClear();
+    hasItem.mockClear();
+    hasItem.mockResolvedValue(true);
   });
 
   it('writes evidence per highlight next to the existing keys', async () => {
@@ -71,6 +77,96 @@ describe('metadata tools with typed facts', () => {
     });
     expect(output.summary).toContain('experience item as draft');
     expect(output.uiAction.type).toBe('PROFILE_ITEMS_STAGED');
+  });
+
+  describe.each([
+    ['bulk add', BulkAddSectionMetadataTool],
+    ['bulk update', BulkUpdateSectionMetadataTool],
+  ])('%s section metadata', (_label, ToolClass) => {
+    const serviceWithEvidence = (evidence: unknown[]) =>
+      ({
+        createDraftVersion,
+        hasItem,
+        getProfileWithDrafts: jest.fn().mockResolvedValue({
+          drafts: [],
+          active: [
+            {
+              canonical_id: 'experience-1',
+              data: {
+                highlights: ['One', 'Two', 'Three'],
+                metadata: { evidence },
+              },
+            },
+          ],
+        }),
+      }) as unknown as ProfileVersionService;
+
+    it('merges incoming evidence by highlight index', async () => {
+      const tool = new ToolClass(
+        serviceWithEvidence([
+          { highlight: 0, skills: ['Go'] },
+          { highlight: 1, skills: ['Rust'], metric: '2x' },
+        ]),
+        'user-1',
+      );
+
+      await tool.invoke({
+        sectionType: 'experience',
+        canonicalId: 'experience-1',
+        metadata: {
+          evidence: [
+            { highlight: 1, skills: ['C'] },
+            { highlight: 2, skills: ['Zig'] },
+          ],
+        },
+      });
+
+      const { data } = createDraftVersion.mock.calls[0][0] as {
+        data: { metadata: { evidence: unknown[] } };
+      };
+      expect(data.metadata.evidence).toEqual([
+        { highlight: 0, skills: ['Go'] },
+        { highlight: 1, skills: ['C'] },
+        { highlight: 2, skills: ['Zig'] },
+      ]);
+    });
+
+    it('says how many evidence entries were dropped for a bad index', async () => {
+      const tool = new ToolClass(serviceWithEvidence([]), 'user-1');
+
+      const output = JSON.parse(
+        (await tool.invoke({
+          sectionType: 'experience',
+          canonicalId: 'experience-1',
+          metadata: {
+            evidence: [
+              { highlight: 0, skills: ['Go'] },
+              { highlight: 9, skills: ['Rust'] },
+            ],
+          },
+        })) as string,
+      ) as { summary: string };
+
+      expect(output.summary).toContain('1 evidence entry was dropped');
+    });
+
+    it('returns a tool error and writes nothing when no item has the id', async () => {
+      hasItem.mockResolvedValue(false);
+      const tool = new ToolClass(profileVersionService, 'user-1');
+
+      const output = JSON.parse(
+        (await tool.invoke({
+          sectionType: 'experience',
+          canonicalId: 'experience-unknown',
+          metadata: { skills: ['Go'] },
+        })) as string,
+      ) as { error: string; message: string; summary?: string };
+
+      expect(output.error).toBe('ToolExecutionFailed');
+      expect(output.message).toContain('No item with id experience-unknown');
+      expect(output.summary).toBeUndefined();
+      expect(createDraftVersion).not.toHaveBeenCalled();
+    });
   });
 
   it('rejects metadata with wrong types before writing', async () => {

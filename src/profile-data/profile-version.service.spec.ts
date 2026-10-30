@@ -1979,6 +1979,83 @@ describe('ProfileVersionService', () => {
       });
     });
 
+    describe('createDraftVersion for a draft-only item', () => {
+      const DRAFT_ONLY_ID = 'experience-staged';
+      const stagedRow = row({
+        id: 'd1',
+        canonical_id: DRAFT_ONLY_ID,
+        version: 1,
+        status: ProfileItemStatus.DRAFT,
+        created_by: CreatorType.AGENT,
+        user_approved: false,
+        user_edited: false,
+      });
+
+      beforeEach(() => {
+        rows.push(stagedRow);
+        // Deleting the draft removes it from the stored rows
+        mockPrismaService.profileItemVersion.delete.mockImplementation(
+          ({ where }: { where: { id: string } }) => {
+            rows.splice(
+              rows.findIndex((stored) => stored.id === where.id),
+              1,
+            );
+            return Promise.resolve({});
+          },
+        );
+      });
+
+      it("keeps the owner's id when the draft is replaced", async () => {
+        const result = await service.createDraftVersion({
+          userId: OWNER,
+          sectionType: SectionType.EXPERIENCE,
+          data: { job_title: 'Edited' },
+          createdBy: CreatorType.AGENT,
+          canonicalId: DRAFT_ONLY_ID,
+        });
+
+        expect(result).toMatchObject({
+          canonical_id: DRAFT_ONLY_ID,
+          version: 1,
+          parent_id: null,
+          status: ProfileItemStatus.DRAFT,
+        });
+        expect(
+          mockPrismaService.profileItemVersion.delete,
+        ).toHaveBeenCalledWith({ where: { id: 'd1' } });
+      });
+
+      it("still starts a new item for another user's draft-only id", async () => {
+        const result = await service.createDraftVersion({
+          userId: INTRUDER,
+          sectionType: SectionType.EXPERIENCE,
+          data: { job_title: 'Hijacked' },
+          createdBy: CreatorType.AGENT,
+          canonicalId: DRAFT_ONLY_ID,
+        });
+
+        expect(result.auth0_user_id).toBe(INTRUDER);
+        expect(result.canonical_id).not.toBe(DRAFT_ONLY_ID);
+        expect(
+          mockPrismaService.profileItemVersion.delete,
+        ).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('hasItem', () => {
+      it('is true for the owner and false for another user or an unknown id', async () => {
+        await expect(
+          service.hasItem(OWNER, SectionType.EXPERIENCE, CANONICAL_ID),
+        ).resolves.toBe(true);
+        await expect(
+          service.hasItem(INTRUDER, SectionType.EXPERIENCE, CANONICAL_ID),
+        ).resolves.toBe(false);
+        await expect(
+          service.hasItem(OWNER, SectionType.EXPERIENCE, 'experience-nope'),
+        ).resolves.toBe(false);
+      });
+    });
+
     describe('createDraftVersion for a single-item section', () => {
       const CALLER_ABOUT_ME_ID = `about_me-${INTRUDER}`;
 

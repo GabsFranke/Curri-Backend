@@ -2,9 +2,12 @@ import { SectionType } from '@prisma/client';
 import {
   aboutMeMetadataSchema,
   itemMetadataSchema,
+  droppedEvidenceNote,
+  mergeEvidenceByHighlight,
   METADATA_LIMITS,
   normalizeItemMetadata,
   parseItemDataMetadata,
+  remapEvidenceToHighlights,
 } from './item-metadata.schema';
 
 describe('item metadata schemas', () => {
@@ -197,7 +200,7 @@ describe('item metadata schemas', () => {
       [
         'a mixed array',
         [' React ', '', 5, null, { name: 'Vue' }, ['Go'], true],
-        ['React', '5'],
+        ['React', '5', 'Vue', 'Go'],
       ],
     ])(
       'coerces legacy skills and technologies given as %s',
@@ -208,8 +211,29 @@ describe('item metadata schemas', () => {
       },
     );
 
+    it('flattens legacy skills and technologies stored as an object of lists', () => {
+      const value = { languages: ['Go', 'Rust'], cloud: ['AWS', 'go'] };
+
+      expect(
+        normalizeItemMetadata({ skills: value, technologies: value }),
+      ).toEqual({
+        skills: ['Go', 'Rust', 'AWS'],
+        technologies: ['Go', 'Rust', 'AWS'],
+      });
+    });
+
+    it('flattens legacy skills stored as an array of objects, nested arrays included', () => {
+      expect(
+        normalizeItemMetadata({
+          skills: [
+            { languages: ['Go'], tools: { ci: ['Jenkins', ' '] } },
+            { primary: 'Python', years: 5 },
+          ],
+        }),
+      ).toEqual({ skills: ['Go', 'Jenkins', 'Python', '5'] });
+    });
+
     it.each([
-      ['an object', { primary: 'Python' }],
       ['null', null],
       ['a boolean', true],
     ])('drops legacy skills and technologies given as %s', (_label, value) => {
@@ -338,6 +362,97 @@ describe('item metadata schemas', () => {
       expect(parseItemDataMetadata(SectionType.EXPERIENCE, data).success).toBe(
         true,
       );
+    });
+  });
+
+  describe('remapEvidenceToHighlights', () => {
+    it('follows each highlight to its new index and drops entries whose text is gone', () => {
+      const evidence = [
+        { highlight: 0, skills: [], metric: '40% faster' },
+        { highlight: 2, skills: ['Go'] },
+      ];
+
+      expect(
+        remapEvidenceToHighlights(evidence, ['A', 'B', 'C'], ['B', 'C']),
+      ).toEqual([{ highlight: 1, skills: ['Go'] }]);
+    });
+
+    it('keeps evidence on the same text when highlights are reordered', () => {
+      expect(
+        remapEvidenceToHighlights(
+          [{ highlight: 0, skills: ['Go'] }],
+          ['A', 'B'],
+          ['B', 'A'],
+        ),
+      ).toEqual([{ highlight: 1, skills: ['Go'] }]);
+    });
+
+    it('matches repeated texts in order', () => {
+      expect(
+        remapEvidenceToHighlights(
+          [
+            { highlight: 0, skills: ['x'] },
+            { highlight: 1, skills: ['y'] },
+          ],
+          ['A', 'A'],
+          ['A', 'B', 'A'],
+        ),
+      ).toEqual([
+        { highlight: 0, skills: ['x'] },
+        { highlight: 2, skills: ['y'] },
+      ]);
+    });
+
+    it('leaves entries that do not point at a highlight as they are', () => {
+      expect(remapEvidenceToHighlights(['odd'], ['A'], ['A'])).toEqual(['odd']);
+    });
+  });
+
+  describe('mergeEvidenceByHighlight', () => {
+    it('replaces the entry for an incoming index and keeps the others', () => {
+      expect(
+        mergeEvidenceByHighlight(
+          [
+            { highlight: 0, skills: ['Go'] },
+            { highlight: 1, skills: ['Rust'], metric: '2x' },
+          ],
+          [{ highlight: 1, skills: ['C'] }],
+        ),
+      ).toEqual([
+        { highlight: 0, skills: ['Go'] },
+        { highlight: 1, skills: ['C'] },
+      ]);
+    });
+
+    it('adds an entry for a new index and tolerates missing sides', () => {
+      expect(
+        mergeEvidenceByHighlight(undefined, [{ highlight: 2, skills: [] }]),
+      ).toEqual([{ highlight: 2, skills: [] }]);
+      expect(
+        mergeEvidenceByHighlight([{ highlight: 0, skills: [] }], undefined),
+      ).toEqual([{ highlight: 0, skills: [] }]);
+    });
+  });
+
+  describe('droppedEvidenceNote', () => {
+    it('says how many entries point outside the highlights', () => {
+      const evidence = [
+        { highlight: 0, skills: [] },
+        { highlight: 3, skills: [] },
+        { highlight: -1, skills: [] },
+      ];
+
+      expect(droppedEvidenceNote(evidence, 2)).toMatch(
+        /2 evidence entries were dropped.*2 highlight/,
+      );
+      expect(droppedEvidenceNote([evidence[1]], 2)).toMatch(
+        /1 evidence entry was dropped/,
+      );
+    });
+
+    it('is empty when nothing is out of range', () => {
+      expect(droppedEvidenceNote([{ highlight: 0, skills: [] }], 1)).toBe('');
+      expect(droppedEvidenceNote(undefined, 1)).toBe('');
     });
   });
 });

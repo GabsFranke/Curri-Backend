@@ -35,6 +35,10 @@ class TestProfileTool extends BaseProfileStateTool {
     return this.mergeProfileData(existing, updated);
   }
 
+  public testAssertItemsExist(ids: Array<string | undefined>) {
+    return this.assertItemsExist(SectionType.EXPERIENCE, ids);
+  }
+
   public testTransformMetadataForStorage<T extends Record<string, unknown>>(
     data: T,
   ) {
@@ -52,6 +56,7 @@ describe('BaseProfileStateTool - Metadata Handling', () => {
       getProfileWithDrafts: jest.fn(),
       createDraftVersion: jest.fn(),
       updateSingleItemSection: jest.fn(),
+      hasItem: jest.fn(),
     } as any;
 
     tool = new TestProfileTool(mockProfileVersionService, 'test-user-id');
@@ -403,6 +408,73 @@ describe('BaseProfileStateTool - Metadata Handling', () => {
       // Should NOT have duplicate keys
       expect(Object.keys(result.metadata)).not.toContain('0');
       expect(Object.keys(result.metadata)).not.toContain('1');
+    });
+  });
+
+  describe('evidence follows highlight text on merge', () => {
+    const existing: Record<string, unknown> = {
+      highlights: ['A', 'B', 'C'],
+      metadata: {
+        evidence: [
+          { highlight: 0, skills: [], metric: '40% faster' },
+          { highlight: 2, skills: ['Go'] },
+        ],
+        team_size: '5',
+      },
+    };
+
+    it('remaps evidence to the new indexes and drops entries whose text is gone', () => {
+      const result = tool.testMergeProfileData(existing, {
+        highlights: ['B', 'C'],
+      });
+
+      expect(result.highlights).toEqual(['B', 'C']);
+      expect(result.metadata).toEqual({
+        evidence: [{ highlight: 1, skills: ['Go'] }],
+        team_size: '5',
+      });
+    });
+
+    it('keeps evidence as it was when highlights are not sent', () => {
+      const result = tool.testMergeProfileData(existing, { job_title: 'Lead' });
+
+      expect(result.metadata).toEqual(existing.metadata);
+    });
+
+    it('uses evidence sent with the new highlights as it is', () => {
+      const sent = [{ highlight: 0, skills: ['Rust'] }];
+
+      const result = tool.testMergeProfileData(existing, {
+        highlights: ['B', 'C'],
+        metadata: { evidence: sent },
+      });
+
+      expect(result.metadata).toEqual({ evidence: sent, team_size: '5' });
+    });
+  });
+
+  describe('assertItemsExist', () => {
+    it('throws naming the ids the user has no item for', async () => {
+      mockProfileVersionService.hasItem.mockImplementation(
+        async (_userId, _section, canonicalId) => canonicalId === 'known',
+      );
+
+      await expect(
+        tool.testAssertItemsExist(['known', 'missing', undefined]),
+      ).rejects.toThrow(/No item with id missing/);
+      expect(mockProfileVersionService.hasItem).toHaveBeenCalledWith(
+        'test-user-id',
+        SectionType.EXPERIENCE,
+        'missing',
+      );
+    });
+
+    it('passes when every id is the callers own', async () => {
+      mockProfileVersionService.hasItem.mockResolvedValue(true);
+
+      await expect(
+        tool.testAssertItemsExist(['a', 'b']),
+      ).resolves.toBeUndefined();
     });
   });
 });

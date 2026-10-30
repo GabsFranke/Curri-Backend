@@ -54,6 +54,14 @@ export class UpdateAwardsDataTool extends BaseProfileStateTool {
       skipped: [] as UiProfileItem[],
     };
 
+    // Fail before writing anything when an id belongs to no item of this user
+    await this.assertItemsExist(
+      sectionType,
+      updatedItems.map((item) => item.id),
+    );
+
+    let droppedEvidence = '';
+
     for (const updatedItem of updatedItems) {
       const canonicalId = updatedItem.id;
 
@@ -83,6 +91,11 @@ export class UpdateAwardsDataTool extends BaseProfileStateTool {
             canonicalId,
           });
 
+        droppedEvidence += this.droppedEvidenceNote(
+          updatedItem as Record<string, unknown>,
+          mergedData,
+        );
+
         results.updated.push({
           ...(draftVersion.data as unknown as UpdateAwardItem),
           canonical_id: draftVersion.canonical_id,
@@ -104,7 +117,7 @@ export class UpdateAwardsDataTool extends BaseProfileStateTool {
       skipped: results.skipped,
     });
 
-    const summary = `Updated ${results.updated.length} award item(s), skipped ${results.skipped.length} item(s).`;
+    const summary = `Updated ${results.updated.length} award item(s), skipped ${results.skipped.length} item(s).${droppedEvidence}`;
 
     return {
       summary,
