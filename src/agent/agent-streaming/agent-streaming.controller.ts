@@ -10,7 +10,7 @@ import {
   HttpStatus,
   InternalServerErrorException,
   UseInterceptors,
-  UploadedFile,
+  UploadedFiles,
   Query,
 } from '@nestjs/common';
 import { Get } from '@nestjs/common';
@@ -25,7 +25,7 @@ import { InvokeAgentDto } from '../dto/invoke-agent.dto';
 import { InvokeAgentContextDto } from '../dto/invoke-agent-context.dto';
 import { sanitizeUserIdForStorage } from 'src/common/utils/path-sanitization.utils';
 import { SupervisorAgentService } from '../hierarchical/supervisor/supervisor-agent.service';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
 import { ChatRole, Prisma } from '@prisma/client';
 import { HumanMessage } from '@langchain/core/messages';
@@ -49,7 +49,10 @@ import { AgentBillingService } from '../services/agent-billing.service';
 import { InsufficientFundsException } from 'src/billing/billing.service';
 import { SummarizationAgentService } from '../summarization/summarization-agent.service';
 import { SummarizeSessionDto } from './dto/summarize-session.dto';
-import { CHAT_ATTACHMENTS_PREFIX } from './agent-streaming.constants';
+import {
+  CHAT_ATTACHMENTS_PREFIX,
+  MAX_FILES_PER_MESSAGE,
+} from './agent-streaming.constants';
 import { AgentRegistryService } from '../services/agent-registry.service';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
 
@@ -75,12 +78,17 @@ export class AgentStreamingController {
   ) {}
 
   @Post()
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileFieldsInterceptor([
+      { name: 'file', maxCount: 1 },
+      { name: 'files', maxCount: MAX_FILES_PER_MESSAGE },
+    ]),
+  )
   async createTask(
     @Req() req: AuthenticatedRequest & Request,
     @Body() invokeDto: InvokeAgentDto,
-    @UploadedFile()
-    file?: Express.Multer.File,
+    @UploadedFiles()
+    uploaded?: { file?: Express.Multer.File[]; files?: Express.Multer.File[] },
   ): Promise<{ taskId: string }> {
     const auth0UserId = req.user?.auth0_user_id;
     if (!auth0UserId) {
@@ -109,7 +117,15 @@ export class AgentStreamingController {
     );
 
     // Manual file validation
-    if (file) {
+    const files = [...(uploaded?.file ?? []), ...(uploaded?.files ?? [])];
+    if (files.length > MAX_FILES_PER_MESSAGE) {
+      throw new HttpException(
+        `At most ${MAX_FILES_PER_MESSAGE} files are allowed per message`,
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    for (const file of files) {
       this.logger.debug(
         `Received file: ${file.originalname}, MIME type: "${file.mimetype}", Size: ${file.size} bytes`,
       );
@@ -314,14 +330,17 @@ export class AgentStreamingController {
       }
     }
 
-    // Handle file upload to storage if present
-    const attachmentMetadata = file
-      ? await this.agentStreamingService.handleChatAttachment(
+    // Handle file uploads to storage if present
+    const stored = await Promise.all(
+      files.map((file) =>
+        this.agentStreamingService.handleChatAttachment(
           file,
           sanitizeUserIdForStorage(auth0UserId),
           invokeDto.session_id,
-        )
-      : null;
+        ),
+      ),
+    );
+    const attachments = stored.filter((attachment) => attachment !== null);
 
     // Add user message
     await this.chatService.addMessage({
@@ -329,8 +348,10 @@ export class AgentStreamingController {
       session_id: invokeDto.session_id,
       role: ChatRole.USER,
       content: invokeDto.user_message,
+      // `attachment` is the first file, kept for messages read the old way
       metadata: {
-        attachment: attachmentMetadata,
+        attachment: attachments[0] ?? null,
+        attachments,
       },
     });
 
@@ -344,7 +365,7 @@ export class AgentStreamingController {
       auth0UserId,
       invokeDto,
       task.taskId,
-      file,
+      files,
       contextChanged,
       previousContext,
       activeContext,
@@ -392,7 +413,7 @@ export class AgentStreamingController {
     auth0UserId: string,
     dto: InvokeAgentDto,
     taskId: string,
-    file?: Express.Multer.File,
+    files?: Express.Multer.File[],
     contextChanged?: boolean,
     previousContext?: ActiveContext | null,
     activeContext?: ActiveContext | null,
@@ -435,7 +456,7 @@ export class AgentStreamingController {
         provider,
         route,
         user_message,
-        file,
+        files,
         supportsMedia,
       );
 
