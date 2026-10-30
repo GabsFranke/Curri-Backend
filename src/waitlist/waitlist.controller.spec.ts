@@ -17,7 +17,6 @@ describe('WaitlistController', () => {
   let logger: LoggerService;
 
   const mockWaitlistService = {
-    create: jest.fn(),
     validateToken: jest.fn(),
     markAsSignedUp: jest.fn(),
     list: jest.fn(),
@@ -77,61 +76,19 @@ describe('WaitlistController', () => {
     jest.clearAllMocks();
   });
 
-  describe('submitToWaitlist', () => {
-    const createDto = {
-      email: 'test@example.com',
-      name: 'Test User',
-    };
-
-    it('should successfully create a waitlist entry', async () => {
-      const mockEntry = {
-        id: '123e4567-e89b-12d3-a456-426614174000',
-        email: createDto.email,
-        name: createDto.name,
-        status: WaitlistStatus.PENDING,
-        invite_token: null,
-        invited_at: null,
-        signed_up_at: null,
-        auth0_user_id: null,
-        metadata: null,
-        created_at: new Date(),
-        updated_at: new Date(),
-      };
-
-      mockWaitlistService.create.mockResolvedValue(mockEntry);
-
-      const result = await controller.submitToWaitlist(createDto);
-
-      expect(result).toEqual({
-        id: mockEntry.id,
-        message:
-          'Successfully added to waitlist. Check your email for confirmation.',
-      });
-      expect(service.create).toHaveBeenCalledWith(createDto);
-      expect(logger.log).toHaveBeenCalled();
-    });
-
-    it('should throw ConflictException for duplicate email', async () => {
-      mockWaitlistService.create.mockRejectedValue(
-        new ConflictException('This email is already on the waitlist'),
-      );
-
-      await expect(controller.submitToWaitlist(createDto)).rejects.toThrow(
-        ConflictException,
-      );
-      expect(service.create).toHaveBeenCalledWith(createDto);
-      expect(logger.warn).toHaveBeenCalled();
-    });
-
-    it('should handle and rethrow other errors', async () => {
-      const error = new Error('Database error');
-      mockWaitlistService.create.mockRejectedValue(error);
-
-      await expect(controller.submitToWaitlist(createDto)).rejects.toThrow(
-        error,
-      );
-      expect(service.create).toHaveBeenCalledWith(createDto);
-      expect(logger.error).toHaveBeenCalled();
+  describe('open signup', () => {
+    it('has no public join or enabled-check route, only the invite and admin ones', () => {
+      expect(
+        Object.getOwnPropertyNames(WaitlistController.prototype).sort(),
+      ).toEqual([
+        'activateInvite',
+        'approveEntries',
+        'completeSignup',
+        'constructor',
+        'getStats',
+        'listEntries',
+        'validateToken',
+      ]);
     });
   });
 
