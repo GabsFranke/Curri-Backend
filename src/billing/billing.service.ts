@@ -899,7 +899,9 @@ export class BillingService {
 
   /**
    * Clear subscription credits when subscription ends/cancels
-   * This removes only subscription credits, preserving purchased credits
+   * This removes only subscription credits, preserving purchased credits.
+   * Repeatable: with nothing left to clear it changes nothing. Callers are
+   * deduplicated per webhook event.
    * @param auth0UserId The Auth0 user ID
    * @param subscriptionId The Lemon Squeezy subscription ID
    * @returns Amount of credits cleared
@@ -916,26 +918,6 @@ export class BillingService {
       let clearedAmount = new Decimal(0);
 
       await this.prisma.$transaction(async (tx) => {
-        // Check idempotency - has this subscription already been cleared?
-        const existingClearance = await tx.transaction.findFirst({
-          where: {
-            subscription_id: subscriptionId,
-            type: TransactionType.ADJUSTMENT,
-            description: {
-              contains: 'Subscription credits cleared',
-            },
-          },
-        });
-
-        if (existingClearance) {
-          this.logger.log(
-            `Subscription credits for ${subscriptionId} already cleared, skipping`,
-          );
-          // Return the amount that was previously cleared
-          clearedAmount = existingClearance.amount_cents.abs();
-          return;
-        }
-
         // Get current subscription balance
         const user = await tx.appUser.findUnique({
           where: { auth0_user_id: auth0UserId },
@@ -998,6 +980,136 @@ export class BillingService {
     } catch (error) {
       this.logger.error(
         `Error clearing subscription credits: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Start a new billing period for a subscription: its credits replace whatever
+   * subscription credits are left from the previous period (those expire).
+   * Purchased credits are untouched.
+   * @param auth0UserId The Auth0 user ID
+   * @param creditsCents The credits of the plan for the new period
+   * @param metadata Needs `lemonSqueezySubscriptionId` and `idempotencyKey`
+   * @returns created=false if this period was already granted
+   */
+  async renewSubscriptionCredits(
+    auth0UserId: string,
+    creditsCents: Decimal | number,
+    metadata: TransactionMetadata & {
+      lemonSqueezySubscriptionId: string;
+      idempotencyKey: string;
+    },
+  ): Promise<{ created: boolean; expiredCents: Decimal }> {
+    const credits = new Decimal(creditsCents);
+
+    if (credits.isNegative()) {
+      throw new BadRequestException('Amount must be non-negative');
+    }
+
+    const subscriptionId = metadata.lemonSqueezySubscriptionId;
+
+    try {
+      let created = false;
+      let expiredCents = new Decimal(0);
+
+      await this.prisma.$transaction(async (tx) => {
+        const existing = await tx.transaction.findUnique({
+          where: { idempotency_key: metadata.idempotencyKey },
+        });
+        if (existing) {
+          this.logger.log(
+            `Transaction with idempotency key ${metadata.idempotencyKey} already exists, skipping`,
+          );
+          return;
+        }
+
+        // Lock the user's row so a deduction can't read the balance mid-reset
+        await tx.$queryRaw`
+          SELECT 1 FROM "identity_billing"."app_users"
+          WHERE auth0_user_id = ${auth0UserId}
+          FOR NO KEY UPDATE
+        `;
+        const user = await tx.appUser.findUnique({
+          where: { auth0_user_id: auth0UserId },
+          select: {
+            balance_usd_cents: true,
+            subscription_balance_usd_cents: true,
+          },
+        });
+
+        if (!user) {
+          throw new NotFoundException(
+            `User with Auth0 ID ${auth0UserId} not found`,
+          );
+        }
+
+        expiredCents = user.subscription_balance_usd_cents;
+        const balanceAfterExpiry = user.balance_usd_cents.minus(expiredCents);
+
+        const updatedUser = await tx.appUser.update({
+          where: { auth0_user_id: auth0UserId },
+          data: {
+            balance_usd_cents: balanceAfterExpiry.plus(credits),
+            subscription_balance_usd_cents: credits,
+          },
+        });
+
+        await tx.subscription.update({
+          where: { subscription_id: subscriptionId },
+          data: { current_period_credits_cents: credits },
+        });
+
+        // Audit trail for the credits that expired, like clearSubscriptionCredits
+        if (expiredCents.greaterThan(0)) {
+          await tx.transaction.create({
+            data: {
+              auth0_user_id: auth0UserId,
+              type: TransactionType.ADJUSTMENT,
+              amount_cents: expiredCents.negated(),
+              balance_after_cents: balanceAfterExpiry,
+              description: `Subscription credits expired - billing period ended`,
+              subscription_id: subscriptionId,
+            },
+          });
+        }
+
+        await tx.transaction.create({
+          data: {
+            auth0_user_id: auth0UserId,
+            type: TransactionType.SUBSCRIPTION_CREDIT,
+            amount_cents: credits,
+            balance_after_cents: updatedUser.balance_usd_cents,
+            description: metadata.description || 'Subscription credits',
+            subscription_id: subscriptionId,
+            idempotency_key: metadata.idempotencyKey,
+          },
+        });
+
+        created = true;
+
+        this.logger.log(
+          `Renewed subscription credits to ${credits.toString()} cents, ${expiredCents.toString()} cents expired. New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
+        );
+      });
+
+      return { created, expiredCents };
+    } catch (error) {
+      // Handle unique constraint violations gracefully
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        (error as { code: string }).code === 'P2002'
+      ) {
+        this.logger.log('Transaction already exists (caught unique violation)');
+        return { created: false, expiredCents: new Decimal(0) };
+      }
+
+      this.logger.error(
+        `Error renewing subscription credits: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
       throw error;

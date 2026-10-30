@@ -297,41 +297,86 @@ describe('BillingService - Idempotency', () => {
     });
   });
 
-  describe('clearSubscriptionCredits - Idempotency', () => {
-    it('should skip clearing if already cleared', async () => {
-      const auth0UserId = 'auth0|123';
-      const subscriptionId = 'sub_123';
+  describe('clearSubscriptionCredits', () => {
+    const auth0UserId = 'auth0|123';
+    const subscriptionId = 'sub_123';
 
-      const existingClearance = {
-        id: 'existing-clearance-id',
-        auth0_user_id: auth0UserId,
-        type: TransactionType.ADJUSTMENT,
-        amount_cents: new Decimal(-1000),
-        balance_after_cents: new Decimal(0),
-        subscription_id: subscriptionId,
-        description: 'Subscription credits cleared - subscription ended',
-        created_at: new Date(),
+    // A user with 400 purchased credits whose balances persist across calls
+    function mockStatefulUser(subscriptionCents: number) {
+      const user = {
+        balance_usd_cents: new Decimal(400 + subscriptionCents),
+        subscription_balance_usd_cents: new Decimal(subscriptionCents),
       };
-
-      mockPrismaService.$transaction.mockImplementation(async (callback) => {
-        mockPrismaService.transaction.findFirst.mockResolvedValue(
-          existingClearance,
-        );
-
-        return callback({
+      mockPrismaService.appUser.findUnique.mockImplementation(() =>
+        Promise.resolve({ ...user }),
+      );
+      mockPrismaService.appUser.update.mockImplementation(
+        ({ data }: { data: Record<string, unknown> }) => {
+          if (data.balance_usd_cents) {
+            const change = data.balance_usd_cents as {
+              decrement?: Decimal;
+              increment?: Decimal;
+            };
+            user.balance_usd_cents = change.decrement
+              ? user.balance_usd_cents.minus(change.decrement)
+              : user.balance_usd_cents.plus(change.increment ?? 0);
+          }
+          if ('subscription_balance_usd_cents' in data) {
+            user.subscription_balance_usd_cents = new Decimal(
+              data.subscription_balance_usd_cents as number,
+            );
+          }
+          return Promise.resolve({ ...user });
+        },
+      );
+      mockPrismaService.transaction.create.mockResolvedValue({});
+      mockPrismaService.subscription.update.mockResolvedValue({});
+      mockPrismaService.$transaction.mockImplementation(async (callback) =>
+        callback({
           transaction: mockPrismaService.transaction,
           appUser: mockPrismaService.appUser,
           subscription: mockPrismaService.subscription,
-        });
-      });
+        }),
+      );
+      return user;
+    }
+
+    it('clears again after the credits were granted again', async () => {
+      const user = mockStatefulUser(1000);
+
+      const first = await service.clearSubscriptionCredits(
+        auth0UserId,
+        subscriptionId,
+      );
+      expect(first.toString()).toBe('1000');
+      expect(user.subscription_balance_usd_cents.toString()).toBe('0');
+
+      // A renewal grants the plan's credits again
+      user.balance_usd_cents = user.balance_usd_cents.plus(1000);
+      user.subscription_balance_usd_cents = new Decimal(1000);
+
+      const second = await service.clearSubscriptionCredits(
+        auth0UserId,
+        subscriptionId,
+      );
+      expect(second.toString()).toBe('1000');
+      expect(user.subscription_balance_usd_cents.toString()).toBe('0');
+      expect(user.balance_usd_cents.toString()).toBe('400');
+      expect(mockPrismaService.transaction.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('changes nothing and writes no ledger row when there is nothing to clear', async () => {
+      const user = mockStatefulUser(0);
 
       const result = await service.clearSubscriptionCredits(
         auth0UserId,
         subscriptionId,
       );
 
-      expect(result).toEqual(new Decimal(1000)); // Returns absolute value of cleared amount
+      expect(result.toString()).toBe('0');
+      expect(user.balance_usd_cents.toString()).toBe('400');
       expect(mockPrismaService.appUser.update).not.toHaveBeenCalled();
+      expect(mockPrismaService.transaction.create).not.toHaveBeenCalled();
     });
   });
 });

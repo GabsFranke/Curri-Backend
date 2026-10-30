@@ -212,7 +212,8 @@ export class SubscriptionService {
         return 'ACTIVE';
       case 'cancelled':
       case 'canceled':
-        return 'CANCELED';
+        // Still running until ends_at; cancel_at_period_end tracks the cancellation
+        return 'ACTIVE';
       case 'on_trial':
         return 'TRIALING';
       case 'past_due':
