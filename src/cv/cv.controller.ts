@@ -538,45 +538,14 @@ export class CvController {
   @Put(':id/customization')
   @ApiOperation({
     summary:
-      'Update CV customization (style overrides, section visibility, template switch)',
+      'Update CV customization (style overrides, section visibility, section order, template switch)',
   })
   @ApiParam({
     name: 'id',
     description: 'UUID of the CV to customize',
     type: String,
   })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        style_overrides: {
-          type: 'object',
-          description: 'Style overrides as partial StyleVariables object',
-        },
-        section_visibility: {
-          type: 'object',
-          description: 'Section visibility settings',
-          example: {
-            experience: true,
-            education: true,
-            skills: false,
-            projects: true,
-          },
-        },
-        template_id: {
-          type: 'string',
-          format: 'uuid',
-          description: 'Switch to a different template',
-        },
-        expected_updated_at: {
-          type: 'string',
-          format: 'date-time',
-          description:
-            'The updated_at this client last saw; a different current value refuses the save with 409',
-        },
-      },
-    },
-  })
+  @ApiBody({ type: UpdateCvCustomizationDto })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'CV customization updated successfully.',

@@ -118,7 +118,7 @@ function build(
     billing as never,
     logger as never,
   );
-  return { service, prisma, cvService, model, llmProxy, billing };
+  return { service, prisma, cvService, model, llmProxy, billing, logger };
 }
 
 /** The messages of the model call. */
@@ -217,7 +217,7 @@ describe('CvLineRewriteService', () => {
   });
 
   it('keeps the rewrite when the balance dropped below its cost after the check', async () => {
-    const { service, billing } = build();
+    const { service, billing, logger } = build();
     billing.deductBalance.mockRejectedValue(
       new InsufficientFundsException(1, 0),
     );
@@ -225,10 +225,15 @@ describe('CvLineRewriteService', () => {
     await expect(service.rewrite(USER, CV_ID, LINE)).resolves.toEqual({
       text: 'Built sales dashboards',
     });
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `Nothing charged for the line rewrite of CV ${CV_ID} for user ${USER}`,
+      ),
+    );
   });
 
   it('deducts what is left when the balance dropped below the cost, so the next check fails', async () => {
-    const { service, billing } = build();
+    const { service, billing, logger } = build();
     billing.deductBalance.mockRejectedValueOnce(
       new InsufficientFundsException(0.5, 0.2),
     );
@@ -250,10 +255,15 @@ describe('CvLineRewriteService', () => {
         }) as unknown,
       }),
     );
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `Only 0.2 of 0.5 cents charged for the line rewrite of CV ${CV_ID} for user ${USER}`,
+      ),
+    );
   });
 
   it('keeps the rewrite when the balance moves again during the partial deduction', async () => {
-    const { service, billing } = build();
+    const { service, billing, logger } = build();
     billing.deductBalance
       .mockRejectedValueOnce(new InsufficientFundsException(0.5, 0.2))
       .mockRejectedValueOnce(new InsufficientFundsException(0.2, 0));
@@ -261,6 +271,39 @@ describe('CvLineRewriteService', () => {
     await expect(service.rewrite(USER, CV_ID, LINE)).resolves.toEqual({
       text: 'Built sales dashboards',
     });
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `Nothing charged for the line rewrite of CV ${CV_ID} for user ${USER}`,
+      ),
+    );
+  });
+
+  it('logs the stack and rewrites without the posting when it cannot be resolved', async () => {
+    const { service, cvService, logger, model } = build();
+    cvService.postingIdForCv.mockRejectedValue(new Error('db down'));
+
+    await expect(service.rewrite(USER, CV_ID, LINE)).resolves.toEqual({
+      text: 'Built sales dashboards',
+    });
+    expect(logger.warn).toHaveBeenCalledWith({
+      message: expect.stringContaining(`CV ${CV_ID}`) as unknown,
+      stack: expect.stringContaining('db down') as unknown,
+    });
+    expect(sentTexts(model)[1]).not.toContain('Senior Analyst at Globex');
+  });
+
+  it('logs the stack and rewrites without profile facts when they cannot be loaded', async () => {
+    const { service, prisma, logger, model } = build();
+    prisma.profileItemVersion.findMany.mockRejectedValue(new Error('db down'));
+
+    await expect(service.rewrite(USER, CV_ID, LINE)).resolves.toEqual({
+      text: 'Built sales dashboards',
+    });
+    expect(logger.warn).toHaveBeenCalledWith({
+      message: expect.stringContaining(`user ${USER}`) as unknown,
+      stack: expect.stringContaining('db down') as unknown,
+    });
+    expect(sentTexts(model)[1]).not.toContain('<profile_facts>');
   });
 
   it('does not charge when the cleaned reply is empty', async () => {

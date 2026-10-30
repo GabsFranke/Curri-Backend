@@ -267,7 +267,13 @@ export class CvLineRewriteService {
   ): Promise<string> {
     const postingId = await this.cvService
       .postingIdForCv(userId, cvId)
-      .catch(() => null);
+      .catch((error: unknown) => {
+        this.warnWithStack(
+          `Could not resolve the posting for CV ${cvId}; rewriting without it`,
+          error,
+        );
+        return null;
+      });
     const posting = postingId
       ? await this.prisma.jobPosting.findUnique({
           where: { id: postingId },
@@ -309,7 +315,13 @@ export class CvLineRewriteService {
         },
         select: { data: true },
       })
-      .catch(() => []);
+      .catch((error: unknown) => {
+        this.warnWithStack(
+          `Could not load the profile facts of user ${userId} for CV line rewrite; rewriting without them`,
+          error,
+        );
+        return [];
+      });
     const named = items
       .flatMap((item): Json[] => (isRecord(item.data) ? [item.data] : []))
       .filter((data) => normalized(data[config.keys[0]]) === name);
@@ -462,7 +474,7 @@ export class CvLineRewriteService {
       this.logger.warn(
         `Balance below the cost of a line rewrite for user ${userId} (${cost.toString()} cents); the rewrite is kept`,
       );
-      await this.deductRemainder(error, deduct, cost);
+      await this.deductRemainder(error, deduct, cost, userId, cvId);
     }
   }
 
@@ -471,16 +483,38 @@ export class CvLineRewriteService {
     error: InsufficientFundsException,
     deduct: (amount: number, extra?: Json) => Promise<void>,
     cost: Decimal,
+    userId: string,
+    cvId: string,
   ): Promise<void> {
     const response = error.getResponse();
     const details = isRecord(response) ? response.details : undefined;
     const available = isRecord(details) ? details.availableCents : undefined;
-    if (typeof available !== 'number' || available <= 0) return;
+    if (typeof available !== 'number' || available <= 0) {
+      this.logger.warn(
+        `Nothing charged for the line rewrite of CV ${cvId} for user ${userId}: balance is empty, cost was ${cost.toString()} cents`,
+      );
+      return;
+    }
     try {
       await deduct(available, { costCents: cost.toNumber(), partial: true });
     } catch (retry) {
       // The balance moved again; the rewrite stays free rather than fail.
       if (!(retry instanceof InsufficientFundsException)) throw retry;
+      this.logger.warn(
+        `Nothing charged for the line rewrite of CV ${cvId} for user ${userId}: balance moved during the partial charge, cost was ${cost.toString()} cents`,
+      );
+      return;
     }
+    this.logger.warn(
+      `Only ${available} of ${cost.toString()} cents charged for the line rewrite of CV ${cvId} for user ${userId}`,
+    );
+  }
+
+  /** Logs a swallowed error as a warning with its stack (`warn` takes no trace). */
+  private warnWithStack(message: string, error: unknown): void {
+    this.logger.warn({
+      message,
+      stack: error instanceof Error ? error.stack : String(error),
+    });
   }
 }

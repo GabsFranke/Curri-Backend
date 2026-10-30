@@ -431,7 +431,8 @@ export class UpdateCvContentPayloadDto {
 
   @ApiProperty({
     type: Object,
-    description: 'Partial section metadata updates',
+    description:
+      'The whole section metadata; it replaces the stored one, so a key left out is removed',
     required: false,
   })
   @IsOptional()
@@ -524,7 +525,8 @@ export class CvWithTemplateDto extends CvMetadataDto {
 export class UpdateCvCustomizationDto {
   @ApiProperty({
     type: Object,
-    description: 'Style overrides as partial StyleVariables object',
+    description:
+      'The whole style overrides object (a partial StyleVariables object); it replaces the stored one, so {} resets the CV to its template. Omit to leave the stored overrides unchanged.',
     required: false,
   })
   @IsOptional()

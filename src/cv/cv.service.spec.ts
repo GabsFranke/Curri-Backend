@@ -31,6 +31,9 @@ describe('CvService - Advanced CV Management', () => {
       delete: jest.fn(),
       count: jest.fn(),
     },
+    template: {
+      findUnique: jest.fn(),
+    },
     userJobState: {
       findFirst: jest.fn(),
     },
@@ -1284,9 +1287,10 @@ describe('CvService - Advanced CV Management', () => {
         success: true,
         data: { ...CV, posting_id: null },
       });
-      expect(mockLoggerService.warn).toHaveBeenCalledWith(
-        expect.stringContaining('db down'),
-      );
+      expect(mockLoggerService.warn).toHaveBeenCalledWith({
+        message: expect.stringContaining('db down') as unknown,
+        stack: expect.stringContaining('db down') as unknown,
+      });
     });
   });
 
@@ -1367,6 +1371,28 @@ describe('CvService - Advanced CV Management', () => {
           1,
         );
       });
+
+      it('replaces section_metadata instead of merging it', async () => {
+        mockPrismaService.cvMetadata.findUnique
+          .mockResolvedValueOnce({
+            preview_content: {},
+            section_metadata: {
+              summary: { title: 'A' },
+              skills: { title: 'B' },
+            },
+            updated_at: REVISION,
+          })
+          .mockResolvedValue(SAVED);
+        mockPrismaService.cvMetadata.updateMany.mockResolvedValue({ count: 1 });
+
+        await service.updateCvContent('user-1', 'cv-1', {
+          section_metadata: { summary: { title: 'A' } },
+        });
+
+        const { data } = mockPrismaService.cvMetadata.updateMany.mock
+          .calls[0][0] as { data: Record<string, unknown> };
+        expect(data.section_metadata).toEqual({ summary: { title: 'A' } });
+      });
     });
 
     describe('updateCvCustomization', () => {
@@ -1446,6 +1472,60 @@ describe('CvService - Advanced CV Management', () => {
             where: { id: 'cv-1', auth0_user_id: 'user-1' },
           }),
         );
+      });
+
+      describe('style_overrides', () => {
+        const styled = {
+          ...cv,
+          style_overrides: { colors: { primary: '#111', accent: '#222' } },
+        };
+        const savedOverrides = async (
+          customization: Parameters<typeof service.updateCvCustomization>[2],
+        ) => {
+          mockPrismaService.cvMetadata.findUnique.mockResolvedValue(styled);
+          mockPrismaService.cvMetadata.update.mockResolvedValue(SAVED);
+          await service.updateCvCustomization('user-1', 'cv-1', customization);
+          const { data } = mockPrismaService.cvMetadata.update.mock
+            .calls[0][0] as { data: Record<string, unknown> };
+          return data.style_overrides;
+        };
+
+        it('clears the stored overrides when {} is sent', async () => {
+          expect(await savedOverrides({ style_overrides: {} })).toEqual({});
+        });
+
+        it('keeps a removed key removed', async () => {
+          expect(
+            await savedOverrides({
+              style_overrides: { colors: { primary: '#111' } },
+            }),
+          ).toEqual({ colors: { primary: '#111' } });
+        });
+
+        it('leaves the stored overrides alone when none are sent', async () => {
+          expect(
+            await savedOverrides({ section_order: ['summary'] }),
+          ).toBeUndefined();
+        });
+
+        it('uses only the incoming overrides when the template changes', async () => {
+          mockPrismaService.template.findUnique.mockResolvedValue({
+            id: 't-2',
+          });
+          expect(
+            await savedOverrides({
+              template_id: 't-2',
+              style_overrides: { font: { size: 10 } },
+            }),
+          ).toEqual({ font: { size: 10 } });
+        });
+
+        it('clears the overrides when the template changes without any', async () => {
+          mockPrismaService.template.findUnique.mockResolvedValue({
+            id: 't-2',
+          });
+          expect(await savedOverrides({ template_id: 't-2' })).toEqual({});
+        });
       });
     });
 

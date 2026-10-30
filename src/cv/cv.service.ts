@@ -326,7 +326,6 @@ export class CvService {
             where: { id: cvId, auth0_user_id },
             select: {
               preview_content: true,
-              section_metadata: true,
               updated_at: true,
             },
           });
@@ -354,15 +353,10 @@ export class CvService {
           }
 
           if (payload.section_metadata) {
-            const currentSectionMetadata =
-              (existingCv.section_metadata as SectionMetadataRecord) || {};
-            const newSectionMetadata = merge(
-              {},
-              currentSectionMetadata,
-              payload.section_metadata,
-            );
+            // Like preview_content, the frontend sends the whole section
+            // metadata, so replace it (a merge could never remove a key)
             dataToUpdate.section_metadata =
-              newSectionMetadata as Prisma.JsonObject;
+              payload.section_metadata as Prisma.JsonObject;
           }
 
           if (Object.keys(dataToUpdate).length === 0) {
@@ -1094,9 +1088,11 @@ export class CvService {
 
       const posting_id = await this.postingIdForCv(auth0_user_id, cvId).catch(
         (error: Error) => {
-          this.logger.warn(
-            `Could not resolve the posting for CV ${cvId}: ${error.message}`,
-          );
+          // LoggerService.warn takes no trace, so the stack rides in the object
+          this.logger.warn({
+            message: `Could not resolve the posting for CV ${cvId}: ${error.message}`,
+            stack: error.stack,
+          });
           return null;
         },
       );
@@ -1770,25 +1766,13 @@ export class CvService {
         );
       }
 
-      // The incoming customization.style_overrides is a partial patch.
-      // However, if the template is being changed, we should reset style_overrides
-      // to avoid applying old customizations to the new template.
-      let mergedStyleOverrides: Record<string, unknown>;
-
-      if (
-        customization.template_id &&
-        customization.template_id !== existingCv.template_id
-      ) {
-        // Template is changing - use only the incoming style_overrides (typically empty)
-        mergedStyleOverrides = customization.style_overrides || {};
-      } else {
-        // Same template - merge with existing overrides
-        mergedStyleOverrides = merge(
-          {},
-          existingCv.style_overrides || {},
-          customization.style_overrides || {},
-        );
-      }
+      // The frontend always sends the whole style_overrides object, so it
+      // replaces the stored one (a merge could never remove a key or reset to
+      // the template). A template change likewise uses only the incoming
+      // overrides, so old customizations never apply to the new template.
+      const templateChanging =
+        !!customization.template_id &&
+        customization.template_id !== existingCv.template_id;
 
       // Validate template switch if provided
       if (customization.template_id) {
@@ -1821,9 +1805,12 @@ export class CvService {
       if (customization.section_order) {
         dataToUpdate.section_order = customization.section_order;
       }
-      // Always update style_overrides with the merged result
-      dataToUpdate.style_overrides =
-        mergedStyleOverrides as unknown as Prisma.JsonObject;
+      if (customization.style_overrides) {
+        dataToUpdate.style_overrides =
+          customization.style_overrides as unknown as Prisma.JsonObject;
+      } else if (templateChanging) {
+        dataToUpdate.style_overrides = {};
+      }
 
       const updatedCv = await this.updateGuardedByRevision(
         auth0_user_id,
