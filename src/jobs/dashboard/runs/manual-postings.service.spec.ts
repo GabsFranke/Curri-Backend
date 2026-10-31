@@ -134,6 +134,51 @@ describe('ManualPostingsService', () => {
     });
   });
 
+  describe('with score false', () => {
+    it('stores the posting and the state row, queues no run and answers run null', async () => {
+      const answer = await service.score(USER, {
+        description: TEXT,
+        score: false,
+      });
+
+      expect(answer).toEqual({
+        postingId: postingIdOf(TEXT),
+        scoring: null,
+        run: null,
+      });
+      expect(upserts).toHaveLength(1);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(matchRuns.scoreCard).not.toHaveBeenCalled();
+    });
+
+    it('still applies the profile check and the cap', async () => {
+      userState.countFilledSections.mockResolvedValue(0);
+      const empty = await rejection(
+        service.score(USER, { description: TEXT, score: false }),
+      );
+      expect(empty.getResponse()).toMatchObject({ code: 'PROFILE_EMPTY' });
+
+      userState.countFilledSections.mockResolvedValue(3);
+      prisma.userJobState.count
+        .mockResolvedValueOnce(MAX_MANUAL_POSTINGS)
+        .mockResolvedValueOnce(0);
+      const full = await rejection(
+        service.score(USER, { description: TEXT, score: false }),
+      );
+      expect(full.getResponse()).toMatchObject({
+        code: 'MANUAL_POSTINGS_LIMIT',
+      });
+      expect(prisma.jobPosting.upsert).not.toHaveBeenCalled();
+    });
+
+    it('scores by default and when score is true', async () => {
+      await service.score(USER, { description: TEXT });
+      await service.score(USER, { description: TEXT, score: true });
+
+      expect(matchRuns.scoreCard).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('fills a missing title, company and link with blanks and drops a link that is not http(s)', async () => {
     await service.score(USER, { description: TEXT });
     await service.score(USER, {

@@ -2,6 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
 import { LoggerService } from 'src/logger/logger.service';
 
+type ContentPart = {
+  type: string;
+  text?: string;
+  mimeType?: string;
+  data?: string;
+  image_url?: { url: string };
+};
+
 @Injectable()
 export class ContentFactory {
   constructor(
@@ -13,33 +21,36 @@ export class ContentFactory {
     provider: string,
     agent: string,
     user_message: string,
-    file?: Express.Multer.File,
+    files?: Express.Multer.File | Express.Multer.File[],
     supportsMedia = true,
-  ): Promise<
-    Array<{
-      type: string;
-      text?: string;
-      mimeType?: string;
-      data?: string;
-      image_url?: { url: string };
-    }>
-  > {
+  ): Promise<ContentPart[]> {
     this.logger.log(
       `Creating content for provider: ${provider}, agent: ${agent}, supportsMedia: ${supportsMedia}`,
     );
-    const content: Array<{
-      type: string;
-      text?: string;
-      mimeType?: string;
-      data?: string;
-      image_url?: { url: string };
-    }> = [{ type: 'text', text: user_message }];
+    const content: ContentPart[] = [{ type: 'text', text: user_message }];
 
-    if (!file) {
+    const fileList = Array.isArray(files) ? files : files ? [files] : [];
+
+    if (fileList.length === 0) {
       this.logger.log('No file provided, returning text-only content.');
       return content;
     }
 
+    for (const file of fileList) {
+      await this.appendFile(content, file, provider, agent, supportsMedia);
+    }
+
+    this.logger.log('Finished creating content.');
+    return content;
+  }
+
+  private async appendFile(
+    content: ContentPart[],
+    file: Express.Multer.File,
+    provider: string,
+    agent: string,
+    supportsMedia: boolean,
+  ): Promise<void> {
     this.logger.log(`Processing file of type: ${file.mimetype}`);
 
     // PDF handling strategy:
@@ -65,7 +76,7 @@ export class ContentFactory {
             url: `data:image/png;base64,${base64Image}`,
           },
         });
-        return content;
+        return;
       }
 
       // All other agents (supervisor, profile-importer, cv-writer, etc.) get text
@@ -80,7 +91,7 @@ export class ContentFactory {
       this.logger.log(
         `Final content array has ${content.length} items. Total text length: ${content.map((c) => c.text?.length || 0).reduce((a, b) => a + b, 0)}`,
       );
-      return content;
+      return;
     }
 
     // For non-PDF files, check media support
@@ -88,7 +99,7 @@ export class ContentFactory {
       this.logger.warn(
         `Model does not support media. File will be ignored for agent ${agent}.`,
       );
-      return content;
+      return;
     }
 
     // Handle image files for media-capable models
@@ -124,8 +135,5 @@ export class ContentFactory {
         `Unsupported file type for ${provider}: ${file.mimetype}. File will be ignored.`,
       );
     }
-
-    this.logger.log('Finished creating content.');
-    return content;
   }
 }

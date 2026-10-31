@@ -31,6 +31,8 @@ export interface ManualPostingInput {
   /** Cleaned and length-checked (200 to 12000 characters). */
   description: string;
   url?: string;
+  /** false stores the posting and its state row but queues no score. */
+  score?: boolean;
 }
 
 /**
@@ -79,8 +81,9 @@ export class ManualPostingsService {
    * user (kept when already saved); then scores it as the card's Score
    * does and answers the same. A posting the user pasted before whose
    * score is current ({@link hasCurrentScore}) is not scored again: the
-   * answer has no run, and nothing is queued or charged. When the score is
-   * refused (any 4xx), a state row this paste inserted is deleted again,
+   * answer has no run, and nothing is queued or charged. The same when the
+   * input says `score: false`: it stops once the posting and the state row
+   * are written. When the score is refused (any 4xx), a state row this paste inserted is deleted again,
    * with the posting.
    *
    * @throws 404 `ACCOUNT_NOT_FOUND`, 422 `PROFILE_EMPTY` and 409
@@ -113,6 +116,9 @@ export class ManualPostingsService {
       throw new Error(`The pasted posting of user ${userId} was not stored`);
     }
     const inserted = await this.saveForUser(userId, posting.id);
+    if (input.score === false) {
+      return { postingId: posting.id, scoring: null, run: null };
+    }
     if (!inserted && (await this.hasCurrentScore(userId, posting.id))) {
       return { postingId: posting.id, scoring: null, run: null };
     }

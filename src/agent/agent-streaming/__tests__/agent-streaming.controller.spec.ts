@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { AgentStreamingController } from '../agent-streaming.controller';
+import { AgentStreamingService } from '../agent-streaming.service';
 import { LoggerService } from '../../../logger/logger.service';
 import { PrismaService } from '../../../database/prisma.service';
 import { ChatService } from '../../../chat/chat.service';
@@ -28,6 +29,7 @@ describe('AgentStreamingController', () => {
     // The agent run starts in the background; with no task it stops at once
     getTask: jest.fn(),
   };
+  const agentStreamingService = { handleChatAttachment: jest.fn() };
   const checkpointer = { getTuple: jest.fn() };
   const checkpointerService = {
     getCheckpointer: jest.fn().mockResolvedValue(checkpointer),
@@ -61,6 +63,7 @@ describe('AgentStreamingController', () => {
         { provide: ChatService, useValue: chatService },
         { provide: TaskManagementService, useValue: taskManagementService },
         { provide: LoggerService, useValue: logger },
+        { provide: AgentStreamingService, useValue: agentStreamingService },
         {
           provide: LangGraphCheckpointerService,
           useValue: checkpointerService,
@@ -76,9 +79,131 @@ describe('AgentStreamingController', () => {
     chatService.addMessage.mockResolvedValue({ success: true });
     prisma.chatHistory.findFirst.mockResolvedValue(null);
     checkpointer.getTuple.mockResolvedValue(undefined);
+    agentStreamingService.handleChatAttachment.mockImplementation(
+      (file: Express.Multer.File) =>
+        Promise.resolve({
+          type: file.mimetype.startsWith('image/') ? 'image' : 'pdf',
+          filename: file.originalname,
+          mimeType: file.mimetype,
+          storageKey: `chat-attachments/u/s/m/${file.originalname}`,
+          size: file.size,
+        }),
+    );
   });
 
+  const upload = (name: string, mimetype = 'image/png', size = 1024) =>
+    ({
+      originalname: name,
+      mimetype,
+      size,
+      buffer: Buffer.from(name),
+    }) as Express.Multer.File;
+
   describe('createTask', () => {
+    describe('attachments', () => {
+      beforeEach(() => {
+        prisma.chatSession.findUnique.mockResolvedValue({
+          id: SESSION_ID,
+          auth0_user_id: CALLER,
+          active_context: null,
+          active_context_updated_at: null,
+        });
+      });
+
+      it('stores every file of `files` as an attachment of the message', async () => {
+        await controller.createTask(
+          request(CALLER),
+          { ...invoke },
+          { files: [upload('a.png'), upload('b.jpg', 'image/jpeg')] },
+        );
+
+        const stored = [
+          expect.objectContaining({ filename: 'a.png', type: 'image' }),
+          expect.objectContaining({ filename: 'b.jpg', type: 'image' }),
+        ];
+        expect(chatService.addMessage).toHaveBeenCalledWith(
+          expect.objectContaining({
+            metadata: { attachment: stored[0], attachments: stored },
+          }),
+        );
+      });
+
+      it('keeps a single `file` as the attachment, also listed in attachments', async () => {
+        await controller.createTask(
+          request(CALLER),
+          { ...invoke },
+          { file: [upload('cv.pdf', 'application/pdf')] },
+        );
+
+        const stored = expect.objectContaining({
+          filename: 'cv.pdf',
+          type: 'pdf',
+        });
+        expect(chatService.addMessage).toHaveBeenCalledWith(
+          expect.objectContaining({
+            metadata: { attachment: stored, attachments: [stored] },
+          }),
+        );
+      });
+
+      it('stores no attachment for a message without files', async () => {
+        await controller.createTask(request(CALLER), { ...invoke });
+
+        expect(
+          agentStreamingService.handleChatAttachment,
+        ).not.toHaveBeenCalled();
+        expect(chatService.addMessage).toHaveBeenCalledWith(
+          expect.objectContaining({
+            metadata: { attachment: null, attachments: [] },
+          }),
+        );
+      });
+
+      it('is a 400 for more than 3 files in total, before anything is written', async () => {
+        const error = await controller
+          .createTask(
+            request(CALLER),
+            { ...invoke },
+            {
+              file: [upload('a.png')],
+              files: [upload('b.png'), upload('c.png'), upload('d.png')],
+            },
+          )
+          .catch((thrown: unknown) => thrown);
+
+        expect(error).toBeInstanceOf(HttpException);
+        expect((error as HttpException).getStatus()).toBe(
+          HttpStatus.BAD_REQUEST,
+        );
+        expect(
+          agentStreamingService.handleChatAttachment,
+        ).not.toHaveBeenCalled();
+        expect(chatService.addMessage).not.toHaveBeenCalled();
+        expect(taskManagementService.createTask).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['an unsupported type', upload('x.txt', 'text/plain')],
+        [
+          'a file over 5MB',
+          upload('big.png', 'image/png', 5 * 1024 * 1024 + 1),
+        ],
+      ])('is a 400 for %s among the files', async (_what, bad) => {
+        const error = await controller
+          .createTask(
+            request(CALLER),
+            { ...invoke },
+            { files: [upload('a.png'), bad] },
+          )
+          .catch((thrown: unknown) => thrown);
+
+        expect((error as HttpException).getStatus()).toBe(
+          HttpStatus.BAD_REQUEST,
+        );
+        expect(chatService.addMessage).not.toHaveBeenCalled();
+      });
+    });
+
     it("is a 404 for another user's session and leaves it untouched", async () => {
       prisma.chatSession.findUnique.mockResolvedValue({
         id: SESSION_ID,
