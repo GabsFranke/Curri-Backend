@@ -1105,7 +1105,8 @@ export class PostingScoreResponseDto {
 /**
  * `POST /dashboard/jobs/postings/manual` response: the card's answer
  * ({@link PostingScoreResponseDto}), or no run when the same text was
- * pasted and scored before and that score is current.
+ * pasted and scored before and that score is current, or `score: false`
+ * was sent.
  */
 export class ManualPostingScoreResponseDto {
   @ApiProperty({ format: 'uuid' })
@@ -1184,4 +1185,14 @@ export class ScoreManualPostingRequestDto {
   @IsString()
   @MaxLength(MANUAL_POSTING_URL_MAX_CHARS)
   url?: string;
+
+  @ApiPropertyOptional({
+    default: true,
+    description:
+      'false stores the posting and saves it for the user but queues no match run and charges nothing: the answer has run null',
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  score?: boolean;
 }

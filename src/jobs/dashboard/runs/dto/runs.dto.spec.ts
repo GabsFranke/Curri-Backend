@@ -45,6 +45,18 @@ describe('ScoreManualPostingRequestDto', () => {
     expect(parse({ description: TEXT }).errors).toEqual([]);
   });
 
+  it('reads score as an optional boolean, from JSON or a form string', () => {
+    expect(parse({ description: TEXT }).dto.score).toBeUndefined();
+    expect(parse({ description: TEXT, score: false })).toMatchObject({
+      dto: { score: false },
+      errors: [],
+    });
+    expect(parse({ description: TEXT, score: 'false' }).dto.score).toBe(false);
+    expect(parse({ description: TEXT, score: 'nope' }).errors).toEqual([
+      'score',
+    ]);
+  });
+
   it('strips control and bidi control characters from the title and company as from the description', () => {
     const { dto, errors } = parse({
       title: 'Backend\u0007 Engineer‮',
