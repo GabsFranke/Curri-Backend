@@ -9,8 +9,11 @@ import { Prisma, WaitlistStatus } from '@prisma/client';
  * Service responsible for granting welcome bonuses to new users.
  * Handles both waitlist promotional credits and general first-login bonuses.
  *
- * CRITICAL: This service is designed to be idempotent and race-condition safe.
- * It uses database-level checks and atomic operations to prevent duplicate credits.
+ * CRITICAL: Every welcome credit (waitlist or first login) is added with the
+ * same idempotency key, so a user gets one credit even when requests race:
+ * the unique index on transactions.idempotency_key rejects the duplicate and
+ * addBalance reports `created: false`. The welcome_bonus_granted flag is only
+ * a fast-path check to skip the work on later logins.
  */
 @Injectable()
 export class WelcomeBonusService {
@@ -162,10 +165,15 @@ export class WelcomeBonusService {
       );
 
       // Grant the credit
-      await this.billingService.addBalance(auth0UserId, bonusAmount, {
-        description: `Welcome bonus - Early waitlist user`,
-        isPromotional: true,
-      });
+      const { created } = await this.billingService.addBalance(
+        auth0UserId,
+        bonusAmount,
+        {
+          description: `Welcome bonus - Early waitlist user`,
+          isPromotional: true,
+          idempotencyKey: `welcome-bonus:${auth0UserId}`,
+        },
+      );
 
       // Atomically mark both flags as granted
       // Use a transaction to ensure both updates succeed or fail together
@@ -179,6 +187,11 @@ export class WelcomeBonusService {
           data: { welcome_bonus_granted: true },
         }),
       ]);
+
+      if (!created) {
+        // The welcome credit already exists (another request or the waitlist activation)
+        return false;
+      }
 
       this.logger.log(
         `Successfully granted waitlist bonus of ${bonusAmount} cents to ${auth0UserId}`,
@@ -219,29 +232,28 @@ export class WelcomeBonusService {
       );
 
       // Grant the credit
-      await this.billingService.addBalance(
+      const { created } = await this.billingService.addBalance(
         auth0UserId,
         this.firstLoginBonusCents,
         {
           description: `Welcome bonus - New user`,
           isPromotional: true,
+          idempotencyKey: `welcome-bonus:${auth0UserId}`,
         },
       );
 
-      // Atomically mark as granted using updateMany with a WHERE condition
-      // This ensures we only update if welcome_bonus_granted is still false
-      const result = await this.prisma.appUser.updateMany({
+      await this.prisma.appUser.updateMany({
         where: {
           auth0_user_id: auth0UserId,
-          welcome_bonus_granted: false, // Only update if not already granted
+          welcome_bonus_granted: false,
         },
         data: { welcome_bonus_granted: true },
       });
 
-      if (result.count === 0) {
-        // Another request already granted it
+      if (!created) {
+        // The welcome credit already exists (another request or the waitlist activation)
         this.logger.debug(
-          `Race condition: First login bonus already granted to ${auth0UserId} by another request`,
+          `First login bonus already granted to ${auth0UserId}, flag set without a new credit`,
         );
         return false;
       }

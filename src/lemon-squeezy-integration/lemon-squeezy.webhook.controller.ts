@@ -8,6 +8,7 @@ import {
   Logger,
   BadRequestException,
   UnauthorizedException,
+  InternalServerErrorException,
 } from '@nestjs/common';
 import { createHash } from 'crypto';
 import type { Request } from 'express';
@@ -26,6 +27,7 @@ import type {
   SubscriptionPausedEvent,
   SubscriptionPaymentSuccessEvent,
   SubscriptionPaymentFailedEvent,
+  SubscriptionPaymentRefundedEvent,
 } from './types/webhook-events';
 import { ConfigService } from '@nestjs/config';
 import type { LemonSqueezyConfiguration } from '../config/lemon-squeezy.config';
@@ -33,6 +35,9 @@ import { normalizeTierName } from '../config/lemon-squeezy.config';
 import { SubscriptionTier } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import { IdempotencyHelper } from '../common/utils/idempotency.helper';
+
+// A PENDING event older than this is a run that crashed, and may be retried
+const PENDING_RECLAIM_MS = 5 * 60 * 1000;
 
 @Controller('webhooks/lemon-squeezy')
 export class LemonSqueezyWebhookController {
@@ -171,7 +176,9 @@ export class LemonSqueezyWebhookController {
           );
           break;
         case 'subscription_payment_refunded':
-          await this.handleSubscriptionPaymentRefunded(event);
+          await this.handleSubscriptionPaymentRefunded(
+            event as SubscriptionPaymentRefundedEvent,
+          );
           break;
         case 'subscription_plan_changed':
           await this.handleSubscriptionPlanChanged(event);
@@ -249,13 +256,33 @@ export class LemonSqueezyWebhookController {
         'code' in error &&
         (error as { code: string }).code === 'P2002'
       ) {
-        const existing =
-          await this.prisma.processedLemonSqueezyEvent.findUnique({
-            where: { event_id: eventId },
+        // Reclaim atomically: a FAILED event, or a PENDING one old enough that
+        // its run must have crashed. COMPLETED and in-progress events stay put.
+        const staleBefore = new Date(Date.now() - PENDING_RECLAIM_MS);
+        const reclaimed =
+          await this.prisma.processedLemonSqueezyEvent.updateMany({
+            where: {
+              event_id: eventId,
+              OR: [
+                { status: 'FAILED' },
+                { status: 'PENDING', received_at: { lt: staleBefore } },
+              ],
+            },
+            data: {
+              status: 'PENDING',
+              error_message: null,
+              received_at: new Date(),
+              processed_at: null,
+            },
           });
 
+        if (reclaimed.count === 1) {
+          this.logger.log(`Event ${eventId} is being retried`);
+          return true;
+        }
+
         this.logger.log(
-          `Event ${eventId} already exists with status: ${existing?.status}`,
+          `Event ${eventId} already exists and is completed or in progress, skipping`,
         );
         return false;
       }
@@ -337,8 +364,8 @@ export class LemonSqueezyWebhookController {
 
       await this.markEventFailed(eventId, error as Error);
 
-      // Don't throw - return 200 to prevent retries for non-recoverable errors
-      // Lemon Squeezy will retry automatically for 5xx responses
+      // A 5xx makes Lemon Squeezy redeliver; ensureIdempotency reclaims FAILED events
+      throw new InternalServerErrorException('Webhook processing failed');
     }
   }
 
@@ -424,35 +451,63 @@ export class LemonSqueezyWebhookController {
   private async handleOrderRefunded(event: OrderRefundedEvent): Promise<void> {
     const auth0UserId = event.meta.custom_data?.auth0_user_id;
     const orderId = event.data.id;
-    const refundAmount = event.data.attributes.refund_amount;
+    const { refunded_amount: refundedAmount, total } = event.data.attributes;
+    const variantId =
+      event.data.attributes.first_order_item.variant_id.toString();
 
     this.logger.log(
-      `Processing order_refunded: Order ${orderId}, Amount ${refundAmount}`,
+      `Processing order_refunded: Order ${orderId}, Refunded ${refundedAmount} of ${total}`,
     );
 
     if (!auth0UserId) {
       throw new Error('Missing auth0_user_id in order custom data');
     }
 
-    // Generate idempotency key
-    const idempotencyKey = IdempotencyHelper.forOrder(orderId, 'refund');
+    const config =
+      this.configService.get<LemonSqueezyConfiguration>('lemonSqueezy');
+    if (!config) {
+      throw new Error('Lemon Squeezy configuration not found');
+    }
 
-    this.logger.log(
-      `Refunding ${refundAmount} cents for order ${orderId} with idempotency key ${idempotencyKey}`,
+    const oneTimeVariant = config.oneTimeVariants.find(
+      (v) => v.variantId === variantId,
     );
 
-    // Create refund transaction
+    if (!oneTimeVariant) {
+      if (config.subscriptionVariants.some((v) => v.variantId === variantId)) {
+        // subscription_payment_refunded handles subscription money; taking it
+        // here too would refund the same payment twice
+        this.logger.log(
+          `Order ${orderId} is for subscription variant ${variantId} - refund handled by subscription_payment_refunded`,
+        );
+        return;
+      }
+      throw new Error(`Unknown variant ID: ${variantId}`);
+    }
+
+    const prefix = `order:${orderId}:refund:`;
+    const amount = await this.refundAmountToTake(
+      oneTimeVariant.amountCents,
+      refundedAmount,
+      total,
+      prefix,
+    );
+
+    // No lemonSqueezyOrderId: transactions.order_id is unique and the
+    // purchase transaction already holds it
     const result = await this.billingService.refundBalance(
       auth0UserId,
-      refundAmount,
+      amount,
       {
         description: `Refund for order ${orderId}`,
-        idempotencyKey,
+        idempotencyKey: `${prefix}${refundedAmount}`,
       },
     );
 
     if (result.created) {
-      this.logger.log(`Successfully processed order_refunded`);
+      this.logger.log(
+        `Successfully processed order_refunded, took back ${result.refundedCents.toString()} cents`,
+      );
     } else {
       this.logger.log(`Order ${orderId} refund already processed (idempotent)`);
     }
@@ -506,8 +561,11 @@ export class LemonSqueezyWebhookController {
     );
 
     // Create subscription record
-    await this.prisma.subscription.create({
-      data: {
+    // Upsert: a retried event may find the row already written by a run that
+    // failed after this step
+    await this.prisma.subscription.upsert({
+      where: { subscription_id: subscriptionId },
+      create: {
         auth0_user_id: auth0UserId,
         subscription_id: subscriptionId,
         plan_id: variantId,
@@ -518,6 +576,7 @@ export class LemonSqueezyWebhookController {
         cancel_at_period_end: false,
         current_period_credits_cents: new Decimal(0),
       },
+      update: {},
     });
 
     // Add initial monthly credits with idempotency
@@ -1205,17 +1264,15 @@ export class LemonSqueezyWebhookController {
    * Triggered when a subscription payment is refunded
    */
   private async handleSubscriptionPaymentRefunded(
-    event: LemonSqueezyWebhookEvent,
+    event: SubscriptionPaymentRefundedEvent,
   ): Promise<void> {
-    const invoiceSubscriptionId = (
-      event.data.attributes as { subscription_id: number }
-    ).subscription_id.toString();
-    const refundAmount = (event.data.attributes as { refund_amount: number })
-      .refund_amount;
+    const invoiceSubscriptionId =
+      event.data.attributes.subscription_id.toString();
+    const { refunded_amount: refundedAmount, total } = event.data.attributes;
     const invoiceId = event.data.id;
 
     this.logger.log(
-      `Processing subscription_payment_refunded: Subscription ${invoiceSubscriptionId}, Amount ${refundAmount}`,
+      `Processing subscription_payment_refunded: Subscription ${invoiceSubscriptionId}, Refunded ${refundedAmount} of ${total}`,
     );
 
     // Look up subscription
@@ -1229,37 +1286,79 @@ export class LemonSqueezyWebhookController {
       );
     }
 
-    const auth0UserId = subscription.auth0_user_id;
+    const config =
+      this.configService.get<LemonSqueezyConfiguration>('lemonSqueezy');
+    if (!config) {
+      throw new Error('Lemon Squeezy configuration not found');
+    }
 
-    // Generate idempotency key using invoice ID
-    const idempotencyKey = IdempotencyHelper.generateKey({
-      eventType: 'subscription_payment',
-      resourceId: invoiceId,
-      operation: 'refund',
-    });
-
-    this.logger.log(
-      `Refunding ${refundAmount} cents for subscription payment with idempotency key ${idempotencyKey}`,
+    const variantConfig = config.subscriptionVariants.find(
+      (v) => v.variantId === subscription.plan_id,
     );
 
-    // Create refund transaction
+    if (!variantConfig) {
+      throw new Error(
+        `Unknown subscription variant ID: ${subscription.plan_id}`,
+      );
+    }
+
+    const prefix = `subscription_payment:${invoiceId}:refund:`;
+    const amount = await this.refundAmountToTake(
+      variantConfig.creditsCents,
+      refundedAmount,
+      total,
+      prefix,
+    );
+
     const result = await this.billingService.refundBalance(
-      auth0UserId,
-      refundAmount,
+      subscription.auth0_user_id,
+      amount,
       {
-        description: `Subscription payment refund - ${invoiceSubscriptionId}`,
+        description: `Subscription payment refund - invoice ${invoiceId}`,
         lemonSqueezySubscriptionId: invoiceSubscriptionId,
-        idempotencyKey,
+        idempotencyKey: `${prefix}${refundedAmount}`,
       },
     );
 
     if (result.created) {
-      this.logger.log(`Successfully processed subscription_payment_refunded`);
+      this.logger.log(
+        `Successfully processed subscription_payment_refunded, took back ${result.refundedCents.toString()} cents`,
+      );
     } else {
       this.logger.log(
         `Subscription payment refund already processed (idempotent)`,
       );
     }
+  }
+
+  /**
+   * Credits to take back for a refund: the credits the payment granted times
+   * the refunded share (refunded_amount is cumulative), minus what earlier
+   * refunds of the same payment already took. `prefix` identifies those
+   * earlier refund transactions.
+   */
+  private async refundAmountToTake(
+    credits: number,
+    refundedAmount: number,
+    total: number,
+    prefix: string,
+  ): Promise<Decimal> {
+    const share =
+      total > 0
+        ? Decimal.min(1, new Decimal(refundedAmount).div(total))
+        : new Decimal(1);
+    const target = new Decimal(credits).mul(share).toDecimalPlaces(4);
+
+    const earlier = await this.prisma.transaction.findMany({
+      where: { type: 'REFUND', idempotency_key: { startsWith: prefix } },
+      select: { amount_cents: true },
+    });
+    const already = earlier.reduce(
+      (sum, t) => sum.plus(new Decimal(t.amount_cents).abs()),
+      new Decimal(0),
+    );
+
+    return Decimal.max(0, target.minus(already));
   }
 
   /**

@@ -19,11 +19,15 @@ const mockPrismaService = {
     count: jest.fn(),
     groupBy: jest.fn(),
   },
+  appUser: {
+    create: jest.fn(),
+  },
 };
 
 // Mock EmailService
 const mockEmailService = {
   sendInvitationEmail: jest.fn().mockResolvedValue(undefined),
+  sendPasswordSetupEmail: jest.fn().mockResolvedValue(undefined),
   verifyConnection: jest.fn().mockResolvedValue(true),
 };
 
@@ -38,7 +42,7 @@ const mockAuth0ManagementService = {
 
 // Mock BillingService
 const mockBillingService = {
-  addBalance: jest.fn().mockResolvedValue(undefined),
+  addBalance: jest.fn().mockResolvedValue({ created: true }),
   deductBalance: jest.fn().mockResolvedValue(undefined),
   getBalance: jest.fn().mockResolvedValue(0),
 };
@@ -569,6 +573,48 @@ describe('WaitlistService', () => {
       await expect(
         service.markAsSignedUp('token', 'auth0|user123'),
       ).rejects.toThrow(ConflictException);
+    });
+  });
+
+  describe('activateInvite', () => {
+    it('should credit the welcome bonus with the shared idempotency key', async () => {
+      const entry = createMockEntry({
+        status: WaitlistStatus.APPROVED,
+        invite_token: 'token',
+      });
+      prisma.waitlistEntry.findUnique.mockResolvedValue(entry);
+      prisma.waitlistEntry.update.mockResolvedValue(entry);
+      mockBillingService.addBalance.mockResolvedValue({ created: true });
+
+      await service.activateInvite('token');
+
+      expect(mockBillingService.addBalance).toHaveBeenCalledWith(
+        'auth0|123456',
+        500,
+        expect.objectContaining({
+          isPromotional: true,
+          idempotencyKey: 'welcome-bonus:auth0|123456',
+        }),
+      );
+    });
+
+    it('should still mark the credit granted when addBalance reports it already existed', async () => {
+      const entry = createMockEntry({
+        status: WaitlistStatus.APPROVED,
+        invite_token: 'token',
+      });
+      prisma.waitlistEntry.findUnique.mockResolvedValue(entry);
+      prisma.waitlistEntry.update.mockResolvedValue(entry);
+      mockBillingService.addBalance.mockResolvedValue({ created: false });
+
+      await expect(service.activateInvite('token')).resolves.toMatchObject({
+        success: true,
+      });
+
+      expect(prisma.waitlistEntry.update).toHaveBeenCalledWith({
+        where: { id: entry.id },
+        data: { promotional_credit_granted: true },
+      });
     });
   });
 

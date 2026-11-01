@@ -12,6 +12,7 @@ describe('BillingService - Idempotency', () => {
 
   const mockPrismaService = {
     $transaction: jest.fn(),
+    $queryRaw: jest.fn(),
     transaction: {
       findUnique: jest.fn(),
       findFirst: jest.fn(),
@@ -293,7 +294,47 @@ describe('BillingService - Idempotency', () => {
       });
 
       expect(result.created).toBe(false);
+      expect(result.refundedCents.toNumber()).toBe(0);
       expect(result.transaction).toEqual(existingRefund);
+    });
+
+    it('should not skip a second refund on the same subscription with another key', async () => {
+      const auth0UserId = 'auth0|123';
+      const created = jest.fn().mockResolvedValue({ id: 'second-refund' });
+
+      mockPrismaService.$transaction.mockImplementation(async (callback) =>
+        callback({
+          $queryRaw: jest.fn().mockResolvedValue([]),
+          transaction: {
+            // No row with this key, even though another refund shares the
+            // subscription id and description
+            findUnique: jest.fn().mockResolvedValue(null),
+            findFirst: jest.fn().mockResolvedValue({ id: 'first-refund' }),
+            create: created,
+          },
+          appUser: {
+            findUnique: jest.fn().mockResolvedValue({
+              balance_usd_cents: new Decimal(2000),
+              subscription_balance_usd_cents: new Decimal(1500),
+              purchased_balance_usd_cents: new Decimal(500),
+            }),
+            update: jest
+              .fn()
+              .mockResolvedValue({ balance_usd_cents: new Decimal(1500) }),
+          },
+          subscription: { updateMany: jest.fn() },
+        }),
+      );
+
+      const result = await service.refundBalance(auth0UserId, 500, {
+        description: 'Refund for subscription invoice',
+        lemonSqueezySubscriptionId: 'sub_123',
+        idempotencyKey: 'invoice:2:refund',
+      });
+
+      expect(result.created).toBe(true);
+      expect(result.refundedCents.toNumber()).toBe(500);
+      expect(created).toHaveBeenCalled();
     });
   });
 
@@ -333,6 +374,7 @@ describe('BillingService - Idempotency', () => {
       mockPrismaService.subscription.update.mockResolvedValue({});
       mockPrismaService.$transaction.mockImplementation(async (callback) =>
         callback({
+          $queryRaw: mockPrismaService.$queryRaw,
           transaction: mockPrismaService.transaction,
           appUser: mockPrismaService.appUser,
           subscription: mockPrismaService.subscription,
@@ -340,6 +382,30 @@ describe('BillingService - Idempotency', () => {
       );
       return user;
     }
+
+    it('locks the user row before reading the balance', async () => {
+      mockStatefulUser(1000);
+      const order: string[] = [];
+      mockPrismaService.$queryRaw.mockImplementation(() => {
+        order.push('lock');
+        return Promise.resolve([]);
+      });
+      mockPrismaService.appUser.findUnique.mockImplementation(() => {
+        order.push('read');
+        return Promise.resolve({
+          balance_usd_cents: new Decimal(1400),
+          subscription_balance_usd_cents: new Decimal(1000),
+        });
+      });
+      mockPrismaService.appUser.update.mockImplementation(() => {
+        order.push('update');
+        return Promise.resolve({ balance_usd_cents: new Decimal(400) });
+      });
+
+      await service.clearSubscriptionCredits(auth0UserId, subscriptionId);
+
+      expect(order).toEqual(['lock', 'read', 'update']);
+    });
 
     it('clears again after the credits were granted again', async () => {
       const user = mockStatefulUser(1000);
