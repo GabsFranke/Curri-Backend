@@ -71,9 +71,7 @@ export async function buildAgentMessages(
 
   // Add working context if present
   if (state.context && Object.keys(state.context).length > 0) {
-    const contextDesc = buildContextDescription(
-      state.context as unknown as Record<string, unknown>,
-    );
+    const contextDesc = buildContextDescription(state.context);
     contextItems.push(`[WORKING CONTEXT]\n${contextDesc}`);
   }
 
@@ -276,14 +274,7 @@ export async function buildAgentMessages(
         state.routing.context.reasoning) ||
       ('prompt' in state.routing.context && state.routing.context.prompt))
   ) {
-    const routingContext = formatRoutingContext(
-      state.routing.context as {
-        task_status?: string;
-        completed_todos?: string[];
-        reasoning?: string;
-        prompt?: string;
-      },
-    );
+    const routingContext = formatRoutingContext(state.routing.context);
     if (routingContext) {
       systemParts.push(
         `<routing_context>\n${routingContext}\n</routing_context>`,

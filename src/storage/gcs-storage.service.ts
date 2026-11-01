@@ -92,7 +92,7 @@ export class GcsStorageService implements StorageService {
         typeof e === 'object' &&
         e !== null &&
         'message' in e &&
-        typeof (e as { message: unknown }).message === 'string'
+        typeof e.message === 'string'
       ) {
         specificErrorMessage = (e as { message: string }).message;
       } else if (typeof e === 'string') {
@@ -128,7 +128,7 @@ export class GcsStorageService implements StorageService {
       );
       return url;
     } catch (e: unknown) {
-      let logMessage = `Failed to generate signed URL for ${filePath}.`;
+      let logMessage: string;
       let errorStack: string | undefined = undefined;
       let specificErrorMessage: string | undefined;
       let errorCode: number | string | undefined;
@@ -205,7 +205,7 @@ export class GcsStorageService implements StorageService {
         `File ${filePath} deleted from GCS bucket ${this.bucketName}.`,
       );
     } catch (e: unknown) {
-      let logMessage = `Attempting to delete ${filePath} from GCS bucket ${this.bucketName}.`;
+      let logMessage: string;
       let errorStack: string | undefined = undefined;
       let specificErrorMessage: string | undefined;
       let errorCode: number | string | undefined;
@@ -305,7 +305,7 @@ export class GcsStorageService implements StorageService {
         typeof e === 'object' &&
         e !== null &&
         'message' in e &&
-        typeof (e as { message: unknown }).message === 'string'
+        typeof e.message === 'string'
       ) {
         specificErrorMessage = (e as { message: string }).message;
       } else if (typeof e === 'string') {
@@ -351,7 +351,7 @@ export class GcsStorageService implements StorageService {
         typeof e === 'object' &&
         e !== null &&
         'message' in e &&
-        typeof (e as { message: unknown }).message === 'string'
+        typeof e.message === 'string'
       ) {
         specificErrorMessage = (e as { message: string }).message;
       } else if (typeof e === 'string') {

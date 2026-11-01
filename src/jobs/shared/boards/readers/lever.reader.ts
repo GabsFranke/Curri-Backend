@@ -3,7 +3,6 @@ import { LoggerService } from '../../../../logger/logger.service';
 import { JobProviderError } from '../../errors/job-errors';
 import {
   LEVER_SOURCE,
-  LeverPosting,
   leverPostingListing,
 } from '../../providers/ats/lever.mapping';
 import { LEVER_EU_PREFIX } from '../../providers/ats/ats-companies';
@@ -86,7 +85,7 @@ export class LeverReader implements BoardReader {
     for (const posting of postings as unknown[]) {
       const listing =
         posting && typeof posting === 'object'
-          ? leverPostingListing(posting as LeverPosting, '')
+          ? leverPostingListing(posting, '')
           : null;
       if (listing) {
         jobs.push({

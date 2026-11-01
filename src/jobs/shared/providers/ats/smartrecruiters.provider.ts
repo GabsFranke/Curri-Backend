@@ -322,7 +322,7 @@ export class SmartRecruitersProvider extends BoardIndexProvider {
     for (const posting of postings) {
       const listing =
         posting && typeof posting === 'object'
-          ? this.normalizePosting(posting as SmartRecruitersPosting, path, name)
+          ? this.normalizePosting(posting, path, name)
           : null;
       if (listing) {
         feed.push({ listing });

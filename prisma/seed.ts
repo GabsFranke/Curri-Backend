@@ -1,9 +1,11 @@
+import 'dotenv/config';
 // prisma/seed.ts
 import { PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../src/database/prisma-adapter';
 import * as fs from 'fs';
 import * as path from 'path';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 // Interface for style data
 interface StyleData {

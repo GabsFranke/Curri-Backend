@@ -171,10 +171,7 @@ export interface JobSearchOptions extends FetchPostingsOptions {
  * - `unavailable`: any other failure.
  */
 export type ProviderFailureReason =
-  | 'timeout'
-  | 'rate_limited'
-  | 'unavailable'
-  | 'not_configured';
+  'timeout' | 'rate_limited' | 'unavailable' | 'not_configured';
 
 /** A single provider/query pair that failed during fan-out. */
 export interface JobSearchProviderFailure {

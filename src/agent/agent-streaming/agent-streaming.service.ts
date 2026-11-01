@@ -169,7 +169,7 @@ export class AgentStreamingService {
 
             this.logger.debug(`Resuming with user message: "${userMessage}"`);
 
-            streamInput = new Command({ resume: userMessage }) as unknown;
+            streamInput = new Command({ resume: userMessage });
           }
         } catch (error) {
           // If getState fails, continue with normal execution
@@ -192,22 +192,19 @@ export class AgentStreamingService {
         );
       };
 
-      const stream = await agentExecutor.stream(
-        streamInput as Record<string, unknown>,
-        {
-          signal,
-          recursionLimit: 100,
-          configurable: {
-            thread_id: sessionId, // Use sessionId as thread_id for state persistence
-            emitUiAction, // Pass callback to tools
-          },
-          // Enable subgraph streaming for nested agent visibility
-          // Note: These options are part of LangGraph's streaming API
-          // TypeScript may not recognize them yet, but they are valid runtime options
-          subgraphs: true,
-          streamMode: 'updates' as const,
-        } as Partial<Record<string, unknown>>,
-      ); // Type assertion needed for newer LangGraph streaming options
+      const stream = await agentExecutor.stream(streamInput, {
+        signal,
+        recursionLimit: 100,
+        configurable: {
+          thread_id: sessionId, // Use sessionId as thread_id for state persistence
+          emitUiAction, // Pass callback to tools
+        },
+        // Enable subgraph streaming for nested agent visibility
+        // Note: These options are part of LangGraph's streaming API
+        // TypeScript may not recognize them yet, but they are valid runtime options
+        subgraphs: true,
+        streamMode: 'updates' as const,
+      } as Partial<Record<string, unknown>>); // Type assertion needed for newer LangGraph streaming options
 
       for await (const chunk of stream as AsyncIterable<
         Record<string, unknown>

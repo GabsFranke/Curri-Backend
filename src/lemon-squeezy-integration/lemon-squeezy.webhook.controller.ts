@@ -33,7 +33,7 @@ import { ConfigService } from '@nestjs/config';
 import type { LemonSqueezyConfiguration } from '../config/lemon-squeezy.config';
 import { normalizeTierName } from '../config/lemon-squeezy.config';
 import { SubscriptionTier } from '@prisma/client';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Decimal } from '@prisma/client/runtime/client';
 import { IdempotencyHelper } from '../common/utils/idempotency.helper';
 
 // A PENDING event older than this is a run that crashed, and may be retried

@@ -605,9 +605,10 @@ export class FeedFacetWorkplaceDto {
 }
 
 /** Rows of the view per known employment type (every key present). */
-export class FeedFacetEmploymentTypesDto
-  implements Record<EmploymentType, number>
-{
+export class FeedFacetEmploymentTypesDto implements Record<
+  EmploymentType,
+  number
+> {
   @ApiProperty()
   FULLTIME: number;
 

@@ -130,7 +130,7 @@ export class TaskManagementService implements OnModuleInit {
     if (payload) {
       task.payload = payload as Record<string, unknown>;
     } else if (task.payload) {
-      data.payload = task.payload as Prisma.JsonObject;
+      data.payload = task.payload;
     }
 
     await this.prisma.agentTask.update({

@@ -91,10 +91,7 @@ export class UpdateAwardsDataTool extends BaseProfileStateTool {
             canonicalId,
           });
 
-        droppedEvidence += this.droppedEvidenceNote(
-          updatedItem as Record<string, unknown>,
-          mergedData,
-        );
+        droppedEvidence += this.droppedEvidenceNote(updatedItem, mergedData);
 
         results.updated.push({
           ...(draftVersion.data as unknown as UpdateAwardItem),

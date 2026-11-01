@@ -668,7 +668,7 @@ export class JobicyProvider implements JobProvider {
       if (!job || typeof job !== 'object') {
         continue;
       }
-      const listing = this.normalizeJob(job as JobicyJob);
+      const listing = this.normalizeJob(job);
       if (listing) {
         listings.push(listing);
       }

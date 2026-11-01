@@ -3,7 +3,7 @@ import { z } from 'zod';
 // Type guards to inspect Zod schema types
 function isZodObject(
   schema: z.ZodTypeAny,
-): schema is z.ZodObject<z.ZodRawShape> {
+): schema is z.ZodObject<Record<string, z.ZodTypeAny>> {
   return schema instanceof z.ZodObject;
 }
 

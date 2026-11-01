@@ -51,7 +51,7 @@ export function filterMessagesForProvider(
         additional_kwargs: message.additional_kwargs,
         response_metadata: message.response_metadata,
         tool_calls: message.tool_calls,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
         usage_metadata: message.usage_metadata,
         id: message.id,
       });

@@ -92,7 +92,7 @@ export class SubscriptionService {
     if (!config) {
       // Default to FREE tier if not found
       return {
-        tier: 'FREE' as SubscriptionTier,
+        tier: 'FREE',
         monthlyCreditsCents: 0,
         pricePerMonth: 0,
         description:

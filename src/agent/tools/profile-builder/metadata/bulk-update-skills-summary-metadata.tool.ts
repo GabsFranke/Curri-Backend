@@ -4,7 +4,7 @@ import { BaseMetadataTool } from './base-metadata-tool';
 import { itemMetadataSchema } from '../../../../profile-data/schemas/item-metadata.schema';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import { CreatorType } from '@prisma/client';
-import { JsonValue } from '@prisma/client/runtime/library';
+import { JsonValue } from '@prisma/client/runtime/client';
 
 const bulkUpdateSkillsSummaryMetadataSchema = z.object({
   metadata: itemMetadataSchema.describe(

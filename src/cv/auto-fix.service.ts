@@ -250,7 +250,8 @@ export class AutoFixService {
         // Check direct text content for Handlebars expressions
         const childNodes = element.contents();
         childNodes.each((_j, node) => {
-          if (node.type === 'text') {
+          // nodeType 3 is a text node (the DOM Node.TEXT_NODE constant)
+          if (node.nodeType === 3) {
             const text = $(node).text();
             const expressionRegex = /{{([a-zA-Z0-9_.[\]]+)}}/g;
 

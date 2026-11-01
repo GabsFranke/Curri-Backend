@@ -782,7 +782,7 @@ function statusOf(error: unknown): number | undefined {
 /** The response headers of a failed attempt; none without a response. */
 function headersOf(error: unknown): Record<string, unknown> {
   return axios.isAxiosError(error) && error.response?.headers
-    ? (error.response.headers as Record<string, unknown>)
+    ? error.response.headers
     : {};
 }
 

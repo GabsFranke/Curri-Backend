@@ -317,8 +317,7 @@ export function normalizeItemMetadata(
 }
 
 export type ItemDataParseResult =
-  | { success: true; data: unknown }
-  | { success: false; error: string };
+  { success: true; data: unknown } | { success: false; error: string };
 
 /**
  * Normalizes and validates the `metadata` inside a profile item's data for

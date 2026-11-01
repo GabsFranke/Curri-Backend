@@ -253,13 +253,11 @@ export class CommonCrawlClient {
     }
     const crawls = (data as Array<Record<string, unknown>>)
       .filter((crawl) => typeof crawl?.id === 'string')
-      .map(
-        (crawl): CommonCrawl => ({
-          id: crawl.id as string,
-          name: typeof crawl.name === 'string' ? crawl.name : '',
-          cdxApi: typeof crawl['cdx-api'] === 'string' ? crawl['cdx-api'] : '',
-        }),
-      );
+      .map((crawl): CommonCrawl => ({
+        id: crawl.id as string,
+        name: typeof crawl.name === 'string' ? crawl.name : '',
+        cdxApi: typeof crawl['cdx-api'] === 'string' ? crawl['cdx-api'] : '',
+      }));
     return crawls.sort((a, b) => {
       const [yearA, weekA] = crawlOrder(a.id);
       const [yearB, weekB] = crawlOrder(b.id);

@@ -168,7 +168,8 @@ export function createSendMessageTool<T extends ZodSchema>(
     name: toolName,
     description: description,
     schema: toolSchema,
-    func: (args) => {
+    // zod 4 cannot resolve the output of an object over a generic `T`.
+    func: (args: { data: unknown; user_facing_msg?: string }) => {
       // Handle string input manually in the function
       let data = args.data;
       if (typeof data === 'string') {

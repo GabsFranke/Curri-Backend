@@ -231,9 +231,7 @@ interface TaskFetch {
  * none (a `logOnly` task its log did not answer).
  */
 type TaskOutcome =
-  | { fetched: TaskFetch }
-  | { cachedIds: string[] }
-  | { skipped: true };
+  { fetched: TaskFetch } | { cachedIds: string[] } | { skipped: true };
 
 /** How one request fetches the first page of its tasks. */
 interface FirstPageCall {

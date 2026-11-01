@@ -239,9 +239,9 @@ export class AgentStreamingController {
       throw new HttpException('Session not found', HttpStatus.NOT_FOUND);
     }
 
-    let contextChanged = false;
+    let contextChanged: boolean;
     let previousContext: ActiveContext | null = null;
-    let activeContext: ActiveContext | null = null;
+    let activeContext: ActiveContext | null;
     let contextAlreadyAddedInSession = false;
 
     if (!existingSession) {
@@ -748,8 +748,7 @@ export class AgentStreamingController {
 
       // Try lc_kwargs (Langchain internal)
       const lcKwargs = modelObj.lc_kwargs as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       if (
         lcKwargs &&
         typeof lcKwargs.model === 'string' &&

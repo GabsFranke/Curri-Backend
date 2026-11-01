@@ -1,11 +1,12 @@
 import { PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../../src/database/prisma-adapter';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
 
 // Load environment variables from backend/.env
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 async function deleteUserProfileVersions() {
   const auth0UserId = process.env.DEV_USER_AUTH0_ID;

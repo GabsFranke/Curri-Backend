@@ -333,7 +333,7 @@ export class HimalayasProvider implements JobProvider {
       if (!job || typeof job !== 'object') {
         continue;
       }
-      const listing = this.normalizeJob(job as HimalayasJob);
+      const listing = this.normalizeJob(job);
       if (listing) {
         listings.push(listing);
       }

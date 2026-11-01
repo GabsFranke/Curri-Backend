@@ -23,7 +23,13 @@ import { LlmProxyService } from '../llm-proxy/llm-proxy.service';
 import { DatabaseModule } from '../database/database.module';
 import { LlmProxyModule } from '../llm-proxy/llm-proxy.module';
 import { ConfigModule } from '@nestjs/config';
-import { ProfileItemStatus, CreatorType, SectionType } from '@prisma/client';
+import {
+  ProfileItemStatus,
+  CreatorType,
+  SectionType,
+  PrismaClient,
+} from '@prisma/client';
+import { prismaAdapter } from '../database/prisma-adapter';
 import { LoggerModule } from '../logger/logger.module';
 import llmConfig from '../models-config/llm.config';
 
@@ -76,7 +82,7 @@ describe('Semantic Search E2E Tests', () => {
       ],
     })
       .overrideProvider(PrismaService)
-      .useValue(new PrismaService({ datasources: { db: { url: E2E_DB_URL } } }))
+      .useValue(new PrismaClient({ adapter: prismaAdapter(E2E_DB_URL) }))
       .compile();
 
     profileVersionService = module.get<ProfileVersionService>(

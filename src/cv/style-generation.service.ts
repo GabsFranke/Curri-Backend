@@ -16,7 +16,7 @@ const fontFileName = (family: string, weight: string | number) =>
 function readFontBase64(file: string): string | null {
   if (fontDataCache.has(file)) return fontDataCache.get(file) ?? null;
 
-  let encoded: string | null = null;
+  let encoded: string | null;
   try {
     encoded = fs.readFileSync(path.join(FONT_DIR, file)).toString('base64');
   } catch {

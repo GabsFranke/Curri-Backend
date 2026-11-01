@@ -30,7 +30,7 @@ An intelligent backend for an AI-powered CV and career management platform. This
 
 ### Prerequisites
 
--   [Node.js](https://nodejs.org/en/) (v20 or higher recommended)
+-   [Node.js](https://nodejs.org/en/) 24.15 or higher (the NestJS 12 CLI's floor; Jest needs 24.9+)
 -   [Docker](https://www.docker.com/) and [Docker Compose](https://docs.docker.com/compose/)
 -   An [Auth0](https://auth0.com/) tenant. Every request is authenticated against Auth0,
     and the server verifies tokens against your tenant's JWKS, so `AUTH0_ISSUER_URL` and

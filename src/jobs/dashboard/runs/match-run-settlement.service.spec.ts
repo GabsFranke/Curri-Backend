@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Decimal } from '@prisma/client/runtime/client';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
 import { MATCH_CHARGE_DESCRIPTION } from '../core/jobs-dashboard.constants';

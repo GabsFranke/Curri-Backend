@@ -68,8 +68,7 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
             );
             // Try to fall back to context templateId
             const contextTemplateId = state?.context?.templateId as
-              | string
-              | undefined;
+              string | undefined;
             if (contextTemplateId && isValidResourceId(contextTemplateId)) {
               this.logger.debug(
                 `Falling back to context templateId: ${contextTemplateId}`,

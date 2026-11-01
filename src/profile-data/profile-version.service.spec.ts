@@ -1630,7 +1630,7 @@ describe('ProfileVersionService', () => {
         }),
       ).rejects.toThrow(
         new BadRequestException(
-          'Invalid metadata. metadata.evidence.0.skills: Expected array, received string',
+          'Invalid metadata. metadata.evidence.0.skills: Invalid input: expected array, received string',
         ),
       );
       expect(

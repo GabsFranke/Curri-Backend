@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { type JobMatchRun, Prisma } from '@prisma/client';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Decimal } from '@prisma/client/runtime/client';
 import type { TokenUsage } from '../../../billing/dto/token-usage.dto';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';

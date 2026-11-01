@@ -2,14 +2,13 @@
 
 datasource db {
   provider   = "postgresql"
-  url        = env("DATABASE_URL")
   schemas    = ["identity_billing", "user_content"] // Define the schemas to be used
   extensions = [vector] // Declare the pgvector extension
 }
 
 generator client {
   provider        = "prisma-client-js"
-  previewFeatures = ["multiSchema", "postgresqlExtensions"] // Enable multiSchema and postgresqlExtensions features
+  previewFeatures = ["postgresqlExtensions"] // Enable postgresqlExtensions features
   binaryTargets   = ["native", "debian-openssl-3.0.x"] // Support both local dev and Debian-based Cloud Run
 }
 

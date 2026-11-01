@@ -7,7 +7,7 @@ import {
 import type { Throttle } from '@nestjs/throttler';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { ProfileItemStatus, SectionType } from '@prisma/client';
-import type { Decimal } from '@prisma/client/runtime/library';
+import type { Decimal } from '@prisma/client/runtime/client';
 import {
   BillingService,
   InsufficientFundsException,

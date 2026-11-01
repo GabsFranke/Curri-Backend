@@ -420,7 +420,7 @@ describe('toStoredScore and readStoredScore', () => {
       readStoredScore({
         ...(toStoredScore(score()) as Record<string, unknown>),
         version: 2,
-      } as Prisma.JsonValue),
+      }),
     ).toBeNull();
     expect(readStoredScore(['not', 'an', 'object'])).toBeNull();
     expect(readStoredScore(null)).toBeNull();
@@ -428,7 +428,7 @@ describe('toStoredScore and readStoredScore', () => {
       readStoredScore({
         version: MATCH_SCORE_VERSION,
         requirements: 'broken',
-      } as Prisma.JsonValue),
+      }),
     ).toBeNull();
   });
 

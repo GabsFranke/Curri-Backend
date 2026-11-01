@@ -1,7 +1,9 @@
+import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../src/database/prisma-adapter';
 import axios from 'axios';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 const DEMO_EMAILS = [
   'alex.rivera.demo@curri.example.com',

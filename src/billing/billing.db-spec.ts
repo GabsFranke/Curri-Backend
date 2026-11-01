@@ -24,6 +24,7 @@ import {
   SubscriptionTier,
   TransactionType,
 } from '@prisma/client';
+import { prismaAdapter } from '../database/prisma-adapter';
 import type { PrismaService } from '../database/prisma.service';
 import type { LoggerService } from '../logger/logger.service';
 import type { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
@@ -43,7 +44,7 @@ if (!/^postgresql:\/\/[^@\s]+@localhost:5899\/curri_jobs_test$/.test(DB_URL)) {
 const RUN = randomUUID().slice(0, 8);
 
 describe('billing (real database)', () => {
-  const client = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+  const client = new PrismaClient({ adapter: prismaAdapter(DB_URL) });
   const prisma = client as unknown as PrismaService;
   const logger = {
     log: jest.fn(),

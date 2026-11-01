@@ -27,6 +27,7 @@ import type { AddressInfo } from 'net';
 import { join } from 'path';
 import { HttpException } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../../../database/prisma-adapter';
 import type { CvService } from '../../../cv/cv.service';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
@@ -274,7 +275,7 @@ const WORD_SEEDS: Record<number, WordSeed> = {
 };
 
 describe('jobs feed on a real database (5899)', () => {
-  const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+  const prisma = new PrismaClient({ adapter: prismaAdapter(DB_URL) });
   const asService = prisma as unknown as PrismaService;
   const logger = { warn: jest.fn() } as unknown as LoggerService;
   const fingerprints = new ProfileFingerprintService(asService);

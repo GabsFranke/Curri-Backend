@@ -5,7 +5,7 @@ import {
 } from '../../billing/billing.service';
 import { LoggerService } from '../../logger/logger.service';
 import { TokenUsage } from '../../billing/dto/token-usage.dto';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Decimal } from '@prisma/client/runtime/client';
 
 /**
  * Metadata for agent invocations used in billing

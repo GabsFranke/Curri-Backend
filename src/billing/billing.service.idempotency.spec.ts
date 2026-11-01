@@ -3,7 +3,7 @@ import { BillingService } from './billing.service';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { ConfigService } from '@nestjs/config';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Decimal } from '@prisma/client/runtime/client';
 import { TransactionType } from '@prisma/client';
 
 describe('BillingService - Idempotency', () => {

@@ -29,7 +29,7 @@ export function mapPrismaJsonToDtoMetadata(
     // However, Prisma.JsonValue also includes Prisma.NullJsonValue which is an enum
     // So, we ensure it's a plain object.
     // This check is robust enough for typical JSON object structures.
-    return prismaJson as Record<string, unknown>;
+    return prismaJson;
   }
 
   // If it's an array or a primitive (string, number, boolean)

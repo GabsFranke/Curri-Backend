@@ -111,7 +111,10 @@ export class TemplatePreviewService {
         </html>
       `;
 
-      await page.setContent(fullHtml, { waitUntil: 'networkidle0' });
+      // Puppeteer 25 dropped networkidle0 from setContent: wait for load,
+      // then for the fonts and images still loading, as networkidle0 did.
+      await page.setContent(fullHtml, { waitUntil: 'load' });
+      await page.waitForNetworkIdle();
 
       // Wait a bit for all rendering to complete
       await new Promise((resolve) => setTimeout(resolve, 1000));

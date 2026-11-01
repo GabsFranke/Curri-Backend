@@ -55,7 +55,7 @@ function posting(overrides: Partial<JobPosting> = {}): JobPosting {
     created_at: daysAgo(5),
     updated_at: daysAgo(5),
     ...overrides,
-  } as JobPosting;
+  };
 }
 
 describe('toBoardFeedItem', () => {

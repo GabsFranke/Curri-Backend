@@ -9,6 +9,7 @@
  */
 
 import { PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../../src/database/prisma-adapter';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as dotenv from 'dotenv';
@@ -16,7 +17,7 @@ import * as dotenv from 'dotenv';
 // Load environment variables from .env file
 dotenv.config({ path: path.join(__dirname, '..', '..', '.env') });
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 interface TemplateStatus {
   id: string;

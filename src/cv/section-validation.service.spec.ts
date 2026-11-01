@@ -584,7 +584,7 @@ describe('SectionValidationService', () => {
               const fieldName = validFields[0]; // Use first field for simplicity
 
               // Build HTML based on configuration
-              let html = '';
+              let html: string;
 
               if (config.hasMultipleRoots) {
                 // Multiple root elements (violation)
@@ -686,7 +686,7 @@ describe('SectionValidationService', () => {
               const fieldName = validFields[0]; // Use first field for simplicity
 
               // Build HTML based on configuration (mutually exclusive cases)
-              let html = '';
+              let html: string;
 
               if (config.hasLoop) {
                 // Singleton with top-level loop (violation) - this takes precedence

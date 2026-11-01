@@ -33,11 +33,7 @@ export interface ActiveContext {
 
 /** What one chat context item is. */
 export type ActiveContextItemType =
-  | 'cv'
-  | 'job'
-  | 'template'
-  | 'profile'
-  | 'line';
+  'cv' | 'job' | 'template' | 'profile' | 'line';
 
 /** One item the user added to the chat: a CV, job, template, profile entry or CV line. */
 export interface ActiveContextItem {
@@ -213,7 +209,7 @@ export function contextFromInvoke(
     for (const field of ITEM_FIELDS) {
       if (typeof raw[field] === 'string') single[field] = capped[field] ?? '';
     }
-    return single as ActiveContext;
+    return single;
   }
   const items = sanitizeContextItems(raw.items);
   if (items.length === 0) return null;

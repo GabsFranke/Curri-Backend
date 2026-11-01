@@ -984,9 +984,7 @@ export class MatchRunWorker {
 /** A stored JSON array's items; `[]` when the value is not an array. */
 function jsonArray(value: Prisma.JsonValue): Prisma.InputJsonValue[] {
   // A stored non-null JSON value is valid input JSON.
-  return Array.isArray(value)
-    ? (value.filter((item) => item !== null) as Prisma.InputJsonValue[])
-    : [];
+  return Array.isArray(value) ? value.filter((item) => item !== null) : [];
 }
 
 function sumTokens(

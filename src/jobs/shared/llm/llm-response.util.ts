@@ -15,7 +15,7 @@ export function readResponseText(content: unknown): string {
       .map((block: unknown) => {
         if (typeof block === 'string') return block;
         if (block && typeof block === 'object' && 'text' in block) {
-          const text = (block as { text: unknown }).text;
+          const text = block.text;
           return typeof text === 'string' ? text : '';
         }
         return '';
@@ -87,7 +87,7 @@ const MAX_UNCLOSED_STARTS = 8;
  */
 function firstObjectIn(text: string): Record<string, unknown> | undefined {
   let unclosed = 0;
-  let from = 0;
+  let from: number;
   for (
     let start = text.indexOf('{');
     start >= 0;

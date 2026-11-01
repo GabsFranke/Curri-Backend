@@ -74,8 +74,7 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
           } else if (state) {
             // Check artifacts first
             const artifactCvId = state.shared_artifacts?.cvId as
-              | string
-              | undefined;
+              string | undefined;
             if (artifactCvId) {
               cvId = artifactCvId;
               cvIdSource = 'artifacts';

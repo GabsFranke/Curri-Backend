@@ -25,7 +25,7 @@ import {
  * Strips Gemini control tags (<ctrlN>) that interfere with tool call parsing
  */
 function extractTextContent(content: unknown): string {
-  let text = '';
+  let text: string;
 
   if (typeof content === 'string') {
     text = content;
@@ -142,8 +142,7 @@ export async function executeAgentNode(
       config.provider ??
       (
         config.llmProxyService as
-          | { getProviderName?: () => string | undefined }
-          | undefined
+          { getProviderName?: () => string | undefined } | undefined
       )?.getProviderName?.();
 
     // ChatBedrockConverse keeps its model id in `model`; the cache point
@@ -175,9 +174,7 @@ export async function executeAgentNode(
     if (config.taskManagementService && state.context?.taskId) {
       try {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-        const task = config.taskManagementService.getTask(
-          state.context.taskId as string,
-        );
+        const task = config.taskManagementService.getTask(state.context.taskId);
         // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
         if (task?.abortController) {
           // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
@@ -198,7 +195,7 @@ export async function executeAgentNode(
     let usedFallback = false;
 
     try {
-      response = (await invokeWithRetry(
+      response = await invokeWithRetry(
         // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
         llmToUse as unknown as Runnable,
         filteredMessages,
@@ -214,7 +211,7 @@ export async function executeAgentNode(
         config.agentName, // Pass agent name for UI notifications
         state.context?.sessionId as string | undefined, // Pass session ID
         state.context?.taskId as string | undefined, // Pass task ID
-      )) as AIMessage | null;
+      );
     } catch (error: unknown) {
       // Check if this is a quota error and we have a fallback
       const errorMessage = getErrorMessage(error);
@@ -285,7 +282,7 @@ export async function executeAgentNode(
             );
 
             // Retry with fallback LLM
-            response = (await invokeWithRetry(
+            response = await invokeWithRetry(
               // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
               fallbackLlmToUse as unknown as Runnable,
               fallbackMessages,
@@ -296,7 +293,7 @@ export async function executeAgentNode(
               config.agentName, // Pass agent name for UI notifications
               state.context?.sessionId as string | undefined, // Pass session ID
               state.context?.taskId as string | undefined, // Pass task ID
-            )) as AIMessage | null;
+            );
 
             usedFallback = true;
             logger.log(

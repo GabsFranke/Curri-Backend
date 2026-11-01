@@ -190,8 +190,8 @@ describe('metadata tools with typed facts', () => {
       new BulkAddAboutMeMetadataTool(profileVersionService, 'user-1'),
       new BulkUpdateAboutMeMetadataTool(profileVersionService, 'user-1'),
     ]) {
-      const metadata = (tool.schema as z.AnyZodObject).shape
-        .metadata as z.AnyZodObject;
+      const metadata = (tool.schema as z.ZodObject).shape
+        .metadata as z.ZodObject;
       expect(metadata.shape).not.toHaveProperty('details');
       expect(metadata.description).toContain('"Work authorization"');
       expect(metadata.description).not.toContain('"details"');

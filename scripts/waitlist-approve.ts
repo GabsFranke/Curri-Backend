@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../src/database/prisma-adapter';
 import { WaitlistService } from '../src/waitlist/waitlist.service';
 import { LoggerService } from '../src/logger/logger.service';
 import { EmailService } from '../src/email/email.service';
@@ -10,7 +11,7 @@ import * as dotenv from 'dotenv';
 // Load environment variables
 dotenv.config();
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 interface ApproveOptions {
   first?: number;

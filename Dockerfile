@@ -9,11 +9,12 @@ WORKDIR /app
 # Copy package files
 COPY package*.json ./
 COPY prisma ./prisma/
+COPY prisma.config.ts ./
 
 # Install dependencies
 RUN npm install --frozen-lockfile
 
-# Generate Prisma Client (will generate for both targets defined in schema)
+# Generate Prisma Client (reads prisma.config.ts; needs no DATABASE_URL)
 RUN npx prisma generate
 
 # Copy only necessary source and config files to improve layer caching

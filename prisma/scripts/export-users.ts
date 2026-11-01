@@ -1,8 +1,10 @@
+import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../../src/database/prisma-adapter';
 import * as fs from 'fs';
 import * as path from 'path';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 interface UserExportData {
   auth0_user_id: string;

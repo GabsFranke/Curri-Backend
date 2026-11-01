@@ -135,10 +135,12 @@ export class RunResultsWriter {
       }
     }
     if (refoundIds.length > 0) {
-      // Prisma binds a Date as timestamptz; the columns hold UTC timestamps.
+      // The columns hold UTC timestamps. Prisma 7 binds a Date as UTC wall
+      // time with no offset, which `::timestamptz` would read in the
+      // session's time zone: the ISO string names the instant.
       await tx.$executeRaw`
         UPDATE "user_content"."user_job_states" AS s
-        SET last_found_at = ${foundAt}::timestamptz AT TIME ZONE 'UTC',
+        SET last_found_at = ${foundAt.toISOString()}::timestamptz AT TIME ZONE 'UTC',
             last_run_id = ${runId},
             relevance_rank = found.rank,
             updated_at = now() AT TIME ZONE 'UTC'

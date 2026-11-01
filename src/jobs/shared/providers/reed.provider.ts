@@ -357,9 +357,7 @@ export class ReedProvider implements JobProvider {
     const ids = new Set<string>();
     for (const result of results as unknown[]) {
       const id =
-        result && typeof result === 'object'
-          ? this.readableId(result as ReedResult)
-          : null;
+        result && typeof result === 'object' ? this.readableId(result) : null;
       if (id && !ids.has(id)) {
         ids.add(id);
         readable.push(result as ReedResult);

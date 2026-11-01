@@ -320,9 +320,7 @@ describe('ThumbnailGenerationService', () => {
     it('should log size reduction information', async () => {
       const screenshotSize = 1000;
       const jpegSize = 300;
-      mockPage.screenshot.mockResolvedValue(
-        Buffer.alloc(screenshotSize) as any,
-      );
+      mockPage.screenshot.mockResolvedValue(Buffer.alloc(screenshotSize));
       mockSharpInstance.toBuffer.mockResolvedValue(Buffer.alloc(jpegSize));
 
       await service.generateThumbnail(

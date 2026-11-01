@@ -559,7 +559,7 @@ export class CareerjetProvider implements JobProvider {
       if (!job || typeof job !== 'object') {
         continue;
       }
-      const listing = this.normalizeJob(job as CareerjetJob, country, locale);
+      const listing = this.normalizeJob(job, country, locale);
       if (listing && !ids.has(listing.id)) {
         ids.add(listing.id);
         listings.push(listing);

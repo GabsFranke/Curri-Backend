@@ -546,10 +546,7 @@ describe('CvService - Field Deletion Fix', () => {
         },
       } as DeepPartial<CvPreviewContentType>;
 
-      const result = service['deepMergeContent'](
-        current as unknown as CvPreviewContentType,
-        updates,
-      );
+      const result = service['deepMergeContent'](current, updates);
 
       expect(result.about_me.email).toBeUndefined();
       expect(result.about_me.full_name).toBe('John Doe');

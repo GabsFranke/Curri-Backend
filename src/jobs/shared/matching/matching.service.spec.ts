@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { SectionType, ProfileItemStatus, CreatorType } from '@prisma/client';
-import { JsonValue } from '@prisma/client/runtime/library';
+import { JsonValue } from '@prisma/client/runtime/client';
 import {
   DEFAULT_MATCH_CONCURRENCY,
   matchConcurrency,

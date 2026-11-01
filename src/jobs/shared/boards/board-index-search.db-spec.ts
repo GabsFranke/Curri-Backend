@@ -22,10 +22,13 @@
  * site names (and posting sources) of its own, and is deleted afterwards;
  * it takes a lease of its own name. No job board is called.
  */
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { type JobPosting, Prisma, PrismaClient } from '@prisma/client';
+import { pgConnectionString } from '../../../common/utils/pg-connection.utils';
+import { prismaAdapter } from '../../../database/prisma-adapter';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
 import type {
@@ -214,7 +217,7 @@ function planNodes(
 }
 
 describe('board index search on a real database (5899)', () => {
-  const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+  const prisma = new PrismaClient({ adapter: prismaAdapter(DB_URL) });
   const asService = prisma as unknown as PrismaService;
   const registry = new BoardRegistryService(asService);
   const store = new BoardPostingsStore(asService);
@@ -741,10 +744,18 @@ describe('board index search on a real database (5899)', () => {
 
   describe('the plan cache', () => {
     it('plans every search for its own values, even where Postgres would reuse a generic plan', async () => {
-      // One connection: the session setting and the engine's prepared
-      // statement are those of every search below.
+      // One connection: the session setting and the prepared statement are
+      // those of every search below. Named statements, which Postgres keeps
+      // and may move to a generic plan (Prisma 6's engine named them; the
+      // Prisma 7 adapter does only with a name generator).
       const single = new PrismaClient({
-        datasources: { db: { url: `${DB_URL}?connection_limit=1` } },
+        adapter: new PrismaPg(
+          { connectionString: pgConnectionString(DB_URL), max: 1 },
+          {
+            statementNameGenerator: (query) =>
+              `s${createHash('sha1').update(query.sql).digest('hex').slice(0, 20)}`,
+          },
+        ),
       });
       try {
         // What Postgres may choose for the shared statement after five runs.

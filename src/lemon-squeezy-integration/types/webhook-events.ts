@@ -371,8 +371,7 @@ export interface SubscriptionPausedEvent extends LemonSqueezyWebhookEvent {
  * Subscription Payment Success Event
  * Triggered when a subscription payment is successful
  */
-export interface SubscriptionPaymentSuccessEvent
-  extends LemonSqueezyWebhookEvent {
+export interface SubscriptionPaymentSuccessEvent extends LemonSqueezyWebhookEvent {
   meta: {
     event_name: 'subscription_payment_success';
     custom_data?: {
@@ -425,8 +424,7 @@ export interface SubscriptionPaymentSuccessEvent
  * Triggered when a subscription payment is refunded. `refunded_amount` is the
  * cumulative refund in cents, in the invoice currency (same as `total`).
  */
-export interface SubscriptionPaymentRefundedEvent
-  extends LemonSqueezyWebhookEvent {
+export interface SubscriptionPaymentRefundedEvent extends LemonSqueezyWebhookEvent {
   meta: {
     event_name: 'subscription_payment_refunded';
     custom_data?: {
@@ -479,8 +477,7 @@ export interface SubscriptionPaymentRefundedEvent
  * Subscription Payment Failed Event
  * Triggered when a subscription payment fails
  */
-export interface SubscriptionPaymentFailedEvent
-  extends LemonSqueezyWebhookEvent {
+export interface SubscriptionPaymentFailedEvent extends LemonSqueezyWebhookEvent {
   meta: {
     event_name: 'subscription_payment_failed';
     custom_data?: {

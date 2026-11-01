@@ -3,7 +3,6 @@ import { LoggerService } from '../../../../logger/logger.service';
 import { JobProviderError } from '../../errors/job-errors';
 import {
   SMARTRECRUITERS_SOURCE,
-  SmartRecruitersPosting,
   smartRecruitersPostingDetail,
   smartRecruitersPostingListing,
 } from '../../providers/ats/smartrecruiters.mapping';
@@ -103,10 +102,7 @@ export class SmartRecruitersReader implements BoardReader {
         seen += 1;
         const listing =
           posting && typeof posting === 'object'
-            ? smartRecruitersPostingListing(
-                posting as SmartRecruitersPosting,
-                '',
-              )
+            ? smartRecruitersPostingListing(posting, '')
             : null;
         if (!listing) {
           this.logger.debug(

@@ -135,10 +135,7 @@ export class HierarchicalTrackingService {
     activeAgent?: string;
   } {
     let determinedTier:
-      | 'supervisor'
-      | 'coordinator'
-      | 'specialist'
-      | 'unknown' = tier;
+      'supervisor' | 'coordinator' | 'specialist' | 'unknown' = tier;
 
     // Fallback to legacy tier detection if namespace is empty
     if (namespace.length === 0) {

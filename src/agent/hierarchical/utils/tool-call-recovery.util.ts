@@ -242,9 +242,10 @@ function withToolCalls(
     content,
     additional_kwargs: response.additional_kwargs,
     response_metadata: response.response_metadata,
-    tool_calls: toolCalls.map(
-      (toolCall): ToolCall => ({ ...toolCall, type: 'tool_call' }),
-    ),
+    tool_calls: toolCalls.map((toolCall): ToolCall => ({
+      ...toolCall,
+      type: 'tool_call',
+    })),
     usage_metadata: response.usage_metadata,
     id: response.id,
     name: response.name,

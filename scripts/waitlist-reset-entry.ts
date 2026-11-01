@@ -1,10 +1,11 @@
 import { PrismaClient, WaitlistStatus } from '@prisma/client';
+import { prismaAdapter } from '../src/database/prisma-adapter';
 import * as dotenv from 'dotenv';
 
 // Load environment variables
 dotenv.config();
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 async function main() {
   try {

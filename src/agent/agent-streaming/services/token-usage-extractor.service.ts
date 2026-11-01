@@ -70,9 +70,9 @@ export class TokenUsageExtractorService {
       nodeOutputWithMessages.messages[
         nodeOutputWithMessages.messages.length - 1
       ];
-    let modelName = fallbackModelName || 'unknown';
-    let promptTokens = 0;
-    let completionTokens = 0;
+    let modelName: string;
+    let promptTokens: number;
+    let completionTokens: number;
 
     // Try response_metadata.tokenUsage (OpenAI format)
     if (lastMessage.response_metadata?.tokenUsage) {

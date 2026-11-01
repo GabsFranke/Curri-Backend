@@ -26,6 +26,7 @@
  */
 import { randomUUID } from 'crypto';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../../database/prisma-adapter';
 import type { PrismaService } from '../../database/prisma.service';
 import type { LoggerService } from '../../logger/logger.service';
 import { FeedWhereResolver } from '../dashboard/core/feed-where.resolver';
@@ -138,7 +139,7 @@ interface Fixture {
 }
 
 describe('the public job board on a real database (5899)', () => {
-  const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+  const prisma = new PrismaClient({ adapter: prismaAdapter(DB_URL) });
   const asService = prisma as unknown as PrismaService;
   const rates = new ExchangeRatesService(asService, logger);
   const now = new Date();

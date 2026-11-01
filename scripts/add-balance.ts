@@ -1,6 +1,8 @@
+import 'dotenv/config';
 import { PrismaClient, Prisma } from '@prisma/client';
+import { prismaAdapter } from '../src/database/prisma-adapter';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 async function addBalance(email: string, amountCents: number) {
   try {

@@ -183,9 +183,7 @@ export class GreenhouseReader implements BoardReader {
     const inputs: BoardJobInput[] = [];
     for (const job of jobs) {
       const input =
-        job && typeof job === 'object'
-          ? jobInput(job as GreenhouseJob, stored, content)
-          : null;
+        job && typeof job === 'object' ? jobInput(job, stored, content) : null;
       if (input) {
         inputs.push(input);
       } else {

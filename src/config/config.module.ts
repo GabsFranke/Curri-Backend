@@ -55,8 +55,10 @@ import billingConfig from './billing.config';
         LOW_BALANCE_THRESHOLD_CENTS: Joi.number().default(300),
       }),
       validationOptions: {
-        allowUnknown: true, // Allow environment variables not defined in schema
-        abortEarly: false, // Report all errors not just the first one
+        libraryOptions: {
+          allowUnknown: true, // Allow environment variables not defined in schema
+          abortEarly: false, // Report all errors not just the first one
+        },
       },
       cache: true, // Enable configuration caching
     }),

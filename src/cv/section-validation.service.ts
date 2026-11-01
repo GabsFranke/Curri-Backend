@@ -556,7 +556,7 @@ export class SectionValidationService {
       if (elementsWithStyle.length > 0) {
         elementsWithStyle.each((_i, el) => {
           const element = $(el);
-          const tagNameRaw = element.prop('tagName') as string | undefined;
+          const tagNameRaw = element.prop('tagName');
           const tagName = tagNameRaw?.toLowerCase() || 'element';
           const styleAttr = element.attr('style');
           errors.push(

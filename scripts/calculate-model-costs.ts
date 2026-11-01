@@ -1,5 +1,5 @@
 import { DEFAULT_LLM_SETTINGS } from '../src/models-config/llm.config';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Decimal } from '@prisma/client/runtime/client';
 
 interface CostResult {
   provider: string;

@@ -814,7 +814,7 @@ export class SerpApiProvider implements JobProvider {
       if (!job || typeof job !== 'object') {
         continue;
       }
-      const listing = this.normalizeJob(job as SerpApiJob, country, now);
+      const listing = this.normalizeJob(job, country, now);
       if (listing && !ids.has(listing.id)) {
         ids.add(listing.id);
         listings.push(listing);

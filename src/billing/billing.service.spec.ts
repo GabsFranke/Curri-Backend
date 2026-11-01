@@ -7,7 +7,7 @@ import { LoggerService } from '../logger/logger.service';
 import { TransactionType } from '@prisma/client';
 import { TokenUsage } from './dto/token-usage.dto';
 import { TransactionMetadata } from './dto/transaction-metadata.dto';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Decimal } from '@prisma/client/runtime/client';
 import {
   BEDROCK_CLAUDE_HAIKU_5_5,
   BEDROCK_CLAUDE_SONNET_5_5,

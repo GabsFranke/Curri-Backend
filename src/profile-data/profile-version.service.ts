@@ -13,7 +13,7 @@ import {
   ProfileItemVersion as PrismaProfileItemVersion,
   Prisma,
 } from '@prisma/client';
-import { JsonValue } from '@prisma/client/runtime/library';
+import { JsonValue } from '@prisma/client/runtime/client';
 import {
   ProfileItemVersion,
   ConflictGroup,
@@ -731,10 +731,7 @@ export class ProfileVersionService {
     this.logger.log(`Getting single item section ${sectionType}`);
 
     // Generate deterministic canonical_id
-    const canonicalId = this.generateCanonicalId(
-      sectionType as SectionType,
-      userId,
-    );
+    const canonicalId = this.generateCanonicalId(sectionType, userId);
 
     // Get active version
     const activeVersion = await this.prisma.profileItemVersion.findFirst({
@@ -778,16 +775,10 @@ export class ProfileVersionService {
       );
     }
 
-    const data = this.validateItemMetadata(
-      sectionType as SectionType,
-      options.data,
-    );
+    const data = this.validateItemMetadata(sectionType, options.data);
 
     // Generate deterministic canonical_id
-    const canonicalId = this.generateCanonicalId(
-      sectionType as SectionType,
-      userId,
-    );
+    const canonicalId = this.generateCanonicalId(sectionType, userId);
 
     // Get the user's current active version
     const currentActive = await this.prisma.profileItemVersion.findFirst({
@@ -818,7 +809,7 @@ export class ProfileVersionService {
         data: {
           auth0_user_id: userId,
           canonical_id: canonicalId,
-          section_type: sectionType as SectionType,
+          section_type: sectionType,
           version: nextVersion,
           parent_id: currentActive?.id || null,
           status: isUserCreated
@@ -886,7 +877,7 @@ export class ProfileVersionService {
     const activeVersions = await this.prisma.profileItemVersion.findMany({
       where: {
         auth0_user_id: userId,
-        section_type: sectionType as SectionType,
+        section_type: sectionType,
         status: ProfileItemStatus.ACTIVE,
       },
       orderBy: { created_at: 'desc' },
@@ -936,16 +927,10 @@ export class ProfileVersionService {
       );
     }
 
-    const data = this.validateItemMetadata(
-      sectionType as SectionType,
-      options.data,
-    );
+    const data = this.validateItemMetadata(sectionType, options.data);
 
     // Generate unique canonical_id for this item
-    const canonicalId = this.generateCanonicalId(
-      sectionType as SectionType,
-      userId,
-    );
+    const canonicalId = this.generateCanonicalId(sectionType, userId);
 
     const isUserCreated = createdBy === CreatorType.USER;
 
@@ -954,7 +939,7 @@ export class ProfileVersionService {
       data: {
         auth0_user_id: userId,
         canonical_id: canonicalId,
-        section_type: sectionType as SectionType,
+        section_type: sectionType,
         version: 1,
         parent_id: null,
         status: isUserCreated

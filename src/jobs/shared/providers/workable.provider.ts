@@ -270,7 +270,7 @@ export class WorkableProvider implements JobProvider {
     const listings: JobListing[] = [];
     for (const job of jobs as unknown[]) {
       if (job && typeof job === 'object') {
-        const listing = this.normalizeJob(job as WorkableJob);
+        const listing = this.normalizeJob(job);
         if (listing) {
           listings.push(listing);
         }

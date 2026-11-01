@@ -6,7 +6,7 @@ import type { PrismaService } from '../database/prisma.service';
 import type { ConfigService } from '@nestjs/config';
 import type { LemonSqueezyWebhookEvent } from './types/webhook-events';
 import { InternalServerErrorException } from '@nestjs/common';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Decimal } from '@prisma/client/runtime/client';
 
 const SUBSCRIPTION_ID = '1';
 const USER_ID = 'auth0|user-1';
@@ -456,9 +456,7 @@ describe('LemonSqueezyWebhookController subscription cancellation', () => {
     const { prisma, handlers } = setup();
 
     await handlers.handleSubscriptionResumed(
-      subscriptionEvent(
-        'subscription_resumed',
-      ) as unknown as LemonSqueezyWebhookEvent,
+      subscriptionEvent('subscription_resumed'),
     );
 
     expect(prisma.subscription.updateMany).toHaveBeenCalledWith({

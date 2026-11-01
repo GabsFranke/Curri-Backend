@@ -108,7 +108,7 @@ export function extractMessagesFromSubgraphChunk(
         nodeOutput !== null &&
         'messages' in nodeOutput
       ) {
-        const outputWithMessages = nodeOutput as { messages: unknown };
+        const outputWithMessages = nodeOutput;
         if (Array.isArray(outputWithMessages.messages)) {
           return outputWithMessages.messages as BaseMessage[];
         }
@@ -149,7 +149,7 @@ export function extractSharedArtifactsFromSubgraphChunk(
         nodeOutput !== null &&
         'shared_artifacts' in nodeOutput
       ) {
-        const outputWithArtifacts = nodeOutput as { shared_artifacts: unknown };
+        const outputWithArtifacts = nodeOutput;
         if (
           typeof outputWithArtifacts.shared_artifacts === 'object' &&
           outputWithArtifacts.shared_artifacts !== null

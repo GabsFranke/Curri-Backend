@@ -187,11 +187,7 @@ describe('AutoScoreService', () => {
 
   /** The `index`th read of `tx`. */
   const txRead = (tx: ReturnType<typeof txHolding>, index: number) =>
-    (
-      tx.userJobState.findMany.mock.calls[index] as unknown as [
-        Prisma.UserJobStateFindManyArgs,
-      ]
-    )[0];
+    tx.userJobState.findMany.mock.calls[index][0];
 
   it("reads the run's unscored rows passing its filters (matchTiers ignored) by relevance through the pool, before the lock, with only what the rule reads", async () => {
     await service.enqueueFor(searchRun());

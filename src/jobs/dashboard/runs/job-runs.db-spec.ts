@@ -27,7 +27,8 @@ import {
   ProfileItemStatus,
   SectionType,
 } from '@prisma/client';
-import { Decimal } from '@prisma/client/runtime/library';
+import { prismaAdapter } from '../../../database/prisma-adapter';
+import { Decimal } from '@prisma/client/runtime/client';
 import {
   BillingService,
   InsufficientFundsException,
@@ -217,7 +218,7 @@ const listingsFor = (query: string): JobListing[] =>
 
 function buildHarness() {
   const prisma = new PrismaClient({
-    datasources: { db: { url: DB_URL } },
+    adapter: prismaAdapter(DB_URL),
   }) as unknown as PrismaService;
   const logger = {
     log: jest.fn(),
@@ -281,30 +282,29 @@ function buildHarness() {
     ),
   };
   const extractor = {
-    extractRequirementsWithUsage: jest.fn(
-      (): Promise<RequirementExtraction> =>
-        Promise.resolve({
+    extractRequirementsWithUsage: jest.fn((): Promise<RequirementExtraction> =>
+      Promise.resolve({
+        requirements: {
+          id: '',
+          jobHash: 'hash',
           requirements: {
-            id: '',
-            jobHash: 'hash',
-            requirements: {
-              mustHaveSkills: ['React'],
-              niceToHaveSkills: [],
-              minYearsExperience: 0,
-              seniorityLevel: 'mid',
-              domain: '',
-              roleCategory: '',
-              confidence: 0.9,
-              extractedAt: new Date(),
-              modelUsed: 'quality-model',
-            },
-            createdAt: new Date(),
-            updatedAt: new Date(),
+            mustHaveSkills: ['React'],
+            niceToHaveSkills: [],
+            minYearsExperience: 0,
+            seniorityLevel: 'mid',
+            domain: '',
+            roleCategory: '',
+            confidence: 0.9,
+            extractedAt: new Date(),
+            modelUsed: 'quality-model',
           },
-          usage: { ...EXTRACTION_USAGE },
-          fallback: false,
-          fromCache: false,
-        }),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        usage: { ...EXTRACTION_USAGE },
+        fallback: false,
+        fromCache: false,
+      }),
     ),
   };
   const matching = new MatchingService(
@@ -3345,9 +3345,10 @@ describe('job runs on a real database (5899)', () => {
     describe('the billed-operation lock', () => {
       it('never needs a second connection while it holds the lock (a pool of 2 serves concurrent billed operations)', async () => {
         const small = new PrismaClient({
-          datasources: {
-            db: { url: `${DB_URL}?connection_limit=2&pool_timeout=10` },
-          },
+          adapter: prismaAdapter(DB_URL, {
+            max: 2,
+            connectionTimeoutMillis: 10_000,
+          }),
         }) as unknown as PrismaService;
         const userState = new JobsUserStateService(small, h.logger);
         const billing = new JobsBillingService(

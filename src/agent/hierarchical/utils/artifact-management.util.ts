@@ -5,22 +5,14 @@ import { LoggerService } from '../../../logger/logger.service';
  * Resource keys that can be stored in artifacts
  */
 export type ResourceKey =
-  | 'cvId'
-  | 'templateId'
-  | 'profileData'
-  | 'importSummary'
-  | 'analysisResults';
+  'cvId' | 'templateId' | 'profileData' | 'importSummary' | 'analysisResults';
 
 /**
  * Resource ID types that can be stored in shared_artifacts
  * These are specifically for ID-based resources that tools need to access
  */
 export type ResourceIdType =
-  | 'cvId'
-  | 'templateId'
-  | 'canonical_id'
-  | 'section_id'
-  | 'item_id';
+  'cvId' | 'templateId' | 'canonical_id' | 'section_id' | 'item_id';
 
 /**
  * Get a resource ID or data from state using precedence logic.

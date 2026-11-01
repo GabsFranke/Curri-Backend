@@ -5,7 +5,7 @@ import { LoggerService } from '../../../logger/logger.service';
 import { createUiAction } from '../../dto/ui-action.factory';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import { SectionType } from '@prisma/client';
-import { JsonValue } from '@prisma/client/runtime/library';
+import { JsonValue } from '@prisma/client/runtime/client';
 import { AgentState } from '../../types/agent-state';
 import {
   getResourceArtifact,
@@ -415,8 +415,7 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
 
     const metadata = merged.metadata as Record<string, unknown> | undefined;
     const sentMetadata = updatedData.metadata as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     if (
       Array.isArray(updatedData.highlights) &&
       Array.isArray(normalizedExisting.highlights) &&

@@ -1,5 +1,5 @@
 import { ProfileItemStatus, CreatorType, SectionType } from '@prisma/client';
-import { JsonValue } from '@prisma/client/runtime/library';
+import { JsonValue } from '@prisma/client/runtime/client';
 
 /**
  * Represents a profile item version with all metadata

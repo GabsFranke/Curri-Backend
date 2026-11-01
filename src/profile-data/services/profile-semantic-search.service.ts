@@ -142,6 +142,7 @@ export class ProfileSemanticSearchService {
       );
       throw new Error(
         `Chunked profile search failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        { cause: error },
       );
     }
   }
@@ -275,6 +276,7 @@ export class ProfileSemanticSearchService {
       );
       throw new Error(
         `Chunked job search failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        { cause: error },
       );
     }
   }

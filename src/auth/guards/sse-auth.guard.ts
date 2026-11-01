@@ -9,7 +9,8 @@ export class SseAuthGuard extends AuthGuard('jwt') {
     context: ExecutionContext,
   ): boolean | Promise<boolean> | Observable<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
-    const token = request.params.token;
+    const rawToken = request.params.token;
+    const token = typeof rawToken === 'string' && rawToken ? rawToken : null;
 
     if (token) {
       request.headers.authorization = `Bearer ${token}`;

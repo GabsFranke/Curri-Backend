@@ -85,9 +85,7 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
               const item = activeItem || allItems[0];
               const data = item.data;
               sectionData = {
-                ...(typeof data === 'object' && data !== null
-                  ? (data as Record<string, unknown>)
-                  : {}),
+                ...(typeof data === 'object' && data !== null ? data : {}),
                 canonical_id: item.canonical_id,
                 version: item.version,
                 status: item.status,
@@ -140,9 +138,7 @@ export class GetProfileSectionTool extends DynamicStructuredTool {
               const item = activeItem || allItems[0];
               const data = item.data;
               sectionData = {
-                ...(typeof data === 'object' && data !== null
-                  ? (data as Record<string, unknown>)
-                  : {}),
+                ...(typeof data === 'object' && data !== null ? data : {}),
                 canonical_id: item.canonical_id,
                 version: item.version,
                 status: item.status,

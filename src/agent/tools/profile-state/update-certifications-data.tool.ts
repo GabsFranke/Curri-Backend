@@ -4,7 +4,7 @@ import { createUiAction } from 'src/agent/dto/ui-action.factory';
 import { BaseProfileStateTool } from './base-profile-state-tool';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import { CreatorType } from '@prisma/client';
-import { JsonValue } from '@prisma/client/runtime/library';
+import { JsonValue } from '@prisma/client/runtime/client';
 
 const schema = z.object({
   updatedItems: z
@@ -82,10 +82,7 @@ export class UpdateCertificationsDataTool extends BaseProfileStateTool {
             canonicalId,
           });
 
-        droppedEvidence += this.droppedEvidenceNote(
-          updatedItem as Record<string, unknown>,
-          mergedData,
-        );
+        droppedEvidence += this.droppedEvidenceNote(updatedItem, mergedData);
 
         results.updated.push({
           ...(typeof draftVersion.data === 'object' &&

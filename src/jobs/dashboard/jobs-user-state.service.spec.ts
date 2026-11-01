@@ -235,7 +235,15 @@ describe('JobsUserStateService', () => {
         new Prisma.PrismaClientKnownRequestError('Raw query failed', {
           code: 'P2010',
           clientVersion: 'test',
-          meta: { code: '23503', message: 'violates foreign key constraint' },
+          meta: {
+            driverAdapterError: {
+              name: 'DriverAdapterError',
+              cause: {
+                originalCode: '23503',
+                originalMessage: 'violates foreign key constraint',
+              },
+            },
+          },
         }),
       );
       prisma.$transaction.mockImplementation(
@@ -265,7 +273,16 @@ describe('JobsUserStateService', () => {
       const tx = lockTx([]);
       const failure = new Prisma.PrismaClientKnownRequestError(
         'Raw query failed',
-        { code: 'P2010', clientVersion: 'test', meta: { code: '40001' } },
+        {
+          code: 'P2010',
+          clientVersion: 'test',
+          meta: {
+            driverAdapterError: {
+              name: 'DriverAdapterError',
+              cause: { originalCode: '40001' },
+            },
+          },
+        },
       );
       tx.$executeRaw.mockRejectedValue(failure);
       prisma.$transaction.mockImplementation(

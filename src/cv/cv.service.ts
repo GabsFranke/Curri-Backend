@@ -110,8 +110,7 @@ export class CvService {
           (error as Record<string, unknown>).message as string
         }`;
         errorStack = (error as Record<string, unknown>).stack as
-          | string
-          | undefined;
+          string | undefined;
       }
       this.logger.error(errorMessage, errorStack);
       return failure(new InternalServerErrorException(errorMessage));
@@ -248,9 +247,7 @@ export class CvService {
         // Explicitly set visibility for each section based on the input
         Object.keys(defaultSectionVisibility).forEach((key) => {
           sectionVisibility[key as keyof typeof defaultSectionVisibility] =
-            sections_to_include.includes(
-              key as keyof typeof defaultSectionVisibility,
-            );
+            sections_to_include.includes(key);
         });
       }
 
@@ -260,7 +257,7 @@ export class CvService {
           template_id,
           cv_name: cv_name || 'Untitled CV',
           status: 'DRAFT',
-          preview_content: finalContent as Prisma.JsonObject,
+          preview_content: finalContent,
           job_description: job_description,
           job_title: job_title,
           seniority: cvSeniority(job_title),
@@ -269,8 +266,8 @@ export class CvService {
           job_post_url: job_post_url,
           is_favorite: false,
           chat_session_id: chat_session_id,
-          section_visibility: sectionVisibility as Prisma.JsonObject,
-          section_metadata: finalSectionMetadata as Prisma.JsonObject,
+          section_visibility: sectionVisibility,
+          section_metadata: finalSectionMetadata,
         },
       });
       this.logger.log(
@@ -355,8 +352,7 @@ export class CvService {
           if (payload.section_metadata) {
             // Like preview_content, the frontend sends the whole section
             // metadata, so replace it (a merge could never remove a key)
-            dataToUpdate.section_metadata =
-              payload.section_metadata as Prisma.JsonObject;
+            dataToUpdate.section_metadata = payload.section_metadata;
           }
 
           if (Object.keys(dataToUpdate).length === 0) {
@@ -475,7 +471,7 @@ export class CvService {
               currentContent,
               payload.preview_content,
             );
-            dataToUpdate.preview_content = newContent as Prisma.JsonObject;
+            dataToUpdate.preview_content = newContent;
           }
 
           if (payload.section_metadata) {
@@ -486,8 +482,7 @@ export class CvService {
               currentSectionMetadata,
               payload.section_metadata,
             );
-            dataToUpdate.section_metadata =
-              newSectionMetadata as Prisma.JsonObject;
+            dataToUpdate.section_metadata = newSectionMetadata;
           }
 
           if (Object.keys(dataToUpdate).length === 0) {
@@ -1188,7 +1183,7 @@ export class CvService {
 
       const compileResult = this.compileHtmlWithData(
         composed.html,
-        cvDataForTemplate as Record<string, unknown>,
+        cvDataForTemplate,
       );
       if (!compileResult.success) {
         return failure(compileResult.error);
@@ -1799,8 +1794,7 @@ export class CvService {
         };
       }
       if (customization.section_visibility) {
-        dataToUpdate.section_visibility =
-          customization.section_visibility as unknown as Prisma.JsonObject;
+        dataToUpdate.section_visibility = customization.section_visibility;
       }
       if (customization.section_order) {
         dataToUpdate.section_order = customization.section_order;
@@ -2109,7 +2103,7 @@ export class CvService {
       // Compile HTML with CV data
       const compileResult = this.compileHtmlWithData(
         composed.html,
-        cvDataForTemplate as Record<string, unknown>,
+        cvDataForTemplate,
       );
 
       if (!compileResult.success) {

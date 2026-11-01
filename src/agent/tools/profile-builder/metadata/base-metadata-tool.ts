@@ -127,7 +127,7 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
             updatedArtifacts = setResourceArtifact(
               updatedArtifacts,
               'item_id',
-              args.itemId as string,
+              args.itemId,
               this.logger,
             );
           }

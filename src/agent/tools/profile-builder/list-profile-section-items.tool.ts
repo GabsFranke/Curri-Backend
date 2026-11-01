@@ -151,8 +151,7 @@ export class ListProfileSectionItemsTool extends DynamicStructuredTool {
                   title: itemData.title as string,
                   publisher: itemData.publisher as string | undefined,
                   publicationDate: itemData.publication_date as
-                    | Date
-                    | undefined,
+                    Date | undefined,
                   url: itemData.url as string | undefined,
                 };
               case 'volunteerExperience':
@@ -173,7 +172,7 @@ export class ListProfileSectionItemsTool extends DynamicStructuredTool {
           const responseData: Record<string, unknown> = {
             sectionType,
             itemCount: summaryData.length,
-            items: summaryData as Record<string, unknown>[],
+            items: summaryData,
             includedDrafts: includeDrafts,
           };
 

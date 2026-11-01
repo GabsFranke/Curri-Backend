@@ -199,9 +199,7 @@ export class GreenhouseProvider extends BoardIndexProvider {
     const feed: FeedJob[] = [];
     for (const job of jobs as unknown[]) {
       const listing =
-        job && typeof job === 'object'
-          ? this.normalizeJob(job as GreenhouseJob, company)
-          : null;
+        job && typeof job === 'object' ? this.normalizeJob(job, company) : null;
       if (listing) {
         feed.push({ listing });
       }

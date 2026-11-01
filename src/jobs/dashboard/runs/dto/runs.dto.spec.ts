@@ -1,4 +1,6 @@
-import { DECORATORS } from '@nestjs/swagger/dist/constants';
+// `DECORATORS.API_MODEL_PROPERTIES` of @nestjs/swagger, whose exports map
+// no longer exposes `dist/constants`.
+const API_MODEL_PROPERTIES = 'swagger/apiModelProperties';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { ScoreManualPostingRequestDto, SearchRunDto } from './runs.dto';
@@ -6,7 +8,7 @@ import { ScoreManualPostingRequestDto, SearchRunDto } from './runs.dto';
 /** The Swagger description of a `SearchRunDto` property. */
 function description(property: keyof SearchRunDto): string {
   const metadata = Reflect.getMetadata(
-    DECORATORS.API_MODEL_PROPERTIES,
+    API_MODEL_PROPERTIES,
     SearchRunDto.prototype,
     property,
   ) as { description?: string } | undefined;

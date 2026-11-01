@@ -10,8 +10,8 @@ describe('TemplateRepository', () => {
     const prisma = {
       template: {
         create: jest.fn((args: unknown) => Promise.resolve(args)),
-        findFirst: jest.fn(
-          (): Promise<unknown> => Promise.resolve({ id: 't1' }),
+        findFirst: jest.fn((): Promise<unknown> =>
+          Promise.resolve({ id: 't1' }),
         ),
         findUnique: jest.fn((args: { where: { id: string } }) =>
           Promise.resolve({ id: args.where.id }),

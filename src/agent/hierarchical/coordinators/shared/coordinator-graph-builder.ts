@@ -358,11 +358,7 @@ export function buildCoordinatorGraph(
   for (const specialistName of specialistNames) {
     workflow.addEdge(
       specialistName as
-        | 'wait_for_user'
-        | '__start__'
-        | 'tools'
-        | 'agent'
-        | 'sequence_router',
+        'wait_for_user' | '__start__' | 'tools' | 'agent' | 'sequence_router',
       'sequence_router',
     );
   }

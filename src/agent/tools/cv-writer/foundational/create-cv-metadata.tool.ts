@@ -176,8 +176,7 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
 
             // Convert section_metadata array to record format if provided
             let sectionMetadataRecord:
-              | Record<string, { title: string }>
-              | undefined;
+              Record<string, { title: string }> | undefined;
             if (args.section_metadata) {
               sectionMetadataRecord = {};
               args.section_metadata.forEach((item) => {

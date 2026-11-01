@@ -1,4 +1,5 @@
 import { PrismaClient, WaitlistStatus } from '@prisma/client';
+import { prismaAdapter } from '../src/database/prisma-adapter';
 import { LoggerService } from '../src/logger/logger.service';
 import { EmailService } from '../src/email/email.service';
 import { ConfigService } from '@nestjs/config';
@@ -7,7 +8,7 @@ import * as dotenv from 'dotenv';
 // Load environment variables
 dotenv.config();
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 async function main() {
   try {
