@@ -225,6 +225,21 @@ export class JobBoardStatsResponseDto {
       'The visible jobs by age in days: index d counts the jobs posted (else first seen) d days ago, 0 to 59 (a future date counts as 0, older jobs are left out). Always 60 entries.',
   })
   ageHistogram: number[];
+
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'number' },
+    example: { US: 120, DE: 45 },
+    description:
+      'The visible jobs placed in a country, by uppercase ISO 3166-1 alpha-2 code: an on-site job sits in its country, a remote job restricted to exactly one country sits there. Countries with no jobs are absent. With `placeless`, adds up to `jobs`.',
+  })
+  countries: Record<string, number>;
+
+  @ApiProperty({
+    description:
+      'The visible jobs with no single place: remote worldwide, remote with unknown scope, remote restricted to several or no countries, on-site with no country, or a code that is not two letters A to Z',
+  })
+  placeless: number;
 }
 
 /** `GET /job-board/postings/:postingId` response. */

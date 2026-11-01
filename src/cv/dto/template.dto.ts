@@ -3,6 +3,7 @@ import {
   IsString,
   IsOptional,
   IsUUID,
+  IsArray,
   IsObject,
   IsBoolean,
   IsNotEmpty,
@@ -49,9 +50,10 @@ export class DetailedTemplateDto {
   @ApiProperty()
   updated_at: Date;
 
-  @ApiProperty({ example: ['style-uuid-1', 'style-uuid-2'], required: false })
+  @ApiProperty({ example: ['ats', 'modern'], required: false })
   @IsOptional()
-  @IsUUID('4', { each: true })
+  @IsArray()
+  @IsString({ each: true })
   styleIds?: string[];
 
   @ApiProperty({ example: 'user-uuid', required: false })
@@ -75,9 +77,10 @@ export class CreateTemplateDto {
   @IsString()
   description?: string;
 
-  @ApiProperty({ example: ['style-uuid-1', 'style-uuid-2'], required: false })
+  @ApiProperty({ example: ['ats', 'modern'], required: false })
   @IsOptional()
-  @IsUUID('4', { each: true })
+  @IsArray()
+  @IsString({ each: true })
   styleIds?: string[];
 
   @ApiProperty({
@@ -152,9 +155,10 @@ export class UpdateTemplateDto {
   @IsString()
   description?: string;
 
-  @ApiProperty({ example: ['style-uuid-1', 'style-uuid-2'], required: false })
+  @ApiProperty({ example: ['ats', 'modern'], required: false })
   @IsOptional()
-  @IsUUID('4', { each: true })
+  @IsArray()
+  @IsString({ each: true })
   styleIds?: string[];
 
   @ApiProperty({
@@ -219,8 +223,8 @@ export class UpdateTemplateDto {
 }
 
 export class TemplateStyleDto {
-  @ApiProperty({ example: 'style-uuid' })
-  @IsUUID()
+  @ApiProperty({ example: 'ats' })
+  @IsString()
   id: string;
 
   @ApiProperty({ example: 'Professional' })

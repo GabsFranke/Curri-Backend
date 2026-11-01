@@ -31,15 +31,22 @@ export const BOARD_STATS_TRANSACTION_TIMEOUT_MS = 40_000;
 export const BOARD_AGE_HISTOGRAM_DAYS = 60;
 
 /**
- * One row of the count: a company name of the visible jobs and how many of
- * them it posted (`day` null), or a day of age and how many visible jobs
- * are that old (`company` null).
+ * One row of the count, told by `kind`: a company name of the visible jobs
+ * and how many of them it posted (`'company'`), a day of age and how many
+ * visible jobs are that old (`'day'`), or a place (an uppercase alpha-2
+ * code, null for the jobs with no single place) and how many visible jobs
+ * sit there (`'place'`).
  */
 interface CountRow {
+  kind: 'company' | 'day' | 'place';
   company: string | null;
   day: number | null;
+  place: string | null;
   jobs: number;
 }
+
+/** An ISO 3166-1 alpha-2 code once uppercased. */
+const COUNTRY_CODE = /^[A-Z]{2}$/;
 
 /**
  * The whole board in two numbers, as a visitor can find it: the jobs the
@@ -50,7 +57,13 @@ interface CountRow {
  * the oldest last run of the warm company job board sites, so a stalled
  * site shows; a site switched off here ({@link boardSiteDisabled}) is left
  * out, since it will not run again. With `ageHistogram`, the same jobs by
- * age in days, for the home page's one dot per open job.
+ * age in days, for the home page's one dot per open job. With `countries`
+ * and `placeless`, the same jobs by place, for that dot's spot on the
+ * globe: an on-site job sits in its country, a remote job restricted to
+ * exactly one country sits there, and every other job (remote worldwide,
+ * unknown or restricted to several or no countries, on-site with no
+ * country, or a code that is not two letters A to Z) is placeless, so
+ * the places and `placeless` add up to `jobs`.
  *
  * Counted on the web service and kept per instance for
  * {@link BOARD_STATS_TTL_MS}: one count at a time (callers share it), in a
@@ -141,8 +154,11 @@ export class JobBoardStatsService implements OnApplicationBootstrap {
    * visible jobs grouped by company name (the job count is their sum), folded by
    * {@link companyStackKey} in code; the visible jobs by whole days of age
    * (`coalesce(posted_at, first_seen_at)`, the board's own freshness, a
-   * future date as 0), the first {@link BOARD_AGE_HISTOGRAM_DAYS} days; and
-   * the last runs of the warm sites not switched off here.
+   * future date as 0), the first {@link BOARD_AGE_HISTOGRAM_DAYS} days; the
+   * visible jobs by place (one place or none per job, see the class); and
+   * the last runs of the warm sites not switched off here. Every row of the
+   * read carries a `kind` that tells the three groupings apart, since a
+   * null company or place is a value of its own.
    */
   private async count(now: Date): Promise<JobBoardStatsResponseDto> {
     const visible = boardVisibleSql('p', this.search.getPublicBoardSources());
@@ -151,19 +167,34 @@ export class JobBoardStatsService implements OnApplicationBootstrap {
       async (tx) => {
         // A stuck read fails instead of holding every caller.
         await tx.$executeRaw`SET LOCAL statement_timeout = '30s'`;
-        // One scan: the visible jobs by company, then (rows with a day)
-        // by whole days of age.
+        // One scan (v is read three times, so Postgres materializes it):
+        // the visible jobs by company, by whole days of age, and by place.
+        // A place is the on-site country, or the one country of a remote
+        // job restricted to exactly one, uppercased; anything that is not
+        // two letters A to Z, and every other job, has a null place.
         const counted = await tx.$queryRaw<CountRow[]>(Prisma.sql`
           WITH v AS (
-            SELECT p.company, coalesce(p.posted_at, p.first_seen_at) AS fresh_at
+            SELECT p.company, coalesce(p.posted_at, p.first_seen_at) AS fresh_at,
+              (
+                SELECT k.code
+                FROM (
+                  SELECT upper(CASE
+                    WHEN p.remote_scope IS NULL THEN p.country
+                    WHEN p.remote_scope = 'restricted'
+                      AND cardinality(p.location_restrictions) = 1
+                      THEN p.location_restrictions[1]
+                  END) AS code
+                ) k
+                WHERE k.code ~ '^[A-Z]{2}$'
+              ) AS place
             FROM "user_content"."job_postings" p
             WHERE ${visible}
           )
-          SELECT v.company, NULL::int AS day, count(*)::int AS jobs
+          SELECT 'company'::text AS kind, v.company, NULL::int AS day, NULL::text AS place, count(*)::int AS jobs
           FROM v
           GROUP BY v.company
           UNION ALL
-          SELECT NULL, a.day, count(*)::int
+          SELECT 'day', NULL, a.day, NULL, count(*)::int
           FROM (
             SELECT GREATEST(0, floor(extract(epoch FROM (
               ${now}::timestamptz AT TIME ZONE 'UTC' - v.fresh_at)) / 86400
@@ -172,6 +203,10 @@ export class JobBoardStatsService implements OnApplicationBootstrap {
           ) a
           WHERE a.day < ${BOARD_AGE_HISTOGRAM_DAYS}
           GROUP BY a.day
+          UNION ALL
+          SELECT 'place', NULL, NULL, v.place, count(*)::int
+          FROM v
+          GROUP BY v.place
         `);
         const warm = await tx.boardIndexSite.findMany({
           where: {
@@ -189,10 +224,25 @@ export class JobBoardStatsService implements OnApplicationBootstrap {
     let jobs = 0;
     const companies = new Set<string>();
     const ageHistogram = new Array<number>(BOARD_AGE_HISTOGRAM_DAYS).fill(0);
+    const countries: Record<string, number> = {};
+    let placeless = 0;
     for (const row of rows) {
-      if (typeof row.day === 'number') {
-        if (row.day >= 0 && row.day < BOARD_AGE_HISTOGRAM_DAYS) {
+      if (row.kind === 'day') {
+        if (
+          typeof row.day === 'number' &&
+          row.day >= 0 &&
+          row.day < BOARD_AGE_HISTOGRAM_DAYS
+        ) {
           ageHistogram[row.day] = row.jobs;
+        }
+        continue;
+      }
+      if (row.kind === 'place') {
+        const code = row.place?.toUpperCase();
+        if (code !== undefined && COUNTRY_CODE.test(code)) {
+          countries[code] = (countries[code] ?? 0) + row.jobs;
+        } else {
+          placeless += row.jobs;
         }
         continue;
       }
@@ -212,6 +262,8 @@ export class JobBoardStatsService implements OnApplicationBootstrap {
         runs.length > 0 ? new Date(Math.min(...runs)).toISOString() : null,
       computedAt: now.toISOString(),
       ageHistogram,
+      countries,
+      placeless,
     };
   }
 }
