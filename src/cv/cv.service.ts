@@ -1115,6 +1115,39 @@ export class CvService {
    * it (`UserJobState.tailored_cv_id`), else the posting its applications were
    * made from when they name just one. Null when neither does.
    */
+  /**
+   * The job fields of a posting, for a CV made for it: the description the
+   * user pasted for the job first, as tailoring uses it. Null when there is
+   * no such posting.
+   */
+  async jobFieldsForPosting(
+    auth0_user_id: string,
+    postingId: string,
+  ): Promise<{
+    job_title: string;
+    company_name: string;
+    job_description: string;
+    job_post_url?: string;
+  } | null> {
+    const posting = await this.prisma.jobPosting.findUnique({
+      where: { id: postingId },
+      select: { title: true, company: true, description: true, url: true },
+    });
+    if (!posting) return null;
+    const state = await this.prisma.userJobState.findUnique({
+      where: {
+        auth0_user_id_posting_id: { auth0_user_id, posting_id: postingId },
+      },
+      select: { custom_description: true },
+    });
+    return {
+      job_title: posting.title,
+      company_name: posting.company,
+      job_description: state?.custom_description?.trim() || posting.description,
+      job_post_url: posting.url || undefined,
+    };
+  }
+
   async postingIdForCv(
     auth0_user_id: string,
     cvId: string,

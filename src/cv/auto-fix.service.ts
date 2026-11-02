@@ -185,12 +185,13 @@ export class AutoFixService {
   ): string {
     // Match {{#each}} loops with optional custom index variable
     const eachLoopRegex =
-      /{{#each\s+([a-zA-Z0-9_.]+)(?:\s+as\s+\|[^|]+\s+(\w+)\|)?}}([\s\S]*?){{\/each}}/g;
+      /({{#each\s+([a-zA-Z0-9_.]+)(?:\s+as\s+\|[^|]+\s+(\w+)\|)?}})([\s\S]*?){{\/each}}/g;
 
     return html.replace(
       eachLoopRegex,
       (
         _match,
+        openTag: string,
         arrayName: string,
         indexVar: string | undefined,
         content: string,
@@ -217,9 +218,9 @@ export class AutoFixService {
           },
         );
 
-        // Reconstruct the loop with fixed content
-        const indexSyntax = indexVar ? ` as |item ${indexVar}|` : '';
-        return `{{#each ${arrayName}${indexSyntax}}}${fixedContent}{{/each}}`;
+        // Keep the loop's own opening tag: its block params (`as |job jobIndex|`)
+        // are what the body reads, so renaming them empties every item
+        return `${openTag}${fixedContent}{{/each}}`;
       },
     );
   }

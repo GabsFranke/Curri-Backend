@@ -574,7 +574,7 @@ export class UsersService {
     try {
       // Delete in order to respect foreign key constraints
 
-      // Delete the LangGraph conversations (thread_id = session id). The
+      // Delete the LangGraph conversations (thread_id = session id, or curri:<session id>). The
       // checkpoint tables have no key to the session rows and no owner, so
       // they would outlive the account; the ids are read before the sessions
       // go (child sessions carry the user's id too). A failure stops the
@@ -587,6 +587,7 @@ export class UsersService {
         const checkpointer = await this.checkpointer.getCheckpointer();
         for (const { id } of sessions) {
           await checkpointer.deleteThread(id);
+          await checkpointer.deleteThread(`curri:${id}`);
         }
       }
 

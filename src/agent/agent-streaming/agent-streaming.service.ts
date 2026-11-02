@@ -1,36 +1,45 @@
 import { Injectable } from '@nestjs/common';
+import type { AIMessage } from '@langchain/core/messages';
 import { ReplaySubject } from 'rxjs';
 import { LoggerService } from 'src/logger/logger.service';
 import { getErrorMessage } from 'src/common/utils/error.utils';
-import { Runnable } from '@langchain/core/runnables';
-import { GraphStreamHandlerService } from './services/graph-stream-handler.service';
 import { FileAttachmentHandlerService } from './services/file-attachment-handler.service';
 import { CvThumbnailTriggerService } from './services/cv-thumbnail-trigger.service';
 import { UiActionQueueService } from './services/ui-action-queue.service';
 import { quotaEventEmitter, QuotaEvent } from '../utils/quota-event-emitter';
 import { randomUUID } from 'crypto';
 import { TodoService } from 'src/task-management/services/todo.service';
+import { TokenUsage } from 'src/billing/dto/token-usage.dto';
+import { AgentUsageBillingService } from '../curri/billing/agent-usage-billing';
+import { CurriAgentService } from '../curri/curri-agent.service';
+import {
+  CurriStreamService,
+  type CurriRunStream,
+  type CurriTurnState,
+} from '../curri/stream/curri-stream.service';
 
 @Injectable()
 export class AgentStreamingService {
   constructor(
     private readonly logger: LoggerService,
-    private readonly graphStreamHandler: GraphStreamHandlerService,
+    private readonly curriAgent: CurriAgentService,
+    private readonly curriStream: CurriStreamService,
     private readonly fileAttachmentHandler: FileAttachmentHandlerService,
     private readonly cvThumbnailTrigger: CvThumbnailTriggerService,
     private readonly uiActionQueue: UiActionQueueService,
     private readonly todoService: TodoService,
+    private readonly usageBilling: AgentUsageBillingService,
   ) {}
 
   async executeAndStream(
     subscriber: ReplaySubject<string>,
     authUserId: string,
     sessionId: string,
-    agentType: string,
-    agentExecutor: Runnable,
     initialState: Record<string, unknown>,
     signal: AbortSignal,
     taskId: string,
+    modelGroup: 'quality' | 'fast',
+    provider?: string,
     modelName?: string,
     maxOutputTokens?: number,
     contextChanged?: boolean,
@@ -39,12 +48,10 @@ export class AgentStreamingService {
     contextAlreadyAddedInSession?: boolean,
   ): Promise<void> {
     this.logger.log(
-      `Executing and streaming agent ${agentType} for user ${authUserId} in session ${sessionId}.`,
+      `Executing and streaming Curri for user ${authUserId} in session ${sessionId}.`,
     );
 
     const touchedCvIds = new Set<string>(); // CV IDs written to during execution
-    const streamedMessageIds = new Set<string>(); // Track message IDs that have been streamed to prevent duplicates
-    const billedMessageIds = new Set<string>(); // Track LLM calls that have been billed to prevent double-billing
 
     // Set up callback for todo update events (create, update, auto-completion)
     this.todoService.setTodoUpdateCallback(
@@ -74,7 +81,10 @@ export class AgentStreamingService {
 
     // Track cumulative execution time and credits
     const startTime = Date.now();
-    let cumulativeCreditsUsed = 0;
+    const turnState: CurriTurnState = {
+      credits: 0,
+      contextAdded: contextAlreadyAddedInSession || false,
+    };
 
     // Set up quota event listener for this execution
     const quotaEventHandler = (event: QuotaEvent) => {
@@ -112,73 +122,16 @@ export class AgentStreamingService {
     // Register quota event listener
     quotaEventEmitter.onQuotaEvent(quotaEventHandler);
 
-    // Track if context has already been added to a message (for context metadata)
-    let contextAlreadyAdded = contextAlreadyAddedInSession || false;
+    // Ends the run when the stream fails, as well as when the task is aborted
+    const runAbort = new AbortController();
+    const forwardAbort = () => runAbort.abort(signal.reason);
+    if (signal.aborted) {
+      forwardAbort();
+    } else {
+      signal.addEventListener('abort', forwardAbort, { once: true });
+    }
 
     try {
-      // Check if we're resuming from an interrupt
-      // This happens when a coordinator called interrupt() and is waiting for user input
-      let streamInput: unknown = initialState;
-      if ('getState' in agentExecutor) {
-        try {
-          const currentState = await (
-            agentExecutor as unknown as {
-              getState: (config: {
-                configurable: { thread_id: string };
-              }) => Promise<{
-                next: string[];
-                tasks?: Array<{ interrupts?: unknown[] }>;
-              }>;
-            }
-          ).getState({
-            configurable: { thread_id: sessionId },
-          });
-
-          // Check if there's a pending interrupt
-          const hasPendingInterrupt =
-            currentState?.next && currentState.next.length > 0;
-
-          if (hasPendingInterrupt) {
-            this.logger.debug(
-              'Detected pending interrupt - resuming with user message',
-            );
-            // Import Command dynamically to avoid circular dependencies
-            const { Command } = await import('@langchain/langgraph');
-
-            // Extract user message from initialState
-            // Content can be either a string or an array of content parts
-            const messageContent = (
-              initialState.messages as Array<{
-                content: string | Array<{ type: string; text?: string }>;
-              }>
-            )?.[0]?.content;
-
-            let userMessage = '';
-            if (typeof messageContent === 'string') {
-              userMessage = messageContent;
-            } else if (Array.isArray(messageContent)) {
-              // Extract text from content array (format: [{type: 'text', text: '...'}])
-              const textPart = messageContent.find(
-                (part) => part.type === 'text',
-              );
-              userMessage = textPart?.text || '';
-            } else {
-              userMessage =
-                (initialState as { userMessage?: string }).userMessage || '';
-            }
-
-            this.logger.debug(`Resuming with user message: "${userMessage}"`);
-
-            streamInput = new Command({ resume: userMessage });
-          }
-        } catch (error) {
-          // If getState fails, continue with normal execution
-          this.logger.debug(
-            `Could not check for pending interrupts: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
-        }
-      }
-
       // Create emitUiAction callback for tools
       const emitUiAction = (
         uiAction: import('../dto/ui-action.dto').UiActionDto,
@@ -188,105 +141,114 @@ export class AgentStreamingService {
           uiAction,
           subscriber,
           'specialist', // Default tier, will be overridden by actual tier in handler if needed
-          agentType,
+          'curri',
         );
       };
 
-      const stream = await agentExecutor.stream(streamInput, {
-        signal,
-        recursionLimit: 100,
-        configurable: {
-          thread_id: sessionId, // Use sessionId as thread_id for state persistence
-          emitUiAction, // Pass callback to tools
-        },
-        // Enable subgraph streaming for nested agent visibility
-        // Note: These options are part of LangGraph's streaming API
-        // TypeScript may not recognize them yet, but they are valid runtime options
-        subgraphs: true,
-        streamMode: 'updates' as const,
-      } as Partial<Record<string, unknown>>); // Type assertion needed for newer LangGraph streaming options
-
-      for await (const chunk of stream as AsyncIterable<
-        Record<string, unknown>
-      >) {
-        this.logger.debug({ message: '--- STREAM CHUNK ---', chunk });
-
-        // Extract node information once for both checks
-        let nodeName: string | undefined;
-        let nodeOutput: Record<string, unknown> | undefined;
-
-        if (chunk) {
-          // Check if this is a subgraph event
-          if (
-            Array.isArray(chunk) &&
-            chunk.length === 2 &&
-            Array.isArray(chunk[0])
-          ) {
-            // Subgraph event: [namespace[], { nodeName: nodeOutput }]
-            const data = chunk[1] as Record<string, unknown>;
-            nodeName = Object.keys(data)[0];
-            nodeOutput = data[nodeName] as Record<string, unknown>;
-          } else {
-            // Regular event: { nodeName: nodeOutput }
-            nodeName = Object.keys(chunk)[0];
-            nodeOutput = chunk[nodeName] as Record<string, unknown>;
-          }
-
-          // Early check: Skip chunks without usage_metadata (state bubble-ups from subgraphs)
-          // These are chunks where state propagates up from a subgraph to parent, but no new LLM call occurred
-          const messages = (
-            nodeOutput as { messages?: Array<{ usage_metadata?: unknown }> }
-          )?.messages;
-          const hasUsageMetadata = messages?.some(
-            (msg) =>
-              msg.usage_metadata !== undefined && msg.usage_metadata !== null,
-          );
-
-          // Skip if no usage_metadata AND no messages (empty state updates like router node)
-          // Keep chunks that have messages even without usage_metadata (for tool messages, etc.)
-          if (!hasUsageMetadata && (!messages || messages.length === 0)) {
-            this.logger.debug(
-              `Skipping empty chunk without usage_metadata - node: ${nodeName}`,
-            );
-            continue; // Skip to next chunk
-          }
+      // Calls that are not in the run's messages, so the stream never bills them
+      const billed = new Set<string>();
+      const billExtraCall = async (
+        usage: TokenUsage | null,
+        callId: string,
+      ): Promise<void> => {
+        if (!usage) {
+          return;
         }
-
-        const contextWasAdded =
-          await this.graphStreamHandler.handleGraphStreamChunk(
-            chunk,
-            subscriber,
-            authUserId,
+        try {
+          turnState.credits += await this.usageBilling.billUsage({
+            usage,
+            callId,
+            userId: authUserId,
             sessionId,
-            agentType,
+            runKey: taskId,
             taskId,
-            modelName,
-            touchedCvIds,
-            maxOutputTokens,
-            startTime,
-            cumulativeCreditsUsed,
-            contextAlreadyAdded,
-            contextChanged,
-            currentContext,
-            previousContext,
-            streamedMessageIds, // Pass the set to track streamed messages
-            billedMessageIds, // Pass the set to track billed LLM calls
+            agentType: 'curri',
+            billed,
+            onInsufficientFunds: (error) => {
+              const response = error.getResponse() as {
+                details?: Record<string, unknown>;
+              };
+              subscriber.next(
+                JSON.stringify({
+                  event: 'error',
+                  data: {
+                    message:
+                      'Insufficient funds to continue processing. Please add funds to your account to resume.',
+                    error: 'InsufficientFunds',
+                    details: response.details,
+                    context: { sessionId, taskId, agentType: 'curri' },
+                  },
+                }),
+              );
+              runAbort.abort('INSUFFICIENT_FUNDS');
+            },
+          });
+        } catch (error) {
+          this.logger.error(
+            `Could not bill ${callId} of task ${taskId}: ${getErrorMessage(error)}`,
           );
-
-        // Track if context was added in this chunk
-        if (contextWasAdded.contextAdded) {
-          contextAlreadyAdded = true;
         }
+      };
 
-        // Track cumulative credits
-        if (contextWasAdded.chunkCredits) {
-          cumulativeCreditsUsed += contextWasAdded.chunkCredits;
-        }
-      }
+      const context = (initialState.context ?? {}) as Record<string, unknown>;
+      const agent = (await this.curriAgent.createAgent({
+        userId: authUserId,
+        sessionId,
+        taskId,
+        modelGroup,
+        provider,
+        emitUiAction,
+        onSummarizationCall: (message: AIMessage) =>
+          billExtraCall(
+            this.usageBilling.extractUsage(message, modelName),
+            `summary:${message.id ?? randomUUID()}`,
+          ),
+        onJobAnalysisUsage: (usage) =>
+          billExtraCall(usage, `job-analysis:${randomUUID()}`),
+      })) as unknown as {
+        streamEvents(
+          input: unknown,
+          config: Record<string, unknown>,
+        ): Promise<unknown>;
+      };
+
+      const run = (await agent.streamEvents(initialState, {
+        version: 'v3',
+        signal: runAbort.signal,
+        recursionLimit: 100,
+        configurable: { thread_id: `curri:${sessionId}`, emitUiAction },
+        context: { ...context, userId: authUserId, sessionId, taskId },
+      })) as CurriRunStream;
+
+      await this.curriStream.streamTurn({
+        run,
+        subscriber,
+        signal: runAbort.signal,
+        userId: authUserId,
+        sessionId,
+        taskId,
+        modelName,
+        maxOutputTokens,
+        startTime,
+        touchedCvIds,
+        state: turnState,
+        contextChanged,
+        currentContext,
+        previousContext,
+      });
 
       this.logger.debug('Stream iteration completed normally');
     } catch (error: unknown) {
-      if (error instanceof Error && error.message.includes('AbortError')) {
+      runAbort.abort();
+      if (signal.aborted) {
+        // The abort reason is the run's error: 'USER_CANCELLED', 'TIMEOUT', ...
+        this.logger.log(
+          `Stream aborted (reason: ${String(signal.reason ?? 'UNKNOWN')}).`,
+        );
+      } else if (
+        error instanceof Error &&
+        error.message.includes('AbortError')
+      ) {
         // Check abort reason
         const abortReason =
           error &&
@@ -321,6 +283,7 @@ export class AgentStreamingService {
       }
     } finally {
       this.logger.log('Stream finished.');
+      signal.removeEventListener('abort', forwardAbort);
 
       // Remove quota event listener
       quotaEventEmitter.removeQuotaEventHandler(quotaEventHandler);
@@ -332,7 +295,7 @@ export class AgentStreamingService {
       const elapsedTime = (Date.now() - startTime) / 1000; // Convert to seconds
 
       this.logger.log(
-        `Agent execution completed. Elapsed time: ${elapsedTime.toFixed(2)}s, Credits used: ${cumulativeCreditsUsed.toFixed(4)} cents`,
+        `Agent execution completed. Elapsed time: ${elapsedTime.toFixed(2)}s, Credits used: ${turnState.credits.toFixed(4)} cents`,
       );
 
       // Trigger thumbnail generation after completion. The trigger no-ops when

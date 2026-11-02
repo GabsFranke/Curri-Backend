@@ -8,6 +8,7 @@ import {
   contextFromInvoke,
   hasContextChanged,
   isActiveContextEmpty,
+  mergeActiveContexts,
   mergeContexts,
   sanitizeContextItems,
 } from './active-context.interface';
@@ -423,6 +424,205 @@ describe('context items', () => {
       lineText: 'Led a team',
       jobTitle: 'Platform Engineer',
       items: [lineItem],
+    });
+  });
+
+  describe('mergeActiveContexts', () => {
+    const job = (
+      postingId: string,
+      jobTitle = 'Engineer',
+    ): ActiveContextItem => ({
+      type: 'job',
+      postingId,
+      jobTitle,
+      companyName: 'Acme',
+    });
+    const cv = (cvId: string): ActiveContextItem => ({
+      type: 'cv',
+      cvId,
+      cvName: `CV ${cvId}`,
+    });
+    const withItems = (items: ActiveContextItem[]): ActiveContext =>
+      contextFromInvoke({ items }) as ActiveContext;
+
+    it('turns a flat previous context into items, then adds the incoming items', () => {
+      const merged = mergeActiveContexts(
+        { cvId: 'cv-1', cvName: 'CV cv-1', templateId: 'tpl-1' },
+        withItems([job('p1')]),
+      );
+
+      expect(merged?.items).toEqual([
+        {
+          type: 'cv',
+          label: 'CV cv-1',
+          cvId: 'cv-1',
+          cvName: 'CV cv-1',
+          templateId: 'tpl-1',
+        },
+        job('p1'),
+      ]);
+      expect(merged).toMatchObject({
+        cvId: 'cv-1',
+        templateId: 'tpl-1',
+        jobTitle: 'Engineer',
+      });
+    });
+
+    it('turns a flat job, line and profile entry into their items', () => {
+      expect(
+        mergeActiveContexts(
+          { jobTitle: 'Engineer', companyName: 'Acme' },
+          withItems([cv('cv-1')]),
+        )?.items?.map((item) => item.type),
+      ).toEqual(['job', 'cv']);
+      expect(
+        mergeActiveContexts(
+          { type: 'profile', section: 'Skills', entry: 'Node.js' },
+          withItems([cv('cv-1')]),
+        )?.items?.map((item) => item.type),
+      ).toEqual(['profile', 'cv']);
+      expect(
+        mergeActiveContexts(line('Led a team'), withItems([job('p1')]))?.items,
+      ).toMatchObject([
+        { type: 'cv', cvId: CV_ID },
+        { type: 'line', lineText: 'Led a team', cvId: CV_ID },
+        { type: 'job', postingId: 'p1' },
+      ]);
+    });
+
+    it('moves an incoming item the chat already has to the end', () => {
+      const merged = mergeActiveContexts(
+        withItems([job('p1'), cv('cv-1'), job('p2')]),
+        withItems([job('p1', 'Renamed')]),
+      );
+
+      expect(merged?.items).toEqual([
+        cv('cv-1'),
+        job('p2'),
+        job('p1', 'Renamed'),
+      ]);
+      expect(merged?.jobTitle).toBe('Renamed');
+    });
+
+    it('keeps the CV and the job when a follow-up repeats only the job (Tailor)', () => {
+      const previous = withItems([cv('cv-1'), job('p1')]);
+      const merged = mergeActiveContexts(previous, withItems([job('p1')]));
+
+      expect(merged?.items).toEqual([cv('cv-1'), job('p1')]);
+      expect(merged).toMatchObject({ cvId: 'cv-1', jobTitle: 'Engineer' });
+      expect(hasContextChanged(previous, merged)).toBe(false);
+    });
+
+    it('makes a different CV the latest cvId', () => {
+      const merged = mergeActiveContexts(
+        withItems([cv('cv-1'), job('p1')]),
+        withItems([cv('cv-2')]),
+      );
+
+      expect(merged?.items).toEqual([cv('cv-1'), job('p1'), cv('cv-2')]);
+      expect(merged).toMatchObject({ cvId: 'cv-2', cvName: 'CV cv-2' });
+    });
+
+    it('matches jobs by application, url, then title and company', () => {
+      const byApplication: ActiveContextItem = {
+        type: 'job',
+        applicationId: 'a1',
+        jobTitle: 'Engineer',
+      };
+      const byUrl: ActiveContextItem = {
+        type: 'job',
+        jobPostUrl: 'https://example.com/1',
+        jobTitle: 'Engineer',
+      };
+      const pasted: ActiveContextItem = {
+        type: 'job',
+        jobTitle: 'Engineer',
+        companyName: 'Acme',
+      };
+      for (const same of [byApplication, byUrl, pasted]) {
+        expect(
+          mergeActiveContexts(
+            withItems([same, cv('cv-1')]),
+            withItems([{ ...same }]),
+          )?.items,
+        ).toEqual([cv('cv-1'), same]);
+      }
+      expect(
+        mergeActiveContexts(withItems([byUrl]), withItems([pasted]))?.items,
+      ).toHaveLength(2);
+    });
+
+    it('matches lines by text and CV, and profile entries by canonical id', () => {
+      const lineOf = (lineText: string, cvId = 'cv-1'): ActiveContextItem => ({
+        type: 'line',
+        cvId,
+        lineText,
+      });
+      const entry = (canonicalId: string): ActiveContextItem => ({
+        type: 'profile',
+        entry: 'Engineer',
+        canonicalId,
+      });
+
+      expect(
+        mergeActiveContexts(
+          withItems([lineOf('A'), lineOf('A', 'cv-2'), entry('i1')]),
+          withItems([lineOf('A'), entry('i2')]),
+        )?.items,
+      ).toEqual([lineOf('A', 'cv-2'), entry('i1'), lineOf('A'), entry('i2')]);
+    });
+
+    it(`keeps at most ${MAX_CONTEXT_ITEMS} items, dropping the oldest`, () => {
+      const previous = withItems(
+        Array.from({ length: MAX_CONTEXT_ITEMS }, (_, i) => job(`p${i}`)),
+      );
+      const merged = mergeActiveContexts(previous, withItems([job('new')]));
+
+      expect(merged?.items).toHaveLength(MAX_CONTEXT_ITEMS);
+      expect(merged?.items?.[0].postingId).toBe('p1');
+      expect(merged?.items?.at(-1)?.postingId).toBe('new');
+    });
+
+    it('keeps the character budget by dropping the oldest text, not the latest item', () => {
+      const big = (postingId: string): ActiveContextItem => ({
+        type: 'job',
+        postingId,
+        jobDescription: 'd'.repeat(MAX_FIELD_LENGTH.jobDescription),
+      });
+      const merged = mergeActiveContexts(
+        withItems([big('a'), big('b'), big('c')]),
+        withItems([big('new')]),
+      );
+
+      // 60000 characters hold the latest two jobs whole; the third newest
+      // keeps a shorter description and the oldest goes
+      expect(merged?.items?.map((item) => item.postingId)).toEqual([
+        'b',
+        'c',
+        'new',
+      ]);
+      expect(merged?.items?.[2].jobDescription).toHaveLength(
+        MAX_FIELD_LENGTH.jobDescription,
+      );
+    });
+
+    it('merges two contexts without items field by field', () => {
+      expect(
+        mergeActiveContexts(
+          { cvId: 'cv-1', jobTitle: 'Engineer' },
+          { templateId: 'tpl-2' },
+        ),
+      ).toMatchObject({
+        cvId: 'cv-1',
+        jobTitle: 'Engineer',
+        templateId: 'tpl-2',
+      });
+    });
+
+    it('is the other side when one side is missing', () => {
+      const context = withItems([cv('cv-1')]);
+      expect(mergeActiveContexts(null, context)).toBe(context);
+      expect(mergeActiveContexts(context, undefined)).toBe(context);
     });
   });
 });

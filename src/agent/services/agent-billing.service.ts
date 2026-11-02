@@ -14,6 +14,8 @@ export interface AgentMetadata {
   sessionId: string;
   agentTaskId?: string;
   agentType: string;
+  /** Makes the deduction idempotent: a second call with the key adds nothing. */
+  idempotencyKey?: string;
 }
 
 /**
@@ -92,6 +94,7 @@ export class AgentBillingService {
         description: `AI agent usage`,
         sessionId: metadata.sessionId,
         agentTaskId: metadata.agentTaskId,
+        idempotencyKey: metadata.idempotencyKey,
         modelName: usage.model,
         promptTokens: usage.promptTokens,
         completionTokens: usage.completionTokens,

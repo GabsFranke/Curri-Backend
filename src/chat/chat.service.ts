@@ -527,7 +527,7 @@ export class ChatService {
       await checkpointer.put(
         {
           configurable: {
-            thread_id: childSession.id,
+            thread_id: `curri:${childSession.id}`,
           },
         },
         checkpoint,

@@ -46,6 +46,10 @@ export interface ActiveContextItem {
   companyName?: string;
   jobDescription?: string;
   jobPostUrl?: string;
+  /** The job posting of a saved or Jobs For You job, set with type "job". */
+  postingId?: string;
+  /** The application on the Applications board, set with type "job". */
+  applicationId?: string;
   templateId?: string;
   templateName?: string;
   lineText?: string;
@@ -71,6 +75,8 @@ const ITEM_FIELDS = [
   'companyName',
   'jobDescription',
   'jobPostUrl',
+  'postingId',
+  'applicationId',
   'templateId',
   'templateName',
   'lineText',
@@ -98,6 +104,8 @@ export const MAX_FIELD_LENGTH: Record<(typeof ITEM_FIELDS)[number], number> = {
   companyName: 300,
   jobDescription: 20_000,
   jobPostUrl: 2_000,
+  postingId: 200,
+  applicationId: 200,
   templateId: 200,
   templateName: 300,
   lineText: 1_000,
@@ -343,4 +351,114 @@ export function mergeContexts(
       inc.canonicalId !== undefined ? inc.canonicalId : curr.canonicalId,
     items: inc.items !== undefined ? inc.items : curr.items,
   };
+}
+
+/** The items a context without `items` (older sessions and clients) describes. */
+function itemsFromFlat(context: ActiveContext): ActiveContextItem[] {
+  const jobFields = {
+    jobTitle: context.jobTitle,
+    companyName: context.companyName,
+    jobDescription: context.jobDescription,
+    jobPostUrl: context.jobPostUrl,
+  };
+  const hasJob = Object.values(jobFields).some(Boolean);
+  const items: ActiveContextItem[] = [];
+  if (context.cvId) {
+    items.push({
+      type: 'cv',
+      label: context.cvName ?? undefined,
+      cvId: context.cvId,
+      cvName: context.cvName ?? undefined,
+      templateId: context.templateId ?? undefined,
+      ...jobFields,
+    } as ActiveContextItem);
+  } else {
+    if (context.templateId) {
+      items.push({ type: 'template', templateId: context.templateId });
+    }
+    if (hasJob) {
+      items.push({
+        type: 'job',
+        label: context.jobTitle ?? context.companyName ?? undefined,
+        ...jobFields,
+      } as ActiveContextItem);
+    }
+  }
+  if (context.type === 'line' && context.lineText) {
+    items.push({
+      type: 'line',
+      label: context.lineText,
+      cvId: context.cvId ?? undefined,
+      cvName: context.cvName ?? undefined,
+      lineText: context.lineText,
+    });
+  }
+  if (context.type === 'profile' && context.entry) {
+    items.push({
+      type: 'profile',
+      label: context.entry,
+      section: context.section ?? undefined,
+      entry: context.entry,
+      canonicalId: context.canonicalId ?? undefined,
+    });
+  }
+  return sanitizeContextItems(items);
+}
+
+/** Whether two items are the same thing, whatever else changed about them. */
+function isSameItem(a: ActiveContextItem, b: ActiveContextItem): boolean {
+  if (a.type !== b.type) return false;
+  switch (a.type) {
+    case 'cv':
+      return !!a.cvId && a.cvId === b.cvId;
+    case 'template':
+      return !!a.templateId && a.templateId === b.templateId;
+    case 'job': {
+      if (a.postingId || a.applicationId || b.postingId || b.applicationId) {
+        return (
+          (!!a.postingId && a.postingId === b.postingId) ||
+          (!!a.applicationId && a.applicationId === b.applicationId)
+        );
+      }
+      if (a.jobPostUrl || b.jobPostUrl) return a.jobPostUrl === b.jobPostUrl;
+      return a.jobTitle === b.jobTitle && a.companyName === b.companyName;
+    }
+    case 'line':
+      return a.lineText === b.lineText && a.cvId === b.cvId;
+    case 'profile':
+      if (a.canonicalId || b.canonicalId)
+        return a.canonicalId === b.canonicalId;
+      return a.section === b.section && a.entry === b.entry;
+  }
+}
+
+/**
+ * The context of a chat after a message brings its own: every item the chat
+ * had, then the message's. An incoming item that is the same as one the chat
+ * had (same CV, template, job, line or profile entry) leaves its old place
+ * and goes last, as the latest item of its kind. The oldest items go past
+ * MAX_CONTEXT_ITEMS or MAX_CONTEXT_CHARS. The single-item fields are set from
+ * the merged list. Two contexts without items merge field by field.
+ */
+export function mergeActiveContexts(
+  previous: ActiveContext | null | undefined,
+  incoming: ActiveContext | null | undefined,
+): ActiveContext | null {
+  if (!incoming) return previous ?? null;
+  if (!previous) return incoming;
+  if (!previous.items && !incoming.items) {
+    return mergeContexts(previous, incoming);
+  }
+
+  const merged = [...(previous.items ?? itemsFromFlat(previous))];
+  for (const item of incoming.items ?? itemsFromFlat(incoming)) {
+    const index = merged.findIndex((known) => isSameItem(known, item));
+    if (index >= 0) merged.splice(index, 1);
+    merged.push(item);
+  }
+  // Newest first, so a limit drops the oldest items, not the latest
+  const items = sanitizeContextItems(
+    merged.slice(-MAX_CONTEXT_ITEMS).reverse(),
+  ).reverse();
+  return { ...flattenContextItems(items), items };
 }

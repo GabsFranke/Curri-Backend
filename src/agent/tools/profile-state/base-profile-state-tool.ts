@@ -6,13 +6,15 @@ import { createUiAction } from '../../dto/ui-action.factory';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import { SectionType } from '@prisma/client';
 import { JsonValue } from '@prisma/client/runtime/client';
-import { AgentState } from '../../types/agent-state';
 import {
   getResourceArtifact,
   setResourceArtifact,
   isValidResourceId,
-} from '../../hierarchical/utils/artifact-management.util';
-import { UiActionDto } from '../../dto/ui-action.dto';
+} from '../shared/artifact-management.util';
+import {
+  getToolState,
+  type ToolRuntimeConfig,
+} from '../shared/tool-runtime.util';
 import {
   droppedEvidenceNote,
   remapEvidenceToHighlights,
@@ -43,12 +45,7 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
       func: async (
         args: Record<string, unknown>,
         _runManager?: unknown,
-        runnableConfig?: {
-          configurable?: {
-            state?: AgentState;
-            emitUiAction?: (uiAction: UiActionDto) => void;
-          };
-        },
+        runnableConfig?: ToolRuntimeConfig,
       ) => {
         // Extract user_facing_msg for logging/streaming
         const userFacingMsg = args.user_facing_msg as string | undefined;
@@ -63,7 +60,7 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
 
         try {
           // Get state and emitter callback from config
-          const state = runnableConfig?.configurable?.state;
+          const state = getToolState(runnableConfig);
           const emitUiAction = runnableConfig?.configurable?.emitUiAction;
 
           // Check for canonical_id in shared_artifacts if not provided in args

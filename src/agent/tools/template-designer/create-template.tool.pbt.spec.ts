@@ -23,7 +23,7 @@ describe('CreateTemplateTool - Property-Based Tests', () => {
    * Helper function to generate default layout (same as in CreateTemplateTool)
    */
   function generateDefaultLayout(): string {
-    let layout = '<div class="cv">\n';
+    let layout = '<div class="cv-container">\n';
     for (const section of REQUIRED_SECTIONS) {
       layout += `  {{#> section "${section}"}}{{/section}}\n`;
     }

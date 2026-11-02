@@ -1,0 +1,351 @@
+import { MemorySaver } from '@langchain/langgraph';
+import { fakeModel } from '@langchain/core/testing';
+import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
+import { tool } from '@langchain/core/tools';
+import { StateBackend } from 'deepagents';
+import { z } from 'zod';
+import { CurriAgentService } from './curri-agent.service';
+import { BillingCallbackHandler } from './billing/billing-callback-handler';
+
+const ALWAYS_ON_TOOLS = [
+  'get_user_profile',
+  'get_about_me',
+  'get_skills_summary',
+  'get_profile_section',
+  'list_profile_section_items',
+  'get_section_item',
+  'search_profile',
+  'get_cv_by_id',
+  'list_user_cvs',
+  'get_job',
+  'write_todo',
+  'read_todo',
+];
+
+// Tools that come with skills and must not be bound until a skill is read
+const SKILL_ONLY_TOOLS = [
+  'create_cv_metadata',
+  'search_profile_for_job',
+  'create_template',
+  'analyze_job',
+];
+
+describe('CurriAgentService', () => {
+  const analyzeJobTool = tool(() => 'analysis', {
+    name: 'analyze_job',
+    description: 'Analyzes a job',
+    schema: z.object({}),
+  });
+  const getJobTool = tool(() => 'job', {
+    name: 'get_job',
+    description: 'Reads a job',
+    schema: z.object({}),
+  });
+
+  const build = (
+    primary = fakeModel().respond(new AIMessage('Hello from Curri')),
+  ) => {
+    const llmProxyService = {
+      getChatModel: jest.fn().mockReturnValue(primary),
+      getFallbackChatModel: jest.fn().mockReturnValue(null),
+      getProviderName: jest.fn().mockReturnValue('bedrock'),
+      getFallbackProvider: jest.fn().mockReturnValue(null),
+      getModelMetadata: jest.fn().mockReturnValue(undefined),
+      handleQuotaError: jest.fn(),
+    };
+    const resources = {
+      templateBackend: jest.fn().mockReturnValue(new StateBackend()),
+      uploadsBackend: jest.fn().mockReturnValue(new StateBackend()),
+      analyzeJobTool: jest.fn().mockReturnValue(analyzeJobTool),
+      getJobTool: jest.fn().mockReturnValue(getJobTool),
+    };
+    const checkpointer = new MemorySaver();
+    const service = new CurriAgentService(
+      llmProxyService as never,
+      { getCheckpointer: jest.fn().mockResolvedValue(checkpointer) } as never,
+      resources as never,
+      {} as never, // ProfileVersionService
+      {} as never, // ProfileSemanticSearchService
+      {} as never, // CvService
+      {} as never, // TemplatesService
+      {} as never, // TemplateLayoutService
+      {} as never, // TemplateSectionService
+      {} as never, // TemplateCssService
+      {} as never, // ThumbnailDebounceService
+      {} as never, // CvOperationQueueService
+      {} as never, // TodoService
+      { debug: jest.fn(), log: jest.fn(), warn: jest.fn() } as never,
+    );
+    return { service, primary, llmProxyService, resources };
+  };
+
+  const options = {
+    userId: 'user-1',
+    sessionId: 'session-1',
+    taskId: 'task-1',
+    modelGroup: 'quality' as const,
+  };
+
+  it('builds the agent and wires the per-run resources', async () => {
+    const { service, llmProxyService, resources } = build();
+    const emitUiAction = jest.fn();
+    const onJobAnalysisUsage = jest.fn();
+
+    const agent = await service.createAgent({
+      ...options,
+      provider: 'bedrock',
+      emitUiAction,
+      onJobAnalysisUsage,
+    });
+
+    expect(agent).toBeDefined();
+    expect(llmProxyService.getChatModel).toHaveBeenCalledWith(
+      'quality',
+      'bedrock',
+      { streaming: true },
+    );
+    expect(resources.templateBackend).toHaveBeenCalledWith({
+      userId: 'user-1',
+      emitUiAction,
+    });
+    expect(resources.uploadsBackend).toHaveBeenCalledWith({
+      userId: 'user-1',
+      sessionId: 'session-1',
+    });
+    expect(resources.analyzeJobTool).toHaveBeenCalledWith({
+      userId: 'user-1',
+      onUsage: onJobAnalysisUsage,
+    });
+  });
+
+  it('binds the always-on tools and leaves skill tools out, with general-purpose as the only subagent', async () => {
+    const { service, primary } = build();
+    const bindTools = jest.spyOn(primary, 'bindTools');
+    const agent = await service.createAgent(options);
+
+    await agent.invoke(
+      { messages: [new HumanMessage('hi')] },
+      {
+        configurable: { thread_id: 'curri:session-1' },
+        context: { userId: 'user-1', sessionId: 'session-1' },
+      },
+    );
+
+    expect(primary.callCount).toBe(1);
+    const boundTools = bindTools.mock.calls[0][0] as unknown as {
+      name?: string;
+      description?: string;
+      function?: { name: string; description?: string };
+    }[];
+    const nameOf = (t: (typeof boundTools)[number]) =>
+      t.name ?? t.function?.name;
+    const bound = boundTools.map(nameOf);
+    expect(bound).toEqual(expect.arrayContaining(ALWAYS_ON_TOOLS));
+    expect(bound).toContain('task');
+    for (const name of SKILL_ONLY_TOOLS) {
+      expect(bound).not.toContain(name);
+    }
+
+    const taskTool = boundTools.find((t) => nameOf(t) === 'task');
+    const description =
+      taskTool?.description ?? taskTool?.function?.description ?? '';
+    expect(description).toContain('general-purpose');
+    expect(description).toContain('A copy of Curri');
+    const subagentLines = description
+      .split('\n')
+      .filter((line) => /^- [\w-]+: /.test(line));
+    expect(subagentLines).toHaveLength(1);
+  });
+
+  it('gives a started Curri every always-on tool but the todo tools', async () => {
+    const primary = fakeModel()
+      .respond(
+        new AIMessage({
+          content: '',
+          tool_calls: [
+            {
+              id: 'call-task',
+              name: 'task',
+              args: { description: 'Say hi', subagent_type: 'general-purpose' },
+              type: 'tool_call',
+            },
+          ],
+        }),
+      )
+      .respond(new AIMessage('hi from the started Curri'))
+      .respond(new AIMessage('It said hi.'));
+    const { service } = build(primary);
+    const bindTools = jest.spyOn(primary, 'bindTools');
+    const agent = await service.createAgent(options);
+
+    await agent.invoke(
+      { messages: [new HumanMessage('start a Curri')] },
+      {
+        configurable: { thread_id: 'curri:session-3' },
+        context: { userId: 'user-1', sessionId: 'session-3' },
+      },
+    );
+
+    const nameSets = bindTools.mock.calls.map((call) =>
+      (
+        call[0] as unknown as { name?: string; function?: { name: string } }[]
+      ).map((t) => t.name ?? t.function?.name),
+    );
+    const started = nameSets.find((names) => !names.includes('task'));
+    expect(started).toBeDefined();
+    expect(started).toEqual(
+      expect.arrayContaining(['get_job', 'get_cv_by_id']),
+    );
+    expect(started).not.toContain('write_todo');
+    expect(started).not.toContain('read_todo');
+    expect(nameSets.find((names) => names.includes('task'))).toContain(
+      'write_todo',
+    );
+  });
+
+  it('sends the Curri prompt as the system message', async () => {
+    const { service, primary } = build();
+    const agent = await service.createAgent(options);
+
+    await agent.invoke(
+      { messages: [new HumanMessage('hi')] },
+      {
+        configurable: { thread_id: 'curri:session-2' },
+        context: { userId: 'user-1', sessionId: 'session-2', cvId: 'cv-9' },
+      },
+    );
+
+    const system = primary.calls[0].messages[0];
+    expect(system.getType()).toBe('system');
+    expect(system.text).toContain('You are Curri');
+    expect(system.text).toContain('[WORKING CONTEXT]');
+    expect(system.text).toContain('cv-9');
+  });
+
+  describe('tool images', () => {
+    const imageHistory = () => [
+      new HumanMessage('show me the preview'),
+      new AIMessage({
+        content: '',
+        tool_calls: [{ id: 'c1', name: 'read_file', args: {} }],
+      }),
+      new ToolMessage({
+        content: [
+          { type: 'image', mimeType: 'image/png', data: 'QUJD' },
+        ] as never,
+        tool_call_id: 'c1',
+      }),
+    ];
+    const sentTo = async (supportsMedia: boolean | undefined) => {
+      const primary = fakeModel().respond(new AIMessage('I see it'));
+      Object.assign(primary, { model: 'some-model' });
+      const { service, llmProxyService } = build(primary);
+      llmProxyService.getModelMetadata.mockReturnValue({ supportsMedia });
+      const agent = await service.createAgent(options);
+      await agent.invoke(
+        { messages: imageHistory() },
+        {
+          configurable: { thread_id: 'curri:session-img' },
+          context: { userId: 'user-1', sessionId: 'session-img' },
+        },
+      );
+      return JSON.stringify(primary.calls[0].messages.map((m) => m.content));
+    };
+
+    it('sends a tool image to the model as an image', async () => {
+      const sent = await sentTo(undefined);
+
+      expect(sent).toContain('data:image/png;base64,QUJD');
+      expect(sent).not.toContain('"type":"image"');
+    });
+
+    it('sends a note instead when the model cannot view images', async () => {
+      const sent = await sentTo(false);
+
+      expect(sent).not.toContain('QUJD');
+      expect(sent).toContain('cannot view images');
+    });
+  });
+
+  // Each model call must be billed exactly once: the chat bills what reaches
+  // run.messages plus onSummarizationCall; a headless run bills its callbacks.
+  describe('summarization', () => {
+    // A context of 100 tokens: Curri's prompt alone passes the 85% trigger,
+    // and the history is longer than the 6 messages summarization keeps
+    const history = () => [
+      ...['one', 'two', 'three', 'four'].flatMap((n) => [
+        new HumanMessage(`question ${n}`),
+        new AIMessage(`answer ${n}`),
+      ]),
+      new HumanMessage('and now?'),
+    ];
+    const summarizing = () => {
+      const primary = fakeModel()
+        .respond(new AIMessage('SUMMARY TEXT'))
+        .respond(new AIMessage('REPLY TEXT'));
+      Object.assign(primary, { model: 'tiny-context-model' });
+      const built = build(primary);
+      built.llmProxyService.getModelMetadata.mockReturnValue({
+        maxContextLength: 100,
+      });
+      return built;
+    };
+    const config = {
+      configurable: { thread_id: 'curri:session-1' },
+      context: { userId: 'user-1', sessionId: 'session-1' },
+    };
+
+    it('keeps the summary out of the chat stream and reports it to the hook once', async () => {
+      const { service, primary } = summarizing();
+      const onSummarizationCall = jest.fn().mockResolvedValue(undefined);
+      const agent = await service.createAgent({
+        ...options,
+        onSummarizationCall,
+      });
+
+      const run = (await agent.streamEvents(
+        { messages: history() },
+        { ...config, version: 'v3' },
+      )) as unknown as {
+        messages: AsyncIterable<{ output: PromiseLike<AIMessage> }>;
+        output: PromiseLike<unknown>;
+      };
+      const streamed: string[] = [];
+      const reading = (async () => {
+        for await (const message of run.messages) {
+          streamed.push((await message.output).text);
+        }
+      })();
+      await run.output;
+      await reading;
+
+      expect(primary.calls).toHaveLength(2);
+      expect(streamed).toEqual(['REPLY TEXT']);
+      expect(onSummarizationCall).toHaveBeenCalledTimes(1);
+      expect((onSummarizationCall.mock.calls[0] as [AIMessage])[0].text).toBe(
+        'SUMMARY TEXT',
+      );
+    });
+
+    it('lets the callbacks of an invoke see every call once, the summary included', async () => {
+      const { service } = summarizing();
+      const agent = await service.createAgent(options);
+      const seen: string[] = [];
+
+      await agent.invoke(
+        { messages: history() },
+        {
+          ...config,
+          callbacks: [
+            new BillingCallbackHandler((message) => {
+              seen.push(message.text);
+              return Promise.resolve();
+            }),
+          ],
+        },
+      );
+
+      expect(seen).toEqual(['SUMMARY TEXT', 'REPLY TEXT']);
+    });
+  });
+});

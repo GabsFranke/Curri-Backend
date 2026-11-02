@@ -95,6 +95,15 @@ function getValidPaths(): string[] {
   return CACHED_VALID_PATHS;
 }
 
+// Registered Handlebars helpers (handlebars.service.ts) that output a value
+// derived from their data-path arguments
+const DATA_HELPERS = [
+  'formatDate',
+  'toLowerCase',
+  'joinArray',
+  'findByProperty',
+];
+
 /**
  * Validation result for section validation
  */
@@ -520,15 +529,15 @@ export class SectionValidationService {
         const elementHtml = element.html() || '';
         const dataPath = element.attr('data-path');
 
-        // Count Handlebars expressions in this element
-        const expressionRegex = /{{([a-zA-Z0-9_.[\]@]+)}}/g;
-        const matches = elementHtml.match(expressionRegex) || [];
+        // Count data expressions in this element: plain paths and helper
+        // calls (e.g. {{formatDate job.start_date}}) with one data path each
+        const matchCount = this.countDataExpressions(elementHtml);
 
-        if (matches.length > 1) {
+        if (matchCount > 1) {
           errors.push(
-            `Element with data-path="${dataPath}" contains ${matches.length} expressions, but should contain exactly one (Rule of One violation)`,
+            `Element with data-path="${dataPath}" contains ${matchCount} expressions, but should contain exactly one (Rule of One violation)`,
           );
-        } else if (matches.length === 0) {
+        } else if (matchCount === 0) {
           errors.push(
             `Element with data-path="${dataPath}" contains no expressions (should contain exactly one)`,
           );
@@ -539,6 +548,44 @@ export class SectionValidationService {
         error instanceof Error ? error.message : String(error);
       errors.push(`Failed to validate Rule of One: ${errorMessage}`);
     }
+  }
+
+  /**
+   * Count data expressions in an element's inner HTML.
+   * A plain path ({{path}} / {{{path}}}) counts as one. A call to a data
+   * helper counts as the number of data paths among its arguments (string
+   * literals, numbers and booleans are not data).
+   *
+   * @param elementHtml Inner HTML of a data-editable element
+   * @returns Number of data expressions
+   */
+  private countDataExpressions(elementHtml: string): number {
+    const plainPath = /^[a-zA-Z0-9_.[\]@]+$/;
+    const mustacheRegex = /{{{?([^{}]+?)}?}}/g;
+    const html = elementHtml.replace(/&quot;/g, '"');
+    let count = 0;
+    let match;
+
+    while ((match = mustacheRegex.exec(html)) !== null) {
+      const body = match[1].trim();
+
+      if (plainPath.test(body)) {
+        count++;
+        continue;
+      }
+
+      const tokens = body.match(/"[^"]*"|'[^']*'|\S+/g) || [];
+      if (!DATA_HELPERS.includes(tokens[0] ?? '')) continue;
+
+      count += tokens
+        .slice(1)
+        .filter(
+          (arg) =>
+            !/^(["'].*["']|-?\d+(\.\d+)?|true|false|null|undefined)$/.test(arg),
+        ).length;
+    }
+
+    return count;
   }
 
   /**
@@ -611,15 +658,32 @@ export class SectionValidationService {
         const normalizedPath = dataPath.replace(/{{[^}]+}}/g, '*');
 
         // Check if normalized path exists in valid paths
-        const isValid = this.VALID_PATHS.some((validPath: string) => {
-          // Exact match
-          if (validPath === normalizedPath) return true;
-
-          // Pattern match (handle wildcards)
+        const matchesPath = (validPath: string, candidate: string): boolean => {
+          if (validPath === candidate) return true;
           const validPattern = validPath.replace(/\*/g, '[^.]+');
-          const regex = new RegExp(`^${validPattern}$`);
-          return regex.test(normalizedPath);
-        });
+          return new RegExp(`^${validPattern}$`).test(candidate);
+        };
+
+        let isValid = this.VALID_PATHS.some((validPath: string) =>
+          matchesPath(validPath, normalizedPath),
+        );
+
+        // A data-deletable-item container points at an array item (e.g.
+        // experience.*), valid when it is the parent of at least one leaf path
+        if (
+          !isValid &&
+          element.is('[data-deletable-item]') &&
+          /(\*|\d+)$/.test(normalizedPath)
+        ) {
+          const depth = normalizedPath.split('.').length;
+          isValid = this.VALID_PATHS.some((validPath: string) => {
+            const segments = validPath.split('.');
+            return (
+              segments.length > depth &&
+              matchesPath(segments.slice(0, depth).join('.'), normalizedPath)
+            );
+          });
+        }
 
         if (!isValid) {
           const suggestions = this.autoFixService.suggestPaths(normalizedPath);

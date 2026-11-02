@@ -610,7 +610,7 @@ describe('UsersService', () => {
       }
     });
 
-    it("deleteUser deletes the LangGraph thread of each of the user's sessions, child sessions included, before the session rows", async () => {
+    it("deleteUser deletes the LangGraph threads (old and curri: keys) of each of the user's sessions, child sessions included, before the session rows", async () => {
       prisma.chatSession.findMany.mockResolvedValue([
         { id: 'session-1' },
         { id: 'child-session-1' },
@@ -624,10 +624,12 @@ describe('UsersService', () => {
       });
       expect(mockCheckpointer.deleteThread.mock.calls).toEqual([
         ['session-1'],
+        ['curri:session-1'],
         ['child-session-1'],
+        ['curri:child-session-1'],
       ]);
       expect(
-        mockCheckpointer.deleteThread.mock.invocationCallOrder[1],
+        mockCheckpointer.deleteThread.mock.invocationCallOrder[3],
       ).toBeLessThan(prisma.chatSession.deleteMany.mock.invocationCallOrder[0]);
     });
 

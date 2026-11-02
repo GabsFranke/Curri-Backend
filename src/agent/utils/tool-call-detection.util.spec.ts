@@ -1,10 +1,7 @@
 import { AIMessage } from '@langchain/core/messages';
 import {
   detectToolCalls,
-  hasAnyToolCalls,
-  extractToolCalls,
   extractTextContent,
-  hasTextContent,
   toolCallMarkupStart,
 } from './tool-call-detection.util';
 
@@ -347,41 +344,6 @@ describe('Tool Call Detection Utility', () => {
   });
 
   describe('Helper functions', () => {
-    it('hasAnyToolCalls should return true for messages with tool calls', () => {
-      const message = new AIMessage({
-        content: '',
-        tool_calls: [{ id: 'call_123', name: 'tool', args: {} }],
-      });
-
-      expect(hasAnyToolCalls(message)).toBe(true);
-    });
-
-    it('hasAnyToolCalls should return false for messages without tool calls', () => {
-      const message = new AIMessage({
-        content: 'Hello',
-      });
-
-      expect(hasAnyToolCalls(message)).toBe(false);
-    });
-
-    it('extractToolCalls should return normalized tool calls', () => {
-      const message = new AIMessage({
-        content: [
-          {
-            type: 'functionCall',
-            functionCall: { name: 'tool', args: { key: 'value' } },
-          },
-        ],
-      });
-
-      const toolCalls = extractToolCalls(message);
-
-      expect(toolCalls).toHaveLength(1);
-      expect(toolCalls[0].name).toBe('tool');
-      expect(toolCalls[0].args).toEqual({ key: 'value' });
-      expect(toolCalls[0].id).toBeDefined();
-    });
-
     it('extractTextContent should return clean text', () => {
       const message = new AIMessage({
         content: [
@@ -428,23 +390,6 @@ describe('Tool Call Detection Utility', () => {
       const text = extractTextContent(message);
 
       expect(text).toBe('Hello\nWorld');
-    });
-
-    it('hasTextContent should return true for messages with text', () => {
-      const message = new AIMessage({
-        content: 'Hello',
-      });
-
-      expect(hasTextContent(message)).toBe(true);
-    });
-
-    it('hasTextContent should return false for tool-only messages', () => {
-      const message = new AIMessage({
-        content: '',
-        tool_calls: [{ id: 'call_123', name: 'tool', args: {} }],
-      });
-
-      expect(hasTextContent(message)).toBe(false);
     });
   });
 

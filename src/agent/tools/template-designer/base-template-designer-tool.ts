@@ -9,7 +9,11 @@ import {
   getResourceArtifact,
   setResourceArtifact,
   isValidResourceId,
-} from '../../hierarchical/utils/artifact-management.util';
+} from '../shared/artifact-management.util';
+import {
+  getToolState,
+  type ToolRuntimeConfig,
+} from '../shared/tool-runtime.util';
 import { UiActionDto } from '../../dto/ui-action.dto';
 
 export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
@@ -32,12 +36,7 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
       func: async (
         args: Record<string, unknown>,
         _runManager?: unknown,
-        runnableConfig?: {
-          configurable?: {
-            state?: AgentState;
-            emitUiAction?: (uiAction: UiActionDto) => void;
-          };
-        },
+        runnableConfig?: ToolRuntimeConfig,
       ) => {
         this.logger.log(
           `${config.name} called with args: ${JSON.stringify(args)}`,
@@ -45,7 +44,7 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
 
         try {
           // Get state and emitter callback from config
-          const state = runnableConfig?.configurable?.state;
+          const state = getToolState(runnableConfig);
           const emitUiAction = runnableConfig?.configurable?.emitUiAction;
 
           // Retrieve templateId using artifact precedence if not provided in args

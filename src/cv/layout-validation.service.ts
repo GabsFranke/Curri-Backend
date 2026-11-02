@@ -41,6 +41,7 @@ export class LayoutValidationService {
    * 2. Valid HTML structure (balanced tags, proper nesting)
    * 3. No user data expressions (data-path attributes)
    * 4. No render_section blocks (should use partials instead)
+   * 5. An element with class "cv-container"
    *
    * @param html The layout HTML to validate
    * @returns ValidationResult with isValid flag and any errors
@@ -59,6 +60,9 @@ export class LayoutValidationService {
 
     // 4. Check for render_section blocks (should use partials instead)
     this.validateNoRenderSectionBlocks(html, errors);
+
+    // 5. Check for the cv-container element (carries page margins and breaks)
+    this.validateCvContainer(html, errors);
 
     return {
       isValid: errors.length === 0,
@@ -139,6 +143,37 @@ export class LayoutValidationService {
     if (/{{\s*#render_section/.test(html)) {
       errors.push(
         'Layout should use {{#> section "name"}}{{/section}} partials.',
+      );
+    }
+  }
+
+  /**
+   * Validates that some element has "cv-container" as a whole class token.
+   * The editor applies page margins and page breaks only to that class.
+   *
+   * @param html The layout HTML to validate
+   * @param errors Array to push validation errors to
+   */
+  private validateCvContainer(html: string, errors: string[]): void {
+    let found = false;
+    const parser = new Parser(
+      {
+        onopentag(_name: string, attribs: Record<string, string>) {
+          if (attribs.class?.split(/\s+/).includes('cv-container')) {
+            found = true;
+          }
+        },
+      },
+      { decodeEntities: true, xmlMode: false },
+    );
+    parser.write(html);
+    parser.end();
+
+    if (!found) {
+      errors.push(
+        'The layout needs one outer element with class "cv-container" ' +
+          '(for example <div class="cv-container">): the editor puts the ' +
+          'page margins and page breaks on it.',
       );
     }
   }

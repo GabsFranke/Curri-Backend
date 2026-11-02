@@ -7,14 +7,37 @@ import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { LoggerService } from 'src/logger/logger.service';
 import { VALID_SECTION_KEYS_TUPLE } from '../../../schemas/section-visibility.schema';
 import { InvokeAgentContextDto } from 'src/agent/dto/invoke-agent-context.dto';
-import { AgentState } from '../../../types/agent-state';
 import {
-  getResourceArtifact,
   setResourceArtifact,
   isValidResourceId,
-} from '../../../hierarchical/utils/artifact-management.util';
+} from '../../shared/artifact-management.util';
+
+/** Whether CV content holds any text: a new CV's default content holds none. */
+export function hasCvContent(value: unknown): boolean {
+  if (typeof value === 'string') {
+    return value.trim() !== '';
+  }
+  if (Array.isArray(value)) {
+    return value.some(hasCvContent);
+  }
+  if (value && typeof value === 'object') {
+    return Object.values(value).some(hasCvContent);
+  }
+  return false;
+}
+import {
+  getToolContext,
+  getToolState,
+  type ToolRuntimeConfig,
+} from '../../shared/tool-runtime.util';
 
 const CreateCvMetadataToolSchema = z.object({
+  cv_id: z
+    .string()
+    .optional()
+    .describe(
+      'The id of an existing CV to change instead of creating one: pass it to rename a CV or change its template. Omit it to create a CV.',
+    ),
   template_id: z
     .string()
     .describe('The ID of the template the user has selected.'),
@@ -29,6 +52,32 @@ const CreateCvMetadataToolSchema = z.object({
     .describe(
       `A list of section keys to include in the CV. Valid keys are: ${VALID_SECTION_KEYS_TUPLE.join(', ')}. If not provided, all sections will be visible by default.`,
     ),
+  posting_id: z
+    .string()
+    .optional()
+    .describe(
+      'The posting_id of the saved or Jobs For You job this CV is for (from get_job or the context). Its title, company, full description and URL are attached from the posting, so you do not pass the job fields.',
+    ),
+  job_title: z
+    .string()
+    .optional()
+    .describe(
+      "The job this CV is for, when it has no posting_id. Pass the job fields when the CV is for a job other than the working context's, for example one of several jobs; otherwise the context's job is used.",
+    ),
+  company_name: z
+    .string()
+    .optional()
+    .describe('The company of the job this CV is for.'),
+  job_description: z
+    .string()
+    .optional()
+    .describe(
+      'The full description of the job this CV is for, copied as it is (from get_job or the context), never shortened.',
+    ),
+  job_post_url: z
+    .string()
+    .optional()
+    .describe('The URL of the job posting this CV is for.'),
   section_metadata: z
     .array(
       z.object({
@@ -65,59 +114,75 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
     super({
       name: 'create_cv_metadata',
       description:
-        'Use this tool to create a new CV record. It creates the initial CV record and returns a redirect action to the new CV editor. The job context (job description, job title, company name, job post URL) will be automatically included from the initial context if provided. You must declare which sections you intend to create by providing a list of section keys in the "sections_to_include" parameter. You can optionally customize section titles by providing "section_metadata" with title properties for each section.',
+        'Use this tool to create a new CV record, or with cv_id to rename an existing CV or change its template. It returns a redirect action to the CV editor. When the CV in the working context is still empty (the New CV page made it for this chat), it fills that CV instead of creating another; every other call without cv_id creates a new CV. The job of the working context (job description, job title, company name, job post URL) is attached unless you pass the job fields yourself. You must declare which sections you intend to create by providing a list of section keys in the "sections_to_include" parameter. You can optionally customize section titles by providing "section_metadata" with title properties for each section.',
       schema: CreateCvMetadataToolSchema,
       func: async (
         args: CreateCvMetadataToolType,
         _runManager?: unknown,
-        config?: Record<string, unknown> & {
-          configurable?: {
-            context?: InvokeAgentContextDto;
-            state?: AgentState;
-            emitUiAction?: (uiAction: UiActionDto) => void;
-          };
-        },
+        config?: ToolRuntimeConfig,
       ) => {
         this.logger.log(
           `CreateCvMetadataTool called with args: ${JSON.stringify(args)}`,
         );
         try {
           // Get state, context, and emitter callback from config
-          const state = config?.configurable?.state;
-          const contextFromConfig = config?.configurable?.context;
+          const state = getToolState(config);
+          const contextFromConfig =
+            getToolContext<InvokeAgentContextDto>(config);
           const emitUiAction = config?.configurable?.emitUiAction;
 
-          // Check for existing cvId using artifact precedence
-          let existingCvId = state
-            ? getResourceArtifact(state, 'cvId', this.logger)
-            : undefined;
-
-          // Validate cvId if present
-          if (existingCvId && !isValidResourceId(existingCvId)) {
-            this.logger.warn(
-              `Invalid cvId format in artifacts: ${String(existingCvId)}, falling back to context`,
-            );
-            existingCvId = contextFromConfig?.cvId;
-          }
-
-          // Verify resource exists if cvId is present
-          if (existingCvId) {
-            const cvExists = await this.cvService.cvExists(
+          // The empty CV the New CV page made for this chat is filled, not
+          // duplicated. Any other call creates a CV: the last CV made in the
+          // thread (shared_artifacts) never decides it, so a second CV in one
+          // chat is a CV of its own.
+          let existingCvId: string | undefined;
+          const contextCvId = contextFromConfig?.cvId;
+          const requestedCvId: string | undefined = args.cv_id;
+          if (requestedCvId) {
+            // An explicit CV is changed (renamed, new template); the update
+            // checks that it belongs to the user
+            if (!isValidResourceId(requestedCvId)) {
+              return `Error: "${String(args.cv_id)}" is not a CV id.`;
+            }
+            existingCvId = requestedCvId;
+          } else if (contextCvId && isValidResourceId(contextCvId)) {
+            const current = await this.cvService.getCvMetadataById(
               this.auth0UserId,
-              existingCvId,
+              contextCvId,
             );
-            if (!cvExists) {
-              this.logger.warn(
-                `CV ${existingCvId} not found, creating new CV instead`,
-              );
-              existingCvId = undefined;
+            if (
+              current.success &&
+              !hasCvContent(current.data.preview_content)
+            ) {
+              existingCvId = contextCvId;
             }
           }
 
-          const jobDescription = contextFromConfig?.jobDescription;
-          const jobTitle = contextFromConfig?.jobTitle;
-          const companyName = contextFromConfig?.companyName;
-          const jobPostUrl = contextFromConfig?.jobPostUrl;
+          // A posting's own fields beat text the model copied: a long
+          // description copied through the model comes back shortened
+          const posting = args.posting_id
+            ? await this.cvService.jobFieldsForPosting(
+                this.auth0UserId,
+                args.posting_id,
+              )
+            : undefined;
+          if (args.posting_id && !posting) {
+            return `Error: No job posting with id "${args.posting_id}".`;
+          }
+          const jobDescription =
+            posting?.job_description ??
+            args.job_description ??
+            contextFromConfig?.jobDescription;
+          const jobTitle =
+            posting?.job_title ?? args.job_title ?? contextFromConfig?.jobTitle;
+          const companyName =
+            posting?.company_name ??
+            args.company_name ??
+            contextFromConfig?.companyName;
+          const jobPostUrl =
+            posting?.job_post_url ??
+            args.job_post_url ??
+            contextFromConfig?.jobPostUrl;
 
           let cvId: string;
           let summary: string;

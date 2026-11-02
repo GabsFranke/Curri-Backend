@@ -4,7 +4,6 @@ import { BulkUpdateSectionMetadataTool } from './bulk-update-section-metadata.to
 import { BulkAddAboutMeMetadataTool } from './bulk-add-about-me-metadata.tool';
 import { BulkUpdateAboutMeMetadataTool } from './bulk-update-about-me-metadata.tool';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
-import { sendExtractedFactsTool } from '../../../hierarchical/tools/fact-extractor/send-extracted-facts.tool';
 
 describe('metadata tools with typed facts', () => {
   const createDraftVersion = jest.fn(
@@ -274,42 +273,5 @@ describe('metadata tools with typed facts', () => {
     });
 
     expect(writtenMetadata()).toEqual({ 'notice period': '60 days' });
-  });
-
-  describe('store_extracted_facts schema', () => {
-    const schema = sendExtractedFactsTool.schema as z.ZodTypeAny;
-    const payload = (evidence: unknown) => ({
-      data: {
-        section_type: 'experience',
-        items: [
-          {
-            canonical_id: 'experience-1',
-            facts: [{ category: 'skills', items: ['DevOps'] }],
-            evidence,
-          },
-        ],
-      },
-    });
-
-    it('accepts evidence per highlight', () => {
-      const result = schema.safeParse(
-        payload([
-          { highlight: 0, skills: ['DevOps'], metric: '60% faster deploys' },
-          { highlight: 1, skills: ['Mentoring'] },
-        ]),
-      );
-
-      expect(result.success).toBe(true);
-    });
-
-    it('keeps evidence optional', () => {
-      expect(schema.safeParse(payload(undefined)).success).toBe(true);
-    });
-
-    it('rejects evidence without a numeric highlight index', () => {
-      expect(
-        schema.safeParse(payload([{ highlight: 'first', skills: [] }])).success,
-      ).toBe(false);
-    });
   });
 });

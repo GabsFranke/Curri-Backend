@@ -20,12 +20,9 @@ import type { StyleVariables } from '../style-generation.service';
  * source of truth is a stated requirement, and a matching pair is what makes
  * it checkable.
  *
- * The PNG is rendered here rather than through TemplatePreviewService. That
- * service produces template gallery thumbnails: it screenshots the document
- * body clipped to A4 pixel dimensions with no page margins applied, while the
- * PDF insets content by the template's margins. Pairing the two would show a
- * mismatch that is an artifact of comparing a thumbnail against a print, not
- * a real fidelity defect.
+ * The PNG is a screenshot of the HTML, rendered here so it can be compared
+ * with the PDF. TemplatePreviewService (Curri's template preview) instead
+ * rasterizes the export PDF itself, page by page.
  *
  * The data is the built-in placeholder profile, which is entirely fictional,
  * so this needs no account, no login and no real user data.

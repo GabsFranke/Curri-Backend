@@ -96,6 +96,30 @@ describe('buildContextDescription', () => {
       );
     });
 
+    it('names the posting and application ids of jobs without a description', () => {
+      expect(
+        buildContextDescription({
+          items: [
+            {
+              type: 'job',
+              label: 'Backend Engineer at ClanX',
+              postingId: 'posting-1',
+              unknownField: 'dropped',
+            },
+            { type: 'job', label: 'Data at Acme', applicationId: 'app-1' },
+          ],
+        }),
+      ).toBe(
+        [
+          'Context items (2):',
+          '1. Job: Backend Engineer at ClanX',
+          '   Job posting_id: posting-1',
+          '2. Job: Data at Acme',
+          '   Application id: app-1',
+        ].join('\n'),
+      );
+    });
+
     it('adds the job the session carried over when no item names one', () => {
       expect(
         buildContextDescription({

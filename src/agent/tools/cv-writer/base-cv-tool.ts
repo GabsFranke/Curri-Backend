@@ -6,11 +6,14 @@ import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { LoggerService } from '../../../logger/logger.service';
 import { randomUUID } from 'crypto';
-import { AgentState } from '../../types/agent-state';
 import {
   setResourceArtifact,
   isValidResourceId,
-} from '../../hierarchical/utils/artifact-management.util';
+} from '../shared/artifact-management.util';
+import {
+  getToolState,
+  type ToolRuntimeConfig,
+} from '../shared/tool-runtime.util';
 import { UiActionDto } from '../../dto/ui-action.dto';
 
 export abstract class BaseCvTool extends DynamicStructuredTool {
@@ -36,12 +39,7 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
       func: async (
         args: Record<string, unknown>,
         _runManager?: unknown,
-        runnableConfig?: {
-          configurable?: {
-            state?: AgentState;
-            emitUiAction?: (uiAction: UiActionDto) => void;
-          };
-        },
+        runnableConfig?: ToolRuntimeConfig,
       ) => {
         const operationId = `${toolConfig.name}_${randomUUID().substring(0, 8)}`;
 
@@ -58,7 +56,7 @@ export abstract class BaseCvTool extends DynamicStructuredTool {
 
         try {
           // Get state and emitter callback from config
-          const state = runnableConfig?.configurable?.state;
+          const state = getToolState(runnableConfig);
           const emitUiAction = runnableConfig?.configurable?.emitUiAction;
 
           // Retrieve cvId using artifact precedence if not provided in args

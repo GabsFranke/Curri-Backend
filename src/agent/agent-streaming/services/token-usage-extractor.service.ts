@@ -16,7 +16,7 @@ export class TokenUsageExtractorService {
 
   /**
    * Extracts token usage from a stream chunk.
-   * Supports hierarchical agents (supervisor, coordinators, specialists).
+   * Supports Curri and the Curris it starts.
    *
    * Cache tokens come only from Bedrock's raw usage
    * (`response_metadata.metadata.usage` when streamed,

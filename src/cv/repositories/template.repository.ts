@@ -33,7 +33,8 @@ export class TemplateRepository {
       'languages',
     ];
 
-    let layout = '<div class="cv">\n';
+    // cv-container: the editor puts the page margins and page breaks on it
+    let layout = '<div class="cv-container">\n';
     for (const section of REQUIRED_SECTIONS) {
       layout += `  {{#> section "${section}"}}{{/section}}\n`;
     }

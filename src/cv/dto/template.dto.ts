@@ -290,7 +290,7 @@ export class PaginatedTemplatesDto {
 
 export class ComposedTemplateDto {
   @ApiProperty({
-    example: '<div class="cv">...</div>',
+    example: '<div class="cv-container">...</div>',
     description: 'Composed HTML with all sections',
   })
   @IsString()
