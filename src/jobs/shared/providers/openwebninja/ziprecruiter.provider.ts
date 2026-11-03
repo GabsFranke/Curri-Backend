@@ -85,9 +85,12 @@ export class ZipRecruiterProvider extends OpenWebNinjaProvider {
    * The JSearch listing, with the teaser as an excerpt when the card has
    * no description, and without an estimated salary.
    */
-  protected listingOf(job: object): JobListing | null {
+  protected listingOf(
+    job: object,
+    search: OpenWebNinjaSearch,
+  ): JobListing | null {
     const zipJob = job as ZipRecruiterJob;
-    const listing = jsearchListing(zipJob, this.source);
+    const listing = jsearchListing(zipJob, this.source, search.country);
     if (!listing) {
       return null;
     }

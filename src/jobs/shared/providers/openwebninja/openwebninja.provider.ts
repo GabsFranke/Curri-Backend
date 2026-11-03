@@ -384,8 +384,7 @@ export abstract class OpenWebNinjaProvider implements JobProvider {
     job: object,
     search: OpenWebNinjaSearch,
   ): JobListing | null {
-    void search;
-    return jsearchListing(job, this.source);
+    return jsearchListing(job, this.source, search.country);
   }
 
   /** When a raw job was posted ({@link jsearchPostedDate}). */

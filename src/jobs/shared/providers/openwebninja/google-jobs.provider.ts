@@ -87,8 +87,11 @@ export class GoogleJobsProvider extends OpenWebNinjaProvider {
    * be a new posting: the id is `job_uid`, else the decoded `job_id` up to
    * its first `:`, else `job_id` as given.
    */
-  protected listingOf(job: object): JobListing | null {
-    const listing = jsearchListing(job, this.source);
+  protected listingOf(
+    job: object,
+    search: OpenWebNinjaSearch,
+  ): JobListing | null {
+    const listing = jsearchListing(job, this.source, search.country);
     if (listing) {
       listing.id = googleDocId(job) ?? listing.id;
     }

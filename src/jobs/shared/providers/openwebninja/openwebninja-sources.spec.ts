@@ -136,6 +136,46 @@ describe('OpenWeb Ninja sources', () => {
     },
   );
 
+  it.each([
+    ['indeed', IndeedProvider],
+    ['linkedin', LinkedInProvider],
+    ['googlejobs', GoogleJobsProvider],
+    ['bing', BingJobsProvider],
+    ['monster', MonsterProvider],
+    ['ziprecruiter', ZipRecruiterProvider],
+  ])(
+    'restricts a remote %s job with no job_country to the searched country',
+    async (_source, Provider) => {
+      mockGet.mockResolvedValueOnce({
+        data: {
+          status: 'OK',
+          data: [
+            {
+              job_id: 'remote-1',
+              job_title: 'Data engineer',
+              employer_name: 'Acme',
+              job_apply_link: 'https://example.com/jobs/remote-1',
+              job_is_remote: true,
+              job_location: 'Anywhere, Ontario',
+              job_country: null,
+            },
+          ],
+        },
+      });
+
+      const [listing] = await new Provider().search({
+        query: 'data engineer',
+        filters: { country: 'CA' },
+      });
+
+      expect(listing).toMatchObject({
+        isRemote: true,
+        remoteScope: 'restricted',
+        locationRestrictions: ['CA'],
+      });
+    },
+  );
+
   it('reads as many pages as fit the 60 s of a search run at the measured speeds', () => {
     expect(new IndeedProvider().paging).toBe(INDEED_PAGING);
     expect(new LinkedInProvider().paging).toBe(LINKEDIN_PAGING);
@@ -464,7 +504,8 @@ describe('OpenWeb Ninja sources', () => {
         url: 'https://www.glassdoor.com/job-listing/software-developer-iii-for-information-services-liberty-university-JV_KO0,47_KE48,66.htm?jl=1010287573149',
         location: 'Remote',
         isRemote: true,
-        remoteScope: 'unknown',
+        remoteScope: 'restricted',
+        locationRestrictions: ['US'],
         postedDate: new Date(today - 13 * DAY),
         salaryMin: 95_000,
         salaryMax: 115_000,
@@ -500,6 +541,17 @@ describe('OpenWeb Ninja sources', () => {
         true,
       ]);
       expect(listings[1]).not.toHaveProperty('country');
+    });
+
+    it('leaves the reach of a remote job unknown for a search with no Location', async () => {
+      mockGet.mockResolvedValueOnce({ data: GLASSDOOR_US });
+
+      const [remote] = await new GlassdoorProvider().search({
+        query: 'react developer',
+      });
+
+      expect(remote).toMatchObject({ isRemote: true, remoteScope: 'unknown' });
+      expect(remote).not.toHaveProperty('locationRestrictions');
     });
 
     it('fails invalid_response when data.jobs is missing', async () => {

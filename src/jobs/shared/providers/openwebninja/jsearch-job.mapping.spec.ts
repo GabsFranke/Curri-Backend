@@ -106,15 +106,50 @@ describe('jsearchListing', () => {
     ).not.toHaveProperty('salaryMin');
   });
 
-  it('reads a remote job with an unknown reach and no country', () => {
-    const listing = jsearchListing(LINKEDIN_AR[2], 'linkedin');
+  it('restricts a remote job to its own job_country, whatever the search country', () => {
+    const listing = jsearchListing(LINKEDIN_AR[2], 'linkedin', 'CL');
 
     expect(listing).toMatchObject({
       isRemote: true,
-      remoteScope: 'unknown',
+      remoteScope: 'restricted',
+      locationRestrictions: ['AR'],
       location: 'Mendoza, Mendoza, Argentina',
     });
     expect(listing).not.toHaveProperty('country');
+  });
+
+  it('restricts a remote job with no job_country to the search country', () => {
+    const listing = jsearchListing(
+      { ...LINKEDIN_AR[2], job_country: null },
+      'linkedin',
+      'CL',
+    );
+
+    expect(listing).toMatchObject({
+      isRemote: true,
+      remoteScope: 'restricted',
+      locationRestrictions: ['CL'],
+    });
+    expect(listing).not.toHaveProperty('country');
+  });
+
+  it('leaves the reach of a remote job unknown with no job_country and no search country', () => {
+    const job = { ...LINKEDIN_AR[2], job_country: null };
+
+    for (const searchCountry of [undefined, 'not a code']) {
+      const listing = jsearchListing(job, 'linkedin', searchCountry);
+
+      expect(listing).toMatchObject({ isRemote: true, remoteScope: 'unknown' });
+      expect(listing).not.toHaveProperty('locationRestrictions');
+    }
+  });
+
+  it('ignores the search country for an on-site job', () => {
+    const listing = jsearchListing(INDEED_AR[0], 'indeed', 'CL');
+
+    expect(listing?.country).toBe('AR');
+    expect(listing).not.toHaveProperty('remoteScope');
+    expect(listing).not.toHaveProperty('locationRestrictions');
   });
 
   it('leaves isRemote unset when the API does not know (LinkedIn null)', () => {
