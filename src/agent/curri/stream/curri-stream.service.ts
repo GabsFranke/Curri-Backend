@@ -419,7 +419,7 @@ export class CurriStreamService {
     const announce = (id: string, name: string, args: unknown) => {
       if (!announced.has(id)) {
         announced.add(id);
-        this.sendLiveToolCall(ctx, scope, { id, name, args }, true);
+        this.sendLiveToolCall(ctx, scope, { id, name, args });
       }
     };
     const complete = (index: number) => {
@@ -464,12 +464,7 @@ export class CurriStreamService {
               const { id, name } = content;
               open.set(index, { id, name, args: '' });
               if (!SKILL_READ_TOOLS.has(name)) {
-                this.sendLiveToolCall(
-                  ctx,
-                  scope,
-                  { id, name, args: {} },
-                  false,
-                );
+                this.sendLiveToolCall(ctx, scope, { id, name, args: {} });
               }
             }
           } else if (
@@ -513,19 +508,13 @@ export class CurriStreamService {
     ctx: TurnContext,
     scope: Scope,
     call: { id: string; name: string; args: unknown },
-    inputComplete: boolean,
   ): void {
     const tier = scope.agentName === CURRI ? 'supervisor' : 'specialist';
     const row = this.toolCallRow(ctx, scope, call);
     ctx.subscriber.next(
       JSON.stringify({
         event: 'tool_call_live',
-        data: {
-          ...row,
-          metadata: { ...row.metadata, input_complete: inputComplete },
-          tier,
-          agentName: scope.agentName,
-        },
+        data: { ...row, tier, agentName: scope.agentName },
       }),
     );
   }
