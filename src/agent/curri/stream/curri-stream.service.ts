@@ -15,8 +15,6 @@ export interface CurriMessageStream {
   text: AsyncIterable<string>;
   reasoning?: AsyncIterable<string>;
   output: PromiseLike<AIMessage>;
-  /** The raw stream events of the call, when the stream offers them. */
-  [Symbol.asyncIterator]?: () => AsyncIterator<unknown>;
 }
 
 export interface CurriToolCallStream {
@@ -368,7 +366,6 @@ export class CurriStreamService {
     const [, streamed] = await Promise.all([
       isCurri ? this.streamText(ctx, message.text) : undefined,
       this.streamReasoning(ctx, message.reasoning, isCurri),
-      this.announceToolCalls(ctx, message, scope),
     ]);
     const output = await Promise.race([message.output, ctx.abortRace]);
     await this.billCall(ctx, output, scope.agentName);
@@ -396,127 +393,6 @@ export class CurriStreamService {
     for (const id of toolCallIds(output)) {
       this.gate(ctx, id).release();
     }
-  }
-
-  /**
-   * Tells the chat about a tool call while the model is still writing it: when
-   * it starts (empty input, except for the read tools, whose input is short and
-   * may be a skill read) and when its input is complete. Sent, never saved: the
-   * persisted TOOL_CALL row of the same id follows once the call is billed.
-   *
-   * Providers differ in when they close a block (Bedrock only closes them all
-   * at the end of the stream), so the input is collected from the deltas and a
-   * call is complete at the first of: the provider's own stop for its block,
-   * the start of another block, its finish event, or the end of the stream.
-   */
-  private async announceToolCalls(
-    ctx: TurnContext,
-    message: CurriMessageStream,
-    scope: Scope,
-  ): Promise<void> {
-    const open = new Map<number, { id: string; name: string; args: string }>();
-    const announced = new Set<string>();
-    const announce = (id: string, name: string, args: unknown) => {
-      if (!announced.has(id)) {
-        announced.add(id);
-        this.sendLiveToolCall(ctx, scope, { id, name, args });
-      }
-    };
-    const complete = (index: number) => {
-      const block = open.get(index);
-      open.delete(index);
-      if (!block) {
-        return;
-      }
-      try {
-        const args: unknown = block.args ? JSON.parse(block.args) : {};
-        announce(block.id, block.name, args);
-      } catch {
-        // Arguments that do not parse are not announced
-      }
-    };
-    try {
-      const iterator: AsyncIterator<unknown> | undefined =
-        message[Symbol.asyncIterator]?.();
-      if (!iterator) {
-        return;
-      }
-      for (let step = await iterator.next(); !step.done;) {
-        const event: unknown = step.value;
-        if (isRecord(event)) {
-          const content = isRecord(event.content) ? event.content : undefined;
-          const delta = isRecord(event.delta) ? event.delta : undefined;
-          const payload = isRecord(event.payload) ? event.payload : undefined;
-          const stop = isRecord(payload?.contentBlockStop)
-            ? payload.contentBlockStop.contentBlockIndex
-            : undefined;
-          const index = event.index;
-          if (event.event === 'content-block-start') {
-            for (const other of [...open.keys()]) {
-              complete(other);
-            }
-            if (
-              content?.type === 'tool_call_chunk' &&
-              typeof index === 'number' &&
-              typeof content.id === 'string' &&
-              typeof content.name === 'string'
-            ) {
-              const { id, name } = content;
-              open.set(index, { id, name, args: '' });
-              if (!SKILL_READ_TOOLS.has(name)) {
-                this.sendLiveToolCall(ctx, scope, { id, name, args: {} });
-              }
-            }
-          } else if (
-            event.event === 'content-block-delta' &&
-            delta?.type === 'tool-call-delta' &&
-            typeof delta.args === 'string' &&
-            typeof index === 'number'
-          ) {
-            const block = open.get(index);
-            if (block) {
-              block.args += delta.args;
-            }
-          } else if (event.event === 'provider' && typeof stop === 'number') {
-            complete(stop);
-          } else if (event.event === 'content-block-finish') {
-            if (typeof index === 'number') {
-              open.delete(index);
-            }
-            if (
-              content?.type === 'tool_call' &&
-              typeof content.id === 'string' &&
-              typeof content.name === 'string'
-            ) {
-              announce(content.id, content.name, content.args);
-            }
-          }
-        }
-        step = await iterator.next();
-      }
-      for (const index of [...open.keys()]) {
-        complete(index);
-      }
-    } catch (error) {
-      this.logger.warn(
-        `Could not announce tool calls of ${scope.agentName}: ${getErrorMessage(error)}`,
-      );
-    }
-  }
-
-  private sendLiveToolCall(
-    ctx: TurnContext,
-    scope: Scope,
-    call: { id: string; name: string; args: unknown },
-  ): void {
-    const tier = scope.agentName === CURRI ? 'supervisor' : 'specialist';
-    const row = this.toolCallRow(ctx, scope, call);
-    ctx.subscriber.next(
-      JSON.stringify({
-        event: 'tool_call_live',
-        data: { ...row, tier, agentName: scope.agentName },
-      }),
-    );
   }
 
   private async streamText(
@@ -701,38 +577,6 @@ export class CurriStreamService {
       : {};
   }
 
-  /** The TOOL_CALL row of a call, as it is saved and as it is announced. */
-  private toolCallRow(
-    ctx: TurnContext,
-    scope: Scope,
-    call: { id: string; name: string; args: unknown },
-    contextMetadata?: ReturnType<CurriStreamService['takeContextMetadata']>,
-    reasoning?: PendingReasoning['metadata'],
-  ) {
-    const { agentName } = scope;
-    const skill = skillPath(call.name, call.args);
-    const folder = skill && skillFolder(skill);
-    return this.messageFactory.createToolCallMessage(
-      ctx.userId,
-      ctx.sessionId,
-      agentName,
-      call,
-      this.elapsed(ctx),
-      ctx.state.credits,
-      {
-        tier: agentName === CURRI ? 'supervisor' : 'specialist',
-        agentName,
-        node: 'tools',
-      },
-      contextMetadata,
-      {
-        ...this.parentMetadata(scope),
-        ...(folder && { skill: folder }),
-        ...reasoning,
-      },
-    );
-  }
-
   private async handleToolCall(
     ctx: TurnContext,
     call: CurriToolCallStream,
@@ -741,6 +585,7 @@ export class CurriStreamService {
     const { agentName } = scope;
     const tier = agentName === CURRI ? 'supervisor' : 'specialist';
     const skill = skillPath(call.name, call.input);
+    const folder = skill && skillFolder(skill);
     const isTask = call.name === 'task';
     if (isTask) {
       ctx.openTasks.add(call.callId);
@@ -758,12 +603,20 @@ export class CurriStreamService {
       if (pending && reasoning) {
         pending.taken = true;
       }
-      const row = this.toolCallRow(
-        ctx,
-        scope,
+      const row = this.messageFactory.createToolCallMessage(
+        ctx.userId,
+        ctx.sessionId,
+        agentName,
         { id: call.callId, name: call.name, args: call.input },
+        this.elapsed(ctx),
+        ctx.state.credits,
+        { tier, agentName, node: 'tools' },
         this.takeContextMetadata(ctx),
-        reasoning,
+        {
+          ...this.parentMetadata(scope),
+          ...(folder && { skill: folder }),
+          ...reasoning,
+        },
       );
       await this.emitAndSave(ctx, row, tier, agentName);
 
