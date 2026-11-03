@@ -8,10 +8,12 @@ import { getErrorMessage } from 'src/common/utils/error.utils';
 import { MessageFactoryService } from '../../agent-streaming/services/message-factory.service';
 import { extractTextContent } from '../../utils/tool-call-detection.util';
 import { AgentUsageBillingService } from '../billing/agent-usage-billing';
+import { imageBlocks, toPreviewImages } from './preview-images.util';
 
-/** One model call: its text deltas, and the finished message. */
+/** One model call: its text and reasoning deltas, and the finished message. */
 export interface CurriMessageStream {
   text: AsyncIterable<string>;
+  reasoning?: AsyncIterable<string>;
   output: PromiseLike<AIMessage>;
 }
 
@@ -31,6 +33,8 @@ export interface CurriScopeStream {
 
 export interface CurriSubagentStream extends CurriScopeStream {
   name: string;
+  /** The `task` call that started this Curri. */
+  cause?: { tool_call_id?: string };
 }
 
 /** The run `agent.streamEvents(..., { version: 'v3' })` returns. */
@@ -63,15 +67,111 @@ export interface CurriTurnOptions {
 const CURRI = 'curri';
 const SKILL_READ_TOOLS = new Set(['read_file', 'ls', 'glob', 'grep']);
 
-/** Reads of the skill library are internal: they get no chat rows. */
-function isSkillAccess(name: string, input: unknown): boolean {
-  if (!SKILL_READ_TOOLS.has(name) || typeof input !== 'object' || !input) {
-    return false;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The skill library path a read tool call points at, if it is a skill read. */
+function skillPath(name: string, input: unknown): string | undefined {
+  if (!SKILL_READ_TOOLS.has(name) || !isRecord(input)) {
+    return undefined;
   }
-  const args = input as Record<string, unknown>;
-  return [args.file_path, args.path, args.pattern].some(
-    (value) => typeof value === 'string' && value.startsWith('/skills'),
+  return [input.file_path, input.path, input.pattern].find(
+    (value): value is string =>
+      typeof value === 'string' && value.startsWith('/skills'),
   );
+}
+
+/** `template-design` for `/skills/template-design/SKILL.md`. */
+function skillFolder(path: string): string | undefined {
+  return /^\/skills\/([\w.-]+)(?:\/|$)/.exec(path)?.[1];
+}
+
+/** The validators' rejection messages (template.backend.ts), by their shape. */
+const VALIDATOR_REJECTION =
+  /^(?:Global CSS validation failed|Section CSS validation failed for "[^"\n]*"|Style variables validation failed|Validation failed for [^\n]+)\.\n\nErrors:\n/;
+
+type ToolStatus = 'ok' | 'error' | 'rejected';
+
+/**
+ * ok, error or rejected. The tool stream hands over the content of a
+ * ToolMessage without its status, so the known formats are read from the
+ * content: a validator rejection, the `Error:` text of Deep Agents and of our
+ * tools, and a file write or edit that did not return Deep Agents' success
+ * text.
+ */
+function toolStatus(
+  toolName: string,
+  content: string,
+  errored: boolean,
+): ToolStatus {
+  if (VALIDATOR_REJECTION.test(content)) {
+    return 'rejected';
+  }
+  if (errored || content.startsWith('Error:')) {
+    return 'error';
+  }
+  const isWrite = toolName === 'write_file' || toolName === 'edit_file';
+  return isWrite && !content.startsWith('Successfully ') ? 'error' : 'ok';
+}
+
+/** The text of a content that is a string or an array of text blocks. */
+function contentText(content: unknown): string {
+  if (typeof content === 'string') {
+    return content;
+  }
+  if (!Array.isArray(content)) {
+    return '';
+  }
+  return content
+    .map((block: unknown) =>
+      isRecord(block) && typeof block.text === 'string' ? block.text : '',
+    )
+    .join('');
+}
+
+/**
+ * A tool output without its wrappers: a Command (as the `task` tool returns)
+ * becomes the text of its last message, and a ToolMessage, live or
+ * serialized, becomes its content and error flag.
+ */
+function unwrapOutput(output: unknown): { value: unknown; errored: boolean } {
+  let value = output;
+  let isCommand = false;
+  if (isRecord(value) && isRecord(value.update)) {
+    const messages = value.update.messages;
+    if (Array.isArray(messages)) {
+      value = messages[messages.length - 1] as unknown;
+      isCommand = true;
+    }
+  }
+  if (isRecord(value)) {
+    const fields = isRecord(value.kwargs) ? value.kwargs : value;
+    if (typeof fields.tool_call_id === 'string' && 'content' in fields) {
+      return {
+        value: isCommand ? contentText(fields.content) : fields.content,
+        errored: fields.status === 'error',
+      };
+    }
+  }
+  return { value, errored: false };
+}
+
+/** The reasoning text of a finished call, from its `reasoning` blocks. */
+function reasoningBlocksText(message: AIMessage): string {
+  if (!Array.isArray(message.content)) {
+    return '';
+  }
+  return (message.content as unknown[])
+    .map((block) =>
+      isRecord(block) &&
+      block.type === 'reasoning' &&
+      typeof block.reasoning === 'string'
+        ? block.reasoning
+        : '',
+    )
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 /**
@@ -106,13 +206,32 @@ function toolCallIds(message: AIMessage): string[] {
   return [...new Set(ids.filter((id): id is string => !!id))];
 }
 
+/** A model call's reasoning, saved on the first row the call produces. */
+interface PendingReasoning {
+  metadata: { reasoning: string; reasoning_seconds: number };
+  taken: boolean;
+}
+
 interface TurnContext extends CurriTurnOptions {
   /** Released when the model call that made a tool call is saved. */
   gates: Map<string, { promise: Promise<void>; release: () => void }>;
+  /** By tool call id, for a call whose reasoning no text row carries. */
+  reasoning: Map<string, PendingReasoning>;
+  /** The `task` calls that have not returned yet. */
+  openTasks: Set<string>;
   billed: Set<string>;
   abortRace: Promise<never>;
-  /** Curri's model calls have all been handled: no gate waits any more. */
-  messagesDone: boolean;
+}
+
+/** One agent of the turn: Curri, or a started Curri. */
+interface Scope {
+  stream: CurriScopeStream;
+  agentName: string;
+  /** The `task` call that started this Curri. */
+  parentToolCallId?: string;
+  /** Resolves when all of the agent's model calls have been handled. */
+  messagesDone: Promise<void>;
+  finishMessages: () => void;
 }
 
 /** Runs one chat turn of Curri and writes the SSE events and chat rows. */
@@ -145,9 +264,10 @@ export class CurriStreamService {
     const ctx: TurnContext = {
       ...options,
       gates: new Map(),
+      reasoning: new Map(),
+      openTasks: new Set(),
       billed: new Set(),
       abortRace,
-      messagesDone: false,
     };
     const consuming = this.consumeScope(ctx, options.run, CURRI);
     consuming.catch(() => undefined);
@@ -162,15 +282,27 @@ export class CurriStreamService {
 
   private async consumeScope(
     ctx: TurnContext,
-    scope: CurriScopeStream,
+    stream: CurriScopeStream,
     agentName: string,
+    parentToolCallId?: string,
   ): Promise<void> {
+    let finishMessages!: () => void;
+    const messagesDone = new Promise<void>((resolve) => {
+      finishMessages = resolve;
+    });
+    const scope: Scope = {
+      stream,
+      agentName,
+      parentToolCallId,
+      messagesDone,
+      finishMessages,
+    };
     const consumers = [
-      this.consumeMessages(ctx, scope, agentName),
-      this.consumeToolCalls(ctx, scope, agentName),
+      this.consumeMessages(ctx, scope),
+      this.consumeToolCalls(ctx, scope),
     ];
-    if (scope.subagents) {
-      consumers.push(this.consumeSubagents(ctx, scope.subagents));
+    if (stream.subagents) {
+      consumers.push(this.consumeSubagents(ctx, stream.subagents));
     }
     await Promise.all(consumers);
   }
@@ -181,7 +313,14 @@ export class CurriStreamService {
   ): Promise<void> {
     const started: Promise<void>[] = [];
     for await (const subagent of subagents) {
-      const consuming = this.consumeScope(ctx, subagent, subagent.name);
+      // Without a cause, the only `task` still running started it
+      const [onlyTask] = ctx.openTasks.size === 1 ? ctx.openTasks : [];
+      const consuming = this.consumeScope(
+        ctx,
+        subagent,
+        subagent.name,
+        subagent.cause?.tool_call_id || onlyTask,
+      );
       consuming.catch(() => undefined);
       started.push(consuming);
     }
@@ -194,19 +333,14 @@ export class CurriStreamService {
    * keeps its stream open until the run ends, so waiting on it would hold back
    * every later call. The first failure still ends the turn at once.
    */
-  private async consumeMessages(
-    ctx: TurnContext,
-    scope: CurriScopeStream,
-    agentName: string,
-  ): Promise<void> {
-    const isCurri = agentName === CURRI;
+  private async consumeMessages(ctx: TurnContext, scope: Scope): Promise<void> {
     let fail!: (error: unknown) => void;
     const firstFailure = new Promise<never>((_, reject) => (fail = reject));
     firstFailure.catch(() => undefined);
     const consuming = (async () => {
       const handlers: Promise<void>[] = [];
-      for await (const message of scope.messages) {
-        const handling = this.handleModelCall(ctx, message, agentName);
+      for await (const message of scope.stream.messages) {
+        const handling = this.handleModelCall(ctx, message, scope);
         handling.catch(fail);
         handlers.push(handling);
       }
@@ -216,51 +350,102 @@ export class CurriStreamService {
     try {
       await Promise.race([consuming, firstFailure]);
     } finally {
-      if (isCurri) {
-        ctx.messagesDone = true;
-        for (const gate of ctx.gates.values()) {
-          gate.release();
-        }
-      }
+      // No tool row waits on this agent's model calls any more
+      scope.finishMessages();
     }
   }
 
   private async handleModelCall(
     ctx: TurnContext,
     message: CurriMessageStream,
-    agentName: string,
+    scope: Scope,
   ): Promise<void> {
-    const isCurri = agentName === CURRI;
-    // Only Curri talks to the user; a started Curri's text is its report
-    if (isCurri) {
-      for await (const text of message.text) {
-        if (text) {
-          ctx.subscriber.next(
-            JSON.stringify({ event: 'token', data: { text } }),
-          );
-        }
-      }
-    }
+    const isCurri = scope.agentName === CURRI;
+    // Only Curri talks to the user; a started Curri's text is its report, and
+    // its reasoning is saved but not streamed
+    const [, streamed] = await Promise.all([
+      isCurri ? this.streamText(ctx, message.text) : undefined,
+      this.streamReasoning(ctx, message.reasoning, isCurri),
+    ]);
     const output = await Promise.race([message.output, ctx.abortRace]);
-    await this.billCall(ctx, output, agentName);
+    await this.billCall(ctx, output, scope.agentName);
     // A call cut off mid-stream has no finish reason and no usage: its
     // partial text is not a reply, and the retry that follows is
-    if (isCurri && isFinished(output)) {
-      await this.saveAgentText(ctx, output);
+    const finished = isFinished(output);
+    const reasoningText = streamed?.text || reasoningBlocksText(output);
+    const reasoning = reasoningText
+      ? {
+          reasoning: reasoningText,
+          reasoning_seconds: streamed?.seconds ?? 1,
+        }
+      : undefined;
+    const onTextRow =
+      isCurri && finished
+        ? await this.saveAgentText(ctx, scope, output, reasoning)
+        : false;
+    // Without a text row, the first tool row of the call carries the reasoning
+    if (reasoning && finished && !onTextRow) {
+      const pending = { metadata: reasoning, taken: false };
+      for (const id of toolCallIds(output)) {
+        ctx.reasoning.set(id, pending);
+      }
     }
     for (const id of toolCallIds(output)) {
       this.gate(ctx, id).release();
     }
   }
 
+  private async streamText(
+    ctx: TurnContext,
+    texts: AsyncIterable<string>,
+  ): Promise<void> {
+    for await (const text of texts) {
+      if (text) {
+        ctx.subscriber.next(JSON.stringify({ event: 'token', data: { text } }));
+      }
+    }
+  }
+
+  /**
+   * Collects a call's reasoning deltas, and sends them when it is Curri's.
+   * The time is from the first delta to the last, at least one second.
+   */
+  private async streamReasoning(
+    ctx: TurnContext,
+    deltas: AsyncIterable<string> | undefined,
+    send: boolean,
+  ): Promise<{ text: string; seconds: number } | undefined> {
+    if (!deltas) {
+      return undefined;
+    }
+    let text = '';
+    let first = 0;
+    let last = 0;
+    for await (const delta of deltas) {
+      if (!delta) {
+        continue;
+      }
+      last = Date.now();
+      first ||= last;
+      text += delta;
+      if (send) {
+        ctx.subscriber.next(
+          JSON.stringify({ event: 'reasoning', data: { text: delta } }),
+        );
+      }
+    }
+    return text
+      ? { text, seconds: Math.max(1, Math.ceil((last - first) / 1000)) }
+      : undefined;
+  }
+
   private async consumeToolCalls(
     ctx: TurnContext,
-    scope: CurriScopeStream,
-    agentName: string,
+    scope: Scope,
   ): Promise<void> {
     const handlers: Promise<void>[] = [];
-    for await (const call of scope.toolCalls) {
-      const handling = this.handleToolCall(ctx, call, agentName);
+    for await (const call of scope.stream.toolCalls) {
+      const handling = this.handleToolCall(ctx, call, scope);
       handling.catch(() => undefined);
       handlers.push(handling);
     }
@@ -274,9 +459,6 @@ export class CurriStreamService {
       const promise = new Promise<void>((resolve) => (release = resolve));
       gate = { promise, release };
       ctx.gates.set(callId, gate);
-      if (ctx.messagesDone) {
-        release();
-      }
     }
     return gate;
   }
@@ -359,14 +541,17 @@ export class CurriStreamService {
     }
   }
 
+  /** Saves the call's text as an AGENT row. Returns false when it has none. */
   private async saveAgentText(
     ctx: TurnContext,
+    scope: Scope,
     message: AIMessage,
-  ): Promise<void> {
+    reasoning?: PendingReasoning['metadata'],
+  ): Promise<boolean> {
     // Reasoning blocks and tool calls are dropped; only the text is kept
     const text = extractTextContent(message);
     if (!text) {
-      return;
+      return false;
     }
     const row = this.messageFactory.createAgentMessage(
       ctx.userId,
@@ -380,24 +565,44 @@ export class CurriStreamService {
       ctx.state.credits,
       this.takeContextMetadata(ctx),
       { tier: 'supervisor', agentName: CURRI, node: 'model_request' },
+      { ...this.parentMetadata(scope), ...reasoning },
     );
     await this.emitAndSave(ctx, row, 'supervisor', CURRI);
+    return true;
+  }
+
+  private parentMetadata(scope: Scope) {
+    return scope.parentToolCallId
+      ? { parent_tool_call_id: scope.parentToolCallId }
+      : {};
   }
 
   private async handleToolCall(
     ctx: TurnContext,
     call: CurriToolCallStream,
-    agentName: string,
+    scope: Scope,
   ): Promise<void> {
-    const isCurri = agentName === CURRI;
-    const tier = isCurri ? 'supervisor' : 'specialist';
-    const internal = isSkillAccess(call.name, call.input);
-
-    if (isCurri) {
-      // The text of the same model call is saved first
-      await Promise.race([this.gate(ctx, call.callId).promise, ctx.abortRace]);
+    const { agentName } = scope;
+    const tier = agentName === CURRI ? 'supervisor' : 'specialist';
+    const skill = skillPath(call.name, call.input);
+    const folder = skill && skillFolder(skill);
+    const isTask = call.name === 'task';
+    if (isTask) {
+      ctx.openTasks.add(call.callId);
     }
-    if (!internal) {
+    try {
+      // The text of the same model call is saved first
+      await Promise.race([
+        this.gate(ctx, call.callId).promise,
+        scope.messagesDone,
+        ctx.abortRace,
+      ]);
+      const pending = ctx.reasoning.get(call.callId);
+      const reasoning =
+        pending && !pending.taken ? pending.metadata : undefined;
+      if (pending && reasoning) {
+        pending.taken = true;
+      }
       const row = this.messageFactory.createToolCallMessage(
         ctx.userId,
         ctx.sessionId,
@@ -407,33 +612,63 @@ export class CurriStreamService {
         ctx.state.credits,
         { tier, agentName, node: 'tools' },
         this.takeContextMetadata(ctx),
+        {
+          ...this.parentMetadata(scope),
+          ...(folder && { skill: folder }),
+          ...reasoning,
+        },
       );
       await this.emitAndSave(ctx, row, tier, agentName);
-    }
 
-    let content: string;
-    try {
-      content = this.stringify(await call.output);
-    } catch (error) {
-      content = getErrorMessage(error);
+      let output: unknown;
+      let errored = false;
+      try {
+        output = await call.output;
+      } catch (error) {
+        output = getErrorMessage(error);
+        errored = true;
+      }
+      const unwrapped = unwrapOutput(output);
+      errored ||= unwrapped.errored;
+      const extra: Record<string, unknown> = this.parentMetadata(scope);
+      let content = this.stringify(unwrapped.value);
+      const pages = imageBlocks(unwrapped.value);
+      if (pages.length > 0) {
+        const images = await toPreviewImages(pages, (error, page) =>
+          this.logger.warn(
+            `Could not convert preview page ${page} of ${call.name}: ${getErrorMessage(error)}`,
+          ),
+        );
+        if (images.length > 0) {
+          extra.images = images;
+        }
+        content = '';
+      }
+      extra.status = toolStatus(call.name, content, errored);
+      const { text, contextMetadata, cvId } = this.readToolResult(ctx, content);
+      if (cvId) {
+        extra.cv_id = cvId;
+      }
+      const resultRow = this.messageFactory.createToolResultMessage(
+        ctx.userId,
+        ctx.sessionId,
+        agentName,
+        call.name,
+        // Skill text never enters the chat
+        skill ? '' : text,
+        call.callId,
+        this.elapsed(ctx),
+        ctx.state.credits,
+        { tier, agentName, node: 'tools' },
+        contextMetadata,
+        extra,
+      );
+      await this.emitAndSave(ctx, resultRow, tier, agentName);
+    } finally {
+      if (isTask) {
+        ctx.openTasks.delete(call.callId);
+      }
     }
-    const { text, contextMetadata } = this.readToolResult(ctx, content);
-    if (internal) {
-      return;
-    }
-    const resultRow = this.messageFactory.createToolResultMessage(
-      ctx.userId,
-      ctx.sessionId,
-      agentName,
-      call.name,
-      text,
-      call.callId,
-      this.elapsed(ctx),
-      ctx.state.credits,
-      { tier, agentName, node: 'tools' },
-      contextMetadata,
-    );
-    await this.emitAndSave(ctx, resultRow, tier, agentName);
   }
 
   private stringify(output: unknown): string {
@@ -447,7 +682,11 @@ export class CurriStreamService {
   private readToolResult(
     ctx: TurnContext,
     content: string,
-  ): { text: string; contextMetadata?: Record<string, unknown> } {
+  ): {
+    text: string;
+    contextMetadata?: Record<string, unknown>;
+    cvId?: string;
+  } {
     try {
       const parsed = JSON.parse(content) as {
         summary?: string;
@@ -461,6 +700,7 @@ export class CurriStreamService {
       return {
         text: parsed?.summary || content,
         contextMetadata: parsed?.context_metadata,
+        cvId: typeof cvId === 'string' && cvId.length > 0 ? cvId : undefined,
       };
     } catch {
       return { text: content };

@@ -539,6 +539,7 @@ export class AgentStreamingController {
         context as unknown as Record<string, unknown>,
         previousContext as unknown as Record<string, unknown> | null,
         contextAlreadyAddedInSession,
+        dto.thinking_level,
       );
 
       if (!signal.aborted) {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import * as path from 'path';
 import { Injectable } from '@nestjs/common';
-import { modelRetryMiddleware } from 'langchain';
+import { createMiddleware, modelRetryMiddleware } from 'langchain';
 import type { AIMessage } from '@langchain/core/messages';
 import type { StructuredTool } from '@langchain/core/tools';
 import {
@@ -22,6 +22,7 @@ import { TemplateSectionService } from 'src/cv/template-section.service';
 import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { LoggerService } from 'src/logger/logger.service';
+import type { ThinkingLevel } from 'src/models-config/types';
 import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { ProfileSemanticSearchService } from 'src/profile-data/services/profile-semantic-search.service';
 import { TodoService } from 'src/task-management/services/todo.service';
@@ -56,6 +57,7 @@ import {
 } from './middleware/quota-fallback.middleware';
 import { createSharedArtifactsMiddleware } from './middleware/shared-artifacts.middleware';
 import { keepSummaryOffStream } from './middleware/summary-off-stream.middleware';
+import { thinkingFields } from './thinking';
 
 export interface CurriAgentOptions {
   userId: string;
@@ -71,6 +73,16 @@ export interface CurriAgentOptions {
    * invoke already sees them and must not pass it.
    */
   onSummarizationCall?: (message: AIMessage) => Promise<void>;
+  /** The user's thinking level for Curri and the Curris it starts; absent means the model's default. */
+  thinkingLevel?: ThinkingLevel;
+  /**
+   * Called once per run, after the first model call that the quota fallback
+   * answered on the fallback model, with the ids of the models.
+   */
+  onModelFallback?: (
+    fromModelId: string | undefined,
+    toModelId: string | undefined,
+  ) => void | Promise<void>;
   /** Called with the usage of an analyze_job model call; a cache hit never calls it. */
   onJobAnalysisUsage?: (usage: TokenUsage) => void | Promise<void>;
 }
@@ -139,9 +151,24 @@ export class CurriAgentService {
     const { userId, sessionId, modelGroup, provider } = opts;
     const prompts = this.loadPrompts();
 
-    const model = this.llmProxyService.getChatModel(modelGroup, provider, {
+    const modelIdOf = (m: unknown) =>
+      (m as { model?: string; modelName?: string }).model ??
+      (m as { modelName?: string }).modelName;
+    let model = this.llmProxyService.getChatModel(modelGroup, provider, {
       streaming: true,
     });
+    // The fields depend on the model, which is known once it is built. The
+    // fallback model never gets them: it can be another provider.
+    const builtModelId = modelIdOf(model);
+    const thinking = builtModelId
+      ? thinkingFields(builtModelId, opts.thinkingLevel)
+      : undefined;
+    if (thinking) {
+      model = this.llmProxyService.getChatModel(modelGroup, provider, {
+        streaming: true,
+        additionalModelRequestFields: thinking,
+      });
+    }
     const fallbackModel = this.llmProxyService.getFallbackChatModel(
       modelGroup,
       { streaming: true },
@@ -167,11 +194,26 @@ export class CurriAgentService {
 
     // Retry sits inside the quota fallback: it handles transient errors only,
     // so a quota error reaches the fallback at once.
-    const modelIdOf = (m: unknown) =>
-      (m as { model?: string; modelName?: string }).model ??
-      (m as { modelName?: string }).modelName;
     const isFallback = (requestModel: unknown) =>
       !!fallbackModel && requestModel === fallbackModel;
+    let fallbackNoticeSent = false;
+    // Inside the quota fallback: a call that reaches here on the fallback model
+    // is one the fallback answered
+    const fallbackNoticeMiddleware = () =>
+      createMiddleware({
+        name: 'ModelFallbackNoticeMiddleware',
+        wrapModelCall: async (request, handler) => {
+          const result = await handler(request);
+          if (isFallback(request.model) && !fallbackNoticeSent) {
+            fallbackNoticeSent = true;
+            await opts.onModelFallback?.(
+              modelIdOf(model),
+              modelIdOf(fallbackModel),
+            );
+          }
+          return result;
+        },
+      });
     const sharedMiddleware = () => [
       createQuotaFallbackMiddleware({
         llmProxyService: this.llmProxyService,
@@ -179,6 +221,7 @@ export class CurriAgentService {
         fallbackModel,
         logger: this.logger,
       }),
+      fallbackNoticeMiddleware(),
       modelRetryMiddleware({
         maxRetries: 2,
         initialDelayMs: 1000,

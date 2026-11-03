@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ChatRole } from '@prisma/client';
 import type { AIMessage } from '@langchain/core/messages';
 import { ReplaySubject } from 'rxjs';
 import { LoggerService } from 'src/logger/logger.service';
@@ -9,6 +10,9 @@ import { UiActionQueueService } from './services/ui-action-queue.service';
 import { quotaEventEmitter, QuotaEvent } from '../utils/quota-event-emitter';
 import { randomUUID } from 'crypto';
 import { TodoService } from 'src/task-management/services/todo.service';
+import { ChatService } from 'src/chat/chat.service';
+import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
+import type { ThinkingLevel } from 'src/models-config/types';
 import { TokenUsage } from 'src/billing/dto/token-usage.dto';
 import { AgentUsageBillingService } from '../curri/billing/agent-usage-billing';
 import { CurriAgentService } from '../curri/curri-agent.service';
@@ -29,6 +33,8 @@ export class AgentStreamingService {
     private readonly uiActionQueue: UiActionQueueService,
     private readonly todoService: TodoService,
     private readonly usageBilling: AgentUsageBillingService,
+    private readonly chatService: ChatService,
+    private readonly llmProxyService: LlmProxyService,
   ) {}
 
   async executeAndStream(
@@ -46,6 +52,7 @@ export class AgentStreamingService {
     currentContext?: Record<string, unknown>,
     previousContext?: Record<string, unknown> | null,
     contextAlreadyAddedInSession?: boolean,
+    thinkingLevel?: ThinkingLevel,
   ): Promise<void> {
     this.logger.log(
       `Executing and streaming Curri for user ${authUserId} in session ${sessionId}.`,
@@ -190,6 +197,43 @@ export class AgentStreamingService {
         }
       };
 
+      // A system row in the chat: sent to the subscriber and saved
+      const emitEventRow = async (
+        content: string,
+        metadata: Record<string, unknown>,
+      ): Promise<void> => {
+        const row = {
+          auth0_user_id: authUserId,
+          session_id: sessionId,
+          role: ChatRole.SYSTEM,
+          content,
+          metadata,
+        };
+        subscriber.next(
+          JSON.stringify({
+            event: 'message',
+            data: {
+              ...row,
+              agent_type: null,
+              tier: 'supervisor',
+              agentName: 'Curri',
+            },
+          }),
+        );
+        try {
+          await this.chatService.addMessage(row);
+        } catch (error) {
+          this.logger.error(
+            `Failed to persist message: ${getErrorMessage(error)}`,
+            error instanceof Error ? error.stack : undefined,
+          );
+        }
+      };
+      const modelLabel = (id: string | undefined) =>
+        (id && this.llmProxyService.getModelMetadata(id)?.name) ||
+        id ||
+        'the model';
+
       const context = (initialState.context ?? {}) as Record<string, unknown>;
       const agent = (await this.curriAgent.createAgent({
         userId: authUserId,
@@ -198,11 +242,29 @@ export class AgentStreamingService {
         modelGroup,
         provider,
         emitUiAction,
-        onSummarizationCall: (message: AIMessage) =>
-          billExtraCall(
+        thinkingLevel,
+        onSummarizationCall: async (message: AIMessage) => {
+          await billExtraCall(
             this.usageBilling.extractUsage(message, modelName),
             `summary:${message.id ?? randomUUID()}`,
-          ),
+          );
+          await emitEventRow(
+            "Earlier messages were summarized to keep the conversation within the model's context.",
+            { type: 'context_summarized' },
+          );
+        },
+        onModelFallback: async (fromModelId, toModelId) => {
+          const from = modelLabel(fromModelId);
+          const to = modelLabel(toModelId);
+          await emitEventRow(
+            `Switched to ${to}: ${from} is over its usage limit.`,
+            {
+              type: 'model_fallback',
+              from_model: from,
+              to_model: to,
+            },
+          );
+        },
         onJobAnalysisUsage: (usage) =>
           billExtraCall(usage, `job-analysis:${randomUUID()}`),
       })) as unknown as {

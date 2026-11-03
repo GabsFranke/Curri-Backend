@@ -45,6 +45,7 @@ export class ModelsConfigService {
         useFor: fastMetadata?.useFor || 'Quick responses and routine tasks',
         maxContextLength: fastMetadata?.maxContextLength || 128000,
         supportsMedia: fastMetadata?.supportsMedia ?? true,
+        thinking: fastMetadata?.thinking,
       });
 
       // Add quality model
@@ -68,6 +69,7 @@ export class ModelsConfigService {
           qualityMetadata?.useFor || 'Complex reasoning and content generation',
         maxContextLength: qualityMetadata?.maxContextLength || 200000,
         supportsMedia: qualityMetadata?.supportsMedia ?? true,
+        thinking: qualityMetadata?.thinking,
       });
     }
 

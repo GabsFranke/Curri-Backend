@@ -1,4 +1,5 @@
 import { createMiddleware } from 'langchain';
+import { dropUnsignedReasoning } from './drop-unsigned-reasoning.util';
 import { filterMessagesForProvider } from './filter-messages-for-provider.util';
 import { liftToolImages } from './lift-tool-images.util';
 import {
@@ -15,7 +16,8 @@ export interface ProviderCompatOptions {
 
 /**
  * Provider fixes around each model call: the history sent is repaired and
- * filtered for the request's provider, the images tools returned reach the
+ * filtered for the request's provider (unsigned reasoning blocks dropped,
+ * see dropUnsignedReasoning), the images tools returned reach the
  * model as images, and a reply whose tool call was written as text, or has
  * broken arguments, becomes one the tool node can answer.
  */
@@ -25,7 +27,7 @@ export function createProviderCompatMiddleware(opts: ProviderCompatOptions) {
     wrapModelCall: async (request, handler) => {
       const messages = liftToolImages(
         filterMessagesForProvider(
-          repairToolCallHistory(request.messages),
+          dropUnsignedReasoning(repairToolCallHistory(request.messages)),
           opts.getProviderName(request.model),
         ),
         opts.supportsMedia(request.model),

@@ -27,6 +27,7 @@ export class MessageFactoryService {
       node?: string;
       namespace?: string[];
     },
+    extraMetadata?: Record<string, unknown>,
   ): AddChatMessageDto {
     const totalTokens =
       (tokenUsage?.promptTokens ?? 0) +
@@ -62,6 +63,7 @@ export class MessageFactoryService {
           context: contextMetadata.context,
           previousContext: contextMetadata.previousContext,
         }),
+        ...extraMetadata,
       },
       elapsed_time: elapsedTime,
       credits_used:
@@ -87,6 +89,7 @@ export class MessageFactoryService {
       context: Record<string, unknown>;
       previousContext?: Record<string, unknown> | null;
     },
+    extraMetadata?: Record<string, unknown>,
   ): AddChatMessageDto {
     // Extract user_facing_msg from args if present
     const args = toolCall.args as Record<string, unknown> | undefined;
@@ -121,6 +124,7 @@ export class MessageFactoryService {
           context: contextMetadata.context,
           previousContext: contextMetadata.previousContext,
         }),
+        ...extraMetadata,
       },
       elapsed_time: elapsedTime,
       credits_used:
@@ -144,6 +148,7 @@ export class MessageFactoryService {
       namespace?: string[];
     },
     contextMetadata?: Record<string, unknown>,
+    extraMetadata?: Record<string, unknown>,
   ): AddChatMessageDto {
     return {
       auth0_user_id: authUserId,
@@ -164,6 +169,7 @@ export class MessageFactoryService {
           namespace: hierarchicalMetadata.namespace,
         }),
         ...(contextMetadata && { context_metadata: contextMetadata }),
+        ...extraMetadata,
       },
       elapsed_time: elapsedTime,
       credits_used:

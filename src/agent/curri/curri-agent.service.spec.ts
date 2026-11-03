@@ -348,4 +348,103 @@ describe('CurriAgentService', () => {
       expect(seen).toEqual(['SUMMARY TEXT', 'REPLY TEXT']);
     });
   });
+  describe('thinking', () => {
+    const SONNET = 'us.anthropic.claude-sonnet-5-5';
+    const sonnet = () => {
+      const primary = fakeModel().respond(new AIMessage('Hello'));
+      Object.assign(primary, { model: SONNET });
+      return build(primary);
+    };
+
+    it('builds the model with the fields of the level sent', async () => {
+      const { service, llmProxyService } = sonnet();
+
+      await service.createAgent({ ...options, thinkingLevel: 'low' });
+
+      expect(llmProxyService.getChatModel).toHaveBeenLastCalledWith(
+        'quality',
+        undefined,
+        {
+          streaming: true,
+          additionalModelRequestFields: {
+            thinking: { type: 'adaptive', display: 'summarized' },
+            output_config: { effort: 'low' },
+          },
+        },
+      );
+    });
+
+    it('uses the default level when none is sent', async () => {
+      const { service, llmProxyService } = sonnet();
+
+      await service.createAgent(options);
+
+      expect(llmProxyService.getChatModel).toHaveBeenLastCalledWith(
+        'quality',
+        undefined,
+        expect.objectContaining({
+          additionalModelRequestFields: expect.objectContaining({
+            output_config: { effort: 'high' },
+          }),
+        }),
+      );
+    });
+
+    it('leaves a model with no thinking control and the fallback model alone', async () => {
+      const { service, llmProxyService } = build();
+
+      await service.createAgent({ ...options, thinkingLevel: 'low' });
+
+      expect(llmProxyService.getChatModel).toHaveBeenCalledTimes(1);
+      expect(llmProxyService.getFallbackChatModel).toHaveBeenCalledWith(
+        'quality',
+        { streaming: true },
+      );
+    });
+  });
+
+  describe('model fallback notice', () => {
+    const config = {
+      configurable: { thread_id: 'curri:session-1' },
+      context: { userId: 'user-1', sessionId: 'session-1' },
+    };
+    const throttled = () =>
+      Object.assign(new Error('Too many requests'), {
+        name: 'ThrottlingException',
+      });
+
+    it('reports a switch to the fallback model once', async () => {
+      const primary = fakeModel().respond(throttled());
+      Object.assign(primary, { model: 'primary-id' });
+      const fallback = fakeModel().respond(new AIMessage('From fallback'));
+      Object.assign(fallback, { model: 'fallback-id' });
+      const { service, llmProxyService } = build(primary);
+      llmProxyService.getFallbackChatModel.mockReturnValue(fallback);
+      llmProxyService.handleQuotaError.mockReturnValue({
+        shouldFallback: true,
+        fallbackProvider: 'gemini',
+      });
+      const onModelFallback = jest.fn().mockResolvedValue(undefined);
+      const agent = await service.createAgent({ ...options, onModelFallback });
+
+      await agent.invoke({ messages: [new HumanMessage('hi')] }, config);
+
+      expect(fallback.callCount).toBe(1);
+      expect(onModelFallback).toHaveBeenCalledTimes(1);
+      expect(onModelFallback).toHaveBeenCalledWith('primary-id', 'fallback-id');
+    });
+
+    it('reports nothing when the primary model answers', async () => {
+      const primary = fakeModel().respond(new AIMessage('Hello'));
+      const fallback = fakeModel().respond(new AIMessage('Unused'));
+      const { service, llmProxyService } = build(primary);
+      llmProxyService.getFallbackChatModel.mockReturnValue(fallback);
+      const onModelFallback = jest.fn();
+      const agent = await service.createAgent({ ...options, onModelFallback });
+
+      await agent.invoke({ messages: [new HumanMessage('hi')] }, config);
+
+      expect(onModelFallback).not.toHaveBeenCalled();
+    });
+  });
 });

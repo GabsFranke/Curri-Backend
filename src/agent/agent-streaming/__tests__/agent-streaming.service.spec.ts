@@ -19,6 +19,8 @@ describe('AgentStreamingService.executeAndStream', () => {
     removeTodoUpdateCallback: jest.fn(),
   };
   const usageBilling = { extractUsage: jest.fn(), billUsage: jest.fn() };
+  const chatService = { addMessage: jest.fn() };
+  const llmProxyService = { getModelMetadata: jest.fn() };
   let service: AgentStreamingService;
   let events: Array<{ event: string; data: unknown }>;
   let subscriber: ReplaySubject<string>;
@@ -40,6 +42,11 @@ describe('AgentStreamingService.executeAndStream', () => {
       'bedrock',
       'claude-x',
       4096,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'low',
     );
 
   beforeEach(() => {
@@ -56,6 +63,16 @@ describe('AgentStreamingService.executeAndStream', () => {
       uiActionQueue as never,
       todoService as never,
       usageBilling as never,
+      chatService as never,
+      llmProxyService as never,
+    );
+    chatService.addMessage.mockResolvedValue({ success: true });
+    llmProxyService.getModelMetadata.mockImplementation((id: string) =>
+      id === 'sonnet-id'
+        ? { name: 'Claude Sonnet' }
+        : id === 'haiku-id'
+          ? { name: 'Claude Haiku' }
+          : undefined,
     );
     usageBilling.extractUsage.mockReturnValue({
       model: 'claude-x',
@@ -80,6 +97,7 @@ describe('AgentStreamingService.executeAndStream', () => {
         taskId: 'task-1',
         modelGroup: 'fast',
         provider: 'bedrock',
+        thinkingLevel: 'low',
       }),
     );
     const [input, config] = agent.streamEvents.mock.calls[0] as [
@@ -143,6 +161,9 @@ describe('AgentStreamingService.executeAndStream', () => {
       onSummarizationCall: (message: AIMessage) => Promise<void>;
       onJobAnalysisUsage: (usage: unknown) => Promise<void>;
     };
+    type AllHooks = Hooks & {
+      onModelFallback: (from?: string, to?: string) => Promise<void>;
+    };
     const hooks = async (): Promise<Hooks> => {
       await execute();
       return curriAgent.createAgent.mock.calls[0][0] as Hooks;
@@ -162,6 +183,85 @@ describe('AgentStreamingService.executeAndStream', () => {
           taskId: 'task-1',
           userId: 'user-1',
           sessionId: 'session-1',
+        }),
+      );
+    });
+
+    // The subscriber is closed once the run ends, so rows are sent mid-run
+    const duringRun = async (use: (hooks: AllHooks) => Promise<void>) => {
+      curriStream.streamTurn.mockImplementation(async () => {
+        await use(curriAgent.createAgent.mock.calls[0][0] as AllHooks);
+      });
+      await execute();
+    };
+
+    it('saves and sends one system row for a summarization', async () => {
+      await duringRun(({ onSummarizationCall }) =>
+        onSummarizationCall(new AIMessage({ id: 'sum-1', content: 's' })),
+      );
+
+      const summarized = {
+        content:
+          "Earlier messages were summarized to keep the conversation within the model's context.",
+        metadata: { type: 'context_summarized' },
+      };
+      expect(chatService.addMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          auth0_user_id: 'user-1',
+          session_id: 'session-1',
+          role: 'SYSTEM',
+          ...summarized,
+        }),
+      );
+      const sent = events.find((e) => e.event === 'message');
+      expect(sent?.data).toMatchObject({
+        role: 'SYSTEM',
+        agent_type: null,
+        ...summarized,
+      });
+    });
+
+    it('still sends the row when saving it fails', async () => {
+      chatService.addMessage.mockRejectedValue(new Error('db down'));
+
+      await duringRun(({ onSummarizationCall }) =>
+        onSummarizationCall(new AIMessage({ id: 'sum-1', content: 's' })),
+      );
+
+      expect(events.some((e) => e.event === 'message')).toBe(true);
+      expect(logger.error).toHaveBeenCalled();
+    });
+
+    it('saves and sends a model_fallback row with display names', async () => {
+      await duringRun(({ onModelFallback }) =>
+        onModelFallback('sonnet-id', 'haiku-id'),
+      );
+
+      const expected = {
+        role: 'SYSTEM',
+        content:
+          'Switched to Claude Haiku: Claude Sonnet is over its usage limit.',
+        metadata: {
+          type: 'model_fallback',
+          from_model: 'Claude Sonnet',
+          to_model: 'Claude Haiku',
+        },
+      };
+      expect(chatService.addMessage).toHaveBeenCalledWith(
+        expect.objectContaining(expected),
+      );
+      expect(events.find((e) => e.event === 'message')?.data).toMatchObject({
+        ...expected,
+        agent_type: null,
+      });
+    });
+
+    it('falls back to the model ids when a model has no display name', async () => {
+      await duringRun(({ onModelFallback }) => onModelFallback('a-id', 'b-id'));
+
+      expect(chatService.addMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: 'Switched to b-id: a-id is over its usage limit.',
         }),
       );
     });
