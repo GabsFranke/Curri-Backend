@@ -18,13 +18,13 @@ const todoReadSchema = z.object({
         '- "completed": Show only completed todos\n' +
         '- "cancelled": Show only cancelled todos',
     )
-    .default('all'),
+    .optional(),
   include_details: z
     .boolean()
     .describe(
       'Include detailed information (owner, details field) for each todo',
     )
-    .default(true),
+    .optional(),
 });
 
 type TodoReadInput = z.infer<typeof todoReadSchema>;
@@ -66,13 +66,16 @@ The tool returns a formatted list of todos with their current status, owner, and
         // Validate input
         const validatedInput = todoReadSchema.parse(args);
 
+        const filter = validatedInput.filter ?? 'all';
+        const includeDetails = validatedInput.include_details ?? true;
+
         // Get all todos for the session
         const allTodos = await this.todoService.getTodos(this.sessionId);
 
         // Apply status filter
         let filteredTodos = allTodos;
-        if (validatedInput.filter !== 'all') {
-          const statusFilter = validatedInput.filter.toUpperCase();
+        if (filter !== 'all') {
+          const statusFilter = filter.toUpperCase();
           filteredTodos = allTodos.filter(
             (todo) => todo.status === statusFilter,
           );
@@ -81,12 +84,12 @@ The tool returns a formatted list of todos with their current status, owner, and
         // Format response
         const response = this.formatTodoList(
           filteredTodos,
-          validatedInput.filter,
-          validatedInput.include_details,
+          filter,
+          includeDetails,
         );
 
         this.logger.debug(
-          `read_todo completed: found ${filteredTodos.length} todos (filter: ${validatedInput.filter})`,
+          `read_todo completed: found ${filteredTodos.length} todos (filter: ${filter})`,
         );
 
         return response;

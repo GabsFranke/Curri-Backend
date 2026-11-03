@@ -62,6 +62,14 @@ export const itemMetadataSchema = z
   })
   .passthrough();
 
+/**
+ * itemMetadataSchema as a required field of a tool schema. Wrapped in z.lazy
+ * because langchain forces a required z.object field to additionalProperties:
+ * false when it binds the tool, which tells the model extra metadata keys are
+ * not allowed. A lazy field keeps the passthrough, so the JSON schema allows them.
+ */
+export const itemMetadataToolField = z.lazy(() => itemMetadataSchema);
+
 /** One row of the About Me Details list, e.g. Work authorization: EU citizen. */
 export const profileDetailSchema = z.object({
   key: z

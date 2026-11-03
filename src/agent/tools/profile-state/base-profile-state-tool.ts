@@ -11,6 +11,7 @@ import {
   setResourceArtifact,
   isValidResourceId,
 } from '../shared/artifact-management.util';
+import { serializePerKey } from '../shared/serialize-per-key.util';
 import {
   getToolState,
   type ToolRuntimeConfig,
@@ -109,8 +110,12 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
             }
           }
 
-          // Execute the tool-specific operation
-          const { summary, uiAction } = await this.executeOperation(args);
+          // Execute the tool-specific operation. It reads the draft, merges
+          // and writes it, so parallel calls for one user take turns.
+          const { summary, uiAction } = await serializePerKey(
+            this.auth0UserId,
+            () => this.executeOperation(args),
+          );
 
           // Emit UI action via callback if available
           if (emitUiAction) {

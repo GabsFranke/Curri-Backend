@@ -18,7 +18,7 @@ const todoWriteSchema = z.object({
         '- "create": Add new todos (fails if todo ID already exists)\n' +
         '- "update": Update existing todos (fails if todo ID does not exist)',
     )
-    .default('create'),
+    .optional(),
   todos: z
     .array(
       z
@@ -107,7 +107,7 @@ Note: To restart planning, cancel existing todos and create new ones. Do not try
       schema: todoWriteSchema,
       func: async (args: TodoWriteInput): Promise<string> => {
         this.logger.debug(
-          `write_todo called for session ${this.sessionId} with ${args.todos.length} todos (operation: ${args.operation})`,
+          `write_todo called for session ${this.sessionId} with ${args.todos.length} todos (operation: ${args.operation ?? 'create'})`,
         );
 
         const userFacingMsg = args.user_facing_msg;
@@ -118,6 +118,8 @@ Note: To restart planning, cancel existing todos and create new ones. Do not try
 
         // Validate input
         const validatedInput = todoWriteSchema.parse(args);
+
+        const operation = validatedInput.operation ?? 'create';
 
         // Convert to TodoItem format
         const todoItems: TodoItem[] = validatedInput.todos.map((todo) => {
@@ -135,13 +137,13 @@ Note: To restart planning, cancel existing todos and create new ones. Do not try
         const updatedTodos = await this.todoService.writeTodos(
           this.sessionId,
           todoItems,
-          validatedInput.operation,
+          operation,
         );
 
         // Format response
         const response = this.formatSuccessResponse(
           updatedTodos,
-          validatedInput.operation,
+          operation,
           userFacingMsg,
         );
 

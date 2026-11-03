@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { toJsonSchema } from '@langchain/core/utils/json_schema';
 import { BulkAddSectionMetadataTool } from './bulk-add-section-metadata.tool';
 import { BulkUpdateSectionMetadataTool } from './bulk-update-section-metadata.tool';
 import { BulkAddAboutMeMetadataTool } from './bulk-add-about-me-metadata.tool';
@@ -189,9 +189,15 @@ describe('metadata tools with typed facts', () => {
       new BulkAddAboutMeMetadataTool(profileVersionService, 'user-1'),
       new BulkUpdateAboutMeMetadataTool(profileVersionService, 'user-1'),
     ]) {
-      const metadata = (tool.schema as z.ZodObject).shape
-        .metadata as z.ZodObject;
-      expect(metadata.shape).not.toHaveProperty('details');
+      const metadata = (
+        toJsonSchema(tool.schema as never) as {
+          properties: Record<
+            string,
+            { properties: object; description: string }
+          >;
+        }
+      ).properties.metadata;
+      expect(metadata.properties).not.toHaveProperty('details');
       expect(metadata.description).toContain('"Work authorization"');
       expect(metadata.description).not.toContain('"details"');
     }

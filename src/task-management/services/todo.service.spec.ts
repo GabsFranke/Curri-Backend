@@ -173,6 +173,53 @@ describe('TodoService', () => {
       ).rejects.toThrow('Parent todo 1 not found');
     });
 
+    it('tells the model what to do when creating an id that already exists', async () => {
+      repository.findBySessionAndTodoId.mockResolvedValue(mockTodo('1'));
+
+      await expect(
+        service.writeTodos(
+          'session-123',
+          [{ id: '1', content: 'Again' }],
+          'create',
+        ),
+      ).rejects.toThrow(
+        'Todo 1 already exists. Use operation "update" to change it, or pick a new id.',
+      );
+    });
+
+    it('tells the model what to do when updating a missing id', async () => {
+      repository.findBySessionAndTodoId.mockResolvedValue(null);
+
+      await expect(
+        service.writeTodos(
+          'session-123',
+          [{ id: '7', status: 'completed' }],
+          'update',
+        ),
+      ).rejects.toThrow(
+        'Todo 7 not found. Use operation "create" to add it first, or call read_todo',
+      );
+    });
+
+    it('says how to fix a missing parent and a bad id', async () => {
+      repository.findBySessionAndTodoId.mockResolvedValue(null);
+
+      await expect(
+        service.writeTodos(
+          'session-123',
+          [{ id: '2.1', content: 'Orphan' }],
+          'create',
+        ),
+      ).rejects.toThrow('Create todo 2 first');
+      await expect(
+        service.writeTodos(
+          'session-123',
+          [{ id: 'x', content: 'Bad' }],
+          'create',
+        ),
+      ).rejects.toThrow('Use numbers separated by dots');
+    });
+
     it('should throw error when creating new todo without content', async () => {
       const todos: TodoItem[] = [{ id: '1', status: 'pending' }];
 

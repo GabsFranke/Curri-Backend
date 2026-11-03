@@ -3,7 +3,7 @@ import { createUiAction } from '../../../dto/ui-action.factory';
 import { BaseMetadataTool } from './base-metadata-tool';
 import {
   droppedEvidenceNote,
-  itemMetadataSchema,
+  itemMetadataToolField,
 } from '../../../../profile-data/schemas/item-metadata.schema';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import { CreatorType } from '@prisma/client';
@@ -24,7 +24,7 @@ const bulkAddSectionMetadataSchema = z.object({
   canonicalId: z
     .string()
     .describe('The canonical ID of the specific item in the section'),
-  metadata: itemMetadataSchema.describe(
+  metadata: itemMetadataToolField.describe(
     'Metadata as object with key-value pairs to add to the item. ' +
       'Keys are field names (e.g., "technologies", "skills"), values can be any JSON type. ' +
       '"technologies" and "skills" are string arrays. "evidence" has one entry per highlight: ' +

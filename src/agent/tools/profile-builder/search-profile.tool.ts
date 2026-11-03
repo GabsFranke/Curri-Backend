@@ -38,7 +38,6 @@ Returns: Top 5 most relevant profile items with similarity scores.`,
         limit: z
           .number()
           .optional()
-          .default(5)
           .describe('Maximum results (default 5, max 20)'),
         user_facing_msg: z
           .string()

@@ -259,7 +259,7 @@ describe('TodoWriteTool', () => {
     it('should throw invalid hierarchical ID format errors', async () => {
       mockTodoService.writeTodos.mockRejectedValue(
         new Error(
-          'Invalid todo ID format: abc. Must be hierarchical like "1", "1.1", "1.2.1"',
+          'Invalid todo ID format: abc. Use numbers separated by dots, like "1", "1.1", "1.2.1".',
         ),
       );
 
