@@ -216,6 +216,67 @@ describe('UsersService', () => {
         errorMessage,
       );
     });
+
+    describe('unique violation on create (Prisma 7 adapter-pg error shape)', () => {
+      // Prisma 7's adapter reports no meta.target: only the driver error.
+      const uniqueViolation = () =>
+        new Prisma.PrismaClientKnownRequestError(
+          'Unique constraint failed on the constraint: `app_users_email_key`',
+          {
+            code: 'P2002',
+            clientVersion: '7.10.1',
+            meta: {
+              driverAdapterError: {
+                cause: {
+                  originalCode: '23505',
+                  kind: 'UniqueConstraintViolation',
+                  constraint: { index: 'app_users_email_key' },
+                  table: 'app_users',
+                },
+              },
+              modelName: 'AppUser',
+            },
+          },
+        );
+
+      it('returns the user holding the email when the Auth0 id is new', async () => {
+        const existing = { ...userMock, auth0_user_id: 'google-oauth2|other' };
+        prisma.appUser.findUnique
+          .mockResolvedValueOnce(null) // initial lookup by Auth0 id
+          .mockResolvedValueOnce(null) // after the conflict, by Auth0 id
+          .mockResolvedValueOnce(existing); // by email
+        prisma.appUser.create.mockRejectedValue(uniqueViolation());
+
+        const result = await service.findOrCreate(auth0UserId, email);
+
+        expect(result).toBe(existing);
+        expect(prisma.appUser.findUnique).toHaveBeenLastCalledWith({
+          where: { email },
+        });
+      });
+
+      it('returns the row a concurrent request created for the same Auth0 id', async () => {
+        prisma.appUser.findUnique
+          .mockResolvedValueOnce(null) // initial lookup
+          .mockResolvedValueOnce(userMock); // after the conflict, by Auth0 id
+        prisma.appUser.create.mockRejectedValue(uniqueViolation());
+
+        const result = await service.findOrCreate(auth0UserId, email);
+
+        expect(result).toBe(userMock);
+        expect(prisma.appUser.findUnique).toHaveBeenCalledTimes(2);
+      });
+
+      it('rethrows when neither the Auth0 id nor the email is found', async () => {
+        const error = uniqueViolation();
+        prisma.appUser.findUnique.mockResolvedValue(null);
+        prisma.appUser.create.mockRejectedValue(error);
+
+        await expect(service.findOrCreate(auth0UserId, email)).rejects.toBe(
+          error,
+        );
+      });
+    });
   });
 
   // Basic test for findByAuth0Id

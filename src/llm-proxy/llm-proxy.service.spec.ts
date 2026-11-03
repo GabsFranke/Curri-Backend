@@ -116,7 +116,7 @@ describe('LlmProxyService', () => {
       expect(ChatOpenAI).toHaveBeenCalledWith({
         streaming: true,
         modelName: 'gpt-3.5-turbo',
-        openAIApiKey: 'test-openai-key',
+        apiKey: 'test-openai-key',
       });
       expect(model).toBe(mockOpenAIInstance);
     });

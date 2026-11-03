@@ -88,44 +88,38 @@ export class UsersService {
         createError instanceof Prisma.PrismaClientKnownRequestError &&
         createError.code === 'P2002' // Unique constraint violation
       ) {
-        // Check which field caused the conflict
-        const target = (createError.meta?.target as string[]) || [];
+        // Prisma 7's pg adapter reports no `meta.target`, so don't ask which
+        // field conflicted: a concurrent request that won the race has the
+        // Auth0 id, an existing account has the email.
+        user = await this.prisma.appUser.findUnique({
+          where: { auth0_user_id: auth0UserId },
+        });
 
-        if (target.includes('email')) {
+        if (user) {
+          // Auth0 ID conflict - race condition
+          this.logger.debug(
+            `Race condition detected during create for Auth0 ID ${auth0UserId}, fetching existing user`,
+          );
+          // Don't call bonus service here - the request that created the user will handle it
+          return user;
+        }
+
+        user = await this.prisma.appUser.findUnique({
+          where: { email: email },
+        });
+
+        if (user) {
           // Email already exists - user is trying to login with a different auth method
           this.logger.warn(
             `User with email ${email} already exists but with different Auth0 ID. ` +
               `This typically happens when a user switches authentication methods (e.g., email to Google OAuth). ` +
               `Current Auth0 ID: ${auth0UserId}`,
           );
-
-          // Fetch the existing user by email
-          user = await this.prisma.appUser.findUnique({
-            where: { email: email },
-          });
-
-          if (user) {
-            this.logger.warn(
-              `Returning existing user (Auth0 ID: ${user.auth0_user_id}) for new Auth0 ID: ${auth0UserId}. ` +
-                `User should link their accounts in Auth0 or use account linking flow.`,
-            );
-            return user;
-          }
-        } else if (target.includes('auth0_user_id')) {
-          // Auth0 ID conflict - race condition
-          this.logger.debug(
-            `Race condition detected during create for Auth0 ID ${auth0UserId}, fetching existing user`,
+          this.logger.warn(
+            `Returning existing user (Auth0 ID: ${user.auth0_user_id}) for new Auth0 ID: ${auth0UserId}. ` +
+              `User should link their accounts in Auth0 or use account linking flow.`,
           );
-
-          // Fetch the user that was created by the concurrent request
-          user = await this.prisma.appUser.findUnique({
-            where: { auth0_user_id: auth0UserId },
-          });
-
-          if (user) {
-            // Don't call bonus service here - the request that created the user will handle it
-            return user;
-          }
+          return user;
         }
 
         // This shouldn't happen, but if we can't find the user, log and throw

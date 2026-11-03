@@ -4,13 +4,27 @@ import { pgConnectionString } from '../common/utils/pg-connection.utils';
 
 /**
  * Prisma 6's pool behavior on `pg`, whose own defaults wait forever for a
- * connection and close idle ones after 10 s: the values Prisma's v7
- * upgrade guide gives to match v6.
+ * connection and close idle ones after 10 s. Prisma 6 waited 10 s for a
+ * pool slot (`pool_timeout`), which the transaction waits in the jobs
+ * services assume; `pg` counts slot wait and connect in one timeout.
  */
 const PRISMA_6_POOL: PoolConfig = {
-  connectionTimeoutMillis: 5_000,
+  connectionTimeoutMillis: 10_000,
   idleTimeoutMillis: 300_000,
 };
+
+/**
+ * Connections per pool: Prisma 6 used cpus * 2 + 1, about 5 on a 2 vCPU
+ * Cloud Run instance, where `pg` would default to 10. Read from the
+ * environment here, not from the Nest config, because scripts outside Nest
+ * build adapters too.
+ */
+const DEFAULT_MAX_CONNECTIONS = 5;
+
+function maxConnections(): number {
+  const configured = Number.parseInt(process.env.DB_MAX_CONNECTIONS ?? '', 10);
+  return configured > 0 ? configured : DEFAULT_MAX_CONNECTIONS;
+}
 
 /**
  * Every session in UTC. Prisma 7 binds a `Date` as UTC wall time with no
@@ -33,6 +47,7 @@ export function prismaAdapter(
 ): PrismaPg {
   return new PrismaPg({
     ...PRISMA_6_POOL,
+    max: maxConnections(),
     options: UTC_SESSION,
     ...pool,
     connectionString: databaseUrl ? pgConnectionString(databaseUrl) : undefined,
