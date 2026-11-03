@@ -8,13 +8,19 @@ import { getErrorMessage } from 'src/common/utils/error.utils';
 import { MessageFactoryService } from '../../agent-streaming/services/message-factory.service';
 import { extractTextContent } from '../../utils/tool-call-detection.util';
 import { AgentUsageBillingService } from '../billing/agent-usage-billing';
+import { CallBlocks, type RawStreamEvent } from './call-blocks';
 import { imageBlocks, toPreviewImages } from './preview-images.util';
 
-/** One model call: its text and reasoning deltas, and the finished message. */
+/**
+ * One model call: its text and reasoning deltas, and the finished message. It
+ * is also an iterable of the call's raw events, which the block events come
+ * from.
+ */
 export interface CurriMessageStream {
   text: AsyncIterable<string>;
   reasoning?: AsyncIterable<string>;
   output: PromiseLike<AIMessage>;
+  [Symbol.asyncIterator]?: () => AsyncIterator<RawStreamEvent>;
 }
 
 export interface CurriToolCallStream {
@@ -219,6 +225,10 @@ interface TurnContext extends CurriTurnOptions {
   reasoning: Map<string, PendingReasoning>;
   /** The `task` calls that have not returned yet. */
   openTasks: Set<string>;
+  /** Model calls started so far, for `callId`. */
+  modelCalls: number;
+  /** By tool call id: the model call that wrote it, and its block index. */
+  toolBlocks: Map<string, { callId: string; blockIndex?: number }>;
   billed: Set<string>;
   abortRace: Promise<never>;
 }
@@ -266,6 +276,8 @@ export class CurriStreamService {
       gates: new Map(),
       reasoning: new Map(),
       openTasks: new Set(),
+      modelCalls: 0,
+      toolBlocks: new Map(),
       billed: new Set(),
       abortRace,
     };
@@ -361,13 +373,32 @@ export class CurriStreamService {
     scope: Scope,
   ): Promise<void> {
     const isCurri = scope.agentName === CURRI;
+    const callId = `${ctx.taskId}:${++ctx.modelCalls}`;
+    const blocks = new CallBlocks(
+      callId,
+      {
+        name: scope.agentName,
+        parentToolCallId: scope.parentToolCallId ?? null,
+      },
+      isCurri,
+      (event, data) => this.emitEvent(ctx, event, data),
+    );
     // Only Curri talks to the user; a started Curri's text is its report, and
     // its reasoning is saved but not streamed
     const [, streamed] = await Promise.all([
       isCurri ? this.streamText(ctx, message.text) : undefined,
       this.streamReasoning(ctx, message.reasoning, isCurri),
+      this.streamBlocks(ctx, message, blocks),
     ]);
     const output = await Promise.race([message.output, ctx.abortRace]);
+    for (const [id, blockIndex] of blocks.toolCalls) {
+      ctx.toolBlocks.set(id, { callId, blockIndex });
+    }
+    for (const id of toolCallIds(output)) {
+      if (!ctx.toolBlocks.has(id)) {
+        ctx.toolBlocks.set(id, { callId });
+      }
+    }
     await this.billCall(ctx, output, scope.agentName);
     // A call cut off mid-stream has no finish reason and no usage: its
     // partial text is not a reply, and the retry that follows is
@@ -381,7 +412,7 @@ export class CurriStreamService {
       : undefined;
     const onTextRow =
       isCurri && finished
-        ? await this.saveAgentText(ctx, scope, output, reasoning)
+        ? await this.saveAgentText(ctx, scope, output, callId, reasoning)
         : false;
     const toolIds = toolCallIds(output);
     if (reasoning && finished && !onTextRow) {
@@ -394,11 +425,63 @@ export class CurriStreamService {
       } else if (!extractTextContent(output)) {
         // An empty reply: no other row would carry its reasoning, so it gets a
         // row with no text and is still there after a reload
-        await this.saveAgentRow(ctx, scope, output, '', reasoning);
+        await this.saveAgentRow(ctx, scope, output, callId, '', reasoning);
       }
     }
     for (const id of toolIds) {
       this.gate(ctx, id).release();
+    }
+  }
+
+  /**
+   * Sends the block events of a call from its raw events. It never throws: the
+   * events are for the screen, and the turn must not fail or wait on them.
+   */
+  private async streamBlocks(
+    ctx: TurnContext,
+    message: CurriMessageStream,
+    blocks: CallBlocks,
+  ): Promise<void> {
+    if (typeof message[Symbol.asyncIterator] !== 'function') {
+      return;
+    }
+    try {
+      for await (const event of message as AsyncIterable<RawStreamEvent>) {
+        try {
+          blocks.feed(event);
+        } catch (error) {
+          this.logger.warn(
+            `Could not send a block event of task ${ctx.taskId}: ${getErrorMessage(error)}`,
+          );
+        }
+      }
+    } catch (error) {
+      // The same failure reaches the turn through the call's output
+      this.logger.warn(
+        `The event stream of a model call of task ${ctx.taskId} failed: ${getErrorMessage(error)}`,
+      );
+    }
+    try {
+      blocks.end();
+    } catch (error) {
+      this.logger.warn(
+        `Could not end the blocks of task ${ctx.taskId}: ${getErrorMessage(error)}`,
+      );
+    }
+  }
+
+  /** Sends one SSE event. A failure is logged, never thrown. */
+  private emitEvent(
+    ctx: TurnContext,
+    event: string,
+    data: Record<string, unknown>,
+  ): void {
+    try {
+      ctx.subscriber.next(JSON.stringify({ event, data }));
+    } catch (error) {
+      this.logger.warn(
+        `Could not send ${event} of task ${ctx.taskId}: ${getErrorMessage(error)}`,
+      );
     }
   }
 
@@ -408,7 +491,7 @@ export class CurriStreamService {
   ): Promise<void> {
     for await (const text of texts) {
       if (text) {
-        ctx.subscriber.next(JSON.stringify({ event: 'token', data: { text } }));
+        this.emitEvent(ctx, 'token', { text });
       }
     }
   }
@@ -436,9 +519,7 @@ export class CurriStreamService {
       first ||= last;
       text += delta;
       if (send) {
-        ctx.subscriber.next(
-          JSON.stringify({ event: 'reasoning', data: { text: delta } }),
-        );
+        this.emitEvent(ctx, 'reasoning', { text: delta });
       }
     }
     return text
@@ -553,6 +634,7 @@ export class CurriStreamService {
     ctx: TurnContext,
     scope: Scope,
     message: AIMessage,
+    callId: string,
     reasoning?: PendingReasoning['metadata'],
   ): Promise<boolean> {
     // Reasoning blocks and tool calls are dropped; only the text is kept
@@ -560,7 +642,7 @@ export class CurriStreamService {
     if (!text) {
       return false;
     }
-    await this.saveAgentRow(ctx, scope, message, text, reasoning);
+    await this.saveAgentRow(ctx, scope, message, callId, text, reasoning);
     return true;
   }
 
@@ -568,6 +650,7 @@ export class CurriStreamService {
     ctx: TurnContext,
     scope: Scope,
     message: AIMessage,
+    callId: string,
     text: string,
     reasoning?: PendingReasoning['metadata'],
   ): Promise<void> {
@@ -585,7 +668,12 @@ export class CurriStreamService {
       ctx.state.credits,
       this.takeContextMetadata(ctx),
       { tier, agentName, node: 'model_request' },
-      { ...this.parentMetadata(scope), ...reasoning },
+      {
+        ...this.parentMetadata(scope),
+        ...reasoning,
+        call_id: callId,
+        key: `${callId}:text`,
+      },
     );
     await this.emitAndSave(ctx, row, tier, agentName);
   }
@@ -616,6 +704,7 @@ export class CurriStreamService {
         scope.messagesDone,
         ctx.abortRace,
       ]);
+      const block = ctx.toolBlocks.get(call.callId);
       const pending = ctx.reasoning.get(call.callId);
       const reasoning =
         pending && !pending.taken ? pending.metadata : undefined;
@@ -635,6 +724,11 @@ export class CurriStreamService {
           ...this.parentMetadata(scope),
           ...(folder && { skill: folder }),
           ...reasoning,
+          ...(block && { call_id: block.callId }),
+          ...(block?.blockIndex !== undefined && {
+            block_index: block.blockIndex,
+          }),
+          key: call.callId,
         },
       );
       await this.emitAndSave(ctx, row, tier, agentName);
@@ -649,7 +743,11 @@ export class CurriStreamService {
       }
       const unwrapped = unwrapOutput(output);
       errored ||= unwrapped.errored;
-      const extra: Record<string, unknown> = this.parentMetadata(scope);
+      const extra: Record<string, unknown> = {
+        ...this.parentMetadata(scope),
+        ...(block && { call_id: block.callId }),
+        key: call.callId,
+      };
       let content = this.stringify(unwrapped.value);
       const pages = imageBlocks(unwrapped.value);
       if (pages.length > 0) {
@@ -750,9 +848,7 @@ export class CurriStreamService {
     tier: string,
     agentName: string,
   ): Promise<void> {
-    ctx.subscriber.next(
-      JSON.stringify({ event: 'message', data: { ...row, tier, agentName } }),
-    );
+    this.emitEvent(ctx, 'message', { ...row, tier, agentName });
     try {
       await this.chatService.addMessage(row);
     } catch (error) {

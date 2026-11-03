@@ -4,7 +4,7 @@ import {
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
-import { ReplaySubject } from 'rxjs';
+import { TaskEventStream } from './task-event-stream';
 import { AgentTask, TaskStatus, ActiveTaskInfo } from './task.interface';
 import { PrismaService } from 'src/database/prisma.service';
 import { Prisma } from '@prisma/client';
@@ -63,7 +63,7 @@ export class TaskManagementService implements OnModuleInit {
     });
 
     const abortController = new AbortController();
-    const stream = new ReplaySubject<string>(100); // Buffer last 100 events
+    const stream = new TaskEventStream();
 
     const task: AgentTask = {
       taskId: dbTask.id,
