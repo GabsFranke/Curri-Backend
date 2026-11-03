@@ -330,6 +330,17 @@ export class FeedQueryDto {
   excludeWorldwide?: boolean;
 
   @ApiPropertyOptional({
+    description:
+      "'true' = with eligibleCountries, also keep remote postings whose reach is unknown",
+    type: String,
+    enum: ['true', 'false'],
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  includeUnknownReach?: boolean;
+
+  @ApiPropertyOptional({
     description: `Comma-separated provider source ids, at most ${MAX_FEED_SOURCES}`,
     type: String,
     example: 'himalayas,jobicy',

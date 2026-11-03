@@ -611,10 +611,37 @@ describe('JobsFeedController (HTTP)', () => {
       });
     });
 
+    it('parses includeUnknownReach into the eligibility condition', async () => {
+      await request(app.getHttpServer())
+        .get(`${BASE}/feed`)
+        .query({ eligibleCountries: 'ar', includeUnknownReach: 'true' })
+        .set(auth)
+        .expect(200);
+
+      const args = prisma.userJobState.findMany.mock.calls[0][0];
+      expect(args.where.AND).toContainEqual({
+        posting: {
+          OR: [
+            {
+              remote_scope: 'restricted',
+              location_restrictions: { hasSome: ['AR'] },
+            },
+            { remote_scope: 'worldwide' },
+            { remote_scope: 'unknown' },
+            { remote_scope: null, country: { in: ['AR'] } },
+          ],
+        },
+      });
+    });
+
     it.each([
       ['an unknown country', { eligibleCountries: 'AR,ZZ' }],
       ['a country name', { eligibleCountries: 'Argentina' }],
       ['an excludeWorldwide that is not true/false', { excludeWorldwide: '1' }],
+      [
+        'an includeUnknownReach that is not true/false',
+        { includeUnknownReach: '1' },
+      ],
     ])('answers 400 for %s', async (_label, query) => {
       await request(app.getHttpServer())
         .get(`${BASE}/feed`)

@@ -309,6 +309,23 @@ describe('buildFeedQuery', () => {
         },
       ],
       [
+        'eligibleCountries with includeUnknownReach also keeps unknown reach',
+        { eligibleCountries: ['AR'], includeUnknownReach: true },
+        {
+          posting: {
+            OR: [
+              {
+                remote_scope: 'restricted',
+                location_restrictions: { hasSome: ['AR'] },
+              },
+              { remote_scope: 'worldwide' },
+              { remote_scope: 'unknown' },
+              { remote_scope: null, country: { in: ['AR'] } },
+            ],
+          },
+        },
+      ],
+      [
         'excludeWorldwide alone drops worldwide postings only',
         { excludeWorldwide: true },
         {
@@ -334,6 +351,7 @@ describe('buildFeedQuery', () => {
       ['an empty match tier list', { matchTiers: [] }],
       ['an empty country list', { eligibleCountries: [] }],
       ['excludeWorldwide false', { excludeWorldwide: false }],
+      ['includeUnknownReach without countries', { includeUnknownReach: true }],
       [
         'salaryRequired and hideStale false',
         { salaryRequired: false, hideStale: false },
@@ -809,6 +827,23 @@ describe('feed flags', () => {
     it('is null without countries and without excludeWorldwide', () => {
       expect(eligibilityCondition(undefined, undefined)).toBeNull();
       expect(eligibilityCondition([], false)).toBeNull();
+      expect(eligibilityCondition(undefined, undefined, true)).toBeNull();
+    });
+
+    it('adds unknown reach to the countries with includeUnknownReach', () => {
+      expect(eligibilityCondition(['AR'], false, true)).toEqual({
+        posting: {
+          OR: [
+            {
+              remote_scope: 'restricted',
+              location_restrictions: { hasSome: ['AR'] },
+            },
+            { remote_scope: 'worldwide' },
+            { remote_scope: 'unknown' },
+            { remote_scope: null, country: { in: ['AR'] } },
+          ],
+        },
+      });
     });
   });
 

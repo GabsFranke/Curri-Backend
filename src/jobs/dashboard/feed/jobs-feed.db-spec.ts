@@ -1445,6 +1445,25 @@ describe('jobs feed on a real database (5899)', () => {
       ]);
     });
 
+    it('includeUnknownReach adds remote postings of unknown reach to the countries, and changes nothing without them', async () => {
+      expect(
+        await reachFeed({
+          eligibleCountries: ['AR'],
+          includeUnknownReach: true,
+        }),
+      ).toEqual(['R1', 'R3', 'R4', 'R5', 'R8', 'R9']);
+      expect(
+        await reachFeed({
+          eligibleCountries: ['AR'],
+          excludeWorldwide: true,
+          includeUnknownReach: true,
+        }),
+      ).toEqual(['R1', 'R4', 'R5', 'R8']);
+      expect(await reachFeed({ includeUnknownReach: true })).toEqual(
+        await reachFeed({}),
+      );
+    });
+
     it('an expired posting is stale: flagged and dropped by hideStale', async () => {
       const page = await feed.getFeed(REACH, { limit: 50 });
       const stale = page.items

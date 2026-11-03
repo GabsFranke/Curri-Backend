@@ -132,6 +132,16 @@ describe('JobSearchFiltersDto', () => {
     expect(value.excludeWorldwide).toBe(true);
   });
 
+  it('parses includeUnknownReach', async () => {
+    const { value, errors } = await check(JobSearchFiltersDto, {
+      eligibleCountries: ['ar'],
+      includeUnknownReach: 'true',
+    });
+
+    expect(errors).toEqual([]);
+    expect(value.includeUnknownReach).toBe(true);
+  });
+
   it('accepts 20 terms once 21 items are deduplicated', async () => {
     const terms = Array.from({ length: 20 }, (_v, i) => `term ${i}`);
 
@@ -177,6 +187,7 @@ describe('JobSearchFiltersDto', () => {
       ['AR', 'BR', 'CL', 'PE', 'UY', 'PY', 'BO', 'CO', 'EC', 'VE', 'MX'],
     ],
     ['excludeWorldwide', 'yes'],
+    ['includeUnknownReach', 'yes'],
     ['matchTier', 'strong'],
     ['age', 'all'],
     ['unknownKey', 1],
@@ -241,6 +252,7 @@ describe('FeedQueryDto', () => {
       locations: ['São   Paulo'],
       eligibleCountries: 'ar, BR,AR',
       excludeWorldwide: 'true',
+      includeUnknownReach: 'true',
     });
 
     expect(errors).toEqual([]);
@@ -270,6 +282,7 @@ describe('FeedQueryDto', () => {
       locations: ['São Paulo'],
       eligibleCountries: ['AR', 'BR'],
       excludeWorldwide: true,
+      includeUnknownReach: true,
     });
   });
 
@@ -349,6 +362,7 @@ describe('FeedQueryDto', () => {
     ['eligibleCountries', 'AR,ZZ'],
     ['eligibleCountries', 'AR,BR,CL,PE,UY,PY,BO,CO,EC,VE,MX'],
     ['excludeWorldwide', '1'],
+    ['includeUnknownReach', '1'],
     ['stack', 'yes'],
     ['stack', '1'],
     ['stackKey', ''],

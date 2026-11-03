@@ -540,6 +540,7 @@ describe('toSearchFiltersDto', () => {
       sources: ['fixture'],
       eligibleCountries: ['AR', 'BR'],
       excludeWorldwide: true,
+      includeUnknownReach: true,
     };
 
     expect(toSearchFiltersDto(filters)).toEqual(filters);
@@ -550,6 +551,7 @@ describe('toSearchFiltersDto', () => {
       toSearchFiltersDto({
         eligibleCountries: ['ar', 'AR', 'ZZ', 7, 'Argentina', 'br'],
         excludeWorldwide: 'yes',
+        includeUnknownReach: 'yes',
       }),
     ).toEqual({ eligibleCountries: ['AR', 'BR'] });
     expect(

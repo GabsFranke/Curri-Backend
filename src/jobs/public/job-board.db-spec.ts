@@ -751,6 +751,10 @@ describe('the public job board on a real database (5899)', () => {
       'eligible countries, worldwide excluded',
       { eligibleCountries: ['AR'], excludeWorldwide: true },
     ],
+    [
+      'eligible countries, unknown reach included',
+      { eligibleCountries: ['AR'], includeUnknownReach: true },
+    ],
     ['posted within a week', { datePosted: 'week' }],
     ['hide stale', { hideStale: true }],
     [

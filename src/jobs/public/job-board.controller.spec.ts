@@ -147,7 +147,7 @@ describe('JobBoardController (HTTP)', () => {
 
     it('passes the posting filters, sort, paging and stacks on', async () => {
       await get(
-        '/feed?remote=true&employmentTypes=FULLTIME&seniorities=senior,mid&maxYearsExperience=3&salaryMin=50000&salaryCurrency=usd&salaryPeriod=year&salaryRequired=true&datePosted=week&hideStale=true&titleIncludes=React&excludeCompanies=Globex&eligibleCountries=AR&excludeWorldwide=false&sort=posted&page=2&limit=50&stack=true&stackKey=acme',
+        '/feed?remote=true&employmentTypes=FULLTIME&seniorities=senior,mid&maxYearsExperience=3&salaryMin=50000&salaryCurrency=usd&salaryPeriod=year&salaryRequired=true&datePosted=week&hideStale=true&titleIncludes=React&excludeCompanies=Globex&eligibleCountries=AR&excludeWorldwide=false&includeUnknownReach=true&sort=posted&page=2&limit=50&stack=true&stackKey=acme',
       ).expect(200);
 
       expect(board.getFeed.mock.calls[0][0]).toEqual({
@@ -165,6 +165,7 @@ describe('JobBoardController (HTTP)', () => {
         excludeCompanies: ['Globex'],
         eligibleCountries: ['AR'],
         excludeWorldwide: false,
+        includeUnknownReach: true,
         sort: 'posted',
         page: 2,
         limit: 50,
