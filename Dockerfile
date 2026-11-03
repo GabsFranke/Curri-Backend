@@ -1,5 +1,5 @@
 # Build stage
-FROM node:22-alpine AS builder
+FROM node:24-alpine AS builder
 
 # Update base packages for security
 RUN apk update && apk upgrade --no-cache
@@ -38,7 +38,7 @@ RUN find dist/ -name "*.js" | head -20
 RUN npm prune --production
 
 # Production stage - Using full Debian image for complete Chromium support
-FROM node:22 AS production
+FROM node:24-bookworm AS production
 
 WORKDIR /app
 
@@ -106,8 +106,10 @@ COPY package*.json ./
 # Copy built application from builder
 COPY --from=builder /app/dist ./dist
 
-# Copy prisma schema (needed for migrations if run from container)
+# Copy prisma schema and config (needed for migrations if run from container;
+# schema.prisma has no datasource url, prisma.config.ts supplies it)
 COPY --from=builder /app/prisma ./prisma
+COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 
 # Copy scripts for administrative tasks
 COPY --from=builder /app/scripts ./scripts
