@@ -294,7 +294,7 @@ describe('CurriStreamService', () => {
     expect(row.metadata.contextChangeEvent).toBeUndefined();
   });
 
-  it('saves no AGENT row for a call with reasoning and no text', async () => {
+  it('saves a row with no text for a reply of reasoning only, so the reasoning is kept', async () => {
     const empty = new AIMessage({
       id: 'm1',
       content: [{ type: 'reasoning', reasoning: 'only thinking' }] as never,
@@ -306,8 +306,47 @@ describe('CurriStreamService', () => {
       toolCalls: from([]),
     });
 
+    expect(chatService.addMessage).toHaveBeenCalledTimes(1);
+    const [row] = chatService.addMessage.mock.calls[0] as [
+      { role: string; content: string; metadata: Record<string, unknown> },
+    ];
+    expect(row.role).toBe('AGENT');
+    expect(row.content).toBe('');
+    expect(row.metadata).toMatchObject({
+      reasoning: 'only thinking',
+      reasoning_seconds: 1,
+    });
+    expect(usageBilling.billMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves no row for a reply with no text, no tool call and no reasoning', async () => {
+    const empty = new AIMessage({
+      id: 'm1',
+      content: '',
+      response_metadata: { finish_reason: 'stop' },
+    });
+
+    await turn({
+      messages: from([{ text: from([]), output: Promise.resolve(empty) }]),
+      toolCalls: from([]),
+    });
+
     expect(chatService.addMessage).not.toHaveBeenCalled();
     expect(usageBilling.billMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves no row for the reasoning of a call cut off mid-stream', async () => {
+    const cut = new AIMessage({
+      id: 'm1',
+      content: [{ type: 'reasoning', reasoning: 'cut off' }] as never,
+    });
+
+    await turn({
+      messages: from([{ text: from([]), output: Promise.resolve(cut) }]),
+      toolCalls: from([]),
+    });
+
+    expect(chatService.addMessage).not.toHaveBeenCalled();
   });
 
   it('sends the insufficient funds error, aborts the task, keeps the reply and counts what was charged', async () => {
@@ -552,6 +591,30 @@ describe('CurriStreamService', () => {
         expect(byRole('AGENT')[0].metadata).not.toHaveProperty(
           'reasoning_seconds',
         );
+      });
+
+      it('saves the reasoning of an empty reply of a started Curri in its lane', async () => {
+        const subagent: CurriSubagentStream = {
+          name: 'general-purpose',
+          cause: { tool_call_id: 'call-task' },
+          messages: from([modelCall('s1', [], { reasoning: ['weighing it'] })]),
+          toolCalls: from([]),
+        };
+
+        await turn({
+          messages: from([]),
+          toolCalls: from([]),
+          subagents: from([subagent]),
+        });
+
+        const [row] = byRole('AGENT');
+        expect(row.content).toBe('');
+        expect(row.agent_type).toBe('general-purpose');
+        expect(row.metadata).toMatchObject({
+          reasoning: 'weighing it',
+          parent_tool_call_id: 'call-task',
+          tier: 'specialist',
+        });
       });
 
       it('saves the reasoning of a started Curri on its first tool row', async () => {

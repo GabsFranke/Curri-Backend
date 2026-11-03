@@ -383,14 +383,21 @@ export class CurriStreamService {
       isCurri && finished
         ? await this.saveAgentText(ctx, scope, output, reasoning)
         : false;
-    // Without a text row, the first tool row of the call carries the reasoning
+    const toolIds = toolCallIds(output);
     if (reasoning && finished && !onTextRow) {
-      const pending = { metadata: reasoning, taken: false };
-      for (const id of toolCallIds(output)) {
-        ctx.reasoning.set(id, pending);
+      if (toolIds.length > 0) {
+        // Without a text row, the first tool row of the call carries the reasoning
+        const pending = { metadata: reasoning, taken: false };
+        for (const id of toolIds) {
+          ctx.reasoning.set(id, pending);
+        }
+      } else if (!extractTextContent(output)) {
+        // An empty reply: no other row would carry its reasoning, so it gets a
+        // row with no text and is still there after a reload
+        await this.saveAgentRow(ctx, scope, output, '', reasoning);
       }
     }
-    for (const id of toolCallIds(output)) {
+    for (const id of toolIds) {
       this.gate(ctx, id).release();
     }
   }
@@ -553,10 +560,23 @@ export class CurriStreamService {
     if (!text) {
       return false;
     }
+    await this.saveAgentRow(ctx, scope, message, text, reasoning);
+    return true;
+  }
+
+  private async saveAgentRow(
+    ctx: TurnContext,
+    scope: Scope,
+    message: AIMessage,
+    text: string,
+    reasoning?: PendingReasoning['metadata'],
+  ): Promise<void> {
+    const { agentName } = scope;
+    const tier = agentName === CURRI ? 'supervisor' : 'specialist';
     const row = this.messageFactory.createAgentMessage(
       ctx.userId,
       ctx.sessionId,
-      CURRI,
+      agentName,
       text,
       this.usageBilling.extractUsage(message, ctx.modelName) ?? undefined,
       ctx.modelName,
@@ -564,11 +584,10 @@ export class CurriStreamService {
       this.elapsed(ctx),
       ctx.state.credits,
       this.takeContextMetadata(ctx),
-      { tier: 'supervisor', agentName: CURRI, node: 'model_request' },
+      { tier, agentName, node: 'model_request' },
       { ...this.parentMetadata(scope), ...reasoning },
     );
-    await this.emitAndSave(ctx, row, 'supervisor', CURRI);
-    return true;
+    await this.emitAndSave(ctx, row, tier, agentName);
   }
 
   private parentMetadata(scope: Scope) {
