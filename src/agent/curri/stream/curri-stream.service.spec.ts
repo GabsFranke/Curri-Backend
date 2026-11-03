@@ -895,11 +895,17 @@ describe('CurriStreamService', () => {
         });
 
         expect(liveMetadata()).toMatchObject([
-          { tool_call_id: 'c1', tool_name: 'write_file', tool_input: {} },
+          {
+            tool_call_id: 'c1',
+            tool_name: 'write_file',
+            tool_input: {},
+            input_complete: false,
+          },
           {
             tool_call_id: 'c1',
             tool_name: 'write_file',
             tool_input: { file_path: '/a' },
+            input_complete: true,
           },
         ]);
         expect(live()[0].data).toMatchObject({
@@ -959,6 +965,7 @@ describe('CurriStreamService', () => {
             tool_call_id: 'c1',
             tool_input: { file_path: '/skills/cv/SKILL.md' },
             skill: 'cv',
+            input_complete: true,
           },
         ]);
       });
@@ -1119,12 +1126,16 @@ describe('CurriStreamService', () => {
         // c1 start and complete, then c2 start and complete
         expect(seen).toEqual([2, 4]);
         expect(
-          liveMetadata().map((m) => [m.tool_call_id, m.tool_input]),
+          liveMetadata().map((m) => [
+            m.tool_call_id,
+            m.tool_input,
+            m.input_complete,
+          ]),
         ).toEqual([
-          ['c1', {}],
-          ['c1', { a: 1 }],
-          ['c2', {}],
-          ['c2', { b: 2 }],
+          ['c1', {}, false],
+          ['c1', { a: 1 }, true],
+          ['c2', {}, false],
+          ['c2', { b: 2 }, true],
         ]);
       });
 
@@ -1155,12 +1166,16 @@ describe('CurriStreamService', () => {
         // c1 start, c1 complete, c2 start
         expect(seen).toEqual([3]);
         expect(
-          liveMetadata().map((m) => [m.tool_call_id, m.tool_input]),
+          liveMetadata().map((m) => [
+            m.tool_call_id,
+            m.tool_input,
+            m.input_complete,
+          ]),
         ).toEqual([
-          ['c1', {}],
-          ['c1', { a: 1 }],
-          ['c2', {}],
-          ['c2', {}],
+          ['c1', {}, false],
+          ['c1', { a: 1 }, true],
+          ['c2', {}, false],
+          ['c2', {}, true],
         ]);
       });
 
@@ -1179,6 +1194,10 @@ describe('CurriStreamService', () => {
         });
 
         expect(liveMetadata().map((m) => m.tool_input)).toEqual([{}, { a: 1 }]);
+        expect(liveMetadata().map((m) => m.input_complete)).toEqual([
+          false,
+          true,
+        ]);
       });
 
       it('announces only the start of a call whose arguments do not parse', async () => {
@@ -1197,6 +1216,7 @@ describe('CurriStreamService', () => {
         });
 
         expect(liveMetadata().map((m) => m.tool_input)).toEqual([{}]);
+        expect(liveMetadata().map((m) => m.input_complete)).toEqual([false]);
       });
     });
 
