@@ -32,7 +32,6 @@ Returns: Top 10 most relevant experiences and projects, prioritized by relevance
         limit: z
           .number()
           .optional()
-          .default(10)
           .describe('Maximum results (default 10, max 20)'),
         user_facing_msg: z
           .string()

@@ -486,7 +486,7 @@ export class TheirStackProvider implements JobProvider {
       if (!job || typeof job !== 'object') {
         continue;
       }
-      const listing = this.normalizeJob(job as TheirStackJob);
+      const listing = this.normalizeJob(job);
       if (listing && !ids.has(listing.id)) {
         ids.add(listing.id);
         listings.push(listing);

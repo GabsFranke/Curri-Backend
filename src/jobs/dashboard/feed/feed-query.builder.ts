@@ -152,7 +152,7 @@ const NOT_PASTED = {
  * - `hideStale` drops "may be closed" postings ({@link isStalePosting});
  *   `hideViewed` drops seen rows, in view `all` only. `hideApplied` has no
  *   effect: view `all` already leaves applied rows out.
- * - `eligibleCountries` and `excludeWorldwide`: see
+ * - `eligibleCountries`, `excludeWorldwide` and `includeUnknownReach`: see
  *   {@link eligibilityCondition}.
  * - `remote` = `is_remote`; `employmentTypes` = `employment_type IN (...)`;
  *   `seniorities` = `seniority IN (...)`, an unclassified posting counting
@@ -332,8 +332,13 @@ export function isStalePosting(
 export function eligibilityCondition(
   countries: readonly string[] | undefined,
   excludeWorldwide: boolean | undefined,
+  includeUnknownReach?: boolean,
 ): Prisma.UserJobStateWhereInput | null {
-  const eligibility = postingEligibility(countries, excludeWorldwide);
+  const eligibility = postingEligibility(
+    countries,
+    excludeWorldwide,
+    includeUnknownReach,
+  );
   return eligibility ? { posting: eligibility } : null;
 }
 

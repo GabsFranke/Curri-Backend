@@ -13,14 +13,13 @@ The extension was enabled via a Prisma migration. The Prisma schema (`prisma/sch
 ```prisma
 datasource db {
   provider   = "postgresql"
-  url        = env("DATABASE_URL")
   schemas    = ["identity_billing", "user_content"]
   extensions = [vector] // Declares the pgvector extension
 }
 
 generator client {
   provider        = "prisma-client-js"
-  previewFeatures = ["multiSchema", "postgresqlExtensions"] // Enables extension management
+  previewFeatures = ["postgresqlExtensions"] // Enables extension management
 }
 ```
 

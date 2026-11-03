@@ -59,10 +59,7 @@ export interface CrawlCheckOptions {
  * ran out before the run's stop time.
  */
 export type CrawlCheckEnd =
-  | 'finished'
-  | 'stop time reached'
-  | 'budget used'
-  | 'stopped';
+  'finished' | 'stop time reached' | 'budget used' | 'stopped';
 
 /** What a crawl check read of one host. */
 export interface CrawlHostResult {

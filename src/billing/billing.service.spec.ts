@@ -7,7 +7,7 @@ import { LoggerService } from '../logger/logger.service';
 import { TransactionType } from '@prisma/client';
 import { TokenUsage } from './dto/token-usage.dto';
 import { TransactionMetadata } from './dto/transaction-metadata.dto';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Decimal } from '@prisma/client/runtime/client';
 import {
   BEDROCK_CLAUDE_HAIKU_5_5,
   BEDROCK_CLAUDE_SONNET_5_5,
@@ -401,6 +401,47 @@ describe('BillingService', () => {
       ).rejects.toThrow(InsufficientFundsException);
     });
 
+    it('deductUpToBalance takes what is left, under the lock, when the balance is too low', async () => {
+      let created: { amount_cents: Decimal; metadata: unknown } | undefined;
+      const tx = {
+        $queryRaw: jest.fn().mockResolvedValue([]),
+        appUser: {
+          findUnique: jest.fn().mockResolvedValue(mockUser),
+          update: jest.fn().mockResolvedValue({
+            ...mockUser,
+            balance_usd_cents: new Decimal(0),
+          }),
+        },
+        transaction: {
+          create: jest.fn().mockImplementation(({ data }: any) => {
+            created = data;
+            return Promise.resolve({});
+          }),
+        },
+      };
+      prismaService.$transaction.mockImplementation(async (callback: any) =>
+        callback(tx),
+      );
+      const balance = mockUser.balance_usd_cents;
+
+      const taken = await service.deductUpToBalance(
+        mockUser.auth0_user_id,
+        balance.plus(500),
+        { modelName: 'model-x' },
+      );
+
+      expect(taken.toString()).toBe(balance.toString());
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.appUser.findUnique.mock.invocationCallOrder[0],
+      );
+      expect(created?.amount_cents.toString()).toBe(
+        balance.negated().toString(),
+      );
+      expect(created?.metadata).toMatchObject({
+        requestedCents: balance.plus(500).toNumber(),
+      });
+    });
+
     it('should throw BadRequestException for negative amount', async () => {
       await expect(
         service.deductBalance(mockUser.auth0_user_id, -100),
@@ -643,171 +684,207 @@ describe('BillingService', () => {
   });
 
   describe('refundBalance', () => {
+    // 1100 subscription + 500 purchased = 1600
+    const refundUser = {
+      balance_usd_cents: new Decimal(1600),
+      subscription_balance_usd_cents: new Decimal(1100),
+      purchased_balance_usd_cents: new Decimal(500),
+    };
+
+    function mockRefundTx(
+      user: typeof refundUser | null = refundUser,
+      existing: any = null,
+    ) {
+      const order: string[] = [];
+      const tx = {
+        $queryRaw: jest.fn().mockImplementation(() => {
+          order.push('lock');
+          return Promise.resolve([]);
+        }),
+        appUser: {
+          findUnique: jest.fn().mockResolvedValue(user),
+          update: jest.fn().mockImplementation(({ data }: any) => {
+            order.push('update');
+            return Promise.resolve({
+              balance_usd_cents: user!.balance_usd_cents.minus(
+                data.balance_usd_cents.decrement,
+              ),
+            });
+          }),
+        },
+        subscription: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        },
+        transaction: {
+          findUnique: jest.fn().mockResolvedValue(existing),
+          create: jest.fn().mockImplementation(({ data }: any) => {
+            order.push('create');
+            return Promise.resolve({ id: 'refund-tx', ...data });
+          }),
+        },
+      };
+      prismaService.$transaction.mockImplementation(async (callback: any) =>
+        callback(tx),
+      );
+      return { tx, order };
+    }
+
     it('should process refund and create REFUND transaction', async () => {
-      const amountCents = 300;
-      const updatedUser = {
-        ...mockUser,
-        balance_usd_cents: mockUser.balance_usd_cents.minus(amountCents),
-      };
+      const { tx } = mockRefundTx();
 
-      let capturedTransactionData: any;
-
-      prismaService.$transaction.mockImplementation(async (callback: any) => {
-        const tx = {
-          $queryRaw: jest.fn().mockResolvedValue([]),
-          appUser: {
-            findUnique: jest.fn().mockResolvedValue(mockUser),
-            update: jest.fn().mockResolvedValue(updatedUser),
-          },
-          transaction: {
-            create: jest.fn().mockImplementation((data) => {
-              capturedTransactionData = data.data;
-              return Promise.resolve({});
-            }),
-          },
-        };
-        return callback(tx);
-      });
-
-      await service.refundBalance(mockUser.auth0_user_id, amountCents);
-
-      expect(prismaService.$transaction).toHaveBeenCalled();
-      expect(capturedTransactionData.auth0_user_id).toBe(
-        mockUser.auth0_user_id,
-      );
-      expect(capturedTransactionData.type).toBe(TransactionType.REFUND);
-      expect(capturedTransactionData.amount_cents.toNumber()).toBe(
-        -amountCents,
-      ); // Negative for refunds
-      expect(capturedTransactionData.balance_after_cents).toEqual(
-        updatedUser.balance_usd_cents,
-      );
-    });
-
-    it('should process refund with Lemon Squeezy transaction metadata', async () => {
-      const amountCents = 1000;
-      const metadata: TransactionMetadata = {
-        description: 'Refund for transaction order_123',
+      const result = await service.refundBalance(mockUser.auth0_user_id, 300, {
+        description: 'Refund for order_123',
         lemonSqueezyOrderId: 'order_123',
-      };
-
-      const updatedUser = {
-        ...mockUser,
-        balance_usd_cents: mockUser.balance_usd_cents.minus(amountCents),
-      };
-
-      let capturedTransactionData: any;
-
-      prismaService.$transaction.mockImplementation(async (callback: any) => {
-        const tx = {
-          $queryRaw: jest.fn().mockResolvedValue([]),
-          appUser: {
-            findUnique: jest.fn().mockResolvedValue(mockUser),
-            update: jest.fn().mockResolvedValue(updatedUser),
-          },
-          transaction: {
-            create: jest.fn().mockImplementation((data) => {
-              capturedTransactionData = data.data;
-              return Promise.resolve({});
-            }),
-          },
-        };
-        return callback(tx);
+        idempotencyKey: 'refund:order_123',
       });
 
-      await service.refundBalance(
-        mockUser.auth0_user_id,
-        amountCents,
-        metadata,
-      );
+      const data = tx.transaction.create.mock.calls[0][0].data;
+      expect(result.created).toBe(true);
+      expect(result.refundedCents.toNumber()).toBe(300);
+      expect(data.auth0_user_id).toBe(mockUser.auth0_user_id);
+      expect(data.type).toBe(TransactionType.REFUND);
+      expect(data.amount_cents.toNumber()).toBe(-300); // Negative for refunds
+      expect(data.balance_after_cents.toNumber()).toBe(1300);
+      expect(data.description).toBe('Refund for order_123');
+      expect(data.idempotency_key).toBe('refund:order_123');
+      // order_id is unique and held by the purchase row
+      expect(data.order_id).toBeUndefined();
+      expect(data.metadata.requestedCents).toBeUndefined();
+    });
 
-      expect(capturedTransactionData.auth0_user_id).toBe(
-        mockUser.auth0_user_id,
-      );
-      expect(capturedTransactionData.type).toBe(TransactionType.REFUND);
-      expect(capturedTransactionData.amount_cents.toNumber()).toBe(
-        -amountCents,
-      );
-      expect(capturedTransactionData.description).toBe(metadata.description);
-      expect(capturedTransactionData.order_id).toBe(
-        metadata.lemonSqueezyOrderId,
+    it('should take from the purchased bucket only without a subscription id', async () => {
+      const { tx } = mockRefundTx();
+
+      await service.refundBalance(mockUser.auth0_user_id, 300, {
+        idempotencyKey: 'refund:purchase',
+      });
+
+      const data = tx.appUser.update.mock.calls[0][0].data;
+      expect(data.balance_usd_cents).toEqual({ decrement: new Decimal(300) });
+      expect(data.purchased_balance_usd_cents).toEqual({
+        decrement: new Decimal(300),
+      });
+      expect(data.subscription_balance_usd_cents).toBeUndefined();
+      expect(tx.subscription.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('should take from the subscription bucket only with a subscription id', async () => {
+      const { tx } = mockRefundTx();
+
+      await service.refundBalance(mockUser.auth0_user_id, 1000, {
+        lemonSqueezySubscriptionId: 'sub_123',
+        idempotencyKey: 'refund:sub',
+      });
+
+      const data = tx.appUser.update.mock.calls[0][0].data;
+      expect(data.balance_usd_cents).toEqual({ decrement: new Decimal(1000) });
+      expect(data.subscription_balance_usd_cents).toEqual({
+        decrement: new Decimal(1000),
+      });
+      expect(data.purchased_balance_usd_cents).toBeUndefined();
+      expect(tx.subscription.updateMany).toHaveBeenCalledWith({
+        where: { subscription_id: 'sub_123' },
+        data: {
+          current_period_credits_cents: { decrement: new Decimal(1000) },
+        },
+      });
+      expect(tx.transaction.create.mock.calls[0][0].data.subscription_id).toBe(
+        'sub_123',
       );
     });
 
-    it('should throw BadRequestException when refund would result in negative balance', async () => {
-      const amountCents = 1500; // More than current balance
-      const userWithLowBalance = {
-        ...mockUser,
-        balance_usd_cents: new Decimal(1000),
-      };
+    it('should cap a refund larger than the bucket at the bucket', async () => {
+      const { tx } = mockRefundTx();
 
-      prismaService.$transaction.mockImplementation(async (callback: any) => {
-        const tx = {
-          $queryRaw: jest.fn().mockResolvedValue([]),
-          appUser: {
-            findUnique: jest.fn().mockResolvedValue(userWithLowBalance),
-          },
-          transaction: {
-            findUnique: jest.fn().mockResolvedValue(null),
-            findFirst: jest.fn().mockResolvedValue(null),
-          },
-        };
-        return callback(tx);
+      const result = await service.refundBalance(mockUser.auth0_user_id, 900, {
+        idempotencyKey: 'refund:capped',
       });
 
-      await expect(
-        service.refundBalance(mockUser.auth0_user_id, amountCents),
-      ).rejects.toThrow(BadRequestException);
-      await expect(
-        service.refundBalance(mockUser.auth0_user_id, amountCents),
-      ).rejects.toThrow(/Cannot refund.*only has.*remaining/);
+      const data = tx.transaction.create.mock.calls[0][0].data;
+      expect(result.created).toBe(true);
+      expect(result.refundedCents.toNumber()).toBe(500);
+      expect(data.amount_cents.toNumber()).toBe(-500);
+      expect(data.metadata.requestedCents).toBe(900);
+      expect(loggerService.warn).toHaveBeenCalled();
+    });
+
+    it('should record a zero REFUND row when the bucket is empty', async () => {
+      const { tx } = mockRefundTx({
+        balance_usd_cents: new Decimal(500),
+        subscription_balance_usd_cents: new Decimal(0),
+        purchased_balance_usd_cents: new Decimal(500),
+      });
+
+      const result = await service.refundBalance(mockUser.auth0_user_id, 700, {
+        lemonSqueezySubscriptionId: 'sub_123',
+        idempotencyKey: 'refund:empty',
+      });
+
+      const data = tx.transaction.create.mock.calls[0][0].data;
+      expect(result.created).toBe(true);
+      expect(result.refundedCents.toNumber()).toBe(0);
+      expect(data.type).toBe(TransactionType.REFUND);
+      expect(data.amount_cents.isZero()).toBe(true);
+      expect(data.idempotency_key).toBe('refund:empty');
+      expect(data.metadata.requestedCents).toBe(700);
+      expect(tx.subscription.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('should return created false and change nothing for an existing idempotency key', async () => {
+      const existing = { id: 'old-refund', type: TransactionType.REFUND };
+      const { tx } = mockRefundTx(refundUser, existing);
+
+      const result = await service.refundBalance(mockUser.auth0_user_id, 300, {
+        idempotencyKey: 'refund:dup',
+      });
+
+      expect(tx.transaction.findUnique).toHaveBeenCalledWith({
+        where: { idempotency_key: 'refund:dup' },
+      });
+      expect(result.created).toBe(false);
+      expect(result.refundedCents.toNumber()).toBe(0);
+      expect(result.transaction).toBe(existing);
+      expect(tx.appUser.update).not.toHaveBeenCalled();
+      expect(tx.subscription.updateMany).not.toHaveBeenCalled();
+      expect(tx.transaction.create).not.toHaveBeenCalled();
+    });
+
+    it('should return created false on a unique violation', async () => {
+      prismaService.$transaction.mockRejectedValue({ code: 'P2002' });
+
+      const result = await service.refundBalance(mockUser.auth0_user_id, 300, {
+        idempotencyKey: 'refund:race',
+      });
+
+      expect(result.created).toBe(false);
+      expect(result.refundedCents.toNumber()).toBe(0);
+    });
+
+    it('should lock the user row before updating', async () => {
+      const { order } = mockRefundTx();
+
+      await service.refundBalance(mockUser.auth0_user_id, 300, {
+        idempotencyKey: 'refund:lock',
+      });
+
+      expect(order).toEqual(['lock', 'update', 'create']);
     });
 
     it('should throw BadRequestException for negative amount', async () => {
       await expect(
-        service.refundBalance(mockUser.auth0_user_id, -100),
+        service.refundBalance(mockUser.auth0_user_id, -100, {
+          idempotencyKey: 'refund:negative',
+        }),
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('should allow zero amount for audit purposes', async () => {
-      const amountCents = 0;
-      const updatedUser = {
-        ...mockUser,
-        balance_usd_cents: mockUser.balance_usd_cents,
-      };
-
-      prismaService.$transaction.mockImplementation(async (callback: any) => {
-        const tx = {
-          $queryRaw: jest.fn().mockResolvedValue([]),
-          appUser: {
-            findUnique: jest.fn().mockResolvedValue(mockUser),
-            update: jest.fn().mockResolvedValue(updatedUser),
-          },
-          transaction: {
-            create: jest.fn().mockResolvedValue({}),
-          },
-        };
-        return callback(tx);
-      });
-
-      await service.refundBalance(mockUser.auth0_user_id, amountCents);
-
-      expect(prismaService.$transaction).toHaveBeenCalled();
-    });
-
     it('should throw NotFoundException when user does not exist', async () => {
-      prismaService.$transaction.mockImplementation(async (callback: any) => {
-        const tx = {
-          $queryRaw: jest.fn().mockResolvedValue([]),
-          appUser: {
-            findUnique: jest.fn().mockResolvedValue(null),
-          },
-        };
-        return callback(tx);
-      });
+      mockRefundTx(null);
 
       await expect(
-        service.refundBalance('nonexistent-user', 100),
+        service.refundBalance('nonexistent-user', 100, {
+          idempotencyKey: 'refund:missing',
+        }),
       ).rejects.toThrow(NotFoundException);
     });
   });

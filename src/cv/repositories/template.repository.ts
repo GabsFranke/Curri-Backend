@@ -33,7 +33,8 @@ export class TemplateRepository {
       'languages',
     ];
 
-    let layout = '<div class="cv">\n';
+    // cv-container: the editor puts the page margins and page breaks on it
+    let layout = '<div class="cv-container">\n';
     for (const section of REQUIRED_SECTIONS) {
       layout += `  {{#> section "${section}"}}{{/section}}\n`;
     }
@@ -55,13 +56,11 @@ export class TemplateRepository {
       layout_html:
         createTemplateDto.layout_html || this.generateDefaultLayout(),
       // Section layer
-      sections: (createTemplateDto.sections ||
-        {}) as unknown as Prisma.JsonObject,
+      sections: createTemplateDto.sections || {},
       // Global CSS layer
       global_css: createTemplateDto.global_css || '',
       // Section CSS layer
-      section_css: (createTemplateDto.section_css ||
-        {}) as unknown as Prisma.JsonObject,
+      section_css: createTemplateDto.section_css || {},
       // preview_image_url is not taken: only the template's thumbnail code writes it
       is_public: createTemplateDto.is_public || false,
     };
@@ -231,13 +230,11 @@ export class TemplateRepository {
     if (updateTemplateDto.layout_html !== undefined)
       updateData.layout_html = updateTemplateDto.layout_html;
     if (updateTemplateDto.sections !== undefined)
-      updateData.sections =
-        updateTemplateDto.sections as unknown as Prisma.JsonObject;
+      updateData.sections = updateTemplateDto.sections;
     if (updateTemplateDto.global_css !== undefined)
       updateData.global_css = updateTemplateDto.global_css;
     if (updateTemplateDto.section_css !== undefined)
-      updateData.section_css =
-        updateTemplateDto.section_css as unknown as Prisma.JsonObject;
+      updateData.section_css = updateTemplateDto.section_css;
     // preview_image_url is not taken: only the template's thumbnail code writes it
     if (updateTemplateDto.is_public !== undefined)
       updateData.is_public = updateTemplateDto.is_public;

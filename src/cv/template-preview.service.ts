@@ -1,166 +1,74 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import * as puppeteer from 'puppeteer';
-import { ConfigService } from '@nestjs/config';
-import { LoggerService } from '../logger/logger.service';
+import { Injectable } from '@nestjs/common';
 import { StyleGenerationService } from './style-generation.service';
 import { TemplatesService } from './templates.service';
 import { HandlebarsService } from './handlebars.service';
+import { PdfGenerationService } from './pdf-generation.service';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
 
 // Re-export for backward compatibility
 export { DEFAULT_PLACEHOLDER_DATA };
 
-import { DetailedTemplateDto } from './dto/template.dto';
+interface PdfParser {
+  getScreenshot(params: {
+    desiredWidth: number;
+    imageBuffer: boolean;
+    imageDataUrl: boolean;
+  }): Promise<{ pages: { data: Uint8Array }[] }>;
+  destroy(): Promise<void>;
+}
+
+// pdf-parse is CommonJS, loaded the same way as in pdf-processing.service.ts
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { PDFParse } = require('pdf-parse') as {
+  PDFParse: new (options: { data: Buffer }) => PdfParser;
+};
+
+/** A4 width at 96 dpi, the size the page PNGs are rendered at. */
+const PAGE_WIDTH_PX = 794;
 
 @Injectable()
 export class TemplatePreviewService {
-  private readonly logger = new LoggerService();
-
   constructor(
-    private readonly configService: ConfigService,
     private readonly styleGenerationService: StyleGenerationService,
     private readonly templatesService: TemplatesService,
     private readonly handlebarsService: HandlebarsService,
+    private readonly pdfGenerationService: PdfGenerationService,
   ) {}
 
   /**
-   * Generates a preview image for a template
-   * @param template The template to generate a preview for
-   * @returns Base64 encoded PNG image
+   * Renders the template with the sample CV through the same PDF path the CV
+   * export uses, so margins and page breaks are the real ones.
+   * @returns One PNG per PDF page, in page order
    */
-  async generateTemplatePreview(
-    template: DetailedTemplateDto,
-  ): Promise<string> {
-    let browser: puppeteer.Browser | null = null;
-    try {
-      // Create sample data for the preview
-      const sampleData = DEFAULT_PLACEHOLDER_DATA;
-
-      // Get composed template (layout + sections)
-      const composed = await this.templatesService.composeTemplate(template.id);
-
-      // Process the HTML template with sample data
-      const processedHtml = this.handlebarsService.compile(
-        composed.html,
-        sampleData,
-      );
-
-      this.logger.log('Launching Puppeteer browser...');
-      const launchOptions: puppeteer.LaunchOptions = {
-        headless: true,
-        args: [
-          '--no-sandbox',
-          '--disable-setuid-sandbox',
-          '--disable-dev-shm-usage',
-          '--disable-accelerated-2d-canvas',
-          '--disable-gpu',
-          '--font-render-hinting=none', // Improve font rendering
-        ],
-        timeout: 60000, // Increase timeout to 60 seconds
-      };
-
-      const executablePath = this.configService.get<string>(
-        'PUPPETEER_EXECUTABLE_PATH',
-      );
-      if (executablePath) {
-        launchOptions.executablePath = executablePath;
-        this.logger.log(`Using Puppeteer executable path: ${executablePath}`);
-      } else {
-        this.logger.warn('PUPPETEER_EXECUTABLE_PATH not set, using default');
-      }
-
-      this.logger.log(
-        `Launching browser with options: ${JSON.stringify({ ...launchOptions, args: launchOptions.args })}`,
-      );
-      browser = await puppeteer.launch(launchOptions);
-      const page = await browser.newPage();
-
-      // Set viewport for consistent preview
-      // Set viewport for A4 aspect ratio (210mm x 297mm = ~1:1.414)
-      await page.setViewport({
-        width: 794, // A4 width in pixels at 96 DPI
-        height: 1123, // A4 height in pixels at 96 DPI
-        deviceScaleFactor: 1,
-      });
-
-      this.logger.log('Generating CSS and setting page content...');
-      // Use composed CSS (includes all layers: variables, global, sections)
-      const finalCssString = composed.css;
-
-      // Construct the full HTML document with embedded styles
-      const fullHtml = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8">
-          <title>Template Preview</title>
-          <style>
-            /* Preview rendering optimizations */
-            * {
-              -webkit-font-smoothing: antialiased;
-              -moz-osx-font-smoothing: grayscale;
-              text-rendering: optimizeLegibility;
-            }
-            
-            ${finalCssString}
-          </style>
-        </head>
-        <body>
-          ${processedHtml}
-        </body>
-        </html>
-      `;
-
-      await page.setContent(fullHtml, { waitUntil: 'networkidle0' });
-
-      // Wait a bit for all rendering to complete
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-
-      this.logger.log('Generating preview screenshot...');
-      // Capture screenshot
-      const screenshotBuffer = await page.screenshot({
-        type: 'png',
-        fullPage: false,
-        clip: {
-          x: 0,
-          y: 0,
-          width: 794,
-          height: 1123,
-        },
-      });
-
-      this.logger.log('Preview generated successfully.');
-
-      // Convert to base64 for returning
-      return (screenshotBuffer as Buffer).toString('base64');
-    } catch (error) {
-      let errorMessage = 'Failed to generate template preview with Puppeteer';
-      let errorStack: string | undefined = undefined;
-      if (error instanceof Error) {
-        errorMessage = `Failed to generate template preview: ${error.message}`;
-        errorStack = error.stack;
-      }
-      this.logger.error(errorMessage, errorStack);
-      throw new InternalServerErrorException(
-        `Could not generate template preview: ${
-          error instanceof Error ? error.message : 'Unknown error'
-        }`,
-      );
-    } finally {
-      if (browser) {
-        this.logger.log('Closing Puppeteer browser...');
-        await browser.close();
-      }
+  async generateTemplatePreviewById(templateId: string): Promise<Uint8Array[]> {
+    const composed = await this.templatesService.composeTemplate(templateId);
+    if (
+      !this.styleGenerationService.isValidStyleVariables(composed.variables)
+    ) {
+      throw new Error('the template style variables are not valid');
     }
-  }
+    // The export passes the base CSS, without variables or A4 constraints
+    const baseCss = await this.templatesService.getBaseCss(templateId);
+    const html = this.handlebarsService.compile(
+      composed.html,
+      DEFAULT_PLACEHOLDER_DATA,
+    );
+    const pdf = await this.pdfGenerationService.generatePdf(
+      html,
+      composed.variables,
+      baseCss,
+    );
 
-  /**
-   * Generates a preview image for a template by ID
-   * @param templateId The ID of the template to generate a preview for
-   * @returns Base64 encoded PNG image
-   */
-  async generateTemplatePreviewById(templateId: string): Promise<string> {
-    const template = await this.templatesService.getTemplateById(templateId);
-    return this.generateTemplatePreview(template);
+    const parser = new PDFParse({ data: pdf });
+    try {
+      const shots = await parser.getScreenshot({
+        desiredWidth: PAGE_WIDTH_PX,
+        imageBuffer: true,
+        imageDataUrl: false,
+      });
+      return shots.pages.map((page) => page.data);
+    } finally {
+      await parser.destroy();
+    }
   }
 }

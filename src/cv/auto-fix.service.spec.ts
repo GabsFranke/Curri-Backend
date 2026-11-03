@@ -123,6 +123,22 @@ describe('AutoFixService', () => {
       );
     });
 
+    it("keeps the loop's block params, which its body reads", () => {
+      const html = `
+        {{#each experience as |job jobIndex|}}
+          <div data-deletable-item>
+            <h3 data-editable data-path="experience.job_title">{{job.job_title}}</h3>
+          </div>
+        {{/each}}
+      `;
+
+      const result = service.autoFix(html, 'experience');
+
+      expect(result.html).toContain('{{#each experience as |job jobIndex|}}');
+      expect(result.html).toContain('experience.{{jobIndex}}.job_title');
+      expect(result.html).toContain('{{job.job_title}}');
+    });
+
     it('should handle nested loops correctly', () => {
       const html = `
         {{#each experience}}

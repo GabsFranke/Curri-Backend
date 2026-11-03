@@ -203,7 +203,7 @@ export class LeverProvider extends BoardIndexProvider {
     for (const posting of postings as unknown[]) {
       const listing =
         posting && typeof posting === 'object'
-          ? this.normalizePosting(posting as LeverPosting, company)
+          ? this.normalizePosting(posting, company)
           : null;
       if (listing) {
         feed.push({ listing });

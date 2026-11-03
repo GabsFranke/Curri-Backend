@@ -49,7 +49,6 @@ describe('AgentStreamingController', () => {
       body: {},
     }) as unknown as Parameters<AgentStreamingController['createTask']>[0];
   const invoke = {
-    target_agent_id: 'supervisor',
     session_id: SESSION_ID,
     user_message: 'Tailor my CV',
     context: { cvId: 'cv-caller' },
@@ -271,7 +270,7 @@ describe('AgentStreamingController', () => {
     it('is a 404 for a session with a saved conversation but no session row', async () => {
       prisma.chatSession.findUnique.mockResolvedValue(null);
       checkpointer.getTuple.mockResolvedValue({
-        config: { configurable: { thread_id: SESSION_ID } },
+        config: { configurable: { thread_id: `curri:${SESSION_ID}` } },
         checkpoint: { id: 'checkpoint-1' },
       });
 
@@ -280,7 +279,7 @@ describe('AgentStreamingController', () => {
         .catch((thrown: unknown) => thrown);
 
       expect(checkpointer.getTuple).toHaveBeenCalledWith({
-        configurable: { thread_id: SESSION_ID },
+        configurable: { thread_id: `curri:${SESSION_ID}` },
       });
       expect(error).toBeInstanceOf(HttpException);
       expect((error as HttpException).getStatus()).toBe(HttpStatus.NOT_FOUND);
@@ -290,7 +289,7 @@ describe('AgentStreamingController', () => {
       expect(taskManagementService.createTask).not.toHaveBeenCalled();
     });
 
-    it('stores a list of context items with the single fields set from it', async () => {
+    it('adds a list of context items to the context of the session, with the single fields set from the list', async () => {
       prisma.chatSession.findUnique.mockResolvedValue({
         id: SESSION_ID,
         auth0_user_id: CALLER,
@@ -322,6 +321,7 @@ describe('AgentStreamingController', () => {
             type: 'line',
             lineText: 'Led a team',
             items: [
+              { type: 'cv', cvId: 'cv-old' },
               { type: 'cv', cvId: 'cv-1', cvName: 'Backend CV' },
               {
                 type: 'line',
@@ -334,6 +334,62 @@ describe('AgentStreamingController', () => {
           active_context_updated_at: expect.any(Date),
         },
       });
+    });
+
+    it('keeps the CV of the chat when a follow-up adds a job chip', async () => {
+      const cv = { type: 'cv', cvId: 'cv-1', cvName: 'Backend CV' };
+      const job = {
+        type: 'job',
+        postingId: 'posting-1',
+        jobTitle: 'Platform Engineer',
+        companyName: 'Acme',
+      };
+      prisma.chatSession.findUnique.mockResolvedValue({
+        id: SESSION_ID,
+        auth0_user_id: CALLER,
+        active_context: {
+          cvId: 'cv-1',
+          cvName: 'Backend CV',
+          items: [cv],
+        },
+        active_context_updated_at: new Date('2026-10-01T00:00:00Z'),
+      });
+
+      await controller.createTask(request(CALLER), {
+        ...invoke,
+        context: JSON.stringify({ items: [job] }),
+      });
+
+      expect(prisma.chatSession.update).toHaveBeenCalledWith({
+        where: { id: SESSION_ID, auth0_user_id: CALLER },
+        data: {
+          active_context: {
+            cvId: 'cv-1',
+            cvName: 'Backend CV',
+            jobTitle: 'Platform Engineer',
+            companyName: 'Acme',
+            items: [cv, job],
+          },
+          active_context_updated_at: expect.any(Date),
+        },
+      });
+    });
+
+    it('does not rewrite the context when a message repeats the latest item', async () => {
+      const cv = { type: 'cv', cvId: 'cv-1', cvName: 'Backend CV' };
+      prisma.chatSession.findUnique.mockResolvedValue({
+        id: SESSION_ID,
+        auth0_user_id: CALLER,
+        active_context: { cvId: 'cv-1', cvName: 'Backend CV', items: [cv] },
+        active_context_updated_at: new Date('2026-10-01T00:00:00Z'),
+      });
+
+      await controller.createTask(request(CALLER), {
+        ...invoke,
+        context: JSON.stringify({ items: [cv] }),
+      });
+
+      expect(prisma.chatSession.update).not.toHaveBeenCalled();
     });
 
     it('keeps the session context when the list is empty', async () => {

@@ -38,11 +38,7 @@ export const BOARD_LAST_ERROR_MAX_CHARS = 200;
  *   `pending`).
  */
 export type BoardStatus =
-  | 'pending'
-  | 'active'
-  | 'empty'
-  | 'missing'
-  | 'retired';
+  'pending' | 'active' | 'empty' | 'missing' | 'retired';
 
 /** The columns of a `company_boards` row the lifecycle reads. */
 export interface BoardScheduleState {

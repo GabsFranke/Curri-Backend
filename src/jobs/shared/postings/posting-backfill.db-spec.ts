@@ -17,6 +17,7 @@
  */
 import { randomUUID } from 'crypto';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../../../database/prisma-adapter';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
 import { matchWordSet } from '../providers/feed-search.util';
@@ -60,7 +61,7 @@ interface Derived {
 }
 
 describe('posting backfill on a real database (5899)', () => {
-  const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+  const prisma = new PrismaClient({ adapter: prismaAdapter(DB_URL) });
   const logger = {
     log: jest.fn(),
     error: jest.fn(),

@@ -4,7 +4,7 @@ import { ChatMessageDto } from '../dto/chat-message.dto';
 export function mapChatHistoryToDto(chatHistory: ChatHistory): ChatMessageDto {
   return {
     id: chatHistory.id,
-    role: chatHistory.role as ChatMessageDto['role'],
+    role: chatHistory.role,
     content: chatHistory.content,
     timestamp: chatHistory.timestamp.toISOString(),
     agent_type: chatHistory.agent_type,

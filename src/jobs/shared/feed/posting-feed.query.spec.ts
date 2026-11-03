@@ -126,6 +126,57 @@ describe('postingFilterParts', () => {
     });
   });
 
+  it('keeps remote postings of unknown reach with includeUnknownReach and countries only', () => {
+    expect(
+      postingFilterParts(
+        { eligibleCountries: ['PT'], includeUnknownReach: true },
+        { now: NOW },
+      ).eligibility,
+    ).toEqual({
+      OR: [
+        {
+          remote_scope: 'restricted',
+          location_restrictions: { hasSome: ['PT'] },
+        },
+        { remote_scope: 'worldwide' },
+        { remote_scope: 'unknown' },
+        { remote_scope: null, country: { in: ['PT'] } },
+      ],
+    });
+    expect(
+      postingFilterParts(
+        {
+          eligibleCountries: ['PT'],
+          excludeWorldwide: true,
+          includeUnknownReach: true,
+        },
+        { now: NOW },
+      ).eligibility,
+    ).toEqual({
+      OR: [
+        {
+          remote_scope: 'restricted',
+          location_restrictions: { hasSome: ['PT'] },
+        },
+        { remote_scope: 'unknown' },
+        { remote_scope: null, country: { in: ['PT'] } },
+      ],
+    });
+    expect(
+      postingFilterParts({ includeUnknownReach: true }, { now: NOW })
+        .eligibility,
+    ).toBeUndefined();
+    expect(
+      postingFilterParts(
+        { eligibleCountries: ['PT'], includeUnknownReach: false },
+        { now: NOW },
+      ).eligibility,
+    ).toEqual(
+      postingFilterParts({ eligibleCountries: ['PT'] }, { now: NOW })
+        .eligibility,
+    );
+  });
+
   it('lists the parts in a fixed order: stale, remote, types, seniorities, years, salary, salary required, sources, eligibility', () => {
     const conditions = postingFilterConditions(
       {

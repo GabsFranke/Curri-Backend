@@ -1,4 +1,5 @@
 #!/usr/bin/env ts-node
+import 'dotenv/config';
 /**
  * Usage Analysis Script v2
  * 
@@ -16,8 +17,9 @@
  */
 
 import { PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../src/database/prisma-adapter';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 interface AgentStats {
   agentName: string;

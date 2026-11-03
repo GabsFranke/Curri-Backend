@@ -114,13 +114,14 @@ export const FILTER_FLAGS = [
   'hideViewed',
   'hideApplied',
   'excludeWorldwide',
+  'includeUnknownReach',
 ] as const;
 
 /**
  * The `eligibleCountries` description shared by the body and query DTOs
  * (location contract 1.6).
  */
-export const ELIGIBLE_COUNTRIES_DESCRIPTION = `ISO 3166-1 alpha-2 codes (any case; uppercased, repeats dropped), at most ${MAX_ELIGIBLE_COUNTRIES}. Keeps remote postings restricted to any of them, on-site postings in any of them, and remote postings open worldwide unless excludeWorldwide; postings whose reach is unknown never match.`;
+export const ELIGIBLE_COUNTRIES_DESCRIPTION = `ISO 3166-1 alpha-2 codes (any case; uppercased, repeats dropped), at most ${MAX_ELIGIBLE_COUNTRIES}. Keeps remote postings restricted to any of them, on-site postings in any of them, and remote postings open worldwide unless excludeWorldwide; remote postings whose reach is unknown match only with includeUnknownReach.`;
 
 /**
  * A free-text filter list: whitespace-collapsed items of 1 to
@@ -336,6 +337,15 @@ export class JobSearchFiltersDto {
   @Transform(toBooleanFlag)
   @IsBoolean()
   excludeWorldwide?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'true = with eligibleCountries, also keep remote postings whose reach is unknown (no effect without eligibleCountries)',
+  })
+  @IsOptional()
+  @Transform(toBooleanFlag)
+  @IsBoolean()
+  includeUnknownReach?: boolean;
 
   @ApiPropertyOptional({
     description: 'Keep listings from these registered sources only (API only)',

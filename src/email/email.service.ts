@@ -140,7 +140,7 @@ export class EmailService {
       const textContent = textTemplate(data);
 
       // Send email
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
       const info: nodemailer.SentMessageInfo = await this.transporter.sendMail({
         from: `"${this.fromName}" <${this.fromEmail}>`,
         to: email,
@@ -150,13 +150,11 @@ export class EmailService {
       });
 
       this.logger.log(
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
         `Invitation email sent to ${email}. Message ID: ${String(info.messageId)}`,
       );
 
       // Log preview URL for development
       if (process.env.NODE_ENV === 'development') {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
         const previewUrl = nodemailer.getTestMessageUrl(info);
         if (previewUrl) {
           this.logger.log(`Preview URL: ${String(previewUrl)}`);
@@ -202,7 +200,7 @@ export class EmailService {
       const textContent = textTemplate(data);
 
       // Send email
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
       const info: nodemailer.SentMessageInfo = await this.transporter.sendMail({
         from: `"${this.fromName}" <${this.fromEmail}>`,
         to: email,
@@ -212,13 +210,11 @@ export class EmailService {
       });
 
       this.logger.log(
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
         `Password setup email sent to ${email}. Message ID: ${String(info.messageId)}`,
       );
 
       // Log preview URL for development
       if (process.env.NODE_ENV === 'development') {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
         const previewUrl = nodemailer.getTestMessageUrl(info);
         if (previewUrl) {
           this.logger.log(`Preview URL: ${String(previewUrl)}`);
@@ -267,7 +263,6 @@ export class EmailService {
     html: string,
   ): Promise<{ previewUrl?: string }> {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const info: nodemailer.SentMessageInfo = await this.transporter.sendMail({
         from: `"${this.fromName}" <${this.fromEmail}>`,
         to,
@@ -277,11 +272,9 @@ export class EmailService {
       });
 
       this.logger.log(
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
         `Generic email sent to ${to}. Subject: "${subject}". Message ID: ${String(info.messageId)}`,
       );
 
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       const previewUrl = nodemailer.getTestMessageUrl(info) || undefined;
       // Log preview URL for development
       if (previewUrl && process.env.NODE_ENV === 'development') {

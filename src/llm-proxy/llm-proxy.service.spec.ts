@@ -116,7 +116,7 @@ describe('LlmProxyService', () => {
       expect(ChatOpenAI).toHaveBeenCalledWith({
         streaming: true,
         modelName: 'gpt-3.5-turbo',
-        openAIApiKey: 'test-openai-key',
+        apiKey: 'test-openai-key',
       });
       expect(model).toBe(mockOpenAIInstance);
     });
@@ -166,9 +166,9 @@ describe('LlmProxyService', () => {
     });
 
     it('should throw error for unsupported provider', () => {
-      expect(() =>
-        service.getChatModel('fast', 'unsupported' as 'openai'),
-      ).toThrow(InternalServerErrorException);
+      expect(() => service.getChatModel('fast', 'unsupported')).toThrow(
+        InternalServerErrorException,
+      );
     });
 
     it('should throw error when provider API key is missing', () => {
@@ -1316,7 +1316,7 @@ describe('LlmProxyService', () => {
       setEnv('OLLAMA_BASE_URL', 'http://localhost:11434/v1/');
       setEnv('OLLAMA_EMBEDDING_MODEL', 'mxbai-embed-large');
       fetchMock = jest.fn();
-      global.fetch = fetchMock as unknown as typeof fetch;
+      global.fetch = fetchMock;
     });
 
     afterEach(() => {

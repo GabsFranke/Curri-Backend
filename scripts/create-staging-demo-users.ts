@@ -1,7 +1,9 @@
+import 'dotenv/config';
 import { PrismaClient, TransactionType } from '@prisma/client';
+import { prismaAdapter } from '../src/database/prisma-adapter';
 import axios from 'axios';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 interface Auth0User {
   user_id: string;

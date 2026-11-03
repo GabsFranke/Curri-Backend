@@ -13,9 +13,10 @@ import { LoggerService } from 'src/logger/logger.service';
 
 @Injectable() // Default E to HttpException for clarity
 // Input can be Result<T,E> or T
-export class ResultInterceptor<T, E extends Error = HttpException>
-  implements NestInterceptor<Result<T, E> | T, T>
-{
+export class ResultInterceptor<
+  T,
+  E extends Error = HttpException,
+> implements NestInterceptor<Result<T, E> | T, T> {
   private readonly logger = new LoggerService();
 
   constructor() {

@@ -1,3 +1,4 @@
+import 'dotenv/config';
 /**
  * Seeds one showcase account for screenshots of the app: Maya Patel's
  * profile from demo-personas.json, four CVs in four templates, eight job
@@ -45,6 +46,7 @@ import {
   SectionType,
   TransactionType,
 } from '@prisma/client';
+import { prismaAdapter } from '../src/database/prisma-adapter';
 import {
   CvPreviewContentSchema,
   type CvPreviewContentType,
@@ -65,7 +67,7 @@ import { toMatchTier } from '../src/jobs/types/job-search.types';
 import { chatRows, showcaseChats } from './seed-showcase-chats';
 import { MATCHES } from './seed-showcase-matches';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 const args = process.argv.slice(2);
 const hasFlag = (name: string) => args.includes(`--${name}`);

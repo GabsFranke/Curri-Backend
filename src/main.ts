@@ -57,7 +57,7 @@ function validateLemonSqueezyConfiguration(logger: LoggerService): void {
     } catch (error) {
       const errorMessage = `Invalid LEMON_SQUEEZY_ONETIME_VARIANTS format: ${error instanceof Error ? error.message : String(error)}`;
       logger.error(errorMessage);
-      throw new Error(errorMessage);
+      throw new Error(errorMessage, { cause: error });
     }
   }
 
@@ -76,7 +76,7 @@ function validateLemonSqueezyConfiguration(logger: LoggerService): void {
     } catch (error) {
       const errorMessage = `Invalid LEMON_SQUEEZY_SUBSCRIPTION_VARIANTS format: ${error instanceof Error ? error.message : String(error)}`;
       logger.error(errorMessage);
-      throw new Error(errorMessage);
+      throw new Error(errorMessage, { cause: error });
     }
   }
 

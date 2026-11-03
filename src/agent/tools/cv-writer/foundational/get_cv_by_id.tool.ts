@@ -3,12 +3,15 @@ import { z } from 'zod';
 import { CvService } from '../../../../cv/cv.service';
 import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { LoggerService } from 'src/logger/logger.service';
-import { AgentState } from '../../../types/agent-state';
 import {
   getResourceArtifact,
   setResourceArtifact,
   isValidResourceId,
-} from '../../../hierarchical/utils/artifact-management.util';
+} from '../../shared/artifact-management.util';
+import {
+  getToolState,
+  type ToolRuntimeConfig,
+} from '../../shared/tool-runtime.util';
 
 export class GetCvByIdTool extends DynamicStructuredTool {
   private readonly logger = new LoggerService();
@@ -40,15 +43,11 @@ export class GetCvByIdTool extends DynamicStructuredTool {
       func: async (
         { cvId, user_facing_msg }: { cvId?: string; user_facing_msg?: string },
         _runManager?: unknown,
-        config?: {
-          configurable?: {
-            state?: AgentState;
-          };
-        },
+        config?: ToolRuntimeConfig,
       ) => {
         try {
           // Get state from config
-          const state = config?.configurable?.state;
+          const state = getToolState(config);
 
           // Retrieve cvId using artifact precedence if not provided
           let finalCvId = cvId;

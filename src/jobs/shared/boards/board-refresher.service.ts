@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { rawQuerySqlState } from '../../../database/prisma-errors';
 import { LoggerService } from '../../../logger/logger.service';
 import { maxPostingAgeDays } from '../postings/posting.constants';
 import type { UsdConverter } from '../postings/posting.mapper';
@@ -150,26 +151,18 @@ function stoppedBecause(options: BoardPassOptions): BoardPassEnd {
  * however often it ran: a Postgres data exception (SQLSTATE class 22,
  * such as 22P02 or 22021, which Prisma reports as P2010 for a raw query)
  * or a bound value Prisma refuses (a validation error, such as a lone
- * surrogate). A connection, pool or transaction error (P1001, P1017,
- * P2024, P2028), a lost lease and anything else is not. A request that
- * ends in P1017 (the server closed the connection) is not tried again
- * by the write queue ({@link BoardWriteQueue}): Prisma throws it too
- * when a COMMIT went through but its acknowledgement was lost, and
- * running the write again would count its misses and failures twice; it
- * ends the pass.
+ * surrogate). A connection, pool or transaction error (an unreachable
+ * server, a dropped connection, P2028), a lost lease and anything else is
+ * not. A request whose connection dropped is not tried again by the write
+ * queue ({@link BoardWriteQueue}): it may drop after a COMMIT went
+ * through, and running the write again would count its misses and
+ * failures twice; it ends the pass.
  */
 export function isDataWriteError(error: unknown): boolean {
   if (error instanceof Prisma.PrismaClientValidationError) {
     return true;
   }
-  if (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === 'P2010'
-  ) {
-    const sqlState = (error.meta as { code?: unknown } | undefined)?.code;
-    return typeof sqlState === 'string' && sqlState.startsWith('22');
-  }
-  return false;
+  return rawQuerySqlState(error)?.startsWith('22') ?? false;
 }
 
 /**
@@ -186,10 +179,8 @@ export function isLockConflictError(error: unknown): boolean {
   if (error.code === 'P2034') {
     return true;
   }
-  const sqlState = (error.meta as { code?: unknown } | undefined)?.code;
-  return (
-    error.code === 'P2010' && (sqlState === '40P01' || sqlState === '40001')
-  );
+  const sqlState = rawQuerySqlState(error);
+  return sqlState === '40P01' || sqlState === '40001';
 }
 
 /**

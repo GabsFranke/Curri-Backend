@@ -138,8 +138,9 @@ describe('RunResultsWriter', () => {
       expect(sql).not.toMatch(
         /first_found_at|seen_at|saved_at|hidden_at|applied_at|tailor/,
       );
+      // The instant as an ISO string, which no session time zone shifts.
       expect(params).toEqual([
-        foundAt,
+        foundAt.toISOString(),
         'run-2',
         ['old-a', 'old-b'],
         [0, 2],
@@ -205,7 +206,13 @@ describe('RunResultsWriter', () => {
         );
 
         const [, ...params] = tx.$executeRaw.mock.calls[0] as unknown[];
-        expect(params).toEqual([foundAt, 'run-7', ['saved-copy'], [0], USER]);
+        expect(params).toEqual([
+          foundAt.toISOString(),
+          'run-7',
+          ['saved-copy'],
+          [0],
+          USER,
+        ]);
       });
 
       it('prefers an applied copy over a saved one, and a plain row over none', async () => {
@@ -258,7 +265,13 @@ describe('RunResultsWriter', () => {
           skipDuplicates: true,
         });
         const [, ...params] = tx.$executeRaw.mock.calls[0] as unknown[];
-        expect(params).toEqual([foundAt, 'run-4', ['jobicy-copy'], [0], USER]);
+        expect(params).toEqual([
+          foundAt.toISOString(),
+          'run-4',
+          ['jobicy-copy'],
+          [0],
+          USER,
+        ]);
       });
 
       it('skips a job when the user hid any of its copies', async () => {

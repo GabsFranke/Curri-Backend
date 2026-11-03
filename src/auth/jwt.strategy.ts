@@ -9,10 +9,8 @@ import type { Request } from 'express';
 import { LoggerService } from 'src/logger/logger.service';
 
 const fromUrl = (request: Request): string | null => {
-  if (request?.params?.token) {
-    return request.params.token;
-  }
-  return null;
+  const token = request?.params?.token;
+  return typeof token === 'string' && token ? token : null;
 };
 
 interface JwtHeader {

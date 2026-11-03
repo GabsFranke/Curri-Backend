@@ -1,7 +1,9 @@
+import 'dotenv/config';
 // backend/prisma/scripts/delete-all-templates.ts
 import { PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../../src/database/prisma-adapter';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 async function main() {
   console.log(

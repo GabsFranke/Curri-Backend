@@ -35,11 +35,18 @@ function describeItem(item: ActiveContextItem): string[] {
       if (item.templateId) lines.push(`Template ID: ${item.templateId}`);
       return [...lines, ...jobLines(source)];
     }
-    case 'job':
-      return [
+    case 'job': {
+      const lines = [
         `Job: ${item.label ?? item.jobTitle ?? item.companyName ?? 'Job'}`,
         ...jobLines(source),
       ];
+      // A saved job or an application carries no description: get_job reads it
+      if (item.postingId) lines.push(`Job posting_id: ${item.postingId}`);
+      if (item.applicationId) {
+        lines.push(`Application id: ${item.applicationId}`);
+      }
+      return lines;
+    }
     case 'template':
       return [
         `Template: ${named(item.templateName ?? item.label, item.templateId)}`,

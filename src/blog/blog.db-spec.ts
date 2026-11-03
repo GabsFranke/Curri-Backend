@@ -19,6 +19,7 @@ import { randomUUID } from 'crypto';
 import { ConflictException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../database/prisma-adapter';
 import type { PrismaService } from '../database/prisma.service';
 import type { EmailService } from '../email/email.service';
 import type { LoggerService } from '../logger/logger.service';
@@ -87,7 +88,7 @@ const post = (slug: string, title = `Post ${slug}`): CreateBlogPostDto => ({
 });
 
 describe('Blog on a real database (5899)', () => {
-  const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+  const prisma = new PrismaClient({ adapter: prismaAdapter(DB_URL) });
   const storage = new MemoryStorage();
   const config = {
     get: (name: string, fallback?: string) =>

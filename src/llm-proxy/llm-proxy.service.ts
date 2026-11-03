@@ -377,7 +377,7 @@ export class LlmProxyService {
       case 'openai':
         return new ChatOpenAI({
           ...finalParams,
-          openAIApiKey: providerConfig.apiKey,
+          apiKey: providerConfig.apiKey,
         });
       case 'gemini': {
         // The ChatGoogleGenerativeAI constructor expects 'model' instead of 'modelName'
@@ -397,7 +397,7 @@ export class LlmProxyService {
           );
           return new ChatOpenAI({
             ...finalParams,
-            openAIApiKey: providerConfig.apiKey,
+            apiKey: providerConfig.apiKey,
             configuration: {
               baseURL: providerConfig.baseURL,
               apiKey: providerConfig.apiKey,
@@ -473,7 +473,7 @@ export class LlmProxyService {
         // For Chutes (OpenAI-compatible endpoint)
         return new ChatOpenAI({
           ...finalParams,
-          openAIApiKey: providerConfig.apiKey,
+          apiKey: providerConfig.apiKey,
           configuration: {
             baseURL: providerConfig.baseURL,
             apiKey: providerConfig.apiKey,
@@ -484,7 +484,7 @@ export class LlmProxyService {
         // For Z.AI (OpenAI-compatible endpoint)
         return new ChatOpenAI({
           ...finalParams,
-          openAIApiKey: providerConfig.apiKey,
+          apiKey: providerConfig.apiKey,
           configuration: {
             baseURL: providerConfig.baseURL,
             apiKey: providerConfig.apiKey,
@@ -501,7 +501,7 @@ export class LlmProxyService {
         );
         return new ChatOpenAI({
           ...finalParams,
-          openAIApiKey: ollamaApiKey,
+          apiKey: ollamaApiKey,
           configuration: {
             baseURL: providerConfig.baseURL,
             apiKey: ollamaApiKey,

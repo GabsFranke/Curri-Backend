@@ -208,6 +208,29 @@ describe('TemplateCompositionService section runs', () => {
     );
   });
 
+  it('keeps about_me where the template puts it in a run, even when the CV order omits it', async () => {
+    const html = await compose({
+      seed_key: 'with-header',
+      layout_html:
+        '<main>{{#> section "about_me"}}{{/section}}{{#> section "summary"}}{{/section}}{{#> section "experience"}}{{/section}}</main>',
+      sections: {
+        about_me: '<p>Header</p>',
+        summary: '<p>Summary</p>',
+        experience: '<p>Experience</p>',
+      },
+    });
+
+    expect(html).toContain('ordered_sections "about_me,summary,experience"');
+    expect(
+      normalize(
+        render(html, {
+          ...DEFAULT_PLACEHOLDER_DATA,
+          section_order: ['experience', 'summary'],
+        }),
+      ),
+    ).toBe('<main><p>Header</p><p>Experience</p><p>Summary</p></main>');
+  });
+
   it('leaves a section placed alone, and placeholders split by markup, in place', async () => {
     const html = await compose(corporate_creative_fusionData);
 

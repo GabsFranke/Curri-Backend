@@ -41,6 +41,7 @@ export interface PostingFilterParams {
   sources?: readonly string[];
   eligibleCountries?: readonly string[];
   excludeWorldwide?: boolean;
+  includeUnknownReach?: boolean;
 }
 
 /** The instant every age rule is measured from, and the USD salary floor. */
@@ -87,7 +88,7 @@ const PART_ORDER: ReadonlyArray<keyof PostingFilterParts> = [
  *   salary_min_usd) >= value`, a posting with no USD salary kept;
  *   `salaryRequired` = a min or max salary in any currency;
  * - `sources` = `source IN`;
- * - `eligibleCountries` and `excludeWorldwide`: see
+ * - `eligibleCountries`, `excludeWorldwide` and `includeUnknownReach`: see
  *   {@link postingEligibility}.
  * An empty list is no filter.
  */
@@ -153,6 +154,7 @@ export function postingFilterParts(
   const eligibility = postingEligibility(
     params.eligibleCountries,
     params.excludeWorldwide,
+    params.includeUnknownReach,
   );
   if (eligibility) {
     parts.eligibility = eligibility;
@@ -177,12 +179,14 @@ export function postingFilterConditions(
  * sets neither field. With `countries`, a posting matches when it is remote
  * and restricted to any of them, remote and open worldwide (unless
  * `excludeWorldwide`), or on-site in any of them; a remote posting whose
- * reach is unknown never matches. `excludeWorldwide` alone only drops
- * remote postings open worldwide.
+ * reach is unknown matches only with `includeUnknownReach`.
+ * `excludeWorldwide` alone only drops remote postings open worldwide, and
+ * `includeUnknownReach` alone changes nothing.
  */
 export function postingEligibility(
   countries: readonly string[] | undefined,
   excludeWorldwide: boolean | undefined,
+  includeUnknownReach?: boolean,
 ): Prisma.JobPostingWhereInput | null {
   if (countries?.length) {
     const codes = unique(countries);
@@ -193,6 +197,7 @@ export function postingEligibility(
           location_restrictions: { hasSome: codes },
         },
         ...(excludeWorldwide === true ? [] : [{ remote_scope: 'worldwide' }]),
+        ...(includeUnknownReach === true ? [{ remote_scope: 'unknown' }] : []),
         { remote_scope: null, country: { in: codes } },
       ],
     };

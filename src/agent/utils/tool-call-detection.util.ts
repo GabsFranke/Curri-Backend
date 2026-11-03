@@ -605,28 +605,6 @@ export function detectToolCalls(message: BaseMessage): ToolCallDetectionResult {
 }
 
 /**
- * Simple check if a message has any tool calls (any format)
- * Use this for quick boolean checks (e.g., routing decisions, filtering)
- *
- * @param message - The message to check
- * @returns true if message contains tool calls in any format
- */
-export function hasAnyToolCalls(message: BaseMessage): boolean {
-  return detectToolCalls(message).hasToolCalls;
-}
-
-/**
- * Extract all tool calls from a message in normalized format
- * Use this when you need to execute the tool calls
- *
- * @param message - The message to extract from
- * @returns Array of normalized tool calls
- */
-export function extractToolCalls(message: BaseMessage): ExtractedToolCall[] {
-  return detectToolCalls(message).toolCalls;
-}
-
-/**
  * Unescape common escape sequences in content
  * Converts escaped newlines, tabs, and carriage returns to actual characters
  */
@@ -687,15 +665,4 @@ export function extractTextContent(message: BaseMessage): string {
   text = text.trim();
 
   return text;
-}
-
-/**
- * Check if a message has text content (separate from tool calls)
- * Use this to determine if a message should be displayed to users
- *
- * @param message - The message to check
- * @returns true if message has displayable text content
- */
-export function hasTextContent(message: BaseMessage): boolean {
-  return detectToolCalls(message).hasTextContent;
 }

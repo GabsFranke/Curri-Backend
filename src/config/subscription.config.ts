@@ -18,17 +18,14 @@ export interface SubscriptionConfiguration {
   tiers: SubscriptionTierConfig[];
 }
 
-export default registerAs(
-  'subscription',
-  (): SubscriptionConfiguration => ({
-    tiers: [
-      {
-        tier: 'FREE',
-        monthlyCreditsCents: 0,
-        pricePerMonth: 0,
-        description: 'Purchase credits or subscribe to get started',
-      },
-      // Paid tiers are now managed through Lemon Squeezy variants
-    ],
-  }),
-);
+export default registerAs('subscription', (): SubscriptionConfiguration => ({
+  tiers: [
+    {
+      tier: 'FREE',
+      monthlyCreditsCents: 0,
+      pricePerMonth: 0,
+      description: 'Purchase credits or subscribe to get started',
+    },
+    // Paid tiers are now managed through Lemon Squeezy variants
+  ],
+}));

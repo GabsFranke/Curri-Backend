@@ -1,6 +1,6 @@
 # TalentCV Backend
 
-An intelligent backend for an AI-powered CV and career management platform. This project leverages a sophisticated hierarchical agent system to help users build, tailor, and design professional CVs.
+An intelligent backend for an AI-powered CV and career management platform. One AI agent, Curri (built on Deep Agents), helps users build their profile and tailor and design professional CVs. See `docs/AGENT_SYSTEM.md` in the parent repo.
 
 ## ✨ Core Features
 
@@ -30,7 +30,7 @@ An intelligent backend for an AI-powered CV and career management platform. This
 
 ### Prerequisites
 
--   [Node.js](https://nodejs.org/en/) (v20 or higher recommended)
+-   [Node.js](https://nodejs.org/en/) 24.15 or higher (the NestJS 12 CLI's floor; Jest needs 24.9+)
 -   [Docker](https://www.docker.com/) and [Docker Compose](https://docs.docker.com/compose/)
 -   An [Auth0](https://auth0.com/) tenant. Every request is authenticated against Auth0,
     and the server verifies tokens against your tenant's JWKS, so `AUTH0_ISSUER_URL` and
@@ -230,7 +230,7 @@ Once the application is running, you can access the Swagger UI for API documenta
 ├── prisma/      # Prisma schema, migrations, and seed scripts
 ├── scripts/     # Standalone utility scripts for project maintenance
 ├── src/         # Main application source code
-│   ├── agent/       # Core hierarchical AI agent system
+│   ├── agent/       # Curri, the AI agent (agent/curri/)
 │   ├── auth/        # Authentication (Auth0, JWT)
 │   ├── billing/     # Billing logic (separate from Lemon Squeezy integration)
 │   ├── chat/        # Chat session and history management

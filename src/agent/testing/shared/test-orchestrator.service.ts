@@ -8,14 +8,6 @@ import { StateGraphTesterService } from '../levels/level-3-stategraph/stategraph
 import { StateGraphStateService } from '../levels/level-3-stategraph/stategraph-state.service';
 import { CheckpointerTesterService } from '../levels/level-4-checkpointer/checkpointer-tester.service';
 import { CheckpointerStateService } from '../levels/level-4-checkpointer/checkpointer-state.service';
-import { SupervisorTesterService } from '../levels/level-5-supervisor/supervisor-tester.service';
-import { SupervisorStateService } from '../levels/level-5-supervisor/supervisor-state.service';
-import { CoordinatorTesterService } from '../levels/level-6-coordinator/coordinator-tester.service';
-import { CoordinatorStateService } from '../levels/level-6-coordinator/coordinator-state.service';
-import { SpecialistTesterService } from '../levels/level-7-specialist/specialist-tester.service';
-import { SpecialistStateService } from '../levels/level-7-specialist/specialist-state.service';
-import { HierarchyTesterService } from '../levels/level-8-hierarchy/hierarchy-tester.service';
-import { HierarchyStateService } from '../levels/level-8-hierarchy/hierarchy-state.service';
 import { BaseTesterService } from './base-tester.service';
 import { BaseStateService } from './base-state.service';
 import { TestReport, BaseTestResult } from './interfaces';
@@ -39,14 +31,6 @@ export class TestOrchestratorService {
     private readonly level3State: StateGraphStateService,
     private readonly level4Tester: CheckpointerTesterService,
     private readonly level4State: CheckpointerStateService,
-    private readonly level5Tester: SupervisorTesterService,
-    private readonly level5State: SupervisorStateService,
-    private readonly level6Tester: CoordinatorTesterService,
-    private readonly level6State: CoordinatorStateService,
-    private readonly level7Tester: SpecialistTesterService,
-    private readonly level7State: SpecialistStateService,
-    private readonly level8Tester: HierarchyTesterService,
-    private readonly level8State: HierarchyStateService,
     private readonly logger: LoggerService,
   ) {
     // Register all level testers
@@ -55,10 +39,6 @@ export class TestOrchestratorService {
       [2, level2Tester],
       [3, level3Tester],
       [4, level4Tester],
-      [5, level5Tester],
-      [6, level6Tester],
-      [7, level7Tester],
-      [8, level8Tester],
     ]);
   }
 
@@ -143,14 +123,6 @@ export class TestOrchestratorService {
         return this.level3State;
       case 4:
         return this.level4State;
-      case 5:
-        return this.level5State;
-      case 6:
-        return this.level6State;
-      case 7:
-        return this.level7State;
-      case 8:
-        return this.level8State;
       default:
         throw new Error(`Level ${level} not implemented yet`);
     }

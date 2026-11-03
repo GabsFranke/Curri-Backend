@@ -10,11 +10,11 @@ import { AgentState } from '../../types/agent-state';
 import {
   getResourceArtifact,
   isValidResourceId,
-} from '../../hierarchical/utils/artifact-management.util';
+} from '../shared/artifact-management.util';
 
 export class CreateTemplateTool extends BaseTemplateDesignerTool {
   private readonly REQUIRED_SECTIONS = [
-    'header',
+    'about_me',
     'summary',
     'experience',
     'education',
@@ -44,7 +44,8 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
    * Generates a default layout HTML with all required section placeholders
    */
   private generateDefaultLayout(): string {
-    let layout = '<div class="cv">\n';
+    // cv-container: the editor puts the page margins and page breaks on it
+    let layout = '<div class="cv-container">\n';
     for (const section of this.REQUIRED_SECTIONS) {
       layout += `  {{#> section "${section}"}}{{/section}}\n`;
     }

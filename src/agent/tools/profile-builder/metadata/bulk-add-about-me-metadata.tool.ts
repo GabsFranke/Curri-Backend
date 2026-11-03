@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import { createUiAction } from '../../../dto/ui-action.factory';
 import { BaseMetadataTool } from './base-metadata-tool';
-import { itemMetadataSchema } from '../../../../profile-data/schemas/item-metadata.schema';
+import { itemMetadataToolField } from '../../../../profile-data/schemas/item-metadata.schema';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import { CreatorType } from '@prisma/client';
-import { JsonValue } from '@prisma/client/runtime/library';
+import { JsonValue } from '@prisma/client/runtime/client';
 
 const bulkAddAboutMeMetadataSchema = z.object({
-  metadata: itemMetadataSchema.describe(
+  metadata: itemMetadataToolField.describe(
     'Metadata as object with key-value pairs to add to About Me. ' +
       'Keys are field names (e.g., "languages", "experience_level"), values can be any JSON type. ' +
       '"technologies" and "skills" are string arrays. "evidence" has one entry per highlight: ' +

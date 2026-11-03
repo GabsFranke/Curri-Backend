@@ -5,6 +5,7 @@ import {
   ProfileItemStatus,
   SectionType,
 } from '@prisma/client';
+import { rawQuerySqlState } from '../../database/prisma-errors';
 import { PrismaService } from '../../database/prisma.service';
 import { LoggerService } from '../../logger/logger.service';
 import { accountNotFoundError } from '../dto/jobs-http-errors';
@@ -403,11 +404,7 @@ export function reservedCents(
 
 /** A raw query rejected by a foreign key (Postgres `23503`). */
 function isForeignKeyViolation(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === 'P2010' &&
-    error.meta?.code === '23503'
-  );
+  return rawQuerySqlState(error) === '23503';
 }
 
 /** Whether a section payload has at least one non-blank top-level string. */

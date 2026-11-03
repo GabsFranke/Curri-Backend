@@ -1,3 +1,4 @@
+import 'dotenv/config';
 /**
  * Seed demo users from demo-personas.json with full profile data.
  *
@@ -25,12 +26,13 @@
  */
 
 import { PrismaClient, SectionType, CreatorType, ProfileItemStatus } from '@prisma/client';
+import { prismaAdapter } from '../src/database/prisma-adapter';
 import axios from 'axios';
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 const args = process.argv.slice(2);
 const hasFlag = (name: string) => args.includes(`--${name}`);

@@ -399,10 +399,7 @@ export class ExchangeRatesService
     this.lastAttemptAt = now;
 
     let outcome:
-      | { parsed: ParsedRates; moves: RateMoves }
-      | 'busy'
-      | 'current'
-      | null;
+      { parsed: ParsedRates; moves: RateMoves } | 'busy' | 'current' | null;
     try {
       outcome = await this.prisma.$transaction(
         async (tx) => {

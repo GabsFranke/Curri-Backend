@@ -106,7 +106,7 @@ export interface OrderRefundedEvent extends LemonSqueezyWebhookEvent {
       tax_usd: number;
       total_usd: number;
       currency: string;
-      refund_amount: number;
+      refunded_amount: number;
       first_order_item: {
         id: number;
         order_id: number;
@@ -371,8 +371,7 @@ export interface SubscriptionPausedEvent extends LemonSqueezyWebhookEvent {
  * Subscription Payment Success Event
  * Triggered when a subscription payment is successful
  */
-export interface SubscriptionPaymentSuccessEvent
-  extends LemonSqueezyWebhookEvent {
+export interface SubscriptionPaymentSuccessEvent extends LemonSqueezyWebhookEvent {
   meta: {
     event_name: 'subscription_payment_success';
     custom_data?: {
@@ -421,11 +420,64 @@ export interface SubscriptionPaymentSuccessEvent
 }
 
 /**
+ * Subscription Payment Refunded Event
+ * Triggered when a subscription payment is refunded. `refunded_amount` is the
+ * cumulative refund in cents, in the invoice currency (same as `total`).
+ */
+export interface SubscriptionPaymentRefundedEvent extends LemonSqueezyWebhookEvent {
+  meta: {
+    event_name: 'subscription_payment_refunded';
+    custom_data?: {
+      auth0_user_id?: string;
+      [key: string]: unknown;
+    };
+  };
+  data: {
+    id: string;
+    type: 'subscription-invoices';
+    attributes: {
+      store_id: number;
+      subscription_id: number;
+      customer_id: number;
+      user_name: string;
+      user_email: string;
+      billing_reason: string;
+      card_brand: string;
+      card_last_four: string;
+      currency: string;
+      currency_rate: string;
+      status: string;
+      status_formatted: string;
+      refunded: boolean;
+      refunded_at: string | null;
+      refunded_amount: number;
+      subtotal: number;
+      discount_total: number;
+      tax: number;
+      total: number;
+      subtotal_usd: number;
+      discount_total_usd: number;
+      tax_usd: number;
+      total_usd: number;
+      subtotal_formatted: string;
+      discount_total_formatted: string;
+      tax_formatted: string;
+      total_formatted: string;
+      urls: {
+        invoice_url: string;
+      };
+      created_at: string;
+      updated_at: string;
+      test_mode: boolean;
+    };
+  };
+}
+
+/**
  * Subscription Payment Failed Event
  * Triggered when a subscription payment fails
  */
-export interface SubscriptionPaymentFailedEvent
-  extends LemonSqueezyWebhookEvent {
+export interface SubscriptionPaymentFailedEvent extends LemonSqueezyWebhookEvent {
   meta: {
     event_name: 'subscription_payment_failed';
     custom_data?: {

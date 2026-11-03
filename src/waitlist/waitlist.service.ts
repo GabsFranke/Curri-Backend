@@ -453,24 +453,27 @@ export class WaitlistService {
         );
 
         try {
-          await this.billingService.addBalance(
+          const { created } = await this.billingService.addBalance(
             auth0UserId,
             entry.promotional_credit_cents,
             {
               description: `Welcome bonus - Early waitlist user`,
               isPromotional: true,
+              // Same key as the welcome bonus service, so the user gets one welcome credit
+              idempotencyKey: `welcome-bonus:${auth0UserId}`,
             },
           );
 
-          // Mark as granted to prevent double-crediting
           await this.prisma.waitlistEntry.update({
             where: { id: entry.id },
             data: { promotional_credit_granted: true },
           });
 
-          this.logger.log(
-            `Successfully granted ${entry.promotional_credit_cents} cents promotional credit to ${auth0UserId}`,
-          );
+          if (created) {
+            this.logger.log(
+              `Successfully granted ${entry.promotional_credit_cents} cents promotional credit to ${auth0UserId}`,
+            );
+          }
         } catch (error) {
           // Log error but don't fail the activation
           this.logger.error(

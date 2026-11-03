@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../src/database/prisma-adapter';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -6,7 +7,7 @@ import * as fs from 'fs';
 // Load environment variables
 dotenv.config({ path: path.join(__dirname, '../.env') });
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 interface ChatHistoryOptions {
   sessionId: string;

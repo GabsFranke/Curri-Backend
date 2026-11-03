@@ -9,8 +9,11 @@ import { Prisma, WaitlistStatus } from '@prisma/client';
  * Service responsible for granting welcome bonuses to new users.
  * Handles both waitlist promotional credits and general first-login bonuses.
  *
- * CRITICAL: This service is designed to be idempotent and race-condition safe.
- * It uses database-level checks and atomic operations to prevent duplicate credits.
+ * CRITICAL: Every welcome credit (waitlist or first login) is added with the
+ * same idempotency key, so a user gets one credit even when requests race:
+ * the unique index on transactions.idempotency_key rejects the duplicate and
+ * addBalance reports `created: false`. The welcome_bonus_granted flag is only
+ * a fast-path check to skip the work on later logins.
  */
 @Injectable()
 export class WelcomeBonusService {
@@ -80,9 +83,14 @@ export class WelcomeBonusService {
 
       // Priority 1: Check for waitlist bonus
       if (this.waitlistBonusEnabled) {
-        const waitlistGranted = await this.grantWaitlistBonus(auth0UserId);
-        if (waitlistGranted) {
+        const waitlist = await this.grantWaitlistBonus(auth0UserId);
+        if (waitlist === 'granted') {
           return true;
+        }
+        if (waitlist === 'already-granted') {
+          // The waitlist credit came with the activation, so the first-login
+          // bonus would be a second welcome credit
+          return false;
         }
       }
 
@@ -110,9 +118,13 @@ export class WelcomeBonusService {
    * Uses atomic database operations to prevent race conditions.
    *
    * @param auth0UserId The Auth0 user ID
-   * @returns true if waitlist bonus was granted, false otherwise
+   * @returns 'granted' if the bonus was granted now, 'already-granted' if the
+   *   waitlist flow granted it earlier (the first-login bonus must not follow),
+   *   'none' otherwise
    */
-  private async grantWaitlistBonus(auth0UserId: string): Promise<boolean> {
+  private async grantWaitlistBonus(
+    auth0UserId: string,
+  ): Promise<'granted' | 'already-granted' | 'none'> {
     try {
       // Check if user came from waitlist
       const waitlistEntry = await this.prisma.waitlistEntry.findUnique({
@@ -128,7 +140,7 @@ export class WelcomeBonusService {
 
       if (!waitlistEntry) {
         // User didn't come from waitlist
-        return false;
+        return 'none';
       }
 
       if (waitlistEntry.promotional_credit_granted) {
@@ -143,7 +155,7 @@ export class WelcomeBonusService {
           data: { welcome_bonus_granted: true },
         });
 
-        return false;
+        return 'already-granted';
       }
 
       if (
@@ -151,7 +163,7 @@ export class WelcomeBonusService {
         waitlistEntry.promotional_credit_cents <= 0
       ) {
         // Not eligible for waitlist bonus
-        return false;
+        return 'none';
       }
 
       // Use the amount from waitlist entry (may be customized per user)
@@ -162,10 +174,15 @@ export class WelcomeBonusService {
       );
 
       // Grant the credit
-      await this.billingService.addBalance(auth0UserId, bonusAmount, {
-        description: `Welcome bonus - Early waitlist user`,
-        isPromotional: true,
-      });
+      const { created } = await this.billingService.addBalance(
+        auth0UserId,
+        bonusAmount,
+        {
+          description: `Welcome bonus - Early waitlist user`,
+          isPromotional: true,
+          idempotencyKey: `welcome-bonus:${auth0UserId}`,
+        },
+      );
 
       // Atomically mark both flags as granted
       // Use a transaction to ensure both updates succeed or fail together
@@ -180,11 +197,16 @@ export class WelcomeBonusService {
         }),
       ]);
 
+      if (!created) {
+        // The welcome credit already exists (another request or the waitlist activation)
+        return 'already-granted';
+      }
+
       this.logger.log(
         `Successfully granted waitlist bonus of ${bonusAmount} cents to ${auth0UserId}`,
       );
 
-      return true;
+      return 'granted';
     } catch (error) {
       // Check if this is a race condition (another request already granted it)
       if (
@@ -194,14 +216,14 @@ export class WelcomeBonusService {
         this.logger.debug(
           `Race condition detected when granting waitlist bonus to ${auth0UserId}, another request likely succeeded`,
         );
-        return false;
+        return 'already-granted';
       }
 
       this.logger.error(
         `Error granting waitlist bonus to ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
-      return false;
+      return 'none';
     }
   }
 
@@ -219,29 +241,28 @@ export class WelcomeBonusService {
       );
 
       // Grant the credit
-      await this.billingService.addBalance(
+      const { created } = await this.billingService.addBalance(
         auth0UserId,
         this.firstLoginBonusCents,
         {
           description: `Welcome bonus - New user`,
           isPromotional: true,
+          idempotencyKey: `welcome-bonus:${auth0UserId}`,
         },
       );
 
-      // Atomically mark as granted using updateMany with a WHERE condition
-      // This ensures we only update if welcome_bonus_granted is still false
-      const result = await this.prisma.appUser.updateMany({
+      await this.prisma.appUser.updateMany({
         where: {
           auth0_user_id: auth0UserId,
-          welcome_bonus_granted: false, // Only update if not already granted
+          welcome_bonus_granted: false,
         },
         data: { welcome_bonus_granted: true },
       });
 
-      if (result.count === 0) {
-        // Another request already granted it
+      if (!created) {
+        // The welcome credit already exists (another request or the waitlist activation)
         this.logger.debug(
-          `Race condition: First login bonus already granted to ${auth0UserId} by another request`,
+          `First login bonus already granted to ${auth0UserId}, flag set without a new credit`,
         );
         return false;
       }

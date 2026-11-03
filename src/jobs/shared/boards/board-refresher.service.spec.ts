@@ -148,8 +148,7 @@ function setup(boards: DueBoard[] = [due('a'), due('b')]) {
       return Promise.resolve(OK);
     }),
     readDescription: undefined as
-      | undefined
-      | jest.Mock<Promise<{ description: string; url?: string }>>,
+      undefined | jest.Mock<Promise<{ description: string; url?: string }>>,
   };
   const refresher = new TestRefresher(
     registry as unknown as BoardRegistryService,
@@ -163,7 +162,7 @@ function setup(boards: DueBoard[] = [due('a'), due('b')]) {
       never,
     ]),
   );
-  refresher.readersBySite.greenhouse = reader as unknown as BoardReader;
+  refresher.readersBySite.greenhouse = reader;
   return { tx, registry, store, queue, reader, refresher, rates, toUsd };
 }
 
@@ -180,7 +179,7 @@ function logged(mock: jest.Mock): string[] {
   return mock.mock.calls.map(([message]) => String(message));
 }
 
-/** A raw query that Postgres refused with SQLSTATE `sqlState`, as Prisma reports it. */
+/** A raw query that Postgres refused with SQLSTATE `sqlState`, as Prisma 7 reports it. */
 function rawQueryError(
   sqlState: string,
   message: string,
@@ -189,28 +188,56 @@ function rawQueryError(
     `Raw query failed. Code: \`${sqlState}\`. Message: \`${message}\``,
     {
       code: 'P2010',
-      clientVersion: '6.19.0',
-      meta: { code: sqlState, message },
+      clientVersion: '7.10.1',
+      meta: {
+        driverAdapterError: {
+          name: 'DriverAdapterError',
+          cause: { originalCode: sqlState, originalMessage: message },
+        },
+      },
     },
   );
 }
 
-/** A Prisma request error of `code` (a connection, pool or transaction error). */
+/** A Prisma request error of `code` (a transaction or conflict error). */
 function requestError(code: string): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError(`Prisma ${code}`, {
     code,
-    clientVersion: '6.19.0',
+    clientVersion: '7.10.1',
   });
 }
 
-/** A transaction error (P2028) as Prisma 6.19 reports `error` (its `meta.error`). */
+/** A query that never reached the server: Prisma 7 passes Node's code on (Prisma 6's P1001). */
+function unreachableError(): Prisma.PrismaClientKnownRequestError {
+  return new Prisma.PrismaClientKnownRequestError(
+    'Invalid `prisma.$executeRaw()` invocation',
+    { code: 'ECONNREFUSED', clientVersion: '7.10.1' },
+  );
+}
+
+/** A transaction that could not start on an unreachable server: the driver's own error. */
+function unreachableAtTransactionStart(): Error {
+  return Object.assign(new AggregateError([], ''), { code: 'ECONNREFUSED' });
+}
+
+/** No pooled connection within `connectionTimeoutMillis`, as `pg` reports it (Prisma 6's P2024). */
+function poolTimeoutError(): Error {
+  return new Error('timeout exceeded when trying to connect');
+}
+
+/** A connection the server closed mid request, as `pg` reports it (Prisma 6's P1017). */
+function droppedConnectionError(): Error {
+  return new Error('Connection terminated unexpectedly');
+}
+
+/** A transaction error (P2028) as Prisma reports `error` (its `meta.error`). */
 function transactionError(
   error: string,
   invocation = '',
 ): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError(
     `${invocation}Transaction API error: ${error}`,
-    { code: 'P2028', clientVersion: '6.19.0', meta: { error } },
+    { code: 'P2028', clientVersion: '7.10.1', meta: { error } },
   );
 }
 
@@ -523,7 +550,7 @@ describe('BoardRefresher', () => {
 
     it('exclude a write that fails on the connection, which ends the pass', async () => {
       const { store, refresher } = setup([due('a'), due('b')]);
-      const down = requestError('P1001');
+      const down = unreachableError();
       store.writeBoardRead.mockRejectedValueOnce(down);
 
       await expect(refresher.runSite('greenhouse', options())).rejects.toBe(
@@ -570,7 +597,7 @@ describe('BoardRefresher', () => {
         'a write conflict Prisma reports as P2034',
         new Prisma.PrismaClientKnownRequestError(
           'Transaction failed due to a write conflict or a deadlock. Please retry your transaction',
-          { code: 'P2034', clientVersion: '6.19.0' },
+          { code: 'P2034', clientVersion: '7.10.1' },
         ),
       ],
     ])(
@@ -641,14 +668,13 @@ describe('BoardRefresher', () => {
           never,
         ]),
       );
-      refresher.readersBySite.greenhouse =
-        parts.reader as unknown as BoardReader;
+      refresher.readersBySite.greenhouse = parts.reader;
       return { ...parts, lease, refresher };
     }
 
     it('is tried again 5 s later; once it goes through the pass carries on', async () => {
       const { store, reader, refresher } = withQueue();
-      store.writeBoardRead.mockRejectedValueOnce(requestError('P2024'));
+      store.writeBoardRead.mockRejectedValueOnce(poolTimeoutError());
 
       const running = refresher.runSite('greenhouse', options());
       await jest.advanceTimersByTimeAsync(4_999);
@@ -672,13 +698,13 @@ describe('BoardRefresher', () => {
         failed: 0,
       });
       expect(logged(mockWarn)).toEqual([
-        'Board index write failed on the database connection (P2024); trying it again in 5 s',
+        'Board index write failed on the database connection (timeout exceeded when trying to connect); trying it again in 5 s',
       ]);
     });
 
     it('ends the pass when it still fails after two more tries, 5 s and 15 s apart', async () => {
       const { store, reader, refresher } = withQueue();
-      const down = requestError('P1001');
+      const down = unreachableError();
       store.writeBoardRead.mockRejectedValue(down);
 
       const outcome = refresher.runSite('greenhouse', options()).then(
@@ -700,7 +726,7 @@ describe('BoardRefresher', () => {
 
     it('stops waiting to try again once the pass is aborted', async () => {
       const { store, refresher } = withQueue();
-      const dropped = requestError('P1001');
+      const dropped = unreachableError();
       store.writeBoardRead.mockRejectedValue(dropped);
       const controller = new AbortController();
 
@@ -720,7 +746,7 @@ describe('BoardRefresher', () => {
 
     it('does not wait to try again when the pass was aborted during the write', async () => {
       const { store, refresher } = withQueue();
-      const down = requestError('P1001');
+      const down = unreachableError();
       const controller = new AbortController();
       store.writeBoardRead.mockImplementationOnce(() => {
         controller.abort();
@@ -733,9 +759,9 @@ describe('BoardRefresher', () => {
       expect(store.writeBoardRead).toHaveBeenCalledTimes(1);
     });
 
-    it('never tries again a write whose connection closed (P1017), as its commit may have gone through', async () => {
+    it('never tries again a write whose connection closed, as its commit may have gone through', async () => {
       const { store, refresher } = withQueue();
-      const dropped = requestError('P1017');
+      const dropped = droppedConnectionError();
       store.writeBoardRead.mockRejectedValueOnce(dropped);
 
       const outcome = refresher.runSite('greenhouse', options()).then(
@@ -770,15 +796,11 @@ describe('BoardRefresher', () => {
         'Transaction already closed: A commit cannot be executed on an expired transaction. The timeout for this transaction was 30000 ms, however 30041 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.',
       );
       const errors = [
-        requestError('P1001'),
-        requestError('P2024'),
+        unreachableError(),
+        poolTimeoutError(),
         notStarted,
-        new Prisma.PrismaClientInitializationError(
-          'Server has closed the connection.',
-          '6.19.0',
-          'P1017',
-        ),
-        requestError('P1017'),
+        unreachableAtTransactionStart(),
+        droppedConnectionError(),
         expiredTransaction(),
         commitExpired,
         rawQueryError('22P02', 'invalid input syntax'),
@@ -1010,7 +1032,7 @@ describe('BoardRefresher', () => {
 
       it('on the database itself: ends the pass at once', async () => {
         const { store, refresher } = withDescriptions();
-        const down = requestError('P1001');
+        const down = unreachableError();
         store.nextDescriptionBatch.mockResolvedValueOnce([
           target('1'),
           target('2'),
@@ -1028,7 +1050,7 @@ describe('BoardRefresher', () => {
 
       it('on the connection in a single write: does not park the job, and ends the pass', async () => {
         const { store, refresher } = withDescriptions();
-        const noConnection = requestError('P2024');
+        const noConnection = poolTimeoutError();
         store.nextDescriptionBatch.mockResolvedValueOnce([
           target('1'),
           target('2'),
@@ -1078,7 +1100,7 @@ describe('BoardRefresher', () => {
       it('is true only for a data exception or a bound value Prisma refuses', () => {
         const validation = new Prisma.PrismaClientValidationError(
           'Invalid value for argument `parameters`: unexpected end of hex escape',
-          { clientVersion: '6.19.0' },
+          { clientVersion: '7.10.1' },
         );
         expect(
           [
@@ -1090,18 +1112,14 @@ describe('BoardRefresher', () => {
         ).toEqual([true, true, true, true]);
         expect(
           [
-            requestError('P1001'),
-            requestError('P1017'),
-            requestError('P2024'),
+            unreachableError(),
+            droppedConnectionError(),
+            poolTimeoutError(),
             requestError('P2028'),
             rawQueryError('40P01', 'deadlock detected'),
             rawQueryError('57014', 'canceling statement'),
             rawQueryError('08006', 'connection failure'),
-            new Prisma.PrismaClientInitializationError(
-              "Can't reach database server",
-              '6.19.0',
-              'P1001',
-            ),
+            unreachableAtTransactionStart(),
             new BoardLeaseLostError(),
             new Error('invalid input syntax'),
           ].map(isDataWriteError),
@@ -1123,7 +1141,7 @@ describe('BoardRefresher', () => {
             rawQueryError('22P02', 'invalid input syntax'),
             rawQueryError('55P03', 'lock not available'),
             requestError('P2010'),
-            requestError('P1001'),
+            unreachableError(),
             requestError('P2028'),
             new Error('deadlock detected'),
           ].map(isLockConflictError),
@@ -1325,7 +1343,7 @@ describe('BoardRefresher', () => {
         usage: { requests: 0, bytes: 0 },
         readBoard: jest.fn().mockResolvedValue(OK),
       };
-      refresher.readersBySite.lever = lever as unknown as BoardReader;
+      refresher.readersBySite.lever = lever;
 
       const summaries = await refresher.runSites(
         ['greenhouse', 'lever'],

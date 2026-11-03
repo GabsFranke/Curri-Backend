@@ -84,10 +84,7 @@ export class UpdateExperienceDataTool extends BaseProfileStateTool {
             canonicalId,
           });
 
-        droppedEvidence += this.droppedEvidenceNote(
-          updatedItem as Record<string, unknown>,
-          mergedData,
-        );
+        droppedEvidence += this.droppedEvidenceNote(updatedItem, mergedData);
 
         results.updated.push({
           ...(typeof draftVersion.data === 'object' &&

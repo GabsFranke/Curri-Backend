@@ -28,6 +28,7 @@ import {
   Prisma,
   PrismaClient,
 } from '@prisma/client';
+import { prismaAdapter } from '../database/prisma-adapter';
 import { NotFoundException, ValidationPipe } from '@nestjs/common';
 import type { PrismaService } from '../database/prisma.service';
 import type { LoggerService } from '../logger/logger.service';
@@ -58,7 +59,7 @@ const { APPLIED, INTERVIEWING, OFFER, REJECTED, WITHDRAWN, ACCEPTED } =
 class Rollback extends Error {}
 
 describe('Applications tracker on a real database (5899)', () => {
-  const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+  const prisma = new PrismaClient({ adapter: prismaAdapter(DB_URL) });
   const logger = {
     log: jest.fn(),
     error: jest.fn(),

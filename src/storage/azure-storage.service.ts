@@ -137,7 +137,7 @@ export class AzureStorageService implements StorageService {
         typeof e === 'object' &&
         e !== null &&
         'message' in e &&
-        typeof (e as { message: unknown }).message === 'string'
+        typeof e.message === 'string'
       ) {
         specificErrorMessage = (e as { message: string }).message;
       } else if (typeof e === 'string') {
@@ -195,7 +195,7 @@ export class AzureStorageService implements StorageService {
       );
       return url;
     } catch (e: unknown) {
-      let logMessage = `Failed to generate SAS URL for ${filePath}.`;
+      let logMessage: string;
       let errorStack: string | undefined = undefined;
       let specificErrorMessage: string | undefined;
       let errorCode: number | string | undefined;
@@ -279,7 +279,7 @@ export class AzureStorageService implements StorageService {
         `File ${filePath} deleted from Azure container ${this.containerName}.`,
       );
     } catch (e: unknown) {
-      let logMessage = `Attempting to delete ${filePath} from Azure container ${this.containerName}.`;
+      let logMessage: string;
       let errorStack: string | undefined = undefined;
       let specificErrorMessage: string | undefined;
       let errorCode: number | string | undefined;
@@ -383,7 +383,7 @@ export class AzureStorageService implements StorageService {
         typeof e === 'object' &&
         e !== null &&
         'message' in e &&
-        typeof (e as { message: unknown }).message === 'string'
+        typeof e.message === 'string'
       ) {
         specificErrorMessage = (e as { message: string }).message;
       } else if (typeof e === 'string') {
@@ -432,7 +432,7 @@ export class AzureStorageService implements StorageService {
         typeof e === 'object' &&
         e !== null &&
         'message' in e &&
-        typeof (e as { message: unknown }).message === 'string'
+        typeof e.message === 'string'
       ) {
         specificErrorMessage = (e as { message: string }).message;
       } else if (typeof e === 'string') {

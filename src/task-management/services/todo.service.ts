@@ -80,7 +80,7 @@ export class TodoService {
         // CREATE: Fail if todo already exists
         if (existingTodo) {
           throw new Error(
-            `Todo ${todo.id} already exists. Use operation: "update" to modify existing todos.`,
+            `Todo ${todo.id} already exists. Use operation "update" to change it, or pick a new id.`,
           );
         }
 
@@ -105,7 +105,7 @@ export class TodoService {
           );
           if (!parent) {
             throw new Error(
-              `Parent todo ${parentId} not found for child ${todo.id}. Create parent todos before creating children.`,
+              `Parent todo ${parentId} not found for child ${todo.id}. Create todo ${parentId} first (it can be in the same call), then ${todo.id}.`,
             );
           }
         }
@@ -125,7 +125,7 @@ export class TodoService {
         // UPDATE: Fail if todo doesn't exist
         if (!existingTodo) {
           throw new Error(
-            `Todo ${todo.id} not found. Use operation: "create" to add new todos.`,
+            `Todo ${todo.id} not found. Use operation "create" to add it first, or call read_todo to check the existing ids.`,
           );
         }
 
@@ -446,7 +446,7 @@ export class TodoService {
     const hierarchicalIdPattern = /^\d+(\.\d+)*$/;
     if (!hierarchicalIdPattern.test(todoId)) {
       throw new Error(
-        `Invalid todo ID format: ${todoId}. Must be hierarchical like "1", "1.1", "1.2.1"`,
+        `Invalid todo ID format: ${todoId}. Use numbers separated by dots, like "1", "1.1", "1.2.1".`,
       );
     }
   }

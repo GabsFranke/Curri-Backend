@@ -7,15 +7,19 @@
     "assets": [
       {
         "include": "email/templates/**/*",
-        "outDir": "dist/src"
+        "outDir": "dist"
       },
       {
         "include": "cv/assets/fonts/**/*",
-        "outDir": "dist/src"
+        "outDir": "dist"
+      },
+      {
+        "include": "agent/curri/**/*.md",
+        "outDir": "dist"
       },
       {
         "include": "../scripts/*.json",
-        "outDir": "dist/scripts",
+        "outDir": "dist",
         "watchAssets": true
       }
     ],

@@ -76,8 +76,10 @@ const LINKEDIN_LEVELS: Record<string, Seniority> = {
  *   one, else the job site's), without its `utm_*` parameters.
  * - The description is the plain-text `job_description`, line ends
  *   normalized.
- * - A job is remote when `job_is_remote` is true, with an unknown reach;
- *   an Indeed hybrid job is on-site, its location line starting with
+ * - A job is remote when `job_is_remote` is true. It is restricted to its
+ *   `job_country` when that is an ISO code, else to the search's country
+ *   (`searchCountry`: the search found it there); with neither, its reach is
+ *   unknown. An Indeed hybrid job is on-site, its location line starting with
  *   "Hybrid: "; `job_is_remote: null` (LinkedIn's usual answer) leaves
  *   `isRemote` unset.
  * - An on-site job is in its `job_country` when that is an ISO code; the
@@ -92,6 +94,7 @@ const LINKEDIN_LEVELS: Record<string, Seniority> = {
 export function jsearchListing(
   job: JSearchJob,
   source: string,
+  searchCountry?: string,
 ): JobListing | null {
   const id = stringOr(job.job_id, '').trim();
   const title = stringOr(job.job_title, '').trim();
@@ -138,7 +141,17 @@ export function jsearchListing(
     listing.isRemote = isRemote;
   }
   if (isRemote) {
-    listing.remoteScope = 'unknown';
+    const reach = isCountryCode(code)
+      ? code
+      : isCountryCode(searchCountry)
+        ? searchCountry
+        : undefined;
+    if (reach) {
+      listing.remoteScope = 'restricted';
+      listing.locationRestrictions = [reach];
+    } else {
+      listing.remoteScope = 'unknown';
+    }
     listing.location = place || 'Remote';
   }
   if (country) {

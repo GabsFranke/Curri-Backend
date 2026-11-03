@@ -324,7 +324,7 @@ export class CvController {
     if (!result.success) {
       throw result.error;
     }
-    return result.data as unknown as CvMetadataDto;
+    return result.data;
   }
 
   @Delete(':id')
@@ -532,7 +532,7 @@ export class CvController {
       throw result.error;
     }
 
-    return result.data as unknown as CvMetadataDto;
+    return result.data;
   }
 
   @Put(':id/customization')

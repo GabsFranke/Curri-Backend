@@ -95,12 +95,12 @@ function makeTable(initial: Row[] = []) {
         const now = new Date();
         const next: Row = existing
           ? { ...existing, ...update, updated_at: now }
-          : ({
+          : {
               ...row({ id: `row-${nextId++}`, extracted_at: now }),
               created_at: now,
               updated_at: now,
               ...create,
-            } as Row);
+            };
         rows.set(where.job_hash, next);
         return next;
       },

@@ -56,56 +56,10 @@ export interface CheckpointerTestResult extends BaseTestResult {
 }
 
 /**
- * Level 5: Supervisor Test Result
- */
-export interface SupervisorTestResult extends BaseTestResult {
-  supervisorType: string;
-  routingToolWorks: boolean;
-  todoToolWorks: boolean;
-  systemPromptAccepted: boolean;
-  llmResponse?: string;
-}
-
-/**
- * Level 6: Coordinator Test Result
- */
-export interface CoordinatorTestResult extends BaseTestResult {
-  coordinatorType: string;
-  sendCommandWorks: boolean;
-  interruptWorks: boolean;
-  llmResponse?: string;
-}
-
-/**
- * Level 7: Specialist Test Result
- */
-export interface SpecialistTestResult extends BaseTestResult {
-  specialistType: string;
-  toolCount: number;
-  toolNodeWorks: boolean;
-  llmResponse?: string;
-}
-
-/**
- * Level 8: Full Hierarchy Test Result
- */
-export interface HierarchyTestResult extends BaseTestResult {
-  supervisorWorks: boolean;
-  coordinatorWorks: boolean;
-  specialistWorks: boolean;
-  messagePassingWorks: boolean;
-  llmResponse?: string;
-}
-
-/**
  * Union type for all test results
  */
 export type TestResult =
   | ToolTestResult
   | ToolkitTestResult
   | StateGraphTestResult
-  | CheckpointerTestResult
-  | SupervisorTestResult
-  | CoordinatorTestResult
-  | SpecialistTestResult
-  | HierarchyTestResult;
+  | CheckpointerTestResult;

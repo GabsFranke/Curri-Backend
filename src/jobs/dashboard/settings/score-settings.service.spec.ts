@@ -171,7 +171,9 @@ describe('ScoreSettingsService', () => {
     // auto-2 was claimed meanwhile: it runs, and its worker checks again.
     expect(saved.cancelledRunIds).toEqual(['auto-1', 'auto-free']);
     expect(tx.jobMatchRun.updateMany).not.toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ id: 'old-free-match' }) }),
+      expect.objectContaining({
+        where: expect.objectContaining({ id: 'old-free-match' }),
+      }),
     );
     expect(settlement.settleEnded).toHaveBeenCalledTimes(2);
     expect(settlement.settleEnded).toHaveBeenCalledWith({

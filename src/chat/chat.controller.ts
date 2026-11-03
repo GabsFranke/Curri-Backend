@@ -250,10 +250,7 @@ export class ChatController {
         id: todo.todo_id,
         content: todo.content,
         status: todo.status.toLowerCase() as
-          | 'pending'
-          | 'in_progress'
-          | 'completed'
-          | 'cancelled',
+          'pending' | 'in_progress' | 'completed' | 'cancelled',
         owner: todo.owner ?? null,
         details: todo.details,
       }));

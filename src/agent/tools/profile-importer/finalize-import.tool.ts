@@ -5,7 +5,7 @@ import { AgentState } from '../../types/agent-state';
 import {
   getResourceArtifact,
   setResourceArtifact,
-} from '../../hierarchical/utils/artifact-management.util';
+} from '../shared/artifact-management.util';
 
 export class FinalizeImportTool extends DynamicStructuredTool {
   private readonly logger = new LoggerService();

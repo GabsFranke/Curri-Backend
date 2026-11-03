@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AIMessage, BaseMessage } from '@langchain/core/messages';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Decimal } from '@prisma/client/runtime/client';
 import { InsufficientFundsException } from '../billing/billing.service';
 import {
   CvLineRewriteService,

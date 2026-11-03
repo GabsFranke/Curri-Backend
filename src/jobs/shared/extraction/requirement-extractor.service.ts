@@ -668,7 +668,7 @@ export class RequirementExtractorService {
     const result = LlmExtractedRequirementsSchema.safeParse(raw);
     if (!result.success) {
       log(
-        `LLM output failed Zod validation for "${job.title}" (attempt ${attempt} of ${EXTRACTION_ATTEMPTS}): ${result.error.errors.map((e) => `${e.path.join('.')}: ${e.message}`).join('; ')}`,
+        `LLM output failed Zod validation for "${job.title}" (attempt ${attempt} of ${EXTRACTION_ATTEMPTS}): ${result.error.issues.map((e) => `${e.path.join('.')}: ${e.message}`).join('; ')}`,
       );
       return null;
     }

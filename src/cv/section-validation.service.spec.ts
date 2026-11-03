@@ -584,7 +584,7 @@ describe('SectionValidationService', () => {
               const fieldName = validFields[0]; // Use first field for simplicity
 
               // Build HTML based on configuration
-              let html = '';
+              let html: string;
 
               if (config.hasMultipleRoots) {
                 // Multiple root elements (violation)
@@ -686,7 +686,7 @@ describe('SectionValidationService', () => {
               const fieldName = validFields[0]; // Use first field for simplicity
 
               // Build HTML based on configuration (mutually exclusive cases)
-              let html = '';
+              let html: string;
 
               if (config.hasLoop) {
                 // Singleton with top-level loop (violation) - this takes precedence
@@ -751,6 +751,114 @@ describe('SectionValidationService', () => {
           { numRuns: 100 },
         );
       });
+    });
+  });
+
+  describe('seed template patterns', () => {
+    const wrap = (inner: string) => `
+      {{#each experience as |job jobIndex|}}
+        <div data-deletable-item data-path="experience.{{jobIndex}}">
+          ${inner}
+        </div>
+      {{/each}}
+    `;
+
+    it('passes a helper call with exactly one data path in an editable element', () => {
+      const html = wrap(
+        '<span data-editable data-path="experience.{{jobIndex}}.start_date">{{formatDate job.start_date}}</span>',
+      );
+      const result = service.validateSection('experience', html);
+      expect(result.errors).toEqual([]);
+    });
+
+    it('passes joinArray with one data path and string literal arguments', () => {
+      const html = `
+        {{#each projects as |proj projIndex|}}
+          <div data-deletable-item data-path="projects.{{projIndex}}">
+            <div data-editable data-path="projects.{{projIndex}}.project_name">{{joinArray proj.names "span" "tech" ", " "projects.0.technologies_used"}}</div>
+          </div>
+        {{/each}}
+      `;
+      const result = service.validateSection('projects', html);
+      expect(result.errors).toEqual([]);
+    });
+
+    it('fails a helper call with two data paths in an editable element', () => {
+      const html = wrap(
+        '<span data-editable data-path="experience.{{jobIndex}}.start_date">{{formatDate job.start_date job.end_date}}</span>',
+      );
+      const result = service.validateSection('experience', html);
+      expect(result.errors.some((e) => /Rule of One/.test(e))).toBe(true);
+    });
+
+    it('fails two plain expressions in an editable element', () => {
+      const html = wrap(
+        '<span data-editable data-path="experience.{{jobIndex}}.job_title">{{job.job_title}} {{job.company_name}}</span>',
+      );
+      const result = service.validateSection('experience', html);
+      expect(result.errors.some((e) => /Rule of One/.test(e))).toBe(true);
+    });
+
+    it('fails a plain expression plus a helper call in one editable element', () => {
+      const html = wrap(
+        '<span data-editable data-path="experience.{{jobIndex}}.start_date">{{job.job_title}} {{formatDate job.start_date}}</span>',
+      );
+      const result = service.validateSection('experience', html);
+      expect(result.errors.some((e) => /Rule of One/.test(e))).toBe(true);
+    });
+
+    it('fails an editable element holding a helper call with no data path', () => {
+      const html = wrap(
+        '<span data-editable data-path="experience.{{jobIndex}}.start_date">{{formatDate "2020"}}</span>',
+      );
+      const result = service.validateSection('experience', html);
+      expect(result.errors.some((e) => /contains no expressions/.test(e))).toBe(
+        true,
+      );
+    });
+
+    it('accepts item paths on data-deletable-item containers, including nested arrays', () => {
+      const html = `
+        {{#each projects as |proj projIndex|}}
+          <div data-deletable-item data-path="projects.{{projIndex}}">
+            <ul>
+              {{#each proj.highlights as |highlight highlightIndex|}}
+                <li data-deletable-item data-path="projects.{{projIndex}}.highlights.{{highlightIndex}}">
+                  <span data-editable data-path="projects.{{projIndex}}.highlights.{{highlightIndex}}">{{highlight}}</span>
+                </li>
+              {{/each}}
+            </ul>
+          </div>
+        {{/each}}
+      `;
+      const result = service.validateSection('projects', html);
+      expect(result.errors).toEqual([]);
+    });
+
+    it('still rejects an item path on a non data-deletable-item element', () => {
+      const html = `
+        {{#each experience as |job jobIndex|}}
+          <div data-deletable-item>
+            <span data-editable data-path="experience.{{jobIndex}}">{{job.job_title}}</span>
+          </div>
+        {{/each}}
+      `;
+      const result = service.validateSection('experience', html);
+      expect(result.errors.some((e) => /Invalid data-path/.test(e))).toBe(true);
+    });
+
+    it('still rejects a made-up path on a data-deletable-item container', () => {
+      const html = `
+        {{#each experience as |job jobIndex|}}
+          <div data-deletable-item data-path="bogus.{{jobIndex}}">
+            <span data-editable data-path="experience.{{jobIndex}}.job_title">{{job.job_title}}</span>
+          </div>
+        {{/each}}
+      `;
+      const result = service.validateSection('experience', html);
+      expect(
+        result.errors.some((e) => /Invalid data-path="bogus/.test(e)),
+      ).toBe(true);
     });
   });
 });

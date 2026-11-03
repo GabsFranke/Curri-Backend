@@ -8,7 +8,7 @@ function isOptional(schema: z.ZodTypeAny): boolean {
 // Type guard to check if a schema is a ZodObject
 function isZodObject(
   schema: z.ZodTypeAny,
-): schema is z.ZodObject<z.ZodRawShape> {
+): schema is z.ZodObject<Record<string, z.ZodTypeAny>> {
   return schema instanceof z.ZodObject;
 }
 
@@ -18,9 +18,7 @@ function isZodArray(schema: z.ZodTypeAny): schema is z.ZodArray<z.ZodTypeAny> {
 }
 
 // Type guard to check if a schema is a ZodEnum
-function isZodEnum(
-  schema: z.ZodTypeAny,
-): schema is z.ZodEnum<[string, ...string[]]> {
+function isZodEnum(schema: z.ZodTypeAny): schema is z.ZodEnum {
   return schema instanceof z.ZodEnum;
 }
 

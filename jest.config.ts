@@ -19,6 +19,12 @@ const config: Config = {
   ],
   coverageDirectory: '../coverage', // Output coverage reports to the root coverage directory
   testEnvironment: 'node',
+  // Each suite that loads NestJS 12 (ESM, so through --experimental-vm-modules)
+  // leaves its module graph on the heap, so one process running every suite
+  // passes the ~2 GB default heap around suite 80, as on a 2-core CI runner.
+  // A worker whose heap passes 1 GB after a suite is replaced by a fresh one,
+  // and with a limit set Jest uses a worker instead of running in band.
+  workerIdleMemoryLimit: '1GB',
   clearMocks: true,
   collectCoverage: true,
   coverageProvider: 'babel',

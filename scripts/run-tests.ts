@@ -67,7 +67,7 @@ async function bootstrap() {
         console.error('❌ Error: --category requires a value');
         process.exit(1);
       }
-      const validCategories = ['cv-writer', 'profile-builder', 'template-designer', 'profile-state', 'hierarchical'];
+      const validCategories = ['cv-writer', 'profile-builder', 'template-designer', 'profile-state'];
       if (!validCategories.includes(categoryArg)) {
         console.error(`❌ Error: Invalid category "${categoryArg}". Valid categories: ${validCategories.join(', ')}`);
         process.exit(1);
@@ -279,10 +279,10 @@ Usage:
   npm run test:agent [options]
 
 Options:
-  --level, -l <n>       Run specific level (1-8) or comma-separated levels (1,2,3)
+  --level, -l <n>       Run specific level (1-4) or comma-separated levels (1,2,3)
   --providers, -p       Specify providers (space-separated)
   --category, -c        Filter by tool category (only for Level 1 or 2)
-                        Valid: cv-writer, profile-builder, template-designer, profile-state, hierarchical
+                        Valid: cv-writer, profile-builder, template-designer, profile-state
   --no-skip             Force retest all (don't skip passed tests)
   --view-state          View test state statistics
   --help, -h            Show this help
@@ -294,14 +294,11 @@ Examples:
   # Run Level 1 (Tool Binding) only
   npm run test:agent -- --level 1
 
-  # Run Level 1 with hierarchical tools only
-  npm run test:agent -- --level 1 --category hierarchical
+  # Run Level 1 with cv-writer tools only
+  npm run test:agent -- --level 1 --category cv-writer
 
-  # Run Level 2 with hierarchical tools and Gemini
-  npm run test:agent -- --level 2 --category hierarchical --providers gemini
-
-  # Run Levels 1 and 2 with hierarchical tools
-  npm run test:agent -- --level 1,2 --category hierarchical
+  # Run Level 2 with profile-state tools and Gemini
+  npm run test:agent -- --level 2 --category profile-state --providers gemini
 
   # Run all levels with Gemini only
   npm run test:agent -- --providers gemini
@@ -323,10 +320,6 @@ Test Levels:
   ✅ 2. Toolkit Binding       - Multiple tools (30+ tools)
   ✅ 3. StateGraph            - StateGraph + ToolNode pattern
   ✅ 4. Checkpointer          - StateGraph + PostgreSQL checkpointer
-  ✅ 5. Supervisor            - Hierarchical supervisor pattern
-  ✅ 6. Coordinator           - Coordinator with Send pattern
-  ✅ 7. Specialist            - Specialist with ToolNode
-  ✅ 8. Full Hierarchy        - Complete 3-layer system
 
   ✅ = Implemented
 
@@ -335,7 +328,6 @@ Tool Categories (for Level 1 & 2):
   profile-builder    - Profile Builder tools
   template-designer  - Template Designer tools
   profile-state      - Profile State tools
-  hierarchical       - Hierarchical coordination tools (routing, todo, send-message)
 
 Available Providers:
   gemini, openai, anthropic, chutes-glm, chutes-qwen, chutes-deepseek

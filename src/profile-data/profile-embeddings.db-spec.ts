@@ -24,6 +24,7 @@ import {
   ProfileItemStatus,
   SectionType,
 } from '@prisma/client';
+import { prismaAdapter } from '../database/prisma-adapter';
 import type { PrismaService } from '../database/prisma.service';
 import {
   EmbeddingUnavailableError,
@@ -53,7 +54,7 @@ const axis = (index: number): number[] => {
 };
 
 const prisma = new PrismaClient({
-  datasources: { db: { url: DB_URL } },
+  adapter: prismaAdapter(DB_URL),
 }) as unknown as PrismaService;
 const log = { log: jest.fn(), error: jest.fn() };
 const logger = {
@@ -193,7 +194,7 @@ describe('ProfileEmbeddingService.writeChunks', () => {
     // A SHARE lock on the chunks table holds both writers at their first
     // statement on it until both are waiting, so their delete and insert
     // would interleave without the advisory lock.
-    const gate = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+    const gate = new PrismaClient({ adapter: prismaAdapter(DB_URL) });
     let writes: Promise<number[]> | undefined;
     try {
       await gate.$transaction(

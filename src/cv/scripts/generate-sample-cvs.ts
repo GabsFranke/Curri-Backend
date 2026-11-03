@@ -20,12 +20,9 @@ import type { StyleVariables } from '../style-generation.service';
  * source of truth is a stated requirement, and a matching pair is what makes
  * it checkable.
  *
- * The PNG is rendered here rather than through TemplatePreviewService. That
- * service produces template gallery thumbnails: it screenshots the document
- * body clipped to A4 pixel dimensions with no page margins applied, while the
- * PDF insets content by the template's margins. Pairing the two would show a
- * mismatch that is an artifact of comparing a thumbnail against a print, not
- * a real fidelity defect.
+ * The PNG is a screenshot of the HTML, rendered here so it can be compared
+ * with the PDF. TemplatePreviewService (Curri's template preview) instead
+ * rasterizes the export PDF itself, page by page.
  *
  * The data is the built-in placeholder profile, which is entirely fictional,
  * so this needs no account, no login and no real user data.
@@ -98,7 +95,10 @@ async function renderPagePng(
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 794, height: 1123, deviceScaleFactor: 2 });
-    await page.setContent(fullHtml, { waitUntil: 'networkidle0' });
+    // Puppeteer 25 dropped networkidle0 from setContent: wait for load,
+    // then for the fonts and images still loading, as networkidle0 did.
+    await page.setContent(fullHtml, { waitUntil: 'load' });
+    await page.waitForNetworkIdle();
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     const element = await page.$('#page');
@@ -141,7 +141,9 @@ async function generateSamples() {
 
     log.info(
       `Found ${all.length} template(s)` +
-        (onlyArg ? `, rendering ${templates.length} matching "${onlyArg}"` : ''),
+        (onlyArg
+          ? `, rendering ${templates.length} matching "${onlyArg}"`
+          : ''),
     );
 
     for (const template of templates) {
@@ -163,7 +165,7 @@ async function generateSamples() {
         const styleVariables = styleGenerationService.isValidStyleVariables(
           variables,
         )
-          ? (variables as StyleVariables)
+          ? variables
           : undefined;
 
         if (!styleVariables) {

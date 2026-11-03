@@ -103,8 +103,10 @@ Respond ONLY with a JSON array and no other text, for example [{"query":"fronten
 const SuggestionItemSchema = z.union([
   z.object({
     query: z.string(),
+    // Optional: zod 4 rejects a missing key even for `unknown()`.
     reason: z
       .unknown()
+      .optional()
       .transform((reason) => (typeof reason === 'string' ? reason : null)),
   }),
   z.string().transform((query) => ({ query, reason: null })),

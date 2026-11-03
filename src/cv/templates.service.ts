@@ -892,7 +892,7 @@ export class TemplatesService {
       const composed = await this.composeTemplate(templateId);
       const templateHtml = composed.html;
       const templateCss = composed.css;
-      const styleVariables = composed.variables as unknown as StyleVariables;
+      const styleVariables = composed.variables;
 
       // Compile the template HTML with dummy data
       const compiledHtml = this.handlebarsService.compile(

@@ -11,28 +11,57 @@ import { BackgroundLeaseService, pause } from './background-lease.service';
 export const BOARD_WRITE_RETRY_WAITS_MS: readonly number[] = [5_000, 15_000];
 
 /**
+ * Node's codes for a database server the client never reached (what
+ * Prisma 6 reported as P1001). Prisma 7's `pg` adapter passes them on, as
+ * the `code` of a request error or of the driver's own error when a
+ * transaction could not start.
+ */
+const UNREACHED_SERVER_CODES: ReadonlySet<string> = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+]);
+
+/**
+ * `pg`'s messages for no connection within `connectionTimeoutMillis`:
+ * none free in the pool (Prisma 6's P2024), or a new one not established
+ * (Prisma 6's P1001).
+ */
+const CONNECT_TIMEOUT_MESSAGES: readonly string[] = [
+  'timeout exceeded when trying to connect',
+  'Connection terminated due to connection timeout',
+];
+
+/**
  * Whether a failed write failed on the database connection before any of
  * its statements could run, so the same write may go through a little
- * later: the server unreachable (P1001), no pooled connection in time
- * (P2024), no transaction started in time (P2028 "Unable to start a
- * transaction"), or the client failing while it connects (an
- * initialization error, P1001 or P1017). A request that ends in P1017
- * (the server closed the connection) is never tried again: Prisma throws
- * it too when the acknowledgement of a COMMIT the server already applied
- * is lost, and the writes are not idempotent (a second run would count
- * a miss or a failure twice).
+ * later: the server unreachable ({@link UNREACHED_SERVER_CODES}), no
+ * connection in time ({@link CONNECT_TIMEOUT_MESSAGES}), or no
+ * transaction started in time (P2028 "Unable to start a transaction"). A
+ * request whose connection dropped (ECONNRESET, "Connection terminated
+ * unexpectedly", Prisma 6's P1017) is never tried again: the connection
+ * may drop after the server applied a COMMIT, and the writes are not
+ * idempotent (a second run would count a miss or a failure twice).
  */
 export function isConnectionWriteError(error: unknown): boolean {
-  if (error instanceof Prisma.PrismaClientInitializationError) {
-    return error.errorCode === 'P1001' || error.errorCode === 'P1017';
-  }
-  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
+  if (!(error instanceof Error)) {
     return false;
   }
-  if (error.code === 'P2028') {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2028'
+  ) {
     return error.message.includes('Unable to start a transaction');
   }
-  return error.code === 'P1001' || error.code === 'P2024';
+  const code = (error as { code?: unknown }).code;
+  if (typeof code === 'string' && UNREACHED_SERVER_CODES.has(code)) {
+    return true;
+  }
+  return CONNECT_TIMEOUT_MESSAGES.some((message) =>
+    error.message.includes(message),
+  );
 }
 
 /**
@@ -60,7 +89,7 @@ export function isExpiredTransactionError(error: unknown): boolean {
  * database connection before any statement ran
  * ({@link isConnectionWriteError}) is tried again after each of
  * {@link BOARD_WRITE_RETRY_WAITS_MS}; a dropped connection mid request
- * (P1017, which may follow a commit), a lost lease and an aborted caller
+ * (which may follow a commit), a lost lease and an aborted caller
  * are never tried again. A failed write does not stop the ones queued
  * after it.
  */
@@ -105,12 +134,11 @@ export class BoardWriteQueue {
         ) {
           throw error;
         }
-        const code =
-          error instanceof Prisma.PrismaClientKnownRequestError
-            ? error.code
-            : (error as Prisma.PrismaClientInitializationError).errorCode;
+        const code = (error as { code?: unknown }).code;
+        const reason =
+          typeof code === 'string' ? code : (error as Error).message;
         this.logger.warn(
-          `Board index write failed on the database connection (${code}); trying it again in ${wait / 1000} s`,
+          `Board index write failed on the database connection (${reason}); trying it again in ${wait / 1000} s`,
         );
         await pause(wait, signal);
         if (signal?.aborted) {

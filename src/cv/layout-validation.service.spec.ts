@@ -20,7 +20,7 @@ describe('LayoutValidationService', () => {
     describe('section placeholder validation', () => {
       it('should pass when all 10 required section placeholders are present', () => {
         const html = `
-          <div class="layout">
+          <div class="cv-container">
             {{#> section "about_me"}}{{/section}}
             {{#> section "summary"}}{{/section}}
             {{#> section "experience"}}{{/section}}
@@ -42,7 +42,7 @@ describe('LayoutValidationService', () => {
 
       it('should fail when section placeholders are missing', () => {
         const html = `
-          <div class="layout">
+          <div class="cv-container">
             {{#> section "about_me"}}{{/section}}
             {{#> section "summary"}}{{/section}}
           </div>
@@ -64,7 +64,7 @@ describe('LayoutValidationService', () => {
 
       it('should handle whitespace variations in placeholder syntax', () => {
         const html = `
-          <div class="layout">
+          <div class="cv-container">
             {{#> section "about_me"}}{{/section}}
             {{#> section "summary" }}{{/section}}
             {{ #> section "experience" }}{{ /section }}
@@ -86,7 +86,7 @@ describe('LayoutValidationService', () => {
 
       it('should report all missing placeholders by name', () => {
         const html = `
-          <div class="layout">
+          <div class="cv-container">
             {{#> section "about_me"}}{{/section}}
           </div>
         `;
@@ -120,7 +120,7 @@ describe('LayoutValidationService', () => {
     describe('HTML structure validation', () => {
       it('should pass with valid HTML structure', () => {
         const html = `
-          <div class="layout">
+          <div class="cv-container">
             <header>
               {{#> section "about_me"}}{{/section}}
             </header>
@@ -151,7 +151,7 @@ describe('LayoutValidationService', () => {
     describe('layout content restrictions', () => {
       it('should fail when layout contains data-path attributes', () => {
         const html = `
-          <div class="layout">
+          <div class="cv-container">
             <div data-path="about_me.name">User Name</div>
             {{#> section "about_me"}}{{/section}}
             {{#> section "summary"}}{{/section}}
@@ -177,7 +177,7 @@ describe('LayoutValidationService', () => {
 
       it('should fail when layout contains render_section blocks', () => {
         const html = `
-          <div class="layout">
+          <div class="cv-container">
             {{#render_section "about_me"}}
               <h1>Header</h1>
             {{/render_section}}
@@ -202,7 +202,7 @@ describe('LayoutValidationService', () => {
 
       it('should pass when layout only contains structural HTML and placeholders', () => {
         const html = `
-          <div class="cv-layout two-column">
+          <div class="cv-container two-column">
             <div class="sidebar">
               {{#> section "about_me"}}{{/section}}
               {{#> section "skills"}}{{/section}}
@@ -227,10 +227,56 @@ describe('LayoutValidationService', () => {
       });
     });
 
+    describe('cv-container validation', () => {
+      const placeholders = [
+        'about_me',
+        'summary',
+        'experience',
+        'education',
+        'projects',
+        'skills',
+        'certifications',
+        'awards',
+        'publications',
+        'volunteer_experience',
+        'languages',
+      ]
+        .map((key) => `{{#> section "${key}"}}{{/section}}`)
+        .join('\n');
+      const layoutWith = (cls: string) =>
+        `<div class="${cls}">\n${placeholders}\n</div>`;
+
+      it('should pass when an element has class cv-container', () => {
+        const result = service.validateLayout(layoutWith('cv-container'));
+        expect(result.isValid).toBe(true);
+      });
+
+      it('should pass when cv-container is one of several classes', () => {
+        const result = service.validateLayout(layoutWith('cv cv-container'));
+        expect(result.isValid).toBe(true);
+      });
+
+      it('should fail when no element has class cv-container', () => {
+        const result = service.validateLayout(layoutWith('cv'));
+        expect(result.isValid).toBe(false);
+        expect(result.errors.join(' ')).toContain(
+          'The layout needs one outer element with class "cv-container"',
+        );
+      });
+
+      it('should fail when the class only starts with cv-container', () => {
+        const result = service.validateLayout(layoutWith('cv-container-x'));
+        expect(result.isValid).toBe(false);
+        expect(result.errors.join(' ')).toContain(
+          'The layout needs one outer element with class "cv-container"',
+        );
+      });
+    });
+
     describe('comprehensive validation', () => {
       it('should report multiple types of errors', () => {
         const html = `
-          <div class="layout">
+          <div class="cv-container">
             <div data-path="about_me.name">User Name</div>
             {{#render_section "about_me"}}
               <h1>Header</h1>

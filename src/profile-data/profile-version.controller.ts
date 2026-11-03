@@ -5,7 +5,7 @@ import {
   CreatorType,
   ProfileItemVersion,
 } from '@prisma/client';
-import { JsonValue } from '@prisma/client/runtime/library';
+import { JsonValue } from '@prisma/client/runtime/client';
 import { ConflictGroup } from './types/profile-version.types';
 import {
   Controller,

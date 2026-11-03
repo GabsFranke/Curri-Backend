@@ -41,6 +41,10 @@ export const BEDROCK_CLAUDE_HAIKU_5_5: ModelDefinition = {
     maxContextLength: 200000,
     maxOutputTokens: 8192,
     supportsMedia: true,
+    thinking: {
+      levels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'],
+      default: 'medium',
+    },
   },
 };
 
@@ -63,6 +67,10 @@ export const BEDROCK_CLAUDE_SONNET_5_5: ModelDefinition = {
     maxContextLength: 200000,
     maxOutputTokens: 8192,
     supportsMedia: true,
+    thinking: {
+      levels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'],
+      default: 'high',
+    },
   },
 };
 

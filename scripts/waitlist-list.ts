@@ -1,6 +1,8 @@
+import 'dotenv/config';
 import { PrismaClient, WaitlistStatus } from '@prisma/client';
+import { prismaAdapter } from '../src/database/prisma-adapter';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 interface ListOptions {
   status?: WaitlistStatus;

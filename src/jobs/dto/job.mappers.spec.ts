@@ -420,7 +420,7 @@ describe('toStoredScore and readStoredScore', () => {
       readStoredScore({
         ...(toStoredScore(score()) as Record<string, unknown>),
         version: 2,
-      } as Prisma.JsonValue),
+      }),
     ).toBeNull();
     expect(readStoredScore(['not', 'an', 'object'])).toBeNull();
     expect(readStoredScore(null)).toBeNull();
@@ -428,7 +428,7 @@ describe('toStoredScore and readStoredScore', () => {
       readStoredScore({
         version: MATCH_SCORE_VERSION,
         requirements: 'broken',
-      } as Prisma.JsonValue),
+      }),
     ).toBeNull();
   });
 
@@ -540,6 +540,7 @@ describe('toSearchFiltersDto', () => {
       sources: ['fixture'],
       eligibleCountries: ['AR', 'BR'],
       excludeWorldwide: true,
+      includeUnknownReach: true,
     };
 
     expect(toSearchFiltersDto(filters)).toEqual(filters);
@@ -550,6 +551,7 @@ describe('toSearchFiltersDto', () => {
       toSearchFiltersDto({
         eligibleCountries: ['ar', 'AR', 'ZZ', 7, 'Argentina', 'br'],
         excludeWorldwide: 'yes',
+        includeUnknownReach: 'yes',
       }),
     ).toEqual({ eligibleCountries: ['AR', 'BR'] });
     expect(

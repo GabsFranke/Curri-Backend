@@ -3,14 +3,17 @@ import { z } from 'zod';
 import { ProfileVersionService } from '../../../../profile-data/profile-version.service';
 import { SectionType } from '@prisma/client';
 import { LoggerService } from '../../../../logger/logger.service';
-import { AgentState } from '../../../types/agent-state';
 import {
   getResourceArtifact,
   setResourceArtifact,
   isValidResourceId,
-} from '../../../hierarchical/utils/artifact-management.util';
+} from '../../shared/artifact-management.util';
+import { serializePerKey } from '../../shared/serialize-per-key.util';
+import {
+  getToolState,
+  type ToolRuntimeConfig,
+} from '../../shared/tool-runtime.util';
 import { createUiAction } from '../../../dto/ui-action.factory';
-import { UiActionDto } from '../../../dto/ui-action.dto';
 import {
   mergeEvidenceByHighlight,
   normalizeItemMetadata,
@@ -43,12 +46,7 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
       func: async (
         args: Record<string, unknown>,
         _runManager?: unknown,
-        runnableConfig?: {
-          configurable?: {
-            state?: AgentState;
-            emitUiAction?: (uiAction: UiActionDto) => void;
-          };
-        },
+        runnableConfig?: ToolRuntimeConfig,
       ): Promise<string> => {
         // Extract user_facing_msg for logging/streaming
         const userFacingMsg = args.user_facing_msg as string | undefined;
@@ -63,7 +61,7 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
 
         try {
           // Get state and emitter callback from config
-          const state = runnableConfig?.configurable?.state;
+          const state = getToolState(runnableConfig);
           const emitUiAction = runnableConfig?.configurable?.emitUiAction;
 
           // Implement artifact-based ID retrieval for itemId (for section-level metadata tools)
@@ -106,8 +104,11 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
             }
           }
 
-          // Execute the tool-specific operation
-          const result = await this.executeOperation(args);
+          // Execute the tool-specific operation. It reads the draft, merges
+          // and writes it, so parallel calls for one user take turns.
+          const result = await serializePerKey(this.auth0UserId, () =>
+            this.executeOperation(args),
+          );
 
           // Emit UI action via callback if available
           if (emitUiAction) {
@@ -127,7 +128,7 @@ export abstract class BaseMetadataTool extends DynamicStructuredTool {
             updatedArtifacts = setResourceArtifact(
               updatedArtifacts,
               'item_id',
-              args.itemId as string,
+              args.itemId,
               this.logger,
             );
           }

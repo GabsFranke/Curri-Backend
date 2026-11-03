@@ -8,6 +8,11 @@ interface SkillCategory {
   skill_list: string[];
 }
 
+// Sections that keep their place in a template run whatever the CV's
+// section_order says (the header stays where the template puts it). Keep in
+// sync with frontend/lib/handlebars-helpers.ts.
+const PINNED_SECTIONS = ['about_me'];
+
 @Injectable()
 export class HandlebarsService {
   private readonly logger = new LoggerService();
@@ -158,15 +163,23 @@ export class HandlebarsService {
         const order = Array.isArray(root?.section_order)
           ? (root.section_order as unknown[])
           : [];
+        const movable = run.filter((key) => !PINNED_SECTIONS.includes(key));
         const listed = order.filter(
           (key, index): key is string =>
             typeof key === 'string' &&
-            run.includes(key) &&
+            movable.includes(key) &&
             order.indexOf(key) === index,
         );
-        return [...listed, ...run.filter((key) => !listed.includes(key))].map(
-          (key) => ({ key, partial: `cv_section_${key}${suffix}` }),
-        );
+        const ordered = [
+          ...listed,
+          ...movable.filter((key) => !listed.includes(key)),
+        ];
+        // Pinned sections keep their place in the run, the others fill the rest.
+        return run
+          .map((key) =>
+            PINNED_SECTIONS.includes(key) ? key : (ordered.shift() as string),
+          )
+          .map((key) => ({ key, partial: `cv_section_${key}${suffix}` }));
       },
     );
     Handlebars.registerHelper(

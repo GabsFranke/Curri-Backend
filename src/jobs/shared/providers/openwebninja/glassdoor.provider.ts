@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { JobListing } from '../../../types/job.types';
-import { searchCountryName } from '../../countries/countries.util';
+import {
+  isCountryCode,
+  searchCountryName,
+} from '../../countries/countries.util';
 import {
   annualizeSalary,
   numericJobId,
@@ -95,9 +98,9 @@ interface GlassdoorJob {
  * A search card has no description: the listing's is a placeholder with
  * `descriptionComplete: false`, so the job is not scored until the user
  * pastes the text. A job is remote when Glassdoor's location is "Remote"
- * or the search asked for remote jobs, with an unknown reach; an on-site
- * job is in the searched country. The posting date is today minus
- * `age_in_days`. Only a salary the employer stated is kept.
+ * or the search asked for remote jobs, restricted to the searched country
+ * (an unknown reach without one); an on-site job is in the searched
+ * country. The posting date is today minus `age_in_days`. Only a salary the employer stated is kept.
  */
 @Injectable()
 export class GlassdoorProvider extends OpenWebNinjaProvider {
@@ -174,7 +177,12 @@ export class GlassdoorProvider extends OpenWebNinjaProvider {
       source: this.source,
     };
     if (remote) {
-      listing.remoteScope = 'unknown';
+      if (isCountryCode(search.country)) {
+        listing.remoteScope = 'restricted';
+        listing.locationRestrictions = [search.country];
+      } else {
+        listing.remoteScope = 'unknown';
+      }
     } else {
       listing.country = search.country ?? DEFAULT_COUNTRY;
     }

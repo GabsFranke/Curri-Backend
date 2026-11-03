@@ -89,9 +89,7 @@ export class AshbyReader implements BoardReader {
       }
       listed += 1;
       const listing =
-        job && typeof job === 'object'
-          ? ashbyJobListing(job as AshbyJob, '')
-          : null;
+        job && typeof job === 'object' ? ashbyJobListing(job, '') : null;
       if (listing) {
         jobs.push({
           listing,

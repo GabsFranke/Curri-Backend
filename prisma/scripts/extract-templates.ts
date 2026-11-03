@@ -1,9 +1,11 @@
+import 'dotenv/config';
 // backend/prisma/scripts/extract-templates.ts
 import { PrismaClient, Template } from '@prisma/client';
+import { prismaAdapter } from '../../src/database/prisma-adapter';
 import * as fs from 'fs';
 import * as path from 'path';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
 // Define a type that includes the style relations for templates
 type TemplateWithRelations = Template & {

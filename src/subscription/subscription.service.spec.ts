@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { SubscriptionService } from './subscription.service';
 import { PrismaService } from '../database/prisma.service';
 import { SubscriptionTier } from '@prisma/client';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Decimal } from '@prisma/client/runtime/client';
 
 describe('SubscriptionService', () => {
   let service: SubscriptionService;
@@ -147,9 +147,7 @@ describe('SubscriptionService', () => {
 
   describe('getSubscriptionTierConfig', () => {
     it('should return config for FREE tier', () => {
-      const result = service.getSubscriptionTierConfig(
-        'FREE' as SubscriptionTier,
-      );
+      const result = service.getSubscriptionTierConfig('FREE');
 
       expect(result).toEqual({
         tier: 'FREE',
@@ -161,9 +159,7 @@ describe('SubscriptionService', () => {
     });
 
     it('should return config for BASIC tier', () => {
-      const result = service.getSubscriptionTierConfig(
-        'BASIC' as SubscriptionTier,
-      );
+      const result = service.getSubscriptionTierConfig('BASIC');
 
       expect(result).toEqual({
         tier: 'BASIC',
@@ -174,9 +170,7 @@ describe('SubscriptionService', () => {
     });
 
     it('should return config for PREMIUM tier', () => {
-      const result = service.getSubscriptionTierConfig(
-        'PREMIUM' as SubscriptionTier,
-      );
+      const result = service.getSubscriptionTierConfig('PREMIUM');
 
       expect(result).toEqual({
         tier: 'PREMIUM',

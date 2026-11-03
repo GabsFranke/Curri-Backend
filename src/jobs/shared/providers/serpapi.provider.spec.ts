@@ -571,18 +571,34 @@ describe('SerpApiProvider', () => {
       ['work_from_home', { detected_extensions: { work_from_home: true } }],
       ['"Anywhere"', { location: 'Anywhere' }],
     ])(
-      'reads %s as remote, reach unknown',
+      'reads %s as remote, restricted to the searched country',
       async (_label, overrides: Record<string, unknown>) => {
         const listing = await mapOne(overrides);
 
         expect(listing).toMatchObject({
           isRemote: true,
-          remoteScope: 'unknown',
-          location: 'Remote',
+          remoteScope: 'restricted',
+          locationRestrictions: ['AR'],
+          location: 'Remote: Argentina',
         });
         expect(listing.country).toBeUndefined();
       },
     );
+
+    it('leaves the reach of a remote job unknown without a Location', async () => {
+      mockGet.mockResolvedValueOnce(
+        response([job({ extensions: ['Work from home'] })]),
+      );
+
+      const [listing] = await provider.search({ query: 'frontend developer' });
+
+      expect(listing).toMatchObject({
+        isRemote: true,
+        remoteScope: 'unknown',
+        location: 'Remote',
+      });
+      expect(listing).not.toHaveProperty('locationRestrictions');
+    });
 
     it('takes the country of an on-site job from the last part of its location', async () => {
       expect(await mapOne({ location: 'Lima, Peru' })).toMatchObject({

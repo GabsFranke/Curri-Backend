@@ -76,6 +76,19 @@ export interface LlmConfiguration {
   fallbackPricing: FallbackPricing; // Configurable fallback pricing
 }
 
+export type ThinkingLevel =
+  'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'on';
+
+export const THINKING_LEVELS: ThinkingLevel[] = [
+  'off',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'on',
+];
+
 // --- Default Settings Object ---
 export interface ModelMetadata {
   name: string; // Display name
@@ -87,6 +100,8 @@ export interface ModelMetadata {
   maxContextLength: number; // Maximum context window size in tokens
   maxOutputTokens: number; // Maximum number of tokens to generate in a response
   supportsMedia?: boolean; // Whether this model supports image/PDF inputs (default: true for most models)
+  /** The thinking levels the user can pick; absent when the model has no thinking control. */
+  thinking?: { levels: ThinkingLevel[]; default: ThinkingLevel };
 }
 
 export interface DefaultProviderSettings {

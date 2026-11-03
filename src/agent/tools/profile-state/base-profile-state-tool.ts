@@ -5,14 +5,17 @@ import { LoggerService } from '../../../logger/logger.service';
 import { createUiAction } from '../../dto/ui-action.factory';
 import { ProfileVersionService } from '../../../profile-data/profile-version.service';
 import { SectionType } from '@prisma/client';
-import { JsonValue } from '@prisma/client/runtime/library';
-import { AgentState } from '../../types/agent-state';
+import { JsonValue } from '@prisma/client/runtime/client';
 import {
   getResourceArtifact,
   setResourceArtifact,
   isValidResourceId,
-} from '../../hierarchical/utils/artifact-management.util';
-import { UiActionDto } from '../../dto/ui-action.dto';
+} from '../shared/artifact-management.util';
+import { serializePerKey } from '../shared/serialize-per-key.util';
+import {
+  getToolState,
+  type ToolRuntimeConfig,
+} from '../shared/tool-runtime.util';
 import {
   droppedEvidenceNote,
   remapEvidenceToHighlights,
@@ -43,12 +46,7 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
       func: async (
         args: Record<string, unknown>,
         _runManager?: unknown,
-        runnableConfig?: {
-          configurable?: {
-            state?: AgentState;
-            emitUiAction?: (uiAction: UiActionDto) => void;
-          };
-        },
+        runnableConfig?: ToolRuntimeConfig,
       ) => {
         // Extract user_facing_msg for logging/streaming
         const userFacingMsg = args.user_facing_msg as string | undefined;
@@ -63,7 +61,7 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
 
         try {
           // Get state and emitter callback from config
-          const state = runnableConfig?.configurable?.state;
+          const state = getToolState(runnableConfig);
           const emitUiAction = runnableConfig?.configurable?.emitUiAction;
 
           // Check for canonical_id in shared_artifacts if not provided in args
@@ -112,8 +110,12 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
             }
           }
 
-          // Execute the tool-specific operation
-          const { summary, uiAction } = await this.executeOperation(args);
+          // Execute the tool-specific operation. It reads the draft, merges
+          // and writes it, so parallel calls for one user take turns.
+          const { summary, uiAction } = await serializePerKey(
+            this.auth0UserId,
+            () => this.executeOperation(args),
+          );
 
           // Emit UI action via callback if available
           if (emitUiAction) {
@@ -415,8 +417,7 @@ export abstract class BaseProfileStateTool extends DynamicStructuredTool {
 
     const metadata = merged.metadata as Record<string, unknown> | undefined;
     const sentMetadata = updatedData.metadata as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     if (
       Array.isArray(updatedData.highlights) &&
       Array.isArray(normalizedExisting.highlights) &&

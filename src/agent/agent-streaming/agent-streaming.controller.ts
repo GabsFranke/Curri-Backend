@@ -24,24 +24,22 @@ import type { Request } from 'express';
 import { InvokeAgentDto } from '../dto/invoke-agent.dto';
 import { InvokeAgentContextDto } from '../dto/invoke-agent-context.dto';
 import { sanitizeUserIdForStorage } from 'src/common/utils/path-sanitization.utils';
-import { SupervisorAgentService } from '../hierarchical/supervisor/supervisor-agent.service';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
 import { ChatRole, Prisma } from '@prisma/client';
 import { HumanMessage } from '@langchain/core/messages';
-import { Runnable } from '@langchain/core/runnables';
-import { AgentState } from '../types/agent-state';
 import { TaskManagementService } from 'src/task-management/task-management.service';
 import { ActiveTaskInfo } from 'src/task-management/task.interface';
 import { LoggerService } from 'src/logger/logger.service';
 import { PrismaService } from 'src/database/prisma.service';
-import { AgentStateDebuggerService } from '../services/agent-state-debugger.service';
 import { ContentFactory } from '../services/content-factory.service';
 import {
   ActiveContext,
   hasContextChanged,
   carryJobIntoLine,
   contextFromInvoke,
+  isActiveContextEmpty,
+  mergeActiveContexts,
 } from 'src/chat/interfaces/active-context.interface';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
@@ -53,7 +51,6 @@ import {
   CHAT_ATTACHMENTS_PREFIX,
   MAX_FILES_PER_MESSAGE,
 } from './agent-streaming.constants';
-import { AgentRegistryService } from '../services/agent-registry.service';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
 
 @Controller('agent/tasks')
@@ -62,18 +59,15 @@ export class AgentStreamingController {
   constructor(
     private readonly logger: LoggerService,
     private readonly agentStreamingService: AgentStreamingService,
-    private readonly supervisorAgentService: SupervisorAgentService,
     private readonly chatService: ChatService,
     private readonly taskManagementService: TaskManagementService,
     private readonly prisma: PrismaService,
-    private readonly agentStateDebuggerService: AgentStateDebuggerService,
     private readonly contentFactory: ContentFactory,
     private readonly llmProxyService: LlmProxyService,
     private readonly pdfProcessingService: PdfProcessingService,
     private readonly agentBillingService: AgentBillingService,
     private readonly configService: ConfigService,
     private readonly summarizationAgentService: SummarizationAgentService,
-    private readonly agentRegistryService: AgentRegistryService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
   ) {}
 
@@ -239,13 +233,13 @@ export class AgentStreamingController {
       throw new HttpException('Session not found', HttpStatus.NOT_FOUND);
     }
 
-    let contextChanged = false;
+    let contextChanged: boolean;
     let previousContext: ActiveContext | null = null;
-    let activeContext: ActiveContext | null = null;
+    let activeContext: ActiveContext | null;
     let contextAlreadyAddedInSession = false;
 
     if (!existingSession) {
-      // LangGraph loads the conversation saved under thread_id = session id.
+      // LangGraph loads the conversation saved under thread_id = curri:<session id>.
       // Every Prisma table keyed by a session id has a foreign key to its
       // session row, but the checkpoint tables have neither that key nor an
       // owner, and outlive a deleted account's session rows. A saved
@@ -253,7 +247,7 @@ export class AgentStreamingController {
       const checkpointer =
         await this.langGraphCheckpointerService.getCheckpointer();
       const savedConversation = await checkpointer.getTuple({
-        configurable: { thread_id: invokeDto.session_id },
+        configurable: { thread_id: `curri:${invokeDto.session_id}` },
       });
       if (savedConversation) {
         this.logger.warn(
@@ -286,10 +280,16 @@ export class AgentStreamingController {
     } else {
       // Existing session - check if context changed
       previousContext = existingSession.active_context as ActiveContext | null;
-      const incomingContext = carryJobIntoLine(
+      const carriedContext = carryJobIntoLine(
         previousContext,
         invokeDto.context as unknown as ActiveContext,
       );
+      // What the message brings joins the chat's context, it does not replace
+      // it: a follow-up that adds a job chip keeps the CV the chat is about
+      const incomingContext =
+        carriedContext && !isActiveContextEmpty(previousContext)
+          ? mergeActiveContexts(previousContext, carriedContext)
+          : carriedContext;
       contextChanged = hasContextChanged(previousContext, incomingContext);
 
       // Check if context was already added in a previous message in this session
@@ -429,7 +429,6 @@ export class AgentStreamingController {
       const {
         session_id,
         user_message,
-        target_agent_id,
         provider: targetProvider,
         model_group: modelGroup,
       } = dto;
@@ -438,7 +437,7 @@ export class AgentStreamingController {
       // This ensures context persists across multiple turns in the conversation
       const context = activeContext || dto.context;
 
-      // Always use supervisor (hierarchical architecture)
+      // The content shape is the same for every chat
       const route = 'supervisor';
 
       // Get the model information first (needed for both content creation and billing)
@@ -467,28 +466,14 @@ export class AgentStreamingController {
       // by the agent node to ensure system messages are always first
       const messages: Array<HumanMessage> = [newUserMessage];
 
-      const agentState: AgentState = {
+      // Curri reads the context from the runtime context, not from the state
+      const agentState = {
         messages,
         context: {
           ...((context as Record<string, unknown>) || {}),
-          sessionId: session_id, // CRITICAL: Add sessionId for TODO injection
-          taskId, // Add taskId for abort signal access
+          sessionId: session_id,
+          taskId,
         },
-        intermediate_steps: [],
-        steps: [],
-        parts: [],
-        is_paused: false,
-        // Consolidated routing state
-        routing: {
-          active_agent: 'supervisor', // Default to supervisor having control
-          next_agent: undefined,
-          reasoning: undefined,
-          context: {},
-        },
-        shared_artifacts: {},
-        goto: undefined,
-        trackedToolCalls: undefined,
-        specialist_messages: [],
       };
 
       this.logger.log(
@@ -537,124 +522,24 @@ export class AgentStreamingController {
         throw balanceError;
       }
 
-      // Capture initial state for debugging
-      this.agentStateDebuggerService.captureStateSnapshot(
-        session_id,
-        agentState,
-        {
-          taskId,
-          agentType: 'initial',
-          userMessage: user_message,
-          targetAgentId: target_agent_id,
-        },
-      );
-      this.agentStateDebuggerService.logStateDetails(
-        session_id,
-        agentState,
-        'Processing New Message',
-      );
-
-      // Determine which agent to invoke
-      // When target_agent_id is 'supervisor', use hierarchical routing
-      // Otherwise, directly invoke the specified agent (poweruser mode)
-      let agentGraph: Runnable;
-      let agentType: string;
-
-      if (target_agent_id && target_agent_id !== 'supervisor') {
-        // Poweruser mode: Direct agent invocation
-        const targetAgent = this.agentRegistryService.getAgent(target_agent_id);
-
-        if (!targetAgent) {
-          const availableAgents = this.agentRegistryService
-            .getAllAgentIds()
-            .join(', ');
-          this.logger.error(
-            `Invalid target_agent_id: ${target_agent_id} in session ${session_id}. Available agents: ${availableAgents}`,
-          );
-          throw new HttpException(
-            `Invalid agent ID: "${target_agent_id}". Available agents: ${availableAgents}`,
-            HttpStatus.BAD_REQUEST,
-          );
-        }
-
-        this.logger.log(
-          `Poweruser mode: Directly invoking ${target_agent_id} in session ${session_id}`,
-        );
-
-        try {
-          // Get checkpointer for conversation persistence
-          const checkpointer =
-            await this.langGraphCheckpointerService.getCheckpointer();
-
-          // Create graph with checkpointer
-          // The checkpointer enables interrupt/resume for multi-turn conversations
-          // via wait_for_user - the actual interrupt detection happens in AgentStreamingService
-          const graph = targetAgent.createGraph(
-            auth0UserId,
-            session_id,
-            modelGroup || 'quality',
-            targetProvider,
-            checkpointer,
-          );
-
-          // Handle both sync and async createGraph methods
-          agentGraph = await Promise.resolve(graph);
-          agentType = target_agent_id;
-
-          this.logger.debug(
-            `Direct agent graph created with checkpointing for ${target_agent_id}`,
-          );
-        } catch (error) {
-          this.logger.error(
-            `Failed to initialize agent "${target_agent_id}" in session ${session_id}: ${error instanceof Error ? error.message : String(error)}`,
-            error instanceof Error ? error.stack : undefined,
-          );
-
-          if (
-            error instanceof InternalServerErrorException &&
-            error.message.includes('Checkpointer')
-          ) {
-            throw new HttpException(
-              'Failed to initialize conversation persistence. Please try again.',
-              HttpStatus.SERVICE_UNAVAILABLE,
-            );
-          }
-
-          throw new HttpException(
-            `Failed to initialize agent "${target_agent_id}". Please try again.`,
-            HttpStatus.SERVICE_UNAVAILABLE,
-          );
-        }
-      } else {
-        // Normal mode: Always use supervisor (hierarchical architecture)
-        this.logger.log(`Routing to supervisor agent in session ${session_id}`);
-        agentGraph = await this.supervisorAgentService.createGraph(
-          auth0UserId,
-          session_id,
-          modelGroup || 'quality',
-          targetProvider,
-        );
-        agentType = 'supervisor';
-      }
-
       const maxOutputTokens = modelMetadata?.maxOutputTokens;
 
       await this.agentStreamingService.executeAndStream(
         subscriber,
         auth0UserId,
         session_id,
-        agentType,
-
-        agentGraph,
         agentState,
         signal,
         taskId,
+        modelGroup || 'quality',
+        targetProvider,
         modelName,
         maxOutputTokens,
         contextChanged,
         context as unknown as Record<string, unknown>,
         previousContext as unknown as Record<string, unknown> | null,
         contextAlreadyAddedInSession,
+        dto.thinking_level,
       );
 
       if (!signal.aborted) {
@@ -748,8 +633,7 @@ export class AgentStreamingController {
 
       // Try lc_kwargs (Langchain internal)
       const lcKwargs = modelObj.lc_kwargs as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       if (
         lcKwargs &&
         typeof lcKwargs.model === 'string' &&
@@ -794,20 +678,6 @@ export class AgentStreamingController {
   getAvailableProviders(): { providers: string[] } {
     const providers = this.llmProxyService.getAvailableProviders();
     return { providers };
-  }
-
-  /**
-   * Get all available agents for poweruser mode
-   *
-   * Returns metadata for all registered agents (supervisor, coordinators, specialists)
-   * to enable direct agent invocation in advanced mode.
-   *
-   * @returns Array of agent metadata with id, name, description, tier, domain, and icon
-   */
-  @Get('agents')
-  getAvailableAgents() {
-    const agents = this.agentRegistryService.getAllMetadata();
-    return { agents };
   }
 
   /**

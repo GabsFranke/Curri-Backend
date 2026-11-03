@@ -27,6 +27,7 @@ import type { AddressInfo } from 'net';
 import { join } from 'path';
 import { HttpException } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { prismaAdapter } from '../../../database/prisma-adapter';
 import type { CvService } from '../../../cv/cv.service';
 import type { PrismaService } from '../../../database/prisma.service';
 import type { LoggerService } from '../../../logger/logger.service';
@@ -274,7 +275,7 @@ const WORD_SEEDS: Record<number, WordSeed> = {
 };
 
 describe('jobs feed on a real database (5899)', () => {
-  const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
+  const prisma = new PrismaClient({ adapter: prismaAdapter(DB_URL) });
   const asService = prisma as unknown as PrismaService;
   const logger = { warn: jest.fn() } as unknown as LoggerService;
   const fingerprints = new ProfileFingerprintService(asService);
@@ -1442,6 +1443,25 @@ describe('jobs feed on a real database (5899)', () => {
         'R7',
         'R8',
       ]);
+    });
+
+    it('includeUnknownReach adds remote postings of unknown reach to the countries, and changes nothing without them', async () => {
+      expect(
+        await reachFeed({
+          eligibleCountries: ['AR'],
+          includeUnknownReach: true,
+        }),
+      ).toEqual(['R1', 'R3', 'R4', 'R5', 'R8', 'R9']);
+      expect(
+        await reachFeed({
+          eligibleCountries: ['AR'],
+          excludeWorldwide: true,
+          includeUnknownReach: true,
+        }),
+      ).toEqual(['R1', 'R4', 'R5', 'R8']);
+      expect(await reachFeed({ includeUnknownReach: true })).toEqual(
+        await reachFeed({}),
+      );
     });
 
     it('an expired posting is stale: flagged and dropped by hideStale', async () => {

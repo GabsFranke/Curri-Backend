@@ -20,11 +20,7 @@ import {
   refusalReason,
 } from '../http/provider-http-client';
 import { ProviderAllowance } from '../provider-allowance';
-import {
-  JSearchJob,
-  jsearchListing,
-  jsearchPostedDate,
-} from './jsearch-job.mapping';
+import { jsearchListing, jsearchPostedDate } from './jsearch-job.mapping';
 
 /** Origin of every OpenWeb Ninja API; each API is a path under it. */
 export const OPENWEBNINJA_BASE_URL = 'https://api.openwebninja.com';
@@ -388,13 +384,12 @@ export abstract class OpenWebNinjaProvider implements JobProvider {
     job: object,
     search: OpenWebNinjaSearch,
   ): JobListing | null {
-    void search;
-    return jsearchListing(job as JSearchJob, this.source);
+    return jsearchListing(job, this.source, search.country);
   }
 
   /** When a raw job was posted ({@link jsearchPostedDate}). */
   protected postedDateOf(job: object): Date | undefined {
-    return jsearchPostedDate(job as JSearchJob);
+    return jsearchPostedDate(job);
   }
 
   private assertConfigured(): void {

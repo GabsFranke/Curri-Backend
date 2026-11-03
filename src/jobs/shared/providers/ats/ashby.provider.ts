@@ -201,7 +201,7 @@ export class AshbyProvider extends BoardIndexProvider {
         continue;
       }
       listed += 1;
-      const listing = this.normalizeJob(job as AshbyJob, company);
+      const listing = this.normalizeJob(job, company);
       if (listing) {
         feed.push({ listing });
       }

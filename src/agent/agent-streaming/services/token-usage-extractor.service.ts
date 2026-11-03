@@ -16,7 +16,7 @@ export class TokenUsageExtractorService {
 
   /**
    * Extracts token usage from a stream chunk.
-   * Supports hierarchical agents (supervisor, coordinators, specialists).
+   * Supports Curri and the Curris it starts.
    *
    * Cache tokens come only from Bedrock's raw usage
    * (`response_metadata.metadata.usage` when streamed,
@@ -70,9 +70,9 @@ export class TokenUsageExtractorService {
       nodeOutputWithMessages.messages[
         nodeOutputWithMessages.messages.length - 1
       ];
-    let modelName = fallbackModelName || 'unknown';
-    let promptTokens = 0;
-    let completionTokens = 0;
+    let modelName: string;
+    let promptTokens: number;
+    let completionTokens: number;
 
     // Try response_metadata.tokenUsage (OpenAI format)
     if (lastMessage.response_metadata?.tokenUsage) {

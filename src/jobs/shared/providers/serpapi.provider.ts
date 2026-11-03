@@ -348,9 +348,10 @@ export function serpApiPostedDate(
  * language (`extensions`, read in English, Spanish, Portuguese, French,
  * German and Italian, and ages in Dutch and Polish too: see
  * {@link serpApiPostedDate}), and a free-text location. A job is remote
- * with an unknown reach when it is flagged `work_from_home`, an
- * `extensions` entry says so ("Work from home", "Desde casa", "Home
- * office", ...) or its location is "Anywhere"; anything else is on-site in
+ * when it is flagged `work_from_home`, an `extensions` entry says so ("Work
+ * from home", "Desde casa", "Home office", ...) or its location is
+ * "Anywhere"; it is restricted to the searched country (an unknown reach
+ * when the search has no Location). Anything else is on-site in
  * the country its location's last comma part names, in no country when
  * that part is a state or province code ("Austin, TX"), else in the
  * searched country. A result whose age no extension gives is undated.
@@ -814,7 +815,7 @@ export class SerpApiProvider implements JobProvider {
       if (!job || typeof job !== 'object') {
         continue;
       }
-      const listing = this.normalizeJob(job as SerpApiJob, country, now);
+      const listing = this.normalizeJob(job, country, now);
       if (listing && !ids.has(listing.id)) {
         ids.add(listing.id);
         listings.push(listing);
@@ -865,14 +866,21 @@ export class SerpApiProvider implements JobProvider {
       company: stringOr(job.company_name, '').trim() || 'Unknown Company',
       description: capDescription(description || 'No description available.'),
       url,
-      location: remote ? remoteLocationText('unknown', []) : location,
+      location,
       isRemote: remote,
       employmentType: firstKnownLabel(extensions, EMPLOYMENT_TYPES),
       postedDate: serpApiPostedDate(extensions, now) ?? new Date(Number.NaN),
       source: SERPAPI_SOURCE,
     };
     if (remote) {
-      listing.remoteScope = 'unknown';
+      if (country) {
+        listing.remoteScope = 'restricted';
+        listing.locationRestrictions = [country];
+        listing.location = remoteLocationText('restricted', [country]);
+      } else {
+        listing.remoteScope = 'unknown';
+        listing.location = remoteLocationText('unknown', []);
+      }
     } else {
       const onSite = onSiteCountry(location, country);
       if (onSite) {
