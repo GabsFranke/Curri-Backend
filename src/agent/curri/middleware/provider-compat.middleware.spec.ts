@@ -143,4 +143,83 @@ describe('createProviderCompatMiddleware', () => {
 
     expect(result).toBe(reply);
   });
+
+  describe('an empty reply to a tool result', () => {
+    const afterTool = () => [
+      new HumanMessage('hi'),
+      new AIMessage({
+        content: '',
+        tool_calls: [{ id: 'call_1', name: 'get_cv', args: {} }],
+      }),
+      new ToolMessage({ content: 'cv', tool_call_id: 'call_1' }),
+    ];
+    const ask = async (messages: BaseMessage[], replies: AIMessage[]) => {
+      const middleware = createProviderCompatMiddleware({
+        getProviderName: () => undefined,
+        supportsMedia: () => true,
+      });
+      const handler = jest.fn();
+      for (const reply of replies) {
+        handler.mockResolvedValueOnce(reply);
+      }
+      const result = (await middleware.wrapModelCall!(
+        { model: { id: 'm' }, messages, tools: [] } as never,
+        handler,
+      )) as AIMessage;
+      return { result, calls: handler.mock.calls.length };
+    };
+
+    it('is asked for once more', async () => {
+      const { result, calls } = await ask(afterTool(), [
+        new AIMessage(''),
+        new AIMessage('Here is your CV'),
+      ]);
+
+      expect(calls).toBe(2);
+      expect(result.text).toBe('Here is your CV');
+    });
+
+    it('counts a reply of reasoning only as empty', async () => {
+      const { calls } = await ask(afterTool(), [
+        new AIMessage({
+          content: [{ type: 'reasoning', reasoning: 'hmm', signature: 's' }],
+        }),
+        new AIMessage('done'),
+      ]);
+
+      expect(calls).toBe(2);
+    });
+
+    it('is asked for once only, and the second reply is returned', async () => {
+      const second = new AIMessage('');
+      const { result, calls } = await ask(afterTool(), [
+        new AIMessage(''),
+        second,
+        new AIMessage('never asked'),
+      ]);
+
+      expect(calls).toBe(2);
+      expect(result.text).toBe('');
+    });
+
+    it('is not asked again when the reply has a tool call', async () => {
+      const { calls } = await ask(afterTool(), [
+        new AIMessage({
+          content: '',
+          tool_calls: [{ id: 'call_2', name: 'get_cv', args: {} }],
+        }),
+      ]);
+
+      expect(calls).toBe(1);
+    });
+
+    it('is left alone when the request does not end with a tool result', async () => {
+      const { calls } = await ask(
+        [new HumanMessage('hi')],
+        [new AIMessage('')],
+      );
+
+      expect(calls).toBe(1);
+    });
+  });
 });

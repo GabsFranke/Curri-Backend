@@ -84,9 +84,10 @@ describe('createSharedArtifactsMiddleware', () => {
 
     const result = await agent.invoke({ messages: [new HumanMessage('go')] });
 
-    expect((result as { shared_artifacts?: unknown }).shared_artifacts).toEqual(
-      {},
-    );
+    // Unset until a tool writes artifacts; readers default it to {}
+    expect(
+      (result as { shared_artifacts?: unknown }).shared_artifacts ?? {},
+    ).toEqual({});
     expect(result.messages.filter((m) => m.getType() === 'tool')).toHaveLength(
       1,
     );

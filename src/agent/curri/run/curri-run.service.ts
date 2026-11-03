@@ -110,7 +110,6 @@ export class CurriRunService {
 
     const config = {
       signal,
-      recursionLimit: 100,
       callbacks: [handler],
       configurable: { thread_id: threadId },
       context: { ...options.context, userId, sessionId: threadId },

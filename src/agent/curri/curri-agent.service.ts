@@ -1,7 +1,11 @@
 import { readFileSync } from 'fs';
 import * as path from 'path';
 import { Injectable } from '@nestjs/common';
-import { createMiddleware, modelRetryMiddleware } from 'langchain';
+import {
+  MiddlewareError,
+  createMiddleware,
+  modelRetryMiddleware,
+} from 'langchain';
 import type { AIMessage } from '@langchain/core/messages';
 import type { StructuredTool } from '@langchain/core/tools';
 import {
@@ -55,8 +59,10 @@ import {
   createQuotaFallbackMiddleware,
   isQuotaError,
 } from './middleware/quota-fallback.middleware';
+import { createQuotaRetryMiddleware } from './middleware/quota-retry.middleware';
 import { createSharedArtifactsMiddleware } from './middleware/shared-artifacts.middleware';
 import { keepSummaryOffStream } from './middleware/summary-off-stream.middleware';
+import { createToolErrorMiddleware } from './middleware/tool-error.middleware';
 import { thinkingFields } from './thinking';
 
 export interface CurriAgentOptions {
@@ -118,7 +124,12 @@ function isTransientModelError(error: Error): boolean {
   if (error.name === 'AbortError') {
     return false;
   }
-  const status = (error as { status?: number }).status;
+  // langchain wraps the error of a model call in a MiddlewareError, once per middleware
+  let source: unknown = error;
+  while (MiddlewareError.isInstance(source)) {
+    source = source.cause;
+  }
+  const status = (source as { status?: number } | undefined)?.status;
   return !(typeof status === 'number' && status >= 400 && status < 500);
 }
 
@@ -192,8 +203,10 @@ export class CurriAgentService {
       '/uploads/': this.resources.uploadsBackend({ userId, sessionId }),
     });
 
-    // Retry sits inside the quota fallback: it handles transient errors only,
-    // so a quota error reaches the fallback at once.
+    // The quota retry and the transient retry sit inside the quota fallback:
+    // the fallback model is tried only when a quota error outlasts the
+    // retries. The tool error middleware is first, so it covers the tool
+    // calls of every middleware after it.
     const isFallback = (requestModel: unknown) =>
       !!fallbackModel && requestModel === fallbackModel;
     let fallbackNoticeSent = false;
@@ -215,6 +228,7 @@ export class CurriAgentService {
         },
       });
     const sharedMiddleware = () => [
+      createToolErrorMiddleware(),
       createQuotaFallbackMiddleware({
         llmProxyService: this.llmProxyService,
         providerName,
@@ -222,6 +236,7 @@ export class CurriAgentService {
         logger: this.logger,
       }),
       fallbackNoticeMiddleware(),
+      createQuotaRetryMiddleware({ logger: this.logger }),
       modelRetryMiddleware({
         maxRetries: 2,
         initialDelayMs: 1000,
@@ -357,6 +372,7 @@ export class CurriAgentService {
       this.templateSectionService,
       this.templateCssService,
       this.thumbnailDebounceService,
+      this.cvOperationQueue,
     ).filter((tool) => TEMPLATE_SKILL_TOOLS.includes(tool.name));
 
     const candidates = [

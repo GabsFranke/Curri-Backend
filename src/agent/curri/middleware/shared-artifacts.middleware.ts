@@ -5,10 +5,12 @@ import { ToolMessage } from '@langchain/core/messages';
 
 const sharedArtifactsSchema = new StateSchema({
   shared_artifacts: new ReducedValue(
-    z.record(z.string(), z.unknown()).default(() => ({})),
+    // optional, not .default(): zod 4 would list the field as required
+    z.record(z.string(), z.unknown()).optional(),
     {
       inputSchema: z.record(z.string(), z.unknown()).optional(),
-      reducer: (stored, written) => ({ ...stored, ...written }),
+      // stored is undefined until a tool writes the first artifacts
+      reducer: (stored, written) => ({ ...(stored ?? {}), ...written }),
     },
   ),
 });

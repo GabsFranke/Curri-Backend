@@ -107,7 +107,6 @@ describe('AgentStreamingService.executeAndStream', () => {
     expect(input).toBe(initialState);
     expect(config).toMatchObject({
       version: 'v3',
-      recursionLimit: 100,
       configurable: { thread_id: 'curri:session-1' },
       context: {
         cvId: 'cv-1',
@@ -117,6 +116,8 @@ describe('AgentStreamingService.executeAndStream', () => {
         taskId: 'task-1',
       },
     });
+    // deepagents' own recursion limit (10,000) applies
+    expect(config).not.toHaveProperty('recursionLimit');
     expect(curriStream.streamTurn).toHaveBeenCalledWith(
       expect.objectContaining({ run, taskId: 'task-1', modelName: 'claude-x' }),
     );

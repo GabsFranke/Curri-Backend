@@ -277,7 +277,6 @@ export class AgentStreamingService {
       const run = (await agent.streamEvents(initialState, {
         version: 'v3',
         signal: runAbort.signal,
-        recursionLimit: 100,
         configurable: { thread_id: `curri:${sessionId}`, emitUiAction },
         context: { ...context, userId: authUserId, sessionId, taskId },
       })) as CurriRunStream;

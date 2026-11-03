@@ -47,7 +47,7 @@ export function isQuotaError(error: unknown): boolean {
   );
 }
 
-function isAbort(error: unknown, signal?: AbortSignal): boolean {
+export function isAbort(error: unknown, signal?: AbortSignal): boolean {
   return (
     signal?.aborted === true ||
     (error instanceof Error && error.name === 'AbortError')

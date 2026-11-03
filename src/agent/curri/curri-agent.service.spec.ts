@@ -44,6 +44,7 @@ describe('CurriAgentService', () => {
 
   const build = (
     primary = fakeModel().respond(new AIMessage('Hello from Curri')),
+    jobTool = getJobTool,
   ) => {
     const llmProxyService = {
       getChatModel: jest.fn().mockReturnValue(primary),
@@ -57,7 +58,7 @@ describe('CurriAgentService', () => {
       templateBackend: jest.fn().mockReturnValue(new StateBackend()),
       uploadsBackend: jest.fn().mockReturnValue(new StateBackend()),
       analyzeJobTool: jest.fn().mockReturnValue(analyzeJobTool),
-      getJobTool: jest.fn().mockReturnValue(getJobTool),
+      getJobTool: jest.fn().mockReturnValue(jobTool),
     };
     const checkpointer = new MemorySaver();
     const service = new CurriAgentService(
@@ -220,6 +221,146 @@ describe('CurriAgentService', () => {
     expect(system.text).toContain('You are Curri');
     expect(system.text).toContain('[WORKING CONTEXT]');
     expect(system.text).toContain('cv-9');
+  });
+
+  // A tool that throws must not end the turn: the model reads the error and goes on
+  describe('tool failures', () => {
+    const config = (signal?: AbortSignal) => ({
+      configurable: { thread_id: 'curri:session-err' },
+      context: { userId: 'user-1', sessionId: 'session-err' },
+      signal,
+    });
+    const call = (id: string, name: string, args: object = {}) => ({
+      id,
+      name,
+      args,
+      type: 'tool_call' as const,
+    });
+    // get_job throws unless called with { ok: true }
+    const throwing = (message: string, onCall?: () => void) =>
+      tool(
+        (args: { ok?: boolean }) => {
+          if (args.ok) {
+            return 'job';
+          }
+          onCall?.();
+          throw new Error(message);
+        },
+        {
+          name: 'get_job',
+          description: 'Reads a job',
+          schema: z.object({ ok: z.boolean().optional() }),
+        },
+      );
+    const toolMessages = (messages: { getType(): string }[]) =>
+      messages.filter((m): m is ToolMessage => m.getType() === 'tool');
+
+    it('gives the model the error as an error tool result, and the run reaches its answer', async () => {
+      const primary = fakeModel()
+        .respond(
+          new AIMessage({ content: '', tool_calls: [call('c1', 'get_job')] }),
+        )
+        .respond(new AIMessage('Sorry, I could not read the job'));
+      const { service } = build(primary, throwing('Todo 1 already exists'));
+      const agent = await service.createAgent(options);
+
+      const out = await agent.invoke(
+        { messages: [new HumanMessage('go')] },
+        config(),
+      );
+
+      const [result] = toolMessages(out.messages);
+      expect(result.content).toBe('Error: Todo 1 already exists');
+      expect(result.status).toBe('error');
+      expect(result.tool_call_id).toBe('c1');
+      expect(out.messages.at(-1)?.text).toBe('Sorry, I could not read the job');
+      expect(primary.calls[1].messages.at(-1)?.text).toBe(
+        'Error: Todo 1 already exists',
+      );
+    });
+
+    it('lets the parallel calls of the same step finish', async () => {
+      const primary = fakeModel()
+        .respond(
+          new AIMessage({
+            content: '',
+            tool_calls: [
+              call('c1', 'get_job'),
+              call('c2', 'get_job', { ok: true }),
+            ],
+          }),
+        )
+        .respond(new AIMessage('done'));
+      const { service } = build(primary, throwing('job failed'));
+      const agent = await service.createAgent(options);
+      const out = await agent.invoke(
+        { messages: [new HumanMessage('go')] },
+        config(),
+      );
+
+      const results = toolMessages(out.messages);
+      expect(results.map((m) => m.tool_call_id).sort()).toEqual(['c1', 'c2']);
+      expect(results.find((m) => m.tool_call_id === 'c1')?.status).toBe(
+        'error',
+      );
+      expect(results.find((m) => m.tool_call_id === 'c2')?.content).toBe('job');
+      expect(out.messages.at(-1)?.text).toBe('done');
+    });
+
+    it('comes back to Curri as an error tool result when a started Curri fails', async () => {
+      const primary = fakeModel()
+        .respond(
+          new AIMessage({
+            content: '',
+            tool_calls: [
+              call('t1', 'task', {
+                description: 'Do the CV',
+                subagent_type: 'general-purpose',
+              }),
+            ],
+          }),
+        )
+        // The started Curri's model call fails; a 4xx is not retried
+        .respond(Object.assign(new Error('model refused'), { status: 400 }))
+        .respond(new AIMessage('The started Curri failed, I will do it'));
+      const { service } = build(primary);
+      const agent = await service.createAgent(options);
+
+      const out = await agent.invoke(
+        { messages: [new HumanMessage('go')] },
+        config(),
+      );
+
+      const [result] = toolMessages(out.messages);
+      expect(result.tool_call_id).toBe('t1');
+      expect(result.status).toBe('error');
+      expect(result.text).toContain('model refused');
+      expect(out.messages.at(-1)?.text).toBe(
+        'The started Curri failed, I will do it',
+      );
+    });
+
+    it('still stops an aborted run', async () => {
+      const controller = new AbortController();
+      const primary = fakeModel()
+        .respond(
+          new AIMessage({ content: '', tool_calls: [call('c1', 'get_job')] }),
+        )
+        .respond(new AIMessage('never reached'));
+      const { service } = build(
+        primary,
+        throwing('stopped by the user', () => controller.abort()),
+      );
+      const agent = await service.createAgent(options);
+
+      await expect(
+        agent.invoke(
+          { messages: [new HumanMessage('go')] },
+          config(controller.signal),
+        ),
+      ).rejects.toThrow();
+      expect(primary.callCount).toBe(1);
+    });
   });
 
   describe('tool images', () => {
@@ -414,7 +555,12 @@ describe('CurriAgentService', () => {
       });
 
     it('reports a switch to the fallback model once', async () => {
-      const primary = fakeModel().respond(throttled());
+      // Throttled on the first call and on its 3 retries
+      const primary = fakeModel()
+        .respond(throttled())
+        .respond(throttled())
+        .respond(throttled())
+        .respond(throttled());
       Object.assign(primary, { model: 'primary-id' });
       const fallback = fakeModel().respond(new AIMessage('From fallback'));
       Object.assign(fallback, { model: 'fallback-id' });
@@ -427,8 +573,25 @@ describe('CurriAgentService', () => {
       const onModelFallback = jest.fn().mockResolvedValue(undefined);
       const agent = await service.createAgent({ ...options, onModelFallback });
 
-      await agent.invoke({ messages: [new HumanMessage('hi')] }, config);
+      // Real waits between the fake ones: the run also does real file reads
+      const realSetTimeout = setTimeout;
+      jest.useFakeTimers();
+      try {
+        let settled = false;
+        const run = agent
+          .invoke({ messages: [new HumanMessage('hi')] }, config)
+          .finally(() => (settled = true));
+        // The retries wait 15 s, 30 s and 45 s
+        for (let i = 0; i < 300 && !settled; i++) {
+          await jest.advanceTimersByTimeAsync(5_000);
+          await new Promise((resolve) => realSetTimeout(resolve, 10));
+        }
+        await run;
+      } finally {
+        jest.useRealTimers();
+      }
 
+      expect(primary.callCount).toBe(4);
       expect(fallback.callCount).toBe(1);
       expect(onModelFallback).toHaveBeenCalledTimes(1);
       expect(onModelFallback).toHaveBeenCalledWith('primary-id', 'fallback-id');

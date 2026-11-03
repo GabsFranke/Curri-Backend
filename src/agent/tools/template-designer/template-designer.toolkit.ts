@@ -27,6 +27,7 @@ import { TemplateLayoutService } from 'src/cv/template-layout.service';
 import { TemplateSectionService } from 'src/cv/template-section.service';
 import { TemplateCssService } from 'src/cv/template-css.service';
 import { GetTopStylesTool } from './get-top-styles.tool';
+import { CvOperationQueueService } from '../../services/cv-operation-queue.service';
 
 export class TemplateDesignerToolkit {
   public static createTools(
@@ -36,6 +37,7 @@ export class TemplateDesignerToolkit {
     templateSectionService: TemplateSectionService,
     templateCssService: TemplateCssService,
     thumbnailDebounceService: ThumbnailDebounceService,
+    queue?: CvOperationQueueService,
   ) {
     return [
       new CreateTemplateTool(
@@ -173,6 +175,7 @@ export class TemplateDesignerToolkit {
         templatesService,
         auth0UserId,
         thumbnailDebounceService,
+        queue,
       ),
     ];
   }
