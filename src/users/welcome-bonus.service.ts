@@ -83,9 +83,14 @@ export class WelcomeBonusService {
 
       // Priority 1: Check for waitlist bonus
       if (this.waitlistBonusEnabled) {
-        const waitlistGranted = await this.grantWaitlistBonus(auth0UserId);
-        if (waitlistGranted) {
+        const waitlist = await this.grantWaitlistBonus(auth0UserId);
+        if (waitlist === 'granted') {
           return true;
+        }
+        if (waitlist === 'already-granted') {
+          // The waitlist credit came with the activation, so the first-login
+          // bonus would be a second welcome credit
+          return false;
         }
       }
 
@@ -113,9 +118,13 @@ export class WelcomeBonusService {
    * Uses atomic database operations to prevent race conditions.
    *
    * @param auth0UserId The Auth0 user ID
-   * @returns true if waitlist bonus was granted, false otherwise
+   * @returns 'granted' if the bonus was granted now, 'already-granted' if the
+   *   waitlist flow granted it earlier (the first-login bonus must not follow),
+   *   'none' otherwise
    */
-  private async grantWaitlistBonus(auth0UserId: string): Promise<boolean> {
+  private async grantWaitlistBonus(
+    auth0UserId: string,
+  ): Promise<'granted' | 'already-granted' | 'none'> {
     try {
       // Check if user came from waitlist
       const waitlistEntry = await this.prisma.waitlistEntry.findUnique({
@@ -131,7 +140,7 @@ export class WelcomeBonusService {
 
       if (!waitlistEntry) {
         // User didn't come from waitlist
-        return false;
+        return 'none';
       }
 
       if (waitlistEntry.promotional_credit_granted) {
@@ -146,7 +155,7 @@ export class WelcomeBonusService {
           data: { welcome_bonus_granted: true },
         });
 
-        return false;
+        return 'already-granted';
       }
 
       if (
@@ -154,7 +163,7 @@ export class WelcomeBonusService {
         waitlistEntry.promotional_credit_cents <= 0
       ) {
         // Not eligible for waitlist bonus
-        return false;
+        return 'none';
       }
 
       // Use the amount from waitlist entry (may be customized per user)
@@ -190,14 +199,14 @@ export class WelcomeBonusService {
 
       if (!created) {
         // The welcome credit already exists (another request or the waitlist activation)
-        return false;
+        return 'already-granted';
       }
 
       this.logger.log(
         `Successfully granted waitlist bonus of ${bonusAmount} cents to ${auth0UserId}`,
       );
 
-      return true;
+      return 'granted';
     } catch (error) {
       // Check if this is a race condition (another request already granted it)
       if (
@@ -207,14 +216,14 @@ export class WelcomeBonusService {
         this.logger.debug(
           `Race condition detected when granting waitlist bonus to ${auth0UserId}, another request likely succeeded`,
         );
-        return false;
+        return 'already-granted';
       }
 
       this.logger.error(
         `Error granting waitlist bonus to ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
-      return false;
+      return 'none';
     }
   }
 

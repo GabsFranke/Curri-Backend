@@ -2,7 +2,9 @@
  * Real-database checks of the billing fixes: refunds taken from the bucket
  * that was granted (and capped, so no bucket goes negative), the row lock in
  * clearSubscriptionCredits, the welcome credit race on its idempotency key,
- * and the webhook controller's event reclaim and refund share arithmetic.
+ * the webhook controller's event reclaim, partial refunds taken against a
+ * cumulative target under the row lock, and the deduction of what is left
+ * when a delivered agent call can't be covered.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only. The variable is
@@ -16,6 +18,8 @@
  * and is deleted afterwards.
  */
 import { randomUUID } from 'crypto';
+import { AIMessage } from '@langchain/core/messages';
+import { ConflictException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import {
   PrismaClient,
@@ -30,7 +34,10 @@ import type { LoggerService } from '../logger/logger.service';
 import type { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
 import { LemonSqueezyWebhookController } from '../lemon-squeezy-integration/lemon-squeezy.webhook.controller';
 import type { SubscriptionService } from '../subscription/subscription.service';
-import { BillingService } from './billing.service';
+import { AgentUsageBillingService } from '../agent/curri/billing/agent-usage-billing';
+import { TokenUsageExtractorService } from '../agent/agent-streaming/services/token-usage-extractor.service';
+import { AgentBillingService } from '../agent/services/agent-billing.service';
+import { BillingService, InsufficientFundsException } from './billing.service';
 
 jest.setTimeout(60_000);
 
@@ -380,48 +387,295 @@ describe('billing (real database)', () => {
       expect((await read(eventKey)).status).toBe('COMPLETED');
     });
 
-    it('skips a PENDING event received just now', async () => {
+    it('answers a 409 for a PENDING event received just now, so Lemon Squeezy retries', async () => {
       const eventKey = newKey();
       await seed(eventKey, 'PENDING');
-      expect(await ensure(eventKey)).toBe(false);
+      await expect(ensure(eventKey)).rejects.toThrow(ConflictException);
+      expect((await read(eventKey)).status).toBe('PENDING');
     });
 
-    it('reclaims a PENDING event received 10 minutes ago', async () => {
+    it('answers a 409 for a PENDING event received 30 seconds ago', async () => {
       const eventKey = newKey();
-      const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
-      await seed(eventKey, 'PENDING', { received_at: tenMinutesAgo });
+      await seed(eventKey, 'PENDING', {
+        received_at: new Date(Date.now() - 30 * 1000),
+      });
+      await expect(ensure(eventKey)).rejects.toThrow(ConflictException);
+    });
+
+    it('reclaims a PENDING event received 155 seconds ago (the last Lemon Squeezy retry)', async () => {
+      const eventKey = newKey();
+      const longAgo = new Date(Date.now() - 155 * 1000);
+      await seed(eventKey, 'PENDING', { received_at: longAgo });
       expect(await ensure(eventKey)).toBe(true);
       const row = await read(eventKey);
       expect(row.status).toBe('PENDING');
       expect(row.received_at.getTime()).toBeGreaterThan(
-        tenMinutesAgo.getTime() + 60 * 1000,
+        longAgo.getTime() + 60 * 1000,
       );
     });
   });
 
-  it('9. refundAmountToTake sums earlier REFUND rows by key prefix', async () => {
-    const { id } = await createUser({ total: 0 });
-    const orderId = `ord${RUN}${randomUUID().slice(0, 6)}`;
+  describe('9. partial refunds against a cumulative target', () => {
+    const refundRow = (
+      userId: string,
+      prefix: string,
+      amount: number,
+      metadata?: object,
+    ) =>
+      client.transaction.create({
+        data: {
+          auth0_user_id: userId,
+          type: TransactionType.REFUND,
+          amount_cents: -amount,
+          balance_after_cents: 0,
+          description: 'Earlier partial refund',
+          idempotency_key: `${prefix}${amount}`,
+          metadata,
+        },
+      });
 
-    await client.transaction.create({
-      data: {
-        auth0_user_id: id,
-        type: TransactionType.REFUND,
-        amount_cents: -250,
-        balance_after_cents: 0,
-        description: 'Earlier partial refund',
-        idempotency_key: `order:${orderId}:refund:500`,
-      },
+    it('subtracts what earlier refunds took, by key prefix', async () => {
+      const { id } = await createUser({ total: 1000, purchased: 1000 });
+      const orderId = `ord${RUN}${randomUUID().slice(0, 6)}`;
+      const prefix = `order:${orderId}:refund:`;
+      // A row from before targets were kept: only the amount taken is known
+      await refundRow(id, prefix, 250);
+      // Another order whose id starts with the same characters is not counted
+      await refundRow(id, `order:${orderId}1:refund:`, 400);
+
+      // 500 credits, fully refunded, 250 already taken
+      const refund = await billingService.refundBalance(
+        id,
+        { targetCents: 500, keyPrefix: prefix },
+        { idempotencyKey: `${prefix}1000` },
+      );
+
+      expect(refund.refundedCents.toNumber()).toBe(250);
+      expect(await balances(id)).toEqual({
+        total: 750,
+        subscription: 0,
+        purchased: 750,
+      });
     });
 
-    const take = (prefix: string) =>
-      controller['refundAmountToTake'](500, 1000, 1000, prefix);
+    it('two concurrent partial refunds of one payment take the target once', async () => {
+      const { id } = await createUser({ total: 2000, purchased: 2000 });
+      const prefix = `order:conc-${RUN}-${randomUUID().slice(0, 6)}:refund:`;
+      // 1000 credits: 500 refunded in one webhook, 700 in the next, at once
+      const [first, second] = await Promise.all([
+        billingService.refundBalance(
+          id,
+          { targetCents: 500, keyPrefix: prefix },
+          { idempotencyKey: `${prefix}500` },
+        ),
+        billingService.refundBalance(
+          id,
+          { targetCents: 700, keyPrefix: prefix },
+          { idempotencyKey: `${prefix}700` },
+        ),
+      ]);
 
-    // 500 credits, fully refunded, 250 already taken
-    expect((await take(`order:${orderId}:refund:`)).toNumber()).toBe(250);
+      // Read outside the lock, both would take their whole target (1200)
+      expect(first.refundedCents.plus(second.refundedCents).toNumber()).toBe(
+        700,
+      );
+      expect(await balances(id)).toEqual({
+        total: 1300,
+        subscription: 0,
+        purchased: 1300,
+      });
+      const rows = await client.transaction.findMany({
+        where: { idempotency_key: { startsWith: prefix } },
+      });
+      expect(rows.reduce((sum, r) => sum + r.amount_cents.toNumber(), 0)).toBe(
+        -700,
+      );
+    });
 
-    // Another order whose id starts with the same characters is not counted
-    const otherPrefix = `order:${orderId}1:refund:`;
-    expect((await take(otherPrefix)).toNumber()).toBe(500);
+    it('a capped refund leaves a shortfall that the next one does not take again', async () => {
+      const { id } = await createUser({ total: 100, purchased: 100 });
+      const prefix = `order:short-${RUN}-${randomUUID().slice(0, 6)}:refund:`;
+
+      // 1000 credits, half refunded, but only 100 are left
+      const first = await billingService.refundBalance(
+        id,
+        { targetCents: 500, keyPrefix: prefix },
+        { idempotencyKey: `${prefix}500` },
+      );
+      expect(first.refundedCents.toNumber()).toBe(100);
+      const row = await client.transaction.findUniqueOrThrow({
+        where: { id: first.transaction!.id },
+      });
+      expect(row.metadata).toMatchObject({
+        requestedCents: 500,
+        targetCents: 500,
+      });
+
+      // The user buys more credits, then 60% of the payment is refunded:
+      // 100 more, not the 500 still short plus the 100
+      await billingService.addBalance(id, 1000, {
+        idempotencyKey: key('topup'),
+      });
+      const second = await billingService.refundBalance(
+        id,
+        { targetCents: 600, keyPrefix: prefix },
+        { idempotencyKey: `${prefix}600` },
+      );
+      expect(second.refundedCents.toNumber()).toBe(100);
+      expect(await balances(id)).toEqual({
+        total: 900,
+        subscription: 0,
+        purchased: 900,
+      });
+    });
+
+    it('takes nothing for a smaller target than an earlier refund settled', async () => {
+      const { id } = await createUser({ total: 1000, purchased: 1000 });
+      const prefix = `order:late-${RUN}-${randomUUID().slice(0, 6)}:refund:`;
+      await billingService.refundBalance(
+        id,
+        { targetCents: 600, keyPrefix: prefix },
+        { idempotencyKey: `${prefix}600` },
+      );
+
+      // An older, smaller refund event arrives afterwards
+      const late = await billingService.refundBalance(
+        id,
+        { targetCents: 300, keyPrefix: prefix },
+        { idempotencyKey: `${prefix}300` },
+      );
+
+      expect(late.refundedCents.toNumber()).toBe(0);
+      expect((await balances(id)).total).toBe(400);
+    });
+  });
+
+  describe('10. a delivered agent call the balance cannot cover', () => {
+    const agentBilling = new AgentBillingService(billingService, logger);
+    const usageBilling = new AgentUsageBillingService(
+      billingService,
+      agentBilling,
+      new TokenUsageExtractorService(logger),
+      logger,
+    );
+    // Priced at the fallback rate (no cost config here): well above 1 cent
+    const bigCall = (id: string) =>
+      new AIMessage({
+        id,
+        content: 'a long reply',
+        usage_metadata: {
+          input_tokens: 100_000,
+          output_tokens: 20_000,
+          total_tokens: 120_000,
+        },
+      });
+    const base = (userId: string, runKey: string) => ({
+      userId,
+      sessionId: 'session-1',
+      runKey,
+      taskId: runKey,
+      agentType: 'curri',
+      fallbackModelName: 'model-x',
+      billed: new Set<string>(),
+    });
+
+    it('deductUpToBalance takes what is left and no more', async () => {
+      const { id } = await createUser({ total: 1, purchased: 1 });
+      const idempotencyKey = key('agent-call');
+
+      const taken = await billingService.deductUpToBalance(id, 5, {
+        idempotencyKey,
+        modelName: 'model-x',
+      });
+
+      expect(taken.toNumber()).toBe(1);
+      expect(await balances(id)).toEqual({
+        total: 0,
+        subscription: 0,
+        purchased: 0,
+      });
+      const row = await client.transaction.findUniqueOrThrow({
+        where: { idempotency_key: idempotencyKey },
+      });
+      expect(row.type).toBe(TransactionType.DEDUCTION);
+      expect(row.amount_cents.toNumber()).toBe(-1);
+      expect(row.metadata).toMatchObject({ requestedCents: 5 });
+    });
+
+    it('deductBalance still refuses and changes nothing', async () => {
+      const { id } = await createUser({ total: 1, purchased: 1 });
+
+      await expect(
+        billingService.deductBalance(id, 5, { idempotencyKey: key('refuse') }),
+      ).rejects.toBeInstanceOf(InsufficientFundsException);
+      expect((await balances(id)).total).toBe(1);
+    });
+
+    it('a zero balance deducts exactly 0 and never goes negative', async () => {
+      const { id } = await createUser({ total: 0 });
+
+      const taken = await billingService.deductUpToBalance(id, 5, {
+        idempotencyKey: key('empty'),
+      });
+
+      expect(taken.toNumber()).toBe(0);
+      expect((await balances(id)).total).toBe(0);
+    });
+
+    it('charges the last cent, ends the run, and blocks the next turn', async () => {
+      const { id } = await createUser({ total: 1, purchased: 1 });
+      const runKey = `task-${RUN}-${randomUUID().slice(0, 6)}`;
+      const options = base(id, runKey);
+      const onInsufficientFunds = jest.fn();
+
+      const charged = await usageBilling.billMessage({
+        ...options,
+        message: bigCall('msg-1'),
+        onInsufficientFunds,
+      });
+
+      expect(charged).toBe(1);
+      expect(onInsufficientFunds).toHaveBeenCalledTimes(1);
+      expect(options.billed.has(`agent-call:${runKey}:msg-1`)).toBe(true);
+      expect(await balances(id)).toEqual({
+        total: 0,
+        subscription: 0,
+        purchased: 0,
+      });
+      expect(
+        await client.transaction.count({
+          where: { idempotency_key: `agent-call:${runKey}:msg-1` },
+        }),
+      ).toBe(1);
+
+      // The controller's pre-run check: a short message still has a cost
+      const estimate = agentBilling.estimateInvocationCost('model-x', 600);
+      expect(estimate.greaterThan(0)).toBe(true);
+      await expect(
+        agentBilling.checkBalanceBeforeInvocation(id, estimate),
+      ).rejects.toBeInstanceOf(InsufficientFundsException);
+    });
+
+    it('a redelivered call under the same key changes nothing', async () => {
+      const { id } = await createUser({ total: 50, purchased: 50 });
+      const runKey = `task-${RUN}-${randomUUID().slice(0, 6)}`;
+      const onInsufficientFunds = jest.fn();
+
+      const first = await usageBilling.billMessage({
+        ...base(id, runKey),
+        message: bigCall('msg-1'),
+        onInsufficientFunds,
+      });
+      // A second process bills the same call with a fresh in-memory set
+      const second = await usageBilling.billMessage({
+        ...base(id, runKey),
+        message: bigCall('msg-1'),
+        onInsufficientFunds,
+      });
+
+      expect(first).toBe(50);
+      expect(second).toBe(0);
+      expect((await balances(id)).total).toBe(0);
+    });
   });
 });

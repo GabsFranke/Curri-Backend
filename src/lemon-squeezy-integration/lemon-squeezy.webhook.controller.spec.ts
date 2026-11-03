@@ -5,7 +5,10 @@ import type { SubscriptionService } from '../subscription/subscription.service';
 import type { PrismaService } from '../database/prisma.service';
 import type { ConfigService } from '@nestjs/config';
 import type { LemonSqueezyWebhookEvent } from './types/webhook-events';
-import { InternalServerErrorException } from '@nestjs/common';
+import {
+  ConflictException,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/client';
 
 const SUBSCRIPTION_ID = '1';
@@ -13,11 +16,18 @@ const USER_ID = 'auth0|user-1';
 const ENDS_AT = '2026-11-28T00:00:00.000Z';
 const SUB_VARIANT = '100';
 const ONE_TIME_VARIANT = '200';
+const UPGRADE_VARIANT = '101';
 const PLAN_CREDITS = 1000;
+const UPGRADE_CREDITS = 3000;
 
 const lemonSqueezyConfig = {
   subscriptionVariants: [
     { variantId: SUB_VARIANT, tier: 'BASIC', creditsCents: PLAN_CREDITS },
+    {
+      variantId: UPGRADE_VARIANT,
+      tier: 'STANDARD',
+      creditsCents: UPGRADE_CREDITS,
+    },
   ],
   oneTimeVariants: [{ variantId: ONE_TIME_VARIANT, amountCents: 500 }],
 };
@@ -46,7 +56,9 @@ function setup() {
         });
         return Promise.resolve({});
       }),
-      findUnique: jest.fn().mockResolvedValue({ status: 'COMPLETED' }),
+      findUnique: jest.fn(({ where }: { where: { event_id: string } }) =>
+        Promise.resolve(processedEvents.get(where.event_id) ?? null),
+      ),
       update: jest.fn(
         ({
           where,
@@ -85,14 +97,10 @@ function setup() {
       ),
     },
     transaction: {
-      findMany: jest.fn(
-        ({ where }: { where: { idempotency_key: { startsWith: string } } }) =>
-          Promise.resolve(
-            refundTransactions.filter((t) =>
-              t.idempotency_key.startsWith(where.idempotency_key.startsWith),
-            ),
-          ),
-      ),
+      // The purchase or grant row a refund reads; none means the config amount
+      findFirst: jest
+        .fn()
+        .mockResolvedValue(null as { amount_cents: Decimal } | null),
     },
     subscription: {
       // The lookup of the user's other subscription (subscription_id: { not })
@@ -116,14 +124,39 @@ function setup() {
   const billingService = {
     clearSubscriptionCredits: jest.fn().mockResolvedValue(0),
     addBalance: jest.fn().mockResolvedValue({ created: true }),
-    // Records what a refund took, like the REFUND transaction the real one writes
+    // Records what a refund took, like the REFUND transaction the real one
+    // writes: a cumulative target takes what earlier refunds left, and a key
+    // that is taken already changes nothing
     refundBalance: jest.fn(
       (
         _userId: string,
-        credits: Decimal | number,
-        metadata: { idempotencyKey: string },
+        refund: { targetCents: Decimal; keyPrefix: string },
+        metadata: {
+          idempotencyKey: string;
+          lemonSqueezySubscriptionId?: string;
+        },
       ) => {
-        const refundedCents = new Decimal(credits);
+        if (
+          refundTransactions.some(
+            (t) => t.idempotency_key === metadata.idempotencyKey,
+          )
+        ) {
+          return Promise.resolve({
+            created: false,
+            refundedCents: new Decimal(0),
+          });
+        }
+        const refundedCents = Decimal.max(
+          0,
+          refund.targetCents.minus(
+            refundTransactions
+              .filter((t) => t.idempotency_key.startsWith(refund.keyPrefix))
+              .reduce(
+                (sum, t) => sum.plus(t.amount_cents.abs()),
+                new Decimal(0),
+              ),
+          ),
+        );
         refundTransactions.push({
           idempotency_key: metadata.idempotencyKey,
           amount_cents: refundedCents.neg(),
@@ -189,6 +222,19 @@ const subscriptionEvent = (
   },
 });
 
+/** An order names no subscription: the lookup by user and variant finds this one. */
+const findsSubscriptionByVariant = (
+  prisma: ReturnType<typeof setup>['prisma'],
+) =>
+  prisma.subscription.findFirst.mockImplementation(
+    ({ where }: { where: { subscription_id?: unknown } }) =>
+      Promise.resolve(
+        where.subscription_id === undefined
+          ? { subscription_id: SUBSCRIPTION_ID }
+          : { auth0_user_id: USER_ID, plan_id: SUB_VARIANT },
+      ),
+  );
+
 const orderEvent = (
   name: string,
   updatedAt: string,
@@ -208,7 +254,11 @@ const orderEvent = (
   },
 });
 
-const invoiceRefundEvent = (refundedAmount: number, updatedAt: string) => ({
+const invoiceRefundEvent = (
+  refundedAmount: number,
+  updatedAt: string,
+  extra: Record<string, unknown> = {},
+) => ({
   meta: {
     event_name: 'subscription_payment_refunded',
     custom_data: { auth0_user_id: USER_ID },
@@ -221,6 +271,7 @@ const invoiceRefundEvent = (refundedAmount: number, updatedAt: string) => ({
       refunded_amount: refundedAmount,
       total: 2000,
       updated_at: updatedAt,
+      ...extra,
     },
   },
 });
@@ -350,25 +401,45 @@ describe('LemonSqueezyWebhookController webhook idempotency', () => {
     expect(billingService.addBalance).toHaveBeenCalledTimes(1);
   });
 
-  it('skips a redelivery while the first run is still PENDING', async () => {
+  it('answers a redelivery with a 409 while the first run is still PENDING, so Lemon Squeezy retries', async () => {
     const { billingService, deliver, processedEvents } = setup();
     const body = orderEvent('order_created', '2026-11-01T00:00:00.000Z');
     await deliver(body);
     const row = [...processedEvents.values()][0];
     row.status = 'PENDING';
+    row.received_at = new Date(Date.now() - 30 * 1000);
 
-    await deliver(body);
+    await expect(deliver(body)).rejects.toThrow(ConflictException);
 
     expect(billingService.addBalance).toHaveBeenCalledTimes(1);
   });
 
-  it('retries a PENDING event whose run crashed more than 5 minutes ago', async () => {
+  it('retries a PENDING event whose run crashed more than a minute ago', async () => {
     const { billingService, deliver, processedEvents } = setup();
     const body = orderEvent('order_created', '2026-11-01T00:00:00.000Z');
     await deliver(body);
     const row = [...processedEvents.values()][0];
     row.status = 'PENDING';
-    row.received_at = new Date(Date.now() - 6 * 60 * 1000);
+    row.received_at = new Date(Date.now() - 2 * 60 * 1000);
+
+    await deliver(body);
+
+    expect(billingService.addBalance).toHaveBeenCalledTimes(2);
+  });
+
+  it('reclaims a crashed PENDING event at the last of Lemon Squeezy retries (about 155 s)', async () => {
+    const { billingService, deliver, processedEvents } = setup();
+    const body = orderEvent('order_created', '2026-11-01T00:00:00.000Z');
+    await deliver(body);
+    const row = [...processedEvents.values()][0];
+    row.status = 'PENDING';
+    // The retries at 5 s and 30 s find the row too young; the one at 155 s
+    // reclaims it
+    for (const age of [5, 30]) {
+      row.received_at = new Date(Date.now() - age * 1000);
+      await expect(deliver(body)).rejects.toThrow(ConflictException);
+    }
+    row.received_at = new Date(Date.now() - 155 * 1000);
 
     await deliver(body);
 
@@ -389,6 +460,55 @@ describe('LemonSqueezyWebhookController webhook idempotency', () => {
     expect(keys[0]).toMatch(/^subscription_paused:1:[0-9a-f]{64}$/);
     expect(keys[1]).toBe(keys[0]);
     expect(prisma.subscription.updateMany).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('LemonSqueezyWebhookController subscription_updated upgrade', () => {
+  const upgrade = (updatedAt: string) =>
+    subscriptionEvent('subscription_updated', {
+      variant_id: Number(UPGRADE_VARIANT),
+      updated_at: updatedAt,
+    });
+
+  it('grants the upgrade credits before it writes the new tier', async () => {
+    const { prisma, billingService, deliver } = setup();
+    const order: string[] = [];
+    billingService.addBalance.mockImplementation(() => {
+      order.push('grant');
+      return Promise.resolve({ created: true });
+    });
+    prisma.subscription.updateMany.mockImplementation(() => {
+      order.push('tier');
+      return Promise.resolve({ count: 1 });
+    });
+
+    await deliver(upgrade('2026-11-05T00:00:00.000Z'));
+
+    expect(order).toEqual(['grant', 'tier']);
+    expect(billingService.addBalance).toHaveBeenCalledWith(
+      USER_ID,
+      UPGRADE_CREDITS,
+      expect.objectContaining({
+        idempotencyKey: `subscription:${SUBSCRIPTION_ID}:tier_change:BASIC:STANDARD`,
+      }),
+    );
+  });
+
+  it('leaves the old tier in place when the grant fails, so the redelivery grants again', async () => {
+    const { prisma, billingService, deliver } = setup();
+    billingService.addBalance.mockRejectedValueOnce(new Error('db down'));
+    const body = upgrade('2026-11-05T00:00:00.000Z');
+
+    await expect(deliver(body)).rejects.toThrow(InternalServerErrorException);
+    expect(prisma.subscription.updateMany).not.toHaveBeenCalled();
+
+    await deliver(body);
+
+    expect(billingService.addBalance).toHaveBeenCalledTimes(2);
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+      where: { subscription_id: SUBSCRIPTION_ID },
+      data: expect.objectContaining({ tier: 'STANDARD' }),
+    });
   });
 });
 
@@ -587,13 +707,43 @@ describe('LemonSqueezyWebhookController refunds', () => {
     const calls = billingService.refundBalance.mock.calls;
     expect(calls).toHaveLength(2);
     expect(calls[0][0]).toBe(USER_ID);
-    expect(calls[0][1].toString()).toBe('250');
+    // The target is the cumulative share; refundBalance subtracts what earlier
+    // refunds settled, under the row lock
+    expect(calls[0][1].keyPrefix).toBe('order:order-1:refund:');
+    expect(calls[0][1].targetCents.toString()).toBe('250');
     expect(calls[0][2]).toEqual({
       description: 'Refund for order order-1',
       idempotencyKey: 'order:order-1:refund:250',
     });
-    expect(calls[1][1].toString()).toBe('250');
+    expect(calls[1][1].targetCents.toString()).toBe('500');
     expect(calls[1][2].idempotencyKey).toBe('order:order-1:refund:500');
+    const taken = await Promise.all(
+      billingService.refundBalance.mock.results.map((r) => r.value),
+    );
+    expect(taken.map((t) => t.refundedCents.toString())).toEqual([
+      '250',
+      '250',
+    ]);
+  });
+
+  it('takes back what the purchase granted, not the variant amount of today', async () => {
+    const { prisma, billingService, deliver } = setup();
+    prisma.transaction.findFirst.mockResolvedValue({
+      amount_cents: new Decimal(300),
+    });
+
+    await deliver(
+      orderEvent('order_refunded', '2026-11-02T00:00:00.000Z', 250),
+    );
+
+    expect(prisma.transaction.findFirst).toHaveBeenCalledWith({
+      where: { order_id: 'order-1' },
+      select: { amount_cents: true },
+    });
+    // Half of the 300 granted, where the variant's 500 would give 250
+    expect(
+      billingService.refundBalance.mock.calls[0][1].targetCents.toString(),
+    ).toBe('150');
   });
 
   it('never refunds more than the credits the order granted', async () => {
@@ -603,13 +753,50 @@ describe('LemonSqueezyWebhookController refunds', () => {
       orderEvent('order_refunded', '2026-11-02T00:00:00.000Z', 900),
     );
 
-    expect(billingService.refundBalance.mock.calls[0][1].toString()).toBe(
-      '500',
-    );
+    expect(
+      billingService.refundBalance.mock.calls[0][1].targetCents.toString(),
+    ).toBe('500');
   });
 
-  it('does nothing for the refund of a subscription-variant order', async () => {
-    const { billingService, deliver } = setup();
+  it('takes back the first payment of a subscription when it is reported as an order refund', async () => {
+    const { prisma, billingService, deliver } = setup();
+    prisma.transaction.findFirst.mockResolvedValue({
+      amount_cents: new Decimal(800),
+    });
+    const body = orderEvent(
+      'order_refunded',
+      '2026-11-02T00:00:00.000Z',
+      500,
+      SUB_VARIANT,
+    );
+    findsSubscriptionByVariant(prisma);
+
+    await deliver(body);
+
+    const [userId, refund, metadata] =
+      billingService.refundBalance.mock.calls[0];
+    expect(userId).toBe(USER_ID);
+    expect(refund.keyPrefix).toBe(
+      `subscription:${SUBSCRIPTION_ID}:initial_payment:refund:`,
+    );
+    // The whole payment was refunded: the 800 credits the first period granted
+    expect(refund.targetCents.toString()).toBe('800');
+    expect(metadata.lemonSqueezySubscriptionId).toBe(SUBSCRIPTION_ID);
+    expect(prisma.transaction.findFirst).toHaveBeenCalledWith({
+      where: {
+        type: 'SUBSCRIPTION_CREDIT',
+        subscription_id: SUBSCRIPTION_ID,
+        idempotency_key: {
+          startsWith: `subscription:${SUBSCRIPTION_ID}:initial:`,
+        },
+      },
+      select: { amount_cents: true },
+    });
+  });
+
+  it('finds the subscription of a refunded order by the user and variant', async () => {
+    const { prisma, billingService, deliver } = setup();
+    findsSubscriptionByVariant(prisma);
 
     await deliver(
       orderEvent(
@@ -620,8 +807,50 @@ describe('LemonSqueezyWebhookController refunds', () => {
       ),
     );
 
-    expect(billingService.refundBalance).not.toHaveBeenCalled();
+    expect(billingService.refundBalance).toHaveBeenCalledTimes(1);
+    // No grant row: the plan's credits
+    expect(
+      billingService.refundBalance.mock.calls[0][1].targetCents.toString(),
+    ).toBe(String(PLAN_CREDITS));
   });
+
+  it.each([
+    ['order_refunded first', 0],
+    ['subscription_payment_refunded first', 1],
+  ])(
+    'refunds the first payment once whichever event arrives first (%s)',
+    async (_name, first) => {
+      const { prisma, billingService, deliver } = setup();
+      prisma.transaction.findFirst.mockResolvedValue({
+        amount_cents: new Decimal(1000),
+      });
+      const order = orderEvent(
+        'order_refunded',
+        '2026-11-02T00:00:00.000Z',
+        500,
+        SUB_VARIANT,
+      );
+      findsSubscriptionByVariant(prisma);
+      const invoice = invoiceRefundEvent(500, '2026-11-02T00:00:01.000Z', {
+        billing_reason: 'initial',
+        total: 500,
+        created_at: '2026-11-01T00:00:00.000Z',
+      });
+
+      for (const event of first === 0 ? [order, invoice] : [invoice, order]) {
+        await deliver(event);
+      }
+
+      const calls = billingService.refundBalance.mock.calls;
+      expect(calls).toHaveLength(2);
+      expect(calls[0][2].idempotencyKey).toBe(calls[1][2].idempotencyKey);
+      const results = await Promise.all(
+        billingService.refundBalance.mock.results.map((r) => r.value),
+      );
+      expect(results.map((r) => r.created)).toEqual([true, false]);
+      expect(results[0].refundedCents.toString()).toBe('1000');
+    },
+  );
 
   it('fails the refund of an unknown variant so it is redelivered', async () => {
     const { billingService, deliver } = setup();
@@ -639,11 +868,12 @@ describe('LemonSqueezyWebhookController refunds', () => {
 
     await deliver(invoiceRefundEvent(500, '2026-11-02T00:00:00.000Z'));
 
-    const [userId, credits, metadata] =
+    const [userId, refund, metadata] =
       billingService.refundBalance.mock.calls[0];
     expect(userId).toBe(USER_ID);
     // A quarter of the 2000 cents paid is a quarter of the 1000 plan credits
-    expect(credits.toString()).toBe('250');
+    expect(refund.targetCents.toString()).toBe('250');
+    expect(refund.keyPrefix).toBe('subscription_payment:invoice-1:refund:');
     expect(metadata).toEqual({
       description: 'Subscription payment refund - invoice invoice-1',
       lemonSqueezySubscriptionId: SUBSCRIPTION_ID,
@@ -658,7 +888,36 @@ describe('LemonSqueezyWebhookController refunds', () => {
     await deliver(invoiceRefundEvent(2000, '2026-11-03T00:00:00.000Z'));
 
     const calls = billingService.refundBalance.mock.calls;
-    expect(calls[1][1].toString()).toBe('750');
+    expect(calls[1][1].targetCents.toString()).toBe('1000');
+    const taken = await billingService.refundBalance.mock.results[1].value;
+    expect(taken.refundedCents.toString()).toBe('750');
+  });
+
+  it('takes back what a renewal granted, found by the key of its invoice', async () => {
+    const { prisma, billingService, deliver } = setup();
+    prisma.transaction.findFirst.mockResolvedValue({
+      amount_cents: new Decimal(600),
+    });
+
+    await deliver(
+      invoiceRefundEvent(500, '2026-12-02T00:00:00.000Z', {
+        billing_reason: 'renewal',
+        created_at: '2026-12-01T00:00:00.000Z',
+      }),
+    );
+
+    expect(prisma.transaction.findFirst).toHaveBeenCalledWith({
+      where: {
+        type: 'SUBSCRIPTION_CREDIT',
+        subscription_id: SUBSCRIPTION_ID,
+        idempotency_key: `subscription:${SUBSCRIPTION_ID}:monthly:2026-12-01T00:00:00.000Z`,
+      },
+      select: { amount_cents: true },
+    });
+    // A quarter of the 600 that period granted, not of today's 1000
+    expect(
+      billingService.refundBalance.mock.calls[0][1].targetCents.toString(),
+    ).toBe('150');
   });
 });
 

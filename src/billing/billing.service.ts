@@ -45,6 +45,14 @@ export class InsufficientFundsException extends HttpException {
   }
 }
 
+/** A refund of a payment that may be refunded in parts; see refundBalance. */
+export interface CumulativeRefund {
+  /** The credits that all refunds of the payment add up to so far */
+  targetCents: Decimal | number;
+  /** Idempotency key prefix shared by the refunds of the payment */
+  keyPrefix: string;
+}
+
 @Injectable()
 export class BillingService {
   private readonly llmCosts: AllLlmProviderCosts;
@@ -348,21 +356,45 @@ export class BillingService {
     amountCents: Decimal | number,
     metadata?: TransactionMetadata,
   ): Promise<void> {
-    const amount = new Decimal(amountCents);
+    await this.deduct(auth0UserId, amountCents, metadata, false);
+  }
 
-    if (amount.isNegative()) {
+  /**
+   * Like deductBalance, but takes min(amount, balance) instead of failing
+   * when the balance can't cover the amount: for a service already delivered.
+   * The cap is read under the row lock, so the balance never goes negative,
+   * and the requested amount is kept in the row's metadata.
+   * @returns The amount actually deducted
+   */
+  async deductUpToBalance(
+    auth0UserId: string,
+    amountCents: Decimal | number,
+    metadata?: TransactionMetadata,
+  ): Promise<Decimal> {
+    return this.deduct(auth0UserId, amountCents, metadata, true);
+  }
+
+  private async deduct(
+    auth0UserId: string,
+    amountCents: Decimal | number,
+    metadata: TransactionMetadata | undefined,
+    capAtBalance: boolean,
+  ): Promise<Decimal> {
+    const requested = new Decimal(amountCents);
+
+    if (requested.isNegative()) {
       throw new BadRequestException('Amount must be non-negative');
     }
 
     // Allow zero-cost transactions for auditing purposes
-    if (amount.isZero()) {
+    if (requested.isZero()) {
       this.logger.debug(`Zero-cost transaction, recording for audit purposes`);
     } else {
-      this.logger.debug(`Deducting ${amount.toString()} cents from balance`);
+      this.logger.debug(`Deducting ${requested.toString()} cents from balance`);
     }
 
     try {
-      await this.prisma.$transaction(async (tx) => {
+      return await this.prisma.$transaction(async (tx) => {
         // Lock the user's row first: two deductions at once (two match run
         // lanes charging together) would otherwise both pass the balance
         // check on the same read and overdraw it. NO KEY UPDATE serializes
@@ -390,12 +422,16 @@ export class BillingService {
         }
 
         // Check sufficient balance using Decimal comparison
-        if (user.balance_usd_cents.lessThan(amount)) {
+        const capped = user.balance_usd_cents.lessThan(requested);
+        if (capped && !capAtBalance) {
           throw new InsufficientFundsException(
-            amount.toNumber(),
+            requested.toNumber(),
             user.balance_usd_cents.toNumber(),
           );
         }
+        const amount = capped
+          ? Decimal.max(0, user.balance_usd_cents)
+          : requested;
 
         // Deduct from subscription credits first, then purchased
         let remainingToDeduct = amount;
@@ -452,14 +488,21 @@ export class BillingService {
                   completionTokens: metadata.completionTokens,
                   subscriptionDeduction: subscriptionDeduction.toNumber(),
                   purchasedDeduction: purchasedDeduction.toNumber(),
+                  ...(capped ? { requestedCents: requested.toNumber() } : {}),
                 }
               : undefined,
           },
         });
 
+        if (capped) {
+          this.logger.warn(
+            `Deduction of ${requested.toString()} cents capped to the ${amount.toString()} cents left`,
+          );
+        }
         this.logger.log(
           `Successfully deducted ${amount.toString()} cents (${subscriptionDeduction.toString()} from subscription, ${purchasedDeduction.toString()} from purchased). New balance: ${updatedUser.balance_usd_cents.toString()} cents`,
         );
+        return amount;
       });
     } catch (error) {
       this.logger.error(
@@ -479,27 +522,40 @@ export class BillingService {
    * always written (zero when nothing could be taken) and stores the
    * idempotency key, so a redelivered refund changes nothing.
    * @param auth0UserId The Auth0 user ID
-   * @param creditsCents The amount to refund in cents (must be non-negative)
+   * @param refund The amount to refund in cents (must be non-negative), or a
+   *   cumulative target for a payment that is refunded in parts: the share of
+   *   the credits that all refunds of the payment (REFUND rows whose key
+   *   starts with `keyPrefix`) add up to. What is still owed is worked out
+   *   after the row lock, so refunds at once can't both take the whole
+   *   share, and each row keeps its target in the metadata: a refund capped
+   *   by the bucket leaves a shortfall that the next one does not take again.
    * @param metadata Transaction metadata; `idempotencyKey` is required
    * @returns `refundedCents` is what was actually taken, which can be less
    *   than requested
    */
   async refundBalance(
     auth0UserId: string,
-    creditsCents: Decimal | number,
+    refund: Decimal | number | CumulativeRefund,
     metadata: TransactionMetadata & { idempotencyKey: string },
   ): Promise<{
     created: boolean;
     refundedCents: Decimal;
     transaction?: Transaction;
   }> {
-    const amount = new Decimal(creditsCents);
+    const cumulative =
+      typeof refund === 'object' && 'keyPrefix' in refund ? refund : undefined;
+    const target = cumulative ? new Decimal(cumulative.targetCents) : undefined;
+    const requested = new Decimal(
+      cumulative ? 0 : (refund as Decimal | number),
+    );
 
-    if (amount.isNegative()) {
+    if (requested.isNegative() || target?.isNegative()) {
       throw new BadRequestException('Amount must be non-negative');
     }
 
-    this.logger.debug(`Processing refund of ${amount.toString()} cents`);
+    this.logger.debug(
+      `Processing refund of ${(target ?? requested).toString()} cents`,
+    );
 
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -538,6 +594,36 @@ export class BillingService {
         if (!user) {
           throw new NotFoundException(
             `User with Auth0 ID ${auth0UserId} not found`,
+          );
+        }
+
+        // What the earlier refunds of this payment already settled: the larger
+        // of their targets and what they took (rows from before targets were
+        // kept have only the latter)
+        let amount = requested;
+        if (cumulative && target) {
+          const earlier = await tx.transaction.findMany({
+            where: {
+              type: TransactionType.REFUND,
+              idempotency_key: { startsWith: cumulative.keyPrefix },
+            },
+            select: { amount_cents: true, metadata: true },
+          });
+          let settled = new Decimal(0);
+          let alreadyTaken = new Decimal(0);
+          for (const row of earlier) {
+            alreadyTaken = alreadyTaken.plus(
+              new Decimal(row.amount_cents).abs(),
+            );
+            const rowTarget = (row.metadata as { targetCents?: number } | null)
+              ?.targetCents;
+            if (typeof rowTarget === 'number') {
+              settled = Decimal.max(settled, rowTarget);
+            }
+          }
+          amount = Decimal.max(
+            0,
+            target.minus(Decimal.max(settled, alreadyTaken)),
           );
         }
 
@@ -590,6 +676,7 @@ export class BillingService {
               ...(taken.lessThan(amount)
                 ? { requestedCents: amount.toNumber() }
                 : {}),
+              ...(target ? { targetCents: target.toNumber() } : {}),
             },
           },
         });

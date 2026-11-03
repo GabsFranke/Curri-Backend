@@ -310,7 +310,7 @@ describe('CurriStreamService', () => {
     expect(usageBilling.billMessage).toHaveBeenCalledTimes(1);
   });
 
-  it('sends the insufficient funds error and aborts the task', async () => {
+  it('sends the insufficient funds error, aborts the task, keeps the reply and counts what was charged', async () => {
     const abort = jest.fn();
     taskManagementService.getTask.mockReturnValue({
       abortController: { abort },
@@ -322,7 +322,8 @@ describe('CurriStreamService', () => {
           promptTokens: 10,
           completionTokens: 5,
         });
-        return Promise.resolve(0);
+        // Billing took what was left of the balance
+        return Promise.resolve(1);
       },
     );
 
@@ -338,6 +339,13 @@ describe('CurriStreamService', () => {
       context: { taskId: 'task-1', model: 'claude-x', tokensAttempted: 15 },
     });
     expect(abort).toHaveBeenCalledWith('INSUFFICIENT_FUNDS');
+    // The call was streamed already, so its reply is saved
+    expect(
+      chatService.addMessage.mock.calls
+        .map(([row]) => row as { role: string; content: string })
+        .find((r) => r.role === 'AGENT')?.content,
+    ).toBe('hi');
+    expect(state.credits).toBe(1);
   });
 
   it('ends with the abort reason when a call never finishes', async () => {

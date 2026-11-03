@@ -142,21 +142,51 @@ describe('AgentUsageBillingService', () => {
       );
     });
 
-    it('calls onInsufficientFunds and bills nothing when the balance is short', async () => {
+    it('charges what is left, then calls onInsufficientFunds, when the balance is short', async () => {
       const error = new InsufficientFundsException(5, 1);
       agentBillingService.checkBalanceBeforeInvocation.mockRejectedValue(error);
+      agentBillingService.processUsageBilling.mockResolvedValue(new Decimal(1));
       const onInsufficientFunds = jest.fn();
       const options = { ...base(), onInsufficientFunds };
 
       const credits = await service.billMessage(options);
 
-      expect(credits).toBe(0);
+      expect(credits).toBe(1);
+      expect(agentBillingService.processUsageBilling).toHaveBeenCalledTimes(1);
+      expect(agentBillingService.processUsageBilling).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({ model: 'claude-x' }),
+        {
+          sessionId: 'session-1',
+          agentTaskId: 'task-1',
+          agentType: 'curri',
+          idempotencyKey: 'agent-call:task-1:msg-1',
+          capAtBalance: true,
+        },
+      );
       expect(onInsufficientFunds).toHaveBeenCalledWith(
         error,
         expect.objectContaining({ model: 'claude-x' }),
       );
-      expect(agentBillingService.processUsageBilling).not.toHaveBeenCalled();
-      expect(options.billed.size).toBe(0);
+      expect(options.billed.has('agent-call:task-1:msg-1')).toBe(true);
+    });
+
+    it('still ends the run when the call was charged already', async () => {
+      agentBillingService.checkBalanceBeforeInvocation.mockRejectedValue(
+        new InsufficientFundsException(5, 1),
+      );
+      agentBillingService.processUsageBilling.mockRejectedValue(
+        Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }),
+      );
+      const onInsufficientFunds = jest.fn();
+
+      const credits = await service.billMessage({
+        ...base(),
+        onInsufficientFunds,
+      });
+
+      expect(credits).toBe(0);
+      expect(onInsufficientFunds).toHaveBeenCalledTimes(1);
     });
 
     it('throws insufficient funds when nobody handles it', async () => {
@@ -167,6 +197,7 @@ describe('AgentUsageBillingService', () => {
       await expect(service.billMessage(base())).rejects.toBeInstanceOf(
         InsufficientFundsException,
       );
+      expect(agentBillingService.processUsageBilling).not.toHaveBeenCalled();
     });
   });
   describe('billUsage', () => {

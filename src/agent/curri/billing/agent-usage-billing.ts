@@ -23,8 +23,9 @@ export interface BillMessageOptions {
   /** Idempotency keys already billed in this run. */
   billed: Set<string>;
   /**
-   * Called when the balance cannot cover the call. With it, billing returns 0
-   * and the callback ends the run; without it the exception is thrown.
+   * Called when the balance cannot cover the call. With it, billing deducts
+   * what is left (returning that), then the callback ends the run; without it
+   * the exception is thrown.
    */
   onInsufficientFunds?: (
     error: InsufficientFundsException,
@@ -103,7 +104,7 @@ export class AgentUsageBillingService {
     };
   }
 
-  /** Bills one finished call; returns the cost in cents (0 when nothing was billed). */
+  /** Bills one finished call; returns the cents charged (0 when nothing was billed). */
   async billMessage(options: BillMessageOptions): Promise<number> {
     const usage = this.extractUsage(options.message, options.fallbackModelName);
     if (!usage) {
@@ -153,9 +154,42 @@ export class AgentUsageBillingService {
         options.onInsufficientFunds
       ) {
         this.logger.warn(
-          `Insufficient funds for user ${userId} in ${runKey}. Ending the run.`,
+          `Insufficient funds for user ${userId} in ${runKey}. Charging what is left and ending the run.`,
         );
+        // The call has been answered already (its tokens were streamed), so
+        // take what is left under the same key. The next turn's pre-run check
+        // then finds the balance spent and blocks the user.
+        const charged = await this.chargeWhatIsLeft(options, idempotencyKey);
         options.onInsufficientFunds(error, usage);
+        return charged;
+      }
+      throw error;
+    }
+  }
+
+  /** Deducts min(cost, balance) for a call the balance can't cover; returns the cents taken. */
+  private async chargeWhatIsLeft(
+    options: BillUsageOptions,
+    idempotencyKey: string,
+  ): Promise<number> {
+    try {
+      const charged = await this.agentBillingService.processUsageBilling(
+        options.userId,
+        options.usage,
+        {
+          sessionId: options.sessionId,
+          agentTaskId: options.taskId,
+          agentType: options.agentType,
+          idempotencyKey,
+          capAtBalance: true,
+        },
+      );
+      options.billed.add(idempotencyKey);
+      return charged.toNumber();
+    } catch (error) {
+      // Charged already, by a retry of this call
+      if (isUniqueViolation(error)) {
+        options.billed.add(idempotencyKey);
         return 0;
       }
       throw error;

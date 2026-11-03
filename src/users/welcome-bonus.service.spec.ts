@@ -129,7 +129,7 @@ describe('WelcomeBonusService', () => {
       );
     });
 
-    it('sets the flags but falls through to first login, which also finds the credit existing, when created is false', async () => {
+    it('sets the flags and stops before first login when the credit exists already', async () => {
       mockBillingService.addBalance.mockResolvedValue({ created: false });
 
       await expect(service.grantWelcomeBonusIfEligible(AUTH0_ID)).resolves.toBe(
@@ -137,9 +137,27 @@ describe('WelcomeBonusService', () => {
       );
 
       expect(mockPrismaService.$transaction).toHaveBeenCalledTimes(1);
+      expect(mockBillingService.addBalance).toHaveBeenCalledTimes(1);
       expect(mockLoggerService.log).not.toHaveBeenCalledWith(
         expect.stringContaining('Successfully granted'),
       );
+    });
+
+    it('grants no first-login bonus when the waitlist credit was granted on activation', async () => {
+      mockPrismaService.waitlistEntry.findUnique.mockResolvedValue({
+        ...waitlistEntry,
+        promotional_credit_granted: true,
+      });
+
+      await expect(service.grantWelcomeBonusIfEligible(AUTH0_ID)).resolves.toBe(
+        false,
+      );
+
+      expect(mockPrismaService.appUser.update).toHaveBeenCalledWith({
+        where: { auth0_user_id: AUTH0_ID },
+        data: { welcome_bonus_granted: true },
+      });
+      expect(mockBillingService.addBalance).not.toHaveBeenCalled();
     });
   });
 });

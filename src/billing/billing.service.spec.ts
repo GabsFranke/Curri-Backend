@@ -401,6 +401,47 @@ describe('BillingService', () => {
       ).rejects.toThrow(InsufficientFundsException);
     });
 
+    it('deductUpToBalance takes what is left, under the lock, when the balance is too low', async () => {
+      let created: { amount_cents: Decimal; metadata: unknown } | undefined;
+      const tx = {
+        $queryRaw: jest.fn().mockResolvedValue([]),
+        appUser: {
+          findUnique: jest.fn().mockResolvedValue(mockUser),
+          update: jest.fn().mockResolvedValue({
+            ...mockUser,
+            balance_usd_cents: new Decimal(0),
+          }),
+        },
+        transaction: {
+          create: jest.fn().mockImplementation(({ data }: any) => {
+            created = data;
+            return Promise.resolve({});
+          }),
+        },
+      };
+      prismaService.$transaction.mockImplementation(async (callback: any) =>
+        callback(tx),
+      );
+      const balance = mockUser.balance_usd_cents;
+
+      const taken = await service.deductUpToBalance(
+        mockUser.auth0_user_id,
+        balance.plus(500),
+        { modelName: 'model-x' },
+      );
+
+      expect(taken.toString()).toBe(balance.toString());
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.appUser.findUnique.mock.invocationCallOrder[0],
+      );
+      expect(created?.amount_cents.toString()).toBe(
+        balance.negated().toString(),
+      );
+      expect(created?.metadata).toMatchObject({
+        requestedCents: balance.plus(500).toNumber(),
+      });
+    });
+
     it('should throw BadRequestException for negative amount', async () => {
       await expect(
         service.deductBalance(mockUser.auth0_user_id, -100),

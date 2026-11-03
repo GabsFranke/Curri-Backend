@@ -16,6 +16,11 @@ export interface AgentMetadata {
   agentType: string;
   /** Makes the deduction idempotent: a second call with the key adds nothing. */
   idempotencyKey?: string;
+  /**
+   * Deduct what is left when the balance can't cover the cost, for a call the
+   * user already received. The balance never goes negative.
+   */
+  capAtBalance?: boolean;
 }
 
 /**
@@ -71,12 +76,13 @@ export class AgentBillingService {
    * @param auth0UserId The Auth0 user ID
    * @param usage Token usage information
    * @param metadata Agent metadata for transaction logging
+   * @returns The amount deducted, in cents
    */
   async processUsageBilling(
     auth0UserId: string,
     usage: TokenUsage,
     metadata: AgentMetadata,
-  ): Promise<void> {
+  ): Promise<Decimal> {
     this.logger.debug(
       `Processing usage billing for user ${auth0UserId}. Model: ${usage.model}, Prompt tokens: ${usage.promptTokens}, Completion tokens: ${usage.completionTokens}, Cache read tokens: ${usage.cacheReadTokens ?? 0}, Cache write tokens: ${usage.cacheWriteTokens ?? 0}`,
     );
@@ -90,7 +96,7 @@ export class AgentBillingService {
       );
 
       // Deduct cost from user balance
-      await this.billingService.deductBalance(auth0UserId, costCents, {
+      const details = {
         description: `AI agent usage`,
         sessionId: metadata.sessionId,
         agentTaskId: metadata.agentTaskId,
@@ -107,11 +113,28 @@ export class AgentBillingService {
               },
             }
           : {}),
-      });
+      };
+
+      // A call the user already received is charged what is left
+      let deducted = costCents;
+      if (metadata.capAtBalance) {
+        deducted = await this.billingService.deductUpToBalance(
+          auth0UserId,
+          costCents,
+          details,
+        );
+      } else {
+        await this.billingService.deductBalance(
+          auth0UserId,
+          costCents,
+          details,
+        );
+      }
 
       this.logger.log(
-        `Successfully billed user ${auth0UserId} ${costCents.toString()} cents for agent usage`,
+        `Successfully billed user ${auth0UserId} ${deducted.toString()} cents for agent usage`,
       );
+      return deducted;
     } catch (error) {
       this.logger.error(
         `Error processing usage billing for user ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,

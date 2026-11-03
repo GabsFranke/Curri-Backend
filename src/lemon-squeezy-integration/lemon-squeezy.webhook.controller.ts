@@ -9,11 +9,15 @@ import {
   BadRequestException,
   UnauthorizedException,
   InternalServerErrorException,
+  ConflictException,
 } from '@nestjs/common';
 import { createHash } from 'crypto';
 import type { Request } from 'express';
 import { LemonSqueezyService } from './lemon-squeezy.service';
-import { BillingService } from '../billing/billing.service';
+import {
+  BillingService,
+  type CumulativeRefund,
+} from '../billing/billing.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { PrismaService } from '../database/prisma.service';
 import type {
@@ -36,8 +40,13 @@ import { SubscriptionTier } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/client';
 import { IdempotencyHelper } from '../common/utils/idempotency.helper';
 
-// A PENDING event older than this is a run that crashed, and may be retried
-const PENDING_RECLAIM_MS = 5 * 60 * 1000;
+// A PENDING event older than this is a run that crashed, and may be retried.
+// Lemon Squeezy redelivers a non-200 answer up to three times, backing off
+// exponentially (its docs give 5, 25 and 125 seconds), so the last retry comes
+// about 155 seconds after the first delivery: a run that died at once is
+// reclaimed by that retry, and a younger PENDING row is answered with a 409.
+// Running an event twice is safe: its credits are keyed.
+const PENDING_RECLAIM_MS = 60 * 1000;
 
 @Controller('webhooks/lemon-squeezy')
 export class LemonSqueezyWebhookController {
@@ -235,6 +244,7 @@ export class LemonSqueezyWebhookController {
    * Uses atomic database constraint to prevent race conditions
    * @param eventId The idempotency key built by buildEventKey
    * @returns true if event is new, false if already processed
+   * @throws ConflictException if another run still holds the event
    */
   private async ensureIdempotency(eventId: string): Promise<boolean> {
     try {
@@ -281,9 +291,21 @@ export class LemonSqueezyWebhookController {
           return true;
         }
 
-        this.logger.log(
-          `Event ${eventId} already exists and is completed or in progress, skipping`,
-        );
+        const existing =
+          await this.prisma.processedLemonSqueezyEvent.findUnique({
+            where: { event_id: eventId },
+            select: { status: true },
+          });
+        if (existing?.status === 'PENDING') {
+          // Not a 200: that would end Lemon Squeezy's retries, and the run
+          // that holds the row may have crashed
+          this.logger.log(
+            `Event ${eventId} is in progress, answering 409 so it is redelivered`,
+          );
+          throw new ConflictException('Webhook event is being processed');
+        }
+
+        this.logger.log(`Event ${eventId} already completed, skipping`);
         return false;
       }
 
@@ -474,30 +496,52 @@ export class LemonSqueezyWebhookController {
     );
 
     if (!oneTimeVariant) {
-      if (config.subscriptionVariants.some((v) => v.variantId === variantId)) {
-        // subscription_payment_refunded handles subscription money; taking it
-        // here too would refund the same payment twice
-        this.logger.log(
-          `Order ${orderId} is for subscription variant ${variantId} - refund handled by subscription_payment_refunded`,
-        );
-        return;
+      if (!config.subscriptionVariants.some((v) => v.variantId === variantId)) {
+        throw new Error(`Unknown variant ID: ${variantId}`);
       }
-      throw new Error(`Unknown variant ID: ${variantId}`);
+
+      // The order of a subscription is its first payment. Lemon Squeezy may
+      // report that refund as this event or as subscription_payment_refunded
+      // (the docs don't say which), so both take it under the same keys. The
+      // order object names no subscription: the user's latest on the variant.
+      const subscriptionId = (
+        await this.prisma.subscription.findFirst({
+          where: { auth0_user_id: auth0UserId, plan_id: variantId },
+          orderBy: { created_at: 'desc' },
+          select: { subscription_id: true },
+        })
+      )?.subscription_id;
+      if (!subscriptionId) {
+        throw new Error(`No subscription found for refunded order ${orderId}`);
+      }
+
+      await this.refundSubscriptionPayment({
+        subscriptionId,
+        initialPayment: true,
+        refundedAmount,
+        total,
+        description: `Refund for order ${orderId}`,
+      });
+      return;
     }
 
     const prefix = `order:${orderId}:refund:`;
-    const amount = await this.refundAmountToTake(
-      oneTimeVariant.amountCents,
-      refundedAmount,
-      total,
-      prefix,
-    );
+    // What the purchase granted, not today's amount for the variant
+    const purchase = await this.prisma.transaction.findFirst({
+      where: { order_id: orderId },
+      select: { amount_cents: true },
+    });
 
     // No lemonSqueezyOrderId: transactions.order_id is unique and the
     // purchase transaction already holds it
     const result = await this.billingService.refundBalance(
       auth0UserId,
-      amount,
+      this.refundTarget(
+        purchase?.amount_cents ?? oneTimeVariant.amountCents,
+        refundedAmount,
+        total,
+        prefix,
+      ),
       {
         description: `Refund for order ${orderId}`,
         idempotencyKey: `${prefix}${refundedAmount}`,
@@ -708,13 +752,9 @@ export class LemonSqueezyWebhookController {
       updateData.canceled_at = null;
     }
 
-    // Update subscription record
-    await this.prisma.subscription.updateMany({
-      where: { subscription_id: subscriptionId },
-      data: updateData,
-    });
-
-    // Handle tier change
+    // Grant the upgrade credits before the new tier is written: the stored
+    // tier is what tells a retry that the change was handled, and the grant
+    // is keyed, so a retry after a failed grant must still find the old tier.
     if (newTier !== oldTier) {
       await this.handleTierChange(
         existingSubscription.auth0_user_id,
@@ -724,6 +764,12 @@ export class LemonSqueezyWebhookController {
         variantConfig.creditsCents,
       );
     }
+
+    // Update subscription record
+    await this.prisma.subscription.updateMany({
+      where: { subscription_id: subscriptionId },
+      data: updateData,
+    });
 
     this.logger.log(
       `Successfully updated subscription ${subscriptionId} from ${oldTier} to ${newTier}${isCanceledAtPeriodEnd ? ' (scheduled for cancellation)' : ''}`,
@@ -1275,54 +1321,97 @@ export class LemonSqueezyWebhookController {
       `Processing subscription_payment_refunded: Subscription ${invoiceSubscriptionId}, Refunded ${refundedAmount} of ${total}`,
     );
 
-    // Look up subscription
+    await this.refundSubscriptionPayment({
+      subscriptionId: invoiceSubscriptionId,
+      initialPayment: event.data.attributes.billing_reason === 'initial',
+      invoiceId,
+      invoiceCreatedAt: event.data.attributes.created_at,
+      refundedAmount,
+      total,
+      description: `Subscription payment refund - invoice ${invoiceId}`,
+    });
+  }
+
+  /**
+   * Take back the credits of a refunded subscription payment. The first
+   * payment is named the same way whether Lemon Squeezy reports its refund as
+   * order_refunded or as subscription_payment_refunded, so the two events
+   * share their idempotency keys: whichever arrives first takes the credits
+   * and the other finds the key taken. Any other payment is named by its
+   * invoice.
+   */
+  private async refundSubscriptionPayment(payment: {
+    subscriptionId: string;
+    initialPayment: boolean;
+    invoiceId?: string;
+    invoiceCreatedAt?: string;
+    refundedAmount: number;
+    total: number;
+    description: string;
+  }): Promise<void> {
+    const { subscriptionId, initialPayment, refundedAmount, total } = payment;
+
     const subscription = await this.prisma.subscription.findFirst({
-      where: { subscription_id: invoiceSubscriptionId },
+      where: { subscription_id: subscriptionId },
     });
 
     if (!subscription) {
-      throw new Error(
-        `Subscription ${invoiceSubscriptionId} not found in database`,
+      throw new Error(`Subscription ${subscriptionId} not found in database`);
+    }
+
+    // What the payment granted: the first period's credits by the key of
+    // subscription_created, a renewal's by the key of its invoice. A payment
+    // with no grant row (a plan change, say) falls back to the plan's credits.
+    const granted = await this.prisma.transaction.findFirst({
+      where: {
+        type: 'SUBSCRIPTION_CREDIT',
+        subscription_id: subscriptionId,
+        idempotency_key:
+          initialPayment || !payment.invoiceCreatedAt
+            ? { startsWith: `subscription:${subscriptionId}:initial:` }
+            : IdempotencyHelper.forSubscription(
+                subscriptionId,
+                'monthly',
+                new Date(payment.invoiceCreatedAt),
+              ),
+      },
+      select: { amount_cents: true },
+    });
+    let credits: Decimal | number | undefined = granted?.amount_cents;
+    if (credits === undefined) {
+      const config =
+        this.configService.get<LemonSqueezyConfiguration>('lemonSqueezy');
+      if (!config) {
+        throw new Error('Lemon Squeezy configuration not found');
+      }
+      const variantConfig = config.subscriptionVariants.find(
+        (v) => v.variantId === subscription.plan_id,
       );
+      if (!variantConfig) {
+        throw new Error(
+          `Unknown subscription variant ID: ${subscription.plan_id}`,
+        );
+      }
+      credits = variantConfig.creditsCents;
     }
 
-    const config =
-      this.configService.get<LemonSqueezyConfiguration>('lemonSqueezy');
-    if (!config) {
-      throw new Error('Lemon Squeezy configuration not found');
-    }
-
-    const variantConfig = config.subscriptionVariants.find(
-      (v) => v.variantId === subscription.plan_id,
-    );
-
-    if (!variantConfig) {
-      throw new Error(
-        `Unknown subscription variant ID: ${subscription.plan_id}`,
-      );
-    }
-
-    const prefix = `subscription_payment:${invoiceId}:refund:`;
-    const amount = await this.refundAmountToTake(
-      variantConfig.creditsCents,
-      refundedAmount,
-      total,
-      prefix,
-    );
+    const prefix = initialPayment
+      ? `subscription:${subscriptionId}:initial_payment:refund:`
+      : `subscription_payment:${payment.invoiceId}:refund:`;
 
     const result = await this.billingService.refundBalance(
       subscription.auth0_user_id,
-      amount,
+      this.refundTarget(credits, refundedAmount, total, prefix),
       {
-        description: `Subscription payment refund - invoice ${invoiceId}`,
-        lemonSqueezySubscriptionId: invoiceSubscriptionId,
+        description: payment.description,
+        lemonSqueezySubscriptionId: subscriptionId,
         idempotencyKey: `${prefix}${refundedAmount}`,
       },
     );
 
     if (result.created) {
       this.logger.log(
-        `Successfully processed subscription_payment_refunded, took back ${result.refundedCents.toString()} cents`,
+        `Successfully processed the refund of a subscription payment, took back ${result.refundedCents.toString()} cents`,
       );
     } else {
       this.logger.log(
@@ -1332,33 +1421,25 @@ export class LemonSqueezyWebhookController {
   }
 
   /**
-   * Credits to take back for a refund: the credits the payment granted times
-   * the refunded share (refunded_amount is cumulative), minus what earlier
-   * refunds of the same payment already took. `prefix` identifies those
-   * earlier refund transactions.
+   * The credits that all refunds of a payment add up to so far: the credits
+   * the payment granted times the refunded share (refunded_amount is
+   * cumulative). refundBalance works out what earlier refunds, found by the
+   * key prefix, already settled.
    */
-  private async refundAmountToTake(
-    credits: number,
+  private refundTarget(
+    credits: Decimal | number,
     refundedAmount: number,
     total: number,
-    prefix: string,
-  ): Promise<Decimal> {
+    keyPrefix: string,
+  ): CumulativeRefund {
     const share =
       total > 0
         ? Decimal.min(1, new Decimal(refundedAmount).div(total))
         : new Decimal(1);
-    const target = new Decimal(credits).mul(share).toDecimalPlaces(4);
-
-    const earlier = await this.prisma.transaction.findMany({
-      where: { type: 'REFUND', idempotency_key: { startsWith: prefix } },
-      select: { amount_cents: true },
-    });
-    const already = earlier.reduce(
-      (sum, t) => sum.plus(new Decimal(t.amount_cents).abs()),
-      new Decimal(0),
-    );
-
-    return Decimal.max(0, target.minus(already));
+    return {
+      targetCents: new Decimal(credits).mul(share).toDecimalPlaces(4),
+      keyPrefix,
+    };
   }
 
   /**
