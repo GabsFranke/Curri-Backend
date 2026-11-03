@@ -136,6 +136,24 @@ describe('createProviderCompatMiddleware', () => {
     });
   });
 
+  // Bedrock rejects an empty reply in the history, so one left empty once its
+  // reasoning is dropped would fail every later message of the chat
+  it('sends a stored reply of unsigned reasoning only as a reply with text', async () => {
+    const { sent } = await run(
+      [
+        new HumanMessage('hi'),
+        new AIMessage({
+          content: [{ type: 'reasoning', reasoning: 'only thinking' }] as never,
+        }),
+        new HumanMessage('are you there?'),
+      ],
+      new AIMessage('yes'),
+    );
+
+    expect(sent.map((m) => m.getType())).toEqual(['human', 'ai', 'human']);
+    expect(sent[1].content).toBe('(no reply)');
+  });
+
   it('returns a normal reply as the same object', async () => {
     const reply = new AIMessage('all fine');
 
@@ -166,17 +184,31 @@ describe('createProviderCompatMiddleware', () => {
         { model: { id: 'm' }, messages, tools: [] } as never,
         handler,
       )) as AIMessage;
-      return { result, calls: handler.mock.calls.length };
+      const sent = handler.mock.calls.map(
+        ([request]) => (request as { messages: BaseMessage[] }).messages,
+      );
+      return { result, calls: handler.mock.calls.length, sent };
     };
 
-    it('is asked for once more', async () => {
-      const { result, calls } = await ask(afterTool(), [
+    it('is asked to continue, in that request only', async () => {
+      const messages = afterTool();
+
+      const { result, calls, sent } = await ask(messages, [
         new AIMessage(''),
         new AIMessage('Here is your CV'),
       ]);
 
       expect(calls).toBe(2);
       expect(result.text).toBe('Here is your CV');
+      expect(sent[0].map((m) => m.getType())).toEqual(['human', 'ai', 'tool']);
+      expect(sent[1].map((m) => m.getType())).toEqual([
+        'human',
+        'ai',
+        'tool',
+        'human',
+      ]);
+      expect(sent[1][3].content).toBe('Please continue');
+      expect(messages).toHaveLength(3);
     });
 
     it('counts a reply of reasoning only as empty', async () => {

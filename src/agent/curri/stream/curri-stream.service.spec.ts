@@ -67,6 +67,54 @@ function toolCall(
   return { callId, name, input, output: Promise.resolve(output) };
 }
 
+interface RawEvent {
+  event: string;
+  index?: number;
+  content?: unknown;
+  delta?: unknown;
+}
+
+/** A model call that also streams raw events, as LangChain's ChatModelStream does. */
+function rawCall(
+  id: string,
+  raw: RawEvent[],
+  toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>,
+  text = '',
+): CurriMessageStream {
+  const message = new AIMessage({
+    id,
+    content: text ? [{ type: 'text', text }] : [],
+    tool_calls: toolCalls,
+    response_metadata: { finish_reason: 'stop' },
+  });
+  const deltas = (type: string, field: string) =>
+    raw
+      .filter((e) => (e.delta as { type?: string } | undefined)?.type === type)
+      .map((e) => (e.delta as Record<string, string>)[field]);
+  return {
+    text: from(deltas('text-delta', 'text')),
+    reasoning: from(deltas('reasoning-delta', 'reasoning')),
+    output: Promise.resolve(message),
+    [Symbol.asyncIterator]: () => from(raw),
+  };
+}
+
+const startBlock = (index: number, content: unknown): RawEvent => ({
+  event: 'content-block-start',
+  index,
+  content,
+});
+const deltaBlock = (index: number, delta: unknown): RawEvent => ({
+  event: 'content-block-delta',
+  index,
+  delta,
+});
+const finishBlock = (index: number, content: unknown): RawEvent => ({
+  event: 'content-block-finish',
+  index,
+  content,
+});
+
 describe('CurriStreamService', () => {
   const chatService = { addMessage: jest.fn() };
   const taskManagementService = { getTask: jest.fn() };
@@ -294,7 +342,7 @@ describe('CurriStreamService', () => {
     expect(row.metadata.contextChangeEvent).toBeUndefined();
   });
 
-  it('saves no AGENT row for a call with reasoning and no text', async () => {
+  it('saves a row with no text for a reply of reasoning only, so the reasoning is kept', async () => {
     const empty = new AIMessage({
       id: 'm1',
       content: [{ type: 'reasoning', reasoning: 'only thinking' }] as never,
@@ -306,8 +354,47 @@ describe('CurriStreamService', () => {
       toolCalls: from([]),
     });
 
+    expect(chatService.addMessage).toHaveBeenCalledTimes(1);
+    const [row] = chatService.addMessage.mock.calls[0] as [
+      { role: string; content: string; metadata: Record<string, unknown> },
+    ];
+    expect(row.role).toBe('AGENT');
+    expect(row.content).toBe('');
+    expect(row.metadata).toMatchObject({
+      reasoning: 'only thinking',
+      reasoning_seconds: 1,
+    });
+    expect(usageBilling.billMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves no row for a reply with no text, no tool call and no reasoning', async () => {
+    const empty = new AIMessage({
+      id: 'm1',
+      content: '',
+      response_metadata: { finish_reason: 'stop' },
+    });
+
+    await turn({
+      messages: from([{ text: from([]), output: Promise.resolve(empty) }]),
+      toolCalls: from([]),
+    });
+
     expect(chatService.addMessage).not.toHaveBeenCalled();
     expect(usageBilling.billMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves no row for the reasoning of a call cut off mid-stream', async () => {
+    const cut = new AIMessage({
+      id: 'm1',
+      content: [{ type: 'reasoning', reasoning: 'cut off' }] as never,
+    });
+
+    await turn({
+      messages: from([{ text: from([]), output: Promise.resolve(cut) }]),
+      toolCalls: from([]),
+    });
+
+    expect(chatService.addMessage).not.toHaveBeenCalled();
   });
 
   it('sends the insufficient funds error, aborts the task, keeps the reply and counts what was charged', async () => {
@@ -552,6 +639,30 @@ describe('CurriStreamService', () => {
         expect(byRole('AGENT')[0].metadata).not.toHaveProperty(
           'reasoning_seconds',
         );
+      });
+
+      it('saves the reasoning of an empty reply of a started Curri in its lane', async () => {
+        const subagent: CurriSubagentStream = {
+          name: 'general-purpose',
+          cause: { tool_call_id: 'call-task' },
+          messages: from([modelCall('s1', [], { reasoning: ['weighing it'] })]),
+          toolCalls: from([]),
+        };
+
+        await turn({
+          messages: from([]),
+          toolCalls: from([]),
+          subagents: from([subagent]),
+        });
+
+        const [row] = byRole('AGENT');
+        expect(row.content).toBe('');
+        expect(row.agent_type).toBe('general-purpose');
+        expect(row.metadata).toMatchObject({
+          reasoning: 'weighing it',
+          parent_tool_call_id: 'call-task',
+          tier: 'specialist',
+        });
       });
 
       it('saves the reasoning of a started Curri on its first tool row', async () => {
@@ -852,6 +963,358 @@ describe('CurriStreamService', () => {
         expect(second.metadata).not.toHaveProperty('cv_id');
         expect(touched).toEqual(new Set(['cv-7']));
       });
+    });
+  });
+
+  describe('block events', () => {
+    const blockEvents = () =>
+      events.filter((e) => e.event.startsWith('block_'));
+    const compact = () =>
+      blockEvents().map((e) => {
+        const { key, text, input } = e.data as {
+          key: string;
+          text?: string;
+          input?: unknown;
+        };
+        return [e.event, key, text ?? input].filter((x) => x !== undefined);
+      });
+    const savedRows = () =>
+      chatService.addMessage.mock.calls.map(
+        ([row]) => row as { role: string; metadata: Record<string, unknown> },
+      );
+
+    it('follows the Bedrock sequence: thinking, two tool calls, finishes at the end', async () => {
+      const args1 = { file_path: '/skills/cv/SKILL.md' };
+      const args2 = { user_facing_msg: 'Shortening' };
+      const call = rawCall(
+        'm1',
+        [
+          { event: 'message-start' },
+          startBlock(0, { type: 'reasoning', reasoning: '' }),
+          deltaBlock(0, { type: 'reasoning-delta', reasoning: 'Let me ' }),
+          deltaBlock(0, { type: 'reasoning-delta', reasoning: 'think' }),
+          startBlock(1, {
+            type: 'tool_call_chunk',
+            id: 'call-1',
+            name: 'read_file',
+            args: '',
+          }),
+          deltaBlock(1, { type: 'tool-call-delta', args: '{"file_path":' }),
+          deltaBlock(1, {
+            type: 'tool-call-delta',
+            args: '"/skills/cv/SKILL.md"}',
+          }),
+          startBlock(2, {
+            type: 'tool_call_chunk',
+            id: 'call-2',
+            name: 'update_summary',
+            args: '',
+          }),
+          deltaBlock(2, {
+            type: 'tool-call-delta',
+            args: JSON.stringify(args2),
+          }),
+          finishBlock(0, { type: 'reasoning', reasoning: 'Let me think' }),
+          finishBlock(1, { type: 'tool_call', id: 'call-1', args: args1 }),
+          finishBlock(2, { type: 'tool_call', id: 'call-2', args: args2 }),
+          { event: 'message-finish' },
+        ],
+        [
+          { id: 'call-1', name: 'read_file', args: args1 },
+          { id: 'call-2', name: 'update_summary', args: args2 },
+        ],
+      );
+
+      await turn({
+        messages: from([call]),
+        toolCalls: from([
+          toolCall('call-1', 'read_file', args1, 'rules'),
+          toolCall('call-2', 'update_summary', args2, 'ok'),
+        ]),
+      });
+
+      expect(compact()).toEqual([
+        ['block_start', 'task-1:1:0'],
+        ['block_delta', 'task-1:1:0', 'Let me '],
+        ['block_delta', 'task-1:1:0', 'think'],
+        ['block_end', 'task-1:1:0'],
+        ['block_start', 'call-1'],
+        ['block_end', 'call-1', args1],
+        ['block_start', 'call-2'],
+        ['block_end', 'call-2', args2],
+      ]);
+      expect(blockEvents()[0].data).toEqual({
+        key: 'task-1:1:0',
+        callId: 'task-1:1',
+        blockIndex: 0,
+        kind: 'thinking',
+        agent: { name: 'curri', parentToolCallId: null },
+      });
+      expect(blockEvents()[4].data).toEqual({
+        key: 'call-1',
+        callId: 'task-1:1',
+        blockIndex: 1,
+        kind: 'tool_call',
+        agent: { name: 'curri', parentToolCallId: null },
+        toolName: 'read_file',
+        toolCallId: 'call-1',
+      });
+      // Tool call 1 ends right when tool call 2 starts
+      const order = events.map((e) =>
+        e.event.startsWith('block_')
+          ? `${e.event}:${String(e.data.key)}`
+          : e.event,
+      );
+      expect(order.indexOf('block_end:call-1')).toBe(
+        order.indexOf('block_start:call-2') - 1,
+      );
+      // Every block ends before the first saved row
+      expect(order.lastIndexOf('block_end:call-2')).toBeLessThan(
+        order.indexOf('message'),
+      );
+      // The older events stay
+      expect(
+        events.filter((e) => e.event === 'reasoning').map((e) => e.data.text),
+      ).toEqual(['Let me ', 'think']);
+    });
+
+    it('ends a text block when the tool call after it starts', async () => {
+      const call = rawCall(
+        'm1',
+        [
+          startBlock(0, { type: 'text', text: '' }),
+          deltaBlock(0, { type: 'text-delta', text: 'Looking' }),
+          deltaBlock(0, { type: 'text-delta', text: ' now.' }),
+          startBlock(1, {
+            type: 'tool_call_chunk',
+            id: 'call-1',
+            name: 'get_job',
+            args: '',
+          }),
+          finishBlock(0, { type: 'text', text: 'Looking now.' }),
+          finishBlock(1, { type: 'tool_call', id: 'call-1', args: {} }),
+        ],
+        [{ id: 'call-1', name: 'get_job', args: {} }],
+        'Looking now.',
+      );
+
+      await turn({
+        messages: from([call]),
+        toolCalls: from([toolCall('call-1', 'get_job', {}, 'ok')]),
+      });
+
+      expect(compact()).toEqual([
+        ['block_start', 'task-1:1:0'],
+        ['block_delta', 'task-1:1:0', 'Looking'],
+        ['block_delta', 'task-1:1:0', ' now.'],
+        ['block_end', 'task-1:1:0'],
+        ['block_start', 'call-1'],
+        // Empty input is {}
+        ['block_end', 'call-1', {}],
+      ]);
+      expect(blockEvents()[0].data).toMatchObject({ kind: 'text' });
+      expect(
+        events.filter((e) => e.event === 'token').map((e) => e.data.text),
+      ).toEqual(['Looking', ' now.']);
+    });
+
+    it('numbers the model calls in the order they start', async () => {
+      const text = (id: string) =>
+        rawCall(
+          id,
+          [
+            startBlock(0, { type: 'text', text: '' }),
+            deltaBlock(0, { type: 'text-delta', text: id }),
+          ],
+          [],
+          id,
+        );
+
+      await turn({
+        messages: from([text('a'), text('b')]),
+        toolCalls: from([]),
+      });
+
+      expect(
+        blockEvents()
+          .filter((e) => e.event === 'block_start')
+          .map((e) => e.data.callId),
+      ).toEqual(['task-1:1', 'task-1:2']);
+    });
+
+    it('marks the blocks of a started Curri with its parent and sends no text for it', async () => {
+      const sub = rawCall(
+        's1',
+        [
+          startBlock(0, { type: 'reasoning', reasoning: '' }),
+          deltaBlock(0, { type: 'reasoning-delta', reasoning: 'hmm' }),
+          startBlock(1, { type: 'text', text: '' }),
+          deltaBlock(1, { type: 'text-delta', text: 'my report' }),
+          startBlock(2, {
+            type: 'tool_call_chunk',
+            id: 'call-sub',
+            name: 'get_cv_by_id',
+            args: '',
+          }),
+          deltaBlock(2, { type: 'tool-call-delta', args: '{"id":"cv-1"}' }),
+        ],
+        [{ id: 'call-sub', name: 'get_cv_by_id', args: { id: 'cv-1' } }],
+        'my report',
+      );
+      const run: CurriScopeStream = {
+        messages: from([]),
+        toolCalls: from([
+          toolCall('call-task', 'task', { description: 'tailor' }, 'report'),
+        ]),
+        subagents: from([
+          {
+            name: 'general-purpose',
+            cause: { tool_call_id: 'call-task' },
+            messages: from([sub]),
+            toolCalls: from([
+              toolCall('call-sub', 'get_cv_by_id', { id: 'cv-1' }, '{}'),
+            ]),
+          },
+        ]),
+      };
+
+      await turn(run);
+
+      const starts = blockEvents().filter((e) => e.event === 'block_start');
+      expect(starts.map((e) => e.data.kind)).toEqual(['thinking', 'tool_call']);
+      for (const start of starts) {
+        expect(start.data.agent).toEqual({
+          name: 'general-purpose',
+          parentToolCallId: 'call-task',
+        });
+      }
+      expect(JSON.stringify(blockEvents())).not.toContain('my report');
+      expect(events.filter((e) => e.event === 'token')).toHaveLength(0);
+      const end = blockEvents().find(
+        (e) => e.event === 'block_end' && e.data.key === 'call-sub',
+      );
+      expect(end?.data.input).toEqual({ id: 'cv-1' });
+    });
+
+    it('sends an unparseable tool input as invalid', async () => {
+      const call = rawCall(
+        'm1',
+        [
+          startBlock(0, {
+            type: 'tool_call_chunk',
+            id: 'call-1',
+            name: 'update_summary',
+            args: '',
+          }),
+          deltaBlock(0, { type: 'tool-call-delta', args: '{"user_facing' }),
+        ],
+        [{ id: 'call-1', name: 'update_summary', args: {} }],
+      );
+
+      await turn({
+        messages: from([call]),
+        toolCalls: from([toolCall('call-1', 'update_summary', {}, 'ok')]),
+      });
+
+      expect(blockEvents().map((e) => e.data)).toEqual([
+        expect.objectContaining({ key: 'call-1', kind: 'tool_call' }),
+        { key: 'call-1', input: null, invalid: true },
+      ]);
+    });
+
+    it('does not fail the turn when the event stream breaks', async () => {
+      const broken = rawCall('m1', [], []);
+      broken[Symbol.asyncIterator] = () =>
+        (async function* () {
+          yield startBlock(0, { type: 'text', text: '' });
+          throw new Error('stream broke');
+        })();
+
+      await expect(
+        turn({ messages: from([broken]), toolCalls: from([]) }),
+      ).resolves.toBeUndefined();
+
+      expect(logger.warn).toHaveBeenCalled();
+      expect(blockEvents().map((e) => e.event)).toEqual([
+        'block_start',
+        'block_end',
+      ]);
+    });
+
+    it('does not fail the turn when an event cannot be sent', async () => {
+      const call = rawCall(
+        'm1',
+        [startBlock(0, { type: 'text', text: '' })],
+        [],
+        'hi',
+      );
+      subscriber.next = () => {
+        throw new Error('closed');
+      };
+
+      await expect(
+        turn({ messages: from([call]), toolCalls: from([]) }),
+      ).resolves.toBeUndefined();
+
+      expect(chatService.addMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('puts call_id, key and block_index on the saved rows', async () => {
+      const call = rawCall(
+        'm1',
+        [
+          startBlock(0, { type: 'text', text: '' }),
+          deltaBlock(0, { type: 'text-delta', text: 'Hi' }),
+          startBlock(1, {
+            type: 'tool_call_chunk',
+            id: 'call-1',
+            name: 'get_job',
+            args: '',
+          }),
+        ],
+        [{ id: 'call-1', name: 'get_job', args: {} }],
+        'Hi',
+      );
+
+      await turn({
+        messages: from([call]),
+        toolCalls: from([toolCall('call-1', 'get_job', {}, 'ok')]),
+      });
+
+      const byRole = (role: string) => savedRows().find((r) => r.role === role);
+      expect(byRole('AGENT')?.metadata).toMatchObject({
+        call_id: 'task-1:1',
+        key: 'task-1:1:text',
+      });
+      expect(byRole('TOOL_CALL')?.metadata).toMatchObject({
+        call_id: 'task-1:1',
+        key: 'call-1',
+        block_index: 1,
+      });
+      expect(byRole('TOOL_RESULT')?.metadata).toMatchObject({
+        call_id: 'task-1:1',
+        key: 'call-1',
+      });
+      expect(byRole('TOOL_RESULT')?.metadata).not.toHaveProperty('block_index');
+    });
+
+    it('puts call_id on the rows of a call that streams no raw events', async () => {
+      await turn({
+        messages: from([
+          modelCall('m1', ['one'], {
+            tool_calls: [{ id: 'c1', name: 'update_summary', args: {} }],
+          }),
+        ]),
+        toolCalls: from([toolCall('c1', 'update_summary', {}, 'ok')]),
+      });
+
+      const toolRow = savedRows().find((r) => r.role === 'TOOL_CALL');
+      expect(toolRow?.metadata).toMatchObject({
+        call_id: 'task-1:1',
+        key: 'c1',
+      });
+      expect(toolRow?.metadata).not.toHaveProperty('block_index');
+      expect(blockEvents()).toHaveLength(0);
     });
   });
 });

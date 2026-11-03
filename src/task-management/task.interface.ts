@@ -1,4 +1,4 @@
-import { ReplaySubject } from 'rxjs';
+import type { TaskEventStream } from './task-event-stream';
 
 export type TaskStatus =
   | 'pending'
@@ -14,7 +14,7 @@ export interface AgentTask {
   sessionId?: string; // Associated chat session ID
   status: TaskStatus;
   abortController: AbortController;
-  stream: ReplaySubject<string>;
+  stream: TaskEventStream;
   createdAt: Date;
   updatedAt: Date;
   payload?: Record<string, unknown>;
