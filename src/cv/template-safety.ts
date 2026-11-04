@@ -1,0 +1,488 @@
+import { Parser } from 'htmlparser2';
+import * as postcss from 'postcss';
+import sanitizeHtml from 'sanitize-html';
+
+/**
+ * Safety checks for CV templates (HTML/Handlebars and CSS written by users or
+ * an AI). Design freedom stays wide, but scripts, event handlers, outside URLs
+ * and <style> breakouts never get through saving or rendering. Pure functions,
+ * no NestJS imports.
+ */
+
+/**
+ * The one tag allowlist, used by the save-time check and the render-time
+ * sanitizer. SVG names are lower case because the HTML parser restores the
+ * camelCase ones (linearGradient, clipPath) inside <svg>.
+ */
+export const ALLOWED_TAGS: readonly string[] = [
+  // layout and text
+  'address',
+  'article',
+  'aside',
+  'footer',
+  'header',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'hgroup',
+  'main',
+  'nav',
+  'section',
+  'blockquote',
+  'dd',
+  'div',
+  'dl',
+  'dt',
+  'figcaption',
+  'figure',
+  'hr',
+  'li',
+  'menu',
+  'ol',
+  'p',
+  'pre',
+  'ul',
+  'a',
+  'abbr',
+  'b',
+  'bdi',
+  'bdo',
+  'br',
+  'cite',
+  'code',
+  'data',
+  'dfn',
+  'em',
+  'i',
+  'kbd',
+  'mark',
+  'q',
+  'rb',
+  'rp',
+  'rt',
+  'rtc',
+  'ruby',
+  's',
+  'samp',
+  'small',
+  'span',
+  'strong',
+  'sub',
+  'sup',
+  'time',
+  'u',
+  'var',
+  'wbr',
+  'caption',
+  'col',
+  'colgroup',
+  'table',
+  'tbody',
+  'td',
+  'tfoot',
+  'th',
+  'thead',
+  'tr',
+  'img',
+  'details',
+  'summary',
+  // basic SVG shapes
+  'svg',
+  'g',
+  'path',
+  'circle',
+  'ellipse',
+  'rect',
+  'line',
+  'polyline',
+  'polygon',
+  'defs',
+  'lineargradient',
+  'radialgradient',
+  'stop',
+  'clippath',
+  'mask',
+  'text',
+  'tspan',
+];
+
+const ALLOWED_TAG_SET = new Set(ALLOWED_TAGS);
+
+/** Document wrappers that carry no behaviour. meta is checked on its own. */
+const WRAPPER_TAGS = new Set(['html', 'head', 'body', 'title', 'meta']);
+
+/**
+ * Handlebars tags that are not output: blocks, partials, comments and else.
+ * Replaced by a space before parsing, so `<div {{#if x}}class="a"{{/if}}>`
+ * reads as `<div class="a">`. Plain {{x}} expressions are left alone.
+ */
+const HANDLEBARS_CONTROL =
+  /\{\{!--[\s\S]*?--\}\}|\{\{~?[#/^>!][^}]*\}\}|\{\{~?\s*else\b[^}]*\}\}/g;
+
+/** A URL with whitespace and control characters removed, lower case. */
+const cleanUrl = (value: string): string =>
+  // eslint-disable-next-line no-control-regex
+  value.replace(/[\u0000- \u007f-\u009f]/g, '').toLowerCase();
+
+/**
+ * Finds markup in raw template source (Handlebars included) that must not be
+ * saved. One message per problem, written for an author to act on.
+ */
+export function findUnsafeMarkup(source: string): string[] {
+  const problems = new Set<string>();
+  let currentTag = '';
+
+  const parser = new Parser(
+    {
+      onopentagname(rawName: string) {
+        // The parser restores SVG casing (linearGradient), the lists are lower case
+        const name = rawName.toLowerCase();
+        currentTag = name;
+        if (ALLOWED_TAG_SET.has(name) || WRAPPER_TAGS.has(name)) return;
+        problems.add(
+          `The <${name}> element is not allowed. Remove it: templates may only use layout, text, table, img and basic SVG shape elements.`,
+        );
+      },
+      onattribute(name: string, value: string) {
+        // Handlebars leftovers such as {{x}} read as attribute names
+        if (/[{}]/.test(name)) return;
+
+        if (name.startsWith('on')) {
+          problems.add(
+            `The ${name} attribute on <${currentTag}> is an event handler and is not allowed. Remove it.`,
+          );
+          return;
+        }
+        if (name === 'style') {
+          problems.add(
+            `The style attribute on <${currentTag}> is not allowed. Put styling in the CSS, not inline.`,
+          );
+          return;
+        }
+        if (name === 'srcset') {
+          problems.add(
+            `The srcset attribute on <${currentTag}> is not allowed. Remove it.`,
+          );
+          return;
+        }
+        if (name === 'http-equiv' && currentTag === 'meta') {
+          problems.add(
+            'A <meta> element with http-equiv is not allowed. Remove it.',
+          );
+          return;
+        }
+        if (name === 'href' || name === 'src' || name === 'xlink:href') {
+          const url = cleanUrl(value);
+          const isImageData = url.startsWith('data:image/');
+          const scheme = /^(javascript|vbscript|data):/.exec(url)?.[1];
+          if (
+            scheme &&
+            !(isImageData && name === 'src' && currentTag === 'img')
+          ) {
+            problems.add(
+              `The ${name} on <${currentTag}> starts with "${scheme}:", which is not allowed. Use an http(s), mailto or tel link, or a {{...}} expression.`,
+            );
+          } else if (
+            name === 'src' &&
+            currentTag === 'img' &&
+            url !== '' &&
+            !value.includes('{{') &&
+            !isImageData
+          ) {
+            problems.add(
+              'An <img> src must be a {{...}} expression (for example {{about_me.photo}}) or a data:image/ URL, not a literal URL.',
+            );
+          }
+        }
+      },
+    },
+    { decodeEntities: true, xmlMode: false },
+  );
+  parser.write(source.replace(HANDLEBARS_CONTROL, ' '));
+  parser.end();
+
+  return [...problems];
+}
+
+/** Resolves CSS escapes: \75 rl( becomes url(, a backslash-newline vanishes. */
+function decodeCssEscapes(text: string): string {
+  return text.replace(
+    /\\(?:([0-9a-fA-F]{1,6})[ \t\r\n\f]?|(\r\n|[\s\S]))/g,
+    (_match, hex: string | undefined, char: string | undefined) => {
+      if (hex) {
+        const code = parseInt(hex, 16);
+        const valid =
+          code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+        return valid ? String.fromCodePoint(code) : '�';
+      }
+      return /^[\r\n\f]/.test(char ?? '') ? '' : (char ?? '');
+    },
+  );
+}
+
+/** Checks one decoded value or at-rule parameter string. */
+function scanCssText(text: string, problems: Set<string>): void {
+  const decoded = decodeCssEscapes(text.replace(/\/\*[\s\S]*?\*\//g, ''));
+
+  // A url( is fine only when it points at an inline image or an #id
+  for (const match of decoded.matchAll(/url\(\s*['"]?\s*(data:image\/|#)?/gi)) {
+    if (match[1]) continue;
+    const snippet = decoded.slice(match.index, match.index + 60).trim();
+    problems.add(
+      `CSS may only use url(data:image/...) or url(#id), found: ${snippet}`,
+    );
+  }
+  if (/image-set\(/i.test(decoded)) {
+    problems.add('CSS image-set() is not allowed. Use url(data:image/...).');
+  }
+  if (/\bsrc\(/i.test(decoded)) {
+    problems.add('CSS src() is not allowed. Use url(data:image/...).');
+  }
+  if (/expression\(/i.test(decoded)) {
+    problems.add('CSS expression() is not allowed. Remove it.');
+  }
+}
+
+/**
+ * Finds CSS that must not be saved: </style breakouts, @import, outside
+ * urls, scripting hooks. Escapes are decoded before checking.
+ */
+export function findUnsafeCss(css: string): string[] {
+  const problems = new Set<string>();
+
+  // Raw text, so comments and strings are covered too: this ends the <style> tag
+  if (/<\/style/i.test(css)) {
+    problems.add(
+      'CSS must not contain "</style": it would end the <style> tag the CSS is placed in. Remove it, also from comments and strings.',
+    );
+  }
+
+  let root: postcss.Root;
+  try {
+    root = postcss.parse(css);
+  } catch {
+    // Not parseable, so scan the whole text rather than let it through
+    scanCssText(css, problems);
+    if (/@\s*import/i.test(decodeCssEscapes(css))) {
+      problems.add('CSS @import is not allowed. Remove it.');
+    }
+    return [...problems];
+  }
+
+  root.walkAtRules((rule) => {
+    if (decodeCssEscapes(rule.name).toLowerCase() === 'import') {
+      problems.add('CSS @import is not allowed. Remove it.');
+    }
+    scanCssText(rule.params, problems);
+  });
+  root.walkDecls((decl) => {
+    const prop = decodeCssEscapes(decl.prop).trim().toLowerCase();
+    if (prop === 'behavior' || prop === '-moz-binding') {
+      problems.add(`The CSS property ${prop} is not allowed. Remove it.`);
+    }
+    scanCssText(decl.value, problems);
+  });
+
+  return [...problems];
+}
+
+const STYLE_KEY = /^[\w.-]+$/;
+const STYLE_VALUE_FORBIDDEN = /[<>{};@\\]|\/\*|url\(|expression\(/i;
+
+/**
+ * Finds style variable keys or values that could break out of a CSS
+ * declaration. Walks nested objects. Overrides are partial, so no section is
+ * required here.
+ */
+export function findUnsafeStyleValues(variables: unknown, path = ''): string[] {
+  if (variables === null || variables === undefined) return [];
+
+  if (typeof variables === 'string') {
+    const bad = STYLE_VALUE_FORBIDDEN.exec(variables);
+    if (!bad) return [];
+    return [
+      `Style value "${path}" contains "${bad[0]}", which is not allowed in a style value. Use a plain CSS value such as #333333, 15mm or 'Inter', sans-serif.`,
+    ];
+  }
+  if (typeof variables !== 'object') return [];
+
+  const problems: string[] = [];
+  for (const [key, value] of Object.entries(variables)) {
+    const keyPath = path ? `${path}.${key}` : key;
+    if (!STYLE_KEY.test(key)) {
+      problems.push(
+        `Style key "${keyPath}" is not allowed: keys may only contain letters, digits, underscore, dot and hyphen.`,
+      );
+      continue;
+    }
+    problems.push(...findUnsafeStyleValues(value, keyPath));
+  }
+  return problems;
+}
+
+const GLOBAL_ATTRIBUTES = [
+  'class',
+  'id',
+  'title',
+  'role',
+  'lang',
+  'dir',
+  'hidden',
+  'data-*',
+  'aria-*',
+  // Saving refuses inline styles, but stored templates may have them. The safe
+  // ones stay, so those templates keep their look (see UNSAFE_INLINE_STYLE).
+  'style',
+];
+
+// The parser restores the camelCase names inside <svg>, so those are listed too
+const SVG_CAMEL_CASE_TAGS = ['linearGradient', 'radialGradient', 'clipPath'];
+
+const SVG_TAGS = [
+  'svg',
+  'g',
+  'path',
+  'circle',
+  'ellipse',
+  'rect',
+  'line',
+  'polyline',
+  'polygon',
+  'defs',
+  'lineargradient',
+  'radialgradient',
+  'stop',
+  'clippath',
+  'mask',
+  'text',
+  'tspan',
+];
+
+// Lower case: the parser lower-cases names and the HTML parser restores them in <svg>
+const SVG_ATTRIBUTES = [
+  'viewbox',
+  'xmlns',
+  'd',
+  'fill',
+  'stroke',
+  'stroke-width',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'stroke-dasharray',
+  'fill-rule',
+  'clip-rule',
+  'clip-path',
+  'mask',
+  'opacity',
+  'cx',
+  'cy',
+  'r',
+  'rx',
+  'ry',
+  'x',
+  'y',
+  'x1',
+  'y1',
+  'x2',
+  'y2',
+  'fx',
+  'fy',
+  'width',
+  'height',
+  'points',
+  'transform',
+  'offset',
+  'stop-color',
+  'stop-opacity',
+  'gradientunits',
+  'gradienttransform',
+  'preserveaspectratio',
+];
+
+const SVG_PAINT_ATTRIBUTES = ['fill', 'stroke', 'clip-path', 'mask'];
+
+const IMAGE_DATA_URL = /^data:image\/(jpeg|png|webp|gif|svg\+xml)[;,]/i;
+
+// What could load something or hide it behind an escape. A backslash covers
+// `\75rl(`, so the check needs no CSS decoding here.
+const UNSAFE_INLINE_STYLE = /[<>{}@\\]|\/\*|url\(|image-set\(|expression\(/i;
+
+/**
+ * Sanitizes final rendered HTML, the last step of every server render. It
+ * drops anything outside the allowlist, so a hostile value that reached the
+ * output through a helper or a data field cannot run.
+ */
+export function sanitizeRenderedHtml(html: string): string {
+  return sanitizeHtml(html, {
+    allowedTags: [...ALLOWED_TAGS, ...SVG_CAMEL_CASE_TAGS],
+    allowedAttributes: {
+      '*': GLOBAL_ATTRIBUTES,
+      a: ['href', 'target', 'rel'],
+      img: ['src', 'alt', 'width', 'height'],
+      td: ['colspan', 'rowspan', 'scope', 'headers'],
+      th: ['colspan', 'rowspan', 'scope', 'headers'],
+      ol: ['start', 'reversed', 'type'],
+      li: ['value'],
+      time: ['datetime'],
+      blockquote: ['cite'],
+      q: ['cite'],
+      col: ['span'],
+      colgroup: ['span'],
+      ...Object.fromEntries(
+        [...SVG_TAGS, ...SVG_CAMEL_CASE_TAGS].map((tag) => [
+          tag,
+          SVG_ATTRIBUTES,
+        ]),
+      ),
+    },
+    allowedSchemes: ['http', 'https', 'mailto', 'tel'],
+    allowedSchemesByTag: { img: ['data'] },
+    allowProtocolRelative: false,
+    // Defaults plus the elements whose text is not content
+    nonTextTags: [
+      'script',
+      'style',
+      'textarea',
+      'option',
+      'xmp',
+      'title',
+      'iframe',
+      'object',
+      'embed',
+    ],
+    // <path/> and <circle/> must close themselves, as the browser does in <svg>
+    parser: { decodeEntities: true, recognizeSelfClosing: true },
+    // Checked whole in the transform below, not property by property
+    parseStyleAttributes: false,
+    transformTags: {
+      a: sanitizeHtml.simpleTransform('a', {
+        target: '_blank',
+        rel: 'noopener noreferrer',
+      }),
+      // Even a relative src would call the app with the viewer's cookies
+      img: (tagName, attribs) => {
+        if (attribs.src !== undefined && !IMAGE_DATA_URL.test(attribs.src)) {
+          delete attribs.src;
+        }
+        return { tagName, attribs };
+      },
+      '*': (tagName, attribs) => {
+        if (attribs.style && UNSAFE_INLINE_STYLE.test(attribs.style)) {
+          delete attribs.style;
+        }
+        for (const name of SVG_PAINT_ATTRIBUTES) {
+          const value = attribs[name];
+          if (value === undefined) continue;
+          // url(#id) points inside the svg, anything else loads something
+          if (/url\((?!['"]?#)/.test(cleanUrl(value))) {
+            delete attribs[name];
+          }
+        }
+        return { tagName, attribs };
+      },
+    },
+  });
+}

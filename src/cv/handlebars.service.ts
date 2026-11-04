@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import * as Handlebars from 'handlebars';
 import { LoggerService } from '../logger/logger.service';
 import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
+import { sanitizeRenderedHtml } from './template-safety';
 
 interface SkillCategory {
   category_name: string;
@@ -276,8 +277,9 @@ export class HandlebarsService {
     this.logger.log('Handlebars helpers registered.');
   }
 
+  // Every server render goes through here, so the output is sanitized here
   compile(template: string, data: unknown): string {
     const compiledTemplate = Handlebars.compile(template);
-    return compiledTemplate(data);
+    return sanitizeRenderedHtml(compiledTemplate(data));
   }
 }

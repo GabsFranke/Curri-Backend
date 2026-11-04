@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CreateTemplateDto, UpdateTemplateDto } from './template.dto';
@@ -34,6 +35,67 @@ describe('template DTOs', () => {
         style_variables: { typography: {}, colors: {}, layout: {} },
       });
       expect(await validate(dto)).toHaveLength(0);
+    });
+  });
+
+  describe('requests through the global ValidationPipe', () => {
+    // The pipe main.ts installs
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+    });
+    const body = (metatype: new () => object, value: object) =>
+      pipe.transform(value, { type: 'body', metatype });
+    const style_variables = { typography: {}, colors: {}, layout: {} };
+
+    const refused: Array<[string, unknown]> = [
+      ['is_public', true],
+      ['layout_html', '<div></div>'],
+      ['sections', { summary: '<p></p>' }],
+      ['global_css', 'body { color: red }'],
+      ['section_css', { summary: 'p { color: red }' }],
+    ];
+
+    it.each(refused)('refuses %s on create', async (field, value) => {
+      await expect(
+        body(CreateTemplateDto, {
+          name: 'Mine',
+          style_variables,
+          [field]: value,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it.each(refused)('refuses %s on update', async (field, value) => {
+      await expect(
+        body(UpdateTemplateDto, { name: 'Mine', [field]: value }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('accepts what the frontend sends on create', async () => {
+      await expect(
+        body(CreateTemplateDto, {
+          name: 'Mine',
+          description: 'A template',
+          styleIds: ['ats'],
+          style_variables,
+          preview_image_url: 'ignored',
+        }),
+      ).resolves.toBeInstanceOf(CreateTemplateDto);
+    });
+
+    it('accepts what the frontend sends on update', async () => {
+      await expect(
+        body(UpdateTemplateDto, {
+          name: 'Mine',
+          description: 'A template',
+          styleIds: ['ats'],
+          style_variables,
+          preview_image_url: 'ignored',
+        }),
+      ).resolves.toBeInstanceOf(UpdateTemplateDto);
     });
   });
 });

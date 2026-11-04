@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Param,
+  ParseUUIDPipe,
   Res,
   UseGuards,
   Req,
@@ -30,7 +31,7 @@ export class ThumbnailController {
   @Get('cvs/:id')
   @ApiOperation({ summary: 'Get CV thumbnail image' })
   getCvThumbnail(
-    @Param('id') cvId: string,
+    @Param('id', ParseUUIDPipe) cvId: string,
     @Req() req: AuthenticatedRequest,
     @Res({ passthrough: true }) res: Response,
   ): StreamableFile {
@@ -84,7 +85,7 @@ export class ThumbnailController {
   @Get('templates/:id')
   @ApiOperation({ summary: 'Get template thumbnail image' })
   getTemplateThumbnail(
-    @Param('id') templateId: string,
+    @Param('id', ParseUUIDPipe) templateId: string,
     @Req() req: AuthenticatedRequest,
     @Res({ passthrough: true }) res: Response,
   ): StreamableFile {

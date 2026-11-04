@@ -861,4 +861,34 @@ describe('SectionValidationService', () => {
       ).toBe(true);
     });
   });
+
+  describe('unsafe markup', () => {
+    it.each([
+      ['a script', '<script>alert(1)</script>', '<script>'],
+      ['an img onerror', '<img src="x" onerror="a()">', 'onerror'],
+      ['a literal img url', '<img src="https://x.test/a.png">', 'img'],
+    ])('rejects %s', (_name, extra, mention) => {
+      const html = `
+        <section>
+          <p data-editable data-path="summary">{{summary}}</p>
+          ${extra}
+        </section>
+      `;
+      const result = service.validateSection('summary', html);
+      expect(result.isValid).toBe(false);
+      expect(result.errors.some((e) => e.includes(mention))).toBe(true);
+    });
+
+    it('accepts an img with an expression src', () => {
+      const html = `
+        <section>
+          <img src="{{about_me.photo}}" alt="">
+          <p data-editable data-path="summary">{{summary}}</p>
+        </section>
+      `;
+      const result = service.validateSection('summary', html);
+      // Other rules may still apply, but none is about the img
+      expect(result.errors.filter((e) => /img|src/i.test(e))).toEqual([]);
+    });
+  });
 });

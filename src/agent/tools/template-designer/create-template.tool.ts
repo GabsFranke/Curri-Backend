@@ -154,7 +154,6 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
         {
           name: args.name,
           description: args.description,
-          is_public: false,
           style_variables: {
             typography: {},
             colors: {},

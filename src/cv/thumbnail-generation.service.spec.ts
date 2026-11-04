@@ -97,6 +97,10 @@ describe('ThumbnailGenerationService', () => {
 
     beforeEach(() => {
       mockPage = {
+        setJavaScriptEnabled: jest.fn().mockResolvedValue(undefined),
+        setOfflineMode: jest.fn().mockResolvedValue(undefined),
+        setRequestInterception: jest.fn().mockResolvedValue(undefined),
+        on: jest.fn(),
         setViewport: jest.fn().mockResolvedValue(undefined),
         setContent: jest.fn().mockResolvedValue(undefined),
         emulateMediaType: jest.fn().mockResolvedValue(undefined),
@@ -147,6 +151,22 @@ describe('ThumbnailGenerationService', () => {
         deviceScaleFactor: 2,
       });
       expect(mockBrowser.close).toHaveBeenCalled();
+    });
+
+    it('locks the page down before loading the template', async () => {
+      await service.generateThumbnail(
+        mockHtmlContent,
+        mockStyleVariables,
+        mockBaseCss,
+      );
+
+      expect(mockPage.setJavaScriptEnabled).toHaveBeenCalledWith(false);
+      expect(mockPage.setOfflineMode).toHaveBeenCalledWith(true);
+      expect(mockPage.setRequestInterception).toHaveBeenCalledWith(true);
+      expect(mockPage.on).toHaveBeenCalledWith('request', expect.any(Function));
+      expect(
+        mockPage.setRequestInterception.mock.invocationCallOrder[0],
+      ).toBeLessThan(mockPage.setContent.mock.invocationCallOrder[0]);
     });
 
     it('should use custom executable path if provided', async () => {

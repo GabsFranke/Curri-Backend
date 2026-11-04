@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '../database/prisma.service';
 import { TemplateRepository } from './repositories/template.repository';
 import { TemplatesService } from './templates.service';
@@ -17,9 +17,11 @@ describe('TemplatesService previews', () => {
       template: {
         findUnique: jest.fn(),
         findFirst: jest.fn(),
+        findMany: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
       },
+      cvMetadata: { findFirst: jest.fn() },
     };
     const repository = {
       deleteTemplate: jest.fn(() => Promise.resolve()),
@@ -252,6 +254,225 @@ describe('TemplatesService previews', () => {
       expect(createdData(prisma.template.create).preview_image_url).toBeNull();
       expect(storage.copy).not.toHaveBeenCalled();
       expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('who may read, use or change a template', () => {
+    const OTHER = 'auth0|user-2';
+    /** A row as the service selects it. */
+    const row = (overrides: Record<string, unknown> = {}) => ({
+      auth0_user_id: OTHER,
+      is_public: false,
+      ...overrides,
+    });
+
+    describe('assertCanReadTemplate', () => {
+      it('is a not found for a template that does not exist', async () => {
+        const { service, prisma } = build();
+        prisma.template.findUnique.mockResolvedValue(null);
+
+        await expect(service.assertCanReadTemplate('t1', USER)).rejects.toThrow(
+          NotFoundException,
+        );
+      });
+
+      it("refuses another user's private template", async () => {
+        const { service, prisma } = build();
+        prisma.template.findUnique.mockResolvedValue(row());
+        prisma.cvMetadata.findFirst.mockResolvedValue(null);
+
+        await expect(service.assertCanReadTemplate('t1', USER)).rejects.toThrow(
+          ForbiddenException,
+        );
+      });
+
+      it('lets the owner read a private template', async () => {
+        const { service, prisma } = build();
+        prisma.template.findUnique.mockResolvedValue(
+          row({ auth0_user_id: USER }),
+        );
+
+        await expect(
+          service.assertCanReadTemplate('t1', USER),
+        ).resolves.toBeUndefined();
+      });
+
+      it('lets any user read a public template', async () => {
+        const { service, prisma } = build();
+        prisma.template.findUnique.mockResolvedValue(row({ is_public: true }));
+
+        await expect(
+          service.assertCanReadTemplate('t1', USER),
+        ).resolves.toBeUndefined();
+      });
+
+      it('lets a user read a private template one of their CVs uses', async () => {
+        const { service, prisma } = build();
+        prisma.template.findUnique.mockResolvedValue(row());
+        prisma.cvMetadata.findFirst.mockResolvedValue({ id: 'cv-1' });
+
+        await expect(
+          service.assertCanReadTemplate('t1', USER),
+        ).resolves.toBeUndefined();
+        expect(prisma.cvMetadata.findFirst).toHaveBeenCalledWith({
+          where: { template_id: 't1', auth0_user_id: USER },
+          select: { id: true },
+        });
+      });
+    });
+
+    describe('assertCanUseTemplate', () => {
+      it('refuses a private template of someone else even when a CV of the user already uses it', async () => {
+        const { service, prisma } = build();
+        prisma.template.findUnique.mockResolvedValue(row());
+        prisma.cvMetadata.findFirst.mockResolvedValue({ id: 'cv-1' });
+
+        await expect(service.assertCanUseTemplate('t1', USER)).rejects.toThrow(
+          ForbiddenException,
+        );
+        expect(prisma.cvMetadata.findFirst).not.toHaveBeenCalled();
+      });
+
+      it('is a not found for a template that does not exist', async () => {
+        const { service, prisma } = build();
+        prisma.template.findUnique.mockResolvedValue(null);
+
+        await expect(service.assertCanUseTemplate('t1', USER)).rejects.toThrow(
+          NotFoundException,
+        );
+      });
+
+      it.each([
+        ['own', { auth0_user_id: USER }],
+        ['public', { is_public: true }],
+      ])('lets the user use a %s template', async (_name, overrides) => {
+        const { service, prisma } = build();
+        prisma.template.findUnique.mockResolvedValue(row(overrides));
+
+        await expect(
+          service.assertCanUseTemplate('t1', USER),
+        ).resolves.toBeUndefined();
+      });
+    });
+
+    describe('assertOwnsTemplate', () => {
+      it('lets the owner through, even for a public template', async () => {
+        const { service, prisma } = build();
+        prisma.template.findUnique.mockResolvedValue(
+          row({ auth0_user_id: USER, is_public: true }),
+        );
+
+        await expect(
+          service.assertOwnsTemplate('t1', USER),
+        ).resolves.toBeUndefined();
+      });
+
+      it.each([
+        ['private', false],
+        ['public', true],
+      ])('refuses a %s template of someone else', async (_name, isPublic) => {
+        const { service, prisma } = build();
+        prisma.template.findUnique.mockResolvedValue(
+          row({ is_public: isPublic }),
+        );
+
+        await expect(service.assertOwnsTemplate('t1', USER)).rejects.toThrow(
+          ForbiddenException,
+        );
+      });
+
+      it('is a not found for a template that does not exist', async () => {
+        const { service, prisma } = build();
+        prisma.template.findUnique.mockResolvedValue(null);
+
+        await expect(service.assertOwnsTemplate('t1', USER)).rejects.toThrow(
+          NotFoundException,
+        );
+      });
+    });
+  });
+
+  describe('listing templates', () => {
+    const rows = [
+      template({ id: 'own', name: 'Own' }),
+      template({
+        id: 'pub',
+        name: 'Pub',
+        auth0_user_id: null,
+        is_public: true,
+      }),
+      template({ id: 'theirs', name: 'Theirs', auth0_user_id: 'auth0|user-2' }),
+    ];
+
+    it('lists only the own and the public templates for a user', async () => {
+      const { service, prisma } = build();
+      type Condition = { auth0_user_id?: string; is_public?: boolean };
+      prisma.template.findMany.mockImplementation(
+        ({ where }: { where: { OR?: Condition[] } }) =>
+          Promise.resolve(
+            rows.filter(
+              (r) =>
+                !where.OR ||
+                where.OR.some(
+                  (c) =>
+                    c.auth0_user_id === r.auth0_user_id ||
+                    c.is_public === r.is_public,
+                ),
+            ),
+          ),
+      );
+
+      const result = await service.getAvailableTemplates(USER);
+
+      expect(result.map((t) => t.id)).toEqual(['own', 'pub']);
+    });
+
+    it('lists every template for a script', async () => {
+      const { service, prisma } = build();
+      prisma.template.findMany.mockResolvedValue(rows);
+
+      const result = await service.getAllTemplatesForScripts();
+
+      expect(result.map((t) => t.id)).toEqual(['own', 'pub', 'theirs']);
+      expect(prisma.template.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: {} }),
+      );
+    });
+  });
+
+  describe('updateTemplate', () => {
+    /** The service over a repository that returns the row, with a spy on the thumbnail. */
+    const updating = () => {
+      const built = build();
+      Object.assign(built.repository, {
+        updateTemplate: jest.fn(() => Promise.resolve(template())),
+      });
+      const thumbnails = jest
+        .spyOn(built.service, 'generateAndUploadThumbnail')
+        .mockResolvedValue(undefined);
+      return { ...built, thumbnails };
+    };
+
+    it('regenerates the thumbnail when the style variables change', async () => {
+      const { service, thumbnails } = updating();
+      Object.assign(service['styleGenerationService'], {
+        isValidStyleVariables: () => true,
+      });
+
+      await service.updateTemplate('t1', USER, {
+        style_variables: { typography: {}, colors: {}, layout: {} },
+      });
+
+      expect(thumbnails).toHaveBeenCalledWith('t1');
+    });
+
+    it('leaves the thumbnail alone for a rename', async () => {
+      const { service, prisma, thumbnails } = updating();
+      prisma.template.findFirst.mockResolvedValue(null);
+
+      await service.updateTemplate('t1', USER, { name: 'Renamed' });
+
+      expect(thumbnails).not.toHaveBeenCalled();
     });
   });
 });

@@ -79,20 +79,17 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
             }
           }
 
-          // Verify template exists in database if templateId is present
+          // Verify the template exists and is the user's or public, so no
+          // tool reads or writes another user's private template
           if (templateId) {
             try {
-              const template =
-                await this.templatesService.getTemplateById(templateId);
-              if (!template) {
-                this.logger.error(
-                  `Template ${templateId} not found for user ${this.auth0UserId}`,
-                );
-                return `Error: Template with ID ${templateId} not found. Please ensure the template exists before performing operations on it.`;
-              }
+              await this.templatesService.assertCanReadTemplate(
+                templateId,
+                this.auth0UserId,
+              );
             } catch (error) {
               this.logger.error(
-                `Error checking template existence: ${getErrorMessage(error)}`,
+                `Template ${templateId} not found or not allowed for user ${this.auth0UserId}: ${getErrorMessage(error)}`,
               );
               return `Error: Template with ID ${templateId} not found. Please ensure the template exists before performing operations on it.`;
             }

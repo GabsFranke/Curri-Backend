@@ -11,6 +11,7 @@ import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 import {
   ConflictException,
+  ForbiddenException,
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
@@ -61,6 +62,7 @@ describe('CvService - Advanced CV Management', () => {
 
   const mockTemplatesService = {
     getTemplateById: jest.fn(),
+    assertCanUseTemplate: jest.fn(),
     composeTemplate: jest.fn(),
   };
 
@@ -146,6 +148,8 @@ describe('CvService - Advanced CV Management', () => {
     prismaService = module.get<PrismaService>(PrismaService);
 
     jest.clearAllMocks();
+    // clearAllMocks keeps a rejection an earlier test set
+    mockTemplatesService.assertCanUseTemplate.mockResolvedValue(undefined);
   });
 
   it('should be defined', () => {
@@ -350,9 +354,7 @@ describe('CvService - Advanced CV Management', () => {
 
   describe('createCvDraft', () => {
     beforeEach(() => {
-      mockTemplatesService.getTemplateById.mockResolvedValue({
-        id: 'template1',
-      });
+      mockTemplatesService.assertCanUseTemplate.mockResolvedValue(undefined);
       mockPrismaService.cvMetadata.create.mockImplementation(
         ({ data }: { data: Record<string, unknown> }) =>
           Promise.resolve({ id: 'cv-new', ...data }),
@@ -374,6 +376,38 @@ describe('CvService - Advanced CV Management', () => {
           { data: Record<string, unknown> },
         ]
       )[0].data;
+
+    it('refuses a template the user may not use and creates no CV', async () => {
+      mockTemplatesService.assertCanUseTemplate.mockRejectedValue(
+        new ForbiddenException('Template not found or access denied'),
+      );
+
+      const result = await createWithTitle('Senior Frontend Engineer');
+
+      expect(mockTemplatesService.assertCanUseTemplate).toHaveBeenCalledWith(
+        'template1',
+        'user123',
+      );
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error).toBeInstanceOf(ForbiddenException);
+      }
+      expect(mockPrismaService.cvMetadata.create).not.toHaveBeenCalled();
+    });
+
+    it('fails with a not found for a template that does not exist', async () => {
+      mockTemplatesService.assertCanUseTemplate.mockRejectedValue(
+        new NotFoundException('Template with ID "template1" not found'),
+      );
+
+      const result = await createWithTitle();
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error).toBeInstanceOf(NotFoundException);
+      }
+      expect(mockPrismaService.cvMetadata.create).not.toHaveBeenCalled();
+    });
 
     it('schedules a thumbnail for a new CV with content, not for an empty draft', async () => {
       await createWithTitle('Senior Frontend Engineer');
@@ -818,13 +852,10 @@ describe('CvService - Advanced CV Management', () => {
         template_id: 'new-template-id',
       };
 
-      const existingCv = { id: cvId };
+      const existingCv = { id: cvId, template_id: 'old-template-id' };
 
       mockPrismaService.cvMetadata.findUnique.mockResolvedValue(existingCv);
-      mockTemplatesService.getTemplateById.mockResolvedValue({
-        id: 'new-template-id',
-        name: 'New Template',
-      });
+      mockTemplatesService.assertCanUseTemplate.mockResolvedValue(undefined);
       mockPrismaService.cvMetadata.update.mockResolvedValue({
         ...existingCv,
         template_id: 'new-template-id',
@@ -837,8 +868,9 @@ describe('CvService - Advanced CV Management', () => {
       );
 
       expect(result.success).toBe(true);
-      expect(mockTemplatesService.getTemplateById).toHaveBeenCalledWith(
+      expect(mockTemplatesService.assertCanUseTemplate).toHaveBeenCalledWith(
         'new-template-id',
+        auth0UserId,
       );
     });
 
@@ -848,7 +880,9 @@ describe('CvService - Advanced CV Management', () => {
       };
 
       mockPrismaService.cvMetadata.findUnique.mockResolvedValue({ id: cvId });
-      mockTemplatesService.getTemplateById.mockResolvedValue(null);
+      mockTemplatesService.assertCanUseTemplate.mockRejectedValue(
+        new NotFoundException('Template not found'),
+      );
 
       const result = await service.patchCvMetadata(
         auth0UserId,
@@ -860,6 +894,43 @@ describe('CvService - Advanced CV Management', () => {
       if (!result.success) {
         expect(result.error).toBeInstanceOf(NotFoundException);
       }
+    });
+
+    it("should refuse another user's private template", async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+        id: cvId,
+        template_id: 'old-template-id',
+      });
+      mockTemplatesService.assertCanUseTemplate.mockRejectedValue(
+        new ForbiddenException('Template not found or access denied'),
+      );
+
+      const result = await service.patchCvMetadata(auth0UserId, cvId, {
+        template_id: 'private-of-someone-else',
+      });
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error).toBeInstanceOf(ForbiddenException);
+      }
+      expect(mockPrismaService.cvMetadata.update).not.toHaveBeenCalled();
+    });
+
+    it('should not check the template the CV already has', async () => {
+      const existingCv = { id: cvId, template_id: 'same-template-id' };
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(existingCv);
+      mockPrismaService.cvMetadata.update.mockResolvedValue(existingCv);
+      mockTemplatesService.assertCanUseTemplate.mockRejectedValue(
+        new ForbiddenException('Template not found or access denied'),
+      );
+
+      const result = await service.patchCvMetadata(auth0UserId, cvId, {
+        template_id: 'same-template-id',
+        cv_name: 'Renamed',
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockTemplatesService.assertCanUseTemplate).not.toHaveBeenCalled();
     });
 
     it('should return failure if CV not found', async () => {
@@ -1509,9 +1580,9 @@ describe('CvService - Advanced CV Management', () => {
         });
 
         it('uses only the incoming overrides when the template changes', async () => {
-          mockPrismaService.template.findUnique.mockResolvedValue({
-            id: 't-2',
-          });
+          mockTemplatesService.assertCanUseTemplate.mockResolvedValue(
+            undefined,
+          );
           expect(
             await savedOverrides({
               template_id: 't-2',
@@ -1521,10 +1592,47 @@ describe('CvService - Advanced CV Management', () => {
         });
 
         it('clears the overrides when the template changes without any', async () => {
-          mockPrismaService.template.findUnique.mockResolvedValue({
-            id: 't-2',
-          });
+          mockTemplatesService.assertCanUseTemplate.mockResolvedValue(
+            undefined,
+          );
           expect(await savedOverrides({ template_id: 't-2' })).toEqual({});
+        });
+
+        it("refuses another user's private template and writes nothing", async () => {
+          mockPrismaService.cvMetadata.findUnique.mockResolvedValue(styled);
+          mockTemplatesService.assertCanUseTemplate.mockRejectedValue(
+            new ForbiddenException('Template not found or access denied'),
+          );
+
+          const result = await service.updateCvCustomization('user-1', 'cv-1', {
+            template_id: 't-private',
+          });
+
+          expect(
+            mockTemplatesService.assertCanUseTemplate,
+          ).toHaveBeenCalledWith('t-private', 'user-1');
+          expect(result.success).toBe(false);
+          if (!result.success) {
+            expect(result.error).toBeInstanceOf(ForbiddenException);
+          }
+          expect(mockPrismaService.cvMetadata.update).not.toHaveBeenCalled();
+        });
+
+        it('does not check the template the CV already has', async () => {
+          mockPrismaService.cvMetadata.findUnique.mockResolvedValue(styled);
+          mockPrismaService.cvMetadata.update.mockResolvedValue(SAVED);
+          mockTemplatesService.assertCanUseTemplate.mockRejectedValue(
+            new ForbiddenException('Template not found or access denied'),
+          );
+
+          const result = await service.updateCvCustomization('user-1', 'cv-1', {
+            template_id: styled.template_id,
+          });
+
+          expect(result.success).toBe(true);
+          expect(
+            mockTemplatesService.assertCanUseTemplate,
+          ).not.toHaveBeenCalled();
         });
       });
     });

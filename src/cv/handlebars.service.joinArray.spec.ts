@@ -85,10 +85,9 @@ describe('HandlebarsService - joinArray Helper', () => {
 
       const result = service.compile(template, data);
 
-      // HTML should be escaped to prevent XSS
-      expect(result).toContain(
-        '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;',
-      );
+      // HTML should be escaped to prevent XSS. The render sanitizer writes
+      // quotes in text as-is, only < > & stay escaped.
+      expect(result).toContain('&lt;script&gt;alert("xss")&lt;/script&gt;');
       expect(result).not.toContain('<script>alert("xss")</script>');
     });
 

@@ -57,7 +57,8 @@
     "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch",
     "test:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --coverage",
     "test:debug": "node --experimental-vm-modules --inspect-brk -r tsconfig-paths/register -r ts-node/register ./node_modules/jest/bin/jest.js --runInBand",
-    "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json"
+    "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
+    "test:chrome": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.chrome.config.ts"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1161.0",
@@ -111,6 +112,7 @@
     "puppeteer": "25.16.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
+    "sanitize-html": "^2.18.1",
     "sharp": "^0.35.5",
     "winston": "3.19.0",
     "zod": "^4.6.7"
@@ -135,6 +137,7 @@
     "@types/passport-jwt": "4.0.1",
     "@types/pdf-parse": "^1.1.5",
     "@types/pg": "^8.23.1",
+    "@types/sanitize-html": "^2.16.2",
     "@types/supertest": "7.2.1",
     "eslint": "10.14.0",
     "eslint-config-prettier": "10.1.8",

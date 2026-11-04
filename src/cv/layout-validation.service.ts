@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Parser } from 'htmlparser2';
+import { findUnsafeMarkup } from './template-safety';
 
 /**
  * Validation result interface
@@ -63,6 +64,9 @@ export class LayoutValidationService {
 
     // 5. Check for the cv-container element (carries page margins and breaks)
     this.validateCvContainer(html, errors);
+
+    // 6. Scripts, event handlers, outside URLs and disallowed elements
+    errors.push(...findUnsafeMarkup(html));
 
     return {
       isValid: errors.length === 0,

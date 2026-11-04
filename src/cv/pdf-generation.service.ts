@@ -5,6 +5,7 @@ import { LoggerService } from '../logger/logger.service';
 import type { StyleVariables } from './style-generation.service';
 import { StyleGenerationService } from './style-generation.service';
 import { extractPageMargins } from './style-utils';
+import { lockPage } from './lock-page.util';
 
 @Injectable()
 export class PdfGenerationService {
@@ -49,6 +50,7 @@ export class PdfGenerationService {
       );
       browser = await puppeteer.launch(launchOptions);
       const page = await browser.newPage();
+      await lockPage(page);
 
       this.logger.log('Generating CSS and setting page content...');
       let finalCssString = '';

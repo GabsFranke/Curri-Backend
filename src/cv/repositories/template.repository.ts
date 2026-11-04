@@ -5,11 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { Template, TemplateStyle, Prisma } from '@prisma/client';
-import {
-  CreateTemplateDto,
-  UpdateTemplateDto,
-  CreateTemplateStyleDto,
-} from '../dto/template.dto';
+import { CreateTemplateInput, UpdateTemplateDto } from '../dto/template.dto';
 
 @Injectable()
 export class TemplateRepository {
@@ -45,7 +41,7 @@ export class TemplateRepository {
 
   async createTemplate(
     auth0_user_id: string | null,
-    createTemplateDto: CreateTemplateDto,
+    createTemplateDto: CreateTemplateInput,
   ): Promise<Template> {
     const createData: Prisma.TemplateCreateInput = {
       name: createTemplateDto.name,
@@ -62,7 +58,8 @@ export class TemplateRepository {
       // Section CSS layer
       section_css: createTemplateDto.section_css || {},
       // preview_image_url is not taken: only the template's thumbnail code writes it
-      is_public: createTemplateDto.is_public || false,
+      // A template is born private: only seeds make one public
+      is_public: false,
     };
 
     if (auth0_user_id) {
@@ -227,17 +224,8 @@ export class TemplateRepository {
       updateData.style_variables =
         updateTemplateDto.style_variables as unknown as Prisma.JsonObject;
     }
-    if (updateTemplateDto.layout_html !== undefined)
-      updateData.layout_html = updateTemplateDto.layout_html;
-    if (updateTemplateDto.sections !== undefined)
-      updateData.sections = updateTemplateDto.sections;
-    if (updateTemplateDto.global_css !== undefined)
-      updateData.global_css = updateTemplateDto.global_css;
-    if (updateTemplateDto.section_css !== undefined)
-      updateData.section_css = updateTemplateDto.section_css;
-    // preview_image_url is not taken: only the template's thumbnail code writes it
-    if (updateTemplateDto.is_public !== undefined)
-      updateData.is_public = updateTemplateDto.is_public;
+    // Content goes through the layout, section and css services, which validate
+    // it; is_public and preview_image_url are never taken from a request.
 
     return this.prisma.template.update({
       where: { id },
@@ -359,18 +347,6 @@ export class TemplateRepository {
   }
 
   // Template Style methods
-  async createTemplateStyle(
-    createStyleDto: CreateTemplateStyleDto,
-  ): Promise<TemplateStyle> {
-    return this.prisma.templateStyle.create({
-      data: {
-        name: createStyleDto.name,
-        description: createStyleDto.description || null,
-        sort_order: createStyleDto.sort_order || 0,
-      },
-    });
-  }
-
   async findAllTemplateStyles(): Promise<TemplateStyle[]> {
     return this.prisma.templateStyle.findMany({
       orderBy: [{ sort_order: 'asc' }, { name: 'asc' }],
@@ -400,33 +376,6 @@ export class TemplateRepository {
           },
         },
       },
-    });
-  }
-
-  async updateTemplateStyle(
-    id: string,
-    updateData: Partial<CreateTemplateStyleDto>,
-  ): Promise<TemplateStyle> {
-    return this.prisma.templateStyle.update({
-      where: { id },
-      data: updateData,
-    });
-  }
-
-  async deleteTemplateStyle(id: string): Promise<void> {
-    // Check if style has templates
-    const templateCount = await this.prisma.templateStyleRelation.count({
-      where: { style_id: id },
-    });
-
-    if (templateCount > 0) {
-      throw new ConflictException(
-        'Cannot delete style that contains templates',
-      );
-    }
-
-    await this.prisma.templateStyle.delete({
-      where: { id },
     });
   }
 }

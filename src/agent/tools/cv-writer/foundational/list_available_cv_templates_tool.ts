@@ -7,11 +7,14 @@ import { LoggerService } from 'src/logger/logger.service';
 export class ListAvailableCvTemplatesTool extends DynamicStructuredTool {
   private readonly logger = new LoggerService();
 
-  constructor(private templatesService: TemplatesService) {
+  constructor(
+    private templatesService: TemplatesService,
+    private auth0UserId: string,
+  ) {
     super({
       name: 'list_available_cv_templates',
       description:
-        'Use this tool to get a list of all available CV templates. This should be your first step when a user wants to create a new CV, so you can present the options to them.',
+        'Use this tool to get a list of the CV templates available to the user: their own and the public ones. This should be your first step when a user wants to create a new CV, so you can present the options to them.',
       schema: z.object({
         user_facing_msg: z
           .string()
@@ -25,7 +28,9 @@ export class ListAvailableCvTemplatesTool extends DynamicStructuredTool {
       func: async () => {
         this.logger.log('ListAvailableCvTemplatesTool called');
         try {
-          const templates = await this.templatesService.getAvailableTemplates();
+          const templates = await this.templatesService.getAvailableTemplates(
+            this.auth0UserId,
+          );
           if (templates.length === 0) {
             return 'There are no CV templates available at the moment.';
           }

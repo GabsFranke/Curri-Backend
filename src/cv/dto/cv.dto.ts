@@ -25,6 +25,7 @@ import {
   ValidateBy,
   ValidateIf,
 } from 'class-validator';
+import { findUnsafeStyleValues } from '../template-safety';
 import { Transform, Type } from 'class-transformer';
 import {
   CvStatus,
@@ -38,6 +39,20 @@ import { SENIORITIES } from '../../jobs/types/job-search.types';
 import { ROLE_CATEGORIES } from '../../jobs/shared/types/job-requirements.types';
 import { trimStringItems } from '../../jobs/dto/dto-transforms';
 import { VALID_SECTION_KEYS_TUPLE } from '../../agent/schemas/section-visibility.schema';
+
+/**
+ * Refuses style overrides with a key or value that could leave its CSS
+ * declaration. Overrides are partial, so no section is required.
+ */
+const IsSafeStyleValues = () =>
+  ValidateBy({
+    name: 'isSafeStyleValues',
+    validator: {
+      validate: (value) => findUnsafeStyleValues(value).length === 0,
+      defaultMessage: (args) =>
+        `style_overrides is not safe: ${findUnsafeStyleValues(args?.value).join(' ')}`,
+    },
+  });
 
 // For representing a full CvMetadata object, often used as a response
 export class CvMetadataDto {
@@ -125,6 +140,7 @@ export class CvMetadataDto {
   })
   @IsOptional()
   @IsObject()
+  @IsSafeStyleValues()
   style_overrides?: Prisma.JsonValue | null;
 
   @ApiProperty({
@@ -531,6 +547,7 @@ export class UpdateCvCustomizationDto {
   })
   @IsOptional()
   @IsObject()
+  @IsSafeStyleValues()
   style_overrides?: DeepPartial<StyleVariables>;
 
   @ApiProperty({

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import * as postcss from 'postcss';
 import type { StyleVariables } from './style-generation.service';
 import { StyleGenerationService } from './style-generation.service';
+import { findUnsafeCss } from './template-safety';
 
 export interface CssValidationResult {
   isValid: boolean;
@@ -45,6 +46,11 @@ export class CssValidationService {
     const errors: CssValidationError[] = [];
     const warnings: string[] = [];
 
+    // Unsafe CSS is refused whether or not the rest parses
+    for (const message of findUnsafeCss(css)) {
+      errors.push({ code: 'UNSAFE_CSS', message });
+    }
+
     // Parse CSS
     let root: postcss.Root;
     try {
@@ -59,6 +65,7 @@ export class CssValidationService {
       return {
         isValid: false,
         errors: [
+          ...errors,
           {
             code: 'INVALID_CSS_SYNTAX',
             message: `CSS syntax error: ${errorMessage}`,

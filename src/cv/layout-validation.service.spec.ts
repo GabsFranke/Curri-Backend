@@ -300,4 +300,39 @@ describe('LayoutValidationService', () => {
       });
     });
   });
+
+  describe('unsafe markup', () => {
+    const wrap = (inner: string) =>
+      `<div class="cv-container">${inner}
+        {{#> section "about_me"}}{{/section}}
+        {{#> section "summary"}}{{/section}}
+        {{#> section "experience"}}{{/section}}
+        {{#> section "education"}}{{/section}}
+        {{#> section "projects"}}{{/section}}
+        {{#> section "skills"}}{{/section}}
+        {{#> section "certifications"}}{{/section}}
+        {{#> section "awards"}}{{/section}}
+        {{#> section "publications"}}{{/section}}
+        {{#> section "volunteer_experience"}}{{/section}}
+        {{#> section "languages"}}{{/section}}
+      </div>`;
+
+    it.each([
+      ['a script', '<script>alert(1)</script>', '<script>'],
+      ['an event handler', '<div onclick="x()">a</div>', 'onclick'],
+      ['a javascript link', '<a href="javascript:x()">a</a>', 'javascript'],
+      ['an iframe', '<iframe src="https://x.test"></iframe>', '<iframe>'],
+    ])('rejects %s', (_name, inner, mention) => {
+      const result = service.validateLayout(wrap(inner));
+      expect(result.isValid).toBe(false);
+      expect(result.errors.some((e) => e.includes(mention))).toBe(true);
+    });
+
+    it('accepts Handlebars inside a tag', () => {
+      const result = service.validateLayout(
+        wrap('<div {{#if x}}class="a"{{/if}}>t</div>'),
+      );
+      expect(result.errors).toEqual([]);
+    });
+  });
 });

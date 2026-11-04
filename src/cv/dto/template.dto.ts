@@ -8,7 +8,6 @@ import {
   IsBoolean,
   IsNotEmpty,
   IsNumber,
-  Min,
 } from 'class-validator';
 import type { StyleVariables } from '../style-generation.service';
 
@@ -90,44 +89,6 @@ export class CreateTemplateDto {
   @IsObject()
   style_variables: StyleVariables;
 
-  // NEW: Layout layer
-  @ApiProperty({
-    example: '<div>{{#> section "about_me"}}{{/section}}</div>',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  layout_html?: string;
-
-  // NEW: Section layer
-  @ApiProperty({
-    type: Object,
-    description: 'Sections as JSON object',
-    required: false,
-  })
-  @IsOptional()
-  @IsObject()
-  sections?: Record<string, string>;
-
-  // NEW: Global CSS layer
-  @ApiProperty({
-    example: 'body { font-family: var(--font-family); }',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  global_css?: string;
-
-  // NEW: Section CSS layer
-  @ApiProperty({
-    type: Object,
-    description: 'Section CSS as JSON object',
-    required: false,
-  })
-  @IsOptional()
-  @IsObject()
-  section_css?: Record<string, string>;
-
   @ApiProperty({
     description:
       'Ignored: only the server writes a template preview. Still accepted so clients that send it are not refused.',
@@ -136,11 +97,18 @@ export class CreateTemplateDto {
   @IsOptional()
   @IsString()
   preview_image_url?: string;
+}
 
-  @ApiProperty({ example: false, required: false })
-  @IsOptional()
-  @IsBoolean()
-  is_public?: boolean;
+/**
+ * What the server itself may create a template with: the request DTO plus the
+ * content layers. Only code that has validated the content passes it; an HTTP
+ * request never does.
+ */
+export interface CreateTemplateInput extends CreateTemplateDto {
+  layout_html?: string;
+  sections?: Record<string, string>;
+  global_css?: string;
+  section_css?: Record<string, string>;
 }
 
 export class UpdateTemplateDto {
@@ -171,43 +139,6 @@ export class UpdateTemplateDto {
   style_variables?: StyleVariables;
 
   @ApiProperty({
-    example:
-      '<div class="cv-container">{{#render_section "about_me"}}{{/render_section}}</div>',
-    description: 'Layout HTML with section placeholders',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  layout_html?: string;
-
-  @ApiProperty({
-    type: Object,
-    description: 'Section templates as JSON object',
-    required: false,
-  })
-  @IsOptional()
-  @IsObject()
-  sections?: Record<string, string>;
-
-  @ApiProperty({
-    example: 'body { font-family: var(--font-family); }',
-    description: 'Global CSS styles',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  global_css?: string;
-
-  @ApiProperty({
-    type: Object,
-    description: 'Section-specific CSS as JSON object',
-    required: false,
-  })
-  @IsOptional()
-  @IsObject()
-  section_css?: Record<string, string>;
-
-  @ApiProperty({
     description:
       'Ignored: only the server writes a template preview. Still accepted so clients that send it are not refused.',
     required: false,
@@ -215,11 +146,6 @@ export class UpdateTemplateDto {
   @IsOptional()
   @IsString()
   preview_image_url?: string;
-
-  @ApiProperty({ example: false, required: false })
-  @IsOptional()
-  @IsBoolean()
-  is_public?: boolean;
 }
 
 export class TemplateStyleDto {
@@ -248,27 +174,6 @@ export class TemplateStyleDto {
 
   @ApiProperty()
   updated_at: Date;
-}
-
-export class CreateTemplateStyleDto {
-  @ApiProperty({ example: 'Creative' })
-  @IsString()
-  @IsNotEmpty()
-  name: string;
-
-  @ApiProperty({
-    example: 'Creative templates for design roles',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  description?: string;
-
-  @ApiProperty({ example: 1, required: false })
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  sort_order?: number;
 }
 
 export class PaginatedTemplatesDto {

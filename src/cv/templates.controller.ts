@@ -149,6 +149,10 @@ export class TemplatesController {
     type: DetailedTemplateDto,
   })
   @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Template is private and belongs to another user.',
+  })
+  @ApiResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'Template not found.',
   })
@@ -158,8 +162,13 @@ export class TemplatesController {
   })
   async getTemplateById(
     @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Req() req: AuthenticatedRequest,
   ): Promise<DetailedTemplateDto> {
     this.logger.log(`Request to get template by ID: ${templateId}`);
+    await this.templatesService.assertCanReadTemplate(
+      templateId,
+      req.user.auth0_user_id,
+    );
     return this.templatesService.getTemplateById(templateId);
   }
 
@@ -321,13 +330,22 @@ export class TemplatesController {
     },
   })
   @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Template is private and belongs to another user.',
+  })
+  @ApiResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'Template or thumbnail not found.',
   })
   async getThumbnailUrl(
     @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Req() req: AuthenticatedRequest,
   ): Promise<{ url: string }> {
     this.logger.log(`Request to get thumbnail URL for template: ${templateId}`);
+    await this.templatesService.assertCanReadTemplate(
+      templateId,
+      req.user.auth0_user_id,
+    );
     const url = await this.templatesService.getThumbnailSignedUrl(templateId);
     return { url };
   }
@@ -337,7 +355,7 @@ export class TemplatesController {
   @ApiOperation({
     summary: 'Generate thumbnail for a template',
     description:
-      'Manually trigger thumbnail generation for a template. This is useful for regenerating thumbnails after template updates.',
+      'Manually trigger thumbnail generation for one of your own templates. This is useful for regenerating thumbnails after template updates.',
   })
   @ApiParam({
     name: 'templateId',
@@ -356,6 +374,10 @@ export class TemplatesController {
     },
   })
   @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Only the owner can generate a thumbnail.',
+  })
+  @ApiResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'Template not found.',
   })
@@ -369,8 +391,13 @@ export class TemplatesController {
   })
   async generateThumbnail(
     @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Req() req: AuthenticatedRequest,
   ): Promise<{ message: string; templateId: string }> {
     this.logger.log(`Request to generate thumbnail for template ${templateId}`);
+    await this.templatesService.assertOwnsTemplate(
+      templateId,
+      req.user.auth0_user_id,
+    );
     await this.templatesService.generateAndUploadThumbnail(templateId);
     return {
       message: 'Thumbnail generated successfully',
@@ -395,6 +422,10 @@ export class TemplatesController {
     type: ComposedTemplateDto,
   })
   @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Template is private and belongs to another user.',
+  })
+  @ApiResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'Template not found.',
   })
@@ -408,8 +439,13 @@ export class TemplatesController {
   })
   async composeTemplate(
     @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Req() req: AuthenticatedRequest,
   ): Promise<ComposedTemplateDto> {
     this.logger.log(`Request to compose template ${templateId}`);
+    await this.templatesService.assertCanReadTemplate(
+      templateId,
+      req.user.auth0_user_id,
+    );
     const composed = await this.templatesService.composeTemplate(templateId);
 
     // Map ComposedTemplate to ComposedTemplateDto

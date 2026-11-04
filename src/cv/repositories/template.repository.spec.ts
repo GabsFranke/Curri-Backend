@@ -51,6 +51,57 @@ describe('TemplateRepository', () => {
     expect(dataOf(prisma.template.update)).toEqual({ name: 'Renamed' });
   });
 
+  it('always creates a template private, whatever the input says', async () => {
+    const { prisma, repository } = build();
+
+    await repository.createTemplate('auth0|user-1', {
+      name: 'Mine',
+      style_variables: {} as StyleVariables,
+      // A request body cannot carry this (the DTO refuses it): the cast is the
+      // bypass the repository has to survive.
+      ...({ is_public: true } as object),
+    });
+
+    expect(dataOf(prisma.template.create)).toMatchObject({ is_public: false });
+  });
+
+  it('creates with the content layers the server passes in', async () => {
+    const { prisma, repository } = build();
+
+    await repository.createTemplate('auth0|user-1', {
+      name: 'Mine',
+      style_variables: {} as StyleVariables,
+      layout_html: '<div class="cv-container"></div>',
+      sections: { summary: '<p></p>' },
+      global_css: 'body {}',
+      section_css: { summary: 'p {}' },
+    });
+
+    expect(dataOf(prisma.template.create)).toMatchObject({
+      layout_html: '<div class="cv-container"></div>',
+      sections: { summary: '<p></p>' },
+      global_css: 'body {}',
+      section_css: { summary: 'p {}' },
+    });
+  });
+
+  it('never updates is_public or the content layers', async () => {
+    const { prisma, repository } = build();
+
+    await repository.updateTemplate('t1', 'auth0|user-1', {
+      name: 'Renamed',
+      ...({
+        is_public: true,
+        layout_html: '<script></script>',
+        sections: { summary: '<script></script>' },
+        global_css: 'body {}',
+        section_css: { summary: 'p {}' },
+      } as object),
+    });
+
+    expect(dataOf(prisma.template.update)).toEqual({ name: 'Renamed' });
+  });
+
   it("gives a duplicate no preview_image_url, not the original's key", async () => {
     const { prisma, repository } = build();
     prisma.template.findFirst.mockResolvedValueOnce({

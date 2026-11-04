@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { LoggerService } from '../logger/logger.service';
 import type { StyleVariables } from './style-generation.service';
 import { StyleGenerationService } from './style-generation.service';
+import { lockPage } from './lock-page.util';
 
 @Injectable()
 export class ThumbnailGenerationService {
@@ -57,6 +58,7 @@ export class ThumbnailGenerationService {
       );
       browser = await puppeteer.launch(launchOptions);
       const page = await browser.newPage();
+      await lockPage(page);
 
       // Set viewport to A4 size so content renders correctly
       // We'll resize to thumbnail size using Sharp afterwards
@@ -93,16 +95,21 @@ export class ThumbnailGenerationService {
       });
       await page.emulateMediaType('screen');
 
-      // Try to wait for fonts, but don't block if it fails
+      // Try to wait for fonts, but don't block if it fails. JavaScript is off
+      // (see lockPage), so a setTimeout inside the page would never fire: the
+      // 2 second limit runs here in Node instead.
+      let fontsTimer: NodeJS.Timeout | undefined;
       try {
-        await page.evaluate(() => {
-          return Promise.race([
-            document.fonts.ready,
-            new Promise((resolve) => setTimeout(resolve, 2000)),
-          ]);
-        });
+        await Promise.race([
+          page.evaluate(() => document.fonts.ready.then(() => undefined)),
+          new Promise((resolve) => {
+            fontsTimer = setTimeout(resolve, 2000);
+          }),
+        ]);
       } catch {
         this.logger.warn('Font loading check failed, continuing anyway');
+      } finally {
+        clearTimeout(fontsTimer);
       }
 
       this.logger.log('Generating thumbnail screenshot...');

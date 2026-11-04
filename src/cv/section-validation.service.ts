@@ -4,6 +4,7 @@ import Handlebars from 'handlebars';
 import { zodSchemaToPaths } from '../agent/utils/zod-schema-to-paths';
 import { CvPreviewContentSchema } from '../agent/schemas/cv-preview-content.schema';
 import { AutoFixService } from './auto-fix.service';
+import { findUnsafeMarkup } from './template-safety';
 
 // Compute valid paths once at module load time to avoid performance issues
 let CACHED_VALID_PATHS: string[] | null = null;
@@ -176,6 +177,7 @@ export class SectionValidationService {
     this.validateRuleOfOne(html, errors);
     this.validateDataPaths(html, sectionName, errors);
     this.validateNoInlineStyles(html, errors);
+    errors.push(...findUnsafeMarkup(html));
 
     return {
       isValid: errors.length === 0,

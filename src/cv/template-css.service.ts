@@ -7,6 +7,7 @@ import { PrismaService } from '../database/prisma.service';
 import { CssValidationService } from './css-validation.service';
 import type { StyleVariables } from './style-generation.service';
 import { StyleGenerationService } from './style-generation.service';
+import { findUnsafeStyleValues } from './template-safety';
 
 export interface SetCssResult {
   success: boolean;
@@ -412,11 +413,16 @@ export class TemplateCssService {
 
     // Validate structure using StyleGenerationService
     if (!this.styleGenerationService.isValidStyleVariables(variables)) {
+      // Name the unsafe values when that is the reason, else the structure
+      const unsafe = findUnsafeStyleValues(variables);
       return {
         success: false,
-        errors: [
-          'Invalid style variables structure. Must have typography, colors, and layout sections.',
-        ],
+        errors:
+          unsafe.length > 0
+            ? unsafe
+            : [
+                'Invalid style variables structure. Must have typography, colors, and layout sections.',
+              ],
       };
     }
 

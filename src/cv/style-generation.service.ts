@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { AVAILABLE_FONTS } from '../common/config/fonts';
 import { extractPageMargins } from './style-utils';
+import { findUnsafeStyleValues } from './template-safety';
 
 /** Self-hosted latin woff2 files, populated by scripts/download-fonts.ts. */
 const FONT_DIR = path.join(__dirname, 'assets', 'fonts');
@@ -68,6 +69,12 @@ export class StyleGenerationService {
     const variables = this.flattenStyleVariables(styleVariables);
 
     for (const [key, value] of Object.entries(variables)) {
+      // Bad values may already be stored, so skip them instead of emitting them
+      const unsafe = findUnsafeStyleValues({ [key]: value });
+      if (unsafe.length > 0) {
+        console.warn(`Skipping unsafe style variable: ${unsafe[0]}`);
+        continue;
+      }
       const cssValue = this.toCssValue(value);
       if (cssValue) {
         css += `  --${key}: ${cssValue};\n`;
@@ -151,8 +158,8 @@ export class StyleGenerationService {
       }
     }
 
-    // Everything else is flexible
-    return true;
+    // Everything else is flexible, as long as no value can leave its declaration
+    return findUnsafeStyleValues(variablesObj).length === 0;
   }
 
   /**
@@ -373,7 +380,9 @@ export class StyleGenerationService {
     const variablesCss = this.generateCssFromVariables(styleVariables);
     const a4Constraints = this.generateA4ConstraintCSS(styleVariables);
 
-    return `${fontImports}\n${variablesCss}\n${a4Constraints}\n${baseCss}`;
+    return this.neutraliseStyleClose(
+      `${fontImports}\n${variablesCss}\n${a4Constraints}\n${baseCss}`,
+    );
   }
 
   /**
@@ -386,7 +395,17 @@ export class StyleGenerationService {
     const variablesCss = this.generateCssFromVariables(styleVariables);
     const pageBreakCss = this.generatePageBreakCSS(styleVariables);
 
-    return `${fontImports}\n${variablesCss}\n${pageBreakCss}\n${baseCss}`;
+    return this.neutraliseStyleClose(
+      `${fontImports}\n${variablesCss}\n${pageBreakCss}\n${baseCss}`,
+    );
+  }
+
+  /**
+   * Stored CSS ends up inside a <style> tag, so a literal "</style" would end
+   * the tag. The escaped form is the same text in CSS but is not a tag to the browser.
+   */
+  private neutraliseStyleClose(css: string): string {
+    return css.replace(/<\/style/gi, '<\\/style');
   }
 
   /**

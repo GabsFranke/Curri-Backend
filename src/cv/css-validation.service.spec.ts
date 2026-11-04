@@ -343,4 +343,38 @@ describe('CssValidationService', () => {
       );
     });
   });
+
+  describe('unsafe CSS', () => {
+    it.each([
+      ['@import', '@import url("https://x.test/a.css");'],
+      ['a remote url', '.a { background: url(https://x.test/a.png); }'],
+      ['an escaped url', '.a { background: \\75rl(https://x.test/a.png); }'],
+      [
+        'a style breakout',
+        '.a { color: var(--colors-primary); } /* </style> */',
+      ],
+    ])('reports %s with code UNSAFE_CSS', (_name, css) => {
+      const result = service.validateCss(css, mockStyleVariables);
+      expect(result.isValid).toBe(false);
+      expect(result.errors.some((e) => e.code === 'UNSAFE_CSS')).toBe(true);
+    });
+
+    it('reports the syntax error too when the CSS does not parse', () => {
+      const result = service.validateCss(
+        '.a { background: url(https://x.test/a.png); } }',
+        mockStyleVariables,
+      );
+      const codes = result.errors.map((e) => e.code);
+      expect(codes).toContain('UNSAFE_CSS');
+      expect(codes).toContain('INVALID_CSS_SYNTAX');
+    });
+
+    it('accepts an inline image and a bullet escape', () => {
+      const result = service.validateCss(
+        '.a { background: url(data:image/png;base64,AA); } .b::before { content: "\\2022"; }',
+        mockStyleVariables,
+      );
+      expect(result.errors.filter((e) => e.code === 'UNSAFE_CSS')).toEqual([]);
+    });
+  });
 });

@@ -126,7 +126,7 @@ async function generateSamples() {
   let failed = 0;
 
   try {
-    const all = await templatesService.getAvailableTemplates();
+    const all = await templatesService.getAllTemplatesForScripts();
 
     // --only=<substring> regenerates a single sample without redoing the set.
     const onlyArg = process.argv

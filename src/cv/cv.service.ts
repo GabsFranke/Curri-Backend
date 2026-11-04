@@ -179,12 +179,11 @@ export class CvService {
       `Job context - title: ${job_title}, company: ${company_name}, url: ${job_post_url}`,
     );
     try {
-      const template = await this.templatesService.getTemplateById(template_id);
-      if (!template) {
-        return failure(
-          new NotFoundException(`Template with ID ${template_id} not found.`),
-        );
-      }
+      // Throws NotFound or Forbidden: the catch below turns it into a failure
+      await this.templatesService.assertCanUseTemplate(
+        template_id,
+        auth0_user_id,
+      );
 
       const defaultContent: CvPreviewContentType = {
         about_me: {
@@ -1470,18 +1469,15 @@ export class CvService {
         );
       }
 
-      if (updateDto.template_id) {
-        // Assuming templatesService.getTemplateById throws NotFoundException or returns null
-        const template = await this.templatesService.getTemplateById(
+      // The template the CV already has is not checked again
+      if (
+        updateDto.template_id &&
+        updateDto.template_id !== existingCv.template_id
+      ) {
+        await this.templatesService.assertCanUseTemplate(
           updateDto.template_id,
+          auth0_user_id,
         );
-        if (!template) {
-          return failure(
-            new NotFoundException(
-              `Template with ID ${updateDto.template_id} not found.`,
-            ),
-          );
-        }
       }
 
       const updatedCv = await this.updateGuardedByRevision(
@@ -1539,17 +1535,15 @@ export class CvService {
         );
       }
 
-      if (updateDto.template_id) {
-        const template = await this.templatesService.getTemplateById(
+      // The template the CV already has is not checked again
+      if (
+        updateDto.template_id &&
+        updateDto.template_id !== existingCv.template_id
+      ) {
+        await this.templatesService.assertCanUseTemplate(
           updateDto.template_id,
+          auth0_user_id,
         );
-        if (!template) {
-          return failure(
-            new NotFoundException(
-              `Template with ID ${updateDto.template_id} not found.`,
-            ),
-          );
-        }
       }
 
       // Build update data object with only provided fields
@@ -1803,17 +1797,11 @@ export class CvService {
         customization.template_id !== existingCv.template_id;
 
       // Validate template switch if provided
-      if (customization.template_id) {
-        const newTemplate = await this.prisma.template.findUnique({
-          where: { id: customization.template_id },
-        });
-        if (!newTemplate) {
-          return failure(
-            new NotFoundException(
-              `Template with ID ${customization.template_id} not found.`,
-            ),
-          );
-        }
+      if (customization.template_id && templateChanging) {
+        await this.templatesService.assertCanUseTemplate(
+          customization.template_id,
+          auth0_user_id,
+        );
       }
 
       const dataToUpdate: Prisma.CvMetadataUpdateInput = {

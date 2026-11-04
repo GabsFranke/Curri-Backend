@@ -5,7 +5,7 @@ describe('SetTemplateStylesTool', () => {
   const templateId = '3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e';
   const build = (queue?: CvOperationQueueService) => {
     const templatesService = {
-      getTemplateById: jest.fn().mockResolvedValue({ id: templateId }),
+      assertCanReadTemplate: jest.fn().mockResolvedValue(undefined),
       setTemplateStyles: jest.fn().mockResolvedValue(['modern']),
     };
     const tool = new SetTemplateStylesTool(

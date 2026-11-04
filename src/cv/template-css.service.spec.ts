@@ -163,6 +163,30 @@ describe('TemplateCssService', () => {
         expect(prisma.template.update).not.toHaveBeenCalled();
       });
 
+      it('should return the unsafe values instead of the structure message', async () => {
+        const unsafe = {
+          typography: {},
+          colors: { text: '</style><script>1</script>' },
+          layout: {},
+        } as any;
+        jest.spyOn(prisma.template, 'findUnique').mockResolvedValue({
+          auth0_user_id: mockUserId,
+        } as any);
+        jest
+          .spyOn(styleGenerationService, 'isValidStyleVariables')
+          .mockReturnValue(false);
+
+        const result = await service.setStyleVariables(
+          mockTemplateId,
+          unsafe,
+          mockUserId,
+        );
+
+        expect(result.success).toBe(false);
+        expect(result.errors?.[0]).toContain('colors.text');
+        expect(prisma.template.update).not.toHaveBeenCalled();
+      });
+
       it('should throw ForbiddenException if user does not own template', async () => {
         jest.spyOn(prisma.template, 'findUnique').mockResolvedValue({
           auth0_user_id: 'other-user',

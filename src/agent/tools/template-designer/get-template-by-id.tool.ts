@@ -6,8 +6,6 @@ import {
   GetTemplateByIdDto,
 } from './dto/get-template-by-id.dto';
 
-import { ForbiddenException } from '@nestjs/common';
-
 export class GetTemplateByIdTool extends BaseTemplateDesignerTool {
   constructor(
     templatesService: TemplatesService,
@@ -28,11 +26,11 @@ export class GetTemplateByIdTool extends BaseTemplateDesignerTool {
   }> {
     const { template_id } = args;
 
+    await this.templatesService.assertCanReadTemplate(
+      template_id,
+      this.auth0UserId,
+    );
     const template = await this.templatesService.getTemplateById(template_id);
-
-    if (!template.is_public && template.auth0_user_id !== this.auth0UserId) {
-      throw new ForbiddenException('Template not found or access denied.');
-    }
 
     return {
       template,
