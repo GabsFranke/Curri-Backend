@@ -3,7 +3,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { AVAILABLE_FONTS } from '../common/config/fonts';
 import { extractPageMargins } from './style-utils';
-import { findUnsafeStyleValues } from './template-safety';
+import {
+  findUnsafeStyleValues,
+  hasForbiddenKeySegment,
+} from './template-safety';
+
+const hasOwn = (obj: object, key: string): boolean => Object.hasOwn(obj, key);
 
 /** Self-hosted latin woff2 files, populated by scripts/download-fonts.ts. */
 const FONT_DIR = path.join(__dirname, 'assets', 'fonts');
@@ -99,6 +104,11 @@ export class StyleGenerationService {
     const result: Record<string, string | number> = {};
 
     for (const [key, value] of Object.entries(obj)) {
+      // Stored data may hold keys that were never allowed, so they are skipped here too
+      if (hasForbiddenKeySegment(key)) {
+        console.warn(`Skipping style variable with a forbidden key: ${key}`);
+        continue;
+      }
       const kebabKey = this.toKebabCase(key);
       const fullKey = prefix ? `${prefix}-${kebabKey}` : kebabKey;
 
@@ -150,7 +160,7 @@ export class StyleGenerationService {
     // Must have required top-level keys
     const requiredTopLevel = ['typography', 'colors', 'layout'];
     for (const key of requiredTopLevel) {
-      if (!(key in variablesObj)) {
+      if (!hasOwn(variablesObj, key)) {
         return false;
       }
       if (typeof variablesObj[key] !== 'object' || variablesObj[key] === null) {
@@ -184,30 +194,38 @@ export class StyleGenerationService {
     const result: StyleVariableSection = {};
 
     for (const [key, value] of Object.entries(section)) {
+      // Never walk or assign through __proto__, prototype or constructor
+      if (hasForbiddenKeySegment(key)) {
+        console.warn(`Skipping style variable with a forbidden key: ${key}`);
+        continue;
+      }
       if (key.includes('.')) {
         // Split the key and create nested structure
         const parts = key.split('.');
         let current = result;
+        let reachedParent = true;
 
         for (let i = 0; i < parts.length - 1; i++) {
           const part = parts[i];
-          if (!(part in current)) {
+          if (!hasOwn(current, part)) {
             current[part] = {};
           }
           // If it's already a primitive, skip (don't overwrite)
-          if (typeof current[part] !== 'object' || current[part] === null) {
+          const next = current[part];
+          if (typeof next !== 'object' || next === null) {
             // This key conflicts with an existing primitive - skip the dot-notation version
             // as the nested version should take precedence
+            reachedParent = false;
             break;
           }
-          current = current[part];
+          current = next;
         }
 
         // Only set if we successfully navigated to the parent
-        if (typeof current === 'object' && current !== null) {
+        if (reachedParent) {
           const lastPart = parts[parts.length - 1];
           // Don't overwrite if a nested version already exists
-          if (!(lastPart in current)) {
+          if (!hasOwn(current, lastPart)) {
             current[lastPart] = value;
           }
         }

@@ -6,7 +6,12 @@ import { HandlebarsService } from './handlebars.service';
 import { TemplateCompositionService } from './template-composition.service';
 import { StyleGenerationService } from './style-generation.service';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
-import { findUnsafeCss, sanitizeRenderedHtml } from './template-safety';
+import {
+  findUnsafeCss,
+  findUnsafeHandlebars,
+  findUnsafeMarkup,
+  sanitizeRenderedHtml,
+} from './template-safety';
 
 const templatesDir = path.join(
   __dirname,
@@ -125,6 +130,16 @@ describe('Seed templates survive the render sanitizer', () => {
       expect(sanitized).toContain('data-path=');
       expect(sanitized).toContain('data-deletable-item');
       expect(sanitized).toContain('cv-container');
+    });
+
+    it('has sections and layout that pass the Handlebars and markup checks', () => {
+      const sources = [
+        seed?.layout_html ?? '',
+        ...Object.values(seed?.sections ?? {}),
+      ];
+      expect(sources.length).toBeGreaterThan(1);
+      expect(sources.flatMap((src) => findUnsafeHandlebars(src))).toEqual([]);
+      expect(sources.flatMap((src) => findUnsafeMarkup(src))).toEqual([]);
     });
 
     it('has CSS that passes the CSS check', () => {

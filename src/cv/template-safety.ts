@@ -1,3 +1,4 @@
+import * as Handlebars from 'handlebars';
 import { Parser } from 'htmlparser2';
 import * as postcss from 'postcss';
 import sanitizeHtml from 'sanitize-html';
@@ -89,6 +90,15 @@ export const ALLOWED_TAGS: readonly string[] = [
   'img',
   'details',
   'summary',
+  // old but harmless presentational elements
+  'ins',
+  'del',
+  'label',
+  'center',
+  'font',
+  'big',
+  'tt',
+  'strike',
   // basic SVG shapes
   'svg',
   'g',
@@ -107,6 +117,7 @@ export const ALLOWED_TAGS: readonly string[] = [
   'mask',
   'text',
   'tspan',
+  'pattern',
 ];
 
 const ALLOWED_TAG_SET = new Set(ALLOWED_TAGS);
@@ -121,6 +132,9 @@ const WRAPPER_TAGS = new Set(['html', 'head', 'body', 'title', 'meta']);
  */
 const HANDLEBARS_CONTROL =
   /\{\{!--[\s\S]*?--\}\}|\{\{~?[#/^>!][^}]*\}\}|\{\{~?\s*else\b[^}]*\}\}/g;
+
+/** Exactly one expression, {{x}} or {{{x}}}, with nothing around it. */
+const SINGLE_EXPRESSION = /^(?:\{\{[^{}]+\}\}|\{\{\{[^{}]+\}\}\})$/;
 
 /** A URL with whitespace and control characters removed, lower case. */
 const cleanUrl = (value: string): string =>
@@ -147,8 +161,14 @@ export function findUnsafeMarkup(source: string): string[] {
         );
       },
       onattribute(name: string, value: string) {
-        // Handlebars leftovers such as {{x}} read as attribute names
-        if (/[{}]/.test(name)) return;
+        // Control tags between attributes are blanked before parsing, so a brace
+        // left in a name means an expression is building the name, as in on{{x}}click
+        if (/[{}]/.test(name)) {
+          problems.add(
+            `The attribute name "${name}" on <${currentTag}> contains a Handlebars expression. Handlebars cannot build attribute names: write the name out, and put the expression in the value.`,
+          );
+          return;
+        }
 
         if (name.startsWith('on')) {
           problems.add(
@@ -157,9 +177,12 @@ export function findUnsafeMarkup(source: string): string[] {
           return;
         }
         if (name === 'style') {
-          problems.add(
-            `The style attribute on <${currentTag}> is not allowed. Put styling in the CSS, not inline.`,
-          );
+          // Expressions are removed: the rendered value is checked again by the sanitizer
+          if (isUnsafeInlineStyle(value.replace(/\{\{[^{}]*\}\}/g, ''))) {
+            problems.add(
+              `The style attribute on <${currentTag}> uses something unsafe in its CSS (url(), image-set(), expression(), a comment, an escape or a brace). Remove it, or put the styling in the CSS.`,
+            );
+          }
           return;
         }
         if (name === 'srcset') {
@@ -189,11 +212,11 @@ export function findUnsafeMarkup(source: string): string[] {
             name === 'src' &&
             currentTag === 'img' &&
             url !== '' &&
-            !value.includes('{{') &&
+            !SINGLE_EXPRESSION.test(value.trim()) &&
             !isImageData
           ) {
             problems.add(
-              'An <img> src must be a {{...}} expression (for example {{about_me.photo}}) or a data:image/ URL, not a literal URL.',
+              'An <img> src must be exactly one {{...}} expression (for example {{about_me.photo}}) or a data:image/ URL, not a literal URL and not an expression with text around it.',
             );
           }
         }
@@ -204,6 +227,159 @@ export function findUnsafeMarkup(source: string): string[] {
   parser.write(source.replace(HANDLEBARS_CONTROL, ' '));
   parser.end();
 
+  for (const message of findUnsafeHandlebars(source)) problems.add(message);
+
+  return [...problems];
+}
+
+/**
+ * Helpers an author may call: the Handlebars built-ins they need plus the ones
+ * HandlebarsService registers. A spec keeps this in step with the service.
+ * lookup and log are left out on purpose.
+ */
+export const ALLOWED_HELPERS: readonly string[] = [
+  'each',
+  'if',
+  'unless',
+  'with',
+  'formatDate',
+  'eq',
+  'or',
+  'not',
+  'and',
+  'toLowerCase',
+  'ifHasTechnicalSkills',
+  'render_section',
+  'ordered_sections',
+  'findByProperty',
+  'joinArray',
+];
+
+const ALLOWED_HELPER_SET = new Set(ALLOWED_HELPERS);
+
+/** Names that reach Object.prototype or define accessors when walked. */
+const FORBIDDEN_PATH_SEGMENTS = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  '__defineGetter__',
+  '__defineSetter__',
+  '__lookupGetter__',
+  '__lookupSetter__',
+]);
+
+interface HbsNode {
+  type: string;
+  [key: string]: unknown;
+}
+
+const asNodes = (value: unknown): HbsNode[] =>
+  Array.isArray(value) ? (value as HbsNode[]) : [];
+
+/**
+ * Finds Handlebars that must not be saved: decorators and partials (nested
+ * partials can blow up exponentially, and composition adds its own), paths
+ * that reach the prototype, and helpers that are not registered. Only the
+ * section placeholder {{#> section "key"}}{{/section}} is allowed as a
+ * partial. A parse error gives no messages, since the syntax check reports it.
+ */
+export function findUnsafeHandlebars(source: string): string[] {
+  let ast: HbsNode;
+  try {
+    ast = Handlebars.parse(source) as unknown as HbsNode;
+  } catch {
+    return [];
+  }
+
+  const problems = new Set<string>();
+
+  const checkPath = (node: HbsNode): void => {
+    const parts = Array.isArray(node.parts) ? (node.parts as string[]) : [];
+    for (const part of parts) {
+      if (FORBIDDEN_PATH_SEGMENTS.has(part)) {
+        problems.add(
+          `The expression "${String(node.original)}" uses "${part}", which is not allowed in a template. Remove it.`,
+        );
+      }
+    }
+  };
+
+  const checkValue = (node: HbsNode): void => {
+    if (node.type === 'PathExpression') checkPath(node);
+    else if (node.type === 'SubExpression') visit(node);
+  };
+
+  const checkCall = (node: HbsNode, isBlock: boolean): void => {
+    const path = node.path as HbsNode;
+    const params = asNodes(node.params);
+    const pairs = asNodes((node.hash as HbsNode | undefined)?.pairs);
+    if (path.type === 'PathExpression') checkPath(path);
+    params.forEach(checkValue);
+    pairs.forEach((pair) => checkValue(pair.value as HbsNode));
+
+    const isHelperCall =
+      node.type === 'SubExpression' || params.length > 0 || pairs.length > 0;
+    const name = String(path.original);
+    if (isHelperCall && !ALLOWED_HELPER_SET.has(name)) {
+      problems.add(
+        `The helper "${name}" is not available. ${isBlock ? 'Blocks' : 'Expressions'} with arguments may only use: ${ALLOWED_HELPERS.join(', ')}.`,
+      );
+    }
+  };
+
+  const isSectionPlaceholder = (node: HbsNode): boolean => {
+    const name = node.name as HbsNode;
+    const params = asNodes(node.params);
+    const body = (node.program as HbsNode | undefined)?.body;
+    return (
+      name.type === 'PathExpression' &&
+      name.original === 'section' &&
+      params.length === 1 &&
+      params[0].type === 'StringLiteral' &&
+      asNodes((node.hash as HbsNode | undefined)?.pairs).length === 0 &&
+      asNodes(body).length === 0
+    );
+  };
+
+  const visit = (node: HbsNode | undefined): void => {
+    if (!node) return;
+    switch (node.type) {
+      case 'Program':
+        asNodes(node.body).forEach(visit);
+        break;
+      case 'MustacheStatement':
+      case 'SubExpression':
+        checkCall(node, false);
+        break;
+      case 'BlockStatement':
+        checkCall(node, true);
+        visit(node.program as HbsNode | undefined);
+        visit(node.inverse as HbsNode | undefined);
+        break;
+      case 'Decorator':
+      case 'DecoratorBlock':
+        problems.add(
+          'Handlebars decorators such as {{#*inline}} are not allowed in a template. Remove them.',
+        );
+        break;
+      case 'PartialStatement':
+        problems.add(
+          'Handlebars partials such as {{> name}} are not allowed in a template. Only {{#> section "key"}}{{/section}} is.',
+        );
+        break;
+      case 'PartialBlockStatement':
+        if (!isSectionPlaceholder(node)) {
+          problems.add(
+            'Handlebars partial blocks are not allowed in a template. Only {{#> section "key"}}{{/section}} is.',
+          );
+        }
+        break;
+      default:
+        break;
+    }
+  };
+
+  visit(ast);
   return [...problems];
 }
 
@@ -225,7 +401,9 @@ function decodeCssEscapes(text: string): string {
 
 /** Checks one decoded value or at-rule parameter string. */
 function scanCssText(text: string, problems: Set<string>): void {
-  const decoded = decodeCssEscapes(text.replace(/\/\*[\s\S]*?\*\//g, ''));
+  // Comments are not stripped: postcss already removed the real ones, and a
+  // /* inside a string would hide a live url() from the scan
+  const decoded = decodeCssEscapes(text);
 
   // A url( is fine only when it points at an inline image or an #id
   for (const match of decoded.matchAll(/url\(\s*['"]?\s*(data:image\/|#)?/gi)) {
@@ -290,7 +468,20 @@ export function findUnsafeCss(css: string): string[] {
 }
 
 const STYLE_KEY = /^[\w.-]+$/;
-const STYLE_VALUE_FORBIDDEN = /[<>{};@\\]|\/\*|url\(|expression\(/i;
+const STYLE_VALUE_FORBIDDEN =
+  /[<>{};@\\]|\/\*|url\(|image-set\(|src\(|expression\(/i;
+
+/** Names that reach Object.prototype when a dotted key is walked into an object. */
+const FORBIDDEN_KEY_SEGMENTS = new Set([
+  '__proto__',
+  'prototype',
+  'constructor',
+]);
+
+/** True when any dot-separated segment of a key is a prototype-reaching name. */
+export function hasForbiddenKeySegment(key: string): boolean {
+  return key.split('.').some((segment) => FORBIDDEN_KEY_SEGMENTS.has(segment));
+}
 
 /**
  * Finds style variable keys or values that could break out of a CSS
@@ -315,6 +506,12 @@ export function findUnsafeStyleValues(variables: unknown, path = ''): string[] {
     if (!STYLE_KEY.test(key)) {
       problems.push(
         `Style key "${keyPath}" is not allowed: keys may only contain letters, digits, underscore, dot and hyphen.`,
+      );
+      continue;
+    }
+    if (hasForbiddenKeySegment(key)) {
+      problems.push(
+        `Style key "${keyPath}" is not allowed: a key may not contain __proto__, prototype or constructor.`,
       );
       continue;
     }
@@ -359,6 +556,7 @@ const SVG_TAGS = [
   'mask',
   'text',
   'tspan',
+  'pattern',
 ];
 
 // Lower case: the parser lower-cases names and the HTML parser restores them in <svg>
@@ -400,6 +598,20 @@ const SVG_ATTRIBUTES = [
   'gradientunits',
   'gradienttransform',
   'preserveaspectratio',
+  'text-anchor',
+  'font-size',
+  'font-family',
+  'font-weight',
+  'font-style',
+  'letter-spacing',
+  'fill-opacity',
+  'stroke-opacity',
+  'stroke-miterlimit',
+  'dx',
+  'dy',
+  'rotate',
+  'patternunits',
+  'patterntransform',
 ];
 
 const SVG_PAINT_ATTRIBUTES = ['fill', 'stroke', 'clip-path', 'mask'];
@@ -409,6 +621,21 @@ const IMAGE_DATA_URL = /^data:image\/(jpeg|png|webp|gif|svg\+xml)[;,]/i;
 // What could load something or hide it behind an escape. A backslash covers
 // `\75rl(`, so the check needs no CSS decoding here.
 const UNSAFE_INLINE_STYLE = /[<>{}@\\]|\/\*|url\(|image-set\(|expression\(/i;
+
+/** The one rule for an inline style, used when saving and when rendering. */
+export const isUnsafeInlineStyle = (style: string): boolean =>
+  UNSAFE_INLINE_STYLE.test(style);
+
+const TABLE_PRESENTATION_ATTRIBUTES = [
+  'width',
+  'height',
+  'align',
+  'valign',
+  'border',
+  'cellpadding',
+  'cellspacing',
+  'bgcolor',
+];
 
 /**
  * Sanitizes final rendered HTML, the last step of every server render. It
@@ -422,15 +649,37 @@ export function sanitizeRenderedHtml(html: string): string {
       '*': GLOBAL_ATTRIBUTES,
       a: ['href', 'target', 'rel'],
       img: ['src', 'alt', 'width', 'height'],
-      td: ['colspan', 'rowspan', 'scope', 'headers'],
-      th: ['colspan', 'rowspan', 'scope', 'headers'],
+      td: [
+        'colspan',
+        'rowspan',
+        'scope',
+        'headers',
+        ...TABLE_PRESENTATION_ATTRIBUTES,
+      ],
+      th: [
+        'colspan',
+        'rowspan',
+        'scope',
+        'headers',
+        ...TABLE_PRESENTATION_ATTRIBUTES,
+      ],
+      table: TABLE_PRESENTATION_ATTRIBUTES,
+      tr: TABLE_PRESENTATION_ATTRIBUTES,
+      tbody: TABLE_PRESENTATION_ATTRIBUTES,
+      thead: TABLE_PRESENTATION_ATTRIBUTES,
+      tfoot: TABLE_PRESENTATION_ATTRIBUTES,
+      details: ['open'],
+      ins: ['cite', 'datetime'],
+      del: ['cite', 'datetime'],
+      label: ['for'],
+      font: ['color', 'face', 'size'],
       ol: ['start', 'reversed', 'type'],
       li: ['value'],
       time: ['datetime'],
       blockquote: ['cite'],
       q: ['cite'],
-      col: ['span'],
-      colgroup: ['span'],
+      col: ['span', ...TABLE_PRESENTATION_ATTRIBUTES],
+      colgroup: ['span', ...TABLE_PRESENTATION_ATTRIBUTES],
       ...Object.fromEntries(
         [...SVG_TAGS, ...SVG_CAMEL_CASE_TAGS].map((tag) => [
           tag,
@@ -470,7 +719,7 @@ export function sanitizeRenderedHtml(html: string): string {
         return { tagName, attribs };
       },
       '*': (tagName, attribs) => {
-        if (attribs.style && UNSAFE_INLINE_STYLE.test(attribs.style)) {
+        if (attribs.style && isUnsafeInlineStyle(attribs.style)) {
           delete attribs.style;
         }
         for (const name of SVG_PAINT_ATTRIBUTES) {

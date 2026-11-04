@@ -1,5 +1,8 @@
+import * as Handlebars from 'handlebars';
 import {
+  ALLOWED_HELPERS,
   findUnsafeCss,
+  findUnsafeHandlebars,
   findUnsafeMarkup,
   findUnsafeStyleValues,
   sanitizeRenderedHtml,
@@ -33,7 +36,18 @@ describe('findUnsafeMarkup', () => {
     ],
     ['use', '<svg><use href="#a"></use></svg>'],
     ['style element', '<style>a{color:red}</style>'],
-    ['style attribute', '<div style="color:red">x</div>'],
+    [
+      'unsafe style attribute',
+      '<div style="background:url(https://x.test)">x</div>',
+    ],
+    [
+      'escaped url in style',
+      '<div style="background:\\75rl(https://x.test)">x</div>',
+    ],
+    [
+      'expression() in style',
+      '<div style="width:expression(alert(1))">x</div>',
+    ],
     [
       'srcset',
       '<img srcset="https://x.test/a.png 1x" src="{{about_me.photo}}">',
@@ -80,7 +94,9 @@ describe('findUnsafeMarkup', () => {
   it('names the problem in each message', () => {
     expect(findUnsafeMarkup('<script></script>')[0]).toContain('<script>');
     expect(findUnsafeMarkup('<div onclick="x"></div>')[0]).toContain('onclick');
-    expect(findUnsafeMarkup('<div style="x"></div>')[0]).toContain('CSS');
+    expect(
+      findUnsafeMarkup('<div style="background:url(https://x)"></div>')[0],
+    ).toContain('CSS');
   });
 
   it('catches a handler hidden behind a Handlebars block', () => {
@@ -417,5 +433,354 @@ describe('UpdateCvCustomizationDto style_overrides', () => {
   it('accepts partial overrides', async () => {
     expect(await check({ colors: { text: '#111111' } })).toEqual([]);
     expect(await check({})).toEqual([]);
+  });
+});
+
+describe('findUnsafeMarkup attribute names, img src and inline style', () => {
+  it.each([
+    [
+      'an expression inside an attribute name',
+      '<div on{{x}}click="a()">t</div>',
+    ],
+    ['an expression as an attribute', '<div {{attrs}}>t</div>'],
+    ['a triple expression as an attribute', '<div {{{attrs}}}>t</div>'],
+    [
+      'a literal url with a field appended',
+      '<img src="https://x.test/{{email}}">',
+    ],
+    ['two expressions in img src', '<img src="{{a}}{{b}}">'],
+    ['text before an expression in img src', '<img src="/x/{{a}}">'],
+  ])('refuses %s', (_name, html) => {
+    expect(findUnsafeMarkup(html).length).toBeGreaterThan(0);
+  });
+
+  it('says Handlebars cannot build attribute names', () => {
+    expect(findUnsafeMarkup('<div on{{x}}click="a()">t</div>')[0]).toContain(
+      'Handlebars cannot build attribute names',
+    );
+  });
+
+  it.each([
+    [
+      'control tags between attributes',
+      '<div {{#if x}}class="a"{{/if}} id="b">t</div>',
+    ],
+    [
+      'a triple expression as img src',
+      '<img src="{{{about_me.photo}}}" alt="">',
+    ],
+    [
+      'an expression with spaces around img src',
+      '<img src=" {{about_me.photo}} " alt="">',
+    ],
+    ['a harmless inline style', '<div style="color:red;margin:0 4px">t</div>'],
+    ['an expression in an inline style', '<div style="width:{{pct}}%">t</div>'],
+  ])('keeps %s', (_name, html) => {
+    expect(findUnsafeMarkup(html)).toEqual([]);
+  });
+});
+
+describe('findUnsafeMarkup uses findUnsafeHandlebars', () => {
+  it('reports a partial found by the Handlebars check', () => {
+    expect(findUnsafeMarkup('<p>{{> evil}}</p>').length).toBeGreaterThan(0);
+  });
+});
+
+describe('findUnsafeCss comments and strings', () => {
+  it('sees a url() that a comment opener inside a string would hide', () => {
+    const css = 'a::after { content: "/*" url(https://x.test/a.png) "*/"; }';
+    expect(findUnsafeCss(css).length).toBeGreaterThan(0);
+  });
+
+  it('sees the same url() when the CSS does not parse', () => {
+    const css = 'a::after { content: "/*" url(https://x.test/a.png) "*/" ';
+    expect(findUnsafeCss(css).length).toBeGreaterThan(0);
+  });
+
+  it('refuses a url() inside a comment that does not parse', () => {
+    expect(
+      findUnsafeCss('a { color: red; /* url(https://x.test) */ ').length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('keeps a parseable comment that mentions a url', () => {
+    expect(
+      findUnsafeCss('a { color: red; /* url(https://x.test) */ }'),
+    ).toEqual([]);
+  });
+
+  it('keeps a comment opener inside a harmless string', () => {
+    expect(findUnsafeCss('a::after { content: "/*"; }')).toEqual([]);
+  });
+});
+
+describe('findUnsafeStyleValues prototype keys', () => {
+  it.each([
+    ['a dotted __proto__ key', { colors: { '__proto__.polluted': 'yes' } }],
+    [
+      'a dotted constructor key',
+      { colors: { 'constructor.prototype.x': 'y' } },
+    ],
+    ['a prototype segment in the middle', { colors: { 'a.prototype.b': 'y' } }],
+    ['a bare constructor key', { colors: { constructor: 'y' } }],
+    [
+      'an own __proto__ key from JSON',
+      JSON.parse('{"colors":{"__proto__":{"polluted":"yes"}}}'),
+    ],
+  ])('refuses %s', (_name, variables) => {
+    expect(findUnsafeStyleValues(variables).length).toBeGreaterThan(0);
+  });
+
+  it('keeps keys that only look similar', () => {
+    expect(
+      findUnsafeStyleValues({
+        colors: {
+          proto: '#111',
+          'my.prototypes': '#222',
+          constructors: '#333',
+        },
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['image-set()', 'image-set("a.png" 1x)'],
+    ['src()', 'src("a.png")'],
+  ])('refuses %s in a value', (_name, value) => {
+    expect(
+      findUnsafeStyleValues({ colors: { x: value } }).length,
+    ).toBeGreaterThan(0);
+  });
+});
+
+describe('findUnsafeHandlebars', () => {
+  it.each([
+    ['an inline decorator block', '{{#*inline "p"}}x{{/inline}}{{> p}}'],
+    ['a decorator', '{{*foo}}'],
+    ['a partial', '{{> something}}'],
+    ['a dynamic partial', '{{> (lookup . "k")}}'],
+    ['a partial block that is not section', '{{#> other "x"}}{{/other}}'],
+    ['a section placeholder with a body', '{{#> section "x"}}text{{/section}}'],
+    [
+      'a section placeholder with two params',
+      '{{#> section "x" "y"}}{{/section}}',
+    ],
+    ['a section placeholder with a path param', '{{#> section x}}{{/section}}'],
+    ['__proto__ in an expression', '{{__proto__}}'],
+    ['constructor in a nested path', '{{about_me.constructor.name}}'],
+    ['prototype after this', '{{this.prototype}}'],
+    ['__defineGetter__', '{{a.__defineGetter__}}'],
+    ['__lookupSetter__ in a segment literal', '{{a.[__lookupSetter__]}}'],
+    ['a forbidden segment in a helper param', '{{eq a.constructor "x"}}'],
+    ['a forbidden segment in a hash value', '{{formatDate a x=b.__proto__}}'],
+    [
+      'a forbidden segment in a subexpression',
+      '{{#if (eq a.__proto__ 1)}}x{{/if}}',
+    ],
+    [
+      'a forbidden segment in an else branch',
+      '{{#if a}}x{{else}}{{b.constructor}}{{/if}}',
+    ],
+    ['lookup', '{{lookup a "b"}}'],
+    ['lookup as a subexpression', '{{#if (lookup a "b")}}x{{/if}}'],
+    ['log', '{{log a}}'],
+    ['an unknown helper with params', '{{shout a}}'],
+    ['an unknown helper block with params', '{{#shout a}}x{{/shout}}'],
+    ['an unknown subexpression', '{{#if (shout a)}}x{{/if}}'],
+    ['an unknown helper with only a hash', '{{shout x=1}}'],
+    [
+      'an unknown helper nested in a registered one',
+      '{{formatDate (shout a)}}',
+    ],
+  ])('refuses %s', (_name, source) => {
+    expect(findUnsafeHandlebars(source).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['a bare field', '{{summary}}'],
+    ['a dotted field', '{{about_me.full_name}}'],
+    ['a triple field', '{{{about_me.photo}}}'],
+    [
+      'a context block without params',
+      '{{#about_me}}{{full_name}}{{/about_me}}',
+    ],
+    ['each with else', '{{#each items}}{{this}}{{else}}none{{/each}}'],
+    ['else if', '{{#if a}}1{{else if b}}2{{else}}3{{/if}}'],
+    ['with', '{{#with about_me}}{{full_name}}{{/with}}'],
+    ['unless', '{{#unless a}}x{{/unless}}'],
+    [
+      'registered helpers',
+      '{{formatDate start_date end_date}}{{toLowerCase a}}',
+    ],
+    ['nested subexpressions', '{{#if (and (eq a "x") (not b))}}y{{/if}}'],
+    ['joinArray', '{{joinArray items "span" "c" ", " "items"}}'],
+    [
+      'findByProperty in a subexpression',
+      '{{#with (findByProperty langs "name" "English")}}{{level}}{{/with}}',
+    ],
+    [
+      'ordered_sections in each',
+      '{{#each (ordered_sections "a,b")}}{{key}}{{/each}}',
+    ],
+    ['render_section', '{{#render_section "skills"}}x{{/render_section}}'],
+    ['the section placeholder', '{{#> section "experience"}}{{/section}}'],
+    [
+      '@index and ../ paths',
+      '{{#each a}}{{#each b}}{{@index}}{{../name}}{{/each}}{{/each}}',
+    ],
+    ['a comment', '{{!-- {{> hidden}} --}}x'],
+    ['plain html', '<p>no handlebars</p>'],
+  ])('keeps %s', (_name, source) => {
+    expect(findUnsafeHandlebars(source)).toEqual([]);
+  });
+
+  it('gives no messages for a parse error, the syntax check reports it', () => {
+    expect(findUnsafeHandlebars('{{#if a}}unclosed')).toEqual([]);
+    expect(findUnsafeHandlebars('{{> }}}')).toEqual([]);
+  });
+
+  it('names the problem for an author', () => {
+    expect(findUnsafeHandlebars('{{shout a}}')[0]).toContain('"shout"');
+    expect(findUnsafeHandlebars('{{a.constructor}}')[0]).toContain(
+      '"constructor"',
+    );
+    expect(findUnsafeHandlebars('{{> p}}')[0]).toContain('partial');
+    expect(findUnsafeHandlebars('{{*x}}')[0]).toContain('decorator');
+  });
+
+  it('keeps ALLOWED_HELPERS equal to the helpers HandlebarsService registers', () => {
+    new HandlebarsService();
+    // Built-ins that authors may not use, or that are internal to Handlebars
+    const notForAuthors = new Set([
+      'helperMissing',
+      'blockHelperMissing',
+      'lookup',
+      'log',
+    ]);
+    const registered = Object.keys(Handlebars.helpers)
+      .filter((name) => !notForAuthors.has(name))
+      .sort();
+    expect([...ALLOWED_HELPERS].sort()).toEqual(registered);
+  });
+});
+
+describe('sanitizeRenderedHtml widened allowlist', () => {
+  it.each([
+    ['ins', '<ins>a</ins>'],
+    ['del', '<del>a</del>'],
+    ['label', '<label>a</label>'],
+    ['center', '<center>a</center>'],
+    ['font', '<font>a</font>'],
+    ['big', '<big>a</big>'],
+    ['tt', '<tt>a</tt>'],
+    ['strike', '<strike>a</strike>'],
+  ])('keeps the %s element', (_name, html) => {
+    expect(sanitizeRenderedHtml(html)).toBe(html);
+    expect(findUnsafeMarkup(html)).toEqual([]);
+  });
+
+  it('keeps the svg pattern element', () => {
+    const html =
+      '<svg><defs><pattern id="p" patternUnits="userSpaceOnUse" patternTransform="rotate(45)" width="4" height="4"><rect width="2" height="2" fill="#000"/></pattern></defs><rect width="10" height="10" fill="url(#p)"/></svg>';
+    const out = sanitizeRenderedHtml(html);
+    expect(out).toContain('<pattern');
+    expect(out).toContain('patternunits="userSpaceOnUse"');
+    expect(out).toContain('patterntransform="rotate(45)"');
+    expect(out).toContain('fill="url(#p)"');
+    expect(findUnsafeMarkup(html)).toEqual([]);
+  });
+
+  it('keeps details open', () => {
+    expect(
+      sanitizeRenderedHtml('<details open><summary>s</summary>x</details>'),
+    ).toContain('<details open>');
+  });
+
+  it.each([
+    'table',
+    'tr',
+    'td',
+    'th',
+    'col',
+    'colgroup',
+    'tbody',
+    'thead',
+    'tfoot',
+  ])('keeps presentation attributes on %s', (tag) => {
+    const attrs =
+      'width="10" height="5" align="center" valign="top" border="1" cellpadding="2" cellspacing="3" bgcolor="#eee"';
+    const out = sanitizeRenderedHtml(`<${tag} ${attrs}></${tag}>`);
+    for (const name of [
+      'width',
+      'height',
+      'align',
+      'valign',
+      'border',
+      'cellpadding',
+      'cellspacing',
+      'bgcolor',
+    ]) {
+      expect(out).toContain(`${name}=`);
+    }
+  });
+
+  it('still drops the background attribute, which loads a URL', () => {
+    const out = sanitizeRenderedHtml(
+      '<table background="https://x.test/a.png"><tr><td background="https://x.test/b.png">x</td></tr></table>',
+    );
+    expect(out).not.toMatch(/background|x\.test/);
+  });
+
+  it('keeps cite and datetime on ins and del, and checks the cite scheme', () => {
+    for (const tag of ['ins', 'del']) {
+      const ok = sanitizeRenderedHtml(
+        `<${tag} cite="https://x.test/why" datetime="2024-01-01">a</${tag}>`,
+      );
+      expect(ok).toContain('cite="https://x.test/why"');
+      expect(ok).toContain('datetime="2024-01-01"');
+      const bad = sanitizeRenderedHtml(
+        `<${tag} cite="javascript:alert(1)">a</${tag}>`,
+      );
+      expect(bad).not.toContain('javascript');
+      expect(bad).not.toContain('cite');
+    }
+  });
+
+  it('keeps label for and font color, face and size', () => {
+    expect(sanitizeRenderedHtml('<label for="x">a</label>')).toContain(
+      'for="x"',
+    );
+    const out = sanitizeRenderedHtml(
+      '<font color="#333" face="Inter" size="3">a</font>',
+    );
+    expect(out).toContain('color="#333"');
+    expect(out).toContain('face="Inter"');
+    expect(out).toContain('size="3"');
+  });
+
+  it('keeps the added svg text and paint attributes', () => {
+    const attrs: Record<string, string> = {
+      'text-anchor': 'middle',
+      'font-size': '12',
+      'font-family': 'Inter',
+      'font-weight': '700',
+      'font-style': 'italic',
+      'letter-spacing': '1',
+      'fill-opacity': '0.5',
+      'stroke-opacity': '0.5',
+      'stroke-miterlimit': '4',
+      dx: '1',
+      dy: '2',
+      rotate: '10',
+    };
+    const text = Object.entries(attrs)
+      .map(([k, v]) => `${k}="${v}"`)
+      .join(' ');
+    const out = sanitizeRenderedHtml(
+      `<svg><text x="1" y="2" ${text}>a</text><tspan ${text}>b</tspan><path d="M0 0" ${text}/></svg>`,
+    );
+    for (const [k, v] of Object.entries(attrs)) {
+      expect(out.split(`${k}="${v}"`).length - 1).toBe(3);
+    }
   });
 });

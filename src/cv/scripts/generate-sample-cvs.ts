@@ -9,6 +9,7 @@ import { PdfGenerationService } from '../pdf-generation.service';
 import { StyleGenerationService } from '../style-generation.service';
 import { DEFAULT_PLACEHOLDER_DATA } from '../constants/placeholder-data';
 import { extractPageMargins } from '../style-utils';
+import { lockPage } from '../lock-page.util';
 import type { StyleVariables } from '../style-generation.service';
 
 /**
@@ -94,6 +95,8 @@ async function renderPagePng(
 
   try {
     const page = await browser.newPage();
+    // Same lock as the PDF export: no script and no network. Fonts and photos are data URLs.
+    await lockPage(page);
     await page.setViewport({ width: 794, height: 1123, deviceScaleFactor: 2 });
     // Puppeteer 25 dropped networkidle0 from setContent: wait for load,
     // then for the fonts and images still loading, as networkidle0 did.
