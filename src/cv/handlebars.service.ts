@@ -145,7 +145,18 @@ export class HandlebarsService {
 
         // Check if section has content
         const context = this as Record<string, unknown>;
-        const sectionData = context[sectionKey];
+        let sectionData = context[sectionKey];
+        // A photo alone is not content: an empty about_me stays hidden
+        if (
+          sectionKey === 'about_me' &&
+          typeof sectionData === 'object' &&
+          sectionData !== null &&
+          !Array.isArray(sectionData)
+        ) {
+          sectionData = Object.fromEntries(
+            Object.entries(sectionData).filter(([key]) => key !== 'photo'),
+          );
+        }
 
         const hasContent = (data: unknown): boolean => {
           if (data == null) return false;

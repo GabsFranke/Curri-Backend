@@ -71,3 +71,10 @@ export const CV_SINGLETON_SECTION_KEYS: readonly string[] =
 export const CV_LEAF_FIELDS: readonly string[] = CV_FIELD_PATHS.filter(
   (path) => !path.startsWith('section_metadata.') && !path.endsWith('.*.id'),
 );
+
+/**
+ * The photo field. The app fills it at render from the user's upload; it is
+ * not in the schema so CV-writing tools never see it, and not in
+ * CV_LEAF_FIELDS because a template may have no photo spot.
+ */
+export const CV_PHOTO_FIELD = 'about_me.photo';

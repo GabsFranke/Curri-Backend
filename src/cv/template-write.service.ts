@@ -17,6 +17,7 @@ import type {
 } from './style-generation.service';
 import { StyleGenerationService } from './style-generation.service';
 import { TemplateCheckService } from './template-check.service';
+import { hasPhotoSpot } from './template-binder';
 import { findUnsafeMarkup, findUnsafeStyleValues } from './template-safety';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 
@@ -225,6 +226,15 @@ export class TemplateWriteService {
     if (size > MAX_TEMPLATE_BYTES) {
       throw new BadRequestException(
         `The template would be ${Math.ceil(size / 1024)} KB with this write, over the ${MAX_TEMPLATE_BYTES / 1024} KB limit for a whole template. Shorten ${file} or remove content from other files, then try again.`,
+      );
+    }
+
+    if (data.layout_html !== undefined || data.sections !== undefined) {
+      data.has_photo_spot = hasPhotoSpot(
+        typeof data.layout_html === 'string'
+          ? data.layout_html
+          : template.layout_html,
+        sections,
       );
     }
 

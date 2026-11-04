@@ -1,5 +1,11 @@
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
-import { CV_FIELD_PATHS, CV_LEAF_FIELDS, CV_SECTION_KEYS } from './cv-fields';
+import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
+import {
+  CV_FIELD_PATHS,
+  CV_LEAF_FIELDS,
+  CV_PHOTO_FIELD,
+  CV_SECTION_KEYS,
+} from './cv-fields';
 
 /**
  * Pure parts of the template check: the fixture every template is rendered
@@ -32,6 +38,13 @@ export interface CheckFixture {
   /** Unique value to what it was written to. */
   expected: Record<string, ExpectedValue>;
 }
+
+/**
+ * What the check found of the photo spot. `none`: the template prints no
+ * photo. `ok`: every photo can be seen and edited. The rest fail the check.
+ */
+export type PhotoStatus =
+  'none' | 'ok' | 'hidden' | 'covered' | 'not_editable' | 'as_text';
 
 export interface FieldReport {
   path: string;
@@ -99,6 +112,9 @@ export function buildCheckFixture(): CheckFixture {
   for (const field of CV_LEAF_FIELDS) {
     fill(data, field.split('.'), field, [], next, expected);
   }
+  // Not in `expected`: it is a picture, not a value to find in text
+  const aboutMe = data.about_me as Record<string, unknown>;
+  aboutMe.photo = PLACEHOLDER_PHOTO;
   cachedFixture = { data, expected };
   return cachedFixture;
 }
@@ -174,6 +190,23 @@ export function failureMessage(report: FieldReport): string | null {
       return report.found
         ? `${report.path} is shown but not editable: it sits in a data-editable with data-path "${report.found}", not the path of this field`
         : `${report.path} is shown but not editable: no data-editable element with its data-path surrounds it`;
+  }
+}
+
+/** One instruction for a photo status that fails the check, null for none and ok. */
+export function photoFailureMessage(status: PhotoStatus): string | null {
+  switch (status) {
+    case 'none':
+    case 'ok':
+      return null;
+    case 'hidden':
+      return `The photo (${CV_PHOTO_FIELD}) is on the page but cannot be seen (zero size, display none, visibility hidden, transparent or off the page)`;
+    case 'covered':
+      return `The photo (${CV_PHOTO_FIELD}) is covered by another element that would take a click on it, remove the overlay or give it pointer-events: none`;
+    case 'not_editable':
+      return `The photo (${CV_PHOTO_FIELD}) is shown but not editable: its <img> needs data-editable-image and data-path="${CV_PHOTO_FIELD}"`;
+    case 'as_text':
+      return `The photo (${CV_PHOTO_FIELD}) is printed as text or used outside an <img src>, use it only as <img src="{{${CV_PHOTO_FIELD}}}">`;
   }
 }
 

@@ -198,6 +198,20 @@ export class GcsStorageService implements StorageService {
     }
   }
 
+  async read(filePath: string): Promise<Buffer> {
+    try {
+      const [contents] = await this.storage
+        .bucket(this.bucketName)
+        .file(filePath)
+        .download();
+      return contents;
+    } catch (e: unknown) {
+      const details = e instanceof Error ? e.message : String(e);
+      this.logger.error(`Failed to read ${filePath} from GCS: ${details}`);
+      throw new InternalServerErrorException('GCS file read failed.');
+    }
+  }
+
   async delete(filePath: string): Promise<void> {
     try {
       await this.storage.bucket(this.bucketName).file(filePath).delete();

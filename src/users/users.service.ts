@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { AppUser, Prisma } from '@prisma/client';
 import { LoggerService } from '../logger/logger.service';
@@ -12,6 +12,9 @@ import { WelcomeBonusService } from './welcome-bonus.service';
 import { mergeWith } from 'lodash';
 import { MANUAL_POSTING_SOURCE } from '../jobs/shared/postings/posting.constants';
 import { LangGraphCheckpointerService } from '../agent/services/langgraph-checkpointer.service';
+import type { StorageService } from '../storage/storage.service.interface';
+import { STORAGE_SERVICE } from '../storage/storage.service.interface';
+import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
 
 @Injectable()
 export class UsersService {
@@ -21,6 +24,7 @@ export class UsersService {
     private readonly billingService: BillingService,
     private readonly welcomeBonusService: WelcomeBonusService,
     private readonly checkpointer: LangGraphCheckpointerService,
+    @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
   ) {}
 
   /**
@@ -508,6 +512,9 @@ export class UsersService {
         await this.prisma.jobsFreeMatchClaim.findUnique({
           where: { auth0_user_id: auth0UserId },
         });
+      const photo = user.photo_storage_key
+        ? `data:image/jpeg;base64,${(await this.storage.read(user.photo_storage_key)).toString('base64')}`
+        : null;
 
       return {
         exportDate: new Date().toISOString(),
@@ -518,6 +525,7 @@ export class UsersService {
           preferences: user.preferences,
           termsAcceptedAt: user.terms_accepted_at,
           privacyAcceptedAt: user.privacy_accepted_at,
+          photo,
         },
         profile: profileVersions,
         profileArchive: profileArchive,
@@ -567,6 +575,17 @@ export class UsersService {
     this.logger.log(`Deleting account for Auth0 User ID: ${auth0UserId}`);
     try {
       // Delete in order to respect foreign key constraints
+
+      // Delete every stored file of the user: the photo, any orphan of a
+      // racing upload, and the exported PDFs (they contain the photo). A
+      // failure stops the delete with every row still there, so a retry
+      // finds the files again.
+      const files = await this.storage.listFiles(
+        `users/${sanitizeUserIdForStorage(auth0UserId)}/`,
+      );
+      for (const url of files) {
+        await this.storage.delete(this.storage.getPathFromUrl(url));
+      }
 
       // Delete the LangGraph conversations (thread_id = session id, or curri:<session id>). The
       // checkpoint tables have no key to the session rows and no owner, so

@@ -267,6 +267,19 @@ export class AzureStorageService implements StorageService {
     }
   }
 
+  async read(filePath: string): Promise<Buffer> {
+    try {
+      return await this.blobServiceClient
+        .getContainerClient(this.containerName)
+        .getBlobClient(filePath)
+        .downloadToBuffer();
+    } catch (e: unknown) {
+      const details = e instanceof Error ? e.message : String(e);
+      this.logger.error(`Failed to read ${filePath} from Azure: ${details}`);
+      throw new InternalServerErrorException('Azure file read failed.');
+    }
+  }
+
   async delete(filePath: string): Promise<void> {
     try {
       const containerClient = this.blobServiceClient.getContainerClient(

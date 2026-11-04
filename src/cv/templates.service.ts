@@ -5,6 +5,7 @@ import {
   UnprocessableEntityException,
   ForbiddenException,
   Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -21,6 +22,7 @@ import { StyleGenerationService } from './style-generation.service';
 import type { StyleVariables } from 'src/cv/style-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { HandlebarsService } from './handlebars.service';
+import { UserPhotoService, withPhoto } from './user-photo.service';
 import type { StorageService } from '../storage/storage.service.interface';
 import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
@@ -51,6 +53,8 @@ export class TemplatesService {
     private readonly handlebarsService: HandlebarsService,
     @Inject(STORAGE_SERVICE) private readonly storageService: StorageService,
     private readonly templateCompositionService: TemplateCompositionService,
+    @Inject(forwardRef(() => UserPhotoService))
+    private readonly userPhotoService: UserPhotoService,
   ) {}
 
   async getTemplateById(templateId: string): Promise<DetailedTemplateDto> {
@@ -872,17 +876,29 @@ export class TemplatesService {
    * The template's HTML rendered with the given CV data (the sample data
    * without any), through the same compile the PDF export uses. A template
    * that does not compile or render is the template's fault, so it is a 422.
+   * Given data, the photo is the user's (the placeholder when they have none
+   * or it cannot be read); whatever the request holds for it is overwritten.
    */
   async renderTemplate(
     templateId: string,
+    userId: string,
     data?: Record<string, unknown>,
   ): Promise<{ html: string }> {
     const composed = await this.composeTemplate(templateId);
+    let renderData: Record<string, unknown> = DEFAULT_PLACEHOLDER_DATA;
+    if (data) {
+      let photo: string | null = null;
+      try {
+        photo = await this.userPhotoService.dataUriFor(userId);
+      } catch (error) {
+        this.logger.error(
+          `Could not read the photo of user ${userId}: ${(error as Error).message}`,
+        );
+      }
+      renderData = withPhoto(data, photo);
+    }
     try {
-      const html = this.handlebarsService.compile(
-        composed.html,
-        data ?? DEFAULT_PLACEHOLDER_DATA,
-      );
+      const html = this.handlebarsService.compile(composed.html, renderData);
       return { html };
     } catch (error) {
       const firstLine = (

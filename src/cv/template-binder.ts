@@ -495,3 +495,23 @@ export function bindTemplateSource(source: string): string {
   }
   return out + source.slice(cursor);
 }
+
+/**
+ * The photo field, as CV_PHOTO_FIELD in cv-fields.ts. A literal here: that
+ * file pulls in the agent schemas, and prisma/seed.ts imports this one under
+ * plain ts-node.
+ */
+const PHOTO_IMG = /<img\b[^>]*\bdata-path="about_me\.photo"/;
+
+/**
+ * Whether a template has a photo spot: an <img> the binder ties to the photo
+ * field, in the layout or in any section.
+ */
+export function hasPhotoSpot(
+  layoutHtml: string,
+  sections: Record<string, string>,
+): boolean {
+  return [layoutHtml, ...Object.values(sections)].some((source) =>
+    PHOTO_IMG.test(bindTemplateSource(source)),
+  );
+}

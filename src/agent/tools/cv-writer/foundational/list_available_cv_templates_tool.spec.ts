@@ -55,6 +55,7 @@ describe('ListAvailableCvTemplatesTool', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     );
   };
 

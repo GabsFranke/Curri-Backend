@@ -60,6 +60,7 @@ describe('TemplatesController access', () => {
       {} as never,
       storage as never,
       composition as never,
+      {} as never,
     );
     const generate = jest
       .spyOn(service, 'generateAndUploadThumbnail')
@@ -273,6 +274,7 @@ describe('TemplatesController POST :templateId/render', () => {
       handlebars,
       {} as never,
       composition as never,
+      { dataUriFor: jest.fn().mockResolvedValue(null) } as never,
     );
     const controller = new TemplatesController(service, logger as never);
     return { controller, prisma, composition, logger, handlebars };

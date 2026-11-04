@@ -128,6 +128,10 @@ describe('template check on the seeded templates', () => {
       expect(reports[key].emptyCvRenders).toBe(true);
     });
 
+    it('has no photo spot, and the check says so', () => {
+      expect(reports[key].photo).toBe('none');
+    });
+
     it('shows no field it did not already miss', () => {
       const known = KNOWN_GAPS[key] ?? [];
       expect(gapsOf(key).filter((f) => !known.includes(f))).toEqual([]);

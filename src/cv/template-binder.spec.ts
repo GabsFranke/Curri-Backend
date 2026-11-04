@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { Parser } from 'htmlparser2';
-import { bindTemplateSource } from './template-binder';
+import { bindTemplateSource, hasPhotoSpot } from './template-binder';
 import Handlebars from 'handlebars';
 import { findUnsafeMarkup } from './template-safety';
 import { HandlebarsService } from './handlebars.service';
@@ -435,5 +435,48 @@ describe('bindTemplateSource', () => {
         }),
       ).not.toThrow();
     });
+  });
+});
+
+describe('hasPhotoSpot', () => {
+  it('is true for an img whose src is the photo field', () => {
+    expect(hasPhotoSpot('<img src="{{about_me.photo}}">', {})).toBe(true);
+  });
+
+  it('is true for the photo inside {{#with about_me}}', () => {
+    expect(
+      hasPhotoSpot('{{#with about_me}}<img src="{{photo}}">{{/with}}', {}),
+    ).toBe(true);
+  });
+
+  it('is true when only a section has it', () => {
+    expect(
+      hasPhotoSpot('<div class="cv-container"></div>', {
+        summary: '<p>{{summary}}</p>',
+        about_me: '<img class="me" src="{{about_me.photo}}" alt="">',
+      }),
+    ).toBe(true);
+  });
+
+  it('is false for a template without a photo', () => {
+    expect(
+      hasPhotoSpot('<h1>{{about_me.full_name}}</h1>', {
+        summary: '<img src="{{about_me.logo}}">',
+      }),
+    ).toBe(false);
+  });
+
+  it('is false for the photo in an HTML comment', () => {
+    expect(
+      hasPhotoSpot('<!-- <img src="{{about_me.photo}}"> --><p>x</p>', {}),
+    ).toBe(false);
+  });
+
+  it('is false for the photo printed as text only', () => {
+    expect(hasPhotoSpot('<p>{{about_me.photo}}</p>', {})).toBe(false);
+  });
+
+  it('is false for an empty template', () => {
+    expect(hasPhotoSpot('', {})).toBe(false);
   });
 });

@@ -55,6 +55,7 @@ describe('TemplatesService previews', () => {
       {} as never,
       storage as never,
       {} as never,
+      {} as never,
     );
     return { service, prisma, repository, storage, logger };
   };
@@ -254,6 +255,74 @@ describe('TemplatesService previews', () => {
       expect(createdData(prisma.template.create).preview_image_url).toBeNull();
       expect(storage.copy).not.toHaveBeenCalled();
       expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('has_photo_spot through the repository', () => {
+    const repositoryOver = () => {
+      const create = jest.fn(({ data }: { data: object }) =>
+        Promise.resolve({ id: 'new', ...data }),
+      );
+      const repository = new TemplateRepository({
+        template: { create },
+      } as unknown as PrismaService);
+      return { repository, create };
+    };
+    const created = (create: jest.Mock) =>
+      (create.mock.calls[0] as [{ data: Record<string, unknown> }])[0].data;
+    const dto = (layout_html: string, sections: Record<string, string> = {}) =>
+      ({
+        name: 'T',
+        style_variables: {},
+        layout_html,
+        sections,
+      }) as never;
+
+    it('createTemplate sets it from the layout', async () => {
+      const { repository, create } = repositoryOver();
+      await repository.createTemplate(
+        USER,
+        dto('<img src="{{about_me.photo}}">'),
+      );
+      expect(created(create).has_photo_spot).toBe(true);
+    });
+
+    it('createTemplate sets it from a section', async () => {
+      const { repository, create } = repositoryOver();
+      await repository.createTemplate(
+        USER,
+        dto('<div></div>', { about_me: '<img src="{{about_me.photo}}">' }),
+      );
+      expect(created(create).has_photo_spot).toBe(true);
+    });
+
+    it('createTemplate leaves it false without a photo spot', async () => {
+      const { repository, create } = repositoryOver();
+      await repository.createTemplate(USER, dto('<div>{{summary}}</div>'));
+      expect(created(create).has_photo_spot).toBe(false);
+    });
+
+    it.each([true, false])('duplicateTemplate copies %s', async (value) => {
+      const { service, prisma } = build(
+        (p) => new TemplateRepository(p as PrismaService),
+      );
+      prisma.template.findFirst.mockResolvedValue({
+        ...template(),
+        has_photo_spot: value,
+        styleRelations: [],
+      });
+      prisma.template.create.mockImplementation(({ data }: { data: object }) =>
+        Promise.resolve({ ...data, id: 't2', auth0_user_id: USER }),
+      );
+      prisma.template.findUnique.mockResolvedValue({
+        id: 't2',
+        auth0_user_id: USER,
+        preview_image_url: null,
+      });
+
+      await service.duplicateTemplate('t1', USER);
+
+      expect(created(prisma.template.create).has_photo_spot).toBe(value);
     });
   });
 

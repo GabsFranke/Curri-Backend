@@ -9,6 +9,7 @@ import { StyleGenerationService } from './style-generation.service';
 import { HandlebarsService } from './handlebars.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
+import { UserPhotoService } from './user-photo.service';
 import {
   ConflictException,
   ForbiddenException,
@@ -16,6 +17,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CvStatus, Prisma } from '@prisma/client';
+import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
+import { HandlebarsService as RealHandlebarsService } from './handlebars.service';
 
 describe('CvService - Advanced CV Management', () => {
   let service: CvService;
@@ -92,6 +95,8 @@ describe('CvService - Advanced CV Management', () => {
     cancelPendingGeneration: jest.fn(),
   };
 
+  const mockUserPhotoService = { dataUriFor: jest.fn() };
+
   /** Storage keys are full bucket URLs; their path is what follows the bucket. */
   const BUCKET = 'https://storage.googleapis.com/b/';
   const fromBucketUrl = (url: string) => {
@@ -141,6 +146,7 @@ describe('CvService - Advanced CV Management', () => {
           provide: ThumbnailDebounceService,
           useValue: mockThumbnailDebounceService,
         },
+        { provide: UserPhotoService, useValue: mockUserPhotoService },
       ],
     }).compile();
 
@@ -150,6 +156,7 @@ describe('CvService - Advanced CV Management', () => {
     jest.clearAllMocks();
     // clearAllMocks keeps a rejection an earlier test set
     mockTemplatesService.assertCanUseTemplate.mockResolvedValue(undefined);
+    mockUserPhotoService.dataUriFor.mockResolvedValue(null);
   });
 
   it('should be defined', () => {
@@ -768,6 +775,158 @@ describe('CvService - Advanced CV Management', () => {
         '<p>CV</p>',
         expect.objectContaining({ section_order: ['experience', 'summary'] }),
       );
+    });
+  });
+
+  describe('the user photo in exports and thumbnails', () => {
+    const real = new RealHandlebarsService();
+    const UPLOAD = 'data:image/jpeg;base64,/9j/4AAQ';
+    const WITH_SPOT =
+      '<img src="{{about_me.photo}}"><p>{{about_me.full_name}}</p>';
+    const NO_SPOT = '<p>{{about_me.full_name}}</p>';
+
+    const cvRow = {
+      id: 'cv1',
+      auth0_user_id: 'user123',
+      cv_name: 'My CV',
+      company_name: null,
+      job_title: null,
+      template_id: 't1',
+      preview_content: { about_me: { full_name: 'Ann' } },
+      section_visibility: null,
+      section_order: null,
+      section_metadata: null,
+      style_overrides: null,
+      thumbnail_storage_location_key: null,
+      template: { id: 't1', style_variables: {} },
+    };
+
+    const useTemplate = (html: string) => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cvRow);
+      mockPrismaService.cvMetadata.update.mockResolvedValue({});
+      mockTemplatesService.composeTemplate.mockResolvedValue({
+        html,
+        css: '',
+        variables: {},
+      });
+      (mockTemplatesService as Record<string, jest.Mock>).getBaseCss = jest
+        .fn()
+        .mockResolvedValue('');
+      mockStyleGenerationService.isValidStyleVariables.mockReturnValue(true);
+      mockHandlebarsService.compile.mockImplementation(
+        (template: string, data: unknown) => real.compile(template, data),
+      );
+      mockPdfGenerationService.generatePdf.mockResolvedValue(
+        Buffer.from('pdf'),
+      );
+      mockStorageService.upload.mockImplementation(
+        (_buffer: Buffer, path: string) =>
+          Promise.resolve({ path, url: `${BUCKET}${path}` }),
+      );
+      mockThumbnailGenerationService.generateThumbnail.mockResolvedValue(
+        Buffer.from('webp'),
+      );
+    };
+
+    it('refuses the export with PHOTO_REQUIRED when the placeholder would print', async () => {
+      useTemplate(WITH_SPOT);
+
+      const result = await service.generateAndStorePdf('user123', 'cv1');
+
+      expect(result.success).toBe(false);
+      if (result.success) return;
+      expect(result.error).toBeInstanceOf(ConflictException);
+      expect(result.error.getStatus()).toBe(409);
+      expect(result.error.getResponse()).toEqual({
+        message:
+          'This template has a photo spot. Add a photo before exporting.',
+        code: 'PHOTO_REQUIRED',
+      });
+      expect(mockPdfGenerationService.generatePdf).not.toHaveBeenCalled();
+      expect(mockStorageService.upload).not.toHaveBeenCalled();
+    });
+
+    it("prints the user's photo when there is one", async () => {
+      useTemplate(WITH_SPOT);
+      mockUserPhotoService.dataUriFor.mockResolvedValue(UPLOAD);
+
+      const result = await service.generateAndStorePdf('user123', 'cv1');
+
+      expect(result.success).toBe(true);
+      expect(mockUserPhotoService.dataUriFor).toHaveBeenCalledWith('user123');
+      const html = (
+        mockPdfGenerationService.generatePdf.mock.calls[0] as [string]
+      )[0];
+      expect(html).toContain(`src="${UPLOAD}"`);
+      expect(html).not.toContain(PLACEHOLDER_PHOTO);
+    });
+
+    it('exports a template with no photo spot normally, without a photo', async () => {
+      useTemplate(NO_SPOT);
+
+      const result = await service.generateAndStorePdf('user123', 'cv1');
+
+      expect(result.success).toBe(true);
+      expect(mockPdfGenerationService.generatePdf).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails the export, and never prints the placeholder, when the photo cannot be read', async () => {
+      useTemplate(NO_SPOT);
+      mockUserPhotoService.dataUriFor.mockRejectedValue(
+        new Error('storage down'),
+      );
+
+      const result = await service.generateAndStorePdf('user123', 'cv1');
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error).toBeInstanceOf(InternalServerErrorException);
+      }
+      expect(mockPdfGenerationService.generatePdf).not.toHaveBeenCalled();
+    });
+
+    it("renders the thumbnail with the user's photo", async () => {
+      useTemplate(WITH_SPOT);
+      mockUserPhotoService.dataUriFor.mockResolvedValue(UPLOAD);
+      mockPrismaService.$executeRaw.mockResolvedValue(1);
+
+      const result = await service.generateCvThumbnail('user123', 'cv1');
+
+      expect(result.success).toBe(true);
+      const html = (
+        mockThumbnailGenerationService.generateThumbnail.mock.calls[0] as [
+          string,
+        ]
+      )[0];
+      expect(html).toContain(`src="${UPLOAD}"`);
+    });
+
+    it('shows the placeholder in a thumbnail of a user without a photo', async () => {
+      useTemplate(WITH_SPOT);
+      mockPrismaService.$executeRaw.mockResolvedValue(1);
+
+      await service.generateCvThumbnail('user123', 'cv1');
+
+      const html = (
+        mockThumbnailGenerationService.generateThumbnail.mock.calls[0] as [
+          string,
+        ]
+      )[0];
+      expect(html).toContain(`src="${PLACEHOLDER_PHOTO}"`);
+    });
+
+    it('fails the thumbnail when the photo cannot be read', async () => {
+      useTemplate(WITH_SPOT);
+      mockUserPhotoService.dataUriFor.mockRejectedValue(
+        new Error('storage down'),
+      );
+
+      const result = await service.generateCvThumbnail('user123', 'cv1');
+
+      expect(result.success).toBe(false);
+      expect(
+        mockThumbnailGenerationService.generateThumbnail,
+      ).not.toHaveBeenCalled();
     });
   });
 

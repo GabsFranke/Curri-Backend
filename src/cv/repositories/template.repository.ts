@@ -7,6 +7,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { Template, TemplateStyle, Prisma } from '@prisma/client';
 import { CreateTemplateInput, UpdateTemplateDto } from '../dto/template.dto';
 import { CV_SECTION_KEYS } from '../cv-fields';
+import { hasPhotoSpot } from '../template-binder';
 
 @Injectable()
 export class TemplateRepository {
@@ -30,16 +31,19 @@ export class TemplateRepository {
     auth0_user_id: string | null,
     createTemplateDto: CreateTemplateInput,
   ): Promise<Template> {
+    const layoutHtml =
+      createTemplateDto.layout_html || this.generateDefaultLayout();
+    const sections = createTemplateDto.sections || {};
     const createData: Prisma.TemplateCreateInput = {
       name: createTemplateDto.name,
       description: createTemplateDto.description || null,
       style_variables:
         createTemplateDto.style_variables as unknown as Prisma.JsonObject,
       // Layout layer
-      layout_html:
-        createTemplateDto.layout_html || this.generateDefaultLayout(),
+      layout_html: layoutHtml,
       // Section layer
-      sections: createTemplateDto.sections || {},
+      sections,
+      has_photo_spot: hasPhotoSpot(layoutHtml, sections),
       // Global CSS layer
       global_css: createTemplateDto.global_css || '',
       // Section CSS layer
@@ -295,6 +299,7 @@ export class TemplateRepository {
       sections: originalTemplate.sections as unknown as Prisma.JsonObject,
       global_css: originalTemplate.global_css,
       section_css: originalTemplate.section_css as unknown as Prisma.JsonObject,
+      has_photo_spot: originalTemplate.has_photo_spot,
       // No preview yet: the service copies the original's file to the copy's own path
       preview_image_url: null,
       is_public: false, // Copies are private by default

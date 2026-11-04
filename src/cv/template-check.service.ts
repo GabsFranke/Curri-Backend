@@ -12,6 +12,7 @@ import {
   classifyValue,
   failureMessage,
   isRealItemPath,
+  photoFailureMessage,
   VALUE_PATTERN,
   worstOf,
 } from './template-check.util';
@@ -19,8 +20,10 @@ import type {
   ExpectedValue,
   FieldReport,
   Observation,
+  PhotoStatus,
 } from './template-check.util';
-import { CV_LEAF_FIELDS } from './cv-fields';
+import { CV_LEAF_FIELDS, CV_PHOTO_FIELD } from './cv-fields';
+import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 
 export interface TemplateParts {
   layout_html: string;
@@ -34,6 +37,8 @@ export interface TemplateCheckReport {
   passed: boolean;
   /** One entry per CV field, in the order of CV_LEAF_FIELDS. */
   fields: FieldReport[];
+  /** The photo spot: none when the template has no photo, ok when it works. */
+  photo: PhotoStatus;
   /** One instruction per failure, each naming what to change. */
   missing: string[];
   /** Set when the template does not compile; nothing else is checked then. */
@@ -52,6 +57,7 @@ interface PageFindings {
   scripts: number;
   docWidth: number;
   deletePaths: (string | null)[];
+  photo: PhotoStatus;
 }
 
 const errorLine = (error: unknown) =>
@@ -128,6 +134,7 @@ export class TemplateCheckService {
     const report: TemplateCheckReport = {
       passed: false,
       fields: [],
+      photo: 'none',
       missing: [],
       overflowPx: 0,
       scripts: 0,
@@ -196,6 +203,10 @@ export class TemplateCheckService {
       if (message) report.missing.push(message);
     }
 
+    report.photo = findings.photo;
+    const photoMessage = photoFailureMessage(findings.photo);
+    if (photoMessage) report.missing.push(photoMessage);
+
     if (report.deleteTargets.invalid.length > 0) {
       const shown = [...new Set(report.deleteTargets.invalid)].slice(0, 5);
       report.missing.push(
@@ -205,6 +216,7 @@ export class TemplateCheckService {
 
     report.passed =
       report.fields.every((f) => f.status === 'ok') &&
+      (report.photo === 'none' || report.photo === 'ok') &&
       report.scripts === 0 &&
       report.emptyCvRenders &&
       report.deleteTargets.invalid.length === 0;
@@ -231,7 +243,13 @@ export class TemplateCheckService {
       await page.setContent(html, { waitUntil: 'load' });
       // Runs inside the page: only what is passed in is available there.
       return page.evaluate(
-        async (valuePattern: string, values: string[], width: number) => {
+        async (
+          valuePattern: string,
+          values: string[],
+          width: number,
+          placeholder: string,
+          photoPath: string,
+        ) => {
           await document.fonts.ready;
           const wanted = new Set(values);
           const instances: Record<
@@ -284,9 +302,77 @@ export class TemplateCheckService {
             );
             if (m) inLink.add(m[0].toLowerCase());
           }
+          // The photo: every <img> showing the placeholder. Last, because
+          // the covered test scrolls the page.
+          const photos = Array.from(document.querySelectorAll('img')).filter(
+            (img) => img.getAttribute('src') === placeholder,
+          );
+          let textHasImage = false;
+          const texts = document.createTreeWalker(
+            document.body,
+            NodeFilter.SHOW_TEXT,
+          );
+          while (texts.nextNode()) {
+            const text = texts.currentNode as Text;
+            const tag = text.parentElement?.tagName;
+            if (
+              tag !== 'STYLE' &&
+              tag !== 'SCRIPT' &&
+              text.data.includes('data:image/')
+            ) {
+              textHasImage = true;
+              break;
+            }
+          }
+          const uses = document.body.outerHTML.split(placeholder).length - 1;
+          let photo:
+            'none' | 'ok' | 'hidden' | 'covered' | 'not_editable' | 'as_text' =
+            'ok';
+          if (photos.length === 0 && uses === 0 && !textHasImage) {
+            photo = 'none';
+          } else if (textHasImage || uses > photos.length) {
+            photo = 'as_text';
+          } else if (
+            photos.some((img) => {
+              const rect = img.getBoundingClientRect();
+              return !(
+                rect.width > 0 &&
+                rect.height > 0 &&
+                getComputedStyle(img).visibility === 'visible' &&
+                !faded(img) &&
+                rect.right > 0 &&
+                rect.left < width &&
+                rect.bottom > 0
+              );
+            })
+          ) {
+            photo = 'hidden';
+          } else if (
+            photos.some(
+              (img) =>
+                !img.hasAttribute('data-editable-image') ||
+                img.getAttribute('data-path') !== photoPath,
+            )
+          ) {
+            photo = 'not_editable';
+          } else if (
+            photos.some((img) => {
+              img.scrollIntoView({ block: 'center' });
+              const rect = img.getBoundingClientRect();
+              return (
+                document.elementFromPoint(
+                  rect.left + rect.width / 2,
+                  rect.top + rect.height / 2,
+                ) !== img
+              );
+            })
+          ) {
+            photo = 'covered';
+          }
           return {
             instances,
             inLink: Array.from(inLink),
+            photo,
             scripts: document.querySelectorAll('script').length,
             docWidth: document.documentElement.scrollWidth,
             deletePaths: Array.from(
@@ -297,6 +383,8 @@ export class TemplateCheckService {
         VALUE_PATTERN,
         known,
         CHECK_PAGE_WIDTH,
+        PLACEHOLDER_PHOTO,
+        CV_PHOTO_FIELD,
       );
     });
   }

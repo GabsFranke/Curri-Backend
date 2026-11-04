@@ -1,3 +1,4 @@
+import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 import { CV_LEAF_FIELDS } from './cv-fields';
 import {
   buildCheckFixture,
@@ -5,6 +6,7 @@ import {
   classifyValue,
   failureMessage,
   isRealItemPath,
+  photoFailureMessage,
   worstOf,
 } from './template-check.util';
 
@@ -21,6 +23,13 @@ describe('buildCheckFixture', () => {
     expect(new Set(values).size).toBe(values.length);
     const fields = new Set(Object.values(expected).map((e) => e.field));
     expect([...fields].sort()).toEqual([...CV_LEAF_FIELDS].sort());
+  });
+
+  it('fills the photo with the placeholder, outside the expected values', () => {
+    expect((data.about_me as { photo: string }).photo).toBe(PLACEHOLDER_PHOTO);
+    expect(Object.values(expected).some((e) => e.path.endsWith('photo'))).toBe(
+      false,
+    );
   });
 
   it('writes lower case values, two items in each list', () => {
@@ -170,4 +179,18 @@ describe('isRealItemPath', () => {
     expect(isRealItemPath('nonsense.0')).toBe(false);
     expect(isRealItemPath('experience.{{@index}}')).toBe(false);
   });
+});
+
+describe('photoFailureMessage', () => {
+  it('has no message for none and ok', () => {
+    expect(photoFailureMessage('none')).toBeNull();
+    expect(photoFailureMessage('ok')).toBeNull();
+  });
+
+  it.each(['hidden', 'covered', 'not_editable', 'as_text'] as const)(
+    'gives an instruction naming the photo field for %s',
+    (status) => {
+      expect(photoFailureMessage(status)).toContain('about_me.photo');
+    },
+  );
 });

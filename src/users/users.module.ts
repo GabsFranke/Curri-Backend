@@ -5,6 +5,7 @@ import { DatabaseModule } from '../database/database.module';
 import { LoggerModule } from '../logger/logger.module';
 import { BillingModule } from '../billing/billing.module';
 import { WelcomeBonusService } from './welcome-bonus.service';
+import { StorageModule } from '../storage/storage.module';
 import { LangGraphCheckpointerModule } from '../agent/services/langgraph-checkpointer.module';
 
 @Module({
@@ -13,6 +14,7 @@ import { LangGraphCheckpointerModule } from '../agent/services/langgraph-checkpo
     LoggerModule,
     BillingModule,
     LangGraphCheckpointerModule,
+    StorageModule,
   ],
   controllers: [UsersController],
   providers: [UsersService, WelcomeBonusService],

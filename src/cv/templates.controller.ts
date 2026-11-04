@@ -463,7 +463,11 @@ export class TemplatesController {
       templateId,
       req.user.auth0_user_id,
     );
-    return this.templatesService.renderTemplate(templateId, body.data);
+    return this.templatesService.renderTemplate(
+      templateId,
+      req.user.auth0_user_id,
+      body.data,
+    );
   }
 
   @Get(':templateId/compose')

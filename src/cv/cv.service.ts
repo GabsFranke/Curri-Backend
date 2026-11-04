@@ -18,6 +18,8 @@ import { StyleGenerationService } from './style-generation.service';
 import { TemplatesService } from './templates.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
+import { UserPhotoService, withPhoto } from './user-photo.service';
+import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 import {
   PaginatedCvMetadataListDto,
   UpdateCvMetadataDto,
@@ -84,6 +86,8 @@ export class CvService {
     private readonly thumbnailGenerationService: ThumbnailGenerationService,
     @Inject(forwardRef(() => ThumbnailDebounceService))
     private readonly thumbnailDebounceService: ThumbnailDebounceService,
+    @Inject(forwardRef(() => UserPhotoService))
+    private readonly userPhotoService: UserPhotoService,
   ) {}
 
   compileHtmlWithData(
@@ -1206,12 +1210,17 @@ export class CvService {
         cvMetadata.template_id,
       );
 
-      const cvDataForTemplate = {
-        ...(cvMetadata.preview_content as object),
-        section_visibility: cvMetadata.section_visibility,
-        section_order: cvMetadata.section_order,
-        section_metadata: cvMetadata.section_metadata,
-      };
+      // A failed read throws to the catch below: the export must not print
+      // the placeholder in place of the user's photo
+      const cvDataForTemplate = withPhoto(
+        {
+          ...(cvMetadata.preview_content as object),
+          section_visibility: cvMetadata.section_visibility,
+          section_order: cvMetadata.section_order,
+          section_metadata: cvMetadata.section_metadata,
+        },
+        await this.userPhotoService.dataUriFor(auth0_user_id),
+      );
 
       const compileResult = this.compileHtmlWithData(
         composed.html,
@@ -1221,6 +1230,17 @@ export class CvService {
         return failure(compileResult.error);
       }
       const finalHtml = compileResult.data;
+      // Asks the rendered output, so a hidden section or a stale column
+      // cannot give a wrong answer
+      if (finalHtml.includes(PLACEHOLDER_PHOTO)) {
+        return failure(
+          new ConflictException({
+            message:
+              'This template has a photo spot. Add a photo before exporting.',
+            code: 'PHOTO_REQUIRED',
+          }),
+        );
+      }
 
       // Merge base template styles with CV-specific overrides
       const baseStyles = composed.variables;
@@ -2114,12 +2134,15 @@ export class CvService {
       );
 
       // Prepare CV data for template compilation
-      const cvDataForTemplate = {
-        ...(cvWithTemplate.preview_content as object),
-        section_visibility: cvWithTemplate.section_visibility,
-        section_order: cvWithTemplate.section_order,
-        section_metadata: cvWithTemplate.section_metadata,
-      };
+      const cvDataForTemplate = withPhoto(
+        {
+          ...(cvWithTemplate.preview_content as object),
+          section_visibility: cvWithTemplate.section_visibility,
+          section_order: cvWithTemplate.section_order,
+          section_metadata: cvWithTemplate.section_metadata,
+        },
+        await this.userPhotoService.dataUriFor(auth0_user_id),
+      );
 
       // Compile HTML with CV data
       const compileResult = this.compileHtmlWithData(

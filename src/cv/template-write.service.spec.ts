@@ -143,7 +143,7 @@ describe('TemplateWriteService', () => {
       );
       expect(prisma.template.update).toHaveBeenCalledWith({
         where: { id: ID },
-        data: { layout_html: '<div>new</div>' },
+        data: { layout_html: '<div>new</div>', has_photo_spot: false },
       });
     });
 
@@ -163,6 +163,62 @@ describe('TemplateWriteService', () => {
       expect(
         thumbnails.scheduleTemplateThumbnailGeneration,
       ).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('has_photo_spot', () => {
+    const PHOTO = '<img src="{{about_me.photo}}">';
+
+    it('is set when the layout gets a photo spot, and cleared when it goes', async () => {
+      const { service, prisma } = setup();
+
+      await service.writeFile(ID, USER, 'layout.hbs', `<div>${PHOTO}</div>`);
+      expect(lastUpdate(prisma)).toEqual({
+        layout_html: `<div>${PHOTO}</div>`,
+        has_photo_spot: true,
+      });
+
+      await service.writeFile(ID, USER, 'layout.hbs', '<div>none</div>');
+      expect(lastUpdate(prisma)).toEqual({
+        layout_html: '<div>none</div>',
+        has_photo_spot: false,
+      });
+    });
+
+    it('is set from a section, and cleared when the section loses it', async () => {
+      const { service, prisma } = setup();
+
+      await service.writeFile(ID, USER, 'sections/about_me.hbs', PHOTO);
+      expect(lastUpdate(prisma).has_photo_spot).toBe(true);
+
+      const withSpot = setup(
+        makeRow({ sections: { about_me: PHOTO, summary: '<p>x</p>' } }),
+      );
+      await withSpot.service.writeFile(
+        ID,
+        USER,
+        'sections/about_me.hbs',
+        '<h1>{{about_me.full_name}}</h1>',
+      );
+      expect(lastUpdate(withSpot.prisma).has_photo_spot).toBe(false);
+    });
+
+    it('stays true when another section is rewritten and the layout has the spot', async () => {
+      const { service, prisma } = setup(
+        makeRow({ layout_html: `<div>${PHOTO}</div>` }),
+      );
+
+      await service.writeFile(ID, USER, 'sections/summary.hbs', '<p>new</p>');
+
+      expect(lastUpdate(prisma).has_photo_spot).toBe(true);
+    });
+
+    it('is not touched by a CSS write', async () => {
+      const { service, prisma } = setup();
+
+      await service.writeFile(ID, USER, 'styles.css', '.a { margin: 0; }');
+
+      expect(lastUpdate(prisma)).not.toHaveProperty('has_photo_spot');
     });
   });
 
@@ -239,6 +295,7 @@ describe('TemplateWriteService', () => {
       expect(result).toEqual({ warnings: [] });
       expect(lastUpdate(prisma)).toEqual({
         sections: { summary: '<p>{{summary}}</p>', skills: html },
+        has_photo_spot: false,
       });
     });
 

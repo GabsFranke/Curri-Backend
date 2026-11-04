@@ -70,6 +70,7 @@ describe('CV bulk actions on a real database (5899)', () => {
     {} as never,
     {} as never,
     { cancelPendingGeneration: jest.fn() } as never,
+    {} as never,
   );
   const bulk = new CvBulkService(asService, cvService, logger);
   let templateId = '';

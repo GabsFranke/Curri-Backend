@@ -12,11 +12,13 @@ import { StyleGenerationService } from '../style-generation.service';
 import { HandlebarsService } from '../handlebars.service';
 import { ThumbnailGenerationService } from '../thumbnail-generation.service';
 import { ThumbnailDebounceService } from '../thumbnail-debounce.service';
+import { UserPhotoService } from '../user-photo.service';
 
 const mockStorageService: StorageService = {
   upload: jest.fn(),
   getDownloadUrl: jest.fn(),
   delete: jest.fn(),
+  read: jest.fn(),
   listFiles: jest.fn().mockResolvedValue([]),
   copy: jest.fn(),
   getPathFromUrl: jest.fn((url: string) => url.split('/').slice(4).join('/')), // Mock parsing
@@ -125,6 +127,10 @@ describe('CV Concurrency Integration Tests', () => {
           useValue: {
             debounceThumbnailGeneration: jest.fn(),
           },
+        },
+        {
+          provide: UserPhotoService,
+          useValue: { dataUriFor: jest.fn().mockResolvedValue(null) },
         },
       ],
     }).compile();

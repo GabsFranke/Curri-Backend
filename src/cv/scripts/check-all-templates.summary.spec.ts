@@ -12,6 +12,7 @@ function report(
       { path: 'about_me.name', status: 'ok' },
       ...missing.map((path) => ({ path, status: 'missing' as const })),
     ],
+    photo: 'none',
     missing: missing.map((p) => `show ${p}`),
     overflowPx: 0,
     scripts: 0,

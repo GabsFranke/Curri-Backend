@@ -4,6 +4,7 @@ import type { TemplateCheckReport } from './template-check.service';
 const report: TemplateCheckReport = {
   passed: true,
   fields: [],
+  photo: 'none',
   missing: [],
   overflowPx: 0,
   scripts: 0,

@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UsersService } from './users.service';
+import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 import { UsersController } from './users.controller';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
@@ -73,6 +74,7 @@ describe('Users Integration Tests', () => {
     terms_accepted_at: null,
     privacy_accepted_at: null,
     welcome_bonus_granted: false,
+    photo_storage_key: null,
   };
 
   beforeEach(async () => {
@@ -96,6 +98,7 @@ describe('Users Integration Tests', () => {
           provide: LangGraphCheckpointerService,
           useValue: {},
         },
+        { provide: STORAGE_SERVICE, useValue: {} },
         {
           provide: LoggerService,
           useValue: mockLoggerService,

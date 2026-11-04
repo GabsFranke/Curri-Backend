@@ -1,17 +1,11 @@
 import {
-  BadRequestException,
   Body,
-  CallHandler,
   Controller,
   Delete,
-  ExecutionContext,
   Get,
   HttpCode,
   HttpStatus,
-  Injectable,
-  NestInterceptor,
   Param,
-  PayloadTooLargeException,
   Post,
   Query,
   Res,
@@ -36,8 +30,8 @@ import {
 } from '@nestjs/swagger';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
-import { Observable, catchError, throwError } from 'rxjs';
 import { Public } from '../common/decorators/public.decorator';
+import { ImageTooLargeInterceptor } from '../common/interceptors/image-too-large.interceptor';
 import { SkipThrottleForSsr } from '../common/guards/throttle.guard';
 import { publicJobsTracker } from '../jobs/public/public-throttle.util';
 import { BlogPublishKeyGuard } from './blog-publish-key.guard';
@@ -87,30 +81,6 @@ export const BLOG_PUBLIC_THROTTLE: Parameters<typeof Throttle>[0] = {
     getTracker: publicJobsTracker,
   },
 };
-
-/**
- * Multer answers a file over the size limit with a 413; the API answers
- * every invalid image with a 400.
- */
-@Injectable()
-export class ImageTooLargeInterceptor implements NestInterceptor {
-  intercept(
-    _context: ExecutionContext,
-    next: CallHandler,
-  ): Observable<unknown> {
-    return next
-      .handle()
-      .pipe(
-        catchError((error: unknown) =>
-          throwError(() =>
-            error instanceof PayloadTooLargeException
-              ? new BadRequestException('Each image must be at most 5 MB')
-              : error,
-          ),
-        ),
-      );
-  }
-}
 
 /**
  * The public blog (`/blog`): reads for everyone, and publishing for the
