@@ -1,12 +1,13 @@
 {
   "colors": {
     "text": {
-      "body": "#4A5568",
-      "subtle": "#718096",
-      "headings": "#1A202C"
+      "body": "#26262B",
+      "subtle": "#5A5A62",
+      "headings": "#111114"
     },
     "border": {
-      "separator": "#E2E8F0"
+      "separator": "#B4B4BB",
+      "strong": "#111114"
     },
     "background": {
       "page": "#FFFFFF"
@@ -16,48 +17,55 @@
     "page": {
       "margin_top": "15mm",
       "margin_bottom": "15mm",
-      "margin_left": "15mm",
-      "margin_right": "15mm",
+      "margin_left": "17mm",
+      "margin_right": "17mm",
       "allow_section_breaks": true,
       "allow_item_breaks": false
     },
     "columns": {
-      "gap": "20px",
-      "title_width": "25%",
-      "content_width": "75%"
-    },
-    "margins": {
-      "between_items": "20px",
-      "below_item_title": "4px",
-      "between_list_items": "4px",
-      "below_section_header": "16px"
+      "gap": "7mm",
+      "title_width": "33mm"
     },
     "spacing": {
-      "list_indent": "20px",
-      "bullet_indent": "1.2em",
-      "inline_separator": "8px"
+      "between_sections": "20px",
+      "list_indent": "14px",
+      "bullet_indent": "14px",
+      "inline_separator": "7px",
+      "masthead_gap": "22px"
+    },
+    "margins": {
+      "between_items": "14px",
+      "below_item_title": "2px",
+      "between_list_items": "3px",
+      "below_section_header": "10px"
     }
   },
   "typography": {
     "font_size": {
-      "body_text": "11pt",
-      "item_title": "12pt",
-      "page_title": "28pt",
-      "item_subtitle": "11pt",
-      "page_subtitle": "14pt",
-      "section_header": "12pt"
+      "body_text": "10.5pt",
+      "item_title": "11.5pt",
+      "item_subtitle": "10.5pt",
+      "lede": "11.5pt",
+      "page_title": "38pt",
+      "page_subtitle": "9.5pt",
+      "section_header": "9pt",
+      "meta": "9pt"
     },
     "font_family": {
-      "body": "'Lato', sans-serif",
-      "headings": "'Merriweather', serif"
+      "body": "'Source Serif Pro', serif",
+      "headings": "'Playfair Display', serif"
     },
     "font_weight": {
       "body": "400",
       "emphasis": "700",
-      "headings": "900"
+      "headings": "700"
     },
     "line_spacing": {
-      "paragraph": "1.5"
+      "paragraph": "1.5",
+      "headings": "1.1"
+    },
+    "letter_spacing": {
+      "labels": "0.14em"
     }
   }
 }

@@ -5,17 +5,20 @@ const styleVariables = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'style-variables.json'), 'utf-8'),
 );
 
-// NEW ARCHITECTURE: Layout HTML (structure with section placeholders)
+// Header band with a diagonal cut, then a sidebar column and a main column.
+// Source order is reading order: header, main column, then the sidebar.
 const layoutHtml = `<div class="cv-container">
-  <div class="corner-accent top-right"></div>
-  
   <header class="cv-header">
-    <div class="accent-bar"></div>
-    {{#> section "about_me"}}{{/section}}
+    <div class="header-shape shape-wedge"></div>
+    <div class="header-shape shape-ring"></div>
+    <div class="header-shape shape-disc"></div>
+    <div class="header-content">
+      {{#> section "about_me"}}{{/section}}
+    </div>
   </header>
-  
-  <main class="cv-body">
-    <div class="cv-main">
+
+  <div class="cv-body">
+    <main class="cv-main">
       {{#> section "summary"}}{{/section}}
       {{#> section "experience"}}{{/section}}
       {{#> section "education"}}{{/section}}
@@ -23,198 +26,712 @@ const layoutHtml = `<div class="cv-container">
       {{#> section "awards"}}{{/section}}
       {{#> section "publications"}}{{/section}}
       {{#> section "volunteer_experience"}}{{/section}}
-    </div>
-    
+    </main>
+
     <aside class="cv-sidebar">
       {{#> section "skills"}}{{/section}}
       {{#> section "languages"}}{{/section}}
       {{#> section "certifications"}}{{/section}}
     </aside>
-  </main>
-  
-  <div class="corner-accent bottom-left"></div>
+  </div>
 </div>`;
 
-// NEW ARCHITECTURE: Section content (individual section HTML)
 const sections = {
-  "awards": "<h2 data-editable=\"\" data-path=\"section_metadata.awards.title\">{{section_metadata.awards.title}}</h2>\n{{#each awards}}<div class=\"award-item\" data-deletable-item=\"\">\n  <h3 data-editable=\"\" data-path=\"awards.{{@index}}.name\">{{name}}</h3>\n  <div class=\"awarding-body\" data-editable=\"\" data-path=\"awards.{{@index}}.awarding_body\">{{awarding_body}}</div>\n  <div class=\"award-date\" data-editable=\"\" data-path=\"awards.{{@index}}.date_awarded\">{{date_awarded}}</div>\n</div>{{/each}}",
-  "skills": "<h2 data-editable=\"\" data-path=\"section_metadata.skills.title\">{{section_metadata.skills.title}}</h2>\n{{#if skills.summary_text}}\n<p class=\"skills-summary\" data-editable=\"\" data-path=\"skills.summary_text\">{{skills.summary_text}}</p>\n{{/if}}\n{{#if skills.categorized}}\n{{#each skills.categorized}}\n<div class=\"skill-category\" data-deletable-item=\"\">\n  <h3 class=\"category-name\" data-editable=\"\" data-path=\"skills.categorized.{{@index}}.category_name\">{{category_name}}</h3>\n  <div class=\"skill-list\">\n    {{#each skill_list}}\n    <span class=\"skill-tag\" data-editable=\"\" data-path=\"skills.categorized.{{@../index}}.skill_list.{{@index}}\">{{this}}</span>\n    {{/each}}\n  </div>\n</div>\n{{/each}}\n{{/if}}",
-  "summary": "<h2 data-editable=\"\" data-path=\"section_metadata.summary.title\">{{section_metadata.summary.title}}</h2>\n<p class=\"summary-text\" data-editable=\"\" data-path=\"summary\">{{summary}}</p>",
-  "about_me": "<h1 data-editable=\"\" data-path=\"about_me.full_name\">{{about_me.full_name}}</h1>\n<p class=\"role\" data-editable=\"\" data-path=\"about_me.target_job_title\">{{about_me.target_job_title}}</p>\n<hr class=\"name-divider\">\n\n<div class=\"contact-info\">\n  <div class=\"contact-item\" data-editable=\"\" data-path=\"about_me.email\">{{about_me.email}}</div>\n  <div class=\"contact-item\" data-editable=\"\" data-path=\"about_me.phone\">{{about_me.phone}}</div>\n  <div class=\"contact-item\" data-editable=\"\" data-path=\"about_me.address\">{{about_me.address}}</div>\n  {{#each about_me.links}}<div class=\"contact-item\" data-editable=\"\" data-path=\"about_me.links.{{@index}}.value\" data-deletable-item=\"\">{{value}}</div>{{/each}}\n</div>",
-  "projects": "<h2 data-editable=\"\" data-path=\"section_metadata.projects.title\">{{section_metadata.projects.title}}</h2>\n{{#each projects}}<div class=\"project-item\" data-deletable-item=\"\">\n  <h3 data-editable=\"\" data-path=\"projects.{{@index}}.project_name\">{{project_name}}</h3>\n  {{#if role}}<div class=\"project-role\" data-editable=\"\" data-path=\"projects.{{@index}}.role\">{{role}}</div>{{/if}}\n  {{#if start_date}}<div class=\"date-range\">\n    <span data-editable=\"\" data-path=\"projects.{{@index}}.start_date\">{{start_date}}</span>{{#if end_date}}\n    <span> - </span><span data-editable=\"\" data-path=\"projects.{{@index}}.end_date\">{{end_date}}</span>{{/if}}\n  </div>{{/if}}\n  {{#if project_url}}<div class=\"project-url\">\n    <a href=\"{{project_url}}\" target=\"_blank\" data-editable=\"\" data-path=\"projects.{{@index}}.project_url\">{{project_url}}</a>\n  </div>{{/if}}\n  {{#if repository_url}}<div class=\"repository-url\">\n    <strong>Repository: </strong><a href=\"{{repository_url}}\" target=\"_blank\" data-editable=\"\" data-path=\"projects.{{@index}}.repository_url\">{{repository_url}}</a>\n  </div>{{/if}}\n  {{#if description}}<p class=\"project-description\" data-editable=\"\" data-path=\"projects.{{@index}}.description\">{{description}}</p>{{/if}}\n  {{#if highlights}}<ul class=\"highlights-list\">\n    {{#each highlights}}<li data-deletable-item=\"\" data-path=\"projects.{{@../index}}.highlights.{{@index}}\">\n      <span data-editable=\"\" data-path=\"projects.{{@../index}}.highlights.{{@index}}\">{{this}}</span>\n    </li>{{/each}}\n  </ul>{{/if}}\n  {{#if technologies_used}}<div class=\"technologies-used\">\n    <strong>Technologies: </strong>\n    {{#each technologies_used}}<span class=\"tech-tag\" data-deletable-item=\"\" data-path=\"projects.{{@../index}}.technologies_used.{{@index}}\">\n      <span data-editable=\"\" data-path=\"projects.{{@../index}}.technologies_used.{{@index}}\">{{this}}</span>{{#unless @last}}, {{/unless}}\n    </span>{{/each}}\n  </div>{{/if}}\n</div>{{/each}}",
-  "education": "<h2 data-editable=\"\" data-path=\"section_metadata.education.title\">{{section_metadata.education.title}}</h2>\n{{#each education}}<div class=\"education-item\" data-deletable-item=\"\">\n  <h3 data-editable=\"\" data-path=\"education.{{@index}}.degree_name\">{{degree_name}}</h3>\n  <div class=\"institution-info\">\n    <span class=\"institution\" data-editable=\"\" data-path=\"education.{{@index}}.institution_name\">{{institution_name}}</span>\n    <span class=\"field-of-study\" data-editable=\"\" data-path=\"education.{{@index}}.field_of_study\">{{field_of_study}}</span>\n  </div>\n  <div class=\"date-range\">\n    <span data-editable=\"\" data-path=\"education.{{@index}}.start_date\">{{start_date}}</span>{{#if start_date}}{{#if end_date}}\n    <span> - </span>{{/if}}{{/if}}\n    <span data-editable=\"\" data-path=\"education.{{@index}}.end_date\">{{end_date}}</span>\n  </div>\n  {{#if gpa}}\n  <div class=\"gpa\">\n    <span data-editable=\"\" data-path=\"education.{{@index}}.gpa\">GPA: {{gpa}}</span>\n  </div>\n  {{/if}}\n</div>{{/each}}",
-  "languages": "<h2 data-editable=\"\" data-path=\"section_metadata.languages.title\">{{section_metadata.languages.title}}</h2>\n{{#each languages}}<div class=\"language-item\" data-deletable-item=\"\">\n  <span class=\"language-name\" data-editable=\"\" data-path=\"languages.{{@index}}.language_name\">{{language_name}}</span>\n  <span class=\"language-proficiency\" data-editable=\"\" data-path=\"languages.{{@index}}.proficiency\">{{proficiency}}</span>\n</div>{{/each}}",
-  "experience": "<h2 data-editable=\"\" data-path=\"section_metadata.experience.title\">{{section_metadata.experience.title}}</h2>\n{{#each experience}}<div class=\"experience-item\" data-deletable-item=\"\">\n  <div class=\"timeline-dot\"></div>\n  <div class=\"experience-content\">\n    <h3 data-editable=\"\" data-path=\"experience.{{@index}}.job_title\">{{job_title}}</h3>\n    <div class=\"company-info\">\n      <span class=\"company\" data-editable=\"\" data-path=\"experience.{{@index}}.company_name\">{{company_name}}</span>\n      <span class=\"location\" data-editable=\"\" data-path=\"experience.{{@index}}.location\">{{location}}</span>\n    </div>\n    <div class=\"date-range\">\n      <span data-editable=\"\" data-path=\"experience.{{@index}}.start_date\">{{start_date}}</span>{{#if start_date}}{{#if end_date}}\n      <span> - </span>{{/if}}{{/if}}\n      <span data-editable=\"\" data-path=\"experience.{{@index}}.end_date\">{{end_date}}</span>\n    </div>\n    <p class=\"job-description\" data-editable=\"\" data-path=\"experience.{{@index}}.description\">{{description}}</p>\n  </div>\n</div>{{/each}}",
-  "publications": "<h2 data-editable=\"\" data-path=\"section_metadata.publications.title\">{{section_metadata.publications.title}}</h2>\n{{#each publications}}<div class=\"publication-item\" data-deletable-item=\"\">\n  <h3 data-editable=\"\" data-path=\"publications.{{@index}}.title\">{{title}}</h3>\n  <div class=\"publisher\" data-editable=\"\" data-path=\"publications.{{@index}}.publisher_or_conference\">{{publisher_or_conference}}</div>\n  <div class=\"publication-date\" data-editable=\"\" data-path=\"publications.{{@index}}.publication_date\">{{publication_date}}</div>\n</div>{{/each}}",
-  "certifications": "<h2 data-editable=\"\" data-path=\"section_metadata.certifications.title\">{{section_metadata.certifications.title}}</h2>\n{{#each certifications}}<div class=\"certification-item\" data-deletable-item=\"\">\n  <h3 data-editable=\"\" data-path=\"certifications.{{@index}}.name\">{{name}}</h3>\n  <div class=\"certifying-org\" data-editable=\"\" data-path=\"certifications.{{@index}}.issuing_organization\">{{issuing_organization}}</div>\n  <div class=\"certification-date\" data-editable=\"\" data-path=\"certifications.{{@index}}.date_obtained\">{{date_obtained}}</div>\n</div>{{/each}}",
-  "volunteer_experience": "<h2 data-editable=\"\" data-path=\"section_metadata.volunteer_experience.title\">{{section_metadata.volunteer_experience.title}}</h2>\n{{#each volunteer_experience}}<div class=\"volunteer-item\" data-deletable-item=\"\">\n  <h3 data-editable=\"\" data-path=\"volunteer_experience.{{@index}}.role\">{{role}}</h3>\n  <div class=\"organization\" data-editable=\"\" data-path=\"volunteer_experience.{{@index}}.organization_name\">{{organization_name}}</div>\n  <div class=\"cause\" data-editable=\"\" data-path=\"volunteer_experience.{{@index}}.cause\">{{cause}}</div>\n  <div class=\"date-range\">\n    <span data-editable=\"\" data-path=\"volunteer_experience.{{@index}}.start_date\">{{start_date}}</span>{{#if start_date}}{{#if end_date}}\n    <span> - </span>{{/if}}{{/if}}\n    <span data-editable=\"\" data-path=\"volunteer_experience.{{@index}}.end_date\">{{end_date}}</span>\n  </div>\n  <p class=\"volunteer-description\" data-editable=\"\" data-path=\"volunteer_experience.{{@index}}.description\">{{description}}</p>\n</div>{{/each}}"
+  about_me: `<section class="cv-section about-section">
+  <h1 class="name" data-editable data-path="about_me.full_name">{{about_me.full_name}}</h1>
+  {{#if about_me.target_job_title}}<p class="role" data-editable data-path="about_me.target_job_title">{{about_me.target_job_title}}</p>{{/if}}
+  <ul class="contact-info">
+    {{#if about_me.email}}<li class="contact-item" data-editable data-path="about_me.email">{{about_me.email}}</li>{{/if}}
+    {{#if about_me.phone}}<li class="contact-item" data-editable data-path="about_me.phone">{{about_me.phone}}</li>{{/if}}
+    {{#if about_me.address}}<li class="contact-item" data-editable data-path="about_me.address">{{about_me.address}}</li>{{/if}}
+    {{#each about_me.links}}<li class="contact-item contact-link" data-deletable-item data-path="about_me.links.{{@index}}">{{#if key}}<span class="contact-label" data-editable data-path="about_me.links.{{@index}}.key">{{key}}</span>{{/if}}<span class="contact-value" data-editable data-path="about_me.links.{{@index}}.value">{{value}}</span></li>{{/each}}
+  </ul>
+</section>`,
+
+  summary: `<section class="cv-section summary-section">
+  <h2 data-editable data-path="section_metadata.summary.title">{{section_metadata.summary.title}}</h2>
+  <p class="summary-text" data-editable data-path="summary">{{summary}}</p>
+</section>`,
+
+  experience: `<section class="cv-section experience-section">
+  <h2 data-editable data-path="section_metadata.experience.title">{{section_metadata.experience.title}}</h2>
+  {{#each experience as |job jobIndex|}}
+  <div class="experience-item" data-deletable-item data-path="experience.{{jobIndex}}">
+    <span class="timeline-marker"></span>
+    {{#if job.job_title}}<h3 data-editable data-path="experience.{{jobIndex}}.job_title">{{job.job_title}}</h3>{{/if}}
+    <div class="item-subtitle">
+      {{#if job.company_name}}<span class="company" data-editable data-path="experience.{{jobIndex}}.company_name">{{job.company_name}}</span>{{/if}}
+      {{#if job.location}}<span class="location" data-editable data-path="experience.{{jobIndex}}.location">{{job.location}}</span>{{/if}}
+    </div>
+    {{#if (or job.start_date job.end_date)}}
+    <div class="date-range">
+      {{#if job.start_date}}<span data-editable data-path="experience.{{jobIndex}}.start_date">{{formatDate job.start_date}}</span>{{/if}}{{#if (and job.start_date job.end_date)}}<span class="date-sep"> - </span>{{/if}}{{#if job.end_date}}<span data-editable data-path="experience.{{jobIndex}}.end_date">{{formatDate job.end_date}}</span>{{/if}}
+    </div>
+    {{/if}}
+    {{#if job.description}}<p class="item-description" data-editable data-path="experience.{{jobIndex}}.description">{{job.description}}</p>{{/if}}
+    {{#if job.highlights}}
+    <ul class="highlights-list">
+      {{#each job.highlights as |highlight highlightIndex|}}<li class="highlight-item" data-editable data-deletable-item data-path="experience.{{jobIndex}}.highlights.{{highlightIndex}}">{{highlight}}</li>{{/each}}
+    </ul>
+    {{/if}}
+  </div>
+  {{/each}}
+</section>`,
+
+  education: `<section class="cv-section education-section">
+  <h2 data-editable data-path="section_metadata.education.title">{{section_metadata.education.title}}</h2>
+  {{#each education as |edu eduIndex|}}
+  <div class="education-item" data-deletable-item data-path="education.{{eduIndex}}">
+    {{#if edu.degree_name}}<h3 data-editable data-path="education.{{eduIndex}}.degree_name">{{edu.degree_name}}</h3>{{/if}}
+    <div class="item-subtitle">
+      {{#if edu.institution_name}}<span class="institution" data-editable data-path="education.{{eduIndex}}.institution_name">{{edu.institution_name}}</span>{{/if}}
+      {{#if edu.field_of_study}}<span class="field-of-study" data-editable data-path="education.{{eduIndex}}.field_of_study">{{edu.field_of_study}}</span>{{/if}}
+    </div>
+    <div class="meta-row">
+      {{#if (or edu.start_date edu.end_date)}}
+      <div class="date-range">
+        {{#if edu.start_date}}<span data-editable data-path="education.{{eduIndex}}.start_date">{{formatDate edu.start_date}}</span>{{/if}}{{#if (and edu.start_date edu.end_date)}}<span class="date-sep"> - </span>{{/if}}{{#if edu.end_date}}<span data-editable data-path="education.{{eduIndex}}.end_date">{{formatDate edu.end_date}}</span>{{/if}}
+      </div>
+      {{/if}}
+      {{#if edu.gpa}}<div class="meta-chip"><span class="meta-label">GPA</span><span data-editable data-path="education.{{eduIndex}}.gpa">{{edu.gpa}}</span></div>{{/if}}
+    </div>
+    {{#if edu.description}}<p class="item-description" data-editable data-path="education.{{eduIndex}}.description">{{edu.description}}</p>{{/if}}
+  </div>
+  {{/each}}
+</section>`,
+
+  projects: `<section class="cv-section projects-section">
+  <h2 data-editable data-path="section_metadata.projects.title">{{section_metadata.projects.title}}</h2>
+  {{#each projects as |proj projIndex|}}
+  <div class="project-item" data-deletable-item data-path="projects.{{projIndex}}">
+    {{#if proj.project_name}}<h3 data-editable data-path="projects.{{projIndex}}.project_name">{{proj.project_name}}</h3>{{/if}}
+    {{#if proj.role}}<div class="item-subtitle"><span class="project-role" data-editable data-path="projects.{{projIndex}}.role">{{proj.role}}</span></div>{{/if}}
+    <div class="meta-row">
+      {{#if (or proj.start_date proj.end_date)}}
+      <div class="date-range">
+        {{#if proj.start_date}}<span data-editable data-path="projects.{{projIndex}}.start_date">{{formatDate proj.start_date}}</span>{{/if}}{{#if (and proj.start_date proj.end_date)}}<span class="date-sep"> - </span>{{/if}}{{#if proj.end_date}}<span data-editable data-path="projects.{{projIndex}}.end_date">{{formatDate proj.end_date}}</span>{{/if}}
+      </div>
+      {{/if}}
+    </div>
+    {{#if proj.project_url}}<div class="link-line"><span class="meta-label">Link</span><a href="{{proj.project_url}}" data-editable data-path="projects.{{projIndex}}.project_url">{{proj.project_url}}</a></div>{{/if}}
+    {{#if proj.repository_url}}<div class="link-line"><span class="meta-label">Repo</span><a href="{{proj.repository_url}}" data-editable data-path="projects.{{projIndex}}.repository_url">{{proj.repository_url}}</a></div>{{/if}}
+    {{#if proj.description}}<p class="item-description" data-editable data-path="projects.{{projIndex}}.description">{{proj.description}}</p>{{/if}}
+    {{#if proj.highlights}}
+    <ul class="highlights-list">
+      {{#each proj.highlights as |highlight highlightIndex|}}<li class="highlight-item" data-editable data-deletable-item data-path="projects.{{projIndex}}.highlights.{{highlightIndex}}">{{highlight}}</li>{{/each}}
+    </ul>
+    {{/if}}
+    {{#if proj.technologies_used}}
+    <div class="tech-list">
+      {{#each proj.technologies_used as |tech techIndex|}}<span class="tech-tag" data-editable data-deletable-item data-path="projects.{{projIndex}}.technologies_used.{{techIndex}}">{{tech}}</span>{{/each}}
+    </div>
+    {{/if}}
+  </div>
+  {{/each}}
+</section>`,
+
+  awards: `<section class="cv-section awards-section">
+  <h2 data-editable data-path="section_metadata.awards.title">{{section_metadata.awards.title}}</h2>
+  {{#each awards as |award awardIndex|}}
+  <div class="award-item" data-deletable-item data-path="awards.{{awardIndex}}">
+    {{#if award.name}}<h3 data-editable data-path="awards.{{awardIndex}}.name">{{award.name}}</h3>{{/if}}
+    <div class="item-subtitle">
+      {{#if award.awarding_body}}<span class="awarding-body" data-editable data-path="awards.{{awardIndex}}.awarding_body">{{award.awarding_body}}</span>{{/if}}
+      {{#if award.date_awarded}}<span class="item-date" data-editable data-path="awards.{{awardIndex}}.date_awarded">{{formatDate award.date_awarded}}</span>{{/if}}
+    </div>
+    {{#if award.description}}<p class="item-description" data-editable data-path="awards.{{awardIndex}}.description">{{award.description}}</p>{{/if}}
+  </div>
+  {{/each}}
+</section>`,
+
+  publications: `<section class="cv-section publications-section">
+  <h2 data-editable data-path="section_metadata.publications.title">{{section_metadata.publications.title}}</h2>
+  {{#each publications as |pub pubIndex|}}
+  <div class="publication-item" data-deletable-item data-path="publications.{{pubIndex}}">
+    {{#if pub.title}}<h3 data-editable data-path="publications.{{pubIndex}}.title">{{pub.title}}</h3>{{/if}}
+    <div class="item-subtitle">
+      {{#if pub.publisher_or_conference}}<span class="publisher" data-editable data-path="publications.{{pubIndex}}.publisher_or_conference">{{pub.publisher_or_conference}}</span>{{/if}}
+      {{#if pub.publication_date}}<span class="item-date" data-editable data-path="publications.{{pubIndex}}.publication_date">{{formatDate pub.publication_date}}</span>{{/if}}
+    </div>
+    {{#if pub.url}}<div class="link-line"><span class="meta-label">Read</span><a href="{{pub.url}}" data-editable data-path="publications.{{pubIndex}}.url">{{pub.url}}</a></div>{{/if}}
+    {{#if pub.description}}<p class="item-description" data-editable data-path="publications.{{pubIndex}}.description">{{pub.description}}</p>{{/if}}
+  </div>
+  {{/each}}
+</section>`,
+
+  volunteer_experience: `<section class="cv-section volunteer-section">
+  <h2 data-editable data-path="section_metadata.volunteer_experience.title">{{section_metadata.volunteer_experience.title}}</h2>
+  {{#each volunteer_experience as |vol volIndex|}}
+  <div class="volunteer-item" data-deletable-item data-path="volunteer_experience.{{volIndex}}">
+    {{#if vol.role}}<h3 data-editable data-path="volunteer_experience.{{volIndex}}.role">{{vol.role}}</h3>{{/if}}
+    <div class="item-subtitle">
+      {{#if vol.organization_name}}<span class="organization" data-editable data-path="volunteer_experience.{{volIndex}}.organization_name">{{vol.organization_name}}</span>{{/if}}
+      {{#if vol.cause}}<span class="cause" data-editable data-path="volunteer_experience.{{volIndex}}.cause">{{vol.cause}}</span>{{/if}}
+    </div>
+    {{#if (or vol.start_date vol.end_date)}}
+    <div class="date-range">
+      {{#if vol.start_date}}<span data-editable data-path="volunteer_experience.{{volIndex}}.start_date">{{formatDate vol.start_date}}</span>{{/if}}{{#if (and vol.start_date vol.end_date)}}<span class="date-sep"> - </span>{{/if}}{{#if vol.end_date}}<span data-editable data-path="volunteer_experience.{{volIndex}}.end_date">{{formatDate vol.end_date}}</span>{{/if}}
+    </div>
+    {{/if}}
+    {{#if vol.description}}<p class="item-description" data-editable data-path="volunteer_experience.{{volIndex}}.description">{{vol.description}}</p>{{/if}}
+    {{#if vol.highlights}}
+    <ul class="highlights-list">
+      {{#each vol.highlights as |highlight highlightIndex|}}<li class="highlight-item" data-editable data-deletable-item data-path="volunteer_experience.{{volIndex}}.highlights.{{highlightIndex}}">{{highlight}}</li>{{/each}}
+    </ul>
+    {{/if}}
+  </div>
+  {{/each}}
+</section>`,
+
+  skills: `<section class="cv-section skills-section">
+  <h2 data-editable data-path="section_metadata.skills.title">{{section_metadata.skills.title}}</h2>
+  {{#if skills.summary_text}}<p class="skills-summary" data-editable data-path="skills.summary_text">{{skills.summary_text}}</p>{{/if}}
+  {{#each skills.categorized as |category categoryIndex|}}
+  <div class="skill-category" data-deletable-item data-path="skills.categorized.{{categoryIndex}}">
+    {{#if category.category_name}}<h3 class="category-name" data-editable data-path="skills.categorized.{{categoryIndex}}.category_name">{{category.category_name}}</h3>{{/if}}
+    <div class="skill-list">
+      {{#each category.skill_list as |skill skillIndex|}}<span class="skill-pill" data-editable data-deletable-item data-path="skills.categorized.{{categoryIndex}}.skill_list.{{skillIndex}}">{{skill}}</span>{{/each}}
+    </div>
+  </div>
+  {{/each}}
+</section>`,
+
+  languages: `<section class="cv-section languages-section">
+  <h2 data-editable data-path="section_metadata.languages.title">{{section_metadata.languages.title}}</h2>
+  {{#each languages as |lang langIndex|}}
+  <div class="language-item" data-deletable-item data-path="languages.{{langIndex}}">
+    {{#if lang.language_name}}<span class="language-name" data-editable data-path="languages.{{langIndex}}.language_name">{{lang.language_name}}</span>{{/if}}
+    {{#if lang.proficiency}}<span class="language-proficiency" data-editable data-path="languages.{{langIndex}}.proficiency">{{lang.proficiency}}</span>{{/if}}
+  </div>
+  {{/each}}
+</section>`,
+
+  certifications: `<section class="cv-section certifications-section">
+  <h2 data-editable data-path="section_metadata.certifications.title">{{section_metadata.certifications.title}}</h2>
+  {{#each certifications as |cert certIndex|}}
+  <div class="certification-item" data-deletable-item data-path="certifications.{{certIndex}}">
+    {{#if cert.name}}<h3 data-editable data-path="certifications.{{certIndex}}.name">{{cert.name}}</h3>{{/if}}
+    {{#if cert.issuing_organization}}<div class="item-subtitle"><span class="certifying-org" data-editable data-path="certifications.{{certIndex}}.issuing_organization">{{cert.issuing_organization}}</span></div>{{/if}}
+    {{#if cert.date_obtained}}<div class="cert-meta"><span class="meta-label">Issued</span><span data-editable data-path="certifications.{{certIndex}}.date_obtained">{{formatDate cert.date_obtained}}</span></div>{{/if}}
+    {{#if cert.expiration_date}}<div class="cert-meta"><span class="meta-label">Expires</span><span data-editable data-path="certifications.{{certIndex}}.expiration_date">{{formatDate cert.expiration_date}}</span></div>{{/if}}
+    {{#if cert.credential_id}}<div class="cert-meta"><span class="meta-label">ID</span><span data-editable data-path="certifications.{{certIndex}}.credential_id">{{cert.credential_id}}</span></div>{{/if}}
+    {{#if cert.credential_url}}<div class="cert-meta"><span class="meta-label">Verify</span><a href="{{cert.credential_url}}" data-editable data-path="certifications.{{certIndex}}.credential_url">{{cert.credential_url}}</a></div>{{/if}}
+  </div>
+  {{/each}}
+</section>`,
 };
 
-// NEW ARCHITECTURE: Global CSS (applies to entire template)
-const globalCss = `/* Base Container & Layout */
+const globalCss = `/* Base */
 .cv-container {
-  background: var(--colors-background);
   position: relative;
-  font-family: var(--typography-font-family-body);
+  background: var(--colors-background);
   color: var(--colors-text-body);
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
   line-height: var(--typography-line-height-body);
+  overflow-wrap: break-word;
 }
 
-/* Corner Accents */
-.corner-accent {
-  position: absolute;
-  width: var(--layout-zero);
-  height: var(--layout-zero);
-  border-style: solid;
-}
-
-.corner-accent.top-right {
-  top: 0;
-  right: 0;
-  border-width: var(--layout-zero) var(--layout-corner-accent-size) var(--layout-corner-accent-size) var(--layout-zero);
-  border-color: transparent var(--colors-primary) transparent transparent;
-}
-
-.corner-accent.bottom-left {
-  bottom: 0;
-  left: 0;
-  border-width: var(--layout-corner-accent-size) var(--layout-zero) var(--layout-zero) var(--layout-corner-accent-size);
-  border-color: transparent transparent transparent var(--colors-primary);
-}
-
-/* Header */
+/* Header band: a colour block with a diagonal cut, inside the page margins */
 .cv-header {
-  text-align: center;
-  margin-bottom: var(--layout-spacing-sections);
-  padding: var(--layout-spacing-sections) var(--layout-zero);
-}
-
-.accent-bar {
-  width: var(--layout-accent-bar-width-container);
-  height: var(--layout-accent-bar-horizontal);
+  position: relative;
+  overflow: hidden;
+  margin: var(--layout-zero) var(--layout-zero) var(--layout-spacing-between-sections);
+  padding: var(--layout-padding-header-top) var(--layout-padding-header-side) calc(var(--layout-size-header-cut) + var(--layout-padding-header-bottom));
   background: var(--colors-primary);
-  margin: var(--layout-zero) auto var(--layout-spacing-items);
+  color: var(--colors-text-on-primary);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--layout-size-header-cut)), 0 100%);
 }
 
-/* Two-Column Layout - Inverted */
+.cv-header:not(:has(.cv-section)) {
+  display: none;
+}
+
+.header-shape {
+  position: absolute;
+}
+
+.shape-wedge {
+  top: var(--layout-zero);
+  right: var(--layout-zero);
+  width: var(--layout-size-wedge-width);
+  height: 100%;
+  background: var(--colors-ink);
+  clip-path: polygon(46% 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.shape-ring {
+  top: calc(var(--layout-size-ring) / -3);
+  right: 3%;
+  width: var(--layout-size-ring);
+  height: var(--layout-size-ring);
+  box-sizing: border-box;
+  border: var(--layout-size-accent-width) solid var(--colors-accent);
+  border-radius: 50%;
+}
+
+.shape-disc {
+  bottom: calc(var(--layout-size-header-cut) + var(--layout-padding-header-bottom));
+  right: 11%;
+  width: var(--layout-size-disc);
+  height: var(--layout-size-disc);
+  border-radius: 50%;
+  background: var(--colors-accent);
+}
+
+.header-content {
+  position: relative;
+  max-width: var(--layout-size-header-content-width);
+}
+
+/* Columns */
 .cv-body {
-  display: grid;
-  grid-template-columns: 1.857fr 1fr;
-  gap: var(--layout-spacing-sections);
-  margin-bottom: var(--layout-spacing-sections);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--layout-spacing-column-gap);
 }
 
-/* Typography */
-h1 {
-  font-family: var(--typography-font-family-name);
-  font-size: var(--typography-font-size-name);
-  font-weight: var(--typography-font-weight-name);
-  color: var(--colors-text-primary);
-  margin: var(--layout-zero) var(--layout-zero) var(--layout-spacing-tight);
-  line-height: var(--typography-line-height-headings);
+.cv-main {
+  flex: auto;
+  min-width: var(--layout-zero);
 }
 
-.role {
-  font-family: var(--typography-font-family-headings);
-  font-size: var(--typography-font-size-role);
-  font-weight: var(--typography-font-weight-role);
-  color: var(--colors-text-role);
-  margin: var(--layout-zero) var(--layout-zero) var(--layout-spacing-items);
+.cv-sidebar {
+  order: -1;
+  flex: none;
+  width: var(--layout-size-sidebar-width);
+  box-sizing: border-box;
+  padding: var(--layout-padding-sidebar);
+  background: var(--colors-background-subtle);
+  border-top: var(--layout-size-accent-width) solid var(--colors-primary);
+  border-radius: var(--layout-border-radius);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  font-size: var(--typography-font-size-small);
 }
 
-.name-divider {
-  width: var(--layout-name-divider-width);
-  height: var(--layout-accent-bar-horizontal);
-  background: var(--colors-primary);
-  border: none;
-  margin: var(--layout-spacing-items) auto var(--layout-zero);
+/* No sidebar sections: the main column takes the full width */
+.cv-sidebar:not(:has(.cv-section)) {
+  display: none;
+}
+
+.cv-section {
+  margin: var(--layout-zero) var(--layout-zero) var(--layout-spacing-between-sections);
+}
+
+.cv-main .cv-section:last-of-type,
+.cv-sidebar .cv-section:last-of-type {
+  margin-bottom: var(--layout-zero);
+}
+
+/* Type */
+h1, h2, h3, p, ul {
+  margin: var(--layout-zero);
+  padding: var(--layout-zero);
 }
 
 h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--layout-size-title-gap);
+  margin-bottom: var(--layout-spacing-below-section-title);
   font-family: var(--typography-font-family-headings);
-  font-size: var(--typography-font-size-section-headers);
+  font-size: var(--typography-font-size-section-title);
   font-weight: var(--typography-font-weight-headings);
-  color: var(--colors-text-primary);
-  text-transform: uppercase;
-  letter-spacing: var(--typography-letter-spacing-headings);
-  margin: var(--layout-zero) var(--layout-zero) var(--layout-spacing-items);
   line-height: var(--typography-line-height-headings);
+  letter-spacing: var(--typography-letter-spacing-headings);
+  text-transform: uppercase;
+  color: var(--colors-text-headings);
+}
+
+h2::before {
+  content: '';
+  flex: none;
+  width: var(--layout-size-title-marker);
+  height: var(--layout-size-title-marker);
+  background: var(--colors-primary);
+  transform: rotate(45deg);
+}
+
+h2::after {
+  content: '';
+  flex: auto;
+  border-top: var(--layout-size-rule-width) solid var(--colors-border-strong);
 }
 
 h3 {
   font-family: var(--typography-font-family-headings);
-  font-size: var(--typography-font-size-subheaders);
+  font-size: var(--typography-font-size-item-title);
   font-weight: var(--typography-font-weight-headings);
-  color: var(--colors-text-primary);
-  margin: var(--layout-zero) var(--layout-zero) var(--layout-spacing-tight);
   line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-headings);
 }
 
 p {
   font-size: var(--typography-font-size-body);
-  margin: var(--layout-zero) var(--layout-zero) var(--layout-spacing-items);
   color: var(--colors-text-body);
 }
 
-/* Common Elements */
-.date-range {
-  font-size: var(--typography-font-size-small);
+a {
   color: var(--colors-text-muted);
-  margin-bottom: var(--layout-spacing-tight);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
 }
 
-/* Global spacing improvements for all arrays and sections */
-article,
-.project-item,
-.certification-item,
-.award-item,
-.publication-item,
-.volunteer-item {
-  margin-bottom: calc(var(--layout-spacing-items) * 1.5);
+.item-subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--layout-spacing-chip-gap);
+  margin-top: var(--layout-spacing-inside-item);
+  font-size: var(--typography-font-size-item-subtitle);
+  line-height: var(--typography-line-height-compact);
+  color: var(--colors-text-muted);
 }
 
-article:last-child,
-.project-item:last-child,
-.certification-item:last-child,
-.award-item:last-child,
-.publication-item:last-child,
-.volunteer-item:last-child {
+.item-subtitle > span:first-child {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-primary);
+}
+
+.item-subtitle > span + span::before {
+  content: '\\00b7';
+  margin-right: var(--layout-spacing-chip-gap);
+  color: var(--colors-text-muted);
+}
+
+.item-date {
+  font-size: var(--typography-font-size-meta);
+}
+
+.item-description {
+  margin-top: var(--layout-spacing-inside-item);
+}
+
+.meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--layout-spacing-chip-gap);
+  margin-top: var(--layout-spacing-chip-gap);
+}
+
+.meta-row:not(:has(*)) {
+  display: none;
+}
+
+.date-range,
+.meta-chip {
+  display: inline-block;
+  padding: var(--layout-padding-chip-vertical) var(--layout-padding-chip-horizontal);
+  border: var(--layout-size-rule-width) solid var(--colors-border-strong);
+  border-radius: var(--layout-pill-radius);
+  background: var(--colors-background);
+  font-size: var(--typography-font-size-meta);
+  font-weight: var(--typography-font-weight-emphasis);
+  line-height: var(--typography-line-height-compact);
+  color: var(--colors-ink);
+  white-space: nowrap;
+}
+
+.experience-item .date-range,
+.volunteer-item .date-range {
+  margin-top: var(--layout-spacing-chip-gap);
+}
+
+.meta-label {
+  margin-right: var(--layout-spacing-chip-gap);
+  font-size: var(--typography-font-size-label);
+  font-weight: var(--typography-font-weight-headings);
+  letter-spacing: var(--typography-letter-spacing-labels);
+  text-transform: uppercase;
+  color: var(--colors-text-muted);
+}
+
+.link-line {
+  margin-top: var(--layout-spacing-inside-item);
+  font-size: var(--typography-font-size-meta);
+  line-height: var(--typography-line-height-compact);
+}
+
+.highlights-list {
+  list-style: none;
+  margin-top: var(--layout-spacing-chip-gap);
+}
+
+.highlight-item {
+  position: relative;
+  padding-left: var(--layout-padding-list-indent);
+  margin-bottom: var(--layout-spacing-between-bullets);
+}
+
+.highlight-item:last-child {
   margin-bottom: var(--layout-zero);
 }
 
-/* Responsive Design */
-@media (max-width: 768px) {
-  .cv-body {
-    grid-template-columns: 1fr;
-  }
+.highlight-item::before {
+  content: '';
+  position: absolute;
+  left: var(--layout-zero);
+  top: calc((1em * var(--typography-line-height-body) - var(--layout-size-bullet)) / 2);
+  width: var(--layout-size-bullet);
+  height: var(--layout-size-bullet);
+  background: var(--colors-primary);
+  transform: rotate(45deg);
+}
+
+.education-item,
+.award-item,
+.publication-item,
+.experience-item,
+.volunteer-item,
+.project-item,
+.certification-item,
+.language-item,
+.skill-category {
+  margin-bottom: var(--layout-spacing-between-items);
+}
+
+.education-item:last-child,
+.award-item:last-child,
+.publication-item:last-child,
+.volunteer-item:last-child,
+.project-item:last-child,
+.certification-item:last-child,
+.language-item:last-child,
+.skill-category:last-child {
+  margin-bottom: var(--layout-zero);
 }`;
 
-// NEW ARCHITECTURE: Section-specific CSS
 const sectionCss = {
-  "skills": "/* Skills Section Styling */\n.skills-summary {\n  font-size: var(--typography-font-size-body);\n  line-height: var(--typography-line-height-body);\n  margin-bottom: var(--layout-spacing-items);\n}\n\n.skill-category {\n  margin-bottom: var(--layout-spacing-items);\n}\n\n.category-name {\n  font-family: var(--typography-font-family-headings);\n  font-size: var(--typography-font-size-subheaders);\n  font-weight: var(--typography-font-weight-headings);\n  color: var(--colors-text-primary);\n  margin-bottom: var(--layout-spacing-tight);\n}\n\n.skill-list {\n  display: flex;\n  flex-wrap: wrap;\n  gap: var(--layout-spacing-tight);\n}\n\n.skill-tag {\n  display: inline-block;\n  padding: var(--layout-spacing-tight) var(--layout-spacing-items);\n  background: var(--colors-background-subtle);\n  border: 1px solid var(--colors-border);\n  border-radius: var(--layout-border-radius);\n  font-size: var(--typography-font-size-small);\n  color: var(--colors-text-body);\n}\n\n/* Add proper bottom spacing between skill categories */\n.skill-category:not(:last-child) {\n  margin-bottom: calc(var(--layout-spacing-items) * 1.5);\n}",
-  "about_me": "/* About Me Section Styling */\n.role {\n  color: var(--colors-text-role);\n  font-size: var(--typography-font-size-role);\n  font-weight: var(--typography-font-weight-role);\n  margin-bottom: var(--layout-spacing-items);\n}\n\n.name-divider {\n  border: none;\n  height: var(--layout-accent-bar-horizontal);\n  background-color: var(--colors-primary);\n  width: var(--layout-name-divider-width);\n  margin: var(--layout-spacing-tight) auto var(--layout-spacing-items);\n}\n\n.contact-info {\n  margin-top: var(--layout-spacing-items);\n  display: flex;\n  flex-wrap: wrap;\n  gap: var(--layout-spacing-items);\n  justify-content: center;\n}\n\n.contact-item {\n  color: var(--colors-text-muted);\n  font-size: var(--typography-font-size-small);\n}",
-  "education": "/* Education Section Styling */\n.education-item {\n  margin-bottom: calc(var(--layout-spacing-items) * 1.5);\n  padding-bottom: var(--layout-spacing-items);\n  border-bottom: 1px solid var(--colors-border);\n}\n\n.education-item:last-child {\n  border-bottom: none;\n  margin-bottom: var(--layout-zero);\n}\n\n.institution-info {\n  display: flex;\n  gap: var(--layout-spacing-tight);\n  margin-bottom: var(--layout-spacing-tight);\n}\n\n.institution {\n  font-weight: 600;\n  color: var(--colors-text-primary);\n}\n\n.field-of-study {\n  color: var(--colors-text-muted);\n}\n\n.gpa {\n  font-size: var(--typography-font-size-small);\n  color: var(--colors-text-muted);\n}",
-  "languages": "/* Languages Section Styling */\n.language-item {\n  display: flex;\n  flex-direction: column;\n  margin-bottom: var(--layout-spacing-items);\n  padding-left: var(--layout-spacing-tight);\n  position: relative;\n}\n\n.language-item::before {\n  content: '';\n  position: absolute;\n  left: var(--layout-zero);\n  top: var(--layout-zero);\n  width: var(--layout-accent-bar-width);\n  height: var(--layout-corner-accent-size);\n  background-color: var(--colors-primary);\n  border-radius: var(--layout-border-radius);\n}\n\n.language-name {\n  color: var(--colors-text-primary);\n  font-weight: 500;\n  margin-bottom: var(--layout-spacing-tight);\n}\n\n.language-proficiency {\n  color: var(--colors-text-muted);\n  font-size: var(--typography-font-size-small);\n}",
-  "experience": "/* Experience Section Styling */\n.experience-item {\n  position: relative;\n  padding-left: var(--layout-spacing-items);\n  margin-bottom: var(--layout-spacing-items);\n  border-left: var(--layout-accent-bar-width) solid var(--colors-primary);\n}\n\n.timeline-dot {\n  position: absolute;\n  left: calc(var(--layout-accent-bar-width) / 2 * -1);\n  top: var(--layout-zero);\n  width: var(--layout-circle-diameter);\n  height: var(--layout-circle-diameter);\n  border-radius: 50%;\n  background: var(--colors-primary);\n  border: 2px solid var(--colors-background);\n  transform: translateX(-50%);\n}\n\n.experience-content {\n  margin-left: var(--layout-spacing-items);\n}\n\n.company-info {\n  display: flex;\n  gap: var(--layout-spacing-tight);\n  margin-bottom: var(--layout-spacing-tight);\n}\n\n.company {\n  font-weight: 600;\n  color: var(--colors-text-primary);\n}\n\n.location {\n  color: var(--colors-text-muted);\n}\n\n.job-description {\n  margin-bottom: var(--layout-spacing-tight);\n}\n\n.date-range {\n  color: var(--colors-text-muted);\n  font-size: var(--typography-font-size-body);\n  margin-bottom: var(--layout-spacing-tight);\n}"
+  about_me: `.about-section {
+  margin: var(--layout-zero);
+}
+
+.name {
+  font-family: var(--typography-font-family-name);
+  font-size: var(--typography-font-size-name);
+  font-weight: var(--typography-font-weight-name);
+  line-height: var(--typography-line-height-headings);
+  letter-spacing: var(--typography-letter-spacing-name);
+  color: var(--colors-text-on-primary);
+}
+
+.role {
+  display: flex;
+  align-items: center;
+  gap: var(--layout-size-title-gap);
+  margin-top: var(--layout-spacing-between-items);
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-role);
+  font-weight: var(--typography-font-weight-role);
+  letter-spacing: var(--typography-letter-spacing-role);
+  text-transform: uppercase;
+  color: var(--colors-text-on-primary);
+}
+
+.role::before {
+  content: '';
+  flex: none;
+  width: var(--layout-size-role-bar-width);
+  height: var(--layout-size-role-bar-height);
+  background: var(--colors-accent);
+}
+
+.contact-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--layout-spacing-contact-row-gap) var(--layout-spacing-contact-column-gap);
+  margin-top: var(--layout-spacing-between-items);
+  list-style: none;
+}
+
+.contact-item {
+  font-size: var(--typography-font-size-contact);
+  line-height: var(--typography-line-height-compact);
+  color: var(--colors-text-on-primary);
+}
+
+.contact-label {
+  margin-right: var(--layout-spacing-chip-gap);
+  font-size: var(--typography-font-size-label);
+  font-weight: var(--typography-font-weight-headings);
+  letter-spacing: var(--typography-letter-spacing-labels);
+  text-transform: uppercase;
+}
+
+.contact-label::after {
+  content: ':';
+}`,
+
+  summary: `.summary-text {
+  padding-left: var(--layout-padding-summary-indent);
+  border-left: var(--layout-size-accent-width) solid var(--colors-primary);
+  font-size: var(--typography-font-size-summary);
+  line-height: var(--typography-line-height-body);
+  color: var(--colors-text-headings);
+}`,
+
+  experience: `.experience-item {
+  position: relative;
+  margin-left: calc(var(--layout-size-marker) / 2);
+  padding-left: var(--layout-padding-timeline-indent);
+  padding-bottom: var(--layout-spacing-between-items);
+  margin-bottom: var(--layout-zero);
+  border-left: var(--layout-size-line-width) solid var(--colors-border-strong);
+}
+
+.experience-item:last-of-type {
+  padding-bottom: var(--layout-zero);
+  border-left-color: transparent;
+}
+
+.timeline-marker {
+  position: absolute;
+  left: calc((var(--layout-size-line-width) + var(--layout-size-marker)) / -2);
+  top: var(--layout-size-marker-top);
+  box-sizing: border-box;
+  width: var(--layout-size-marker);
+  height: var(--layout-size-marker);
+  border: var(--layout-size-accent-width) solid var(--colors-primary);
+  border-radius: 50%;
+  background: var(--colors-background);
+}
+
+.experience-item:first-of-type .timeline-marker {
+  background: var(--colors-primary);
+}`,
+
+  education: `.education-item {
+  padding-left: var(--layout-padding-summary-indent);
+  border-left: var(--layout-size-accent-width) solid var(--colors-accent);
+}`,
+
+  projects: `.project-item {
+  padding: var(--layout-padding-card);
+  border-left: var(--layout-size-accent-width) solid var(--colors-primary);
+  border-radius: var(--layout-border-radius);
+  background: var(--colors-background-subtle);
+}
+
+.tech-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--layout-spacing-chip-gap);
+  margin-top: var(--layout-spacing-between-bullets);
+  padding-top: var(--layout-spacing-chip-gap);
+  border-top: var(--layout-size-rule-width) solid var(--colors-border);
+}
+
+.tech-tag {
+  padding: var(--layout-padding-chip-vertical) var(--layout-padding-chip-horizontal);
+  border-radius: var(--layout-border-radius);
+  background: var(--colors-ink);
+  font-size: var(--typography-font-size-meta);
+  line-height: var(--typography-line-height-compact);
+  color: var(--colors-text-on-primary);
+}`,
+
+  awards: `.award-item {
+  padding-left: var(--layout-padding-summary-indent);
+  border-left: var(--layout-size-accent-width) solid var(--colors-accent);
+}`,
+
+  publications: `.publication-item {
+  padding-left: var(--layout-padding-summary-indent);
+  border-left: var(--layout-size-accent-width) solid var(--colors-border-strong);
+}`,
+
+  volunteer_experience: `.volunteer-item {
+  padding-left: var(--layout-padding-summary-indent);
+  border-left: var(--layout-size-accent-width) solid var(--colors-border-strong);
+}
+
+.cause {
+  font-style: italic;
+}`,
+
+  skills: `.skills-summary {
+  margin-bottom: var(--layout-spacing-between-items);
+  font-size: var(--typography-font-size-small);
+  line-height: var(--typography-line-height-compact);
+  color: var(--colors-text-muted);
+}
+
+.category-name {
+  margin-bottom: var(--layout-spacing-chip-gap);
+  font-size: var(--typography-font-size-label);
+  letter-spacing: var(--typography-letter-spacing-labels);
+  text-transform: uppercase;
+  color: var(--colors-ink);
+}
+
+.skill-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--layout-spacing-chip-gap);
+}
+
+.skill-pill {
+  padding: var(--layout-padding-pill-vertical) var(--layout-padding-pill-horizontal);
+  border: var(--layout-size-rule-width) solid var(--colors-primary);
+  border-radius: var(--layout-pill-radius);
+  background: var(--colors-background);
+  font-size: var(--typography-font-size-pill);
+  font-weight: var(--typography-font-weight-emphasis);
+  line-height: var(--typography-line-height-compact);
+  color: var(--colors-ink);
+}`,
+
+  languages: `.language-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--layout-spacing-inside-item);
+}
+
+.language-name {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-ink);
+}
+
+.language-proficiency {
+  font-size: var(--typography-font-size-meta);
+  line-height: var(--typography-line-height-compact);
+  color: var(--colors-text-muted);
+}`,
+
+  certifications: `.certification-item h3 {
+  font-size: var(--typography-font-size-item-subtitle);
+}
+
+.cert-meta {
+  margin-top: var(--layout-spacing-inside-item);
+  font-size: var(--typography-font-size-meta);
+  line-height: var(--typography-line-height-compact);
+  color: var(--colors-text-muted);
+}
+
+.certification-item .item-subtitle {
+  font-size: var(--typography-font-size-small);
+}
+
+.certification-item + .certification-item {
+  padding-top: var(--layout-spacing-between-items);
+  border-top: var(--layout-size-rule-width) solid var(--colors-border-strong);
+}`,
 };
 
 export const corporate_creative_fusionData = {
   seed_key: 'corporate-creative-fusion',
   name: 'Corporate Creative Fusion',
-  description: `A refined hybrid that commands corporate respect while showcasing creative sophistication through subtle, elegant design elements. Perfect balance for professionals who need to be taken seriously but want to express creative thinking.`,
-  styleIds: [
-  "corporate",
-  "creative",
-  "elegant"
-],
-  
-  // NEW ARCHITECTURE FIELDS
+  description: `A confident, expressive CV for marketing, design and product people: a bold full-bleed colour header with geometric shapes and a diagonal cut, a light sidebar with skills as pills, and a timeline with markers for experience. Distinctive and memorable, yet easy to scan and readable in grayscale.`,
+  styleIds: ['corporate', 'creative', 'elegant'],
+
   layout_html: layoutHtml,
   sections: sections,
   global_css: globalCss,
   section_css: sectionCss,
-  
-  // Style variables (unchanged)
+
   style_variables: styleVariables,
   is_public: true,
 };

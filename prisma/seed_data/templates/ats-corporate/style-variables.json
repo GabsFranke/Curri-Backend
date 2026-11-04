@@ -1,13 +1,13 @@
 {
   "colors": {
     "text": {
-      "body": "#333333",
-      "headings": "#1A202C",
-      "subtle_text": "#555555"
+      "body": "#1F2937",
+      "headings": "#0B2545",
+      "subtle_text": "#4B5563"
     },
     "theme": {
-      "primary_accent": "#0055A0",
-      "secondary_accent": "#D1D5DB"
+      "primary_accent": "#0B2545",
+      "secondary_accent": "#BCC5D3"
     },
     "background": {
       "page": "#FFFFFF"
@@ -17,35 +17,57 @@
     "page": {
       "margin_top": "15mm",
       "margin_bottom": "15mm",
-      "margin_left": "15mm",
-      "margin_right": "15mm",
+      "margin_left": "17mm",
+      "margin_right": "17mm",
       "allow_section_breaks": true,
       "allow_item_breaks": false
     },
     "margins": {
-      "below_heading": "8px",
-      "between_items": "16px",
-      "above_description": "5px",
-      "below_item_header": "2px",
-      "between_skill_categories": "10px",
-      "below_skill_category_title": "5px"
+      "below_heading": "2px",
+      "below_section_title": "10px",
+      "between_items": "14px",
+      "above_description": "4px",
+      "below_item_header": "1px",
+      "between_skill_categories": "4px",
+      "below_skill_category_title": "1px",
+      "between_highlights": "2px",
+      "above_meta": "3px",
+      "below_job_title": "3px"
     },
     "spacing": {
-      "between_sections": "24px",
-      "list_indentation": "20px",
-      "between_contact_items": "15px"
+      "between_sections": "20px",
+      "list_indentation": "15px",
+      "between_contact_items": "8px",
+      "between_contact_rows": "3px",
+      "date_gap": "18px",
+      "meta_gap": "14px",
+      "title_rule_gap": "5px",
+      "header_rule_gap": "10px",
+      "header_bottom": "16px"
+    },
+    "rule": {
+      "thin": "1px",
+      "title_bar": "3px",
+      "title_bar_length": "38px",
+      "header": "3px"
+    },
+    "sizes": {
+      "skill_label_width": "42mm"
     }
   },
   "typography": {
     "font_size": {
-      "body_text": "14px",
-      "page_title": "32px",
-      "section_header": "20px",
-      "subsection_header": "16px"
+      "body_text": "10.5pt",
+      "page_title": "28pt",
+      "job_title": "12.5pt",
+      "section_header": "10pt",
+      "subsection_header": "11.5pt",
+      "contact": "9.5pt",
+      "meta": "9pt"
     },
     "font_family": {
-      "body": "'Helvetica Neue', Helvetica, Arial, sans-serif",
-      "headings": "'Georgia', serif"
+      "body": "'Source Sans Pro', sans-serif",
+      "headings": "'IBM Plex Sans', sans-serif"
     },
     "font_weight": {
       "body": "400",
@@ -53,11 +75,13 @@
       "headings": "700"
     },
     "line_spacing": {
-      "headings": "1.3",
-      "paragraph": "1.5"
+      "headings": "1.2",
+      "paragraph": "1.42"
     },
     "letter_spacing": {
-      "section_header": "1px"
+      "section_header": "1.6px",
+      "page_title": "-0.4px",
+      "label": "0.7px"
     }
   }
 }
