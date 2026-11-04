@@ -1,6 +1,7 @@
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import * as puppeteer from 'puppeteer';
+import type { Page } from 'puppeteer';
 import sharp from 'sharp';
 import type { ConfigService } from '@nestjs/config';
 import type { LoggerService } from '../logger/logger.service';
@@ -9,14 +10,17 @@ import { PdfGenerationService } from './pdf-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { StyleGenerationService } from './style-generation.service';
 import type { StyleVariables } from './style-generation.service';
-import { lockPage } from './lock-page.util';
+import { BrowserPoolService } from './browser-pool.service';
 
 /**
- * Real Chrome, real services. Template HTML must not run code or reach the
- * network: a local server counts every request that gets through.
+ * Real Chrome, real services, one shared browser pool. Template HTML must not
+ * run code or reach the network: a local server counts every request that
+ * gets through.
  */
 
 const MAX_RENDER_MS = 30000;
+
+type PageJob<T> = (page: Page) => Promise<T>;
 
 const configService = {
   get: (key: string) => process.env[key],
@@ -55,10 +59,12 @@ describe('lockPage with real Chrome', () => {
   let hits: string[] = [];
   let connections = 0;
 
+  let pool: BrowserPoolService;
+
   const pdfService = (style = new StyleGenerationService()) =>
-    new PdfGenerationService(configService, logger, style);
+    new PdfGenerationService(logger, style, pool);
   const thumbnailService = (style = new StyleGenerationService()) =>
-    new ThumbnailGenerationService(configService, logger, style);
+    new ThumbnailGenerationService(logger, style, pool);
 
   const hostileHtml = () => `
     <div>Hostile template</div>
@@ -78,6 +84,7 @@ describe('lockPage with real Chrome', () => {
   };
 
   beforeAll(async () => {
+    pool = new BrowserPoolService(configService, logger);
     server = http.createServer((req, res) => {
       hits.push(req.url ?? '');
       res.statusCode = 200;
@@ -93,6 +100,7 @@ describe('lockPage with real Chrome', () => {
   });
 
   afterAll(async () => {
+    await pool.onModuleDestroy();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
@@ -194,38 +202,26 @@ describe('lockPage with real Chrome', () => {
 
     it('load in a locked page', async () => {
       const style = new StyleGenerationService();
-      const browser = await puppeteer.launch({
-        headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox'],
-        ...(process.env.PUPPETEER_EXECUTABLE_PATH
-          ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH }
-          : {}),
-      });
-      try {
-        const page = await browser.newPage();
-        await lockPage(page);
-        const html = `<style>${style.generatePdfCSS(styleVariables, css)}</style>${text}`;
+      const html = `<style>${style.generatePdfCSS(styleVariables, css)}</style>${text}`;
+      const faces = await pool.withPage(async (page) => {
         await page.setContent(html, { waitUntil: 'load' });
         await page.waitForNetworkIdle();
-
-        const faces = await page.evaluate(async () => {
+        return page.evaluate(async () => {
           await document.fonts.ready;
           return Array.from(document.fonts).map((face) => ({
             family: face.family.replace(/["']/g, ''),
             status: face.status,
           }));
         });
-        // Only the weights the page uses are fetched; the one it needs must
-        // have loaded from its data URL, and none may have errored.
-        expect(
-          faces.some(
-            (face) => face.family === 'Roboto' && face.status === 'loaded',
-          ),
-        ).toBe(true);
-        expect(faces.filter((face) => face.status === 'error')).toEqual([]);
-      } finally {
-        await browser.close();
-      }
+      });
+      // Only the weights the page uses are fetched; the one it needs must
+      // have loaded from its data URL, and none may have errored.
+      expect(
+        faces.some(
+          (face) => face.family === 'Roboto' && face.status === 'loaded',
+        ),
+      ).toBe(true);
+      expect(faces.filter((face) => face.status === 'error')).toEqual([]);
     });
 
     it('change the rendered thumbnail compared with the same CV without them', async () => {
@@ -255,5 +251,58 @@ describe('lockPage with real Chrome', () => {
       // bytes (and a larger file).
       expect(withFont.equals(withoutFont)).toBe(false);
     });
+  });
+});
+
+describe('BrowserPoolService with real Chrome', () => {
+  it('serves 6 PDF renders at once from one browser, every page locked, at most 3 open', async () => {
+    const pool = new BrowserPoolService(configService, logger);
+    const pdf = new PdfGenerationService(
+      logger,
+      new StyleGenerationService(),
+      pool,
+    );
+    // `launch` is the pool's only way to start Chrome (puppeteer's own export
+    // cannot be spied on).
+    const launchSpy = jest.spyOn(
+      pool as unknown as { launch: () => Promise<puppeteer.Browser> },
+      'launch',
+    );
+    const original = pool.withPage.bind(pool) as <T>(
+      fn: PageJob<T>,
+    ) => Promise<T>;
+    const lockedStates: boolean[] = [];
+    let open = 0;
+    let maxOpen = 0;
+    jest.spyOn(pool, 'withPage').mockImplementation(<T>(fn: PageJob<T>) =>
+      original<T>(async (page) => {
+        lockedStates.push(page.isJavaScriptEnabled());
+        open += 1;
+        maxOpen = Math.max(maxOpen, open);
+        try {
+          return await fn(page);
+        } finally {
+          open -= 1;
+        }
+      }),
+    );
+
+    try {
+      const results = await Promise.all(
+        Array.from({ length: 6 }, (_, i) =>
+          pdf.generatePdf(`<p>CV number ${i}</p>`, styleVariables, 'body{}'),
+        ),
+      );
+
+      for (const result of results) {
+        expect(result.subarray(0, 4).toString('latin1')).toBe('%PDF');
+      }
+      expect(lockedStates).toEqual([false, false, false, false, false, false]);
+      expect(maxOpen).toBeLessThanOrEqual(3);
+      expect(launchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      launchSpy.mockRestore();
+      await pool.onModuleDestroy();
+    }
   });
 });

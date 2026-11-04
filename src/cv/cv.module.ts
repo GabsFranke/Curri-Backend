@@ -7,6 +7,7 @@ import { TemplatesController } from './templates.controller';
 import { TemplateStylesController } from './template-styles.controller';
 import { TemplateRepository } from './repositories/template.repository';
 import { PdfGenerationService } from './pdf-generation.service';
+import { BrowserPoolService } from './browser-pool.service';
 import { StyleGenerationService } from './style-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
@@ -57,6 +58,7 @@ import { LoggerModule } from 'src/logger/logger.module';
   providers: [
     TemplatesService,
     TemplateRepository,
+    BrowserPoolService,
     PdfGenerationService,
     StyleGenerationService,
     ThumbnailGenerationService,
