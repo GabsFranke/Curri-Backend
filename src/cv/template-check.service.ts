@@ -1,0 +1,261 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../database/prisma.service';
+import { BrowserPoolService } from './browser-pool.service';
+import { HandlebarsService } from './handlebars.service';
+import type { StyleVariables } from './style-generation.service';
+import { StyleGenerationService } from './style-generation.service';
+import { TemplateCompositionService } from './template-composition.service';
+import {
+  buildCheckFixture,
+  buildEmptyCv,
+  CHECK_PAGE_WIDTH,
+  classifyValue,
+  failureMessage,
+  isRealItemPath,
+  VALUE_PATTERN,
+  worstOf,
+} from './template-check.util';
+import type {
+  ExpectedValue,
+  FieldReport,
+  Observation,
+} from './template-check.util';
+import { CV_LEAF_FIELDS } from './cv-fields';
+
+export interface TemplateParts {
+  layout_html: string;
+  sections: Record<string, string>;
+  global_css: string;
+  section_css: Record<string, string>;
+  style_variables: StyleVariables;
+}
+
+export interface TemplateCheckReport {
+  passed: boolean;
+  /** One entry per CV field, in the order of CV_LEAF_FIELDS. */
+  fields: FieldReport[];
+  /** One instruction per failure, each naming what to change. */
+  missing: string[];
+  /** Set when the template does not compile; nothing else is checked then. */
+  renderError?: string;
+  /** Page width beyond 794 px; 0 when it fits. */
+  overflowPx: number;
+  scripts: number;
+  /** An empty CV compiles without throwing. */
+  emptyCvRenders: boolean;
+  deleteTargets: { total: number; invalid: string[] };
+}
+
+interface PageFindings {
+  instances: Record<string, Observation[]>;
+  inLink: string[];
+  scripts: number;
+  docWidth: number;
+  deletePaths: (string | null)[];
+}
+
+const errorLine = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).split('\n')[0];
+
+/**
+ * Proves, by rendering the result in Chrome, that a template shows every CV
+ * field and that each one can be edited, however its HTML is written. Every
+ * field holds a unique value; the check finds that value in the page text
+ * and asks whether it can be seen and where editing it would write.
+ */
+@Injectable()
+export class TemplateCheckService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly browserPool: BrowserPoolService,
+    private readonly composition: TemplateCompositionService,
+    private readonly handlebars: HandlebarsService,
+    private readonly style: StyleGenerationService,
+  ) {}
+
+  async checkTemplate(templateId: string): Promise<TemplateCheckReport> {
+    const row = await this.prisma.template.findUnique({
+      where: { id: templateId },
+    });
+    if (!row) {
+      throw new NotFoundException(`Template with ID ${templateId} not found`);
+    }
+    return this.checkParts({
+      layout_html: row.layout_html ?? '',
+      sections: (row.sections as Record<string, string> | null) ?? {},
+      global_css: row.global_css ?? '',
+      section_css: (row.section_css as Record<string, string> | null) ?? {},
+      style_variables: row.style_variables as unknown as StyleVariables,
+    });
+  }
+
+  async checkParts(parts: TemplateParts): Promise<TemplateCheckReport> {
+    const { data, expected } = buildCheckFixture();
+    const report: TemplateCheckReport = {
+      passed: false,
+      fields: [],
+      missing: [],
+      overflowPx: 0,
+      scripts: 0,
+      emptyCvRenders: true,
+      deleteTargets: { total: 0, invalid: [] },
+    };
+
+    let source: string;
+    let body: string;
+    try {
+      source = this.composition.composeFromParts(
+        parts.layout_html,
+        parts.sections,
+      );
+      body = this.handlebars.compile(source, data);
+    } catch (error) {
+      report.renderError = errorLine(error);
+      report.missing.push(
+        `The template does not compile: ${report.renderError}`,
+      );
+      return report;
+    }
+
+    try {
+      this.handlebars.compile(source, buildEmptyCv());
+    } catch (error) {
+      report.emptyCvRenders = false;
+      report.missing.push(
+        `The template throws on a CV with no content: ${errorLine(error)}`,
+      );
+    }
+
+    const findings = await this.inspect(parts, body, expected);
+
+    report.scripts = findings.scripts;
+    if (findings.scripts > 0) {
+      report.missing.push(
+        `The page contains ${findings.scripts} script tag(s), remove them`,
+      );
+    }
+    report.overflowPx = Math.max(0, findings.docWidth - CHECK_PAGE_WIDTH);
+    report.deleteTargets.total = findings.deletePaths.length;
+    report.deleteTargets.invalid = findings.deletePaths
+      .filter((path) => !isRealItemPath(path))
+      .map((path) => path ?? '(no data-path)');
+
+    // Every concrete value of a field, then the field is as good as its worst.
+    const byField = new Map<string, ReturnType<typeof classifyValue>[]>();
+    for (const [value, exp] of Object.entries(expected)) {
+      const results = byField.get(exp.field) ?? [];
+      results.push(
+        classifyValue(
+          exp.path,
+          findings.instances[value] ?? [],
+          findings.inLink.includes(value),
+        ),
+      );
+      byField.set(exp.field, results);
+    }
+    for (const path of CV_LEAF_FIELDS) {
+      const worst = worstOf(byField.get(path) ?? []);
+      const field: FieldReport = { path, status: worst.status };
+      if (worst.found) field.found = worst.found;
+      report.fields.push(field);
+      const message = failureMessage(field);
+      if (message) report.missing.push(message);
+    }
+
+    report.passed =
+      report.fields.every((f) => f.status === 'ok') &&
+      report.scripts === 0 &&
+      report.emptyCvRenders;
+    return report;
+  }
+
+  /** Lays the page out in Chrome and reads where each unique value ended up. */
+  private inspect(
+    parts: TemplateParts,
+    body: string,
+    expected: Record<string, ExpectedValue>,
+  ): Promise<PageFindings> {
+    const css = this.style.generatePdfCSS(
+      parts.style_variables,
+      [parts.global_css ?? '', ...Object.values(parts.section_css ?? {})].join(
+        '\n',
+      ),
+    );
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;width:${CHECK_PAGE_WIDTH}px}${css}</style></head><body>${body}</body></html>`;
+    const known = Object.keys(expected);
+
+    return this.browserPool.withPage(async (page) => {
+      await page.setViewport({ width: CHECK_PAGE_WIDTH, height: 1123 });
+      await page.setContent(html, { waitUntil: 'load' });
+      // Runs inside the page: only what is passed in is available there.
+      return page.evaluate(
+        async (valuePattern: string, values: string[], width: number) => {
+          await document.fonts.ready;
+          const wanted = new Set(values);
+          const instances: Record<
+            string,
+            { visible: boolean; editablePath: string | null }[]
+          > = {};
+          const faded = (el: Element) => {
+            let opacity = 1;
+            for (let e: Element | null = el; e; e = e.parentElement) {
+              opacity *= Number(getComputedStyle(e).opacity);
+            }
+            return opacity < 0.05;
+          };
+          const walker = document.createTreeWalker(
+            document.body,
+            NodeFilter.SHOW_TEXT,
+          );
+          while (walker.nextNode()) {
+            const node = walker.currentNode as Text;
+            const el = node.parentElement;
+            if (!el) continue;
+            for (const m of node.data.matchAll(
+              new RegExp(valuePattern, 'gi'),
+            )) {
+              const value = m[0].toLowerCase();
+              if (!wanted.has(value)) continue;
+              const range = document.createRange();
+              range.setStart(node, m.index);
+              range.setEnd(node, m.index + m[0].length);
+              const rect = range.getBoundingClientRect();
+              const visible =
+                rect.width > 0 &&
+                rect.height > 0 &&
+                getComputedStyle(el).visibility === 'visible' &&
+                !faded(el) &&
+                rect.right > 0 &&
+                rect.left < width &&
+                rect.bottom > 0;
+              const editable = el.closest('[data-editable]');
+              (instances[value] ??= []).push({
+                visible,
+                editablePath: editable?.getAttribute('data-path') ?? null,
+              });
+            }
+          }
+          const inLink = new Set<string>();
+          for (const a of Array.from(document.querySelectorAll('a[href]'))) {
+            const m = new RegExp(valuePattern, 'i').exec(
+              a.getAttribute('href') ?? '',
+            );
+            if (m) inLink.add(m[0].toLowerCase());
+          }
+          return {
+            instances,
+            inLink: Array.from(inLink),
+            scripts: document.querySelectorAll('script').length,
+            docWidth: document.documentElement.scrollWidth,
+            deletePaths: Array.from(
+              document.querySelectorAll('[data-deletable-item]'),
+            ).map((e) => e.getAttribute('data-path')),
+          };
+        },
+        VALUE_PATTERN,
+        known,
+        CHECK_PAGE_WIDTH,
+      );
+    });
+  }
+}

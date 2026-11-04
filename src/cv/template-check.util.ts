@@ -1,0 +1,200 @@
+import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
+import { CV_FIELD_PATHS, CV_LEAF_FIELDS, CV_SECTION_KEYS } from './cv-fields';
+
+/**
+ * Pure parts of the template check: the fixture every template is rendered
+ * with, and the rules that turn what Chrome saw into a status per field.
+ * No NestJS and no Chrome here, so they can be unit tested.
+ */
+
+/** The width a CV page is laid out at, in CSS pixels (A4 at 96 dpi). */
+export const CHECK_PAGE_WIDTH = 794;
+
+export type FieldStatus =
+  'ok' | 'not_editable' | 'hidden' | 'link_only' | 'missing';
+
+/** What Chrome saw for one instance of a value in a text node. */
+export interface Observation {
+  visible: boolean;
+  /** data-path of the closest [data-editable], or null when there is none. */
+  editablePath: string | null;
+}
+
+export interface ExpectedValue {
+  /** The field with `*` for list indexes, as in CV_LEAF_FIELDS. */
+  field: string;
+  /** The concrete path of this value, such as awards.1.description. */
+  path: string;
+}
+
+export interface CheckFixture {
+  data: Record<string, unknown>;
+  /** Unique value to what it was written to. */
+  expected: Record<string, ExpectedValue>;
+}
+
+export interface FieldReport {
+  path: string;
+  status: FieldStatus;
+  /** For not_editable: the data-path found instead, absent when there was none. */
+  found?: string;
+}
+
+/** Lower case, because a template may apply toLowerCase to a value. */
+const valueFor = (n: number) => `qa${String(n).padStart(4, '0')}q`;
+
+/** Matches the values above in page text. */
+export const VALUE_PATTERN = 'qa\\d{4}q';
+
+/** Writes a value at the path, two items in each list, and records it. */
+function fill(
+  node: Record<string, unknown>,
+  parts: string[],
+  field: string,
+  trail: string[],
+  next: () => string,
+  expected: Record<string, ExpectedValue>,
+): void {
+  const [head, ...rest] = parts;
+  const keys = head === '*' ? ['0', '1'] : [head];
+  for (const key of keys) {
+    const here = [...trail, key];
+    if (rest.length === 0) {
+      const value = next();
+      node[key] = value;
+      expected[value] = { field, path: here.join('.') };
+    } else {
+      node[key] ??= rest[0] === '*' ? [] : {};
+      fill(
+        node[key] as Record<string, unknown>,
+        rest,
+        field,
+        here,
+        next,
+        expected,
+      );
+    }
+  }
+}
+
+let cachedFixture: CheckFixture | null = null;
+
+/**
+ * A CV with a unique value in every leaf field, two items in each list. Every
+ * section is visible and has its default title. Computed once; callers must
+ * not change it.
+ */
+export function buildCheckFixture(): CheckFixture {
+  if (cachedFixture) return cachedFixture;
+  const data: Record<string, unknown> = {
+    section_visibility: Object.fromEntries(
+      CV_SECTION_KEYS.map((key) => [key, true]),
+    ),
+    section_metadata: DEFAULT_PLACEHOLDER_DATA.section_metadata,
+    section_order: [],
+  };
+  const expected: Record<string, ExpectedValue> = {};
+  let n = 0;
+  const next = () => valueFor(++n);
+  for (const field of CV_LEAF_FIELDS) {
+    fill(data, field.split('.'), field, [], next, expected);
+  }
+  cachedFixture = { data, expected };
+  return cachedFixture;
+}
+
+/** An empty CV: nothing in any field, every section switched on. */
+export function buildEmptyCv(): Record<string, unknown> {
+  return {
+    section_visibility: Object.fromEntries(
+      CV_SECTION_KEYS.map((key) => [key, true]),
+    ),
+    section_order: [],
+  };
+}
+
+/**
+ * Status of one value. Every instance must be visible and inside the
+ * [data-editable] of its exact path. A value found only in a link address is
+ * link_only.
+ */
+export function classifyValue(
+  expectedPath: string,
+  observations: Observation[],
+  inLink: boolean,
+): { status: FieldStatus; found?: string } {
+  if (observations.length === 0) {
+    return { status: inLink ? 'link_only' : 'missing' };
+  }
+  if (observations.some((o) => !o.visible)) return { status: 'hidden' };
+  const wrong = observations.find((o) => o.editablePath !== expectedPath);
+  if (wrong) {
+    return {
+      status: 'not_editable',
+      found: wrong.editablePath ?? undefined,
+    };
+  }
+  return { status: 'ok' };
+}
+
+/** Worst first: a field is as good as its worst value. */
+const SEVERITY: FieldStatus[] = [
+  'missing',
+  'hidden',
+  'not_editable',
+  'link_only',
+  'ok',
+];
+
+export function worstOf(results: { status: FieldStatus; found?: string }[]): {
+  status: FieldStatus;
+  found?: string;
+} {
+  let worst: { status: FieldStatus; found?: string } = { status: 'ok' };
+  for (const result of results) {
+    if (SEVERITY.indexOf(result.status) < SEVERITY.indexOf(worst.status)) {
+      worst = result;
+    }
+  }
+  return worst;
+}
+
+/** One instruction an author can act on, or null for a field that is ok. */
+export function failureMessage(report: FieldReport): string | null {
+  switch (report.status) {
+    case 'ok':
+      return null;
+    case 'missing':
+      return `${report.path} is not on the page`;
+    case 'hidden':
+      return `${report.path} is on the page but cannot be seen (zero size, visibility hidden, transparent or off the page)`;
+    case 'link_only':
+      return `${report.path} only appears inside a link address, show it as text too`;
+    case 'not_editable':
+      return report.found
+        ? `${report.path} is shown but not editable: it sits in a data-editable with data-path "${report.found}", not the path of this field`
+        : `${report.path} is shown but not editable: no data-editable element with its data-path surrounds it`;
+  }
+}
+
+/** Every list item path, indexes as `*`: experience.*, experience.*.highlights.* */
+const ITEM_PATTERNS: ReadonlySet<string> = (() => {
+  const items = new Set<string>();
+  for (const path of CV_FIELD_PATHS) {
+    const parts = path.split('.');
+    parts.forEach((part, i) => {
+      if (part === '*') items.add(parts.slice(0, i + 1).join('.'));
+    });
+  }
+  return items;
+})();
+
+/** True for a concrete item path such as experience.1.highlights.0. */
+export function isRealItemPath(path: string | null): boolean {
+  if (!path) return false;
+  const pattern = path
+    .split('.')
+    .map((part) => (/^\d+$/.test(part) ? '*' : part))
+    .join('.');
+  return ITEM_PATTERNS.has(pattern);
+}

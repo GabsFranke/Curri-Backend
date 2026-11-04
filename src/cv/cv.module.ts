@@ -29,6 +29,7 @@ import { TemplateSectionService } from './template-section.service';
 import { CssValidationService } from './css-validation.service';
 import { TemplateCssService } from './template-css.service';
 import { TemplateCompositionService } from './template-composition.service';
+import { TemplateCheckService } from './template-check.service';
 import { ThumbnailController } from './thumbnail.controller';
 import { CvFacetBackfillService } from './cv-facet-backfill.service';
 import { CvBulkService } from './cv-bulk.service';
@@ -79,6 +80,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     CssValidationService,
     TemplateCssService,
     TemplateCompositionService,
+    TemplateCheckService,
     CvFacetBackfillService,
     PrismaService, // Provide PrismaService directly if not using DatabaseModule for it here
   ],
@@ -99,6 +101,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     CssValidationService,
     TemplateCssService,
     TemplateCompositionService,
+    TemplateCheckService,
   ], // Export services if other modules need them
 })
 export class CvModule {}
