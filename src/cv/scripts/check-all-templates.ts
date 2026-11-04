@@ -3,7 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DatabaseModule } from '../../database/database.module';
 import { PrismaService } from '../../database/prisma.service';
-import { LoggerService } from '../../logger/logger.service';
+import { LoggerModule } from '../../logger/logger.module';
 import { BrowserPoolService } from '../browser-pool.service';
 import { HandlebarsService } from '../handlebars.service';
 import { StyleGenerationService } from '../style-generation.service';
@@ -15,9 +15,12 @@ import type { CheckRow } from './check-all-templates.summary';
 // Only what the check needs, never AppModule: this runs against production data,
 // and the full app would also start its schedulers and background jobs.
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), DatabaseModule],
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    DatabaseModule,
+    LoggerModule,
+  ],
   providers: [
-    LoggerService,
     BrowserPoolService,
     HandlebarsService,
     StyleGenerationService,
