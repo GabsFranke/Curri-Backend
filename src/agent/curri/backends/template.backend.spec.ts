@@ -28,26 +28,16 @@ function setup(row: Record<string, unknown> | null = makeRow()) {
         findMany: jest.fn().mockResolvedValue(row ? [row] : []),
       },
     },
-    layoutService: { setLayout: jest.fn().mockResolvedValue({}) },
-    sectionService: {
-      setSection: jest.fn().mockResolvedValue({
-        success: true,
-        errors: [],
-        appliedFixes: ['wrapped orphan expression'],
-        warnings: [],
-      }),
-    },
-    cssService: {
-      setGlobalCss: jest.fn().mockResolvedValue({ success: true }),
-      setSectionCss: jest.fn().mockResolvedValue({ success: true }),
-      setStyleVariables: jest.fn().mockResolvedValue({ success: true }),
+    writer: {
+      writeFile: jest
+        .fn()
+        .mockResolvedValue({ appliedFixes: [], warnings: [] }),
     },
     previewService: {
       generateTemplatePreviewById: jest
         .fn()
         .mockResolvedValue([new Uint8Array([137, 80, 78, 71])]),
     },
-    thumbnails: { scheduleTemplateThumbnailGeneration: jest.fn() },
     queue: new CvOperationQueueService(),
     logger: { warn: jest.fn(), error: jest.fn(), log: jest.fn() },
   };
@@ -286,15 +276,16 @@ describe('TemplateBackend', () => {
   });
 
   describe('write', () => {
-    it('sets the layout and emits TEMPLATE_UPDATED, then schedules a thumbnail', async () => {
+    it('hands the file to the write service and emits TEMPLATE_UPDATED', async () => {
       const { backend, deps, emitUiAction } = setup();
       const result = await backend.write(`/${ID}/layout.hbs`, '<div>new</div>');
 
       expect(result.error).toBeUndefined();
-      expect(deps.layoutService.setLayout).toHaveBeenCalledWith(
+      expect(deps.writer.writeFile).toHaveBeenCalledWith(
         ID,
-        '<div>new</div>',
         USER,
+        'layout.hbs',
+        '<div>new</div>',
       );
       expect(emitUiAction).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -302,120 +293,48 @@ describe('TemplateBackend', () => {
           payload: { templateId: ID },
         }),
       );
-      expect(
-        deps.thumbnails.scheduleTemplateThumbnailGeneration,
-      ).toHaveBeenCalledWith(ID);
     });
 
-    it('sets a section and reports the auto-fixes', async () => {
+    it('passes section and css files by their path inside the template', async () => {
       const { backend, deps } = setup();
+      await backend.write(`/${ID}/sections/summary.css`, '.a{}');
+      await backend.write(`/${ID}/styles.css`, '.b{}');
+      await backend.write(`/${ID}/variables.json`, '{}');
+
+      expect(
+        deps.writer.writeFile.mock.calls.map((c) => c.slice(0, 3)),
+      ).toEqual([
+        [ID, USER, 'sections/summary.css'],
+        [ID, USER, 'styles.css'],
+        [ID, USER, 'variables.json'],
+      ]);
+    });
+
+    it('reports the auto-fixes and warnings', async () => {
+      const { backend, deps } = setup();
+      deps.writer.writeFile.mockResolvedValue({
+        appliedFixes: ['wrapped orphan expression'],
+        warnings: [],
+      });
       const result = await backend.write(`/${ID}/sections/skills.hbs`, '<p/>');
 
-      expect(deps.sectionService.setSection).toHaveBeenCalledWith(
-        ID,
-        'skills',
-        '<p/>',
-        USER,
-      );
       expect(result.metadata).toEqual({
         appliedFixes: ['wrapped orphan expression'],
         warnings: [],
       });
     });
 
-    it('sets section css and global css', async () => {
-      const { backend, deps } = setup();
-      await backend.write(`/${ID}/sections/summary.css`, '.a{}');
-      await backend.write(`/${ID}/styles.css`, '.b{}');
-
-      expect(deps.cssService.setSectionCss).toHaveBeenCalledWith(
-        ID,
-        'summary',
-        '.a{}',
-        USER,
-      );
-      expect(deps.cssService.setGlobalCss).toHaveBeenCalledWith(
-        ID,
-        '.b{}',
-        USER,
-      );
-    });
-
-    it('sets variables.json with the page defaults filled in', async () => {
-      const { backend, deps } = setup();
-      const content = JSON.stringify({
-        typography: { size: 11 },
-        colors: { text: '#000' },
-        layout: { gap: '4mm' },
-      });
-      const result = await backend.write(`/${ID}/variables.json`, content);
-
-      expect(result.error).toBeUndefined();
-      const [id, variables, user] =
-        deps.cssService.setStyleVariables.mock.calls[0];
-      expect(id).toBe(ID);
-      expect(user).toBe(USER);
-      expect(variables.typography).toEqual({ size: 11 });
-      expect(variables.layout.page).toEqual({
-        margin_top: '15mm',
-        margin_bottom: '15mm',
-        margin_left: '15mm',
-        margin_right: '15mm',
-        allow_section_breaks: 'true',
-        allow_item_breaks: 'false',
-      });
-    });
-
-    it('returns an error for variables.json that is not JSON', async () => {
-      const { backend, deps } = setup();
-      const result = await backend.write(`/${ID}/variables.json`, '{nope');
-      expect(result.error).toContain('valid JSON');
-      expect(deps.cssService.setStyleVariables).not.toHaveBeenCalled();
-    });
-
-    it('returns the validator messages and writes nothing on a layout failure', async () => {
+    it('returns the write service message and emits nothing on a failure', async () => {
       const { backend, deps, emitUiAction } = setup();
-      deps.layoutService.setLayout.mockRejectedValue(
+      deps.writer.writeFile.mockRejectedValue(
         new BadRequestException(
-          'Layout validation failed:\n\n1. Missing section',
+          'Validation failed for sections/skills.hbs.\n\nErrors:\n1. no data-path',
         ),
-      );
-      const result = await backend.write(`/${ID}/layout.hbs`, '<div/>');
-
-      expect(result.error).toContain('Missing section');
-      expect(result.path).toBeUndefined();
-      expect(emitUiAction).not.toHaveBeenCalled();
-      expect(
-        deps.thumbnails.scheduleTemplateThumbnailGeneration,
-      ).not.toHaveBeenCalled();
-    });
-
-    it('returns the validator messages on a section failure', async () => {
-      const { backend, deps, emitUiAction } = setup();
-      deps.sectionService.setSection.mockRejectedValue(
-        new BadRequestException({
-          message: 'Section validation failed',
-          errors: ['no data-path'],
-          appliedFixes: ['added data-deletable-item'],
-          warnings: [],
-        }),
       );
       const result = await backend.write(`/${ID}/sections/skills.hbs`, '<p/>');
 
       expect(result.error).toContain('1. no data-path');
-      expect(result.error).toContain('added data-deletable-item');
-      expect(emitUiAction).not.toHaveBeenCalled();
-    });
-
-    it('returns the validator messages on a css failure', async () => {
-      const { backend, deps, emitUiAction } = setup();
-      deps.cssService.setGlobalCss.mockResolvedValue({
-        success: false,
-        errors: ['hardcoded color #fff'],
-      });
-      const result = await backend.write(`/${ID}/styles.css`, 'a{color:#fff}');
-
-      expect(result.error).toContain('hardcoded color #fff');
+      expect(result.path).toBeUndefined();
       expect(emitUiAction).not.toHaveBeenCalled();
     });
 
@@ -426,7 +345,7 @@ describe('TemplateBackend', () => {
       const result = await backend.write(`/${ID}/layout.hbs`, '<div/>');
 
       expect(result.error).toContain('read-only');
-      expect(deps.layoutService.setLayout).not.toHaveBeenCalled();
+      expect(deps.writer.writeFile).not.toHaveBeenCalled();
       expect(emitUiAction).not.toHaveBeenCalled();
     });
 
@@ -435,43 +354,31 @@ describe('TemplateBackend', () => {
       const result = await backend.write(`/${ID}/styles.css`, 'a{}');
 
       expect(result.error).toContain('read-only');
-      expect(deps.cssService.setGlobalCss).not.toHaveBeenCalled();
+      expect(deps.writer.writeFile).not.toHaveBeenCalled();
     });
 
-    it('refuses preview files and unknown files', async () => {
-      const { backend } = setup();
+    it('refuses preview files', async () => {
+      const { backend, deps } = setup();
       expect((await backend.write(`/${ID}/preview.png`, 'x')).error).toContain(
         'read-only',
       );
       expect(
         (await backend.write(`/${ID}/preview-2.png`, 'x')).error,
       ).toContain('read-only');
-      expect((await backend.write(`/${ID}/notes.txt`, 'x')).error).toContain(
-        'not a template file',
-      );
-      expect(
-        (await backend.write(`/${ID}/sections/header.hbs`, 'x')).error,
-      ).toContain('not a template file');
+      expect(deps.writer.writeFile).not.toHaveBeenCalled();
     });
 
-    it('keeps all sections when parallel writes read and rewrite the same JSON', async () => {
+    it('queues writes to one template, so parallel writes do not overwrite each other', async () => {
       const { backend, deps } = setup();
-      const keys = [
-        'about_me',
-        'experience',
-        'education',
-        'projects',
-        'skills',
-        'languages',
-      ];
+      const keys = ['about_me', 'experience', 'education', 'skills'];
       let stored: Record<string, string> = {};
       // Like the real service: read the whole object, yield, write it all back.
-      deps.sectionService.setSection.mockImplementation(
-        async (_id: string, key: string, html: string) => {
+      deps.writer.writeFile.mockImplementation(
+        async (_id: string, _user: string, file: string, html: string) => {
           const snapshot = { ...stored };
           await new Promise((resolve) => setTimeout(resolve, 5));
-          stored = { ...snapshot, [key]: html };
-          return { success: true, errors: [], appliedFixes: [], warnings: [] };
+          stored = { ...snapshot, [file]: html };
+          return { appliedFixes: [], warnings: [] };
         },
       );
 
@@ -482,13 +389,14 @@ describe('TemplateBackend', () => {
       );
 
       expect(results.every((r) => r.error === undefined)).toBe(true);
-      expect(Object.keys(stored).sort()).toEqual([...keys].sort());
-      for (const key of keys) expect(stored[key]).toBe(`<p>${key}</p>`);
+      expect(Object.keys(stored).sort()).toEqual(
+        keys.map((key) => `sections/${key}.hbs`).sort(),
+      );
     });
 
     it('returns a failed write error and lets the next write on the template run', async () => {
       const { backend, deps } = setup();
-      deps.sectionService.setSection.mockRejectedValueOnce(
+      deps.writer.writeFile.mockRejectedValueOnce(
         new BadRequestException('bad section'),
       );
 
@@ -504,12 +412,12 @@ describe('TemplateBackend', () => {
       expect(failed.error).toContain('bad section');
       expect(next.error).toBeUndefined();
       expect(after.error).toBeUndefined();
-      expect(deps.sectionService.setSection).toHaveBeenCalledTimes(3);
+      expect(deps.writer.writeFile).toHaveBeenCalledTimes(3);
     });
   });
 
   describe('edit', () => {
-    it('replaces text and writes the result through the validator', async () => {
+    it('replaces text and writes the result through the write service', async () => {
       const { backend, deps } = setup();
       const result = await backend.edit(
         `/${ID}/styles.css`,
@@ -519,10 +427,11 @@ describe('TemplateBackend', () => {
 
       expect(result.error).toBeUndefined();
       expect(result.occurrences).toBe(1);
-      expect(deps.cssService.setGlobalCss).toHaveBeenCalledWith(
+      expect(deps.writer.writeFile).toHaveBeenCalledWith(
         ID,
-        'body { color: var(--d); }',
         USER,
+        'styles.css',
+        'body { color: var(--d); }',
       );
     });
 
@@ -535,7 +444,7 @@ describe('TemplateBackend', () => {
 
       expect(missing.error).toContain('not found');
       expect(ambiguous.error).toContain('multiple occurrences');
-      expect(deps.cssService.setGlobalCss).not.toHaveBeenCalled();
+      expect(deps.writer.writeFile).not.toHaveBeenCalled();
 
       const all = await backend.edit(`/${ID}/styles.css`, 'x: 1', 'x: 2', true);
       expect(all.occurrences).toBe(2);
@@ -548,7 +457,7 @@ describe('TemplateBackend', () => {
       const result = await backend.edit(`/${ID}/styles.css`, 'a', 'b');
 
       expect(result.error).toContain('read-only');
-      expect(deps.cssService.setGlobalCss).not.toHaveBeenCalled();
+      expect(deps.writer.writeFile).not.toHaveBeenCalled();
     });
   });
 

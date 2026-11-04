@@ -3,11 +3,8 @@ import type { BackendProtocolV2 } from 'deepagents';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { TokenUsage } from '../../billing/dto/token-usage.dto';
 import { PrismaService } from '../../database/prisma.service';
-import { TemplateLayoutService } from '../../cv/template-layout.service';
-import { TemplateSectionService } from '../../cv/template-section.service';
-import { TemplateCssService } from '../../cv/template-css.service';
 import { TemplatePreviewService } from '../../cv/template-preview.service';
-import { ThumbnailDebounceService } from '../../cv/thumbnail-debounce.service';
+import { TemplateWriteService } from '../../cv/template-write.service';
 import { RequirementExtractorService } from '../../jobs/shared/extraction/requirement-extractor.service';
 import { PdfProcessingService } from '../../common/services/pdf-processing.service';
 import { STORAGE_SERVICE } from '../../storage/storage.service.interface';
@@ -25,11 +22,8 @@ import { createGetJobTool } from './tools/get-job.tool';
 export class CurriResourcesService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly layoutService: TemplateLayoutService,
-    private readonly sectionService: TemplateSectionService,
-    private readonly cssService: TemplateCssService,
+    private readonly writer: TemplateWriteService,
     private readonly previewService: TemplatePreviewService,
-    private readonly thumbnails: ThumbnailDebounceService,
     private readonly extractor: RequirementExtractorService,
     private readonly pdf: PdfProcessingService,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
@@ -44,11 +38,8 @@ export class CurriResourcesService {
     return new TemplateBackend(
       {
         prisma: this.prisma,
-        layoutService: this.layoutService,
-        sectionService: this.sectionService,
-        cssService: this.cssService,
+        writer: this.writer,
         previewService: this.previewService,
-        thumbnails: this.thumbnails,
         queue: this.operationQueue,
         logger: this.logger,
       },

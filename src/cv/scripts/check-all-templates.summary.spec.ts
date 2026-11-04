@@ -1,0 +1,92 @@
+import { formatRow, summarize } from './check-all-templates.summary';
+import type { CheckRow } from './check-all-templates.summary';
+import type { TemplateCheckReport } from '../template-check.service';
+
+function report(
+  missing: string[],
+  overrides: Partial<TemplateCheckReport> = {},
+): TemplateCheckReport {
+  return {
+    passed: missing.length === 0,
+    fields: [
+      { path: 'about_me.name', status: 'ok' },
+      ...missing.map((path) => ({ path, status: 'missing' as const })),
+    ],
+    missing: missing.map((p) => `show ${p}`),
+    overflowPx: 0,
+    scripts: 0,
+    emptyCvRenders: true,
+    deleteTargets: { total: 0, invalid: [] },
+    ...overrides,
+  };
+}
+
+const rows: CheckRow[] = [
+  { id: 'a', seeded: true, isPublic: true, report: report([]) },
+  {
+    id: 'b',
+    seeded: false,
+    isPublic: false,
+    report: report(['about_me.email', 'skills.items']),
+  },
+  {
+    id: 'c',
+    seeded: false,
+    isPublic: false,
+    report: report(['about_me.email']),
+  },
+  {
+    id: 'd',
+    seeded: false,
+    isPublic: true,
+    report: report([], {
+      passed: false,
+      renderError: 'Parse error on line 3',
+    }),
+  },
+  { id: 'e', seeded: false, isPublic: false, checkError: 'Chrome crashed' },
+];
+
+describe('check-all-templates summary', () => {
+  it('formats a row with its kind, result and missing field names', () => {
+    expect(formatRow(rows[0])).toBe('a seeded public passed');
+    expect(formatRow(rows[1])).toBe(
+      'b user private failed missing: about_me.email, skills.items',
+    );
+    expect(formatRow(rows[3])).toBe('d user public failed (does not render)');
+    expect(formatRow(rows[4])).toBe(
+      'e user private CHECK FAILED: Chrome crashed',
+    );
+  });
+
+  it('counts passed and failed among the templates that could be checked', () => {
+    const text = summarize(rows);
+    expect(text).toContain('Templates: 5');
+    expect(text).toContain('Passed: 1');
+    expect(text).toContain('Failed: 3');
+  });
+
+  it('lists the most commonly missing fields first', () => {
+    expect(summarize(rows)).toContain(
+      'Most commonly missing fields: about_me.email (2), skills.items (1)',
+    );
+  });
+
+  it('names the templates with render errors and those that could not be checked', () => {
+    const text = summarize(rows);
+    expect(text).toContain('Render errors: 1 (d)');
+    expect(text).toContain('Could not be checked at all: 1 (e)');
+  });
+
+  it('reports none when everything passes', () => {
+    const text = summarize([rows[0]]);
+    expect(text).toContain('Most commonly missing fields: none');
+    expect(text).toContain('Render errors: 0');
+    expect(text).toContain('Could not be checked at all: 0');
+  });
+
+  it('prints no CV data, names or owners: only ids, kinds and field names', () => {
+    const output = [...rows.map(formatRow), summarize(rows)].join('\n');
+    expect(output).not.toMatch(/auth0|<|{{|qa\d{4}q/);
+  });
+});

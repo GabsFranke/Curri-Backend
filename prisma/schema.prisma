@@ -412,6 +412,11 @@ model Template {
   created_at        DateTime @default(now()) @map("created_at")
   updated_at        DateTime @updatedAt @map("updated_at")
 
+  // Last template check (does it show and edit every CV field), stored apart from updated_at
+  check_report   Json?     @map("check_report")
+  checked_at     DateTime? @map("checked_at")
+  has_photo_spot Boolean   @default(false) @map("has_photo_spot")
+
   // Relations
   user           AppUser?                @relation(fields: [auth0_user_id], references: [auth0_user_id])
   styleRelations TemplateStyleRelation[]

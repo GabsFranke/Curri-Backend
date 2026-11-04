@@ -22,14 +22,12 @@ import { HandlebarsService } from './handlebars.service';
 import { ThumbnailCleanupService } from './thumbnail-cleanup.service';
 import { ScheduledCleanupService } from './scheduled-cleanup.service';
 import { LayoutValidationService } from './layout-validation.service';
-import { TemplateLayoutService } from './template-layout.service';
 import { AutoFixService } from './auto-fix.service';
 import { SectionValidationService } from './section-validation.service';
-import { TemplateSectionService } from './template-section.service';
 import { CssValidationService } from './css-validation.service';
-import { TemplateCssService } from './template-css.service';
 import { TemplateCompositionService } from './template-composition.service';
 import { TemplateCheckService } from './template-check.service';
+import { TemplateWriteService } from './template-write.service';
 import { ThumbnailController } from './thumbnail.controller';
 import { CvFacetBackfillService } from './cv-facet-backfill.service';
 import { CvBulkService } from './cv-bulk.service';
@@ -73,14 +71,12 @@ import { LoggerModule } from 'src/logger/logger.module';
     ThumbnailCleanupService,
     ScheduledCleanupService,
     LayoutValidationService,
-    TemplateLayoutService,
     AutoFixService,
     SectionValidationService,
-    TemplateSectionService,
     CssValidationService,
-    TemplateCssService,
     TemplateCompositionService,
     TemplateCheckService,
+    TemplateWriteService,
     CvFacetBackfillService,
     PrismaService, // Provide PrismaService directly if not using DatabaseModule for it here
   ],
@@ -94,14 +90,12 @@ import { LoggerModule } from 'src/logger/logger.module';
     ThumbnailGenerationService,
     ThumbnailDebounceService,
     LayoutValidationService,
-    TemplateLayoutService,
     AutoFixService,
     SectionValidationService,
-    TemplateSectionService,
     CssValidationService,
-    TemplateCssService,
     TemplateCompositionService,
     TemplateCheckService,
+    TemplateWriteService,
   ], // Export services if other modules need them
 })
 export class CvModule {}

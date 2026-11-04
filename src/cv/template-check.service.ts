@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { BrowserPoolService } from './browser-pool.service';
 import { HandlebarsService } from './handlebars.service';
@@ -65,6 +65,8 @@ const errorLine = (error: unknown) =>
  */
 @Injectable()
 export class TemplateCheckService {
+  private readonly logger = new Logger(TemplateCheckService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly browserPool: BrowserPoolService,
@@ -72,6 +74,31 @@ export class TemplateCheckService {
     private readonly handlebars: HandlebarsService,
     private readonly style: StyleGenerationService,
   ) {}
+
+  /**
+   * Runs the check and keeps the report on the row. Never throws: a check that
+   * cannot run is logged and the old result stays.
+   */
+  async checkAndStore(templateId: string): Promise<void> {
+    try {
+      await this.storeReport(templateId, await this.checkTemplate(templateId));
+    } catch (error) {
+      this.logger.warn(
+        `Could not check template ${templateId}: ${errorLine(error)}`,
+      );
+    }
+  }
+
+  /** Raw SQL, so updated_at (the version of the template's content) does not move. */
+  async storeReport(
+    templateId: string,
+    report: TemplateCheckReport,
+  ): Promise<void> {
+    await this.prisma.$executeRaw`
+      UPDATE "user_content"."templates"
+      SET "check_report" = ${JSON.stringify(report)}::jsonb, "checked_at" = now()
+      WHERE "id" = ${templateId}`;
+  }
 
   async checkTemplate(templateId: string): Promise<TemplateCheckReport> {
     const row = await this.prisma.template.findUnique({

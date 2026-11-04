@@ -138,13 +138,18 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
 
   /**
    * Schedule thumbnail generation for a Template with debouncing
-   * Cancels any pending generation and schedules a new one
+   * Cancels any pending generation and schedules a new one. `alsoRun` runs in
+   * the same debounced slot first and must not throw (the template check).
    */
-  scheduleTemplateThumbnailGeneration(templateId: string): void {
+  scheduleTemplateThumbnailGeneration(
+    templateId: string,
+    alsoRun?: () => Promise<void>,
+  ): void {
     this.scheduleGeneration(templateId, 'template', async () => {
       this.logger.log(
         `Executing debounced template thumbnail generation for template ${templateId}`,
       );
+      await alsoRun?.();
       await this.templatesService.generateAndUploadThumbnail(templateId);
     });
   }

@@ -10,9 +10,6 @@ describe('CurriResourcesService', () => {
     {} as never,
     {} as never,
     {} as never,
-    {} as never,
-    {} as never,
-    {} as never,
   );
 
   it('builds the template and uploads backends', () => {

@@ -1,0 +1,84 @@
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from '../../app.module';
+import { PrismaService } from '../../database/prisma.service';
+import { TemplateCheckService } from '../template-check.service';
+import { formatRow, summarize } from './check-all-templates.summary';
+import type { CheckRow } from './check-all-templates.summary';
+
+/**
+ * Runs the template check on every stored template and prints one line each,
+ * then a summary. The output holds ids and CV field names only: no owner,
+ * template name, CV data or markup, so it is safe to paste.
+ *
+ * READ-ONLY BY DEFAULT: nothing is written to the database. Only with --save
+ * is each report stored on its template (check_report and checked_at;
+ * updated_at does not move).
+ *
+ * Usage:
+ *   npm run check:all-templates              # read-only
+ *   npm run check:all-templates -- --save    # also store the results
+ *
+ * It uses the database in DATABASE_URL.
+ */
+
+const BATCH_SIZE = 20;
+
+async function main() {
+  const save = process.argv.includes('--save');
+  const app = await NestFactory.createApplicationContext(AppModule, {
+    logger: ['error', 'warn'],
+  });
+  const prisma = app.get(PrismaService);
+  const check = app.get(TemplateCheckService);
+  const rows: CheckRow[] = [];
+
+  try {
+    console.log(
+      save
+        ? 'Checking all templates and SAVING the results.'
+        : 'Checking all templates. Read-only: nothing is written.',
+    );
+    let after: string | undefined;
+    for (;;) {
+      const batch = await prisma.template.findMany({
+        select: { id: true, seed_key: true, is_public: true },
+        orderBy: { id: 'asc' },
+        take: BATCH_SIZE,
+        ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+      });
+      if (batch.length === 0) break;
+      for (const t of batch) {
+        const row: CheckRow = {
+          id: t.id,
+          seeded: t.seed_key !== null,
+          isPublic: t.is_public,
+        };
+        try {
+          row.report = await check.checkTemplate(t.id);
+          if (save) await check.storeReport(t.id, row.report);
+        } catch (error) {
+          row.report = undefined;
+          row.checkError = (
+            error instanceof Error ? error.message : String(error)
+          ).split('\n')[0];
+        }
+        rows.push(row);
+        console.log(formatRow(row));
+      }
+      after = batch[batch.length - 1].id;
+    }
+    console.log(`\n${summarize(rows)}`);
+  } finally {
+    await app.close();
+  }
+}
+
+main()
+  .then(() => process.exit(0))
+  .catch((error) => {
+    console.error(
+      'Script failed:',
+      error instanceof Error ? error.message : error,
+    );
+    process.exit(1);
+  });
