@@ -22,8 +22,6 @@ import { HandlebarsService } from './handlebars.service';
 import { ThumbnailCleanupService } from './thumbnail-cleanup.service';
 import { ScheduledCleanupService } from './scheduled-cleanup.service';
 import { LayoutValidationService } from './layout-validation.service';
-import { AutoFixService } from './auto-fix.service';
-import { SectionValidationService } from './section-validation.service';
 import { CssValidationService } from './css-validation.service';
 import { TemplateCompositionService } from './template-composition.service';
 import { TemplateCheckService } from './template-check.service';
@@ -71,8 +69,6 @@ import { LoggerModule } from 'src/logger/logger.module';
     ThumbnailCleanupService,
     ScheduledCleanupService,
     LayoutValidationService,
-    AutoFixService,
-    SectionValidationService,
     CssValidationService,
     TemplateCompositionService,
     TemplateCheckService,
@@ -90,8 +86,6 @@ import { LoggerModule } from 'src/logger/logger.module';
     ThumbnailGenerationService,
     ThumbnailDebounceService,
     LayoutValidationService,
-    AutoFixService,
-    SectionValidationService,
     CssValidationService,
     TemplateCompositionService,
     TemplateCheckService,

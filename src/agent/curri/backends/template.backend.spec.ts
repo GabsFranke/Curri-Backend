@@ -29,9 +29,7 @@ function setup(row: Record<string, unknown> | null = makeRow()) {
       },
     },
     writer: {
-      writeFile: jest
-        .fn()
-        .mockResolvedValue({ appliedFixes: [], warnings: [] }),
+      writeFile: jest.fn().mockResolvedValue({ warnings: [] }),
     },
     previewService: {
       generateTemplatePreviewById: jest
@@ -310,30 +308,35 @@ describe('TemplateBackend', () => {
       ]);
     });
 
-    it('reports the auto-fixes and warnings', async () => {
+    it('reports the warnings of a write that went through', async () => {
       const { backend, deps } = setup();
       deps.writer.writeFile.mockResolvedValue({
-        appliedFixes: ['wrapped orphan expression'],
-        warnings: [],
+        warnings: ['2 hardcoded color values (color: #fff)'],
       });
-      const result = await backend.write(`/${ID}/sections/skills.hbs`, '<p/>');
+      const result = await backend.write(`/${ID}/styles.css`, 'a{color:#fff}');
 
       expect(result.metadata).toEqual({
-        appliedFixes: ['wrapped orphan expression'],
-        warnings: [],
+        warnings: ['2 hardcoded color values (color: #fff)'],
       });
+    });
+
+    it('sends no metadata when there are no warnings', async () => {
+      const { backend } = setup();
+      const result = await backend.write(`/${ID}/styles.css`, 'a{}');
+
+      expect(result.metadata).toBeUndefined();
     });
 
     it('returns the write service message and emits nothing on a failure', async () => {
       const { backend, deps, emitUiAction } = setup();
       deps.writer.writeFile.mockRejectedValue(
         new BadRequestException(
-          'Validation failed for sections/skills.hbs.\n\nErrors:\n1. no data-path',
+          'Validation failed for sections/skills.hbs.\n\nErrors:\n1. Handlebars syntax error',
         ),
       );
       const result = await backend.write(`/${ID}/sections/skills.hbs`, '<p/>');
 
-      expect(result.error).toContain('1. no data-path');
+      expect(result.error).toContain('1. Handlebars syntax error');
       expect(result.path).toBeUndefined();
       expect(emitUiAction).not.toHaveBeenCalled();
     });
@@ -378,7 +381,7 @@ describe('TemplateBackend', () => {
           const snapshot = { ...stored };
           await new Promise((resolve) => setTimeout(resolve, 5));
           stored = { ...snapshot, [file]: html };
-          return { appliedFixes: [], warnings: [] };
+          return { warnings: [] };
         },
       );
 

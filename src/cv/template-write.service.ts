@@ -4,28 +4,26 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import Handlebars from 'handlebars';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { getErrorMessage } from '../common/utils/error.utils';
-import { AutoFixService } from './auto-fix.service';
 import { CV_SECTION_KEYS } from './cv-fields';
 import { CssValidationService } from './css-validation.service';
 import { LayoutValidationService } from './layout-validation.service';
-import { SectionValidationService } from './section-validation.service';
 import type {
   StyleVariableSection,
   StyleVariables,
 } from './style-generation.service';
 import { StyleGenerationService } from './style-generation.service';
 import { TemplateCheckService } from './template-check.service';
-import { findUnsafeStyleValues } from './template-safety';
+import { findUnsafeMarkup, findUnsafeStyleValues } from './template-safety';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 
 /** All the text of a template, layout, sections, CSS and variables together. */
 export const MAX_TEMPLATE_BYTES = 200 * 1024;
 
 export interface WriteFileResult {
-  appliedFixes: string[];
   warnings: string[];
 }
 
@@ -39,11 +37,25 @@ const PAGE_DEFAULTS = {
 };
 
 const SECTION_FILE = /^sections\/([a-z_]+)\.(hbs|css)$/;
-const CSS_HINT =
-  'Fix these issues and try again. Remember: all themeable values must use CSS variables from style_variables.';
+const CSS_HINT = 'Fix these issues and try again.';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Handlebars syntax errors, which would otherwise surface only at render. */
+function handlebarsErrors(source: string): string[] {
+  try {
+    Handlebars.parse(source);
+    return [];
+  } catch (error) {
+    const message = getErrorMessage(error);
+    return [
+      message.includes('||') || message.includes('&&')
+        ? `Handlebars syntax error: Logical operators (|| or &&) are not supported in {{#if}} blocks. Use nested {{#if}} blocks or separate conditions. Error: ${message}`
+        : `Handlebars syntax error: ${message}`,
+    ];
+  }
 }
 
 function numbered(items: string[]): string {
@@ -74,18 +86,18 @@ function withPageDefaults(layout: StyleVariableSection): StyleVariableSection {
 
 /**
  * The one place template content is written: layout.hbs, styles.css,
- * variables.json and sections/<key>.hbs|.css. Checks the owner, validates the
- * file, keeps the whole template under the size limit, stores it, then
- * schedules the thumbnail and the stored check. Callers serialize writes per
- * template, since the JSON columns are read and rewritten whole.
+ * variables.json and sections/<key>.hbs|.css. Checks the owner, refuses unsafe
+ * or unparsable files, keeps the whole template under the size limit, stores
+ * it, then schedules the thumbnail and the stored check. How the markup is
+ * written is the author's choice: the binder adds the editing wiring and the
+ * check proves that every field shows. Callers serialize writes per template,
+ * since the JSON columns are read and rewritten whole.
  */
 @Injectable()
 export class TemplateWriteService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly layoutValidation: LayoutValidationService,
-    private readonly autoFix: AutoFixService,
-    private readonly sectionValidation: SectionValidationService,
     private readonly cssValidation: CssValidationService,
     private readonly styleGeneration: StyleGenerationService,
     private readonly thumbnails: ThumbnailDebounceService,
@@ -140,16 +152,19 @@ export class TemplateWriteService {
     const sectionCss = { ...(template.section_css as Record<string, string>) };
     const styleVariables =
       template.style_variables as unknown as StyleVariables;
-    const result: WriteFileResult = { appliedFixes: [], warnings: [] };
+    const result: WriteFileResult = { warnings: [] };
     const data: Record<string, unknown> = {};
     const sectionFile = SECTION_FILE.exec(file);
     const key = sectionFile?.[1] ?? '';
 
     if (file === 'layout.hbs') {
-      const validation = this.layoutValidation.validateLayout(content);
-      if (!validation.isValid) {
+      const errors = [
+        ...this.layoutValidation.validateLayout(content).errors,
+        ...handlebarsErrors(content),
+      ];
+      if (errors.length > 0) {
         throw new BadRequestException(
-          `Layout validation failed:\n\n${numbered(validation.errors)}\n\nFix these issues and try again.`,
+          `Layout validation failed:\n\n${numbered(errors)}\n\nFix these issues and try again.`,
         );
       }
       data.layout_html = content;
@@ -158,6 +173,7 @@ export class TemplateWriteService {
         content,
         styleVariables,
         'Global CSS validation failed.',
+        Object.values(sectionCss),
       );
       data.global_css = content;
     } else if (file === 'variables.json') {
@@ -168,30 +184,26 @@ export class TemplateWriteService {
           content,
           styleVariables,
           `Section CSS validation failed for "${key}".`,
+          [
+            template.global_css,
+            ...Object.entries(sectionCss)
+              .filter(([name]) => name !== key)
+              .map(([, css]) => css),
+          ],
         );
         sectionCss[key] = content;
         data.section_css = sectionCss;
       } else {
-        const fixed = this.autoFix.autoFix(content, key);
-        const validation = this.sectionValidation.validateSection(
-          key,
-          fixed.html,
-        );
-        result.appliedFixes = fixed.appliedFixes;
-        result.warnings = validation.warnings ?? [];
-        if (!validation.isValid) {
+        const errors = [
+          ...handlebarsErrors(content),
+          ...findUnsafeMarkup(content),
+        ];
+        if (errors.length > 0) {
           throw new BadRequestException(
-            `Validation failed for ${file}.\n\nErrors:\n${numbered(validation.errors)}` +
-              (result.appliedFixes.length
-                ? `\n\nAuto-fixes applied:\n${numbered(result.appliedFixes)}`
-                : '') +
-              (result.warnings.length
-                ? `\n\nWarnings:\n${numbered(result.warnings)}`
-                : '') +
-              '\n\nFix these issues and try again.',
+            `Validation failed for ${file}.\n\nErrors:\n${numbered(errors)}\n\nFix these issues and try again.`,
           );
         }
-        sections[key] = fixed.html;
+        sections[key] = content;
         data.sections = sections;
       }
     } else {
@@ -238,8 +250,13 @@ export class TemplateWriteService {
     css: string,
     styleVariables: StyleVariables,
     heading: string,
+    otherCss: string[],
   ): string[] {
-    const validation = this.cssValidation.validateCss(css, styleVariables);
+    const validation = this.cssValidation.validateCss(
+      css,
+      styleVariables,
+      otherCss,
+    );
     if (!validation.isValid) {
       throw new BadRequestException(
         `${heading}\n\nErrors:\n${numbered(validation.errors.map((e) => e.message))}\n\n${CSS_HINT}`,

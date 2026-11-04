@@ -3,6 +3,8 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { CssValidationService } from './css-validation.service';
+import { LayoutValidationService } from './layout-validation.service';
 import { StyleGenerationService } from './style-generation.service';
 import {
   MAX_TEMPLATE_BYTES,
@@ -25,7 +27,8 @@ function makeRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function setup(row: Record<string, unknown> | null = makeRow()) {
+/** `real` swaps the layout and CSS validator mocks for the real services. */
+function setup(row: Record<string, unknown> | null = makeRow(), real = false) {
   const prisma = {
     template: {
       findUnique: jest.fn().mockResolvedValue(row),
@@ -34,17 +37,6 @@ function setup(row: Record<string, unknown> | null = makeRow()) {
   };
   const layoutValidation = {
     validateLayout: jest.fn().mockReturnValue({ isValid: true, errors: [] }),
-  };
-  const autoFix = {
-    autoFix: jest.fn((html: string) => ({
-      html,
-      appliedFixes: [] as string[],
-    })),
-  };
-  const sectionValidation = {
-    validateSection: jest
-      .fn()
-      .mockReturnValue({ isValid: true, errors: [], warnings: [] }),
   };
   const cssValidation = {
     validateCss: jest
@@ -56,10 +48,10 @@ function setup(row: Record<string, unknown> | null = makeRow()) {
   const logger = { warn: jest.fn(), log: jest.fn(), error: jest.fn() };
   const service = new TemplateWriteService(
     prisma as never,
-    layoutValidation as never,
-    autoFix as never,
-    sectionValidation as never,
-    cssValidation as never,
+    (real ? new LayoutValidationService() : layoutValidation) as never,
+    (real
+      ? new CssValidationService(new StyleGenerationService())
+      : cssValidation) as never,
     new StyleGenerationService(),
     thumbnails as never,
     check as never,
@@ -69,8 +61,6 @@ function setup(row: Record<string, unknown> | null = makeRow()) {
     service,
     prisma,
     layoutValidation,
-    autoFix,
-    sectionValidation,
     cssValidation,
     thumbnails,
     check,
@@ -136,6 +126,14 @@ describe('TemplateWriteService', () => {
   });
 
   describe('layout.hbs', () => {
+    it('refuses a Handlebars syntax error', async () => {
+      const { service, prisma } = setup();
+      await expect(
+        service.writeFile(ID, USER, 'layout.hbs', '<div>{{#if a}}</div>'),
+      ).rejects.toThrow('Handlebars syntax error');
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
     it('stores a valid layout', async () => {
       const { service, prisma, layoutValidation } = setup();
       await service.writeFile(ID, USER, 'layout.hbs', '<div>new</div>');
@@ -153,13 +151,13 @@ describe('TemplateWriteService', () => {
       const { service, prisma, layoutValidation, thumbnails } = setup();
       layoutValidation.validateLayout.mockReturnValue({
         isValid: false,
-        errors: ['Missing section', 'No cv-container'],
+        errors: ['Unsafe thing', 'No cv-container'],
       });
       const result = service.writeFile(ID, USER, 'layout.hbs', '<div/>');
 
       await expect(result).rejects.toThrow(BadRequestException);
       await expect(result).rejects.toThrow(
-        'Layout validation failed:\n\n1. Missing section\n2. No cv-container\n\nFix these issues and try again.',
+        'Layout validation failed:\n\n1. Unsafe thing\n2. No cv-container\n\nFix these issues and try again.',
       );
       expect(prisma.template.update).not.toHaveBeenCalled();
       expect(
@@ -178,11 +176,11 @@ describe('TemplateWriteService', () => {
       });
       const result = await service.writeFile(ID, USER, 'styles.css', 'a{}');
 
-      expect(cssValidation.validateCss).toHaveBeenCalledWith('a{}', {
-        typography: {},
-        colors: {},
-        layout: {},
-      });
+      expect(cssValidation.validateCss).toHaveBeenCalledWith(
+        'a{}',
+        { typography: {}, colors: {}, layout: {} },
+        ['.s { margin: 0; }'],
+      );
       expect(result.warnings).toEqual(['hardcoded size']);
       expect(lastUpdate(prisma)).toEqual({ global_css: 'a{}' });
     });
@@ -191,13 +189,13 @@ describe('TemplateWriteService', () => {
       const { service, prisma, cssValidation } = setup();
       cssValidation.validateCss.mockReturnValue({
         isValid: false,
-        errors: [{ code: 'HARDCODED_COLOR', message: 'hardcoded color #fff' }],
+        errors: [{ code: 'UNSAFE_CSS', message: 'external url' }],
         warnings: [],
       });
       const result = service.writeFile(ID, USER, 'styles.css', 'a{color:#fff}');
 
       await expect(result).rejects.toThrow(
-        'Global CSS validation failed.\n\nErrors:\n1. hardcoded color #fff',
+        'Global CSS validation failed.\n\nErrors:\n1. external url',
       );
       expect(prisma.template.update).not.toHaveBeenCalled();
     });
@@ -228,65 +226,156 @@ describe('TemplateWriteService', () => {
   });
 
   describe('sections/<key>.hbs', () => {
-    it('stores the auto-fixed html and keeps the other sections', async () => {
-      const { service, prisma, autoFix, sectionValidation } = setup();
-      autoFix.autoFix.mockReturnValue({
-        html: '<p data-path="skills">fixed</p>',
-        appliedFixes: ['added data-path'],
-      });
-      sectionValidation.validateSection.mockReturnValue({
-        isValid: true,
-        errors: [],
-        warnings: ['a warning'],
-      });
+    it('stores the markup as written and keeps the other sections', async () => {
+      const { service, prisma } = setup();
+      const html = '<div class="mine"><b>{{skills.summary_text}}</b></div>';
       const result = await service.writeFile(
         ID,
         USER,
         'sections/skills.hbs',
-        '<p/>',
+        html,
       );
 
-      expect(autoFix.autoFix).toHaveBeenCalledWith('<p/>', 'skills');
-      expect(sectionValidation.validateSection).toHaveBeenCalledWith(
-        'skills',
-        '<p data-path="skills">fixed</p>',
-      );
-      expect(result).toEqual({
-        appliedFixes: ['added data-path'],
-        warnings: ['a warning'],
-      });
+      expect(result).toEqual({ warnings: [] });
       expect(lastUpdate(prisma)).toEqual({
-        sections: {
-          summary: '<p>{{summary}}</p>',
-          skills: '<p data-path="skills">fixed</p>',
-        },
+        sections: { summary: '<p>{{summary}}</p>', skills: html },
       });
     });
 
-    it('throws errors, fixes and warnings, and stores nothing when validation fails', async () => {
-      const { service, prisma, autoFix, sectionValidation, thumbnails } =
-        setup();
-      autoFix.autoFix.mockReturnValue({
-        html: '<p/>',
-        appliedFixes: ['added data-deletable-item'],
-      });
-      sectionValidation.validateSection.mockReturnValue({
-        isValid: false,
-        errors: ['no data-path'],
-        warnings: ['odd markup'],
-      });
-      const result = service.writeFile(ID, USER, 'sections/skills.hbs', '<p/>');
+    it('does not ask for editing attributes, loops or valid data paths', async () => {
+      const { service, prisma } = setup();
+      const html =
+        '<p data-path="made.up">{{a}} {{b}}</p><li style="width:{{n}}%">{{x}}</li>';
+      await service.writeFile(ID, USER, 'sections/skills.hbs', html);
+
+      expect(lastUpdate(prisma).sections.skills).toBe(html);
+    });
+
+    it('refuses a Handlebars syntax error and stores nothing', async () => {
+      const { service, prisma, thumbnails } = setup();
+      const result = service.writeFile(
+        ID,
+        USER,
+        'sections/skills.hbs',
+        '{{#each skills.categorized}}<p>x</p>',
+      );
 
       await expect(result).rejects.toThrow(BadRequestException);
       await expect(result).rejects.toThrow(
-        'Validation failed for sections/skills.hbs.\n\nErrors:\n1. no data-path' +
-          '\n\nAuto-fixes applied:\n1. added data-deletable-item' +
-          '\n\nWarnings:\n1. odd markup\n\nFix these issues and try again.',
+        /Validation failed for sections\/skills\.hbs\.\n\nErrors:\n1\. Handlebars syntax error/,
       );
       expect(prisma.template.update).not.toHaveBeenCalled();
       expect(
         thumbnails.scheduleTemplateThumbnailGeneration,
       ).not.toHaveBeenCalled();
+    });
+
+    it('explains the unsupported || operator', async () => {
+      const { service } = setup();
+      await expect(
+        service.writeFile(
+          ID,
+          USER,
+          'sections/skills.hbs',
+          '{{#if a || b}}x{{/if}}',
+        ),
+      ).rejects.toThrow('Logical operators (|| or &&) are not supported');
+    });
+  });
+
+  describe('unsafe content is still refused', () => {
+    it.each([
+      ['sections/skills.hbs', '<script>alert(1)</script>', '<script>'],
+      ['sections/skills.hbs', '<img src="x" onerror="x()">', 'onerror'],
+      [
+        'sections/skills.hbs',
+        '<div style="background:url(https://evil.test/a.png)">x</div>',
+        'url(',
+      ],
+      [
+        'layout.hbs',
+        '<div class="cv-container"><script>1</script></div>',
+        '<script>',
+      ],
+      [
+        'layout.hbs',
+        '<div class="cv-container"><a onclick="x()">a</a></div>',
+        'onclick',
+      ],
+    ])('refuses %s with %s', async (file, content, mention) => {
+      const { service, prisma } = setup(makeRow(), true);
+      const result = service.writeFile(ID, USER, file, content);
+
+      await expect(result).rejects.toThrow(BadRequestException);
+      await expect(result).rejects.toThrow(mention);
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['styles.css', 'a{background:url(https://evil.test/a.png)}'],
+      ['styles.css', 'a{color:red}</style><script>1</script>'],
+      ['sections/skills.css', 'a{background:url("http://evil.test/a.png")}'],
+      ['sections/skills.css', '</style><script>1</script>'],
+    ])('refuses %s containing %s', async (file, content) => {
+      const { service, prisma } = setup(makeRow(), true);
+
+      await expect(service.writeFile(ID, USER, file, content)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it('still refuses an undefined var() and a CSS syntax error', async () => {
+      const { service } = setup(makeRow(), true);
+      await expect(
+        service.writeFile(ID, USER, 'styles.css', 'a{color:var(--nope)}'),
+      ).rejects.toThrow("'--nope' is not defined");
+      await expect(
+        service.writeFile(ID, USER, 'styles.css', 'a{color:red'),
+      ).rejects.toThrow('CSS syntax error');
+    });
+
+    it('still asks for a cv-container in the layout', async () => {
+      const { service } = setup(makeRow(), true);
+      await expect(
+        service.writeFile(ID, USER, 'layout.hbs', '<div>{{summary}}</div>'),
+      ).rejects.toThrow('cv-container');
+    });
+  });
+
+  describe('plain CSS freedom', () => {
+    it('saves hardcoded colors and sizes, with a warning for the style panel', async () => {
+      const { service, prisma } = setup(makeRow(), true);
+      const result = await service.writeFile(
+        ID,
+        USER,
+        'styles.css',
+        '.a{color:#123;padding:12px}',
+      );
+
+      expect(lastUpdate(prisma)).toEqual({
+        global_css: '.a{color:#123;padding:12px}',
+      });
+      expect(result.warnings.join('\n')).toContain(
+        'style panel cannot control',
+      );
+    });
+
+    it('accepts a custom property the template defines in another file', async () => {
+      const { service, prisma } = setup(
+        makeRow({ global_css: ':root{--ink:#123}' }),
+        true,
+      );
+      await service.writeFile(
+        ID,
+        USER,
+        'sections/skills.css',
+        'h2{color:var(--ink)}',
+      );
+
+      expect(lastUpdate(prisma).section_css.skills).toBe(
+        'h2{color:var(--ink)}',
+      );
     });
   });
 
@@ -483,7 +572,7 @@ describe('TemplateWriteService', () => {
 
       await expect(
         service.writeFile(ID, USER, 'styles.css', 'a{}'),
-      ).resolves.toEqual({ appliedFixes: [], warnings: [] });
+      ).resolves.toEqual({ warnings: [] });
       expect(prisma.template.update).toHaveBeenCalled();
     });
   });

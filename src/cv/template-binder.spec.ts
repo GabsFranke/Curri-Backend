@@ -2,8 +2,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Parser } from 'htmlparser2';
 import { bindTemplateSource } from './template-binder';
-import { AutoFixService } from './auto-fix.service';
-import { SectionValidationService } from './section-validation.service';
+import Handlebars from 'handlebars';
+import { findUnsafeMarkup } from './template-safety';
 import { HandlebarsService } from './handlebars.service';
 import { TemplateCompositionService } from './template-composition.service';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
@@ -319,7 +319,6 @@ describe('bindTemplateSource', () => {
   });
 
   describe('seeded templates', () => {
-    const validator = new SectionValidationService(new AutoFixService());
     // Paths the original markup did not wire, which binding adds
     const KNOWN_EXTRA: Record<string, string[]> = {
       // Its loop items had no data-deletable-item or data-path (10 of 88 deletable)
@@ -382,13 +381,14 @@ describe('bindTemplateSource', () => {
         }
       });
 
-      it('gives sections that pass the section validator, stripped and bound', () => {
+      it('gives sections that parse and are safe, stripped and bound', () => {
         for (const [name, html] of Object.entries(seed.sections)) {
-          const result = validator.validateSection(
+          const bound = bindTemplateSource(strip(html));
+          expect(() => Handlebars.parse(bound)).not.toThrow();
+          expect({ name, unsafe: findUnsafeMarkup(bound) }).toEqual({
             name,
-            bindTemplateSource(strip(html)),
-          );
-          expect({ name, errors: result.errors }).toEqual({ name, errors: [] });
+            unsafe: [],
+          });
         }
       });
 

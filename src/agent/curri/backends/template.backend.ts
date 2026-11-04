@@ -560,16 +560,14 @@ export class TemplateBackend implements BackendProtocolV2 {
     content: string,
   ): Promise<WriteOutcome> {
     try {
-      const { appliedFixes, warnings } = await this.deps.writer.writeFile(
+      const { warnings } = await this.deps.writer.writeFile(
         row.id,
         this.opts.userId,
         rel,
         content,
       );
       this.afterWrite(row.id);
-      return appliedFixes.length > 0 || warnings.length > 0
-        ? { metadata: { appliedFixes, warnings } }
-        : {};
+      return warnings.length > 0 ? { metadata: { warnings } } : {};
     } catch (error) {
       return { error: getErrorMessage(error) };
     }

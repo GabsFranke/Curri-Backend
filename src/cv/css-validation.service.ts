@@ -18,9 +18,66 @@ export interface CssValidationError {
   suggestions?: string[];
 }
 
+const SIZE_PROPERTIES = [
+  'width',
+  'height',
+  'min-width',
+  'min-height',
+  'max-width',
+  'max-height',
+  'padding',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'margin',
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
+  'gap',
+  'row-gap',
+  'column-gap',
+  'font-size',
+  'line-height',
+  'border-width',
+  'border-radius',
+  'top',
+  'right',
+  'bottom',
+  'left',
+  'z-index',
+  'opacity',
+  'flex',
+  'flex-grow',
+  'flex-shrink',
+  'order',
+];
+
+/** Hardcoded values found while walking the CSS, grouped for one warning each. */
+interface HardcodedValues {
+  colors: string[];
+  sizes: string[];
+  numbers: string[];
+}
+
+/** The custom properties a stylesheet defines, such as --ink in `.a { --ink: #123 }`. */
+function definedProperties(css: string): string[] {
+  try {
+    const names: string[] = [];
+    postcss.parse(css).walkDecls(/^--/, (decl) => {
+      names.push(decl.prop.slice(2));
+    });
+    return names;
+  } catch {
+    return [];
+  }
+}
+
 /**
- * Service for validating CSS against template requirements.
- * Ensures CSS uses variables instead of hardcoded values and validates variable references.
+ * Service for validating CSS. Syntax errors, unsafe CSS and undefined
+ * var(--x) references are errors. Hardcoded colors and sizes render fine, so
+ * they are warnings: the style panel just cannot control them.
  */
 @Injectable()
 export class CssValidationService {
@@ -30,18 +87,20 @@ export class CssValidationService {
 
   /**
    * Validates CSS against style variables.
-   * Checks for:
-   * - Hardcoded themeable values (colors, sizes)
-   * - Undefined variable references
-   * - Unused variables
+   * Errors: unsafe CSS, syntax errors, undefined variable references.
+   * Warnings: hardcoded themeable values (colors, sizes), unused variables.
+   * A var(--x) is defined by a style variable or by a custom property in this
+   * CSS or in the template's other CSS.
    *
    * @param css The CSS string to validate
    * @param styleVariables The style variables to validate against
+   * @param otherCss The template's other stylesheets, whose custom properties count as defined
    * @returns Validation result with errors and warnings
    */
   validateCss(
     css: string,
     styleVariables: StyleVariables,
+    otherCss: string[] = [],
   ): CssValidationResult {
     const errors: CssValidationError[] = [];
     const warnings: string[] = [];
@@ -80,22 +139,24 @@ export class CssValidationService {
       Object.keys(this.flattenStyleVariables(styleVariables)),
     );
     const usedVariables = new Set<string>();
+    const ownVariables = new Set(
+      [css, ...otherCss].flatMap((sheet) => definedProperties(sheet)),
+    );
+    const hardcoded: HardcodedValues = { colors: [], sizes: [], numbers: [] };
 
-    // Check for hardcoded values and validate variable references
+    // Note hardcoded values and validate variable references
     root.walkDecls((decl) => {
-      // Check for hardcoded themeable values
-      this.checkHardcodedValues(decl, errors);
-
-      // Extract and validate variable references
+      this.checkHardcodedValues(decl, hardcoded);
       this.validateVariableReferences(
         decl,
         allowedVariables,
+        ownVariables,
         usedVariables,
         errors,
       );
     });
 
-    // Check for unused variables
+    this.warnHardcoded(hardcoded, warnings);
     this.checkUnusedVariables(allowedVariables, usedVariables, warnings);
 
     return {
@@ -106,13 +167,12 @@ export class CssValidationService {
   }
 
   /**
-   * Checks for hardcoded themeable values (colors, sizes) in CSS declarations.
-   * Allows hardcoded values inside var() fallbacks.
-   * Note: This validation is for CSS rules, not for style variable values themselves.
+   * Notes hardcoded themeable values (colors, sizes) in a CSS declaration.
+   * Hardcoded values inside var() fallbacks are fine.
    */
   private checkHardcodedValues(
     decl: postcss.Declaration,
-    errors: CssValidationError[],
+    found: HardcodedValues,
   ): void {
     const value = decl.value;
 
@@ -121,94 +181,36 @@ export class CssValidationService {
       return;
     }
 
-    // Check for hardcoded colors (hex, rgb, rgba, hsl, hsla)
     const colorRegex =
       /(#([0-9a-f]{3}){1,2}\b|(rgb|rgba|hsl|hsla)\s*\([^)]+\))/gi;
-    const colorMatches = value.match(colorRegex);
-
-    if (colorMatches) {
-      errors.push({
-        code: 'HARDCODED_COLOR',
-        message: `Hardcoded color value '${colorMatches[0]}' for '${decl.prop}'. Use CSS variable instead.`,
-        line: decl.source?.start?.line,
-        context: `${decl.prop}: ${value}`,
-        suggestions: [
-          'Use var(--colors-primary) or another color variable',
-          'Define a new color variable in style_variables.colors',
-        ],
-      });
+    const colorMatch = value.match(colorRegex)?.[0];
+    if (colorMatch) {
+      found.colors.push(`${decl.prop}: ${colorMatch}`);
     }
 
-    // Check for hardcoded sizes (px, rem, em, %, vh, vw) and numeric values
-    // Only flag if it's a size-related property
-    const sizeProperties = [
-      'width',
-      'height',
-      'min-width',
-      'min-height',
-      'max-width',
-      'max-height',
-      'padding',
-      'padding-top',
-      'padding-right',
-      'padding-bottom',
-      'padding-left',
-      'margin',
-      'margin-top',
-      'margin-right',
-      'margin-bottom',
-      'margin-left',
-      'gap',
-      'row-gap',
-      'column-gap',
-      'font-size',
-      'line-height',
-      'border-width',
-      'border-radius',
-      'top',
-      'right',
-      'bottom',
-      'left',
-      'z-index',
-      'opacity',
-      'flex',
-      'flex-grow',
-      'flex-shrink',
-      'order',
-    ];
-
-    if (sizeProperties.includes(decl.prop)) {
-      // Check for sizes with units (px, rem, em, %, vh, vw)
-      const sizeRegex = /\b\d+(\.\d+)?(px|rem|em|%|vh|vw)\b/gi;
-      const sizeMatches = value.match(sizeRegex);
-
-      // Check for unitless numeric values (z-index, opacity, flex, etc.)
-      const numericRegex = /^\s*-?\d+(\.\d+)?\s*$/;
-      const isNumericValue = numericRegex.test(value);
-
-      if (sizeMatches) {
-        errors.push({
-          code: 'HARDCODED_SIZE',
-          message: `Hardcoded size value '${sizeMatches[0]}' for '${decl.prop}'. Use CSS variable instead.`,
-          line: decl.source?.start?.line,
-          context: `${decl.prop}: ${value}`,
-          suggestions: [
-            'Use var(--layout-gap) or another layout variable',
-            'Define a new size variable in style_variables.layout',
-          ],
-        });
-      } else if (isNumericValue) {
-        errors.push({
-          code: 'HARDCODED_NUMERIC',
-          message: `Hardcoded numeric value '${value}' for '${decl.prop}'. Use CSS variable instead.`,
-          line: decl.source?.start?.line,
-          context: `${decl.prop}: ${value}`,
-          suggestions: [
-            'Use var(--layout-z-index) or another appropriate variable',
-            'Define a new variable in style_variables.layout',
-          ],
-        });
+    if (SIZE_PROPERTIES.includes(decl.prop)) {
+      const sizeMatch = value.match(/\b\d+(\.\d+)?(px|rem|em|%|vh|vw)\b/i)?.[0];
+      if (sizeMatch) {
+        found.sizes.push(`${decl.prop}: ${sizeMatch}`);
+      } else if (/^\s*-?\d+(\.\d+)?\s*$/.test(value)) {
+        found.numbers.push(`${decl.prop}: ${value.trim()}`);
       }
+    }
+  }
+
+  /** One warning per kind of hardcoded value, with a few examples. */
+  private warnHardcoded(found: HardcodedValues, warnings: string[]): void {
+    const kinds: [string[], string][] = [
+      [found.colors, 'color'],
+      [found.sizes, 'size'],
+      [found.numbers, 'numeric'],
+    ];
+    for (const [values, kind] of kinds) {
+      if (values.length === 0) continue;
+      const examples = [...new Set(values)].slice(0, 3).join('; ');
+      warnings.push(
+        `${values.length} hardcoded ${kind} value${values.length === 1 ? '' : 's'} (${examples}). They render fine, but the style panel cannot control them. Use var(--...) from style_variables to make them adjustable.`,
+      );
     }
   }
 
@@ -219,6 +221,7 @@ export class CssValidationService {
   private validateVariableReferences(
     decl: postcss.Declaration,
     allowedVariables: Set<string>,
+    ownVariables: Set<string>,
     usedVariables: Set<string>,
     errors: CssValidationError[],
   ): void {
@@ -231,11 +234,14 @@ export class CssValidationService {
     while ((match = varRegex.exec(value)) !== null) {
       const varName = match[1];
 
-      // Check if variable is defined
+      // A style variable or a custom property the template's CSS defines
+      if (ownVariables.has(varName)) {
+        continue;
+      }
       if (!allowedVariables.has(varName)) {
         errors.push({
           code: 'UNDEFINED_VARIABLE',
-          message: `CSS variable '--${varName}' is not defined in style_variables`,
+          message: `CSS variable '--${varName}' is not defined in style_variables or in the template's CSS`,
           line: decl.source?.start?.line,
           context: `${decl.prop}: ${value}`,
           suggestions: this.suggestSimilarVariables(varName, allowedVariables),
