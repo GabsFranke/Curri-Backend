@@ -1,9 +1,31 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from '../../app.module';
+import { DatabaseModule } from '../../database/database.module';
 import { PrismaService } from '../../database/prisma.service';
+import { LoggerService } from '../../logger/logger.service';
+import { BrowserPoolService } from '../browser-pool.service';
+import { HandlebarsService } from '../handlebars.service';
+import { StyleGenerationService } from '../style-generation.service';
+import { TemplateCompositionService } from '../template-composition.service';
 import { TemplateCheckService } from '../template-check.service';
 import { formatRow, summarize } from './check-all-templates.summary';
 import type { CheckRow } from './check-all-templates.summary';
+
+// Only what the check needs, never AppModule: this runs against production data,
+// and the full app would also start its schedulers and background jobs.
+@Module({
+  imports: [ConfigModule.forRoot({ isGlobal: true }), DatabaseModule],
+  providers: [
+    LoggerService,
+    BrowserPoolService,
+    HandlebarsService,
+    StyleGenerationService,
+    TemplateCompositionService,
+    TemplateCheckService,
+  ],
+})
+class CheckAllTemplatesModule {}
 
 /**
  * Runs the template check on every stored template and prints one line each,
@@ -25,9 +47,12 @@ const BATCH_SIZE = 20;
 
 async function main() {
   const save = process.argv.includes('--save');
-  const app = await NestFactory.createApplicationContext(AppModule, {
-    logger: ['error', 'warn'],
-  });
+  const app = await NestFactory.createApplicationContext(
+    CheckAllTemplatesModule,
+    {
+      logger: ['error', 'warn'],
+    },
+  );
   const prisma = app.get(PrismaService);
   const check = app.get(TemplateCheckService);
   const rows: CheckRow[] = [];

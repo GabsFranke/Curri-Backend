@@ -103,6 +103,13 @@ export class TemplateCheckService {
   async checkTemplate(templateId: string): Promise<TemplateCheckReport> {
     const row = await this.prisma.template.findUnique({
       where: { id: templateId },
+      select: {
+        layout_html: true,
+        sections: true,
+        global_css: true,
+        section_css: true,
+        style_variables: true,
+      },
     });
     if (!row) {
       throw new NotFoundException(`Template with ID ${templateId} not found`);
