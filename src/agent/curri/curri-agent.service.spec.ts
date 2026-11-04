@@ -69,9 +69,6 @@ describe('CurriAgentService', () => {
       {} as never, // ProfileSemanticSearchService
       {} as never, // CvService
       {} as never, // TemplatesService
-      {} as never, // TemplateLayoutService
-      {} as never, // TemplateSectionService
-      {} as never, // TemplateCssService
       {} as never, // ThumbnailDebounceService
       {} as never, // CvOperationQueueService
       {} as never, // TodoService

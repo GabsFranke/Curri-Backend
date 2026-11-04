@@ -18,7 +18,7 @@ import { TemplateStyle, Prisma } from '@prisma/client';
 import { LoggerService } from '../logger/logger.service';
 import { TemplateRepository } from './repositories/template.repository';
 import { StyleGenerationService } from './style-generation.service';
-import type { StyleVariables } from 'src/agent/tools/template-designer/dto';
+import type { StyleVariables } from 'src/cv/style-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { HandlebarsService } from './handlebars.service';
 import type { StorageService } from '../storage/storage.service.interface';

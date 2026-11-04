@@ -121,7 +121,7 @@ function numbered(items: string[]): string {
   return items.map((item, i) => `${i + 1}. ${item}`).join('\n');
 }
 
-/** The same page defaults set_style_variables fills in. */
+/** The page defaults a template gets when it names none. */
 function withPageDefaults(layout: StyleVariableSection): StyleVariableSection {
   const page = layout.page;
   if (!isRecord(page)) {

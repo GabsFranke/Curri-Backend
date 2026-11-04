@@ -9,9 +9,6 @@ import { createCvWriterToolkits } from '../../tools/cv-writer';
 import { createCompleteProfileBuilderToolkit } from '../../tools/profile-builder/toolkits';
 import { TemplateDesignerToolkit } from '../../tools/template-designer/template-designer.toolkit';
 import { LoggerService } from '../../../logger/logger.service';
-import { TemplateLayoutService } from '../../../cv/template-layout.service';
-import { TemplateSectionService } from '../../../cv/template-section.service';
-import { TemplateCssService } from '../../../cv/template-css.service';
 
 export interface Toolkit {
   name: string;
@@ -34,9 +31,6 @@ export class ToolkitCollectorService {
     private readonly profileVersionService: ProfileVersionService,
     private readonly templatesService: TemplatesService,
     private readonly thumbnailDebounceService: ThumbnailDebounceService,
-    private readonly templateLayoutService: TemplateLayoutService,
-    private readonly templateSectionService: TemplateSectionService,
-    private readonly templateCssService: TemplateCssService,
     private readonly logger: LoggerService,
   ) {}
 
@@ -212,9 +206,6 @@ export class ToolkitCollectorService {
       const templateDesignerTools = TemplateDesignerToolkit.createTools(
         this.templatesService,
         this.MOCK_USER_ID,
-        this.templateLayoutService,
-        this.templateSectionService,
-        this.templateCssService,
         this.thumbnailDebounceService,
       );
 

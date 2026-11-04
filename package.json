@@ -32,6 +32,7 @@
     "generate:samples": "ts-node -r tsconfig-paths/register src/cv/scripts/generate-sample-cvs.ts",
     "generate:thumbnails": "ts-node -r tsconfig-paths/register src/cv/scripts/generate-all-thumbnails.ts",
     "regenerate:thumbnails": "ts-node -r tsconfig-paths/register src/cv/scripts/generate-all-thumbnails.ts --force",
+    "regenerate:cv-thumbnails": "ts-node -r tsconfig-paths/register src/cv/scripts/generate-all-thumbnails.ts --cvs",
     "cleanup:thumbnails": "ts-node -r tsconfig-paths/register src/cv/scripts/cleanup-orphaned-thumbnails.ts",
     "calculate:costs": "ts-node -r tsconfig-paths/register scripts/calculate-model-costs.ts",
     "convert:pricing": "ts-node scripts/convert-pricing.ts",

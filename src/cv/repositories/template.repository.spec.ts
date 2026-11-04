@@ -1,4 +1,4 @@
-import type { StyleVariables } from 'src/agent/tools/template-designer/dto';
+import type { StyleVariables } from 'src/cv/style-generation.service';
 import { TemplateRepository } from './template.repository';
 
 /** A public template's preview: another object in the bucket. */
@@ -58,7 +58,7 @@ describe('TemplateRepository', () => {
     await repository.createTemplate('auth0|user-1', {
       name: 'Blank',
       style_variables: { typography: {}, colors: {}, layout: {} },
-    } as never);
+    });
 
     const layout = dataOf(prisma.template.create).layout_html as string;
     expect(layout).toContain('{{#> section "about_me"}}{{/section}}');

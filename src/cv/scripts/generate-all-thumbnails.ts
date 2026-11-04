@@ -2,6 +2,8 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../../app.module';
 import { TemplatesService } from '../templates.service';
 import { PrismaService } from '../../database/prisma.service';
+import { CvService } from '../cv.service';
+import { regenerateCvThumbnails } from './regenerate-cv-thumbnails';
 
 /**
  * Script to generate thumbnails for all existing templates
@@ -9,10 +11,17 @@ import { PrismaService } from '../../database/prisma.service';
  * Usage:
  *   npm run generate:thumbnails              # Generate only for templates without thumbnails
  *   npm run regenerate:thumbnails            # Regenerate all thumbnails (force)
+ *   npm run regenerate:cv-thumbnails         # Regenerate the thumbnail of every CV
+ *   npm run regenerate:cv-thumbnails -- --template-seed-key <key>
+ *                                            # Only the CVs made on that seeded template
+ *
+ * CVs keep their own thumbnail, so run the --cvs mode after redesigning templates.
+ * It changes nothing else on a CV, updated_at included.
  *
  * Or with ts-node:
  *   npx ts-node -r tsconfig-paths/register backend/src/cv/scripts/generate-all-thumbnails.ts
  *   npx ts-node -r tsconfig-paths/register backend/src/cv/scripts/generate-all-thumbnails.ts --force
+ *   npx ts-node -r tsconfig-paths/register backend/src/cv/scripts/generate-all-thumbnails.ts --cvs
  */
 
 // Simple console logger for the script
@@ -24,6 +33,62 @@ const log = {
   },
   warn: (message: string) => console.warn(`[WARN] ${message}`),
 };
+
+const CV_BATCH_SIZE = 20;
+const CV_CONCURRENCY = 2;
+
+async function regenerateAllCvThumbnails() {
+  const app = await NestFactory.createApplicationContext(AppModule, {
+    logger: ['error', 'warn'],
+  });
+  const cvService = app.get(CvService);
+  const prismaService = app.get(PrismaService);
+
+  try {
+    const seedKeyIndex = process.argv.indexOf('--template-seed-key');
+    const seedKey =
+      seedKeyIndex === -1 ? undefined : process.argv[seedKeyIndex + 1];
+    if (seedKeyIndex !== -1 && (!seedKey || seedKey.startsWith('--'))) {
+      throw new Error('--template-seed-key needs a template seed key');
+    }
+
+    log.info(
+      seedKey
+        ? `Regenerating CV thumbnails for template ${seedKey}...`
+        : 'Regenerating the thumbnail of every CV...',
+    );
+
+    const { done, failed } = await regenerateCvThumbnails({
+      listBatch: (afterId) =>
+        prismaService.cvMetadata.findMany({
+          where: seedKey ? { template: { seed_key: seedKey } } : undefined,
+          select: { id: true, auth0_user_id: true },
+          orderBy: { id: 'asc' },
+          take: CV_BATCH_SIZE,
+          ...(afterId ? { cursor: { id: afterId }, skip: 1 } : {}),
+        }),
+      generate: async (cv) => {
+        const result = await cvService.generateCvThumbnail(
+          cv.auth0_user_id,
+          cv.id,
+        );
+        if (!result.success) {
+          throw result.error;
+        }
+        log.info(`Regenerated thumbnail of CV ${cv.id}`);
+      },
+      concurrency: CV_CONCURRENCY,
+      onFailure: (cv, error) =>
+        log.error(
+          `Failed to regenerate thumbnail of CV ${cv.id}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        ),
+    });
+
+    log.info(`CV thumbnails done: ${done}, failed: ${failed}`);
+  } finally {
+    await app.close();
+  }
+}
 
 async function generateAllThumbnails() {
   const app = await NestFactory.createApplicationContext(AppModule, {
@@ -133,7 +198,10 @@ async function generateAllThumbnails() {
 }
 
 // Run the script
-generateAllThumbnails()
+(process.argv.includes('--cvs')
+  ? regenerateAllCvThumbnails()
+  : generateAllThumbnails()
+)
   .then(() => {
     console.log('\n✅ Script completed successfully');
     process.exit(0);

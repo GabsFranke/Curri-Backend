@@ -206,13 +206,6 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
   private isModifyingOperation(toolName: string): boolean {
     const readOnlyOperations = [
       'get_template_by_id',
-      'get_style_variables',
-      'get_layout',
-      'get_section',
-      'get_section_css',
-      'get_global_css',
-      'list_sections',
-      'list_section_css',
       'list_available_templates',
       'list_user_templates',
       'list_all_styles',

@@ -321,7 +321,7 @@ describe('TemplateLayoutService', () => {
   describe('Property 30: Layout tool validation enforcement', () => {
     /**
      * Feature: template-layout-section-architecture, Property 30: Layout tool validation enforcement
-     * For any layout HTML submitted via set_layout tool, validation should run
+     * For any layout HTML written to layout.hbs, validation should run
      * before storage and reject invalid layouts
      * Validates: Requirements 7.1
      */
