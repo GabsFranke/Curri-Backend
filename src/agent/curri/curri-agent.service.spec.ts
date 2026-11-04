@@ -544,6 +544,110 @@ describe('CurriAgentService', () => {
     });
   });
 
+  describe('output limit', () => {
+    const SONNET = 'us.anthropic.claude-sonnet-5-5';
+    const withModel = (id: string) => {
+      const primary = fakeModel().respond(new AIMessage('Hello'));
+      Object.assign(primary, { model: id });
+      return build(primary);
+    };
+
+    it('asks a Bedrock model for its whole limit and keeps the thinking fields', async () => {
+      const { service, llmProxyService } = withModel(SONNET);
+      llmProxyService.getModelMetadata.mockReturnValue({
+        maxOutputTokens: 128000,
+      });
+
+      await service.createAgent(options);
+
+      expect(llmProxyService.getChatModel).toHaveBeenLastCalledWith(
+        'quality',
+        undefined,
+        {
+          streaming: true,
+          maxTokens: 128000,
+          additionalModelRequestFields: expect.any(Object),
+        },
+      );
+    });
+
+    it('asks a Bedrock model with no thinking control for its whole limit', async () => {
+      const { service, llmProxyService } = withModel('some-bedrock-model');
+      llmProxyService.getModelMetadata.mockReturnValue({
+        maxOutputTokens: 128000,
+      });
+
+      await service.createAgent(options);
+
+      expect(llmProxyService.getChatModel).toHaveBeenLastCalledWith(
+        'quality',
+        undefined,
+        { streaming: true, maxTokens: 128000 },
+      );
+    });
+
+    it('sets no limit on a model of another provider', async () => {
+      const { service, llmProxyService } = withModel('some-openai-model');
+      llmProxyService.getProviderName.mockReturnValue('openai');
+      llmProxyService.getModelMetadata.mockReturnValue({
+        maxOutputTokens: 128000,
+      });
+
+      await service.createAgent(options);
+
+      expect(llmProxyService.getChatModel).toHaveBeenCalledTimes(1);
+      expect(llmProxyService.getChatModel).toHaveBeenCalledWith(
+        'quality',
+        undefined,
+        { streaming: true },
+      );
+    });
+
+    it('asks a Bedrock fallback for its whole limit', async () => {
+      const { service, llmProxyService } = build();
+      const fallback = Object.assign(fakeModel(), { model: 'fallback-id' });
+      llmProxyService.getFallbackProvider.mockReturnValue('bedrock-glm');
+      llmProxyService.getFallbackChatModel.mockReturnValue(fallback);
+      llmProxyService.getModelMetadata.mockImplementation((id: string) =>
+        id === 'fallback-id' ? { maxOutputTokens: 16384 } : undefined,
+      );
+
+      await service.createAgent(options);
+
+      expect(llmProxyService.getFallbackChatModel).toHaveBeenLastCalledWith(
+        'quality',
+        { streaming: true, maxTokens: 16384 },
+      );
+    });
+
+    it('leaves a fallback of another provider alone', async () => {
+      const { service, llmProxyService } = build();
+      const fallback = Object.assign(fakeModel(), { model: 'fallback-id' });
+      llmProxyService.getFallbackProvider.mockReturnValue('gemini');
+      llmProxyService.getFallbackChatModel.mockReturnValue(fallback);
+      llmProxyService.getModelMetadata.mockReturnValue({
+        maxOutputTokens: 16384,
+      });
+
+      await service.createAgent(options);
+
+      expect(llmProxyService.getFallbackChatModel).toHaveBeenCalledTimes(1);
+      expect(llmProxyService.getFallbackChatModel).toHaveBeenCalledWith(
+        'quality',
+        { streaming: true },
+      );
+    });
+
+    it('builds with no fallback at all', async () => {
+      const { service, llmProxyService } = build();
+      llmProxyService.getFallbackProvider.mockReturnValue('bedrock-glm');
+      llmProxyService.getFallbackChatModel.mockReturnValue(null);
+
+      await expect(service.createAgent(options)).resolves.toBeDefined();
+      expect(llmProxyService.getFallbackChatModel).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('model fallback notice', () => {
     const config = {
       configurable: { thread_id: 'curri:session-1' },
