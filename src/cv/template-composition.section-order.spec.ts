@@ -4,6 +4,7 @@ import { HandlebarsService } from './handlebars.service';
 import { StyleGenerationService } from './style-generation.service';
 import { PrismaService } from '../database/prisma.service';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
+import { bindTemplateSource } from './template-binder';
 import { ats_corporateData } from '../../prisma/seed_data/templates/ats-corporate';
 import { ats_modernData } from '../../prisma/seed_data/templates/ats-modern';
 import { classic_columnarData } from '../../prisma/seed_data/templates/classic-columnar';
@@ -30,12 +31,19 @@ const SEED_TEMPLATES: SeedTemplate[] = [
   the_executiveData,
 ];
 
-/** Composition before section runs: each placeholder replaced in place. */
+/**
+ * Composition before section runs: each placeholder replaced in place. The
+ * parts are bound first, as composition does, so only the runs differ.
+ */
 function composeInPlace(template: SeedTemplate): string {
-  return template.layout_html.replace(
+  const sections: Record<string, string> = {};
+  for (const [name, content] of Object.entries(template.sections)) {
+    sections[name] = bindTemplateSource(content);
+  }
+  return bindTemplateSource(template.layout_html).replace(
     /\{\{#>\s*section\s+"(\w+)"\s*\}\}\{\{\/section\}\}/g,
     (_placeholder, name: string) =>
-      `{{#render_section "${name}"}}${template.sections[name]?.trim() ? template.sections[name] : ''}{{/render_section}}`,
+      `{{#render_section "${name}"}}${sections[name]?.trim() ? sections[name] : ''}{{/render_section}}`,
   );
 }
 

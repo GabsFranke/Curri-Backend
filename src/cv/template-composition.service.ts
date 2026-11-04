@@ -5,6 +5,7 @@ import type { StyleVariables } from './style-generation.service';
 import { StyleGenerationService } from './style-generation.service';
 import { LoggerService } from '../logger/logger.service';
 import { CV_SECTION_KEYS } from './cv-fields';
+import { bindTemplateSource } from './template-binder';
 
 /** Every section a layout can place, in the order of the default outline. */
 const SECTION_KEYS = CV_SECTION_KEYS;
@@ -67,7 +68,7 @@ export class TemplateCompositionService {
     const emptySections = SECTION_KEYS.filter(
       (name) => !sections[name] || sections[name].trim() === '',
     );
-    const html = this.composeSections(template.layout_html || '', sections);
+    const html = this.composeFromParts(template.layout_html || '', sections);
 
     // 3. Combine CSS layers
     const styleVariables =
@@ -115,6 +116,23 @@ export class TemplateCompositionService {
           .filter((v) => v !== ''),
       },
     };
+  }
+
+  /**
+   * Compose layout and section source into one Handlebars template, without
+   * the database. The editing attributes are added here, to each part, so
+   * stored source stays as written and every template gets the same wiring.
+   */
+  composeFromParts(
+    layoutHtml: string,
+    sections: Record<string, string>,
+  ): string {
+    const bound: Record<string, string> = {};
+    for (const [name, content] of Object.entries(sections)) {
+      bound[name] =
+        typeof content === 'string' ? bindTemplateSource(content) : '';
+    }
+    return this.composeSections(bindTemplateSource(layoutHtml), bound);
   }
 
   /**
