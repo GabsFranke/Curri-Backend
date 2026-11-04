@@ -10,6 +10,7 @@ import {
   buildEmptyCv,
   CHECK_PAGE_WIDTH,
   classifyValue,
+  deleteTargetMessage,
   failureMessage,
   isRealItemPath,
   photoFailureMessage,
@@ -208,9 +209,11 @@ export class TemplateCheckService {
     if (photoMessage) report.missing.push(photoMessage);
 
     if (report.deleteTargets.invalid.length > 0) {
-      const shown = [...new Set(report.deleteTargets.invalid)].slice(0, 5);
       report.missing.push(
-        `${report.deleteTargets.invalid.length} of ${report.deleteTargets.total} data-deletable-item elements do not have the data-path of a list item (${shown.join(', ')}), so deleting that item fails: give each one data-path set to the item's path such as experience.{{@index}}, or remove the attribute`,
+        deleteTargetMessage(
+          report.deleteTargets.invalid,
+          report.deleteTargets.total,
+        ),
       );
     }
 

@@ -4,9 +4,12 @@ import {
   buildCheckFixture,
   buildEmptyCv,
   classifyValue,
+  deleteTargetMessage,
   failureMessage,
+  formatCheckReport,
   isRealItemPath,
   photoFailureMessage,
+  summarizeCheck,
   worstOf,
 } from './template-check.util';
 
@@ -147,19 +150,49 @@ describe('failureMessage', () => {
   it('says what to do for each failure', () => {
     expect(
       failureMessage({ path: 'awards.*.description', status: 'missing' }),
-    ).toBe('awards.*.description is not on the page');
+    ).toMatch(/^awards\.\*\.description is not on the page\. Print it with/);
     expect(failureMessage({ path: 'x', status: 'hidden' })).toMatch(
-      /^x is on the page but cannot be seen/,
+      /^x is on the page but cannot be seen.*Change the CSS/,
     );
     expect(failureMessage({ path: 'x', status: 'link_only' })).toMatch(
-      /only appears inside a link address/,
+      /only appears inside a link address\. Print it as the text/,
     );
     expect(
       failureMessage({ path: 'x', status: 'not_editable', found: 'y.0.z' }),
     ).toContain('"y.0.z"');
     expect(failureMessage({ path: 'x', status: 'not_editable' })).toMatch(
-      /no data-editable element/,
+      /cannot be edited\. Print it as its own plain \{\{field\}\}/,
     );
+  });
+
+  it('never tells the author to write an editing attribute', () => {
+    const statuses = [
+      'missing',
+      'hidden',
+      'link_only',
+      'not_editable',
+    ] as const;
+    const messages = [
+      ...statuses.map((status) => failureMessage({ path: 'x', status })),
+      failureMessage({ path: 'x', status: 'not_editable', found: 'y' }),
+      ...(['hidden', 'covered', 'not_editable', 'as_text'] as const).map(
+        photoFailureMessage,
+      ),
+      deleteTargetMessage(['oops'], 3),
+    ];
+    for (const message of messages) {
+      expect(message).not.toMatch(/(add|write|give|needs?|set)[^.]*data-/i);
+    }
+  });
+});
+
+describe('deleteTargetMessage', () => {
+  it('names the counts and the wrong paths, and says to remove the attributes', () => {
+    const message = deleteTargetMessage(['oops', 'oops', 'x'], 5);
+    expect(message).toContain('3 of 5 list items cannot be deleted');
+    expect(message).toContain('(oops, x)');
+    expect(message).toMatch(/Remove any data-deletable-item/);
+    expect(message).toMatch(/single element/);
   });
 });
 
@@ -193,4 +226,110 @@ describe('photoFailureMessage', () => {
       expect(photoFailureMessage(status)).toContain('about_me.photo');
     },
   );
+});
+
+describe('summarizeCheck', () => {
+  const stored = {
+    passed: false,
+    photo: 'covered',
+    fields: [
+      { path: 'a', status: 'ok' },
+      { path: 'b', status: 'missing' },
+      { path: 'c', status: 'hidden' },
+      { path: 'd', status: 'link_only' },
+      { path: 'e', status: 'not_editable', found: 'x' },
+      { path: 'f', status: 'not_editable' },
+    ],
+    missing: ['b'],
+    overflowPx: 0,
+  };
+
+  it('is null when no report is stored', () => {
+    expect(summarizeCheck(null)).toBeNull();
+    expect(summarizeCheck(undefined)).toBeNull();
+    expect(summarizeCheck('report')).toBeNull();
+    expect(summarizeCheck([])).toBeNull();
+  });
+
+  it('sorts the fields by status and passes the photo on', () => {
+    expect(summarizeCheck(stored)).toEqual({
+      missing_fields: ['b', 'c', 'd'],
+      not_editable_fields: ['e', 'f'],
+      photo: 'covered',
+      render_failed: false,
+    });
+  });
+
+  it('falls back to none for a report stored before the photo field', () => {
+    const { photo: _photo, ...old } = stored;
+    expect(summarizeCheck(old)?.photo).toBe('none');
+    expect(summarizeCheck({ ...stored, photo: 'bogus' })?.photo).toBe('none');
+  });
+
+  it('flags a template that did not render', () => {
+    expect(
+      summarizeCheck({ passed: false, fields: [], renderError: 'boom' }),
+    ).toEqual({
+      missing_fields: [],
+      not_editable_fields: [],
+      photo: 'none',
+      render_failed: true,
+    });
+  });
+
+  it('survives a report with no field list', () => {
+    expect(summarizeCheck({})).toEqual({
+      missing_fields: [],
+      not_editable_fields: [],
+      photo: 'none',
+      render_failed: false,
+    });
+  });
+});
+
+describe('formatCheckReport', () => {
+  const base = {
+    passed: true,
+    photo: 'none' as const,
+    missing: [],
+    overflowPx: 0,
+  };
+
+  it('says in one line that every field shows and can be edited', () => {
+    expect(formatCheckReport(base)).toBe(
+      '# Template check: passed\n\nEvery field shows on the page and can be edited.\n',
+    );
+  });
+
+  it('adds the photo status when the template has a spot', () => {
+    expect(formatCheckReport({ ...base, photo: 'ok' })).toContain(
+      'The photo spot works',
+    );
+  });
+
+  it('lists one bullet per failure', () => {
+    const text = formatCheckReport({
+      ...base,
+      passed: false,
+      missing: ['first thing', 'second thing'],
+    });
+    expect(text).toMatch(/^# Template check: not passed/);
+    expect(text).toContain('- first thing\n- second thing\n');
+    expect(text).not.toContain('Every field shows');
+  });
+
+  it('warns about overflow whether or not the check passed', () => {
+    expect(formatCheckReport({ ...base, overflowPx: 120 })).toMatch(
+      /Warning: the page is 120 px wider than the 794 px A4 page/,
+    );
+    expect(
+      formatCheckReport({
+        ...base,
+        passed: false,
+        missing: ['x'],
+        overflowPx: 5,
+      }),
+    ).toContain('Warning');
+    expect(formatCheckReport(base)).not.toContain('Warning');
+  });
 });

@@ -4,6 +4,7 @@ import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { TokenUsage } from '../../billing/dto/token-usage.dto';
 import { PrismaService } from '../../database/prisma.service';
 import { TemplatePreviewService } from '../../cv/template-preview.service';
+import { TemplateCheckService } from '../../cv/template-check.service';
 import { TemplateWriteService } from '../../cv/template-write.service';
 import { RequirementExtractorService } from '../../jobs/shared/extraction/requirement-extractor.service';
 import { PdfProcessingService } from '../../common/services/pdf-processing.service';
@@ -24,6 +25,7 @@ export class CurriResourcesService {
     private readonly prisma: PrismaService,
     private readonly writer: TemplateWriteService,
     private readonly previewService: TemplatePreviewService,
+    private readonly checkService: TemplateCheckService,
     private readonly extractor: RequirementExtractorService,
     private readonly pdf: PdfProcessingService,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
@@ -40,6 +42,7 @@ export class CurriResourcesService {
         prisma: this.prisma,
         writer: this.writer,
         previewService: this.previewService,
+        check: this.checkService,
         queue: this.operationQueue,
         logger: this.logger,
       },

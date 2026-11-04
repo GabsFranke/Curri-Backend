@@ -1,65 +1,95 @@
-# Validator rules
+# What saving refuses, and what the check reports
 
-Every write to a template file is validated before it is stored. A failed write stores nothing and returns the errors below as text. Fix every error and write again. The user never sees these errors, so do not report them as problems.
+Every write to a template file is validated before it is stored. A failed write stores nothing and returns the errors below as text. Fix every error and write again. After a write, `/templates/<id>/check.md` tells you whether the template shows and can edit every field. The user never sees either, so do not report them as problems.
 
-Sources: `layout-validation.service.ts`, `section-validation.service.ts`, `auto-fix.service.ts`, `css-validation.service.ts`, `template-composition.service.ts`.
+Sources: `template-write.service.ts`, `layout-validation.service.ts`, `css-validation.service.ts`, `template-safety.ts`, `template-check.service.ts`, `template-check.util.ts`, `template-binder.ts`.
 
 ## Who may write
 
-- Only the template's owner can write it. Writing a public template or another user's template fails with "Template ... is read-only: it is public or belongs to another user. Duplicate it to get a copy you can edit." You can read those templates.
+- Only the template's owner can write it, and not a public one. A public template, or another user's, fails with `Template '<id>' is read-only: it is public or belongs to another user. Duplicate it to get a copy you can edit.` You can read those templates.
 - To adapt one: create_template for a new template, read the source files, and write adapted copies into the new template.
-- preview.png is read-only.
-- Only these paths can be written: layout.hbs, styles.css, variables.json, sections/<key>.hbs and sections/<key>.css. A section file does not exist until you write it.
+- `preview.png` and the later pages fail with `preview.png is read-only; the preview files are rendered from the template`. `check.md` fails with `check.md is read-only; it is the result of checking the template. Change the template files and read it again`.
+- Only these paths can be written: layout.hbs, styles.css, variables.json, sections/<key>.hbs and sections/<key>.css. Anything else fails with `Error: '<file>' is not a template file. Writable files: layout.hbs, styles.css, variables.json, sections/<key>.hbs and sections/<key>.css, where <key> is one of about_me, summary, experience, education, projects, skills, certifications, awards, publications, volunteer_experience, languages.` A section file does not exist until you write it.
+- Size: the whole template (layout, sections, CSS and variables together) may be 200 KB. A write that would pass it fails with `The template would be <N> KB with this write, over the 200 KB limit for a whole template. Shorten <file> or remove content from other files, then try again.`
 - Writing variables.json fills in missing layout.page defaults (15mm margins, section breaks allowed, item breaks not allowed).
 
 ## layout.hbs
 
-All checks must pass.
+A refused layout returns `Layout validation failed:` and a numbered list, then `Fix these issues and try again.` The list holds any of:
 
-1. **All 11 placeholders.** Each of `about_me`, `summary`, `experience`, `education`, `projects`, `skills`, `certifications`, `awards`, `publications`, `volunteer_experience`, `languages` appears. Error: `Missing placeholder for section: <key>. Expected pattern: {{#> section "<key>"}}{{/section}}`.
-2. **Write the placeholder exactly as `{{#> section "key"}}{{/section}}`**, with nothing between the two tags. The validator tolerates extra whitespace and content between them, but composition only recognizes the exact form, so anything else leaves the section out of the CV.
-3. **Valid HTML.** Tags balanced and nested. Error: `HTML parsing error: ...`.
-4. **No `data-path` attribute anywhere.** Error: `Layout should not contain data-path attributes. User data should be rendered in sections, not in the layout.` The name, title and contact details therefore live in the `about_me` section.
-5. **No `{{#render_section`.** Error: `Layout should use {{#> section "name"}}{{/section}} partials.` Composition adds render_section itself, and it hides a section that is turned off or empty.
-6. **An element with class `cv-container`.** The class must be a whole class name, so `class="cv cv-container"` passes and `class="cv-container-x"` does not. The editor puts the page margins and page breaks on this element only; without it the margins never apply. Error: `The layout needs one outer element with class "cv-container" (for example <div class="cv-container">): the editor puts the page margins and page breaks on it.`
+1. **An element with class `cv-container`.** The class must be a whole class name, so `class="cv cv-container"` passes and `class="cv-container-x"` does not. The page margins go on this element. Error: `The layout needs one outer element with class "cv-container" (for example <div class="cv-container">): the editor puts the page margins and page breaks on it.`
+2. **HTML that parses.** Error: `HTML parsing error: <message>`.
+3. **Handlebars that parses.** Error: `Handlebars syntax error: <message>`. `||` and `&&` do not work inside `{{#if}}`; the message says so. Use the helpers: `{{#if (or a b)}}`, `{{#if (and a b)}}`, `{{#if (not a)}}`, `{{#if (eq a "x")}}`.
+4. **Safe markup and Handlebars**, the same rules as sections (below).
 
-Placeholders next to each other, with only whitespace or comments between them, form a run (one column). A run renders its sections in the CV's own section order, so users can reorder sections inside a column. Text or markup between two placeholders of a run is kept with the section that follows it. Put wrappers (columns, grids) around runs, not between the sections of a run.
+Nothing else is required of a layout. It does not need placeholders and it may print fields. A section with no placeholder is simply not on the page, and the check then reports its fields as missing.
+
+Write a placeholder exactly as `{{#> section "key"}}{{/section}}`, with nothing between the two tags; composition recognises no other form. Placeholders next to each other, with only whitespace or comments between them, form a run (one column) that renders in the CV's own section order. Text or markup between two placeholders of a run is kept with the section that follows it. Put wrappers (columns, grids) around runs, not between the sections of a run.
 
 ## sections/<key>.hbs
 
-The key must be one of the 11 section keys. First the auto-fix runs, then these checks.
+The key must be one of the 11 section keys. A refused section returns `Validation failed for sections/<key>.hbs.` then `Errors:` and a numbered list, then `Fix these issues and try again.` The list holds Handlebars syntax errors and the safe markup rules below. There are no rules about where fields go, how many to an element, or whether a list uses `{{#each}}`.
 
-Auto-fix (applied silently, listed in the result): replaces `{{..@index}}` and `{{../@index}}` with `{{@index}}`; adds `data-deletable-item` to the single root element of a loop; inserts `{{@index}}` in data-paths inside loops; wraps loose expressions in an editable span; adds `target="_blank"` and `rel` to links. It does not fix the errors below.
+## Safe markup and Handlebars (layout and sections)
 
-**All sections**
-- **Handlebars compiles.** Error: `Handlebars syntax error: ...`. `||` and `&&` do not work inside `{{#if}}`. Use the helpers: `{{#if (or a b)}}`, `{{#if (and a b)}}`, `{{#if (not a)}}`, `{{#if (eq a "x")}}`.
-- **Editability.** A plain expression such as `{{summary}}` or `{{job.job_title}}` must sit inside an element that has `data-editable`. A bare one-word expression inside an `{{#each}}` loop is a loop variable and is exempt. Control tags (`{{#if}}`, `{{else}}`, `{{@index}}`) are exempt. Error: `Expression {{x}} is not wrapped in a data-editable element (editability contract violation)`.
-- **Rule of One.** Each `data-editable` element contains exactly one data expression. Two: `Element with data-path="..." contains 2 expressions, but should contain exactly one`. None: `... contains no expressions (should contain exactly one)`. A data expression is a plain path (`{{job_title}}`, `{{{description}}}`) or a helper call with one data path, such as `{{formatDate start_date}}`; literal arguments do not count. Print dates with `formatDate`, as the shipped templates do.
-- **Valid data-paths.** Every element with a `data-path` attribute is checked, editable or not. Indexes (`{{@index}}`, `{{jobIndex}}`) are treated as wildcards. The path must be a field from data-paths.md. On a `data-deletable-item` container, the item path (`experience.{{jobIndex}}`, `projects.{{projIndex}}.highlights.{{highlightIndex}}`) is also valid, as in the shipped templates; anywhere else a path to an object or a whole item (`about_me`) is invalid. Error: `Invalid data-path="..." in section '<key>'. Did you mean: ...?`.
-- **No inline styles.** Any `style="..."` attribute fails. Error: `Inline style attribute found on <tag>: ... All styling must be in CSS layer, not inline.` Use classes.
+Markup:
+- **Elements.** Allowed: `address, article, aside, footer, header, h1 to h6, hgroup, main, nav, section, blockquote, dd, div, dl, dt, figcaption, figure, hr, li, menu, ol, p, pre, ul, a, abbr, b, bdi, bdo, br, cite, code, data, dfn, em, i, kbd, mark, q, rb, rp, rt, rtc, ruby, s, samp, small, span, strong, sub, sup, time, u, var, wbr, caption, col, colgroup, table, tbody, td, tfoot, th, thead, tr, img, details, summary, ins, del, label, center, font, big, tt, strike`, and the SVG shapes `svg, g, path, circle, ellipse, rect, line, polyline, polygon, defs, lineargradient, radialgradient, stop, clippath, mask, text, tspan, pattern`. `html`, `head`, `body`, `title` and `meta` pass as wrappers. So `<style>`, `<script>`, `<link>`, `<iframe>`, `<form>`, `<input>`, `<button>` and media elements are refused. Error: `The <x> element is not allowed. Remove it: templates may only use layout, text, table, img and basic SVG shape elements.` CSS goes in styles.css, not in a `<style>` element.
+- **Event handlers.** Error: `The onclick attribute on <div> is an event handler and is not allowed. Remove it.` (any name starting with `on`).
+- **`srcset`.** Error: `The srcset attribute on <img> is not allowed. Remove it.`
+- **Inline styles are accepted** unless they hold something unsafe: `url(`, `image-set(`, `expression(`, a comment, a backslash, a brace, `<`, `>` or `@` (expressions are ignored when checking). Error: `The style attribute on <div> uses something unsafe in its CSS (url(), image-set(), expression(), a comment, an escape or a brace). Remove it, or put the styling in the CSS.` Prefer classes and the stylesheet: an inline value cannot be controlled by the style panel.
+- **Link and image addresses.** `href`, `src` and `xlink:href` may not start with `javascript:`, `vbscript:` or `data:`. Error: `The href on <a> starts with "javascript:", which is not allowed. Use an http(s), mailto or tel link, or a {{...}} expression.` The one exception is `data:image/` on an `<img src>`. An `<img src>` must be exactly one `{{...}}` expression or a `data:image/` URL. Error: `An <img> src must be exactly one {{...}} expression (for example {{about_me.photo}}) or a data:image/ URL, not a literal URL and not an expression with text around it.` This is why the photo is the only picture a template can show from data.
+- **Attribute names** cannot be built by an expression. Error: `The attribute name "on{{x}}" on <div> contains a Handlebars expression. Handlebars cannot build attribute names: write the name out, and put the expression in the value.`
+- `<meta http-equiv>` is refused: `A <meta> element with http-equiv is not allowed. Remove it.`
 
-**List sections** (`experience`, `education`, `projects`, `certifications`, `awards`, `publications`, `volunteer_experience`, `languages`)
-- At least one `{{#each}}`. Error: `Array section '<key>' should contain at least one {{#each}} loop`.
-- The body of each loop is exactly one root element, and that element has `data-deletable-item`. Errors: `Empty content inside {{#each x}} loop`; `Content inside {{#each x}} must be wrapped in a single container with data-deletable-item`; `Container in {{#each x}} is missing 'data-deletable-item' attribute`.
-- A data-path inside the loop that starts with the array name contains the loop index. With `{{#each experience}}` the index is `{{@index}}`. With `{{#each experience as |job jobIndex|}}` it is `{{jobIndex}}`. Error: `data-path="..." inside {{#each x}} loop is missing {{@index}} placeholder`.
+Attributes outside a fixed list are removed when the CV is drawn, without an error. Kept: `class, id, title, role, lang, dir, hidden, style, data-*, aria-*`; `href, target, rel` on `<a>` (links open in a new tab); `src, alt, width, height` on `<img>`; the usual presentation and span attributes on tables, `<ol>`, `<li>`, `<time>`, `<label>`, `<details>` and a few more; and the common SVG attributes (`viewbox, d, fill, stroke, stroke-width, cx, cy, r, x, y, width, height, points, transform, offset, stop-color` and the like). An `<img src>` that is not a `data:image/` URL is removed too.
 
-**Single sections** (`summary`, `skills`; `about_me` is not on the validator's list, so it gets only the all-sections checks plus an "Unknown section type" warning, which is harmless)
-- A loop at the top level may only run over a nested array with a dot in its name (`skills.categorized`, `about_me.links`). Error: `Singleton section '<key>' should not loop over top-level arrays`.
-- Such a nested loop follows the same single-root, `data-deletable-item` and index rules as list sections.
+Handlebars:
+- **Helpers.** A call with arguments, in an expression or a block, may only use the helpers in data-paths.md. Error: `The helper "lookup" is not available. Expressions with arguments may only use: each, if, unless, with, formatDate, ...` (`Blocks with arguments` for a block).
+- **Partials and decorators.** Error: `Handlebars partials such as {{> name}} are not allowed in a template. Only {{#> section "key"}}{{/section}} is.` and, for a partial block that is not the section placeholder, `Handlebars partial blocks are not allowed in a template. Only {{#> section "key"}}{{/section}} is.` Decorators such as `{{#*inline}}` fail with `Handlebars decorators such as {{#*inline}} are not allowed in a template. Remove them.`
+- **Prototype paths.** `__proto__`, `constructor`, `prototype` and the `__defineGetter__` family fail with `The expression "<x>" uses "<part>", which is not allowed in a template. Remove it.`
 
-## <key>.css and styles.css
+## styles.css and sections/<key>.css
 
-- **Valid CSS.** Error: `CSS syntax error: ...`.
-- **No hardcoded colors.** A declaration with no `var(...)` in its value and a hex, `rgb()`, `rgba()`, `hsl()` or `hsla()` color fails (`HARDCODED_COLOR`). Use `var(--colors-...)`.
-- **No hardcoded sizes** in these properties: width, height, min-width, min-height, max-width, max-height, padding (and -top, -right, -bottom, -left), margin (and -top, -right, -bottom, -left), gap, row-gap, column-gap, font-size, line-height, border-width, border-radius, top, right, bottom, left, z-index, opacity, flex, flex-grow, flex-shrink, order. A value with a unit (px, rem, em, vh, vw) fails (`HARDCODED_SIZE`); a percentage such as `width: 100%` is not caught and passes. A bare number fails too (`HARDCODED_NUMERIC`), so `margin: 0`, `flex: 1` and `z-index: 1` fail. Keywords (`auto`, `none`, `inherit`) pass.
-- **A declaration whose value contains `var(` is never checked for hardcoded values**, so `margin: 0 var(--layout-spacing-item)` passes. A fallback inside `var(--x, 4px)` is allowed.
-- Properties outside that list (for example `border`, `box-shadow`, `font-weight`, `grid-template-columns`) are only checked for colors. `border-bottom: 1px solid var(--colors-border)` passes.
-- **Every `var(--name)` must exist** in variables.json after kebab-case conversion. Error: `CSS variable '--x' is not defined in style_variables`, with suggestions. Write variables.json before the CSS that uses it.
-- Variables that this CSS file does not use produce warnings only. Ignore them.
-- Composition runs the same undefined-variable check on the combined CSS, so deleting a variable that some CSS still uses breaks the template.
+A refused stylesheet returns `Global CSS validation failed.` (or `Section CSS validation failed for "<key>".`), `Errors:` and a numbered list, then `Fix these issues and try again.`
+
+- **Valid CSS.** Error: `CSS syntax error: <message>`.
+- **Safe CSS.** `@import` fails with `CSS @import is not allowed. Remove it.` `url()` may only hold `data:image/...` or `#id` (error: `CSS may only use url(data:image/...) or url(#id), found: <snippet>`). Also refused: `image-set()`, `src()`, `expression()`, the properties `behavior` and `-moz-binding`, and the text `</style` anywhere, comments and strings included. CSS escapes are decoded before this is checked.
+- **Defined variables.** Every `var(--name)` must be a style variable (after kebab-case conversion) or a custom property that this template's CSS defines (`--rule: 1px;`). Error: `CSS variable '--x' is not defined in style_variables or in the template's CSS`. Write variables.json before the CSS that uses it. Composition runs the same check on the combined CSS, so deleting a variable that some CSS still uses breaks the template.
+
+Warnings do not stop the write. They come back with the result:
+- `<N> hardcoded color values (<examples>). They render fine, but the style panel cannot control them. Use var(--...) from style_variables to make them adjustable.` The same for sizes and bare numbers. A declaration that already holds a `var(` is not counted.
+- `Style variable '--x' is defined but never used in CSS`. This is said once per variable each CSS file leaves unused. Ignore it.
 
 ## variables.json
 
-- A JSON object with the three top-level objects `typography`, `colors` and `layout`. Error: `Invalid style variables structure. Must have typography, colors, and layout sections.`
-- Nested objects only. Dotted keys such as `"font_size.body"` are converted to nested objects, but write them nested.
-- Values are strings or numbers. See style-variables.md.
+- Valid JSON: `variables.json must be valid JSON: <message>`.
+- A JSON object: `variables.json must be a JSON object with typography, colors and layout.`
+- The three top-level objects `typography`, `colors` and `layout`, or `Style variables validation failed.` with `Invalid style variables structure. Must have typography, colors, and layout sections.`
+- Values may not hold the characters `<`, `>`, `{`, `}`, `;`, `@` or a backslash, nor `/*`, `url(`, `image-set(`, `src(` or `expression(`, and keys may only hold letters, digits, underscore, dot and hyphen. The error names the value: `Style value "<path>" contains "<text>", which is not allowed in a style value. Use a plain CSS value such as #333333, 15mm or 'Inter', sans-serif.`
+- Nested objects only. Dotted keys such as `"font_size.body"` are converted to nested objects, but write them nested. Values are strings or numbers. See style-variables.md.
+
+## What the check reports (check.md)
+
+The check puts the template together, fills a sample CV with a unique value in every field (every section on, two items in each list), draws it in Chrome at A4 width (794 px) with the template's CSS and variables, and looks for each value in the page text. For each field it asks whether the value is on the page, whether it can be seen, and whether editing it would change the right field. `check.md` is its report. It says `Every field shows on the page and can be edited.` when it passed, or lists what to change.
+
+Field findings. Each is one bullet that names the field, with `*` for a list index (`awards.*.name`):
+
+- **missing**: the value is not on the page. Cause: the field is not printed, its name is misspelled, its section has no placeholder in the layout, it sits in an `{{#if}}` that is false for a full CV, or it appears only inside an attribute. Fix: print it with a `{{field}}` as text, inside the `{{#each}}` of its list for a list field, and check the name against data-paths.md.
+- **hidden**: the value is on the page but cannot be seen: zero size, `visibility: hidden`, `opacity` (own or inherited) near zero, or off the page. Cause: CSS. Fix: change the CSS. `display: none` is covered here too, since a hidden element has no size.
+- **link_only**: the value appears only inside a link address (`<a href="{{url}}">link</a>`). Fix: print it as the link's text too: `<a href="{{url}}">{{url}}</a>`.
+- **not_editable**: the value is shown but editing it would not change this field. The app wires editing from the Handlebars expressions, and it leaves unwired what it cannot place safely. Without a path named, the cause is a form it cannot wire: a helper that takes two values (`{{formatDate start end}}`), a `{{#with}}` or `{{#each}}` over a helper call such as `findByProperty`, or a path with an unusual part. Fix: print each value with its own plain `{{field}}`, one date per expression, and loop over the CV's own lists. With a path named (`it edits "<path>" instead`), the value sits in an element that edits another field. Cause: an editing attribute written by hand around it, or a `joinArray` call, which writes its own path. Fix: remove the hand-written attributes (the app adds them) and stop using `joinArray`.
+
+Photo finding (only when the template prints the photo):
+
+- **none**: the template has no photo spot. Fine.
+- **ok**: the photo can be seen and replaced. Fine.
+- **hidden**: the `<img>` has no size, is transparent, or is off the page. Fix: give it a width and a height in CSS.
+- **covered**: another element is on top of the photo's centre and would take a click. Fix: remove the overlay or give it `pointer-events: none`.
+- **not_editable**: the photo is shown but the app could not wire it. Fix: write the image as `<img src="{{about_me.photo}}">` (a class is fine), with no `data-path` or other editing attribute of its own.
+- **as_text**: the photo field is printed as text or used outside `<img src>`. Fix: use it only as `<img src="{{about_me.photo}}">`.
+
+Other lines:
+- `The template does not compile: <message>`: the Handlebars cannot run. Fix what the message names.
+- `The template throws on a CV with no content: <message>`: a helper fails when values are missing. Guard it with `{{#if}}`.
+- `<N> of <M> list items cannot be deleted by the user (<paths>). Remove any data-deletable-item and data-path written by hand on list items, because the app marks each list item itself, and loop with {{#each}} only over a list of the CV. Keep each list item a single element where you can`: the app marks each item of an `{{#each}}` so the user can delete it. A hand-written `data-path` on an item breaks that, and so does a loop over something that is not a CV list. Keep the body of the loop a single root element where you can; with several roots the app wraps them, and in a table it marks only the first row of an item.
+- `Warning: the page is <N> px wider than the 794 px A4 page. Narrow the layout so nothing sticks out.`: not a failure, but something sticks out of the page.

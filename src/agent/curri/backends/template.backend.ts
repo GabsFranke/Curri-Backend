@@ -12,6 +12,8 @@ import type {
   WriteResult,
 } from 'deepagents';
 import { PrismaService } from '../../../database/prisma.service';
+import { TemplateCheckService } from '../../../cv/template-check.service';
+import { formatCheckReport } from '../../../cv/template-check.util';
 import { TemplatePreviewService } from '../../../cv/template-preview.service';
 import { TemplateWriteService } from '../../../cv/template-write.service';
 import { LoggerService } from '../../../logger/logger.service';
@@ -51,6 +53,7 @@ export interface TemplateBackendDeps {
   prisma: PrismaService;
   writer: TemplateWriteService;
   previewService: TemplatePreviewService;
+  check: TemplateCheckService;
   queue: CvOperationQueueService;
   logger: LoggerService;
 }
@@ -63,10 +66,12 @@ export interface TemplateBackendOptions {
 /** A file of a template, `rel` being its path inside the template folder. */
 interface TemplateFile {
   rel: string;
-  /** null for the preview files, which are rendered on read */
+  /** null for the files that are rendered on read, see `rendered` */
   content: string | null;
   mimeType: string;
   readOnly?: boolean;
+  /** What a file with null content is rendered into: a PNG, or the check report as text */
+  rendered?: 'preview' | 'check';
   /** 0-based page of a preview file */
   page?: number;
 }
@@ -91,9 +96,18 @@ function previewFile(page: number): TemplateFile {
     content: null,
     mimeType: 'image/png',
     readOnly: true,
+    rendered: 'preview',
     page,
   };
 }
+
+const CHECK_FILE: TemplateFile = {
+  rel: 'check.md',
+  content: null,
+  mimeType: 'text/markdown',
+  readOnly: true,
+  rendered: 'check',
+};
 
 const PREVIEW_FILE = /^preview(?:-([2-9]|[1-9]\d+))?\.png$/;
 
@@ -126,7 +140,8 @@ function replaceExact(
  * The user's templates as files, mapped onto the Template row:
  * `<id>/layout.hbs`, `<id>/sections/<key>.hbs|.css`, `<id>/styles.css`,
  * `<id>/variables.json` and the read-only `<id>/preview.png`, plus
- * `preview-2.png` and on when the sample CV fills more pages.
+ * `preview-2.png` and on when the sample CV fills more pages, and the read-only
+ * `<id>/check.md`, the result of the template check.
  *
  * Paths come from a CompositeBackend route with the `/templates/` prefix
  * already stripped; a full `/templates/...` path is accepted too and echoed
@@ -207,6 +222,12 @@ export class TemplateBackend implements BackendProtocolV2 {
     const found = await this.find(filePath);
     if ('error' in found) return { error: found.error };
     const { file, row } = found;
+    if (file.rendered === 'check') {
+      const report = await this.renderCheck(row);
+      return 'error' in report
+        ? { error: report.error }
+        : paginateText(report.text, file.mimeType, offset, limit);
+    }
     if (file.content === null) {
       const png = await this.renderPreview(row, file.page ?? 0);
       return 'error' in png ? { error: png.error } : png;
@@ -219,6 +240,18 @@ export class TemplateBackend implements BackendProtocolV2 {
     if ('error' in found) return { error: found.error };
     const { file, row } = found;
     const now = row.updated_at.toISOString();
+    if (file.rendered === 'check') {
+      const report = await this.renderCheck(row);
+      if ('error' in report) return { error: report.error };
+      return {
+        data: {
+          content: report.text,
+          mimeType: file.mimeType,
+          created_at: now,
+          modified_at: now,
+        },
+      };
+    }
     if (file.content === null) {
       const png = await this.renderPreview(row, file.page ?? 0);
       if ('error' in png) return { error: png.error };
@@ -415,6 +448,7 @@ export class TemplateBackend implements BackendProtocolV2 {
         mimeType: 'application/json',
       },
       previewFile(0),
+      CHECK_FILE,
     ];
     for (const key of SECTION_KEYS) {
       const html = sections[key];
@@ -550,6 +584,11 @@ export class TemplateBackend implements BackendProtocolV2 {
         error: `${at.rel} is read-only; the preview files are rendered from the template`,
       };
     }
+    if (at.rel === CHECK_FILE.rel) {
+      return {
+        error: `${at.rel} is read-only; it is the result of checking the template. Change the template files and read it again`,
+      };
+    }
     return { row, rel: at.rel };
   }
 
@@ -640,6 +679,20 @@ export class TemplateBackend implements BackendProtocolV2 {
     } catch (error) {
       return {
         error: `Could not render the preview: ${getErrorMessage(error)}`,
+      };
+    }
+  }
+
+  /** The check report of the row as text: Chrome renders the template on every read. */
+  private async renderCheck(
+    row: TemplateRow,
+  ): Promise<{ text: string } | { error: string }> {
+    try {
+      const report = await this.deps.check.checkTemplate(row.id);
+      return { text: formatCheckReport(report) };
+    } catch (error) {
+      return {
+        error: `Could not check the template: ${getErrorMessage(error)}`,
       };
     }
   }

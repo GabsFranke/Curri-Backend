@@ -10,6 +10,7 @@ import {
   IsNumber,
 } from 'class-validator';
 import type { StyleVariables } from '../style-generation.service';
+import type { TemplateCheckSummary } from '../template-check.util';
 
 export class DetailedTemplateDto {
   @ApiProperty({ example: 'template-uuid' })
@@ -63,6 +64,22 @@ export class DetailedTemplateDto {
   @ApiProperty({ example: true })
   @IsBoolean()
   is_public: boolean;
+
+  @ApiProperty({
+    example: false,
+    description:
+      'True when the template prints a photo; a CV on it cannot be exported until the user has one',
+  })
+  @IsBoolean()
+  has_photo_spot: boolean;
+
+  @ApiProperty({
+    type: Object,
+    nullable: true,
+    description:
+      'What the last template check found: fields that are not shown, fields that cannot be edited, the photo spot and whether the template failed to render. Null when no check has run',
+  })
+  check: TemplateCheckSummary | null;
 }
 
 export class CreateTemplateDto {

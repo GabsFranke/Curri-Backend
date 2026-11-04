@@ -202,6 +202,79 @@ describe('TemplatesService previews', () => {
     });
   });
 
+  describe('photo spot and check summary on the DTO', () => {
+    const checked = {
+      passed: false,
+      photo: 'covered',
+      fields: [
+        { path: 'summary', status: 'missing' },
+        { path: 'about_me.email', status: 'not_editable' },
+        { path: 'about_me.phone', status: 'ok' },
+      ],
+      missing: ['x'],
+      overflowPx: 0,
+    };
+    const expectedSummary = {
+      missing_fields: ['summary'],
+      not_editable_fields: ['about_me.email'],
+      photo: 'covered',
+      render_failed: false,
+    };
+
+    it('getTemplateById carries both fields and never the report itself', async () => {
+      const { service, prisma } = build();
+      prisma.template.findUnique.mockResolvedValue(
+        template({ has_photo_spot: true, check_report: checked }),
+      );
+
+      const dto = await service.getTemplateById('t1');
+
+      expect(dto.has_photo_spot).toBe(true);
+      expect(dto.check).toEqual(expectedSummary);
+      expect(dto).not.toHaveProperty('check_report');
+    });
+
+    it('is a null check for a template that was never checked', async () => {
+      const { service, prisma } = build();
+      prisma.template.findUnique.mockResolvedValue(
+        template({ has_photo_spot: false, check_report: null }),
+      );
+
+      const dto = await service.getTemplateById('t1');
+
+      expect(dto.has_photo_spot).toBe(false);
+      expect(dto.check).toBeNull();
+    });
+
+    it('the available templates carry both fields', async () => {
+      const { service, prisma } = build();
+      prisma.template.findMany.mockResolvedValue([
+        template({ has_photo_spot: true, check_report: checked }),
+      ]);
+
+      const [dto] = await service.getAvailableTemplates(USER);
+
+      expect(dto.has_photo_spot).toBe(true);
+      expect(dto.check).toEqual(expectedSummary);
+      expect(dto).not.toHaveProperty('check_report');
+    });
+
+    it('the list route adds thumbnailUrl and passes both fields through', async () => {
+      const { service, repository } = build();
+      repository.findTemplatesForUser.mockResolvedValue({
+        templates: [template({ has_photo_spot: true, check_report: checked })],
+        total: 1,
+      });
+
+      const { data } = await service.getTemplatesForUser(USER, 1, 10);
+
+      expect(data[0].thumbnailUrl).toBe(`signed ${OWN}`);
+      expect(data[0].has_photo_spot).toBe(true);
+      expect(data[0].check).toEqual(expectedSummary);
+      expect(data[0]).not.toHaveProperty('check_report');
+    });
+  });
+
   describe('duplicateTemplate (through the repository)', () => {
     /** The service over the real repository, duplicating `original` as t2. */
     const duplicating = (original: ReturnType<typeof template>) => {

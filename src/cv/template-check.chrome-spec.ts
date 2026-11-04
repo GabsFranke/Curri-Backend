@@ -158,7 +158,10 @@ describe('TemplateCheckService with real Chrome', () => {
     expect(report.passed).toBe(false);
     expect(failing(report)).toEqual(['awards.*.description']);
     expect(statusOf(report, 'awards.*.description')).toBe('missing');
-    expect(report.missing).toEqual(['awards.*.description is not on the page']);
+    expect(report.missing).toHaveLength(1);
+    expect(report.missing[0]).toMatch(
+      /^awards\.\*\.description is not on the page\. Print it with/,
+    );
   });
 
   it('catches a removed section partial', async () => {
@@ -228,7 +231,7 @@ describe('TemplateCheckService with real Chrome', () => {
     expect(report.passed).toBe(false);
     expect(
       report.missing.some((m) =>
-        /data-deletable-item.*do not have the data-path of a list item \(oops\)/.test(
+        /\(oops\).*Remove any data-deletable-item and data-path written by hand/.test(
           m,
         ),
       ),

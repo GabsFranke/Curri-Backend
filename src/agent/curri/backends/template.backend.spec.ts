@@ -36,6 +36,14 @@ function setup(row: Record<string, unknown> | null = makeRow()) {
         .fn()
         .mockResolvedValue([new Uint8Array([137, 80, 78, 71])]),
     },
+    check: {
+      checkTemplate: jest.fn().mockResolvedValue({
+        passed: true,
+        photo: 'none',
+        missing: [],
+        overflowPx: 0,
+      }),
+    },
     queue: new CvOperationQueueService(),
     logger: { warn: jest.fn(), error: jest.fn(), log: jest.fn() },
   };
@@ -78,6 +86,7 @@ describe('TemplateBackend', () => {
         `/${ID}/styles.css`,
         `/${ID}/variables.json`,
         `/${ID}/preview.png`,
+        `/${ID}/check.md`,
         `/${ID}/sections/`,
       ]);
 
@@ -148,6 +157,89 @@ describe('TemplateBackend', () => {
       expect(result.error).toContain('browser down');
     });
 
+    describe('check.md', () => {
+      const failed = {
+        passed: false,
+        photo: 'covered',
+        missing: ['awards.*.name is not on the page. Print it', 'Second thing'],
+        overflowPx: 40,
+      };
+
+      it('is rendered from a check on every read, as markdown text', async () => {
+        const { backend, deps } = setup();
+        const first = await backend.read(`/${ID}/check.md`);
+        await backend.read(`/${ID}/check.md`);
+
+        expect(first.error).toBeUndefined();
+        expect(first.mimeType).toBe('text/markdown');
+        expect(first.content).toBe(
+          '# Template check: passed\n\nEvery field shows on the page and can be edited.\n',
+        );
+        expect(deps.check.checkTemplate).toHaveBeenCalledTimes(2);
+        expect(deps.check.checkTemplate).toHaveBeenCalledWith(ID);
+      });
+
+      it('lists every failure of a template that fails', async () => {
+        const { backend, deps } = setup();
+        deps.check.checkTemplate.mockResolvedValue(failed);
+        const result = await backend.read(`/${ID}/check.md`);
+
+        expect(result.content).toContain('# Template check: not passed');
+        expect(result.content).toContain(
+          '- awards.*.name is not on the page. Print it\n- Second thing\n',
+        );
+        expect(result.content).toContain('Warning: the page is 40 px wider');
+      });
+
+      it('is returned by readRaw as the same text', async () => {
+        const { backend, deps } = setup();
+        deps.check.checkTemplate.mockResolvedValue(failed);
+        const result = await backend.readRaw(`/${ID}/check.md`);
+
+        const data = result.data as { mimeType: string; content: string };
+        expect(data.mimeType).toBe('text/markdown');
+        expect(data.content).toContain('# Template check: not passed');
+      });
+
+      it('returns an error when the check cannot run', async () => {
+        const { backend, deps } = setup();
+        deps.check.checkTemplate.mockRejectedValue(new Error('browser down'));
+        const result = await backend.read(`/${ID}/check.md`);
+
+        expect(result.error).toContain('browser down');
+      });
+
+      it('can be read for a public template of another user', async () => {
+        const { backend, deps } = setup(
+          makeRow({ auth0_user_id: 'auth0|other', is_public: true }),
+        );
+        const result = await backend.read(`/${ID}/check.md`);
+
+        expect(result.error).toBeUndefined();
+        expect(result.content).toContain('# Template check: passed');
+        expect(deps.check.checkTemplate).toHaveBeenCalledWith(ID);
+      });
+
+      it('is not run for a template the user cannot see', async () => {
+        const { backend, deps } = setup(null);
+        const result = await backend.read(`/${ID}/check.md`);
+
+        expect(result.error).toContain('not found');
+        expect(deps.check.checkTemplate).not.toHaveBeenCalled();
+      });
+
+      it('is not run by ls, glob or grep', async () => {
+        const { backend, deps } = setup();
+        await backend.ls(`/${ID}/`);
+        const found = await backend.glob('*.md', `/${ID}/`);
+        await backend.grep('Template', '/');
+        await backend.grep('Template', `/${ID}/`, '*.md');
+
+        expect(found.files?.map((f) => f.path)).toEqual([`/${ID}/check.md`]);
+        expect(deps.check.checkTemplate).not.toHaveBeenCalled();
+      });
+    });
+
     describe('preview pages', () => {
       const PAGE_1 = new Uint8Array([1, 1]);
       const PAGE_2 = new Uint8Array([2, 2]);
@@ -169,6 +261,7 @@ describe('TemplateBackend', () => {
           `/${ID}/styles.css`,
           `/${ID}/variables.json`,
           `/${ID}/preview.png`,
+          `/${ID}/check.md`,
           `/${ID}/preview-2.png`,
           `/${ID}/sections/`,
         ]);
@@ -369,6 +462,17 @@ describe('TemplateBackend', () => {
         (await backend.write(`/${ID}/preview-2.png`, 'x')).error,
       ).toContain('read-only');
       expect(deps.writer.writeFile).not.toHaveBeenCalled();
+    });
+
+    it('refuses to write or edit check.md, even for the owner', async () => {
+      const { backend, deps } = setup();
+      const written = await backend.write(`/${ID}/check.md`, 'x');
+      const edited = await backend.edit(`/${ID}/check.md`, 'a', 'b');
+
+      expect(written.error).toContain('check.md is read-only');
+      expect(edited.error).toContain('check.md is read-only');
+      expect(deps.writer.writeFile).not.toHaveBeenCalled();
+      expect(deps.check.checkTemplate).not.toHaveBeenCalled();
     });
 
     it('queues writes to one template, so parallel writes do not overwrite each other', async () => {

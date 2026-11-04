@@ -53,6 +53,16 @@ export interface FieldReport {
   found?: string;
 }
 
+/** What the client needs of a stored check report. */
+export interface TemplateCheckSummary {
+  /** Fields that are not on the page, cannot be seen, or are only in a link. */
+  missing_fields: string[];
+  /** Fields that are shown but cannot be edited. */
+  not_editable_fields: string[];
+  photo: PhotoStatus;
+  render_failed: boolean;
+}
+
 /** Lower case, because a template may apply toLowerCase to a value. */
 const valueFor = (n: number) => `qa${String(n).padStart(4, '0')}q`;
 
@@ -175,21 +185,24 @@ export function worstOf(results: { status: FieldStatus; found?: string }[]): {
   return worst;
 }
 
-/** One instruction an author can act on, or null for a field that is ok. */
+/**
+ * One instruction an author can act on, or null for a field that is ok. The
+ * app adds the editing attributes itself, so no message asks for them.
+ */
 export function failureMessage(report: FieldReport): string | null {
   switch (report.status) {
     case 'ok':
       return null;
     case 'missing':
-      return `${report.path} is not on the page`;
+      return `${report.path} is not on the page. Print it with a {{field}} in the layout or in its section (a list field goes inside the {{#each}} of its list) and check the name against data-paths.md`;
     case 'hidden':
-      return `${report.path} is on the page but cannot be seen (zero size, visibility hidden, transparent or off the page)`;
+      return `${report.path} is on the page but cannot be seen (zero size, visibility hidden, transparent or off the page). Change the CSS that hides it`;
     case 'link_only':
-      return `${report.path} only appears inside a link address, show it as text too`;
+      return `${report.path} only appears inside a link address. Print it as the text of the link too`;
     case 'not_editable':
       return report.found
-        ? `${report.path} is shown but not editable: it sits in a data-editable with data-path "${report.found}", not the path of this field`
-        : `${report.path} is shown but not editable: no data-editable element with its data-path surrounds it`;
+        ? `${report.path} is shown inside an element that edits "${report.found}" instead. Remove any data-editable or data-path written by hand around it, because the app adds them, stop using joinArray, which writes its own path, or print this field outside that element`
+        : `${report.path} is shown but cannot be edited. Print it as its own plain {{field}} in the text of an element: not as one of two values in one helper such as {{formatDate start end}} (print each date on its own), and not inside a {{#with}} or {{#each}} over a helper call such as findByProperty`;
   }
 }
 
@@ -200,14 +213,95 @@ export function photoFailureMessage(status: PhotoStatus): string | null {
     case 'ok':
       return null;
     case 'hidden':
-      return `The photo (${CV_PHOTO_FIELD}) is on the page but cannot be seen (zero size, display none, visibility hidden, transparent or off the page)`;
+      return `The photo (${CV_PHOTO_FIELD}) is on the page but cannot be seen (zero size, display none, visibility hidden, transparent or off the page). Give the <img> a width and a height in CSS and do not hide it`;
     case 'covered':
-      return `The photo (${CV_PHOTO_FIELD}) is covered by another element that would take a click on it, remove the overlay or give it pointer-events: none`;
+      return `The photo (${CV_PHOTO_FIELD}) is covered by another element that would take a click on it. Remove the overlay or give it pointer-events: none`;
     case 'not_editable':
-      return `The photo (${CV_PHOTO_FIELD}) is shown but not editable: its <img> needs data-editable-image and data-path="${CV_PHOTO_FIELD}"`;
+      return `The photo (${CV_PHOTO_FIELD}) is shown but cannot be edited. Write the image as <img src="{{${CV_PHOTO_FIELD}}}"> (a class is fine) with no data-path or other editing attribute of its own`;
     case 'as_text':
-      return `The photo (${CV_PHOTO_FIELD}) is printed as text or used outside an <img src>, use it only as <img src="{{${CV_PHOTO_FIELD}}}">`;
+      return `The photo (${CV_PHOTO_FIELD}) is printed as text or used outside an <img src>. Use it only as <img src="{{${CV_PHOTO_FIELD}}}">`;
   }
+}
+
+/**
+ * The message for list items that cannot be deleted: their marker carries a
+ * path that is not a CV list item.
+ */
+export function deleteTargetMessage(invalid: string[], total: number): string {
+  const shown = [...new Set(invalid)].slice(0, 5);
+  return `${invalid.length} of ${total} list items cannot be deleted by the user (${shown.join(', ')}). Remove any data-deletable-item and data-path written by hand on list items, because the app marks each list item itself, and loop with {{#each}} only over a list of the CV. Keep each list item a single element where you can`;
+}
+
+const PHOTO_STATUSES: readonly string[] = [
+  'none',
+  'ok',
+  'hidden',
+  'covered',
+  'not_editable',
+  'as_text',
+];
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * The part of a stored check report the client needs, or null when there is
+ * none. A report stored before the photo check existed has no photo field.
+ */
+export function summarizeCheck(report: unknown): TemplateCheckSummary | null {
+  if (!isRecord(report)) return null;
+  const fields = (Array.isArray(report.fields) ? report.fields : []).filter(
+    (f): f is { path: string; status: string } =>
+      isRecord(f) && typeof f.path === 'string' && typeof f.status === 'string',
+  );
+  const photo = report.photo;
+  return {
+    missing_fields: fields
+      .filter((f) => ['missing', 'hidden', 'link_only'].includes(f.status))
+      .map((f) => f.path),
+    not_editable_fields: fields
+      .filter((f) => f.status === 'not_editable')
+      .map((f) => f.path),
+    photo:
+      typeof photo === 'string' && PHOTO_STATUSES.includes(photo)
+        ? (photo as PhotoStatus)
+        : 'none',
+    render_failed: Boolean(report.renderError),
+  };
+}
+
+/** What formatCheckReport reads of a report. */
+export interface ReportToFormat {
+  passed: boolean;
+  photo: PhotoStatus;
+  missing: string[];
+  overflowPx: number;
+}
+
+/** A check report as the text of a file Curri reads. */
+export function formatCheckReport(report: ReportToFormat): string {
+  const lines: string[] = [];
+  if (report.passed) {
+    lines.push('# Template check: passed', '');
+    lines.push('Every field shows on the page and can be edited.');
+    if (report.photo === 'ok') {
+      lines.push('The photo spot works: the photo shows and can be replaced.');
+    }
+  } else {
+    lines.push('# Template check: not passed', '');
+    lines.push(
+      'Fix each of these, write the files again, then read this file again.',
+      '',
+    );
+    for (const message of report.missing) lines.push(`- ${message}`);
+  }
+  if (report.overflowPx > 0) {
+    lines.push(
+      '',
+      `Warning: the page is ${report.overflowPx} px wider than the ${CHECK_PAGE_WIDTH} px A4 page. Narrow the layout so nothing sticks out.`,
+    );
+  }
+  return `${lines.join('\n')}\n`;
 }
 
 /** Every list item path, indexes as `*`: experience.*, experience.*.highlights.* */

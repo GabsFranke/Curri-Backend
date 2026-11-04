@@ -22,6 +22,7 @@ import { StyleGenerationService } from './style-generation.service';
 import type { StyleVariables } from 'src/cv/style-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { HandlebarsService } from './handlebars.service';
+import { summarizeCheck } from './template-check.util';
 import { UserPhotoService, withPhoto } from './user-photo.service';
 import type { StorageService } from '../storage/storage.service.interface';
 import { STORAGE_SERVICE } from '../storage/storage.service.interface';
@@ -77,21 +78,7 @@ export class TemplatesService {
     }
 
     this.logger.log(`Found template: ${template.name}`);
-    // Map Prisma model to DTO
-    // This is a direct mapping for now, but could include transformations if needed
-    return {
-      id: template.id,
-      name: template.name,
-      description: template.description,
-      style_variables: template.style_variables as unknown as StyleVariables,
-      preview_image_url: template.preview_image_url,
-      created_at: template.created_at,
-      updated_at: template.updated_at,
-      styleIds:
-        template.styleRelations?.map((relation) => relation.style_id) || [],
-      auth0_user_id: template.auth0_user_id,
-      is_public: template.is_public,
-    };
+    return this.mapTemplateToDto(template);
   }
 
   /**
@@ -195,19 +182,7 @@ export class TemplatesService {
       });
 
     this.logger.log(`Found ${templates.length} templates`);
-    return templates.map((template) => ({
-      id: template.id,
-      name: template.name,
-      description: template.description,
-      style_variables: template.style_variables as unknown as StyleVariables,
-      preview_image_url: template.preview_image_url,
-      created_at: template.created_at,
-      updated_at: template.updated_at,
-      styleIds:
-        template.styleRelations?.map((relation) => relation.style_id) || [],
-      auth0_user_id: template.auth0_user_id,
-      is_public: template.is_public,
-    }));
+    return templates.map((template) => this.mapTemplateToDto(template));
   }
 
   // Enhanced template CRUD operations
@@ -839,6 +814,8 @@ export class TemplatesService {
         template.styleRelations?.map((relation) => relation.style_id) || [],
       auth0_user_id: template.auth0_user_id,
       is_public: template.is_public,
+      has_photo_spot: template.has_photo_spot,
+      check: summarizeCheck(template.check_report),
     };
   }
 
