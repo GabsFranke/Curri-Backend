@@ -272,6 +272,24 @@ describe('bindTemplateSource', () => {
       ).toHaveLength(1);
     });
 
+    it('adds the item path to a marked loop root that has no data-path', () => {
+      const source =
+        '{{#each experience}}<li data-deletable-item><b>{{title}}</b></li>{{/each}}';
+      const bound = bindTemplateSource(source);
+      expect(bound).toContain(
+        '<li data-path="experience.{{@index}}" data-deletable-item>',
+      );
+      expect(bindTemplateSource(bound)).toBe(bound);
+    });
+
+    it('leaves a wrong data-path on a marked loop root alone', () => {
+      const source =
+        '{{#each experience}}<li data-deletable-item data-path="oops"><b>{{title}}</b></li>{{/each}}';
+      expect(bindTemplateSource(source)).toContain(
+        '<li data-deletable-item data-path="oops">',
+      );
+    });
+
     it('returns source that does not parse unchanged', () => {
       const broken = '<p>{{#each x}}{{y}}</p>';
       expect(bindTemplateSource(broken)).toBe(broken);

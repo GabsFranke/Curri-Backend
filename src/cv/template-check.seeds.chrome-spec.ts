@@ -156,6 +156,24 @@ const KNOWN_GAPS: Record<string, string[]> = {
   ],
 };
 
+/**
+ * Delete targets that are not a real list item today, with the same rule: the
+ * record must match exactly, so it shrinks to empty as seeds are fixed.
+ * classic-professional marks the education description (a text field, not a
+ * list item) as deletable; corporate-creative-fusion marks each link's value,
+ * not the link.
+ */
+const KNOWN_INVALID_DELETE_TARGETS: Record<string, string[]> = {
+  'classic-professional': [
+    'education.0.description',
+    'education.1.description',
+  ],
+  'corporate-creative-fusion': [
+    'about_me.links.0.value',
+    'about_me.links.1.value',
+  ],
+};
+
 const configService = {
   get: (key: string) => process.env[key],
 } as unknown as ConfigService;
@@ -239,6 +257,11 @@ describe('template check on the seeded templates', () => {
     expect(Object.keys(KNOWN_GAPS).every((k) => seedKeys.includes(k))).toBe(
       true,
     );
+    expect(
+      Object.keys(KNOWN_INVALID_DELETE_TARGETS).every((k) =>
+        seedKeys.includes(k),
+      ),
+    ).toBe(true);
   });
 
   describe.each(seedKeys)('%s', (key) => {
@@ -251,6 +274,12 @@ describe('template check on the seeded templates', () => {
     it('shows no field it did not already miss', () => {
       const known = KNOWN_GAPS[key] ?? [];
       expect(gapsOf(key).filter((f) => !known.includes(f))).toEqual([]);
+    });
+
+    it('has exactly the invalid delete targets that are recorded', () => {
+      expect([...reports[key].deleteTargets.invalid].sort()).toEqual(
+        [...(KNOWN_INVALID_DELETE_TARGETS[key] ?? [])].sort(),
+      );
     });
 
     it('is no better than KNOWN_GAPS says (remove fixed fields from the map)', () => {

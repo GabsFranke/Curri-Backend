@@ -213,6 +213,42 @@ describe('TemplateCheckService with real Chrome', () => {
     expect(report.overflowPx).toBeGreaterThan(150);
   });
 
+  it('fails on a delete target with the wrong data-path and says what to change', async () => {
+    const report = await service.checkParts(
+      withSection(
+        'awards',
+        base.sections.awards.replace(
+          '<div class="award">',
+          '<div class="award" data-deletable-item data-path="oops">',
+        ),
+      ),
+    );
+    expect(report.deleteTargets.invalid.length).toBeGreaterThan(0);
+    expect(report.deleteTargets.invalid[0]).toBe('oops');
+    expect(report.passed).toBe(false);
+    expect(
+      report.missing.some((m) =>
+        /data-deletable-item.*do not have the data-path of a list item \(oops\)/.test(
+          m,
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it('does not report a marked delete target that has no data-path', async () => {
+    const report = await service.checkParts(
+      withSection(
+        'awards',
+        base.sections.awards.replace(
+          '<div class="award">',
+          '<div class="award" data-deletable-item>',
+        ),
+      ),
+    );
+    expect(report.deleteTargets.invalid).toEqual([]);
+    expect(report.passed).toBe(true);
+  });
+
   it('reports a field that is only in a link address', async () => {
     const report = await service.checkParts(
       withSection(

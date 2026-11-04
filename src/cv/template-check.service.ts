@@ -162,10 +162,18 @@ export class TemplateCheckService {
       if (message) report.missing.push(message);
     }
 
+    if (report.deleteTargets.invalid.length > 0) {
+      const shown = [...new Set(report.deleteTargets.invalid)].slice(0, 5);
+      report.missing.push(
+        `${report.deleteTargets.invalid.length} of ${report.deleteTargets.total} data-deletable-item elements do not have the data-path of a list item (${shown.join(', ')}), so deleting that item fails: give each one data-path set to the item's path such as experience.{{@index}}, or remove the attribute`,
+      );
+    }
+
     report.passed =
       report.fields.every((f) => f.status === 'ok') &&
       report.scripts === 0 &&
-      report.emptyCvRenders;
+      report.emptyCvRenders &&
+      report.deleteTargets.invalid.length === 0;
     return report;
   }
 

@@ -442,7 +442,17 @@ export function bindTemplateSource(source: string): string {
       }
       continue;
     }
-    if (roots.some((r) => has(r, 'data-deletable-item'))) continue;
+    // Marked by the author: kept as written, but a root with no path gets the
+    // item path, or the editor would report an id that does not exist
+    const marked = roots.filter((r) => has(r, 'data-deletable-item'));
+    if (marked.length > 0) {
+      for (const root of marked) {
+        if (!has(root, 'data-path') && !pending(root, 'data-path')) {
+          addAttr(root, `data-path="${loop.path}"`);
+        }
+      }
+      continue;
+    }
     if (roots.some((r) => pending(r, 'data-deletable-item'))) continue;
     if (chain(roots[0]).some((e) => NO_BIND.has(e.name))) continue;
 
