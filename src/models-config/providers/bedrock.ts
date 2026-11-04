@@ -13,6 +13,8 @@ import { createProviderSettings, resolveProviderCost } from '../utils';
 // .../build-with-claude/claude-in-amazon-bedrock#regions. Cache prices
 // (5-minute writes and reads) come from the Bedrock price list for geo and
 // in-region cross-region inference, as of 2026-10-19.
+// maxOutputTokens is the model limit on Bedrock, checked 2026-11-04: 128001 is
+// rejected, and a 179K prompt with this limit is accepted.
 export const BEDROCK_CLAUDE_HAIKU_5_5: ModelDefinition = {
   id: 'us.anthropic.claude-haiku-5-5',
   cost: [
@@ -39,7 +41,7 @@ export const BEDROCK_CLAUDE_HAIKU_5_5: ModelDefinition = {
     isRecommended: false,
     useFor: 'Quick responses and routine tasks',
     maxContextLength: 200000,
-    maxOutputTokens: 8192,
+    maxOutputTokens: 128000,
     supportsMedia: true,
     thinking: {
       levels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'],
@@ -65,7 +67,7 @@ export const BEDROCK_CLAUDE_SONNET_5_5: ModelDefinition = {
     isRecommended: true,
     useFor: 'Complex reasoning and content generation',
     maxContextLength: 200000,
-    maxOutputTokens: 8192,
+    maxOutputTokens: 128000,
     supportsMedia: true,
     thinking: {
       levels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'],

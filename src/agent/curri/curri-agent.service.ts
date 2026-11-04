@@ -165,6 +165,20 @@ export class CurriAgentService {
     const modelIdOf = (m: unknown) =>
       (m as { model?: string; modelName?: string }).model ??
       (m as { modelName?: string }).modelName;
+    const providerName = this.llmProxyService.getProviderName(provider);
+    const fallbackProviderName =
+      this.llmProxyService.getFallbackProvider() ?? undefined;
+    // With no limit, Bedrock stops a call at its default (4096 output tokens on
+    // Claude, 8192 on GLM), thinking included, and a long think then ends the
+    // call with no reply. Bedrock takes the limit from the rate quota while a
+    // call runs, so only Curri's own calls ask for all of it.
+    const maxTokensOf = (built: unknown, builtProvider?: string) => {
+      const id = built ? modelIdOf(built) : undefined;
+      return id && builtProvider?.startsWith('bedrock')
+        ? this.llmProxyService.getModelMetadata(id)?.maxOutputTokens
+        : undefined;
+    };
+
     let model = this.llmProxyService.getChatModel(modelGroup, provider, {
       streaming: true,
     });
@@ -174,19 +188,24 @@ export class CurriAgentService {
     const thinking = builtModelId
       ? thinkingFields(builtModelId, opts.thinkingLevel)
       : undefined;
-    if (thinking) {
+    const maxTokens = maxTokensOf(model, providerName);
+    if (thinking || maxTokens) {
       model = this.llmProxyService.getChatModel(modelGroup, provider, {
         streaming: true,
-        additionalModelRequestFields: thinking,
+        ...(maxTokens && { maxTokens }),
+        ...(thinking && { additionalModelRequestFields: thinking }),
       });
     }
-    const fallbackModel = this.llmProxyService.getFallbackChatModel(
-      modelGroup,
-      { streaming: true },
-    );
-    const providerName = this.llmProxyService.getProviderName(provider);
-    const fallbackProviderName =
-      this.llmProxyService.getFallbackProvider() ?? undefined;
+    let fallbackModel = this.llmProxyService.getFallbackChatModel(modelGroup, {
+      streaming: true,
+    });
+    const fallbackMaxTokens = maxTokensOf(fallbackModel, fallbackProviderName);
+    if (fallbackMaxTokens) {
+      fallbackModel = this.llmProxyService.getFallbackChatModel(modelGroup, {
+        streaming: true,
+        maxTokens: fallbackMaxTokens,
+      });
+    }
 
     const alwaysOnTools = this.buildAlwaysOnTools(userId, sessionId);
     const skillTools = this.buildSkillTools(opts, alwaysOnTools);

@@ -6,6 +6,8 @@ import {
 } from '../types';
 import { createProviderSettings, resolveProviderCost } from '../utils';
 
+// maxOutputTokens leaves room for a long chat: GLM rejects a request whose
+// prompt plus limit exceed its context (checked on GLM-5, 2026-11-04: 202752).
 export const BEDROCK_GLM_4_7: ModelDefinition = {
   id: 'zai.glm-5', // Bedrock model ID
   cost: {
