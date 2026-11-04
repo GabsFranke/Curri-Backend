@@ -14,6 +14,7 @@ const mockPrismaService = {
     findUnique: jest.fn(),
     create: jest.fn(),
     upsert: jest.fn(),
+    update: jest.fn(),
     delete: jest.fn(),
   },
   waitlistEntry: {
@@ -157,6 +158,7 @@ describe('UsersService', () => {
     mockCheckpointer.deleteThread.mockResolvedValue(undefined);
     mockStorage.listFiles.mockResolvedValue([]);
     mockStorage.delete.mockResolvedValue(undefined);
+    prisma.appUser.update.mockResolvedValue({});
   });
 
   it('should be defined', () => {
@@ -731,22 +733,54 @@ describe('UsersService', () => {
       expect(prisma.appUser.delete).not.toHaveBeenCalled();
     });
 
-    it("deleteUser deletes every file under the user's storage prefix before any row", async () => {
+    it('deleteUser clears the photo key before it lists or deletes any file', async () => {
       mockStorage.listFiles.mockResolvedValue([
         'https://files/users/auth0_jobs-user/photos/a.jpg',
-        'https://files/users/auth0_jobs-user/cvs/cv.pdf',
       ]);
 
       await service.deleteUser(auth0UserId);
 
-      expect(mockStorage.listFiles).toHaveBeenCalledWith(
-        'users/auth0_jobs-user/',
+      expect(prisma.appUser.update).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId },
+        data: { photo_storage_key: null },
+      });
+      expect(prisma.appUser.update.mock.invocationCallOrder[0]).toBeLessThan(
+        mockStorage.listFiles.mock.invocationCallOrder[0],
       );
+    });
+
+    it("deleteUser deletes every file under the user's three storage prefixes before any other row", async () => {
+      mockStorage.listFiles.mockImplementation((prefix: string) =>
+        Promise.resolve(
+          {
+            'users/auth0_jobs-user/': [
+              'https://files/users/auth0_jobs-user/photos/a.jpg',
+              'https://files/users/auth0_jobs-user/cvs/cv.pdf',
+            ],
+            'thumbnails/auth0_jobs-user/': [
+              'https://files/thumbnails/auth0_jobs-user/cvs/cv-1-abc.webp',
+            ],
+            'chat-attachments/auth0_jobs-user/': [
+              'https://files/chat-attachments/auth0_jobs-user/s1/m1/cv.pdf',
+            ],
+          }[prefix] ?? [],
+        ),
+      );
+
+      await service.deleteUser(auth0UserId);
+
+      expect(mockStorage.listFiles.mock.calls).toEqual([
+        ['users/auth0_jobs-user/'],
+        ['thumbnails/auth0_jobs-user/'],
+        ['chat-attachments/auth0_jobs-user/'],
+      ]);
       expect(mockStorage.delete.mock.calls).toEqual([
         ['users/auth0_jobs-user/photos/a.jpg'],
         ['users/auth0_jobs-user/cvs/cv.pdf'],
+        ['thumbnails/auth0_jobs-user/cvs/cv-1-abc.webp'],
+        ['chat-attachments/auth0_jobs-user/s1/m1/cv.pdf'],
       ]);
-      expect(mockStorage.delete.mock.invocationCallOrder[1]).toBeLessThan(
+      expect(mockStorage.delete.mock.invocationCallOrder[3]).toBeLessThan(
         prisma.chatSession.findMany.mock.invocationCallOrder[0],
       );
     });
@@ -762,6 +796,19 @@ describe('UsersService', () => {
       );
       expect(prisma.chatSession.findMany).not.toHaveBeenCalled();
       expect(prisma.cvMetadata.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.appUser.delete).not.toHaveBeenCalled();
+    });
+
+    it('deleteUser stops when a later prefix cannot be listed', async () => {
+      mockStorage.listFiles
+        .mockResolvedValueOnce([])
+        .mockRejectedValueOnce(new Error('list failed'));
+
+      await expect(service.deleteUser(auth0UserId)).rejects.toThrow(
+        'list failed',
+      );
+      expect(mockStorage.listFiles).toHaveBeenCalledTimes(2);
+      expect(prisma.chatSession.findMany).not.toHaveBeenCalled();
       expect(prisma.appUser.delete).not.toHaveBeenCalled();
     });
 

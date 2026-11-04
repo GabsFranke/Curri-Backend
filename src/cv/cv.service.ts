@@ -86,7 +86,6 @@ export class CvService {
     private readonly thumbnailGenerationService: ThumbnailGenerationService,
     @Inject(forwardRef(() => ThumbnailDebounceService))
     private readonly thumbnailDebounceService: ThumbnailDebounceService,
-    @Inject(forwardRef(() => UserPhotoService))
     private readonly userPhotoService: UserPhotoService,
   ) {}
 
@@ -119,6 +118,30 @@ export class CvService {
       this.logger.error(errorMessage, errorStack);
       return failure(new InternalServerErrorException(errorMessage));
     }
+  }
+
+  /**
+   * Compiles with the user's photo, read only when the page shows a photo
+   * spot (a first compile with the placeholder tells). A user without a photo
+   * gets the placeholder result.
+   * @throws when the photo file cannot be read; callers decide what that means.
+   */
+  private async compileWithUserPhoto(
+    auth0_user_id: string,
+    templateHtml: string,
+    data: Record<string, unknown>,
+  ): Promise<Result<string, InternalServerErrorException>> {
+    const placeholder = this.compileHtmlWithData(
+      templateHtml,
+      withPhoto(data, null),
+    );
+    if (!placeholder.success || !placeholder.data.includes(PLACEHOLDER_PHOTO)) {
+      return placeholder;
+    }
+    const photo = await this.userPhotoService.dataUriFor(auth0_user_id);
+    return photo
+      ? this.compileHtmlWithData(templateHtml, withPhoto(data, photo))
+      : placeholder;
   }
 
   async getCvPreviewContent(
@@ -1210,21 +1233,17 @@ export class CvService {
         cvMetadata.template_id,
       );
 
-      // A failed read throws to the catch below: the export must not print
-      // the placeholder in place of the user's photo
-      const cvDataForTemplate = withPhoto(
+      // A failed photo read throws to the catch below: the export must not
+      // print the placeholder in place of the user's photo
+      const compileResult = await this.compileWithUserPhoto(
+        auth0_user_id,
+        composed.html,
         {
           ...(cvMetadata.preview_content as object),
           section_visibility: cvMetadata.section_visibility,
           section_order: cvMetadata.section_order,
           section_metadata: cvMetadata.section_metadata,
         },
-        await this.userPhotoService.dataUriFor(auth0_user_id),
-      );
-
-      const compileResult = this.compileHtmlWithData(
-        composed.html,
-        cvDataForTemplate,
       );
       if (!compileResult.success) {
         return failure(compileResult.error);
@@ -1339,6 +1358,19 @@ export class CvService {
           status: 'FINALIZED',
         },
       });
+
+      // The name has the month in it: an export of another month leaves the
+      // older file with no row pointing to it
+      const previousPdf = cvMetadata.pdf_storage_location_key;
+      if (previousPdf && previousPdf !== uploadResult.path) {
+        try {
+          await this.storageService.delete(previousPdf);
+        } catch (deleteError) {
+          this.logger.warn(
+            `Could not delete the previous PDF of CV ${cvId} (key: ${previousPdf}): ${(deleteError as Error).message}`,
+          );
+        }
+      }
 
       this.logger.log(
         `PDF generated and stored for CV ID: ${cvId} at ${uploadResult.path}`,
@@ -2133,21 +2165,16 @@ export class CvService {
         cvWithTemplate.template.id,
       );
 
-      // Prepare CV data for template compilation
-      const cvDataForTemplate = withPhoto(
+      // Compile HTML with CV data; a failed photo read fails the generation
+      const compileResult = await this.compileWithUserPhoto(
+        auth0_user_id,
+        composed.html,
         {
           ...(cvWithTemplate.preview_content as object),
           section_visibility: cvWithTemplate.section_visibility,
           section_order: cvWithTemplate.section_order,
           section_metadata: cvWithTemplate.section_metadata,
         },
-        await this.userPhotoService.dataUriFor(auth0_user_id),
-      );
-
-      // Compile HTML with CV data
-      const compileResult = this.compileHtmlWithData(
-        composed.html,
-        cvDataForTemplate,
       );
 
       if (!compileResult.success) {

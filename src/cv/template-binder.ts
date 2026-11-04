@@ -155,11 +155,15 @@ const withIndexes = (path: string, depth: number): string =>
 function resolve(node: Expr | undefined, scope: Scope): string | null {
   if (!node || node.type !== 'PathExpression') return null;
   const path = node as Path;
-  if (path.data) return null;
-  const parts = path.parts.map(String);
+  // @root.a.b is the top-level path a.b wherever it stands; no other @ value is bound
+  const fromRoot =
+    path.data && path.depth === 0 && path.original.startsWith('@root.');
+  if (path.data && !fromRoot) return null;
+  const parts = (fromRoot ? path.parts.slice(1) : path.parts).map(String);
   if (parts.some((p) => FORBIDDEN_PARTS.has(p) || !SAFE_PART.test(p))) {
     return null;
   }
+  if (fromRoot) return parts.join('.');
   if (path.depth === 0 && parts.length > 0 && scope.params.has(parts[0])) {
     return [scope.params.get(parts[0]), ...parts.slice(1)].join('.');
   }
@@ -201,7 +205,7 @@ export function bindTemplateSource(source: string): string {
     for (const node of body) {
       if (node.type === 'MustacheStatement') {
         const m = node as Mustache;
-        if (m.path.type !== 'PathExpression' || (m.path as Path).data) continue;
+        if (m.path.type !== 'PathExpression') continue;
         let target: Expr = m.path;
         if (m.params.length > 0) {
           // Two dates in one spot are two fields: left for the check to report
@@ -357,13 +361,15 @@ export function bindTemplateSource(source: string): string {
     if (inComment(expr.start)) continue;
     const tag = inTag(expr.start);
     if (tag) {
-      // Only <img src="{{field}}"> binds; other attribute values stay as written
+      // Only <img src="{{field}}"> (or src={{field}}) binds; other attribute values stay as written
       const before = source.slice(tag.start, expr.start);
       const after = source.slice(expr.end);
+      const quoted =
+        /\bsrc\s*=\s*["']\s*$/i.test(before) && /^\s*["']/.test(after);
+      const bare = /\bsrc\s*=\s*$/i.test(before) && /^(\s|\/?>)/.test(after);
       if (
         tag.name === 'img' &&
-        /\bsrc\s*=\s*["']\s*$/i.test(before) &&
-        /^\s*["']/.test(after) &&
+        (quoted || bare) &&
         !has(tag, 'data-path') &&
         !has(tag, 'data-editable') &&
         !has(tag, 'data-editable-image') &&

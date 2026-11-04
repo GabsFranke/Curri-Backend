@@ -5,6 +5,7 @@ import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 import {
   UserPhotoService,
   normalizePhoto,
+  oneAtATime,
   withPhoto,
 } from './user-photo.service';
 
@@ -203,11 +204,84 @@ describe('withPhoto', () => {
   });
 });
 
+describe('oneAtATime', () => {
+  const gate = () => {
+    let open!: () => void;
+    const opened = new Promise<void>((resolve) => (open = resolve));
+    return { open, opened };
+  };
+
+  it('does not start a task before the one ahead of it has finished', async () => {
+    const events: string[] = [];
+    const first = gate();
+    const a = oneAtATime(async () => {
+      events.push('a start');
+      await first.opened;
+      events.push('a end');
+    });
+    const b = oneAtATime(() => {
+      events.push('b start');
+      return Promise.resolve();
+    });
+
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(events).toEqual(['a start']);
+    first.open();
+    await Promise.all([a, b]);
+
+    expect(events).toEqual(['a start', 'a end', 'b start']);
+  });
+
+  it('keeps going after a failed task, and rejects only that task', async () => {
+    const failed = oneAtATime(() => Promise.reject(new Error('boom')));
+    const next = oneAtATime(() => Promise.resolve('fine'));
+
+    await expect(failed).rejects.toThrow('boom');
+    await expect(next).resolves.toBe('fine');
+  });
+
+  it('runs normalizePhoto calls in turn: a refused image does not stop the next', async () => {
+    const good = await solid(100, 100).jpeg().toBuffer();
+
+    const results = await Promise.allSettled([
+      normalizePhoto(Buffer.from('nope')),
+      normalizePhoto(good),
+      normalizePhoto(good),
+    ]);
+
+    expect(results[0].status).toBe('rejected');
+    expect((results[0] as PromiseRejectedResult).reason).toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(results[1].status).toBe('fulfilled');
+    expect(results[2].status).toBe('fulfilled');
+  });
+});
+
 describe('UserPhotoService', () => {
   const USER = 'auth0|user1';
   const KEY_PREFIX = 'users/auth0_user1/photos/';
+  const THUMB_URL =
+    'https://files/thumbnails/auth0_user1/cvs/cv-cv1-abc123.webp';
+  const THUMB_PATH = 'thumbnails/auth0_user1/cvs/cv-cv1-abc123.webp';
+  const PDF_PATH = 'users/auth0_user1/cvs/cv_May_2026.pdf';
+  const UPDATED_AT = new Date('2026-01-02T03:04:05.000Z');
 
-  const setup = (initialKey: string | null = null) => {
+  /** A CV row as `clearRenders` selects it. */
+  const cvRow = (overrides: Record<string, unknown> = {}) => ({
+    id: 'cv1',
+    status: 'PREVIEW_READY',
+    status_before_archive: null,
+    updated_at: UPDATED_AT,
+    thumbnail_storage_location_key: THUMB_URL,
+    pdf_storage_location_key: PDF_PATH,
+    ...overrides,
+  });
+
+  const setup = (
+    initialKey: string | null = null,
+    cvs: Array<Record<string, unknown>> = [cvRow()],
+  ) => {
     let storedKey = initialKey;
     const prisma = {
       appUser: {
@@ -222,9 +296,8 @@ describe('UserPhotoService', () => {
         ),
       },
       cvMetadata: {
-        findMany: jest.fn(() =>
-          Promise.resolve([{ id: 'cv1' }, { id: 'cv2' }]),
-        ),
+        findMany: jest.fn(() => Promise.resolve(cvs)),
+        updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
       },
     };
     const storage = {
@@ -233,16 +306,17 @@ describe('UserPhotoService', () => {
       ),
       delete: jest.fn(() => Promise.resolve()),
       read: jest.fn(() => Promise.resolve(Buffer.from([1, 2, 3]))),
+      getPathFromUrl: jest.fn((url: string) =>
+        url.replace('https://files/', ''),
+      ),
     };
     const logger = { warn: jest.fn(), error: jest.fn(), log: jest.fn() };
-    const thumbnails = { scheduleCvThumbnailGeneration: jest.fn() };
     const service = new UserPhotoService(
       prisma as never,
       storage as never,
       logger as never,
-      thumbnails as never,
     );
-    return { service, prisma, storage, logger, thumbnails };
+    return { service, prisma, storage, logger };
   };
 
   let jpeg: Buffer;
@@ -272,9 +346,9 @@ describe('UserPhotoService', () => {
       });
     });
 
-    it('deletes the previous file after saving the new key', async () => {
+    it('saves the new key, clears the renders, then deletes the previous photo file', async () => {
       const previous = `${KEY_PREFIX}old.jpg`;
-      const { service, prisma, storage } = setup(previous);
+      const { service, prisma, storage } = setup(previous, []);
 
       const { photo_storage_key } = await service.upload(USER, jpeg);
 
@@ -282,12 +356,15 @@ describe('UserPhotoService', () => {
       expect(storage.delete).toHaveBeenCalledWith(previous);
       expect(storage.delete).not.toHaveBeenCalledWith(photo_storage_key);
       expect(prisma.appUser.update.mock.invocationCallOrder[0]).toBeLessThan(
-        storage.delete.mock.invocationCallOrder[0],
+        prisma.cvMetadata.findMany.mock.invocationCallOrder[0],
       );
+      expect(
+        prisma.cvMetadata.findMany.mock.invocationCallOrder[0],
+      ).toBeLessThan(storage.delete.mock.invocationCallOrder[0]);
     });
 
     it('survives a failed delete of the previous file with a warning', async () => {
-      const { service, storage, logger } = setup(`${KEY_PREFIX}old.jpg`);
+      const { service, storage, logger } = setup(`${KEY_PREFIX}old.jpg`, []);
       storage.delete.mockRejectedValue(new Error('gone'));
 
       await expect(service.upload(USER, jpeg)).resolves.toEqual({
@@ -304,36 +381,59 @@ describe('UserPhotoService', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(storage.upload).not.toHaveBeenCalled();
       expect(prisma.appUser.update).not.toHaveBeenCalled();
+      expect(prisma.cvMetadata.updateMany).not.toHaveBeenCalled();
     });
 
-    it('schedules thumbnails for the CVs on photo templates only', async () => {
-      const { service, prisma, thumbnails } = setup();
+    it('clears the renders of the CVs on photo templates only', async () => {
+      const { service, prisma, storage } = setup();
 
       await service.upload(USER, jpeg);
 
       expect(prisma.cvMetadata.findMany).toHaveBeenCalledWith({
         where: { auth0_user_id: USER, template: { has_photo_spot: true } },
-        select: { id: true },
+        select: {
+          id: true,
+          status: true,
+          status_before_archive: true,
+          updated_at: true,
+          thumbnail_storage_location_key: true,
+          pdf_storage_location_key: true,
+        },
       });
-      expect(thumbnails.scheduleCvThumbnailGeneration.mock.calls).toEqual([
-        [USER, 'cv1'],
-        [USER, 'cv2'],
-      ]);
+      expect(prisma.cvMetadata.updateMany).toHaveBeenCalledWith({
+        where: { id: 'cv1', auth0_user_id: USER },
+        data: {
+          thumbnail_storage_location_key: null,
+          pdf_storage_location_key: null,
+          updated_at: UPDATED_AT,
+        },
+      });
+      expect(storage.delete).toHaveBeenCalledWith(THUMB_PATH);
+      expect(storage.delete).toHaveBeenCalledWith(PDF_PATH);
     });
 
-    it('only warns when scheduling thumbnails fails', async () => {
-      const { service, prisma, logger } = setup();
-      prisma.cvMetadata.findMany.mockRejectedValue(new Error('db'));
+    it('touches no CV when none is on a photo template', async () => {
+      const { service, prisma, storage } = setup(null, []);
 
-      await expect(service.upload(USER, jpeg)).resolves.toBeDefined();
-      expect(logger.warn).toHaveBeenCalled();
+      await service.upload(USER, jpeg);
+
+      expect(prisma.cvMetadata.updateMany).not.toHaveBeenCalled();
+      expect(storage.delete).not.toHaveBeenCalled();
+    });
+
+    it('fails when a clear fails, so the user can retry', async () => {
+      const { service, prisma, storage } = setup();
+      prisma.cvMetadata.updateMany.mockRejectedValue(new Error('db down'));
+
+      await expect(service.upload(USER, jpeg)).rejects.toThrow('db down');
+      expect(storage.delete).not.toHaveBeenCalledWith(PDF_PATH);
     });
   });
 
   describe('remove', () => {
-    it('clears the key first, then deletes the file, then schedules thumbnails', async () => {
+    it('clears the key first, then the renders, then deletes the file', async () => {
       const key = `${KEY_PREFIX}a.jpg`;
-      const { service, prisma, storage, thumbnails } = setup(key);
+      const { service, prisma, storage } = setup(key);
 
       await service.remove(USER);
 
@@ -343,19 +443,23 @@ describe('UserPhotoService', () => {
       });
       expect(storage.delete).toHaveBeenCalledWith(key);
       expect(prisma.appUser.update.mock.invocationCallOrder[0]).toBeLessThan(
-        storage.delete.mock.invocationCallOrder[0],
+        prisma.cvMetadata.updateMany.mock.invocationCallOrder[0],
       );
-      expect(thumbnails.scheduleCvThumbnailGeneration).toHaveBeenCalledTimes(2);
+      expect(
+        prisma.cvMetadata.updateMany.mock.invocationCallOrder[0],
+      ).toBeLessThan(storage.delete.mock.invocationCallOrder[0]);
+      expect(storage.delete).toHaveBeenCalledWith(THUMB_PATH);
+      expect(storage.delete).toHaveBeenCalledWith(PDF_PATH);
     });
 
-    it('does nothing without a photo', async () => {
-      const { service, prisma, storage, thumbnails } = setup(null);
+    it('still clears the renders without a photo, so a retry after a failure finishes the job', async () => {
+      const { service, prisma, storage } = setup(null);
 
       await service.remove(USER);
 
       expect(prisma.appUser.update).not.toHaveBeenCalled();
-      expect(storage.delete).not.toHaveBeenCalled();
-      expect(thumbnails.scheduleCvThumbnailGeneration).not.toHaveBeenCalled();
+      expect(prisma.cvMetadata.updateMany).toHaveBeenCalledTimes(1);
+      expect(storage.delete.mock.calls).toEqual([[THUMB_PATH], [PDF_PATH]]);
     });
 
     it('survives a failed file delete with a warning', async () => {
@@ -364,6 +468,95 @@ describe('UserPhotoService', () => {
 
       await expect(service.remove(USER)).resolves.toBeUndefined();
       expect(logger.warn).toHaveBeenCalled();
+      expect(storage.delete).toHaveBeenCalledTimes(3);
+    });
+
+    it('fails when a clear fails, and leaves the files in place', async () => {
+      const { service, prisma, storage } = setup(`${KEY_PREFIX}a.jpg`);
+      prisma.cvMetadata.updateMany.mockRejectedValue(new Error('db down'));
+
+      await expect(service.remove(USER)).rejects.toThrow('db down');
+      expect(storage.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('clearRenders (through remove)', () => {
+    const cleared = async (row: Record<string, unknown>) => {
+      const { service, prisma } = setup(null, [cvRow(row)]);
+      await service.remove(USER);
+      return (
+        prisma.cvMetadata.updateMany.mock.calls[0] as unknown as [
+          { data: Record<string, unknown> },
+        ]
+      )[0].data;
+    };
+
+    it('sends a finalized CV back to draft, as any change to it does', async () => {
+      expect(await cleared({ status: 'FINALIZED' })).toMatchObject({
+        status: 'DRAFT',
+      });
+    });
+
+    it.each(['DRAFT', 'PREVIEW_READY', 'ARCHIVED', 'ERROR'])(
+      'leaves the status %s as it is',
+      async (status) => {
+        expect(await cleared({ status })).not.toHaveProperty('status');
+      },
+    );
+
+    it('turns a finalized status_before_archive into draft and keeps the CV archived', async () => {
+      const data = await cleared({
+        status: 'ARCHIVED',
+        status_before_archive: 'FINALIZED',
+      });
+
+      expect(data).toMatchObject({ status_before_archive: 'DRAFT' });
+      expect(data).not.toHaveProperty('status');
+    });
+
+    it('leaves any other status_before_archive as it is', async () => {
+      const data = await cleared({
+        status: 'ARCHIVED',
+        status_before_archive: 'PREVIEW_READY',
+      });
+
+      expect(data).not.toHaveProperty('status_before_archive');
+    });
+
+    it('passes updated_at unchanged, so the CV does not move in the list', async () => {
+      const data = await cleared({});
+
+      expect(data.updated_at).toBe(UPDATED_AT);
+    });
+
+    it('deletes only the files a CV has, and only its own thumbnail', async () => {
+      const { service, storage, logger } = setup(null, [
+        cvRow({
+          thumbnail_storage_location_key: 'https://files/users/other/x.jpg',
+          pdf_storage_location_key: null,
+        }),
+      ]);
+
+      await service.remove(USER);
+
+      expect(storage.delete).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('not one of its thumbnail files'),
+      );
+    });
+
+    it('warns, and goes on, when the thumbnail key cannot be turned into a path', async () => {
+      const { service, storage, logger } = setup();
+      storage.getPathFromUrl.mockImplementation(() => {
+        throw new Error('bad url');
+      });
+
+      await service.remove(USER);
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('bad url'),
+      );
+      expect(storage.delete).toHaveBeenCalledWith(PDF_PATH);
     });
   });
 

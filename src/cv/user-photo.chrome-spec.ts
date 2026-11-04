@@ -109,6 +109,35 @@ describe('the CV photo with real Chrome', () => {
       expect(report.passed).toBe(true);
     });
 
+    it.each([
+      [
+        'the @root form',
+        '<img class="p" src="{{@root.about_me.photo}}" alt="">',
+      ],
+      ['an unquoted src', '<img class="p" src={{about_me.photo}} alt="">'],
+    ])('passes %s with photo ok', async (_name, markup) => {
+      const report = await checker.checkParts(design(markup));
+
+      expect(report.photo).toBe('ok');
+      expect(report.missing).toEqual([]);
+      expect(report.passed).toBe(true);
+    });
+
+    it('passes @root.summary as an editable field', async () => {
+      const parts = design(IMG);
+      parts.layout_html = parts.layout_html.replace(
+        '{{summary}}',
+        '{{@root.summary}}',
+      );
+
+      const report = await checker.checkParts(parts);
+
+      expect(report.fields.find((f) => f.path === 'summary')?.status).toBe(
+        'ok',
+      );
+      expect(report.passed).toBe(true);
+    });
+
     it('says none, and passes, for a design without a photo', async () => {
       const report = await checker.checkParts(design(''));
 

@@ -1,6 +1,7 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import sharp from 'sharp';
@@ -15,7 +16,7 @@ describe('UserPhotoController (HTTP multipart)', () => {
   let storage: { upload: jest.Mock; delete: jest.Mock; read: jest.Mock };
   let prisma: {
     appUser: { findUnique: jest.Mock; update: jest.Mock };
-    cvMetadata: { findMany: jest.Mock };
+    cvMetadata: { findMany: jest.Mock; updateMany: jest.Mock };
   };
 
   beforeEach(async () => {
@@ -29,9 +30,13 @@ describe('UserPhotoController (HTTP multipart)', () => {
         findUnique: jest.fn().mockResolvedValue({ photo_storage_key: null }),
         update: jest.fn().mockResolvedValue({}),
       },
-      cvMetadata: { findMany: jest.fn().mockResolvedValue([]) },
+      cvMetadata: {
+        findMany: jest.fn().mockResolvedValue([]),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
     };
     const moduleRef = await Test.createTestingModule({
+      imports: [ThrottlerModule.forRoot([])],
       controllers: [UserPhotoController],
       providers: [
         {
@@ -40,7 +45,6 @@ describe('UserPhotoController (HTTP multipart)', () => {
             prisma as never,
             storage as never,
             { warn: jest.fn() } as never,
-            { scheduleCvThumbnailGeneration: jest.fn() } as never,
           ),
         },
       ],
@@ -87,6 +91,48 @@ describe('UserPhotoController (HTTP multipart)', () => {
     expect(storage.upload).toHaveBeenCalledTimes(1);
   });
 
+  const png = () =>
+    sharp({
+      create: { width: 50, height: 50, channels: 3, background: '#aa3333' },
+    })
+      .png()
+      .toBuffer();
+
+  it('answers 400 for an extra text field, and stores nothing', async () => {
+    await post()
+      .field('note', 'x'.repeat(1000))
+      .attach('photo', await png(), {
+        filename: 'me.png',
+        contentType: 'image/png',
+      })
+      .expect(400);
+
+    expect(storage.upload).not.toHaveBeenCalled();
+  });
+
+  it('answers 400 for a second file', async () => {
+    await post()
+      .attach('photo', await png(), {
+        filename: 'me.png',
+        contentType: 'image/png',
+      })
+      .attach('other', await png(), {
+        filename: 'other.png',
+        contentType: 'image/png',
+      })
+      .expect(400);
+
+    expect(storage.upload).not.toHaveBeenCalled();
+  });
+
+  it('limits uploads to 10 a minute per user', async () => {
+    for (let i = 0; i < 10; i++) {
+      await post().attach('photo', Buffer.from('nope'), 'me.jpg').expect(400);
+    }
+
+    await post().attach('photo', Buffer.from('nope'), 'me.jpg').expect(429);
+  });
+
   it('answers 400 for a file over 5 MB, not 413', async () => {
     await post()
       .attach('photo', Buffer.alloc(20 * 1024 * 1024), {
@@ -116,6 +162,23 @@ describe('UserPhotoController (HTTP multipart)', () => {
     await post().field('note', 'no file here').expect(400);
 
     expect(storage.upload).not.toHaveBeenCalled();
+  });
+
+  it('answers with null, then the photo as a data URI', async () => {
+    const get = () =>
+      request(app.getHttpServer()).get('/api/v1/users/me/photo').expect(200);
+
+    expect((await get()).body).toEqual({ photo: null });
+
+    prisma.appUser.findUnique.mockResolvedValue({ photo_storage_key: 'k.jpg' });
+    storage.read.mockResolvedValue(Buffer.from('jpeg'));
+
+    expect((await get()).body).toEqual({
+      photo: `data:image/jpeg;base64,${Buffer.from('jpeg').toString('base64')}`,
+    });
+    expect(prisma.appUser.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { auth0_user_id: USER } }),
+    );
   });
 
   it('answers 204 to a delete, with or without a photo', async () => {

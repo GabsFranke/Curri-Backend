@@ -871,7 +871,7 @@ describe('CvService - Advanced CV Management', () => {
     });
 
     it('fails the export, and never prints the placeholder, when the photo cannot be read', async () => {
-      useTemplate(NO_SPOT);
+      useTemplate(WITH_SPOT);
       mockUserPhotoService.dataUriFor.mockRejectedValue(
         new Error('storage down'),
       );
@@ -883,6 +883,21 @@ describe('CvService - Advanced CV Management', () => {
         expect(result.error).toBeInstanceOf(InternalServerErrorException);
       }
       expect(mockPdfGenerationService.generatePdf).not.toHaveBeenCalled();
+    });
+
+    it('never reads the photo for a template with no photo spot, in the export or the thumbnail, even when the read would fail', async () => {
+      useTemplate(NO_SPOT);
+      mockUserPhotoService.dataUriFor.mockRejectedValue(
+        new Error('storage down'),
+      );
+      mockPrismaService.$executeRaw.mockResolvedValue(1);
+
+      const pdf = await service.generateAndStorePdf('user123', 'cv1');
+      const thumbnail = await service.generateCvThumbnail('user123', 'cv1');
+
+      expect(pdf.success).toBe(true);
+      expect(thumbnail.success).toBe(true);
+      expect(mockUserPhotoService.dataUriFor).not.toHaveBeenCalled();
     });
 
     it("renders the thumbnail with the user's photo", async () => {
@@ -927,6 +942,53 @@ describe('CvService - Advanced CV Management', () => {
       expect(
         mockThumbnailGenerationService.generateThumbnail,
       ).not.toHaveBeenCalled();
+    });
+
+    describe('an export that replaces the one before', () => {
+      const OLD_PDF = 'users/user123/cvs/cv_Apr_2020.pdf';
+
+      const exportWith = async (previous: string | null) => {
+        useTemplate(NO_SPOT);
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+          ...cvRow,
+          pdf_storage_location_key: previous,
+        });
+        return service.generateAndStorePdf('user123', 'cv1');
+      };
+
+      it('deletes the previous file when the new name differs', async () => {
+        const result = await exportWith(OLD_PDF);
+
+        expect(result.success).toBe(true);
+        expect(mockStorageService.delete).toHaveBeenCalledTimes(1);
+        expect(mockStorageService.delete).toHaveBeenCalledWith(OLD_PDF);
+        expect(
+          mockPrismaService.cvMetadata.update.mock.invocationCallOrder[0],
+        ).toBeLessThan(mockStorageService.delete.mock.invocationCallOrder[0]);
+      });
+
+      it('does not delete when the name is the same, or there was no previous file', async () => {
+        await exportWith(null);
+        const newPath = (
+          mockStorageService.upload.mock.calls[0] as [Buffer, string]
+        )[1];
+        expect(mockStorageService.delete).not.toHaveBeenCalled();
+
+        await exportWith(newPath);
+
+        expect(mockStorageService.delete).not.toHaveBeenCalled();
+      });
+
+      it('only warns when the previous file cannot be deleted', async () => {
+        mockStorageService.delete.mockRejectedValueOnce(new Error('gone'));
+
+        const result = await exportWith(OLD_PDF);
+
+        expect(result.success).toBe(true);
+        expect(mockLoggerService.warn).toHaveBeenCalledWith(
+          expect.stringContaining(OLD_PDF),
+        );
+      });
     });
   });
 

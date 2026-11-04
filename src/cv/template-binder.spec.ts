@@ -145,6 +145,42 @@ describe('bindTemplateSource', () => {
       );
     });
 
+    it('binds @root.field like the plain field, and no other @ value', () => {
+      expect(bindTemplateSource('<p>{{@root.summary}}</p>')).toBe(
+        '<p data-editable data-path="summary">{{@root.summary}}</p>',
+      );
+      expect(
+        bindTemplateSource('<img src="{{@root.about_me.photo}}" alt="">'),
+      ).toBe(
+        '<img data-editable-image data-path="about_me.photo" src="{{@root.about_me.photo}}" alt="">',
+      );
+      expect(bindTemplateSource('<p>{{@index}}</p>')).toBe('<p>{{@index}}</p>');
+      expect(bindTemplateSource('<p>{{@key}}</p>')).toBe('<p>{{@key}}</p>');
+      expect(bindTemplateSource('<p>{{@root.__proto__.x}}</p>')).toBe(
+        '<p>{{@root.__proto__.x}}</p>',
+      );
+    });
+
+    it('binds @root.field inside a loop to the top-level path, with no index', () => {
+      expect(
+        bindTemplateSource(
+          '{{#each jobs}}<div><p>{{@root.summary}}</p></div>{{/each}}',
+        ),
+      ).toContain('<p data-editable data-path="summary">{{@root.summary}}</p>');
+    });
+
+    it('marks an img whose src has no quotes', () => {
+      expect(bindTemplateSource('<img src={{about_me.photo}} alt="">')).toBe(
+        '<img data-editable-image data-path="about_me.photo" src={{about_me.photo}} alt="">',
+      );
+      expect(bindTemplateSource('<img src={{about_me.photo}}>')).toBe(
+        '<img data-editable-image data-path="about_me.photo" src={{about_me.photo}}>',
+      );
+      expect(bindTemplateSource('<img src={{file}}.png>')).toBe(
+        '<img src={{file}}.png>',
+      );
+    });
+
     it('binds formatDate and toLowerCase to their argument', () => {
       expect(bindTemplateSource('<i>{{formatDate start}}</i>')).toBe(
         '<i data-editable data-path="start">{{formatDate start}}</i>',
@@ -441,6 +477,11 @@ describe('bindTemplateSource', () => {
 describe('hasPhotoSpot', () => {
   it('is true for an img whose src is the photo field', () => {
     expect(hasPhotoSpot('<img src="{{about_me.photo}}">', {})).toBe(true);
+  });
+
+  it('is true for the @root form and for an unquoted src', () => {
+    expect(hasPhotoSpot('<img src="{{@root.about_me.photo}}">', {})).toBe(true);
+    expect(hasPhotoSpot('<img src={{about_me.photo}}>', {})).toBe(true);
   });
 
   it('is true for the photo inside {{#with about_me}}', () => {

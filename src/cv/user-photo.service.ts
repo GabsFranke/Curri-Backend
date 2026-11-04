@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  forwardRef,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import sharp from 'sharp';
 import { PrismaService } from '../database/prisma.service';
@@ -13,7 +8,7 @@ import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.util
 import type { StorageService } from '../storage/storage.service.interface';
 import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
-import { ThumbnailDebounceService } from './thumbnail-debounce.service';
+import { isOwnCvThumbnailPath } from './cv-thumbnail.store';
 
 const NOT_AN_IMAGE = 'The photo must be a JPEG, PNG or WebP image';
 const ACCEPTED_FORMATS = new Set(['jpeg', 'png', 'webp']);
@@ -42,13 +37,29 @@ export function withPhoto(
   };
 }
 
+let turn: Promise<unknown> = Promise.resolve();
+
+/**
+ * Runs tasks one at a time per process, so a burst of slow images cannot fill
+ * the thread pool sharp works in. A failed task does not stop the next.
+ */
+export function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
+  const run = turn.then(task);
+  turn = run.catch(() => undefined);
+  return run;
+}
+
 /**
  * Turns an upload into the stored photo: a JPEG of at most 800 px a side,
  * orientation applied, transparency on white, all metadata dropped. The real
  * format is read from the bytes, whatever the client claimed.
  * @throws BadRequestException when the bytes are not a JPEG, PNG or WebP.
  */
-export async function normalizePhoto(input: Buffer): Promise<Buffer> {
+export function normalizePhoto(input: Buffer): Promise<Buffer> {
+  return oneAtATime(() => normalize(input));
+}
+
+async function normalize(input: Buffer): Promise<Buffer> {
   try {
     const format = (
       await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).metadata()
@@ -88,8 +99,6 @@ export class UserPhotoService {
     private readonly prisma: PrismaService,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
     private readonly logger: LoggerService,
-    @Inject(forwardRef(() => ThumbnailDebounceService))
-    private readonly thumbnails: ThumbnailDebounceService,
   ) {}
 
   async upload(
@@ -104,20 +113,22 @@ export class UserPhotoService {
       where: { auth0_user_id: userId },
       data: { photo_storage_key: key },
     });
+    await this.clearRenders(userId);
     await this.deleteFile(previous);
-    await this.scheduleThumbnails(userId);
     return { photo_storage_key: key };
   }
 
   async remove(userId: string): Promise<void> {
     const key = await this.currentKey(userId);
-    if (!key) return;
-    await this.prisma.appUser.update({
-      where: { auth0_user_id: userId },
-      data: { photo_storage_key: null },
-    });
+    if (key) {
+      await this.prisma.appUser.update({
+        where: { auth0_user_id: userId },
+        data: { photo_storage_key: null },
+      });
+    }
+    // Always, so a retry after a failed clear still clears
+    await this.clearRenders(userId);
     await this.deleteFile(key);
-    await this.scheduleThumbnails(userId);
   }
 
   /**
@@ -152,24 +163,73 @@ export class UserPhotoService {
       await this.storage.delete(key);
     } catch (error) {
       this.logger.warn(
-        `Could not delete photo file ${key}: ${getErrorMessage(error)}`,
+        `Could not delete file ${key}: ${getErrorMessage(error)}`,
       );
     }
   }
 
-  /** The user's CVs on photo templates show the new photo in their thumbnails. */
-  private async scheduleThumbnails(userId: string): Promise<void> {
-    try {
-      const cvs = await this.prisma.cvMetadata.findMany({
-        where: { auth0_user_id: userId, template: { has_photo_spot: true } },
-        select: { id: true },
+  /**
+   * What was rendered with the old photo goes: on each CV of the user on a
+   * photo template, the thumbnail and the exported PDF are dropped (row, then
+   * file) and a finalized CV goes back to draft, as any change to it does.
+   * `updated_at` stays, so the list does not reorder. The list renders a new
+   * thumbnail for a CV without one; a render in flight is dropped when it
+   * saves, because it only writes over the key it read. A failed update
+   * throws, so the user can retry; a failed file delete only logs.
+   */
+  private async clearRenders(userId: string): Promise<void> {
+    const cvs = await this.prisma.cvMetadata.findMany({
+      where: { auth0_user_id: userId, template: { has_photo_spot: true } },
+      select: {
+        id: true,
+        status: true,
+        status_before_archive: true,
+        updated_at: true,
+        thumbnail_storage_location_key: true,
+        pdf_storage_location_key: true,
+      },
+    });
+    for (const cv of cvs) {
+      await this.prisma.cvMetadata.updateMany({
+        where: { id: cv.id, auth0_user_id: userId },
+        data: {
+          thumbnail_storage_location_key: null,
+          pdf_storage_location_key: null,
+          ...(cv.status === 'FINALIZED' && { status: 'DRAFT' as const }),
+          ...(cv.status_before_archive === 'FINALIZED' && {
+            status_before_archive: 'DRAFT' as const,
+          }),
+          updated_at: cv.updated_at,
+        },
       });
-      for (const cv of cvs) {
-        this.thumbnails.scheduleCvThumbnailGeneration(userId, cv.id);
+      await this.deleteThumbnail(
+        userId,
+        cv.id,
+        cv.thumbnail_storage_location_key,
+      );
+      await this.deleteFile(cv.pdf_storage_location_key);
+    }
+  }
+
+  /** The thumbnail key is a URL; the file is deleted by its storage path. */
+  private async deleteThumbnail(
+    userId: string,
+    cvId: string,
+    url: string | null,
+  ): Promise<void> {
+    if (!url) return;
+    try {
+      const path = this.storage.getPathFromUrl(url);
+      if (!isOwnCvThumbnailPath(path, sanitizeUserIdForStorage(userId), cvId)) {
+        this.logger.warn(
+          `Not deleting thumbnail key of CV ${cvId}: not one of its thumbnail files`,
+        );
+        return;
       }
+      await this.storage.delete(path);
     } catch (error) {
       this.logger.warn(
-        `Could not schedule thumbnails after a photo change: ${getErrorMessage(error)}`,
+        `Could not delete thumbnail file of CV ${cvId}: ${getErrorMessage(error)}`,
       );
     }
   }

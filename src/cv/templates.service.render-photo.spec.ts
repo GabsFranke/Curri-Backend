@@ -7,7 +7,7 @@ const HTML = '<img src="{{about_me.photo}}"><b>{{about_me.full_name}}</b>';
 const UPLOAD = 'data:image/jpeg;base64,/9j/4AAQ';
 
 describe('TemplatesService.renderTemplate and the photo', () => {
-  const build = (dataUriFor: jest.Mock) => {
+  const build = (dataUriFor: jest.Mock, templateHtml = HTML) => {
     const logger = {
       log: jest.fn(),
       debug: jest.fn(),
@@ -27,7 +27,7 @@ describe('TemplatesService.renderTemplate and the photo', () => {
     );
     jest
       .spyOn(service, 'composeTemplate')
-      .mockResolvedValue({ html: HTML } as never);
+      .mockResolvedValue({ html: templateHtml } as never);
     return { service, logger };
   };
 
@@ -69,6 +69,35 @@ describe('TemplatesService.renderTemplate and the photo', () => {
     expect(logger.error).toHaveBeenCalledWith(
       expect.stringContaining('storage down'),
     );
+  });
+
+  it('never reads the photo for a template without a photo spot, even when the read would fail', async () => {
+    const dataUriFor = jest.fn().mockRejectedValue(new Error('storage down'));
+    const { service, logger } = build(
+      dataUriFor,
+      '<b>{{about_me.full_name}}</b>',
+    );
+
+    const { html } = await service.renderTemplate('t1', USER, {
+      about_me: { full_name: 'Ann' },
+    });
+
+    expect(dataUriFor).not.toHaveBeenCalled();
+    expect(html).toBe('<b>Ann</b>');
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('maps a template that does not compile to a 422 with the photo read in between', async () => {
+    const { service } = build(
+      jest.fn().mockResolvedValue(UPLOAD),
+      '{{#if}}<img src="{{about_me.photo}}">',
+    );
+
+    await expect(
+      service.renderTemplate('t1', USER, { about_me: {} }),
+    ).rejects.toMatchObject({
+      response: { code: 'TEMPLATE_RENDER_FAILED' },
+    });
   });
 
   it('renders the sample data, with its placeholder, and reads no photo, when there is no data', async () => {

@@ -15,6 +15,7 @@ import { LangGraphCheckpointerService } from '../agent/services/langgraph-checkp
 import type { StorageService } from '../storage/storage.service.interface';
 import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
+import { CHAT_ATTACHMENTS_PREFIX } from '../agent/agent-streaming/agent-streaming.constants';
 
 @Injectable()
 export class UsersService {
@@ -576,15 +577,28 @@ export class UsersService {
     try {
       // Delete in order to respect foreign key constraints
 
-      // Delete every stored file of the user: the photo, any orphan of a
-      // racing upload, and the exported PDFs (they contain the photo). A
-      // failure stops the delete with every row still there, so a retry
-      // finds the files again.
-      const files = await this.storage.listFiles(
-        `users/${sanitizeUserIdForStorage(auth0UserId)}/`,
-      );
-      for (const url of files) {
-        await this.storage.delete(this.storage.getPathFromUrl(url));
+      // The photo key goes first: a later failure then never leaves a key
+      // whose file is gone.
+      await this.prisma.appUser.update({
+        where: { auth0_user_id: auth0UserId },
+        data: { photo_storage_key: null },
+      });
+
+      // Delete every stored file of the user, under all three prefixes: the
+      // photo and the exported PDFs (users/), the CV thumbnails, which hold the
+      // photo (thumbnails/), and the files attached in chat (chat-attachments/).
+      // A failure stops the delete with every row still there (only the photo
+      // key is cleared), so a retry lists the remaining files again.
+      const storageId = sanitizeUserIdForStorage(auth0UserId);
+      for (const prefix of [
+        `users/${storageId}/`,
+        `thumbnails/${storageId}/`,
+        `${CHAT_ATTACHMENTS_PREFIX}/${storageId}/`,
+      ]) {
+        const files = await this.storage.listFiles(prefix);
+        for (const url of files) {
+          await this.storage.delete(this.storage.getPathFromUrl(url));
+        }
       }
 
       // Delete the LangGraph conversations (thread_id = session id, or curri:<session id>). The

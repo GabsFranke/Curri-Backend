@@ -5,7 +5,6 @@ import {
   UnprocessableEntityException,
   ForbiddenException,
   Inject,
-  forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -24,6 +23,7 @@ import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { HandlebarsService } from './handlebars.service';
 import { summarizeCheck } from './template-check.util';
 import { UserPhotoService, withPhoto } from './user-photo.service';
+import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 import type { StorageService } from '../storage/storage.service.interface';
 import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
@@ -54,7 +54,6 @@ export class TemplatesService {
     private readonly handlebarsService: HandlebarsService,
     @Inject(STORAGE_SERVICE) private readonly storageService: StorageService,
     private readonly templateCompositionService: TemplateCompositionService,
-    @Inject(forwardRef(() => UserPhotoService))
     private readonly userPhotoService: UserPhotoService,
   ) {}
 
@@ -853,8 +852,9 @@ export class TemplatesService {
    * The template's HTML rendered with the given CV data (the sample data
    * without any), through the same compile the PDF export uses. A template
    * that does not compile or render is the template's fault, so it is a 422.
-   * Given data, the photo is the user's (the placeholder when they have none
-   * or it cannot be read); whatever the request holds for it is overwritten.
+   * Given data, the photo is the user's, read only when the page shows a
+   * photo spot; the placeholder when they have none or it cannot be read.
+   * Whatever the request holds for it is overwritten.
    */
   async renderTemplate(
     templateId: string,
@@ -862,8 +862,20 @@ export class TemplatesService {
     data?: Record<string, unknown>,
   ): Promise<{ html: string }> {
     const composed = await this.composeTemplate(templateId);
-    let renderData: Record<string, unknown> = DEFAULT_PLACEHOLDER_DATA;
-    if (data) {
+    try {
+      if (!data) {
+        return {
+          html: this.handlebarsService.compile(
+            composed.html,
+            DEFAULT_PLACEHOLDER_DATA,
+          ),
+        };
+      }
+      const html = this.handlebarsService.compile(
+        composed.html,
+        withPhoto(data, null),
+      );
+      if (!html.includes(PLACEHOLDER_PHOTO)) return { html };
       let photo: string | null = null;
       try {
         photo = await this.userPhotoService.dataUriFor(userId);
@@ -872,11 +884,13 @@ export class TemplatesService {
           `Could not read the photo of user ${userId}: ${(error as Error).message}`,
         );
       }
-      renderData = withPhoto(data, photo);
-    }
-    try {
-      const html = this.handlebarsService.compile(composed.html, renderData);
-      return { html };
+      if (!photo) return { html };
+      return {
+        html: this.handlebarsService.compile(
+          composed.html,
+          withPhoto(data, photo),
+        ),
+      };
     } catch (error) {
       const firstLine = (
         error instanceof Error ? error.message : String(error)
