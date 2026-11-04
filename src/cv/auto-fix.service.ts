@@ -1,60 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import * as cheerio from 'cheerio';
-import { zodSchemaToPaths } from '../agent/utils/zod-schema-to-paths';
-import { CvPreviewContentSchema } from '../agent/schemas/cv-preview-content.schema';
-
-// Compute valid paths once at module load time to avoid performance issues
-let CACHED_VALID_PATHS: string[] | null = null;
-
-function getValidPaths(): string[] {
-  if (!CACHED_VALID_PATHS) {
-    try {
-      CACHED_VALID_PATHS = zodSchemaToPaths(CvPreviewContentSchema);
-    } catch (error) {
-      console.warn(
-        'Failed to generate paths from schema, using fallback:',
-        error,
-      );
-      // Fallback to a basic set of paths if schema parsing fails
-      CACHED_VALID_PATHS = [
-        'name',
-        'email',
-        'phone',
-        'location',
-        'linkedin',
-        'github',
-        'website',
-        'summary',
-        'experience',
-        'experience.job_title',
-        'experience.company',
-        'experience.location',
-        'experience.start_date',
-        'experience.end_date',
-        'experience.description',
-        'experience.highlights',
-        'education',
-        'education.degree',
-        'education.school',
-        'education.location',
-        'education.start_date',
-        'education.end_date',
-        'education.gpa',
-        'education.honors',
-        'projects',
-        'projects.name',
-        'projects.description',
-        'projects.technologies',
-        'projects.link',
-        'projects.highlights',
-        'skills',
-        'skills.category',
-        'skills.items',
-      ];
-    }
-  }
-  return CACHED_VALID_PATHS;
-}
+import { CV_FIELD_PATHS } from './cv-fields';
 
 /**
  * Result of an auto-fix operation
@@ -70,8 +16,8 @@ export interface AutoFixResult {
  */
 @Injectable()
 export class AutoFixService {
-  private get VALID_PATHS(): string[] {
-    return getValidPaths();
+  private get VALID_PATHS(): readonly string[] {
+    return CV_FIELD_PATHS;
   }
 
   /**

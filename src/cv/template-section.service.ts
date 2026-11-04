@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { AutoFixService, AutoFixResult } from './auto-fix.service';
+import { CV_SECTION_KEYS, CV_SECTION_KINDS } from './cv-fields';
 import {
   SectionValidationService,
   ValidationResult,
@@ -41,36 +42,12 @@ export class TemplateSectionService {
   /**
    * All 11 required section names
    */
-  private readonly SECTION_NAMES = [
-    'about_me',
-    'summary',
-    'experience',
-    'education',
-    'projects',
-    'skills',
-    'certifications',
-    'awards',
-    'publications',
-    'volunteer_experience',
-    'languages',
-  ];
+  private readonly SECTION_NAMES = CV_SECTION_KEYS;
 
   /**
    * Section types mapping
    */
-  private readonly SECTION_TYPES: Record<string, 'array' | 'singleton'> = {
-    about_me: 'singleton',
-    summary: 'singleton',
-    experience: 'array',
-    education: 'array',
-    projects: 'array',
-    skills: 'singleton',
-    certifications: 'array',
-    awards: 'array',
-    publications: 'array',
-    volunteer_experience: 'array',
-    languages: 'array',
-  };
+  private readonly SECTION_TYPES = CV_SECTION_KINDS;
 
   constructor(
     private readonly prisma: PrismaService,

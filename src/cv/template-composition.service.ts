@@ -4,21 +4,10 @@ import { HandlebarsService } from './handlebars.service';
 import type { StyleVariables } from './style-generation.service';
 import { StyleGenerationService } from './style-generation.service';
 import { LoggerService } from '../logger/logger.service';
+import { CV_SECTION_KEYS } from './cv-fields';
 
 /** Every section a layout can place, in the order of the default outline. */
-const SECTION_KEYS = [
-  'about_me',
-  'summary',
-  'experience',
-  'education',
-  'projects',
-  'skills',
-  'certifications',
-  'awards',
-  'publications',
-  'volunteer_experience',
-  'languages',
-];
+const SECTION_KEYS = CV_SECTION_KEYS;
 
 /** A layout's section placeholder: {{#> section "experience"}}{{/section}}. */
 const PLACEHOLDER = new RegExp(

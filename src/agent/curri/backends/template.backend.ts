@@ -23,6 +23,7 @@ import type {
   StyleVariables,
 } from '../../../cv/style-generation.service';
 import { LoggerService } from '../../../logger/logger.service';
+import { CV_SECTION_KEYS } from '../../../cv/cv-fields';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { UiActionDto } from '../../dto/ui-action.dto';
 import { createUiAction } from '../../dto/ui-action.factory';
@@ -34,20 +35,8 @@ import {
   toSegments,
 } from './virtual-fs.util';
 
-/** The 11 section keys of a template (template-composition.service.ts). */
-const SECTION_KEYS = [
-  'about_me',
-  'summary',
-  'experience',
-  'education',
-  'projects',
-  'skills',
-  'certifications',
-  'awards',
-  'publications',
-  'volunteer_experience',
-  'languages',
-];
+/** The 11 section keys of a template. */
+const SECTION_KEYS = CV_SECTION_KEYS;
 
 const MAX_TEMPLATES = 200;
 const ROUTE = 'templates';

@@ -1,100 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import * as cheerio from 'cheerio';
 import Handlebars from 'handlebars';
-import { zodSchemaToPaths } from '../agent/utils/zod-schema-to-paths';
-import { CvPreviewContentSchema } from '../agent/schemas/cv-preview-content.schema';
 import { AutoFixService } from './auto-fix.service';
 import { findUnsafeMarkup } from './template-safety';
-
-// Compute valid paths once at module load time to avoid performance issues
-let CACHED_VALID_PATHS: string[] | null = null;
-
-function getValidPaths(): string[] {
-  if (!CACHED_VALID_PATHS) {
-    try {
-      CACHED_VALID_PATHS = zodSchemaToPaths(CvPreviewContentSchema);
-    } catch (error) {
-      console.warn(
-        'Failed to generate paths from schema, using fallback:',
-        error,
-      );
-      // Fallback to a basic set of paths if schema parsing fails
-      CACHED_VALID_PATHS = [
-        'section_metadata.about_me.title',
-        'section_metadata.summary.title',
-        'section_metadata.experience.title',
-        'section_metadata.education.title',
-        'section_metadata.projects.title',
-        'section_metadata.skills.title',
-        'section_metadata.certifications.title',
-        'section_metadata.awards.title',
-        'section_metadata.publications.title',
-        'section_metadata.volunteer_experience.title',
-        'section_metadata.languages.title',
-        'about_me.full_name',
-        'about_me.target_job_title',
-        'about_me.email',
-        'about_me.phone',
-        'about_me.address',
-        'about_me.links',
-        'about_me.links.*.key',
-        'about_me.links.*.value',
-        'summary',
-        'experience.*.job_title',
-        'experience.*.company_name',
-        'experience.*.location',
-        'experience.*.start_date',
-        'experience.*.end_date',
-        'experience.*.description',
-        'experience.*.highlights',
-        'education.*.institution_name',
-        'education.*.degree_name',
-        'education.*.field_of_study',
-        'education.*.start_date',
-        'education.*.end_date',
-        'education.*.gpa',
-        'education.*.description',
-        'projects.*.project_name',
-        'projects.*.role',
-        'projects.*.project_url',
-        'projects.*.repository_url',
-        'projects.*.start_date',
-        'projects.*.end_date',
-        'projects.*.description',
-        'projects.*.technologies_used',
-        'projects.*.highlights',
-        'skills.summary_text',
-        'skills.categorized.*.category_name',
-        'skills.categorized.*.skill_list',
-        'certifications.*.name',
-        'certifications.*.issuing_organization',
-        'certifications.*.credential_id',
-        'certifications.*.credential_url',
-        'certifications.*.date_obtained',
-        'certifications.*.expiration_date',
-        'awards.*.name',
-        'awards.*.awarding_body',
-        'awards.*.date_awarded',
-        'awards.*.description',
-        'publications.*.title',
-        'publications.*.publisher_or_conference',
-        'publications.*.publication_date',
-        'publications.*.url',
-        'publications.*.description',
-        'volunteer_experience.*.organization_name',
-        'volunteer_experience.*.role',
-        'volunteer_experience.*.cause',
-        'volunteer_experience.*.start_date',
-        'volunteer_experience.*.end_date',
-        'volunteer_experience.*.description',
-        'volunteer_experience.*.highlights',
-        'languages.*.language_name',
-        'languages.*.proficiency',
-      ];
-    }
-  }
-  return CACHED_VALID_PATHS;
-}
+import {
+  CV_ARRAY_SECTION_KEYS,
+  CV_FIELD_PATHS,
+  CV_SINGLETON_SECTION_KEYS,
+} from './cv-fields';
 
 // Registered Handlebars helpers (handlebars.service.ts) that output a value
 // derived from their data-path arguments
@@ -121,24 +34,20 @@ export interface ValidationResult {
 @Injectable()
 export class SectionValidationService {
   // Array sections require data-deletable-item and {{@index}} in paths
-  private readonly ARRAY_SECTIONS = [
-    'experience',
-    'education',
-    'projects',
-    'certifications',
-    'awards',
-    'publications',
-    'volunteer_experience',
-    'languages',
-  ];
+  private readonly ARRAY_SECTIONS = CV_ARRAY_SECTION_KEYS;
 
-  // Singleton sections don't have loops
-  private readonly SINGLETON_SECTIONS = ['header', 'summary', 'skills'];
+  // Singleton sections don't have loops. 'header' is the old name of
+  // about_me, which was never in this list, so about_me still gets only the
+  // common checks and 'header' keeps the singleton checks.
+  private readonly SINGLETON_SECTIONS = [
+    'header',
+    ...CV_SINGLETON_SECTION_KEYS.filter((key) => key !== 'about_me'),
+  ];
 
   constructor(private readonly autoFixService: AutoFixService) {}
 
-  private get VALID_PATHS(): string[] {
-    return getValidPaths();
+  private get VALID_PATHS(): readonly string[] {
+    return CV_FIELD_PATHS;
   }
 
   /**

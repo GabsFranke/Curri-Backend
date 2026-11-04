@@ -51,6 +51,21 @@ describe('TemplateRepository', () => {
     expect(dataOf(prisma.template.update)).toEqual({ name: 'Renamed' });
   });
 
+  it('gives a blank template a layout with every section, including about_me', async () => {
+    const { prisma, repository } = build();
+    prisma.template.create.mockResolvedValue({ id: 't-1' });
+
+    await repository.createTemplate('auth0|user-1', {
+      name: 'Blank',
+      style_variables: { typography: {}, colors: {}, layout: {} },
+    } as never);
+
+    const layout = dataOf(prisma.template.create).layout_html as string;
+    expect(layout).toContain('{{#> section "about_me"}}{{/section}}');
+    expect(layout).not.toContain('"header"');
+    expect(layout.match(/\{\{#> section /g)).toHaveLength(11);
+  });
+
   it('always creates a template private, whatever the input says', async () => {
     const { prisma, repository } = build();
 

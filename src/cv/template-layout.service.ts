@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
+import { CV_SECTION_KEYS } from './cv-fields';
 import {
   LayoutValidationService,
   ValidationResult,
@@ -18,21 +19,11 @@ import {
 @Injectable()
 export class TemplateLayoutService {
   /**
-   * Default layout HTML with all 10 required section placeholders
+   * Default layout HTML with a placeholder for every section
    */
   private readonly DEFAULT_LAYOUT = `
 <div class="cv-container">
-  {{#> section "about_me"}}{{/section}}
-  {{#> section "summary"}}{{/section}}
-  {{#> section "experience"}}{{/section}}
-  {{#> section "education"}}{{/section}}
-  {{#> section "projects"}}{{/section}}
-  {{#> section "skills"}}{{/section}}
-  {{#> section "certifications"}}{{/section}}
-  {{#> section "awards"}}{{/section}}
-  {{#> section "publications"}}{{/section}}
-  {{#> section "volunteer_experience"}}{{/section}}
-  {{#> section "languages"}}{{/section}}
+${CV_SECTION_KEYS.map((key) => `  {{#> section "${key}"}}{{/section}}`).join('\n')}
 </div>
 `.trim();
 

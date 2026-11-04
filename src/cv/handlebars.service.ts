@@ -10,8 +10,7 @@ interface SkillCategory {
 }
 
 // Sections that keep their place in a template run whatever the CV's
-// section_order says (the header stays where the template puts it). Keep in
-// sync with frontend/lib/handlebars-helpers.ts.
+// section_order says (the header stays where the template puts it).
 const PINNED_SECTIONS = ['about_me'];
 
 @Injectable()

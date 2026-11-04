@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Parser } from 'htmlparser2';
 import { findUnsafeMarkup } from './template-safety';
+import { CV_SECTION_KEYS } from './cv-fields';
 
 /**
  * Validation result interface
@@ -21,19 +22,7 @@ export class LayoutValidationService {
   /**
    * All 11 required sections that must have placeholders in the layout
    */
-  private readonly REQUIRED_SECTIONS = [
-    'about_me',
-    'summary',
-    'experience',
-    'education',
-    'projects',
-    'skills',
-    'certifications',
-    'awards',
-    'publications',
-    'volunteer_experience',
-    'languages',
-  ];
+  private readonly REQUIRED_SECTIONS = CV_SECTION_KEYS;
 
   /**
    * Validates a layout HTML string.

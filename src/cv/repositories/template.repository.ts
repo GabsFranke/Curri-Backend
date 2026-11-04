@@ -6,6 +6,7 @@ import {
 import { PrismaService } from '../../database/prisma.service';
 import { Template, TemplateStyle, Prisma } from '@prisma/client';
 import { CreateTemplateInput, UpdateTemplateDto } from '../dto/template.dto';
+import { CV_SECTION_KEYS } from '../cv-fields';
 
 @Injectable()
 export class TemplateRepository {
@@ -15,23 +16,9 @@ export class TemplateRepository {
    * Generates a default layout HTML with all required section placeholders
    */
   private generateDefaultLayout(): string {
-    const REQUIRED_SECTIONS = [
-      'header',
-      'summary',
-      'experience',
-      'education',
-      'projects',
-      'skills',
-      'certifications',
-      'awards',
-      'publications',
-      'volunteer_experience',
-      'languages',
-    ];
-
     // cv-container: the editor puts the page margins and page breaks on it
     let layout = '<div class="cv-container">\n';
-    for (const section of REQUIRED_SECTIONS) {
+    for (const section of CV_SECTION_KEYS) {
       layout += `  {{#> section "${section}"}}{{/section}}\n`;
     }
     layout += '</div>';
