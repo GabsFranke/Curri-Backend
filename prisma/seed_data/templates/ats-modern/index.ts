@@ -169,7 +169,7 @@ const sections = {
                     </ul>
                 {{/if}}
                 {{#if proj.technologies_used}}
-                    <div class="item-meta tech-list"><span class="meta-label">Technologies</span> {{#each proj.technologies_used as |tech techIndex|}}<span class="tech-item" data-editable data-deletable-item data-path="projects.{{projIndex}}.technologies_used.{{techIndex}}">{{tech}}</span>{{#unless @last}}<span class="meta-sep"> &middot; </span>{{/unless}}{{/each}}</div>
+                    <div class="item-meta tech-list"><span class="meta-label">Technologies</span> {{#each proj.technologies_used as |tech techIndex|}}<span class="tech-item" data-editable data-deletable-item data-path="projects.{{projIndex}}.technologies_used.{{techIndex}}">{{tech}}</span>{{/each}}</div>
                 {{/if}}
             </div>
         {{/each}}
@@ -187,7 +187,7 @@ const sections = {
         {{#each skills.categorized as |category catIndex|}}
             <div class="skill-category" data-deletable-item data-path="skills.categorized.{{catIndex}}">
                 <h4 class="category-title" data-editable data-path="skills.categorized.{{catIndex}}.category_name">{{category.category_name}}</h4>
-                <div class="skill-list">{{#each category.skill_list as |skill skillIndex|}}<span class="skill-item" data-editable data-deletable-item data-path="skills.categorized.{{catIndex}}.skill_list.{{skillIndex}}">{{skill}}</span>{{#unless @last}}<span class="meta-sep"> &middot; </span>{{/unless}}{{/each}}</div>
+                <div class="skill-list">{{#each category.skill_list as |skill skillIndex|}}<span class="skill-item" data-editable data-deletable-item data-path="skills.categorized.{{catIndex}}.skill_list.{{skillIndex}}">{{skill}}</span>{{/each}}</div>
             </div>
         {{/each}}
     </div>
@@ -461,6 +461,11 @@ body {
 .item-meta a {
     color: var(--colors-text-subtle);
     text-decoration: underline;
+}
+
+.tech-item:not(:last-child)::after,
+.skill-item:not(:last-child)::after {
+    content: " · ";
 }
 
 .tech-list {

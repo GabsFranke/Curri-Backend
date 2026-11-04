@@ -136,23 +136,27 @@ describe('TemplateCompositionService section runs', () => {
     const html = await compose(classic_harmonyData);
     const page = render(html, {
       ...DEFAULT_PLACEHOLDER_DATA,
-      // languages is in the left column, experience in the right one
+      // languages is in the side column, experience in the main one
       section_order: ['languages', 'experience', 'skills', 'summary'],
     });
-    const left = page.slice(
-      page.indexOf('class="left-column"'),
-      page.indexOf('class="right-column"'),
+    const main = page.slice(
+      page.indexOf('class="main-column"'),
+      page.indexOf('class="side-column"'),
     );
-    const right = page.slice(page.indexOf('class="right-column"'));
+    const side = page.slice(page.indexOf('class="side-column"'));
 
-    expect(sectionOrder(left)).toEqual(['languages', 'skills', 'education']);
-    expect(sectionOrder(right)).toEqual([
-      'experience',
-      'summary',
-      'projects',
+    expect(sectionOrder(side)).toEqual([
+      'languages',
+      'skills',
       'certifications',
       'awards',
       'publications',
+    ]);
+    expect(sectionOrder(main)).toEqual([
+      'experience',
+      'summary',
+      'education',
+      'projects',
       'volunteer_experience',
     ]);
   });
