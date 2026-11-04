@@ -16,6 +16,7 @@ import {
   ParseIntPipe,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { Throttle } from '@nestjs/throttler';
 import { TemplatesService } from './templates.service';
 import {
   DetailedTemplateDto,
@@ -23,6 +24,8 @@ import {
   UpdateTemplateDto,
   PaginatedTemplatesDto,
   ComposedTemplateDto,
+  RenderTemplateDto,
+  RenderedTemplateDto,
 } from './dto/template.dto';
 import {
   ApiTags,
@@ -403,6 +406,64 @@ export class TemplatesController {
       message: 'Thumbnail generated successfully',
       templateId,
     };
+  }
+
+  @Post(':templateId/render')
+  @HttpCode(HttpStatus.OK)
+  // Runs on every committed edit in the template editor, so the global
+  // medium and long limits are raised; short keeps the global value.
+  @Throttle({
+    medium: { limit: 300, ttl: 10_000 },
+    long: { limit: 1200, ttl: 60_000 },
+  })
+  @ApiOperation({
+    summary: 'Render a template with CV data',
+    description:
+      'Composes the template and renders it with the given data (or the sample data) through the same compile the PDF export uses. Returns sanitized HTML without the CSS, which /compose supplies.',
+  })
+  @ApiParam({
+    name: 'templateId',
+    description: 'Unique identifier of the template (UUID)',
+    type: 'string',
+  })
+  @ApiBody({ type: RenderTemplateDto })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Template rendered successfully.',
+    type: RenderedTemplateDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Template is private and belongs to another user.',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Template not found.',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid body or failed to compose template.',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    description:
+      'The template does not render (code TEMPLATE_RENDER_FAILED), for example an unknown helper.',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Authentication required.',
+  })
+  async renderTemplate(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Body() body: RenderTemplateDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<RenderedTemplateDto> {
+    this.logger.log(`Request to render template ${templateId}`);
+    await this.templatesService.assertCanReadTemplate(
+      templateId,
+      req.user.auth0_user_id,
+    );
+    return this.templatesService.renderTemplate(templateId, body.data);
   }
 
   @Get(':templateId/compose')

@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  UnprocessableEntityException,
   ForbiddenException,
   Inject,
 } from '@nestjs/common';
@@ -864,6 +865,34 @@ export class TemplatesService {
         `Error composing template: ${(error as Error).message}`,
       );
       throw new BadRequestException('Failed to compose template');
+    }
+  }
+
+  /**
+   * The template's HTML rendered with the given CV data (the sample data
+   * without any), through the same compile the PDF export uses. A template
+   * that does not compile or render is the template's fault, so it is a 422.
+   */
+  async renderTemplate(
+    templateId: string,
+    data?: Record<string, unknown>,
+  ): Promise<{ html: string }> {
+    const composed = await this.composeTemplate(templateId);
+    try {
+      const html = this.handlebarsService.compile(
+        composed.html,
+        data ?? DEFAULT_PLACEHOLDER_DATA,
+      );
+      return { html };
+    } catch (error) {
+      const firstLine = (
+        error instanceof Error ? error.message : String(error)
+      ).split('\n')[0];
+      this.logger.warn(`Template ${templateId} failed to render: ${firstLine}`);
+      throw new UnprocessableEntityException({
+        message: `Template rendering error: ${firstLine}`,
+        code: 'TEMPLATE_RENDER_FAILED',
+      });
     }
   }
 

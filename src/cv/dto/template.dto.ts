@@ -193,6 +193,26 @@ export class PaginatedTemplatesDto {
   totalPages: number;
 }
 
+export class RenderTemplateDto {
+  @ApiProperty({
+    required: false,
+    type: Object,
+    description:
+      'CV data to render the template with: the preview content fields at the top level, plus section_metadata, section_visibility and section_order. Omit it to render with the sample data.',
+  })
+  @IsOptional()
+  @IsObject()
+  data?: Record<string, unknown>;
+}
+
+export class RenderedTemplateDto {
+  @ApiProperty({
+    example: '<div class="cv-container">...</div>',
+    description: 'The template rendered with the data and sanitized',
+  })
+  html: string;
+}
+
 export class ComposedTemplateDto {
   @ApiProperty({
     example: '<div class="cv-container">...</div>',

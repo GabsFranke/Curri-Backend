@@ -23,11 +23,10 @@ export class HandlebarsService {
   }
 
   private registerHandlebarsHelpers() {
-    Handlebars.registerHelper('formatDate', (dateString) => {
-      if (typeof dateString !== 'string' || !dateString) {
-        return '';
-      }
-
+    // One date: "2023" gives "2023", "2023-06" gives "June 2023", "present"
+    // gives "Present". Two dates give a range, "January 2020 - Present". The
+    // zone is UTC so a date never shifts with the server's timezone.
+    const formatDatePart = (dateString: string): string => {
       try {
         // Handle special cases first
         if (dateString.toLowerCase() === 'present') {
@@ -40,7 +39,10 @@ export class HandlebarsService {
           if (isNaN(yearDateObj.getTime())) {
             return dateString; // Return original if it's not a valid year
           }
-          return yearDateObj.toLocaleDateString('en-US', { year: 'numeric' });
+          return yearDateObj.toLocaleDateString('en-US', {
+            year: 'numeric',
+            timeZone: 'UTC',
+          });
         }
 
         // Handle full date strings (e.g., "2023-01-15", "2023-06")
@@ -52,6 +54,7 @@ export class HandlebarsService {
         return dateObj.toLocaleDateString('en-US', {
           month: 'long',
           year: 'numeric',
+          timeZone: 'UTC',
         });
       } catch (e) {
         this.logger.warn(
@@ -61,7 +64,23 @@ export class HandlebarsService {
         );
         return dateString;
       }
-    });
+    };
+
+    // Handlebars passes the options object last, so a second argument that
+    // is not a string means there was no end date.
+    Handlebars.registerHelper(
+      'formatDate',
+      (dateString: unknown, endDateString: unknown) => {
+        if (typeof dateString !== 'string' || !dateString) {
+          return '';
+        }
+        const start = formatDatePart(dateString);
+        if (typeof endDateString === 'string' && endDateString) {
+          return `${start} - ${formatDatePart(endDateString)}`;
+        }
+        return start;
+      },
+    );
 
     Handlebars.registerHelper('eq', (a, b) => {
       return a === b;
@@ -97,7 +116,9 @@ export class HandlebarsService {
         const hasTechSkills = categorizedSkills.some(
           (category) =>
             category &&
+            typeof category.category_name === 'string' &&
             category.category_name.toLowerCase() !== 'soft skills' &&
+            Array.isArray(category.skill_list) &&
             category.skill_list.length > 0,
         );
         if (hasTechSkills) {
