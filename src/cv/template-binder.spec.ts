@@ -374,11 +374,18 @@ describe('bindTemplateSource', () => {
     };
     let recovered = 0;
 
-    it('finds the 8 seeds', () => {
-      expect(seedKeys).toHaveLength(8);
+    // Written before the binder, with editing attributes by hand: the binder has
+    // to recover the same paths. Newer seeds have none, and the check covers them.
+    const handWired = seedKeys.filter((key) =>
+      partsOf(loadSeed(key)).some(([, html]) => pathsIn(html).size > 0),
+    );
+
+    it('finds the 8 hand-wired seeds among the 11', () => {
+      expect(seedKeys).toHaveLength(11);
+      expect(handWired).toHaveLength(8);
     });
 
-    describe.each(seedKeys)('%s', (key) => {
+    describe.each(handWired)('%s', (key) => {
       const seed = loadSeed(key);
 
       it('recovers every path from source with the attributes stripped', () => {

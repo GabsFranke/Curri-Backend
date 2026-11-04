@@ -28,6 +28,7 @@ A template that shipped with no margins anywhere and packed text is the failure 
 | Between lines of text and bullets | line height 1.4 to 1.6; 3 to 4px between bullets | body text, `li` |
 
 - Page margins 15 to 20mm (`layout.page`).
+- A reset such as `.cv-container p { margin: 0 }` outranks a single class such as `.item-meta`, so that class's margins silently do nothing. Write it as `:where(.cv-container) :where(h1, h2, h3, p, ul) { margin: 0 }`, and your own classes still win.
 - Put spacing on elements inside the sections (margin on `.cv-section`, items and titles), never on wrappers around placeholders. A section that is hidden or empty is not rendered, and its spacing goes with it, so no gap is left behind.
 - A spacing variable at `0` is a defect unless the user asked for a compact CV. Still create the variable, so the user can add space later.
 - Give each level its own variable (`layout.spacing.between_sections`, `layout.margins.between_items`, and so on). Read the reference set in /skills/template/references/style-variables.md for names that work.
@@ -47,6 +48,14 @@ A template that shipped with no margins anywhere and packed text is the failure 
 - Handle missing sections: no empty boxes, no layout that breaks when a sidebar section is absent.
 - Decoration (rules, accent bars, shapes) is CSS only, uses colors from variables, and never competes with text.
 - Contrast: 4.5:1 for body text and 3:1 for large text, and readable in grayscale.
+
+## Color that reaches the page edge
+
+The PDF prints the layout inside the `layout.page` margins, on every page, so a band or a tinted column cannot reach the edge while they are set. For a design that needs it:
+
+- Set the four `layout.page` margins to `0mm` and give the columns their own padding. `box-decoration-break: clone` repeats a column's padding on each later page. The user's margin controls then move the whole design in from the edge, so use this only when the design needs it.
+- To carry a column's tint down every printed page, whatever the column's height, paint it twice: as the column's background for the screen, and on the page for the PDF, where `.cv-container` sits directly in `<body>`: `html:has(body > .cv-container) { background-image: linear-gradient(to left, var(--tint) var(--width), var(--page) var(--width)); print-color-adjust: exact; }`, with `background: none` on `html:has(body > .cv-container) .cv-container`. The `portrait-column` template does this, and you can read its files.
+- Something that shows only on page 1, such as a band, is part of the content and scrolls away; do not repeat it. Keep later pages looking like the same design through the tint, rules or markers.
 
 ## The photo
 

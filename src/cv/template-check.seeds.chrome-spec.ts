@@ -14,6 +14,8 @@ import type {
 } from './template-check.service';
 import { CV_LEAF_FIELDS } from './cv-fields';
 
+const PHOTO_SEEDS = ['portrait-column', 'editorial-portrait', 'facet'];
+
 /**
  * Report-only stage: the check runs on all seeded templates and each seed is
  * compared with what it is known not to show today. A seed that gets worse
@@ -110,7 +112,7 @@ describe('template check on the seeded templates', () => {
   });
 
   it('finds every seed', () => {
-    expect(seedKeys).toHaveLength(8);
+    expect(seedKeys).toHaveLength(11);
     expect(Object.keys(KNOWN_GAPS).every((k) => seedKeys.includes(k))).toBe(
       true,
     );
@@ -128,8 +130,12 @@ describe('template check on the seeded templates', () => {
       expect(reports[key].emptyCvRenders).toBe(true);
     });
 
-    it('has no photo spot, and the check says so', () => {
-      expect(reports[key].photo).toBe('none');
+    // Existing CVs follow the live template, so a spot added to one of the
+    // original eight would make its CVs refuse to export until they have a photo.
+    it('has a working photo spot only if it was made with one', () => {
+      expect(reports[key].photo).toBe(
+        PHOTO_SEEDS.includes(key) ? 'ok' : 'none',
+      );
     });
 
     it('shows no field it did not already miss', () => {

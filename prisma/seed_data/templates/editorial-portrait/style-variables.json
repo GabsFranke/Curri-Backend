@@ -1,0 +1,105 @@
+{
+  "colors": {
+    "text": {
+      "body": "#262626",
+      "headings": "#0F0F0F",
+      "subtle_text": "#585858"
+    },
+    "theme": {
+      "accent": "#8A2418",
+      "rule": "#0F0F0F",
+      "rule_light": "#BDBDBD"
+    },
+    "background": {
+      "page": "#FFFFFF"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "16mm",
+      "margin_bottom": "16mm",
+      "margin_left": "17mm",
+      "margin_right": "17mm",
+      "allow_section_breaks": true,
+      "allow_item_breaks": false
+    },
+    "photo": {
+      "width": "208px",
+      "height": "276px"
+    },
+    "masthead": {
+      "gap": "34px",
+      "text_gap": "18px",
+      "bottom": "18px"
+    },
+    "columns": {
+      "date_width": "106px",
+      "date_gap": "20px"
+    },
+    "margins": {
+      "below_heading": "14px",
+      "between_items": "15px",
+      "between_compact": "7px",
+      "below_item_title": "2px",
+      "item_description_top": "6px",
+      "above_name": "12px"
+    },
+    "spacing": {
+      "none": "0px",
+      "small": "3px",
+      "dot": "8px",
+      "list_indent": "15px",
+      "between_sections": "24px",
+      "contact_column_gap": "22px",
+      "contact_row_gap": "9px",
+      "contact_padding": "12px",
+      "title_padding": "7px"
+    },
+    "rules": {
+      "hairline": "1px",
+      "accent": "2px",
+      "double": "3px",
+      "accent_length": "30px",
+      "bullet_length": "7px",
+      "date_mark_length": "10px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body_text": "10pt",
+      "standfirst": "12.5pt",
+      "item_title": "12.5pt",
+      "item_subtitle": "10pt",
+      "small_text": "8.5pt",
+      "date": "8.5pt",
+      "label": "7.5pt",
+      "kicker": "8.5pt",
+      "section_header": "8pt",
+      "page_title": "50pt"
+    },
+    "font_family": {
+      "body": "'Source Serif Pro', serif",
+      "headings": "'Playfair Display', serif",
+      "label": "'Work Sans', sans-serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "light": "300",
+      "emphasis": "600",
+      "headings": "500",
+      "item_title": "600",
+      "label": "600"
+    },
+    "line_spacing": {
+      "headings": "1.02",
+      "item_title": "1.25",
+      "paragraph": "1.55",
+      "standfirst": "1.5"
+    },
+    "letter_spacing": {
+      "name": "-0.5px",
+      "label": "1.6px",
+      "kicker": "2.4px"
+    }
+  }
+}

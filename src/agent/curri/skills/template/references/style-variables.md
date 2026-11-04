@@ -25,7 +25,7 @@ The name is the path joined with hyphens, in lowercase, with underscores turned 
 
 ## Fonts
 
-Fonts load only from this list. Use the exact `value` string for every `font_family` variable. A font value that is not on the list will not load.
+Fonts load only from this list. Use the exact `value` string for every `font_family` variable. A font value that is not on the list will not load. Only upright faces are embedded for the PDF, so `font-style: italic` is a slanted imitation; create emphasis with weight, size or color instead.
 
 Google fonts: `'Roboto', sans-serif` / `'Open Sans', sans-serif` / `'Lato', sans-serif` / `'Montserrat', sans-serif` / `'Merriweather', serif` / `'Playfair Display', serif` / `'Raleway', sans-serif` / `'Source Sans Pro', sans-serif` / `'Noto Sans', sans-serif` / `'PT Serif', serif` / `'Inter', sans-serif` / `'IBM Plex Sans', sans-serif` / `'IBM Plex Serif', serif` / `'Crimson Text', serif` / `'Source Serif Pro', serif` / `'Work Sans', sans-serif` / `'Libre Baskerville', serif` / `'Karla', sans-serif` / `'Cormorant Garamond', serif` / `'Fira Sans', sans-serif` / `'Nunito Sans', sans-serif`
 

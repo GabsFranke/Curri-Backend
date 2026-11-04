@@ -33,7 +33,7 @@ Two things to know when you place fields:
 
 A CV may not use every section, so the layout must still look right when sections are missing.
 
-Page breaks follow `layout.page` (`allow_section_breaks`, `allow_item_breaks`). The section setting applies to every `<section>` element and to `.cv-section`. The item setting applies to these classes: `.experience-item`, `.education-item`, `.project-item`, `.certification-item`, `.award-item`, `.publication-item`, `.volunteer-item`, `.skill-category`, `.language-item`. Use `<section>` for a section's wrapper, and those class names on items, when the user should control where pages break. Headings are kept with the text that follows them.
+Page breaks follow `layout.page` (`allow_section_breaks`, `allow_item_breaks`). The section setting applies to every `<section>` element and to `.cv-section`. The item setting applies to these classes: `.experience-item`, `.education-item`, `.project-item`, `.certification-item`, `.award-item`, `.publication-item`, `.volunteer-item`, `.skill-category`, `.language-item`. Use `<section>` for a section's wrapper, and those class names on items, when the user should control where pages break. `h1` to `h6` are kept with the text that follows them; a title in another element is not, so use a heading element for titles.
 
 ## Files
 
