@@ -59,10 +59,8 @@ describe('HandlebarsService - formatDate and ifHasTechnicalSkills helpers', () =
   });
 
   describe('formatDate in another timezone', () => {
-    const original = process.env.TZ;
     afterEach(() => {
-      if (original === undefined) delete process.env.TZ;
-      else process.env.TZ = original;
+      jest.restoreAllMocks();
     });
 
     // America/New_York is west of UTC (UTC midnight is the evening before) and
@@ -72,7 +70,19 @@ describe('HandlebarsService - formatDate and ifHasTechnicalSkills helpers', () =
       'America/Argentina/Buenos_Aires',
       'Pacific/Auckland',
     ])('gives the same months and years in %s', (zone) => {
-      process.env.TZ = zone;
+      // Jest gives a test a copy of process.env, so setting TZ changes nothing
+      // and the machine's own zone stays in effect. A call with no timeZone
+      // option reads the machine's zone, so this stands in for it.
+      const real = Date.prototype.toLocaleDateString;
+      jest
+        .spyOn(Date.prototype, 'toLocaleDateString')
+        .mockImplementation(function (
+          this: Date,
+          locales?: Intl.LocalesArgument,
+          options?: Intl.DateTimeFormatOptions,
+        ) {
+          return real.call(this, locales, { timeZone: zone, ...options });
+        });
       // Prove the zone is really in effect: without a timeZone option, the
       // first of March at UTC midnight is still February west of UTC.
       const local = new Date('2021-03-01').toLocaleDateString('en-US', {
