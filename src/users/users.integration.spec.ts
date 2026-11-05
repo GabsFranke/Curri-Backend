@@ -75,6 +75,7 @@ describe('Users Integration Tests', () => {
     privacy_accepted_at: null,
     welcome_bonus_granted: false,
     photo_storage_key: null,
+    photo_focus: null,
   };
 
   beforeEach(async () => {

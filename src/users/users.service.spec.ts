@@ -181,6 +181,7 @@ describe('UsersService', () => {
       privacy_accepted_at: null,
       welcome_bonus_granted: false,
       photo_storage_key: null,
+      photo_focus: null,
     };
 
     it('should create a new user if one does not exist', async () => {
@@ -310,6 +311,7 @@ describe('UsersService', () => {
       privacy_accepted_at: null,
       welcome_bonus_granted: false,
       photo_storage_key: null,
+      photo_focus: null,
     };
 
     it('should return a user if found', async () => {
@@ -346,6 +348,7 @@ describe('UsersService', () => {
       privacy_accepted_at: null,
       welcome_bonus_granted: false,
       photo_storage_key: null,
+      photo_focus: null,
     };
 
     beforeEach(() => {
@@ -817,6 +820,7 @@ describe('UsersService', () => {
       prisma.appUser.findUnique.mockResolvedValue({
         ...userMock,
         photo_storage_key: 'users/auth0_jobs-user/photos/a.jpg',
+        photo_focus: { x: 0.4, y: 0.3, zoom: 2 },
       });
       mockStorage.read.mockResolvedValue(bytes);
 
@@ -827,10 +831,16 @@ describe('UsersService', () => {
       expect((withPhoto.user as { photo: string }).photo).toBe(
         'data:image/jpeg;base64,/9j/4AEC',
       );
+      expect((withPhoto.user as { photoFocus: unknown }).photoFocus).toEqual({
+        x: 0.4,
+        y: 0.3,
+        zoom: 2,
+      });
 
       prisma.appUser.findUnique.mockResolvedValue(userMock);
       const without = await service.exportUserData(auth0UserId);
       expect((without.user as { photo: unknown }).photo).toBeNull();
+      expect((without.user as { photoFocus: unknown }).photoFocus).toBeNull();
     });
   });
 });

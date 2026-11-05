@@ -3,6 +3,7 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { Test } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
 import request from 'supertest';
 import sharp from 'sharp';
 import { AllExceptionsFilter } from '../common/filters/all-exceptions.filter';
@@ -62,7 +63,14 @@ describe('UserPhotoController (HTTP multipart)', () => {
 
     app = moduleRef.createNestApplication();
     app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost)));
-    app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+        transformOptions: { enableImplicitConversion: true },
+      }),
+    );
     app.setGlobalPrefix('api/v1');
     await app.init();
   });
@@ -164,21 +172,103 @@ describe('UserPhotoController (HTTP multipart)', () => {
     expect(storage.upload).not.toHaveBeenCalled();
   });
 
-  it('answers with null, then the photo as a data URI', async () => {
+  it('answers with nulls, then the cropped photo, the original and the focus', async () => {
     const get = () =>
       request(app.getHttpServer()).get('/api/v1/users/me/photo').expect(200);
 
-    expect((await get()).body).toEqual({ photo: null });
-
-    prisma.appUser.findUnique.mockResolvedValue({ photo_storage_key: 'k.jpg' });
-    storage.read.mockResolvedValue(Buffer.from('jpeg'));
-
     expect((await get()).body).toEqual({
-      photo: `data:image/jpeg;base64,${Buffer.from('jpeg').toString('base64')}`,
+      photo: null,
+      original: null,
+      focus: null,
     });
+
+    const stored = await sharp({
+      create: { width: 200, height: 100, channels: 3, background: '#3366aa' },
+    })
+      .jpeg()
+      .toBuffer();
+    prisma.appUser.findUnique.mockResolvedValue({
+      photo_storage_key: 'k.jpg',
+      photo_focus: { x: 0.25, y: 0.5, zoom: 2 },
+    });
+    storage.read.mockResolvedValue(stored);
+
+    const { body } = await get();
+
+    expect(body.original).toBe(
+      `data:image/jpeg;base64,${stored.toString('base64')}`,
+    );
+    expect(body.focus).toEqual({ x: 0.25, y: 0.5, zoom: 2 });
+    const cropped = await sharp(
+      Buffer.from(body.photo.split(',')[1], 'base64'),
+    ).metadata();
+    expect([cropped.width, cropped.height]).toEqual([50, 50]);
     expect(prisma.appUser.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({ where: { auth0_user_id: USER } }),
     );
+  });
+
+  describe('PATCH focus', () => {
+    const patch = () =>
+      request(app.getHttpServer()).patch('/api/v1/users/me/photo/focus');
+    const hasPhoto = () =>
+      prisma.appUser.findUnique.mockResolvedValue({
+        photo_storage_key: 'k.jpg',
+        photo_focus: null,
+      });
+
+    it('saves a valid focus and answers with it', async () => {
+      hasPhoto();
+
+      const res = await patch().send({ x: 0.4, y: 0.3, zoom: 2 }).expect(200);
+
+      expect(res.body).toEqual({ focus: { x: 0.4, y: 0.3, zoom: 2 } });
+      expect(prisma.appUser.update).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER },
+        data: { photo_focus: { x: 0.4, y: 0.3, zoom: 2 } },
+      });
+    });
+
+    it.each([
+      ['x below 0.05', { x: 0.04, y: 0.5, zoom: 1 }],
+      ['x above 0.95', { x: 0.96, y: 0.5, zoom: 1 }],
+      ['y below 0.05', { x: 0.5, y: 0, zoom: 1 }],
+      ['y above 0.95', { x: 0.5, y: 1, zoom: 1 }],
+      ['zoom below 1', { x: 0.5, y: 0.5, zoom: 0.9 }],
+      ['zoom above 3', { x: 0.5, y: 0.5, zoom: 3.1 }],
+      ['a missing zoom', { x: 0.5, y: 0.5 }],
+      ['a text x', { x: 'left', y: 0.5, zoom: 1 }],
+      ['an extra property', { x: 0.5, y: 0.5, zoom: 1, rotate: 90 }],
+    ])('answers 400 for %s', async (_name, body) => {
+      hasPhoto();
+
+      await patch().send(body).expect(400);
+
+      expect(prisma.appUser.update).not.toHaveBeenCalled();
+    });
+
+    it('accepts the limits of the ranges', async () => {
+      hasPhoto();
+
+      await patch().send({ x: 0.05, y: 0.95, zoom: 3 }).expect(200);
+      await patch().send({ x: 0.95, y: 0.05, zoom: 1 }).expect(200);
+    });
+
+    it('answers 400 when there is no photo', async () => {
+      const res = await patch().send({ x: 0.5, y: 0.5, zoom: 1 }).expect(400);
+
+      expect(JSON.stringify(res.body)).toContain('There is no photo to frame');
+      expect(prisma.appUser.update).not.toHaveBeenCalled();
+    });
+
+    it('limits saves to 60 a minute per user', async () => {
+      hasPhoto();
+      for (let i = 0; i < 60; i++) {
+        await patch().send({ x: 0.5, y: 0.5, zoom: 1 }).expect(200);
+      }
+
+      await patch().send({ x: 0.5, y: 0.5, zoom: 1 }).expect(429);
+    });
   });
 
   it('answers 204 to a delete, with or without a photo', async () => {
@@ -195,7 +285,7 @@ describe('UserPhotoController (HTTP multipart)', () => {
       .expect(204);
     expect(prisma.appUser.update).toHaveBeenCalledWith({
       where: { auth0_user_id: USER },
-      data: { photo_storage_key: null },
+      data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
     });
     expect(storage.delete).toHaveBeenCalledWith(
       'users/auth0_route-user/photos/a.jpg',

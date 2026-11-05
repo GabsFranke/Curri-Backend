@@ -527,6 +527,7 @@ export class UsersService {
           termsAcceptedAt: user.terms_accepted_at,
           privacyAcceptedAt: user.privacy_accepted_at,
           photo,
+          photoFocus: user.photo_focus,
         },
         profile: profileVersions,
         profileArchive: profileArchive,

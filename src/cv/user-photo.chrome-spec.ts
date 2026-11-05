@@ -12,7 +12,12 @@ import { TemplateCompositionService } from './template-composition.service';
 import { TemplateCheckService } from './template-check.service';
 import type { TemplateParts } from './template-check.service';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
-import { normalizePhoto, withPhoto } from './user-photo.service';
+import {
+  DEFAULT_PHOTO_FOCUS,
+  cropPhoto,
+  normalizePhoto,
+  withPhoto,
+} from './user-photo.service';
 import * as creative from './__fixtures__/creative-template';
 import { the_executiveData } from '../../prisma/seed_data/templates/the-executive';
 
@@ -39,6 +44,7 @@ const HEXAGON =
 const CIRCLE =
   '.p{width:120px;height:120px;object-fit:cover;border-radius:50%}';
 const SQUARE = '.p{width:120px;height:120px;object-fit:cover}';
+const TALL = '.p{width:80px;height:160px;object-fit:cover}';
 
 describe('the CV photo with real Chrome', () => {
   let pool: BrowserPoolService;
@@ -219,15 +225,18 @@ describe('the CV photo with real Chrome', () => {
       })
         .png()
         .toBuffer();
-      uri = `data:image/jpeg;base64,${(await normalizePhoto(green)).toString('base64')}`;
+      const storedGreen = await normalizePhoto(green);
+      uri = `data:image/jpeg;base64,${(await cropPhoto(storedGreen, DEFAULT_PHOTO_FOCUS)).toString('base64')}`;
 
       // Pure noise does not compress: the worst photo the pipeline can make
       const raw = randomBytes(3000 * 2000 * 3);
-      const noisy = await normalizePhoto(
+      const storedNoisy = await normalizePhoto(
         await sharp(raw, { raw: { width: 3000, height: 2000, channels: 3 } })
           .jpeg({ quality: 95 })
           .toBuffer(),
       );
+      // The whole image: the largest crop there is
+      const noisy = await cropPhoto(storedNoisy, { x: 0.5, y: 0.5, zoom: 1 });
       console.log(
         `photo for the size test: ${Math.round(noisy.length / 1024)} KB`,
       );
@@ -280,8 +289,9 @@ describe('the CV photo with real Chrome', () => {
         const images = (await parser.getImage()).pages.flatMap(
           (page) => page.images,
         );
-        // 1200x1500 fits 800x800 as 640x800
-        expect(images.some((i) => i.width === 640 && i.height === 800)).toBe(
+        // 1200x1500 cropped by the default focus is 800x760; the hexagon's
+        // 4:5 box shows 608x760 of it, the rest is cut by object-fit: cover
+        expect(images.some((i) => i.width === 608 && i.height === 760)).toBe(
           true,
         );
 
@@ -338,5 +348,104 @@ describe('the CV photo with real Chrome', () => {
 
       expect(largest).toBeLessThan(300);
     });
+  });
+
+  describe('a photo framed by its focus', () => {
+    let framed: string;
+
+    beforeAll(async () => {
+      // Red on the top half, blue below; the focus sits in the red
+      const stored = await normalizePhoto(
+        await sharp({
+          create: {
+            width: 1200,
+            height: 1500,
+            channels: 3,
+            background: '#0000ff',
+          },
+        })
+          .composite([
+            {
+              input: await sharp({
+                create: {
+                  width: 1200,
+                  height: 750,
+                  channels: 3,
+                  background: '#ff0000',
+                },
+              })
+                .png()
+                .toBuffer(),
+              left: 0,
+              top: 0,
+            },
+          ])
+          .png()
+          .toBuffer(),
+      );
+      framed = `data:image/jpeg;base64,${(await cropPhoto(stored, { x: 0.5, y: 0.2, zoom: 2 })).toString('base64')}`;
+    });
+
+    // The crop is 600x300; each box keeps its centre at its own proportions
+    it.each([
+      ['a circle', CIRCLE, 300],
+      ['a tall rectangle', TALL, 150],
+      ['a hexagon', HEXAGON, 240],
+    ])(
+      'keeps photo ok and prints the crop in %s',
+      async (_name, css, shownWidth) => {
+        const parts = design(IMG, css);
+        expect((await checker.checkParts(parts)).photo).toBe('ok');
+
+        const html = composition.composeFromParts(
+          parts.layout_html,
+          parts.sections,
+        );
+        const pdf = await pdfService.generatePdf(
+          handlebars.compile(html, withPhoto(DEFAULT_PLACEHOLDER_DATA, framed)),
+          parts.style_variables,
+          parts.global_css,
+        );
+
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { PDFParse } = require('pdf-parse') as {
+          PDFParse: new (options: { data: Buffer }) => {
+            getImage(params?: object): Promise<{
+              pages: { images: { width: number; height: number }[] }[];
+            }>;
+            getScreenshot(params: object): Promise<{
+              pages: { data: Uint8Array }[];
+            }>;
+            destroy(): Promise<void>;
+          };
+        };
+        const parser = new PDFParse({ data: pdf });
+        try {
+          const images = (await parser.getImage()).pages.flatMap(
+            (page) => page.images,
+          );
+          expect(
+            images.some((i) => i.width === shownWidth && i.height === 300),
+          ).toBe(true);
+
+          const shot = await parser.getScreenshot({
+            desiredWidth: 794,
+            imageBuffer: true,
+            imageDataUrl: false,
+          });
+          const { data } = await sharp(Buffer.from(shot.pages[0].data))
+            .removeAlpha()
+            .raw()
+            .toBuffer({ resolveWithObject: true });
+          let red = 0;
+          for (let i = 0; i < data.length; i += 3) {
+            if (data[i] > 200 && data[i + 1] < 60 && data[i + 2] < 60) red++;
+          }
+          expect(red).toBeGreaterThan(3000);
+        } finally {
+          await parser.destroy();
+        }
+      },
+    );
   });
 });

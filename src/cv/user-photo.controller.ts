@@ -1,10 +1,12 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Delete,
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   Req,
   UploadedFile,
@@ -27,7 +29,8 @@ import { Throttle } from '@nestjs/throttler';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 import { UserThrottlerGuard } from '../common/guards/user-throttle.guard';
 import { ImageTooLargeInterceptor } from '../common/interceptors/image-too-large.interceptor';
-import { UserPhotoService } from './user-photo.service';
+import { PhotoFocusDto } from './dto/photo-focus.dto';
+import { UserPhotoService, type PhotoFocus } from './user-photo.service';
 
 /** The user's CV photo. It lives here, not in UsersModule, which does not import CvModule. */
 @ApiTags('Users')
@@ -40,14 +43,35 @@ export class UserPhotoController {
   @Get()
   @ApiOperation({ summary: 'Get the CV photo' })
   @ApiOkResponse({
-    description: '{ photo }: a data URI, null when there is none',
+    description:
+      '{ photo, original, focus }: the cropped photo and the stored file as data URIs and the framing; all null when there is no photo',
   })
-  async get(
+  get(
     @Req() req: AuthenticatedRequest,
-  ): Promise<{ photo: string | null }> {
-    return {
-      photo: await this.userPhotoService.dataUriFor(req.user.auth0_user_id),
-    };
+  ): ReturnType<UserPhotoService['photoFor']> {
+    return this.userPhotoService.photoFor(req.user.auth0_user_id);
+  }
+
+  @Patch('focus')
+  // After the class-level JWT guard, so the limit is per user, not per IP.
+  @UseGuards(UserThrottlerGuard)
+  @Throttle({ user: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Frame the CV photo',
+    description:
+      'Sets what goes in the centre of the photo and how close. Every template uses it.',
+  })
+  @ApiOkResponse({ description: '{ focus }' })
+  @ApiBadRequestResponse({
+    description: 'A value out of range, an extra property, or no photo',
+  })
+  async setFocus(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: PhotoFocusDto,
+  ): Promise<{ focus: PhotoFocus }> {
+    const focus = { x: dto.x, y: dto.y, zoom: dto.zoom };
+    await this.userPhotoService.setFocus(req.user.auth0_user_id, focus);
+    return { focus };
   }
 
   /** Multipart: one `photo` part and no other, kept in memory (`file.buffer`). */
@@ -65,7 +89,7 @@ export class UserPhotoController {
   @ApiOperation({
     summary: 'Set the CV photo',
     description:
-      'Takes a JPEG, PNG or WebP of at most 5 MB, as the only part of the request, and stores it as a JPEG of at most 800 px a side, without metadata. Replaces the previous photo.',
+      'Takes a JPEG, PNG or WebP of at most 5 MB, as the only part of the request, and stores it as a JPEG of at most 1600 px a side, without metadata. Replaces the previous photo.',
   })
   @ApiCreatedResponse({ description: '{ photo_storage_key }' })
   @ApiBadRequestResponse({

@@ -1,9 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import sharp from 'sharp';
 import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 import {
+  DEFAULT_PHOTO_FOCUS,
   UserPhotoService,
+  cropPhoto,
+  focusRect,
   normalizePhoto,
   oneAtATime,
   withPhoto,
@@ -53,13 +57,13 @@ describe('normalizePhoto', () => {
     expect(meta.icc).toBeUndefined();
   });
 
-  it('shrinks a 3000x2000 input to a long edge of 800', async () => {
+  it('shrinks a 3000x2000 input to a long edge of 1600', async () => {
     const input = await solid(3000, 2000).jpeg().toBuffer();
 
     const meta = await sharp(await normalizePhoto(input)).metadata();
 
-    expect(meta.width).toBe(800);
-    expect(meta.height).toBe(533);
+    expect(meta.width).toBe(1600);
+    expect(meta.height).toBe(1067);
   });
 
   it('does not enlarge a small image', async () => {
@@ -136,29 +140,209 @@ describe('normalizePhoto', () => {
     );
   });
 
-  it('comes out at most 180 KB for a noisy 3000x2000 photo', async () => {
+  it('comes out at most 400 KB for a noisy 3000x2000 photo', async () => {
     const out = await normalizePhoto(await noisyJpeg(3000, 2000));
 
-    expect(out.length).toBeLessThanOrEqual(180 * 1024);
-    expect((await sharp(out).metadata()).width).toBe(800);
+    expect(out.length).toBeLessThanOrEqual(400 * 1024);
+    expect((await sharp(out).metadata()).width).toBe(1600);
   });
 
-  it('lowers the quality until pure noise fits', async () => {
+  it('lowers the quality as far as 55 for pure noise, which still does not fit', async () => {
     const input = await sharp(randomBytes(2000 * 2000 * 3), {
       raw: { width: 2000, height: 2000, channels: 3 },
     })
       .png()
       .toBuffer();
     const atFirstQuality = await sharp(input)
-      .resize({ width: 800, height: 800, fit: 'inside' })
+      .resize({ width: 1600, height: 1600, fit: 'inside' })
       .jpeg({ quality: 82, mozjpeg: true })
       .toBuffer();
-    expect(atFirstQuality.length).toBeGreaterThan(180 * 1024);
+    expect(atFirstQuality.length).toBeGreaterThan(400 * 1024);
 
     const out = await normalizePhoto(input);
 
-    expect((await sharp(out).metadata()).width).toBe(800);
+    const atLastQuality = await sharp(input)
+      .resize({ width: 1600, height: 1600, fit: 'inside' })
+      .jpeg({ quality: 55, mozjpeg: true })
+      .toBuffer();
+    expect((await sharp(out).metadata()).width).toBe(1600);
+    expect(out.length).toBe(atLastQuality.length);
+  });
+});
+
+describe('focusRect', () => {
+  const rect = (w: number, h: number, x: number, y: number, zoom: number) =>
+    focusRect(w, h, { x, y, zoom });
+
+  it('is the whole image for a centred focus at zoom 1', () => {
+    expect(rect(400, 300, 0.5, 0.5, 1)).toEqual({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 300,
+    });
+  });
+
+  it('is centred on the focus, with the nearest edge as its reach', () => {
+    expect(rect(1000, 1000, 0.3, 0.5, 1)).toEqual({
+      left: 0,
+      top: 0,
+      width: 600,
+      height: 1000,
+    });
+  });
+
+  it('is a third of the size at zoom 3', () => {
+    expect(rect(900, 600, 0.5, 0.5, 3)).toEqual({
+      left: 300,
+      top: 200,
+      width: 300,
+      height: 200,
+    });
+  });
+
+  it.each([
+    [0.05, 0.05],
+    [0.95, 0.95],
+    [0.05, 0.95],
+    [0.95, 0.05],
+  ])('stays inside the image for a focus at (%s, %s)', (x, y) => {
+    for (const zoom of [1, 1.7, 3]) {
+      const r = rect(640, 480, x, y, zoom);
+      expect(r.left).toBeGreaterThanOrEqual(0);
+      expect(r.top).toBeGreaterThanOrEqual(0);
+      expect(r.left + r.width).toBeLessThanOrEqual(640);
+      expect(r.top + r.height).toBeLessThanOrEqual(480);
+    }
+  });
+
+  it('is never empty, even for a tiny image at the edge and full zoom', () => {
+    for (const [w, h] of [
+      [1, 1],
+      [2, 3],
+      [10, 5],
+    ]) {
+      const r = rect(w, h, 0.05, 0.95, 3);
+      expect(r.width).toBeGreaterThanOrEqual(1);
+      expect(r.height).toBeGreaterThanOrEqual(1);
+      expect(r.left + r.width).toBeLessThanOrEqual(w);
+      expect(r.top + r.height).toBeLessThanOrEqual(h);
+    }
+  });
+
+  it('works on a wide and on a tall image', () => {
+    expect(rect(2000, 500, 0.5, 0.5, 2)).toEqual({
+      left: 500,
+      top: 125,
+      width: 1000,
+      height: 250,
+    });
+    expect(rect(500, 2000, 0.5, 0.38, 2)).toEqual({
+      left: 125,
+      top: 380,
+      width: 250,
+      height: 760,
+    });
+  });
+});
+
+describe('cropPhoto', () => {
+  /** 400x300: red top left, green top right, blue bottom left, yellow bottom right. */
+  let quadrants: Buffer;
+  beforeAll(async () => {
+    const block = (color: string) => solid(200, 150, color).png().toBuffer();
+    quadrants = await solid(400, 300, '#ffffff')
+      .composite([
+        { input: await block('#ff0000'), left: 0, top: 0 },
+        { input: await block('#00ff00'), left: 200, top: 0 },
+        { input: await block('#0000ff'), left: 0, top: 150 },
+        { input: await block('#ffff00'), left: 200, top: 150 },
+      ])
+      .jpeg({ quality: 95 })
+      .toBuffer();
+  });
+
+  const pixels = async (jpeg: Buffer) => {
+    const { data, info } = await sharp(jpeg)
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const at = (x: number, y: number) => {
+      const i = (y * info.width + x) * 3;
+      return [data[i], data[i + 1], data[i + 2]];
+    };
+    return { width: info.width, height: info.height, at };
+  };
+
+  it('keeps the focus region: a focus in the top left quadrant shows only red', async () => {
+    const out = await pixels(
+      await cropPhoto(quadrants, { x: 0.25, y: 0.25, zoom: 1 }),
+    );
+
+    expect([out.width, out.height]).toEqual([200, 150]);
+    for (const [x, y] of [
+      [3, 3],
+      [196, 3],
+      [3, 146],
+      [196, 146],
+    ]) {
+      const [r, g, b] = out.at(x, y);
+      expect(r).toBeGreaterThan(200);
+      expect(g).toBeLessThan(60);
+      expect(b).toBeLessThan(60);
+    }
+  });
+
+  it('keeps the focus region: a focus in the bottom right quadrant shows only yellow', async () => {
+    const out = await pixels(
+      await cropPhoto(quadrants, { x: 0.75, y: 0.75, zoom: 1 }),
+    );
+
+    const [r, g, b] = out.at(100, 75);
+    expect(r).toBeGreaterThan(200);
+    expect(g).toBeGreaterThan(200);
+    expect(b).toBeLessThan(60);
+  });
+
+  it('shows all four colours when the focus is the centre', async () => {
+    const out = await pixels(
+      await cropPhoto(quadrants, { x: 0.5, y: 0.5, zoom: 1 }),
+    );
+
+    expect([out.width, out.height]).toEqual([400, 300]);
+    expect(out.at(5, 5)[0]).toBeGreaterThan(200);
+    expect(out.at(394, 5)[1]).toBeGreaterThan(200);
+    expect(out.at(5, 294)[2]).toBeGreaterThan(200);
+    expect(out.at(394, 294)[0]).toBeGreaterThan(200);
+  });
+
+  it('is at most 800 px a side and does not enlarge', async () => {
+    const big = await solid(2400, 1800, '#3366aa').jpeg().toBuffer();
+
+    const wide = await sharp(
+      await cropPhoto(big, { x: 0.5, y: 0.5, zoom: 1 }),
+    ).metadata();
+    const small = await sharp(
+      await cropPhoto(quadrants, { x: 0.5, y: 0.5, zoom: 3 }),
+    ).metadata();
+
+    expect([wide.width, wide.height]).toEqual([800, 600]);
+    expect([small.width, small.height]).toEqual([134, 100]);
+  });
+
+  it('is at most 180 KB for pure noise, without metadata', async () => {
+    const noise = await sharp(randomBytes(1600 * 1200 * 3), {
+      raw: { width: 1600, height: 1200, channels: 3 },
+    })
+      .jpeg({ quality: 95 })
+      .withExif({ IFD0: { Copyright: 'someone' } })
+      .toBuffer();
+
+    const out = await cropPhoto(noise, { x: 0.5, y: 0.5, zoom: 1 });
+    const meta = await sharp(out).metadata();
+
     expect(out.length).toBeLessThanOrEqual(180 * 1024);
+    expect(meta.width).toBe(800);
+    expect(meta.exif).toBeUndefined();
   });
 });
 
@@ -281,16 +465,28 @@ describe('UserPhotoService', () => {
   const setup = (
     initialKey: string | null = null,
     cvs: Array<Record<string, unknown>> = [cvRow()],
+    initialFocus: unknown = null,
   ) => {
     let storedKey = initialKey;
+    let storedFocus: unknown = initialFocus;
     const prisma = {
       appUser: {
         findUnique: jest.fn(() =>
-          Promise.resolve({ photo_storage_key: storedKey }),
+          Promise.resolve({
+            photo_storage_key: storedKey,
+            photo_focus: storedFocus,
+          }),
         ),
         update: jest.fn(
-          ({ data }: { data: { photo_storage_key: string | null } }) => {
-            storedKey = data.photo_storage_key;
+          ({
+            data,
+          }: {
+            data: { photo_storage_key?: string | null; photo_focus?: unknown };
+          }) => {
+            if (data.photo_storage_key !== undefined) {
+              storedKey = data.photo_storage_key;
+            }
+            if (data.photo_focus !== undefined) storedFocus = data.photo_focus;
             return Promise.resolve({});
           },
         ),
@@ -305,7 +501,7 @@ describe('UserPhotoService', () => {
         Promise.resolve({ path: `elsewhere/${key}`, url: 'https://x' }),
       ),
       delete: jest.fn(() => Promise.resolve()),
-      read: jest.fn(() => Promise.resolve(Buffer.from([1, 2, 3]))),
+      read: jest.fn(() => Promise.resolve(jpeg)),
       getPathFromUrl: jest.fn((url: string) =>
         url.replace('https://files/', ''),
       ),
@@ -319,9 +515,19 @@ describe('UserPhotoService', () => {
     return { service, prisma, storage, logger };
   };
 
+  /** What storage returns: a 100x100 photo, red on the left half, blue on the right. */
   let jpeg: Buffer;
   beforeAll(async () => {
-    jpeg = await solid(100, 100).jpeg().toBuffer();
+    jpeg = await solid(100, 100, '#ff0000')
+      .composite([
+        {
+          input: await solid(50, 100, '#0000ff').png().toBuffer(),
+          left: 50,
+          top: 0,
+        },
+      ])
+      .jpeg({ quality: 95 })
+      .toBuffer();
   });
 
   describe('upload', () => {
@@ -342,7 +548,10 @@ describe('UserPhotoService', () => {
       );
       expect(prisma.appUser.update).toHaveBeenLastCalledWith({
         where: { auth0_user_id: USER },
-        data: { photo_storage_key: second.photo_storage_key },
+        data: {
+          photo_storage_key: second.photo_storage_key,
+          photo_focus: Prisma.DbNull,
+        },
       });
     });
 
@@ -439,7 +648,7 @@ describe('UserPhotoService', () => {
 
       expect(prisma.appUser.update).toHaveBeenCalledWith({
         where: { auth0_user_id: USER },
-        data: { photo_storage_key: null },
+        data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
       });
       expect(storage.delete).toHaveBeenCalledWith(key);
       expect(prisma.appUser.update.mock.invocationCallOrder[0]).toBeLessThan(
@@ -561,25 +770,84 @@ describe('UserPhotoService', () => {
   });
 
   describe('dataUriFor', () => {
-    it('is null without a photo and selects only the key', async () => {
+    const decode = (uri: string) =>
+      Buffer.from(uri.slice('data:image/jpeg;base64,'.length), 'base64');
+    /** Pixels near the left and right edge, on the middle row. */
+    const sides = async (uri: string) => {
+      const { data, info } = await sharp(decode(uri))
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const at = (x: number) => {
+        const i = (Math.floor(info.height / 2) * info.width + x) * 3;
+        return [data[i], data[i + 1], data[i + 2]];
+      };
+      return { width: info.width, left: at(1), right: at(info.width - 2) };
+    };
+
+    it('is null without a photo and selects the key and the focus', async () => {
       const { service, prisma, storage } = setup(null);
 
       await expect(service.dataUriFor(USER)).resolves.toBeNull();
       expect(prisma.appUser.findUnique).toHaveBeenCalledWith({
         where: { auth0_user_id: USER },
-        select: { photo_storage_key: true },
+        select: { photo_storage_key: true, photo_focus: true },
       });
       expect(storage.read).not.toHaveBeenCalled();
     });
 
-    it('returns a JPEG data URI and reads storage once for the same key', async () => {
+    it('crops with the default focus when none is stored', async () => {
+      const { service } = setup(`${KEY_PREFIX}a.jpg`);
+
+      const uri = await service.dataUriFor(USER);
+
+      expect(uri).toMatch(/^data:image\/jpeg;base64,/);
+      const expected = focusRect(100, 100, DEFAULT_PHOTO_FOCUS);
+      const meta = await sharp(decode(uri as string)).metadata();
+      expect([meta.width, meta.height]).toEqual([
+        expected.width,
+        expected.height,
+      ]);
+      expect(expected.width).toBe(100);
+      expect(expected.height).toBe(76);
+    });
+
+    it('crops with the stored focus', async () => {
+      const { service } = setup(`${KEY_PREFIX}a.jpg`, [], {
+        x: 0.25,
+        y: 0.5,
+        zoom: 2,
+      });
+
+      const { width, left, right } = await sides(
+        (await service.dataUriFor(USER)) as string,
+      );
+
+      // 25 px wide around x = 25: red only
+      expect(width).toBe(25);
+      expect(left[0]).toBeGreaterThan(200);
+      expect(right[0]).toBeGreaterThan(200);
+      expect(right[2]).toBeLessThan(60);
+    });
+
+    it('falls back to the default for a stored focus that is not one', async () => {
+      const { service } = setup(`${KEY_PREFIX}a.jpg`, [], { x: 'left' });
+
+      const uri = await service.dataUriFor(USER);
+
+      const meta = await sharp(decode(uri as string)).metadata();
+      expect(meta.height).toBe(76);
+    });
+
+    it('reads storage once per key and crops once per focus', async () => {
       const { service, storage } = setup(`${KEY_PREFIX}a.jpg`);
 
       const first = await service.dataUriFor(USER);
       const second = await service.dataUriFor(USER);
+      await service.setFocus(USER, { x: 0.7, y: 0.5, zoom: 2 });
+      const reframed = await service.dataUriFor(USER);
 
-      expect(first).toBe('data:image/jpeg;base64,AQID');
       expect(second).toBe(first);
+      expect(reframed).not.toBe(first);
       expect(storage.read).toHaveBeenCalledTimes(1);
     });
 
@@ -593,11 +861,12 @@ describe('UserPhotoService', () => {
       expect(storage.read).toHaveBeenCalledTimes(2);
     });
 
-    it('evicts the oldest entry past 64 keys', async () => {
+    it('evicts the oldest entry past 64 entries', async () => {
       const { service, prisma, storage } = setup();
       const pointAt = (key: string) =>
         prisma.appUser.findUnique.mockResolvedValue({
           photo_storage_key: key,
+          photo_focus: null,
         });
       for (let i = 0; i < 65; i++) {
         pointAt(`${KEY_PREFIX}${i}.jpg`);
@@ -620,6 +889,111 @@ describe('UserPhotoService', () => {
 
       await expect(service.dataUriFor(USER)).rejects.toThrow('storage down');
       await expect(service.dataUriFor(USER)).resolves.toContain('base64');
+    });
+  });
+
+  describe('photoFor', () => {
+    it('is all null without a photo', async () => {
+      const { service } = setup(null);
+
+      await expect(service.photoFor(USER)).resolves.toEqual({
+        photo: null,
+        original: null,
+        focus: null,
+      });
+    });
+
+    it('returns the crop, the stored file whole and the default focus', async () => {
+      const { service } = setup(`${KEY_PREFIX}a.jpg`);
+
+      const result = await service.photoFor(USER);
+
+      expect(result.original).toBe(
+        `data:image/jpeg;base64,${jpeg.toString('base64')}`,
+      );
+      expect(result.photo).toMatch(/^data:image\/jpeg;base64,/);
+      expect(result.photo).not.toBe(result.original);
+      expect(result.focus).toEqual(DEFAULT_PHOTO_FOCUS);
+    });
+
+    it('returns the stored focus', async () => {
+      const focus = { x: 0.3, y: 0.6, zoom: 1.5 };
+      const { service } = setup(`${KEY_PREFIX}a.jpg`, [], focus);
+
+      expect((await service.photoFor(USER)).focus).toEqual(focus);
+    });
+  });
+
+  describe('setFocus', () => {
+    const focus = { x: 0.3, y: 0.6, zoom: 1.5 };
+
+    it('saves the focus, then clears the renders', async () => {
+      const { service, prisma, storage } = setup(`${KEY_PREFIX}a.jpg`);
+
+      await service.setFocus(USER, focus);
+
+      expect(prisma.appUser.update).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER },
+        data: { photo_focus: focus },
+      });
+      expect(prisma.appUser.update.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.cvMetadata.updateMany.mock.invocationCallOrder[0],
+      );
+      expect(storage.delete).toHaveBeenCalledWith(THUMB_PATH);
+      expect(storage.delete).toHaveBeenCalledWith(PDF_PATH);
+    });
+
+    it('refuses with no photo, and changes nothing', async () => {
+      const { service, prisma, storage } = setup(null);
+
+      const error = await service
+        .setFocus(USER, focus)
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect((error as BadRequestException).message).toBe(
+        'There is no photo to frame',
+      );
+      expect(prisma.appUser.update).not.toHaveBeenCalled();
+      expect(prisma.cvMetadata.updateMany).not.toHaveBeenCalled();
+      expect(storage.delete).not.toHaveBeenCalled();
+    });
+
+    it('fails when a clear fails, and leaves the files in place', async () => {
+      const { service, prisma, storage } = setup(`${KEY_PREFIX}a.jpg`);
+      prisma.cvMetadata.updateMany.mockRejectedValue(new Error('db down'));
+
+      await expect(service.setFocus(USER, focus)).rejects.toThrow('db down');
+      expect(storage.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a new photo starts from the default framing', () => {
+    it('upload resets the stored focus', async () => {
+      const { service } = setup(`${KEY_PREFIX}a.jpg`, [], {
+        x: 0.2,
+        y: 0.2,
+        zoom: 3,
+      });
+
+      await service.upload(USER, jpeg);
+
+      expect((await service.photoFor(USER)).focus).toEqual(DEFAULT_PHOTO_FOCUS);
+    });
+
+    it('remove resets the stored focus', async () => {
+      const { service, prisma } = setup(`${KEY_PREFIX}a.jpg`, [], {
+        x: 0.2,
+        y: 0.2,
+        zoom: 3,
+      });
+
+      await service.remove(USER);
+
+      expect(prisma.appUser.update).toHaveBeenCalledWith({
+        where: { auth0_user_id: USER },
+        data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
+      });
     });
   });
 });

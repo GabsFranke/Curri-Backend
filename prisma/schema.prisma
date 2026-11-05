@@ -203,6 +203,7 @@ model AppUser {
   privacy_accepted_at            DateTime? @map("privacy_accepted_at") // GDPR: When user accepted Privacy Policy
   welcome_bonus_granted          Boolean   @default(false) @map("welcome_bonus_granted") // Tracks if user received first-login welcome bonus
   photo_storage_key              String?   @map("photo_storage_key") // CV photo (JPEG) in storage; null when none
+  photo_focus                    Json?     @map("photo_focus") // { x, y, zoom } framing of the CV photo; null means the default
   created_at                     DateTime  @default(now()) @map("created_at")
   updated_at                     DateTime  @updatedAt @map("updated_at")
 
