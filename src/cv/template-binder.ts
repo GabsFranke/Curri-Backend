@@ -22,6 +22,28 @@ type Pos = hbs.AST.Position;
 /** Helpers that print their one argument, so the field is that argument. */
 const VALUE_HELPERS = new Set(['formatDate', 'toLowerCase']);
 
+/**
+ * The CV sections that are one value or one object, not a list: a loop over
+ * one has no items to point at. As CV_SINGLETON_SECTION_KEYS in cv-fields.ts,
+ * a literal for the reason PHOTO_IMG is one.
+ */
+const SINGLETON_SECTIONS = new Set(['about_me', 'summary', 'skills']);
+
+/** Every section a layout can place, as CV_SECTION_KEYS in cv-fields.ts. */
+const SECTION_KEYS = [
+  'about_me',
+  'summary',
+  'experience',
+  'education',
+  'projects',
+  'skills',
+  'certifications',
+  'awards',
+  'publications',
+  'volunteer_experience',
+  'languages',
+];
+
 /** A path part the binder will put in an attribute. */
 const SAFE_PART = /^[A-Za-z0-9_$-]+$/;
 const FORBIDDEN_PARTS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -142,8 +164,9 @@ interface El {
   closeStart: number;
   parent: El | null;
   attribs: Record<string, string>;
-  /** This element or one above it is in NO_BIND, or is an <svg>. */
+  /** This element or one above it is in NO_BIND. */
   noBind: boolean;
+  /** SVG text cannot be edited in place; <foreignObject> holds HTML again. */
   inSvg: boolean;
   /** An element above this one is wired by the author. */
   editableAbove: boolean;
@@ -238,9 +261,12 @@ export function bindTemplateSource(source: string): string {
     return source;
   }
 
+  // Handlebars counts \r\n, \n and a lone \r as one line break each
   const lineStarts = [0];
   for (let i = 0; i < source.length; i++) {
-    if (source[i] === '\n') lineStarts.push(i + 1);
+    if (source[i] === '\n' || (source[i] === '\r' && source[i + 1] !== '\n')) {
+      lineStarts.push(i + 1);
+    }
   }
   const at = (p: Pos) => lineStarts[p.line - 1] + p.column;
 
@@ -253,17 +279,26 @@ export function bindTemplateSource(source: string): string {
         const m = node as Mustache;
         if (m.path.type !== 'PathExpression') continue;
         let target: Expr = m.path;
+        let key = '';
         if (m.params.length > 0) {
-          // Two dates in one spot are two fields: left for the check to report
+          const helper = (m.path as Path).original;
+          const keyed = m.params[1];
           if (
-            !VALUE_HELPERS.has((m.path as Path).original) ||
-            m.params.length !== 1
+            helper === 'lookup' &&
+            m.params.length === 2 &&
+            keyed.type === 'StringLiteral'
           ) {
+            // {{lookup about_me "photo"}} prints the field about_me.photo
+            key = (keyed as hbs.AST.StringLiteral).value;
+            if (FORBIDDEN_PARTS.has(key) || !SAFE_PART.test(key)) continue;
+          } else if (!VALUE_HELPERS.has(helper) || m.params.length !== 1) {
+            // Two dates in one spot are two fields: left for the check to report
             continue;
           }
           target = m.params[0];
         }
-        const full = resolve(target, scope);
+        const base = resolve(target, scope);
+        const full = base && key ? `${base}.${key}` : base;
         if (full) {
           found.push({
             start: at(m.loc.start),
@@ -275,24 +310,29 @@ export function bindTemplateSource(source: string): string {
       } else if (node.type === 'BlockStatement') {
         const block = node as Block;
         const name = block.path.original;
-        const arg = resolve(block.params[0], scope);
+        const resolved = resolve(block.params[0], scope);
         const blockParams = block.program.blockParams ?? [];
         if (name === 'each') {
+          // A loop over a singleton section has no list items to point at
+          const arg =
+            resolved && SINGLETON_SECTIONS.has(resolved) ? null : resolved;
           const loopDepth = scope.loopDepth + 1;
-          const index = blockParams[1]
-            ? `{{${blockParams[1]}}}`
-            : `<<IDX:${loopDepth}>>`;
+          // Never the author's index name: an inner loop may reuse it
+          const index = `<<IDX:${loopDepth}>>`;
           const item = arg ? `${arg}.${index}` : '';
           const params = new Map(scope.params);
           if (arg && blockParams[0]) params.set(blockParams[0], item);
           // {{else}} of an each is outside the loop
           const blockStart = at(block.loc.start);
           const blockEnd = at(block.loc.end);
-          const inverse = block.inverse?.body[0];
+          const openEnd = source.indexOf('}}', blockStart) + 2;
+          // The else tag follows the last statement of the loop body, whether
+          // it is {{else}}, {{else if}} or {{else}} with nothing after it
+          const bodyEnd = block.program.body.at(-1)?.loc.end;
           const loop: Loop = {
-            openEnd: source.indexOf('}}', blockStart) + 2,
-            closeStart: inverse
-              ? source.lastIndexOf('{{', at(inverse.loc.start) - 1)
+            openEnd,
+            closeStart: block.inverse
+              ? source.indexOf('{{', bodyEnd ? at(bodyEnd) : openEnd)
               : source.lastIndexOf('{{', blockEnd - 1),
             path: arg ? withIndexes(item, loopDepth) : '',
           };
@@ -308,13 +348,13 @@ export function bindTemplateSource(source: string): string {
           if (block.inverse) walk(block.inverse.body, scope);
         } else if (name === 'with') {
           const params = new Map(scope.params);
-          if (arg && blockParams[0]) params.set(blockParams[0], arg);
+          if (resolved && blockParams[0]) params.set(blockParams[0], resolved);
           walk(block.program.body, {
-            base: arg ?? '',
+            base: resolved ?? '',
             params,
             parent: scope,
             loopDepth: scope.loopDepth,
-            dead: !arg,
+            dead: !resolved,
             loop: scope.loop,
           });
           if (block.inverse) walk(block.inverse.body, scope);
@@ -353,7 +393,10 @@ export function bindTemplateSource(source: string): string {
           parent,
           attribs,
           noBind: NO_BIND.has(name) || (parent?.noBind ?? false),
-          inSvg: name === 'svg' || (parent?.inSvg ?? false),
+          inSvg:
+            name === 'svg' ||
+            ((parent?.inSvg ?? false) &&
+              parent?.name.toLowerCase() !== 'foreignobject'),
           editableAbove:
             parent !== null &&
             (parent.editableAbove ||
@@ -410,7 +453,22 @@ export function bindTemplateSource(source: string): string {
     text: string;
     /** For a span that is its loop's whole item. */
     itemOf?: Loop;
+    /** Source up to here is dropped: the space a ~ strips. */
+    skipTo?: number;
   }[] = [];
+  // A ~ strips the whitespace next to its tag when Handlebars renders, but an
+  // element we put in between would keep it, so the whitespace is dropped here
+  const skipSpaceBefore = (pos: number) => {
+    let from = pos;
+    while (from > 0 && /\s/.test(source[from - 1])) from--;
+    if (from < pos)
+      inserts.push({ pos: from, rank: -1, text: '', skipTo: pos });
+  };
+  const skipSpaceAfter = (pos: number) => {
+    let to = pos;
+    while (to < source.length && /\s/.test(source[to])) to++;
+    if (to > pos) inserts.push({ pos, rank: -1, text: '', skipTo: to });
+  };
 
   // The element each value sits in as text (not in a tag or a comment)
   const innermost = innermostFinder(elements);
@@ -425,6 +483,35 @@ export function bindTemplateSource(source: string): string {
     .sort((a, b) => a - b);
   const textValuesBefore = (pos: number) =>
     lastWhere(textStarts.length, (i) => textStarts[i] < pos) + 1;
+
+  /**
+   * Whether a loop body prints anything beside its one root element: text, or
+   * a value. Looks only at what lies between the root and the loop's ends, so
+   * the whole body is read once.
+   */
+  const hasLooseContent = (loop: Loop, root: El): boolean => {
+    const noCloseTag = VOID.has(root.name) || source[root.openEnd - 2] === '/';
+    const closeTagEnd =
+      !noCloseTag && source.startsWith('</', root.closeStart)
+        ? source.indexOf('>', root.closeStart) + 1 || source.length
+        : root.closeStart;
+    const covered: [number, number][] = [[root.start, closeTagEnd]];
+    for (
+      let i = lastWhere(comments.length, (j) => comments[j][0] < loop.openEnd);
+      ++i < comments.length && comments[i][0] < loop.closeStart;
+    ) {
+      covered.push([comments[i][0], comments[i][1] + 1]);
+    }
+    covered.sort((a, b) => a[0] - b[0]);
+    covered.push([loop.closeStart, loop.closeStart]);
+    let cursor = loop.openEnd;
+    for (const [from, to] of covered) {
+      const gap = source.slice(cursor, Math.min(from, loop.closeStart));
+      if (gap.replace(CONTROL, '').trim() !== '') return true;
+      cursor = Math.max(cursor, to);
+    }
+    return false;
+  };
 
   /** Each loop's value spans that are its whole item. */
   const itemSpans = new Map<Loop, (typeof inserts)[number][]>();
@@ -445,9 +532,11 @@ export function bindTemplateSource(source: string): string {
             )
           : '';
       const after = source.slice(expr.end);
+      // Not data-src or any other name that ends in src
       const quoted =
-        /\bsrc\s*=\s*["']\s*$/i.test(before) && /^\s*["']/.test(after);
-      const bare = /\bsrc\s*=\s*$/i.test(before) && /^(\s|\/?>)/.test(after);
+        /(?<![\w:-])src\s*=\s*["']\s*$/i.test(before) && /^\s*["']/.test(after);
+      const bare =
+        /(?<![\w:-])src\s*=\s*$/i.test(before) && /^(\s|\/?>)/.test(after);
       if (
         tag.name === 'img' &&
         (quoted || bare) &&
@@ -464,6 +553,8 @@ export function bindTemplateSource(source: string): string {
 
     const el = hosts[index];
     if (el?.noBind) continue;
+    // contentEditable does nothing on SVG text, so no path is offered for it
+    if (el?.inSvg) continue;
     // Already wired by the author: left exactly as it is
     if (el && has(el, 'data-editable')) continue;
     if (el?.editableAbove) continue;
@@ -500,22 +591,21 @@ export function bindTemplateSource(source: string): string {
     }
 
     // Beside other content: its own span, where HTML allows one
-    let wrapper = 'span';
-    if (el?.inSvg) {
-      if (el?.name !== 'text' && el?.name !== 'tspan') continue;
-      wrapper = 'tspan';
-    } else if (el && NO_WRAP.has(el.name)) continue;
+    if (el && NO_WRAP.has(el.name)) continue;
     const span = {
       pos: expr.start,
       rank: 3,
-      text: `<${wrapper} data-editable data-path="${expr.path}">`,
+      text: `<span data-editable data-path="${expr.path}">`,
       itemOf: expr.loop?.path === expr.path ? expr.loop : undefined,
     };
     inserts.push(span);
     if (span.itemOf) {
       itemSpans.set(span.itemOf, [...(itemSpans.get(span.itemOf) ?? []), span]);
     }
-    inserts.push({ pos: expr.end, rank: 0, text: `</${wrapper}>` });
+    inserts.push({ pos: expr.end, rank: 0, text: '</span>' });
+    // {{~x~}} strips the space beside it, but the span now stands between
+    if (source[expr.start + 2] === '~') skipSpaceBefore(expr.start);
+    if (source[expr.end - 3] === '~') skipSpaceAfter(expr.end);
   }
 
   // Last first, so an inner loop claims a root it shares with an outer one
@@ -566,20 +656,27 @@ export function bindTemplateSource(source: string): string {
     const inTable =
       (among !== null && TABLE_PARTS.has(among.name)) ||
       roots.some((r) => TABLE_PARTS.has(r.name));
-    if (roots.length === 1) {
-      mark(roots[0]);
-    } else if (inTable) {
+    if (inTable) {
       // Known limit: a table cannot hold a wrapper, so only the first root of
       // each item is marked and deleting an item removes just that row
       mark(roots[0]);
+    } else if (roots.length === 1 && !hasLooseContent(loop, roots[0])) {
+      mark(roots[0]);
     } else {
-      const tag = among && INLINE_PARENTS.has(among.name) ? 'span' : 'div';
+      // Several roots, or one with text or a value beside it: the item is the
+      // wrapper, or deleting it would leave the rest behind
+      let tag = 'div';
+      if (among?.inSvg && among.name.toLowerCase() !== 'foreignobject')
+        tag = 'g';
+      else if (among && INLINE_PARENTS.has(among.name)) tag = 'span';
       inserts.push({
         pos: loop.openEnd,
         rank: 2,
         text: `<${tag} data-deletable-item data-path="${loop.path}" style="display:contents">`,
       });
       inserts.push({ pos: loop.closeStart, rank: 1, text: `</${tag}>` });
+      if (source[loop.openEnd - 3] === '~') skipSpaceAfter(loop.openEnd);
+      if (source[loop.closeStart + 2] === '~') skipSpaceBefore(loop.closeStart);
     }
   }
 
@@ -591,7 +688,7 @@ export function bindTemplateSource(source: string): string {
   let cursor = 0;
   for (const insert of inserts) {
     out += source.slice(cursor, insert.pos) + insert.text;
-    cursor = insert.pos;
+    cursor = Math.max(cursor, insert.skipTo ?? insert.pos);
   }
   return out + source.slice(cursor);
 }
@@ -601,17 +698,32 @@ export function bindTemplateSource(source: string): string {
  * file pulls in the agent schemas, and prisma/seed.ts imports this one under
  * plain ts-node.
  */
-const PHOTO_IMG = /<img\b[^>]*\bdata-path="about_me\.photo"/;
+const PHOTO_IMG = /<img\b[^>]*\bdata-path="about_me\.photo"/i;
+
+/**
+ * A layout's section placeholder, the form TemplateCompositionService
+ * replaces. A section the layout does not place is never rendered.
+ */
+const PLACEHOLDER = new RegExp(
+  `\\{\\{#>\\s*section\\s+"(${SECTION_KEYS.join('|')})"\\s*\\}\\}\\{\\{\\/section\\}\\}`,
+  'g',
+);
 
 /**
  * Whether a template has a photo spot: an <img> the binder ties to the photo
- * field, in the layout or in any section.
+ * field, in the layout or in a section the layout places.
  */
 export function hasPhotoSpot(
   layoutHtml: string,
   sections: Record<string, string>,
 ): boolean {
-  return [layoutHtml, ...Object.values(sections)].some((source) =>
-    PHOTO_IMG.test(bindTemplateSource(source)),
+  const placed = new Set(
+    [...layoutHtml.matchAll(PLACEHOLDER)].map((m) => m[1]),
   );
+  return [
+    layoutHtml,
+    ...Object.entries(sections)
+      .filter(([name]) => placed.has(name))
+      .map(([, source]) => source),
+  ].some((source) => PHOTO_IMG.test(bindTemplateSource(source)));
 }

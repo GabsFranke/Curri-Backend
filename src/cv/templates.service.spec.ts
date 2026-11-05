@@ -360,11 +360,13 @@ describe('TemplatesService previews', () => {
       expect(created(create).has_photo_spot).toBe(true);
     });
 
-    it('createTemplate sets it from a section', async () => {
+    it('createTemplate sets it from a section the layout places', async () => {
       const { repository, create } = repositoryOver();
       await repository.createTemplate(
         USER,
-        dto('<div></div>', { about_me: '<img src="{{about_me.photo}}">' }),
+        dto('<div>{{#> section "about_me"}}{{/section}}</div>', {
+          about_me: '<img src="{{about_me.photo}}">',
+        }),
       );
       expect(created(create).has_photo_spot).toBe(true);
     });

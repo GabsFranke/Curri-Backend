@@ -3,11 +3,16 @@ import * as path from 'path';
 import { Parser } from 'htmlparser2';
 import { bindTemplateSource, hasPhotoSpot } from './template-binder';
 import Handlebars from 'handlebars';
-import { findUnsafeMarkup } from './template-safety';
+import { findUnsafeMarkup, MAX_TEMPLATE_BYTES } from './template-safety';
 import { HandlebarsService } from './handlebars.service';
 import { TemplateCompositionService } from './template-composition.service';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
-import { CV_LEAF_FIELDS } from './cv-fields';
+import {
+  CV_ARRAY_SECTION_KEYS,
+  CV_LEAF_FIELDS,
+  CV_SECTION_KEYS,
+  CV_SINGLETON_SECTION_KEYS,
+} from './cv-fields';
 import * as creative from './__fixtures__/creative-template';
 
 const templatesDir = path.join(
@@ -213,7 +218,7 @@ describe('bindTemplateSource', () => {
           '{{#each experience as |job i|}}<div><h3>{{job.title}}</h3>{{#each job.highlights as |h j|}}<li>{{h}}</li>{{/each}}</div>{{/each}}',
         ),
       ).toBe(
-        '{{#each experience as |job i|}}<div data-deletable-item data-path="experience.{{i}}"><h3 data-editable data-path="experience.{{i}}.title">{{job.title}}</h3>{{#each job.highlights as |h j|}}<li data-editable data-path="experience.{{i}}.highlights.{{j}}" data-deletable-item>{{h}}</li>{{/each}}</div>{{/each}}',
+        '{{#each experience as |job i|}}<div data-deletable-item data-path="experience.{{@index}}"><h3 data-editable data-path="experience.{{@index}}.title">{{job.title}}</h3>{{#each job.highlights as |h j|}}<li data-editable data-path="experience.{{@../index}}.highlights.{{@index}}" data-deletable-item>{{h}}</li>{{/each}}</div>{{/each}}',
       );
     });
 
@@ -499,7 +504,7 @@ describe('hasPhotoSpot', () => {
 
   it('is true when only a section has it', () => {
     expect(
-      hasPhotoSpot('<div class="cv-container"></div>', {
+      hasPhotoSpot('<div>{{#> section "about_me"}}{{/section}}</div>', {
         summary: '<p>{{summary}}</p>',
         about_me: '<img class="me" src="{{about_me.photo}}" alt="">',
       }),
@@ -526,5 +531,410 @@ describe('hasPhotoSpot', () => {
 
   it('is false for an empty template', () => {
     expect(hasPhotoSpot('', {})).toBe(false);
+  });
+
+  it('is true for an upper-case img and src', () => {
+    expect(hasPhotoSpot('<IMG SRC="{{about_me.photo}}">', {})).toBe(true);
+  });
+
+  it('is true for a photo read with lookup and a literal key', () => {
+    expect(hasPhotoSpot('<img src="{{lookup about_me "photo"}}">', {})).toBe(
+      true,
+    );
+    expect(hasPhotoSpot('<img src="{{lookup about_me "logo"}}">', {})).toBe(
+      false,
+    );
+  });
+
+  describe('a section the layout does not place', () => {
+    const photo = '<img src="{{about_me.photo}}">';
+    const place = (key: string) =>
+      `<div>{{#> section "${key}"}}{{/section}}</div>`;
+
+    it('is false when the photo is only in a section nobody places', () => {
+      expect(hasPhotoSpot(place('summary'), { about_me: photo })).toBe(false);
+      expect(hasPhotoSpot('<div></div>', { about_me: photo })).toBe(false);
+    });
+
+    it('is true when the layout places that section', () => {
+      expect(hasPhotoSpot(place('about_me'), { about_me: photo })).toBe(true);
+    });
+
+    it('is a literal list of the sections a layout can place', () => {
+      const keys = (key: string) => place(key);
+      for (const key of CV_SECTION_KEYS) {
+        expect(hasPhotoSpot(keys(key), { [key]: photo })).toBe(true);
+      }
+    });
+
+    it('agrees with what the composer places, for each way a layout may write it', () => {
+      const compose = new TemplateCompositionService(
+        null as never,
+        new HandlebarsService(),
+        null as never,
+      );
+      const layouts = [
+        place('about_me'),
+        place('summary'),
+        '<div>{{#>  section   "about_me" }}{{/section}}</div>',
+        '<div>{{#> section "about_me"}} {{/section}}</div>',
+        '<div>{{#> section "about_me"}}{{/section}}{{#> section "about_me"}}{{/section}}</div>',
+        '<div>{{> section "about_me"}}</div>',
+        '<div>{{#> section "bogus"}}{{/section}}</div>',
+        '<div></div>',
+      ];
+      for (const layout of layouts) {
+        const sections = { about_me: photo, bogus: photo };
+        const composed = compose.composeFromParts(layout, sections);
+        expect(hasPhotoSpot(layout, sections)).toBe(
+          /<img[^>]*data-path="about_me\.photo"/i.test(composed),
+        );
+      }
+    });
+
+    it('is true for exactly the three photo seeds, as their composed layouts show', () => {
+      const compose = new TemplateCompositionService(
+        null as never,
+        new HandlebarsService(),
+        null as never,
+      );
+      const withPhoto = seedKeys.filter((key) => {
+        const seed = loadSeed(key);
+        const shown = /<img[^>]*data-path="about_me\.photo"/i.test(
+          compose.composeFromParts(seed.layout_html, seed.sections),
+        );
+        expect(hasPhotoSpot(seed.layout_html, seed.sections)).toBe(shown);
+        return shown;
+      });
+      expect(withPhoto.sort()).toEqual([
+        'editorial-portrait',
+        'facet',
+        'portrait-column',
+      ]);
+    });
+  });
+});
+
+/** What a reader sees: the rendered markup with every tag taken out. */
+const printed = (source: string, data: object = {}) =>
+  Handlebars.compile(source)(data).replace(/<[^>]*>/g, '');
+
+describe('bindTemplateSource edge cases', () => {
+  describe('an inner loop that reuses the outer loop index name', () => {
+    const source =
+      '{{#each experience as |job i|}}<div>{{#each job.highlights as |h i|}}<p>{{h}}</p>{{/each}}</div>{{/each}}';
+
+    it('binds with the loop indexes, not the author names', () => {
+      expect(bindTemplateSource(source)).toBe(
+        '{{#each experience as |job i|}}<div data-deletable-item data-path="experience.{{@index}}">{{#each job.highlights as |h i|}}<p data-editable data-path="experience.{{@../index}}.highlights.{{@index}}" data-deletable-item>{{h}}</p>{{/each}}</div>{{/each}}',
+      );
+    });
+
+    it('gives every bullet of every job its own path when rendered', () => {
+      const html = Handlebars.compile(bindTemplateSource(source))({
+        experience: [{ highlights: ['a', 'b'] }, { highlights: ['c', 'd'] }],
+      });
+      const paths = [...html.matchAll(/data-path="([^"]+)"/g)].map((m) => m[1]);
+      expect(paths).toEqual([
+        'experience.0',
+        'experience.0.highlights.0',
+        'experience.0.highlights.1',
+        'experience.1',
+        'experience.1.highlights.0',
+        'experience.1.highlights.1',
+      ]);
+    });
+  });
+
+  describe('text in an SVG', () => {
+    it('is not offered for editing, alone or beside other text', () => {
+      for (const source of [
+        '<svg><text>{{summary}}</text></svg>',
+        '<svg><text>Label: {{summary}}</text></svg>',
+        '<svg><text x="1"><tspan>{{summary}}</tspan> and {{about_me.email}}</text></svg>',
+      ]) {
+        expect(bindTemplateSource(source)).toBe(source);
+      }
+    });
+
+    it('still binds the HTML around it, and HTML inside a foreignObject', () => {
+      expect(bindTemplateSource('<svg></svg><p>{{summary}}</p>')).toBe(
+        '<svg></svg><p data-editable data-path="summary">{{summary}}</p>',
+      );
+      expect(
+        bindTemplateSource(
+          '<svg><foreignObject><div>{{summary}}</div></foreignObject></svg>',
+        ),
+      ).toBe(
+        '<svg><foreignObject><div data-editable data-path="summary">{{summary}}</div></foreignObject></svg>',
+      );
+    });
+  });
+
+  describe('a loop item with more than one root', () => {
+    it('wraps an element and the text beside it, so delete targets the item', () => {
+      expect(
+        bindTemplateSource(
+          '{{#each languages}}<strong>{{language_name}}</strong> ({{proficiency}}){{/each}}',
+        ),
+      ).toBe(
+        '{{#each languages}}<div data-deletable-item data-path="languages.{{@index}}" style="display:contents"><strong data-editable data-path="languages.{{@index}}.language_name">{{language_name}}</strong> (<span data-editable data-path="languages.{{@index}}.proficiency">{{proficiency}}</span>)</div>{{/each}}',
+      );
+    });
+
+    it('wraps an element and the separator after it', () => {
+      const out = bindTemplateSource(
+        '<p>{{#each a}}<b>{{x}}</b>{{#unless @last}}, {{/unless}}{{/each}}</p>',
+      );
+      expect(out).toContain(
+        '<span data-deletable-item data-path="a.{{@index}}" style="display:contents"><b data-editable',
+      );
+      expect(out.match(/data-deletable-item/g)).toHaveLength(1);
+    });
+
+    it('marks the lone element when only whitespace, comments and tags are beside it', () => {
+      const out = bindTemplateSource(
+        '<ul>{{#each a}}\n  {{! note }}\n  {{#if x}}<li>{{y}}</li>{{/if}}\n  <!-- c -->\n{{/each}}</ul>',
+      );
+      expect(out).toContain('<li data-editable data-path="a.{{@index}}.y"');
+      expect(out).toContain('data-deletable-item');
+      expect(out).not.toContain('display:contents');
+    });
+
+    it('wraps with a <g> in an SVG and a <div> in a foreignObject', () => {
+      expect(
+        bindTemplateSource(
+          '<svg>{{#each a}}<circle></circle><rect></rect>{{/each}}</svg>',
+        ),
+      ).toBe(
+        '<svg>{{#each a}}<g data-deletable-item data-path="a.{{@index}}" style="display:contents"><circle></circle><rect></rect></g>{{/each}}</svg>',
+      );
+      expect(
+        bindTemplateSource(
+          '<svg><foreignObject>{{#each a}}<b>{{x}}</b><i>{{y}}</i>{{/each}}</foreignObject></svg>',
+        ),
+      ).toContain('<div data-deletable-item data-path="a.{{@index}}"');
+    });
+
+    it('is the same when bound again', () => {
+      const once = bindTemplateSource(
+        '{{#each languages}}<strong>{{language_name}}</strong> ({{proficiency}}){{/each}}',
+      );
+      expect(bindTemplateSource(once)).toBe(once);
+    });
+  });
+
+  describe('{{else}} on a loop', () => {
+    it('closes the wrapper before {{else}}, {{else if}} and an empty {{else}}', () => {
+      const wrapper =
+        '<div data-deletable-item data-path="a.{{@index}}" style="display:contents"><b data-editable data-path="a.{{@index}}.x">{{x}}</b><i data-editable data-path="a.{{@index}}.y">{{y}}</i></div>';
+      for (const tail of [
+        '{{else if b}}<p>none</p>',
+        '{{else}}<p>none</p>',
+        '{{else}}',
+        '{{^}}<p>none</p>',
+      ]) {
+        expect(
+          bindTemplateSource(
+            `<ul>{{#each a}}<b>{{x}}</b><i>{{y}}</i>${tail}{{/each}}</ul>`,
+          ),
+        ).toBe(`<ul>{{#each a}}${wrapper}${tail}{{/each}}</ul>`);
+      }
+    });
+
+    it('closes it before an {{else}} with nothing in the loop but text', () => {
+      expect(
+        bindTemplateSource(
+          '<ul>{{#each a}}<b>{{x}}</b> and <i>{{y}}</i>{{else if b}}{{x}}{{/each}}</ul>',
+        ),
+      ).toContain('</i></div>{{else if b}}');
+    });
+  });
+
+  describe('line breaks', () => {
+    it('reads a lone \\r as a line break, so the source is not wrapped whole', () => {
+      expect(bindTemplateSource('a\r<p>{{x}}</p>\rb')).toBe(
+        'a\r<p data-editable data-path="x">{{x}}</p>\rb',
+      );
+      expect(bindTemplateSource('\r\r<p>{{x}} y</p>\r')).toBe(
+        '\r\r<p><span data-editable data-path="x">{{x}}</span> y</p>\r',
+      );
+    });
+
+    it('binds the same with \\n, \\r\\n and \\r', () => {
+      const lines = ['<div>', '  <p>{{a}} b</p>', '  <p>c {{d}}</p>', '</div>'];
+      const bound = (eol: string) =>
+        bindTemplateSource(lines.join(eol)).split(eol).join('\n');
+      expect(bound('\r\n')).toBe(bound('\n'));
+      expect(bound('\r')).toBe(bound('\n'));
+    });
+  });
+
+  describe('whitespace control with ~', () => {
+    const data = {
+      x: 'X',
+      b: 'B',
+      a: [{ x: '1', y: '2' }],
+    };
+    const sources = [
+      '<p>a {{~x~}} b</p>',
+      '<p>a   {{~x}} b</p>',
+      '<p>a {{x~}}   b</p>',
+      '<p>a {{x}} b</p>',
+      '<p>{{x~}} {{~b}}</p>',
+      '<p>t {{~#each a~}}  <b>{{x}}</b>  <i>{{y}}</i>  {{~/each~}}  u</p>',
+      '<p>{{#each a}}  <b>{{x}}</b>  and  {{~else}}  none  {{/each}}</p>',
+    ];
+
+    it.each(sources)('prints what the author asked for: %s', (source) => {
+      const bound = bindTemplateSource(source);
+      expect(bound).not.toBe(source);
+      expect(printed(bound, data)).toBe(printed(source, data));
+    });
+
+    it('leaves a space the author did not strip', () => {
+      expect(bindTemplateSource('<p>a {{x}} b</p>')).toBe(
+        '<p>a <span data-editable data-path="x">{{x}}</span> b</p>',
+      );
+    });
+  });
+
+  describe('a loop over a section that is not a list', () => {
+    it('binds no item path for about_me, summary or skills', () => {
+      for (const key of CV_SINGLETON_SECTION_KEYS) {
+        const source = `{{#each ${key}}}<p>{{name}}</p><p>{{this}}</p>{{/each}}`;
+        expect(bindTemplateSource(source)).toBe(source);
+      }
+    });
+
+    it('still binds a loop over every list section', () => {
+      for (const key of CV_ARRAY_SECTION_KEYS) {
+        expect(
+          bindTemplateSource(`{{#each ${key}}}<p>{{name}}</p>{{/each}}`),
+        ).toContain(`data-path="${key}.{{@index}}.name"`);
+      }
+      expect(
+        bindTemplateSource('{{#each skills.categorized}}<p>{{c}}</p>{{/each}}'),
+      ).toContain('data-path="skills.categorized.{{@index}}.c"');
+    });
+
+    it('still binds an absolute path inside it', () => {
+      expect(
+        bindTemplateSource(
+          '{{#each about_me}}<p>{{@root.summary}}</p>{{/each}}',
+        ),
+      ).toBe(
+        '{{#each about_me}}<p data-editable data-path="summary">{{@root.summary}}</p>{{/each}}',
+      );
+    });
+  });
+
+  describe('an img attribute that only ends in src', () => {
+    it('does not bind data-src', () => {
+      for (const source of [
+        '<img data-src="{{about_me.full_name}}" src="a.png">',
+        '<img data-src={{about_me.full_name}} class="a">',
+        '<img xlink:src="{{about_me.full_name}}">',
+      ]) {
+        expect(bindTemplateSource(source)).toBe(source);
+      }
+    });
+
+    it('binds the src beside it', () => {
+      expect(
+        bindTemplateSource(
+          '<img data-src="{{about_me.full_name}}" src="{{about_me.photo}}">',
+        ),
+      ).toBe(
+        '<img data-editable-image data-path="about_me.photo" data-src="{{about_me.full_name}}" src="{{about_me.photo}}">',
+      );
+    });
+  });
+
+  describe('lookup with a literal key', () => {
+    it('binds the field it prints', () => {
+      expect(bindTemplateSource('<p>{{lookup about_me "full_name"}}</p>')).toBe(
+        '<p data-editable data-path="about_me.full_name">{{lookup about_me "full_name"}}</p>',
+      );
+      expect(
+        bindTemplateSource(
+          '{{#each experience as |j|}}<p>{{lookup j "job_title"}}</p>{{/each}}',
+        ),
+      ).toContain('data-path="experience.{{@index}}.job_title"');
+      expect(
+        bindTemplateSource('<img src="{{lookup about_me "photo"}}">'),
+      ).toContain('data-editable-image data-path="about_me.photo"');
+    });
+
+    it('leaves a variable key and an unsafe key unbound', () => {
+      for (const source of [
+        '<p>{{lookup about_me key}}</p>',
+        '<p>{{lookup about_me "__proto__"}}</p>',
+        '<p>{{lookup about_me "a b"}}</p>',
+        '<p>{{lookup about_me "a" "b"}}</p>',
+      ]) {
+        expect(bindTemplateSource(source)).toBe(source);
+      }
+    });
+  });
+});
+
+describe('bindTemplateSource stays linear', () => {
+  // About the largest source a template may have (200 KB), as in
+  // render-limits.spec.ts: just over a limit, so a quadratic fix fails in a
+  // moment. Each one is a shape a fix could scan for from the start, again, at
+  // every loop or every value.
+  const bindWithin = (source: string) => {
+    expect(source.length).toBeLessThanOrEqual(MAX_TEMPLATE_BYTES);
+    const started = Date.now();
+    const out = bindTemplateSource(source);
+    expect(Date.now() - started).toBeLessThan(1000);
+    return out;
+  };
+
+  it('binds thousands of loops that each hold an element and text', () => {
+    const out = bindWithin('{{#each a}}<b>{{x}}</b>, {{/each}}'.repeat(5500));
+    expect(out.match(/display:contents/g)).toHaveLength(5500);
+  });
+
+  it('binds thousands of loops with an else branch', () => {
+    const out = bindWithin(
+      '<ul>{{#each a}}<b>{{x}}</b><i>{{y}}</i>{{else if b}}<p>n</p>{{/each}}</ul>'.repeat(
+        2600,
+      ),
+    );
+    expect(out.match(/<\/div>\{\{else if b\}\}/g)).toHaveLength(2600);
+  });
+
+  it('binds thousands of values that strip their space', () => {
+    const out = bindWithin('<p>a {{~v~}} b</p>'.repeat(10000));
+    expect(out.match(/<span data-editable/g)).toHaveLength(10000);
+    expect(out).not.toContain(' <span');
+  });
+
+  it('binds two values that strip one huge run of space', () => {
+    const out = bindWithin(`<p>{{a~}}${' '.repeat(190000)}{{~b}}</p>`);
+    expect(out.length).toBeLessThan(1000);
+  });
+
+  it('binds thousands of lines ended by a lone \\r', () => {
+    const out = bindWithin('<p>{{v}}</p>\r'.repeat(15000));
+    expect(out.match(/data-editable/g)).toHaveLength(15000);
+  });
+
+  it('binds a loop that holds thousands of comments beside its element', () => {
+    const out = bindWithin(
+      `{{#each a}}<b>{{x}}</b>${'<!-- c -->'.repeat(15000)}{{/each}}`,
+    );
+    expect(out).not.toContain('display:contents');
+  });
+
+  it('binds thousands of lookups and nested loops', () => {
+    const out = bindWithin(
+      '{{#each a as |i|}}{{#each i.b as |j|}}<p>{{lookup j "k"}}</p>{{/each}}{{/each}}'.repeat(
+        2000,
+      ),
+    );
+    expect(out.match(/data-editable/g)).toHaveLength(2000);
   });
 });

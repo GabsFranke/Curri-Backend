@@ -207,14 +207,18 @@ describe('TemplateWriteService', () => {
       });
     });
 
-    it('is set from a section, and cleared when the section loses it', async () => {
-      const { service, prisma } = setup();
+    it('is set from a section the layout places, and cleared when the section loses it', async () => {
+      const layout_html = '<div>{{#> section "about_me"}}{{/section}}</div>';
+      const { service, prisma } = setup(makeRow({ layout_html }));
 
       await service.writeFile(ID, USER, 'sections/about_me.hbs', PHOTO);
       expect(lastUpdate(prisma).has_photo_spot).toBe(true);
 
       const withSpot = setup(
-        makeRow({ sections: { about_me: PHOTO, summary: '<p>x</p>' } }),
+        makeRow({
+          layout_html,
+          sections: { about_me: PHOTO, summary: '<p>x</p>' },
+        }),
       );
       await withSpot.service.writeFile(
         ID,
@@ -223,6 +227,13 @@ describe('TemplateWriteService', () => {
         '<h1>{{about_me.full_name}}</h1>',
       );
       expect(lastUpdate(withSpot.prisma).has_photo_spot).toBe(false);
+    });
+
+    it('stays false for a section with a photo that the layout does not place', async () => {
+      const { service, prisma } = setup();
+
+      await service.writeFile(ID, USER, 'sections/about_me.hbs', PHOTO);
+      expect(lastUpdate(prisma).has_photo_spot).toBe(false);
     });
 
     it('stays true when another section is rewritten and the layout has the spot', async () => {
