@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { ChatModule } from 'src/chat/chat.module';
 import { TaskManagementModule } from 'src/task-management/task-management.module';
 import { AgentStreamingController } from './agent-streaming.controller';
+import { AgentStreamController } from './agent-stream.controller';
 import { AgentStreamingService } from './agent-streaming.service';
 import { ProfileDataModule } from 'src/profile-data/profile-data.module';
 import { DatabaseModule } from 'src/database/database.module';
@@ -37,7 +38,7 @@ import {
     StorageModule,
     CurriModule,
   ],
-  controllers: [AgentStreamingController],
+  controllers: [AgentStreamingController, AgentStreamController],
   providers: [
     AgentStreamingService,
     ContentFactory,

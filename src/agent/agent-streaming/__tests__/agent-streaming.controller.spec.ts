@@ -23,8 +23,8 @@ describe('AgentStreamingController', () => {
   };
   const chatService = { addMessage: jest.fn() };
   const taskManagementService = {
-    getActiveTaskForSession: jest.fn(),
-    injectUserFeedback: jest.fn(),
+    cancelTask: jest.fn(),
+    issueStreamTicket: jest.fn(),
     createTask: jest.fn(),
     // The agent run starts in the background; with no task it stops at once
     getTask: jest.fn(),
@@ -73,7 +73,6 @@ describe('AgentStreamingController', () => {
       .compile();
 
     controller = module.get(AgentStreamingController);
-    taskManagementService.getActiveTaskForSession.mockResolvedValue(null);
     taskManagementService.createTask.mockResolvedValue({ taskId: 'task-1' });
     chatService.addMessage.mockResolvedValue({ success: true });
     prisma.chatHistory.findFirst.mockResolvedValue(null);
@@ -426,5 +425,47 @@ describe('AgentStreamingController', () => {
         expect(taskManagementService.createTask).not.toHaveBeenCalled();
       },
     );
+  });
+
+  describe('cancelTask and issueStreamTicket', () => {
+    it('cancels as the caller, so another user cannot stop the task', async () => {
+      taskManagementService.cancelTask.mockResolvedValue(undefined);
+
+      const result = await controller.cancelTask(request(CALLER), 'task-1');
+
+      expect(taskManagementService.cancelTask).toHaveBeenCalledWith(
+        'task-1',
+        CALLER,
+      );
+      expect(result).toEqual({ status: 'Cancellation requested' });
+    });
+
+    it('issues a stream ticket as the caller and returns it', async () => {
+      taskManagementService.issueStreamTicket.mockResolvedValue('abc');
+
+      const result = await controller.issueStreamTicket(
+        request(CALLER),
+        'task-1',
+      );
+
+      expect(taskManagementService.issueStreamTicket).toHaveBeenCalledWith(
+        'task-1',
+        CALLER,
+      );
+      expect(result).toEqual({ ticket: 'abc' });
+    });
+
+    it('is a 401 without a user, for both', async () => {
+      const anonymous = { body: {} } as never;
+
+      await expect(
+        controller.cancelTask(anonymous, 'task-1'),
+      ).rejects.toBeInstanceOf(HttpException);
+      await expect(
+        controller.issueStreamTicket(anonymous, 'task-1'),
+      ).rejects.toBeInstanceOf(HttpException);
+      expect(taskManagementService.cancelTask).not.toHaveBeenCalled();
+      expect(taskManagementService.issueStreamTicket).not.toHaveBeenCalled();
+    });
   });
 });

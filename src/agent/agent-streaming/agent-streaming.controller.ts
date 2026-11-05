@@ -2,7 +2,6 @@ import {
   Controller,
   Post,
   Body,
-  Sse,
   Param,
   Req,
   UseGuards,
@@ -12,15 +11,12 @@ import {
   UseInterceptors,
   UploadedFiles,
   Query,
-  type MessageEvent as SseMessage,
 } from '@nestjs/common';
 import { Get } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ConfigService } from '@nestjs/config';
-import { SseAuthGuard } from 'src/auth/guards/sse-auth.guard';
 import { AgentStreamingService } from './agent-streaming.service';
 import type { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';
-import { Observable } from 'rxjs';
 import type { Request } from 'express';
 import { InvokeAgentDto } from '../dto/invoke-agent.dto';
 import { InvokeAgentContextDto } from '../dto/invoke-agent-context.dto';
@@ -53,8 +49,6 @@ import {
   MAX_FILES_PER_MESSAGE,
 } from './agent-streaming.constants';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
-
-const SSE_HEARTBEAT_MS = 15_000;
 
 @Controller('agent/tasks')
 @UseGuards(AuthGuard('jwt'))
@@ -200,19 +194,6 @@ export class AgentStreamingController {
     this.logger.log(
       `Context in DTO before session handling: ${JSON.stringify(invokeDto.context)}`,
     );
-
-    const activeTask = await this.taskManagementService.getActiveTaskForSession(
-      auth0UserId,
-      invokeDto.session_id,
-    );
-
-    if (activeTask && activeTask.status === 'paused') {
-      await this.taskManagementService.injectUserFeedback(
-        activeTask.taskId,
-        invokeDto.user_message,
-      );
-      return { taskId: activeTask.taskId };
-    }
 
     // Ensure a ChatSession exists for this session_id and handle context
     const existingSession = await this.prisma.chatSession.findUnique({
@@ -385,61 +366,43 @@ export class AgentStreamingController {
     return { taskId: task.taskId };
   }
 
-  /**
-   * Every message carries its sequence id. A client that reconnects passes the
-   * last id it saw as `after` (or `Last-Event-ID`) and gets only what came
-   * later. A `ping` every 15 s keeps proxies from cutting an idle stream.
-   */
-  @Sse(':taskId/stream/:token')
-  @UseGuards(SseAuthGuard)
-  stream(
-    @Req() req: AuthenticatedRequest & Request,
-    @Param('taskId') taskId: string,
-    @Param('token') _token: string,
-    @Query('after') after?: string,
-  ): Observable<SseMessage> {
-    const task = this.taskManagementService.getTask(taskId);
-    const seen = Number.parseInt(
-      after ?? (req.headers['last-event-id'] as string | undefined) ?? '',
-      10,
-    );
-    const afterSeq = Number.isSafeInteger(seen) && seen > 0 ? seen : 0;
-
-    req.on('close', () => {
-      this.logger.log(`Client disconnected from task stream: ${taskId}`);
-    });
-
-    return new Observable<SseMessage>((subscriber) => {
-      // A ping repeats the last id, so it never moves the client's position
-      let lastId = String(afterSeq);
-      const heartbeat = setInterval(() => {
-        subscriber.next({
-          type: 'message',
-          id: lastId,
-          data: JSON.stringify({ event: 'ping', data: {} }),
-        });
-      }, SSE_HEARTBEAT_MS);
-      const events = task.stream.events(afterSeq).subscribe({
-        next: ({ id, data }) => {
-          lastId = String(id);
-          subscriber.next({ type: 'message', id: lastId, data });
-        },
-        error: (error: unknown) => subscriber.error(error),
-        complete: () => subscriber.complete(),
-      });
-      return () => {
-        clearInterval(heartbeat);
-        events.unsubscribe();
-      };
-    });
-  }
-
   @Post(':taskId/cancel')
   async cancelTask(
+    @Req() req: AuthenticatedRequest,
     @Param('taskId') taskId: string,
   ): Promise<{ status: string }> {
-    await this.taskManagementService.cancelTask(taskId);
+    const auth0UserId = req.user?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new HttpException(
+        'User not authenticated',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+    await this.taskManagementService.cancelTask(taskId, auth0UserId);
     return { status: 'Cancellation requested' };
+  }
+
+  /**
+   * `EventSource` cannot send the login token, so the stream route takes this
+   * short-lived ticket in its URL instead (see AgentStreamController).
+   */
+  @Post(':taskId/stream-ticket')
+  async issueStreamTicket(
+    @Req() req: AuthenticatedRequest,
+    @Param('taskId') taskId: string,
+  ): Promise<{ ticket: string }> {
+    const auth0UserId = req.user?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new HttpException(
+        'User not authenticated',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+    const ticket = await this.taskManagementService.issueStreamTicket(
+      taskId,
+      auth0UserId,
+    );
+    return { ticket };
   }
 
   private async executeAgent(

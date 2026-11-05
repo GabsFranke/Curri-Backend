@@ -8,7 +8,8 @@ describe('LangGraphCheckpointerService', () => {
   let order: string[];
   let saver: { setup: jest.Mock; end: jest.Mock };
   let logger: { log: jest.Mock; error: jest.Mock };
-  let fromConnString: jest.SpyInstance;
+  // The PostgresSaver each test set up, with the pool it was built on
+  let built: { pool: { options: { connectionString?: string; max?: number } } };
 
   const compile = (): Promise<TestingModule> =>
     Test.createTestingModule({
@@ -32,9 +33,16 @@ describe('LangGraphCheckpointerService', () => {
       }),
     };
     logger = { log: jest.fn(), error: jest.fn() };
-    fromConnString = jest
-      .spyOn(PostgresSaver, 'fromConnString')
-      .mockReturnValue(saver as unknown as PostgresSaver);
+    // The real class on a real, lazy pool: only what touches the database is replaced
+    jest.spyOn(PostgresSaver.prototype, 'setup').mockImplementation(function (
+      this: PostgresSaver,
+    ) {
+      built = this as unknown as typeof built;
+      return saver.setup() as Promise<void>;
+    });
+    jest
+      .spyOn(PostgresSaver.prototype, 'end')
+      .mockImplementation(() => saver.end() as Promise<void>);
   });
 
   afterEach(() => {
@@ -46,9 +54,17 @@ describe('LangGraphCheckpointerService', () => {
 
     await service.getCheckpointer();
 
-    expect(fromConnString).toHaveBeenCalledWith(
+    expect(built.pool.options.connectionString).toBe(
       'postgresql://test:test@localhost:5432/db?uselibpqcompat=true',
     );
+  });
+
+  it('caps its pool at 5 connections, below the default of 10', async () => {
+    const service = (await compile()).get(LangGraphCheckpointerService);
+
+    await service.getCheckpointer();
+
+    expect(built.pool.options.max).toBe(5);
   });
 
   it('ends its pool on app.close() only after the HTTP server closed, so an agent chat stream still served keeps it', async () => {
@@ -82,7 +98,7 @@ describe('LangGraphCheckpointerService', () => {
 
     await service.onApplicationShutdown();
 
-    expect(fromConnString).not.toHaveBeenCalled();
+    expect(saver.setup).not.toHaveBeenCalled();
     expect(saver.end).not.toHaveBeenCalled();
   });
 

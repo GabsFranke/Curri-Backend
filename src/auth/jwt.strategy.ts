@@ -8,11 +8,6 @@ import { JwksService } from './jwks.service';
 import type { Request } from 'express';
 import { LoggerService } from 'src/logger/logger.service';
 
-const fromUrl = (request: Request): string | null => {
-  const token = request?.params?.token;
-  return typeof token === 'string' && token ? token : null;
-};
-
 interface JwtHeader {
   kid?: string;
   alg?: string;
@@ -47,10 +42,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       'https://api.curri-ai.com';
 
     const jwtFromRequestFunction: JwtFromRequestFunction =
-      ExtractJwt.fromExtractors([
-        ExtractJwt.fromAuthHeaderAsBearerToken(),
-        fromUrl,
-      ]);
+      ExtractJwt.fromAuthHeaderAsBearerToken();
 
     super({
       secretOrKeyProvider: (
