@@ -42,3 +42,9 @@ jobs:
         run: npm run test
         env:
           NODE_OPTIONS: --no-inspect
+
+      # The only coverage of the page lock and the template check in a real browser.
+      - name: Test Backend in Chrome
+        run: npm run test:chrome
+        env:
+          NODE_OPTIONS: --no-inspect

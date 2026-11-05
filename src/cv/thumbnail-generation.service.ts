@@ -37,7 +37,7 @@ export class ThumbnailGenerationService {
         });
 
         this.logger.log('Generating CSS and setting page content...');
-        let finalCssString = '';
+        let finalCssString: string;
         try {
           finalCssString = this.styleGenerationService.generateCompleteCSS(
             styleVariables,

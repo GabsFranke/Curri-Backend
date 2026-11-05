@@ -21,7 +21,7 @@ export class PdfGenerationService {
     try {
       return await this.browserPool.withPage(async (page) => {
         this.logger.log('Generating CSS and setting page content...');
-        let finalCssString = '';
+        let finalCssString: string;
         try {
           finalCssString = this.styleGenerationService.generatePdfCSS(
             styleVariables,
