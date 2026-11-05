@@ -7,6 +7,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { TaskEventStream } from './task-event-stream';
+import { TaskEventLogService } from './task-event-log.service';
 import { AgentTask, TaskStatus, ActiveTaskInfo } from './task.interface';
 import { PrismaService } from 'src/database/prisma.service';
 import { Prisma } from '@prisma/client';
@@ -21,6 +22,7 @@ const cvIdOfPayload = (payload: Prisma.JsonValue | null): string | null => {
 };
 
 const ACTIVE: TaskStatus[] = ['pending', 'running'];
+const ENDED: TaskStatus[] = ['completed', 'failed', 'cancelled', 'interrupted'];
 const isActive = (status: string): boolean =>
   (ACTIVE as string[]).includes(status);
 
@@ -49,6 +51,7 @@ export class TaskManagementService
   constructor(
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
+    private readonly eventLog: TaskEventLogService,
   ) {}
 
   async onModuleInit() {
@@ -121,6 +124,7 @@ export class TaskManagementService
     };
 
     this.activeTasks.set(task.taskId, task);
+    this.eventLog.track(task.taskId, stream);
     this.logger.log(`Task created and persisted: ${task.taskId}`);
     return task;
   }
@@ -195,6 +199,11 @@ export class TaskManagementService
       }
       task.status = status;
     } else {
+      // The events first: a reader on another instance stops at the status,
+      // and must have read every event by then
+      if (ENDED.includes(status)) {
+        await this.eventLog.flush();
+      }
       // Before the write, so the status check never reads an ended row under
       // a task still marked active here
       task.status = status;
@@ -379,6 +388,8 @@ export class TaskManagementService
       return;
     }
     try {
+      // Before the status, for the same reason as in updateTaskStatus
+      await this.eventLog.flush();
       await this.prisma.agentTask.updateMany({
         where: {
           id: { in: tasks.map((t) => t.taskId) },

@@ -31,6 +31,7 @@ describe('task event stream', () => {
       {
         getLocalTask: () => task,
       } as never,
+      { tail: jest.fn() } as never,
     );
   });
 

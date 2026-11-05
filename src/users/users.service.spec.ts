@@ -10,6 +10,7 @@ import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 
 // Mock PrismaService
 const mockPrismaService = {
+  $executeRaw: jest.fn(),
   appUser: {
     findUnique: jest.fn(),
     create: jest.fn(),
@@ -36,6 +37,7 @@ function userDataModelMocks() {
     'cvMetadata',
     'cvApplication',
     'chatSession',
+    'agentTask',
     'chatHistory',
     'subscription',
     'transaction',
@@ -159,6 +161,7 @@ describe('UsersService', () => {
     mockStorage.listFiles.mockResolvedValue([]);
     mockStorage.delete.mockResolvedValue(undefined);
     prisma.appUser.update.mockResolvedValue({});
+    prisma.$executeRaw.mockResolvedValue(0);
   });
 
   it('should be defined', () => {
@@ -712,6 +715,35 @@ describe('UsersService', () => {
       expect(
         mockCheckpointer.deleteThread.mock.invocationCallOrder[3],
       ).toBeLessThan(prisma.chatSession.deleteMany.mock.invocationCallOrder[0]);
+    });
+
+    it("deleteUser deletes the events of the user's chat runs before the session and user rows", async () => {
+      await service.deleteUser(auth0UserId);
+
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      const [sql, ...values] = prisma.$executeRaw.mock.calls[0] as [
+        string[],
+        ...unknown[],
+      ];
+      expect(sql.join('?')).toContain(
+        'DELETE FROM user_content.agent_task_events',
+      );
+      expect(values).toEqual([auth0UserId]);
+      const eventsDeleted = prisma.$executeRaw.mock.invocationCallOrder[0];
+      expect(eventsDeleted).toBeLessThan(
+        prisma.chatSession.deleteMany.mock.invocationCallOrder[0],
+      );
+      expect(eventsDeleted).toBeLessThan(
+        prisma.appUser.delete.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('deleteUser stops before the sessions and the user when the event delete fails', async () => {
+      prisma.$executeRaw.mockRejectedValue(new Error('db down'));
+
+      await expect(service.deleteUser(auth0UserId)).rejects.toThrow('db down');
+      expect(prisma.chatSession.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.appUser.delete).not.toHaveBeenCalled();
     });
 
     it('deleteUser does not open the checkpointer for a user with no sessions', async () => {

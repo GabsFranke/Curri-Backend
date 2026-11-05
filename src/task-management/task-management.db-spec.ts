@@ -22,6 +22,7 @@ import { prismaAdapter } from '../database/prisma-adapter';
 import type { PrismaService } from '../database/prisma.service';
 import type { LoggerService } from '../logger/logger.service';
 import { TaskManagementService } from './task-management.service';
+import { TaskEventLogService } from './task-event-log.service';
 
 jest.setTimeout(60_000);
 
@@ -44,8 +45,16 @@ describe('task management across instances (real database)', () => {
     debug: jest.fn(),
   } as unknown as LoggerService;
   // Two instances of the service on one database
-  const instanceA = new TaskManagementService(prisma, logger);
-  const instanceB = new TaskManagementService(prisma, logger);
+  const instanceA = new TaskManagementService(
+    prisma,
+    logger,
+    new TaskEventLogService(prisma, logger),
+  );
+  const instanceB = new TaskManagementService(
+    prisma,
+    logger,
+    new TaskEventLogService(prisma, logger),
+  );
 
   const users: string[] = [];
   const taskIds: string[] = [];

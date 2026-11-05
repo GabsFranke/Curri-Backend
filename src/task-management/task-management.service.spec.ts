@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { TaskManagementService } from './task-management.service';
 import type { PrismaService } from 'src/database/prisma.service';
 import type { LoggerService } from 'src/logger/logger.service';
+import type { TaskEventLogService } from './task-event-log.service';
 
 describe('TaskManagementService', () => {
   const prisma = {
@@ -16,6 +17,7 @@ describe('TaskManagementService', () => {
     },
   };
   const logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
+  const eventLog = { track: jest.fn(), flush: jest.fn() };
   let service: TaskManagementService;
 
   beforeEach(() => {
@@ -24,6 +26,7 @@ describe('TaskManagementService', () => {
     service = new TaskManagementService(
       prisma as unknown as PrismaService,
       logger as unknown as LoggerService,
+      eventLog as unknown as TaskEventLogService,
     );
   });
 
@@ -183,6 +186,53 @@ describe('TaskManagementService', () => {
         }),
       );
       expect(task.status).toBe('pending');
+    });
+  });
+
+  describe('events of a run', () => {
+    const startTask = async () => {
+      prisma.agentTask.create.mockResolvedValue(row({}, { status: 'pending' }));
+      return service.createTask('user-1', { session_id: 'session-1' });
+    };
+
+    it('tracks the stream of a new task for the event log', async () => {
+      const task = await startTask();
+
+      expect(eventLog.track).toHaveBeenCalledWith('task-1', task.stream);
+    });
+
+    it.each(['completed', 'failed', 'cancelled', 'interrupted'] as const)(
+      'flushes the events before it writes %s',
+      async (status) => {
+        await startTask();
+
+        await service.updateTaskStatus('task-1', status);
+
+        expect(eventLog.flush).toHaveBeenCalledTimes(1);
+        expect(eventLog.flush.mock.invocationCallOrder[0]).toBeLessThan(
+          prisma.agentTask.update.mock.invocationCallOrder[0],
+        );
+      },
+    );
+
+    it('does not flush for running, and not for a task that is not here', async () => {
+      await startTask();
+      await service.updateTaskStatus('task-1', 'running');
+      prisma.agentTask.findUnique.mockResolvedValue(null);
+      await service.updateTaskStatus('other-task', 'completed');
+
+      expect(eventLog.flush).not.toHaveBeenCalled();
+    });
+
+    it('flushes at shutdown before it marks the tasks interrupted', async () => {
+      await startTask();
+
+      await service.beforeApplicationShutdown();
+
+      expect(eventLog.flush).toHaveBeenCalledTimes(1);
+      expect(eventLog.flush.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.agentTask.updateMany.mock.invocationCallOrder[0],
+      );
     });
   });
 

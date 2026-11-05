@@ -47,6 +47,20 @@ export class TaskEventStream extends ReplaySubject<string> {
     super.error(error);
   }
 
+  /** The id of the last event, 0 before the first. */
+  get lastId(): number {
+    return this.log.length;
+  }
+
+  get hasEnded(): boolean {
+    return this.ended !== undefined;
+  }
+
+  /** The data of the events with ids `first` to `last`. */
+  dataBetween(first: number, last: number): string[] {
+    return this.log.slice(first - 1, last).map((event) => event.data);
+  }
+
   /** The events with an id above `after`, then the live ones, until the task ends. */
   events(after = 0): Observable<SequencedEvent> {
     return new Observable<SequencedEvent>((subscriber) => {

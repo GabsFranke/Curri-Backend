@@ -631,6 +631,20 @@ export class UsersService {
         }
       }
 
+      // Delete the shared event log of the user's chat runs. It has no foreign
+      // key to the task rows, so nothing else removes it.
+      await this.prisma.$executeRaw`
+        DELETE FROM user_content.agent_task_events
+        WHERE task_id IN (
+          SELECT id FROM user_content.agent_tasks
+          WHERE auth0_user_id = ${auth0UserId})`;
+
+      // Delete the chat runs. Their session key restricts, so they go before
+      // the sessions, or every user who has chatted cannot be deleted.
+      await this.prisma.agentTask.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
+
       // Delete chat history
       await this.prisma.chatHistory.deleteMany({
         where: { auth0_user_id: auth0UserId },

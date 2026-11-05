@@ -1,9 +1,11 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { Observable, of } from 'rxjs';
 import request from 'supertest';
 import { AgentStreamController } from '../agent-stream.controller';
 import { TaskManagementService } from '../../../task-management/task-management.service';
 import { TaskEventStream } from '../../../task-management/task-event-stream';
+import { TaskEventLogService } from '../../../task-management/task-event-log.service';
 import { LoggerService } from '../../../logger/logger.service';
 
 // Through real HTTP, to see the status a refused client gets and that the route
@@ -15,6 +17,7 @@ describe('GET agent/tasks/:taskId/stream/:ticket', () => {
     acceptsStreamTicket: jest.fn(),
     getLocalTask: jest.fn(),
   };
+  const eventLog = { tail: jest.fn() };
   let app: INestApplication;
 
   beforeAll(async () => {
@@ -22,6 +25,7 @@ describe('GET agent/tasks/:taskId/stream/:ticket', () => {
       controllers: [AgentStreamController],
       providers: [
         { provide: TaskManagementService, useValue: taskManagement },
+        { provide: TaskEventLogService, useValue: eventLog },
         {
           provide: LoggerService,
           useValue: { log: jest.fn(), warn: jest.fn() },
@@ -43,6 +47,18 @@ describe('GET agent/tasks/:taskId/stream/:ticket', () => {
     jest.resetAllMocks();
   });
 
+  const readStream = (url: string, headers: Record<string, string> = {}) =>
+    request(app.getHttpServer())
+      .get(url)
+      .set(headers)
+      .buffer(true)
+      .parse((res, callback) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => (text += chunk));
+        res.on('end', () => callback(null, text));
+      });
+
   it('is a 404 for a ticket that is not accepted', async () => {
     taskManagement.acceptsStreamTicket.mockResolvedValue(false);
 
@@ -59,20 +75,40 @@ describe('GET agent/tasks/:taskId/stream/:ticket', () => {
     expect(taskManagement.getLocalTask).not.toHaveBeenCalled();
   });
 
-  it('answers a task that is not running here the same way, for now', async () => {
+  it('streams a task that is not running here from the event log, from the id after `after`', async () => {
     taskManagement.acceptsStreamTicket.mockResolvedValue(true);
     taskManagement.getLocalTask.mockReturnValue(undefined);
-
-    const rejected = await request(app.getHttpServer()).get(
-      '/agent/tasks/task-1/stream/ticket',
-    );
-    taskManagement.acceptsStreamTicket.mockResolvedValue(false);
-    const unknown = await request(app.getHttpServer()).get(
-      '/agent/tasks/task-1/stream/ticket',
+    eventLog.tail.mockReturnValue(
+      of(
+        { id: 4, data: JSON.stringify({ event: 'd', data: {} }) },
+        { id: 5, data: JSON.stringify({ event: 'e', data: {} }) },
+      ),
     );
 
-    expect(rejected.status).toBe(404);
-    expect(rejected.body).toEqual(unknown.body);
+    const response = await readStream(
+      '/agent/tasks/task-1/stream/ticket?after=3',
+    );
+
+    expect(response.status).toBe(200);
+    expect(eventLog.tail).toHaveBeenCalledWith('task-1', 3);
+    expect(response.body).toContain('id: 4');
+    expect(response.body).toContain('id: 5');
+    expect(response.body).toContain('"event":"e"');
+  });
+
+  it('reads `Last-Event-ID` for the event log too, and ends the stream when the tail ends', async () => {
+    taskManagement.acceptsStreamTicket.mockResolvedValue(true);
+    taskManagement.getLocalTask.mockReturnValue(undefined);
+    eventLog.tail.mockReturnValue(
+      new Observable((subscriber) => subscriber.complete()),
+    );
+
+    const response = await readStream('/agent/tasks/task-1/stream/ticket', {
+      'Last-Event-ID': '7',
+    });
+
+    expect(response.status).toBe(200);
+    expect(eventLog.tail).toHaveBeenCalledWith('task-1', 7);
   });
 
   it('streams the events of a local task to a client with no Authorization header', async () => {
@@ -83,15 +119,9 @@ describe('GET agent/tasks/:taskId/stream/:ticket', () => {
     taskManagement.acceptsStreamTicket.mockResolvedValue(true);
     taskManagement.getLocalTask.mockReturnValue({ stream });
 
-    const response = await request(app.getHttpServer())
-      .get('/agent/tasks/task-1/stream/ticket?after=1')
-      .buffer(true)
-      .parse((res, callback) => {
-        let text = '';
-        res.setEncoding('utf8');
-        res.on('data', (chunk: string) => (text += chunk));
-        res.on('end', () => callback(null, text));
-      });
+    const response = await readStream(
+      '/agent/tasks/task-1/stream/ticket?after=1',
+    );
 
     expect(response.status).toBe(200);
     expect(response.headers['content-type']).toContain('text/event-stream');

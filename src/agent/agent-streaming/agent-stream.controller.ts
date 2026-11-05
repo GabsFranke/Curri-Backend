@@ -1,6 +1,5 @@
 import {
   Controller,
-  NotFoundException,
   Param,
   Query,
   Req,
@@ -11,6 +10,7 @@ import {
 import { Observable } from 'rxjs';
 import type { Request } from 'express';
 import { TaskManagementService } from 'src/task-management/task-management.service';
+import { TaskEventLogService } from 'src/task-management/task-event-log.service';
 import { LoggerService } from 'src/logger/logger.service';
 import { StreamTicketGuard } from './stream-ticket.guard';
 
@@ -26,6 +26,7 @@ export class AgentStreamController {
   constructor(
     private readonly logger: LoggerService,
     private readonly taskManagementService: TaskManagementService,
+    private readonly eventLog: TaskEventLogService,
   ) {}
 
   /**
@@ -40,15 +41,17 @@ export class AgentStreamController {
     @Param('taskId') taskId: string,
     @Query('after') after?: string,
   ): Observable<SseMessage> {
-    const task = this.taskManagementService.getLocalTask(taskId);
-    if (!task) {
-      throw new NotFoundException('Task not found.');
-    }
     const seen = Number.parseInt(
       after ?? (req.headers['last-event-id'] as string | undefined) ?? '',
       10,
     );
     const afterSeq = Number.isSafeInteger(seen) && seen > 0 ? seen : 0;
+
+    // Memory on the instance running the task, the shared table elsewhere
+    const local = this.taskManagementService.getLocalTask(taskId);
+    const source = local
+      ? local.stream.events(afterSeq)
+      : this.eventLog.tail(taskId, afterSeq);
 
     req.on('close', () => {
       this.logger.log(`Client disconnected from task stream: ${taskId}`);
@@ -64,7 +67,7 @@ export class AgentStreamController {
           data: JSON.stringify({ event: 'ping', data: {} }),
         });
       }, SSE_HEARTBEAT_MS);
-      const events = task.stream.events(afterSeq).subscribe({
+      const events = source.subscribe({
         next: ({ id, data }) => {
           lastId = String(id);
           subscriber.next({ type: 'message', id: lastId, data });

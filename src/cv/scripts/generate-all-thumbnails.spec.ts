@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { PrismaService } from '../../database/prisma.service';
 import { MatchQueueSweeper } from '../../jobs/dashboard/runs/match-queue.sweeper';
 import { TaskManagementService } from '../../task-management/task-management.service';
+import { TaskEventLogService } from '../../task-management/task-event-log.service';
 import { CvFacetBackfillService } from '../cv-facet-backfill.service';
 import { CvService } from '../cv.service';
 import { ScheduledCleanupService } from '../scheduled-cleanup.service';
@@ -47,6 +48,7 @@ describe('ThumbnailScriptModule', () => {
     // These run work on boot or on a timer, and would change production data
     for (const forbidden of [
       TaskManagementService,
+      TaskEventLogService,
       MatchQueueSweeper,
       ScheduledCleanupService,
       CvFacetBackfillService,
