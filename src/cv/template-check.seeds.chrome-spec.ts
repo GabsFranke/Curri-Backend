@@ -112,7 +112,7 @@ describe('template check on the seeded templates', () => {
   });
 
   it('finds every seed', () => {
-    expect(seedKeys).toHaveLength(11);
+    expect(seedKeys).toHaveLength(12);
     expect(Object.keys(KNOWN_GAPS).every((k) => seedKeys.includes(k))).toBe(
       true,
     );

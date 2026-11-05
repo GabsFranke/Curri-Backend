@@ -80,7 +80,7 @@ describe('Seed templates survive the render sanitizer', () => {
   const handlebarsService = new HandlebarsService();
 
   it('finds seed templates', () => {
-    expect(seedKeys.length).toBe(11);
+    expect(seedKeys.length).toBe(12);
   });
 
   describe.each(seedKeys)('%s', (seedKey) => {

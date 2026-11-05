@@ -380,8 +380,8 @@ describe('bindTemplateSource', () => {
       partsOf(loadSeed(key)).some(([, html]) => pathsIn(html).size > 0),
     );
 
-    it('finds the 8 hand-wired seeds among the 11', () => {
-      expect(seedKeys).toHaveLength(11);
+    it('finds the 8 hand-wired seeds among the 12', () => {
+      expect(seedKeys).toHaveLength(12);
       expect(handWired).toHaveLength(8);
     });
 
