@@ -167,7 +167,8 @@ describe('normalizePhoto', () => {
       .toBuffer();
     expect((await sharp(out).metadata()).width).toBe(1600);
     expect(out.length).toBe(atLastQuality.length);
-  });
+    // Six encodes of a large noise image: slow when the full suite shares the CPU.
+  }, 30_000);
 });
 
 describe('defaultFocusFor', () => {
