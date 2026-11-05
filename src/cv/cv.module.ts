@@ -27,7 +27,10 @@ import { TemplateCompositionService } from './template-composition.service';
 import { TemplateCheckService } from './template-check.service';
 import { TemplateWriteService } from './template-write.service';
 import { ThumbnailController } from './thumbnail.controller';
-import { UserPhotoController } from './user-photo.controller';
+import {
+  CvPhotoController,
+  UserPhotoController,
+} from './user-photo.controller';
 import { UserPhotoService } from './user-photo.service';
 import { CvFacetBackfillService } from './cv-facet-backfill.service';
 import { CvBulkService } from './cv-bulk.service';
@@ -54,6 +57,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     CvApplicationController,
     ThumbnailController,
     UserPhotoController,
+    CvPhotoController,
   ],
   providers: [
     TemplatesService,

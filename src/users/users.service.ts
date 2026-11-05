@@ -516,6 +516,13 @@ export class UsersService {
       const photo = user.photo_storage_key
         ? `data:image/jpeg;base64,${(await this.storage.read(user.photo_storage_key)).toString('base64')}`
         : null;
+      // Each photo key the CVs use, once, as a data URI
+      const cvPhotos: Record<string, string> = {};
+      for (const key of new Set(cvs.map((cv) => cv.photo_storage_key))) {
+        if (!key) continue;
+        cvPhotos[key] =
+          `data:image/jpeg;base64,${(await this.storage.read(key)).toString('base64')}`;
+      }
 
       return {
         exportDate: new Date().toISOString(),
@@ -532,6 +539,7 @@ export class UsersService {
         profile: profileVersions,
         profileArchive: profileArchive,
         cvs: cvs,
+        cvPhotos,
         applications: applications,
         chatHistory: chatSessions,
         subscription: subscription,
@@ -578,11 +586,15 @@ export class UsersService {
     try {
       // Delete in order to respect foreign key constraints
 
-      // The photo key goes first: a later failure then never leaves a key
-      // whose file is gone.
+      // The photo keys go first, on the user and on every CV: a later failure
+      // then never leaves a key whose file is gone.
       await this.prisma.appUser.update({
         where: { auth0_user_id: auth0UserId },
         data: { photo_storage_key: null },
+      });
+      await this.prisma.cvMetadata.updateMany({
+        where: { auth0_user_id: auth0UserId },
+        data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
       });
 
       // Delete every stored file of the user, under all three prefixes: the

@@ -515,6 +515,8 @@ model CvMetadata {
   status_before_archive          CvStatus?                   @map("status_before_archive") // the status an archive replaced, which restore puts back; null = restore to DRAFT
   seniority                      String?                     @map("seniority") // 'intern' | 'entry' | 'mid' | 'senior' | 'lead' | 'director' from job_title (classifySeniority); null = no job title
   role_category                  String?                     @map("role_category") // a ROLE_CATEGORIES value from the cached extraction of the posting Tailor CV wrote; null = none
+  photo_storage_key              String?                     @map("photo_storage_key") // the CV's own photo file in storage; null follows the profile photo
+  photo_focus                    Json?                       @map("photo_focus") // { x, y, zoom } framing of that photo; null means the default
 
   chat_session ChatSession?    @relation(fields: [chat_session_id], references: [id])
   applications CvApplication[]

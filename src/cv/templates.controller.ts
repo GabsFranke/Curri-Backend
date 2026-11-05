@@ -467,6 +467,7 @@ export class TemplatesController {
       templateId,
       req.user.auth0_user_id,
       body.data,
+      body.cvId,
     );
   }
 

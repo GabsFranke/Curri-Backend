@@ -39,10 +39,25 @@ describe('TemplatesService.renderTemplate and the photo', () => {
       about_me: { full_name: 'Ann', photo: 'https://evil.example/x.png' },
     });
 
-    expect(dataUriFor).toHaveBeenCalledWith(USER);
+    expect(dataUriFor).toHaveBeenCalledWith(USER, undefined);
     expect(html).toContain(`src="${UPLOAD}"`);
     expect(html).not.toContain('evil.example');
     expect(html).toContain('<b>Ann</b>');
+  });
+
+  it('asks for the photo of the CV the data is from', async () => {
+    const dataUriFor = jest.fn().mockResolvedValue(UPLOAD);
+    const { service } = build(dataUriFor);
+
+    const { html } = await service.renderTemplate(
+      't1',
+      USER,
+      { about_me: { full_name: 'Ann' } },
+      'cv-1',
+    );
+
+    expect(dataUriFor).toHaveBeenCalledWith(USER, 'cv-1');
+    expect(html).toContain(`src="${UPLOAD}"`);
   });
 
   it('shows the placeholder when the user has no photo', async () => {

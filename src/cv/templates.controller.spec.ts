@@ -443,6 +443,15 @@ describe('TemplatesController POST :templateId/render', () => {
 
       expect(dto.data).toBeUndefined();
     });
+
+    it('accepts a cvId that is a UUID, and rejects anything else', async () => {
+      const cvId = '6f1c2a3e-8b1d-4f55-9a53-1d2b3c4d5e6f';
+
+      expect((await validated({ data: {}, cvId })).cvId).toBe(cvId);
+      await expect(validated({ data: {}, cvId: 'cv-1' })).rejects.toThrow(
+        BadRequestException,
+      );
+    });
   });
 
   describe('sanitizing', () => {

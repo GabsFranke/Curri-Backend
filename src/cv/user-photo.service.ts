@@ -1,4 +1,9 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import sharp from 'sharp';
@@ -23,18 +28,34 @@ const CROP_MAX_BYTES = 180 * 1024;
 const QUALITIES = [82, 70, 55];
 const CACHE_LIMIT = 64;
 const DATA_URI_PREFIX = 'data:image/jpeg;base64,';
+const NO_PHOTO_TO_FRAME = 'There is no photo to frame';
 
 /** The point of the photo at the canvas centre (0 to 1), and the zoom (0.4 to 3; 1 covers the canvas). */
 export type PhotoFocus = { x: number; y: number; zoom: number };
 
 /** A new photo centres a little above its middle, where faces usually are. */
-export const DEFAULT_PHOTO_FOCUS: PhotoFocus = { x: 0.5, y: 0.38, zoom: 1 };
+const DEFAULT_FOCUS_Y = 0.38;
+
+/**
+ * The framing a photo starts with: zoom 1, centred across, a little above the
+ * middle down, held where the canvas stays covered when the photo is taller
+ * than the canvas at that scale.
+ */
+export function defaultFocusFor(width: number, height: number): PhotoFocus {
+  const scale = Math.max(CANVAS_WIDTH / width, CANVAS_HEIGHT / height);
+  const ph = height * scale;
+  const half = CANVAS_HEIGHT / 2 / ph;
+  const y =
+    ph > CANVAS_HEIGHT
+      ? Math.min(1 - half, Math.max(half, DEFAULT_FOCUS_Y))
+      : 0.5;
+  return { x: 0.5, y, zoom: 1 };
+}
 
 /**
  * Where the photo sits on the 640 by 800 canvas, in canvas px. `focus` is the
  * point of the photo at the canvas centre; zoom 1 means the photo just covers
- * the canvas. An axis the photo overfills stays covered, one it underfills
- * stays whole inside.
+ * the canvas. Nothing holds the photo back: any side it leaves bare is filled.
  */
 export function photoPlacement(
   width: number,
@@ -45,15 +66,9 @@ export function photoPlacement(
     Math.max(CANVAS_WIDTH / width, CANVAS_HEIGHT / height) * focus.zoom;
   const pw = width * scale;
   const ph = height * scale;
-  const place = (at: number, size: number, canvas: number) => {
-    const start = canvas / 2 - at * size;
-    return size >= canvas
-      ? Math.min(0, Math.max(canvas - size, start))
-      : Math.min(canvas - size, Math.max(0, start));
-  };
   return {
-    left: place(focus.x, pw, CANVAS_WIDTH),
-    top: place(focus.y, ph, CANVAS_HEIGHT),
+    left: CANVAS_WIDTH / 2 - focus.x * pw,
+    top: CANVAS_HEIGHT / 2 - focus.y * ph,
     width: pw,
     height: ph,
   };
@@ -62,7 +77,8 @@ export function photoPlacement(
 /**
  * The stored photo placed on a 640 by 800 canvas by its focus, the JPEG the
  * templates print. Gaps around a zoomed-out photo show the same photo,
- * covering the canvas and blurred.
+ * covering the canvas and blurred. A photo that spills over one side and leaves
+ * a gap on another gets both.
  */
 export function framePhoto(jpeg: Buffer, focus: PhotoFocus): Promise<Buffer> {
   return oneAtATime(async () => {
@@ -192,7 +208,26 @@ async function normalize(input: Buffer): Promise<Buffer> {
   }
 }
 
-/** The user's CV photo: one file in storage, its key on the user's row. */
+type StoredPhoto = { key: string; focus: PhotoFocus | null };
+
+type PhotoView = {
+  photo: string | null;
+  original: string | null;
+  focus: PhotoFocus | null;
+};
+
+/** The columns a CV takes to hold the profile's photo as its own. */
+export type PhotoColumns = {
+  photo_storage_key: string;
+  photo_focus: Prisma.InputJsonValue | Prisma.NullTypes.DbNull;
+};
+
+/**
+ * CV photos: files in storage, a key and a framing on the user's row (the
+ * profile photo) and on each CV's row. A CV shows its own photo, else the
+ * profile's. Files are immutable and each upload has a new key, so rows share
+ * a key; a file goes when no row of the user uses it.
+ */
 @Injectable()
 export class UserPhotoService {
   /** Keyed by file key (the file) or key and focus (its frame); neither changes content, so no invalidation. */
@@ -208,112 +243,296 @@ export class UserPhotoService {
     userId: string,
     buffer: Buffer,
   ): Promise<{ photo_storage_key: string }> {
-    const jpeg = await normalizePhoto(buffer);
-    const key = `users/${sanitizeUserIdForStorage(userId)}/photos/${randomUUID()}.jpg`;
-    await this.storage.upload(jpeg, key, 'image/jpeg');
+    const key = await this.storeFile(userId, buffer);
     const previous = await this.currentKey(userId);
     await this.prisma.appUser.update({
       where: { auth0_user_id: userId },
       data: { photo_storage_key: key, photo_focus: Prisma.DbNull },
     });
-    await this.clearRenders(userId);
-    await this.deleteFile(previous);
+    await this.clearRenders(userId, { followersOnly: true });
+    await this.releaseFile(userId, previous);
     return { photo_storage_key: key };
   }
 
-  async remove(userId: string): Promise<void> {
+  /**
+   * Removes the profile photo. CVs keep their own copies, unless `everywhere`:
+   * then every CV of the user loses its own photo too.
+   */
+  async remove(userId: string, everywhere = false): Promise<void> {
     const key = await this.currentKey(userId);
+    let cvKeys: string[] = [];
     if (key) {
       await this.prisma.appUser.update({
         where: { auth0_user_id: userId },
         data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
       });
     }
+    if (everywhere) {
+      const own = { auth0_user_id: userId, photo_storage_key: { not: null } };
+      const cvs = await this.prisma.cvMetadata.findMany({
+        where: own,
+        select: { photo_storage_key: true },
+      });
+      cvKeys = cvs.map((cv) => cv.photo_storage_key as string);
+      await this.prisma.cvMetadata.updateMany({
+        where: own,
+        data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
+      });
+    }
     // Always, so a retry after a failed clear still clears
-    await this.clearRenders(userId);
-    await this.deleteFile(key);
+    await this.clearRenders(userId, { followersOnly: !everywhere });
+    for (const k of new Set([key, ...cvKeys])) {
+      await this.releaseFile(userId, k);
+    }
   }
 
   /**
-   * Saves how the photo is framed. The stored PDFs and thumbnails show the old
-   * framing, so they go as they do on a photo change.
+   * Saves how the profile photo is framed. The stored PDFs and thumbnails of
+   * the CVs following it show the old framing, so they go as they do on a
+   * photo change.
    * @throws BadRequestException when the user has no photo.
    */
   async setFocus(userId: string, focus: PhotoFocus): Promise<void> {
     if (!(await this.currentKey(userId))) {
-      throw new BadRequestException('There is no photo to frame');
+      throw new BadRequestException(NO_PHOTO_TO_FRAME);
     }
     await this.prisma.appUser.update({
       where: { auth0_user_id: userId },
       data: { photo_focus: focus },
     });
-    await this.clearRenders(userId);
+    await this.clearRenders(userId, { followersOnly: true });
   }
 
   /**
-   * The photo cropped to its focus as a data URI, null when the user has none.
+   * Sets the CV's own photo, with the default framing. A user without a
+   * profile photo gets this one as theirs too, the starting point for CVs
+   * made later.
+   * @throws NotFoundException when the CV is not the user's.
+   */
+  async uploadForCv(
+    userId: string,
+    cvId: string,
+    buffer: Buffer,
+  ): Promise<{ photo_storage_key: string }> {
+    const cv = await this.ownedCv(userId, cvId);
+    const key = await this.storeFile(userId, buffer);
+    await this.prisma.cvMetadata.update({
+      where: { id: cvId, auth0_user_id: userId },
+      data: { photo_storage_key: key, photo_focus: Prisma.DbNull },
+    });
+    const adopted = await this.prisma.appUser.updateMany({
+      where: { auth0_user_id: userId, photo_storage_key: null },
+      data: { photo_storage_key: key, photo_focus: Prisma.DbNull },
+    });
+    await this.clearRenders(userId, { cvId });
+    // CVs without a photo of their own now show this one
+    if (adopted.count > 0) {
+      await this.clearRenders(userId, { followersOnly: true });
+    }
+    await this.releaseFile(userId, cv.photo_storage_key);
+    return { photo_storage_key: key };
+  }
+
+  /**
+   * Frames the CV's photo. A CV that follows the profile photo takes it as its
+   * own first, so the framing reaches no other CV.
+   * @throws NotFoundException when the CV is not the user's.
+   * @throws BadRequestException when there is no photo to frame.
+   */
+  async setFocusForCv(
+    userId: string,
+    cvId: string,
+    focus: PhotoFocus,
+  ): Promise<void> {
+    const cv = await this.ownedCv(userId, cvId);
+    const key = cv.photo_storage_key ?? (await this.currentKey(userId));
+    if (!key) throw new BadRequestException(NO_PHOTO_TO_FRAME);
+    await this.prisma.cvMetadata.update({
+      where: { id: cvId, auth0_user_id: userId },
+      data: { photo_storage_key: key, photo_focus: focus },
+    });
+    await this.clearRenders(userId, { cvId });
+  }
+
+  /**
+   * Drops the CV's own photo and framing; it then shows the profile photo,
+   * or the placeholder.
+   * @throws NotFoundException when the CV is not the user's.
+   */
+  async removeForCv(userId: string, cvId: string): Promise<void> {
+    const cv = await this.ownedCv(userId, cvId);
+    if (cv.photo_storage_key) {
+      await this.prisma.cvMetadata.update({
+        where: { id: cvId, auth0_user_id: userId },
+        data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
+      });
+    }
+    // Always, so a retry after a failed clear still clears
+    await this.clearRenders(userId, { cvId });
+    await this.releaseFile(userId, cv.photo_storage_key);
+  }
+
+  /**
+   * The photo a CV prints as a data URI: its own, else the profile's, null
+   * when there is neither. A `cvId` that is not the user's counts as none.
    * @throws when the stored file cannot be read; callers decide what to do.
    */
-  async dataUriFor(userId: string): Promise<string | null> {
-    const stored = await this.stored(userId);
+  async dataUriFor(userId: string, cvId?: string): Promise<string | null> {
+    const { stored } = await this.resolve(userId, cvId);
     if (!stored) return null;
     return (await this.render(stored.key, stored.focus)).photo;
   }
 
   /**
    * What the editor needs: the cropped photo, the stored file whole, and the
-   * focus (the default when none is stored). All null without a photo.
+   * focus (the default for the photo when none is stored). All null without a
+   * photo.
    * @throws when the stored file cannot be read.
    */
-  async photoFor(userId: string): Promise<{
-    photo: string | null;
-    original: string | null;
-    focus: PhotoFocus | null;
-  }> {
-    const stored = await this.stored(userId);
-    if (!stored) return { photo: null, original: null, focus: null };
-    return {
-      ...(await this.render(stored.key, stored.focus)),
-      focus: stored.focus,
-    };
+  async photoFor(userId: string): Promise<PhotoView> {
+    return this.view((await this.resolve(userId)).stored);
   }
 
-  private async stored(
+  /**
+   * {@link photoFor} for a CV, with `own` saying the photo is the CV's own.
+   * @throws NotFoundException when the CV is not the user's.
+   */
+  async photoForCv(
     userId: string,
-  ): Promise<{ key: string; focus: PhotoFocus } | null> {
+    cvId: string,
+  ): Promise<PhotoView & { own: boolean }> {
+    await this.ownedCv(userId, cvId);
+    const { stored, own } = await this.resolve(userId, cvId);
+    return { ...(await this.view(stored)), own };
+  }
+
+  /**
+   * The columns that give a CV the profile's photo and framing as its own, or
+   * null when the user has no profile photo.
+   */
+  async profileColumns(userId: string): Promise<PhotoColumns | null> {
     const user = await this.prisma.appUser.findUnique({
       where: { auth0_user_id: userId },
       select: { photo_storage_key: true, photo_focus: true },
     });
     if (!user?.photo_storage_key) return null;
     return {
-      key: user.photo_storage_key,
-      focus: parseFocus(user.photo_focus) ?? DEFAULT_PHOTO_FOCUS,
+      photo_storage_key: user.photo_storage_key,
+      photo_focus: user.photo_focus === null ? Prisma.DbNull : user.photo_focus,
     };
   }
 
-  /** The stored file and its crop as data URIs; each is read or cut once. */
+  /**
+   * Deletes the file when no row of the user uses its key any more. A failure
+   * to count or to delete only logs.
+   */
+  async releaseFile(userId: string, key: string | null): Promise<void> {
+    if (!key) return;
+    try {
+      const where = { auth0_user_id: userId, photo_storage_key: key };
+      const [profile, cvs] = await Promise.all([
+        this.prisma.appUser.count({ where }),
+        this.prisma.cvMetadata.count({ where }),
+      ]);
+      if (profile + cvs > 0) return;
+      await this.storage.delete(key);
+    } catch (error) {
+      this.logger.warn(
+        `Could not delete file ${key}: ${getErrorMessage(error)}`,
+      );
+    }
+  }
+
+  private async view(stored: StoredPhoto | null): Promise<PhotoView> {
+    if (!stored) return { photo: null, original: null, focus: null };
+    return this.render(stored.key, stored.focus);
+  }
+
+  /** The CV's own photo, else the profile's, each with the framing stored beside its key. */
+  private async resolve(
+    userId: string,
+    cvId?: string,
+  ): Promise<{ stored: StoredPhoto | null; own: boolean }> {
+    if (cvId) {
+      const cv = await this.prisma.cvMetadata.findUnique({
+        where: { id: cvId, auth0_user_id: userId },
+        select: { photo_storage_key: true, photo_focus: true },
+      });
+      if (cv?.photo_storage_key) {
+        return {
+          stored: {
+            key: cv.photo_storage_key,
+            focus: parseFocus(cv.photo_focus),
+          },
+          own: true,
+        };
+      }
+    }
+    const user = await this.prisma.appUser.findUnique({
+      where: { auth0_user_id: userId },
+      select: { photo_storage_key: true, photo_focus: true },
+    });
+    if (!user?.photo_storage_key) return { stored: null, own: false };
+    return {
+      stored: {
+        key: user.photo_storage_key,
+        focus: parseFocus(user.photo_focus),
+      },
+      own: false,
+    };
+  }
+
+  private async ownedCv(
+    userId: string,
+    cvId: string,
+  ): Promise<{ photo_storage_key: string | null }> {
+    const cv = await this.prisma.cvMetadata.findUnique({
+      where: { id: cvId, auth0_user_id: userId },
+      select: { photo_storage_key: true },
+    });
+    if (!cv) {
+      throw new NotFoundException(
+        `CV with ID ${cvId} not found for this user.`,
+      );
+    }
+    return cv;
+  }
+
+  private async storeFile(userId: string, buffer: Buffer): Promise<string> {
+    const jpeg = await normalizePhoto(buffer);
+    const key = `users/${sanitizeUserIdForStorage(userId)}/photos/${randomUUID()}.jpg`;
+    await this.storage.upload(jpeg, key, 'image/jpeg');
+    return key;
+  }
+
+  /**
+   * The stored file and its crop as data URIs; each is read or cut once. A
+   * photo without a stored focus gets the default for its size.
+   */
   private async render(
     key: string,
-    focus: PhotoFocus,
-  ): Promise<{ photo: string; original: string }> {
+    stored: PhotoFocus | null,
+  ): Promise<{ photo: string; original: string; focus: PhotoFocus }> {
     let original = this.cache.get(key);
     if (!original) {
       const bytes = await this.storage.read(key);
       original = `${DATA_URI_PREFIX}${bytes.toString('base64')}`;
       this.remember(key, original);
     }
+    const bytes = Buffer.from(original.slice(DATA_URI_PREFIX.length), 'base64');
+    let focus = stored;
+    if (!focus) {
+      const meta = await sharp(bytes).metadata();
+      focus = defaultFocusFor(meta.width ?? 1, meta.height ?? 1);
+    }
     const cropKey = `${key}|${focus.x}|${focus.y}|${focus.zoom}`;
     let photo = this.cache.get(cropKey);
     if (!photo) {
-      const framed = await framePhoto(
-        Buffer.from(original.slice(DATA_URI_PREFIX.length), 'base64'),
-        focus,
-      );
+      const framed = await framePhoto(bytes, focus);
       photo = `${DATA_URI_PREFIX}${framed.toString('base64')}`;
       this.remember(cropKey, photo);
     }
-    return { photo, original };
+    return { photo, original, focus };
   }
 
   private remember(key: string, uri: string): void {
@@ -343,17 +562,27 @@ export class UserPhotoService {
   }
 
   /**
-   * What was rendered with the old photo goes: on each CV of the user on a
+   * What was rendered with the old photo goes: on each CV in scope on a
    * photo template, the thumbnail and the exported PDF are dropped (row, then
    * file) and a finalized CV goes back to draft, as any change to it does.
-   * `updated_at` stays, so the list does not reorder. The list renders a new
-   * thumbnail for a CV without one; a render in flight is dropped when it
-   * saves, because it only writes over the key it read. A failed update
-   * throws, so the user can retry; a failed file delete only logs.
+   * The scope is one CV, the CVs without a photo of their own (the ones that
+   * follow the profile photo), or all of the user's. `updated_at` stays, so
+   * the list does not reorder. The list renders a new thumbnail for a CV
+   * without one; a render in flight is dropped when it saves, because it only
+   * writes over the key it read. A failed update throws, so the user can
+   * retry; a failed file delete only logs.
    */
-  private async clearRenders(userId: string): Promise<void> {
+  private async clearRenders(
+    userId: string,
+    scope: { cvId?: string; followersOnly?: boolean } = {},
+  ): Promise<void> {
     const cvs = await this.prisma.cvMetadata.findMany({
-      where: { auth0_user_id: userId, template: { has_photo_spot: true } },
+      where: {
+        auth0_user_id: userId,
+        template: { has_photo_spot: true },
+        ...(scope.cvId && { id: scope.cvId }),
+        ...(scope.followersOnly && { photo_storage_key: null }),
+      },
       select: {
         id: true,
         status: true,

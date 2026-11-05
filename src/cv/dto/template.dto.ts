@@ -220,6 +220,16 @@ export class RenderTemplateDto {
   @IsOptional()
   @IsObject()
   data?: Record<string, unknown>;
+
+  @ApiProperty({
+    required: false,
+    format: 'uuid',
+    description:
+      'The CV the data is from. Its own photo is printed, else the profile photo. A CV that is not yours is ignored.',
+  })
+  @IsOptional()
+  @IsUUID()
+  cvId?: string;
 }
 
 export class RenderedTemplateDto {

@@ -121,27 +121,36 @@ export class CvService {
   }
 
   /**
-   * Compiles with the user's photo, read only when the page shows a photo
-   * spot (a first compile with the placeholder tells). A user without a photo
-   * gets the placeholder result.
+   * Compiles with the CV's photo (its own, else the profile's), read only when
+   * the page shows a photo spot (a first compile with the placeholder tells).
+   * A CV without a photo gets the placeholder result. `usesPhoto` says a
+   * photo was printed.
    * @throws when the photo file cannot be read; callers decide what that means.
    */
   private async compileWithUserPhoto(
     auth0_user_id: string,
+    cvId: string,
     templateHtml: string,
     data: Record<string, unknown>,
-  ): Promise<Result<string, InternalServerErrorException>> {
+  ): Promise<
+    Result<{ html: string; usesPhoto: boolean }, InternalServerErrorException>
+  > {
     const placeholder = this.compileHtmlWithData(
       templateHtml,
       withPhoto(data, null),
     );
-    if (!placeholder.success || !placeholder.data.includes(PLACEHOLDER_PHOTO)) {
-      return placeholder;
-    }
-    const photo = await this.userPhotoService.dataUriFor(auth0_user_id);
-    return photo
-      ? this.compileHtmlWithData(templateHtml, withPhoto(data, photo))
-      : placeholder;
+    if (!placeholder.success) return placeholder;
+    const plain = { html: placeholder.data, usesPhoto: false };
+    if (!plain.html.includes(PLACEHOLDER_PHOTO)) return success(plain);
+    const photo = await this.userPhotoService.dataUriFor(auth0_user_id, cvId);
+    if (!photo) return success(plain);
+    const compiled = this.compileHtmlWithData(
+      templateHtml,
+      withPhoto(data, photo),
+    );
+    return compiled.success
+      ? success({ html: compiled.data, usesPhoto: true })
+      : compiled;
   }
 
   async getCvPreviewContent(
@@ -294,6 +303,8 @@ export class CvService {
           chat_session_id: chat_session_id,
           section_visibility: sectionVisibility,
           section_metadata: finalSectionMetadata,
+          // Starts from the profile photo, and keeps it if that changes
+          ...(await this.userPhotoService.profileColumns(auth0_user_id)),
         },
       });
       this.logger.log(
@@ -1233,10 +1244,17 @@ export class CvService {
         cvMetadata.template_id,
       );
 
+      // A CV without a photo of its own prints the profile photo; the export
+      // takes it as its own below, so a later profile change cannot move it
+      const profilePhoto = cvMetadata.photo_storage_key
+        ? null
+        : await this.userPhotoService.profileColumns(auth0_user_id);
+
       // A failed photo read throws to the catch below: the export must not
       // print the placeholder in place of the user's photo
       const compileResult = await this.compileWithUserPhoto(
         auth0_user_id,
+        cvId,
         composed.html,
         {
           ...(cvMetadata.preview_content as object),
@@ -1248,7 +1266,7 @@ export class CvService {
       if (!compileResult.success) {
         return failure(compileResult.error);
       }
-      const finalHtml = compileResult.data;
+      const finalHtml = compileResult.data.html;
       // Asks the rendered output, so a hidden section or a stale column
       // cannot give a wrong answer
       if (finalHtml.includes(PLACEHOLDER_PHOTO)) {
@@ -1356,6 +1374,7 @@ export class CvService {
         data: {
           pdf_storage_location_key: uploadResult.path,
           status: 'FINALIZED',
+          ...(compileResult.data.usesPhoto && profilePhoto),
         },
       });
 
@@ -1784,6 +1803,12 @@ export class CvService {
         where: { id: cvId, auth0_user_id },
       });
 
+      // The photo file goes with the last CV or profile that uses it
+      await this.userPhotoService.releaseFile(
+        auth0_user_id,
+        cvMetadata.photo_storage_key,
+      );
+
       this.logger.log(`Successfully deleted CV metadata for ID: ${cvId}`);
       return success(undefined); // void success
     } catch (error) {
@@ -2040,6 +2065,11 @@ export class CvService {
             originalCv.section_metadata === null
               ? Prisma.JsonNull
               : originalCv.section_metadata,
+          photo_storage_key: originalCv.photo_storage_key,
+          photo_focus:
+            originalCv.photo_focus === null
+              ? Prisma.DbNull
+              : originalCv.photo_focus,
         },
       });
 
@@ -2168,6 +2198,7 @@ export class CvService {
       // Compile HTML with CV data; a failed photo read fails the generation
       const compileResult = await this.compileWithUserPhoto(
         auth0_user_id,
+        cvId,
         composed.html,
         {
           ...(cvWithTemplate.preview_content as object),
@@ -2181,7 +2212,7 @@ export class CvService {
         return failure(compileResult.error);
       }
 
-      const compiledHtml = compileResult.data;
+      const compiledHtml = compileResult.data.html;
 
       // Merge base template styles with CV-specific overrides
       const baseStyles = composed.variables;

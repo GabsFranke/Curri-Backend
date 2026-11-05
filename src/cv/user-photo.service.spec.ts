@@ -1,11 +1,11 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import sharp from 'sharp';
 import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 import {
-  DEFAULT_PHOTO_FOCUS,
   UserPhotoService,
+  defaultFocusFor,
   framePhoto,
   normalizePhoto,
   oneAtATime,
@@ -170,6 +170,44 @@ describe('normalizePhoto', () => {
   });
 });
 
+describe('defaultFocusFor', () => {
+  it('holds a 600 by 800 photo where the canvas stays covered: 400 / 853.33', () => {
+    const focus = defaultFocusFor(600, 800);
+
+    expect(focus.x).toBe(0.5);
+    expect(focus.y).toBeCloseTo(0.46875, 5);
+    expect(focus.zoom).toBe(1);
+  });
+
+  it('keeps 0.38 for a photo tall enough: 300 by 900 is 1920 px, limit 0.2083', () => {
+    expect(defaultFocusFor(300, 900)).toEqual({ x: 0.5, y: 0.38, zoom: 1 });
+  });
+
+  it('holds 640 by 1000 at 0.4, the lower limit for 1000 px', () => {
+    expect(defaultFocusFor(640, 1000).y).toBeCloseTo(0.4, 5);
+  });
+
+  it('centres a photo that is not taller than the canvas', () => {
+    expect(defaultFocusFor(100, 100)).toEqual({ x: 0.5, y: 0.5, zoom: 1 });
+    expect(defaultFocusFor(1600, 1000)).toEqual({ x: 0.5, y: 0.5, zoom: 1 });
+  });
+
+  it('leaves no gap at the top and bottom', () => {
+    for (const [w, h] of [
+      [600, 800],
+      [640, 1000],
+      [300, 900],
+      [500, 500],
+    ]) {
+      const r = photoPlacement(w, h, defaultFocusFor(w, h));
+      expect(r.top).toBeLessThanOrEqual(1e-9);
+      expect(r.top + r.height).toBeGreaterThanOrEqual(800 - 1e-9);
+      expect(r.left).toBeLessThanOrEqual(1e-9);
+      expect(r.left + r.width).toBeGreaterThanOrEqual(640 - 1e-9);
+    }
+  });
+});
+
 describe('photoPlacement', () => {
   const place = (w: number, h: number, x: number, y: number, zoom: number) =>
     photoPlacement(w, h, { x, y, zoom });
@@ -183,9 +221,16 @@ describe('photoPlacement', () => {
     expect(r.top).toBeCloseTo(-26.67, 2);
   });
 
-  it('clamps the top edge to the canvas', () => {
-    expect(place(600, 800, 0.5, 0, 1).top).toBeCloseTo(0, 2);
-    expect(place(600, 800, 0.5, 1, 1).top).toBeCloseTo(-53.33, 2);
+  it('moves sideways at zoom 1 although the photo fits the width: left = 320 - x * 640', () => {
+    expect(place(600, 800, 0.2, 0.5, 1).left).toBeCloseTo(192, 2);
+    expect(place(600, 800, 0.8, 0.5, 1).left).toBeCloseTo(-192, 2);
+    expect(place(600, 800, 0, 0.5, 1).left).toBeCloseTo(320, 2);
+    expect(place(600, 800, 1, 0.5, 1).left).toBeCloseTo(-320, 2);
+  });
+
+  it('moves up and down freely: top = 400 - y * 853.33', () => {
+    expect(place(600, 800, 0.5, 0, 1).top).toBeCloseTo(400, 2);
+    expect(place(600, 800, 0.5, 1, 1).top).toBeCloseTo(-453.33, 2);
   });
 
   it('keeps the whole photo inside, centred, at zoom 0.5', () => {
@@ -197,22 +242,22 @@ describe('photoPlacement', () => {
     expect(r.top).toBeCloseTo(186.67, 2);
   });
 
-  it('cannot drag a zoomed-out photo outside the canvas', () => {
+  it('puts the focus point under the frame centre at any zoom, edges included', () => {
     expect(place(600, 800, 0, 0.5, 0.5).left).toBeCloseTo(320, 2);
     expect(place(600, 800, 1, 0.5, 0.5).left).toBeCloseTo(0, 2);
-    expect(place(600, 800, 0.5, 0, 0.5).top).toBeCloseTo(373.33, 2);
-    expect(place(600, 800, 0.5, 1, 0.5).top).toBeCloseTo(0, 2);
+    expect(place(600, 800, 0.5, 0, 0.5).top).toBeCloseTo(400, 2);
+    expect(place(600, 800, 0.5, 1, 0.5).top).toBeCloseTo(-26.67, 2);
   });
 
-  it('places a landscape photo and clamps it to the canvas', () => {
+  it('places a landscape photo by its focus', () => {
     const centre = place(1600, 1000, 0.5, 0.5, 1);
     expect(centre.width).toBeCloseTo(1280, 2);
     expect(centre.height).toBeCloseTo(800, 2);
     expect(centre.left).toBeCloseTo(-320, 2);
     expect(centre.top).toBeCloseTo(0, 2);
     expect(place(1600, 1000, 0.25, 0.5, 1).left).toBeCloseTo(0, 2);
-    expect(place(1600, 1000, 0, 0.5, 1).left).toBeCloseTo(0, 2);
-    expect(place(1600, 1000, 1, 0.5, 1).left).toBeCloseTo(-640, 2);
+    expect(place(1600, 1000, 0, 0.5, 1).left).toBeCloseTo(320, 2);
+    expect(place(1600, 1000, 1, 0.5, 1).left).toBeCloseTo(-960, 2);
   });
 
   it('covers one axis and keeps the other whole when only one is underfilled', () => {
@@ -266,7 +311,7 @@ describe('framePhoto', () => {
 
   it('shows the left of a landscape photo when the focus is at its left', async () => {
     const out = await pixels(
-      await framePhoto(quadrants, { x: 0.25, y: 0.25, zoom: 1 }),
+      await framePhoto(quadrants, { x: 0.3, y: 0.25, zoom: 1 }),
     );
 
     // Covers 240 of the 400 photo px: red on top, blue below, green in the last 40
@@ -338,6 +383,76 @@ describe('framePhoto', () => {
       expect(cr).toBeGreaterThan(150);
       expect(cg).toBeLessThan(100);
       expect(cb).toBeLessThan(120);
+    }
+  });
+
+  it('moves a photo that fits the width sideways: left 192 leaves a blurred gap on the left and cuts the right', async () => {
+    // 600x800, red left half and blue right half; at zoom 1 it is 640 wide
+    const photo = await solid(600, 800, '#ff0000')
+      .composite([
+        {
+          input: await solid(300, 800, '#0000ff').png().toBuffer(),
+          left: 300,
+          top: 0,
+        },
+      ])
+      .jpeg({ quality: 95 })
+      .toBuffer();
+    const placed = photoPlacement(600, 800, { x: 0.2, y: 0.5, zoom: 1 });
+    expect(placed.left).toBeCloseTo(192, 2);
+
+    const jpeg = await framePhoto(photo, { x: 0.2, y: 0.5, zoom: 1 });
+    const out = await pixels(jpeg);
+
+    expect([out.width, out.height]).toEqual([640, 800]);
+    // The gap, 0 to 192: the blurred copy of the photo, red on its left
+    const [gr, , gb] = out.at(40, 400);
+    expect(gr).toBeGreaterThan(200);
+    expect(gb).toBeLessThan(60);
+    // The photo from 192; its red/blue edge is at 192 + 320 = 512
+    expect(out.at(400, 400)[0]).toBeGreaterThan(200);
+    expect(out.at(400, 400)[2]).toBeLessThan(60);
+    // Blue to the right edge: the photo runs past it and is cut off
+    expect(out.at(630, 400)[2]).toBeGreaterThan(200);
+    expect(out.at(630, 400)[0]).toBeLessThan(60);
+  });
+
+  it('moves a photo down: focus y 0 puts its top edge at row 400', async () => {
+    // 600x800, green top half and red bottom half
+    const photo = await solid(600, 800, '#ff0000')
+      .composite([
+        {
+          input: await solid(600, 400, '#00ff00').png().toBuffer(),
+          left: 0,
+          top: 0,
+        },
+      ])
+      .jpeg({ quality: 95 })
+      .toBuffer();
+
+    const out = await pixels(
+      await framePhoto(photo, { x: 0.5, y: 0, zoom: 1 }),
+    );
+
+    expect([out.width, out.height]).toEqual([640, 800]);
+    // The photo's first 375 rows (green) fill rows 400 to 800
+    expect(out.at(320, 700)[1]).toBeGreaterThan(200);
+    expect(out.at(320, 700)[0]).toBeLessThan(60);
+    expect(out.at(320, 405)[1]).toBeGreaterThan(200);
+  });
+
+  it('is exactly 640 by 800 when the photo spills over one side and leaves a gap on the other', async () => {
+    const tall = await solid(300, 900).jpeg().toBuffer();
+    for (const focus of [
+      { x: 0.1, y: 0.9, zoom: 1 },
+      { x: 1, y: 0, zoom: 0.4 },
+      { x: 0, y: 1, zoom: 3 },
+      { x: 0.9, y: 0.05, zoom: 0.7 },
+    ]) {
+      for (const photo of [quadrants, tall]) {
+        const meta = await sharp(await framePhoto(photo, focus)).metadata();
+        expect([meta.width, meta.height]).toEqual([640, 800]);
+      }
     }
   });
 });
@@ -447,9 +562,13 @@ describe('UserPhotoService', () => {
   const PDF_PATH = 'users/auth0_user1/cvs/cv_May_2026.pdf';
   const UPDATED_AT = new Date('2026-01-02T03:04:05.000Z');
 
-  /** A CV row as `clearRenders` selects it. */
+  /** A CV row as `clearRenders` and the photo lookups read it. */
   const cvRow = (overrides: Record<string, unknown> = {}) => ({
     id: 'cv1',
+    auth0_user_id: USER,
+    has_photo_spot: true,
+    photo_storage_key: null as string | null,
+    photo_focus: null as unknown,
     status: 'PREVIEW_READY',
     status_before_archive: null,
     updated_at: UPDATED_AT,
@@ -458,6 +577,10 @@ describe('UserPhotoService', () => {
     ...overrides,
   });
 
+  type Where = Record<string, unknown>;
+  type Row = ReturnType<typeof cvRow>;
+
+  /** The user and CV tables in memory, answering the queries the service makes. */
   const setup = (
     initialKey: string | null = null,
     cvs: Array<Record<string, unknown>> = [cvRow()],
@@ -465,6 +588,38 @@ describe('UserPhotoService', () => {
   ) => {
     let storedKey = initialKey;
     let storedFocus: unknown = initialFocus;
+    const rows = cvs.map((cv) => ({ ...cvRow(), ...cv })) as Row[];
+    const fromData = (value: unknown) =>
+      value === Prisma.DbNull ? null : value;
+    const matches = (row: Row, where: Where) => {
+      if (where.id !== undefined && row.id !== where.id) return false;
+      if (
+        where.auth0_user_id !== undefined &&
+        row.auth0_user_id !== where.auth0_user_id
+      ) {
+        return false;
+      }
+      if (where.template && !row.has_photo_spot) return false;
+      if ('photo_storage_key' in where) {
+        const wanted = where.photo_storage_key;
+        const has = row.photo_storage_key !== null;
+        if (wanted === null) return !has;
+        if (typeof wanted === 'object') return has;
+        return row.photo_storage_key === wanted;
+      }
+      return true;
+    };
+    const apply = (row: Row, data: Where) => {
+      for (const [field, value] of Object.entries(data)) {
+        (row as Record<string, unknown>)[field] = fromData(value);
+      }
+    };
+    const setUser = (data: Where) => {
+      if (data.photo_storage_key !== undefined) {
+        storedKey = data.photo_storage_key as string | null;
+      }
+      if (data.photo_focus !== undefined) storedFocus = data.photo_focus;
+    };
     const prisma = {
       appUser: {
         findUnique: jest.fn(() =>
@@ -473,31 +628,58 @@ describe('UserPhotoService', () => {
             photo_focus: storedFocus,
           }),
         ),
-        update: jest.fn(
-          ({
-            data,
-          }: {
-            data: { photo_storage_key?: string | null; photo_focus?: unknown };
-          }) => {
-            if (data.photo_storage_key !== undefined) {
-              storedKey = data.photo_storage_key;
+        update: jest.fn(({ data }: { data: Where }) => {
+          setUser(data);
+          return Promise.resolve({});
+        }),
+        updateMany: jest.fn(
+          ({ where, data }: { where: Where; data: Where }) => {
+            if (where.photo_storage_key === null && storedKey !== null) {
+              return Promise.resolve({ count: 0 });
             }
-            if (data.photo_focus !== undefined) storedFocus = data.photo_focus;
-            return Promise.resolve({});
+            setUser(data);
+            return Promise.resolve({ count: 1 });
           },
+        ),
+        count: jest.fn(({ where }: { where: Where }) =>
+          Promise.resolve(
+            storedKey !== null && where.photo_storage_key === storedKey ? 1 : 0,
+          ),
         ),
       },
       cvMetadata: {
-        findMany: jest.fn(() => Promise.resolve(cvs)),
-        updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
+        findUnique: jest.fn(({ where }: { where: Where }) =>
+          Promise.resolve(
+            ((r) => (r ? { ...r } : null))(rows.find((r) => matches(r, where))),
+          ),
+        ),
+        findMany: jest.fn(({ where }: { where: Where }) =>
+          Promise.resolve(
+            rows.filter((r) => matches(r, where)).map((r) => ({ ...r })),
+          ),
+        ),
+        update: jest.fn(({ where, data }: { where: Where; data: Where }) => {
+          rows.filter((r) => matches(r, where)).forEach((r) => apply(r, data));
+          return Promise.resolve({});
+        }),
+        updateMany: jest.fn(
+          ({ where, data }: { where: Where; data: Where }) => {
+            const hit = rows.filter((r) => matches(r, where));
+            hit.forEach((r) => apply(r, data));
+            return Promise.resolve({ count: hit.length });
+          },
+        ),
+        count: jest.fn(({ where }: { where: Where }) =>
+          Promise.resolve(rows.filter((r) => matches(r, where)).length),
+        ),
       },
     };
     const storage = {
       upload: jest.fn((_b: Buffer, key: string) =>
         Promise.resolve({ path: `elsewhere/${key}`, url: 'https://x' }),
       ),
-      delete: jest.fn(() => Promise.resolve()),
-      read: jest.fn(() => Promise.resolve(jpeg)),
+      delete: jest.fn((_key: string) => Promise.resolve()),
+      read: jest.fn((_key: string) => Promise.resolve(jpeg)),
       getPathFromUrl: jest.fn((url: string) =>
         url.replace('https://files/', ''),
       ),
@@ -508,7 +690,9 @@ describe('UserPhotoService', () => {
       storage as never,
       logger as never,
     );
-    return { service, prisma, storage, logger };
+    const profile = () => ({ key: storedKey, focus: storedFocus });
+    const row = (id: string) => rows.find((r) => r.id === id) as Row;
+    return { service, prisma, storage, logger, profile, row };
   };
 
   /** What storage returns: a 100x100 photo, red on the left half, blue on the right. */
@@ -589,13 +773,17 @@ describe('UserPhotoService', () => {
       expect(prisma.cvMetadata.updateMany).not.toHaveBeenCalled();
     });
 
-    it('clears the renders of the CVs on photo templates only', async () => {
+    it('clears the renders of the CVs on photo templates that follow the profile only', async () => {
       const { service, prisma, storage } = setup();
 
       await service.upload(USER, jpeg);
 
       expect(prisma.cvMetadata.findMany).toHaveBeenCalledWith({
-        where: { auth0_user_id: USER, template: { has_photo_spot: true } },
+        where: {
+          auth0_user_id: USER,
+          template: { has_photo_spot: true },
+          photo_storage_key: null,
+        },
         select: {
           id: true,
           status: true,
@@ -903,7 +1091,7 @@ describe('UserPhotoService', () => {
       );
       expect(result.photo).toMatch(/^data:image\/jpeg;base64,/);
       expect(result.photo).not.toBe(result.original);
-      expect(result.focus).toEqual(DEFAULT_PHOTO_FOCUS);
+      expect(result.focus).toEqual({ x: 0.5, y: 0.5, zoom: 1 });
     });
 
     it('returns the stored focus', async () => {
@@ -968,7 +1156,11 @@ describe('UserPhotoService', () => {
 
       await service.upload(USER, jpeg);
 
-      expect((await service.photoFor(USER)).focus).toEqual(DEFAULT_PHOTO_FOCUS);
+      expect((await service.photoFor(USER)).focus).toEqual({
+        x: 0.5,
+        y: 0.5,
+        zoom: 1,
+      });
     });
 
     it('remove resets the stored focus', async () => {
@@ -983,6 +1175,456 @@ describe('UserPhotoService', () => {
       expect(prisma.appUser.update).toHaveBeenCalledWith({
         where: { auth0_user_id: USER },
         data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
+      });
+    });
+  });
+
+  describe('a photo per CV', () => {
+    const P = `${KEY_PREFIX}profile.jpg`;
+    const A = `${KEY_PREFIX}a.jpg`;
+    const THUMB2_URL =
+      'https://files/thumbnails/auth0_user1/cvs/cv-cv2-abc123.webp';
+    const THUMB2_PATH = 'thumbnails/auth0_user1/cvs/cv-cv2-abc123.webp';
+    const PDF2_PATH = 'users/auth0_user1/cvs/cv2.pdf';
+    const profileFocus = { x: 0.1, y: 0.2, zoom: 1.2 };
+    const ownFocus = { x: 0.7, y: 0.8, zoom: 2 };
+    const finalized = (id: string, overrides: Record<string, unknown> = {}) =>
+      cvRow({
+        id,
+        status: 'FINALIZED',
+        thumbnail_storage_location_key: id === 'cv2' ? THUMB2_URL : THUMB_URL,
+        pdf_storage_location_key: id === 'cv2' ? PDF2_PATH : PDF_PATH,
+        ...overrides,
+      });
+    /** Never touched: its renders, status and photo are as they were. */
+    const untouched = (cv: ReturnType<typeof cvRow>, key: string | null) => {
+      expect(cv.photo_storage_key).toBe(key);
+      expect(cv.status).toBe('FINALIZED');
+      expect(cv.thumbnail_storage_location_key).toBe(THUMB2_URL);
+      expect(cv.pdf_storage_location_key).toBe(PDF2_PATH);
+    };
+
+    describe('what a CV shows', () => {
+      const rows = () => [
+        cvRow({ id: 'cv1', photo_storage_key: A, photo_focus: ownFocus }),
+        cvRow({ id: 'cv2' }),
+        cvRow({ id: 'cv3', photo_storage_key: A }),
+      ];
+
+      it('shows its own photo with its own focus before the profile photo', async () => {
+        const { service, storage } = setup(P, rows(), profileFocus);
+
+        const result = await service.photoForCv(USER, 'cv1');
+
+        expect(result.own).toBe(true);
+        expect(result.focus).toEqual(ownFocus);
+        expect(storage.read).toHaveBeenCalledWith(A);
+        expect(storage.read).not.toHaveBeenCalledWith(P);
+      });
+
+      it('shows the profile photo and focus when it has none of its own', async () => {
+        const { service, storage } = setup(P, rows(), profileFocus);
+
+        const result = await service.photoForCv(USER, 'cv2');
+
+        expect(result.own).toBe(false);
+        expect(result.focus).toEqual(profileFocus);
+        expect(storage.read).toHaveBeenCalledWith(P);
+      });
+
+      it('uses the default focus, not the profile focus, for an own photo without one', async () => {
+        const { service } = setup(P, rows(), profileFocus);
+
+        const result = await service.photoForCv(USER, 'cv3');
+
+        expect(result.own).toBe(true);
+        expect(result.focus).toEqual({ x: 0.5, y: 0.5, zoom: 1 });
+      });
+
+      it('shows the placeholder (no photo) with neither', async () => {
+        const { service, storage } = setup(null, rows().slice(1, 2));
+
+        await expect(service.photoForCv(USER, 'cv2')).resolves.toEqual({
+          photo: null,
+          original: null,
+          focus: null,
+          own: false,
+        });
+        await expect(service.dataUriFor(USER, 'cv2')).resolves.toBeNull();
+        expect(storage.read).not.toHaveBeenCalled();
+      });
+
+      it('prints the own photo through dataUriFor', async () => {
+        const { service, storage } = setup(P, rows(), profileFocus);
+
+        await service.dataUriFor(USER, 'cv1');
+        expect(storage.read).toHaveBeenLastCalledWith(A);
+        await service.dataUriFor(USER, 'cv2');
+        expect(storage.read).toHaveBeenLastCalledWith(P);
+      });
+    });
+
+    describe('replacing the photo of one CV', () => {
+      it('leaves another CV with the same photo untouched, key, focus, renders and status', async () => {
+        const { service, prisma, storage, profile, row } = setup(P, [
+          finalized('cv1', { photo_storage_key: P, photo_focus: ownFocus }),
+          finalized('cv2', { photo_storage_key: P, photo_focus: ownFocus }),
+        ]);
+
+        const { photo_storage_key } = await service.uploadForCv(
+          USER,
+          'cv1',
+          jpeg,
+        );
+
+        const a = row('cv1');
+        expect(a.photo_storage_key).toBe(photo_storage_key);
+        expect(a.photo_focus).toBeNull();
+        expect(a.thumbnail_storage_location_key).toBeNull();
+        expect(a.pdf_storage_location_key).toBeNull();
+        expect(a.status).toBe('DRAFT');
+        const b = row('cv2');
+        untouched(b, P);
+        expect(b.photo_focus).toEqual(ownFocus);
+        expect(profile().key).toBe(P);
+        expect(prisma.cvMetadata.update).toHaveBeenCalledWith({
+          where: { id: 'cv1', auth0_user_id: USER },
+          data: { photo_storage_key, photo_focus: Prisma.DbNull },
+        });
+        expect(storage.delete).toHaveBeenCalledWith(THUMB_PATH);
+        expect(storage.delete).toHaveBeenCalledWith(PDF_PATH);
+        expect(storage.delete).not.toHaveBeenCalledWith(THUMB2_PATH);
+        expect(storage.delete).not.toHaveBeenCalledWith(PDF2_PATH);
+        // The old file is still the profile photo and CV B's
+        expect(storage.delete).not.toHaveBeenCalledWith(P);
+      });
+
+      it('keeps the status_before_archive and updated_at rules of the profile clear', async () => {
+        const { service, prisma } = setup(P, [
+          cvRow({
+            status: 'ARCHIVED',
+            status_before_archive: 'FINALIZED',
+            photo_storage_key: P,
+          }),
+        ]);
+
+        await service.uploadForCv(USER, 'cv1', jpeg);
+
+        expect(prisma.cvMetadata.updateMany).toHaveBeenCalledWith({
+          where: { id: 'cv1', auth0_user_id: USER },
+          data: {
+            thumbnail_storage_location_key: null,
+            pdf_storage_location_key: null,
+            status_before_archive: 'DRAFT',
+            updated_at: UPDATED_AT,
+          },
+        });
+      });
+
+      it('deletes the old file once the last CV and profile using it let go', async () => {
+        const { service, storage } = setup(null, [
+          cvRow({ id: 'cv1', photo_storage_key: A }),
+          cvRow({ id: 'cv2', photo_storage_key: A }),
+        ]);
+
+        await service.uploadForCv(USER, 'cv1', jpeg);
+        expect(storage.delete).not.toHaveBeenCalledWith(A);
+        await service.uploadForCv(USER, 'cv2', jpeg);
+        expect(storage.delete).toHaveBeenCalledWith(A);
+      });
+
+      it('makes the first photo anyone adds the profile photo, and a later one does not', async () => {
+        const { service, profile, row } = setup(null, [
+          finalized('cv1'),
+          finalized('cv2'),
+          cvRow({ id: 'cv3', thumbnail_storage_location_key: THUMB2_URL }),
+        ]);
+
+        const first = await service.uploadForCv(USER, 'cv1', jpeg);
+        expect(profile().key).toBe(first.photo_storage_key);
+        expect(profile().focus).toBe(Prisma.DbNull);
+        // A CV following the profile now shows it, so its render goes
+        expect(row('cv3').thumbnail_storage_location_key).toBeNull();
+
+        const second = await service.uploadForCv(USER, 'cv2', jpeg);
+        expect(profile().key).toBe(first.photo_storage_key);
+        expect(row('cv2').photo_storage_key).toBe(second.photo_storage_key);
+        expect(row('cv1').photo_storage_key).toBe(first.photo_storage_key);
+      });
+    });
+
+    describe('framing the photo of one CV', () => {
+      it('pins a CV that follows the profile photo and leaves the others alone', async () => {
+        const { service, prisma, profile, row } = setup(
+          P,
+          [finalized('cv1'), finalized('cv2')],
+          profileFocus,
+        );
+
+        await service.setFocusForCv(USER, 'cv1', ownFocus);
+
+        expect(row('cv1').photo_storage_key).toBe(P);
+        expect(row('cv1').photo_focus).toEqual(ownFocus);
+        expect(row('cv1').status).toBe('DRAFT');
+        expect(row('cv1').pdf_storage_location_key).toBeNull();
+        untouched(row('cv2'), null);
+        expect(row('cv2').photo_focus).toBeNull();
+        expect(profile()).toEqual({ key: P, focus: profileFocus });
+        expect(prisma.appUser.update).not.toHaveBeenCalled();
+      });
+
+      it('frames an own photo in place', async () => {
+        const { service, row } = setup(P, [
+          finalized('cv1', { photo_storage_key: A }),
+        ]);
+
+        await service.setFocusForCv(USER, 'cv1', ownFocus);
+
+        expect(row('cv1').photo_storage_key).toBe(A);
+        expect(row('cv1').photo_focus).toEqual(ownFocus);
+      });
+
+      it('refuses when there is no photo at all, and changes nothing', async () => {
+        const { service, prisma } = setup(null, [finalized('cv1')]);
+
+        const error = await service
+          .setFocusForCv(USER, 'cv1', ownFocus)
+          .catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(BadRequestException);
+        expect((error as BadRequestException).message).toBe(
+          'There is no photo to frame',
+        );
+        expect(prisma.cvMetadata.update).not.toHaveBeenCalled();
+        expect(prisma.cvMetadata.updateMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('removing the photo of one CV', () => {
+      it('falls back to the profile photo, with its focus, and clears that CV only', async () => {
+        const { service, storage, row } = setup(
+          P,
+          [
+            finalized('cv1', { photo_storage_key: A, photo_focus: ownFocus }),
+            finalized('cv2', { photo_storage_key: A }),
+          ],
+          profileFocus,
+        );
+
+        await service.removeForCv(USER, 'cv1');
+
+        expect(row('cv1').photo_storage_key).toBeNull();
+        expect(row('cv1').photo_focus).toBeNull();
+        expect(row('cv1').status).toBe('DRAFT');
+        untouched(row('cv2'), A);
+        // CV 2 still uses the file
+        expect(storage.delete).not.toHaveBeenCalledWith(A);
+        const shown = await service.photoForCv(USER, 'cv1');
+        expect(shown.own).toBe(false);
+        expect(shown.focus).toEqual(profileFocus);
+        expect(storage.read).toHaveBeenLastCalledWith(P);
+
+        await service.removeForCv(USER, 'cv2');
+        expect(storage.delete).toHaveBeenCalledWith(A);
+      });
+
+      it('shows the placeholder when there is no profile photo either', async () => {
+        const { service } = setup(null, [
+          finalized('cv1', { photo_storage_key: A }),
+        ]);
+
+        await service.removeForCv(USER, 'cv1');
+
+        await expect(service.dataUriFor(USER, 'cv1')).resolves.toBeNull();
+      });
+    });
+
+    describe('changing the profile photo', () => {
+      it('leaves CVs with their own photo alone and clears only the followers', async () => {
+        const { service, row } = setup(P, [
+          finalized('cv1', { photo_storage_key: A, photo_focus: ownFocus }),
+          finalized('cv2'),
+        ]);
+
+        await service.upload(USER, jpeg);
+
+        expect(row('cv1').photo_storage_key).toBe(A);
+        expect(row('cv1').status).toBe('FINALIZED');
+        expect(row('cv1').thumbnail_storage_location_key).toBe(THUMB_URL);
+        expect(row('cv1').pdf_storage_location_key).toBe(PDF_PATH);
+        expect(row('cv2').status).toBe('DRAFT');
+        expect(row('cv2').thumbnail_storage_location_key).toBeNull();
+        expect(row('cv2').pdf_storage_location_key).toBeNull();
+      });
+
+      it('framing it clears only the followers', async () => {
+        const { service, row } = setup(P, [
+          finalized('cv1', { photo_storage_key: P }),
+          finalized('cv2'),
+        ]);
+
+        await service.setFocus(USER, ownFocus);
+
+        expect(row('cv1').status).toBe('FINALIZED');
+        expect(row('cv2').status).toBe('DRAFT');
+      });
+
+      it('keeps the old file while a CV still uses it, and deletes it with the last one', async () => {
+        const { service, storage } = setup(P, [
+          cvRow({ id: 'cv1', photo_storage_key: P }),
+        ]);
+
+        await service.upload(USER, jpeg);
+        expect(storage.delete).not.toHaveBeenCalledWith(P);
+
+        await service.removeForCv(USER, 'cv1');
+        expect(storage.delete).toHaveBeenCalledWith(P);
+      });
+
+      it('removing it keeps the CVs on their own copies, and the file', async () => {
+        const { service, profile, row, storage } = setup(P, [
+          finalized('cv1', { photo_storage_key: P, photo_focus: ownFocus }),
+          finalized('cv2'),
+        ]);
+
+        await service.remove(USER);
+
+        expect(profile().key).toBeNull();
+        expect(row('cv1').photo_storage_key).toBe(P);
+        expect(row('cv1').status).toBe('FINALIZED');
+        expect(row('cv2').status).toBe('DRAFT');
+        expect(storage.delete).not.toHaveBeenCalledWith(P);
+      });
+
+      it('removing it everywhere clears every CV and deletes every file once', async () => {
+        const { service, profile, row, storage } = setup(P, [
+          finalized('cv1', { photo_storage_key: A, photo_focus: ownFocus }),
+          finalized('cv2', { photo_storage_key: P }),
+          cvRow({ id: 'cv3' }),
+        ]);
+
+        await service.remove(USER, true);
+
+        expect(profile()).toEqual({ key: null, focus: Prisma.DbNull });
+        for (const id of ['cv1', 'cv2', 'cv3']) {
+          expect(row(id).photo_storage_key).toBeNull();
+          expect(row(id).photo_focus).toBeNull();
+          expect(row(id).thumbnail_storage_location_key).toBeNull();
+          expect(row(id).pdf_storage_location_key).toBeNull();
+        }
+        expect(row('cv1').status).toBe('DRAFT');
+        expect(row('cv2').status).toBe('DRAFT');
+        const deleted = storage.delete.mock.calls.map(([key]) => key);
+        expect(deleted.filter((key) => key === P)).toHaveLength(1);
+        expect(deleted.filter((key) => key === A)).toHaveLength(1);
+      });
+    });
+
+    describe('an export that pinned the profile photo to a CV', () => {
+      it('keeps showing it when the profile photo changes or goes, and is never cleared', async () => {
+        const pinned = finalized('cv1', {
+          photo_storage_key: P,
+          photo_focus: ownFocus,
+        });
+        const { service, profile, row, storage } = setup(P, [pinned]);
+
+        await service.upload(USER, jpeg);
+        expect(profile().key).not.toBe(P);
+        await service.remove(USER);
+
+        const shown = await service.photoForCv(USER, 'cv1');
+        expect(shown.own).toBe(true);
+        expect(shown.focus).toEqual(ownFocus);
+        expect(storage.read).toHaveBeenLastCalledWith(P);
+        expect(row('cv1').status).toBe('FINALIZED');
+        expect(row('cv1').pdf_storage_location_key).toBe(PDF_PATH);
+        expect(storage.delete).not.toHaveBeenCalledWith(P);
+      });
+    });
+
+    describe('releaseFile', () => {
+      it('deletes the file only when neither the profile nor a CV uses it', async () => {
+        const { service, storage } = setup(P, [
+          cvRow({ id: 'cv1', photo_storage_key: A }),
+        ]);
+
+        await service.releaseFile(USER, P);
+        await service.releaseFile(USER, A);
+        await service.releaseFile(USER, `${KEY_PREFIX}free.jpg`);
+        await service.releaseFile(USER, null);
+
+        expect(storage.delete.mock.calls).toEqual([[`${KEY_PREFIX}free.jpg`]]);
+      });
+
+      it('counts only the rows of that user', async () => {
+        const { service, prisma } = setup(null, []);
+
+        await service.releaseFile(USER, A);
+
+        expect(prisma.appUser.count).toHaveBeenCalledWith({
+          where: { auth0_user_id: USER, photo_storage_key: A },
+        });
+        expect(prisma.cvMetadata.count).toHaveBeenCalledWith({
+          where: { auth0_user_id: USER, photo_storage_key: A },
+        });
+      });
+
+      it('warns, and does not throw, when the delete fails', async () => {
+        const { service, storage, logger } = setup(null, []);
+        storage.delete.mockRejectedValue(new Error('gone'));
+
+        await expect(service.releaseFile(USER, A)).resolves.toBeUndefined();
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('gone'),
+        );
+      });
+
+      it('keeps the file when the count fails', async () => {
+        const { service, prisma, storage, logger } = setup(null, []);
+        prisma.cvMetadata.count.mockRejectedValue(new Error('db down'));
+
+        await expect(service.releaseFile(USER, A)).resolves.toBeUndefined();
+        expect(storage.delete).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalled();
+      });
+    });
+
+    describe("a CV that is not the user's", () => {
+      const foreign = () => [
+        cvRow({
+          id: 'cv9',
+          auth0_user_id: 'auth0|other',
+          photo_storage_key: `users/other/photos/x.jpg`,
+        }),
+      ];
+
+      it('is a 404 on every CV route, and nothing is stored or changed', async () => {
+        const { service, prisma, storage } = setup(P, foreign());
+        const calls = [
+          () => service.photoForCv(USER, 'cv9'),
+          () => service.uploadForCv(USER, 'cv9', jpeg),
+          () => service.setFocusForCv(USER, 'cv9', ownFocus),
+          () => service.removeForCv(USER, 'cv9'),
+          () => service.photoForCv(USER, 'nope'),
+        ];
+
+        for (const call of calls) {
+          await expect(call()).rejects.toBeInstanceOf(NotFoundException);
+        }
+        expect(storage.upload).not.toHaveBeenCalled();
+        expect(storage.delete).not.toHaveBeenCalled();
+        expect(prisma.cvMetadata.update).not.toHaveBeenCalled();
+        expect(prisma.cvMetadata.updateMany).not.toHaveBeenCalled();
+        expect(prisma.appUser.update).not.toHaveBeenCalled();
+      });
+
+      it('never gives its photo to dataUriFor: the profile photo is printed', async () => {
+        const { service, storage } = setup(P, foreign());
+
+        await service.dataUriFor(USER, 'cv9');
+
+        expect(storage.read).toHaveBeenCalledTimes(1);
+        expect(storage.read).toHaveBeenCalledWith(P);
       });
     });
   });

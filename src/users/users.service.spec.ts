@@ -842,5 +842,37 @@ describe('UsersService', () => {
       expect((without.user as { photo: unknown }).photo).toBeNull();
       expect((without.user as { photoFocus: unknown }).photoFocus).toBeNull();
     });
+
+    it('exportUserData maps each distinct CV photo key to its data URI, once', async () => {
+      mockStorage.read.mockImplementation((key: string) =>
+        Promise.resolve(Buffer.from(key)),
+      );
+      prisma.cvMetadata.findMany.mockResolvedValue([
+        { id: 'cv1', photo_storage_key: 'users/u/photos/a.jpg' },
+        { id: 'cv2', photo_storage_key: 'users/u/photos/a.jpg' },
+        { id: 'cv3', photo_storage_key: 'users/u/photos/b.jpg' },
+        { id: 'cv4', photo_storage_key: null },
+      ]);
+
+      const data = await service.exportUserData(auth0UserId);
+
+      const b64 = (text: string) => Buffer.from(text).toString('base64');
+      expect(data.cvPhotos).toEqual({
+        'users/u/photos/a.jpg': `data:image/jpeg;base64,${b64('users/u/photos/a.jpg')}`,
+        'users/u/photos/b.jpg': `data:image/jpeg;base64,${b64('users/u/photos/b.jpg')}`,
+      });
+      expect(mockStorage.read).toHaveBeenCalledTimes(2);
+    });
+
+    it('exportUserData has no cvPhotos entries for CVs without a photo', async () => {
+      prisma.cvMetadata.findMany.mockResolvedValue([
+        { id: 'cv1', photo_storage_key: null },
+      ]);
+
+      const data = await service.exportUserData(auth0UserId);
+
+      expect(data.cvPhotos).toEqual({});
+      expect(mockStorage.read).not.toHaveBeenCalled();
+    });
   });
 });

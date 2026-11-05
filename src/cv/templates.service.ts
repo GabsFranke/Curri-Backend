@@ -854,12 +854,14 @@ export class TemplatesService {
    * that does not compile or render is the template's fault, so it is a 422.
    * Given data, the photo is the user's, read only when the page shows a
    * photo spot; the placeholder when they have none or it cannot be read.
+   * With the user's `cvId` it is that CV's photo; any other `cvId` is ignored.
    * Whatever the request holds for it is overwritten.
    */
   async renderTemplate(
     templateId: string,
     userId: string,
     data?: Record<string, unknown>,
+    cvId?: string,
   ): Promise<{ html: string }> {
     const composed = await this.composeTemplate(templateId);
     try {
@@ -878,7 +880,7 @@ export class TemplatesService {
       if (!html.includes(PLACEHOLDER_PHOTO)) return { html };
       let photo: string | null = null;
       try {
-        photo = await this.userPhotoService.dataUriFor(userId);
+        photo = await this.userPhotoService.dataUriFor(userId, cvId);
       } catch (error) {
         this.logger.error(
           `Could not read the photo of user ${userId}: ${(error as Error).message}`,

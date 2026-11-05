@@ -12,12 +12,7 @@ import { TemplateCompositionService } from './template-composition.service';
 import { TemplateCheckService } from './template-check.service';
 import type { TemplateParts } from './template-check.service';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
-import {
-  DEFAULT_PHOTO_FOCUS,
-  framePhoto,
-  normalizePhoto,
-  withPhoto,
-} from './user-photo.service';
+import { framePhoto, normalizePhoto, withPhoto } from './user-photo.service';
 import * as creative from './__fixtures__/creative-template';
 import { the_executiveData } from '../../prisma/seed_data/templates/the-executive';
 
@@ -226,7 +221,7 @@ describe('the CV photo with real Chrome', () => {
         .png()
         .toBuffer();
       const storedGreen = await normalizePhoto(green);
-      uri = `data:image/jpeg;base64,${(await framePhoto(storedGreen, DEFAULT_PHOTO_FOCUS)).toString('base64')}`;
+      uri = `data:image/jpeg;base64,${(await framePhoto(storedGreen, { x: 0.5, y: 0.5, zoom: 1 })).toString('base64')}`;
 
       // Pure noise does not compress: the worst photo the pipeline can make
       const raw = randomBytes(3000 * 2000 * 3);
