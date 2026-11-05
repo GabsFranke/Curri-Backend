@@ -83,6 +83,7 @@ After each round of changes, read `/templates/<templateId>/preview.png` and `/te
 - Is anything cut off, overlapping, overflowing or unbalanced between columns?
 - Is the contrast readable? Where do the pages break: is a section title left alone at the bottom of a page, or an item split awkwardly (check allow_item_breaks)?
 - Does every section show? `check.md` says if a field is missing from the page (see the template skill).
+- Is any shape a solid hot pink? That is not your color: a gradient the preview's PDF engine cannot read comes out hot pink. The same engine (PDF.js) is Firefox's PDF viewer and is used by many web apps, so a reader could see it too. Replace that gradient with solid shapes, then read the preview again.
 
 Change the variables, CSS and markup, write, and read the preview and `check.md` again. Repeat until it looks right. If the preview comes back as text and not an image, check the CSS against the spacing and typography rules above instead.
 
