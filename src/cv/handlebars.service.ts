@@ -13,6 +13,82 @@ interface SkillCategory {
 // section_order says (the header stays where the template puts it).
 const PINNED_SECTIONS = ['about_me'];
 
+// What one render may do. Handlebars runs on the server's only thread, so a
+// template that loops without end would hold every other request. These sit
+// far above a real CV on every seed (a long one reaches 218 iterations and
+// 210 KB of counted output) and low enough to stop in tens of milliseconds.
+export const MAX_RENDER_ITERATIONS = 5000;
+/** Each value counts as it is escaped, and a loop's output once for each loop it sits in. */
+export const MAX_RENDER_COUNTED_OUTPUT = 4 * 1024 * 1024;
+/** The page before it is sanitized. */
+export const MAX_RENDER_OUTPUT = 1024 * 1024;
+
+export class RenderLimitError extends Error {
+  constructor() {
+    super(
+      'This page does too much work to render: its loops run too many times or produce too much HTML. Simplify the template or shorten the content.',
+    );
+    this.name = 'RenderLimitError';
+  }
+}
+
+// The built-in is kept once, so a second HandlebarsService never wraps our own.
+const builtinEach = Handlebars.helpers.each;
+
+// Set only while compile() runs, which is synchronous, so one render can not
+// see another's count. Other users of Handlebars (emails) get the plain built-in.
+let budget: { iterations: number; output: number } | null = null;
+
+function limitedEach(
+  this: unknown,
+  context: unknown,
+  options?: Handlebars.HelperOptions,
+): unknown {
+  if (!budget || !options?.fn) {
+    return builtinEach.call(this, context, options) as unknown;
+  }
+  const used = budget;
+  const fn = options.fn;
+  const counted = function (
+    item: unknown,
+    itemOptions?: Handlebars.RuntimeOptions,
+  ) {
+    if (++used.iterations > MAX_RENDER_ITERATIONS) throw new RenderLimitError();
+    const html: string = fn(item, itemOptions);
+    used.output += html.length;
+    if (used.output > MAX_RENDER_COUNTED_OUTPUT) throw new RenderLimitError();
+    return html;
+  };
+  Object.assign(counted, fn);
+  return builtinEach.call(this, context, {
+    ...options,
+    fn: counted,
+  }) as unknown;
+}
+
+// Escaping a value allocates a new string, so 500 plain {{value}} over one huge
+// string took 3.6 s and 1.1 GB with no loop to count them. Every expression
+// escapes through this one function, which the runtime reads from Utils when a
+// template starts. Handlebars offers no hook for it: a test in
+// render-limits.spec.ts fails if an upgrade stops this taking effect.
+const handlebarsUtils = Handlebars.Utils as unknown as {
+  escapeExpression: (value: unknown) => string;
+};
+const builtinEscape = handlebarsUtils.escapeExpression;
+handlebarsUtils.escapeExpression = (value) => {
+  const escaped = builtinEscape(value);
+  if (budget) {
+    budget.output += escaped.length;
+    if (budget.output > MAX_RENDER_COUNTED_OUTPUT) throw new RenderLimitError();
+  }
+  return escaped;
+};
+
+// Parsing is the slow part of a render and the same sources come back on every
+// edit, so compiled functions are kept (least recently used).
+const MAX_COMPILED = 200;
+const compiled = new Map<string, HandlebarsTemplateDelegate>();
+
 @Injectable()
 export class HandlebarsService {
   private readonly logger = new LoggerService();
@@ -80,6 +156,8 @@ export class HandlebarsService {
         return start;
       },
     );
+
+    Handlebars.registerHelper('each', limitedEach);
 
     Handlebars.registerHelper('eq', (a, b) => {
       return a === b;
@@ -196,15 +274,14 @@ export class HandlebarsService {
           ? (root.section_order as unknown[])
           : [];
         const movable = run.filter((key) => !PINNED_SECTIONS.includes(key));
-        const listed = order.filter(
-          (key, index): key is string =>
-            typeof key === 'string' &&
-            movable.includes(key) &&
-            order.indexOf(key) === index,
-        );
+        const movableSet = new Set(movable);
+        const listed = new Set<string>();
+        for (const key of order) {
+          if (typeof key === 'string' && movableSet.has(key)) listed.add(key);
+        }
         const ordered = [
           ...listed,
-          ...movable.filter((key) => !listed.includes(key)),
+          ...movable.filter((key) => !listed.has(key)),
         ];
         // Pinned sections keep their place in the run, the others fill the rest.
         return run
@@ -310,7 +387,24 @@ export class HandlebarsService {
 
   // Every server render goes through here, so the output is sanitized here
   compile(template: string, data: unknown): string {
-    const compiledTemplate = Handlebars.compile(template);
-    return sanitizeRenderedHtml(compiledTemplate(data));
+    let compiledTemplate = compiled.get(template);
+    if (compiledTemplate) {
+      compiled.delete(template);
+    } else {
+      compiledTemplate = Handlebars.compile(template);
+      if (compiled.size >= MAX_COMPILED) {
+        compiled.delete(compiled.keys().next().value as string);
+      }
+    }
+    compiled.set(template, compiledTemplate);
+    budget = { iterations: 0, output: 0 };
+    let raw: string;
+    try {
+      raw = compiledTemplate(data);
+    } finally {
+      budget = null;
+    }
+    if (raw.length > MAX_RENDER_OUTPUT) throw new RenderLimitError();
+    return sanitizeRenderedHtml(raw);
   }
 }

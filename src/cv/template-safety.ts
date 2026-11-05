@@ -276,6 +276,24 @@ interface HbsNode {
 const asNodes = (value: unknown): HbsNode[] =>
   Array.isArray(value) ? (value as HbsNode[]) : [];
 
+/** Far deeper than a real template. Handlebars parses deep nesting slowly: 1.8 s at 3,500 blocks. */
+export const MAX_BLOCK_DEPTH = 32;
+
+/**
+ * How deep blocks nest, read from the text, so it costs nothing on a source
+ * that would be slow to parse.
+ */
+export function blockDepth(source: string): number {
+  let depth = 0;
+  let deepest = 0;
+  // {{#x}}, {{^x}} and {{/x}}; a bare {{^}} is an else and nests nothing
+  for (const [, mark] of source.matchAll(/\{\{~?\s*(#|\/|\^(?!\s*~?\}\}))/g)) {
+    depth = mark === '/' ? Math.max(0, depth - 1) : depth + 1;
+    deepest = Math.max(deepest, depth);
+  }
+  return deepest;
+}
+
 /**
  * Finds Handlebars that must not be saved: decorators and partials (nested
  * partials can blow up exponentially, and composition adds its own), paths
@@ -284,6 +302,12 @@ const asNodes = (value: unknown): HbsNode[] =>
  * partial. A parse error gives no messages, since the syntax check reports it.
  */
 export function findUnsafeHandlebars(source: string): string[] {
+  if (blockDepth(source) > MAX_BLOCK_DEPTH) {
+    return [
+      `Blocks are nested more than ${MAX_BLOCK_DEPTH} levels deep. Nest them less.`,
+    ];
+  }
+
   let ast: HbsNode;
   try {
     ast = Handlebars.parse(source) as unknown as HbsNode;
@@ -468,6 +492,8 @@ export function findUnsafeCss(css: string): string[] {
 }
 
 const STYLE_KEY = /^[\w.-]+$/;
+/** The longest key in any seed is 26. */
+const MAX_STYLE_KEY = 64;
 const STYLE_VALUE_FORBIDDEN =
   /[<>{};@\\]|\/\*|url\(|image-set\(|src\(|expression\(/i;
 
@@ -502,6 +528,12 @@ export function findUnsafeStyleValues(variables: unknown, path = ''): string[] {
 
   const problems: string[] = [];
   for (const [key, value] of Object.entries(variables)) {
+    if (key.length > MAX_STYLE_KEY) {
+      problems.push(
+        `Style key "${key.slice(0, 24)}..." is ${key.length} characters long: a key may have at most ${MAX_STYLE_KEY}.`,
+      );
+      continue;
+    }
     const keyPath = path ? `${path}.${key}` : key;
     if (!STYLE_KEY.test(key)) {
       problems.push(

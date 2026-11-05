@@ -410,11 +410,12 @@ export class TemplatesController {
 
   @Post(':templateId/render')
   @HttpCode(HttpStatus.OK)
-  // Runs on every committed edit in the template editor, so the global
-  // medium and long limits are raised; short keeps the global value.
+  // Runs on every committed edit in the template editor, which sends one
+  // request at a time, so the limits stay low: each render holds the server's
+  // only thread for its whole compile. Short keeps the global value.
   @Throttle({
-    medium: { limit: 300, ttl: 10_000 },
-    long: { limit: 1200, ttl: 60_000 },
+    medium: { limit: 60, ttl: 10_000 },
+    long: { limit: 300, ttl: 60_000 },
   })
   @ApiOperation({
     summary: 'Render a template with CV data',

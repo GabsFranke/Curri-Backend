@@ -5,6 +5,7 @@ import {
   Inject,
   HttpException,
   ConflictException,
+  UnprocessableEntityException,
   forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
@@ -33,7 +34,7 @@ import {
 import { merge } from 'lodash';
 import type { DeepPartial } from 'src/common/types/deep-partial.type';
 import { LoggerService } from '../logger/logger.service';
-import { HandlebarsService } from './handlebars.service';
+import { HandlebarsService, RenderLimitError } from './handlebars.service';
 import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
 import {
   CV_THUMBNAIL_CACHE_CONTROL,
@@ -92,11 +93,21 @@ export class CvService {
   compileHtmlWithData(
     templateHtml: string,
     cvData: Record<string, unknown>,
-  ): Result<string, InternalServerErrorException> {
+  ): Result<string, HttpException> {
     try {
       const finalHtml = this.handlebarsService.compile(templateHtml, cvData);
       return success(finalHtml);
     } catch (error) {
+      // The page asks for too much work: the user can shorten the CV
+      if (error instanceof RenderLimitError) {
+        this.logger.warn(error.message);
+        return failure(
+          new UnprocessableEntityException({
+            message: error.message,
+            code: 'TEMPLATE_RENDER_FAILED',
+          }),
+        );
+      }
       let errorMessage = 'Could not compile CV template.';
       let errorStack: string | undefined;
 
@@ -132,9 +143,7 @@ export class CvService {
     cvId: string,
     templateHtml: string,
     data: Record<string, unknown>,
-  ): Promise<
-    Result<{ html: string; usesPhoto: boolean }, InternalServerErrorException>
-  > {
+  ): Promise<Result<{ html: string; usesPhoto: boolean }, HttpException>> {
     const placeholder = this.compileHtmlWithData(
       templateHtml,
       withPhoto(data, null),
@@ -876,6 +885,10 @@ export class CvService {
         sectionVisibility,
       });
     } catch (error) {
+      // A template over the size limit says so (422)
+      if (error instanceof UnprocessableEntityException) {
+        return failure(error);
+      }
       this.logger.error(
         `Error getting merged styles for CV ID ${cvId}: ${
           (error as Error).message

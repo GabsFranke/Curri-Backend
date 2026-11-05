@@ -17,8 +17,17 @@ import type {
 } from './style-generation.service';
 import { StyleGenerationService } from './style-generation.service';
 import { TemplateCheckService } from './template-check.service';
+import {
+  MAX_COMPOSED_BYTES,
+  TemplateCompositionService,
+} from './template-composition.service';
 import { hasPhotoSpot } from './template-binder';
-import { findUnsafeMarkup, findUnsafeStyleValues } from './template-safety';
+import {
+  blockDepth,
+  findUnsafeMarkup,
+  findUnsafeStyleValues,
+  MAX_BLOCK_DEPTH,
+} from './template-safety';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 
 /** All the text of a template, layout, sections, CSS and variables together. */
@@ -46,6 +55,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** Handlebars syntax errors, which would otherwise surface only at render. */
 function handlebarsErrors(source: string): string[] {
+  // The safety check refuses it, and parsing it is the slow part
+  if (blockDepth(source) > MAX_BLOCK_DEPTH) return [];
   try {
     Handlebars.parse(source);
     return [];
@@ -104,6 +115,7 @@ export class TemplateWriteService {
     private readonly thumbnails: ThumbnailDebounceService,
     private readonly check: TemplateCheckService,
     private readonly logger: LoggerService,
+    private readonly composition: TemplateCompositionService,
   ) {}
 
   /**
@@ -230,12 +242,21 @@ export class TemplateWriteService {
     }
 
     if (data.layout_html !== undefined || data.sections !== undefined) {
-      data.has_photo_spot = hasPhotoSpot(
+      const layout =
         typeof data.layout_html === 'string'
           ? data.layout_html
-          : template.layout_html,
-        sections,
+          : template.layout_html;
+      // A section placed many times is copied into each place, so a small
+      // template can compose to a page too big to render
+      const composed = Buffer.byteLength(
+        this.composition.composeFromParts(layout, sections),
       );
+      if (composed > MAX_COMPOSED_BYTES) {
+        throw new BadRequestException(
+          `The layout and sections compose to ${Math.ceil(composed / 1024)} KB once each section is placed, over the ${MAX_COMPOSED_BYTES / 1024} KB limit. Place large sections fewer times in layout.hbs or shorten ${file}, then try again.`,
+        );
+      }
+      data.has_photo_spot = hasPhotoSpot(layout, sections);
     }
 
     await this.prisma.template.update({

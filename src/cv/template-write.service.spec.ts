@@ -6,6 +6,7 @@ import {
 import { CssValidationService } from './css-validation.service';
 import { LayoutValidationService } from './layout-validation.service';
 import { StyleGenerationService } from './style-generation.service';
+import { TemplateCompositionService } from './template-composition.service';
 import {
   MAX_TEMPLATE_BYTES,
   TemplateWriteService,
@@ -56,6 +57,7 @@ function setup(row: Record<string, unknown> | null = makeRow(), real = false) {
     thumbnails as never,
     check as never,
     logger as never,
+    new TemplateCompositionService(null as never, null as never, null as never),
   );
   return {
     service,

@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { HandlebarsService } from './handlebars.service';
 import type { StyleVariables } from './style-generation.service';
@@ -15,6 +19,16 @@ const PLACEHOLDER = new RegExp(
   `\\{\\{#>\\s*section\\s+"(${SECTION_KEYS.join('|')})"\\s*\\}\\}\\{\\{\\/section\\}\\}`,
   'g',
 );
+
+/**
+ * The most a composed layout may weigh. A placeholder repeated over a large
+ * section multiplies it (107 KB stored composed to 57.8 MB), and every later
+ * step, the binder, the compile and the render, works on the whole string.
+ */
+export const MAX_COMPOSED_BYTES = 256 * 1024;
+
+/** Composed templates kept by id (least recently used). */
+const MAX_CACHED = 200;
 
 /** What may sit between two sections of a run: whitespace and comments. */
 const RUN_GAP =
@@ -40,6 +54,13 @@ export interface ValidationResult {
 export class TemplateCompositionService {
   private readonly logger = new LoggerService();
 
+  // Keyed by template id and the row's updated_at. The row is read on every
+  // call, so a saved template is never served from here stale, on any instance.
+  private readonly cache = new Map<
+    string,
+    { version: number; composed: ComposedTemplate }
+  >();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly handlebarsService: HandlebarsService,
@@ -63,12 +84,30 @@ export class TemplateCompositionService {
       throw new NotFoundException(`Template with ID ${templateId} not found`);
     }
 
+    const version =
+      template.updated_at instanceof Date
+        ? template.updated_at.getTime()
+        : null;
+    const cached = this.cache.get(templateId);
+    if (cached && version !== null && cached.version === version) {
+      this.cache.delete(templateId);
+      this.cache.set(templateId, cached);
+      return cached.composed;
+    }
+
     // 2. Replace section placeholders with wrapped content
     const sections = (template.sections as Record<string, string>) || {};
     const emptySections = SECTION_KEYS.filter(
       (name) => !sections[name] || sections[name].trim() === '',
     );
     const html = this.composeFromParts(template.layout_html || '', sections);
+    const htmlBytes = Buffer.byteLength(html);
+    if (htmlBytes > MAX_COMPOSED_BYTES) {
+      throw new UnprocessableEntityException({
+        message: `The template composes to ${Math.ceil(htmlBytes / 1024)} KB, over the ${MAX_COMPOSED_BYTES / 1024} KB limit. A section placed many times multiplies its size: place it fewer times or shorten it.`,
+        code: 'TEMPLATE_RENDER_FAILED',
+      });
+    }
 
     // 3. Combine CSS layers
     const styleVariables =
@@ -100,7 +139,7 @@ export class TemplateCompositionService {
     const validation = this.validateComposition(html, css, styleVariables);
 
     // 5. Return composed template
-    return {
+    const composed: ComposedTemplate = {
       html,
       css,
       variables: styleVariables,
@@ -116,6 +155,14 @@ export class TemplateCompositionService {
           .filter((v) => v !== ''),
       },
     };
+    if (version !== null) {
+      this.cache.delete(templateId);
+      if (this.cache.size >= MAX_CACHED) {
+        this.cache.delete(this.cache.keys().next().value as string);
+      }
+      this.cache.set(templateId, { version, composed });
+    }
+    return composed;
   }
 
   /**

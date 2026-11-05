@@ -18,6 +18,9 @@ export interface CssValidationError {
   suggestions?: string[];
 }
 
+/** The longest variable name that gets a "did you mean" suggestion. */
+const MAX_SUGGESTED_NAME = 64;
+
 const SIZE_PROPERTIES = [
   'width',
   'height',
@@ -280,7 +283,10 @@ export class CssValidationService {
     const varNameLower = varName.toLowerCase();
 
     // Find variables that contain similar parts
+    // The distance table grows with both lengths, so long names get no suggestion
+    if (varName.length > MAX_SUGGESTED_NAME) return suggestions;
     for (const allowed of allowedVariables) {
+      if (allowed.length > MAX_SUGGESTED_NAME) continue;
       const allowedLower = allowed.toLowerCase();
 
       // Check if they share common parts

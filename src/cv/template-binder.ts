@@ -142,6 +142,11 @@ interface El {
   closeStart: number;
   parent: El | null;
   attribs: Record<string, string>;
+  /** This element or one above it is in NO_BIND, or is an <svg>. */
+  noBind: boolean;
+  inSvg: boolean;
+  /** An element above this one is wired by the author. */
+  editableAbove: boolean;
 }
 
 const IDX = /<<IDX:(\d+)>>/g;
@@ -174,13 +179,54 @@ function resolve(node: Expr | undefined, scope: Scope): string | null {
   return at.base ? `${at.base}.${parts.join('.')}` : parts.join('.');
 }
 
-/** The element of the source that holds `pos` between its tags, innermost. */
-function innermost(elements: El[], pos: number): El | undefined {
-  let found: El | undefined;
-  for (const el of elements) {
-    if (el.openEnd <= pos && pos < el.closeStart) found = el;
+/**
+ * The last index below `length` where `holds` is true, for a `holds` that is
+ * true up to some index and false after it; -1 when it is never true. The
+ * lookups below run once per expression, so they search instead of scanning.
+ */
+function lastWhere(length: number, holds: (index: number) => boolean): number {
+  let low = 0;
+  let high = length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (holds(mid)) low = mid + 1;
+    else high = mid;
   }
-  return found;
+  return low - 1;
+}
+
+/**
+ * Finds the element of the source that holds a position between its tags,
+ * innermost: the last one opened that has not closed yet. A max tree over the
+ * closing positions finds it without scanning every element.
+ */
+function innermostFinder(elements: El[]): (pos: number) => El | undefined {
+  let size = 1;
+  while (size < elements.length) size *= 2;
+  const closes = new Array<number>(2 * size).fill(-1);
+  elements.forEach((el, i) => (closes[size + i] = el.closeStart));
+  for (let i = size - 1; i > 0; i--) {
+    closes[i] = Math.max(closes[2 * i], closes[2 * i + 1]);
+  }
+  /** The rightmost index up to `last` whose element closes after `pos`. */
+  const search = (
+    node: number,
+    from: number,
+    to: number,
+    last: number,
+    pos: number,
+  ): number => {
+    if (from > last || closes[node] <= pos) return -1;
+    if (from === to) return from;
+    const mid = (from + to) >> 1;
+    const right = search(2 * node + 1, mid + 1, to, last, pos);
+    return right >= 0 ? right : search(2 * node, from, mid, last, pos);
+  };
+  return (pos) => {
+    // Tags end before the next one starts, so this is a prefix of the elements
+    const last = lastWhere(elements.length, (i) => elements[i].openEnd <= pos);
+    return elements[search(1, 0, size - 1, last, pos)];
+  };
 }
 
 export function bindTemplateSource(source: string): string {
@@ -297,14 +343,21 @@ export function bindTemplateSource(source: string): string {
     {
       onopentag(name, attribs) {
         const start = parser.startIndex;
+        const parent = stack[stack.length - 1] ?? null;
         const el: El = {
           name,
           start,
           nameEnd: start + 1 + name.length,
           openEnd: parser.endIndex + 1,
           closeStart: -1,
-          parent: stack[stack.length - 1] ?? null,
+          parent,
           attribs,
+          noBind: NO_BIND.has(name) || (parent?.noBind ?? false),
+          inSvg: name === 'svg' || (parent?.inSvg ?? false),
+          editableAbove:
+            parent !== null &&
+            (parent.editableAbove ||
+              parent.attribs['data-editable'] !== undefined),
         };
         elements.push(el);
         stack.push(el);
@@ -328,14 +381,16 @@ export function bindTemplateSource(source: string): string {
   parser.end();
   for (const el of stack) el.closeStart = source.length;
 
-  const inTag = (pos: number) =>
-    elements.find((e) => e.start < pos && pos < e.openEnd);
-  const inComment = (pos: number) =>
-    comments.some(([from, to]) => from <= pos && pos <= to);
-  const chain = (el: El | undefined): El[] => {
-    const out: El[] = [];
-    for (let e = el; e; e = e.parent ?? undefined) out.push(e);
-    return out;
+  // Tags and comments never overlap and are in source order
+  const inTag = (pos: number) => {
+    const el =
+      elements[lastWhere(elements.length, (i) => elements[i].start < pos)];
+    return el && pos < el.openEnd ? el : undefined;
+  };
+  const inComment = (pos: number) => {
+    const at =
+      comments[lastWhere(comments.length, (i) => comments[i][0] <= pos)];
+    return at !== undefined && pos <= at[1];
   };
   const has = (el: El, attr: string) => el.attribs[attr] !== undefined;
 
@@ -357,12 +412,38 @@ export function bindTemplateSource(source: string): string {
     itemOf?: Loop;
   }[] = [];
 
-  for (const expr of found) {
+  // The element each value sits in as text (not in a tag or a comment)
+  const innermost = innermostFinder(elements);
+  const hosts = found.map((expr) =>
+    inComment(expr.start) || inTag(expr.start)
+      ? undefined
+      : innermost(expr.start),
+  );
+  const textStarts = found
+    .filter((_, i) => hosts[i])
+    .map((expr) => expr.start)
+    .sort((a, b) => a - b);
+  const textValuesBefore = (pos: number) =>
+    lastWhere(textStarts.length, (i) => textStarts[i] < pos) + 1;
+
+  /** Each loop's value spans that are its whole item. */
+  const itemSpans = new Map<Loop, (typeof inserts)[number][]>();
+
+  for (const [index, expr] of found.entries()) {
     if (inComment(expr.start)) continue;
     const tag = inTag(expr.start);
     if (tag) {
       // Only <img src="{{field}}"> (or src={{field}}) binds; other attribute values stay as written
-      const before = source.slice(tag.start, expr.start);
+      // What src needs sits right before the value and has no braces, so the
+      // text from the last brace on is enough (the whole tag made a tag with
+      // thousands of values slow)
+      const before =
+        tag.name === 'img'
+          ? source.slice(
+              Math.max(tag.start, source.lastIndexOf('}', expr.start - 1) + 1),
+              expr.start,
+            )
+          : '';
       const after = source.slice(expr.end);
       const quoted =
         /\bsrc\s*=\s*["']\s*$/i.test(before) && /^\s*["']/.test(after);
@@ -381,12 +462,11 @@ export function bindTemplateSource(source: string): string {
       continue;
     }
 
-    const el = innermost(elements, expr.start);
-    const ancestors = chain(el);
-    if (ancestors.some((e) => NO_BIND.has(e.name))) continue;
+    const el = hosts[index];
+    if (el?.noBind) continue;
     // Already wired by the author: left exactly as it is
     if (el && has(el, 'data-editable')) continue;
-    if (ancestors.slice(1).some((e) => has(e, 'data-editable'))) continue;
+    if (el?.editableAbove) continue;
 
     // The element can carry the path only when it sits inside the same loop
     const inside =
@@ -394,15 +474,22 @@ export function bindTemplateSource(source: string): string {
       (el !== undefined &&
         el.start >= expr.loop.openEnd &&
         el.closeStart <= expr.loop.closeStart);
-    const inner = el ? source.slice(el.openEnd, el.closeStart) : '';
-    const rest = el
-      ? (
-          inner.slice(0, expr.start - el.openEnd) +
-          inner.slice(expr.end - el.openEnd)
-        )
-          .replace(CONTROL, '')
-          .trim()
-      : 'outside';
+    // Another value in the element, at any depth, stays beside this one. So
+    // the text is read only when this is the one value in it, and then no two
+    // reads overlap (reading it for each of thousands made an element slow)
+    let rest = 'outside';
+    if (el) {
+      const inner = source.slice(el.openEnd, el.closeStart);
+      rest =
+        textValuesBefore(el.closeStart) - textValuesBefore(el.openEnd) > 1
+          ? 'other value'
+          : (
+              inner.slice(0, expr.start - el.openEnd) +
+              inner.slice(expr.end - el.openEnd)
+            )
+              .replace(CONTROL, '')
+              .trim();
+    }
     if (el && inside && rest === '') {
       // An element wired with a path alone is left as it is
       if (!has(el, 'data-path') && !pending(el, 'data-path')) {
@@ -413,33 +500,40 @@ export function bindTemplateSource(source: string): string {
     }
 
     // Beside other content: its own span, where HTML allows one
-    const inSvg = ancestors.some((e) => e.name === 'svg');
     let wrapper = 'span';
-    if (inSvg) {
+    if (el?.inSvg) {
       if (el?.name !== 'text' && el?.name !== 'tspan') continue;
       wrapper = 'tspan';
     } else if (el && NO_WRAP.has(el.name)) continue;
-    inserts.push({
+    const span = {
       pos: expr.start,
       rank: 3,
       text: `<${wrapper} data-editable data-path="${expr.path}">`,
       itemOf: expr.loop?.path === expr.path ? expr.loop : undefined,
-    });
+    };
+    inserts.push(span);
+    if (span.itemOf) {
+      itemSpans.set(span.itemOf, [...(itemSpans.get(span.itemOf) ?? []), span]);
+    }
     inserts.push({ pos: expr.end, rank: 0, text: `</${wrapper}>` });
   }
 
   // Last first, so an inner loop claims a root it shares with an outer one
   for (const loop of [...loops].reverse()) {
     if (inTag(loop.openEnd) || inComment(loop.openEnd)) continue;
-    const roots = elements.filter(
-      (e) =>
-        e.start >= loop.openEnd &&
-        e.start < loop.closeStart &&
-        !(e.parent && e.parent.start >= loop.openEnd),
-    );
+    const roots: El[] = [];
+    for (
+      let i =
+        lastWhere(elements.length, (j) => elements[j].start < loop.openEnd) + 1;
+      i < elements.length && elements[i].start < loop.closeStart;
+      i++
+    ) {
+      const e = elements[i];
+      if (!(e.parent && e.parent.start >= loop.openEnd)) roots.push(e);
+    }
     if (roots.length === 0) {
       // {{#each tags}}{{this}}, {{/each}}: the value's own span is the item
-      const spans = inserts.filter((i) => i.itemOf === loop);
+      const spans = itemSpans.get(loop) ?? [];
       if (spans.length === 1) {
         spans[0].text = spans[0].text.replace(
           'data-editable',
@@ -460,7 +554,7 @@ export function bindTemplateSource(source: string): string {
       continue;
     }
     if (roots.some((r) => pending(r, 'data-deletable-item'))) continue;
-    if (chain(roots[0]).some((e) => NO_BIND.has(e.name))) continue;
+    if (roots[0].noBind) continue;
 
     const mark = (root: El) => {
       addAttr(root, 'data-deletable-item');

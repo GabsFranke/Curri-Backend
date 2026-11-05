@@ -32,6 +32,17 @@ import {
   TemplateCompositionService,
   ComposedTemplate,
 } from './template-composition.service';
+import { MAX_TEMPLATE_BYTES } from './template-write.service';
+
+/** A refusal that tells the author, before the structure check walks the value. */
+function assertStyleVariablesSize(styleVariables: unknown): void {
+  const size = Buffer.byteLength(JSON.stringify(styleVariables) ?? '');
+  if (size > MAX_TEMPLATE_BYTES) {
+    throw new BadRequestException(
+      `The style variables are ${Math.ceil(size / 1024)} KB, over the ${MAX_TEMPLATE_BYTES / 1024} KB limit. Remove variables you do not use.`,
+    );
+  }
+}
 
 // Define a type that includes the style relations for templates
 type TemplateWithRelations = Prisma.TemplateGetPayload<{
@@ -192,6 +203,7 @@ export class TemplatesService {
     this.logger.log(`Creating new template`);
 
     // Validate style variables
+    assertStyleVariablesSize(createTemplateDto.style_variables);
     if (
       !this.styleGenerationService.isValidStyleVariables(
         createTemplateDto.style_variables,
@@ -324,6 +336,7 @@ export class TemplatesService {
 
     // Validate style variables if provided
     if (updateTemplateDto.style_variables) {
+      assertStyleVariablesSize(updateTemplateDto.style_variables);
       this.logger.debug(
         `Validating style variables for template ${templateId}: ${JSON.stringify(updateTemplateDto.style_variables, null, 2)}`,
       );
@@ -838,7 +851,10 @@ export class TemplatesService {
       this.logger.log(`Successfully composed template ${templateId}`);
       return composed;
     } catch (error) {
-      if (error instanceof NotFoundException) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof UnprocessableEntityException
+      ) {
         throw error;
       }
       this.logger.error(

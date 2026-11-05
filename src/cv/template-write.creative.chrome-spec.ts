@@ -41,14 +41,15 @@ describe('creative template saved through TemplateWriteService', () => {
     pool = new BrowserPoolService(configService, logger);
     const handlebars = new HandlebarsService();
     const style = new StyleGenerationService();
+    const composition = new TemplateCompositionService(
+      null as unknown as PrismaService,
+      handlebars,
+      style,
+    );
     check = new TemplateCheckService(
       null as unknown as PrismaService,
       pool,
-      new TemplateCompositionService(
-        null as unknown as PrismaService,
-        handlebars,
-        style,
-      ),
+      composition,
       handlebars,
       style,
     );
@@ -78,6 +79,7 @@ describe('creative template saved through TemplateWriteService', () => {
       { scheduleTemplateThumbnailGeneration: () => undefined } as never,
       {} as never,
       logger,
+      composition,
     );
   });
 
