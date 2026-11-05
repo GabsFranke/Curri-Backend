@@ -37,7 +37,7 @@ function readFontBase64(file: string): string | null {
  * This is the core building block for the dynamic style system.
  */
 export interface StyleVariableSection {
-  [key: string]: string | number | StyleVariableSection;
+  [key: string]: string | number | boolean | StyleVariableSection;
 }
 
 /**
@@ -52,6 +52,14 @@ export interface StyleVariables {
 }
 
 // The backend works with completely dynamic JSON structures while maintaining type safety
+
+/** A page setting stored as a boolean or as the text 'true' or 'false' (Boolean('false') is true). */
+function pageFlag(value: unknown, fallback: boolean): boolean {
+  if (value === undefined || value === null) return fallback;
+  return typeof value === 'string'
+    ? value.trim().toLowerCase() === 'true'
+    : Boolean(value);
+}
 
 @Injectable()
 export class StyleGenerationService {
@@ -435,11 +443,13 @@ export class StyleGenerationService {
     const page = (layout?.page as StyleVariableSection) || {};
 
     // Extract page break behavior settings
-    const allowSectionBreaks = Boolean(
-      page.allow_section_breaks ?? page.allowSectionBreaks ?? true,
+    const allowSectionBreaks = pageFlag(
+      page.allow_section_breaks ?? page.allowSectionBreaks,
+      true,
     );
-    const allowItemBreaks = Boolean(
-      page.allow_item_breaks ?? page.allowItemBreaks ?? false,
+    const allowItemBreaks = pageFlag(
+      page.allow_item_breaks ?? page.allowItemBreaks,
+      false,
     );
 
     // Build page break rules based on settings

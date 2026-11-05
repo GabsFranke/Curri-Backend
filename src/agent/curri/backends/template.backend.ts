@@ -219,6 +219,16 @@ export class TemplateBackend implements BackendProtocolV2 {
   }
 
   async read(filePath: string, offset = 0, limit = 500): Promise<ReadResult> {
+    return this.readsRendered(filePath)
+      ? this.serialized(filePath, () => this.readNow(filePath, offset, limit))
+      : this.readNow(filePath, offset, limit);
+  }
+
+  private async readNow(
+    filePath: string,
+    offset: number,
+    limit: number,
+  ): Promise<ReadResult> {
     const found = await this.find(filePath);
     if ('error' in found) return { error: found.error };
     const { file, row } = found;
@@ -236,6 +246,12 @@ export class TemplateBackend implements BackendProtocolV2 {
   }
 
   async readRaw(filePath: string): Promise<ReadRawResult> {
+    return this.readsRendered(filePath)
+      ? this.serialized(filePath, () => this.readRawNow(filePath))
+      : this.readRawNow(filePath);
+  }
+
+  private async readRawNow(filePath: string): Promise<ReadRawResult> {
     const found = await this.find(filePath);
     if ('error' in found) return { error: found.error };
     const { file, row } = found;
@@ -292,8 +308,18 @@ export class TemplateBackend implements BackendProtocolV2 {
   /**
    * Deep Agents runs the tool calls of one step in parallel, and the write service
    * reads and rewrites a whole JSON column, so concurrent writes to one
-   * template would overwrite each other. Mutations queue per template id.
+   * template would overwrite each other. Mutations queue per template id, and
+   * so do the reads that render the template (preview and check), which would
+   * otherwise report on content a write in the same step is replacing.
    */
+  private readsRendered(filePath: string): boolean {
+    const at = this.locate(filePath);
+    return (
+      typeof at !== 'string' &&
+      (at.rel === CHECK_FILE.rel || PREVIEW_FILE.test(at.rel))
+    );
+  }
+
   private serialized<T>(filePath: string, run: () => Promise<T>): Promise<T> {
     const at = this.locate(filePath);
     if (typeof at === 'string' || !at.id) return run();
@@ -576,7 +602,7 @@ export class TemplateBackend implements BackendProtocolV2 {
     if (!row) return { error: `Error: Template '${at.id}' not found` };
     if (row.auth0_user_id !== this.opts.userId || row.is_public) {
       return {
-        error: `Template '${at.id}' is read-only: it is public or belongs to another user. Duplicate it to get a copy you can edit.`,
+        error: `Template '${at.id}' is read-only: it is public or belongs to another user. To adapt it, create a new template with create_template, read its files and write adapted copies into the new one.`,
       };
     }
     if (PREVIEW_FILE.test(at.rel)) {

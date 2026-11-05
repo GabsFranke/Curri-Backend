@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import Handlebars from 'handlebars';
 import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
@@ -31,6 +32,11 @@ import {
 } from './template-safety';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 
+/** Namespace of the advisory lock that serializes writes to one template across instances. */
+export const TEMPLATE_WRITE_LOCK_NAMESPACE = 41_208;
+
+const WRITE_TX_TIMEOUT_MS = 30_000;
+
 export interface WriteFileResult {
   warnings: string[];
 }
@@ -40,8 +46,8 @@ const PAGE_DEFAULTS = {
   margin_bottom: '15mm',
   margin_left: '15mm',
   margin_right: '15mm',
-  allow_section_breaks: 'true',
-  allow_item_breaks: 'false',
+  allow_section_breaks: true,
+  allow_item_breaks: false,
 };
 
 const SECTION_FILE = /^sections\/([a-z_]+)\.(hbs|css)$/;
@@ -87,9 +93,9 @@ function withPageDefaults(layout: StyleVariableSection): StyleVariableSection {
       margin_left: page.margin_left ?? page.marginLeft ?? '15mm',
       margin_right: page.margin_right ?? page.marginRight ?? '15mm',
       allow_section_breaks:
-        page.allow_section_breaks ?? page.allowSectionBreaks ?? 'true',
+        page.allow_section_breaks ?? page.allowSectionBreaks ?? true,
       allow_item_breaks:
-        page.allow_item_breaks ?? page.allowItemBreaks ?? 'false',
+        page.allow_item_breaks ?? page.allowItemBreaks ?? false,
     },
   };
 }
@@ -126,7 +132,40 @@ export class TemplateWriteService {
     file: string,
     content: string,
   ): Promise<WriteFileResult> {
-    const template = await this.prisma.template.findUnique({
+    // The columns are read and rewritten whole, so two chats on one template
+    // on two instances would lose one write. The lock makes the second wait.
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`
+          SELECT pg_advisory_xact_lock(${TEMPLATE_WRITE_LOCK_NAMESPACE}::int, hashtext(${templateId}))
+        `;
+        return this.writeLocked(tx, templateId, userId, file, content);
+      },
+      // Prisma's 5 s default also counts the wait for the lock, so a write
+      // behind another one would fail for no reason
+      { timeout: WRITE_TX_TIMEOUT_MS },
+    );
+
+    try {
+      this.thumbnails.scheduleTemplateThumbnailGeneration(templateId, () =>
+        this.check.checkAndStore(templateId),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not schedule a thumbnail for ${templateId}: ${getErrorMessage(error)}`,
+      );
+    }
+    return result;
+  }
+
+  private async writeLocked(
+    tx: Prisma.TransactionClient,
+    templateId: string,
+    userId: string,
+    file: string,
+    content: string,
+  ): Promise<WriteFileResult> {
+    const template = await tx.template.findUnique({
       where: { id: templateId },
       select: {
         auth0_user_id: true,
@@ -257,20 +296,11 @@ export class TemplateWriteService {
       data.has_photo_spot = hasPhotoSpot(layout, sections);
     }
 
-    await this.prisma.template.update({
+    // The old check describes content that is gone; the debounced check stores a new one
+    await tx.template.update({
       where: { id: templateId },
-      data: data as never,
+      data: { ...data, check_report: Prisma.DbNull, checked_at: null } as never,
     });
-
-    try {
-      this.thumbnails.scheduleTemplateThumbnailGeneration(templateId, () =>
-        this.check.checkAndStore(templateId),
-      );
-    } catch (error) {
-      this.logger.warn(
-        `Could not schedule a thumbnail for ${templateId}: ${getErrorMessage(error)}`,
-      );
-    }
     return result;
   }
 
@@ -324,7 +354,7 @@ export class TemplateWriteService {
             : [
                 'Invalid style variables structure. Must have typography, colors, and layout sections.',
               ],
-        )}\n\nFix these issues and try again. Ensure all variable keys use consistent naming (hyphens, not underscores).`,
+        )}\n\nFix these issues and try again. Write keys with underscores, such as font_size and margin_top: the CSS name turns them into hyphens.`,
       );
     }
     return this.styleGeneration.normalizeStyleVariables(variables);

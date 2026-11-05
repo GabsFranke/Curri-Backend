@@ -61,7 +61,7 @@ The PDF prints the layout inside the `layout.page` margins, on every page, so a 
 
 Add a photo spot only when the user asks for a photo, or the design is clearly built around one (see the template skill). Plain, traditional and ATS-focused templates have no spot unless the user asked.
 
-- The user's photo can be any proportion (up to 800 px a side), and the placeholder is a 4:5 portrait. Give the `<img>` an explicit width and height in CSS with `object-fit: cover`, so every photo fills the frame and nothing stretches.
+- The photo that prints is always a 640 by 800 px portrait (4:5): the user's photo is placed on that canvas, whatever its own proportion, and the placeholder is the same shape. Give the `<img>` an explicit width and height in CSS with `object-fit: cover`, so every photo fills the frame and nothing stretches.
 - The shape comes from CSS. A circle is `border-radius: 50%`, a soft frame is a smaller `border-radius`, and a hexagon or any other shape is `clip-path: polygon(...)`. A border or a shadow goes on the same `<img>`.
 - Anything drawn over the photo (a ring, a tint, a decoration) needs `pointer-events: none`, or the check reports the photo as `covered`: the user could not click it to change it.
 - Do not hide the photo or give it zero size at any point.

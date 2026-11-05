@@ -481,7 +481,12 @@ describe('composed size limit', () => {
           }),
           update: jest.fn().mockResolvedValue({}),
         },
+        $executeRaw: jest.fn().mockResolvedValue(1),
+        $transaction: jest.fn(),
       };
+      prisma.$transaction.mockImplementation((run: (tx: unknown) => unknown) =>
+        run(prisma),
+      );
       const service = new TemplateWriteService(
         prisma as never,
         { validateLayout: () => ({ isValid: true, errors: [] }) } as never,

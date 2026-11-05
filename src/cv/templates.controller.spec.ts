@@ -8,6 +8,7 @@ import {
 import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 import { TemplatesController } from './templates.controller';
 import { TemplatesService } from './templates.service';
+import { TemplateRepository } from './repositories/template.repository';
 import { HandlebarsService } from './handlebars.service';
 import { RenderTemplateDto } from './dto/template.dto';
 import { CvService } from './cv.service';
@@ -216,6 +217,135 @@ describe('TemplatesController access', () => {
         templateId: TEMPLATE,
       });
       expect(generate).toHaveBeenCalledWith(TEMPLATE);
+    });
+  });
+
+  describe('PATCH, DELETE and duplicate by a second user', () => {
+    /**
+     * The real controller, service and repository over a Prisma fake that
+     * answers findFirst by the `where` it is given, so a query that forgets
+     * the owner returns the row and the test fails.
+     */
+    const buildOwned = (row: Record<string, unknown>) => {
+      const stored = { ...fullRow, ...row, layout_html: '', sections: {} };
+      const matches = (where: Record<string, unknown>): boolean => {
+        const record = stored as Record<string, unknown>;
+        const ors = (where.OR as Record<string, unknown>[] | undefined) ?? [{}];
+        const not = where.NOT as { id: string } | undefined;
+        return (
+          (where.id === undefined || where.id === record.id) &&
+          (where.auth0_user_id === undefined ||
+            where.auth0_user_id === record.auth0_user_id) &&
+          (where.name === undefined || where.name === record.name) &&
+          (not === undefined || not.id !== record.id) &&
+          ors.some((or) =>
+            Object.entries(or).every(([key, value]) => record[key] === value),
+          )
+        );
+      };
+      const prisma = {
+        template: {
+          findUnique: jest.fn(() => Promise.resolve(stored)),
+          findFirst: jest.fn(({ where }: { where: Record<string, unknown> }) =>
+            Promise.resolve(matches(where) ? stored : null),
+          ),
+          update: jest.fn(),
+          delete: jest.fn(),
+          create: jest.fn(),
+        },
+        cvMetadata: { count: jest.fn(() => Promise.resolve(0)) },
+      };
+      const storage = { delete: jest.fn(), copy: jest.fn() };
+      const logger = {
+        log: jest.fn(),
+        debug: jest.fn(),
+        warn: jest.fn(),
+        error: jest.fn(),
+      };
+      const service = new TemplatesService(
+        prisma as never,
+        new TemplateRepository(prisma as never),
+        {
+          isValidStyleVariables: jest.fn().mockReturnValue(true),
+        } as never,
+        logger as never,
+        {} as never,
+        {} as never,
+        storage as never,
+        {} as never,
+        {} as never,
+      );
+      const controller = new TemplatesController(service, logger as never);
+      return { controller, prisma, storage };
+    };
+
+    it('refuses PATCH of a private template and changes nothing', async () => {
+      const { controller, prisma } = buildOwned(privateOfOwner);
+
+      await expect(
+        controller.updateTemplate(
+          TEMPLATE,
+          { name: 'Mine now' },
+          requestOf(OTHER),
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses PATCH of a public template and changes nothing', async () => {
+      const { controller, prisma } = buildOwned(publicOfOwner);
+
+      await expect(
+        controller.updateTemplate(
+          TEMPLATE,
+          { name: 'Mine now' },
+          requestOf(OTHER),
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['private', privateOfOwner],
+      ['public', publicOfOwner],
+    ])(
+      'refuses DELETE of a %s template and deletes nothing',
+      async (_n, row) => {
+        const { controller, prisma, storage } = buildOwned(row);
+
+        await expect(
+          controller.deleteTemplate(TEMPLATE, requestOf(OTHER)),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.template.delete).not.toHaveBeenCalled();
+        expect(storage.delete).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses to duplicate a private template and creates nothing', async () => {
+      const { controller, prisma } = buildOwned(privateOfOwner);
+
+      await expect(
+        controller.duplicateTemplate(TEMPLATE, {}, requestOf(OTHER)),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.template.create).not.toHaveBeenCalled();
+    });
+
+    it('lets the owner PATCH, which is what the refusals are measured against', async () => {
+      const { controller, prisma } = buildOwned(privateOfOwner);
+      prisma.template.update.mockResolvedValue({
+        ...fullRow,
+        ...privateOfOwner,
+        name: 'Renamed',
+      });
+
+      await expect(
+        controller.updateTemplate(
+          TEMPLATE,
+          { name: 'Renamed' },
+          requestOf(OWNER),
+        ),
+      ).resolves.toMatchObject({ name: 'Renamed' });
+      expect(prisma.template.update).toHaveBeenCalledTimes(1);
     });
   });
 });
@@ -554,18 +684,49 @@ describe('TemplatesController POST :templateId/render', () => {
 
     it('renders the sample data as the thumbnail path does', async () => {
       const html =
-        '<h1>{{about_me.full_name}}</h1>{{#each skills}}{{category_name}}{{/each}}';
-      const { controller, handlebars } = build(html);
+        '<h1>{{about_me.full_name}}</h1>' +
+        '{{#each skills.categorized}}<span>{{category_name}}</span>{{/each}}' +
+        '{{#each experience}}<p>{{company_name}} {{formatDate start_date end_date}}</p>{{/each}}' +
+        '<footer>a template long enough for the thumbnail to be made</footer>';
+      const { controller, prisma, composition, handlebars, logger } =
+        build(html);
+      // The thumbnail path itself, not a second call of the same compile
+      const thumbnailHtml: string[] = [];
+      (prisma.template as Record<string, unknown>).update = jest.fn();
+      const thumbnails = new TemplatesService(
+        prisma as never,
+        {} as never,
+        {} as never,
+        logger as never,
+        {
+          generateThumbnail: jest.fn((compiled: string) => {
+            thumbnailHtml.push(compiled);
+            return Promise.resolve(Buffer.from('jpeg'));
+          }),
+        } as never,
+        handlebars,
+        {
+          upload: jest.fn(() => Promise.resolve({ path: 'p', url: 'u' })),
+        } as never,
+        composition as never,
+        {} as never,
+      );
 
+      await thumbnails.generateAndUploadThumbnail(TEMPLATE);
       const route = await controller.renderTemplate(
         TEMPLATE,
         {},
         requestOf(OWNER),
       );
 
-      expect(route.html).toBe(
-        handlebars.compile(html, DEFAULT_PLACEHOLDER_DATA),
+      expect(thumbnailHtml).toHaveLength(1);
+      expect(route.html).toBe(thumbnailHtml[0]);
+      // and it is the sample CV, not an empty render
+      expect(route.html).toContain(
+        `<h1>${DEFAULT_PLACEHOLDER_DATA.about_me.full_name}</h1>`,
       );
+      expect(route.html).toContain('<span>Programming Languages</span>');
+      expect(route.html).toContain('InnovateTech Solutions');
     });
   });
 });

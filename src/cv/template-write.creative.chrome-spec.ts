@@ -62,7 +62,7 @@ describe('creative template saved through TemplateWriteService', () => {
       section_css: {},
       style_variables: the_executiveData.style_variables,
     };
-    const prisma = {
+    const tx = {
       template: {
         findUnique: () => Promise.resolve(row),
         update: ({ data }: { data: Record<string, unknown> }) => {
@@ -70,6 +70,11 @@ describe('creative template saved through TemplateWriteService', () => {
           return Promise.resolve(row);
         },
       },
+      $executeRaw: () => Promise.resolve(1),
+    };
+    const prisma = {
+      ...tx,
+      $transaction: (run: (client: typeof tx) => unknown) => run(tx),
     };
     write = new TemplateWriteService(
       prisma as unknown as PrismaService,

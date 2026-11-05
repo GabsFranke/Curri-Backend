@@ -6,7 +6,7 @@ Sources: `template-write.service.ts`, `layout-validation.service.ts`, `css-valid
 
 ## Who may write
 
-- Only the template's owner can write it, and not a public one. A public template, or another user's, fails with `Template '<id>' is read-only: it is public or belongs to another user. Duplicate it to get a copy you can edit.` You can read those templates.
+- Only the template's owner can write it, and not a public one. A public template, or another user's, fails with `Template '<id>' is read-only: it is public or belongs to another user. To adapt it, create a new template with create_template, read its files and write adapted copies into the new one.` You can read those templates.
 - To adapt one: create_template for a new template, read the source files, and write adapted copies into the new template.
 - `preview.png` and the later pages fail with `preview.png is read-only; the preview files are rendered from the template`. `check.md` fails with `check.md is read-only; it is the result of checking the template. Change the template files and read it again`.
 - Only these paths can be written: layout.hbs, styles.css, variables.json, sections/<key>.hbs and sections/<key>.css. Anything else fails with `Error: '<file>' is not a template file. Writable files: layout.hbs, styles.css, variables.json, sections/<key>.hbs and sections/<key>.css, where <key> is one of about_me, summary, experience, education, projects, skills, certifications, awards, publications, volunteer_experience, languages.` A section file does not exist until you write it.
@@ -24,7 +24,7 @@ A refused layout returns `Layout validation failed:` and a numbered list, then `
 
 Nothing else is required of a layout. It does not need placeholders and it may print fields. A section with no placeholder is simply not on the page, and the check then reports its fields as missing.
 
-Write a placeholder exactly as `{{#> section "key"}}{{/section}}`, with nothing between the two tags; composition recognises no other form. Placeholders next to each other, with only whitespace or comments between them, form a run (one column) that renders in the CV's own section order. Text or markup between two placeholders of a run is kept with the section that follows it. Put wrappers (columns, grids) around runs, not between the sections of a run.
+Write a placeholder exactly as `{{#> section "key"}}{{/section}}`, with nothing between the two tags; composition recognises no other form. Placeholders next to each other, with only whitespace or comments between them, form a run (one column) that renders in the CV's own section order. Text or markup between two placeholders ends the run: the second placeholder starts a new run, and each run is ordered on its own, so a section never moves past that text. A comment between two placeholders stays with the section that follows it. Put wrappers (columns, grids) around runs, not between the sections of a run.
 
 ## sections/<key>.hbs
 

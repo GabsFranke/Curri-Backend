@@ -620,39 +620,11 @@ export class TemplatesService {
     styleNames: string[],
   ): Promise<TemplateStyleDto[]> {
     this.logger.log(
-      `Setting styles for template ${templateId}: ${styleNames.join(', ')}`,
+      `Setting styles for template ${templateId}: ${(styleNames ?? []).join(', ')}`,
     );
 
-    if (!styleNames || styleNames.length === 0) {
-      // Clear all styles if an empty array is provided
-      await this.prisma.templateStyleRelation.deleteMany({
-        where: { template_id: templateId },
-      });
-      this.logger.log(`Cleared all styles for template ${templateId}`);
-      return [];
-    }
-
     try {
-      // Fetch style IDs from names
-      const styles = await this.prisma.templateStyle.findMany({
-        where: {
-          name: {
-            in: styleNames,
-            mode: 'insensitive', // Add this line for case-insensitive matching
-          },
-        },
-      });
-
-      if (styles.length !== styleNames.length) {
-        const foundNames = styles.map((s) => s.name);
-        const missingNames = styleNames.filter((n) => !foundNames.includes(n));
-        this.logger.warn(`Some styles not found: ${missingNames.join(', ')}`);
-        throw new NotFoundException(
-          `The following styles were not found: ${missingNames.join(', ')}`,
-        );
-      }
-
-      // Verify template ownership
+      // The owner check comes first: clearing the styles is a write too
       const template = await this.prisma.template.findUnique({
         where: { id: templateId },
         select: { auth0_user_id: true, is_public: true },
@@ -672,6 +644,34 @@ export class TemplatesService {
       if (template.is_public) {
         throw new ForbiddenException(
           'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
+        );
+      }
+
+      if (!styleNames || styleNames.length === 0) {
+        // Clear all styles if an empty array is provided
+        await this.prisma.templateStyleRelation.deleteMany({
+          where: { template_id: templateId },
+        });
+        this.logger.log(`Cleared all styles for template ${templateId}`);
+        return [];
+      }
+
+      // Fetch style IDs from names
+      const styles = await this.prisma.templateStyle.findMany({
+        where: {
+          name: {
+            in: styleNames,
+            mode: 'insensitive', // Add this line for case-insensitive matching
+          },
+        },
+      });
+
+      if (styles.length !== styleNames.length) {
+        const foundNames = styles.map((s) => s.name);
+        const missingNames = styleNames.filter((n) => !foundNames.includes(n));
+        this.logger.warn(`Some styles not found: ${missingNames.join(', ')}`);
+        throw new NotFoundException(
+          `The following styles were not found: ${missingNames.join(', ')}`,
         );
       }
 

@@ -30,9 +30,10 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
   private diagnosticInterval: NodeJS.Timeout;
 
   /**
-   * Generations wait in two lanes and run one at a time (each launches
-   * Puppeteer): changes (an edit, a template) first and never dropped, then
-   * the CV list's repairs, which can be many after a deploy and are capped.
+   * Generations wait in two lanes and run one at a time (each renders in a
+   * page of the shared Chrome pool): changes (an edit, a template) first and
+   * never dropped for being many, then the CV list's repairs, which can be
+   * many after a deploy and are capped. A restart loses what still waits.
    */
   private readonly changeLane: QueuedGeneration[] = [];
   private readonly repairLane: QueuedGeneration[] = [];

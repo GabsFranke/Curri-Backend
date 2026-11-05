@@ -60,6 +60,7 @@ import { createQuotaRetryMiddleware } from './middleware/quota-retry.middleware'
 import { createSharedArtifactsMiddleware } from './middleware/shared-artifacts.middleware';
 import { keepSummaryOffStream } from './middleware/summary-off-stream.middleware';
 import { createToolErrorMiddleware } from './middleware/tool-error.middleware';
+import { createToolWarningsMiddleware } from './middleware/tool-warnings.middleware';
 import { thinkingFields } from './thinking';
 
 export interface CurriAgentOptions {
@@ -230,6 +231,7 @@ export class CurriAgentService {
       });
     const sharedMiddleware = () => [
       createToolErrorMiddleware(),
+      createToolWarningsMiddleware(),
       createQuotaFallbackMiddleware({
         llmProxyService: this.llmProxyService,
         providerName,

@@ -7,7 +7,11 @@ import { CssValidationService } from './css-validation.service';
 import { LayoutValidationService } from './layout-validation.service';
 import { StyleGenerationService } from './style-generation.service';
 import { TemplateCompositionService } from './template-composition.service';
-import { TemplateWriteService } from './template-write.service';
+import { Prisma } from '@prisma/client';
+import {
+  TEMPLATE_WRITE_LOCK_NAMESPACE,
+  TemplateWriteService,
+} from './template-write.service';
 import { MAX_TEMPLATE_BYTES } from './template-safety';
 
 const USER = 'user-1';
@@ -33,7 +37,12 @@ function setup(row: Record<string, unknown> | null = makeRow(), real = false) {
       findUnique: jest.fn().mockResolvedValue(row),
       update: jest.fn().mockResolvedValue({}),
     },
+    $executeRaw: jest.fn().mockResolvedValue(1),
+    $transaction: jest.fn(),
   };
+  prisma.$transaction.mockImplementation((run: (tx: unknown) => unknown) =>
+    run(prisma),
+  );
   const layoutValidation = {
     validateLayout: jest.fn().mockReturnValue({ isValid: true, errors: [] }),
   };
@@ -67,8 +76,18 @@ function setup(row: Record<string, unknown> | null = makeRow(), real = false) {
   };
 }
 
-const lastUpdate = (prisma: ReturnType<typeof setup>['prisma']) =>
+const lastUpdateRaw = (prisma: ReturnType<typeof setup>['prisma']) =>
   prisma.template.update.mock.calls.at(-1)?.[0].data;
+
+/** The stored columns of the file, without the cleared check every write adds. */
+const lastUpdate = (prisma: ReturnType<typeof setup>['prisma']) => {
+  const {
+    check_report: _report,
+    checked_at: _at,
+    ...rest
+  } = lastUpdateRaw(prisma);
+  return rest;
+};
 
 describe('TemplateWriteService', () => {
   describe('who may write', () => {
@@ -143,7 +162,10 @@ describe('TemplateWriteService', () => {
       );
       expect(prisma.template.update).toHaveBeenCalledWith({
         where: { id: ID },
-        data: { layout_html: '<div>new</div>', has_photo_spot: false },
+        data: expect.objectContaining({
+          layout_html: '<div>new</div>',
+          has_photo_spot: false,
+        }),
       });
     });
 
@@ -459,8 +481,8 @@ describe('TemplateWriteService', () => {
         margin_bottom: '15mm',
         margin_left: '15mm',
         margin_right: '15mm',
-        allow_section_breaks: 'true',
-        allow_item_breaks: 'false',
+        allow_section_breaks: true,
+        allow_item_breaks: false,
       });
     });
 
@@ -619,6 +641,35 @@ describe('TemplateWriteService', () => {
       expect(check.checkAndStore).not.toHaveBeenCalled();
       await alsoRun();
       expect(check.checkAndStore).toHaveBeenCalledWith(ID);
+    });
+
+    it('clears the stored check, which describes content that is gone', async () => {
+      const { service, prisma } = setup();
+      await service.writeFile(ID, USER, 'styles.css', 'a{}');
+
+      const data = lastUpdateRaw(prisma);
+      expect(data.check_report).toBe(Prisma.DbNull);
+      expect(data.checked_at).toBeNull();
+    });
+
+    it('takes the template write lock before it reads the template', async () => {
+      const { service, prisma } = setup();
+      const order: string[] = [];
+      prisma.$executeRaw.mockImplementation(() => {
+        order.push('lock');
+        return Promise.resolve(1);
+      });
+      prisma.template.findUnique.mockImplementation(() => {
+        order.push('read');
+        return Promise.resolve(makeRow());
+      });
+
+      await service.writeFile(ID, USER, 'styles.css', 'a{}');
+
+      expect(order).toEqual(['lock', 'read']);
+      const [strings, namespace, id] = prisma.$executeRaw.mock.calls[0];
+      expect(strings.join('?')).toContain('pg_advisory_xact_lock');
+      expect([namespace, id]).toEqual([TEMPLATE_WRITE_LOCK_NAMESPACE, ID]);
     });
 
     it('still succeeds when scheduling throws', async () => {

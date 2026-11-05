@@ -228,6 +228,62 @@ describe('TemplateBackend', () => {
         expect(deps.check.checkTemplate).not.toHaveBeenCalled();
       });
 
+      it('waits for a write to the template in the same step, so it never reports on replaced content', async () => {
+        const { backend, deps } = setup();
+        let stored = 'old';
+        deps.writer.writeFile.mockImplementation(
+          async (_id: string, _user: string, _file: string, html: string) => {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            stored = html;
+            return { warnings: [] };
+          },
+        );
+        const seen: string[] = [];
+        deps.check.checkTemplate.mockImplementation(() => {
+          seen.push(stored);
+          return Promise.resolve({
+            passed: true,
+            photo: 'none',
+            missing: [],
+            overflowPx: 0,
+          });
+        });
+
+        await Promise.all([
+          backend.write(`/${ID}/layout.hbs`, 'new'),
+          backend.read(`/${ID}/check.md`),
+          backend.readRaw(`/${ID}/check.md`),
+        ]);
+
+        expect(seen).toEqual(['new', 'new']);
+      });
+
+      it('waits for a write before a preview is rendered', async () => {
+        const { backend, deps } = setup();
+        let stored = 'old';
+        deps.writer.writeFile.mockImplementation(
+          async (_id: string, _user: string, _file: string, html: string) => {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            stored = html;
+            return { warnings: [] };
+          },
+        );
+        const seen: string[] = [];
+        deps.previewService.generateTemplatePreviewById.mockImplementation(
+          () => {
+            seen.push(stored);
+            return Promise.resolve([new Uint8Array([1])]);
+          },
+        );
+
+        await Promise.all([
+          backend.write(`/${ID}/layout.hbs`, 'new'),
+          backend.read(`/${ID}/preview.png`),
+        ]);
+
+        expect(seen).toEqual(['new']);
+      });
+
       it('is not run by ls, glob or grep', async () => {
         const { backend, deps } = setup();
         await backend.ls(`/${ID}/`);
@@ -451,6 +507,14 @@ describe('TemplateBackend', () => {
 
       expect(result.error).toContain('read-only');
       expect(deps.writer.writeFile).not.toHaveBeenCalled();
+    });
+
+    it('points a read-only refusal at create_template, since Curri has no duplicate tool', async () => {
+      const { backend } = setup(makeRow({ is_public: true }));
+      const result = await backend.write(`/${ID}/styles.css`, 'a{}');
+
+      expect(result.error).toContain('create_template');
+      expect(result.error).not.toMatch(/duplicate/i);
     });
 
     it('refuses preview files', async () => {
