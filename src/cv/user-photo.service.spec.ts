@@ -6,10 +6,10 @@ import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 import {
   DEFAULT_PHOTO_FOCUS,
   UserPhotoService,
-  cropPhoto,
-  focusRect,
+  framePhoto,
   normalizePhoto,
   oneAtATime,
+  photoPlacement,
   withPhoto,
 } from './user-photo.service';
 
@@ -170,83 +170,62 @@ describe('normalizePhoto', () => {
   });
 });
 
-describe('focusRect', () => {
-  const rect = (w: number, h: number, x: number, y: number, zoom: number) =>
-    focusRect(w, h, { x, y, zoom });
+describe('photoPlacement', () => {
+  const place = (w: number, h: number, x: number, y: number, zoom: number) =>
+    photoPlacement(w, h, { x, y, zoom });
 
-  it('is the whole image for a centred focus at zoom 1', () => {
-    expect(rect(400, 300, 0.5, 0.5, 1)).toEqual({
-      left: 0,
-      top: 0,
-      width: 400,
-      height: 300,
-    });
+  it('covers the canvas at zoom 1 and centres a 600 by 800 photo', () => {
+    const r = place(600, 800, 0.5, 0.5, 1);
+
+    expect(r.width).toBeCloseTo(640, 2);
+    expect(r.height).toBeCloseTo(853.33, 2);
+    expect(r.left).toBeCloseTo(0, 2);
+    expect(r.top).toBeCloseTo(-26.67, 2);
   });
 
-  it('is centred on the focus, with the nearest edge as its reach', () => {
-    expect(rect(1000, 1000, 0.3, 0.5, 1)).toEqual({
-      left: 0,
-      top: 0,
-      width: 600,
-      height: 1000,
-    });
+  it('clamps the top edge to the canvas', () => {
+    expect(place(600, 800, 0.5, 0, 1).top).toBeCloseTo(0, 2);
+    expect(place(600, 800, 0.5, 1, 1).top).toBeCloseTo(-53.33, 2);
   });
 
-  it('is a third of the size at zoom 3', () => {
-    expect(rect(900, 600, 0.5, 0.5, 3)).toEqual({
-      left: 300,
-      top: 200,
-      width: 300,
-      height: 200,
-    });
+  it('keeps the whole photo inside, centred, at zoom 0.5', () => {
+    const r = place(600, 800, 0.5, 0.5, 0.5);
+
+    expect(r.width).toBeCloseTo(320, 2);
+    expect(r.height).toBeCloseTo(426.67, 2);
+    expect(r.left).toBeCloseTo(160, 2);
+    expect(r.top).toBeCloseTo(186.67, 2);
   });
 
-  it.each([
-    [0.05, 0.05],
-    [0.95, 0.95],
-    [0.05, 0.95],
-    [0.95, 0.05],
-  ])('stays inside the image for a focus at (%s, %s)', (x, y) => {
-    for (const zoom of [1, 1.7, 3]) {
-      const r = rect(640, 480, x, y, zoom);
-      expect(r.left).toBeGreaterThanOrEqual(0);
-      expect(r.top).toBeGreaterThanOrEqual(0);
-      expect(r.left + r.width).toBeLessThanOrEqual(640);
-      expect(r.top + r.height).toBeLessThanOrEqual(480);
-    }
+  it('cannot drag a zoomed-out photo outside the canvas', () => {
+    expect(place(600, 800, 0, 0.5, 0.5).left).toBeCloseTo(320, 2);
+    expect(place(600, 800, 1, 0.5, 0.5).left).toBeCloseTo(0, 2);
+    expect(place(600, 800, 0.5, 0, 0.5).top).toBeCloseTo(373.33, 2);
+    expect(place(600, 800, 0.5, 1, 0.5).top).toBeCloseTo(0, 2);
   });
 
-  it('is never empty, even for a tiny image at the edge and full zoom', () => {
-    for (const [w, h] of [
-      [1, 1],
-      [2, 3],
-      [10, 5],
-    ]) {
-      const r = rect(w, h, 0.05, 0.95, 3);
-      expect(r.width).toBeGreaterThanOrEqual(1);
-      expect(r.height).toBeGreaterThanOrEqual(1);
-      expect(r.left + r.width).toBeLessThanOrEqual(w);
-      expect(r.top + r.height).toBeLessThanOrEqual(h);
-    }
+  it('places a landscape photo and clamps it to the canvas', () => {
+    const centre = place(1600, 1000, 0.5, 0.5, 1);
+    expect(centre.width).toBeCloseTo(1280, 2);
+    expect(centre.height).toBeCloseTo(800, 2);
+    expect(centre.left).toBeCloseTo(-320, 2);
+    expect(centre.top).toBeCloseTo(0, 2);
+    expect(place(1600, 1000, 0.25, 0.5, 1).left).toBeCloseTo(0, 2);
+    expect(place(1600, 1000, 0, 0.5, 1).left).toBeCloseTo(0, 2);
+    expect(place(1600, 1000, 1, 0.5, 1).left).toBeCloseTo(-640, 2);
   });
 
-  it('works on a wide and on a tall image', () => {
-    expect(rect(2000, 500, 0.5, 0.5, 2)).toEqual({
-      left: 500,
-      top: 125,
-      width: 1000,
-      height: 250,
-    });
-    expect(rect(500, 2000, 0.5, 0.38, 2)).toEqual({
-      left: 125,
-      top: 380,
-      width: 250,
-      height: 760,
-    });
+  it('covers one axis and keeps the other whole when only one is underfilled', () => {
+    const r = place(1600, 1000, 0.5, 0.5, 0.5);
+
+    expect(r.width).toBeCloseTo(640, 2);
+    expect(r.height).toBeCloseTo(400, 2);
+    expect(r.left).toBeCloseTo(0, 2);
+    expect(r.top).toBeCloseTo(200, 2);
   });
 });
 
-describe('cropPhoto', () => {
+describe('framePhoto', () => {
   /** 400x300: red top left, green top right, blue bottom left, yellow bottom right. */
   let quadrants: Buffer;
   beforeAll(async () => {
@@ -273,60 +252,40 @@ describe('cropPhoto', () => {
     return { width: info.width, height: info.height, at };
   };
 
-  it('keeps the focus region: a focus in the top left quadrant shows only red', async () => {
-    const out = await pixels(
-      await cropPhoto(quadrants, { x: 0.25, y: 0.25, zoom: 1 }),
-    );
-
-    expect([out.width, out.height]).toEqual([200, 150]);
-    for (const [x, y] of [
-      [3, 3],
-      [196, 3],
-      [3, 146],
-      [196, 146],
-    ]) {
-      const [r, g, b] = out.at(x, y);
-      expect(r).toBeGreaterThan(200);
-      expect(g).toBeLessThan(60);
-      expect(b).toBeLessThan(60);
+  it('is exactly 640 by 800 for any photo and zoom', async () => {
+    const tall = await solid(300, 900).jpeg().toBuffer();
+    for (const photo of [quadrants, tall]) {
+      for (const zoom of [0.4, 0.5, 1, 3]) {
+        const out = await sharp(
+          await framePhoto(photo, { x: 0.3, y: 0.7, zoom }),
+        ).metadata();
+        expect([out.width, out.height]).toEqual([640, 800]);
+      }
     }
   });
 
-  it('keeps the focus region: a focus in the bottom right quadrant shows only yellow', async () => {
+  it('shows the left of a landscape photo when the focus is at its left', async () => {
     const out = await pixels(
-      await cropPhoto(quadrants, { x: 0.75, y: 0.75, zoom: 1 }),
+      await framePhoto(quadrants, { x: 0.25, y: 0.25, zoom: 1 }),
     );
 
-    const [r, g, b] = out.at(100, 75);
+    // Covers 240 of the 400 photo px: red on top, blue below, green in the last 40
+    expect(out.at(5, 5)[0]).toBeGreaterThan(200);
+    expect(out.at(5, 5)[1]).toBeLessThan(60);
+    expect(out.at(5, 794)[2]).toBeGreaterThan(200);
+    expect(out.at(634, 5)[1]).toBeGreaterThan(200);
+    expect(out.at(634, 5)[0]).toBeLessThan(60);
+  });
+
+  it('shows the yellow quadrant for a focus in it', async () => {
+    const out = await pixels(
+      await framePhoto(quadrants, { x: 1, y: 1, zoom: 1 }),
+    );
+
+    const [r, g, b] = out.at(500, 700);
     expect(r).toBeGreaterThan(200);
     expect(g).toBeGreaterThan(200);
     expect(b).toBeLessThan(60);
-  });
-
-  it('shows all four colours when the focus is the centre', async () => {
-    const out = await pixels(
-      await cropPhoto(quadrants, { x: 0.5, y: 0.5, zoom: 1 }),
-    );
-
-    expect([out.width, out.height]).toEqual([400, 300]);
-    expect(out.at(5, 5)[0]).toBeGreaterThan(200);
-    expect(out.at(394, 5)[1]).toBeGreaterThan(200);
-    expect(out.at(5, 294)[2]).toBeGreaterThan(200);
-    expect(out.at(394, 294)[0]).toBeGreaterThan(200);
-  });
-
-  it('is at most 800 px a side and does not enlarge', async () => {
-    const big = await solid(2400, 1800, '#3366aa').jpeg().toBuffer();
-
-    const wide = await sharp(
-      await cropPhoto(big, { x: 0.5, y: 0.5, zoom: 1 }),
-    ).metadata();
-    const small = await sharp(
-      await cropPhoto(quadrants, { x: 0.5, y: 0.5, zoom: 3 }),
-    ).metadata();
-
-    expect([wide.width, wide.height]).toEqual([800, 600]);
-    expect([small.width, small.height]).toEqual([134, 100]);
   });
 
   it('is at most 180 KB for pure noise, without metadata', async () => {
@@ -337,12 +296,49 @@ describe('cropPhoto', () => {
       .withExif({ IFD0: { Copyright: 'someone' } })
       .toBuffer();
 
-    const out = await cropPhoto(noise, { x: 0.5, y: 0.5, zoom: 1 });
-    const meta = await sharp(out).metadata();
+    for (const zoom of [1, 0.5]) {
+      const out = await framePhoto(noise, { x: 0.5, y: 0.5, zoom });
+      const meta = await sharp(out).metadata();
 
-    expect(out.length).toBeLessThanOrEqual(180 * 1024);
-    expect(meta.width).toBe(800);
-    expect(meta.exif).toBeUndefined();
+      expect(out.length).toBeLessThanOrEqual(180 * 1024);
+      expect([meta.width, meta.height]).toEqual([640, 800]);
+      expect(meta.exif).toBeUndefined();
+    }
+  });
+
+  it('zoomed out keeps the photo whole in the middle and fills the gaps with a blurred copy', async () => {
+    // Red 600x800 photo with a blue square at its centre
+    const photo = await solid(600, 800, '#ff0000')
+      .composite([
+        {
+          input: await solid(200, 200, '#0000ff').png().toBuffer(),
+          left: 200,
+          top: 300,
+        },
+      ])
+      .jpeg({ quality: 95 })
+      .toBuffer();
+
+    const out = await pixels(
+      await framePhoto(photo, { x: 0.5, y: 0.5, zoom: 0.5 }),
+    );
+
+    const [r, , b] = out.at(320, 400);
+    expect(b).toBeGreaterThan(200);
+    expect(r).toBeLessThan(60);
+    // The sharp photo, left of the square
+    expect(out.at(180, 220)[0]).toBeGreaterThan(200);
+    for (const [x, y] of [
+      [2, 2],
+      [637, 2],
+      [2, 797],
+      [637, 797],
+    ]) {
+      const [cr, cg, cb] = out.at(x, y);
+      expect(cr).toBeGreaterThan(150);
+      expect(cg).toBeLessThan(100);
+      expect(cb).toBeLessThan(120);
+    }
   });
 });
 
@@ -795,23 +791,17 @@ describe('UserPhotoService', () => {
       expect(storage.read).not.toHaveBeenCalled();
     });
 
-    it('crops with the default focus when none is stored', async () => {
+    it('frames with the default focus when none is stored', async () => {
       const { service } = setup(`${KEY_PREFIX}a.jpg`);
 
       const uri = await service.dataUriFor(USER);
 
       expect(uri).toMatch(/^data:image\/jpeg;base64,/);
-      const expected = focusRect(100, 100, DEFAULT_PHOTO_FOCUS);
       const meta = await sharp(decode(uri as string)).metadata();
-      expect([meta.width, meta.height]).toEqual([
-        expected.width,
-        expected.height,
-      ]);
-      expect(expected.width).toBe(100);
-      expect(expected.height).toBe(76);
+      expect([meta.width, meta.height]).toEqual([640, 800]);
     });
 
-    it('crops with the stored focus', async () => {
+    it('frames with the stored focus', async () => {
       const { service } = setup(`${KEY_PREFIX}a.jpg`, [], {
         x: 0.25,
         y: 0.5,
@@ -822,8 +812,8 @@ describe('UserPhotoService', () => {
         (await service.dataUriFor(USER)) as string,
       );
 
-      // 25 px wide around x = 25: red only
-      expect(width).toBe(25);
+      // The canvas shows photo px 5 to 45 of 100: red only
+      expect(width).toBe(640);
       expect(left[0]).toBeGreaterThan(200);
       expect(right[0]).toBeGreaterThan(200);
       expect(right[2]).toBeLessThan(60);
@@ -835,10 +825,10 @@ describe('UserPhotoService', () => {
       const uri = await service.dataUriFor(USER);
 
       const meta = await sharp(decode(uri as string)).metadata();
-      expect(meta.height).toBe(76);
+      expect([meta.width, meta.height]).toEqual([640, 800]);
     });
 
-    it('reads storage once per key and crops once per focus', async () => {
+    it('reads storage once per key and frames once per focus', async () => {
       const { service, storage } = setup(`${KEY_PREFIX}a.jpg`);
 
       const first = await service.dataUriFor(USER);

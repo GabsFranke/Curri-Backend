@@ -14,7 +14,7 @@ import type { TemplateParts } from './template-check.service';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
 import {
   DEFAULT_PHOTO_FOCUS,
-  cropPhoto,
+  framePhoto,
   normalizePhoto,
   withPhoto,
 } from './user-photo.service';
@@ -226,7 +226,7 @@ describe('the CV photo with real Chrome', () => {
         .png()
         .toBuffer();
       const storedGreen = await normalizePhoto(green);
-      uri = `data:image/jpeg;base64,${(await cropPhoto(storedGreen, DEFAULT_PHOTO_FOCUS)).toString('base64')}`;
+      uri = `data:image/jpeg;base64,${(await framePhoto(storedGreen, DEFAULT_PHOTO_FOCUS)).toString('base64')}`;
 
       // Pure noise does not compress: the worst photo the pipeline can make
       const raw = randomBytes(3000 * 2000 * 3);
@@ -236,7 +236,7 @@ describe('the CV photo with real Chrome', () => {
           .toBuffer(),
       );
       // The whole image: the largest crop there is
-      const noisy = await cropPhoto(storedNoisy, { x: 0.5, y: 0.5, zoom: 1 });
+      const noisy = await framePhoto(storedNoisy, { x: 0.5, y: 0.5, zoom: 1 });
       console.log(
         `photo for the size test: ${Math.round(noisy.length / 1024)} KB`,
       );
@@ -289,9 +289,8 @@ describe('the CV photo with real Chrome', () => {
         const images = (await parser.getImage()).pages.flatMap(
           (page) => page.images,
         );
-        // 1200x1500 cropped by the default focus is 800x760; the hexagon's
-        // 4:5 box shows 608x760 of it, the rest is cut by object-fit: cover
-        expect(images.some((i) => i.width === 608 && i.height === 760)).toBe(
+        // The framed photo is 640x800, the hexagon's 4:5 box shows all of it
+        expect(images.some((i) => i.width === 640 && i.height === 800)).toBe(
           true,
         );
 
@@ -383,17 +382,17 @@ describe('the CV photo with real Chrome', () => {
           .png()
           .toBuffer(),
       );
-      framed = `data:image/jpeg;base64,${(await cropPhoto(stored, { x: 0.5, y: 0.2, zoom: 2 })).toString('base64')}`;
+      framed = `data:image/jpeg;base64,${(await framePhoto(stored, { x: 0.5, y: 0.2, zoom: 0.5 })).toString('base64')}`;
     });
 
-    // The crop is 600x300; each box keeps its centre at its own proportions
+    // The zoomed-out frame is 640x800; every shape embeds it whole and clips it
     it.each([
-      ['a circle', CIRCLE, 300],
-      ['a tall rectangle', TALL, 150],
-      ['a hexagon', HEXAGON, 240],
+      ['a circle', CIRCLE],
+      ['a tall rectangle', TALL],
+      ['a hexagon', HEXAGON],
     ])(
-      'keeps photo ok and prints the crop in %s',
-      async (_name, css, shownWidth) => {
+      'keeps photo ok and prints the zoomed-out frame in %s',
+      async (_name, css) => {
         const parts = design(IMG, css);
         expect((await checker.checkParts(parts)).photo).toBe('ok');
 
@@ -424,9 +423,9 @@ describe('the CV photo with real Chrome', () => {
           const images = (await parser.getImage()).pages.flatMap(
             (page) => page.images,
           );
-          expect(
-            images.some((i) => i.width === shownWidth && i.height === 300),
-          ).toBe(true);
+          expect(images.some((i) => i.width === 640 && i.height === 800)).toBe(
+            true,
+          );
 
           const shot = await parser.getScreenshot({
             desiredWidth: 794,

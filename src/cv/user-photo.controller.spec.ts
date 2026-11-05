@@ -202,7 +202,7 @@ describe('UserPhotoController (HTTP multipart)', () => {
     const cropped = await sharp(
       Buffer.from(body.photo.split(',')[1], 'base64'),
     ).metadata();
-    expect([cropped.width, cropped.height]).toEqual([50, 50]);
+    expect([cropped.width, cropped.height]).toEqual([640, 800]);
     expect(prisma.appUser.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({ where: { auth0_user_id: USER } }),
     );
@@ -230,11 +230,11 @@ describe('UserPhotoController (HTTP multipart)', () => {
     });
 
     it.each([
-      ['x below 0.05', { x: 0.04, y: 0.5, zoom: 1 }],
-      ['x above 0.95', { x: 0.96, y: 0.5, zoom: 1 }],
-      ['y below 0.05', { x: 0.5, y: 0, zoom: 1 }],
-      ['y above 0.95', { x: 0.5, y: 1, zoom: 1 }],
-      ['zoom below 1', { x: 0.5, y: 0.5, zoom: 0.9 }],
+      ['x below 0', { x: -0.1, y: 0.5, zoom: 1 }],
+      ['x above 1', { x: 1.1, y: 0.5, zoom: 1 }],
+      ['y below 0', { x: 0.5, y: -0.1, zoom: 1 }],
+      ['y above 1', { x: 0.5, y: 1.1, zoom: 1 }],
+      ['zoom below 0.4', { x: 0.5, y: 0.5, zoom: 0.3 }],
       ['zoom above 3', { x: 0.5, y: 0.5, zoom: 3.1 }],
       ['a missing zoom', { x: 0.5, y: 0.5 }],
       ['a text x', { x: 'left', y: 0.5, zoom: 1 }],
@@ -250,8 +250,8 @@ describe('UserPhotoController (HTTP multipart)', () => {
     it('accepts the limits of the ranges', async () => {
       hasPhoto();
 
-      await patch().send({ x: 0.05, y: 0.95, zoom: 3 }).expect(200);
-      await patch().send({ x: 0.95, y: 0.05, zoom: 1 }).expect(200);
+      await patch().send({ x: 0, y: 1, zoom: 3 }).expect(200);
+      await patch().send({ x: 1, y: 0, zoom: 0.4 }).expect(200);
     });
 
     it('answers 400 when there is no photo', async () => {

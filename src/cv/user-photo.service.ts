@@ -16,65 +16,94 @@ const ACCEPTED_FORMATS = new Set(['jpeg', 'png', 'webp']);
 const MAX_INPUT_PIXELS = 50_000_000;
 const MAX_EDGE = 1600;
 const MAX_BYTES = 400 * 1024;
-const CROP_EDGE = 800;
+const CANVAS_WIDTH = 640;
+const CANVAS_HEIGHT = 800;
+const FILL_BLUR = 24;
 const CROP_MAX_BYTES = 180 * 1024;
 const QUALITIES = [82, 70, 55];
 const CACHE_LIMIT = 64;
 const DATA_URI_PREFIX = 'data:image/jpeg;base64,';
 
-/** What the user put in the centre of the photo, and how close. */
+/** The point of the photo at the canvas centre (0 to 1), and the zoom (0.4 to 3; 1 covers the canvas). */
 export type PhotoFocus = { x: number; y: number; zoom: number };
 
 /** A new photo centres a little above its middle, where faces usually are. */
 export const DEFAULT_PHOTO_FOCUS: PhotoFocus = { x: 0.5, y: 0.38, zoom: 1 };
 
 /**
- * The pixels the focus keeps: centred on (x, y), as far each way as the
- * nearest edge allows divided by the zoom, in whole pixels, at least 1 px,
- * inside the image.
+ * Where the photo sits on the 640 by 800 canvas, in canvas px. `focus` is the
+ * point of the photo at the canvas centre; zoom 1 means the photo just covers
+ * the canvas. An axis the photo overfills stays covered, one it underfills
+ * stays whole inside.
  */
-export function focusRect(
+export function photoPlacement(
   width: number,
   height: number,
   focus: PhotoFocus,
 ): { left: number; top: number; width: number; height: number } {
-  const span = (size: number, at: number) => {
-    const half = Math.min(at, 1 - at) / focus.zoom;
-    const start = Math.max(0, Math.round((at - half) * size));
-    const end = Math.min(size, Math.round((at + half) * size));
-    const length = Math.max(1, end - start);
-    return { start: Math.min(start, size - length), length };
+  const scale =
+    Math.max(CANVAS_WIDTH / width, CANVAS_HEIGHT / height) * focus.zoom;
+  const pw = width * scale;
+  const ph = height * scale;
+  const place = (at: number, size: number, canvas: number) => {
+    const start = canvas / 2 - at * size;
+    return size >= canvas
+      ? Math.min(0, Math.max(canvas - size, start))
+      : Math.min(canvas - size, Math.max(0, start));
   };
-  const horizontal = span(width, focus.x);
-  const vertical = span(height, focus.y);
   return {
-    left: horizontal.start,
-    top: vertical.start,
-    width: horizontal.length,
-    height: vertical.length,
+    left: place(focus.x, pw, CANVAS_WIDTH),
+    top: place(focus.y, ph, CANVAS_HEIGHT),
+    width: pw,
+    height: ph,
   };
 }
 
 /**
- * The stored photo cropped to its focus and fitted inside 800 by 800, the
- * JPEG the templates print.
+ * The stored photo placed on a 640 by 800 canvas by its focus, the JPEG the
+ * templates print. Gaps around a zoomed-out photo show the same photo,
+ * covering the canvas and blurred.
  */
-export function cropPhoto(jpeg: Buffer, focus: PhotoFocus): Promise<Buffer> {
+export function framePhoto(jpeg: Buffer, focus: PhotoFocus): Promise<Buffer> {
   return oneAtATime(async () => {
     const meta = await sharp(jpeg).metadata();
-    const rect = focusRect(meta.width ?? 1, meta.height ?? 1, focus);
+    const placed = photoPlacement(meta.width ?? 1, meta.height ?? 1, focus);
+    const resizedWidth = Math.max(1, Math.round(placed.width));
+    const resizedHeight = Math.max(1, Math.round(placed.height));
+    const left = Math.round(placed.left);
+    const top = Math.round(placed.top);
+    // The part of the resized photo that lands on the canvas
+    const cutLeft = Math.max(0, -left);
+    const cutTop = Math.max(0, -top);
+    const atLeft = Math.max(0, left);
+    const atTop = Math.max(0, top);
+    const visible = {
+      left: cutLeft,
+      top: cutTop,
+      width: Math.min(resizedWidth - cutLeft, CANVAS_WIDTH - atLeft),
+      height: Math.min(resizedHeight - cutTop, CANVAS_HEIGHT - atTop),
+    };
+    const covers =
+      visible.width === CANVAS_WIDTH && visible.height === CANVAS_HEIGHT;
+    const part = await sharp(jpeg)
+      .resize({ width: resizedWidth, height: resizedHeight, fit: 'fill' })
+      .extract(visible)
+      .toBuffer();
+    const canvas = covers
+      ? sharp(part)
+      : sharp(
+          await sharp(jpeg)
+            .resize({
+              width: CANVAS_WIDTH,
+              height: CANVAS_HEIGHT,
+              fit: 'cover',
+            })
+            .blur(FILL_BLUR)
+            .toBuffer(),
+        ).composite([{ input: part, left: atLeft, top: atTop }]);
     let out = Buffer.alloc(0);
     for (const quality of QUALITIES) {
-      out = await sharp(jpeg)
-        .extract(rect)
-        .resize({
-          width: CROP_EDGE,
-          height: CROP_EDGE,
-          fit: 'inside',
-          withoutEnlargement: true,
-        })
-        .jpeg({ quality, mozjpeg: true })
-        .toBuffer();
+      out = await canvas.clone().jpeg({ quality, mozjpeg: true }).toBuffer();
       if (out.length <= CROP_MAX_BYTES) break;
     }
     return out;
@@ -85,7 +114,9 @@ export function cropPhoto(jpeg: Buffer, focus: PhotoFocus): Promise<Buffer> {
 function parseFocus(value: unknown): PhotoFocus | null {
   if (typeof value !== 'object' || value === null) return null;
   const { x, y, zoom } = value as Record<string, unknown>;
-  return Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(zoom)
+  const within = (n: unknown, min: number, max: number) =>
+    typeof n === 'number' && n >= min && n <= max;
+  return within(x, 0, 1) && within(y, 0, 1) && within(zoom, 0.4, 3)
     ? { x: x as number, y: y as number, zoom: zoom as number }
     : null;
 }
@@ -164,7 +195,7 @@ async function normalize(input: Buffer): Promise<Buffer> {
 /** The user's CV photo: one file in storage, its key on the user's row. */
 @Injectable()
 export class UserPhotoService {
-  /** Keyed by file key (the file) or key and focus (its crop); neither changes content, so no invalidation. */
+  /** Keyed by file key (the file) or key and focus (its frame); neither changes content, so no invalidation. */
   private readonly cache = new Map<string, string>();
 
   constructor(
@@ -275,11 +306,11 @@ export class UserPhotoService {
     const cropKey = `${key}|${focus.x}|${focus.y}|${focus.zoom}`;
     let photo = this.cache.get(cropKey);
     if (!photo) {
-      const cropped = await cropPhoto(
+      const framed = await framePhoto(
         Buffer.from(original.slice(DATA_URI_PREFIX.length), 'base64'),
         focus,
       );
-      photo = `${DATA_URI_PREFIX}${cropped.toString('base64')}`;
+      photo = `${DATA_URI_PREFIX}${framed.toString('base64')}`;
       this.remember(cropKey, photo);
     }
     return { photo, original };
