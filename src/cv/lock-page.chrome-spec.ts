@@ -255,7 +255,7 @@ describe('lockPage with real Chrome', () => {
 });
 
 describe('BrowserPoolService with real Chrome', () => {
-  it('serves 6 PDF renders at once from one browser, every page locked, at most 3 open', async () => {
+  it('serves 6 PDF renders at once from 2 browsers, every page locked, at most 2 open', async () => {
     const pool = new BrowserPoolService(configService, logger);
     const pdf = new PdfGenerationService(
       logger,
@@ -298,8 +298,8 @@ describe('BrowserPoolService with real Chrome', () => {
         expect(result.subarray(0, 4).toString('latin1')).toBe('%PDF');
       }
       expect(lockedStates).toEqual([false, false, false, false, false, false]);
-      expect(maxOpen).toBeLessThanOrEqual(3);
-      expect(launchSpy).toHaveBeenCalledTimes(1);
+      expect(maxOpen).toBeLessThanOrEqual(2);
+      expect(launchSpy).toHaveBeenCalledTimes(2);
     } finally {
       launchSpy.mockRestore();
       await pool.onModuleDestroy();

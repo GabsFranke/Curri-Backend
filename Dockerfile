@@ -137,5 +137,6 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s \
   CMD node -e "require('http').get('http://localhost:' + process.env.PORT + '/api/v1/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)}).on('error', () => process.exit(1))"
 
-# Start the application
-CMD ["sh", "-c", "echo '=== SECRET DEBUG ===' && ls -la /secrets/ && cat /secrets/app-env > /app/.env && echo '=== .env written ===' && wc -c /app/.env && exec node dist/src/main.js"]
+# Start the application. dumb-init is PID 1 and reaps what Chrome leaves behind:
+# Node does not, so every Chrome that closed left zombie processes.
+CMD ["dumb-init", "sh", "-c", "echo '=== SECRET DEBUG ===' && ls -la /secrets/ && cat /secrets/app-env > /app/.env && echo '=== .env written ===' && wc -c /app/.env && exec node dist/src/main.js"]
