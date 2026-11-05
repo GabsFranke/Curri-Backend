@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import sharp from 'sharp';
@@ -592,8 +596,25 @@ describe('UserPhotoService', () => {
     const rows = cvs.map((cv) => ({ ...cvRow(), ...cv })) as Row[];
     const fromData = (value: unknown) =>
       value === Prisma.DbNull ? null : value;
-    const matches = (row: Row, where: Where) => {
-      if (where.id !== undefined && row.id !== where.id) return false;
+    const matches = (row: Row, where: Where): boolean => {
+      if (where.id !== undefined) {
+        const id = where.id as string | { in: string[] };
+        if (typeof id === 'string' ? row.id !== id : !id.in.includes(row.id)) {
+          return false;
+        }
+      }
+      if (
+        where.updated_at !== undefined &&
+        (where.updated_at as Date).getTime() !== row.updated_at.getTime()
+      ) {
+        return false;
+      }
+      if (
+        where.OR &&
+        !(where.OR as Where[]).some((branch) => matches(row, branch))
+      ) {
+        return false;
+      }
       if (
         where.auth0_user_id !== undefined &&
         row.auth0_user_id !== where.auth0_user_id
@@ -601,6 +622,10 @@ describe('UserPhotoService', () => {
         return false;
       }
       if (where.template && !row.has_photo_spot) return false;
+      if (where.app_user) {
+        const user = where.app_user as { photo_storage_key: string };
+        if (storedKey !== user.photo_storage_key) return false;
+      }
       if ('photo_storage_key' in where) {
         const wanted = where.photo_storage_key;
         const has = row.photo_storage_key !== null;
@@ -610,18 +635,35 @@ describe('UserPhotoService', () => {
       }
       return true;
     };
+    let clock = 0;
     const apply = (row: Row, data: Where) => {
       for (const [field, value] of Object.entries(data)) {
         (row as Record<string, unknown>)[field] = fromData(value);
       }
+      // Prisma moves @updatedAt unless the write sets it
+      if (!('updated_at' in data)) {
+        row.updated_at = new Date(UPDATED_AT.getTime() + ++clock * 60_000);
+      }
     };
+    /** What Prisma throws when an update matches no row. */
+    const notFound = () =>
+      new Prisma.PrismaClientKnownRequestError('No record found', {
+        code: 'P2025',
+        clientVersion: 'test',
+      });
     const setUser = (data: Where) => {
       if (data.photo_storage_key !== undefined) {
         storedKey = data.photo_storage_key as string | null;
       }
       if (data.photo_focus !== undefined) storedFocus = data.photo_focus;
     };
+    const self: { current: unknown } = { current: undefined };
     const prisma = {
+      // The photo lock is a transaction on the same fake
+      $transaction: jest.fn((write: (tx: unknown) => Promise<unknown>) =>
+        write(self.current),
+      ),
+      $executeRaw: jest.fn(() => Promise.resolve(0)),
       appUser: {
         findUnique: jest.fn(() =>
           Promise.resolve({
@@ -659,8 +701,15 @@ describe('UserPhotoService', () => {
             rows.filter((r) => matches(r, where)).map((r) => ({ ...r })),
           ),
         ),
+        findFirst: jest.fn(({ where }: { where: Where }) =>
+          Promise.resolve(
+            ((r) => (r ? { ...r } : null))(rows.find((r) => matches(r, where))),
+          ),
+        ),
         update: jest.fn(({ where, data }: { where: Where; data: Where }) => {
-          rows.filter((r) => matches(r, where)).forEach((r) => apply(r, data));
+          const hit = rows.filter((r) => matches(r, where));
+          if (hit.length === 0) return Promise.reject(notFound());
+          hit.forEach((r) => apply(r, data));
           return Promise.resolve({});
         }),
         updateMany: jest.fn(
@@ -675,6 +724,7 @@ describe('UserPhotoService', () => {
         ),
       },
     };
+    self.current = prisma;
     const storage = {
       upload: jest.fn((_b: Buffer, key: string) =>
         Promise.resolve({ path: `elsewhere/${key}`, url: 'https://x' }),
@@ -774,7 +824,7 @@ describe('UserPhotoService', () => {
       expect(prisma.cvMetadata.updateMany).not.toHaveBeenCalled();
     });
 
-    it('clears the renders of the CVs on photo templates that follow the profile only', async () => {
+    it('clears the thumbnail, and only that, of the CVs on photo templates that follow the profile', async () => {
       const { service, prisma, storage } = setup();
 
       await service.upload(USER, jpeg);
@@ -795,15 +845,14 @@ describe('UserPhotoService', () => {
         },
       });
       expect(prisma.cvMetadata.updateMany).toHaveBeenCalledWith({
-        where: { id: 'cv1', auth0_user_id: USER },
+        where: { id: 'cv1', auth0_user_id: USER, updated_at: UPDATED_AT },
         data: {
           thumbnail_storage_location_key: null,
-          pdf_storage_location_key: null,
           updated_at: UPDATED_AT,
         },
       });
       expect(storage.delete).toHaveBeenCalledWith(THUMB_PATH);
-      expect(storage.delete).toHaveBeenCalledWith(PDF_PATH);
+      expect(storage.delete).not.toHaveBeenCalledWith(PDF_PATH);
     });
 
     it('touches no CV when none is on a photo template', async () => {
@@ -815,12 +864,13 @@ describe('UserPhotoService', () => {
       expect(storage.delete).not.toHaveBeenCalled();
     });
 
-    it('fails when a clear fails, so the user can retry', async () => {
-      const { service, prisma, storage } = setup();
+    it('fails when a clear fails so the user can retry, and still deletes the previous file, which a retry could not find', async () => {
+      const previous = `${KEY_PREFIX}old.jpg`;
+      const { service, prisma, storage } = setup(previous);
       prisma.cvMetadata.updateMany.mockRejectedValue(new Error('db down'));
 
       await expect(service.upload(USER, jpeg)).rejects.toThrow('db down');
-      expect(storage.delete).not.toHaveBeenCalledWith(PDF_PATH);
+      expect(storage.delete).toHaveBeenCalledWith(previous);
     });
   });
 
@@ -843,7 +893,7 @@ describe('UserPhotoService', () => {
         prisma.cvMetadata.updateMany.mock.invocationCallOrder[0],
       ).toBeLessThan(storage.delete.mock.invocationCallOrder[0]);
       expect(storage.delete).toHaveBeenCalledWith(THUMB_PATH);
-      expect(storage.delete).toHaveBeenCalledWith(PDF_PATH);
+      expect(storage.delete).not.toHaveBeenCalledWith(PDF_PATH);
     });
 
     it('still clears the renders without a photo, so a retry after a failure finishes the job', async () => {
@@ -853,7 +903,7 @@ describe('UserPhotoService', () => {
 
       expect(prisma.appUser.update).not.toHaveBeenCalled();
       expect(prisma.cvMetadata.updateMany).toHaveBeenCalledTimes(1);
-      expect(storage.delete.mock.calls).toEqual([[THUMB_PATH], [PDF_PATH]]);
+      expect(storage.delete.mock.calls).toEqual([[THUMB_PATH]]);
     });
 
     it('survives a failed file delete with a warning', async () => {
@@ -862,22 +912,23 @@ describe('UserPhotoService', () => {
 
       await expect(service.remove(USER)).resolves.toBeUndefined();
       expect(logger.warn).toHaveBeenCalled();
-      expect(storage.delete).toHaveBeenCalledTimes(3);
+      expect(storage.delete).toHaveBeenCalledTimes(2);
     });
 
-    it('fails when a clear fails, and leaves the files in place', async () => {
-      const { service, prisma, storage } = setup(`${KEY_PREFIX}a.jpg`);
+    it('fails when a clear fails, and still deletes the photo file, whose key a retry could not find', async () => {
+      const key = `${KEY_PREFIX}a.jpg`;
+      const { service, prisma, storage } = setup(key);
       prisma.cvMetadata.updateMany.mockRejectedValue(new Error('db down'));
 
       await expect(service.remove(USER)).rejects.toThrow('db down');
-      expect(storage.delete).not.toHaveBeenCalled();
+      expect(storage.delete).toHaveBeenCalledWith(key);
     });
   });
 
-  describe('clearRenders (through remove)', () => {
+  describe('clearRenders (through remove everywhere)', () => {
     const cleared = async (row: Record<string, unknown>) => {
       const { service, prisma } = setup(null, [cvRow(row)]);
-      await service.remove(USER);
+      await service.remove(USER, true);
       return (
         prisma.cvMetadata.updateMany.mock.calls[0] as unknown as [
           { data: Record<string, unknown> },
@@ -931,7 +982,7 @@ describe('UserPhotoService', () => {
         }),
       ]);
 
-      await service.remove(USER);
+      await service.remove(USER, true);
 
       expect(storage.delete).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(
@@ -945,7 +996,7 @@ describe('UserPhotoService', () => {
         throw new Error('bad url');
       });
 
-      await service.remove(USER);
+      await service.remove(USER, true);
 
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('bad url'),
@@ -1119,7 +1170,7 @@ describe('UserPhotoService', () => {
         prisma.cvMetadata.updateMany.mock.invocationCallOrder[0],
       );
       expect(storage.delete).toHaveBeenCalledWith(THUMB_PATH);
-      expect(storage.delete).toHaveBeenCalledWith(PDF_PATH);
+      expect(storage.delete).not.toHaveBeenCalledWith(PDF_PATH);
     });
 
     it('refuses with no photo, and changes nothing', async () => {
@@ -1288,9 +1339,13 @@ describe('UserPhotoService', () => {
         untouched(b, P);
         expect(b.photo_focus).toEqual(ownFocus);
         expect(profile().key).toBe(P);
-        expect(prisma.cvMetadata.update).toHaveBeenCalledWith({
-          where: { id: 'cv1', auth0_user_id: USER },
-          data: { photo_storage_key, photo_focus: Prisma.DbNull },
+        expect(prisma.cvMetadata.updateMany).toHaveBeenCalledWith({
+          where: { id: 'cv1', auth0_user_id: USER, updated_at: UPDATED_AT },
+          data: {
+            photo_storage_key,
+            photo_focus: Prisma.DbNull,
+            updated_at: UPDATED_AT,
+          },
         });
         expect(storage.delete).toHaveBeenCalledWith(THUMB_PATH);
         expect(storage.delete).toHaveBeenCalledWith(PDF_PATH);
@@ -1312,7 +1367,7 @@ describe('UserPhotoService', () => {
         await service.uploadForCv(USER, 'cv1', jpeg);
 
         expect(prisma.cvMetadata.updateMany).toHaveBeenCalledWith({
-          where: { id: 'cv1', auth0_user_id: USER },
+          where: { id: 'cv1', auth0_user_id: USER, updated_at: UPDATED_AT },
           data: {
             thumbnail_storage_location_key: null,
             pdf_storage_location_key: null,
@@ -1372,6 +1427,21 @@ describe('UserPhotoService', () => {
         expect(row('cv2').photo_focus).toBeNull();
         expect(profile()).toEqual({ key: P, focus: profileFocus });
         expect(prisma.appUser.update).not.toHaveBeenCalled();
+      });
+
+      it('does not take a profile photo the profile dropped after it was read: a conflict, and the CV stays unpinned', async () => {
+        const { service, prisma, row } = setup(null, [finalized('cv1')]);
+        // The read still sees the photo, which is gone when the write comes
+        prisma.appUser.findUnique.mockImplementationOnce(() =>
+          Promise.resolve({ photo_storage_key: P, photo_focus: null }),
+        );
+
+        await expect(
+          service.setFocusForCv(USER, 'cv1', ownFocus),
+        ).rejects.toBeInstanceOf(ConflictException);
+
+        expect(row('cv1').photo_storage_key).toBeNull();
+        expect(row('cv1').status).toBe('FINALIZED');
       });
 
       it('frames an own photo in place', async () => {
@@ -1441,8 +1511,8 @@ describe('UserPhotoService', () => {
     });
 
     describe('changing the profile photo', () => {
-      it('leaves CVs with their own photo alone and clears only the followers', async () => {
-        const { service, row } = setup(P, [
+      it('leaves CVs with their own photo alone and clears only the thumbnail of the followers, whose PDF and status stay', async () => {
+        const { service, row, storage } = setup(P, [
           finalized('cv1', { photo_storage_key: A, photo_focus: ownFocus }),
           finalized('cv2'),
         ]);
@@ -1453,12 +1523,14 @@ describe('UserPhotoService', () => {
         expect(row('cv1').status).toBe('FINALIZED');
         expect(row('cv1').thumbnail_storage_location_key).toBe(THUMB_URL);
         expect(row('cv1').pdf_storage_location_key).toBe(PDF_PATH);
-        expect(row('cv2').status).toBe('DRAFT');
+        expect(row('cv2').status).toBe('FINALIZED');
         expect(row('cv2').thumbnail_storage_location_key).toBeNull();
-        expect(row('cv2').pdf_storage_location_key).toBeNull();
+        expect(row('cv2').pdf_storage_location_key).toBe(PDF2_PATH);
+        expect(storage.delete).toHaveBeenCalledWith(THUMB2_PATH);
+        expect(storage.delete).not.toHaveBeenCalledWith(PDF2_PATH);
       });
 
-      it('framing it clears only the followers', async () => {
+      it('framing it clears only the thumbnail of the followers', async () => {
         const { service, row } = setup(P, [
           finalized('cv1', { photo_storage_key: P }),
           finalized('cv2'),
@@ -1467,7 +1539,10 @@ describe('UserPhotoService', () => {
         await service.setFocus(USER, ownFocus);
 
         expect(row('cv1').status).toBe('FINALIZED');
-        expect(row('cv2').status).toBe('DRAFT');
+        expect(row('cv1').thumbnail_storage_location_key).toBe(THUMB_URL);
+        expect(row('cv2').status).toBe('FINALIZED');
+        expect(row('cv2').thumbnail_storage_location_key).toBeNull();
+        expect(row('cv2').pdf_storage_location_key).toBe(PDF2_PATH);
       });
 
       it('keeps the old file while a CV still uses it, and deletes it with the last one', async () => {
@@ -1493,7 +1568,9 @@ describe('UserPhotoService', () => {
         expect(profile().key).toBeNull();
         expect(row('cv1').photo_storage_key).toBe(P);
         expect(row('cv1').status).toBe('FINALIZED');
-        expect(row('cv2').status).toBe('DRAFT');
+        expect(row('cv2').status).toBe('FINALIZED');
+        expect(row('cv2').pdf_storage_location_key).toBe(PDF2_PATH);
+        expect(row('cv2').thumbnail_storage_location_key).toBeNull();
         expect(storage.delete).not.toHaveBeenCalledWith(P);
       });
 
@@ -1543,6 +1620,183 @@ describe('UserPhotoService', () => {
       });
     });
 
+    describe('updated_at', () => {
+      const LATER = new Date(UPDATED_AT.getTime() + 5000);
+
+      it.each([
+        [
+          'uploadForCv',
+          (s: UserPhotoService) => s.uploadForCv(USER, 'cv1', jpeg),
+        ],
+        [
+          'setFocusForCv',
+          (s: UserPhotoService) => s.setFocusForCv(USER, 'cv1', ownFocus),
+        ],
+        ['removeForCv', (s: UserPhotoService) => s.removeForCv(USER, 'cv1')],
+        ['remove everywhere', (s: UserPhotoService) => s.remove(USER, true)],
+      ])('%s leaves it as it was', async (_name, act) => {
+        const { service, row } = setup(P, [
+          finalized('cv1', { photo_storage_key: A }),
+        ]);
+
+        await act(service);
+
+        expect(row('cv1').updated_at).toEqual(UPDATED_AT);
+      });
+
+      it('does not rewind a save that landed after the photo write read it', async () => {
+        const { service, prisma, row } = setup(P, [
+          finalized('cv1', { photo_storage_key: A }),
+        ]);
+        // A save lands right after the CV is read
+        const read = prisma.cvMetadata.findUnique.getMockImplementation()!;
+        prisma.cvMetadata.findUnique.mockImplementationOnce((args) =>
+          read(args).then((snapshot) => {
+            row('cv1').updated_at = LATER;
+            return snapshot;
+          }),
+        );
+
+        const { photo_storage_key } = await service.uploadForCv(
+          USER,
+          'cv1',
+          jpeg,
+        );
+
+        expect(row('cv1').photo_storage_key).toBe(photo_storage_key);
+        expect(row('cv1').updated_at).toEqual(LATER);
+      });
+
+      it('does not rewind a save that landed after the clear read it, and clears what the save left', async () => {
+        const saved =
+          'https://files/thumbnails/auth0_user1/cvs/cv-cv1-zzz999.webp';
+        const savedPath = 'thumbnails/auth0_user1/cvs/cv-cv1-zzz999.webp';
+        const { service, prisma, row, storage } = setup(P, [finalized('cv1')]);
+        // A save lands right after the CVs are read
+        const read = prisma.cvMetadata.findMany.getMockImplementation()!;
+        prisma.cvMetadata.findMany.mockImplementationOnce((args) =>
+          read(args).then((snapshot) => {
+            row('cv1').updated_at = LATER;
+            row('cv1').thumbnail_storage_location_key = saved;
+            return snapshot;
+          }),
+        );
+
+        await service.setFocus(USER, ownFocus);
+
+        expect(row('cv1').updated_at).toEqual(LATER);
+        expect(row('cv1').thumbnail_storage_location_key).toBeNull();
+        expect(storage.delete).toHaveBeenCalledWith(savedPath);
+        expect(storage.delete).not.toHaveBeenCalledWith(THUMB_PATH);
+      });
+
+      it('tells the user to retry when the CV keeps changing under a photo write', async () => {
+        const { service, prisma } = setup(P, [
+          finalized('cv1', { photo_storage_key: A }),
+        ]);
+        prisma.cvMetadata.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(service.removeForCv(USER, 'cv1')).rejects.toBeInstanceOf(
+          ConflictException,
+        );
+        expect(prisma.cvMetadata.updateMany).toHaveBeenCalledTimes(2);
+      });
+
+      it('leaves the renders and their files alone when the CV keeps changing under a clear', async () => {
+        const { service, prisma, row, storage, logger } = setup(P, [
+          finalized('cv1'),
+        ]);
+        prisma.cvMetadata.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(service.setFocus(USER, ownFocus)).resolves.toBeUndefined();
+
+        expect(row('cv1').thumbnail_storage_location_key).toBe(THUMB_URL);
+        expect(storage.delete).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('cv1'),
+        );
+      });
+    });
+
+    describe('a PDF with the face, whatever the template', () => {
+      const plain = { has_photo_spot: false };
+
+      it('removing the photo everywhere clears it on a plain template, and only for a CV that had a photo', async () => {
+        const { service, row, storage } = setup(P, [
+          finalized('cv1', { ...plain, photo_storage_key: A }),
+          finalized('cv2', plain),
+        ]);
+
+        await service.remove(USER, true);
+
+        expect(row('cv1').status).toBe('DRAFT');
+        expect(row('cv1').pdf_storage_location_key).toBeNull();
+        expect(storage.delete).toHaveBeenCalledWith(PDF_PATH);
+        untouched(row('cv2'), null);
+      });
+
+      it.each([
+        ['removeForCv', (s: UserPhotoService) => s.removeForCv(USER, 'cv1')],
+        [
+          'uploadForCv',
+          (s: UserPhotoService) => s.uploadForCv(USER, 'cv1', jpeg),
+        ],
+        [
+          'setFocusForCv',
+          (s: UserPhotoService) => s.setFocusForCv(USER, 'cv1', ownFocus),
+        ],
+      ])('%s clears it for that CV', async (_name, act) => {
+        const { service, row, storage } = setup(P, [
+          finalized('cv1', { ...plain, photo_storage_key: A }),
+        ]);
+
+        await act(service);
+
+        expect(row('cv1').status).toBe('DRAFT');
+        expect(row('cv1').pdf_storage_location_key).toBeNull();
+        expect(storage.delete).toHaveBeenCalledWith(PDF_PATH);
+      });
+    });
+
+    describe('a photo write that answers 409', () => {
+      it('deletes the file uploadForCv just stored, which no row holds', async () => {
+        const { service, prisma, storage } = setup(P, [
+          finalized('cv1', { photo_storage_key: A }),
+        ]);
+        prisma.cvMetadata.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(
+          service.uploadForCv(USER, 'cv1', jpeg),
+        ).rejects.toBeInstanceOf(ConflictException);
+
+        const stored = storage.upload.mock.calls[0][1];
+        expect(storage.delete).toHaveBeenCalledWith(stored);
+        expect(storage.delete).not.toHaveBeenCalledWith(A);
+      });
+    });
+
+    describe('a failed clear', () => {
+      it.each([
+        [
+          'uploadForCv',
+          (s: UserPhotoService) => s.uploadForCv(USER, 'cv1', jpeg),
+        ],
+        ['removeForCv', (s: UserPhotoService) => s.removeForCv(USER, 'cv1')],
+      ])(
+        '%s still deletes the old file, whose key a retry could not find',
+        async (_name, act) => {
+          const { service, prisma, storage } = setup(P, [
+            finalized('cv1', { photo_storage_key: A }),
+          ]);
+          prisma.cvMetadata.findMany.mockRejectedValue(new Error('db down'));
+
+          await expect(act(service)).rejects.toThrow('db down');
+
+          expect(storage.delete).toHaveBeenCalledWith(A);
+        },
+      );
+    });
+
     describe('releaseFile', () => {
       it('deletes the file only when neither the profile nor a CV uses it', async () => {
         const { service, storage } = setup(P, [
@@ -1555,6 +1809,30 @@ describe('UserPhotoService', () => {
         await service.releaseFile(USER, null);
 
         expect(storage.delete.mock.calls).toEqual([[`${KEY_PREFIX}free.jpg`]]);
+      });
+
+      it('counts under the user lock, and deletes only after the lock is let go', async () => {
+        const { service, prisma, storage } = setup(null, []);
+        let open = false;
+        prisma.$transaction.mockImplementationOnce(async (write) => {
+          open = true;
+          try {
+            return await write({ ...prisma });
+          } finally {
+            open = false;
+          }
+        });
+        storage.delete.mockImplementation(() => {
+          expect(open).toBe(false);
+          return Promise.resolve();
+        });
+
+        await service.releaseFile(USER, A);
+
+        expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+          prisma.appUser.count.mock.invocationCallOrder[0],
+        );
+        expect(storage.delete).toHaveBeenCalledWith(A);
       });
 
       it('counts only the rows of that user', async () => {

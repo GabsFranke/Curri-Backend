@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../database/prisma.service';
 
 /**
@@ -121,11 +122,24 @@ export function needsCvThumbnail(
 /** What happened to a thumbnail key save. */
 export type CvThumbnailSave = 'saved' | 'superseded' | 'missing';
 
+/** The photo columns of a CV and of its user's profile, as a render started from them. */
+export type ThumbnailPhoto = {
+  cv: { key: string | null; focus: unknown };
+  profile: { key: string | null; focus: unknown };
+};
+
+/** A focus bound as jsonb, so it is compared as stored whatever its key order. */
+const focusParam = (focus: unknown): string | null =>
+  focus === null || focus === undefined ? null : JSON.stringify(focus);
+
 /**
  * Saves a CV's thumbnail key with raw SQL, leaving `updated_at` alone (a
  * Prisma update would bump it and move the CV into "Latest"), and only if the
- * key is still `previousKey`: when two renders of one CV overlap (two
- * instances), the first to save wins and the other is told it was
+ * key is still `previousKey` and, given `photo`, the CV's and the profile's
+ * photo and framing are still what the render started from (a photo change
+ * clears the key, so a render that began with none could not tell by the key
+ * alone): when two renders of one CV overlap (two instances), or a photo
+ * changes under a render, the first to save wins and the other is told it was
  * `superseded`. `missing` when the CV is gone or not the user's.
  */
 export async function saveCvThumbnailKey(
@@ -134,12 +148,25 @@ export async function saveCvThumbnailKey(
   cvId: string,
   storageKey: string,
   previousKey: string | null,
+  photo?: ThumbnailPhoto,
 ): Promise<CvThumbnailSave> {
+  const samePhoto = photo
+    ? Prisma.sql`
+      AND "photo_storage_key" IS NOT DISTINCT FROM ${photo.cv.key}
+      AND "photo_focus" IS NOT DISTINCT FROM ${focusParam(photo.cv.focus)}::jsonb
+      AND EXISTS (
+        SELECT 1 FROM "identity_billing"."app_users" AS u
+        WHERE u."auth0_user_id" = "cv_metadata"."auth0_user_id"
+          AND u."photo_storage_key" IS NOT DISTINCT FROM ${photo.profile.key}
+          AND u."photo_focus" IS NOT DISTINCT FROM ${focusParam(photo.profile.focus)}::jsonb
+      )`
+    : Prisma.empty;
   const updated = await prisma.$executeRaw`
     UPDATE "user_content"."cv_metadata"
     SET "thumbnail_storage_location_key" = ${storageKey}
     WHERE "id" = ${cvId} AND "auth0_user_id" = ${auth0UserId}
       AND "thumbnail_storage_location_key" IS NOT DISTINCT FROM ${previousKey}
+      ${samePhoto}
   `;
   if (updated > 0) {
     return 'saved';

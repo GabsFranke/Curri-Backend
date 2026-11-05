@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -249,8 +250,12 @@ export class UserPhotoService {
       where: { auth0_user_id: userId },
       data: { photo_storage_key: key, photo_focus: Prisma.DbNull },
     });
-    await this.clearRenders(userId, { followersOnly: true });
-    await this.releaseFile(userId, previous);
+    try {
+      await this.clearRenders(userId, { followersOnly: true });
+    } finally {
+      // The key is already replaced, so a retry could not find this file
+      await this.releaseFile(userId, previous);
+    }
     return { photo_storage_key: key };
   }
 
@@ -260,29 +265,42 @@ export class UserPhotoService {
    */
   async remove(userId: string, everywhere = false): Promise<void> {
     const key = await this.currentKey(userId);
-    let cvKeys: string[] = [];
-    if (key) {
-      await this.prisma.appUser.update({
-        where: { auth0_user_id: userId },
-        data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
-      });
-    }
-    if (everywhere) {
-      const own = { auth0_user_id: userId, photo_storage_key: { not: null } };
-      const cvs = await this.prisma.cvMetadata.findMany({
-        where: own,
-        select: { photo_storage_key: true },
-      });
-      cvKeys = cvs.map((cv) => cv.photo_storage_key as string);
-      await this.prisma.cvMetadata.updateMany({
-        where: own,
-        data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
-      });
-    }
-    // Always, so a retry after a failed clear still clears
-    await this.clearRenders(userId, { followersOnly: !everywhere });
-    for (const k of new Set([key, ...cvKeys])) {
-      await this.releaseFile(userId, k);
+    const keys = [key];
+    let ownPhoto: Array<{ id: string }> = [];
+    try {
+      if (key) {
+        await this.prisma.appUser.update({
+          where: { auth0_user_id: userId },
+          data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
+        });
+      }
+      if (everywhere) {
+        const cvs = await this.prisma.cvMetadata.findMany({
+          where: { auth0_user_id: userId, photo_storage_key: { not: null } },
+          select: { id: true, photo_storage_key: true, updated_at: true },
+        });
+        keys.push(...cvs.map((cv) => cv.photo_storage_key));
+        ownPhoto = cvs;
+        for (const cv of cvs) {
+          await this.writeCvPhoto(userId, cv.id, cv, {
+            photo_storage_key: null,
+            photo_focus: Prisma.DbNull,
+          });
+        }
+      }
+      // Always, so a retry after a failed clear still clears
+      await this.clearRenders(
+        userId,
+        everywhere
+          ? { hadOwnPhoto: ownPhoto.map((cv) => cv.id) }
+          : { followersOnly: true },
+      );
+    } finally {
+      // Keys already nulled are not found again by a retry, so their files
+      // go now; a row still holding one keeps it
+      for (const k of new Set(keys)) {
+        await this.releaseFile(userId, k);
+      }
     }
   }
 
@@ -316,20 +334,29 @@ export class UserPhotoService {
   ): Promise<{ photo_storage_key: string }> {
     const cv = await this.ownedCv(userId, cvId);
     const key = await this.storeFile(userId, buffer);
-    await this.prisma.cvMetadata.update({
-      where: { id: cvId, auth0_user_id: userId },
-      data: { photo_storage_key: key, photo_focus: Prisma.DbNull },
-    });
-    const adopted = await this.prisma.appUser.updateMany({
-      where: { auth0_user_id: userId, photo_storage_key: null },
-      data: { photo_storage_key: key, photo_focus: Prisma.DbNull },
-    });
-    await this.clearRenders(userId, { cvId });
-    // CVs without a photo of their own now show this one
-    if (adopted.count > 0) {
-      await this.clearRenders(userId, { followersOnly: true });
+    try {
+      await this.writeCvPhoto(userId, cvId, cv, {
+        photo_storage_key: key,
+        photo_focus: Prisma.DbNull,
+      });
+    } catch (error) {
+      // No row holds the new file, so it would stay for good
+      await this.releaseFile(userId, key);
+      throw error;
     }
-    await this.releaseFile(userId, cv.photo_storage_key);
+    try {
+      const adopted = await this.prisma.appUser.updateMany({
+        where: { auth0_user_id: userId, photo_storage_key: null },
+        data: { photo_storage_key: key, photo_focus: Prisma.DbNull },
+      });
+      await this.clearRenders(userId, { cvId });
+      // CVs without a photo of their own now show this one
+      if (adopted.count > 0) {
+        await this.clearRenders(userId, { followersOnly: true });
+      }
+    } finally {
+      await this.releaseFile(userId, cv.photo_storage_key);
+    }
     return { photo_storage_key: key };
   }
 
@@ -347,10 +374,17 @@ export class UserPhotoService {
     const cv = await this.ownedCv(userId, cvId);
     const key = cv.photo_storage_key ?? (await this.currentKey(userId));
     if (!key) throw new BadRequestException(NO_PHOTO_TO_FRAME);
-    await this.prisma.cvMetadata.update({
-      where: { id: cvId, auth0_user_id: userId },
-      data: { photo_storage_key: key, photo_focus: focus },
-    });
+    await this.writeCvPhoto(
+      userId,
+      cvId,
+      cv,
+      { photo_storage_key: key, photo_focus: focus },
+      // Taking the profile photo as its own: only while the profile still has
+      // it, or the file may be gone by now
+      cv.photo_storage_key
+        ? {}
+        : { photo_storage_key: null, app_user: { photo_storage_key: key } },
+    );
     await this.clearRenders(userId, { cvId });
   }
 
@@ -361,15 +395,18 @@ export class UserPhotoService {
    */
   async removeForCv(userId: string, cvId: string): Promise<void> {
     const cv = await this.ownedCv(userId, cvId);
-    if (cv.photo_storage_key) {
-      await this.prisma.cvMetadata.update({
-        where: { id: cvId, auth0_user_id: userId },
-        data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
-      });
+    try {
+      if (cv.photo_storage_key) {
+        await this.writeCvPhoto(userId, cvId, cv, {
+          photo_storage_key: null,
+          photo_focus: Prisma.DbNull,
+        });
+      }
+      // Always, so a retry after a failed clear still clears
+      await this.clearRenders(userId, { cvId });
+    } finally {
+      await this.releaseFile(userId, cv.photo_storage_key);
     }
-    // Always, so a retry after a failed clear still clears
-    await this.clearRenders(userId, { cvId });
-    await this.releaseFile(userId, cv.photo_storage_key);
   }
 
   /**
@@ -410,8 +447,11 @@ export class UserPhotoService {
    * The columns that give a CV the profile's photo and framing as its own, or
    * null when the user has no profile photo.
    */
-  async profileColumns(userId: string): Promise<PhotoColumns | null> {
-    const user = await this.prisma.appUser.findUnique({
+  async profileColumns(
+    userId: string,
+    db: Pick<PrismaService, 'appUser'> = this.prisma,
+  ): Promise<PhotoColumns | null> {
+    const user = await db.appUser.findUnique({
       where: { auth0_user_id: userId },
       select: { photo_storage_key: true, photo_focus: true },
     });
@@ -423,18 +463,38 @@ export class UserPhotoService {
   }
 
   /**
+   * Runs `write` in a transaction holding the user's photo lock. A write that
+   * copies a photo key into a new row, and the count that lets a file go,
+   * both take it, so a copy of a key cannot land between that count and the
+   * delete.
+   */
+  withPhotoLock<T>(
+    userId: string,
+    write: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+      return write(tx);
+    });
+  }
+
+  /**
    * Deletes the file when no row of the user uses its key any more. A failure
-   * to count or to delete only logs.
+   * to count or to delete only logs. The delete runs after the lock is let
+   * go, so no pooled connection waits on storage; that leaves no window,
+   * because the caller has already dropped the key from its own row, so a
+   * copy made later reads it as gone.
    */
   async releaseFile(userId: string, key: string | null): Promise<void> {
     if (!key) return;
     try {
-      const where = { auth0_user_id: userId, photo_storage_key: key };
-      const [profile, cvs] = await Promise.all([
-        this.prisma.appUser.count({ where }),
-        this.prisma.cvMetadata.count({ where }),
-      ]);
-      if (profile + cvs > 0) return;
+      const unused = await this.withPhotoLock(userId, async (tx) => {
+        const where = { auth0_user_id: userId, photo_storage_key: key };
+        const profile = await tx.appUser.count({ where });
+        const cvs = await tx.cvMetadata.count({ where });
+        return profile + cvs === 0;
+      });
+      if (!unused) return;
       await this.storage.delete(key);
     } catch (error) {
       this.logger.warn(
@@ -485,10 +545,10 @@ export class UserPhotoService {
   private async ownedCv(
     userId: string,
     cvId: string,
-  ): Promise<{ photo_storage_key: string | null }> {
+  ): Promise<{ photo_storage_key: string | null; updated_at: Date }> {
     const cv = await this.prisma.cvMetadata.findUnique({
       where: { id: cvId, auth0_user_id: userId },
-      select: { photo_storage_key: true },
+      select: { photo_storage_key: true, updated_at: true },
     });
     if (!cv) {
       throw new NotFoundException(
@@ -562,55 +622,145 @@ export class UserPhotoService {
   }
 
   /**
-   * What was rendered with the old photo goes: on each CV in scope on a
-   * photo template, the thumbnail and the exported PDF are dropped (row, then
-   * file) and a finalized CV goes back to draft, as any change to it does.
-   * The scope is one CV, the CVs without a photo of their own (the ones that
-   * follow the profile photo), or all of the user's. `updated_at` stays, so
-   * the list does not reorder. The list renders a new thumbnail for a CV
-   * without one; a render in flight is dropped when it saves, because it only
-   * writes over the key it read. A failed update throws, so the user can
-   * retry; a failed file delete only logs.
+   * Writes a CV's photo columns without moving `updated_at` (an autosave
+   * compares it exactly, and the list orders by it).
+   * @throws ConflictException when the CV keeps changing under the write.
+   */
+  private async writeCvPhoto(
+    userId: string,
+    cvId: string,
+    seen: { updated_at: Date },
+    data: Prisma.CvMetadataUpdateManyMutationInput,
+    also: Prisma.CvMetadataWhereInput = {},
+  ): Promise<void> {
+    const written = await this.keepingUpdatedAt(
+      userId,
+      cvId,
+      seen,
+      () =>
+        this.prisma.cvMetadata.findFirst({
+          where: { id: cvId, auth0_user_id: userId },
+          select: { updated_at: true },
+        }),
+      () => data,
+      also,
+    );
+    if (!written) {
+      throw new ConflictException('The CV changed meanwhile. Try again.');
+    }
+  }
+
+  /**
+   * Updates a CV and leaves its `updated_at` as it is. The write names the
+   * value read, so a save that landed in between is not rewound; when it
+   * matches nothing, the CV is read once more and the write tried again.
+   * Returns the row it wrote over, or null when it did not write.
+   */
+  private async keepingUpdatedAt<Row extends { updated_at: Date }>(
+    userId: string,
+    cvId: string,
+    seen: Row,
+    read: () => Promise<Row | null>,
+    data: (row: Row) => Prisma.CvMetadataUpdateManyMutationInput,
+    also: Prisma.CvMetadataWhereInput = {},
+  ): Promise<Row | null> {
+    let row: Row | null = seen;
+    for (let attempt = 0; row && attempt < 2; attempt++) {
+      const { count } = await this.prisma.cvMetadata.updateMany({
+        where: {
+          id: cvId,
+          auth0_user_id: userId,
+          updated_at: row.updated_at,
+          ...also,
+        },
+        data: { ...data(row), updated_at: row.updated_at },
+      });
+      if (count > 0) return row;
+      row = await read();
+    }
+    return null;
+  }
+
+  /**
+   * What was rendered with the old photo goes: the thumbnail and, unless the
+   * scope is the CVs following the profile photo, the exported PDF (row, then
+   * file), and a finalized CV goes back to draft, as any change to it does.
+   * The scope is one CV or everywhere (the CVs that had a photo of their own,
+   * and any on a photo template), whatever the template, so no PDF with the
+   * face survives a removal; or `followersOnly`, the CVs without a photo of
+   * their own on a photo template, which lose only the thumbnail: a profile
+   * change leaves their PDF and status alone. `updated_at` stays. The list
+   * renders a new thumbnail for a CV without one; a render in flight is
+   * dropped when it saves, because it only writes over the key it read. A
+   * failed update throws, so the user can retry; a failed file delete only
+   * logs.
    */
   private async clearRenders(
     userId: string,
-    scope: { cvId?: string; followersOnly?: boolean } = {},
+    scope:
+      { cvId: string } | { followersOnly: true } | { hadOwnPhoto: string[] },
   ): Promise<void> {
+    const thumbnailOnly = 'followersOnly' in scope;
+    const select = {
+      id: true,
+      status: true,
+      status_before_archive: true,
+      updated_at: true,
+      thumbnail_storage_location_key: true,
+      pdf_storage_location_key: true,
+    } as const;
     const cvs = await this.prisma.cvMetadata.findMany({
       where: {
         auth0_user_id: userId,
-        template: { has_photo_spot: true },
-        ...(scope.cvId && { id: scope.cvId }),
-        ...(scope.followersOnly && { photo_storage_key: null }),
+        ...('cvId' in scope && { id: scope.cvId }),
+        ...(thumbnailOnly && {
+          template: { has_photo_spot: true },
+          photo_storage_key: null,
+        }),
+        ...('hadOwnPhoto' in scope && {
+          OR: [
+            { id: { in: scope.hadOwnPhoto } },
+            { template: { has_photo_spot: true } },
+          ],
+        }),
       },
-      select: {
-        id: true,
-        status: true,
-        status_before_archive: true,
-        updated_at: true,
-        thumbnail_storage_location_key: true,
-        pdf_storage_location_key: true,
-      },
+      select,
     });
     for (const cv of cvs) {
-      await this.prisma.cvMetadata.updateMany({
-        where: { id: cv.id, auth0_user_id: userId },
-        data: {
-          thumbnail_storage_location_key: null,
-          pdf_storage_location_key: null,
-          ...(cv.status === 'FINALIZED' && { status: 'DRAFT' as const }),
-          ...(cv.status_before_archive === 'FINALIZED' && {
-            status_before_archive: 'DRAFT' as const,
+      const cleared = await this.keepingUpdatedAt(
+        userId,
+        cv.id,
+        cv,
+        () =>
+          this.prisma.cvMetadata.findFirst({
+            where: { id: cv.id, auth0_user_id: userId },
+            select,
           }),
-          updated_at: cv.updated_at,
-        },
-      });
+        (row) => ({
+          thumbnail_storage_location_key: null,
+          ...(!thumbnailOnly && {
+            pdf_storage_location_key: null,
+            ...(row.status === 'FINALIZED' && { status: 'DRAFT' as const }),
+            ...(row.status_before_archive === 'FINALIZED' && {
+              status_before_archive: 'DRAFT' as const,
+            }),
+          }),
+        }),
+      );
+      if (!cleared) {
+        this.logger.warn(
+          `Could not clear the renders of CV ${cv.id}: it kept changing`,
+        );
+        continue;
+      }
       await this.deleteThumbnail(
         userId,
         cv.id,
-        cv.thumbnail_storage_location_key,
+        cleared.thumbnail_storage_location_key,
       );
-      await this.deleteFile(cv.pdf_storage_location_key);
+      if (!thumbnailOnly) {
+        await this.deleteFile(cleared.pdf_storage_location_key);
+      }
     }
   }
 

@@ -896,6 +896,37 @@ describe('UsersService', () => {
       expect(mockStorage.read).toHaveBeenCalledTimes(2);
     });
 
+    it('exportUserData writes null for a photo it cannot read, logs the key, and still exports', async () => {
+      const logger = (service as unknown as { logger: { warn: jest.Mock } })
+        .logger;
+      prisma.appUser.findUnique.mockResolvedValue({
+        ...userMock,
+        photo_storage_key: 'users/u/photos/profile-gone.jpg',
+      });
+      mockStorage.read.mockImplementation((key: string) =>
+        key.includes('gone')
+          ? Promise.reject(new Error('not found'))
+          : Promise.resolve(Buffer.from(key)),
+      );
+      prisma.cvMetadata.findMany.mockResolvedValue([
+        { id: 'cv1', photo_storage_key: 'users/u/photos/cv-gone.jpg' },
+        { id: 'cv2', photo_storage_key: 'users/u/photos/ok.jpg' },
+      ]);
+
+      const data = await service.exportUserData(auth0UserId);
+
+      expect((data.user as { photo: unknown }).photo).toBeNull();
+      expect(data.cvPhotos).toEqual({
+        'users/u/photos/cv-gone.jpg': null,
+        'users/u/photos/ok.jpg': `data:image/jpeg;base64,${Buffer.from('users/u/photos/ok.jpg').toString('base64')}`,
+      });
+      const warned = logger.warn.mock.calls.map((call) => String(call[0]));
+      expect(warned).toEqual([
+        expect.stringContaining('users/u/photos/profile-gone.jpg'),
+        expect.stringContaining('users/u/photos/cv-gone.jpg'),
+      ]);
+    });
+
     it('exportUserData has no cvPhotos entries for CVs without a photo', async () => {
       prisma.cvMetadata.findMany.mockResolvedValue([
         { id: 'cv1', photo_storage_key: null },

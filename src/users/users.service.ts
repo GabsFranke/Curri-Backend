@@ -387,6 +387,19 @@ export class UsersService {
     }
   }
 
+  /** A stored photo as a data URI, or null when it cannot be read: one bad file must not fail the whole export. */
+  private async readPhoto(key: string | null): Promise<string | null> {
+    if (!key) return null;
+    try {
+      return `data:image/jpeg;base64,${(await this.storage.read(key)).toString('base64')}`;
+    } catch (error) {
+      this.logger.warn(
+        `Could not read photo ${key} for the data export: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  }
+
   /**
    * Exports all user data (GDPR compliance).
    * @param auth0UserId The Auth0 ID of the user.
@@ -513,15 +526,11 @@ export class UsersService {
         await this.prisma.jobsFreeMatchClaim.findUnique({
           where: { auth0_user_id: auth0UserId },
         });
-      const photo = user.photo_storage_key
-        ? `data:image/jpeg;base64,${(await this.storage.read(user.photo_storage_key)).toString('base64')}`
-        : null;
+      const photo = await this.readPhoto(user.photo_storage_key);
       // Each photo key the CVs use, once, as a data URI
-      const cvPhotos: Record<string, string> = {};
+      const cvPhotos: Record<string, string | null> = {};
       for (const key of new Set(cvs.map((cv) => cv.photo_storage_key))) {
-        if (!key) continue;
-        cvPhotos[key] =
-          `data:image/jpeg;base64,${(await this.storage.read(key)).toString('base64')}`;
+        if (key) cvPhotos[key] = await this.readPhoto(key);
       }
 
       return {

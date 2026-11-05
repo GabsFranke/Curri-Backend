@@ -14,11 +14,14 @@ import {
 import { UserPhotoService } from './user-photo.service';
 
 const USER = 'auth0|route-user';
+const UPDATED_AT = new Date('2026-01-02T03:04:05.000Z');
 
 describe('UserPhotoController (HTTP multipart)', () => {
   let app: INestApplication;
   let storage: { upload: jest.Mock; delete: jest.Mock; read: jest.Mock };
   let prisma: {
+    $transaction: jest.Mock;
+    $executeRaw: jest.Mock;
     appUser: {
       findUnique: jest.Mock;
       update: jest.Mock;
@@ -41,6 +44,10 @@ describe('UserPhotoController (HTTP multipart)', () => {
       read: jest.fn(),
     };
     prisma = {
+      $transaction: jest.fn((write: (tx: unknown) => Promise<unknown>) =>
+        write(prisma),
+      ),
+      $executeRaw: jest.fn().mockResolvedValue(0),
       appUser: {
         findUnique: jest.fn().mockResolvedValue({ photo_storage_key: null }),
         update: jest.fn().mockResolvedValue({}),
@@ -51,7 +58,7 @@ describe('UserPhotoController (HTTP multipart)', () => {
         findUnique: jest.fn().mockResolvedValue(null),
         findMany: jest.fn().mockResolvedValue([]),
         update: jest.fn().mockResolvedValue({}),
-        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         count: jest.fn().mockResolvedValue(0),
       },
     };
@@ -322,12 +329,28 @@ describe('UserPhotoController (HTTP multipart)', () => {
       .expect(204);
     expect(prisma.cvMetadata.updateMany).not.toHaveBeenCalled();
 
+    prisma.cvMetadata.findMany.mockResolvedValueOnce([
+      {
+        id: 'cv1',
+        photo_storage_key: 'users/auth0_route-user/photos/own.jpg',
+        updated_at: UPDATED_AT,
+      },
+    ]);
     await request(app.getHttpServer())
       .delete('/api/v1/users/me/photo?everywhere=true')
       .expect(204);
+    expect(prisma.cvMetadata.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { auth0_user_id: USER, photo_storage_key: { not: null } },
+      }),
+    );
     expect(prisma.cvMetadata.updateMany).toHaveBeenCalledWith({
-      where: { auth0_user_id: USER, photo_storage_key: { not: null } },
-      data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
+      where: { id: 'cv1', auth0_user_id: USER, updated_at: UPDATED_AT },
+      data: {
+        photo_storage_key: null,
+        photo_focus: Prisma.DbNull,
+        updated_at: UPDATED_AT,
+      },
     });
   });
 
@@ -338,6 +361,7 @@ describe('UserPhotoController (HTTP multipart)', () => {
       prisma.cvMetadata.findUnique.mockResolvedValue({
         id: CV,
         photo_storage_key: null,
+        updated_at: UPDATED_AT,
       });
 
     it("answers 404 on every route for a CV that is not the user's, and changes nothing", async () => {
@@ -402,11 +426,12 @@ describe('UserPhotoController (HTTP multipart)', () => {
       expect(res.body.photo_storage_key).toMatch(
         /^users\/auth0_route-user\/photos\/[0-9a-f-]{36}\.jpg$/,
       );
-      expect(prisma.cvMetadata.update).toHaveBeenCalledWith({
-        where: { id: CV, auth0_user_id: USER },
+      expect(prisma.cvMetadata.updateMany).toHaveBeenCalledWith({
+        where: { id: CV, auth0_user_id: USER, updated_at: UPDATED_AT },
         data: {
           photo_storage_key: res.body.photo_storage_key,
           photo_focus: Prisma.DbNull,
+          updated_at: UPDATED_AT,
         },
       });
     });
@@ -445,11 +470,21 @@ describe('UserPhotoController (HTTP multipart)', () => {
         .expect(200);
 
       expect(res.body).toEqual({ focus });
-      expect(prisma.cvMetadata.update).toHaveBeenCalledWith({
-        where: { id: CV, auth0_user_id: USER },
+      expect(prisma.cvMetadata.updateMany).toHaveBeenCalledWith({
+        // Taking the profile photo as its own, only while the profile has it
+        where: {
+          id: CV,
+          auth0_user_id: USER,
+          updated_at: UPDATED_AT,
+          photo_storage_key: null,
+          app_user: {
+            photo_storage_key: 'users/auth0_route-user/photos/p.jpg',
+          },
+        },
         data: {
           photo_storage_key: 'users/auth0_route-user/photos/p.jpg',
           photo_focus: focus,
+          updated_at: UPDATED_AT,
         },
       });
     });
@@ -458,13 +493,18 @@ describe('UserPhotoController (HTTP multipart)', () => {
       prisma.cvMetadata.findUnique.mockResolvedValue({
         id: CV,
         photo_storage_key: 'users/auth0_route-user/photos/own.jpg',
+        updated_at: UPDATED_AT,
       });
 
       await request(app.getHttpServer()).delete(url).expect(204);
 
-      expect(prisma.cvMetadata.update).toHaveBeenCalledWith({
-        where: { id: CV, auth0_user_id: USER },
-        data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
+      expect(prisma.cvMetadata.updateMany).toHaveBeenCalledWith({
+        where: { id: CV, auth0_user_id: USER, updated_at: UPDATED_AT },
+        data: {
+          photo_storage_key: null,
+          photo_focus: Prisma.DbNull,
+          updated_at: UPDATED_AT,
+        },
       });
       expect(storage.delete).toHaveBeenCalledWith(
         'users/auth0_route-user/photos/own.jpg',
