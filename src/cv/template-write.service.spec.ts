@@ -7,10 +7,8 @@ import { CssValidationService } from './css-validation.service';
 import { LayoutValidationService } from './layout-validation.service';
 import { StyleGenerationService } from './style-generation.service';
 import { TemplateCompositionService } from './template-composition.service';
-import {
-  MAX_TEMPLATE_BYTES,
-  TemplateWriteService,
-} from './template-write.service';
+import { TemplateWriteService } from './template-write.service';
+import { MAX_TEMPLATE_BYTES } from './template-safety';
 
 const USER = 'user-1';
 const ID = 'tpl-1';

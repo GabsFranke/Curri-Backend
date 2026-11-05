@@ -24,13 +24,11 @@ import {
   findUnsafeHandlebars,
   findUnsafeStyleValues,
   MAX_BLOCK_DEPTH,
+  MAX_TEMPLATE_BYTES,
   sanitizeRenderedHtml,
 } from './template-safety';
 import { TemplatesService } from './templates.service';
-import {
-  MAX_TEMPLATE_BYTES,
-  TemplateWriteService,
-} from './template-write.service';
+import { TemplateWriteService } from './template-write.service';
 
 // Jest cannot interrupt a synchronous loop, so each hostile input here is just
 // over a limit, not far over it: a regression fails the test in a moment

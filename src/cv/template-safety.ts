@@ -279,6 +279,9 @@ const asNodes = (value: unknown): HbsNode[] =>
 /** Far deeper than a real template. Handlebars parses deep nesting slowly: 1.8 s at 3,500 blocks. */
 export const MAX_BLOCK_DEPTH = 32;
 
+/** All the text of a template, layout, sections, CSS and variables together. */
+export const MAX_TEMPLATE_BYTES = 200 * 1024;
+
 /**
  * How deep blocks nest, read from the text, so it costs nothing on a source
  * that would be slow to parse.

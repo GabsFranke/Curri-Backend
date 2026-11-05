@@ -27,11 +27,9 @@ import {
   findUnsafeMarkup,
   findUnsafeStyleValues,
   MAX_BLOCK_DEPTH,
+  MAX_TEMPLATE_BYTES,
 } from './template-safety';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
-
-/** All the text of a template, layout, sections, CSS and variables together. */
-export const MAX_TEMPLATE_BYTES = 200 * 1024;
 
 export interface WriteFileResult {
   warnings: string[];

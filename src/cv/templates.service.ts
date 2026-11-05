@@ -32,7 +32,7 @@ import {
   TemplateCompositionService,
   ComposedTemplate,
 } from './template-composition.service';
-import { MAX_TEMPLATE_BYTES } from './template-write.service';
+import { MAX_TEMPLATE_BYTES } from './template-safety';
 
 /** A refusal that tells the author, before the structure check walks the value. */
 function assertStyleVariablesSize(styleVariables: unknown): void {
