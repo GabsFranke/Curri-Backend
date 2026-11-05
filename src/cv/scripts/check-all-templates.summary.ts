@@ -61,3 +61,12 @@ export function summarize(rows: CheckRow[], top = 10): string {
     }`,
   ].join('\n');
 }
+
+/**
+ * 1 when no template could be checked at all, which means the check itself is
+ * broken (no Chrome, or --save cannot write). Templates that merely fail the
+ * check are findings, not errors.
+ */
+export function exitCodeFor(rows: CheckRow[]): number {
+  return rows.length > 0 && rows.every((r) => !r.report) ? 1 : 0;
+}

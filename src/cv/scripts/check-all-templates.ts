@@ -9,7 +9,11 @@ import { HandlebarsService } from '../handlebars.service';
 import { StyleGenerationService } from '../style-generation.service';
 import { TemplateCompositionService } from '../template-composition.service';
 import { TemplateCheckService } from '../template-check.service';
-import { formatRow, summarize } from './check-all-templates.summary';
+import {
+  exitCodeFor,
+  formatRow,
+  summarize,
+} from './check-all-templates.summary';
 import type { CheckRow } from './check-all-templates.summary';
 
 // Only what the check needs, never AppModule: this runs against production data,
@@ -48,7 +52,8 @@ class CheckAllTemplatesModule {}
 
 const BATCH_SIZE = 20;
 
-async function main() {
+/** Returns the exit code. */
+async function main(): Promise<number> {
   const save = process.argv.includes('--save');
   const app = await NestFactory.createApplicationContext(
     CheckAllTemplatesModule,
@@ -96,13 +101,14 @@ async function main() {
       after = batch[batch.length - 1].id;
     }
     console.log(`\n${summarize(rows)}`);
+    return exitCodeFor(rows);
   } finally {
     await app.close();
   }
 }
 
 main()
-  .then(() => process.exit(0))
+  .then((code) => process.exit(code))
   .catch((error) => {
     console.error(
       'Script failed:',

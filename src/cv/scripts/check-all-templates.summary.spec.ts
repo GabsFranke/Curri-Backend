@@ -1,4 +1,8 @@
-import { formatRow, summarize } from './check-all-templates.summary';
+import {
+  exitCodeFor,
+  formatRow,
+  summarize,
+} from './check-all-templates.summary';
 import type { CheckRow } from './check-all-templates.summary';
 import type { TemplateCheckReport } from '../template-check.service';
 
@@ -89,5 +93,42 @@ describe('check-all-templates summary', () => {
   it('prints no CV data, names or owners: only ids, kinds and field names', () => {
     const output = [...rows.map(formatRow), summarize(rows)].join('\n');
     expect(output).not.toMatch(/auth0|<|{{|qa\d{4}q/);
+  });
+});
+
+describe('exitCodeFor', () => {
+  const checked: CheckRow = {
+    id: 'a',
+    seeded: true,
+    isPublic: true,
+    report: report([]),
+  };
+  const failedCheck: CheckRow = {
+    id: 'b',
+    seeded: true,
+    isPublic: true,
+    checkError: 'no Chrome',
+  };
+  const failedTemplate: CheckRow = {
+    id: 'c',
+    seeded: true,
+    isPublic: true,
+    report: report(['about_me.email']),
+  };
+
+  it('is 1 when no template could be checked at all', () => {
+    expect(exitCodeFor([failedCheck, { ...failedCheck, id: 'd' }])).toBe(1);
+  });
+
+  it('is 0 when some template was checked', () => {
+    expect(exitCodeFor([failedCheck, checked])).toBe(0);
+  });
+
+  it('is 0 when templates only fail the check, since those are findings', () => {
+    expect(exitCodeFor([failedTemplate])).toBe(0);
+  });
+
+  it('is 0 when there are no templates', () => {
+    expect(exitCodeFor([])).toBe(0);
   });
 });
