@@ -190,10 +190,53 @@ describe('TemplatesService images', () => {
         undefined,
         undefined,
         undefined,
+        { sort: undefined, photo: undefined },
       );
       expect(result).toMatchObject({ limit: 100, page: 2, totalPages: 3 });
       await expect(
         service.getTemplatesForUser(USER, 1, 10, undefined, undefined, 'nope'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('passes the sort and the photo filter on, and refuses an unknown sort', async () => {
+      const { service, repository } = build();
+      repository.findTemplatesForUser.mockResolvedValue({
+        templates: [],
+        total: 0,
+      });
+
+      await service.getTemplatesForUser(
+        USER,
+        1,
+        10,
+        undefined,
+        ['a', 'b'],
+        'ats',
+        'x',
+        { sort: 'name_desc', photo: true },
+      );
+
+      expect(repository.findTemplatesForUser).toHaveBeenCalledWith(
+        USER,
+        1,
+        10,
+        undefined,
+        ['a', 'b'],
+        'ats',
+        'x',
+        { sort: 'name_desc', photo: true },
+      );
+      await expect(
+        service.getTemplatesForUser(
+          USER,
+          1,
+          10,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          { sort: 'random' },
+        ),
       ).rejects.toThrow(BadRequestException);
     });
   });

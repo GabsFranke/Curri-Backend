@@ -230,6 +230,17 @@ export class TemplateGroupDto {
   label: string;
 }
 
+export class TemplateStyleInUseDto {
+  @ApiProperty({ example: 'modern' })
+  id: string;
+
+  @ApiProperty({ example: 'Modern' })
+  name: string;
+
+  @ApiProperty({ example: 12, description: 'Templates the user can see' })
+  count: number;
+}
+
 export class PaginatedTemplatesDto {
   @ApiProperty({ type: [TemplateListItemDto] })
   data: TemplateListItemDto[];

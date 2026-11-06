@@ -74,6 +74,35 @@ export function groupWhere(
   return { OR: [{ auth0_user_id: auth0UserId }, { is_public: true }] };
 }
 
+/** The orders the gallery list takes (`sort`). The default is `newest`. */
+export const TEMPLATE_SORTS = [
+  'newest',
+  'oldest',
+  'name_asc',
+  'name_desc',
+] as const;
+export type TemplateSort = (typeof TEMPLATE_SORTS)[number];
+
+export function isTemplateSort(sort: string): sort is TemplateSort {
+  return (TEMPLATE_SORTS as readonly string[]).includes(sort);
+}
+
+/** The order of a sort. The id breaks ties, so a page boundary never skips or repeats a row. */
+export function templateOrderBy(
+  sort: TemplateSort = 'newest',
+): Prisma.TemplateOrderByWithRelationInput[] {
+  switch (sort) {
+    case 'oldest':
+      return [{ created_at: 'asc' }, { id: 'asc' }];
+    case 'name_asc':
+      return [{ name: 'asc' }, { id: 'asc' }];
+    case 'name_desc':
+      return [{ name: 'desc' }, { id: 'asc' }];
+    default:
+      return [{ created_at: 'desc' }, { id: 'asc' }];
+  }
+}
+
 /** Case-insensitive match on name, description and style names. */
 export function searchWhere(q: string): Prisma.TemplateWhereInput {
   // Prisma passes `%` and `_` on as LIKE wildcards: they are text here

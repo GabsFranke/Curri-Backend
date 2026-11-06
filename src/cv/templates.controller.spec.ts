@@ -738,3 +738,70 @@ describe('TemplatesController POST :templateId/render', () => {
     });
   });
 });
+
+describe('TemplatesController list options', () => {
+  const build = () => {
+    const service = {
+      getTemplatesForUser: jest.fn(() => Promise.resolve({ data: [] })),
+      getStylesInUse: jest.fn(() => Promise.resolve([])),
+    };
+    const logger = { log: jest.fn() };
+    const controller = new TemplatesController(
+      service as never,
+      logger as never,
+    );
+    return { controller, service };
+  };
+
+  it('passes sort, photo=true and the repeated styleId on', async () => {
+    const { controller, service } = build();
+
+    await controller.getTemplates(
+      requestOf(OWNER),
+      2,
+      24,
+      ['modern', 'ats'],
+      undefined,
+      'everything',
+      'cv',
+      'name_asc',
+      'true',
+    );
+
+    expect(service.getTemplatesForUser).toHaveBeenCalledWith(
+      OWNER,
+      2,
+      24,
+      undefined,
+      ['modern', 'ats'],
+      'everything',
+      'cv',
+      { sort: 'name_asc', photo: true },
+    );
+  });
+
+  it('leaves the sort and the photo filter off when not asked for', async () => {
+    const { controller, service } = build();
+
+    await controller.getTemplates(requestOf(OWNER), 1, 10);
+
+    expect(service.getTemplatesForUser).toHaveBeenCalledWith(
+      OWNER,
+      1,
+      10,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { sort: undefined, photo: false },
+    );
+  });
+
+  it('lists the styles in use for the caller', async () => {
+    const { controller, service } = build();
+
+    await controller.getStylesInUse(requestOf(OTHER));
+
+    expect(service.getStylesInUse).toHaveBeenCalledWith(OTHER);
+  });
+});

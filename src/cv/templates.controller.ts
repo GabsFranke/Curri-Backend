@@ -24,6 +24,7 @@ import {
   UpdateTemplateDto,
   PaginatedTemplatesDto,
   TemplateGroupDto,
+  TemplateStyleInUseDto,
   ComposedTemplateDto,
   RenderTemplateDto,
   RenderedTemplateDto,
@@ -120,6 +121,19 @@ export class TemplatesController {
     description:
       'Search (case-insensitive) in name, description and style names',
   })
+  @ApiQuery({
+    name: 'sort',
+    required: false,
+    type: String,
+    enum: ['newest', 'oldest', 'name_asc', 'name_desc'],
+    description: 'Order of the list (default newest); anything else is 400',
+  })
+  @ApiQuery({
+    name: 'photo',
+    required: false,
+    type: Boolean,
+    description: 'true lists only templates with a photo spot',
+  })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Returns paginated list of templates.',
@@ -137,6 +151,8 @@ export class TemplatesController {
     @Query('isPublic', new DefaultValuePipe(undefined)) isPublic?: boolean,
     @Query('group') group?: string,
     @Query('q') q?: string,
+    @Query('sort') sort?: string,
+    @Query('photo') photo?: string,
   ): Promise<PaginatedTemplatesDto> {
     const auth0UserId = req.user.auth0_user_id;
     this.logger.log(`Request to get templates, page: ${page}, limit: ${limit}`);
@@ -155,7 +171,25 @@ export class TemplatesController {
       normalizedStyleIds,
       group || undefined,
       q,
+      { sort: sort || undefined, photo: photo === 'true' },
     );
+  }
+
+  // Declared before ':templateId', which would take "styles-in-use" for an id
+  @Get('styles-in-use')
+  @ApiOperation({
+    summary:
+      'The styles on the templates you can see (yours and public), most used first',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Returns the styles with their template counts.',
+    type: [TemplateStyleInUseDto],
+  })
+  getStylesInUse(
+    @Req() req: AuthenticatedRequest,
+  ): Promise<TemplateStyleInUseDto[]> {
+    return this.templatesService.getStylesInUse(req.user.auth0_user_id);
   }
 
   // Declared before ':templateId', which would take "groups" for an id

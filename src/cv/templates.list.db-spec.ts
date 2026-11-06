@@ -100,6 +100,9 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
       q?: string;
       isPublic?: boolean;
       limit?: number;
+      styleIds?: string[];
+      sort?: string;
+      photo?: boolean;
     } = {},
   ) {
     const limit = options.limit ?? 100;
@@ -114,9 +117,10 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
         page,
         limit,
         options.isPublic,
-        undefined,
+        options.styleIds,
         options.group,
         options.q,
+        { sort: options.sort, photo: options.photo },
       );
       items.push(...result.data);
       page++;
@@ -125,8 +129,12 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
   }
 
   const idsOf = (items: { id: string }[]) => items.map((i) => i.id);
+  /** What the database held before the run: the styles in use are checked as a change from it. */
+  let stylesBefore: Awaited<ReturnType<TemplatesService['getStylesInUse']>> =
+    [];
 
   beforeAll(async () => {
+    stylesBefore = await service.getStylesInUse(ME);
     await prisma.appUser.createMany({
       data: [
         { auth0_user_id: ME, email: `gallery-me-${RUN}@example.test` },
@@ -383,5 +391,159 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
       ]),
     );
     expect(text.length).toBeGreaterThan(0);
+  });
+
+  describe('sort, photo and style filters', () => {
+    const oldest = (a: Row, b: Row) =>
+      a.created_at.getTime() - b.created_at.getTime() ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+    it('sorts newest and oldest, with the id as the tie-break, across pages', async () => {
+      const everything = publicRows();
+      for (const limit of [7, 100]) {
+        const newest = await listAll({
+          group: 'everything',
+          q: RUN,
+          limit,
+          sort: 'newest',
+        });
+        expect(idsOf(newest.items)).toEqual(
+          idsOf([...everything].sort(byListOrder)),
+        );
+        const old = await listAll({
+          group: 'everything',
+          q: RUN,
+          limit,
+          sort: 'oldest',
+        });
+        expect(idsOf(old.items)).toEqual(idsOf([...everything].sort(oldest)));
+      }
+    });
+
+    it('sorts by name both ways', async () => {
+      const asc = await listAll({
+        group: 'yours',
+        sort: 'name_asc',
+        limit: 20,
+      });
+      expect(asc.items.map((t) => t.name)).toEqual(
+        mine()
+          .map((r) => r.name)
+          .sort(),
+      );
+      const desc = await listAll({
+        group: 'yours',
+        sort: 'name_desc',
+        limit: 20,
+      });
+      expect(desc.items.map((t) => t.name)).toEqual(
+        mine()
+          .map((r) => r.name)
+          .sort()
+          .reverse(),
+      );
+    });
+
+    it('refuses an unknown sort', async () => {
+      await expect(listAll({ sort: 'random' })).rejects.toThrow(
+        /Unknown template sort/,
+      );
+    });
+
+    it('lists only templates with a photo spot for photo=true, on top of a group and a search', async () => {
+      const all = await listAll({ q: RUN, photo: true, limit: 100 });
+      const expected = [...publicRows(), ...mine()]
+        .filter((r) => r.has_photo_spot)
+        .sort(byListOrder);
+      expect(idsOf(all.items)).toEqual(idsOf(expected));
+      expect(all.items.every((t) => t.has_photo_spot)).toBe(true);
+
+      const inGroup = await listAll({
+        group: 'modern',
+        q: RUN,
+        photo: true,
+        limit: 100,
+      });
+      expect(idsOf(inGroup.items)).toEqual(
+        idsOf(
+          publicRows()
+            .filter((r) => r.has_photo_spot && r.styles.includes('modern'))
+            .sort(byListOrder),
+        ),
+      );
+    });
+
+    it('lists templates with any of the styles asked for', async () => {
+      const all = await listAll({
+        group: 'everything',
+        q: RUN,
+        styleIds: ['ats', 'creative'],
+      });
+      const expected = publicRows()
+        .filter(
+          (r) => r.styles.includes('ats') || r.styles.includes('creative'),
+        )
+        .sort(byListOrder);
+      expect(idsOf(all.items)).toEqual(idsOf(expected));
+    });
+
+    it('applies sort, photo and styles together', async () => {
+      const all = await listAll({
+        group: 'everything',
+        q: RUN,
+        styleIds: ['modern'],
+        photo: true,
+        sort: 'oldest',
+        limit: 10,
+      });
+      const expected = publicRows()
+        .filter((r) => r.has_photo_spot && r.styles.includes('modern'))
+        .sort(oldest);
+      expect(all.total).toBe(expected.length);
+      expect(idsOf(all.items)).toEqual(idsOf(expected));
+    });
+  });
+
+  describe('styles in use', () => {
+    const countOf = (
+      list: Awaited<ReturnType<TemplatesService['getStylesInUse']>>,
+      id: string,
+    ) => list.find((s) => s.id === id)?.count ?? 0;
+
+    it('counts the own and public templates by style, never the private ones of another user, most used first', async () => {
+      const after = await service.getStylesInUse(ME);
+
+      for (const style of STYLES) {
+        const added = [...publicRows(), ...mine()].filter((r) =>
+          r.styles.includes(style.id),
+        ).length;
+        expect(countOf(after, style.id) - countOf(stylesBefore, style.id)).toBe(
+          added,
+        );
+      }
+      const counts = after.map((s) => s.count);
+      expect(counts).toEqual([...counts].sort((a, b) => b - a));
+      expect(after.find((s) => s.id === 'modern')?.name).toBe(
+        styleNames.get('modern'),
+      );
+    });
+
+    it('does not count the private templates of another user for the caller', async () => {
+      // OTHER owns 20 private modern templates and nothing public
+      const forOther = await service.getStylesInUse(OTHER);
+      const forMe = await service.getStylesInUse(ME);
+      const modernMine = [...publicRows(), ...mine()].filter((r) =>
+        r.styles.includes('modern'),
+      ).length;
+      const modernOther = publicRows().filter((r) =>
+        r.styles.includes('modern'),
+      ).length;
+      expect(countOf(forMe, 'modern') - countOf(stylesBefore, 'modern')).toBe(
+        modernMine,
+      );
+      expect(
+        countOf(forOther, 'modern') - countOf(stylesBefore, 'modern'),
+      ).toBe(modernOther + 20);
+    });
   });
 });

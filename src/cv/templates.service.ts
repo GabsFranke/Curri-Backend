@@ -15,6 +15,7 @@ import {
   PaginatedTemplatesDto,
   TemplateGroupDto,
   TemplateListItemDto,
+  TemplateStyleInUseDto,
   TemplateStyleDto,
 } from './dto/template.dto';
 import { TemplateStyle, Prisma } from '@prisma/client';
@@ -26,6 +27,7 @@ import {
   groupWhere,
   groupsOfTemplate,
   isKnownTemplateGroup,
+  isTemplateSort,
   searchWhere,
 } from './template-groups';
 import {
@@ -151,6 +153,11 @@ export class TemplatesService {
     const dto = this.mapTemplateToDto(template);
     await this.attachImageUrls(dto, template);
     return dto;
+  }
+
+  /** The styles on the templates the user can see, most used first. */
+  getStylesInUse(auth0_user_id: string): Promise<TemplateStyleInUseDto[]> {
+    return this.templateRepository.findStylesInUse(auth0_user_id);
   }
 
   /** The gallery's groups, for the filter chips: ids and labels. */
@@ -405,9 +412,13 @@ export class TemplatesService {
     styleIds?: string[],
     group?: string,
     q?: string,
+    options: { sort?: string; photo?: boolean } = {},
   ): Promise<PaginatedTemplatesDto> {
     if (group !== undefined && !isKnownTemplateGroup(group)) {
       throw new BadRequestException(`Unknown template group "${group}"`);
+    }
+    if (options.sort !== undefined && !isTemplateSort(options.sort)) {
+      throw new BadRequestException(`Unknown template sort "${options.sort}"`);
     }
     // A page holds 100 templates at most
     const take = Math.min(Math.max(Math.floor(limit) || 1, 1), 100);
@@ -427,6 +438,10 @@ export class TemplatesService {
           styleIds,
           group,
           search,
+          {
+            sort: options.sort,
+            photo: options.photo,
+          },
         );
 
       // Generate image URLs for all templates in parallel

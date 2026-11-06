@@ -8,7 +8,12 @@ import { Template, TemplateStyle, Prisma } from '@prisma/client';
 import { CreateTemplateInput, UpdateTemplateDto } from '../dto/template.dto';
 import { CV_SECTION_KEYS } from '../cv-fields';
 import { hasPhotoSpot } from '../template-binder';
-import { groupWhere, searchWhere } from '../template-groups';
+import {
+  groupWhere,
+  searchWhere,
+  templateOrderBy,
+  type TemplateSort,
+} from '../template-groups';
 
 /** What the list needs of a template: no HTML, CSS, style variables or owner. */
 const TEMPLATE_LIST_SELECT = {
@@ -146,6 +151,7 @@ export class TemplateRepository {
     styleIds?: string[],
     group?: string,
     q?: string,
+    options: { sort?: TemplateSort; photo?: boolean } = {},
   ): Promise<{ templates: TemplateListRow[]; total: number }> {
     const skip = (page - 1) * limit;
 
@@ -167,6 +173,10 @@ export class TemplateRepository {
       filters.push(searchWhere(q));
     }
 
+    if (options.photo) {
+      filters.push({ has_photo_spot: true });
+    }
+
     const where: Prisma.TemplateWhereInput = { AND: filters };
 
     const [templates, total] = await this.prisma.$transaction([
@@ -174,14 +184,41 @@ export class TemplateRepository {
         where,
         skip,
         take: limit,
-        // The id breaks ties, so a page boundary never skips or repeats a row
-        orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+        orderBy: templateOrderBy(options.sort),
         select: TEMPLATE_LIST_SELECT,
       }),
       this.prisma.template.count({ where }),
     ]);
 
     return { templates, total };
+  }
+
+  /**
+   * The styles on the templates the caller can see (their own and the public
+   * ones), most used first: the choices of the gallery's style filter.
+   */
+  async findStylesInUse(
+    auth0_user_id: string,
+  ): Promise<{ id: string; name: string; count: number }[]> {
+    const counts = await this.prisma.templateStyleRelation.groupBy({
+      by: ['style_id'],
+      where: {
+        template: { OR: [{ auth0_user_id }, { is_public: true }] },
+      },
+      _count: { _all: true },
+    });
+    const styles = await this.prisma.templateStyle.findMany({
+      where: { id: { in: counts.map((c) => c.style_id) } },
+      select: { id: true, name: true },
+    });
+    const names = new Map(styles.map((s) => [s.id, s.name]));
+    return counts
+      .map((c) => ({
+        id: c.style_id,
+        name: names.get(c.style_id) ?? c.style_id,
+        count: c._count._all,
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }
 
   async updateTemplate(

@@ -5,7 +5,9 @@ import {
   groupWhere,
   groupsOfTemplate,
   isKnownTemplateGroup,
+  isTemplateSort,
   searchWhere,
+  templateOrderBy,
 } from './template-groups';
 
 describe('template groups', () => {
@@ -100,5 +102,34 @@ describe('template groups', () => {
     }
     expect(isKnownTemplateGroup('nope')).toBe(false);
     expect(isKnownTemplateGroup('')).toBe(false);
+  });
+
+  describe('sorts', () => {
+    it('knows newest, oldest, name_asc and name_desc, and nothing else', () => {
+      for (const sort of ['newest', 'oldest', 'name_asc', 'name_desc']) {
+        expect(isTemplateSort(sort)).toBe(true);
+      }
+      expect(isTemplateSort('random')).toBe(false);
+      expect(isTemplateSort('')).toBe(false);
+    });
+
+    it('orders newest first by default and always breaks ties by id', () => {
+      expect(templateOrderBy()).toEqual([
+        { created_at: 'desc' },
+        { id: 'asc' },
+      ]);
+      expect(templateOrderBy('oldest')).toEqual([
+        { created_at: 'asc' },
+        { id: 'asc' },
+      ]);
+      expect(templateOrderBy('name_asc')).toEqual([
+        { name: 'asc' },
+        { id: 'asc' },
+      ]);
+      expect(templateOrderBy('name_desc')).toEqual([
+        { name: 'desc' },
+        { id: 'asc' },
+      ]);
+    });
   });
 });
