@@ -79,7 +79,7 @@
       "headings": "1.05"
     },
     "letter_spacing": {
-      "section_header": "0.14em",
+      "section_header": "0em",
       "page_title": "-0.02em"
     }
   }

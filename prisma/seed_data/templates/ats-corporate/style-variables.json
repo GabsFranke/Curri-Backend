@@ -79,9 +79,9 @@
       "paragraph": "1.42"
     },
     "letter_spacing": {
-      "section_header": "1.6px",
+      "section_header": "0px",
       "page_title": "-0.4px",
-      "label": "0.7px"
+      "label": "0px"
     }
   }
 }

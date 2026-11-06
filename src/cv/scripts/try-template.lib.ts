@@ -1,0 +1,378 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { SECTION_KEY_PATTERN } from '../../../prisma/seed_data/load-seed-folder';
+import { PLACEHOLDER_PHOTO } from '../constants/placeholder-photo';
+
+/** The parts of try-template.ts that need no database or browser. */
+
+export const SLUG_PATTERN = /^[a-z][a-z0-9-]{1,60}$/;
+const CV_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+const MAX_STYLES = 6;
+
+export const USAGE =
+  'Usage: template:try -- <folder> --user <auth0 sub> --out <dir> --seed-out <dir> [--cv <name>=<file.json> ...]';
+
+export interface TemplateJson {
+  slug: string;
+  name: string;
+  description: string;
+  brief: string;
+  styles: string[];
+}
+
+export interface TryArgs {
+  folder: string;
+  user: string;
+  out: string;
+  seedOut: string;
+  cvs: { name: string; file: string }[];
+}
+
+export interface TryResult {
+  passed: boolean;
+  id: string | null;
+  slug: string;
+  name: string;
+  /** Page count per CV: `sample` and each --cv name. Empty on a failure. */
+  pages: Record<string, number>;
+}
+
+/** The refusal message when this is a production environment, else null. */
+export function productionRefusal(
+  env: Record<string, string | undefined>,
+): string | null {
+  return env.NODE_ENV === 'production'
+    ? 'template:try refuses to run with NODE_ENV=production. It writes templates and runs only in a sandbox.'
+    : null;
+}
+
+/** Reads the command line, or says what is wrong with it. */
+export function parseArgs(
+  argv: string[],
+): { args: TryArgs } | { error: string } {
+  const values: Record<string, string> = {};
+  const cvs: TryArgs['cvs'] = [];
+  const positional: string[] = [];
+  const flags = ['--user', '--out', '--seed-out', '--cv'];
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (!arg.startsWith('--')) {
+      positional.push(arg);
+      continue;
+    }
+    if (!flags.includes(arg)) return { error: `Unknown option ${arg}` };
+    const value = argv[++i];
+    if (value === undefined || value.startsWith('--')) {
+      return { error: `${arg} needs a value` };
+    }
+    if (arg === '--cv') {
+      const split = value.indexOf('=');
+      const name = value.slice(0, split);
+      const file = value.slice(split + 1);
+      if (split === -1 || !CV_NAME_PATTERN.test(name) || file === '') {
+        return {
+          error: `--cv needs <name>=<file.json>, with a name of letters, digits, - and _ (got "${value}")`,
+        };
+      }
+      if (name === 'sample' || cvs.some((cv) => cv.name === name)) {
+        return {
+          error: `--cv name "${name}" is already taken ("sample" is the built-in CV)`,
+        };
+      }
+      cvs.push({ name, file });
+    } else if (values[arg] !== undefined) {
+      return { error: `${arg} is given twice` };
+    } else {
+      values[arg] = value;
+    }
+  }
+
+  if (positional.length !== 1) {
+    return { error: 'Give exactly one template folder' };
+  }
+  for (const flag of ['--user', '--out', '--seed-out']) {
+    if (!values[flag]) return { error: `${flag} is required` };
+  }
+  return {
+    args: {
+      folder: positional[0],
+      user: values['--user'],
+      out: values['--out'],
+      seedOut: values['--seed-out'],
+      cvs,
+    },
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function lengthProblem(
+  raw: Record<string, unknown>,
+  key: string,
+  max: number,
+): string | null {
+  const value = raw[key];
+  if (typeof value !== 'string' || value.trim().length < 1) {
+    return `${key} must be text, 1 to ${max} characters`;
+  }
+  return value.length > max
+    ? `${key} is ${value.length} characters, over the ${max} allowed`
+    : null;
+}
+
+/**
+ * Checks template.json and names every problem at once. `existingSeeds` are
+ * the folders of prisma/seed_data/templates, `knownStyles` the ids in the
+ * templateStyle table.
+ */
+export function validateTemplateJson(
+  raw: unknown,
+  existingSeeds: string[],
+  knownStyles: string[],
+): { template: TemplateJson } | { problems: string[] } {
+  if (!isRecord(raw)) {
+    return { problems: ['template.json must be a JSON object'] };
+  }
+  const problems: string[] = [];
+
+  if (typeof raw.slug !== 'string' || !SLUG_PATTERN.test(raw.slug)) {
+    problems.push(
+      `slug must match ${SLUG_PATTERN.source}: lowercase letters, digits and -, starting with a letter, 2 to 61 characters`,
+    );
+  } else if (existingSeeds.includes(raw.slug)) {
+    problems.push(
+      `slug "${raw.slug}" is already a seed folder in prisma/seed_data/templates`,
+    );
+  }
+  for (const [key, max] of [
+    ['name', 60],
+    ['description', 300],
+    ['brief', 500],
+  ] as const) {
+    const problem = lengthProblem(raw, key, max);
+    if (problem) problems.push(problem);
+  }
+
+  const styles = raw.styles;
+  if (
+    !Array.isArray(styles) ||
+    styles.length < 1 ||
+    styles.length > MAX_STYLES ||
+    styles.some((style) => typeof style !== 'string')
+  ) {
+    problems.push(`styles must be a list of 1 to ${MAX_STYLES} style ids`);
+  } else {
+    const unknown = styles.filter((id: string) => !knownStyles.includes(id));
+    if (unknown.length > 0) {
+      problems.push(`unknown style ids: ${unknown.join(', ')}`);
+    }
+    if (new Set(styles).size !== styles.length) {
+      problems.push('styles lists the same id twice');
+    }
+  }
+
+  if (problems.length > 0) return { problems };
+  return { template: raw as unknown as TemplateJson };
+}
+
+/** The folders of a seed directory, or none when it does not exist. */
+export function listSeedFolders(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+}
+
+export interface TemplateFolder {
+  /** Parsed template.json, undefined when it is missing or not JSON. */
+  templateJson?: unknown;
+  /** In write order: variables, layout, section markup, styles, section CSS. */
+  files: { file: string; content: string }[];
+  problems: string[];
+}
+
+function readIfThere(dir: string, file: string): string | undefined {
+  const full = path.join(dir, file);
+  return fs.existsSync(full) && fs.statSync(full).isFile()
+    ? fs.readFileSync(full, 'utf-8')
+    : undefined;
+}
+
+/**
+ * Reads a template folder. The files go in the order the write service needs:
+ * variables first (the CSS is checked against them), then layout and section
+ * markup, then the CSS. A file in sections/ that is no template file is kept
+ * at the end, for the write service to refuse with its own message.
+ */
+export function readTemplateFolder(folder: string): TemplateFolder {
+  const problems: string[] = [];
+  const result: TemplateFolder = { files: [], problems };
+
+  const json = readIfThere(folder, 'template.json');
+  if (json === undefined) {
+    problems.push('template.json is missing');
+  } else {
+    try {
+      result.templateJson = JSON.parse(json);
+    } catch {
+      problems.push('template.json is not valid JSON');
+    }
+  }
+
+  const variables = readIfThere(folder, 'variables.json');
+  const layout = readIfThere(folder, 'layout.hbs');
+  if (variables === undefined) problems.push('variables.json is missing');
+  if (layout === undefined) problems.push('layout.hbs is missing');
+
+  const sectionsDir = path.join(folder, 'sections');
+  const sectionFiles = fs.existsSync(sectionsDir)
+    ? fs
+        .readdirSync(sectionsDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => `sections/${entry.name}`)
+        .sort()
+    : [];
+  const read = (files: string[]) =>
+    files.map((file) => ({
+      file,
+      content: fs.readFileSync(path.join(folder, file), 'utf-8'),
+    }));
+  const hbs = sectionFiles.filter((f) => f.endsWith('.hbs'));
+  const css = sectionFiles.filter((f) => f.endsWith('.css'));
+  const other = sectionFiles.filter(
+    (f) => !hbs.includes(f) && !css.includes(f),
+  );
+
+  const styles = readIfThere(folder, 'styles.css');
+  result.files = [
+    ...(variables === undefined
+      ? []
+      : [{ file: 'variables.json', content: variables }]),
+    ...(layout === undefined ? [] : [{ file: 'layout.hbs', content: layout }]),
+    ...read(hbs),
+    ...(styles === undefined ? [] : [{ file: 'styles.css', content: styles }]),
+    ...read(css),
+    ...read(other),
+  ];
+  return result;
+}
+
+/** A CV file as the data to render; a missing photo becomes the placeholder. */
+export function readCvFile(file: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));
+  } catch (error) {
+    throw new Error(
+      `Cannot read CV file ${file}: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+  if (!isRecord(parsed)) {
+    throw new Error(`CV file ${file} must hold a JSON object`);
+  }
+  const aboutMe = isRecord(parsed.about_me) ? parsed.about_me : {};
+  return {
+    ...parsed,
+    about_me: { ...aboutMe, photo: aboutMe.photo || PLACEHOLDER_PHOTO },
+  };
+}
+
+/** Deletes the *.png files directly in dir (creating dir when missing); keeps the rest. */
+export function clearPngs(dir: string): void {
+  fs.mkdirSync(dir, { recursive: true });
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.toLowerCase().endsWith('.png')) {
+      fs.rmSync(path.join(dir, entry.name));
+    }
+  }
+}
+
+/** Writes name-1.png, name-2.png and on, one per page. */
+export function writePages(
+  dir: string,
+  name: string,
+  pages: Uint8Array[],
+): void {
+  pages.forEach((page, i) =>
+    fs.writeFileSync(path.join(dir, `${name}-${i + 1}.png`), page),
+  );
+}
+
+/** The last line the script prints: one line, for the caller to parse. */
+export function formatTryResult(result: TryResult): string {
+  return `TRY_RESULT ${JSON.stringify({
+    passed: result.passed,
+    id: result.id,
+    slug: result.slug,
+    name: result.name,
+    pages: result.pages,
+  })}`;
+}
+
+/** What a stored template row holds that a seed folder needs. */
+export interface SeedFolderInput {
+  name: string;
+  description: string;
+  styleIds: string[];
+  layoutHtml: string;
+  globalCss: string;
+  styleVariables: unknown;
+  sections: Record<string, string>;
+  sectionCss: Record<string, string>;
+}
+
+/**
+ * Writes a design as a seed folder of plain files, creating dir when missing:
+ * meta.json, layout.hbs, styles.css, style-variables.json and
+ * sections/<key>.hbs|.css. No code: the owner's machine writes the only
+ * index.ts, so a design can travel as data.
+ */
+export function writeSeedFolderFiles(
+  dir: string,
+  input: SeedFolderInput,
+): void {
+  const keys = [
+    ...Object.keys(input.sections),
+    ...Object.keys(input.sectionCss),
+  ];
+  const bad = keys.find((key) => !SECTION_KEY_PATTERN.test(key));
+  if (bad !== undefined) {
+    throw new Error(
+      `Section key "${bad}" must match ${SECTION_KEY_PATTERN.source}`,
+    );
+  }
+
+  fs.mkdirSync(path.join(dir, 'sections'), { recursive: true });
+  const write = (file: string, content: string) =>
+    fs.writeFileSync(path.join(dir, file), content, 'utf-8');
+
+  write(
+    'meta.json',
+    JSON.stringify(
+      {
+        name: input.name,
+        description: input.description,
+        styleIds: input.styleIds,
+      },
+      null,
+      2,
+    ),
+  );
+  write('layout.hbs', input.layoutHtml);
+  write('styles.css', input.globalCss);
+  write(
+    'style-variables.json',
+    JSON.stringify(input.styleVariables ?? {}, null, 2),
+  );
+  for (const [key, content] of Object.entries(input.sections)) {
+    write(`sections/${key}.hbs`, content);
+  }
+  for (const [key, content] of Object.entries(input.sectionCss)) {
+    write(`sections/${key}.css`, content);
+  }
+}

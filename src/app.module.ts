@@ -31,6 +31,7 @@ import { TestingModule } from './agent/testing/testing.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 import { JobsModule } from './jobs/jobs.module';
 import { BlogModule } from './blog/blog.module';
+import { AgentReportsModule } from './agent-reports/agent-reports.module';
 import { CustomThrottlerGuard } from './common/guards/throttle.guard';
 import { RequestContextModule } from './common/request-context/request-context.module';
 import { RequestContextInterceptor } from './common/request-context/request-context.interceptor';
@@ -119,6 +120,7 @@ import { RequestContextInterceptor } from './common/request-context/request-cont
     WaitlistModule,
     JobsModule,
     BlogModule,
+    AgentReportsModule,
     LoggerModule,
   ],
   controllers: [AppController],

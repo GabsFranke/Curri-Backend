@@ -360,6 +360,17 @@ describe('bindTemplateSource', () => {
   });
 
   describe('seeded templates', () => {
+    // The seeds made before the binder, with editing attributes by hand
+    const ORIGINAL_EIGHT = [
+      'ats-corporate',
+      'ats-modern',
+      'classic-columnar',
+      'classic-harmony',
+      'classic-professional',
+      'corporate-creative-fusion',
+      'modern-professional',
+      'the-executive',
+    ];
     // Paths the original markup did not wire, which binding adds
     const KNOWN_EXTRA: Record<string, string[]> = {
       // Its loop items had no data-deletable-item or data-path (10 of 88 deletable)
@@ -385,9 +396,9 @@ describe('bindTemplateSource', () => {
       partsOf(loadSeed(key)).some(([, html]) => pathsIn(html).size > 0),
     );
 
-    it('finds the 8 hand-wired seeds among the 12', () => {
-      expect(seedKeys).toHaveLength(12);
-      expect(handWired).toHaveLength(8);
+    it('finds the 8 original hand-wired seeds among at least 12', () => {
+      expect(seedKeys.length).toBeGreaterThanOrEqual(12);
+      expect(handWired).toEqual(expect.arrayContaining(ORIGINAL_EIGHT));
     });
 
     describe.each(handWired)('%s', (key) => {
@@ -592,7 +603,7 @@ describe('hasPhotoSpot', () => {
       }
     });
 
-    it('is true for exactly the three photo seeds, as their composed layouts show', () => {
+    it('is true for the three known photo seeds and any other that shows one, as their composed layouts show', () => {
       const compose = new TemplateCompositionService(
         null as never,
         new HandlebarsService(),
@@ -606,11 +617,14 @@ describe('hasPhotoSpot', () => {
         expect(hasPhotoSpot(seed.layout_html, seed.sections)).toBe(shown);
         return shown;
       });
-      expect(withPhoto.sort()).toEqual([
-        'editorial-portrait',
-        'facet',
-        'portrait-column',
-      ]);
+      // Seeds made later may have a photo spot too
+      expect(withPhoto).toEqual(
+        expect.arrayContaining([
+          'editorial-portrait',
+          'facet',
+          'portrait-column',
+        ]),
+      );
     });
   });
 });

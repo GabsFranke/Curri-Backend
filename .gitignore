@@ -68,3 +68,5 @@ prompts-output
 src/agent/testing/tool-test-state.yaml
 # Puppeteer PDF debug dumps written by PdfGenerationService
 debug-pdf/
+# Designs that failed their tests wait here for a fix, beside templates/ and never inside it
+prisma/seed_data/templates-needs-fix/

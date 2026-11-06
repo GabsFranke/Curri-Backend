@@ -45,6 +45,9 @@ describe('TemplatesController access', () => {
     const storage = {
       getPathFromUrl: jest.fn((url: string) => url),
       getPublicUrl: jest.fn((key: string) => Promise.resolve(`signed ${key}`)),
+      getCacheableUrl: jest.fn((key: string) =>
+        Promise.resolve(`signed ${key}`),
+      ),
     };
     const logger = {
       log: jest.fn(),
@@ -52,6 +55,7 @@ describe('TemplatesController access', () => {
       warn: jest.fn(),
       error: jest.fn(),
     };
+    const generate = jest.fn();
     const service = new TemplatesService(
       prisma as never,
       {} as never,
@@ -62,10 +66,8 @@ describe('TemplatesController access', () => {
       storage as never,
       composition as never,
       {} as never,
+      { queueTemplateImages: generate },
     );
-    const generate = jest
-      .spyOn(service, 'generateAndUploadThumbnail')
-      .mockResolvedValue(undefined);
     const controller = new TemplatesController(service, logger as never);
     return { controller, prisma, composition, storage, generate };
   };
@@ -207,13 +209,13 @@ describe('TemplatesController access', () => {
       expect(generate).not.toHaveBeenCalled();
     });
 
-    it('generates for the owner', async () => {
+    it('queues the card and the page images for the owner, without rendering', async () => {
       const { controller, generate } = build(privateOfOwner);
 
       await expect(
         controller.generateThumbnail(TEMPLATE, requestOf(OWNER)),
       ).resolves.toEqual({
-        message: 'Thumbnail generated successfully',
+        message: 'Thumbnail generation queued',
         templateId: TEMPLATE,
       });
       expect(generate).toHaveBeenCalledWith(TEMPLATE);
@@ -272,6 +274,7 @@ describe('TemplatesController access', () => {
         {} as never,
         {} as never,
         storage as never,
+        {} as never,
         {} as never,
         {} as never,
       );
@@ -405,6 +408,7 @@ describe('TemplatesController POST :templateId/render', () => {
       {} as never,
       composition as never,
       { dataUriFor: jest.fn().mockResolvedValue(null) } as never,
+      {} as never,
     );
     const controller = new TemplatesController(service, logger as never);
     return { controller, prisma, composition, logger, handlebars };
@@ -693,6 +697,9 @@ describe('TemplatesController POST :templateId/render', () => {
       // The thumbnail path itself, not a second call of the same compile
       const thumbnailHtml: string[] = [];
       (prisma.template as Record<string, unknown>).update = jest.fn();
+      (prisma as Record<string, unknown>).$executeRaw = jest.fn(() =>
+        Promise.resolve(1),
+      );
       const thumbnails = new TemplatesService(
         prisma as never,
         {} as never,
@@ -709,6 +716,7 @@ describe('TemplatesController POST :templateId/render', () => {
           upload: jest.fn(() => Promise.resolve({ path: 'p', url: 'u' })),
         } as never,
         composition as never,
+        {} as never,
         {} as never,
       );
 
@@ -728,5 +736,72 @@ describe('TemplatesController POST :templateId/render', () => {
       expect(route.html).toContain('<span>Programming Languages</span>');
       expect(route.html).toContain('InnovateTech Solutions');
     });
+  });
+});
+
+describe('TemplatesController list options', () => {
+  const build = () => {
+    const service = {
+      getTemplatesForUser: jest.fn(() => Promise.resolve({ data: [] })),
+      getStylesInUse: jest.fn(() => Promise.resolve([])),
+    };
+    const logger = { log: jest.fn() };
+    const controller = new TemplatesController(
+      service as never,
+      logger as never,
+    );
+    return { controller, service };
+  };
+
+  it('passes sort, photo=true and the repeated styleId on', async () => {
+    const { controller, service } = build();
+
+    await controller.getTemplates(
+      requestOf(OWNER),
+      2,
+      24,
+      ['modern', 'ats'],
+      undefined,
+      'everything',
+      'cv',
+      'name_asc',
+      'true',
+    );
+
+    expect(service.getTemplatesForUser).toHaveBeenCalledWith(
+      OWNER,
+      2,
+      24,
+      undefined,
+      ['modern', 'ats'],
+      'everything',
+      'cv',
+      { sort: 'name_asc', photo: true },
+    );
+  });
+
+  it('leaves the sort and the photo filter off when not asked for', async () => {
+    const { controller, service } = build();
+
+    await controller.getTemplates(requestOf(OWNER), 1, 10);
+
+    expect(service.getTemplatesForUser).toHaveBeenCalledWith(
+      OWNER,
+      1,
+      10,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { sort: undefined, photo: false },
+    );
+  });
+
+  it('lists the styles in use for the caller', async () => {
+    const { controller, service } = build();
+
+    await controller.getStylesInUse(requestOf(OTHER));
+
+    expect(service.getStylesInUse).toHaveBeenCalledWith(OTHER);
   });
 });

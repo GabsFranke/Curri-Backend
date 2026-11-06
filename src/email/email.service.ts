@@ -253,6 +253,7 @@ export class EmailService {
    * @param subject - Email subject
    * @param text - Plain text content
    * @param html - HTML content
+   * @param attachments - Optional nodemailer attachments (inline images use a `cid`)
    * @returns `previewUrl`: where to read the message when it went to the
    *   development test account (Ethereal); absent for a real transport
    */
@@ -261,6 +262,7 @@ export class EmailService {
     subject: string,
     text: string,
     html: string,
+    attachments?: nodemailer.SendMailOptions['attachments'],
   ): Promise<{ previewUrl?: string }> {
     try {
       const info: nodemailer.SentMessageInfo = await this.transporter.sendMail({
@@ -269,6 +271,7 @@ export class EmailService {
         subject,
         text,
         html,
+        ...(attachments && { attachments }),
       });
 
       this.logger.log(

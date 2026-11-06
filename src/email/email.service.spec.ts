@@ -53,6 +53,32 @@ describe('EmailService.sendGenericEmail', () => {
     });
   });
 
+  it('passes attachments to sendMail, and none when there are none', async () => {
+    const attachments = [
+      {
+        filename: 'page-1.jpg',
+        content: Buffer.from('jpeg'),
+        contentType: 'image/jpeg',
+        cid: 'page-1@curri',
+        contentDisposition: 'inline' as const,
+      },
+    ];
+
+    await service.sendGenericEmail(
+      'to@example.com',
+      'Subject',
+      'Text',
+      '<p>Html</p>',
+      attachments,
+    );
+    expect(sendMail).toHaveBeenLastCalledWith(
+      expect.objectContaining({ attachments }),
+    );
+
+    await service.sendGenericEmail('to@example.com', 'S', 'T', 'H');
+    expect(sendMail.mock.lastCall?.[0]).not.toHaveProperty('attachments');
+  });
+
   it('returns the preview URL of a message sent through the test account', async () => {
     mocked.getTestMessageUrl.mockReturnValue(
       'https://ethereal.email/message/abc',

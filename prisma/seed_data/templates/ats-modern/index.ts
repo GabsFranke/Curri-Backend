@@ -378,7 +378,6 @@ body {
 .link-key {
     font-size: var(--typography-font-size-small);
     font-weight: var(--typography-font-weight-emphasis);
-    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--colors-text-subtle);
     margin-right: var(--layout-margins-below-heading);
@@ -396,7 +395,6 @@ body {
     font-family: var(--typography-font-family-headings);
     font-size: var(--typography-font-size-section-header);
     font-weight: var(--typography-font-weight-headings);
-    letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--colors-theme-accent);
     margin: 0 0 var(--layout-margins-below-section-title);
@@ -474,7 +472,6 @@ body {
 
 .meta-label {
     font-weight: var(--typography-font-weight-emphasis);
-    letter-spacing: 0.04em;
     text-transform: uppercase;
 }
 

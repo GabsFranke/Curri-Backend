@@ -20,11 +20,13 @@ import {
   TemplateCompositionService,
 } from './template-composition.service';
 import {
-  blockDepth,
   findUnsafeHandlebars,
   findUnsafeStyleValues,
-  MAX_BLOCK_DEPTH,
+  MAX_DASHED_COMMENTS,
+  MAX_NESTING_DEPTH,
   MAX_TEMPLATE_BYTES,
+  nestingDepth,
+  parseCostProblem,
   sanitizeRenderedHtml,
 } from './template-safety';
 import { TemplatesService } from './templates.service';
@@ -294,7 +296,7 @@ describe('seed templates under the budget', () => {
   };
 
   it('finds the seeds', () => {
-    expect(seedKeys.length).toBe(12);
+    expect(seedKeys.length).toBeGreaterThanOrEqual(12);
   });
 
   it.each(seedKeys)('%s renders a normal and a long CV', async (seedKey) => {
@@ -457,6 +459,7 @@ describe('composed size limit', () => {
       {} as never,
       { composeTemplate: jest.fn().mockRejectedValue(refusal) } as never,
       {} as never,
+      {} as never,
     );
     await expect(templates.composeTemplate('t1')).rejects.toBe(refusal);
   });
@@ -594,6 +597,7 @@ describe('long names', () => {
         {} as never,
         {} as never,
         {} as never,
+        {} as never,
       );
     };
 
@@ -614,32 +618,146 @@ describe('long names', () => {
   });
 });
 
-describe('block nesting', () => {
+describe('nesting', () => {
   const nested = (depth: number) =>
     '{{#if a}}'.repeat(depth) + 'x' + '{{/if}}'.repeat(depth);
+  const subexpressions = (depth: number) =>
+    `{{a ${'(b '.repeat(depth)}c${')'.repeat(depth)}}}`;
+  const elseChain = (links: number) =>
+    `{{#if a}}x${'{{else if b}}y'.repeat(links)}{{/if}}`;
 
-  it('reads the depth from the text, however the blocks are written', () => {
-    expect(blockDepth('<p>{{a}}</p>')).toBe(0);
-    expect(blockDepth(nested(3))).toBe(3);
-    expect(blockDepth('{{#if a}}{{/if}}{{#if b}}{{/if}}')).toBe(1);
-    expect(blockDepth('{{~#if a}}{{#each b}}{{/each}}{{~/if}}')).toBe(2);
-    expect(blockDepth('{{^a}}{{^b}}{{/b}}{{/a}}')).toBe(2);
-    expect(blockDepth('{{#if a}}x{{^}}y{{/if}}')).toBe(1);
+  it('counts blocks however they are written', () => {
+    expect(nestingDepth('<p>{{a}}</p>')).toBe(0);
+    expect(nestingDepth(nested(3))).toBe(3);
+    expect(nestingDepth('{{#if a}}{{/if}}{{#if b}}{{/if}}')).toBe(1);
+    expect(nestingDepth('{{~#if a}}{{#each b}}{{/each}}{{~/if}}')).toBe(2);
+    expect(nestingDepth('{{^a}}{{^b}}{{/b}}{{/a}}')).toBe(2);
+    expect(nestingDepth('{{#if a}}x{{^}}y{{/if}}')).toBe(1);
+    expect(nestingDepth('{{#> section "a"}}{{/section}}')).toBe(1);
   });
 
-  it('refuses a source nested deeper than the limit, without parsing it', () => {
+  it('counts subexpressions and else-if chains, which deepen the parser too', () => {
+    expect(nestingDepth(subexpressions(2))).toBe(2);
+    expect(nestingDepth('{{a (b c) (d e)}}')).toBe(1);
+    expect(nestingDepth('{{a b=(c (d e))}}')).toBe(2);
+    expect(nestingDepth('{{#if (eq a b)}}x{{/if}}')).toBe(2);
+    expect(nestingDepth(elseChain(2))).toBe(3);
+    // A chain ends with its block
+    expect(nestingDepth(`${elseChain(1)}{{#if c}}x{{/if}}`)).toBe(2);
+  });
+
+  it('reads tags as Handlebars does, not as text', () => {
+    // Not tags
+    expect(nestingDepth('<p>((((</p>{{a "(((("}}')).toBe(0);
+    expect(nestingDepth('{{!-- {{#if a}}{{#if b}} --}}')).toBe(0);
+    // A close in a comment or a string closes nothing
+    expect(
+      nestingDepth('{{#if a}}{{!-- {{/if}} --}}{{#if b}}x{{/if}}{{/if}}'),
+    ).toBe(2);
+    expect(
+      nestingDepth('{{#if a}}{{b "{{/if}}"}}{{#if c}}x{{/if}}{{/if}}'),
+    ).toBe(2);
+    // Handlebars reads tags inside HTML comments
+    expect(nestingDepth('<!-- {{#if a}} --><!-- {{#if b}} -->')).toBe(2);
+    // The parser reads on after a raw block, and the text in one is not tags
+    expect(nestingDepth(`{{{{raw}}}}x{{{{/raw}}}}${nested(3)}`)).toBe(3);
+    expect(nestingDepth('{{{{raw}}}}{{#if a}}{{#if b}}{{{{/raw}}}}')).toBe(0);
+  });
+
+  it('does not throw on a source the parser will refuse', () => {
+    expect(nestingDepth('{{#if a}}{{!-- never closed')).toBe(1);
+    expect(nestingDepth('{{#if a}}{{b')).toBe(1);
+  });
+
+  it.each([
+    ['blocks', nested(MAX_NESTING_DEPTH + 1)],
+    ['subexpressions', subexpressions(MAX_NESTING_DEPTH + 1)],
+    ['an else-if chain', elseChain(MAX_NESTING_DEPTH)],
+    [
+      'blocks and subexpressions together',
+      `${'{{#if a}}'.repeat(20)}${subexpressions(13)}${'{{/if}}'.repeat(20)}`,
+    ],
+    [
+      'blocks after a raw block',
+      `{{{{raw}}}}x{{{{/raw}}}}${nested(MAX_NESTING_DEPTH + 1)}`,
+    ],
+    [
+      'blocks that seem closed by a comment',
+      '{{#if a}}{{!-- {{/if}} --}}'.repeat(MAX_NESTING_DEPTH + 1) +
+        '{{/if}}'.repeat(MAX_NESTING_DEPTH + 1),
+    ],
+    [
+      'blocks that seem closed by a string',
+      '{{#if a}}{{b "{{/if}}"}}'.repeat(MAX_NESTING_DEPTH + 1) +
+        '{{/if}}'.repeat(MAX_NESTING_DEPTH + 1),
+    ],
+  ])('refuses %s past the limit, without parsing them', (_name, source) => {
     const parse = jest.spyOn(Handlebars, 'parse');
-    const problems = findUnsafeHandlebars(nested(MAX_BLOCK_DEPTH + 1));
+    const problems = findUnsafeHandlebars(source);
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain(String(MAX_BLOCK_DEPTH));
+    expect(problems[0]).toContain(String(MAX_NESTING_DEPTH));
     expect(parse).not.toHaveBeenCalled();
     parse.mockRestore();
   });
 
   it('lets through a source at the limit', () => {
-    expect(findUnsafeHandlebars(nested(MAX_BLOCK_DEPTH))).toEqual([]);
+    expect(findUnsafeHandlebars(nested(MAX_NESTING_DEPTH))).toEqual([]);
+    for (const source of [
+      subexpressions(MAX_NESTING_DEPTH),
+      elseChain(MAX_NESTING_DEPTH - 1),
+    ]) {
+      expect(nestingDepth(source)).toBe(MAX_NESTING_DEPTH);
+      expect(findUnsafeHandlebars(source).join()).not.toContain('levels deep');
+    }
   });
 
+  it('keeps a flat template of any length at depth 0', () => {
+    expect(nestingDepth('<p>{{a}}</p>'.repeat(10_000))).toBe(0);
+  });
+
+  // Sized to fail in seconds if it reads on: 8 s when it did
+  it('stops reading at the token the parser stops at', () => {
+    const started = Date.now();
+    expect(nestingDepth(`{{${'['.repeat(60_000)}`)).toBe(0);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe('dashed comments', () => {
+  it.each([
+    ['the shortest', '{{!--}}'],
+    ['with a tilde', '{{~!-- a --}}'],
+  ])('refuses too many, %s, without parsing them', (_name, comment) => {
+    const parse = jest.spyOn(Handlebars, 'parse');
+    const problems = findUnsafeHandlebars(
+      comment.repeat(MAX_DASHED_COMMENTS + 1),
+    );
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(String(MAX_DASHED_COMMENTS));
+    expect(parse).not.toHaveBeenCalled();
+    parse.mockRestore();
+  });
+
+  it('lets through as many as the limit', () => {
+    expect(
+      findUnsafeHandlebars('{{!-- a --}}'.repeat(MAX_DASHED_COMMENTS)),
+    ).toEqual([]);
+  });
+
+  it('answers at once over a template full of them', () => {
+    const source = '{{!--}}'.repeat(28_000);
+    const started = Date.now();
+    expect(parseCostProblem(source)).toContain(String(MAX_DASHED_COMMENTS));
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it('finds nothing in a plain comment or an ordinary template', () => {
+    expect(parseCostProblem('{{! a }}'.repeat(5_000))).toBeNull();
+    expect(parseCostProblem('<p>{{a}}</p>')).toBeNull();
+  });
+});
+
+describe('nesting in the seeds', () => {
   it('leaves every seed well under the limit', () => {
     const dir = path.join(__dirname, '../../prisma/seed_data/templates');
     const sources = fs.readdirSync(dir).flatMap((name) =>
@@ -650,7 +768,7 @@ describe('block nesting', () => {
     );
     expect(sources.length).toBeGreaterThan(0);
     for (const source of sources) {
-      expect(blockDepth(source)).toBeLessThan(MAX_BLOCK_DEPTH / 2);
+      expect(nestingDepth(source)).toBeLessThan(MAX_NESTING_DEPTH / 2);
     }
   });
 });

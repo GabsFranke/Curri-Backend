@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
 import { PrismaService } from '../../database/prisma.service';
 import { MatchQueueSweeper } from '../../jobs/dashboard/runs/match-queue.sweeper';
 import { TaskManagementService } from '../../task-management/task-management.service';
@@ -6,7 +7,9 @@ import { TaskEventLogService } from '../../task-management/task-event-log.servic
 import { CvFacetBackfillService } from '../cv-facet-backfill.service';
 import { CvService } from '../cv.service';
 import { ScheduledCleanupService } from '../scheduled-cleanup.service';
+import { TEMPLATE_IMAGE_QUEUE } from '../template-thumbnail.store';
 import { TemplatesService } from '../templates.service';
+import { ThumbnailDebounceService } from '../thumbnail-debounce.service';
 import {
   runThumbnailScript,
   ThumbnailScriptModule,
@@ -67,6 +70,23 @@ describe('ThumbnailScriptModule', () => {
         'PrismaService',
       ]),
     );
+  });
+});
+
+describe('ThumbnailScriptModule, compiled', () => {
+  it('resolves every dependency of the templates service, the image queue included', async () => {
+    const compiled = await Test.createTestingModule({
+      imports: [ThumbnailScriptModule],
+    })
+      .overrideProvider(PrismaService)
+      .useValue({})
+      .compile();
+
+    expect(compiled.get(TemplatesService)).toBeInstanceOf(TemplatesService);
+    expect(compiled.get(TEMPLATE_IMAGE_QUEUE)).toBe(
+      compiled.get(ThumbnailDebounceService),
+    );
+    await compiled.close();
   });
 });
 

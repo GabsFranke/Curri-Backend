@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import Handlebars from 'handlebars';
 import { CssValidationService } from './css-validation.service';
 import { LayoutValidationService } from './layout-validation.service';
 import { StyleGenerationService } from './style-generation.service';
@@ -619,6 +620,68 @@ describe('TemplateWriteService', () => {
         thumbnails.scheduleTemplateThumbnailGeneration,
       ).not.toHaveBeenCalled();
     });
+
+    it('refuses a file over the limit before any check reads it', async () => {
+      const { service, layoutValidation, prisma } = setup(makeRow());
+      await expect(
+        service.writeFile(
+          ID,
+          USER,
+          'layout.hbs',
+          'a'.repeat(MAX_TEMPLATE_BYTES + 1),
+        ),
+      ).rejects.toThrow(
+        /would be \d+ KB with this write, over the 200 KB limit/,
+      );
+      expect(layoutValidation.validateLayout).not.toHaveBeenCalled();
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    // Through the real checks. A parse of these is the slow part of a save.
+    it.each([
+      [
+        'layout.hbs',
+        'deep subexpressions',
+        `<div class="cv-container">{{a ${'(b '.repeat(40)}c${')'.repeat(40)}}}</div>`,
+        /levels deep/,
+      ],
+      [
+        'layout.hbs',
+        'a long else-if chain',
+        `<div class="cv-container">{{#if a}}${'{{else if b}}'.repeat(40)}{{/if}}</div>`,
+        /levels deep/,
+      ],
+      [
+        'sections/summary.hbs',
+        'deep blocks',
+        `${'{{#if a}}'.repeat(40)}${'{{/if}}'.repeat(40)}`,
+        /levels deep/,
+      ],
+      [
+        'layout.hbs',
+        'deep subexpressions after a raw block',
+        `<div class="cv-container">{{{{raw}}}}x{{{{/raw}}}}{{a ${'(b '.repeat(40)}c${')'.repeat(40)}}}</div>`,
+        /levels deep/,
+      ],
+      [
+        'layout.hbs',
+        'many dashed comments',
+        `<div class="cv-container">${'{{!--}}'.repeat(2_000)}</div>`,
+        /dashed comments/,
+      ],
+    ])(
+      'refuses %s with %s, without parsing it',
+      async (file, _name, content, message) => {
+        const parse = jest.spyOn(Handlebars, 'parse');
+        const { service, prisma } = setup(makeRow(), true);
+        await expect(
+          service.writeFile(ID, USER, file, content),
+        ).rejects.toThrow(message);
+        expect(parse).not.toHaveBeenCalled();
+        expect(prisma.template.update).not.toHaveBeenCalled();
+        parse.mockRestore();
+      },
+    );
 
     it('counts the other files, not just the one written', async () => {
       const { service } = setup(

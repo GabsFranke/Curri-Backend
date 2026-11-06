@@ -14,7 +14,17 @@ import type {
 } from './template-check.service';
 import { CV_LEAF_FIELDS } from './cv-fields';
 
-const PHOTO_SEEDS = ['portrait-column', 'editorial-portrait', 'facet'];
+// Made before the photo spot existed: their CVs must keep exporting without a photo
+const ORIGINAL_EIGHT = [
+  'ats-corporate',
+  'ats-modern',
+  'classic-columnar',
+  'classic-harmony',
+  'classic-professional',
+  'corporate-creative-fusion',
+  'modern-professional',
+  'the-executive',
+];
 
 /**
  * Report-only stage: the check runs on all seeded templates and each seed is
@@ -112,7 +122,7 @@ describe('template check on the seeded templates', () => {
   });
 
   it('finds every seed', () => {
-    expect(seedKeys).toHaveLength(12);
+    expect(seedKeys.length).toBeGreaterThanOrEqual(12);
     expect(Object.keys(KNOWN_GAPS).every((k) => seedKeys.includes(k))).toBe(
       true,
     );
@@ -132,10 +142,13 @@ describe('template check on the seeded templates', () => {
 
     // Existing CVs follow the live template, so a spot added to one of the
     // original eight would make its CVs refuse to export until they have a photo.
+    // A newer seed may have a working spot or none.
     it('has a working photo spot only if it was made with one', () => {
-      expect(reports[key].photo).toBe(
-        PHOTO_SEEDS.includes(key) ? 'ok' : 'none',
-      );
+      if (ORIGINAL_EIGHT.includes(key)) {
+        expect(reports[key].photo).toBe('none');
+      } else {
+        expect(['ok', 'none']).toContain(reports[key].photo);
+      }
     });
 
     it('shows no field it did not already miss', () => {

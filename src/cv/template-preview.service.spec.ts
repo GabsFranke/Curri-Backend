@@ -1,4 +1,6 @@
+import sharp from 'sharp';
 import { TemplatePreviewService } from './template-preview.service';
+import { GALLERY_SAMPLE_DATA } from './constants/placeholder-data';
 
 const mockGetScreenshot = jest.fn();
 const mockDestroy = jest.fn().mockResolvedValue(undefined);
@@ -21,6 +23,8 @@ function setup(valid = true) {
       .fn()
       .mockResolvedValue({ html: '<p>{{x}}</p>', css: 'full', variables }),
     getBaseCss: jest.fn().mockResolvedValue('base'),
+    readPageImageKeys: jest.fn().mockResolvedValue(['old-1']),
+    storePageImages: jest.fn().mockResolvedValue(undefined),
   };
   const pdf = Buffer.from('pdf');
   const pdfGenerationService = {
@@ -38,7 +42,14 @@ function setup(valid = true) {
     handlebarsService as never,
     pdfGenerationService as never,
   );
-  return { service, templatesService, pdfGenerationService, variables, pdf };
+  return {
+    service,
+    templatesService,
+    pdfGenerationService,
+    handlebarsService,
+    variables,
+    pdf,
+  };
 }
 
 describe('TemplatePreviewService', () => {
@@ -86,5 +97,70 @@ describe('TemplatePreviewService', () => {
       'style variables',
     );
     expect(pdfGenerationService.generatePdf).not.toHaveBeenCalled();
+  });
+
+  describe('generateAndStorePageImages', () => {
+    const png = (color: string) =>
+      sharp({
+        create: {
+          width: 40,
+          height: 56,
+          channels: 3,
+          background: color,
+        },
+      })
+        .png()
+        .toBuffer();
+
+    it('renders the first two pages 1200 wide with the sample portrait and stores them as WebP over the keys it read', async () => {
+      const {
+        service,
+        templatesService,
+        pdfGenerationService,
+        handlebarsService,
+      } = setup();
+      mockGetScreenshot.mockResolvedValue({
+        pages: [
+          { data: await png('#fff') },
+          { data: await png('#eee') },
+          { data: await png('#ddd') },
+        ],
+      });
+
+      await service.generateAndStorePageImages('tpl');
+
+      expect(mockGetScreenshot).toHaveBeenCalledWith(
+        expect.objectContaining({ desiredWidth: 1200, partial: [1, 2] }),
+      );
+      expect(pdfGenerationService.generatePdf).toHaveBeenCalledTimes(1);
+      expect(handlebarsService.compile.mock.calls[0][1]).toBe(
+        GALLERY_SAMPLE_DATA,
+      );
+      const [id, images, previous] =
+        templatesService.storePageImages.mock.calls[0];
+      expect(id).toBe('tpl');
+      expect(previous).toEqual(['old-1']);
+      // Two pages even if the PDF gave more, each a WebP
+      expect(images).toHaveLength(2);
+      for (const image of images as Buffer[]) {
+        expect((await sharp(image).metadata()).format).toBe('webp');
+      }
+      // The keys are read before the render starts
+      expect(
+        templatesService.readPageImageKeys.mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        pdfGenerationService.generatePdf.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('stores nothing when the render fails', async () => {
+      const { service, templatesService } = setup();
+      mockGetScreenshot.mockRejectedValue(new Error('canvas'));
+
+      await expect(service.generateAndStorePageImages('tpl')).rejects.toThrow(
+        'canvas',
+      );
+      expect(templatesService.storePageImages).not.toHaveBeenCalled();
+    });
   });
 });

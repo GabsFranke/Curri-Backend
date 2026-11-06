@@ -46,4 +46,39 @@ describe('ThumbnailCleanupService.findOrphanedThumbnails', () => {
 
     expect(await service.findOrphanedThumbnails()).toEqual([oldJpeg, replaced]);
   });
+
+  it('keeps the page images a template points to, and template files generated in the last day', async () => {
+    const now = Date.now();
+    const folder = `${BUCKET}thumbnails/public/templates`;
+    const card = `${folder}/template-t1-${(now - 3 * DAY).toString(36)}.webp`;
+    const page1 = `${folder}/template-t1-${(now - 3 * DAY).toString(36)}-p1.webp`;
+    const page2 = `${folder}/template-t1-${(now - 3 * DAY).toString(36)}-p2.webp`;
+    const justUploaded = `${folder}/template-t2-${(now - 60 * 1000).toString(36)}-p1.webp`;
+    const replacedPage = `${folder}/template-t1-${(now - 9 * DAY).toString(36)}-p1.webp`;
+
+    const service = new ThumbnailCleanupService(
+      {
+        template: {
+          findMany: jest.fn().mockResolvedValue([
+            { preview_image_url: card, preview_pages: [page1, page2] },
+            { preview_image_url: null, preview_pages: null },
+          ]),
+        },
+        cvMetadata: { findMany: jest.fn().mockResolvedValue([]) },
+      } as never,
+      {
+        listFiles: jest
+          .fn()
+          .mockResolvedValue([card, page1, page2, justUploaded, replacedPage]),
+      } as never,
+      {
+        log: jest.fn(),
+        debug: jest.fn(),
+        warn: jest.fn(),
+        error: jest.fn(),
+      } as never,
+    );
+
+    expect(await service.findOrphanedThumbnails()).toEqual([replacedPage]);
+  });
 });

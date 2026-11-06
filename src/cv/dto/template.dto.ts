@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, OmitType } from '@nestjs/swagger';
 import {
   IsString,
   IsOptional,
@@ -30,7 +30,11 @@ export class DetailedTemplateDto {
   @IsObject()
   style_variables: StyleVariables;
 
-  @ApiProperty({ example: 'https://example.com/preview.png', required: false })
+  @ApiProperty({
+    example: 'https://example.com/preview.png',
+    required: false,
+    description: 'The stored key of the card image (not a URL to fetch)',
+  })
   @IsOptional()
   @IsString()
   preview_image_url: string | null;
@@ -44,6 +48,13 @@ export class DetailedTemplateDto {
   @IsString()
   thumbnailUrl?: string | null;
 
+  @ApiProperty({
+    type: [String],
+    description:
+      'URLs of the large preview page images (the first two pages, the same URL for an hour); empty until they are generated',
+  })
+  previewPageUrls: string[];
+
   @ApiProperty()
   created_at: Date;
 
@@ -55,6 +66,19 @@ export class DetailedTemplateDto {
   @IsArray()
   @IsString({ each: true })
   styleIds?: string[];
+
+  @ApiProperty({
+    example: [{ id: 'ats', name: 'ATS' }],
+    description: 'The styles of the template, with their names',
+  })
+  styles: { id: string; name: string }[];
+
+  @ApiProperty({
+    example: ['ats', 'modern'],
+    description:
+      'The ids of the gallery groups the template is in, `photo` included',
+  })
+  groups: string[];
 
   @ApiProperty({ example: 'user-uuid', required: false })
   @IsOptional()
@@ -193,9 +217,33 @@ export class TemplateStyleDto {
   updated_at: Date;
 }
 
+/** A template as the list shows it: no style variables, HTML or CSS. */
+export class TemplateListItemDto extends OmitType(DetailedTemplateDto, [
+  'style_variables',
+] as const) {}
+
+export class TemplateGroupDto {
+  @ApiProperty({ example: 'ats' })
+  id: string;
+
+  @ApiProperty({ example: 'ATS-friendly' })
+  label: string;
+}
+
+export class TemplateStyleInUseDto {
+  @ApiProperty({ example: 'modern' })
+  id: string;
+
+  @ApiProperty({ example: 'Modern' })
+  name: string;
+
+  @ApiProperty({ example: 12, description: 'Templates the user can see' })
+  count: number;
+}
+
 export class PaginatedTemplatesDto {
-  @ApiProperty({ type: [DetailedTemplateDto] })
-  data: DetailedTemplateDto[];
+  @ApiProperty({ type: [TemplateListItemDto] })
+  data: TemplateListItemDto[];
 
   @ApiProperty({ example: 100 })
   total: number;
