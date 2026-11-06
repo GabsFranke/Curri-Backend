@@ -36,11 +36,14 @@ export class TemplatePreviewService {
   ) {}
 
   /**
-   * Renders the template with the sample CV through the same PDF path the CV
+   * Renders the template with the sample CV (or `data`) through the same PDF path the CV
    * export uses, so margins and page breaks are the real ones.
    * @returns One PNG per PDF page, in page order
    */
-  async generateTemplatePreviewById(templateId: string): Promise<Uint8Array[]> {
+  async generateTemplatePreviewById(
+    templateId: string,
+    data: object = DEFAULT_PLACEHOLDER_DATA,
+  ): Promise<Uint8Array[]> {
     const composed = await this.templatesService.composeTemplate(templateId);
     if (
       !this.styleGenerationService.isValidStyleVariables(composed.variables)
@@ -49,10 +52,7 @@ export class TemplatePreviewService {
     }
     // The export passes the base CSS, without variables or A4 constraints
     const baseCss = await this.templatesService.getBaseCss(templateId);
-    const html = this.handlebarsService.compile(
-      composed.html,
-      DEFAULT_PLACEHOLDER_DATA,
-    );
+    const html = this.handlebarsService.compile(composed.html, data);
     const pdf = await this.pdfGenerationService.generatePdf(
       html,
       composed.variables,

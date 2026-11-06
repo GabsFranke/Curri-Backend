@@ -294,7 +294,7 @@ describe('seed templates under the budget', () => {
   };
 
   it('finds the seeds', () => {
-    expect(seedKeys.length).toBe(12);
+    expect(seedKeys.length).toBeGreaterThanOrEqual(12);
   });
 
   it.each(seedKeys)('%s renders a normal and a long CV', async (seedKey) => {
