@@ -1,4 +1,4 @@
-import { BadRequestException, ValidationPipe } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -16,6 +16,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { BoundedValidationPipe } from '../../common/pipes/bounded-validation.pipe';
 
 export const BLOG_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const BLOG_SLUG_MAX_LENGTH = 80;
@@ -172,7 +173,7 @@ export function blogSearchWords(q: string | undefined): string[] {
 }
 
 /** The pipe options of `main.ts`, for the `post` field the global pipe cannot see inside. */
-const postFieldPipe = new ValidationPipe({
+const postFieldPipe = new BoundedValidationPipe({
   whitelist: true,
   forbidNonWhitelisted: true,
   transform: true,

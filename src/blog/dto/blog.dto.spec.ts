@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import {
@@ -49,6 +49,16 @@ describe('parseBlogPostField', () => {
     await expect(parseBlogPostField(JSON.stringify(post))).resolves.toEqual(
       post,
     );
+  });
+
+  it('refuses an object too wide to transform, as the global pipe does', async () => {
+    const wide = Object.fromEntries(
+      Array.from({ length: 1001 }, (_, i) => [`k${i}`, 1]),
+    );
+
+    await expect(
+      parseBlogPostField(JSON.stringify({ ...validPost(), ...wide })),
+    ).rejects.toBeInstanceOf(PayloadTooLargeException);
   });
 
   it('rejects a missing field, invalid JSON and JSON that is not an object', async () => {
