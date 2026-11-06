@@ -8,6 +8,7 @@ import {
 import { LoggerService } from '../logger/logger.service';
 import { CvService } from './cv.service';
 import { TemplatesService } from './templates.service';
+import { TemplatePreviewService } from './template-preview.service';
 
 interface DebounceEntry {
   timeoutHandle: NodeJS.Timeout;
@@ -53,6 +54,8 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
     private readonly cvService: CvService,
     @Inject(forwardRef(() => TemplatesService))
     private readonly templatesService: TemplatesService,
+    @Inject(forwardRef(() => TemplatePreviewService))
+    private readonly templatePreviewService: TemplatePreviewService,
     private readonly logger: LoggerService,
   ) {
     // Diagnostic: Log pending generations every 30 seconds
@@ -152,6 +155,8 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
       );
       await alsoRun?.();
       await this.templatesService.generateAndUploadThumbnail(templateId);
+      // The large preview's page images, from the same edit
+      await this.templatePreviewService.generateAndStorePageImages(templateId);
     });
   }
 

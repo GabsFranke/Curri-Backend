@@ -45,6 +45,9 @@ describe('TemplatesController access', () => {
     const storage = {
       getPathFromUrl: jest.fn((url: string) => url),
       getPublicUrl: jest.fn((key: string) => Promise.resolve(`signed ${key}`)),
+      getCacheableUrl: jest.fn((key: string) =>
+        Promise.resolve(`signed ${key}`),
+      ),
     };
     const logger = {
       log: jest.fn(),
@@ -693,6 +696,9 @@ describe('TemplatesController POST :templateId/render', () => {
       // The thumbnail path itself, not a second call of the same compile
       const thumbnailHtml: string[] = [];
       (prisma.template as Record<string, unknown>).update = jest.fn();
+      (prisma as Record<string, unknown>).$executeRaw = jest.fn(() =>
+        Promise.resolve(1),
+      );
       const thumbnails = new TemplatesService(
         prisma as never,
         {} as never,

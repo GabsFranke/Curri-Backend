@@ -9,6 +9,7 @@ describe('ThumbnailDebounceService', () => {
   const MINUTE = 60 * 1000;
   let generateCvThumbnail: jest.Mock;
   let generateAndUploadThumbnail: jest.Mock;
+  let generateAndStorePageImages: jest.Mock;
   let service: ThumbnailDebounceService;
 
   /** Lets queued promise callbacks run (the queue awaits each generation). */
@@ -31,9 +32,11 @@ describe('ThumbnailDebounceService', () => {
     jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
     generateCvThumbnail = jest.fn().mockResolvedValue(success('url'));
     generateAndUploadThumbnail = jest.fn().mockResolvedValue(undefined);
+    generateAndStorePageImages = jest.fn().mockResolvedValue(undefined);
     service = new ThumbnailDebounceService(
       { generateCvThumbnail } as never,
       { generateAndUploadThumbnail } as never,
+      { generateAndStorePageImages } as never,
       {
         log: jest.fn(),
         debug: jest.fn(),
@@ -127,6 +130,22 @@ describe('ThumbnailDebounceService', () => {
     await flush();
 
     expect(order).toEqual(['check', 'thumbnail']);
+  });
+
+  it('makes the page images of a template right after its card image', async () => {
+    const order: string[] = [];
+    generateAndUploadThumbnail.mockImplementation(async () => {
+      order.push('card');
+    });
+    generateAndStorePageImages.mockImplementation(async () => {
+      order.push('pages');
+    });
+    service.scheduleTemplateThumbnailGeneration('template-1');
+    jest.advanceTimersByTime(2 * MINUTE);
+    await flush();
+
+    expect(order).toEqual(['card', 'pages']);
+    expect(generateAndStorePageImages).toHaveBeenCalledWith('template-1');
   });
 
   it('moves a CV waiting as a repair ahead when it is edited', async () => {

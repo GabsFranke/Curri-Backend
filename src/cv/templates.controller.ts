@@ -23,6 +23,7 @@ import {
   CreateTemplateDto,
   UpdateTemplateDto,
   PaginatedTemplatesDto,
+  TemplateGroupDto,
   ComposedTemplateDto,
   RenderTemplateDto,
   RenderedTemplateDto,
@@ -105,6 +106,20 @@ export class TemplatesController {
     type: Boolean,
     description: 'Filter by public/private templates',
   })
+  @ApiQuery({
+    name: 'group',
+    required: false,
+    type: String,
+    description:
+      'A gallery group (see GET /templates/groups): lists public templates only. `yours` lists your own, `everything` every public one. Without it: your own and the public ones.',
+  })
+  @ApiQuery({
+    name: 'q',
+    required: false,
+    type: String,
+    description:
+      'Search (case-insensitive) in name, description and style names',
+  })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Returns paginated list of templates.',
@@ -120,6 +135,8 @@ export class TemplatesController {
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
     @Query('styleId') styleIds?: string | string[],
     @Query('isPublic', new DefaultValuePipe(undefined)) isPublic?: boolean,
+    @Query('group') group?: string,
+    @Query('q') q?: string,
   ): Promise<PaginatedTemplatesDto> {
     const auth0UserId = req.user.auth0_user_id;
     this.logger.log(`Request to get templates, page: ${page}, limit: ${limit}`);
@@ -136,7 +153,23 @@ export class TemplatesController {
       limit,
       isPublic,
       normalizedStyleIds,
+      group || undefined,
+      q,
     );
+  }
+
+  // Declared before ':templateId', which would take "groups" for an id
+  @Get('groups')
+  @ApiOperation({
+    summary: 'The gallery groups: ids and labels for the filter chips',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Returns the groups.',
+    type: [TemplateGroupDto],
+  })
+  getTemplateGroups(): TemplateGroupDto[] {
+    return this.templatesService.getTemplateGroups();
   }
 
   @Get(':templateId')

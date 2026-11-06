@@ -383,6 +383,7 @@ model TemplateStyleRelation {
   style    TemplateStyle @relation(fields: [style_id], references: [id], onDelete: Cascade)
 
   @@id([template_id, style_id])
+  @@index([style_id])
   @@map("template_style_relations")
   @@schema("user_content")
 }
@@ -410,6 +411,8 @@ model Template {
   style_variables Json @default("{}") @map("style_variables")
 
   preview_image_url String?  @map("preview_image_url") @db.Text
+  // Storage keys of the large preview's page images (a JSON array, the first two pages); null until generated
+  preview_pages     Json?    @map("preview_pages")
   is_public         Boolean  @default(false) @map("is_public")
   created_at        DateTime @default(now()) @map("created_at")
   updated_at        DateTime @updatedAt @map("updated_at")
@@ -424,6 +427,8 @@ model Template {
   styleRelations TemplateStyleRelation[]
   cvs            CvMetadata[]
 
+  @@index([auth0_user_id])
+  @@index([is_public, created_at])
   @@map("templates")
   @@schema("user_content")
 }

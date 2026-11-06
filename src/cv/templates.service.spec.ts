@@ -34,7 +34,12 @@ describe('TemplatesService previews', () => {
         }
         return url.slice(BUCKET.length);
       }),
-      getPublicUrl: jest.fn((key: string) => Promise.resolve(`signed ${key}`)),
+      getCacheableUrl: jest.fn((key: string) =>
+        Promise.resolve(`cached ${key}`),
+      ),
+      upload: jest.fn((_buffer: Buffer, path: string) =>
+        Promise.resolve({ path, url: `${BUCKET}${path}` }),
+      ),
       delete: jest.fn(() => Promise.resolve()),
       copy: jest.fn((_from: string, to: string) =>
         Promise.resolve({ path: to, url: `${BUCKET}${to}` }),
@@ -96,7 +101,7 @@ describe('TemplatesService previews', () => {
 
       expect(storage.delete).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(
-        'Not deleting the preview of template t1: not one of its thumbnail files',
+        'Not deleting an image of template t1: not one of its image files',
       );
     });
 
@@ -156,7 +161,7 @@ describe('TemplatesService previews', () => {
       prisma.template.findUnique.mockResolvedValue(template());
 
       await expect(service.getThumbnailSignedUrl('t1')).resolves.toBe(
-        `signed ${OWN}`,
+        `cached ${OWN}`,
       );
     });
 
@@ -169,7 +174,7 @@ describe('TemplatesService previews', () => {
       await expect(service.getThumbnailSignedUrl('t1')).rejects.toThrow(
         NotFoundException,
       );
-      expect(storage.getPublicUrl).not.toHaveBeenCalled();
+      expect(storage.getCacheableUrl).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(
         'Not signing the preview of template t1: not one of its thumbnail files',
       );
@@ -189,14 +194,14 @@ describe('TemplatesService previews', () => {
 
       const result = await service.getTemplatesForUser(USER, 1, 10);
 
-      expect(storage.getPublicUrl.mock.calls).toEqual([[OWN]]);
+      expect(storage.getCacheableUrl.mock.calls).toEqual([[OWN]]);
       expect(
         result.data.map(({ preview_image_url, thumbnailUrl }) => ({
           preview_image_url,
           thumbnailUrl,
         })),
       ).toEqual([
-        { preview_image_url: OWN, thumbnailUrl: `signed ${OWN}` },
+        { preview_image_url: OWN, thumbnailUrl: `cached ${OWN}` },
         { preview_image_url: null, thumbnailUrl: undefined },
       ]);
     });
@@ -268,7 +273,7 @@ describe('TemplatesService previews', () => {
 
       const { data } = await service.getTemplatesForUser(USER, 1, 10);
 
-      expect(data[0].thumbnailUrl).toBe(`signed ${OWN}`);
+      expect(data[0].thumbnailUrl).toBe(`cached ${OWN}`);
       expect(data[0].has_photo_spot).toBe(true);
       expect(data[0].check).toEqual(expectedSummary);
       expect(data[0]).not.toHaveProperty('check_report');
@@ -304,18 +309,43 @@ describe('TemplatesService previews', () => {
       await service.duplicateTemplate('t1', USER);
 
       expect(createdData(prisma.template.create).preview_image_url).toBeNull();
+      // An old .jpg stays a .jpg, at a new path of the copy's own
       expect(storage.copy.mock.calls).toEqual([
         [
           'thumbnails/auth0_user-1/templates/template-t1.jpg',
-          'thumbnails/auth0_user-1/templates/template-t2.jpg',
+          expect.stringMatching(
+            /^thumbnails\/auth0_user-1\/templates\/template-t2-[0-9a-z]+\.jpg$/,
+          ),
         ],
       ]);
       expect(prisma.template.update).toHaveBeenCalledWith({
         where: { id: 't2' },
         data: {
-          preview_image_url: `${BUCKET}thumbnails/auth0_user-1/templates/template-t2.jpg`,
+          preview_image_url: expect.stringMatching(
+            /template-t2-[0-9a-z]+\.jpg$/,
+          ),
         },
       });
+    });
+
+    it('copies a WebP card as a WebP and gives the copy no page images', async () => {
+      const webp = `${BUCKET}thumbnails/auth0_user-1/templates/template-t1-abc12345.webp`;
+      const { service, prisma, storage } = duplicating(
+        template({
+          preview_image_url: webp,
+          preview_pages: [webp.replace('.webp', '-p1.webp')],
+        }),
+      );
+
+      await service.duplicateTemplate('t1', USER);
+
+      expect(storage.copy).toHaveBeenCalledTimes(1);
+      expect(storage.copy.mock.calls[0][1]).toMatch(
+        /template-t2-[0-9a-z]+\.webp$/,
+      );
+      expect(createdData(prisma.template.create)).not.toHaveProperty(
+        'preview_pages',
+      );
     });
 
     it('copies no file the preview key points at that is not its own, and the copy keeps no key', async () => {

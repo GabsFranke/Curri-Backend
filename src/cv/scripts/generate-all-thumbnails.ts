@@ -12,6 +12,7 @@ import { PdfGenerationService } from '../pdf-generation.service';
 import { TemplateRepository } from '../repositories/template.repository';
 import { StyleGenerationService } from '../style-generation.service';
 import { TemplateCompositionService } from '../template-composition.service';
+import { TemplatePreviewService } from '../template-preview.service';
 import { TemplatesService } from '../templates.service';
 import { ThumbnailDebounceService } from '../thumbnail-debounce.service';
 import { ThumbnailGenerationService } from '../thumbnail-generation.service';
@@ -40,6 +41,7 @@ import { regenerateCvThumbnails } from './regenerate-cv-thumbnails';
     PdfGenerationService,
     StyleGenerationService,
     TemplateCompositionService,
+    TemplatePreviewService,
     TemplateRepository,
     TemplatesService,
     ThumbnailDebounceService,
@@ -53,7 +55,7 @@ export class ThumbnailScriptModule {}
  * Script to generate thumbnails for all existing templates
  *
  * Usage:
- *   npm run generate:thumbnails              # Generate only for templates without thumbnails
+ *   npm run generate:thumbnails              # Generate only for templates without a card image or page images
  *   npm run regenerate:thumbnails            # Regenerate all thumbnails (force)
  *   npm run regenerate:cv-thumbnails         # Regenerate the thumbnail of every CV
  *   npm run regenerate:cv-thumbnails -- --template-seed-key <key>
@@ -154,6 +156,7 @@ async function generateAllThumbnails(): Promise<number> {
     { logger: ['error', 'warn'] }, // Only show errors and warnings from NestJS
   );
   const templatesService = app.get(TemplatesService);
+  const templatePreviewService = app.get(TemplatePreviewService);
   const prismaService = app.get(PrismaService);
 
   // Check for --force flag
@@ -176,6 +179,7 @@ async function generateAllThumbnails(): Promise<number> {
         id: true,
         name: true,
         preview_image_url: true,
+        preview_pages: true,
       },
       orderBy: {
         created_at: 'asc',
@@ -190,10 +194,15 @@ async function generateAllThumbnails(): Promise<number> {
 
     for (const template of templates) {
       try {
-        // Check if thumbnail already exists (skip if not forcing)
-        if (template.preview_image_url && !forceRegenerate) {
+        // Skip a template that has its card image and its page images (unless forcing).
+        // One with a card but no page images is generated again.
+        if (
+          template.preview_image_url &&
+          template.preview_pages !== null &&
+          !forceRegenerate
+        ) {
           log.info(
-            `⏭️  Skipping ${template.name} (${template.id}) - thumbnail already exists`,
+            `⏭️  Skipping ${template.name} (${template.id}) - thumbnail and page images already exist`,
           );
           skippedCount++;
           continue;
@@ -207,6 +216,7 @@ async function generateAllThumbnails(): Promise<number> {
         );
 
         await templatesService.generateAndUploadThumbnail(template.id);
+        await templatePreviewService.generateAndStorePageImages(template.id);
 
         log.info(
           `✅ Successfully ${action.toLowerCase()}d thumbnail for: ${template.name}`,

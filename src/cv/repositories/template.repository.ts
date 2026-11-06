@@ -8,6 +8,30 @@ import { Template, TemplateStyle, Prisma } from '@prisma/client';
 import { CreateTemplateInput, UpdateTemplateDto } from '../dto/template.dto';
 import { CV_SECTION_KEYS } from '../cv-fields';
 import { hasPhotoSpot } from '../template-binder';
+import { groupWhere, searchWhere } from '../template-groups';
+
+/** What the list needs of a template: no HTML, CSS, style variables or owner. */
+const TEMPLATE_LIST_SELECT = {
+  id: true,
+  name: true,
+  description: true,
+  auth0_user_id: true,
+  is_public: true,
+  has_photo_spot: true,
+  preview_image_url: true,
+  preview_pages: true,
+  check_report: true,
+  created_at: true,
+  updated_at: true,
+  styleRelations: {
+    select: { style_id: true, style: { select: { id: true, name: true } } },
+    orderBy: [{ style: { sort_order: 'asc' } }, { style: { name: 'asc' } }],
+  },
+} satisfies Prisma.TemplateSelect;
+
+export type TemplateListRow = Prisma.TemplateGetPayload<{
+  select: typeof TEMPLATE_LIST_SELECT;
+}>;
 
 @Injectable()
 export class TemplateRepository {
@@ -120,51 +144,39 @@ export class TemplateRepository {
     limit: number = 10,
     isPublic?: boolean,
     styleIds?: string[],
-  ): Promise<{
-    templates: (Template & {
-      styleRelations?: Array<{ style_id: string; style: TemplateStyle }>;
-    })[];
-    total: number;
-  }> {
+    group?: string,
+    q?: string,
+  ): Promise<{ templates: TemplateListRow[]; total: number }> {
     const skip = (page - 1) * limit;
 
-    const where: Prisma.TemplateWhereInput = {
-      OR: [{ auth0_user_id }, { is_public: true }],
-    };
+    const filters: Prisma.TemplateWhereInput[] = [
+      groupWhere(group, auth0_user_id),
+    ];
 
     if (styleIds && styleIds.length > 0) {
-      where.styleRelations = {
-        some: {
-          style_id: {
-            in: styleIds,
-          },
-        },
-      };
+      filters.push({
+        styleRelations: { some: { style_id: { in: styleIds } } },
+      });
     }
 
     if (isPublic !== undefined) {
-      where.is_public = isPublic;
+      filters.push({ is_public: isPublic });
     }
+
+    if (q) {
+      filters.push(searchWhere(q));
+    }
+
+    const where: Prisma.TemplateWhereInput = { AND: filters };
 
     const [templates, total] = await this.prisma.$transaction([
       this.prisma.template.findMany({
         where,
         skip,
         take: limit,
-        orderBy: [{ created_at: 'desc' }],
-        include: {
-          styleRelations: {
-            include: {
-              style: true,
-            },
-          },
-          user: {
-            select: {
-              auth0_user_id: true,
-              email: true,
-            },
-          },
-        },
+        // The id breaks ties, so a page boundary never skips or repeats a row
+        orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+        select: TEMPLATE_LIST_SELECT,
       }),
       this.prisma.template.count({ where }),
     ]);
