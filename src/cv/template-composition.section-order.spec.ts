@@ -258,3 +258,62 @@ describe('TemplateCompositionService section runs', () => {
     );
   });
 });
+
+describe('TemplateCompositionService gaps between placeholders', () => {
+  const service = new TemplateCompositionService(
+    {} as unknown as PrismaService,
+    {} as unknown as HandlebarsService,
+    {} as unknown as StyleGenerationService,
+  );
+
+  /** The two sections with this text between them, composed. */
+  const composeWithGap = (gap: string) =>
+    service.composeFromParts(
+      `<main>{{#> section "experience"}}{{/section}}${gap}{{#> section "education"}}{{/section}}</main>`,
+      { experience: '<p>a</p>', education: '<p>b</p>' },
+    );
+
+  it.each([
+    ['nothing', ''],
+    ['whitespace', ' \n\t '],
+    ['an HTML comment', '<!-- a -->'],
+    ['an empty HTML comment', '<!---->'],
+    ['a Handlebars comment', '{{! a }}'],
+    ['a dashed Handlebars comment with a brace in it', '{{!-- a } b --}}'],
+    ['the shortest dashed Handlebars comment', '{{!--}}'],
+    ['a dashed Handlebars comment closed with a tilde', '{{!-- a --~}}'],
+    ['all of them', ' <!-- a -->\n{{! b }} {{!-- c --}}{{!--}} <!---->\n'],
+  ])('makes a run over %s', (_name, gap) => {
+    expect(composeWithGap(gap)).toContain(
+      'ordered_sections "experience,education"',
+    );
+  });
+
+  it.each([
+    ['text', 'x'],
+    ['markup', '<p>x</p>'],
+    ['text after a comment', '<!-- a -->x'],
+    ['text before a comment', 'x<!-- a -->'],
+    ['text after the end of an HTML comment', '<!-- a --> x -->'],
+    ['text after the end of a Handlebars comment', '{{!-- a --}} x --}}'],
+    ['text after a Handlebars close with a tilde', '{{!-- a --~}} x --}}'],
+    ['text after the shortest comment', '{{!--}} x {{!-- b --}}'],
+    ['an HTML comment that is not closed', '<!-- a'],
+    ['a Handlebars comment that is not closed', '{{! a'],
+    ['a dashed Handlebars comment closed the plain way', '{{!-- a }}'],
+  ])('makes no run over %s', (_name, gap) => {
+    expect(composeWithGap(gap)).not.toContain('ordered_sections');
+  });
+
+  // Sized to fail in seconds, not hang, if each comment is tried in every way
+  // again: as one regex over the gap, these took 10 s and 20 s, and every
+  // further comment doubled that or more.
+  it.each([
+    ['HTML comments before text', '<!---->'.repeat(30) + 'x'],
+    ['dashed Handlebars comments before text', '{{!----}}'.repeat(22) + 'x'],
+  ])('answers at once over many %s', (_name, gap) => {
+    const started = Date.now();
+    expect(composeWithGap(gap)).not.toContain('ordered_sections');
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});

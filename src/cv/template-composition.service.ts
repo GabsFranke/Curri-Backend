@@ -30,9 +30,28 @@ export const MAX_COMPOSED_BYTES = 256 * 1024;
 /** Composed templates kept by id (least recently used). */
 const MAX_CACHED = 200;
 
-/** What may sit between two sections of a run: whitespace and comments. */
-const RUN_GAP =
-  /^(?:\s|<!--[\s\S]*?-->|\{\{!--[\s\S]*?--\}\}|\{\{![^}]*\}\})*$/;
+/**
+ * One thing that may sit between two sections of a run: whitespace or a comment.
+ * A comment opened with {{!-- ends where Handlebars ends it, at the first --}}
+ * or --~}}, its opening dashes included: {{!--}} is a whole comment, and a
+ * {{!-- with no such close is not one.
+ */
+const RUN_GAP_ITEM =
+  /\s+|<!--[\s\S]*?-->|\{\{!(?=--)[\s\S]*?--~?\}\}|\{\{!(?!--)[^}]*\}\}/y;
+
+/**
+ * Whether only whitespace and comments sit in this gap. It reads one item at a
+ * time and stops at the first thing that is not one. One regex over the whole
+ * gap would, on failing, try every way of dividing the comments, which at
+ * least doubles with each comment.
+ */
+function isRunGap(gap: string): boolean {
+  RUN_GAP_ITEM.lastIndex = 0;
+  while (RUN_GAP_ITEM.lastIndex < gap.length) {
+    if (!RUN_GAP_ITEM.test(gap)) return false;
+  }
+  return true;
+}
 
 export interface ComposedTemplate {
   html: string;
@@ -212,7 +231,7 @@ export class TemplateCompositionService {
         : null;
       const joins =
         between !== null &&
-        RUN_GAP.test(between) &&
+        isRunGap(between) &&
         !run.some((item) => item[1] === match[1]);
       if (joins) run.push(match);
       else runs.push([match]);
