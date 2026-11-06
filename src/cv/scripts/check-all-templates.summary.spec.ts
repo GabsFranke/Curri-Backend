@@ -64,6 +64,30 @@ describe('check-all-templates summary', () => {
     );
   });
 
+  it('says why a template failed when no field is missing', () => {
+    const row = (overrides: Partial<TemplateCheckReport>): CheckRow => ({
+      id: 'f',
+      seeded: false,
+      isPublic: false,
+      report: report([], { passed: false, ...overrides }),
+    });
+    expect(formatRow(row({ photo: 'covered' }))).toBe(
+      'f user private failed photo: covered',
+    );
+    expect(
+      formatRow(row({ deleteTargets: { total: 8, invalid: ['a', 'b'] } })),
+    ).toBe('f user private failed delete targets: 2 of 8 invalid');
+    expect(formatRow(row({ scripts: 2 }))).toBe(
+      'f user private failed scripts: 2',
+    );
+    expect(formatRow(row({ emptyCvRenders: false }))).toBe(
+      'f user private failed throws on an empty CV',
+    );
+    expect(formatRow({ ...rows[0], report: report([], { photo: 'ok' }) })).toBe(
+      'a seeded public passed',
+    );
+  });
+
   it('counts passed and failed among the templates that could be checked', () => {
     const text = summarize(rows);
     expect(text).toContain('Templates: 5');

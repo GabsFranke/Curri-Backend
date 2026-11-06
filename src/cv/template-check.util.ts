@@ -201,7 +201,7 @@ export function failureMessage(report: FieldReport): string | null {
       return `${report.path} only appears inside a link address. Print it as the text of the link too`;
     case 'not_editable':
       return report.found
-        ? `${report.path} is shown inside an element that edits "${report.found}" instead. Remove any data-editable or data-path written by hand around it, because the app adds them, stop using joinArray, which writes its own path, or print this field outside that element`
+        ? `${report.path} is shown inside an element that edits "${report.found}" instead. The app wires each field from its {{expression}}, so one of these happened: the template has a data-editable or data-path of its own around it (remove it), it uses joinArray (which writes its own path), or the app wired it under the other field because of how this layout nests them. Print ${report.path} in its own element, outside the one that edits "${report.found}"`
         : `${report.path} is shown but cannot be edited. Print it as its own plain {{field}} in the text of an element: not as one of two values in one helper such as {{formatDate start end}} (print each date on its own), and not inside a {{#with}} or {{#each}} over a helper call such as findByProperty`;
   }
 }
@@ -215,7 +215,7 @@ export function photoFailureMessage(status: PhotoStatus): string | null {
     case 'hidden':
       return `The photo (${CV_PHOTO_FIELD}) is on the page but cannot be seen (zero size, display none, visibility hidden, transparent or off the page). Give the <img> a width and a height in CSS and do not hide it`;
     case 'covered':
-      return `The photo (${CV_PHOTO_FIELD}) is covered by another element that would take a click on it. Remove the overlay or give it pointer-events: none`;
+      return `The photo (${CV_PHOTO_FIELD}) is covered by another element that would take a click on it, or cut off by a box around it (a fixed height with overflow hidden, for example). Remove the overlay or give it pointer-events: none, or let the box grow`;
     case 'not_editable':
       return `The photo (${CV_PHOTO_FIELD}) is shown but cannot be edited. Write the image as <img src="{{${CV_PHOTO_FIELD}}}"> (a class is fine) with no data-path or other editing attribute of its own`;
     case 'as_text':
@@ -229,7 +229,7 @@ export function photoFailureMessage(status: PhotoStatus): string | null {
  */
 export function deleteTargetMessage(invalid: string[], total: number): string {
   const shown = [...new Set(invalid)].slice(0, 5);
-  return `${invalid.length} of ${total} list items cannot be deleted by the user (${shown.join(', ')}). Remove any data-deletable-item and data-path written by hand on list items, because the app marks each list item itself, and loop with {{#each}} only over a list of the CV. Keep each list item a single element where you can`;
+  return `${invalid.length} of ${total} list items cannot be deleted by the user (${shown.join(', ')}). The app marks each item of an {{#each}} itself, so one of these happened: a list item has a data-deletable-item or data-path of its own (remove it), the loop is over something that is not a list of the CV, or the app marked a field inside the item because the loop body has text or a value beside its element or more than one element. Keep each list item a single element that holds everything the item prints`;
 }
 
 const PHOTO_STATUSES: readonly string[] = [

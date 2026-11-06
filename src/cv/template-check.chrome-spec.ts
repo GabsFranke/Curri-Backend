@@ -148,6 +148,177 @@ describe('TemplateCheckService with real Chrome', () => {
     expect(statusOf(report, 'languages.*.language_name')).toBe('hidden');
   });
 
+  describe('fields that are in the page but cut off or covered', () => {
+    const LANGUAGES = ['languages.*.language_name', 'languages.*.proficiency'];
+    const languagesWith = (html: string) =>
+      withSection(
+        'languages',
+        `<section><h2>{{section_metadata.languages.title}}</h2>${html}</section>`,
+      );
+    const withBoth = (html: string, css: string): TemplateParts => ({
+      ...withSection('languages', html),
+      global_css: `${base.global_css}
+${css}`,
+    });
+    const LIST =
+      '{{#each languages as |l i|}}<dt>{{l.language_name}}</dt><dd>{{l.proficiency}}</dd>{{/each}}';
+
+    it.each([
+      ['height:0 with overflow hidden', 'dl{height:0;overflow:hidden}'],
+      ['max-height:0 with overflow hidden', 'dl{max-height:0;overflow:hidden}'],
+      ['clip-path:inset(100%)', 'dl{clip-path:inset(100%)}'],
+      ['content-visibility:hidden', 'dl{content-visibility:hidden}'],
+      ['color:transparent', 'dl{color:transparent}'],
+      [
+        '-webkit-text-fill-color:transparent',
+        'dl{-webkit-text-fill-color:transparent}',
+      ],
+      ['display:none in print only', '@media print{dl{display:none}}'],
+    ])('catches %s', async (_name, css) => {
+      const report = await service.checkParts(withCss(css));
+      expect(report.passed).toBe(false);
+      expect(failing(report)).toEqual(LANGUAGES);
+      expect(statusOf(report, LANGUAGES[0])).toBe('hidden');
+    });
+
+    it('catches a closed <details>', async () => {
+      const report = await service.checkParts(
+        languagesWith(
+          `<details><summary>Languages</summary><dl>${LIST}</dl></details>`,
+        ),
+      );
+      expect(report.passed).toBe(false);
+      expect(failing(report)).toEqual(LANGUAGES);
+    });
+
+    it('catches an opaque element laid over the fields', async () => {
+      const report = await service.checkParts(
+        withSection(
+          'languages',
+          `<section style="position:relative"><dl>${LIST}</dl><div style="position:absolute;inset:0;background:#fff"></div></section>`,
+        ),
+      );
+      expect(report.passed).toBe(false);
+      expect(failing(report)).toEqual(LANGUAGES);
+    });
+
+    it('catches a fixed-height page that cuts the content off', async () => {
+      const report = await service.checkParts(
+        withCss('.cv-container{height:200px;overflow:hidden}'),
+      );
+      expect(report.passed).toBe(false);
+      expect(statusOf(report, 'experience.*.job_title')).toBe('hidden');
+      expect(statusOf(report, 'languages.*.language_name')).toBe('hidden');
+      expect(statusOf(report, 'about_me.full_name')).toBe('ok');
+    });
+
+    it('still passes what shows: gradient text, a click-through overlay, a decoration beside the text and a display:contents wrapper', async () => {
+      const report = await service.checkParts(
+        withBoth(
+          `<section style="position:relative"><dl>{{#each languages as |l i|}}<dt class="g">{{l.language_name}}</dt><dd><span style="display:contents">{{l.proficiency}}</span></dd>{{/each}}</dl><div class="ov"></div><div class="bar"></div></section>`,
+          '.g{background:linear-gradient(90deg,#c00,#00c);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}.ov{position:absolute;inset:0;background:rgba(255,255,255,.5);pointer-events:none}.bar{position:absolute;right:0;top:0;width:6px;height:100%;background:#c00}',
+        ),
+      );
+      expect(failing(report)).toEqual([]);
+    });
+
+    const LIST_CELLS = `<dl>${LIST}</dl>`;
+    const IMAGE =
+      'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    const FILL = 'position:absolute;inset:0;width:100%;height:100%';
+
+    it.each([
+      [
+        'a transparent stretched link',
+        withSection(
+          'languages',
+          `<section style="position:relative">${LIST_CELLS}<a href="#" style="${FILL}"></a></section>`,
+        ),
+      ],
+      [
+        'a translucent overlay element',
+        withSection(
+          'languages',
+          `<section style="position:relative">${LIST_CELLS}<div style="${FILL};background:rgba(255,255,255,.6)"></div></section>`,
+        ),
+      ],
+      [
+        'a translucent texture in ::after over the whole page',
+        withCss(
+          '.cv-container{position:relative}.cv-container::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.03)}',
+        ),
+      ],
+      [
+        'a transparent stretched link in ::after on a card',
+        withBoth(
+          `<section class="lang-card">${LIST_CELLS}</section>`,
+          '.lang-card{position:relative}.lang-card::after{content:"";position:absolute;inset:0}',
+        ),
+      ],
+    ])('passes %s, since the text stays readable', async (_name, parts) => {
+      const report = await service.checkParts(parts);
+      expect(failing(report)).toEqual([]);
+    });
+
+    it('still reports a photo that a click-taking layer lies over', async () => {
+      const report = await service.checkParts(
+        withCss(
+          '.cv-container{position:relative}.cv-container::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.03)}',
+        ),
+      );
+      expect(failing(report)).toEqual([]);
+      expect(report.photo).toBe('covered');
+    });
+
+    it.each([
+      [
+        'an opaque ::after overlay',
+        withBoth(
+          `<section class="lang-card">${LIST_CELLS}</section>`,
+          '.lang-card{position:relative}.lang-card::after{content:"";position:absolute;inset:0;background:#fff}',
+        ),
+      ],
+      [
+        'an opaque element overlay',
+        withSection(
+          'languages',
+          `<section style="position:relative">${LIST_CELLS}<div style="${FILL};background:#fff"></div></section>`,
+        ),
+      ],
+      [
+        'an overlay holding an image',
+        withSection(
+          'languages',
+          `<section style="position:relative">${LIST_CELLS}<div style="${FILL}"><img src="${IMAGE}" style="${FILL}"></div></section>`,
+        ),
+      ],
+      [
+        'an overlay with a background image',
+        withBoth(
+          `<section style="position:relative">${LIST_CELLS}<div class="imgov"></div></section>`,
+          `.imgov{${FILL};background:url(${IMAGE}) center/cover}`,
+        ),
+      ],
+    ])('catches %s', async (_name, parts) => {
+      const report = await service.checkParts(parts);
+      expect(report.passed).toBe(false);
+      expect(failing(report)).toEqual(LANGUAGES);
+    });
+
+    it('catches a photo that an opaque layer or a fixed height hides', async () => {
+      const overlay = await service.checkParts(
+        withCss(
+          '.hero{position:relative}.hero::after{content:"";position:absolute;inset:0;background:#fff}',
+        ),
+      );
+      expect(overlay.photo).toBe('covered');
+      const clipped = await service.checkParts(
+        withCss('.cv-container{height:60px;overflow:hidden}'),
+      );
+      expect(clipped.photo).toBe('covered');
+    });
+  });
+
   it('catches a misspelled field', async () => {
     const report = await service.checkParts(
       withSection(
@@ -231,7 +402,7 @@ describe('TemplateCheckService with real Chrome', () => {
     expect(report.passed).toBe(false);
     expect(
       report.missing.some((m) =>
-        /\(oops\).*Remove any data-deletable-item and data-path written by hand/.test(
+        /\(oops\).*data-deletable-item or data-path of its own \(remove it\)/.test(
           m,
         ),
       ),

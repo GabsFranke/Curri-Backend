@@ -426,12 +426,65 @@ function decodeCssEscapes(text: string): string {
   );
 }
 
-/** Checks one decoded value or at-rule parameter string. */
-function scanCssText(text: string, problems: Set<string>): void {
-  // Comments are not stripped: postcss already removed the real ones, and a
-  // /* inside a string would hide a live url() from the scan
-  const decoded = decodeCssEscapes(text);
+/** A name; it may hold escapes, as in u\72 l */
+const CSS_NAME =
+  /(?:[\w-]|[\u0080-￿]|\\(?:[0-9a-f]{1,6}[ \t\n\r\f]?|[^\n\r\f0-9a-f]))+/iy;
 
+/**
+ * Removes the comments a browser sees. A comment opener inside a string or an
+ * unquoted url() is plain text there, so it stays and gets scanned. That is
+ * how `u\72l(#,/*);background:url(https://x.test/a);` hides from a parser that
+ * reads the `/*` as a comment. Escapes are decoded afterwards.
+ */
+function stripCssComments(css: string): string {
+  let out = '';
+  let i = 0;
+  while (i < css.length) {
+    const c = css[i];
+    if (c === '/' && css[i + 1] === '*') {
+      const close = css.indexOf('*/', i + 2);
+      i = close === -1 ? css.length : close + 2;
+      out += ' ';
+      continue;
+    }
+    let end = i + 1;
+    if (c === '"' || c === "'") {
+      // A string ends at its quote or, unclosed, at the line break
+      while (end < css.length && css[end] !== c && !/[\n\r\f]/.test(css[end])) {
+        end += css[end] === '\\' ? 2 : 1;
+      }
+      if (css[end] === c) end++;
+    } else {
+      CSS_NAME.lastIndex = i;
+      const name = CSS_NAME.exec(css)?.[0];
+      if (name) {
+        end = i + name.length;
+        let k = end + 1;
+        while (/\s/.test(css[k] ?? '')) k++;
+        if (
+          css[end] === '(' &&
+          css[k] !== '"' &&
+          css[k] !== "'" &&
+          decodeCssEscapes(name).toLowerCase() === 'url'
+        ) {
+          // An unquoted url ends at its first unescaped `)`, whatever is inside
+          for (end = k; end < css.length && css[end] !== ')';) {
+            end += css[end] === '\\' ? 2 : 1;
+          }
+          end++;
+        }
+      } else if (c === '\\') {
+        end = i + 2;
+      }
+    }
+    out += css.slice(i, end);
+    i = end;
+  }
+  return out;
+}
+
+/** Checks decoded CSS source. */
+function scanCssText(decoded: string, problems: Set<string>): void {
   // A url( is fine only when it points at an inline image or an #id
   for (const match of decoded.matchAll(/url\(\s*['"]?\s*(data:image\/|#)?/gi)) {
     if (match[1]) continue;
@@ -449,11 +502,23 @@ function scanCssText(text: string, problems: Set<string>): void {
   if (/expression\(/i.test(decoded)) {
     problems.add('CSS expression() is not allowed. Remove it.');
   }
+  if (/@\s*import(?![\w-])/i.test(decoded)) {
+    problems.add('CSS @import is not allowed. Remove it.');
+  }
+  for (const [, prop] of decoded.matchAll(
+    /(?<![\w-])(behavior|-moz-binding)\s*:/gi,
+  )) {
+    problems.add(
+      `The CSS property ${prop.toLowerCase()} is not allowed. Remove it.`,
+    );
+  }
 }
 
 /**
  * Finds CSS that must not be saved: </style breakouts, @import, outside
- * urls, scripting hooks. Escapes are decoded before checking.
+ * urls, scripting hooks. The decoded source is scanned as a whole, not the
+ * pieces a parser makes of it, because a browser can read the same text as
+ * different pieces.
  */
 export function findUnsafeCss(css: string): string[] {
   const problems = new Set<string>();
@@ -465,32 +530,14 @@ export function findUnsafeCss(css: string): string[] {
     );
   }
 
-  let root: postcss.Root;
+  let source = stripCssComments(css);
   try {
-    root = postcss.parse(css);
+    postcss.parse(css);
   } catch {
-    // Not parseable, so scan the whole text rather than let it through
-    scanCssText(css, problems);
-    if (/@\s*import/i.test(decodeCssEscapes(css))) {
-      problems.add('CSS @import is not allowed. Remove it.');
-    }
-    return [...problems];
+    // Not parseable, so scan the comments too rather than let anything through
+    source = css;
   }
-
-  root.walkAtRules((rule) => {
-    if (decodeCssEscapes(rule.name).toLowerCase() === 'import') {
-      problems.add('CSS @import is not allowed. Remove it.');
-    }
-    scanCssText(rule.params, problems);
-  });
-  root.walkDecls((decl) => {
-    const prop = decodeCssEscapes(decl.prop).trim().toLowerCase();
-    if (prop === 'behavior' || prop === '-moz-binding') {
-      problems.add(`The CSS property ${prop} is not allowed. Remove it.`);
-    }
-    scanCssText(decl.value, problems);
-  });
-
+  scanCssText(decodeCssEscapes(source), problems);
   return [...problems];
 }
 
@@ -760,8 +807,9 @@ export function sanitizeRenderedHtml(html: string): string {
         for (const name of SVG_PAINT_ATTRIBUTES) {
           const value = attribs[name];
           if (value === undefined) continue;
-          // url(#id) points inside the svg, anything else loads something
-          if (/url\((?!['"]?#)/.test(cleanUrl(value))) {
+          // url(#id) points inside the svg, anything else loads something. A
+          // backslash is an escape, as in u\72l(, and no paint needs one.
+          if (value.includes('\\') || /url\((?!['"]?#)/.test(cleanUrl(value))) {
             delete attribs[name];
           }
         }

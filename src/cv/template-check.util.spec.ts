@@ -159,7 +159,7 @@ describe('failureMessage', () => {
     );
     expect(
       failureMessage({ path: 'x', status: 'not_editable', found: 'y.0.z' }),
-    ).toContain('"y.0.z"');
+    ).toMatch(/edits "y\.0\.z" instead.*of its own.*joinArray.*nests them/);
     expect(failureMessage({ path: 'x', status: 'not_editable' })).toMatch(
       /cannot be edited\. Print it as its own plain \{\{field\}\}/,
     );
@@ -187,11 +187,12 @@ describe('failureMessage', () => {
 });
 
 describe('deleteTargetMessage', () => {
-  it('names the counts and the wrong paths, and says to remove the attributes', () => {
+  it('names the counts and the wrong paths, and the causes', () => {
     const message = deleteTargetMessage(['oops', 'oops', 'x'], 5);
     expect(message).toContain('3 of 5 list items cannot be deleted');
     expect(message).toContain('(oops, x)');
-    expect(message).toMatch(/Remove any data-deletable-item/);
+    expect(message).toMatch(/data-deletable-item or data-path of its own/);
+    expect(message).toMatch(/more than one element/);
     expect(message).toMatch(/single element/);
   });
 });

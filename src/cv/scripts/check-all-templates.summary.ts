@@ -18,11 +18,21 @@ export function missingFields(report: TemplateCheckReport): string[] {
 export function formatRow(row: CheckRow): string {
   const kind = `${row.seeded ? 'seeded' : 'user'} ${row.isPublic ? 'public' : 'private'}`;
   if (!row.report) return `${row.id} ${kind} CHECK FAILED: ${row.checkError}`;
-  const missing = missingFields(row.report);
+  const { report } = row;
+  const missing = missingFields(report);
+  const invalid = report.deleteTargets.invalid.length;
   return (
-    `${row.id} ${kind} ${row.report.passed ? 'passed' : 'failed'}` +
+    `${row.id} ${kind} ${report.passed ? 'passed' : 'failed'}` +
     (missing.length > 0 ? ` missing: ${missing.join(', ')}` : '') +
-    (row.report.renderError ? ' (does not render)' : '')
+    (report.photo !== 'none' && report.photo !== 'ok'
+      ? ` photo: ${report.photo}`
+      : '') +
+    (invalid > 0
+      ? ` delete targets: ${invalid} of ${report.deleteTargets.total} invalid`
+      : '') +
+    (report.scripts > 0 ? ` scripts: ${report.scripts}` : '') +
+    (report.emptyCvRenders ? '' : ' throws on an empty CV') +
+    (report.renderError ? ' (does not render)' : '')
   );
 }
 

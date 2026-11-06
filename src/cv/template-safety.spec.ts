@@ -315,6 +315,18 @@ describe('sanitizeRenderedHtml', () => {
     expect(out).toBe('<div>x</div>');
   });
 
+  it.each([
+    ['fill', '<svg><rect fill="u\\72l(http://h/x.svg#a)"/></svg>'],
+    ['stroke', '<svg><rect stroke="\\75rl(https://h/x.svg#a)"/></svg>'],
+    ['clip-path', '<svg><rect clip-path="u\\72l(https://h/x.svg#a)"/></svg>'],
+    ['mask', '<svg><rect mask="\\75 rl(https://h/x.svg#a)"/></svg>'],
+  ])('drops an escaped url() in the %s of an svg shape', (name, html) => {
+    const out = sanitizeRenderedHtml(html);
+    expect(out).toContain('<rect');
+    expect(out).not.toContain(`${name}=`);
+    expect(out).not.toContain('h/x.svg');
+  });
+
   it('drops anything that could open a connection or run code', () => {
     const out = sanitizeRenderedHtml(
       '<link rel="preconnect" href="https://x.test">' +
@@ -483,6 +495,69 @@ describe('findUnsafeMarkup attribute names, img src and inline style', () => {
 describe('findUnsafeMarkup uses findUnsafeHandlebars', () => {
   it('reports a partial found by the Handlebars check', () => {
     expect(findUnsafeMarkup('<p>{{> evil}}</p>').length).toBeGreaterThan(0);
+  });
+});
+
+describe('findUnsafeCss reads the source as a browser does', () => {
+  it.each([
+    [
+      'a comment opener inside an escaped unquoted url()',
+      '.x{background:u\\72l(#,/*);background:url(https://evil.example/x);/* */);}',
+    ],
+    [
+      'the same with the url name written out',
+      '.x{background:url(#,/*);background:url(https://evil.example/x);/* */);}',
+    ],
+    [
+      'an @import with an escaped letter',
+      '@im\\70 ort "https://evil.example/x";',
+    ],
+    [
+      'an @import with an escape that has no hex digit',
+      '@impor\\t "https://evil.example/x";',
+    ],
+    [
+      'an escaped quote inside a string',
+      '.x{content:"\\"/*"; background:url(https://evil.example/x); y:"*/"}',
+    ],
+    [
+      'an escaped slash before a star',
+      '.x{a:\\/* ;} .y{background:url(https://evil.example/x)} */',
+    ],
+  ])('refuses %s', (_name, css) => {
+    expect(findUnsafeCss(css).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['one long name', 'a'.repeat(200_000)],
+    ['a long run of escapes', '\\aaaaaa'.repeat(30_000)],
+    ['many open comments and strings', '"/*\'\\"'.repeat(30_000)],
+  ])('reads %s in linear time', (_name, css) => {
+    const start = Date.now();
+    findUnsafeCss(css);
+    expect(Date.now() - start).toBeLessThan(1500);
+  });
+
+  it.each([
+    [
+      'a comment between rules',
+      'a { color: red; } /* the header */ b { x: y }',
+    ],
+    ['a comment inside a value', 'a { margin: 0 /* none */ 4px; }'],
+    ['a comment with a colon and braces', '/* a: b; { } */ a { color: red; }'],
+    ['a comment that names an @import', '/* @import "x" */ a { color: red; }'],
+    [
+      'a data image url that follows a comment',
+      '/* logo */ a { background: url(data:image/png;base64,AA/BB); }',
+    ],
+    [
+      'a media query with a comment',
+      '@media print { /* print */ a { color: black; } }',
+    ],
+    ['an id url in a fill', 'a { fill: url( #g ); stroke: url("#h"); }'],
+    ['a scroll-behavior', 'html { scroll-behavior: smooth; }'],
+  ])('keeps %s', (_name, css) => {
+    expect(findUnsafeCss(css)).toEqual([]);
   });
 });
 
