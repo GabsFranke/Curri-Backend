@@ -3,12 +3,12 @@ import { join } from 'path';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
-import { ValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { ResultInterceptor } from './common/interceptors/result.interceptor';
 import { renderBodyLimit } from './common/middleware/render-body-limit';
+import { BoundedValidationPipe } from './common/pipes/bounded-validation.pipe';
 import { LoggerService } from './logger/logger.service';
 import { rotateLogs } from './logger/log-rotation.util';
 import { trustProxyHops } from './common/utils/trust-proxy.utils';
@@ -208,7 +208,7 @@ async function bootstrap() {
 
   // Security: Global validation pipe
   app.useGlobalPipes(
-    new ValidationPipe({
+    new BoundedValidationPipe({
       whitelist: true, // Strip properties that don't have decorators
       forbidNonWhitelisted: true, // Throw error if non-whitelisted properties are present
       transform: true, // Automatically transform payloads to DTO instances

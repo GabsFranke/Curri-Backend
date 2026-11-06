@@ -3,6 +3,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import Handlebars from 'handlebars';
 import { PrismaService } from '../database/prisma.service';
 import { HandlebarsService } from './handlebars.service';
 import type { StyleVariables } from './style-generation.service';
@@ -30,9 +31,38 @@ export const MAX_COMPOSED_BYTES = 256 * 1024;
 /** Composed templates kept by id (least recently used). */
 const MAX_CACHED = 200;
 
-/** What may sit between two sections of a run: whitespace and comments. */
-const RUN_GAP =
-  /^(?:\s|<!--[\s\S]*?-->|\{\{!--[\s\S]*?--\}\}|\{\{![^}]*\}\})*$/;
+/**
+ * One thing that may sit between two sections of a run: whitespace or a comment.
+ * A comment opened with {{!-- ends where Handlebars ends it, at the first --}}
+ * or --~}}, its opening dashes included: {{!--}} is a whole comment, and a
+ * {{!-- with no such close is not one.
+ */
+const RUN_GAP_ITEM =
+  /\s+|<!--[\s\S]*?-->|\{\{!(?=--)[\s\S]*?--~?\}\}|\{\{!(?!--)[^}]*\}\}/y;
+
+/**
+ * Whether two sections with this gap between them can form a run. Only
+ * whitespace and comments may sit in it, read one item at a time: one regex over
+ * the whole gap would, on failing, try every way of dividing the comments, which
+ * at least doubles with each comment.
+ *
+ * It must also parse alone. A run moves the gap into a partial with the next
+ * section and Handlebars reads tags inside an HTML comment, so a block opened
+ * here and closed elsewhere would stop the page compiling. A gap is a slice of
+ * a layout that saving has already parsed, so this adds at most one more parse.
+ */
+function isRunGap(gap: string): boolean {
+  RUN_GAP_ITEM.lastIndex = 0;
+  while (RUN_GAP_ITEM.lastIndex < gap.length) {
+    if (!RUN_GAP_ITEM.test(gap)) return false;
+  }
+  try {
+    Handlebars.parse(gap);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export interface ComposedTemplate {
   html: string;
@@ -212,7 +242,7 @@ export class TemplateCompositionService {
         : null;
       const joins =
         between !== null &&
-        RUN_GAP.test(between) &&
+        isRunGap(between) &&
         !run.some((item) => item[1] === match[1]);
       if (joins) run.push(match);
       else runs.push([match]);

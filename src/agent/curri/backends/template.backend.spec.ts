@@ -57,19 +57,84 @@ function setup(row: Record<string, unknown> | null = makeRow()) {
 
 describe('TemplateBackend', () => {
   describe('ls', () => {
+    /** A Prisma fake: the caller's own rows for the own query, the others for the rest. */
+    const rowsFor = (
+      deps: ReturnType<typeof setup>['deps'],
+      own: Array<Record<string, unknown>>,
+      others: Array<Record<string, unknown>>,
+    ) => {
+      deps.prisma.template.findMany.mockImplementation(
+        ({
+          where,
+          take,
+        }: {
+          where: { auth0_user_id?: string };
+          take: number;
+        }) =>
+          Promise.resolve(
+            (where.auth0_user_id === USER ? own : others).slice(0, take),
+          ),
+      );
+    };
+
     it('lists the visible templates as folders', async () => {
       const { backend, deps } = setup();
+      rowsFor(deps, [], [makeRow()]);
       const result = await backend.ls('/');
 
       expect(result.files).toEqual([
         expect.objectContaining({ path: `/${ID}/`, is_dir: true }),
       ]);
-      const where = deps.prisma.template.findMany.mock.calls[0][0].where;
-      expect(where.OR).toEqual([
+      const where = deps.prisma.template.findMany.mock.calls[1][0].where;
+      expect(where.AND[0].OR).toEqual([
         { auth0_user_id: USER },
         { is_public: true },
         { auth0_user_id: null },
       ]);
+    });
+
+    it('lists the own templates before the public ones, however recent those are', async () => {
+      const { backend, deps } = setup();
+      rowsFor(
+        deps,
+        [makeRow({ id: 'own-old', updated_at: new Date('2020-01-01') })],
+        [makeRow({ id: 'public-new', updated_at: new Date('2026-06-01') })],
+      );
+
+      const result = await backend.ls('/');
+
+      expect(result.files?.map((f) => f.path)).toEqual([
+        '/own-old/',
+        '/public-new/',
+      ]);
+    });
+
+    it('stops at 200 with the own templates first, and reads no more public ones than fit', async () => {
+      const { backend, deps } = setup();
+      const many = (prefix: string, n: number) =>
+        Array.from({ length: n }, (_, i) => makeRow({ id: `${prefix}-${i}` }));
+      rowsFor(deps, many('own', 50), many('pub', 500));
+
+      const result = await backend.ls('/');
+
+      expect(result.files).toHaveLength(200);
+      expect(result.files?.[49].path).toBe('/own-49/');
+      expect(result.files?.[50].path).toBe('/pub-0/');
+      expect(deps.prisma.template.findMany.mock.calls[1][0].take).toBe(150);
+    });
+
+    it('skips the second read when the own templates fill the list', async () => {
+      const { backend, deps } = setup();
+      rowsFor(
+        deps,
+        Array.from({ length: 250 }, (_, i) => makeRow({ id: `own-${i}` })),
+        [makeRow()],
+      );
+
+      const result = await backend.ls('/');
+
+      expect(result.files).toHaveLength(200);
+      expect(deps.prisma.template.findMany).toHaveBeenCalledTimes(1);
     });
 
     it('echoes the /templates prefix when the caller used it', async () => {
@@ -645,6 +710,41 @@ describe('TemplateBackend', () => {
       expect(inTemplate.files?.map((f) => f.path)).toEqual([
         `/${ID}/sections/summary.hbs`,
       ]);
+    });
+
+    it('greps the same templates ls lists, the own ones first, past 200 newer public ones', async () => {
+      const { backend, deps } = setup();
+      const own = makeRow({
+        id: 'own-old',
+        global_css: 'a { color: red; }',
+        updated_at: new Date('2020-01-01'),
+      });
+      const pub = Array.from({ length: 250 }, (_, i) =>
+        makeRow({ id: `pub-${i}`, global_css: 'a { color: red; }' }),
+      );
+      deps.prisma.template.findMany.mockImplementation(
+        ({
+          where,
+          take,
+        }: {
+          where: { id?: { in: string[] }; auth0_user_id?: string };
+          take: number;
+        }) => {
+          if (where.id) {
+            return Promise.resolve(
+              [own, ...pub].filter((r) => where.id!.in.includes(r.id)),
+            );
+          }
+          return Promise.resolve(
+            (where.auth0_user_id === USER ? [own] : pub).slice(0, take),
+          );
+        },
+      );
+
+      const result = await backend.grep('color: red', '/');
+
+      expect(result.matches?.[0].path).toBe('/own-old/styles.css');
+      expect(result.matches).toHaveLength(200);
     });
 
     it('greps literal text and skips preview.png', async () => {

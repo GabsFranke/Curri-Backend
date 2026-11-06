@@ -60,6 +60,7 @@ describe('Template tags and writes on a real database (5899)', () => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
   const writerOn = (client: PrismaClient) => {
     const styles = new StyleGenerationService();

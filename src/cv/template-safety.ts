@@ -276,25 +276,94 @@ interface HbsNode {
 const asNodes = (value: unknown): HbsNode[] =>
   Array.isArray(value) ? (value as HbsNode[]) : [];
 
-/** Far deeper than a real template. Handlebars parses deep nesting slowly: 1.8 s at 3,500 blocks. */
-export const MAX_BLOCK_DEPTH = 32;
+/**
+ * Far deeper than a real template: the seeds reach 4. Handlebars parses deep
+ * nesting slowly, and nothing else runs meanwhile: 40 KB of nested
+ * subexpressions took 21 s.
+ */
+export const MAX_NESTING_DEPTH = 32;
 
 /** All the text of a template, layout, sections, CSS and variables together. */
 export const MAX_TEMPLATE_BYTES = 200 * 1024;
 
+/** The parts of Handlebars' generated parser that nestingDepth reads. Not in its types. */
+const { lexer: hbsLexer, symbols_: HBS_TOKEN } = (
+  Handlebars as unknown as {
+    Parser: {
+      lexer: {
+        EOF: number;
+        setInput(input: string): void;
+        lex(): number | string;
+      };
+      symbols_: Record<string, number>;
+    };
+  }
+).Parser;
+
 /**
- * How deep blocks nest, read from the text, so it costs nothing on a source
- * that would be slow to parse.
+ * How deep a source nests in Handlebars' parser, whose every step costs more the
+ * deeper its stack is. Blocks, {{else if}} links and subexpressions are what
+ * deepen it. Counted with the parser's own lexer, which reads comments and
+ * strings as the parser does: a {{/if}} in a comment closes nothing. It stops
+ * past the limit. Past a syntax error the count no longer matters, since the
+ * parser stops there.
  */
-export function blockDepth(source: string): number {
+export function nestingDepth(source: string): number {
+  const lexer = Object.create(hbsLexer) as typeof hbsLexer;
+  lexer.setInput(source);
+  // The levels of each open block: itself and its {{else if}} links
+  const blocks: number[] = [];
   let depth = 0;
   let deepest = 0;
-  // {{#x}}, {{^x}} and {{/x}}; a bare {{^}} is an else and nests nothing
-  for (const [, mark] of source.matchAll(/\{\{~?\s*(#|\/|\^(?!\s*~?\}\}))/g)) {
-    depth = mark === '/' ? Math.max(0, depth - 1) : depth + 1;
-    deepest = Math.max(deepest, depth);
+  try {
+    while (deepest <= MAX_NESTING_DEPTH) {
+      const token = lexer.lex();
+      // INVALID is where the parser stops. Reading on can be slow: an unclosed [
+      // makes the lexer scan the rest of the source each time.
+      if (token === lexer.EOF || token === 'INVALID') break;
+      if (
+        token === HBS_TOKEN.OPEN_BLOCK ||
+        token === HBS_TOKEN.OPEN_INVERSE ||
+        token === HBS_TOKEN.OPEN_PARTIAL_BLOCK
+      ) {
+        blocks.push(1);
+        depth++;
+      } else if (token === HBS_TOKEN.OPEN_INVERSE_CHAIN) {
+        if (blocks.length > 0) blocks[blocks.length - 1]++;
+        depth++;
+      } else if (token === HBS_TOKEN.OPEN_ENDBLOCK) {
+        depth -= blocks.pop() ?? 0;
+      } else if (token === HBS_TOKEN.OPEN_SEXPR) {
+        depth++;
+      } else if (token === HBS_TOKEN.CLOSE_SEXPR) {
+        depth--;
+      }
+      deepest = Math.max(deepest, depth);
+    }
+  } catch {
+    // A lexical error: the parser stops there too
   }
   return deepest;
+}
+
+/**
+ * Far more than a real template: the seeds have none. Handlebars' lexer re-reads
+ * the whole source at each one: 28,000 in 195 KB took 2 s to parse, and a save
+ * parses a layout several times.
+ */
+export const MAX_DASHED_COMMENTS = 1000;
+
+/** Why parsing this source would hold the server, or null if it can be parsed. */
+export function parseCostProblem(source: string): string | null {
+  // First: nestingDepth reads the tokens, which is what these comments make slow
+  const dashed = source.match(/\{\{~?!--/g)?.length ?? 0;
+  if (dashed > MAX_DASHED_COMMENTS) {
+    return `There are ${dashed} dashed comments ({{!-- --}}), over the limit of ${MAX_DASHED_COMMENTS}. Use fewer.`;
+  }
+  if (nestingDepth(source) > MAX_NESTING_DEPTH) {
+    return `Blocks, {{else if}} chains and (subexpressions) are nested more than ${MAX_NESTING_DEPTH} levels deep. Nest them less.`;
+  }
+  return null;
 }
 
 /**
@@ -305,11 +374,8 @@ export function blockDepth(source: string): number {
  * partial. A parse error gives no messages, since the syntax check reports it.
  */
 export function findUnsafeHandlebars(source: string): string[] {
-  if (blockDepth(source) > MAX_BLOCK_DEPTH) {
-    return [
-      `Blocks are nested more than ${MAX_BLOCK_DEPTH} levels deep. Nest them less.`,
-    ];
-  }
+  const tooCostly = parseCostProblem(source);
+  if (tooCostly) return [tooCostly];
 
   let ast: HbsNode;
   try {

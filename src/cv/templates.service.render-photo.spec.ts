@@ -24,6 +24,7 @@ describe('TemplatesService.renderTemplate and the photo', () => {
       {} as never,
       {} as never,
       { dataUriFor } as never,
+      {} as never,
     );
     jest
       .spyOn(service, 'composeTemplate')

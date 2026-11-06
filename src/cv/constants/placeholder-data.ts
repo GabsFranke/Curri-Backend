@@ -1,4 +1,4 @@
-import { PLACEHOLDER_PHOTO } from './placeholder-photo';
+import { PLACEHOLDER_PHOTO, SAMPLE_PORTRAIT } from './placeholder-photo';
 
 /**
  * Default placeholder data for CV template previews and thumbnails
@@ -486,4 +486,10 @@ export const DEFAULT_PLACEHOLDER_DATA = {
     volunteer_experience: { title: 'Volunteer Experience' },
     languages: { title: 'Languages' },
   },
+};
+
+/** The sample data of the gallery images (card and page images): the sample portrait in the photo spot. */
+export const GALLERY_SAMPLE_DATA = {
+  ...DEFAULT_PLACEHOLDER_DATA,
+  about_me: { ...DEFAULT_PLACEHOLDER_DATA.about_me, photo: SAMPLE_PORTRAIT },
 };

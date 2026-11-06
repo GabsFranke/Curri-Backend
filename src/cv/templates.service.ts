@@ -5,6 +5,7 @@ import {
   UnprocessableEntityException,
   ForbiddenException,
   Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -12,11 +13,37 @@ import {
   CreateTemplateInput,
   UpdateTemplateDto,
   PaginatedTemplatesDto,
+  TemplateGroupDto,
+  TemplateListItemDto,
+  TemplateStyleInUseDto,
   TemplateStyleDto,
 } from './dto/template.dto';
 import { TemplateStyle, Prisma } from '@prisma/client';
 import { LoggerService } from '../logger/logger.service';
 import { TemplateRepository } from './repositories/template.repository';
+import {
+  TEMPLATE_GROUPS,
+  YOURS_GROUP,
+  groupWhere,
+  groupsOfTemplate,
+  isKnownTemplateGroup,
+  isTemplateSort,
+  searchWhere,
+} from './template-groups';
+import {
+  TEMPLATE_CARD_HEIGHT,
+  TEMPLATE_CARD_WEBP_QUALITY,
+  TEMPLATE_CARD_WIDTH,
+  TEMPLATE_IMAGE_CACHE_CONTROL,
+  TEMPLATE_IMAGE_CONTENT_TYPE,
+  TEMPLATE_IMAGE_QUEUE,
+  type TemplateImageQueue,
+  isTemplateImageSuffix,
+  pageKeysOf,
+  saveTemplateCardKey,
+  saveTemplatePageKeys,
+  templateImagePath,
+} from './template-thumbnail.store';
 import { StyleGenerationService } from './style-generation.service';
 import type { StyleVariables } from 'src/cv/style-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
@@ -26,7 +53,10 @@ import { UserPhotoService, withPhoto } from './user-photo.service';
 import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 import type { StorageService } from '../storage/storage.service.interface';
 import { STORAGE_SERVICE } from '../storage/storage.service.interface';
-import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
+import {
+  DEFAULT_PLACEHOLDER_DATA,
+  GALLERY_SAMPLE_DATA,
+} from './constants/placeholder-data';
 import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
 import {
   TemplateCompositionService,
@@ -54,6 +84,36 @@ type TemplateWithRelations = Prisma.TemplateGetPayload<{
 // Define a base template type that can be extended
 type BaseTemplate = Prisma.TemplateGetPayload<null>;
 
+/** The templates a Curri tool lists at once; the rest is reached by narrowing. */
+export const AGENT_TEMPLATE_LIST_LIMIT = 30;
+/** A description in a tool's list is cut here, so 30 entries stay short. */
+const AGENT_DESCRIPTION_MAX = 160;
+
+export interface AgentTemplateListItem {
+  id: string;
+  name: string;
+  description: string | null;
+  is_public: boolean;
+  is_owner: boolean;
+}
+
+/** The groups a tool's `group` argument takes: `yours` and the gallery's groups. */
+export const AGENT_TEMPLATE_GROUP_IDS = [
+  YOURS_GROUP,
+  ...TEMPLATE_GROUPS.map((g) => g.id),
+] as [string, ...string[]];
+
+/**
+ * The line that ends a tool's list when templates are left out, or '' when
+ * all are shown: how many are missing and how to narrow.
+ */
+export function templateListNote(shown: number, total: number): string {
+  if (total <= shown) {
+    return '';
+  }
+  return `${total - shown} more templates match and are not shown (your own are listed first). Narrow the list with group (${AGENT_TEMPLATE_GROUP_IDS.join(', ')}) or search (a word from a name, description or style).`;
+}
+
 @Injectable()
 export class TemplatesService {
   constructor(
@@ -66,6 +126,8 @@ export class TemplatesService {
     @Inject(STORAGE_SERVICE) private readonly storageService: StorageService,
     private readonly templateCompositionService: TemplateCompositionService,
     private readonly userPhotoService: UserPhotoService,
+    @Inject(forwardRef(() => TEMPLATE_IMAGE_QUEUE))
+    private readonly imageQueue: TemplateImageQueue,
   ) {}
 
   async getTemplateById(templateId: string): Promise<DetailedTemplateDto> {
@@ -88,7 +150,19 @@ export class TemplatesService {
     }
 
     this.logger.log(`Found template: ${template.name}`);
-    return this.mapTemplateToDto(template);
+    const dto = this.mapTemplateToDto(template);
+    await this.attachImageUrls(dto, template);
+    return dto;
+  }
+
+  /** The styles on the templates the user can see, most used first. */
+  getStylesInUse(auth0_user_id: string): Promise<TemplateStyleInUseDto[]> {
+    return this.templateRepository.findStylesInUse(auth0_user_id);
+  }
+
+  /** The gallery's groups, for the filter chips: ids and labels. */
+  getTemplateGroups(): TemplateGroupDto[] {
+    return TEMPLATE_GROUPS.map(({ id, label }) => ({ id, label }));
   }
 
   /**
@@ -167,6 +241,84 @@ export class TemplatesService {
     });
   }
 
+  /**
+   * A short list of templates for Curri's tools: the caller's own first, then
+   * the public ones, each by name, at most {@link AGENT_TEMPLATE_LIST_LIMIT}.
+   * `group` and `search` narrow it as the gallery does (a group lists public
+   * templates, `yours` the caller's own, a search both). Only the fields the
+   * tools print are read, and `total` counts everything that matches.
+   */
+  async listTemplatesForAgent(
+    auth0UserId: string,
+    options: { group?: string; search?: string } = {},
+  ): Promise<{ templates: AgentTemplateListItem[]; total: number }> {
+    const { group } = options;
+    if (group && !isKnownTemplateGroup(group)) {
+      throw new BadRequestException(`Unknown template group "${group}"`);
+    }
+    const search = options.search?.trim();
+    const matching: Prisma.TemplateWhereInput = {
+      AND: [
+        groupWhere(group, auth0UserId),
+        ...(search ? [searchWhere(search)] : []),
+      ],
+    };
+    const select = {
+      id: true,
+      name: true,
+      description: true,
+      is_public: true,
+      auth0_user_id: true,
+    } satisfies Prisma.TemplateSelect;
+    const orderBy: Prisma.TemplateOrderByWithRelationInput[] = [
+      { name: 'asc' },
+      { id: 'asc' },
+    ];
+
+    const [total, own] = await Promise.all([
+      this.prisma.template.count({ where: matching }),
+      this.prisma.template.findMany({
+        where: { AND: [matching, { auth0_user_id: auth0UserId }] },
+        select,
+        orderBy,
+        take: AGENT_TEMPLATE_LIST_LIMIT,
+      }),
+    ]);
+    const others =
+      own.length < AGENT_TEMPLATE_LIST_LIMIT
+        ? await this.prisma.template.findMany({
+            where: {
+              AND: [
+                matching,
+                {
+                  OR: [
+                    { auth0_user_id: null },
+                    { auth0_user_id: { not: auth0UserId } },
+                  ],
+                },
+              ],
+            },
+            select,
+            orderBy,
+            take: AGENT_TEMPLATE_LIST_LIMIT - own.length,
+          })
+        : [];
+
+    return {
+      total,
+      templates: [...own, ...others].map((t) => ({
+        id: t.id,
+        name: t.name,
+        description:
+          t.description && t.description.length > AGENT_DESCRIPTION_MAX
+            ? `${t.description.slice(0, AGENT_DESCRIPTION_MAX)}...`
+            : t.description,
+        is_public: t.is_public,
+        is_owner: t.auth0_user_id === auth0UserId,
+      })),
+    };
+  }
+
   /** Every template of every user: for scripts that run outside a request. */
   async getAllTemplatesForScripts(): Promise<DetailedTemplateDto[]> {
     this.logger.log('Fetching all templates of all users');
@@ -242,12 +394,8 @@ export class TemplatesService {
       );
       this.logger.log(`Created template with ID: ${template.id}`);
 
-      // Trigger thumbnail generation asynchronously (fire and forget)
-      this.generateAndUploadThumbnail(template.id).catch((error) => {
-        this.logger.error(
-          `Async thumbnail generation failed for template ${template.id}: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        );
-      });
+      // The card and the page images, from the queue (no Chrome in the request)
+      this.queueImageGeneration(template.id);
 
       return this.mapTemplateToDto(template);
     } catch (error) {
@@ -262,60 +410,55 @@ export class TemplatesService {
     limit: number = 10,
     isPublic?: boolean,
     styleIds?: string[],
+    group?: string,
+    q?: string,
+    options: { sort?: string; photo?: boolean } = {},
   ): Promise<PaginatedTemplatesDto> {
+    if (group !== undefined && !isKnownTemplateGroup(group)) {
+      throw new BadRequestException(`Unknown template group "${group}"`);
+    }
+    if (options.sort !== undefined && !isTemplateSort(options.sort)) {
+      throw new BadRequestException(`Unknown template sort "${options.sort}"`);
+    }
+    // A page holds 100 templates at most
+    const take = Math.min(Math.max(Math.floor(limit) || 1, 1), 100);
+    const pageNumber = Math.max(Math.floor(page) || 1, 1);
+    const search = q?.trim() || undefined;
     this.logger.log(
-      `Fetching templates for user ${auth0_user_id}, page ${page}, limit ${limit}`,
+      `Fetching templates for user ${auth0_user_id}, page ${pageNumber}, limit ${take}`,
     );
 
     try {
       const { templates, total } =
         await this.templateRepository.findTemplatesForUser(
           auth0_user_id,
-          page,
-          limit,
+          pageNumber,
+          take,
           isPublic,
           styleIds,
+          group,
+          search,
+          {
+            sort: options.sort,
+            photo: options.photo,
+          },
         );
 
-      // Generate thumbnail URLs for all templates in parallel
-      const templatesWithThumbnails = await Promise.all(
+      // Generate image URLs for all templates in parallel
+      const data = await Promise.all(
         templates.map(async (template) => {
-          const dto = this.mapTemplateToDto(template);
-
-          // A key that is not the template's own file is neither signed nor
-          // passed on (the client would ask to sign it)
-          if (
-            template.preview_image_url &&
-            !this.isOwnThumbnailKey(template, template.preview_image_url)
-          ) {
-            dto.preview_image_url = null;
-          }
-
-          // Generate thumbnail URL if available (templates use preview_image_url, not thumbnail_storage_location_key)
-          if (dto.preview_image_url) {
-            try {
-              dto.thumbnailUrl = await this.storageService.getPublicUrl(
-                dto.preview_image_url,
-              );
-              this.logger.debug(`Set thumbnailUrl for template ${template.id}`);
-            } catch (error) {
-              this.logger.warn(
-                `Failed to generate thumbnail URL for template ${template.id}: ${(error as Error).message}`,
-              );
-              // Continue without thumbnail URL rather than failing the entire request
-            }
-          }
-
+          const dto = this.mapListItem(template);
+          await this.attachImageUrls(dto, template);
           return dto;
         }),
       );
 
       return {
-        data: templatesWithThumbnails,
+        data,
         total,
-        limit,
-        page,
-        totalPages: Math.ceil(total / limit),
+        limit: take,
+        page: pageNumber,
+        totalPages: Math.ceil(total / take),
       };
     } catch (error) {
       this.logger.error(
@@ -396,12 +539,7 @@ export class TemplatesService {
 
       // Style variables are the only look a request can change
       if (updateTemplateDto.style_variables !== undefined) {
-        // Trigger thumbnail regeneration asynchronously (fire and forget)
-        this.generateAndUploadThumbnail(template.id).catch((error) => {
-          this.logger.error(
-            `Async thumbnail regeneration failed for template ${template.id}: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
-        });
+        this.queueImageGeneration(template.id);
       }
 
       return this.mapTemplateToDto(template);
@@ -426,36 +564,25 @@ export class TemplatesService {
       // Fetch template to get thumbnail URL before deletion
       const template = await this.prisma.template.findUnique({
         where: { id: templateId },
-        select: { id: true, auth0_user_id: true, preview_image_url: true },
+        select: {
+          id: true,
+          auth0_user_id: true,
+          preview_image_url: true,
+          preview_pages: true,
+        },
       });
 
       // Delete template from database
       await this.templateRepository.deleteTemplate(templateId, auth0_user_id);
       this.logger.log(`Deleted template with ID: ${templateId}`);
 
-      // A key that is not one of the template's own files is left alone
-      const ownPreview =
-        template?.preview_image_url &&
-        this.isOwnThumbnailKey(template, template.preview_image_url);
-      if (template?.preview_image_url && !ownPreview) {
-        this.logger.warn(
-          `Not deleting the preview of template ${templateId}: not one of its thumbnail files`,
-        );
-      }
-
-      // Delete thumbnail from storage if it exists
-      if (template?.preview_image_url && ownPreview) {
-        try {
-          const thumbnailPath = this.storageService.getPathFromUrl(
-            template.preview_image_url,
-          );
-          await this.storageService.delete(thumbnailPath);
-          this.logger.log(`Deleted thumbnail for template ${templateId}`);
-        } catch (error) {
-          // Log but don't fail the deletion - thumbnail might already be gone
-          this.logger.warn(
-            `Could not delete thumbnail for template ${templateId}: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
+      // The card and page images; a key that is not one of the template's own files is left alone
+      if (template) {
+        for (const key of [
+          template.preview_image_url,
+          ...pageKeysOf(template.preview_pages),
+        ]) {
+          if (key) await this.deleteImageFile(template, key);
         }
       }
     } catch (error) {
@@ -526,7 +653,15 @@ export class TemplatesService {
           const sourcePath = this.storageService.getPathFromUrl(
             originalTemplate.preview_image_url,
           );
-          const destinationPath = this.getThumbnailPath(newTemplate);
+          // Same format as the source (an old .jpg is replaced when the card is next generated).
+          // The page images are not copied: the copy has none until its first generation.
+          const destinationPath = templateImagePath(
+            newTemplate.auth0_user_id
+              ? sanitizeUserIdForStorage(newTemplate.auth0_user_id)
+              : null,
+            newTemplate.id,
+            { extension: sourcePath.endsWith('.jpg') ? '.jpg' : '.webp' },
+          );
 
           const copyResult = await this.storageService.copy(
             sourcePath,
@@ -751,35 +886,21 @@ export class TemplatesService {
       );
     }
 
-    // Use centralized method to resolve storage key to public URL
-    return await this.storageService.getPublicUrl(template.preview_image_url);
+    // The same URL all hour, so the browser keeps the image
+    return await this.storageService.getCacheableUrl(
+      template.preview_image_url,
+    );
   }
 
   // Private helper methods
   /**
-   * Constructs the storage path for a template's thumbnail.
-   * This ensures consistent path generation across all operations.
-   * The user ID is sanitized to ensure filesystem compatibility.
+   * True when a stored key is one of this template's own image files (card or
+   * page image, see {@link isTemplateImageSuffix}): in the owner's folder, or
+   * where it was put before October 29 2025 (the raw user id, no `templates/`
+   * folder, a `-<time>` suffix). An image is only ever signed, copied or
+   * deleted through such a key, never through one pointing elsewhere.
    */
-  private getThumbnailPath(template: {
-    id: string;
-    auth0_user_id: string | null;
-  }): string {
-    if (template.auth0_user_id) {
-      const sanitizedUserId = sanitizeUserIdForStorage(template.auth0_user_id);
-      return `thumbnails/${sanitizedUserId}/templates/template-${template.id}.jpg`;
-    }
-    return `thumbnails/public/templates/template-${template.id}.jpg`;
-  }
-
-  /**
-   * True when a stored preview key is one of this template's own thumbnail
-   * files: where {@link getThumbnailPath} puts it, or where it was put
-   * before October 29 2025 (the raw user id, no `templates/` folder, a
-   * `-<time>` suffix). A preview is only ever signed, copied or deleted
-   * through such a key, never through one pointing elsewhere.
-   */
-  private isOwnThumbnailKey(
+  isOwnThumbnailKey(
     template: { id: string; auth0_user_id: string | null },
     storageKey: string,
   ): boolean {
@@ -806,24 +927,203 @@ export class TemplatesService {
       ].some(
         (prefix) =>
           storagePath.startsWith(prefix) &&
-          /^(-\d+)?\.jpg$/.test(storagePath.slice(prefix.length)),
+          isTemplateImageSuffix(storagePath.slice(prefix.length)),
       ),
     );
   }
 
+  /** Deletes one of the template's own image files; a failure is only logged (the orphan cleanup finds it). */
+  private async deleteImageFile(
+    template: { id: string; auth0_user_id: string | null },
+    storageKey: string,
+  ): Promise<void> {
+    if (!this.isOwnThumbnailKey(template, storageKey)) {
+      this.logger.warn(
+        `Not deleting an image of template ${template.id}: not one of its image files`,
+      );
+      return;
+    }
+    try {
+      await this.storageService.delete(
+        this.storageService.getPathFromUrl(storageKey),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not delete an image of template ${template.id}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+    }
+  }
+
+  /**
+   * Sets the card and page image URLs of an item. A card key that is not the
+   * template's own file is neither signed nor passed on (the client would ask
+   * to sign it). The URLs are the same for an hour (`getCacheableUrl`), so the
+   * browser keeps the images; a template without page images has `[]`.
+   */
+  private async attachImageUrls(
+    dto: {
+      preview_image_url: string | null;
+      thumbnailUrl?: string | null;
+      previewPageUrls: string[];
+    },
+    template: {
+      id: string;
+      auth0_user_id: string | null;
+      preview_image_url: string | null;
+      preview_pages: unknown;
+    },
+  ): Promise<void> {
+    const card = template.preview_image_url;
+    if (card && !this.isOwnThumbnailKey(template, card)) {
+      dto.preview_image_url = null;
+    } else if (card) {
+      try {
+        dto.thumbnailUrl = await this.storageService.getCacheableUrl(card);
+      } catch (error) {
+        // Continue without a URL rather than failing the entire request
+        this.logger.warn(
+          `Failed to generate thumbnail URL for template ${template.id}: ${(error as Error).message}`,
+        );
+      }
+    }
+
+    try {
+      dto.previewPageUrls = await Promise.all(
+        pageKeysOf(template.preview_pages)
+          .filter((key) => this.isOwnThumbnailKey(template, key))
+          .map((key) => this.storageService.getCacheableUrl(key)),
+      );
+    } catch (error) {
+      // Half a set would show page 2 as page 1: the card stands in for all
+      dto.previewPageUrls = [];
+      this.logger.warn(
+        `Failed to generate page image URLs for template ${template.id}: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /** The page image keys saved on a template (the ones a new set replaces); null when it has none. */
+  async readPageImageKeys(templateId: string): Promise<string[] | null> {
+    const template = await this.prisma.template.findUnique({
+      where: { id: templateId },
+      select: { preview_pages: true },
+    });
+    if (!template) {
+      throw new NotFoundException(`Template with ID ${templateId} not found`);
+    }
+    return template.preview_pages === null
+      ? null
+      : pageKeysOf(template.preview_pages);
+  }
+
+  /**
+   * Uploads a template's page images at new paths and saves their keys over
+   * `previousKeys`, the ones read when the render started (when two renders
+   * overlap, the first to save wins and the other's files are dropped). The
+   * previous files are deleted once the new keys are saved.
+   */
+  async storePageImages(
+    templateId: string,
+    images: Buffer[],
+    previousKeys: string[] | null,
+  ): Promise<void> {
+    const template = await this.prisma.template.findUnique({
+      where: { id: templateId },
+      select: { id: true, auth0_user_id: true },
+    });
+    if (!template) {
+      throw new NotFoundException(`Template with ID ${templateId} not found`);
+    }
+    const folderUser = template.auth0_user_id
+      ? sanitizeUserIdForStorage(template.auth0_user_id)
+      : null;
+    // One timestamp for the set, `-p<n>` tells the pages apart
+    const now = Date.now();
+    const uploaded: string[] = [];
+    try {
+      for (const [index, image] of images.entries()) {
+        const result = await this.storageService.upload(
+          image,
+          templateImagePath(folderUser, templateId, { now, page: index + 1 }),
+          TEMPLATE_IMAGE_CONTENT_TYPE,
+          { cacheControl: TEMPLATE_IMAGE_CACHE_CONTROL },
+        );
+        uploaded.push(result.url);
+      }
+    } catch (error) {
+      for (const key of uploaded) await this.deleteImageFile(template, key);
+      throw error;
+    }
+
+    const saved = await saveTemplatePageKeys(
+      this.prisma,
+      templateId,
+      uploaded,
+      previousKeys,
+    );
+    if (saved !== 'saved') {
+      // Deleted meanwhile, or another render saved first: drop this set
+      for (const key of uploaded) await this.deleteImageFile(template, key);
+      return;
+    }
+    for (const key of previousKeys ?? []) {
+      if (!uploaded.includes(key)) await this.deleteImageFile(template, key);
+    }
+  }
+
   private mapTemplateToDto(
-    template: BaseTemplate & { styleRelations?: Array<{ style_id: string }> },
+    template: BaseTemplate & {
+      styleRelations?: Array<{
+        style_id: string;
+        style?: { id: string; name: string };
+      }>;
+    },
   ): DetailedTemplateDto {
+    return {
+      ...this.mapListItem(template),
+      style_variables: template.style_variables as unknown as StyleVariables,
+    };
+  }
+
+  /** The fields a list shows. The image URLs are filled by {@link attachImageUrls}. */
+  private mapListItem(
+    template: Pick<
+      BaseTemplate,
+      | 'id'
+      | 'name'
+      | 'description'
+      | 'preview_image_url'
+      | 'created_at'
+      | 'updated_at'
+      | 'auth0_user_id'
+      | 'is_public'
+      | 'has_photo_spot'
+      | 'check_report'
+    > & {
+      styleRelations?: Array<{
+        style_id: string;
+        style?: { id: string; name: string };
+      }>;
+    },
+  ): TemplateListItemDto {
+    const styleIds = template.styleRelations?.map((r) => r.style_id) || [];
     return {
       id: template.id,
       name: template.name,
       description: template.description,
-      style_variables: template.style_variables as unknown as StyleVariables,
       preview_image_url: template.preview_image_url,
+      previewPageUrls: [],
       created_at: template.created_at,
       updated_at: template.updated_at,
-      styleIds:
-        template.styleRelations?.map((relation) => relation.style_id) || [],
+      styleIds,
+      styles:
+        template.styleRelations?.flatMap((r) =>
+          r.style ? [{ id: r.style.id, name: r.style.name }] : [],
+        ) || [],
+      groups: groupsOfTemplate({
+        styleIds,
+        has_photo_spot: template.has_photo_spot,
+      }),
       auth0_user_id: template.auth0_user_id,
       is_public: template.is_public,
       has_photo_spot: template.has_photo_spot,
@@ -944,6 +1244,21 @@ export class TemplatesService {
     }
   }
 
+  /**
+   * Queues the card and the page images of a template (see
+   * `ThumbnailDebounceService.queueTemplateImages`). A failure to queue
+   * is logged: the template is saved either way.
+   */
+  queueImageGeneration(templateId: string): void {
+    try {
+      this.imageQueue.queueTemplateImages(templateId);
+    } catch (error) {
+      this.logger.error(
+        `Could not queue the images of template ${templateId}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+    }
+  }
+
   async generateAndUploadThumbnail(templateId: string): Promise<void> {
     this.logger.log(`Generating thumbnail for template ${templateId}`);
 
@@ -957,9 +1272,7 @@ export class TemplatesService {
         throw new NotFoundException(`Template with ID ${templateId} not found`);
       }
 
-      this.logger.log(
-        `Loaded default placeholder data for template ${templateId}`,
-      );
+      const previousKey = template.preview_image_url;
 
       // Determine which HTML and CSS to use based on template structure
       // Use composition for new structure
@@ -971,10 +1284,10 @@ export class TemplatesService {
       const templateCss = composed.css;
       const styleVariables = composed.variables;
 
-      // Compile the template HTML with dummy data
+      // Compile the template HTML with the gallery's sample data
       const compiledHtml = this.handlebarsService.compile(
         templateHtml,
-        DEFAULT_PLACEHOLDER_DATA,
+        GALLERY_SAMPLE_DATA,
       );
 
       this.logger.log(`Compiled template HTML for ${templateId}`);
@@ -988,43 +1301,63 @@ export class TemplatesService {
         return; // Skip thumbnail generation for empty/invalid HTML
       }
 
-      // Generate thumbnail image with high resolution for template preview
+      // The card image: a small WebP the size of a gallery card
       const thumbnailBuffer =
         await this.thumbnailGenerationService.generateThumbnail(
           compiledHtml,
           styleVariables,
           templateCss,
           {
-            width: 182,
-            height: 255,
+            width: TEMPLATE_CARD_WIDTH,
+            height: TEMPLATE_CARD_HEIGHT,
+            format: 'webp',
+            quality: TEMPLATE_CARD_WEBP_QUALITY,
           },
         );
 
       this.logger.log(`Generated thumbnail image for ${templateId}`);
 
-      // Determine storage path for JPEG thumbnail using consistent helper method
-      const storagePath = this.getThumbnailPath(template);
+      // A new path per generation, so a cached older image is never shown
+      const storagePath = templateImagePath(
+        template.auth0_user_id
+          ? sanitizeUserIdForStorage(template.auth0_user_id)
+          : null,
+        template.id,
+      );
 
       // Upload to storage
       const uploadResult = await this.storageService.upload(
         thumbnailBuffer,
         storagePath,
-        'image/jpeg',
+        TEMPLATE_IMAGE_CONTENT_TYPE,
+        { cacheControl: TEMPLATE_IMAGE_CACHE_CONTROL },
       );
 
       this.logger.log(
         `Uploaded thumbnail for ${templateId} to ${uploadResult.path}`,
       );
 
-      // Update template with preview image URL
-      await this.prisma.template.update({
-        where: { id: templateId },
-        data: { preview_image_url: uploadResult.url },
-      });
+      // Only over the key read above, so two renders cannot overwrite each other
+      const saved = await saveTemplateCardKey(
+        this.prisma,
+        templateId,
+        uploadResult.url,
+        previousKey,
+      );
+      if (saved !== 'saved') {
+        // Deleted meanwhile, or another render saved first: drop this file
+        await this.deleteImageFile(template, uploadResult.url);
+        return;
+      }
 
       this.logger.log(
         `Successfully updated template ${templateId} with thumbnail URL`,
       );
+
+      // The previous card is no longer referenced
+      if (previousKey && previousKey !== uploadResult.url) {
+        await this.deleteImageFile(template, previousKey);
+      }
     } catch (error) {
       const errorMessage = `Failed to generate and upload thumbnail for template ${templateId}`;
       let errorStack: string | undefined = undefined;

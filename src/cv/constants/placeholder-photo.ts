@@ -12,3 +12,10 @@ const PLACEHOLDER_SVG =
 export const PLACEHOLDER_PHOTO = `data:image/svg+xml;base64,${Buffer.from(
   PLACEHOLDER_SVG,
 ).toString('base64')}`;
+
+/**
+ * The portrait the gallery images (card and page images of a template) show in
+ * a photo spot. For now the silhouette; a real image is a one-line change here.
+ * Only gallery renders read it: the export refusal looks for PLACEHOLDER_PHOTO.
+ */
+export const SAMPLE_PORTRAIT = PLACEHOLDER_PHOTO;

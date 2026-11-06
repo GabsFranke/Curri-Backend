@@ -4,8 +4,12 @@ import type { StorageService } from '../storage/storage.service.interface';
 import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 import { LoggerService } from '../logger/logger.service';
 import { cvThumbnailGeneratedAt } from './cv-thumbnail.store';
+import {
+  pageKeysOf,
+  templateImageGeneratedAt,
+} from './template-thumbnail.store';
 
-/** A CV thumbnail file this young may be uploaded but not saved on its CV yet: kept. */
+/** A thumbnail file this young may be uploaded but not saved on its CV or template yet: kept. */
 const RECENT_THUMBNAIL_MS = 24 * 60 * 60 * 1000;
 
 export interface CleanupResult {
@@ -35,12 +39,14 @@ export class ThumbnailCleanupService {
     const templates = await this.prisma.template.findMany({
       select: {
         preview_image_url: true,
+        preview_pages: true,
       },
     });
 
+    // The card images and the page images of the large preview
     const validThumbnailUrls = new Set(
       templates
-        .map((t) => t.preview_image_url)
+        .flatMap((t) => [t.preview_image_url, ...pageKeysOf(t.preview_pages)])
         .filter((url): url is string => url !== null),
     );
 
@@ -71,7 +77,8 @@ export class ThumbnailCleanupService {
       if (validThumbnailUrls.has(fileUrl)) {
         return false;
       }
-      const generatedAt = cvThumbnailGeneratedAt(fileUrl);
+      const generatedAt =
+        cvThumbnailGeneratedAt(fileUrl) ?? templateImageGeneratedAt(fileUrl);
       return generatedAt === null || now - generatedAt > RECENT_THUMBNAIL_MS;
     });
 

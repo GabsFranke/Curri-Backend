@@ -24,11 +24,10 @@ import {
 } from './template-composition.service';
 import { hasPhotoSpot } from './template-binder';
 import {
-  blockDepth,
   findUnsafeMarkup,
   findUnsafeStyleValues,
-  MAX_BLOCK_DEPTH,
   MAX_TEMPLATE_BYTES,
+  parseCostProblem,
 } from './template-safety';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 
@@ -60,7 +59,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** Handlebars syntax errors, which would otherwise surface only at render. */
 function handlebarsErrors(source: string): string[] {
   // The safety check refuses it, and parsing it is the slow part
-  if (blockDepth(source) > MAX_BLOCK_DEPTH) return [];
+  if (parseCostProblem(source)) return [];
   try {
     Handlebars.parse(source);
     return [];
@@ -72,6 +71,13 @@ function handlebarsErrors(source: string): string[] {
         : `Handlebars syntax error: ${message}`,
     ];
   }
+}
+
+/** The refusal of a write that takes a template over the size limit. */
+function tooLarge(size: number, file: string): BadRequestException {
+  return new BadRequestException(
+    `The template would be ${Math.ceil(size / 1024)} KB with this write, over the ${MAX_TEMPLATE_BYTES / 1024} KB limit for a whole template. Shorten ${file} or remove content from other files, then try again.`,
+  );
 }
 
 function numbered(items: string[]): string {
@@ -198,6 +204,10 @@ export class TemplateWriteService {
       );
     }
 
+    // Before the checks below, which all read the file and cannot let it pass
+    const written = Buffer.byteLength(content);
+    if (written > MAX_TEMPLATE_BYTES) throw tooLarge(written, file);
+
     const sections = { ...(template.sections as Record<string, string>) };
     const sectionCss = { ...(template.section_css as Record<string, string>) };
     const styleVariables =
@@ -272,11 +282,7 @@ export class TemplateWriteService {
         ...data,
       }),
     );
-    if (size > MAX_TEMPLATE_BYTES) {
-      throw new BadRequestException(
-        `The template would be ${Math.ceil(size / 1024)} KB with this write, over the ${MAX_TEMPLATE_BYTES / 1024} KB limit for a whole template. Shorten ${file} or remove content from other files, then try again.`,
-      );
-    }
+    if (size > MAX_TEMPLATE_BYTES) throw tooLarge(size, file);
 
     if (data.layout_html !== undefined || data.sections !== undefined) {
       const layout =

@@ -258,3 +258,112 @@ describe('TemplateCompositionService section runs', () => {
     );
   });
 });
+
+describe('TemplateCompositionService gaps between placeholders', () => {
+  const service = new TemplateCompositionService(
+    {} as unknown as PrismaService,
+    {} as unknown as HandlebarsService,
+    {} as unknown as StyleGenerationService,
+  );
+
+  /** The two sections with this text between them, composed. */
+  const composeWithGap = (gap: string) =>
+    service.composeFromParts(
+      `<main>{{#> section "experience"}}{{/section}}${gap}{{#> section "education"}}{{/section}}</main>`,
+      { experience: '<p>a</p>', education: '<p>b</p>' },
+    );
+
+  it.each([
+    ['nothing', ''],
+    ['whitespace', ' \n\t '],
+    ['an HTML comment', '<!-- a -->'],
+    ['an empty HTML comment', '<!---->'],
+    ['a Handlebars comment', '{{! a }}'],
+    ['a dashed Handlebars comment with a brace in it', '{{!-- a } b --}}'],
+    ['the shortest dashed Handlebars comment', '{{!--}}'],
+    ['a dashed Handlebars comment closed with a tilde', '{{!-- a --~}}'],
+    ['all of them', ' <!-- a -->\n{{! b }} {{!-- c --}}{{!--}} <!---->\n'],
+    ['a value in an HTML comment', '<!-- {{name}} -->'],
+    ['a whole block in an HTML comment', '<!-- {{#if a}}x{{/if}} -->'],
+  ])('makes a run over %s', (_name, gap) => {
+    expect(composeWithGap(gap)).toContain(
+      'ordered_sections "experience,education"',
+    );
+  });
+
+  it.each([
+    ['text', 'x'],
+    ['markup', '<p>x</p>'],
+    ['text after a comment', '<!-- a -->x'],
+    ['text before a comment', 'x<!-- a -->'],
+    ['text after the end of an HTML comment', '<!-- a --> x -->'],
+    ['text after the end of a Handlebars comment', '{{!-- a --}} x --}}'],
+    ['text after a Handlebars close with a tilde', '{{!-- a --~}} x --}}'],
+    ['text after the shortest comment', '{{!--}} x {{!-- b --}}'],
+    ['an HTML comment that is not closed', '<!-- a'],
+    ['a Handlebars comment that is not closed', '{{! a'],
+    ['a dashed Handlebars comment closed the plain way', '{{!-- a }}'],
+    // Handlebars does not know HTML comments: these tags are live
+    ['a block opened in an HTML comment', '<!-- {{#if a}} -->'],
+    ['a block opened with a tilde', '<!-- {{~#if a~}} -->'],
+    ['a block closed in an HTML comment', '<!-- {{/if}} -->'],
+    ['an else in an HTML comment', '<!-- {{else}} -->'],
+    ['a caret in an HTML comment', '<!-- {{^}} -->'],
+    ['a raw block opened in an HTML comment', '<!-- {{{{raw}}}} -->'],
+  ])('makes no run over %s', (_name, gap) => {
+    expect(composeWithGap(gap)).not.toContain('ordered_sections');
+  });
+
+  it('renders a section between block tags in HTML comments, as the author wrote it', () => {
+    new HandlebarsService(); // Registers the render_section helper
+    const html = service.composeFromParts(
+      '<main>{{#> section "experience"}}{{/section}}<!-- {{#if show_education}} -->{{#> section "education"}}{{/section}}<!-- {{/if}} --></main>',
+      { experience: '<p>Experience</p>', education: '<p>Education</p>' },
+    );
+    const page = (show_education: boolean) =>
+      Handlebars.compile(html)({
+        ...DEFAULT_PLACEHOLDER_DATA,
+        show_education,
+      });
+
+    expect(page(true)).toContain('<p>Education</p>');
+    expect(page(false)).not.toContain('<p>Education</p>');
+    expect(page(false)).toContain('<p>Experience</p>');
+  });
+
+  it('moves a whole block in an HTML comment with the section after it', () => {
+    new HandlebarsService(); // Registers the helpers of a run
+    const html = service.composeFromParts(
+      '<main>{{#> section "experience"}}{{/section}}<!-- {{#if show_note}}note{{/if}} -->{{#> section "education"}}{{/section}}{{#> section "skills"}}{{/section}}</main>',
+      {
+        experience: '<p>Experience</p>',
+        education: '<p>Education</p>',
+        skills: '<p>Skills</p>',
+      },
+    );
+
+    expect(
+      normalize(
+        Handlebars.compile(html)({
+          ...DEFAULT_PLACEHOLDER_DATA,
+          show_note: true,
+          section_order: ['skills', 'education', 'experience'],
+        }),
+      ),
+    ).toBe(
+      '<main><p>Skills</p><!-- note --><p>Education</p><p>Experience</p></main>',
+    );
+  });
+
+  // Sized to fail in seconds, not hang, if each comment is tried in every way
+  // again: as one regex over the gap, these took 10 s and 20 s, and every
+  // further comment doubled that or more.
+  it.each([
+    ['HTML comments before text', '<!---->'.repeat(30) + 'x'],
+    ['dashed Handlebars comments before text', '{{!----}}'.repeat(22) + 'x'],
+  ])('answers at once over many %s', (_name, gap) => {
+    const started = Date.now();
+    expect(composeWithGap(gap)).not.toContain('ordered_sections');
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});

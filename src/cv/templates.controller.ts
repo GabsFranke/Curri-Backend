@@ -23,6 +23,8 @@ import {
   CreateTemplateDto,
   UpdateTemplateDto,
   PaginatedTemplatesDto,
+  TemplateGroupDto,
+  TemplateStyleInUseDto,
   ComposedTemplateDto,
   RenderTemplateDto,
   RenderedTemplateDto,
@@ -105,6 +107,33 @@ export class TemplatesController {
     type: Boolean,
     description: 'Filter by public/private templates',
   })
+  @ApiQuery({
+    name: 'group',
+    required: false,
+    type: String,
+    description:
+      'A gallery group (see GET /templates/groups): lists public templates only. `yours` lists your own, `everything` every public one. Without it: your own and the public ones.',
+  })
+  @ApiQuery({
+    name: 'q',
+    required: false,
+    type: String,
+    description:
+      'Search (case-insensitive) in name, description and style names',
+  })
+  @ApiQuery({
+    name: 'sort',
+    required: false,
+    type: String,
+    enum: ['newest', 'oldest', 'name_asc', 'name_desc'],
+    description: 'Order of the list (default newest); anything else is 400',
+  })
+  @ApiQuery({
+    name: 'photo',
+    required: false,
+    type: Boolean,
+    description: 'true lists only templates with a photo spot',
+  })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Returns paginated list of templates.',
@@ -120,6 +149,10 @@ export class TemplatesController {
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
     @Query('styleId') styleIds?: string | string[],
     @Query('isPublic', new DefaultValuePipe(undefined)) isPublic?: boolean,
+    @Query('group') group?: string,
+    @Query('q') q?: string,
+    @Query('sort') sort?: string,
+    @Query('photo') photo?: string,
   ): Promise<PaginatedTemplatesDto> {
     const auth0UserId = req.user.auth0_user_id;
     this.logger.log(`Request to get templates, page: ${page}, limit: ${limit}`);
@@ -136,7 +169,41 @@ export class TemplatesController {
       limit,
       isPublic,
       normalizedStyleIds,
+      group || undefined,
+      q,
+      { sort: sort || undefined, photo: photo === 'true' },
     );
+  }
+
+  // Declared before ':templateId', which would take "styles-in-use" for an id
+  @Get('styles-in-use')
+  @ApiOperation({
+    summary:
+      'The styles on the templates you can see (yours and public), most used first',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Returns the styles with their template counts.',
+    type: [TemplateStyleInUseDto],
+  })
+  getStylesInUse(
+    @Req() req: AuthenticatedRequest,
+  ): Promise<TemplateStyleInUseDto[]> {
+    return this.templatesService.getStylesInUse(req.user.auth0_user_id);
+  }
+
+  // Declared before ':templateId', which would take "groups" for an id
+  @Get('groups')
+  @ApiOperation({
+    summary: 'The gallery groups: ids and labels for the filter chips',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Returns the groups.',
+    type: [TemplateGroupDto],
+  })
+  getTemplateGroups(): TemplateGroupDto[] {
+    return this.templatesService.getTemplateGroups();
   }
 
   @Get(':templateId')
@@ -358,7 +425,7 @@ export class TemplatesController {
   @ApiOperation({
     summary: 'Generate thumbnail for a template',
     description:
-      'Manually trigger thumbnail generation for one of your own templates. This is useful for regenerating thumbnails after template updates.',
+      'Queues the card and the page images of one of your own templates and returns at once; they are made one at a time in the background. This is useful for regenerating them after template updates.',
   })
   @ApiParam({
     name: 'templateId',
@@ -367,7 +434,7 @@ export class TemplatesController {
   })
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'Thumbnail generation initiated successfully.',
+    description: 'Image generation queued.',
     schema: {
       type: 'object',
       properties: {
@@ -401,9 +468,9 @@ export class TemplatesController {
       templateId,
       req.user.auth0_user_id,
     );
-    await this.templatesService.generateAndUploadThumbnail(templateId);
+    this.templatesService.queueImageGeneration(templateId);
     return {
-      message: 'Thumbnail generated successfully',
+      message: 'Thumbnail generation queued',
       templateId,
     };
   }

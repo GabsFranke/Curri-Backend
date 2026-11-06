@@ -1,28 +1,11 @@
-import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import * as fs from 'fs';
 import * as path from 'path';
-import { DatabaseModule } from '../../database/database.module';
 import { PrismaService } from '../../database/prisma.service';
-import { LoggerModule } from '../../logger/logger.module';
-import { StorageModule } from '../../storage/storage.module';
-import { BrowserPoolService } from '../browser-pool.service';
-import { CssValidationService } from '../css-validation.service';
-import { HandlebarsService } from '../handlebars.service';
-import { LayoutValidationService } from '../layout-validation.service';
-import { PdfGenerationService } from '../pdf-generation.service';
-import { TemplateRepository } from '../repositories/template.repository';
-import { StyleGenerationService } from '../style-generation.service';
 import { TemplateCheckService } from '../template-check.service';
 import { formatCheckReport } from '../template-check.util';
-import { TemplateCompositionService } from '../template-composition.service';
 import { TemplatePreviewService } from '../template-preview.service';
 import { TemplateWriteService } from '../template-write.service';
-import { TemplatesService } from '../templates.service';
-import { ThumbnailDebounceService } from '../thumbnail-debounce.service';
-import { ThumbnailGenerationService } from '../thumbnail-generation.service';
-import { UserPhotoService } from '../user-photo.service';
 import {
   clearPngs,
   formatTryResult,
@@ -38,39 +21,7 @@ import {
   writeSeedFolderFiles,
 } from './try-template.lib';
 import type { TemplateJson, TryArgs, TryResult } from './try-template.lib';
-
-// Only what a try needs, never AppModule: no scheduler or background job
-// starts. The card image is not wanted here, and the real debounce service
-// would hold a timer that keeps the process alive, so a no-op stands in.
-@Module({
-  imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
-    DatabaseModule,
-    LoggerModule,
-    StorageModule,
-  ],
-  providers: [
-    BrowserPoolService,
-    CssValidationService,
-    HandlebarsService,
-    LayoutValidationService,
-    PdfGenerationService,
-    StyleGenerationService,
-    TemplateCheckService,
-    TemplateCompositionService,
-    TemplatePreviewService,
-    TemplateRepository,
-    TemplatesService,
-    TemplateWriteService,
-    ThumbnailGenerationService,
-    UserPhotoService,
-    {
-      provide: ThumbnailDebounceService,
-      useValue: { scheduleTemplateThumbnailGeneration: () => undefined },
-    },
-  ],
-})
-class TryTemplateModule {}
+import { TryTemplateModule } from './try-template.module';
 
 /**
  * Tries a CV template design in a sandbox: saves the folder as a private

@@ -1,9 +1,18 @@
 import { Injectable } from '@nestjs/common';
+import sharp from 'sharp';
 import { StyleGenerationService } from './style-generation.service';
 import { TemplatesService } from './templates.service';
 import { HandlebarsService } from './handlebars.service';
 import { PdfGenerationService } from './pdf-generation.service';
-import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
+import {
+  DEFAULT_PLACEHOLDER_DATA,
+  GALLERY_SAMPLE_DATA,
+} from './constants/placeholder-data';
+import {
+  TEMPLATE_PAGE_IMAGE_COUNT,
+  TEMPLATE_PAGE_IMAGE_WIDTH,
+  TEMPLATE_PAGE_WEBP_QUALITY,
+} from './template-thumbnail.store';
 
 // Re-export for backward compatibility
 export { DEFAULT_PLACEHOLDER_DATA };
@@ -13,6 +22,7 @@ interface PdfParser {
     desiredWidth: number;
     imageBuffer: boolean;
     imageDataUrl: boolean;
+    partial?: number[];
   }): Promise<{ pages: { data: Uint8Array }[] }>;
   destroy(): Promise<void>;
 }
@@ -42,7 +52,43 @@ export class TemplatePreviewService {
    */
   async generateTemplatePreviewById(
     templateId: string,
-    data: object = DEFAULT_PLACEHOLDER_DATA,
+    data: Record<string, unknown> = DEFAULT_PLACEHOLDER_DATA,
+  ): Promise<Uint8Array[]> {
+    return this.renderPages(templateId, data, PAGE_WIDTH_PX);
+  }
+
+  /**
+   * Makes the large preview's page images: the first two pages of the sample
+   * CV (the gallery data, with the sample portrait) as WebP files 1200 wide,
+   * through the same PDF path as above. The files and their keys are stored
+   * by {@link TemplatesService.storePageImages}, which also deletes the
+   * previous ones.
+   */
+  async generateAndStorePageImages(templateId: string): Promise<void> {
+    const before = await this.templatesService.readPageImageKeys(templateId);
+    const pages = await this.renderPages(
+      templateId,
+      GALLERY_SAMPLE_DATA,
+      TEMPLATE_PAGE_IMAGE_WIDTH,
+      Array.from({ length: TEMPLATE_PAGE_IMAGE_COUNT }, (_, i) => i + 1),
+    );
+    const images = await Promise.all(
+      pages
+        .slice(0, TEMPLATE_PAGE_IMAGE_COUNT)
+        .map((png) =>
+          sharp(png)
+            .webp({ quality: TEMPLATE_PAGE_WEBP_QUALITY, effort: 5 })
+            .toBuffer(),
+        ),
+    );
+    await this.templatesService.storePageImages(templateId, images, before);
+  }
+
+  private async renderPages(
+    templateId: string,
+    data: Record<string, unknown>,
+    desiredWidth: number,
+    partial?: number[],
   ): Promise<Uint8Array[]> {
     const composed = await this.templatesService.composeTemplate(templateId);
     if (
@@ -62,9 +108,10 @@ export class TemplatePreviewService {
     const parser = new PDFParse({ data: pdf });
     try {
       const shots = await parser.getScreenshot({
-        desiredWidth: PAGE_WIDTH_PX,
+        desiredWidth,
         imageBuffer: true,
         imageDataUrl: false,
+        ...(partial ? { partial } : {}),
       });
       return shots.pages.map((page) => page.data);
     } finally {
