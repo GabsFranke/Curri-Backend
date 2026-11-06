@@ -55,7 +55,7 @@ jobs:
         run: npm run build
 
       - name: Test Backend
-        run: npm run test
+        run: npm run test -- --coverage=false --maxWorkers=2
         env:
           NODE_OPTIONS: --no-inspect
 
