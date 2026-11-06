@@ -18,6 +18,12 @@ type TemplateWithRelations = Template & {
   }>;
 };
 
+// The text lands inside a backtick string in the generated index.ts. A backslash
+// must survive it: CSS like content: "\2022" is otherwise an octal escape, which
+// fails to compile, and other escapes silently change the CSS.
+const forTemplateLiteral = (text: string): string =>
+  text.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$/g, '\\$');
+
 async function main() {
   const args = process.argv.slice(2);
 
@@ -25,9 +31,9 @@ async function main() {
     console.error('Please provide template IDs or --user <user-id>.');
     console.error('Usage:');
     console.error(
-      '  npm run extract-templates -- <template-id-1> [template-id-2] ...',
+      '  npm run extract:templates -- <template-id-1> [template-id-2] ...',
     );
-    console.error('  npm run extract-templates -- --user <user-id>');
+    console.error('  npm run extract:templates -- --user <user-id>');
     process.exit(1);
   }
 
@@ -158,21 +164,21 @@ const styleVariables = JSON.parse(
 );
 
 // NEW ARCHITECTURE: Layout HTML (structure with section placeholders)
-const layoutHtml = \`${layoutHtml.replace(/`/g, '\\`').replace(/\$/g, '\\$')}\`;
+const layoutHtml = \`${forTemplateLiteral(layoutHtml)}\`;
 
 // NEW ARCHITECTURE: Section content (individual section HTML)
 const sections = ${JSON.stringify(sections, null, 2)};
 
 // NEW ARCHITECTURE: Global CSS (applies to entire template)
-const globalCss = \`${globalCss.replace(/`/g, '\\`').replace(/\$/g, '\\$')}\`;
+const globalCss = \`${forTemplateLiteral(globalCss)}\`;
 
 // NEW ARCHITECTURE: Section-specific CSS
 const sectionCss = ${JSON.stringify(sectionCss, null, 2)};
 
 export const ${dirName.replace(/[^a-zA-Z0-9_]/g, '_')}Data = {
   seed_key: '${template.seed_key || dirName}',
-  name: '${template.name.replace(/'/g, "\\'")}',
-  description: \`${template.description ? template.description.replace(/'/g, "\\'").replace(/`/g, '\\`') : ''}\`,
+  name: ${JSON.stringify(template.name)},
+  description: \`${forTemplateLiteral(template.description ?? '')}\`,
   styleIds: ${JSON.stringify(styleIds, null, 2)},
   
   // NEW ARCHITECTURE FIELDS
