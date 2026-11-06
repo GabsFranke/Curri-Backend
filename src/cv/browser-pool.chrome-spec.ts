@@ -55,7 +55,15 @@ describe('BrowserPoolService with real Chrome', () => {
       (error: Error) => ({ ok: false as const, error }),
     );
     const healthy = job('<title>healthy</title>');
-    await running;
+    // A job that fails before both are running is the failure: say why at once,
+    // not after the test's timeout.
+    await Promise.race([
+      running,
+      healthy,
+      doomed.then((result) => {
+        if (!result.ok) throw result.error;
+      }),
+    ]);
     expect(new Set(pids.values()).size).toBe(2);
 
     process.kill(pids.get('<title>doomed</title>') as number, 'SIGKILL');

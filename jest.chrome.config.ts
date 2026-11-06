@@ -18,7 +18,10 @@ const config: Config = {
   collectCoverage: false,
   // Each test launches a real browser.
   testTimeout: 120000,
-  setupFilesAfterEnv: ['<rootDir>/test-setup.ts'],
+  setupFilesAfterEnv: [
+    '<rootDir>/test-setup.ts',
+    '<rootDir>/test-setup.chrome.ts',
+  ],
   moduleNameMapper: {
     '^src/(.*)$': '<rootDir>/$1',
   },
