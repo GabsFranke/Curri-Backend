@@ -45,12 +45,13 @@ export function templateImagePath(
 
 /**
  * True when the rest of a file name, after `template-<id>`, is one this code
- * writes or wrote: `.jpg` or `-<time>.jpg` (before the WebP cards), or
+ * writes or wrote: `.jpg`, `-<time>.jpg` (before the WebP cards) or `-<base36>.jpg` (a copy of an old card), or
  * `-<base36>.webp` and `-<base36>-p<n>.webp` (card and page images).
  */
 export function isTemplateImageSuffix(rest: string): boolean {
   return (
-    /^(-\d+)?\.jpg$/.test(rest) || /^-[0-9a-z]+(-p[1-9])?\.webp$/.test(rest)
+    /^(-[0-9a-z]+)?\.jpg$/.test(rest) ||
+    /^-[0-9a-z]+(-p[1-9])?\.webp$/.test(rest)
   );
 }
 

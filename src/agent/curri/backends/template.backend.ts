@@ -476,6 +476,20 @@ export class TemplateBackend implements BackendProtocolV2 {
     return [...own, ...others];
   }
 
+  /** The rows of the templates `ls` lists, in its order (the caller's own first). */
+  private async rowsOfVisibleFolders(): Promise<TemplateRow[]> {
+    const ids = [
+      ...new Set((await this.visibleFolders()).map((folder) => folder.id)),
+    ];
+    const rows = await this.deps.prisma.template.findMany({
+      where: { id: { in: ids } },
+      select: ROW_SELECT,
+    });
+    return ids
+      .map((id) => rows.find((row) => row.id === id))
+      .filter((row): row is TemplateRow => row !== undefined);
+  }
+
   private visibleWhere() {
     return {
       OR: [
@@ -583,12 +597,7 @@ export class TemplateBackend implements BackendProtocolV2 {
     if (typeof at === 'string') return { error: at };
     const rows = at.id
       ? [await this.loadRow(at.id)].filter((r): r is TemplateRow => r !== null)
-      : await this.deps.prisma.template.findMany({
-          where: this.visibleWhere(),
-          select: ROW_SELECT,
-          orderBy: { updated_at: 'desc' },
-          take: MAX_TEMPLATES,
-        });
+      : await this.rowsOfVisibleFolders();
     if (at.id && rows.length === 0) {
       return { error: `Template '${at.id}' not found` };
     }

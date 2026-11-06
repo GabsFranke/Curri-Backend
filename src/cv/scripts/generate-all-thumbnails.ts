@@ -13,6 +13,7 @@ import { TemplateRepository } from '../repositories/template.repository';
 import { StyleGenerationService } from '../style-generation.service';
 import { TemplateCompositionService } from '../template-composition.service';
 import { TemplatePreviewService } from '../template-preview.service';
+import { TEMPLATE_IMAGE_QUEUE } from '../template-thumbnail.store';
 import { TemplatesService } from '../templates.service';
 import { ThumbnailDebounceService } from '../thumbnail-debounce.service';
 import { ThumbnailGenerationService } from '../thumbnail-generation.service';
@@ -45,6 +46,7 @@ import { regenerateCvThumbnails } from './regenerate-cv-thumbnails';
     TemplateRepository,
     TemplatesService,
     ThumbnailDebounceService,
+    { provide: TEMPLATE_IMAGE_QUEUE, useExisting: ThumbnailDebounceService },
     ThumbnailGenerationService,
     UserPhotoService,
   ],

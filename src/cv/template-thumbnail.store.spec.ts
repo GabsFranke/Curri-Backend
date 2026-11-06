@@ -33,6 +33,7 @@ describe('template image files', () => {
     it.each([
       '.jpg',
       '-1761400000000.jpg',
+      '-mw4jae1h.jpg',
       '-abc12345.webp',
       '-abc12345-p1.webp',
       '-abc12345-p2.webp',
@@ -48,6 +49,8 @@ describe('template image files', () => {
       '-abc12345-p0.webp',
       '-abc12345-p.webp',
       '-ABC.webp',
+      '-ABC.jpg',
+      '-.jpg',
       '-abc12345.webp.exe',
       '/../x.webp',
       '2.jpg',

@@ -712,6 +712,41 @@ describe('TemplateBackend', () => {
       ]);
     });
 
+    it('greps the same templates ls lists, the own ones first, past 200 newer public ones', async () => {
+      const { backend, deps } = setup();
+      const own = makeRow({
+        id: 'own-old',
+        global_css: 'a { color: red; }',
+        updated_at: new Date('2020-01-01'),
+      });
+      const pub = Array.from({ length: 250 }, (_, i) =>
+        makeRow({ id: `pub-${i}`, global_css: 'a { color: red; }' }),
+      );
+      deps.prisma.template.findMany.mockImplementation(
+        ({
+          where,
+          take,
+        }: {
+          where: { id?: { in: string[] }; auth0_user_id?: string };
+          take: number;
+        }) => {
+          if (where.id) {
+            return Promise.resolve(
+              [own, ...pub].filter((r) => where.id!.in.includes(r.id)),
+            );
+          }
+          return Promise.resolve(
+            (where.auth0_user_id === USER ? [own] : pub).slice(0, take),
+          );
+        },
+      );
+
+      const result = await backend.grep('color: red', '/');
+
+      expect(result.matches?.[0].path).toBe('/own-old/styles.css');
+      expect(result.matches).toHaveLength(200);
+    });
+
     it('greps literal text and skips preview.png', async () => {
       const { backend } = setup();
       const result = await backend.grep('var(--c)', '/');

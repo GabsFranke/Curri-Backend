@@ -44,6 +44,9 @@ const STYLES = [
   { id: 'creative', name: 'Gallery Creative' },
 ];
 
+/** What the database holds for each style id: a seeded database keeps its own names. */
+const styleNames = new Map<string, string>();
+
 type Row = {
   id: string;
   name: string;
@@ -134,6 +137,10 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
       data: STYLES,
       skipDuplicates: true,
     });
+    const styleRows = await prisma.templateStyle.findMany({
+      where: { id: { in: STYLES.map((s) => s.id) } },
+    });
+    styleRows.forEach((s) => styleNames.set(s.id, s.name));
 
     for (let i = 0; i < 500; i++) {
       rows.push({
@@ -281,7 +288,9 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
     expect(first.styles.map((s) => s.id).sort()).toEqual(
       [...row.styles].sort(),
     );
-    expect(first.styles.every((s) => s.name.startsWith('Gallery '))).toBe(true);
+    expect(first.styles.every((s) => s.name === styleNames.get(s.id))).toBe(
+      true,
+    );
     expect(first.groups).toEqual([
       ...['ats', 'classic', 'modern', 'creative'].filter((g) =>
         row.styles.includes(g),
@@ -306,7 +315,7 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
     });
 
     it('matches a style name, over the own and the public templates', async () => {
-      const all = await listAll({ q: `GALLERY MODERN` });
+      const all = await listAll({ q: styleNames.get('modern')!.toUpperCase() });
       const expected = [...publicRows(), ...mine()].filter((r) =>
         r.styles.includes('modern'),
       );
