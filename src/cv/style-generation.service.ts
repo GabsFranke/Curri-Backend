@@ -355,10 +355,15 @@ export class StyleGenerationService {
 
     return `
       /* A4 Constraint CSS */
+      /* The paper: white on the canvas, as in the PDF, so a template that paints
+         no page background is not transparent, and one that paints a column on
+         the canvas (its CSS comes after this) is not covered by an opaque body. */
+      html {
+        background: #ffffff;
+      }
       body {
         margin: 0;
         padding: 0;
-        background: #f5f5f5;
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         /* Ensure consistent font rendering */
         -webkit-font-smoothing: antialiased;
