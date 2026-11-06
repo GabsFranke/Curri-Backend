@@ -1,10 +1,12 @@
 import { HttpStatus, INestApplication, ValidationPipe } from '@nestjs/common';
 import { APP_GUARD, HttpAdapterHost } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { CustomThrottlerGuard } from '../../common/guards/throttle.guard';
+import { JwksService } from '../../auth/jwks.service';
 import { jobNotFoundError, jobsHttpError } from '../dto/jobs-http-errors';
 import type { JobBoardFeedResponseDto } from './dto/job-board-query.dto';
 import { JobBoardFeedService } from './job-board-feed.service';
@@ -70,6 +72,9 @@ async function createApp(
     controllers: [JobBoardController],
     providers: [
       { provide: APP_GUARD, useClass: CustomThrottlerGuard },
+      // What the guard gets from the global AuthModule in the app
+      { provide: JwksService, useValue: { isKnownKey: () => false } },
+      { provide: ConfigService, useValue: { get: () => undefined } },
       { provide: JobBoardFeedService, useValue: board },
       { provide: JobBoardStatsService, useValue: boardStats },
     ],

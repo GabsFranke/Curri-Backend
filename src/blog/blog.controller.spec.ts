@@ -13,6 +13,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import { AllExceptionsFilter } from '../common/filters/all-exceptions.filter';
 import { CustomThrottlerGuard } from '../common/guards/throttle.guard';
+import { JwksService } from '../auth/jwks.service';
 import { LoggerService } from '../logger/logger.service';
 import {
   BLOG_IMAGE_REDIRECT_CACHE_CONTROL,
@@ -62,6 +63,9 @@ async function createApp(
     controllers: [BlogController],
     providers: [
       { provide: APP_GUARD, useClass: CustomThrottlerGuard },
+      // What the guard gets from the global AuthModule in the app
+      { provide: JwksService, useValue: { isKnownKey: () => false } },
+      { provide: ConfigService, useValue: { get: () => undefined } },
       { provide: BlogService, useValue: blogService },
       { provide: BlogReportService, useValue: reportService },
       {

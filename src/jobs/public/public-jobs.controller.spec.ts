@@ -1,10 +1,12 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { APP_GUARD, HttpAdapterHost } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { CustomThrottlerGuard } from '../../common/guards/throttle.guard';
+import { JwksService } from '../../auth/jwks.service';
 import {
   JobProviderError,
   UnknownJobSourceError,
@@ -113,6 +115,9 @@ async function createApp(
     controllers: [PublicJobsController],
     providers: [
       { provide: APP_GUARD, useClass: CustomThrottlerGuard },
+      // What the guard gets from the global AuthModule in the app
+      { provide: JwksService, useValue: { isKnownKey: () => false } },
+      { provide: ConfigService, useValue: { get: () => undefined } },
       { provide: JobSearchService, useValue: searchService },
     ],
   }).compile();
