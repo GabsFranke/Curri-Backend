@@ -283,6 +283,8 @@ describe('TemplateCompositionService gaps between placeholders', () => {
     ['the shortest dashed Handlebars comment', '{{!--}}'],
     ['a dashed Handlebars comment closed with a tilde', '{{!-- a --~}}'],
     ['all of them', ' <!-- a -->\n{{! b }} {{!-- c --}}{{!--}} <!---->\n'],
+    ['a value in an HTML comment', '<!-- {{name}} -->'],
+    ['a whole block in an HTML comment', '<!-- {{#if a}}x{{/if}} -->'],
   ])('makes a run over %s', (_name, gap) => {
     expect(composeWithGap(gap)).toContain(
       'ordered_sections "experience,education"',
@@ -301,8 +303,56 @@ describe('TemplateCompositionService gaps between placeholders', () => {
     ['an HTML comment that is not closed', '<!-- a'],
     ['a Handlebars comment that is not closed', '{{! a'],
     ['a dashed Handlebars comment closed the plain way', '{{!-- a }}'],
+    // Handlebars does not know HTML comments: these tags are live
+    ['a block opened in an HTML comment', '<!-- {{#if a}} -->'],
+    ['a block opened with a tilde', '<!-- {{~#if a~}} -->'],
+    ['a block closed in an HTML comment', '<!-- {{/if}} -->'],
+    ['an else in an HTML comment', '<!-- {{else}} -->'],
+    ['a caret in an HTML comment', '<!-- {{^}} -->'],
+    ['a raw block opened in an HTML comment', '<!-- {{{{raw}}}} -->'],
   ])('makes no run over %s', (_name, gap) => {
     expect(composeWithGap(gap)).not.toContain('ordered_sections');
+  });
+
+  it('renders a section between block tags in HTML comments, as the author wrote it', () => {
+    new HandlebarsService(); // Registers the render_section helper
+    const html = service.composeFromParts(
+      '<main>{{#> section "experience"}}{{/section}}<!-- {{#if show_education}} -->{{#> section "education"}}{{/section}}<!-- {{/if}} --></main>',
+      { experience: '<p>Experience</p>', education: '<p>Education</p>' },
+    );
+    const page = (show_education: boolean) =>
+      Handlebars.compile(html)({
+        ...DEFAULT_PLACEHOLDER_DATA,
+        show_education,
+      });
+
+    expect(page(true)).toContain('<p>Education</p>');
+    expect(page(false)).not.toContain('<p>Education</p>');
+    expect(page(false)).toContain('<p>Experience</p>');
+  });
+
+  it('moves a whole block in an HTML comment with the section after it', () => {
+    new HandlebarsService(); // Registers the helpers of a run
+    const html = service.composeFromParts(
+      '<main>{{#> section "experience"}}{{/section}}<!-- {{#if show_note}}note{{/if}} -->{{#> section "education"}}{{/section}}{{#> section "skills"}}{{/section}}</main>',
+      {
+        experience: '<p>Experience</p>',
+        education: '<p>Education</p>',
+        skills: '<p>Skills</p>',
+      },
+    );
+
+    expect(
+      normalize(
+        Handlebars.compile(html)({
+          ...DEFAULT_PLACEHOLDER_DATA,
+          show_note: true,
+          section_order: ['skills', 'education', 'experience'],
+        }),
+      ),
+    ).toBe(
+      '<main><p>Skills</p><!-- note --><p>Education</p><p>Experience</p></main>',
+    );
   });
 
   // Sized to fail in seconds, not hang, if each comment is tried in every way

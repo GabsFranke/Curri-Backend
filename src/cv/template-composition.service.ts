@@ -3,6 +3,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import Handlebars from 'handlebars';
 import { PrismaService } from '../database/prisma.service';
 import { HandlebarsService } from './handlebars.service';
 import type { StyleVariables } from './style-generation.service';
@@ -40,17 +41,27 @@ const RUN_GAP_ITEM =
   /\s+|<!--[\s\S]*?-->|\{\{!(?=--)[\s\S]*?--~?\}\}|\{\{!(?!--)[^}]*\}\}/y;
 
 /**
- * Whether only whitespace and comments sit in this gap. It reads one item at a
- * time and stops at the first thing that is not one. One regex over the whole
- * gap would, on failing, try every way of dividing the comments, which at
- * least doubles with each comment.
+ * Whether two sections with this gap between them can form a run. Only
+ * whitespace and comments may sit in it, read one item at a time: one regex over
+ * the whole gap would, on failing, try every way of dividing the comments, which
+ * at least doubles with each comment.
+ *
+ * It must also parse alone. A run moves the gap into a partial with the next
+ * section and Handlebars reads tags inside an HTML comment, so a block opened
+ * here and closed elsewhere would stop the page compiling. A gap is a slice of
+ * a layout that saving has already parsed, so this adds at most one more parse.
  */
 function isRunGap(gap: string): boolean {
   RUN_GAP_ITEM.lastIndex = 0;
   while (RUN_GAP_ITEM.lastIndex < gap.length) {
     if (!RUN_GAP_ITEM.test(gap)) return false;
   }
-  return true;
+  try {
+    Handlebars.parse(gap);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export interface ComposedTemplate {
