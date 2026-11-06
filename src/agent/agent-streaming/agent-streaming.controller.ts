@@ -221,6 +221,7 @@ export class AgentStreamingController {
     let previousContext: ActiveContext | null = null;
     let activeContext: ActiveContext | null;
     let contextAlreadyAddedInSession = false;
+    let contextToSave: ActiveContext | null = null;
 
     if (!existingSession) {
       // LangGraph loads the conversation saved under thread_id = curri:<session id>.
@@ -299,14 +300,9 @@ export class AgentStreamingController {
       }
 
       if (contextChanged && incomingContext) {
-        // Only update if there's new context to set (don't overwrite with null/undefined)
-        await this.prisma.chatSession.update({
-          where: { id: invokeDto.session_id, auth0_user_id: auth0UserId },
-          data: {
-            active_context: incomingContext as unknown as Prisma.InputJsonValue,
-            active_context_updated_at: new Date(),
-          },
-        });
+        // Only update if there's new context to set (don't overwrite with null/undefined).
+        // Saved after the task row exists, so a refused request changes nothing.
+        contextToSave = incomingContext;
         activeContext = incomingContext;
       } else {
         // Use existing session context if no new context provided
@@ -314,35 +310,63 @@ export class AgentStreamingController {
       }
     }
 
-    // Handle file uploads to storage if present
-    const stored = await Promise.all(
-      files.map((file) =>
-        this.agentStreamingService.handleChatAttachment(
-          file,
-          sanitizeUserIdForStorage(auth0UserId),
-          invokeDto.session_id,
-        ),
-      ),
-    );
-    const attachments = stored.filter((attachment) => attachment !== null);
-
-    // Add user message
-    await this.chatService.addMessage({
-      auth0_user_id: auth0UserId,
-      session_id: invokeDto.session_id,
-      role: ChatRole.USER,
-      content: invokeDto.user_message,
-      // `attachment` is the first file, kept for messages read the old way
-      metadata: {
-        attachment: attachments[0] ?? null,
-        attachments,
-      },
-    });
-
+    // The row first: it refuses a second run on this chat, and a refused
+    // request must save no message
     const task = await this.taskManagementService.createTask(
       auth0UserId,
       invokeDto as unknown as Prisma.JsonObject,
     );
+    try {
+      if (contextToSave) {
+        await this.prisma.chatSession.update({
+          where: { id: invokeDto.session_id, auth0_user_id: auth0UserId },
+          data: {
+            active_context: contextToSave as unknown as Prisma.InputJsonValue,
+            active_context_updated_at: new Date(),
+          },
+        });
+      }
+
+      // Handle file uploads to storage if present
+      const stored = await Promise.all(
+        files.map((file) =>
+          this.agentStreamingService.handleChatAttachment(
+            file,
+            sanitizeUserIdForStorage(auth0UserId),
+            invokeDto.session_id,
+          ),
+        ),
+      );
+      const attachments = stored.filter((attachment) => attachment !== null);
+
+      // Add user message
+      await this.chatService.addMessage({
+        auth0_user_id: auth0UserId,
+        session_id: invokeDto.session_id,
+        role: ChatRole.USER,
+        content: invokeDto.user_message,
+        // `attachment` is the first file, kept for messages read the old way
+        metadata: {
+          attachment: attachments[0] ?? null,
+          attachments,
+        },
+      });
+    } catch (error) {
+      // No run will start, and the chat must not stay blocked by this row
+      await this.taskManagementService
+        .updateTaskStatus(task.taskId, 'failed')
+        .catch((statusError: unknown) =>
+          this.logger.error(
+            `Could not mark task ${task.taskId} failed: ${
+              statusError instanceof Error
+                ? statusError.message
+                : String(statusError)
+            }`,
+          ),
+        );
+      this.taskManagementService.deleteTask(task.taskId);
+      throw error;
+    }
     this.logger.log(`Starting agent execution for task: ${task.taskId}`);
 
     this.executeAgent(

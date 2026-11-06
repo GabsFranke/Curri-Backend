@@ -179,10 +179,9 @@ async function generateSamples() {
           continue;
         }
 
-        // Style generation injects a live Google Fonts @import, and the PDF
-        // service waits for networkidle0, so a slow font fetch can stall an
-        // export past its timeout. That is timing dependent, so retry once
-        // before giving up on the template.
+        // The pool fails a render whose Chrome died or ran over its time or
+        // memory limit, which can be a one-off on a busy machine, so retry
+        // once before giving up on the template.
         let pdfBuffer: Buffer;
         try {
           pdfBuffer = await pdfGenerationService.generatePdf(

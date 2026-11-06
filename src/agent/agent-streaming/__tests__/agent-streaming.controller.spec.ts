@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { HttpException, HttpStatus } from '@nestjs/common';
+import { ConflictException, HttpException, HttpStatus } from '@nestjs/common';
 import { AgentStreamingController } from '../agent-streaming.controller';
 import { AgentStreamingService } from '../agent-streaming.service';
 import { LoggerService } from '../../../logger/logger.service';
@@ -26,6 +26,8 @@ describe('AgentStreamingController', () => {
     cancelTask: jest.fn(),
     issueStreamTicket: jest.fn(),
     createTask: jest.fn(),
+    updateTaskStatus: jest.fn(),
+    deleteTask: jest.fn(),
     // The agent run starts in the background; with no task it stops at once
     getTask: jest.fn(),
   };
@@ -74,6 +76,7 @@ describe('AgentStreamingController', () => {
 
     controller = module.get(AgentStreamingController);
     taskManagementService.createTask.mockResolvedValue({ taskId: 'task-1' });
+    taskManagementService.updateTaskStatus.mockResolvedValue(undefined);
     chatService.addMessage.mockResolvedValue({ success: true });
     prisma.chatHistory.findFirst.mockResolvedValue(null);
     checkpointer.getTuple.mockResolvedValue(undefined);
@@ -251,6 +254,58 @@ describe('AgentStreamingController', () => {
           session_id: SESSION_ID,
         }),
       );
+    });
+
+    describe('a chat that already has a run', () => {
+      const CONFLICT = {
+        message: 'Curri is still working on this chat.',
+        code: 'CHAT_RUN_ACTIVE',
+      };
+
+      beforeEach(() => {
+        prisma.chatSession.findUnique.mockResolvedValue({
+          id: SESSION_ID,
+          auth0_user_id: CALLER,
+          active_context: { cvId: 'cv-old' },
+          active_context_updated_at: new Date('2026-10-01T00:00:00Z'),
+        });
+      });
+
+      it('is a 409 CHAT_RUN_ACTIVE that saves no message, file or context', async () => {
+        taskManagementService.createTask.mockRejectedValue(
+          new ConflictException(CONFLICT),
+        );
+
+        const error = await controller
+          .createTask(
+            request(CALLER),
+            { ...invoke },
+            { files: [upload('a.png')] },
+          )
+          .catch((thrown: unknown) => thrown);
+
+        expect(error).toBeInstanceOf(ConflictException);
+        expect((error as ConflictException).getResponse()).toEqual(CONFLICT);
+        expect(chatService.addMessage).not.toHaveBeenCalled();
+        expect(
+          agentStreamingService.handleChatAttachment,
+        ).not.toHaveBeenCalled();
+        expect(prisma.chatSession.update).not.toHaveBeenCalled();
+      });
+
+      it('marks the task failed and removes it when the message cannot be saved', async () => {
+        chatService.addMessage.mockRejectedValue(new Error('database down'));
+
+        await expect(
+          controller.createTask(request(CALLER), { ...invoke }),
+        ).rejects.toThrow('database down');
+
+        expect(taskManagementService.updateTaskStatus).toHaveBeenCalledWith(
+          'task-1',
+          'failed',
+        );
+        expect(taskManagementService.deleteTask).toHaveBeenCalledWith('task-1');
+      });
     });
 
     it('creates a session the caller names for the first time', async () => {

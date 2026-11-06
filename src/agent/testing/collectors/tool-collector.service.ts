@@ -118,7 +118,6 @@ export class ToolCollectorService {
       const templateDesignerTools = TemplateDesignerToolkit.createTools(
         this.templatesService,
         this.MOCK_USER_ID,
-        this.thumbnailDebounceService,
       );
 
       categories.push({

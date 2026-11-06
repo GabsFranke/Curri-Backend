@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { TaskManagementService } from './task-management.service';
 import type { PrismaService } from 'src/database/prisma.service';
 import type { LoggerService } from 'src/logger/logger.service';
@@ -171,6 +171,52 @@ describe('TaskManagementService', () => {
       expect(leaseMs).toBeLessThanOrEqual(60_000);
     });
 
+    it('sweeps the lapsed active rows of its own chat before it creates the task', async () => {
+      prisma.agentTask.create.mockResolvedValue(row({}, { status: 'pending' }));
+
+      await service.createTask('user-1', { session_id: 'session-1' });
+
+      expect(prisma.agentTask.updateMany).toHaveBeenCalledWith({
+        where: {
+          session_id: 'session-1',
+          status: { in: ['pending', 'running'] },
+          OR: [
+            { lease_expires_at: null },
+            { lease_expires_at: { lt: expect.any(Date) } },
+          ],
+        },
+        data: { status: 'interrupted' },
+      });
+      expect(
+        prisma.agentTask.updateMany.mock.invocationCallOrder[0],
+      ).toBeLessThan(prisma.agentTask.create.mock.invocationCallOrder[0]);
+    });
+
+    it('is a 409 CHAT_RUN_ACTIVE when the chat has an active run, and tracks nothing', async () => {
+      prisma.agentTask.create.mockRejectedValue(
+        Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }),
+      );
+
+      const error = await service
+        .createTask('user-1', { session_id: 'session-1' })
+        .catch((thrown: unknown) => thrown);
+
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as ConflictException).getResponse()).toEqual({
+        message: 'Curri is still working on this chat.',
+        code: 'CHAT_RUN_ACTIVE',
+      });
+      expect(eventLog.track).not.toHaveBeenCalled();
+    });
+
+    it('does not turn another database error into a conflict', async () => {
+      prisma.agentTask.create.mockRejectedValue(new Error('connection lost'));
+
+      await expect(
+        service.createTask('user-1', { session_id: 'session-1' }),
+      ).rejects.toThrow('connection lost');
+    });
+
     it('writes running only over a pending row, and leaves a cancelled task as it is', async () => {
       prisma.agentTask.create.mockResolvedValue(row({}, { status: 'pending' }));
       const task = await service.createTask('user-1', {
@@ -230,8 +276,9 @@ describe('TaskManagementService', () => {
       await service.beforeApplicationShutdown();
 
       expect(eventLog.flush).toHaveBeenCalledTimes(1);
+      // The last call: creating the task swept its chat first
       expect(eventLog.flush.mock.invocationCallOrder[0]).toBeLessThan(
-        prisma.agentTask.updateMany.mock.invocationCallOrder[0],
+        prisma.agentTask.updateMany.mock.invocationCallOrder.at(-1)!,
       );
     });
   });

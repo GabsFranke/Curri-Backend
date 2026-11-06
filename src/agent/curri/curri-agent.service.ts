@@ -371,7 +371,6 @@ export class CurriAgentService {
     const templateTools = TemplateDesignerToolkit.createTools(
       this.templatesService,
       userId,
-      this.thumbnailDebounceService,
       this.cvOperationQueue,
     );
 

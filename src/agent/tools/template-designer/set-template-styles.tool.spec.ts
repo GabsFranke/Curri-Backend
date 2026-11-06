@@ -8,14 +8,12 @@ describe('SetTemplateStylesTool', () => {
       assertCanReadTemplate: jest.fn().mockResolvedValue(undefined),
       setTemplateStyles: jest.fn().mockResolvedValue(['modern']),
     };
-    const thumbnails = { scheduleTemplateThumbnailGeneration: jest.fn() };
     const tool = new SetTemplateStylesTool(
       templatesService as never,
       'user-1',
-      thumbnails as never,
       queue,
     );
-    return { tool, templatesService, thumbnails };
+    return { tool, templatesService };
   };
   const input = { template_id: templateId, style_names: ['modern'] };
 
@@ -65,15 +63,5 @@ describe('SetTemplateStylesTool', () => {
     await tool.invoke(input);
 
     expect(templatesService.setTemplateStyles).toHaveBeenCalledTimes(1);
-  });
-
-  it('schedules no thumbnail or check: style tags do not change the look', async () => {
-    const { tool, thumbnails } = build();
-
-    await tool.invoke(input);
-
-    expect(
-      thumbnails.scheduleTemplateThumbnailGeneration,
-    ).not.toHaveBeenCalled();
   });
 });

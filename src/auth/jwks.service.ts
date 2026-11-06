@@ -11,6 +11,7 @@ import { LoggerService } from 'src/logger/logger.service';
 export class JwksService implements OnModuleInit {
   private client: jwksClient.JwksClient;
   private jwksUri: string;
+  private readonly knownKids = new Set<string>();
 
   constructor(
     private configService: ConfigService,
@@ -49,6 +50,11 @@ export class JwksService implements OnModuleInit {
         // this.logger.debug(
         //   `Successfully pre-fetched ${keys.length} keys from JWKS URI.`,
         // );
+        for (const key of keys as Array<{ kid?: unknown }>) {
+          if (typeof key.kid === 'string') {
+            this.knownKids.add(key.kid);
+          }
+        }
       } else if (Array.isArray(keys)) {
         // It's an array but empty
         this.logger.warn(
@@ -75,10 +81,21 @@ export class JwksService implements OnModuleInit {
     }
   }
 
+  /**
+   * Whether this key id came from a real fetch. An unknown id makes
+   * `getSigningKey` fetch from Auth0, so code that runs on public routes asks
+   * here first: forged tokens with random ids must not turn into requests to
+   * Auth0, where they could get real logins throttled.
+   */
+  isKnownKey(kid: string): boolean {
+    return this.knownKids.has(kid);
+  }
+
   async getSigningKey(kid: string): Promise<string> {
     // this.logger.debug(`Fetching signing key for KID: ${kid}`);
     try {
       const key = await this.client.getSigningKey(kid);
+      this.knownKids.add(kid);
       return key.getPublicKey();
     } catch (error) {
       if (error instanceof Error) {

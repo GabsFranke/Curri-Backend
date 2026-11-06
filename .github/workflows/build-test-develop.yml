@@ -20,6 +20,22 @@ jobs:
       github.event.pull_request.head.repo.full_name != github.repository ||
       !contains(fromJSON('["develop","main","staging"]'), github.head_ref)
     runs-on: ubuntu-latest
+    services:
+      # The throwaway database every *.db-spec.ts suite insists on (port 5899,
+      # database curri_jobs_test)
+      postgres:
+        image: ankane/pgvector
+        env:
+          POSTGRES_USER: curri
+          POSTGRES_PASSWORD: curri
+          POSTGRES_DB: curri_jobs_test
+        ports:
+          - 5899:5432
+        options: >-
+          --health-cmd "pg_isready -U curri -d curri_jobs_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout Backend Code
         uses: actions/checkout@v4
@@ -48,3 +64,29 @@ jobs:
         run: npm run test:chrome
         env:
           NODE_OPTIONS: --no-inspect
+
+      # Real-database specs, which the default suite does not match (*.db-spec.ts).
+      # Every suite reads its own URL variable, all pointing at the one database.
+      - name: Migrate the Test Database
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
+
+      - name: Test Backend Against the Database
+        run: >-
+          node --experimental-vm-modules ./node_modules/jest/bin/jest.js
+          --testRegex='\.db-spec\.ts$' --runInBand --coverage=false
+        env:
+          NODE_OPTIONS: --no-inspect
+          BILLING_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
+          BLOG_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
+          CV_BULK_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
+          JOBS_BOARD_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
+          JOBS_BOARDS_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
+          JOBS_FEED_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
+          JOBS_RUNS_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
+          PHOTO_EXPORT_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
+          PROFILE_EMBEDDINGS_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
+          TASK_MANAGEMENT_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
+          TEMPLATE_STYLES_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
+          USERS_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test

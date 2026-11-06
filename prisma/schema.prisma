@@ -608,6 +608,9 @@ model AgentTask {
 
   // Raw SQL (migration 20261105180000): partial index agent_tasks_active_lease_idx
   // (lease_expires_at) WHERE status IN ('pending', 'running').
+  // Raw SQL (migration 20261106090000): unique partial index
+  // agent_tasks_one_active_per_session_idx (session_id) WHERE status IN
+  // ('pending', 'running'), one active run per chat.
   @@index([auth0_user_id])
   @@index([session_id]) // Add index for session_id
   @@map("agent_tasks")

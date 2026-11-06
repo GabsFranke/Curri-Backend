@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'crypto';
 import {
   BeforeApplicationShutdown,
+  ConflictException,
   Injectable,
   NotFoundException,
   OnModuleDestroy,
@@ -33,6 +34,13 @@ const STATUS_CHECK_MS = 2_000;
 const SWEEP_MS = 30_000;
 const CLEANUP_MS = 30 * 60_000;
 const STREAM_TICKET_MS = 60_000;
+
+/** Prisma `P2002`: a unique constraint rejected the write. */
+const isUniqueViolation = (error: unknown): boolean =>
+  typeof error === 'object' &&
+  error !== null &&
+  'code' in error &&
+  error.code === 'P2002';
 
 const hashTicket = (ticket: string): string =>
   createHash('sha256').update(ticket).digest('hex');
@@ -79,6 +87,12 @@ export class TaskManagementService
     return [...this.activeTasks.values()].filter((t) => isActive(t.status));
   }
 
+  /**
+   * One active run per chat: a second one, from another tab or device, would
+   * write to the same LangGraph thread. The partial unique index on
+   * `session_id` refuses it, and a run whose lease has lapsed is swept first,
+   * so a crash does not block the chat until the next sweep.
+   */
   async createTask(
     auth0UserId: string,
     payload?: Prisma.JsonObject,
@@ -106,9 +120,24 @@ export class TaskManagementService
       data.session_id = sessionId;
     }
 
-    const dbTask = await this.prisma.agentTask.create({
-      data: data as unknown as Prisma.AgentTaskCreateInput,
-    });
+    if (sessionId) {
+      await this.sweepLapsedTasks(sessionId);
+    }
+
+    let dbTask;
+    try {
+      dbTask = await this.prisma.agentTask.create({
+        data: data as unknown as Prisma.AgentTaskCreateInput,
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException({
+          message: 'Curri is still working on this chat.',
+          code: 'CHAT_RUN_ACTIVE',
+        });
+      }
+      throw error;
+    }
 
     const abortController = new AbortController();
     const stream = new TaskEventStream();
@@ -352,11 +381,15 @@ export class TaskManagementService
     }
   }
 
-  /** Marks active tasks with a missing or lapsed lease `interrupted`. */
-  async sweepLapsedTasks() {
+  /**
+   * Marks active tasks with a missing or lapsed lease `interrupted`, those of
+   * one chat or all.
+   */
+  async sweepLapsedTasks(sessionId?: string) {
     try {
       const { count } = await this.prisma.agentTask.updateMany({
         where: {
+          ...(sessionId ? { session_id: sessionId } : {}),
           status: { in: ACTIVE },
           OR: [
             { lease_expires_at: null },

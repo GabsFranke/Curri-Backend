@@ -5,7 +5,7 @@
  * and leaves the account in place.
  *
  * Not part of the default suite (the file name does not end in `.spec.ts`), and
- * not run in CI. Run it against the throwaway database only:
+ * run by its own CI step. Run it against the throwaway database only:
  *
  *   USERS_TEST_DATABASE_URL=postgresql://curri:curri@localhost:5899/curri_jobs_test \
  *     npx jest --testRegex='users\.delete-account\.db-spec\.ts$' --coverage=false --runInBand

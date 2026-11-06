@@ -1,7 +1,6 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { TemplatesService } from '../../../cv/templates.service';
-import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { LoggerService } from '../../../logger/logger.service';
 import { AgentState } from '../../types/agent-state';
@@ -22,7 +21,6 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
   constructor(
     protected templatesService: TemplatesService,
     protected auth0UserId: string,
-    protected thumbnailDebounceService: ThumbnailDebounceService,
     config: {
       name: string;
       description: string;

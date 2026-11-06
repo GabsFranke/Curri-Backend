@@ -7,7 +7,7 @@
  * shutdown, and the owner aborting a run whose row ended elsewhere.
  *
  * Not part of the default suite (the file name does not end in
- * `.spec.ts`), and not run in CI. Run it against the throwaway database only:
+ * `.spec.ts`), and run by its own CI step. Run it against the throwaway database only:
  *
  *   TASK_MANAGEMENT_TEST_DATABASE_URL=postgresql://curri:curri@localhost:5899/curri_jobs_test \
  *     npx jest src/task-management --testRegex='db-spec\.ts$' --coverage=false --runInBand
@@ -16,7 +16,7 @@
  * afterwards.
  */
 import { createHash, randomUUID } from 'crypto';
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { prismaAdapter } from '../database/prisma-adapter';
 import type { PrismaService } from '../database/prisma.service';
@@ -86,6 +86,14 @@ describe('task management across instances (real database)', () => {
     return { id, sessionId: session.id };
   }
 
+  /** The same user in another chat: a chat has one active run at a time. */
+  async function anotherChat(user: { id: string; sessionId: string }) {
+    const session = await client.chatSession.create({
+      data: { auth0_user_id: user.id },
+    });
+    return { id: user.id, sessionId: session.id };
+  }
+
   /** A running task started on `instance`. */
   async function startTask(
     instance: TaskManagementService,
@@ -122,10 +130,11 @@ describe('task management across instances (real database)', () => {
   it('sweeps a lapsed lease and a missing lease to interrupted, and leaves a live one', async () => {
     const user = await createUser();
     const make = async (lease: Date | null, status = 'running') => {
+      const chat = await anotherChat(user);
       const row = await client.agentTask.create({
         data: {
           auth0_user_id: user.id,
-          session_id: user.sessionId,
+          session_id: chat.sessionId,
           status,
           lease_expires_at: lease,
         },
@@ -246,7 +255,7 @@ describe('task management across instances (real database)', () => {
   it('renews the lease of a running task, and not one that ended', async () => {
     const user = await createUser();
     const running = await startTask(instanceA, user);
-    const cancelled = await startTask(instanceA, user);
+    const cancelled = await startTask(instanceA, await anotherChat(user));
     await instanceB.cancelTask(cancelled.taskId, user.id);
     const soon = new Date(Date.now() + 5000);
     await client.agentTask.updateMany({
@@ -288,7 +297,7 @@ describe('task management across instances (real database)', () => {
     it('is refused when wrong, expired, or for another task', async () => {
       const user = await createUser();
       const task = await startTask(instanceA, user);
-      const other = await startTask(instanceA, user);
+      const other = await startTask(instanceA, await anotherChat(user));
       const ticket = await instanceA.issueStreamTicket(task.taskId, user.id);
 
       expect(await instanceB.acceptsStreamTicket(task.taskId, 'nope')).toBe(
@@ -343,10 +352,10 @@ describe('task management across instances (real database)', () => {
   it('marks local tasks interrupted and aborts them at shutdown, and only those', async () => {
     const user = await createUser();
     const first = await startTask(instanceA, user);
-    const second = await startTask(instanceA, user);
-    const finished = await startTask(instanceA, user);
+    const second = await startTask(instanceA, await anotherChat(user));
+    const finished = await startTask(instanceA, await anotherChat(user));
     await instanceA.updateTaskStatus(finished.taskId, 'completed');
-    const remote = await startTask(instanceB, user);
+    const remote = await startTask(instanceB, await anotherChat(user));
 
     await instanceA.beforeApplicationShutdown();
 
@@ -373,5 +382,135 @@ describe('task management across instances (real database)', () => {
 
     expect(task.abortController.signal.aborted).toBe(true);
     expect(task.abortController.signal.reason).toBe('LEASE_LOST');
+  });
+
+  describe('one active run per chat', () => {
+    const conflict = {
+      message: 'Curri is still working on this chat.',
+      code: 'CHAT_RUN_ACTIVE',
+    };
+
+    it('lets one of two concurrent creates through and refuses the other', async () => {
+      const user = await createUser();
+
+      const results = await Promise.allSettled([
+        instanceA.createTask(user.id, { session_id: user.sessionId }),
+        instanceB.createTask(user.id, { session_id: user.sessionId }),
+      ]);
+
+      const created = results.filter((r) => r.status === 'fulfilled');
+      const refused = results.filter((r) => r.status === 'rejected');
+      for (const r of created) {
+        taskIds.push(r.value.taskId);
+      }
+      expect(created).toHaveLength(1);
+      expect(refused).toHaveLength(1);
+      const reason = refused[0].reason as ConflictException;
+      expect(reason).toBeInstanceOf(ConflictException);
+      expect(reason.getResponse()).toEqual(conflict);
+      expect(
+        await client.agentTask.count({
+          where: { session_id: user.sessionId },
+        }),
+      ).toBe(1);
+    });
+
+    it('refuses a second run while the first is pending or running', async () => {
+      const user = await createUser();
+      const first = await instanceA.createTask(user.id, {
+        session_id: user.sessionId,
+      });
+      taskIds.push(first.taskId);
+
+      await expect(
+        instanceB.createTask(user.id, { session_id: user.sessionId }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      await instanceA.updateTaskStatus(first.taskId, 'running');
+
+      await expect(
+        instanceB.createTask(user.id, { session_id: user.sessionId }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('is not blocked by a run whose lease has lapsed, which becomes interrupted', async () => {
+      const user = await createUser();
+      const crashed = await startTask(instanceA, user);
+      await lapseLease(crashed.taskId);
+
+      const next = await instanceB.createTask(user.id, {
+        session_id: user.sessionId,
+      });
+      taskIds.push(next.taskId);
+
+      expect((await rowOf(crashed.taskId)).status).toBe('interrupted');
+      expect((await rowOf(next.taskId)).status).toBe('pending');
+    });
+
+    it('is not blocked by a run with no lease at all', async () => {
+      const user = await createUser();
+      const old = await client.agentTask.create({
+        data: {
+          auth0_user_id: user.id,
+          session_id: user.sessionId,
+          status: 'running',
+          lease_expires_at: null,
+        },
+      });
+      taskIds.push(old.id);
+
+      const next = await instanceA.createTask(user.id, {
+        session_id: user.sessionId,
+      });
+      taskIds.push(next.taskId);
+
+      expect((await rowOf(old.id)).status).toBe('interrupted');
+    });
+
+    it.each(['completed', 'failed', 'cancelled', 'interrupted'] as const)(
+      'is not blocked by a %s run',
+      async (status) => {
+        const user = await createUser();
+        const first = await startTask(instanceA, user);
+        await instanceA.updateTaskStatus(first.taskId, status);
+
+        const next = await instanceB.createTask(user.id, {
+          session_id: user.sessionId,
+        });
+        taskIds.push(next.taskId);
+
+        expect((await rowOf(next.taskId)).status).toBe('pending');
+        expect((await rowOf(first.taskId)).status).toBe(status);
+      },
+    );
+
+    it('sweeps only the chat it creates in', async () => {
+      const user = await createUser();
+      const live = await startTask(instanceA, user);
+      const otherChat = await anotherChat(user);
+      const lapsedElsewhere = await startTask(instanceA, otherChat);
+      await lapseLease(lapsedElsewhere.taskId);
+
+      const next = await instanceB.createTask(user.id, {
+        session_id: await anotherChat(user).then((c) => c.sessionId),
+      });
+      taskIds.push(next.taskId);
+
+      expect((await rowOf(live.taskId)).status).toBe('running');
+      // Another chat's lapsed row is left for the periodic sweep
+      expect((await rowOf(lapsedElsewhere.taskId)).status).toBe('running');
+    });
+
+    it('lets another chat of the same user, and another user, run at once', async () => {
+      const user = await createUser();
+      const stranger = await createUser();
+      await startTask(instanceA, user);
+
+      const sameUser = await startTask(instanceB, await anotherChat(user));
+      const otherUser = await startTask(instanceB, stranger);
+
+      expect((await rowOf(sameUser.taskId)).status).toBe('running');
+      expect((await rowOf(otherUser.taskId)).status).toBe('running');
+    });
   });
 });

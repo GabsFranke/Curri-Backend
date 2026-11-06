@@ -17,13 +17,8 @@ describe('CreateTemplateTool', () => {
         .mockResolvedValue({ id: OPEN_TEMPLATE, name: 'Navy' }),
       setTemplateStyles: jest.fn(),
     };
-    const thumbnails = { scheduleTemplateThumbnailGeneration: jest.fn() };
-    const tool = new CreateTemplateTool(
-      templatesService as never,
-      'user-1',
-      thumbnails as never,
-    );
-    return { tool, templatesService, thumbnails };
+    const tool = new CreateTemplateTool(templatesService as never, 'user-1');
+    return { tool, templatesService };
   };
 
   /** What a chat on a CV (or with a template already made) hands the tool. */
@@ -118,16 +113,5 @@ describe('CreateTemplateTool', () => {
 
     expect(result).toContain('You can only update your own templates');
     expect(templatesService.createTemplate).not.toHaveBeenCalled();
-  });
-
-  it('schedules no thumbnail or check, which would replace the one a file write scheduled', async () => {
-    const { tool, thumbnails } = build();
-
-    await tool.invoke(input);
-    await tool.invoke({ ...input, template_id: OPEN_TEMPLATE });
-
-    expect(
-      thumbnails.scheduleTemplateThumbnailGeneration,
-    ).not.toHaveBeenCalled();
   });
 });
