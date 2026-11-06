@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { InternalServerErrorException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
+import { BrowserPoolService } from './browser-pool.service';
 import { LoggerService } from '../logger/logger.service';
 import { StyleGenerationService } from './style-generation.service';
 import * as puppeteer from 'puppeteer';
@@ -11,6 +12,7 @@ jest.mock('puppeteer');
 jest.mock('sharp');
 
 describe('ThumbnailGenerationService', () => {
+  let module: TestingModule;
   let service: ThumbnailGenerationService;
   let configService: jest.Mocked<ConfigService>;
   let loggerService: jest.Mocked<LoggerService>;
@@ -56,9 +58,11 @@ describe('ThumbnailGenerationService', () => {
       isValidStyleVariables: jest.fn(),
     };
 
-    const module: TestingModule = await Test.createTestingModule({
+    module = await Test.createTestingModule({
       providers: [
         ThumbnailGenerationService,
+        // The real pool over the mocked puppeteer: these tests also cover it.
+        BrowserPoolService,
         {
           provide: ConfigService,
           useValue: mockConfig,
@@ -82,7 +86,8 @@ describe('ThumbnailGenerationService', () => {
     styleGenerationService = module.get(StyleGenerationService);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await module.close();
     jest.clearAllMocks();
   });
 
@@ -93,20 +98,34 @@ describe('ThumbnailGenerationService', () => {
   describe('generateThumbnail', () => {
     let mockBrowser: jest.Mocked<puppeteer.Browser>;
     let mockPage: jest.Mocked<puppeteer.Page>;
+    let mockContext: { newPage: jest.Mock; close: jest.Mock };
     let mockSharpInstance: any;
 
     beforeEach(() => {
       mockPage = {
+        setJavaScriptEnabled: jest.fn().mockResolvedValue(undefined),
+        setOfflineMode: jest.fn().mockResolvedValue(undefined),
+        setRequestInterception: jest.fn().mockResolvedValue(undefined),
+        on: jest.fn(),
         setViewport: jest.fn().mockResolvedValue(undefined),
         setContent: jest.fn().mockResolvedValue(undefined),
         emulateMediaType: jest.fn().mockResolvedValue(undefined),
         evaluate: jest.fn().mockResolvedValue(undefined),
         screenshot: jest.fn().mockResolvedValue(Buffer.from('mock-screenshot')),
+        close: jest.fn().mockResolvedValue(undefined),
       } as any;
 
-      mockBrowser = {
+      mockContext = {
         newPage: jest.fn().mockResolvedValue(mockPage),
         close: jest.fn().mockResolvedValue(undefined),
+      };
+      mockBrowser = {
+        connected: true,
+        createBrowserContext: jest.fn().mockResolvedValue(mockContext),
+        process: jest.fn().mockReturnValue(null),
+        close: jest.fn().mockResolvedValue(undefined),
+        on: jest.fn(),
+        off: jest.fn(),
       } as any;
 
       (puppeteer.launch as jest.Mock).mockResolvedValue(mockBrowser);
@@ -146,7 +165,23 @@ describe('ThumbnailGenerationService', () => {
         height: 1123,
         deviceScaleFactor: 2,
       });
-      expect(mockBrowser.close).toHaveBeenCalled();
+      expect(mockContext.close).toHaveBeenCalled();
+    });
+
+    it('locks the page down before loading the template', async () => {
+      await service.generateThumbnail(
+        mockHtmlContent,
+        mockStyleVariables,
+        mockBaseCss,
+      );
+
+      expect(mockPage.setJavaScriptEnabled).toHaveBeenCalledWith(false);
+      expect(mockPage.setOfflineMode).toHaveBeenCalledWith(true);
+      expect(mockPage.setRequestInterception).toHaveBeenCalledWith(true);
+      expect(mockPage.on).toHaveBeenCalledWith('request', expect.any(Function));
+      expect(
+        mockPage.setRequestInterception.mock.invocationCallOrder[0],
+      ).toBeLessThan(mockPage.setContent.mock.invocationCallOrder[0]);
     });
 
     it('should use custom executable path if provided', async () => {
@@ -250,7 +285,7 @@ describe('ThumbnailGenerationService', () => {
       expect(mockSharpInstance.jpeg).not.toHaveBeenCalled();
     });
 
-    it('should close browser even if error occurs', async () => {
+    it('should close the page even if error occurs', async () => {
       mockPage.screenshot.mockRejectedValue(new Error('Screenshot failed'));
 
       await expect(
@@ -261,7 +296,7 @@ describe('ThumbnailGenerationService', () => {
         ),
       ).rejects.toThrow(InternalServerErrorException);
 
-      expect(mockBrowser.close).toHaveBeenCalled();
+      expect(mockContext.close).toHaveBeenCalled();
     });
 
     it('should throw InternalServerErrorException on puppeteer error', async () => {
@@ -297,7 +332,7 @@ describe('ThumbnailGenerationService', () => {
         ),
       ).rejects.toThrow(InternalServerErrorException);
 
-      expect(mockBrowser.close).toHaveBeenCalled();
+      expect(mockContext.close).toHaveBeenCalled();
     });
 
     it('should set content with optimized rendering styles', async () => {

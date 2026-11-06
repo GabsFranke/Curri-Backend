@@ -58,7 +58,7 @@ describe('CssValidationService', () => {
       expect(result.errors).toHaveLength(0);
     });
 
-    it('should fail validation for hardcoded hex color', () => {
+    it('should warn, not fail, for a hardcoded hex color', () => {
       const css = `
         .header {
           color: #ff0000;
@@ -67,13 +67,15 @@ describe('CssValidationService', () => {
 
       const result = service.validateCss(css, mockStyleVariables);
 
-      expect(result.isValid).toBe(false);
-      expect(result.errors).toHaveLength(1);
-      expect(result.errors[0].code).toBe('HARDCODED_COLOR');
-      expect(result.errors[0].message).toContain('#ff0000');
+      expect(result.isValid).toBe(true);
+      expect(result.errors).toHaveLength(0);
+      const warning = result.warnings!.find((w) => w.includes('hardcoded'));
+      expect(warning).toContain('1 hardcoded color value');
+      expect(warning).toContain('color: #ff0000');
+      expect(warning).toContain('style panel cannot control');
     });
 
-    it('should fail validation for hardcoded rgb color', () => {
+    it('should warn, not fail, for a hardcoded rgb color', () => {
       const css = `
         .header {
           background: rgb(255, 0, 0);
@@ -82,12 +84,13 @@ describe('CssValidationService', () => {
 
       const result = service.validateCss(css, mockStyleVariables);
 
-      expect(result.isValid).toBe(false);
-      expect(result.errors).toHaveLength(1);
-      expect(result.errors[0].code).toBe('HARDCODED_COLOR');
+      expect(result.isValid).toBe(true);
+      expect(result.warnings!.some((w) => w.includes('hardcoded color'))).toBe(
+        true,
+      );
     });
 
-    it('should fail validation for hardcoded size values', () => {
+    it('should warn once for all hardcoded sizes, with a count and examples', () => {
       const css = `
         .header {
           padding: 20px;
@@ -97,9 +100,13 @@ describe('CssValidationService', () => {
 
       const result = service.validateCss(css, mockStyleVariables);
 
-      expect(result.isValid).toBe(false);
-      expect(result.errors.length).toBeGreaterThan(0);
-      expect(result.errors.some((e) => e.code === 'HARDCODED_SIZE')).toBe(true);
+      expect(result.isValid).toBe(true);
+      const sizeWarnings = result.warnings!.filter((w) =>
+        w.includes('hardcoded size'),
+      );
+      expect(sizeWarnings).toHaveLength(1);
+      expect(sizeWarnings[0]).toContain('2 hardcoded size values');
+      expect(sizeWarnings[0]).toContain('padding: 20px');
     });
 
     it('should allow hardcoded values in var() fallbacks', () => {
@@ -182,7 +189,7 @@ describe('CssValidationService', () => {
       expect(result.isValid).toBe(true);
     });
 
-    it('should validate multiple errors in same CSS', () => {
+    it('should keep the undefined variable an error next to hardcoded warnings', () => {
       const css = `
         .header {
           color: #ff0000;
@@ -194,17 +201,16 @@ describe('CssValidationService', () => {
       const result = service.validateCss(css, mockStyleVariables);
 
       expect(result.isValid).toBe(false);
-      expect(result.errors.length).toBeGreaterThanOrEqual(3);
-      expect(result.errors.some((e) => e.code === 'HARDCODED_COLOR')).toBe(
+      expect(result.errors.map((e) => e.code)).toEqual(['UNDEFINED_VARIABLE']);
+      expect(result.warnings!.some((w) => w.includes('hardcoded color'))).toBe(
         true,
       );
-      expect(result.errors.some((e) => e.code === 'UNDEFINED_VARIABLE')).toBe(
+      expect(result.warnings!.some((w) => w.includes('hardcoded size'))).toBe(
         true,
       );
-      expect(result.errors.some((e) => e.code === 'HARDCODED_SIZE')).toBe(true);
     });
 
-    it('should not flag hardcoded values for non-size properties', () => {
+    it('should warn about unitless numbers apart from sizes', () => {
       const css = `
         .header {
           z-index: 100;
@@ -214,21 +220,70 @@ describe('CssValidationService', () => {
 
       const result = service.validateCss(css, mockStyleVariables);
 
-      // Should not have HARDCODED_SIZE errors for these properties
-      expect(
-        result.errors.filter((e) => e.code === 'HARDCODED_SIZE'),
-      ).toHaveLength(0);
+      expect(result.errors).toHaveLength(0);
+      expect(result.warnings!.filter((w) => w.includes('hardcoded'))).toEqual([
+        expect.stringContaining('2 hardcoded numeric values'),
+      ]);
+    });
+
+    describe('custom properties the template defines itself', () => {
+      it('accepts var(--ink) when the same CSS defines --ink', () => {
+        const css = `
+          .cv { --ink: #123; }
+          .cv h1 { color: var(--ink); }
+        `;
+        const result = service.validateCss(css, mockStyleVariables);
+
+        expect(result.isValid).toBe(true);
+        expect(result.errors).toEqual([]);
+      });
+
+      it('accepts a property defined later in the file than its use', () => {
+        const css = `
+          h1 { color: var(--ink); }
+          .cv { --ink: #123; }
+        `;
+        expect(service.validateCss(css, mockStyleVariables).isValid).toBe(true);
+      });
+
+      it('accepts a property defined in another stylesheet of the template', () => {
+        const result = service.validateCss(
+          'h2 { color: var(--accent); }',
+          mockStyleVariables,
+          [':root { --accent: tomato; }'],
+        );
+        expect(result.isValid).toBe(true);
+      });
+
+      it('still rejects a property nobody defines', () => {
+        const result = service.validateCss(
+          '.cv { --ink: #123; } h1 { color: var(--inc); }',
+          mockStyleVariables,
+          ['.x { --other: 1; }'],
+        );
+        expect(result.isValid).toBe(false);
+        expect(result.errors[0].code).toBe('UNDEFINED_VARIABLE');
+        expect(result.errors[0].message).toContain('--inc');
+      });
+
+      it('ignores a stylesheet that does not parse', () => {
+        const result = service.validateCss(
+          'h1 { color: var(--ink); }',
+          mockStyleVariables,
+          ['.x { --ink: 1; '],
+        );
+        expect(result.isValid).toBe(false);
+      });
     });
   });
 
-  describe('Property 21: CSS variable enforcement', () => {
+  describe('Property 21: hardcoded values are warnings', () => {
     /**
      * Feature: template-layout-section-architecture, Property 21: CSS variable enforcement
      * For any CSS string containing hardcoded themeable values (colors, sizes) not wrapped in var(),
-     * validation should reject it
-     * Validates: Requirements 5.1
+     * validation passes and warns that the style panel cannot control them
      */
-    it('should reject CSS with hardcoded themeable values', () => {
+    it('should warn about CSS with hardcoded themeable values', () => {
       fc.assert(
         fc.property(
           fc.oneof(
@@ -255,13 +310,12 @@ describe('CssValidationService', () => {
           (css) => {
             const result = service.validateCss(css, mockStyleVariables);
 
-            // Should reject hardcoded values
-            expect(result.isValid).toBe(false);
-            expect(result.errors.length).toBeGreaterThan(0);
+            expect(result.isValid).toBe(true);
+            expect(result.errors).toHaveLength(0);
             expect(
-              result.errors.some(
-                (e) =>
-                  e.code === 'HARDCODED_COLOR' || e.code === 'HARDCODED_SIZE',
+              result.warnings!.some(
+                (w) =>
+                  w.includes('hardcoded color') || w.includes('hardcoded size'),
               ),
             ).toBe(true);
           },
@@ -341,6 +395,40 @@ describe('CssValidationService', () => {
         ),
         { numRuns: 100 },
       );
+    });
+  });
+
+  describe('unsafe CSS', () => {
+    it.each([
+      ['@import', '@import url("https://x.test/a.css");'],
+      ['a remote url', '.a { background: url(https://x.test/a.png); }'],
+      ['an escaped url', '.a { background: \\75rl(https://x.test/a.png); }'],
+      [
+        'a style breakout',
+        '.a { color: var(--colors-primary); } /* </style> */',
+      ],
+    ])('reports %s with code UNSAFE_CSS', (_name, css) => {
+      const result = service.validateCss(css, mockStyleVariables);
+      expect(result.isValid).toBe(false);
+      expect(result.errors.some((e) => e.code === 'UNSAFE_CSS')).toBe(true);
+    });
+
+    it('reports the syntax error too when the CSS does not parse', () => {
+      const result = service.validateCss(
+        '.a { background: url(https://x.test/a.png); } }',
+        mockStyleVariables,
+      );
+      const codes = result.errors.map((e) => e.code);
+      expect(codes).toContain('UNSAFE_CSS');
+      expect(codes).toContain('INVALID_CSS_SYNTAX');
+    });
+
+    it('accepts an inline image and a bullet escape', () => {
+      const result = service.validateCss(
+        '.a { background: url(data:image/png;base64,AA); } .b::before { content: "\\2022"; }',
+        mockStyleVariables,
+      );
+      expect(result.errors.filter((e) => e.code === 'UNSAFE_CSS')).toEqual([]);
     });
   });
 });

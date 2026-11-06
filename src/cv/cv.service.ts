@@ -5,6 +5,7 @@ import {
   Inject,
   HttpException,
   ConflictException,
+  UnprocessableEntityException,
   forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
@@ -18,6 +19,8 @@ import { StyleGenerationService } from './style-generation.service';
 import { TemplatesService } from './templates.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
+import { UserPhotoService, withPhoto } from './user-photo.service';
+import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 import {
   PaginatedCvMetadataListDto,
   UpdateCvMetadataDto,
@@ -31,7 +34,7 @@ import {
 import { merge } from 'lodash';
 import type { DeepPartial } from 'src/common/types/deep-partial.type';
 import { LoggerService } from '../logger/logger.service';
-import { HandlebarsService } from './handlebars.service';
+import { HandlebarsService, RenderLimitError } from './handlebars.service';
 import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
 import {
   CV_THUMBNAIL_CACHE_CONTROL,
@@ -84,16 +87,27 @@ export class CvService {
     private readonly thumbnailGenerationService: ThumbnailGenerationService,
     @Inject(forwardRef(() => ThumbnailDebounceService))
     private readonly thumbnailDebounceService: ThumbnailDebounceService,
+    private readonly userPhotoService: UserPhotoService,
   ) {}
 
   compileHtmlWithData(
     templateHtml: string,
     cvData: Record<string, unknown>,
-  ): Result<string, InternalServerErrorException> {
+  ): Result<string, HttpException> {
     try {
       const finalHtml = this.handlebarsService.compile(templateHtml, cvData);
       return success(finalHtml);
     } catch (error) {
+      // The page asks for too much work: the user can shorten the CV
+      if (error instanceof RenderLimitError) {
+        this.logger.warn(error.message);
+        return failure(
+          new UnprocessableEntityException({
+            message: error.message,
+            code: 'TEMPLATE_RENDER_FAILED',
+          }),
+        );
+      }
       let errorMessage = 'Could not compile CV template.';
       let errorStack: string | undefined;
 
@@ -115,6 +129,37 @@ export class CvService {
       this.logger.error(errorMessage, errorStack);
       return failure(new InternalServerErrorException(errorMessage));
     }
+  }
+
+  /**
+   * Compiles with the CV's photo (its own, else the profile's), read only when
+   * the page shows a photo spot (a first compile with the placeholder tells).
+   * A CV without a photo gets the placeholder result. `usesPhoto` says a
+   * photo was printed.
+   * @throws when the photo file cannot be read; callers decide what that means.
+   */
+  private async compileWithUserPhoto(
+    auth0_user_id: string,
+    cvId: string,
+    templateHtml: string,
+    data: Record<string, unknown>,
+  ): Promise<Result<{ html: string; usesPhoto: boolean }, HttpException>> {
+    const placeholder = this.compileHtmlWithData(
+      templateHtml,
+      withPhoto(data, null),
+    );
+    if (!placeholder.success) return placeholder;
+    const plain = { html: placeholder.data, usesPhoto: false };
+    if (!plain.html.includes(PLACEHOLDER_PHOTO)) return success(plain);
+    const photo = await this.userPhotoService.dataUriFor(auth0_user_id, cvId);
+    if (!photo) return success(plain);
+    const compiled = this.compileHtmlWithData(
+      templateHtml,
+      withPhoto(data, photo),
+    );
+    return compiled.success
+      ? success({ html: compiled.data, usesPhoto: true })
+      : compiled;
   }
 
   async getCvPreviewContent(
@@ -179,12 +224,11 @@ export class CvService {
       `Job context - title: ${job_title}, company: ${company_name}, url: ${job_post_url}`,
     );
     try {
-      const template = await this.templatesService.getTemplateById(template_id);
-      if (!template) {
-        return failure(
-          new NotFoundException(`Template with ID ${template_id} not found.`),
-        );
-      }
+      // Throws NotFound or Forbidden: the catch below turns it into a failure
+      await this.templatesService.assertCanUseTemplate(
+        template_id,
+        auth0_user_id,
+      );
 
       const defaultContent: CvPreviewContentType = {
         about_me: {
@@ -251,25 +295,36 @@ export class CvService {
         });
       }
 
-      const newCv = await this.prisma.cvMetadata.create({
-        data: {
-          auth0_user_id,
-          template_id,
-          cv_name: cv_name || 'Untitled CV',
-          status: 'DRAFT',
-          preview_content: finalContent,
-          job_description: job_description,
-          job_title: job_title,
-          seniority: cvSeniority(job_title),
-          role_category: role_category ?? null,
-          company_name: company_name,
-          job_post_url: job_post_url,
-          is_favorite: false,
-          chat_session_id: chat_session_id,
-          section_visibility: sectionVisibility,
-          section_metadata: finalSectionMetadata,
-        },
-      });
+      // The photo key is read under the user's photo lock: a profile photo
+      // dropped meanwhile is not copied into the new row
+      const newCv = await this.userPhotoService.withPhotoLock(
+        auth0_user_id,
+        async (tx) =>
+          tx.cvMetadata.create({
+            data: {
+              auth0_user_id,
+              template_id,
+              cv_name: cv_name || 'Untitled CV',
+              status: 'DRAFT',
+              preview_content: finalContent,
+              job_description: job_description,
+              job_title: job_title,
+              seniority: cvSeniority(job_title),
+              role_category: role_category ?? null,
+              company_name: company_name,
+              job_post_url: job_post_url,
+              is_favorite: false,
+              chat_session_id: chat_session_id,
+              section_visibility: sectionVisibility,
+              section_metadata: finalSectionMetadata,
+              // Starts from the profile photo, and keeps it if that changes
+              ...(await this.userPhotoService.profileColumns(
+                auth0_user_id,
+                tx,
+              )),
+            },
+          }),
+      );
       this.logger.log(
         `Created new CV with ID: ${newCv.id} for user ${auth0_user_id}`,
       );
@@ -839,6 +894,10 @@ export class CvService {
         sectionVisibility,
       });
     } catch (error) {
+      // A template over the size limit says so (422)
+      if (error instanceof UnprocessableEntityException) {
+        return failure(error);
+      }
       this.logger.error(
         `Error getting merged styles for CV ID ${cvId}: ${
           (error as Error).message
@@ -1167,6 +1226,13 @@ export class CvService {
     return applications.length === 1 ? applications[0].posting_id : null;
   }
 
+  private changedDuringExport(): ConflictException {
+    return new ConflictException({
+      message: 'This CV changed while it was being exported. Try again.',
+      code: 'CV_CHANGED_DURING_EXPORT',
+    });
+  }
+
   async generateAndStorePdf(
     auth0_user_id: string,
     cvId: string,
@@ -1207,21 +1273,62 @@ export class CvService {
         cvMetadata.template_id,
       );
 
-      const cvDataForTemplate = {
-        ...(cvMetadata.preview_content as object),
-        section_visibility: cvMetadata.section_visibility,
-        section_order: cvMetadata.section_order,
-        section_metadata: cvMetadata.section_metadata,
-      };
+      // A CV without a photo of its own prints the profile photo; the export
+      // takes it as its own below, so a later profile change cannot move it
+      const profilePhoto = cvMetadata.photo_storage_key
+        ? null
+        : await this.userPhotoService.profileColumns(auth0_user_id);
 
-      const compileResult = this.compileHtmlWithData(
+      // A failed photo read throws to the catch below: the export must not
+      // print the placeholder in place of the user's photo
+      const compileResult = await this.compileWithUserPhoto(
+        auth0_user_id,
+        cvId,
         composed.html,
-        cvDataForTemplate,
+        {
+          ...(cvMetadata.preview_content as object),
+          section_visibility: cvMetadata.section_visibility,
+          section_order: cvMetadata.section_order,
+          section_metadata: cvMetadata.section_metadata,
+        },
       );
       if (!compileResult.success) {
         return failure(compileResult.error);
       }
-      const finalHtml = compileResult.data;
+      const finalHtml = compileResult.data.html;
+      // Asks the rendered output, so a hidden section or a stale column
+      // cannot give a wrong answer
+      if (finalHtml.includes(PLACEHOLDER_PHOTO)) {
+        return failure(
+          new ConflictException({
+            message:
+              'This template has a photo spot. Add a photo before exporting.',
+            code: 'PHOTO_REQUIRED',
+          }),
+        );
+      }
+
+      // The CV holds the profile photo from here, so a profile change during
+      // the render cannot delete the file this PDF prints. The pin keeps
+      // updated_at, and misses when the CV or the profile photo changed since
+      // they were read.
+      const pinned =
+        compileResult.data.usesPhoto && profilePhoto ? profilePhoto : null;
+      if (pinned) {
+        const pin = await this.prisma.cvMetadata.updateMany({
+          where: {
+            id: cvId,
+            auth0_user_id,
+            updated_at: cvMetadata.updated_at,
+            photo_storage_key: null,
+            app_user: { photo_storage_key: pinned.photo_storage_key },
+          },
+          data: { ...pinned, updated_at: cvMetadata.updated_at },
+        });
+        if (pin.count === 0) {
+          return failure(this.changedDuringExport());
+        }
+      }
 
       // Merge base template styles with CV-specific overrides
       const baseStyles = composed.variables;
@@ -1313,13 +1420,55 @@ export class CvService {
         'application/pdf',
       );
 
-      await this.prisma.cvMetadata.update({
-        where: { id: cvId, auth0_user_id },
+      // A photo change keeps updated_at, so the photo this render printed is
+      // named too
+      const printed = pinned ?? {
+        photo_storage_key: cvMetadata.photo_storage_key,
+        photo_focus:
+          cvMetadata.photo_focus === null
+            ? Prisma.DbNull
+            : cvMetadata.photo_focus,
+      };
+      const previousPdf = cvMetadata.pdf_storage_location_key;
+      const finalized = await this.prisma.cvMetadata.updateMany({
+        where: {
+          id: cvId,
+          auth0_user_id,
+          updated_at: cvMetadata.updated_at,
+          photo_storage_key: printed.photo_storage_key,
+          photo_focus: { equals: printed.photo_focus },
+        },
         data: {
           pdf_storage_location_key: uploadResult.path,
           status: 'FINALIZED',
         },
       });
+      if (finalized.count === 0) {
+        // Changed during the render: this PDF may show a photo the CV no
+        // longer has. A same-name file is the one the row already points to.
+        if (uploadResult.path !== previousPdf) {
+          try {
+            await this.storageService.delete(uploadResult.path);
+          } catch (deleteError) {
+            this.logger.warn(
+              `Could not delete the unused PDF of CV ${cvId} (key: ${uploadResult.path}): ${(deleteError as Error).message}`,
+            );
+          }
+        }
+        return failure(this.changedDuringExport());
+      }
+
+      // The name has the month in it: an export of another month leaves the
+      // older file with no row pointing to it
+      if (previousPdf && previousPdf !== uploadResult.path) {
+        try {
+          await this.storageService.delete(previousPdf);
+        } catch (deleteError) {
+          this.logger.warn(
+            `Could not delete the previous PDF of CV ${cvId} (key: ${previousPdf}): ${(deleteError as Error).message}`,
+          );
+        }
+      }
 
       this.logger.log(
         `PDF generated and stored for CV ID: ${cvId} at ${uploadResult.path}`,
@@ -1470,18 +1619,15 @@ export class CvService {
         );
       }
 
-      if (updateDto.template_id) {
-        // Assuming templatesService.getTemplateById throws NotFoundException or returns null
-        const template = await this.templatesService.getTemplateById(
+      // The template the CV already has is not checked again
+      if (
+        updateDto.template_id &&
+        updateDto.template_id !== existingCv.template_id
+      ) {
+        await this.templatesService.assertCanUseTemplate(
           updateDto.template_id,
+          auth0_user_id,
         );
-        if (!template) {
-          return failure(
-            new NotFoundException(
-              `Template with ID ${updateDto.template_id} not found.`,
-            ),
-          );
-        }
       }
 
       const updatedCv = await this.updateGuardedByRevision(
@@ -1539,17 +1685,15 @@ export class CvService {
         );
       }
 
-      if (updateDto.template_id) {
-        const template = await this.templatesService.getTemplateById(
+      // The template the CV already has is not checked again
+      if (
+        updateDto.template_id &&
+        updateDto.template_id !== existingCv.template_id
+      ) {
+        await this.templatesService.assertCanUseTemplate(
           updateDto.template_id,
+          auth0_user_id,
         );
-        if (!template) {
-          return failure(
-            new NotFoundException(
-              `Template with ID ${updateDto.template_id} not found.`,
-            ),
-          );
-        }
       }
 
       // Build update data object with only provided fields
@@ -1738,6 +1882,12 @@ export class CvService {
         where: { id: cvId, auth0_user_id },
       });
 
+      // The photo file goes with the last CV or profile that uses it
+      await this.userPhotoService.releaseFile(
+        auth0_user_id,
+        cvMetadata.photo_storage_key,
+      );
+
       this.logger.log(`Successfully deleted CV metadata for ID: ${cvId}`);
       return success(undefined); // void success
     } catch (error) {
@@ -1803,17 +1953,11 @@ export class CvService {
         customization.template_id !== existingCv.template_id;
 
       // Validate template switch if provided
-      if (customization.template_id) {
-        const newTemplate = await this.prisma.template.findUnique({
-          where: { id: customization.template_id },
-        });
-        if (!newTemplate) {
-          return failure(
-            new NotFoundException(
-              `Template with ID ${customization.template_id} not found.`,
-            ),
-          );
-        }
+      if (customization.template_id && templateChanging) {
+        await this.templatesService.assertCanUseTemplate(
+          customization.template_id,
+          auth0_user_id,
+        );
       }
 
       const dataToUpdate: Prisma.CvMetadataUpdateInput = {
@@ -1967,41 +2111,57 @@ export class CvService {
         );
       }
 
-      const newCv = await this.prisma.cvMetadata.create({
-        data: {
-          auth0_user_id,
-          template_id: originalCv.template_id,
-          cv_name: `${originalCv.cv_name || 'Untitled CV'} (Copy)`,
-          status: 'DRAFT',
-          preview_content:
-            originalCv.preview_content === null
-              ? Prisma.JsonNull
-              : originalCv.preview_content,
-          job_description: originalCv.job_description,
-          job_title: originalCv.job_title,
-          seniority: originalCv.seniority,
-          role_category: originalCv.role_category,
-          company_name: originalCv.company_name,
-          job_post_url: originalCv.job_post_url,
-          is_favorite: false, // Duplicates are not favorited by default
-          style_overrides:
-            originalCv.style_overrides === null
-              ? Prisma.JsonNull
-              : originalCv.style_overrides,
-          section_visibility:
-            originalCv.section_visibility === null
-              ? Prisma.JsonNull
-              : originalCv.section_visibility,
-          section_order:
-            originalCv.section_order === null
-              ? Prisma.JsonNull
-              : originalCv.section_order,
-          section_metadata:
-            originalCv.section_metadata === null
-              ? Prisma.JsonNull
-              : originalCv.section_metadata,
+      // The photo is read again under the user's photo lock, so a key dropped
+      // since the read above is copied as dropped
+      const newCv = await this.userPhotoService.withPhotoLock(
+        auth0_user_id,
+        async (tx) => {
+          const photo = await tx.cvMetadata.findUnique({
+            where: { id: cvId, auth0_user_id },
+            select: { photo_storage_key: true, photo_focus: true },
+          });
+          return tx.cvMetadata.create({
+            data: {
+              auth0_user_id,
+              template_id: originalCv.template_id,
+              cv_name: `${originalCv.cv_name || 'Untitled CV'} (Copy)`,
+              status: 'DRAFT',
+              preview_content:
+                originalCv.preview_content === null
+                  ? Prisma.JsonNull
+                  : originalCv.preview_content,
+              job_description: originalCv.job_description,
+              job_title: originalCv.job_title,
+              seniority: originalCv.seniority,
+              role_category: originalCv.role_category,
+              company_name: originalCv.company_name,
+              job_post_url: originalCv.job_post_url,
+              is_favorite: false, // Duplicates are not favorited by default
+              style_overrides:
+                originalCv.style_overrides === null
+                  ? Prisma.JsonNull
+                  : originalCv.style_overrides,
+              section_visibility:
+                originalCv.section_visibility === null
+                  ? Prisma.JsonNull
+                  : originalCv.section_visibility,
+              section_order:
+                originalCv.section_order === null
+                  ? Prisma.JsonNull
+                  : originalCv.section_order,
+              section_metadata:
+                originalCv.section_metadata === null
+                  ? Prisma.JsonNull
+                  : originalCv.section_metadata,
+              photo_storage_key: photo?.photo_storage_key ?? null,
+              photo_focus:
+                !photo || photo.photo_focus === null
+                  ? Prisma.DbNull
+                  : photo.photo_focus,
+            },
+          });
         },
-      });
+      );
 
       this.logger.log(
         `Created new CV with ID: ${newCv.id} as a duplicate of ${cvId}`,
@@ -2107,6 +2267,21 @@ export class CvService {
       }
 
       const previousKey = cvWithTemplate.thumbnail_storage_location_key;
+      // The photo this render starts from, to drop it if that changes
+      const profile = await this.prisma.appUser.findUnique({
+        where: { auth0_user_id },
+        select: { photo_storage_key: true, photo_focus: true },
+      });
+      const photoAtStart = {
+        cv: {
+          key: cvWithTemplate.photo_storage_key,
+          focus: cvWithTemplate.photo_focus,
+        },
+        profile: {
+          key: profile?.photo_storage_key ?? null,
+          focus: profile?.photo_focus ?? null,
+        },
+      };
       if (
         options.onlyIfNeeded &&
         (!this.needsThumbnail(
@@ -2125,25 +2300,24 @@ export class CvService {
         cvWithTemplate.template.id,
       );
 
-      // Prepare CV data for template compilation
-      const cvDataForTemplate = {
-        ...(cvWithTemplate.preview_content as object),
-        section_visibility: cvWithTemplate.section_visibility,
-        section_order: cvWithTemplate.section_order,
-        section_metadata: cvWithTemplate.section_metadata,
-      };
-
-      // Compile HTML with CV data
-      const compileResult = this.compileHtmlWithData(
+      // Compile HTML with CV data; a failed photo read fails the generation
+      const compileResult = await this.compileWithUserPhoto(
+        auth0_user_id,
+        cvId,
         composed.html,
-        cvDataForTemplate,
+        {
+          ...(cvWithTemplate.preview_content as object),
+          section_visibility: cvWithTemplate.section_visibility,
+          section_order: cvWithTemplate.section_order,
+          section_metadata: cvWithTemplate.section_metadata,
+        },
       );
 
       if (!compileResult.success) {
         return failure(compileResult.error);
       }
 
-      const compiledHtml = compileResult.data;
+      const compiledHtml = compileResult.data.html;
 
       // Merge base template styles with CV-specific overrides
       const baseStyles = composed.variables;
@@ -2185,16 +2359,17 @@ export class CvService {
       );
 
       // Without touching updated_at (a new thumbnail is not a change to the
-      // CV), and only over the key read above
+      // CV), and only over the key and photo read above
       const saved = await saveCvThumbnailKey(
         this.prisma,
         auth0_user_id,
         cvId,
         uploadResult.url,
         previousKey,
+        photoAtStart,
       );
       if (saved !== 'saved') {
-        // Deleted meanwhile, or another render saved first: drop this file
+        // Deleted meanwhile, its photo changed, or another render saved first: drop this file
         await this.deleteThumbnailFile(auth0_user_id, cvId, uploadResult.url);
         return saved === 'missing'
           ? failure(new NotFoundException(`CV with ID ${cvId} not found.`))

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import * as Handlebars from 'handlebars';
 import { LoggerService } from '../logger/logger.service';
 import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
+import { sanitizeRenderedHtml } from './template-safety';
 
 interface SkillCategory {
   category_name: string;
@@ -9,9 +10,84 @@ interface SkillCategory {
 }
 
 // Sections that keep their place in a template run whatever the CV's
-// section_order says (the header stays where the template puts it). Keep in
-// sync with frontend/lib/handlebars-helpers.ts.
+// section_order says (the header stays where the template puts it).
 const PINNED_SECTIONS = ['about_me'];
+
+// What one render may do. Handlebars runs on the server's only thread, so a
+// template that loops without end would hold every other request. These sit
+// far above a real CV on every seed (a long one reaches 218 iterations and
+// 210 KB of counted output) and low enough to stop in tens of milliseconds.
+export const MAX_RENDER_ITERATIONS = 5000;
+/** Each value counts as it is escaped, and a loop's output once for each loop it sits in. */
+export const MAX_RENDER_COUNTED_OUTPUT = 4 * 1024 * 1024;
+/** The page before it is sanitized. */
+export const MAX_RENDER_OUTPUT = 1024 * 1024;
+
+export class RenderLimitError extends Error {
+  constructor() {
+    super(
+      'This page does too much work to render: its loops run too many times or produce too much HTML. Simplify the template or shorten the content.',
+    );
+    this.name = 'RenderLimitError';
+  }
+}
+
+// The built-in is kept once, so a second HandlebarsService never wraps our own.
+const builtinEach = Handlebars.helpers.each;
+
+// Set only while compile() runs, which is synchronous, so one render can not
+// see another's count. Other users of Handlebars (emails) get the plain built-in.
+let budget: { iterations: number; output: number } | null = null;
+
+function limitedEach(
+  this: unknown,
+  context: unknown,
+  options?: Handlebars.HelperOptions,
+): unknown {
+  if (!budget || !options?.fn) {
+    return builtinEach.call(this, context, options) as unknown;
+  }
+  const used = budget;
+  const fn = options.fn;
+  const counted = function (
+    item: unknown,
+    itemOptions?: Handlebars.RuntimeOptions,
+  ) {
+    if (++used.iterations > MAX_RENDER_ITERATIONS) throw new RenderLimitError();
+    const html: string = fn(item, itemOptions);
+    used.output += html.length;
+    if (used.output > MAX_RENDER_COUNTED_OUTPUT) throw new RenderLimitError();
+    return html;
+  };
+  Object.assign(counted, fn);
+  return builtinEach.call(this, context, {
+    ...options,
+    fn: counted,
+  }) as unknown;
+}
+
+// Escaping a value allocates a new string, so 500 plain {{value}} over one huge
+// string took 3.6 s and 1.1 GB with no loop to count them. Every expression
+// escapes through this one function, which the runtime reads from Utils when a
+// template starts. Handlebars offers no hook for it: a test in
+// render-limits.spec.ts fails if an upgrade stops this taking effect.
+const handlebarsUtils = Handlebars.Utils as unknown as {
+  escapeExpression: (value: unknown) => string;
+};
+const builtinEscape = handlebarsUtils.escapeExpression;
+handlebarsUtils.escapeExpression = (value) => {
+  const escaped = builtinEscape(value);
+  if (budget) {
+    budget.output += escaped.length;
+    if (budget.output > MAX_RENDER_COUNTED_OUTPUT) throw new RenderLimitError();
+  }
+  return escaped;
+};
+
+// Parsing is the slow part of a render and the same sources come back on every
+// edit, so compiled functions are kept (least recently used).
+const MAX_COMPILED = 200;
+const compiled = new Map<string, HandlebarsTemplateDelegate>();
 
 @Injectable()
 export class HandlebarsService {
@@ -22,11 +98,10 @@ export class HandlebarsService {
   }
 
   private registerHandlebarsHelpers() {
-    Handlebars.registerHelper('formatDate', (dateString) => {
-      if (typeof dateString !== 'string' || !dateString) {
-        return '';
-      }
-
+    // One date: "2023" gives "2023", "2023-06" gives "June 2023", "present"
+    // gives "Present". Two dates give a range, "January 2020 - Present". The
+    // zone is UTC so a date never shifts with the server's timezone.
+    const formatDatePart = (dateString: string): string => {
       try {
         // Handle special cases first
         if (dateString.toLowerCase() === 'present') {
@@ -39,7 +114,10 @@ export class HandlebarsService {
           if (isNaN(yearDateObj.getTime())) {
             return dateString; // Return original if it's not a valid year
           }
-          return yearDateObj.toLocaleDateString('en-US', { year: 'numeric' });
+          return yearDateObj.toLocaleDateString('en-US', {
+            year: 'numeric',
+            timeZone: 'UTC',
+          });
         }
 
         // Handle full date strings (e.g., "2023-01-15", "2023-06")
@@ -51,6 +129,7 @@ export class HandlebarsService {
         return dateObj.toLocaleDateString('en-US', {
           month: 'long',
           year: 'numeric',
+          timeZone: 'UTC',
         });
       } catch (e) {
         this.logger.warn(
@@ -60,7 +139,25 @@ export class HandlebarsService {
         );
         return dateString;
       }
-    });
+    };
+
+    // Handlebars passes the options object last, so a second argument that
+    // is not a string means there was no end date.
+    Handlebars.registerHelper(
+      'formatDate',
+      (dateString: unknown, endDateString: unknown) => {
+        if (typeof dateString !== 'string' || !dateString) {
+          return '';
+        }
+        const start = formatDatePart(dateString);
+        if (typeof endDateString === 'string' && endDateString) {
+          return `${start} - ${formatDatePart(endDateString)}`;
+        }
+        return start;
+      },
+    );
+
+    Handlebars.registerHelper('each', limitedEach);
 
     Handlebars.registerHelper('eq', (a, b) => {
       return a === b;
@@ -96,7 +193,9 @@ export class HandlebarsService {
         const hasTechSkills = categorizedSkills.some(
           (category) =>
             category &&
+            typeof category.category_name === 'string' &&
             category.category_name.toLowerCase() !== 'soft skills' &&
+            Array.isArray(category.skill_list) &&
             category.skill_list.length > 0,
         );
         if (hasTechSkills) {
@@ -124,7 +223,18 @@ export class HandlebarsService {
 
         // Check if section has content
         const context = this as Record<string, unknown>;
-        const sectionData = context[sectionKey];
+        let sectionData = context[sectionKey];
+        // A photo alone is not content: an empty about_me stays hidden
+        if (
+          sectionKey === 'about_me' &&
+          typeof sectionData === 'object' &&
+          sectionData !== null &&
+          !Array.isArray(sectionData)
+        ) {
+          sectionData = Object.fromEntries(
+            Object.entries(sectionData).filter(([key]) => key !== 'photo'),
+          );
+        }
 
         const hasContent = (data: unknown): boolean => {
           if (data == null) return false;
@@ -164,15 +274,14 @@ export class HandlebarsService {
           ? (root.section_order as unknown[])
           : [];
         const movable = run.filter((key) => !PINNED_SECTIONS.includes(key));
-        const listed = order.filter(
-          (key, index): key is string =>
-            typeof key === 'string' &&
-            movable.includes(key) &&
-            order.indexOf(key) === index,
-        );
+        const movableSet = new Set(movable);
+        const listed = new Set<string>();
+        for (const key of order) {
+          if (typeof key === 'string' && movableSet.has(key)) listed.add(key);
+        }
         const ordered = [
           ...listed,
-          ...movable.filter((key) => !listed.includes(key)),
+          ...movable.filter((key) => !listed.has(key)),
         ];
         // Pinned sections keep their place in the run, the others fill the rest.
         return run
@@ -276,8 +385,26 @@ export class HandlebarsService {
     this.logger.log('Handlebars helpers registered.');
   }
 
+  // Every server render goes through here, so the output is sanitized here
   compile(template: string, data: unknown): string {
-    const compiledTemplate = Handlebars.compile(template);
-    return compiledTemplate(data);
+    let compiledTemplate = compiled.get(template);
+    if (compiledTemplate) {
+      compiled.delete(template);
+    } else {
+      compiledTemplate = Handlebars.compile(template);
+      if (compiled.size >= MAX_COMPILED) {
+        compiled.delete(compiled.keys().next().value as string);
+      }
+    }
+    compiled.set(template, compiledTemplate);
+    budget = { iterations: 0, output: 0 };
+    let raw: string;
+    try {
+      raw = compiledTemplate(data);
+    } finally {
+      budget = null;
+    }
+    if (raw.length > MAX_RENDER_OUTPUT) throw new RenderLimitError();
+    return sanitizeRenderedHtml(raw);
   }
 }

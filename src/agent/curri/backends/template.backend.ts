@@ -1,4 +1,3 @@
-import { HttpException } from '@nestjs/common';
 import type { Template } from '@prisma/client';
 import type {
   BackendProtocolV2,
@@ -13,16 +12,12 @@ import type {
   WriteResult,
 } from 'deepagents';
 import { PrismaService } from '../../../database/prisma.service';
-import { TemplateLayoutService } from '../../../cv/template-layout.service';
-import { TemplateSectionService } from '../../../cv/template-section.service';
-import { TemplateCssService } from '../../../cv/template-css.service';
+import { TemplateCheckService } from '../../../cv/template-check.service';
+import { formatCheckReport } from '../../../cv/template-check.util';
 import { TemplatePreviewService } from '../../../cv/template-preview.service';
-import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
-import type {
-  StyleVariableSection,
-  StyleVariables,
-} from '../../../cv/style-generation.service';
+import { TemplateWriteService } from '../../../cv/template-write.service';
 import { LoggerService } from '../../../logger/logger.service';
+import { CV_SECTION_KEYS } from '../../../cv/cv-fields';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { UiActionDto } from '../../dto/ui-action.dto';
 import { createUiAction } from '../../dto/ui-action.factory';
@@ -34,20 +29,8 @@ import {
   toSegments,
 } from './virtual-fs.util';
 
-/** The 11 section keys of a template (template-composition.service.ts). */
-const SECTION_KEYS = [
-  'about_me',
-  'summary',
-  'experience',
-  'education',
-  'projects',
-  'skills',
-  'certifications',
-  'awards',
-  'publications',
-  'volunteer_experience',
-  'languages',
-];
+/** The 11 section keys of a template. */
+const SECTION_KEYS = CV_SECTION_KEYS;
 
 const MAX_TEMPLATES = 200;
 const ROUTE = 'templates';
@@ -68,11 +51,9 @@ type TemplateRow = Pick<Template, keyof typeof ROW_SELECT>;
 
 export interface TemplateBackendDeps {
   prisma: PrismaService;
-  layoutService: TemplateLayoutService;
-  sectionService: TemplateSectionService;
-  cssService: TemplateCssService;
+  writer: TemplateWriteService;
   previewService: TemplatePreviewService;
-  thumbnails: ThumbnailDebounceService;
+  check: TemplateCheckService;
   queue: CvOperationQueueService;
   logger: LoggerService;
 }
@@ -85,10 +66,12 @@ export interface TemplateBackendOptions {
 /** A file of a template, `rel` being its path inside the template folder. */
 interface TemplateFile {
   rel: string;
-  /** null for the preview files, which are rendered on read */
+  /** null for the files that are rendered on read, see `rendered` */
   content: string | null;
   mimeType: string;
   readOnly?: boolean;
+  /** What a file with null content is rendered into: a PNG, or the check report as text */
+  rendered?: 'preview' | 'check';
   /** 0-based page of a preview file */
   page?: number;
 }
@@ -102,15 +85,6 @@ interface Located {
 
 type WriteOutcome = { error?: string; metadata?: Record<string, unknown> };
 
-const PAGE_DEFAULTS = {
-  margin_top: '15mm',
-  margin_bottom: '15mm',
-  margin_left: '15mm',
-  margin_right: '15mm',
-  allow_section_breaks: 'true',
-  allow_item_breaks: 'false',
-};
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -122,37 +96,20 @@ function previewFile(page: number): TemplateFile {
     content: null,
     mimeType: 'image/png',
     readOnly: true,
+    rendered: 'preview',
     page,
   };
 }
 
+const CHECK_FILE: TemplateFile = {
+  rel: 'check.md',
+  content: null,
+  mimeType: 'text/markdown',
+  readOnly: true,
+  rendered: 'check',
+};
+
 const PREVIEW_FILE = /^preview(?:-([2-9]|[1-9]\d+))?\.png$/;
-
-function numbered(items: string[]): string {
-  return items.map((item, i) => `${i + 1}. ${item}`).join('\n');
-}
-
-/** The same page defaults set_style_variables fills in. */
-function withPageDefaults(layout: StyleVariableSection): StyleVariableSection {
-  const page = layout.page;
-  if (!isRecord(page)) {
-    return { ...layout, page: { ...PAGE_DEFAULTS } };
-  }
-  return {
-    ...layout,
-    page: {
-      ...page,
-      margin_top: page.margin_top ?? page.marginTop ?? '15mm',
-      margin_bottom: page.margin_bottom ?? page.marginBottom ?? '15mm',
-      margin_left: page.margin_left ?? page.marginLeft ?? '15mm',
-      margin_right: page.margin_right ?? page.marginRight ?? '15mm',
-      allow_section_breaks:
-        page.allow_section_breaks ?? page.allowSectionBreaks ?? 'true',
-      allow_item_breaks:
-        page.allow_item_breaks ?? page.allowItemBreaks ?? 'false',
-    },
-  };
-}
 
 /** Exact string replacement with deepagents' semantics (its helper is internal). */
 function replaceExact(
@@ -183,7 +140,8 @@ function replaceExact(
  * The user's templates as files, mapped onto the Template row:
  * `<id>/layout.hbs`, `<id>/sections/<key>.hbs|.css`, `<id>/styles.css`,
  * `<id>/variables.json` and the read-only `<id>/preview.png`, plus
- * `preview-2.png` and on when the sample CV fills more pages.
+ * `preview-2.png` and on when the sample CV fills more pages, and the read-only
+ * `<id>/check.md`, the result of the template check.
  *
  * Paths come from a CompositeBackend route with the `/templates/` prefix
  * already stripped; a full `/templates/...` path is accepted too and echoed
@@ -261,9 +219,25 @@ export class TemplateBackend implements BackendProtocolV2 {
   }
 
   async read(filePath: string, offset = 0, limit = 500): Promise<ReadResult> {
+    return this.readsRendered(filePath)
+      ? this.serialized(filePath, () => this.readNow(filePath, offset, limit))
+      : this.readNow(filePath, offset, limit);
+  }
+
+  private async readNow(
+    filePath: string,
+    offset: number,
+    limit: number,
+  ): Promise<ReadResult> {
     const found = await this.find(filePath);
     if ('error' in found) return { error: found.error };
     const { file, row } = found;
+    if (file.rendered === 'check') {
+      const report = await this.renderCheck(row);
+      return 'error' in report
+        ? { error: report.error }
+        : paginateText(report.text, file.mimeType, offset, limit);
+    }
     if (file.content === null) {
       const png = await this.renderPreview(row, file.page ?? 0);
       return 'error' in png ? { error: png.error } : png;
@@ -272,10 +246,28 @@ export class TemplateBackend implements BackendProtocolV2 {
   }
 
   async readRaw(filePath: string): Promise<ReadRawResult> {
+    return this.readsRendered(filePath)
+      ? this.serialized(filePath, () => this.readRawNow(filePath))
+      : this.readRawNow(filePath);
+  }
+
+  private async readRawNow(filePath: string): Promise<ReadRawResult> {
     const found = await this.find(filePath);
     if ('error' in found) return { error: found.error };
     const { file, row } = found;
     const now = row.updated_at.toISOString();
+    if (file.rendered === 'check') {
+      const report = await this.renderCheck(row);
+      if ('error' in report) return { error: report.error };
+      return {
+        data: {
+          content: report.text,
+          mimeType: file.mimeType,
+          created_at: now,
+          modified_at: now,
+        },
+      };
+    }
     if (file.content === null) {
       const png = await this.renderPreview(row, file.page ?? 0);
       if ('error' in png) return { error: png.error };
@@ -314,10 +306,20 @@ export class TemplateBackend implements BackendProtocolV2 {
   }
 
   /**
-   * Deep Agents runs the tool calls of one step in parallel, and the section
-   * services read and rewrite a whole JSON column, so concurrent writes to one
-   * template would overwrite each other. Mutations queue per template id.
+   * Deep Agents runs the tool calls of one step in parallel, and the write service
+   * reads and rewrites a whole JSON column, so concurrent writes to one
+   * template would overwrite each other. Mutations queue per template id, and
+   * so do the reads that render the template (preview and check), which would
+   * otherwise report on content a write in the same step is replacing.
    */
+  private readsRendered(filePath: string): boolean {
+    const at = this.locate(filePath);
+    return (
+      typeof at !== 'string' &&
+      (at.rel === CHECK_FILE.rel || PREVIEW_FILE.test(at.rel))
+    );
+  }
+
   private serialized<T>(filePath: string, run: () => Promise<T>): Promise<T> {
     const at = this.locate(filePath);
     if (typeof at === 'string' || !at.id) return run();
@@ -472,6 +474,7 @@ export class TemplateBackend implements BackendProtocolV2 {
         mimeType: 'application/json',
       },
       previewFile(0),
+      CHECK_FILE,
     ];
     for (const key of SECTION_KEYS) {
       const html = sections[key];
@@ -599,7 +602,7 @@ export class TemplateBackend implements BackendProtocolV2 {
     if (!row) return { error: `Error: Template '${at.id}' not found` };
     if (row.auth0_user_id !== this.opts.userId || row.is_public) {
       return {
-        error: `Template '${at.id}' is read-only: it is public or belongs to another user. Duplicate it to get a copy you can edit.`,
+        error: `Template '${at.id}' is read-only: it is public or belongs to another user. To adapt it, create a new template with create_template, read its files and write adapted copies into the new one.`,
       };
     }
     if (PREVIEW_FILE.test(at.rel)) {
@@ -607,124 +610,32 @@ export class TemplateBackend implements BackendProtocolV2 {
         error: `${at.rel} is read-only; the preview files are rendered from the template`,
       };
     }
+    if (at.rel === CHECK_FILE.rel) {
+      return {
+        error: `${at.rel} is read-only; it is the result of checking the template. Change the template files and read it again`,
+      };
+    }
     return { row, rel: at.rel };
   }
 
-  /** Write one file through the same service calls and validators as the set_* tools. */
+  /** Write one file through the write service, which validates and stores it. */
   private async apply(
     row: TemplateRow,
     rel: string,
     content: string,
   ): Promise<WriteOutcome> {
-    const outcome = await this.applyUnchecked(row, rel, content);
-    if (!outcome.error) this.afterWrite(row.id);
-    return outcome;
-  }
-
-  private async applyUnchecked(
-    row: TemplateRow,
-    rel: string,
-    content: string,
-  ): Promise<WriteOutcome> {
-    const { layoutService, sectionService, cssService } = this.deps;
-    const { userId } = this.opts;
     try {
-      if (rel === 'layout.hbs') {
-        await layoutService.setLayout(row.id, content, userId);
-        return {};
-      }
-      if (rel === 'styles.css') {
-        const result = await cssService.setGlobalCss(row.id, content, userId);
-        if (!result.success) {
-          return {
-            error: `Global CSS validation failed.\n\nErrors:\n${numbered(result.errors ?? [])}\n\nFix these issues and try again. Remember: all themeable values must use CSS variables from style_variables.`,
-          };
-        }
-        return this.warnings(result.warnings);
-      }
-      if (rel === 'variables.json') {
-        return await this.applyVariables(row.id, content, userId);
-      }
-      const section = /^sections\/([a-z_]+)\.(hbs|css)$/.exec(rel);
-      if (section && SECTION_KEYS.includes(section[1])) {
-        const [, key, ext] = section;
-        if (ext === 'hbs') {
-          const result = await sectionService.setSection(
-            row.id,
-            key,
-            content,
-            userId,
-          );
-          return {
-            metadata: {
-              appliedFixes: result.appliedFixes,
-              warnings: result.warnings,
-            },
-          };
-        }
-        const result = await cssService.setSectionCss(
-          row.id,
-          key,
-          content,
-          userId,
-        );
-        if (!result.success) {
-          return {
-            error: `Section CSS validation failed for "${key}".\n\nErrors:\n${numbered(result.errors ?? [])}\n\nFix these issues and try again. Remember: all themeable values must use CSS variables from style_variables.`,
-          };
-        }
-        return this.warnings(result.warnings);
-      }
-      return {
-        error: `Error: '${rel}' is not a template file. Writable files: layout.hbs, styles.css, variables.json, sections/<key>.hbs and sections/<key>.css, where <key> is one of ${SECTION_KEYS.join(', ')}.`,
-      };
+      const { warnings } = await this.deps.writer.writeFile(
+        row.id,
+        this.opts.userId,
+        rel,
+        content,
+      );
+      this.afterWrite(row.id);
+      return warnings.length > 0 ? { metadata: { warnings } } : {};
     } catch (error) {
-      return { error: this.describe(error, rel) };
+      return { error: getErrorMessage(error) };
     }
-  }
-
-  private warnings(warnings: unknown): WriteOutcome {
-    return Array.isArray(warnings) && warnings.length > 0
-      ? { metadata: { warnings } }
-      : {};
-  }
-
-  private async applyVariables(
-    id: string,
-    content: string,
-    userId: string,
-  ): Promise<WriteOutcome> {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(content);
-    } catch (error) {
-      return {
-        error: `variables.json must be valid JSON: ${getErrorMessage(error)}`,
-      };
-    }
-    if (!isRecord(parsed)) {
-      return {
-        error:
-          'variables.json must be a JSON object with typography, colors and layout.',
-      };
-    }
-    const variables = {
-      ...parsed,
-      layout: isRecord(parsed.layout)
-        ? withPageDefaults(parsed.layout as StyleVariableSection)
-        : parsed.layout,
-    } as unknown as StyleVariables;
-    const result = await this.deps.cssService.setStyleVariables(
-      id,
-      variables,
-      userId,
-    );
-    if (!result.success) {
-      return {
-        error: `Style variables validation failed.\n\nErrors:\n${numbered(result.errors ?? [])}\n\nFix these issues and try again. Ensure all variable keys use consistent naming (hyphens, not underscores).`,
-      };
-    }
-    return {};
   }
 
   private afterWrite(id: string): void {
@@ -735,13 +646,6 @@ export class TemplateBackend implements BackendProtocolV2 {
     } catch (error) {
       this.deps.logger.warn(
         `Could not emit TEMPLATE_UPDATED for ${id}: ${getErrorMessage(error)}`,
-      );
-    }
-    try {
-      this.deps.thumbnails.scheduleTemplateThumbnailGeneration(id);
-    } catch (error) {
-      this.deps.logger.warn(
-        `Could not schedule a thumbnail for ${id}: ${getErrorMessage(error)}`,
       );
     }
   }
@@ -805,29 +709,18 @@ export class TemplateBackend implements BackendProtocolV2 {
     }
   }
 
-  /** The validator's messages, formatted for the agent to fix and retry. */
-  private describe(error: unknown, rel: string): string {
-    if (error instanceof HttpException) {
-      const response = error.getResponse();
-      if (isRecord(response) && Array.isArray(response.errors)) {
-        const fixes = Array.isArray(response.appliedFixes)
-          ? (response.appliedFixes as string[])
-          : [];
-        const warnings = Array.isArray(response.warnings)
-          ? (response.warnings as string[])
-          : [];
-        return (
-          `Validation failed for ${rel}.\n\nErrors:\n${numbered(response.errors as string[])}` +
-          (fixes.length ? `\n\nAuto-fixes applied:\n${numbered(fixes)}` : '') +
-          (warnings.length ? `\n\nWarnings:\n${numbered(warnings)}` : '') +
-          '\n\nFix these issues and try again.'
-        );
-      }
-      if (isRecord(response) && typeof response.message === 'string') {
-        return response.message;
-      }
+  /** The check report of the row as text: Chrome renders the template on every read. */
+  private async renderCheck(
+    row: TemplateRow,
+  ): Promise<{ text: string } | { error: string }> {
+    try {
+      const report = await this.deps.check.checkTemplate(row.id);
+      return { text: formatCheckReport(report) };
+    } catch (error) {
+      return {
+        error: `Could not check the template: ${getErrorMessage(error)}`,
+      };
     }
-    return getErrorMessage(error);
   }
 
   private fail(error: unknown): { error: string } {

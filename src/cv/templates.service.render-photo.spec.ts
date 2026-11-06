@@ -1,0 +1,128 @@
+import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
+import { HandlebarsService } from './handlebars.service';
+import { TemplatesService } from './templates.service';
+
+const USER = 'auth0|user-1';
+const HTML = '<img src="{{about_me.photo}}"><b>{{about_me.full_name}}</b>';
+const UPLOAD = 'data:image/jpeg;base64,/9j/4AAQ';
+
+describe('TemplatesService.renderTemplate and the photo', () => {
+  const build = (dataUriFor: jest.Mock, templateHtml = HTML) => {
+    const logger = {
+      log: jest.fn(),
+      debug: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+    };
+    const service = new TemplatesService(
+      {} as never,
+      {} as never,
+      {} as never,
+      logger as never,
+      {} as never,
+      new HandlebarsService(),
+      {} as never,
+      {} as never,
+      { dataUriFor } as never,
+    );
+    jest
+      .spyOn(service, 'composeTemplate')
+      .mockResolvedValue({ html: templateHtml } as never);
+    return { service, logger };
+  };
+
+  it("overwrites an about_me.photo in the request with the user's photo", async () => {
+    const dataUriFor = jest.fn().mockResolvedValue(UPLOAD);
+    const { service } = build(dataUriFor);
+
+    const { html } = await service.renderTemplate('t1', USER, {
+      about_me: { full_name: 'Ann', photo: 'https://evil.example/x.png' },
+    });
+
+    expect(dataUriFor).toHaveBeenCalledWith(USER, undefined);
+    expect(html).toContain(`src="${UPLOAD}"`);
+    expect(html).not.toContain('evil.example');
+    expect(html).toContain('<b>Ann</b>');
+  });
+
+  it('asks for the photo of the CV the data is from', async () => {
+    const dataUriFor = jest.fn().mockResolvedValue(UPLOAD);
+    const { service } = build(dataUriFor);
+
+    const { html } = await service.renderTemplate(
+      't1',
+      USER,
+      { about_me: { full_name: 'Ann' } },
+      'cv-1',
+    );
+
+    expect(dataUriFor).toHaveBeenCalledWith(USER, 'cv-1');
+    expect(html).toContain(`src="${UPLOAD}"`);
+  });
+
+  it('shows the placeholder when the user has no photo', async () => {
+    const { service } = build(jest.fn().mockResolvedValue(null));
+
+    const { html } = await service.renderTemplate('t1', USER, {
+      about_me: { full_name: 'Ann' },
+    });
+
+    expect(html).toContain(`src="${PLACEHOLDER_PHOTO}"`);
+  });
+
+  it('still renders with the placeholder when the photo cannot be read, and logs an error', async () => {
+    const { service, logger } = build(
+      jest.fn().mockRejectedValue(new Error('storage down')),
+    );
+
+    const { html } = await service.renderTemplate('t1', USER, {
+      about_me: { full_name: 'Ann' },
+    });
+
+    expect(html).toContain(`src="${PLACEHOLDER_PHOTO}"`);
+    expect(html).toContain('<b>Ann</b>');
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('storage down'),
+    );
+  });
+
+  it('never reads the photo for a template without a photo spot, even when the read would fail', async () => {
+    const dataUriFor = jest.fn().mockRejectedValue(new Error('storage down'));
+    const { service, logger } = build(
+      dataUriFor,
+      '<b>{{about_me.full_name}}</b>',
+    );
+
+    const { html } = await service.renderTemplate('t1', USER, {
+      about_me: { full_name: 'Ann' },
+    });
+
+    expect(dataUriFor).not.toHaveBeenCalled();
+    expect(html).toBe('<b>Ann</b>');
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('maps a template that does not compile to a 422 with the photo read in between', async () => {
+    const { service } = build(
+      jest.fn().mockResolvedValue(UPLOAD),
+      '{{#if}}<img src="{{about_me.photo}}">',
+    );
+
+    await expect(
+      service.renderTemplate('t1', USER, { about_me: {} }),
+    ).rejects.toMatchObject({
+      response: { code: 'TEMPLATE_RENDER_FAILED' },
+    });
+  });
+
+  it('renders the sample data, with its placeholder, and reads no photo, when there is no data', async () => {
+    const dataUriFor = jest.fn();
+    const { service } = build(dataUriFor);
+
+    const { html } = await service.renderTemplate('t1', USER);
+
+    expect(dataUriFor).not.toHaveBeenCalled();
+    expect(html).toContain(`src="${PLACEHOLDER_PHOTO}"`);
+    expect(html).toContain('<b>Alexandra Rivera</b>');
+  });
+});

@@ -2,25 +2,28 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  UnprocessableEntityException,
   ForbiddenException,
   Inject,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import {
   DetailedTemplateDto,
-  CreateTemplateDto,
+  CreateTemplateInput,
   UpdateTemplateDto,
   PaginatedTemplatesDto,
   TemplateStyleDto,
-  CreateTemplateStyleDto,
 } from './dto/template.dto';
 import { TemplateStyle, Prisma } from '@prisma/client';
 import { LoggerService } from '../logger/logger.service';
 import { TemplateRepository } from './repositories/template.repository';
 import { StyleGenerationService } from './style-generation.service';
-import type { StyleVariables } from 'src/agent/tools/template-designer/dto';
+import type { StyleVariables } from 'src/cv/style-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { HandlebarsService } from './handlebars.service';
+import { summarizeCheck } from './template-check.util';
+import { UserPhotoService, withPhoto } from './user-photo.service';
+import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 import type { StorageService } from '../storage/storage.service.interface';
 import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
@@ -29,6 +32,17 @@ import {
   TemplateCompositionService,
   ComposedTemplate,
 } from './template-composition.service';
+import { MAX_TEMPLATE_BYTES } from './template-safety';
+
+/** A refusal that tells the author, before the structure check walks the value. */
+function assertStyleVariablesSize(styleVariables: unknown): void {
+  const size = Buffer.byteLength(JSON.stringify(styleVariables) ?? '');
+  if (size > MAX_TEMPLATE_BYTES) {
+    throw new BadRequestException(
+      `The style variables are ${Math.ceil(size / 1024)} KB, over the ${MAX_TEMPLATE_BYTES / 1024} KB limit. Remove variables you do not use.`,
+    );
+  }
+}
 
 // Define a type that includes the style relations for templates
 type TemplateWithRelations = Prisma.TemplateGetPayload<{
@@ -51,6 +65,7 @@ export class TemplatesService {
     private readonly handlebarsService: HandlebarsService,
     @Inject(STORAGE_SERVICE) private readonly storageService: StorageService,
     private readonly templateCompositionService: TemplateCompositionService,
+    private readonly userPhotoService: UserPhotoService,
   ) {}
 
   async getTemplateById(templateId: string): Promise<DetailedTemplateDto> {
@@ -73,26 +88,97 @@ export class TemplatesService {
     }
 
     this.logger.log(`Found template: ${template.name}`);
-    // Map Prisma model to DTO
-    // This is a direct mapping for now, but could include transformations if needed
-    return {
-      id: template.id,
-      name: template.name,
-      description: template.description,
-      style_variables: template.style_variables as unknown as StyleVariables,
-      preview_image_url: template.preview_image_url,
-      created_at: template.created_at,
-      updated_at: template.updated_at,
-      styleIds:
-        template.styleRelations?.map((relation) => relation.style_id) || [],
-      auth0_user_id: template.auth0_user_id,
-      is_public: template.is_public,
-    };
+    return this.mapTemplateToDto(template);
   }
-  async getAvailableTemplates(): Promise<DetailedTemplateDto[]> {
-    this.logger.log('Fetching all available templates');
+
+  /**
+   * A template the user may read: their own, a public one, or one of their
+   * CVs already uses (that last rule keeps old CVs working after a template
+   * stops being shared; it is never a way to gain access, see
+   * {@link assertCanUseTemplate}).
+   */
+  async assertCanReadTemplate(
+    templateId: string,
+    auth0_user_id: string,
+  ): Promise<void> {
+    await this.assertTemplateAccess(templateId, auth0_user_id, true);
+  }
+
+  /**
+   * A template the user may put on a CV: their own or a public one. A CV that
+   * already points at a template does not count, or pointing a CV at someone's
+   * private template would give the user read access to it.
+   */
+  async assertCanUseTemplate(
+    templateId: string,
+    auth0_user_id: string,
+  ): Promise<void> {
+    await this.assertTemplateAccess(templateId, auth0_user_id, false);
+  }
+
+  async assertOwnsTemplate(
+    templateId: string,
+    auth0_user_id: string,
+  ): Promise<void> {
+    const template = await this.prisma.template.findUnique({
+      where: { id: templateId },
+      select: { auth0_user_id: true },
+    });
+    if (!template) {
+      throw new NotFoundException(`Template with ID "${templateId}" not found`);
+    }
+    if (template.auth0_user_id !== auth0_user_id) {
+      throw new ForbiddenException('You can only change your own templates');
+    }
+  }
+
+  private async assertTemplateAccess(
+    templateId: string,
+    auth0_user_id: string,
+    allowViaOwnCv: boolean,
+  ): Promise<void> {
+    const template = await this.prisma.template.findUnique({
+      where: { id: templateId },
+      select: { auth0_user_id: true, is_public: true },
+    });
+    if (!template) {
+      throw new NotFoundException(`Template with ID "${templateId}" not found`);
+    }
+    if (template.is_public || template.auth0_user_id === auth0_user_id) {
+      return;
+    }
+    if (allowViaOwnCv) {
+      const cv = await this.prisma.cvMetadata.findFirst({
+        where: { template_id: templateId, auth0_user_id },
+        select: { id: true },
+      });
+      if (cv) return;
+    }
+    throw new ForbiddenException('Template not found or access denied');
+  }
+
+  /** The user's own templates and the public ones. */
+  async getAvailableTemplates(
+    auth0_user_id: string,
+  ): Promise<DetailedTemplateDto[]> {
+    this.logger.log('Fetching available templates');
+    return this.findAllTemplates({
+      OR: [{ auth0_user_id }, { is_public: true }],
+    });
+  }
+
+  /** Every template of every user: for scripts that run outside a request. */
+  async getAllTemplatesForScripts(): Promise<DetailedTemplateDto[]> {
+    this.logger.log('Fetching all templates of all users');
+    return this.findAllTemplates({});
+  }
+
+  private async findAllTemplates(
+    where: Prisma.TemplateWhereInput,
+  ): Promise<DetailedTemplateDto[]> {
     const templates: TemplateWithRelations[] =
       await this.prisma.template.findMany({
+        where,
         orderBy: {
           name: 'asc',
         },
@@ -106,29 +192,18 @@ export class TemplatesService {
       });
 
     this.logger.log(`Found ${templates.length} templates`);
-    return templates.map((template) => ({
-      id: template.id,
-      name: template.name,
-      description: template.description,
-      style_variables: template.style_variables as unknown as StyleVariables,
-      preview_image_url: template.preview_image_url,
-      created_at: template.created_at,
-      updated_at: template.updated_at,
-      styleIds:
-        template.styleRelations?.map((relation) => relation.style_id) || [],
-      auth0_user_id: template.auth0_user_id,
-      is_public: template.is_public,
-    }));
+    return templates.map((template) => this.mapTemplateToDto(template));
   }
 
   // Enhanced template CRUD operations
   async createTemplate(
     auth0_user_id: string,
-    createTemplateDto: CreateTemplateDto,
+    createTemplateDto: CreateTemplateInput,
   ): Promise<DetailedTemplateDto> {
     this.logger.log(`Creating new template`);
 
     // Validate style variables
+    assertStyleVariablesSize(createTemplateDto.style_variables);
     if (
       !this.styleGenerationService.isValidStyleVariables(
         createTemplateDto.style_variables,
@@ -261,6 +336,7 @@ export class TemplatesService {
 
     // Validate style variables if provided
     if (updateTemplateDto.style_variables) {
+      assertStyleVariablesSize(updateTemplateDto.style_variables);
       this.logger.debug(
         `Validating style variables for template ${templateId}: ${JSON.stringify(updateTemplateDto.style_variables, null, 2)}`,
       );
@@ -318,15 +394,8 @@ export class TemplatesService {
       );
       this.logger.log(`Updated template with ID: ${template.id}`);
 
-      // Check if content that affects thumbnail has changed
-      const contentChanged =
-        updateTemplateDto.style_variables !== undefined ||
-        updateTemplateDto.layout_html !== undefined ||
-        updateTemplateDto.sections !== undefined ||
-        updateTemplateDto.global_css !== undefined ||
-        updateTemplateDto.section_css !== undefined;
-
-      if (contentChanged) {
+      // Style variables are the only look a request can change
+      if (updateTemplateDto.style_variables !== undefined) {
         // Trigger thumbnail regeneration asynchronously (fire and forget)
         this.generateAndUploadThumbnail(template.id).catch((error) => {
           this.logger.error(
@@ -494,22 +563,6 @@ export class TemplatesService {
   }
 
   // Template Style operations
-  async createTemplateStyle(
-    createStyleDto: CreateTemplateStyleDto,
-  ): Promise<TemplateStyleDto> {
-    this.logger.log(`Creating new template style: ${createStyleDto.name}`);
-
-    try {
-      const style =
-        await this.templateRepository.createTemplateStyle(createStyleDto);
-      this.logger.log(`Created style with ID: ${style.id}`);
-      return this.mapStyleToDto(style);
-    } catch (error) {
-      this.logger.error(`Error creating style: ${(error as Error).message}`);
-      throw new BadRequestException('Failed to create template style');
-    }
-  }
-
   async getTemplateStyles(): Promise<TemplateStyleDto[]> {
     this.logger.log('Fetching all template styles');
 
@@ -567,39 +620,11 @@ export class TemplatesService {
     styleNames: string[],
   ): Promise<TemplateStyleDto[]> {
     this.logger.log(
-      `Setting styles for template ${templateId}: ${styleNames.join(', ')}`,
+      `Setting styles for template ${templateId}: ${(styleNames ?? []).join(', ')}`,
     );
 
-    if (!styleNames || styleNames.length === 0) {
-      // Clear all styles if an empty array is provided
-      await this.prisma.templateStyleRelation.deleteMany({
-        where: { template_id: templateId },
-      });
-      this.logger.log(`Cleared all styles for template ${templateId}`);
-      return [];
-    }
-
     try {
-      // Fetch style IDs from names
-      const styles = await this.prisma.templateStyle.findMany({
-        where: {
-          name: {
-            in: styleNames,
-            mode: 'insensitive', // Add this line for case-insensitive matching
-          },
-        },
-      });
-
-      if (styles.length !== styleNames.length) {
-        const foundNames = styles.map((s) => s.name);
-        const missingNames = styleNames.filter((n) => !foundNames.includes(n));
-        this.logger.warn(`Some styles not found: ${missingNames.join(', ')}`);
-        throw new NotFoundException(
-          `The following styles were not found: ${missingNames.join(', ')}`,
-        );
-      }
-
-      // Verify template ownership
+      // The owner check comes first: clearing the styles is a write too
       const template = await this.prisma.template.findUnique({
         where: { id: templateId },
         select: { auth0_user_id: true, is_public: true },
@@ -619,6 +644,34 @@ export class TemplatesService {
       if (template.is_public) {
         throw new ForbiddenException(
           'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
+        );
+      }
+
+      if (!styleNames || styleNames.length === 0) {
+        // Clear all styles if an empty array is provided
+        await this.prisma.templateStyleRelation.deleteMany({
+          where: { template_id: templateId },
+        });
+        this.logger.log(`Cleared all styles for template ${templateId}`);
+        return [];
+      }
+
+      // Fetch style IDs from names
+      const styles = await this.prisma.templateStyle.findMany({
+        where: {
+          name: {
+            in: styleNames,
+            mode: 'insensitive', // Add this line for case-insensitive matching
+          },
+        },
+      });
+
+      if (styles.length !== styleNames.length) {
+        const foundNames = styles.map((s) => s.name);
+        const missingNames = styleNames.filter((n) => !foundNames.includes(n));
+        this.logger.warn(`Some styles not found: ${missingNames.join(', ')}`);
+        throw new NotFoundException(
+          `The following styles were not found: ${missingNames.join(', ')}`,
         );
       }
 
@@ -773,6 +826,8 @@ export class TemplatesService {
         template.styleRelations?.map((relation) => relation.style_id) || [],
       auth0_user_id: template.auth0_user_id,
       is_public: template.is_public,
+      has_photo_spot: template.has_photo_spot,
+      check: summarizeCheck(template.check_report),
     };
   }
 
@@ -787,44 +842,6 @@ export class TemplatesService {
     };
   }
 
-  async updateTemplateStyle(
-    styleId: string,
-    updateData: Partial<CreateTemplateStyleDto>,
-  ): Promise<TemplateStyleDto> {
-    this.logger.log(`Updating template style: ${styleId}`);
-
-    try {
-      const style = await this.templateRepository.updateTemplateStyle(
-        styleId,
-        updateData,
-      );
-      return this.mapStyleToDto(style);
-    } catch (error) {
-      this.logger.error(`Error updating style: ${(error as Error).message}`);
-      throw new BadRequestException('Failed to update template style');
-    }
-  }
-
-  async deleteTemplateStyle(styleId: string): Promise<void> {
-    this.logger.log(`Deleting template style: ${styleId}`);
-
-    try {
-      await this.templateRepository.deleteTemplateStyle(styleId);
-      this.logger.log(`Deleted style with ID: ${styleId}`);
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message.includes('contains templates')
-      ) {
-        throw new BadRequestException(
-          'Cannot delete style that contains templates',
-        );
-      }
-      this.logger.error(`Error deleting style: ${(error as Error).message}`);
-      throw new BadRequestException('Failed to delete template style');
-    }
-  }
-
   async composeTemplate(templateId: string): Promise<ComposedTemplate> {
     this.logger.log(`Composing template ${templateId}`);
 
@@ -834,13 +851,73 @@ export class TemplatesService {
       this.logger.log(`Successfully composed template ${templateId}`);
       return composed;
     } catch (error) {
-      if (error instanceof NotFoundException) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof UnprocessableEntityException
+      ) {
         throw error;
       }
       this.logger.error(
         `Error composing template: ${(error as Error).message}`,
       );
       throw new BadRequestException('Failed to compose template');
+    }
+  }
+
+  /**
+   * The template's HTML rendered with the given CV data (the sample data
+   * without any), through the same compile the PDF export uses. A template
+   * that does not compile or render is the template's fault, so it is a 422.
+   * Given data, the photo is the user's, read only when the page shows a
+   * photo spot; the placeholder when they have none or it cannot be read.
+   * With the user's `cvId` it is that CV's photo; any other `cvId` is ignored.
+   * Whatever the request holds for it is overwritten.
+   */
+  async renderTemplate(
+    templateId: string,
+    userId: string,
+    data?: Record<string, unknown>,
+    cvId?: string,
+  ): Promise<{ html: string }> {
+    const composed = await this.composeTemplate(templateId);
+    try {
+      if (!data) {
+        return {
+          html: this.handlebarsService.compile(
+            composed.html,
+            DEFAULT_PLACEHOLDER_DATA,
+          ),
+        };
+      }
+      const html = this.handlebarsService.compile(
+        composed.html,
+        withPhoto(data, null),
+      );
+      if (!html.includes(PLACEHOLDER_PHOTO)) return { html };
+      let photo: string | null = null;
+      try {
+        photo = await this.userPhotoService.dataUriFor(userId, cvId);
+      } catch (error) {
+        this.logger.error(
+          `Could not read the photo of user ${userId}: ${(error as Error).message}`,
+        );
+      }
+      if (!photo) return { html };
+      return {
+        html: this.handlebarsService.compile(
+          composed.html,
+          withPhoto(data, photo),
+        ),
+      };
+    } catch (error) {
+      const firstLine = (
+        error instanceof Error ? error.message : String(error)
+      ).split('\n')[0];
+      this.logger.warn(`Template ${templateId} failed to render: ${firstLine}`);
+      throw new UnprocessableEntityException({
+        message: `Template rendering error: ${firstLine}`,
+        code: 'TEMPLATE_RENDER_FAILED',
+      });
     }
   }
 

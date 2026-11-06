@@ -20,9 +20,6 @@ import { isGraphBubbleUp } from '@langchain/langgraph';
 import { TokenUsage } from 'src/billing/dto/token-usage.dto';
 import { CvService } from 'src/cv/cv.service';
 import { TemplatesService } from 'src/cv/templates.service';
-import { TemplateCssService } from 'src/cv/template-css.service';
-import { TemplateLayoutService } from 'src/cv/template-layout.service';
-import { TemplateSectionService } from 'src/cv/template-section.service';
 import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { LoggerService } from 'src/logger/logger.service';
@@ -63,6 +60,7 @@ import { createQuotaRetryMiddleware } from './middleware/quota-retry.middleware'
 import { createSharedArtifactsMiddleware } from './middleware/shared-artifacts.middleware';
 import { keepSummaryOffStream } from './middleware/summary-off-stream.middleware';
 import { createToolErrorMiddleware } from './middleware/tool-error.middleware';
+import { createToolWarningsMiddleware } from './middleware/tool-warnings.middleware';
 import { thinkingFields } from './thinking';
 
 export interface CurriAgentOptions {
@@ -92,18 +90,6 @@ export interface CurriAgentOptions {
   /** Called with the usage of an analyze_job model call; a cache hit never calls it. */
   onJobAnalysisUsage?: (usage: TokenUsage) => void | Promise<void>;
 }
-
-/** Template tools that come with the template skills; the rest are files. */
-const TEMPLATE_SKILL_TOOLS = [
-  'create_template',
-  'list_available_templates',
-  'list_user_templates',
-  'get_template_by_id',
-  'list_all_styles',
-  'get_top_styles',
-  'get_styles_by_names',
-  'set_template_styles',
-];
 
 /** Tools a started Curri does not get: the session's plan is Curri's alone. */
 const CURRI_ONLY_TOOLS = ['write_todo', 'read_todo'];
@@ -146,9 +132,6 @@ export class CurriAgentService {
     private readonly profileSemanticSearchService: ProfileSemanticSearchService,
     private readonly cvService: CvService,
     private readonly templatesService: TemplatesService,
-    private readonly templateLayoutService: TemplateLayoutService,
-    private readonly templateSectionService: TemplateSectionService,
-    private readonly templateCssService: TemplateCssService,
     private readonly thumbnailDebounceService: ThumbnailDebounceService,
     private readonly cvOperationQueue: CvOperationQueueService,
     private readonly todoService: TodoService,
@@ -248,6 +231,7 @@ export class CurriAgentService {
       });
     const sharedMiddleware = () => [
       createToolErrorMiddleware(),
+      createToolWarningsMiddleware(),
       createQuotaFallbackMiddleware({
         llmProxyService: this.llmProxyService,
         providerName,
@@ -387,12 +371,8 @@ export class CurriAgentService {
     const templateTools = TemplateDesignerToolkit.createTools(
       this.templatesService,
       userId,
-      this.templateLayoutService,
-      this.templateSectionService,
-      this.templateCssService,
-      this.thumbnailDebounceService,
       this.cvOperationQueue,
-    ).filter((tool) => TEMPLATE_SKILL_TOOLS.includes(tool.name));
+    );
 
     const candidates = [
       ...createCompleteProfileToolkit(this.profileVersionService, userId),

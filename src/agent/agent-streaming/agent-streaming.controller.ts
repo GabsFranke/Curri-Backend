@@ -2,7 +2,6 @@ import {
   Controller,
   Post,
   Body,
-  Sse,
   Param,
   Req,
   UseGuards,
@@ -12,15 +11,12 @@ import {
   UseInterceptors,
   UploadedFiles,
   Query,
-  type MessageEvent as SseMessage,
 } from '@nestjs/common';
 import { Get } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ConfigService } from '@nestjs/config';
-import { SseAuthGuard } from 'src/auth/guards/sse-auth.guard';
 import { AgentStreamingService } from './agent-streaming.service';
 import type { AuthenticatedRequest } from 'src/auth/authenticated-request.interface';
-import { Observable } from 'rxjs';
 import type { Request } from 'express';
 import { InvokeAgentDto } from '../dto/invoke-agent.dto';
 import { InvokeAgentContextDto } from '../dto/invoke-agent-context.dto';
@@ -53,8 +49,6 @@ import {
   MAX_FILES_PER_MESSAGE,
 } from './agent-streaming.constants';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
-
-const SSE_HEARTBEAT_MS = 15_000;
 
 @Controller('agent/tasks')
 @UseGuards(AuthGuard('jwt'))
@@ -201,19 +195,6 @@ export class AgentStreamingController {
       `Context in DTO before session handling: ${JSON.stringify(invokeDto.context)}`,
     );
 
-    const activeTask = await this.taskManagementService.getActiveTaskForSession(
-      auth0UserId,
-      invokeDto.session_id,
-    );
-
-    if (activeTask && activeTask.status === 'paused') {
-      await this.taskManagementService.injectUserFeedback(
-        activeTask.taskId,
-        invokeDto.user_message,
-      );
-      return { taskId: activeTask.taskId };
-    }
-
     // Ensure a ChatSession exists for this session_id and handle context
     const existingSession = await this.prisma.chatSession.findUnique({
       where: {
@@ -240,6 +221,7 @@ export class AgentStreamingController {
     let previousContext: ActiveContext | null = null;
     let activeContext: ActiveContext | null;
     let contextAlreadyAddedInSession = false;
+    let contextToSave: ActiveContext | null = null;
 
     if (!existingSession) {
       // LangGraph loads the conversation saved under thread_id = curri:<session id>.
@@ -318,14 +300,9 @@ export class AgentStreamingController {
       }
 
       if (contextChanged && incomingContext) {
-        // Only update if there's new context to set (don't overwrite with null/undefined)
-        await this.prisma.chatSession.update({
-          where: { id: invokeDto.session_id, auth0_user_id: auth0UserId },
-          data: {
-            active_context: incomingContext as unknown as Prisma.InputJsonValue,
-            active_context_updated_at: new Date(),
-          },
-        });
+        // Only update if there's new context to set (don't overwrite with null/undefined).
+        // Saved after the task row exists, so a refused request changes nothing.
+        contextToSave = incomingContext;
         activeContext = incomingContext;
       } else {
         // Use existing session context if no new context provided
@@ -333,35 +310,63 @@ export class AgentStreamingController {
       }
     }
 
-    // Handle file uploads to storage if present
-    const stored = await Promise.all(
-      files.map((file) =>
-        this.agentStreamingService.handleChatAttachment(
-          file,
-          sanitizeUserIdForStorage(auth0UserId),
-          invokeDto.session_id,
-        ),
-      ),
-    );
-    const attachments = stored.filter((attachment) => attachment !== null);
-
-    // Add user message
-    await this.chatService.addMessage({
-      auth0_user_id: auth0UserId,
-      session_id: invokeDto.session_id,
-      role: ChatRole.USER,
-      content: invokeDto.user_message,
-      // `attachment` is the first file, kept for messages read the old way
-      metadata: {
-        attachment: attachments[0] ?? null,
-        attachments,
-      },
-    });
-
+    // The row first: it refuses a second run on this chat, and a refused
+    // request must save no message
     const task = await this.taskManagementService.createTask(
       auth0UserId,
       invokeDto as unknown as Prisma.JsonObject,
     );
+    try {
+      if (contextToSave) {
+        await this.prisma.chatSession.update({
+          where: { id: invokeDto.session_id, auth0_user_id: auth0UserId },
+          data: {
+            active_context: contextToSave as unknown as Prisma.InputJsonValue,
+            active_context_updated_at: new Date(),
+          },
+        });
+      }
+
+      // Handle file uploads to storage if present
+      const stored = await Promise.all(
+        files.map((file) =>
+          this.agentStreamingService.handleChatAttachment(
+            file,
+            sanitizeUserIdForStorage(auth0UserId),
+            invokeDto.session_id,
+          ),
+        ),
+      );
+      const attachments = stored.filter((attachment) => attachment !== null);
+
+      // Add user message
+      await this.chatService.addMessage({
+        auth0_user_id: auth0UserId,
+        session_id: invokeDto.session_id,
+        role: ChatRole.USER,
+        content: invokeDto.user_message,
+        // `attachment` is the first file, kept for messages read the old way
+        metadata: {
+          attachment: attachments[0] ?? null,
+          attachments,
+        },
+      });
+    } catch (error) {
+      // No run will start, and the chat must not stay blocked by this row
+      await this.taskManagementService
+        .updateTaskStatus(task.taskId, 'failed')
+        .catch((statusError: unknown) =>
+          this.logger.error(
+            `Could not mark task ${task.taskId} failed: ${
+              statusError instanceof Error
+                ? statusError.message
+                : String(statusError)
+            }`,
+          ),
+        );
+      this.taskManagementService.deleteTask(task.taskId);
+      throw error;
+    }
     this.logger.log(`Starting agent execution for task: ${task.taskId}`);
 
     this.executeAgent(
@@ -385,61 +390,43 @@ export class AgentStreamingController {
     return { taskId: task.taskId };
   }
 
-  /**
-   * Every message carries its sequence id. A client that reconnects passes the
-   * last id it saw as `after` (or `Last-Event-ID`) and gets only what came
-   * later. A `ping` every 15 s keeps proxies from cutting an idle stream.
-   */
-  @Sse(':taskId/stream/:token')
-  @UseGuards(SseAuthGuard)
-  stream(
-    @Req() req: AuthenticatedRequest & Request,
-    @Param('taskId') taskId: string,
-    @Param('token') _token: string,
-    @Query('after') after?: string,
-  ): Observable<SseMessage> {
-    const task = this.taskManagementService.getTask(taskId);
-    const seen = Number.parseInt(
-      after ?? (req.headers['last-event-id'] as string | undefined) ?? '',
-      10,
-    );
-    const afterSeq = Number.isSafeInteger(seen) && seen > 0 ? seen : 0;
-
-    req.on('close', () => {
-      this.logger.log(`Client disconnected from task stream: ${taskId}`);
-    });
-
-    return new Observable<SseMessage>((subscriber) => {
-      // A ping repeats the last id, so it never moves the client's position
-      let lastId = String(afterSeq);
-      const heartbeat = setInterval(() => {
-        subscriber.next({
-          type: 'message',
-          id: lastId,
-          data: JSON.stringify({ event: 'ping', data: {} }),
-        });
-      }, SSE_HEARTBEAT_MS);
-      const events = task.stream.events(afterSeq).subscribe({
-        next: ({ id, data }) => {
-          lastId = String(id);
-          subscriber.next({ type: 'message', id: lastId, data });
-        },
-        error: (error: unknown) => subscriber.error(error),
-        complete: () => subscriber.complete(),
-      });
-      return () => {
-        clearInterval(heartbeat);
-        events.unsubscribe();
-      };
-    });
-  }
-
   @Post(':taskId/cancel')
   async cancelTask(
+    @Req() req: AuthenticatedRequest,
     @Param('taskId') taskId: string,
   ): Promise<{ status: string }> {
-    await this.taskManagementService.cancelTask(taskId);
+    const auth0UserId = req.user?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new HttpException(
+        'User not authenticated',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+    await this.taskManagementService.cancelTask(taskId, auth0UserId);
     return { status: 'Cancellation requested' };
+  }
+
+  /**
+   * `EventSource` cannot send the login token, so the stream route takes this
+   * short-lived ticket in its URL instead (see AgentStreamController).
+   */
+  @Post(':taskId/stream-ticket')
+  async issueStreamTicket(
+    @Req() req: AuthenticatedRequest,
+    @Param('taskId') taskId: string,
+  ): Promise<{ ticket: string }> {
+    const auth0UserId = req.user?.auth0_user_id;
+    if (!auth0UserId) {
+      throw new HttpException(
+        'User not authenticated',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+    const ticket = await this.taskManagementService.issueStreamTicket(
+      taskId,
+      auth0UserId,
+    );
+    return { ticket };
   }
 
   private async executeAgent(

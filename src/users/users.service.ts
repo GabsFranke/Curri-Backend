@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { AppUser, Prisma } from '@prisma/client';
 import { LoggerService } from '../logger/logger.service';
@@ -12,6 +12,10 @@ import { WelcomeBonusService } from './welcome-bonus.service';
 import { mergeWith } from 'lodash';
 import { MANUAL_POSTING_SOURCE } from '../jobs/shared/postings/posting.constants';
 import { LangGraphCheckpointerService } from '../agent/services/langgraph-checkpointer.service';
+import type { StorageService } from '../storage/storage.service.interface';
+import { STORAGE_SERVICE } from '../storage/storage.service.interface';
+import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
+import { CHAT_ATTACHMENTS_PREFIX } from '../agent/agent-streaming/agent-streaming.constants';
 
 @Injectable()
 export class UsersService {
@@ -21,6 +25,7 @@ export class UsersService {
     private readonly billingService: BillingService,
     private readonly welcomeBonusService: WelcomeBonusService,
     private readonly checkpointer: LangGraphCheckpointerService,
+    @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
   ) {}
 
   /**
@@ -382,6 +387,19 @@ export class UsersService {
     }
   }
 
+  /** A stored photo as a data URI, or null when it cannot be read: one bad file must not fail the whole export. */
+  private async readPhoto(key: string | null): Promise<string | null> {
+    if (!key) return null;
+    try {
+      return `data:image/jpeg;base64,${(await this.storage.read(key)).toString('base64')}`;
+    } catch (error) {
+      this.logger.warn(
+        `Could not read photo ${key} for the data export: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  }
+
   /**
    * Exports all user data (GDPR compliance).
    * @param auth0UserId The Auth0 ID of the user.
@@ -508,6 +526,12 @@ export class UsersService {
         await this.prisma.jobsFreeMatchClaim.findUnique({
           where: { auth0_user_id: auth0UserId },
         });
+      const photo = await this.readPhoto(user.photo_storage_key);
+      // Each photo key the CVs use, once, as a data URI
+      const cvPhotos: Record<string, string | null> = {};
+      for (const key of new Set(cvs.map((cv) => cv.photo_storage_key))) {
+        if (key) cvPhotos[key] = await this.readPhoto(key);
+      }
 
       return {
         exportDate: new Date().toISOString(),
@@ -518,10 +542,13 @@ export class UsersService {
           preferences: user.preferences,
           termsAcceptedAt: user.terms_accepted_at,
           privacyAcceptedAt: user.privacy_accepted_at,
+          photo,
+          photoFocus: user.photo_focus,
         },
         profile: profileVersions,
         profileArchive: profileArchive,
         cvs: cvs,
+        cvPhotos,
         applications: applications,
         chatHistory: chatSessions,
         subscription: subscription,
@@ -568,6 +595,34 @@ export class UsersService {
     try {
       // Delete in order to respect foreign key constraints
 
+      // The photo keys go first, on the user and on every CV: a later failure
+      // then never leaves a key whose file is gone.
+      await this.prisma.appUser.update({
+        where: { auth0_user_id: auth0UserId },
+        data: { photo_storage_key: null },
+      });
+      await this.prisma.cvMetadata.updateMany({
+        where: { auth0_user_id: auth0UserId },
+        data: { photo_storage_key: null, photo_focus: Prisma.DbNull },
+      });
+
+      // Delete every stored file of the user, under all three prefixes: the
+      // photo and the exported PDFs (users/), the CV thumbnails, which hold the
+      // photo (thumbnails/), and the files attached in chat (chat-attachments/).
+      // A failure stops the delete with every row still there (only the photo
+      // key is cleared), so a retry lists the remaining files again.
+      const storageId = sanitizeUserIdForStorage(auth0UserId);
+      for (const prefix of [
+        `users/${storageId}/`,
+        `thumbnails/${storageId}/`,
+        `${CHAT_ATTACHMENTS_PREFIX}/${storageId}/`,
+      ]) {
+        const files = await this.storage.listFiles(prefix);
+        for (const url of files) {
+          await this.storage.delete(this.storage.getPathFromUrl(url));
+        }
+      }
+
       // Delete the LangGraph conversations (thread_id = session id, or curri:<session id>). The
       // checkpoint tables have no key to the session rows and no owner, so
       // they would outlive the account; the ids are read before the sessions
@@ -584,6 +639,20 @@ export class UsersService {
           await checkpointer.deleteThread(`curri:${id}`);
         }
       }
+
+      // Delete the shared event log of the user's chat runs. It has no foreign
+      // key to the task rows, so nothing else removes it.
+      await this.prisma.$executeRaw`
+        DELETE FROM user_content.agent_task_events
+        WHERE task_id IN (
+          SELECT id FROM user_content.agent_tasks
+          WHERE auth0_user_id = ${auth0UserId})`;
+
+      // Delete the chat runs. Their session key restricts, so they go before
+      // the sessions, or every user who has chatted cannot be deleted.
+      await this.prisma.agentTask.deleteMany({
+        where: { auth0_user_id: auth0UserId },
+      });
 
       // Delete chat history
       await this.prisma.chatHistory.deleteMany({

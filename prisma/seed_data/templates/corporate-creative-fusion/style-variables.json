@@ -1,14 +1,18 @@
 {
   "colors": {
-    "border": "#e9ecef",
-    "primary": "#0d7d7f",
-    "textRole": "#0d7d7f",
-    "text_body": "#343a40",
-    "background": "#ffffff",
-    "text_muted": "#6c757d",
-    "text_primary": "#212529",
-    "primary_light": "#20c997",
-    "background_subtle": "#f8f9fa"
+    "primary": "#C8321A",
+    "accent": "#FFC247",
+    "ink": "#1A1A2E",
+    "background": "#FFFFFF",
+    "background_subtle": "#F7F2EF",
+    "border": "#E5DCD7",
+    "border_strong": "#CFC2BB",
+    "text": {
+      "body": "#2B2B38",
+      "muted": "#595966",
+      "headings": "#1A1A2E",
+      "on_primary": "#FFFFFF"
+    }
   },
   "layout": {
     "page": {
@@ -21,43 +25,88 @@
     },
     "zero": "0px",
     "border_radius": "4px",
-    "spacing_items": "16px",
-    "spacing_tight": "8px",
-    "circle_diameter": "12px",
-    "skill_bar_width": "120px",
-    "accent_bar_width": "3px",
-    "skill_bar_height": "6px",
-    "spacing_sections": "36px",
-    "corner_accent_size": "20px",
-    "name_divider_width": "100px",
-    "accent_bar_horizontal": "2px",
-    "accent_bar_width_container": "60px"
+    "pill_radius": "12px",
+    "spacing": {
+      "between_sections": "26px",
+      "between_items": "16px",
+      "inside_item": "4px",
+      "below_section_title": "14px",
+      "between_bullets": "4px",
+      "chip_gap": "6px",
+      "contact_row_gap": "6px",
+      "contact_column_gap": "22px",
+      "column_gap": "24px"
+    },
+    "padding": {
+      "header_top": "26px",
+      "header_side": "28px",
+      "header_bottom": "26px",
+      "sidebar": "18px",
+      "card": "14px",
+      "chip_vertical": "2px",
+      "chip_horizontal": "9px",
+      "pill_vertical": "3px",
+      "pill_horizontal": "10px",
+      "list_indent": "16px",
+      "timeline_indent": "22px",
+      "summary_indent": "16px"
+    },
+    "size": {
+      "header_cut": "42px",
+      "header_content_width": "70%",
+      "sidebar_width": "29%",
+      "wedge_width": "30%",
+      "disc": "74px",
+      "ring": "130px",
+      "title_marker": "9px",
+      "title_gap": "10px",
+      "marker": "14px",
+      "marker_top": "3px",
+      "bullet": "5px",
+      "role_bar_width": "28px",
+      "role_bar_height": "4px",
+      "line_width": "2px",
+      "rule_width": "1px",
+      "accent_width": "4px"
+    }
   },
   "typography": {
     "font_size": {
-      "body": "16px",
-      "name": "44px",
-      "role": "18px",
-      "small": "14px",
-      "subheaders": "16px",
-      "section_headers": "20px"
+      "body": "13.5px",
+      "small": "12px",
+      "meta": "11.5px",
+      "label": "11px",
+      "name": "46px",
+      "role": "16px",
+      "contact": "12.5px",
+      "pill": "12px",
+      "section_title": "14px",
+      "item_title": "16px",
+      "item_subtitle": "14px",
+      "summary": "14.5px"
     },
     "font_family": {
-      "body": "'Lato', sans-serif",
-      "name": "'Playfair Display', serif",
-      "headings": "'Montserrat', sans-serif"
+      "body": "'Karla', sans-serif",
+      "headings": "'Montserrat', sans-serif",
+      "name": "'Montserrat', sans-serif"
     },
     "font_weight": {
-      "name": 500,
-      "role": 500,
-      "headings": 600
+      "body": 400,
+      "emphasis": 700,
+      "headings": 700,
+      "name": 700,
+      "role": 600
     },
     "line_height": {
-      "body": 1.6,
-      "headings": 1.4
+      "body": 1.55,
+      "headings": 1.2,
+      "compact": 1.35
     },
     "letter_spacing": {
-      "headings": "0.5px"
+      "headings": "1.6px",
+      "name": "-1px",
+      "role": "2.4px",
+      "labels": "0.9px"
     }
   }
 }

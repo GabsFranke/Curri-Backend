@@ -1,13 +1,7 @@
 import type { TaskEventStream } from './task-event-stream';
 
 export type TaskStatus =
-  | 'pending'
-  | 'running'
-  | 'completed'
-  | 'failed'
-  | 'cancelled'
-  | 'paused'
-  | 'interrupted'; // Task was interrupted (e.g., server restart, client disconnect)
+  'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted'; // Task was interrupted (e.g., server restart, lapsed lease)
 
 export interface AgentTask {
   taskId: string;
@@ -18,7 +12,6 @@ export interface AgentTask {
   createdAt: Date;
   updatedAt: Date;
   payload?: Record<string, unknown>;
-  lastEventIndex?: number; // Track last event sent for reconnection
 }
 
 export interface ActiveTaskInfo {

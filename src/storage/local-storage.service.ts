@@ -120,6 +120,23 @@ export class LocalStorageService implements StorageService {
     }
   }
 
+  async read(filePath: string): Promise<Buffer> {
+    const relativeFilePath = sanitizeStoragePath(filePath).replace(
+      /\//g,
+      path.sep,
+    );
+    const absoluteFilePath = path.join(this.baseStoragePath, relativeFilePath);
+    try {
+      return await fs.readFile(absoluteFilePath);
+    } catch (error) {
+      const details = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Failed to read file at ${absoluteFilePath}: ${details}`,
+      );
+      throw new InternalServerErrorException('File read failed.');
+    }
+  }
+
   async delete(filePath: string): Promise<void> {
     const absoluteFilePath = path.join(this.baseStoragePath, filePath);
     try {

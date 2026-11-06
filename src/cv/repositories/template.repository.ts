@@ -5,11 +5,9 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { Template, TemplateStyle, Prisma } from '@prisma/client';
-import {
-  CreateTemplateDto,
-  UpdateTemplateDto,
-  CreateTemplateStyleDto,
-} from '../dto/template.dto';
+import { CreateTemplateInput, UpdateTemplateDto } from '../dto/template.dto';
+import { CV_SECTION_KEYS } from '../cv-fields';
+import { hasPhotoSpot } from '../template-binder';
 
 @Injectable()
 export class TemplateRepository {
@@ -19,23 +17,9 @@ export class TemplateRepository {
    * Generates a default layout HTML with all required section placeholders
    */
   private generateDefaultLayout(): string {
-    const REQUIRED_SECTIONS = [
-      'header',
-      'summary',
-      'experience',
-      'education',
-      'projects',
-      'skills',
-      'certifications',
-      'awards',
-      'publications',
-      'volunteer_experience',
-      'languages',
-    ];
-
     // cv-container: the editor puts the page margins and page breaks on it
     let layout = '<div class="cv-container">\n';
-    for (const section of REQUIRED_SECTIONS) {
+    for (const section of CV_SECTION_KEYS) {
       layout += `  {{#> section "${section}"}}{{/section}}\n`;
     }
     layout += '</div>';
@@ -45,24 +29,28 @@ export class TemplateRepository {
 
   async createTemplate(
     auth0_user_id: string | null,
-    createTemplateDto: CreateTemplateDto,
+    createTemplateDto: CreateTemplateInput,
   ): Promise<Template> {
+    const layoutHtml =
+      createTemplateDto.layout_html || this.generateDefaultLayout();
+    const sections = createTemplateDto.sections || {};
     const createData: Prisma.TemplateCreateInput = {
       name: createTemplateDto.name,
       description: createTemplateDto.description || null,
       style_variables:
         createTemplateDto.style_variables as unknown as Prisma.JsonObject,
       // Layout layer
-      layout_html:
-        createTemplateDto.layout_html || this.generateDefaultLayout(),
+      layout_html: layoutHtml,
       // Section layer
-      sections: createTemplateDto.sections || {},
+      sections,
+      has_photo_spot: hasPhotoSpot(layoutHtml, sections),
       // Global CSS layer
       global_css: createTemplateDto.global_css || '',
       // Section CSS layer
       section_css: createTemplateDto.section_css || {},
       // preview_image_url is not taken: only the template's thumbnail code writes it
-      is_public: createTemplateDto.is_public || false,
+      // A template is born private: only seeds make one public
+      is_public: false,
     };
 
     if (auth0_user_id) {
@@ -227,17 +215,8 @@ export class TemplateRepository {
       updateData.style_variables =
         updateTemplateDto.style_variables as unknown as Prisma.JsonObject;
     }
-    if (updateTemplateDto.layout_html !== undefined)
-      updateData.layout_html = updateTemplateDto.layout_html;
-    if (updateTemplateDto.sections !== undefined)
-      updateData.sections = updateTemplateDto.sections;
-    if (updateTemplateDto.global_css !== undefined)
-      updateData.global_css = updateTemplateDto.global_css;
-    if (updateTemplateDto.section_css !== undefined)
-      updateData.section_css = updateTemplateDto.section_css;
-    // preview_image_url is not taken: only the template's thumbnail code writes it
-    if (updateTemplateDto.is_public !== undefined)
-      updateData.is_public = updateTemplateDto.is_public;
+    // Content goes through the layout, section and css services, which validate
+    // it; is_public and preview_image_url are never taken from a request.
 
     return this.prisma.template.update({
       where: { id },
@@ -320,6 +299,7 @@ export class TemplateRepository {
       sections: originalTemplate.sections as unknown as Prisma.JsonObject,
       global_css: originalTemplate.global_css,
       section_css: originalTemplate.section_css as unknown as Prisma.JsonObject,
+      has_photo_spot: originalTemplate.has_photo_spot,
       // No preview yet: the service copies the original's file to the copy's own path
       preview_image_url: null,
       is_public: false, // Copies are private by default
@@ -359,18 +339,6 @@ export class TemplateRepository {
   }
 
   // Template Style methods
-  async createTemplateStyle(
-    createStyleDto: CreateTemplateStyleDto,
-  ): Promise<TemplateStyle> {
-    return this.prisma.templateStyle.create({
-      data: {
-        name: createStyleDto.name,
-        description: createStyleDto.description || null,
-        sort_order: createStyleDto.sort_order || 0,
-      },
-    });
-  }
-
   async findAllTemplateStyles(): Promise<TemplateStyle[]> {
     return this.prisma.templateStyle.findMany({
       orderBy: [{ sort_order: 'asc' }, { name: 'asc' }],
@@ -400,33 +368,6 @@ export class TemplateRepository {
           },
         },
       },
-    });
-  }
-
-  async updateTemplateStyle(
-    id: string,
-    updateData: Partial<CreateTemplateStyleDto>,
-  ): Promise<TemplateStyle> {
-    return this.prisma.templateStyle.update({
-      where: { id },
-      data: updateData,
-    });
-  }
-
-  async deleteTemplateStyle(id: string): Promise<void> {
-    // Check if style has templates
-    const templateCount = await this.prisma.templateStyleRelation.count({
-      where: { style_id: id },
-    });
-
-    if (templateCount > 0) {
-      throw new ConflictException(
-        'Cannot delete style that contains templates',
-      );
-    }
-
-    await this.prisma.templateStyle.delete({
-      where: { id },
     });
   }
 }

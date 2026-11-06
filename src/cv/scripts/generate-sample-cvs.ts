@@ -9,6 +9,7 @@ import { PdfGenerationService } from '../pdf-generation.service';
 import { StyleGenerationService } from '../style-generation.service';
 import { DEFAULT_PLACEHOLDER_DATA } from '../constants/placeholder-data';
 import { extractPageMargins } from '../style-utils';
+import { lockPage } from '../lock-page.util';
 import type { StyleVariables } from '../style-generation.service';
 
 /**
@@ -94,6 +95,8 @@ async function renderPagePng(
 
   try {
     const page = await browser.newPage();
+    // Same lock as the PDF export: no script and no network. Fonts and photos are data URLs.
+    await lockPage(page);
     await page.setViewport({ width: 794, height: 1123, deviceScaleFactor: 2 });
     // Puppeteer 25 dropped networkidle0 from setContent: wait for load,
     // then for the fonts and images still loading, as networkidle0 did.
@@ -126,7 +129,7 @@ async function generateSamples() {
   let failed = 0;
 
   try {
-    const all = await templatesService.getAvailableTemplates();
+    const all = await templatesService.getAllTemplatesForScripts();
 
     // --only=<substring> regenerates a single sample without redoing the set.
     const onlyArg = process.argv
@@ -176,10 +179,9 @@ async function generateSamples() {
           continue;
         }
 
-        // Style generation injects a live Google Fonts @import, and the PDF
-        // service waits for networkidle0, so a slow font fetch can stall an
-        // export past its timeout. That is timing dependent, so retry once
-        // before giving up on the template.
+        // The pool fails a render whose Chrome died or ran over its time or
+        // memory limit, which can be a one-off on a busy machine, so retry
+        // once before giving up on the template.
         let pdfBuffer: Buffer;
         try {
           pdfBuffer = await pdfGenerationService.generatePdf(

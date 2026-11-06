@@ -1,17 +1,16 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import * as puppeteer from 'puppeteer';
 import sharp from 'sharp';
-import { ConfigService } from '@nestjs/config';
 import { LoggerService } from '../logger/logger.service';
 import type { StyleVariables } from './style-generation.service';
 import { StyleGenerationService } from './style-generation.service';
+import { BrowserPoolService } from './browser-pool.service';
 
 @Injectable()
 export class ThumbnailGenerationService {
   constructor(
-    private readonly configService: ConfigService,
     private readonly logger: LoggerService,
     private readonly styleGenerationService: StyleGenerationService,
+    private readonly browserPool: BrowserPoolService,
   ) {}
 
   async generateThumbnail(
@@ -27,109 +26,86 @@ export class ThumbnailGenerationService {
       quality?: number;
     },
   ): Promise<Buffer> {
-    let browser: puppeteer.Browser | null = null;
     try {
-      this.logger.log('Launching Puppeteer browser for thumbnail...');
-      const launchOptions: puppeteer.LaunchOptions = {
-        headless: true,
-        args: [
-          '--no-sandbox',
-          '--disable-setuid-sandbox',
-          '--disable-dev-shm-usage',
-          '--disable-accelerated-2d-canvas',
-          '--disable-gpu',
-        ],
-        timeout: 60000, // Increase timeout to 60 seconds for Cloud Run
-      };
-
-      const executablePath = this.configService.get<string>(
-        'PUPPETEER_EXECUTABLE_PATH',
-      );
-      if (executablePath) {
-        launchOptions.executablePath = executablePath;
-        this.logger.log(`Using Puppeteer executable path: ${executablePath}`);
-      } else {
-        this.logger.warn('PUPPETEER_EXECUTABLE_PATH not set, using default');
-      }
-
-      this.logger.log(
-        `Launching browser with options: ${JSON.stringify({ ...launchOptions, args: launchOptions.args })}`,
-      );
-      browser = await puppeteer.launch(launchOptions);
-      const page = await browser.newPage();
-
-      // Set viewport to A4 size so content renders correctly
-      // We'll resize to thumbnail size using Sharp afterwards
-      await page.setViewport({
-        width: 794, // A4 width in pixels at 96 DPI
-        height: 1123, // A4 height in pixels at 96 DPI
-        deviceScaleFactor: 2, // 2x for better quality before resize
-      });
-
-      this.logger.log('Generating CSS and setting page content...');
-      let finalCssString = '';
-      try {
-        finalCssString = this.styleGenerationService.generateCompleteCSS(
-          styleVariables,
-          baseCss,
-        );
-      } catch (error) {
-        const errorMessage =
-          'Failed to generate CSS string from StyleVariables.';
-        let errorStack: string | undefined = undefined;
-        if (error instanceof Error) {
-          errorStack = error.stack;
-        }
-        this.logger.error(errorMessage, errorStack);
-        finalCssString = baseCss; // Fallback to just the base CSS
-      }
-
-      // Construct the full HTML document with embedded styles
-      const fullHtml = this.buildFullHtml(htmlContent, finalCssString);
-      // Use simpler wait strategy - domcontentloaded is more reliable than networkidle0
-      await page.setContent(fullHtml, {
-        waitUntil: 'domcontentloaded',
-        timeout: 60000,
-      });
-      await page.emulateMediaType('screen');
-
-      // Try to wait for fonts, but don't block if it fails
-      try {
-        await page.evaluate(() => {
-          return Promise.race([
-            document.fonts.ready,
-            new Promise((resolve) => setTimeout(resolve, 2000)),
-          ]);
+      return await this.browserPool.withPage(async (page) => {
+        // Set viewport to A4 size so content renders correctly
+        // We'll resize to thumbnail size using Sharp afterwards
+        await page.setViewport({
+          width: 794, // A4 width in pixels at 96 DPI
+          height: 1123, // A4 height in pixels at 96 DPI
+          deviceScaleFactor: 2, // 2x for better quality before resize
         });
-      } catch {
-        this.logger.warn('Font loading check failed, continuing anyway');
-      }
 
-      this.logger.log('Generating thumbnail screenshot...');
-      const screenshotBuffer = await page.screenshot({
-        type: 'png', // PNG for lossless initial capture
-        fullPage: false, // Capture only the viewport (first page)
-        optimizeForSpeed: false, // Prioritize quality over speed
+        this.logger.log('Generating CSS and setting page content...');
+        let finalCssString: string;
+        try {
+          finalCssString = this.styleGenerationService.generateCompleteCSS(
+            styleVariables,
+            baseCss,
+          );
+        } catch (error) {
+          const errorMessage =
+            'Failed to generate CSS string from StyleVariables.';
+          let errorStack: string | undefined = undefined;
+          if (error instanceof Error) {
+            errorStack = error.stack;
+          }
+          this.logger.error(errorMessage, errorStack);
+          finalCssString = baseCss; // Fallback to just the base CSS
+        }
+
+        // Construct the full HTML document with embedded styles
+        const fullHtml = this.buildFullHtml(htmlContent, finalCssString);
+        // Use simpler wait strategy - domcontentloaded is more reliable than networkidle0
+        await page.setContent(fullHtml, {
+          waitUntil: 'domcontentloaded',
+          timeout: 60000,
+        });
+        await page.emulateMediaType('screen');
+
+        // Try to wait for fonts, but don't block if it fails. JavaScript is off
+        // (see lockPage), so a setTimeout inside the page would never fire: the
+        // 2 second limit runs here in Node instead.
+        let fontsTimer: NodeJS.Timeout | undefined;
+        try {
+          await Promise.race([
+            page.evaluate(() => document.fonts.ready.then(() => undefined)),
+            new Promise((resolve) => {
+              fontsTimer = setTimeout(resolve, 2000);
+            }),
+          ]);
+        } catch {
+          this.logger.warn('Font loading check failed, continuing anyway');
+        } finally {
+          clearTimeout(fontsTimer);
+        }
+
+        this.logger.log('Generating thumbnail screenshot...');
+        const screenshotBuffer = await page.screenshot({
+          type: 'png', // PNG for lossless initial capture
+          fullPage: false, // Capture only the viewport (first page)
+          optimizeForSpeed: false, // Prioritize quality over speed
+        });
+
+        this.logger.log(
+          'Resizing to thumbnail size with high-quality algorithm...',
+        );
+        const targetWidth = options?.width || 600;
+        const targetHeight = options?.height || 848;
+        const format = options?.format ?? 'jpeg';
+        const thumbnailBuffer = await this.resizeToThumbnail(
+          screenshotBuffer,
+          targetWidth,
+          targetHeight,
+          format,
+          options?.quality ?? 60,
+        );
+
+        this.logger.log(
+          `Thumbnail generated successfully (${targetWidth}x${targetHeight}). Original: ${screenshotBuffer.length} bytes, Resized ${format.toUpperCase()}: ${thumbnailBuffer.length} bytes (${Math.round((1 - thumbnailBuffer.length / screenshotBuffer.length) * 100)}% reduction)`,
+        );
+        return thumbnailBuffer;
       });
-
-      this.logger.log(
-        'Resizing to thumbnail size with high-quality algorithm...',
-      );
-      const targetWidth = options?.width || 600;
-      const targetHeight = options?.height || 848;
-      const format = options?.format ?? 'jpeg';
-      const thumbnailBuffer = await this.resizeToThumbnail(
-        screenshotBuffer,
-        targetWidth,
-        targetHeight,
-        format,
-        options?.quality ?? 60,
-      );
-
-      this.logger.log(
-        `Thumbnail generated successfully (${targetWidth}x${targetHeight}). Original: ${screenshotBuffer.length} bytes, Resized ${format.toUpperCase()}: ${thumbnailBuffer.length} bytes (${Math.round((1 - thumbnailBuffer.length / screenshotBuffer.length) * 100)}% reduction)`,
-      );
-      return thumbnailBuffer;
     } catch (error) {
       let errorMessage = 'Failed to generate thumbnail with Puppeteer';
       let errorStack: string | undefined = undefined;
@@ -141,11 +117,6 @@ export class ThumbnailGenerationService {
       throw new InternalServerErrorException(
         `Could not generate thumbnail: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
-    } finally {
-      if (browser) {
-        this.logger.log('Closing Puppeteer browser...');
-        await browser.close();
-      }
     }
   }
 

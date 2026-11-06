@@ -1,14 +1,19 @@
+import { createHash, randomBytes } from 'crypto';
 import {
-  BadRequestException,
+  BeforeApplicationShutdown,
+  ConflictException,
   Injectable,
   NotFoundException,
+  OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
 import { TaskEventStream } from './task-event-stream';
+import { TaskEventLogService } from './task-event-log.service';
 import { AgentTask, TaskStatus, ActiveTaskInfo } from './task.interface';
 import { PrismaService } from 'src/database/prisma.service';
 import { Prisma } from '@prisma/client';
 import { LoggerService } from 'src/logger/logger.service';
+import { getErrorMessage } from 'src/common/utils/error.utils';
 
 /** The CV a run targets: `context.cvId` of its invoke payload (or graph state). */
 const cvIdOfPayload = (payload: Prisma.JsonValue | null): string | null => {
@@ -17,21 +22,77 @@ const cvIdOfPayload = (payload: Prisma.JsonValue | null): string | null => {
   return typeof cvId === 'string' ? cvId : null;
 };
 
+const ACTIVE: TaskStatus[] = ['pending', 'running'];
+const ENDED: TaskStatus[] = ['completed', 'failed', 'cancelled', 'interrupted'];
+const isActive = (status: string): boolean =>
+  (ACTIVE as string[]).includes(status);
+
+// The owner renews every 15 s for 60 s, as run-lease.ts does for match runs
+const LEASE_MS = 60_000;
+const LEASE_RENEW_MS = 15_000;
+const STATUS_CHECK_MS = 2_000;
+const SWEEP_MS = 30_000;
+const CLEANUP_MS = 30 * 60_000;
+const STREAM_TICKET_MS = 60_000;
+
+/** Prisma `P2002`: a unique constraint rejected the write. */
+const isUniqueViolation = (error: unknown): boolean =>
+  typeof error === 'object' &&
+  error !== null &&
+  'code' in error &&
+  error.code === 'P2002';
+
+const hashTicket = (ticket: string): string =>
+  createHash('sha256').update(ticket).digest('hex');
+
+/**
+ * A chat run lives in one process, so `activeTasks` holds only the tasks
+ * running here. Their status is in the database, which every instance reads.
+ */
 @Injectable()
-export class TaskManagementService implements OnModuleInit {
+export class TaskManagementService
+  implements OnModuleInit, OnModuleDestroy, BeforeApplicationShutdown
+{
   private readonly activeTasks = new Map<string, AgentTask>();
+  private timers: NodeJS.Timeout[] = [];
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
+    private readonly eventLog: TaskEventLogService,
   ) {}
 
   async onModuleInit() {
-    // Cleanup interval - check every 30 minutes for tasks older than 30 minutes
-    setInterval(() => void this.cleanupTasks(), 1000 * 60 * 30); // Every 30 minutes
-    await this.recoverStaleTasks();
+    this.timers = [
+      setInterval(() => void this.cleanupTasks(), CLEANUP_MS),
+      setInterval(() => void this.renewLeases(), LEASE_RENEW_MS),
+      setInterval(() => void this.abortTasksEndedElsewhere(), STATUS_CHECK_MS),
+      setInterval(() => void this.sweepLapsedTasks(), SWEEP_MS),
+    ];
+    for (const timer of this.timers) {
+      timer.unref();
+    }
+    await this.sweepLapsedTasks();
   }
 
+  onModuleDestroy() {
+    for (const timer of this.timers) {
+      clearInterval(timer);
+    }
+    this.timers = [];
+  }
+
+  /** Tasks running in this process that have not ended. */
+  private localActiveTasks(): AgentTask[] {
+    return [...this.activeTasks.values()].filter((t) => isActive(t.status));
+  }
+
+  /**
+   * One active run per chat: a second one, from another tab or device, would
+   * write to the same LangGraph thread. The partial unique index on
+   * `session_id` refuses it, and a run whose lease has lapsed is swept first,
+   * so a crash does not block the chat until the next sweep.
+   */
   async createTask(
     auth0UserId: string,
     payload?: Prisma.JsonObject,
@@ -51,6 +112,7 @@ export class TaskManagementService implements OnModuleInit {
       auth0_user_id: auth0UserId,
       status: 'pending',
       payload: payload || Prisma.JsonNull,
+      lease_expires_at: new Date(Date.now() + LEASE_MS),
     };
 
     // Add session_id if it exists
@@ -58,9 +120,24 @@ export class TaskManagementService implements OnModuleInit {
       data.session_id = sessionId;
     }
 
-    const dbTask = await this.prisma.agentTask.create({
-      data: data as unknown as Prisma.AgentTaskCreateInput,
-    });
+    if (sessionId) {
+      await this.sweepLapsedTasks(sessionId);
+    }
+
+    let dbTask;
+    try {
+      dbTask = await this.prisma.agentTask.create({
+        data: data as unknown as Prisma.AgentTaskCreateInput,
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException({
+          message: 'Curri is still working on this chat.',
+          code: 'CHAT_RUN_ACTIVE',
+        });
+      }
+      throw error;
+    }
 
     const abortController = new AbortController();
     const stream = new TaskEventStream();
@@ -76,10 +153,12 @@ export class TaskManagementService implements OnModuleInit {
     };
 
     this.activeTasks.set(task.taskId, task);
+    this.eventLog.track(task.taskId, stream);
     this.logger.log(`Task created and persisted: ${task.taskId}`);
     return task;
   }
 
+  /** A task running in this process, else NotFound. */
   getTask(taskId: string): AgentTask {
     const task = this.activeTasks.get(taskId);
     if (!task) {
@@ -88,6 +167,10 @@ export class TaskManagementService implements OnModuleInit {
       );
     }
     return task;
+  }
+
+  getLocalTask(taskId: string): AgentTask | undefined {
+    return this.activeTasks.get(taskId);
   }
 
   async updateTaskStatus(
@@ -125,59 +208,99 @@ export class TaskManagementService implements OnModuleInit {
       return;
     }
 
-    task.status = status;
-    task.updatedAt = new Date();
     if (payload) {
       task.payload = payload as Record<string, unknown>;
     } else if (task.payload) {
       data.payload = task.payload;
     }
 
-    await this.prisma.agentTask.update({
-      where: { id: taskId },
-      data,
-    });
+    if (status === 'running') {
+      // A cancel that landed while the task was pending must stay cancelled
+      const { count } = await this.prisma.agentTask.updateMany({
+        where: { id: taskId, status: 'pending' },
+        data,
+      });
+      if (count === 0) {
+        this.logger.warn(
+          `Task ${taskId} is no longer pending, so it was not set to running.`,
+        );
+        return;
+      }
+      task.status = status;
+    } else {
+      // The events first: a reader on another instance stops at the status,
+      // and must have read every event by then
+      if (ENDED.includes(status)) {
+        await this.eventLog.flush();
+      }
+      // Before the write, so the status check never reads an ended row under
+      // a task still marked active here
+      task.status = status;
+      await this.prisma.agentTask.update({
+        where: { id: taskId },
+        data,
+      });
+    }
 
+    task.updatedAt = new Date();
     this.logger.log(`Task ${taskId} status updated to: ${status}`);
   }
 
-  async getTaskStatusFromDb(taskId: string): Promise<TaskStatus | null> {
-    const task = await this.prisma.agentTask.findUnique({
-      where: { id: taskId },
-      select: { status: true },
-    });
-    return (task?.status as TaskStatus) || null;
-  }
-
-  async cancelTask(taskId: string) {
-    const task = this.activeTasks.get(taskId);
+  /**
+   * Cancels an active task of this user, on whichever instance runs it. A task
+   * running here stops at once; on another instance its owner sees the status
+   * in {@link abortTasksEndedElsewhere}.
+   */
+  async cancelTask(taskId: string, userId: string) {
     this.logger.log(`Task cancellation requested: ${taskId}`);
+    const row = await this.prisma.agentTask.findUnique({
+      where: { id: taskId },
+      select: { auth0_user_id: true, status: true },
+    });
+    if (!row || row.auth0_user_id !== userId) {
+      throw new NotFoundException(`Task with ID ${taskId} not found.`);
+    }
 
-    if (!task) {
+    if (!isActive(row.status)) {
       this.logger.warn(
-        `Task ${taskId} not found in active tasks for cancellation. It might have already been completed or deleted.`,
+        `Attempted to cancel task ${taskId} which is not in a cancellable state (${row.status})`,
       );
       return;
     }
 
-    if (task.status === 'running' || task.status === 'pending') {
-      await this.updateTaskStatus(taskId, 'cancelled');
-      task.abortController.abort('USER_CANCELLED');
-      task.stream.next(
-        JSON.stringify({
-          event: 'ui_action',
-          data: {
-            type: 'SHOW_SNACKBAR',
-            payload: { message: 'Agent task cancelled.' },
-          },
-        }),
-      );
-      this.logger.log(`Task cancellation processed: ${taskId}`);
-    } else {
-      this.logger.warn(
-        `Attempted to cancel task ${taskId} which is not in a cancellable state (${task.status})`,
-      );
+    // Marked before the write, so the status check does not cancel it twice
+    const task = this.activeTasks.get(taskId);
+    const local = task && isActive(task.status) ? task : undefined;
+    if (local) {
+      local.status = 'cancelled';
     }
+    try {
+      await this.prisma.agentTask.updateMany({
+        where: { id: taskId, status: { in: ACTIVE } },
+        data: { status: 'cancelled' },
+      });
+    } finally {
+      // Stop means stop: a failed write must not leave the run going, marked
+      // ended here, where neither the status check nor a retry would reach it
+      if (local) {
+        this.abortCancelled(local);
+      }
+    }
+    this.logger.log(`Task cancellation processed: ${taskId}`);
+  }
+
+  private abortCancelled(task: AgentTask) {
+    task.status = 'cancelled';
+    task.abortController.abort('USER_CANCELLED');
+    task.stream.next(
+      JSON.stringify({
+        event: 'ui_action',
+        data: {
+          type: 'SHOW_SNACKBAR',
+          payload: { message: 'Agent task cancelled.' },
+        },
+      }),
+    );
   }
 
   deleteTask(taskId: string) {
@@ -195,13 +318,12 @@ export class TaskManagementService implements OnModuleInit {
 
   private async cleanupTasks() {
     const now = new Date();
-    const timeout = 1000 * 60 * 30; // 30 minutes
     this.logger.log('Running cleanup for stale active tasks...');
     for (const [taskId, task] of this.activeTasks.entries()) {
       const age = now.getTime() - task.createdAt.getTime();
-      if (age > timeout) {
+      if (age > CLEANUP_MS) {
         this.logger.warn(`Stale active task ${taskId} is being aborted.`);
-        if (task.status === 'running' || task.status === 'pending') {
+        if (isActive(task.status)) {
           task.abortController.abort('TIMEOUT');
           await this.updateTaskStatus(taskId, 'failed');
         }
@@ -211,132 +333,141 @@ export class TaskManagementService implements OnModuleInit {
     }
   }
 
-  private async recoverStaleTasks() {
-    this.logger.log('Recovering stale tasks from previous session...');
-    const staleTasks = await this.prisma.agentTask.findMany({
-      where: {
-        status: {
-          in: ['pending', 'running'],
-        },
-      },
-    });
-
-    if (staleTasks.length > 0) {
-      this.logger.log(
-        `Found ${staleTasks.length} stale tasks. Marking as interrupted for potential recovery.`,
-      );
+  /** Renews the lease of every task running here, in one query. */
+  async renewLeases() {
+    const ids = this.localActiveTasks().map((t) => t.taskId);
+    if (ids.length === 0) {
+      return;
+    }
+    try {
       await this.prisma.agentTask.updateMany({
-        where: {
-          id: {
-            in: staleTasks.map((t: { id: string }) => t.id),
-          },
-        },
-        data: {
-          status: 'interrupted',
-        },
+        where: { id: { in: ids }, status: { in: ACTIVE } },
+        data: { lease_expires_at: new Date(Date.now() + LEASE_MS) },
       });
-    } else {
-      this.logger.log('No stale tasks found.');
+    } catch (error) {
+      this.logger.warn(`Task lease renewal failed: ${getErrorMessage(error)}`);
     }
-  }
-
-  async saveGraphState(taskId: string, graphState: Record<string, unknown>) {
-    const task = this.getTask(taskId);
-    const payload = graphState as Prisma.JsonObject;
-    task.payload = payload;
-
-    // Prepare the data object for Prisma
-    const data: Record<string, unknown> = { payload };
-
-    await this.prisma.agentTask.update({
-      where: { id: taskId },
-      data,
-    });
-    this.logger.log(`Saved graph state for task ${taskId}`);
-  }
-
-  async loadGraphState(taskId: string): Promise<Record<string, unknown>> {
-    const task = await this.prisma.agentTask.findUnique({
-      where: { id: taskId },
-    });
-    if (!task) {
-      throw new NotFoundException(`Task with ID ${taskId} not found.`);
-    }
-    return (task.payload as Record<string, unknown>) || {};
-  }
-
-  async injectUserFeedback(taskId: string, feedback: string) {
-    const task = this.getTask(taskId);
-    if (task.status !== 'paused') {
-      throw new BadRequestException(
-        'Task is not paused, cannot inject feedback.',
-      );
-    }
-    // This is a simplified placeholder. The actual feedback injection
-    // will happen via the agent streaming service by updating the graph's state.
-    this.logger.log(`Feedback received for task ${taskId}: ${feedback}`);
-    await this.resumeTask(taskId);
-  }
-
-  async pauseTask(taskId: string) {
-    await this.updateTaskStatus(taskId, 'paused');
-    this.logger.log(`Task ${taskId} paused.`);
-  }
-
-  async resumeTask(taskId: string) {
-    await this.updateTaskStatus(taskId, 'running');
-    this.logger.log(`Task ${taskId} resumed.`);
-  }
-
-  async getActiveTaskForSession(
-    userId: string,
-    sessionId: string,
-  ): Promise<AgentTask | null> {
-    // First check in-memory active tasks
-    for (const task of this.activeTasks.values()) {
-      if (task.status === 'running' || task.status === 'paused') {
-        const dbTask = await this.prisma.agentTask.findUnique({
-          where: { id: task.taskId },
-        });
-        if (
-          dbTask?.auth0_user_id === userId &&
-          dbTask?.session_id === sessionId
-        ) {
-          return task;
-        }
-      }
-    }
-    return null;
   }
 
   /**
-   * Get active task info for a session (for reconnection purposes)
-   * Returns task info if there's an active/running task for the session
+   * Aborts the tasks running here whose row is no longer active: cancelled
+   * from another instance, or swept to `interrupted` while this one was alive.
+   */
+  async abortTasksEndedElsewhere() {
+    const ids = this.localActiveTasks().map((t) => t.taskId);
+    if (ids.length === 0) {
+      return;
+    }
+    try {
+      const ended = await this.prisma.agentTask.findMany({
+        where: { id: { in: ids }, status: { notIn: ACTIVE } },
+        select: { id: true, status: true },
+      });
+      for (const { id, status } of ended) {
+        const task = this.activeTasks.get(id);
+        if (!task || !isActive(task.status)) {
+          continue;
+        }
+        if (status === 'cancelled') {
+          this.abortCancelled(task);
+        } else {
+          this.logger.warn(`Task ${id} lost its lease (${status}); aborting.`);
+          task.status = status as TaskStatus;
+          task.abortController.abort('LEASE_LOST');
+        }
+      }
+    } catch (error) {
+      this.logger.warn(`Task status check failed: ${getErrorMessage(error)}`);
+    }
+  }
+
+  /**
+   * Marks active tasks with a missing or lapsed lease `interrupted`, those of
+   * one chat or all.
+   */
+  async sweepLapsedTasks(sessionId?: string) {
+    try {
+      const { count } = await this.prisma.agentTask.updateMany({
+        where: {
+          ...(sessionId ? { session_id: sessionId } : {}),
+          status: { in: ACTIVE },
+          OR: [
+            { lease_expires_at: null },
+            { lease_expires_at: { lt: new Date() } },
+          ],
+        },
+        data: { status: 'interrupted' },
+      });
+      if (count > 0) {
+        this.logger.log(
+          `Marked ${count} tasks with a lapsed lease interrupted.`,
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        `Task sweep failed: ${getErrorMessage(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
+  }
+
+  /**
+   * Before the HTTP server closes: the runs here end with this process, so
+   * their rows must not wait for the lease to lapse. Must not throw.
+   */
+  async beforeApplicationShutdown() {
+    const tasks = this.localActiveTasks();
+    if (tasks.length === 0) {
+      return;
+    }
+    try {
+      // Before the status, for the same reason as in updateTaskStatus
+      await this.eventLog.flush();
+      await this.prisma.agentTask.updateMany({
+        where: {
+          id: { in: tasks.map((t) => t.taskId) },
+          status: { in: ACTIVE },
+        },
+        data: { status: 'interrupted' },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Could not mark tasks interrupted at shutdown: ${getErrorMessage(error)}`,
+      );
+    } finally {
+      for (const task of tasks) {
+        task.status = 'interrupted';
+        task.abortController.abort('SHUTDOWN');
+      }
+    }
+  }
+
+  /**
+   * Get active task info for a session (for reconnection purposes).
+   * Returns the run still alive, else one that stopped within 5 minutes.
    */
   async getActiveTaskInfoForSession(
     userId: string,
     sessionId: string,
   ): Promise<ActiveTaskInfo | null> {
-    // Check in-memory active tasks first
-    for (const task of this.activeTasks.values()) {
-      if (task.status === 'running' || task.status === 'paused') {
-        const dbTask = await this.prisma.agentTask.findUnique({
-          where: { id: task.taskId },
-        });
-        if (
-          dbTask?.auth0_user_id === userId &&
-          dbTask?.session_id === sessionId
-        ) {
-          return {
-            taskId: task.taskId,
-            sessionId: sessionId,
-            status: task.status,
-            createdAt: task.createdAt.toISOString(),
-            canReconnect: true,
-            cvId: cvIdOfPayload(dbTask.payload),
-          };
-        }
-      }
+    const alive = await this.prisma.agentTask.findFirst({
+      where: {
+        auth0_user_id: userId,
+        session_id: sessionId,
+        status: { in: ACTIVE },
+        lease_expires_at: { gt: new Date() },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+    if (alive) {
+      return {
+        taskId: alive.id,
+        sessionId: sessionId,
+        status: alive.status as TaskStatus,
+        createdAt: alive.createdAt.toISOString(),
+        canReconnect: true,
+        cvId: cvIdOfPayload(alive.payload),
+      };
     }
 
     // Check database for recently interrupted tasks (within last 5 minutes)
@@ -357,20 +488,12 @@ export class TaskManagementService implements OnModuleInit {
         sessionId: sessionId,
         status: dbTask.status as TaskStatus,
         createdAt: dbTask.createdAt.toISOString(),
-        canReconnect: this.activeTasks.has(dbTask.id),
+        canReconnect: false,
         cvId: cvIdOfPayload(dbTask.payload),
       };
     }
 
     return null;
-  }
-
-  /**
-   * Check if a task can be reconnected to
-   */
-  canReconnectToTask(taskId: string): boolean {
-    const task = this.activeTasks.get(taskId);
-    return !!task && (task.status === 'running' || task.status === 'paused');
   }
 
   /**
@@ -384,27 +507,6 @@ export class TaskManagementService implements OnModuleInit {
     canReconnect: boolean;
     sessionId?: string;
   } | null> {
-    // Check in-memory first
-    const activeTask = this.activeTasks.get(taskId);
-    if (activeTask) {
-      const dbTask = await this.prisma.agentTask.findUnique({
-        where: { id: taskId },
-        select: { auth0_user_id: true, session_id: true },
-      });
-
-      // Verify ownership
-      if (dbTask?.auth0_user_id !== userId) {
-        return null;
-      }
-
-      return {
-        status: activeTask.status,
-        canReconnect: activeTask.status === 'running',
-        sessionId: dbTask?.session_id || undefined,
-      };
-    }
-
-    // Check database
     const dbTask = await this.prisma.agentTask.findUnique({
       where: { id: taskId },
     });
@@ -415,8 +517,45 @@ export class TaskManagementService implements OnModuleInit {
 
     return {
       status: dbTask.status as TaskStatus,
-      canReconnect: false,
+      canReconnect:
+        isActive(dbTask.status) &&
+        !!dbTask.lease_expires_at &&
+        dbTask.lease_expires_at.getTime() > Date.now(),
       sessionId: dbTask.session_id || undefined,
     };
+  }
+
+  /**
+   * A one-minute ticket for the stream route, whose `EventSource` cannot send
+   * the login token. Only the hash is stored.
+   */
+  async issueStreamTicket(taskId: string, userId: string): Promise<string> {
+    const row = await this.prisma.agentTask.findUnique({
+      where: { id: taskId },
+      select: { auth0_user_id: true },
+    });
+    if (!row || row.auth0_user_id !== userId) {
+      throw new NotFoundException(`Task with ID ${taskId} not found.`);
+    }
+    const ticket = randomBytes(32).toString('base64url');
+    await this.prisma.agentTask.update({
+      where: { id: taskId },
+      data: {
+        stream_ticket_hash: hashTicket(ticket),
+        stream_ticket_expires_at: new Date(Date.now() + STREAM_TICKET_MS),
+      },
+    });
+    return ticket;
+  }
+
+  async acceptsStreamTicket(taskId: string, ticket: string): Promise<boolean> {
+    const matches = await this.prisma.agentTask.count({
+      where: {
+        id: taskId,
+        stream_ticket_hash: hashTicket(ticket),
+        stream_ticket_expires_at: { gt: new Date() },
+      },
+    });
+    return matches > 0;
   }
 }

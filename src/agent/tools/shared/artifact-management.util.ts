@@ -181,14 +181,15 @@ export function extractArtifacts(
 }
 
 /**
- * Validate that a resource ID is a valid UUID v4.
+ * Validate that a resource ID is a UUID of any version (RFC 4122 variant).
  *
- * This function checks if the provided value is a string and matches
- * the UUID v4 format. It's used to validate resource IDs before
- * database operations to prevent invalid queries.
+ * This function checks if the provided value is a string in UUID format. It's
+ * used to validate resource IDs before database operations to prevent invalid
+ * queries. Any version is accepted, since the seeded demo CVs have v5 ids;
+ * whether the user owns the resource is checked by the queries, not here.
  *
  * @param id - The value to validate
- * @returns True if the value is a valid UUID v4 string, false otherwise
+ * @returns True if the value is a valid UUID string, false otherwise
  *
  * @example
  * ```typescript
@@ -209,8 +210,7 @@ export function isValidResourceId(id: unknown): id is string {
     return false;
   }
 
-  // UUID v4 regex pattern
   const uuidRegex =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   return uuidRegex.test(id);
 }

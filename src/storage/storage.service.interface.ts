@@ -22,6 +22,13 @@ export interface StorageService {
   delete(filePath: string): Promise<void>;
 
   /**
+   * Read a stored file into memory.
+   * @param filePath - The relative storage path of the file.
+   * @throws when the file is missing or cannot be read.
+   */
+  read(filePath: string): Promise<Buffer>;
+
+  /**
    * Copy a file from a source path to a destination path within the storage.
    * @param sourcePath - The path of the file to copy.
    * @param destinationPath - The path where the file should be copied to.

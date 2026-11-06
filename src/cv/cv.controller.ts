@@ -369,6 +369,11 @@ export class CvController {
     description: 'CV metadata not found or data incomplete.',
   })
   @ApiResponse({
+    status: HttpStatus.CONFLICT,
+    description:
+      'The template has a photo spot and the user has no photo (code PHOTO_REQUIRED).',
+  })
+  @ApiResponse({
     status: HttpStatus.INTERNAL_SERVER_ERROR,
     description: 'Could not generate or store PDF.',
   })

@@ -3,6 +3,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { AVAILABLE_FONTS } from '../common/config/fonts';
 import { extractPageMargins } from './style-utils';
+import {
+  findUnsafeStyleValues,
+  hasForbiddenKeySegment,
+} from './template-safety';
+
+const hasOwn = (obj: object, key: string): boolean => Object.hasOwn(obj, key);
 
 /** Self-hosted latin woff2 files, populated by scripts/download-fonts.ts. */
 const FONT_DIR = path.join(__dirname, 'assets', 'fonts');
@@ -31,7 +37,7 @@ function readFontBase64(file: string): string | null {
  * This is the core building block for the dynamic style system.
  */
 export interface StyleVariableSection {
-  [key: string]: string | number | StyleVariableSection;
+  [key: string]: string | number | boolean | StyleVariableSection;
 }
 
 /**
@@ -46,6 +52,14 @@ export interface StyleVariables {
 }
 
 // The backend works with completely dynamic JSON structures while maintaining type safety
+
+/** A page setting stored as a boolean or as the text 'true' or 'false' (Boolean('false') is true). */
+function pageFlag(value: unknown, fallback: boolean): boolean {
+  if (value === undefined || value === null) return fallback;
+  return typeof value === 'string'
+    ? value.trim().toLowerCase() === 'true'
+    : Boolean(value);
+}
 
 @Injectable()
 export class StyleGenerationService {
@@ -68,6 +82,12 @@ export class StyleGenerationService {
     const variables = this.flattenStyleVariables(styleVariables);
 
     for (const [key, value] of Object.entries(variables)) {
+      // Bad values may already be stored, so skip them instead of emitting them
+      const unsafe = findUnsafeStyleValues({ [key]: value });
+      if (unsafe.length > 0) {
+        console.warn(`Skipping unsafe style variable: ${unsafe[0]}`);
+        continue;
+      }
       const cssValue = this.toCssValue(value);
       if (cssValue) {
         css += `  --${key}: ${cssValue};\n`;
@@ -92,6 +112,11 @@ export class StyleGenerationService {
     const result: Record<string, string | number> = {};
 
     for (const [key, value] of Object.entries(obj)) {
+      // Stored data may hold keys that were never allowed, so they are skipped here too
+      if (hasForbiddenKeySegment(key)) {
+        console.warn(`Skipping style variable with a forbidden key: ${key}`);
+        continue;
+      }
       const kebabKey = this.toKebabCase(key);
       const fullKey = prefix ? `${prefix}-${kebabKey}` : kebabKey;
 
@@ -143,7 +168,7 @@ export class StyleGenerationService {
     // Must have required top-level keys
     const requiredTopLevel = ['typography', 'colors', 'layout'];
     for (const key of requiredTopLevel) {
-      if (!(key in variablesObj)) {
+      if (!hasOwn(variablesObj, key)) {
         return false;
       }
       if (typeof variablesObj[key] !== 'object' || variablesObj[key] === null) {
@@ -151,8 +176,8 @@ export class StyleGenerationService {
       }
     }
 
-    // Everything else is flexible
-    return true;
+    // Everything else is flexible, as long as no value can leave its declaration
+    return findUnsafeStyleValues(variablesObj).length === 0;
   }
 
   /**
@@ -177,30 +202,38 @@ export class StyleGenerationService {
     const result: StyleVariableSection = {};
 
     for (const [key, value] of Object.entries(section)) {
+      // Never walk or assign through __proto__, prototype or constructor
+      if (hasForbiddenKeySegment(key)) {
+        console.warn(`Skipping style variable with a forbidden key: ${key}`);
+        continue;
+      }
       if (key.includes('.')) {
         // Split the key and create nested structure
         const parts = key.split('.');
         let current = result;
+        let reachedParent = true;
 
         for (let i = 0; i < parts.length - 1; i++) {
           const part = parts[i];
-          if (!(part in current)) {
+          if (!hasOwn(current, part)) {
             current[part] = {};
           }
           // If it's already a primitive, skip (don't overwrite)
-          if (typeof current[part] !== 'object' || current[part] === null) {
+          const next = current[part];
+          if (typeof next !== 'object' || next === null) {
             // This key conflicts with an existing primitive - skip the dot-notation version
             // as the nested version should take precedence
+            reachedParent = false;
             break;
           }
-          current = current[part];
+          current = next;
         }
 
         // Only set if we successfully navigated to the parent
-        if (typeof current === 'object' && current !== null) {
+        if (reachedParent) {
           const lastPart = parts[parts.length - 1];
           // Don't overwrite if a nested version already exists
-          if (!(lastPart in current)) {
+          if (!hasOwn(current, lastPart)) {
             current[lastPart] = value;
           }
         }
@@ -373,7 +406,9 @@ export class StyleGenerationService {
     const variablesCss = this.generateCssFromVariables(styleVariables);
     const a4Constraints = this.generateA4ConstraintCSS(styleVariables);
 
-    return `${fontImports}\n${variablesCss}\n${a4Constraints}\n${baseCss}`;
+    return this.neutraliseStyleClose(
+      `${fontImports}\n${variablesCss}\n${a4Constraints}\n${baseCss}`,
+    );
   }
 
   /**
@@ -386,7 +421,17 @@ export class StyleGenerationService {
     const variablesCss = this.generateCssFromVariables(styleVariables);
     const pageBreakCss = this.generatePageBreakCSS(styleVariables);
 
-    return `${fontImports}\n${variablesCss}\n${pageBreakCss}\n${baseCss}`;
+    return this.neutraliseStyleClose(
+      `${fontImports}\n${variablesCss}\n${pageBreakCss}\n${baseCss}`,
+    );
+  }
+
+  /**
+   * Stored CSS ends up inside a <style> tag, so a literal "</style" would end
+   * the tag. The escaped form is the same text in CSS but is not a tag to the browser.
+   */
+  private neutraliseStyleClose(css: string): string {
+    return css.replace(/<\/style/gi, '<\\/style');
   }
 
   /**
@@ -398,11 +443,13 @@ export class StyleGenerationService {
     const page = (layout?.page as StyleVariableSection) || {};
 
     // Extract page break behavior settings
-    const allowSectionBreaks = Boolean(
-      page.allow_section_breaks ?? page.allowSectionBreaks ?? true,
+    const allowSectionBreaks = pageFlag(
+      page.allow_section_breaks ?? page.allowSectionBreaks,
+      true,
     );
-    const allowItemBreaks = Boolean(
-      page.allow_item_breaks ?? page.allowItemBreaks ?? false,
+    const allowItemBreaks = pageFlag(
+      page.allow_item_breaks ?? page.allowItemBreaks,
+      false,
     );
 
     // Build page break rules based on settings

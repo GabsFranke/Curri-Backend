@@ -30,7 +30,7 @@ export const createFoundationalToolkit = (
     new CreateCvMetadataTool(cvService, authUserId, chat_session_id),
     new GetCvByIdTool(cvService, authUserId),
     new GetUserProfileTool(profileVersionService, authUserId),
-    new ListAvailableCvTemplatesTool(templatesService),
+    new ListAvailableCvTemplatesTool(templatesService, authUserId),
     new ListUserCvsTool(cvService, authUserId),
   ];
 };

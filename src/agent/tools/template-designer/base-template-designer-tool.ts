@@ -1,7 +1,6 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { TemplatesService } from '../../../cv/templates.service';
-import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { LoggerService } from '../../../logger/logger.service';
 import { AgentState } from '../../types/agent-state';
@@ -22,11 +21,12 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
   constructor(
     protected templatesService: TemplatesService,
     protected auth0UserId: string,
-    protected thumbnailDebounceService: ThumbnailDebounceService,
     config: {
       name: string;
       description: string;
       schema: z.ZodSchema<Record<string, unknown>>;
+      /** false: the tool takes its template id from its args only, never from the chat's context or artifacts */
+      fromContext?: boolean;
     },
   ) {
     super({
@@ -48,8 +48,9 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
           const emitUiAction = runnableConfig?.configurable?.emitUiAction;
 
           // Retrieve templateId using artifact precedence if not provided in args
+          const fromContext = config.fromContext !== false;
           let templateId = args.template_id as string | undefined;
-          if (!templateId && state) {
+          if (!templateId && state && fromContext) {
             templateId = getResourceArtifact(state, 'templateId', this.logger);
             if (templateId) {
               this.logger.debug(
@@ -66,8 +67,9 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
               `Invalid templateId format: ${String(templateId)}, attempting to use context templateId`,
             );
             // Try to fall back to context templateId
-            const contextTemplateId = state?.context?.templateId as
-              string | undefined;
+            const contextTemplateId = fromContext
+              ? (state?.context?.templateId as string | undefined)
+              : undefined;
             if (contextTemplateId && isValidResourceId(contextTemplateId)) {
               this.logger.debug(
                 `Falling back to context templateId: ${contextTemplateId}`,
@@ -79,34 +81,23 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
             }
           }
 
-          // Verify template exists in database if templateId is present
+          // Verify the template exists and is the user's or public, so no
+          // tool reads or writes another user's private template
           if (templateId) {
             try {
-              const template =
-                await this.templatesService.getTemplateById(templateId);
-              if (!template) {
-                this.logger.error(
-                  `Template ${templateId} not found for user ${this.auth0UserId}`,
-                );
-                return `Error: Template with ID ${templateId} not found. Please ensure the template exists before performing operations on it.`;
-              }
+              await this.templatesService.assertCanReadTemplate(
+                templateId,
+                this.auth0UserId,
+              );
             } catch (error) {
               this.logger.error(
-                `Error checking template existence: ${getErrorMessage(error)}`,
+                `Template ${templateId} not found or not allowed for user ${this.auth0UserId}: ${getErrorMessage(error)}`,
               );
               return `Error: Template with ID ${templateId} not found. Please ensure the template exists before performing operations on it.`;
             }
           }
 
           const result = await this.executeOperation(args, state);
-
-          // Schedule debounced thumbnail generation after successful operation
-          // Only for operations that modify templates (not read-only operations)
-          if (templateId && this.isModifyingOperation(config.name)) {
-            this.thumbnailDebounceService.scheduleTemplateThumbnailGeneration(
-              templateId,
-            );
-          }
 
           // Emit UI action via callback if available and present in result
           if (emitUiAction && result.uiAction) {
@@ -201,28 +192,4 @@ export abstract class BaseTemplateDesignerTool extends DynamicStructuredTool {
     shared_artifacts?: Record<string, unknown>;
     [key: string]: unknown; // Allow other fields like template_id, etc.
   }>;
-
-  /**
-   * Determine if this tool operation modifies the template
-   * Read-only operations should not trigger thumbnail regeneration
-   */
-  private isModifyingOperation(toolName: string): boolean {
-    const readOnlyOperations = [
-      'get_template_by_id',
-      'get_style_variables',
-      'get_layout',
-      'get_section',
-      'get_section_css',
-      'get_global_css',
-      'list_sections',
-      'list_section_css',
-      'list_available_templates',
-      'list_user_templates',
-      'list_all_styles',
-      'get_top_styles',
-      'get_styles_by_names',
-    ];
-
-    return !readOnlyOperations.includes(toolName);
-  }
 }

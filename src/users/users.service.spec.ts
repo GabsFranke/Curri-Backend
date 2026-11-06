@@ -6,13 +6,16 @@ import { BillingService } from '../billing/billing.service';
 import { WelcomeBonusService } from './welcome-bonus.service';
 import { LangGraphCheckpointerService } from '../agent/services/langgraph-checkpointer.service';
 import { AppUser, Prisma } from '@prisma/client';
+import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 
 // Mock PrismaService
 const mockPrismaService = {
+  $executeRaw: jest.fn(),
   appUser: {
     findUnique: jest.fn(),
     create: jest.fn(),
     upsert: jest.fn(),
+    update: jest.fn(),
     delete: jest.fn(),
   },
   waitlistEntry: {
@@ -34,6 +37,7 @@ function userDataModelMocks() {
     'cvMetadata',
     'cvApplication',
     'chatSession',
+    'agentTask',
     'chatHistory',
     'subscription',
     'transaction',
@@ -93,6 +97,14 @@ const mockCheckpointerService = {
   getCheckpointer: jest.fn(),
 };
 
+// Mock storage: the files under a user's prefix are listed and deleted on account deletion
+const mockStorage = {
+  listFiles: jest.fn(),
+  getPathFromUrl: jest.fn((url: string) => url.replace('https://files/', '')),
+  delete: jest.fn(),
+  read: jest.fn(),
+};
+
 // Mock WelcomeBonusService
 const mockWelcomeBonusService = {
   grantWelcomeBonusIfEligible: jest.fn().mockResolvedValue(false),
@@ -123,6 +135,7 @@ describe('UsersService', () => {
           provide: LangGraphCheckpointerService,
           useValue: mockCheckpointerService,
         },
+        { provide: STORAGE_SERVICE, useValue: mockStorage },
         // Provide a mock logger to suppress actual logging during tests if not explicitly tested
         {
           provide: LoggerService,
@@ -145,6 +158,10 @@ describe('UsersService', () => {
     jest.clearAllMocks();
     mockCheckpointerService.getCheckpointer.mockResolvedValue(mockCheckpointer);
     mockCheckpointer.deleteThread.mockResolvedValue(undefined);
+    mockStorage.listFiles.mockResolvedValue([]);
+    mockStorage.delete.mockResolvedValue(undefined);
+    prisma.appUser.update.mockResolvedValue({});
+    prisma.$executeRaw.mockResolvedValue(0);
   });
 
   it('should be defined', () => {
@@ -166,6 +183,8 @@ describe('UsersService', () => {
       terms_accepted_at: null,
       privacy_accepted_at: null,
       welcome_bonus_granted: false,
+      photo_storage_key: null,
+      photo_focus: null,
     };
 
     it('should create a new user if one does not exist', async () => {
@@ -294,6 +313,8 @@ describe('UsersService', () => {
       terms_accepted_at: null,
       privacy_accepted_at: null,
       welcome_bonus_granted: false,
+      photo_storage_key: null,
+      photo_focus: null,
     };
 
     it('should return a user if found', async () => {
@@ -329,6 +350,8 @@ describe('UsersService', () => {
       terms_accepted_at: null,
       privacy_accepted_at: null,
       welcome_bonus_granted: false,
+      photo_storage_key: null,
+      photo_focus: null,
     };
 
     beforeEach(() => {
@@ -694,6 +717,35 @@ describe('UsersService', () => {
       ).toBeLessThan(prisma.chatSession.deleteMany.mock.invocationCallOrder[0]);
     });
 
+    it("deleteUser deletes the events of the user's chat runs before the session and user rows", async () => {
+      await service.deleteUser(auth0UserId);
+
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      const [sql, ...values] = prisma.$executeRaw.mock.calls[0] as [
+        string[],
+        ...unknown[],
+      ];
+      expect(sql.join('?')).toContain(
+        'DELETE FROM user_content.agent_task_events',
+      );
+      expect(values).toEqual([auth0UserId]);
+      const eventsDeleted = prisma.$executeRaw.mock.invocationCallOrder[0];
+      expect(eventsDeleted).toBeLessThan(
+        prisma.chatSession.deleteMany.mock.invocationCallOrder[0],
+      );
+      expect(eventsDeleted).toBeLessThan(
+        prisma.appUser.delete.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('deleteUser stops before the sessions and the user when the event delete fails', async () => {
+      prisma.$executeRaw.mockRejectedValue(new Error('db down'));
+
+      await expect(service.deleteUser(auth0UserId)).rejects.toThrow('db down');
+      expect(prisma.chatSession.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.appUser.delete).not.toHaveBeenCalled();
+    });
+
     it('deleteUser does not open the checkpointer for a user with no sessions', async () => {
       await service.deleteUser(auth0UserId);
 
@@ -714,6 +766,176 @@ describe('UsersService', () => {
 
       await expect(service.deleteUser(auth0UserId)).rejects.toThrow('db down');
       expect(prisma.appUser.delete).not.toHaveBeenCalled();
+    });
+
+    it('deleteUser clears the photo key before it lists or deletes any file', async () => {
+      mockStorage.listFiles.mockResolvedValue([
+        'https://files/users/auth0_jobs-user/photos/a.jpg',
+      ]);
+
+      await service.deleteUser(auth0UserId);
+
+      expect(prisma.appUser.update).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId },
+        data: { photo_storage_key: null },
+      });
+      expect(prisma.appUser.update.mock.invocationCallOrder[0]).toBeLessThan(
+        mockStorage.listFiles.mock.invocationCallOrder[0],
+      );
+    });
+
+    it("deleteUser deletes every file under the user's three storage prefixes before any other row", async () => {
+      mockStorage.listFiles.mockImplementation((prefix: string) =>
+        Promise.resolve(
+          {
+            'users/auth0_jobs-user/': [
+              'https://files/users/auth0_jobs-user/photos/a.jpg',
+              'https://files/users/auth0_jobs-user/cvs/cv.pdf',
+            ],
+            'thumbnails/auth0_jobs-user/': [
+              'https://files/thumbnails/auth0_jobs-user/cvs/cv-1-abc.webp',
+            ],
+            'chat-attachments/auth0_jobs-user/': [
+              'https://files/chat-attachments/auth0_jobs-user/s1/m1/cv.pdf',
+            ],
+          }[prefix] ?? [],
+        ),
+      );
+
+      await service.deleteUser(auth0UserId);
+
+      expect(mockStorage.listFiles.mock.calls).toEqual([
+        ['users/auth0_jobs-user/'],
+        ['thumbnails/auth0_jobs-user/'],
+        ['chat-attachments/auth0_jobs-user/'],
+      ]);
+      expect(mockStorage.delete.mock.calls).toEqual([
+        ['users/auth0_jobs-user/photos/a.jpg'],
+        ['users/auth0_jobs-user/cvs/cv.pdf'],
+        ['thumbnails/auth0_jobs-user/cvs/cv-1-abc.webp'],
+        ['chat-attachments/auth0_jobs-user/s1/m1/cv.pdf'],
+      ]);
+      expect(mockStorage.delete.mock.invocationCallOrder[3]).toBeLessThan(
+        prisma.chatSession.findMany.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('deleteUser stops with every row still there when a file cannot be deleted', async () => {
+      mockStorage.listFiles.mockResolvedValue([
+        'https://files/users/auth0_jobs-user/photos/a.jpg',
+      ]);
+      mockStorage.delete.mockRejectedValue(new Error('storage down'));
+
+      await expect(service.deleteUser(auth0UserId)).rejects.toThrow(
+        'storage down',
+      );
+      expect(prisma.chatSession.findMany).not.toHaveBeenCalled();
+      expect(prisma.cvMetadata.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.appUser.delete).not.toHaveBeenCalled();
+    });
+
+    it('deleteUser stops when a later prefix cannot be listed', async () => {
+      mockStorage.listFiles
+        .mockResolvedValueOnce([])
+        .mockRejectedValueOnce(new Error('list failed'));
+
+      await expect(service.deleteUser(auth0UserId)).rejects.toThrow(
+        'list failed',
+      );
+      expect(mockStorage.listFiles).toHaveBeenCalledTimes(2);
+      expect(prisma.chatSession.findMany).not.toHaveBeenCalled();
+      expect(prisma.appUser.delete).not.toHaveBeenCalled();
+    });
+
+    it("exportUserData includes the user's photo as a data URI, and null without one", async () => {
+      const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x01, 0x02]);
+      prisma.appUser.findUnique.mockResolvedValue({
+        ...userMock,
+        photo_storage_key: 'users/auth0_jobs-user/photos/a.jpg',
+        photo_focus: { x: 0.4, y: 0.3, zoom: 2 },
+      });
+      mockStorage.read.mockResolvedValue(bytes);
+
+      const withPhoto = await service.exportUserData(auth0UserId);
+      expect(mockStorage.read).toHaveBeenCalledWith(
+        'users/auth0_jobs-user/photos/a.jpg',
+      );
+      expect((withPhoto.user as { photo: string }).photo).toBe(
+        'data:image/jpeg;base64,/9j/4AEC',
+      );
+      expect((withPhoto.user as { photoFocus: unknown }).photoFocus).toEqual({
+        x: 0.4,
+        y: 0.3,
+        zoom: 2,
+      });
+
+      prisma.appUser.findUnique.mockResolvedValue(userMock);
+      const without = await service.exportUserData(auth0UserId);
+      expect((without.user as { photo: unknown }).photo).toBeNull();
+      expect((without.user as { photoFocus: unknown }).photoFocus).toBeNull();
+    });
+
+    it('exportUserData maps each distinct CV photo key to its data URI, once', async () => {
+      mockStorage.read.mockImplementation((key: string) =>
+        Promise.resolve(Buffer.from(key)),
+      );
+      prisma.cvMetadata.findMany.mockResolvedValue([
+        { id: 'cv1', photo_storage_key: 'users/u/photos/a.jpg' },
+        { id: 'cv2', photo_storage_key: 'users/u/photos/a.jpg' },
+        { id: 'cv3', photo_storage_key: 'users/u/photos/b.jpg' },
+        { id: 'cv4', photo_storage_key: null },
+      ]);
+
+      const data = await service.exportUserData(auth0UserId);
+
+      const b64 = (text: string) => Buffer.from(text).toString('base64');
+      expect(data.cvPhotos).toEqual({
+        'users/u/photos/a.jpg': `data:image/jpeg;base64,${b64('users/u/photos/a.jpg')}`,
+        'users/u/photos/b.jpg': `data:image/jpeg;base64,${b64('users/u/photos/b.jpg')}`,
+      });
+      expect(mockStorage.read).toHaveBeenCalledTimes(2);
+    });
+
+    it('exportUserData writes null for a photo it cannot read, logs the key, and still exports', async () => {
+      const logger = (service as unknown as { logger: { warn: jest.Mock } })
+        .logger;
+      prisma.appUser.findUnique.mockResolvedValue({
+        ...userMock,
+        photo_storage_key: 'users/u/photos/profile-gone.jpg',
+      });
+      mockStorage.read.mockImplementation((key: string) =>
+        key.includes('gone')
+          ? Promise.reject(new Error('not found'))
+          : Promise.resolve(Buffer.from(key)),
+      );
+      prisma.cvMetadata.findMany.mockResolvedValue([
+        { id: 'cv1', photo_storage_key: 'users/u/photos/cv-gone.jpg' },
+        { id: 'cv2', photo_storage_key: 'users/u/photos/ok.jpg' },
+      ]);
+
+      const data = await service.exportUserData(auth0UserId);
+
+      expect((data.user as { photo: unknown }).photo).toBeNull();
+      expect(data.cvPhotos).toEqual({
+        'users/u/photos/cv-gone.jpg': null,
+        'users/u/photos/ok.jpg': `data:image/jpeg;base64,${Buffer.from('users/u/photos/ok.jpg').toString('base64')}`,
+      });
+      const warned = logger.warn.mock.calls.map((call) => String(call[0]));
+      expect(warned).toEqual([
+        expect.stringContaining('users/u/photos/profile-gone.jpg'),
+        expect.stringContaining('users/u/photos/cv-gone.jpg'),
+      ]);
+    });
+
+    it('exportUserData has no cvPhotos entries for CVs without a photo', async () => {
+      prisma.cvMetadata.findMany.mockResolvedValue([
+        { id: 'cv1', photo_storage_key: null },
+      ]);
+
+      const data = await service.exportUserData(auth0UserId);
+
+      expect(data.cvPhotos).toEqual({});
+      expect(mockStorage.read).not.toHaveBeenCalled();
     });
   });
 });

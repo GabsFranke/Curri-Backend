@@ -9,6 +9,7 @@ import { TemplatesService } from './templates.service';
 import { HandlebarsService } from './handlebars.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
+import { UserPhotoService } from './user-photo.service';
 import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
 import type { DeepPartial } from '../common/types/deep-partial.type';
 
@@ -111,6 +112,10 @@ describe('CvService - Nested Array Deletion Fix', () => {
         {
           provide: ThumbnailDebounceService,
           useValue: mockThumbnailDebounceService,
+        },
+        {
+          provide: UserPhotoService,
+          useValue: { dataUriFor: jest.fn().mockResolvedValue(null) },
         },
       ],
     }).compile();

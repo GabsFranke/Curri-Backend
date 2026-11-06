@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { ResultInterceptor } from './common/interceptors/result.interceptor';
+import { renderBodyLimit } from './common/middleware/render-body-limit';
 import { LoggerService } from './logger/logger.service';
 import { rotateLogs } from './logger/log-rotation.util';
 import { trustProxyHops } from './common/utils/trust-proxy.utils';
@@ -164,6 +165,18 @@ async function bootstrap() {
     exposedHeaders: 'Cache-Control', // Expose cache control headers
   });
 
+  // The global prefix is applied below; the render route's limit needs it now
+  const globalPrefix = process.env.GLOBAL_PREFIX || 'api/v1'; // Default global prefix
+
+  // A smaller limit for the template render route. It goes first: a request the
+  // global parser would read is already read when it gets there.
+  app
+    .getHttpAdapter()
+    .post(
+      `/${globalPrefix.replace(/^\/+|\/+$/g, '')}/templates/:templateId/render`,
+      renderBodyLimit,
+    );
+
   // Configure body parser to accept charset parameter and limit request size
   // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
   const bodyParser = require('body-parser');
@@ -206,8 +219,6 @@ async function bootstrap() {
   );
 
   const port = process.env.PORT || 3001; // Default to 3001 if not set
-  const globalPrefix = process.env.GLOBAL_PREFIX || 'api/v1'; // Default global prefix
-
   app.setGlobalPrefix(globalPrefix);
 
   // Serve static files from uploads directory (must be after setGlobalPrefix to exclude from prefix)

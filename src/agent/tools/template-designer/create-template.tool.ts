@@ -1,16 +1,10 @@
 import { TemplatesService } from '../../../cv/templates.service';
-import { ThumbnailDebounceService } from '../../../cv/thumbnail-debounce.service';
 import { BaseTemplateDesignerTool } from './base-template-designer-tool';
 import {
   CreateTemplateDtoSchema,
   CreateTemplateDto,
 } from './dto/create-template.dto';
 import { createUiAction } from '../../../agent/dto/ui-action.factory';
-import { AgentState } from '../../types/agent-state';
-import {
-  getResourceArtifact,
-  isValidResourceId,
-} from '../shared/artifact-management.util';
 
 export class CreateTemplateTool extends BaseTemplateDesignerTool {
   private readonly REQUIRED_SECTIONS = [
@@ -27,16 +21,14 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
     'languages',
   ];
 
-  constructor(
-    templatesService: TemplatesService,
-    auth0UserId: string,
-    thumbnailDebounceService: ThumbnailDebounceService,
-  ) {
-    super(templatesService, auth0UserId, thumbnailDebounceService, {
+  constructor(templatesService: TemplatesService, auth0UserId: string) {
+    super(templatesService, auth0UserId, {
       name: 'create_template',
       description:
-        'Use this tool to create a new template record or update an existing one if a templateId is already in context. Returns the template ID for use with other tools.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
+        "Use this tool to create a new template. Every call creates one, with a name that is unique for this user, and returns its template ID for the other tools and for the /templates/<id>/ files. Pass template_id only to rename one of the user's own templates: that changes its name and description and nothing else.\n\nProvide a user_facing_msg parameter to display a clear message to the user.",
       schema: CreateTemplateDtoSchema,
+      // A template in the chat's context is not the one to rename or overwrite
+      fromContext: false,
     });
   }
 
@@ -53,42 +45,13 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
     return layout;
   }
 
-  protected async executeOperation(
-    args: CreateTemplateDto,
-    state?: AgentState,
-  ): Promise<{
+  protected async executeOperation(args: CreateTemplateDto): Promise<{
     template_id: string;
     message: string;
     uiAction: import('../../dto/ui-action.dto').UiActionDto;
     shared_artifacts: Record<string, unknown>;
   }> {
-    // Check for existing templateId using artifact precedence
-    let existingTemplateId = state
-      ? getResourceArtifact(state, 'templateId', this.logger)
-      : undefined;
-
-    // Validate templateId if present
-    if (existingTemplateId && !isValidResourceId(existingTemplateId)) {
-      this.logger.warn(
-        `Invalid templateId format in artifacts: ${String(existingTemplateId)}, will create new template`,
-      );
-      existingTemplateId = undefined;
-    }
-
-    // Verify resource exists if templateId is present
-    if (existingTemplateId) {
-      try {
-        await this.templatesService.getTemplateById(existingTemplateId);
-        this.logger.debug(
-          `Found existing template: ${existingTemplateId}, will update it`,
-        );
-      } catch {
-        this.logger.warn(
-          `Template ${existingTemplateId} not found, creating new template instead`,
-        );
-        existingTemplateId = undefined;
-      }
-    }
+    const existingTemplateId = args.template_id;
 
     let styleIds: string[] = [];
     if (args.style_names && args.style_names.length > 0) {
@@ -115,7 +78,7 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
     let uiAction: import('../../dto/ui-action.dto').UiActionDto;
 
     if (existingTemplateId) {
-      // Update mode: update existing template
+      // Rename: only the name and description change, never the content
       this.logger.log(
         `Updating existing template metadata: ${existingTemplateId}`,
       );
@@ -154,7 +117,6 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
         {
           name: args.name,
           description: args.description,
-          is_public: false,
           style_variables: {
             typography: {},
             colors: {},

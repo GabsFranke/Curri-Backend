@@ -1,0 +1,732 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+  UnprocessableEntityException,
+  ValidationPipe,
+} from '@nestjs/common';
+import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
+import { TemplatesController } from './templates.controller';
+import { TemplatesService } from './templates.service';
+import { TemplateRepository } from './repositories/template.repository';
+import { HandlebarsService } from './handlebars.service';
+import { RenderTemplateDto } from './dto/template.dto';
+import { CvService } from './cv.service';
+import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
+
+const OWNER = 'auth0|owner';
+const OTHER = 'auth0|other';
+const TEMPLATE = '3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e';
+
+const requestOf = (userId: string) =>
+  ({ user: { auth0_user_id: userId } }) as AuthenticatedRequest;
+
+describe('TemplatesController access', () => {
+  /** The real controller over the real service, with Prisma and the rest mocked. */
+  const build = (row: Record<string, unknown> | null) => {
+    const prisma = {
+      template: {
+        findUnique: jest.fn(() =>
+          Promise.resolve(row ? { ...fullRow, ...row } : null),
+        ),
+      },
+      cvMetadata: { findFirst: jest.fn(() => Promise.resolve(null)) },
+    };
+    const composition = {
+      composeTemplate: jest.fn(() =>
+        Promise.resolve({
+          html: '<div></div>',
+          css: '',
+          variables: {},
+          metadata: { emptySections: [], undefinedVariables: [] },
+        }),
+      ),
+    };
+    const storage = {
+      getPathFromUrl: jest.fn((url: string) => url),
+      getPublicUrl: jest.fn((key: string) => Promise.resolve(`signed ${key}`)),
+    };
+    const logger = {
+      log: jest.fn(),
+      debug: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+    };
+    const service = new TemplatesService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      logger as never,
+      {} as never,
+      {} as never,
+      storage as never,
+      composition as never,
+      {} as never,
+    );
+    const generate = jest
+      .spyOn(service, 'generateAndUploadThumbnail')
+      .mockResolvedValue(undefined);
+    const controller = new TemplatesController(service, logger as never);
+    return { controller, prisma, composition, storage, generate };
+  };
+
+  const fullRow = {
+    id: TEMPLATE,
+    name: 'Private',
+    description: null,
+    style_variables: {},
+    preview_image_url: `thumbnails/auth0_owner/templates/template-${TEMPLATE}.jpg`,
+    created_at: new Date('2026-01-01T00:00:00Z'),
+    updated_at: new Date('2026-01-01T00:00:00Z'),
+    styleRelations: [],
+  };
+  const privateOfOwner = { auth0_user_id: OWNER, is_public: false };
+  const publicOfOwner = { auth0_user_id: OWNER, is_public: true };
+
+  describe('GET :templateId', () => {
+    it('refuses a second user a private template', async () => {
+      const { controller } = build(privateOfOwner);
+
+      await expect(
+        controller.getTemplateById(TEMPLATE, requestOf(OTHER)),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('gives the owner a private template', async () => {
+      const { controller } = build(privateOfOwner);
+
+      await expect(
+        controller.getTemplateById(TEMPLATE, requestOf(OWNER)),
+      ).resolves.toMatchObject({ id: TEMPLATE });
+    });
+
+    it('gives any user a public template', async () => {
+      const { controller } = build(publicOfOwner);
+
+      await expect(
+        controller.getTemplateById(TEMPLATE, requestOf(OTHER)),
+      ).resolves.toMatchObject({ id: TEMPLATE });
+    });
+
+    it('gives a user a private template one of their CVs uses', async () => {
+      const { controller, prisma } = build(privateOfOwner);
+      (prisma.cvMetadata.findFirst as jest.Mock).mockResolvedValue({
+        id: 'cv-1',
+      });
+
+      await expect(
+        controller.getTemplateById(TEMPLATE, requestOf(OTHER)),
+      ).resolves.toMatchObject({ id: TEMPLATE });
+    });
+
+    it('is a not found for a template that does not exist', async () => {
+      const { controller } = build(null);
+
+      await expect(
+        controller.getTemplateById(TEMPLATE, requestOf(OTHER)),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('GET :templateId/compose', () => {
+    it('refuses a second user a private template and composes nothing', async () => {
+      const { controller, composition } = build(privateOfOwner);
+
+      await expect(
+        controller.composeTemplate(TEMPLATE, requestOf(OTHER)),
+      ).rejects.toThrow(ForbiddenException);
+      expect(composition.composeTemplate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the owner of a private template', privateOfOwner, OWNER],
+      ['any user of a public template', publicOfOwner, OTHER],
+    ])('composes for %s', async (_name, row, userId) => {
+      const { controller } = build(row);
+
+      await expect(
+        controller.composeTemplate(TEMPLATE, requestOf(userId)),
+      ).resolves.toMatchObject({ html: '<div></div>' });
+    });
+
+    it('composes for a user whose CV uses the private template', async () => {
+      const { controller, prisma } = build(privateOfOwner);
+      (prisma.cvMetadata.findFirst as jest.Mock).mockResolvedValue({
+        id: 'cv-1',
+      });
+
+      await expect(
+        controller.composeTemplate(TEMPLATE, requestOf(OTHER)),
+      ).resolves.toMatchObject({ html: '<div></div>' });
+    });
+  });
+
+  describe('GET :templateId/thumbnail-url', () => {
+    it('refuses a second user a private template and signs nothing', async () => {
+      const { controller, storage } = build(privateOfOwner);
+
+      await expect(
+        controller.getThumbnailUrl(TEMPLATE, requestOf(OTHER)),
+      ).rejects.toThrow(ForbiddenException);
+      expect(storage.getPublicUrl).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the owner of a private template', privateOfOwner, OWNER],
+      ['any user of a public template', publicOfOwner, OTHER],
+    ])('signs the thumbnail for %s', async (_name, row, userId) => {
+      const { controller } = build(row);
+
+      await expect(
+        controller.getThumbnailUrl(TEMPLATE, requestOf(userId)),
+      ).resolves.toEqual({ url: expect.stringContaining('signed') });
+    });
+
+    it('signs the thumbnail for a user whose CV uses the private template', async () => {
+      const { controller, prisma } = build(privateOfOwner);
+      (prisma.cvMetadata.findFirst as jest.Mock).mockResolvedValue({
+        id: 'cv-1',
+      });
+
+      await expect(
+        controller.getThumbnailUrl(TEMPLATE, requestOf(OTHER)),
+      ).resolves.toEqual({ url: expect.stringContaining('signed') });
+    });
+  });
+
+  describe('POST :templateId/generate-thumbnail', () => {
+    it.each([
+      ['private', privateOfOwner],
+      ['public', publicOfOwner],
+    ])('refuses a non-owner of a %s template', async (_name, row) => {
+      const { controller, generate } = build(row);
+
+      await expect(
+        controller.generateThumbnail(TEMPLATE, requestOf(OTHER)),
+      ).rejects.toThrow(ForbiddenException);
+      expect(generate).not.toHaveBeenCalled();
+    });
+
+    it('generates for the owner', async () => {
+      const { controller, generate } = build(privateOfOwner);
+
+      await expect(
+        controller.generateThumbnail(TEMPLATE, requestOf(OWNER)),
+      ).resolves.toEqual({
+        message: 'Thumbnail generated successfully',
+        templateId: TEMPLATE,
+      });
+      expect(generate).toHaveBeenCalledWith(TEMPLATE);
+    });
+  });
+
+  describe('PATCH, DELETE and duplicate by a second user', () => {
+    /**
+     * The real controller, service and repository over a Prisma fake that
+     * answers findFirst by the `where` it is given, so a query that forgets
+     * the owner returns the row and the test fails.
+     */
+    const buildOwned = (row: Record<string, unknown>) => {
+      const stored = { ...fullRow, ...row, layout_html: '', sections: {} };
+      const matches = (where: Record<string, unknown>): boolean => {
+        const record = stored as Record<string, unknown>;
+        const ors = (where.OR as Record<string, unknown>[] | undefined) ?? [{}];
+        const not = where.NOT as { id: string } | undefined;
+        return (
+          (where.id === undefined || where.id === record.id) &&
+          (where.auth0_user_id === undefined ||
+            where.auth0_user_id === record.auth0_user_id) &&
+          (where.name === undefined || where.name === record.name) &&
+          (not === undefined || not.id !== record.id) &&
+          ors.some((or) =>
+            Object.entries(or).every(([key, value]) => record[key] === value),
+          )
+        );
+      };
+      const prisma = {
+        template: {
+          findUnique: jest.fn(() => Promise.resolve(stored)),
+          findFirst: jest.fn(({ where }: { where: Record<string, unknown> }) =>
+            Promise.resolve(matches(where) ? stored : null),
+          ),
+          update: jest.fn(),
+          delete: jest.fn(),
+          create: jest.fn(),
+        },
+        cvMetadata: { count: jest.fn(() => Promise.resolve(0)) },
+      };
+      const storage = { delete: jest.fn(), copy: jest.fn() };
+      const logger = {
+        log: jest.fn(),
+        debug: jest.fn(),
+        warn: jest.fn(),
+        error: jest.fn(),
+      };
+      const service = new TemplatesService(
+        prisma as never,
+        new TemplateRepository(prisma as never),
+        {
+          isValidStyleVariables: jest.fn().mockReturnValue(true),
+        } as never,
+        logger as never,
+        {} as never,
+        {} as never,
+        storage as never,
+        {} as never,
+        {} as never,
+      );
+      const controller = new TemplatesController(service, logger as never);
+      return { controller, prisma, storage };
+    };
+
+    it('refuses PATCH of a private template and changes nothing', async () => {
+      const { controller, prisma } = buildOwned(privateOfOwner);
+
+      await expect(
+        controller.updateTemplate(
+          TEMPLATE,
+          { name: 'Mine now' },
+          requestOf(OTHER),
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses PATCH of a public template and changes nothing', async () => {
+      const { controller, prisma } = buildOwned(publicOfOwner);
+
+      await expect(
+        controller.updateTemplate(
+          TEMPLATE,
+          { name: 'Mine now' },
+          requestOf(OTHER),
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['private', privateOfOwner],
+      ['public', publicOfOwner],
+    ])(
+      'refuses DELETE of a %s template and deletes nothing',
+      async (_n, row) => {
+        const { controller, prisma, storage } = buildOwned(row);
+
+        await expect(
+          controller.deleteTemplate(TEMPLATE, requestOf(OTHER)),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.template.delete).not.toHaveBeenCalled();
+        expect(storage.delete).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses to duplicate a private template and creates nothing', async () => {
+      const { controller, prisma } = buildOwned(privateOfOwner);
+
+      await expect(
+        controller.duplicateTemplate(TEMPLATE, {}, requestOf(OTHER)),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.template.create).not.toHaveBeenCalled();
+    });
+
+    it('lets the owner PATCH, which is what the refusals are measured against', async () => {
+      const { controller, prisma } = buildOwned(privateOfOwner);
+      prisma.template.update.mockResolvedValue({
+        ...fullRow,
+        ...privateOfOwner,
+        name: 'Renamed',
+      });
+
+      await expect(
+        controller.updateTemplate(
+          TEMPLATE,
+          { name: 'Renamed' },
+          requestOf(OWNER),
+        ),
+      ).resolves.toMatchObject({ name: 'Renamed' });
+      expect(prisma.template.update).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
+describe('TemplatesController POST :templateId/render', () => {
+  const row = {
+    id: TEMPLATE,
+    name: 'Private',
+    description: null,
+    style_variables: {},
+    preview_image_url: null,
+    created_at: new Date('2026-01-01T00:00:00Z'),
+    updated_at: new Date('2026-01-01T00:00:00Z'),
+    styleRelations: [],
+    auth0_user_id: OWNER,
+    is_public: false,
+  };
+
+  /** The real controller and service over the real HandlebarsService, composing `html`. */
+  const build = (
+    html: string,
+    template: Record<string, unknown> | null = row,
+    composeError?: Error,
+  ) => {
+    const prisma = {
+      template: {
+        findUnique: jest.fn(() => Promise.resolve(template)),
+      },
+      cvMetadata: { findFirst: jest.fn(() => Promise.resolve(null)) },
+    };
+    const composition = {
+      composeTemplate: jest.fn(() =>
+        composeError
+          ? Promise.reject(composeError)
+          : Promise.resolve({
+              html,
+              css: '',
+              variables: {},
+              metadata: { emptySections: [], undefinedVariables: [] },
+            }),
+      ),
+    };
+    const logger = {
+      log: jest.fn(),
+      debug: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+    };
+    const handlebars = new HandlebarsService();
+    const service = new TemplatesService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      logger as never,
+      {} as never,
+      handlebars,
+      {} as never,
+      composition as never,
+      { dataUriFor: jest.fn().mockResolvedValue(null) } as never,
+    );
+    const controller = new TemplatesController(service, logger as never);
+    return { controller, prisma, composition, logger, handlebars };
+  };
+
+  // The global pipe of main.ts
+  const pipe = new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+    transformOptions: { enableImplicitConversion: true },
+  });
+  const validated = (body: unknown) =>
+    pipe.transform(body, {
+      type: 'body',
+      metatype: RenderTemplateDto,
+    }) as Promise<RenderTemplateDto>;
+
+  const NAME_HTML = '<h1>{{about_me.full_name}}</h1>';
+
+  describe('access', () => {
+    it('renders for the owner of a private template', async () => {
+      const { controller } = build(NAME_HTML);
+
+      await expect(
+        controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+      ).resolves.toEqual({ html: '<h1>Alexandra Rivera</h1>' });
+    });
+
+    it('renders for any user of a public template', async () => {
+      const { controller } = build(NAME_HTML, { ...row, is_public: true });
+
+      await expect(
+        controller.renderTemplate(TEMPLATE, {}, requestOf(OTHER)),
+      ).resolves.toEqual({ html: '<h1>Alexandra Rivera</h1>' });
+    });
+
+    it('renders for a user whose CV uses the private template', async () => {
+      const { controller, prisma } = build(NAME_HTML);
+      (prisma.cvMetadata.findFirst as jest.Mock).mockResolvedValue({
+        id: 'cv-1',
+      });
+
+      await expect(
+        controller.renderTemplate(TEMPLATE, {}, requestOf(OTHER)),
+      ).resolves.toEqual({ html: '<h1>Alexandra Rivera</h1>' });
+    });
+
+    it('refuses a stranger a private template and composes nothing', async () => {
+      const { controller, composition } = build(NAME_HTML);
+
+      await expect(
+        controller.renderTemplate(TEMPLATE, {}, requestOf(OTHER)),
+      ).rejects.toThrow(ForbiddenException);
+      expect(composition.composeTemplate).not.toHaveBeenCalled();
+    });
+
+    it('is a not found for a template that does not exist', async () => {
+      const { controller } = build(NAME_HTML, null);
+
+      await expect(
+        controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('keeps a composition not found as a 404', async () => {
+      const { controller } = build(
+        NAME_HTML,
+        row,
+        new NotFoundException('gone'),
+      );
+
+      await expect(
+        controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('keeps a composition failure as a 400', async () => {
+      const { controller } = build(NAME_HTML, row, new Error('bad layout'));
+
+      await expect(
+        controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('data', () => {
+    it('uses the sample data without a body', async () => {
+      const { controller } = build(NAME_HTML);
+      const dto = await validated({});
+
+      await expect(
+        controller.renderTemplate(TEMPLATE, dto, requestOf(OWNER)),
+      ).resolves.toEqual({ html: '<h1>Alexandra Rivera</h1>' });
+    });
+
+    it("uses the body's data instead of the sample data", async () => {
+      const { controller } = build(NAME_HTML);
+      const body = await validated({
+        data: { about_me: { full_name: 'Maya Chen' } },
+      });
+
+      await expect(
+        controller.renderTemplate(TEMPLATE, body, requestOf(OWNER)),
+      ).resolves.toEqual({ html: '<h1>Maya Chen</h1>' });
+    });
+
+    it('gives the helpers the sections, order and visibility the browser sends', async () => {
+      const html =
+        '{{#*inline "cv_section_summary"}}[summary {{summary}}]{{/inline}}' +
+        '{{#*inline "cv_section_skills"}}[skills]{{/inline}}' +
+        '{{#each (ordered_sections "summary,skills")}}{{> (lookup . "partial") ..}}{{/each}}' +
+        '{{#render_section "summary"}}<p>shown</p>{{else}}<p>hidden</p>{{/render_section}}';
+      const { controller } = build(html);
+      const body = await validated({
+        data: {
+          summary: 'Hello',
+          section_order: ['skills', 'summary'],
+          section_visibility: { summary: true },
+          section_metadata: {},
+        },
+      });
+
+      await expect(
+        controller.renderTemplate(TEMPLATE, body, requestOf(OWNER)),
+      ).resolves.toEqual({ html: '[skills][summary Hello]<p>shown</p>' });
+    });
+
+    it('leaves the nested content of data untouched through the ValidationPipe', async () => {
+      const data = {
+        about_me: { full_name: 'Maya', links: [{ key: 'Web', value: '1' }] },
+        experience: [
+          { company: 'A', bullets: ['x', 'y'], start: '2020-01', end: null },
+        ],
+        section_visibility: { experience: true, summary: false },
+        section_order: ['experience'],
+        section_metadata: { experience: { title: 'Work', count: 3 } },
+        numeric_text: '123',
+        flag: 'true',
+        empty: '',
+        nothing: null,
+        count: 7,
+        nested: { deeper: { deepest: [1, [2, 3], { a: 'b' }] } },
+      };
+
+      const dto = await validated({ data });
+
+      expect(dto.data).toEqual(data);
+      expect(JSON.stringify(dto.data)).toBe(JSON.stringify(data));
+    });
+
+    it('rejects a body with a field other than data, or a data that is not an object', async () => {
+      await expect(validated({ data: {}, extra: 1 })).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(validated({ data: 'text' })).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(validated({ data: [1] })).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('accepts an empty body', async () => {
+      const dto = await validated({});
+
+      expect(dto.data).toBeUndefined();
+    });
+
+    it('accepts a cvId that is a UUID, and rejects anything else', async () => {
+      const cvId = '6f1c2a3e-8b1d-4f55-9a53-1d2b3c4d5e6f';
+
+      expect((await validated({ data: {}, cvId })).cvId).toBe(cvId);
+      await expect(validated({ data: {}, cvId: 'cv-1' })).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+  });
+
+  describe('sanitizing', () => {
+    it('returns a hostile value in data sanitized', async () => {
+      const { controller } = build('<div>{{{bio}}}</div>');
+      const body = await validated({
+        data: {
+          bio: '<img src=x onerror=alert(1)><script>alert(2)</script>ok',
+        },
+      });
+
+      const { html } = await controller.renderTemplate(
+        TEMPLATE,
+        body,
+        requestOf(OWNER),
+      );
+
+      expect(html).not.toContain('onerror');
+      expect(html).not.toContain('<script');
+      expect(html).toContain('ok');
+    });
+  });
+
+  describe('a template that does not render', () => {
+    it('is a 422 with the code for an unknown helper', async () => {
+      const { controller, logger } = build(
+        '<p>{{nope about_me.full_name}}</p>',
+      );
+
+      const error = await controller
+        .renderTemplate(TEMPLATE, {}, requestOf(OWNER))
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect((error as UnprocessableEntityException).getStatus()).toBe(422);
+      expect((error as UnprocessableEntityException).getResponse()).toEqual({
+        message: 'Template rendering error: Missing helper: "nope"',
+        code: 'TEMPLATE_RENDER_FAILED',
+      });
+      expect(logger.warn).toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('is a 422 with only the first line of a parse error', async () => {
+      const { controller } = build('<p>{{#if}}</p>\n<p>{{/each}}</p>');
+
+      const error = (await controller
+        .renderTemplate(TEMPLATE, {}, requestOf(OWNER))
+        .catch((e: unknown) => e)) as UnprocessableEntityException;
+
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      const { message, code } = error.getResponse() as {
+        message: string;
+        code: string;
+      };
+      expect(code).toBe('TEMPLATE_RENDER_FAILED');
+      expect(message).toMatch(/^Template rendering error: /);
+      expect(message).not.toContain('\n');
+    });
+  });
+
+  describe('against the PDF path', () => {
+    it('returns the HTML compileHtmlWithData produces for the same template and data', async () => {
+      const html =
+        '<h1>{{about_me.full_name}}</h1>' +
+        '{{#each experience}}<p>{{company}} {{formatDate start end}}</p>{{/each}}' +
+        '{{#render_section "summary"}}<div>{{{summary}}}</div>{{/render_section}}' +
+        '<img src=x onerror=alert(1)>';
+      const data = {
+        about_me: { full_name: 'Maya <b>Chen</b>' },
+        experience: [
+          { company: 'A', start: '2020-01', end: 'present' },
+          { company: 'B', start: '2018', end: '2019-06' },
+        ],
+        summary: 'About <i>me</i><script>x()</script>',
+        section_visibility: { summary: true },
+        section_order: ['summary'],
+        section_metadata: {},
+      };
+      const { controller, handlebars, logger } = build(html);
+      const body = await validated({ data });
+
+      const route = await controller.renderTemplate(
+        TEMPLATE,
+        body,
+        requestOf(OWNER),
+      );
+      const pdf = (
+        CvService.prototype.compileHtmlWithData as (
+          this: unknown,
+          html: string,
+          data: Record<string, unknown>,
+        ) => { success: boolean; data: string }
+      ).call({ handlebarsService: handlebars, logger }, html, data);
+
+      expect(pdf.success).toBe(true);
+      expect(route.html).toBe(pdf.data);
+      expect(route.html).toContain('January 2020 - Present');
+    });
+
+    it('renders the sample data as the thumbnail path does', async () => {
+      const html =
+        '<h1>{{about_me.full_name}}</h1>' +
+        '{{#each skills.categorized}}<span>{{category_name}}</span>{{/each}}' +
+        '{{#each experience}}<p>{{company_name}} {{formatDate start_date end_date}}</p>{{/each}}' +
+        '<footer>a template long enough for the thumbnail to be made</footer>';
+      const { controller, prisma, composition, handlebars, logger } =
+        build(html);
+      // The thumbnail path itself, not a second call of the same compile
+      const thumbnailHtml: string[] = [];
+      (prisma.template as Record<string, unknown>).update = jest.fn();
+      const thumbnails = new TemplatesService(
+        prisma as never,
+        {} as never,
+        {} as never,
+        logger as never,
+        {
+          generateThumbnail: jest.fn((compiled: string) => {
+            thumbnailHtml.push(compiled);
+            return Promise.resolve(Buffer.from('jpeg'));
+          }),
+        } as never,
+        handlebars,
+        {
+          upload: jest.fn(() => Promise.resolve({ path: 'p', url: 'u' })),
+        } as never,
+        composition as never,
+        {} as never,
+      );
+
+      await thumbnails.generateAndUploadThumbnail(TEMPLATE);
+      const route = await controller.renderTemplate(
+        TEMPLATE,
+        {},
+        requestOf(OWNER),
+      );
+
+      expect(thumbnailHtml).toHaveLength(1);
+      expect(route.html).toBe(thumbnailHtml[0]);
+      // and it is the sample CV, not an empty render
+      expect(route.html).toContain(
+        `<h1>${DEFAULT_PLACEHOLDER_DATA.about_me.full_name}</h1>`,
+      );
+      expect(route.html).toContain('<span>Programming Languages</span>');
+      expect(route.html).toContain('InnovateTech Solutions');
+    });
+  });
+});

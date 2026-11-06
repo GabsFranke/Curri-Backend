@@ -1,3 +1,5 @@
+import { PLACEHOLDER_PHOTO } from './placeholder-photo';
+
 /**
  * Default placeholder data for CV template previews and thumbnails
  * This data is used when generating preview images for templates
@@ -10,6 +12,7 @@ export const DEFAULT_PLACEHOLDER_DATA = {
     email: 'alexandra.rivera@email.com',
     phone: '+1 (555) 234-5678',
     address: '2847 Oak Avenue, Seattle, WA 98101',
+    photo: PLACEHOLDER_PHOTO,
     // Links array for template compatibility (key/value pairs matching ProfileLink schema)
     links: [
       { key: 'Website', value: 'https://alexrivera.dev' },
@@ -277,7 +280,7 @@ export const DEFAULT_PLACEHOLDER_DATA = {
   certifications: [
     {
       id: 'cert-1',
-      name: 'AWS Certified Solutions Architect – Professional',
+      name: 'AWS Certified Solutions Architect - Professional',
       issuing_organization: 'Amazon Web Services',
       credential_id: 'AWS-SAP-2021-001234',
       credential_url: 'https://aws.amazon.com/verification',

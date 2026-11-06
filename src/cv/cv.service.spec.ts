@@ -9,12 +9,16 @@ import { StyleGenerationService } from './style-generation.service';
 import { HandlebarsService } from './handlebars.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
+import { UserPhotoService } from './user-photo.service';
 import {
   ConflictException,
+  ForbiddenException,
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { CvStatus, Prisma } from '@prisma/client';
+import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
+import { HandlebarsService as RealHandlebarsService } from './handlebars.service';
 
 describe('CvService - Advanced CV Management', () => {
   let service: CvService;
@@ -40,6 +44,7 @@ describe('CvService - Advanced CV Management', () => {
     cvApplication: {
       findMany: jest.fn(),
     },
+    appUser: { findUnique: jest.fn() },
     $transaction: jest.fn(),
     $executeRaw: jest.fn(),
     $queryRaw: jest.fn(),
@@ -61,6 +66,7 @@ describe('CvService - Advanced CV Management', () => {
 
   const mockTemplatesService = {
     getTemplateById: jest.fn(),
+    assertCanUseTemplate: jest.fn(),
     composeTemplate: jest.fn(),
   };
 
@@ -88,6 +94,13 @@ describe('CvService - Advanced CV Management', () => {
     scheduleCvThumbnailGeneration: jest.fn(),
     ensureCvThumbnail: jest.fn(),
     cancelPendingGeneration: jest.fn(),
+  };
+
+  const mockUserPhotoService = {
+    dataUriFor: jest.fn(),
+    profileColumns: jest.fn(),
+    releaseFile: jest.fn(),
+    withPhotoLock: jest.fn(),
   };
 
   /** Storage keys are full bucket URLs; their path is what follows the bucket. */
@@ -139,6 +152,7 @@ describe('CvService - Advanced CV Management', () => {
           provide: ThumbnailDebounceService,
           useValue: mockThumbnailDebounceService,
         },
+        { provide: UserPhotoService, useValue: mockUserPhotoService },
       ],
     }).compile();
 
@@ -146,6 +160,19 @@ describe('CvService - Advanced CV Management', () => {
     prismaService = module.get<PrismaService>(PrismaService);
 
     jest.clearAllMocks();
+    // clearAllMocks keeps a rejection an earlier test set
+    mockTemplatesService.assertCanUseTemplate.mockResolvedValue(undefined);
+    mockUserPhotoService.dataUriFor.mockResolvedValue(null);
+    mockUserPhotoService.profileColumns.mockResolvedValue(null);
+    mockUserPhotoService.releaseFile.mockResolvedValue(undefined);
+    mockUserPhotoService.withPhotoLock.mockImplementation(
+      (_userId: string, write: (tx: unknown) => Promise<unknown>) =>
+        write(mockPrismaService),
+    );
+    mockPrismaService.appUser.findUnique.mockResolvedValue({
+      photo_storage_key: null,
+      photo_focus: null,
+    });
   });
 
   it('should be defined', () => {
@@ -350,9 +377,7 @@ describe('CvService - Advanced CV Management', () => {
 
   describe('createCvDraft', () => {
     beforeEach(() => {
-      mockTemplatesService.getTemplateById.mockResolvedValue({
-        id: 'template1',
-      });
+      mockTemplatesService.assertCanUseTemplate.mockResolvedValue(undefined);
       mockPrismaService.cvMetadata.create.mockImplementation(
         ({ data }: { data: Record<string, unknown> }) =>
           Promise.resolve({ id: 'cv-new', ...data }),
@@ -374,6 +399,38 @@ describe('CvService - Advanced CV Management', () => {
           { data: Record<string, unknown> },
         ]
       )[0].data;
+
+    it('refuses a template the user may not use and creates no CV', async () => {
+      mockTemplatesService.assertCanUseTemplate.mockRejectedValue(
+        new ForbiddenException('Template not found or access denied'),
+      );
+
+      const result = await createWithTitle('Senior Frontend Engineer');
+
+      expect(mockTemplatesService.assertCanUseTemplate).toHaveBeenCalledWith(
+        'template1',
+        'user123',
+      );
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error).toBeInstanceOf(ForbiddenException);
+      }
+      expect(mockPrismaService.cvMetadata.create).not.toHaveBeenCalled();
+    });
+
+    it('fails with a not found for a template that does not exist', async () => {
+      mockTemplatesService.assertCanUseTemplate.mockRejectedValue(
+        new NotFoundException('Template with ID "template1" not found'),
+      );
+
+      const result = await createWithTitle();
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error).toBeInstanceOf(NotFoundException);
+      }
+      expect(mockPrismaService.cvMetadata.create).not.toHaveBeenCalled();
+    });
 
     it('schedules a thumbnail for a new CV with content, not for an empty draft', async () => {
       await createWithTitle('Senior Frontend Engineer');
@@ -417,6 +474,34 @@ describe('CvService - Advanced CV Management', () => {
         expect(createdData()).toMatchObject({ seniority: null });
       },
     );
+
+    it('starts from the profile photo and focus', async () => {
+      const columns = {
+        photo_storage_key: 'users/u/photos/p.jpg',
+        photo_focus: { x: 0.2, y: 0.4, zoom: 1.5 },
+      };
+      mockUserPhotoService.profileColumns.mockResolvedValue(columns);
+
+      await createWithTitle('Engineer');
+
+      // Read inside the user's photo lock, on its transaction
+      expect(mockUserPhotoService.withPhotoLock).toHaveBeenCalledWith(
+        'user123',
+        expect.any(Function),
+      );
+      expect(mockUserPhotoService.profileColumns).toHaveBeenCalledWith(
+        'user123',
+        mockPrismaService,
+      );
+      expect(createdData()).toMatchObject(columns);
+    });
+
+    it('starts with no photo of its own when the profile has none', async () => {
+      await createWithTitle('Engineer');
+
+      expect(createdData()).not.toHaveProperty('photo_storage_key');
+      expect(createdData()).not.toHaveProperty('photo_focus');
+    });
 
     it('stores the role category Tailor CV passes', async () => {
       await service.createCvDraft(
@@ -576,6 +661,37 @@ describe('CvService - Advanced CV Management', () => {
       ]);
     });
 
+    it('saves only if the CV and profile photo are as they were when the render started', async () => {
+      const focus = { x: 0.1, y: 0.2, zoom: 1 };
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+        ...cvRow(oldKey),
+        photo_storage_key: 'users/u/photos/own.jpg',
+        photo_focus: focus,
+      });
+      mockPrismaService.appUser.findUnique.mockResolvedValue({
+        photo_storage_key: 'users/u/photos/profile.jpg',
+        photo_focus: null,
+      });
+
+      await service.generateCvThumbnail('user123', 'cv1');
+
+      // The tagged call's values, with the photo clause's own values opened
+      const values = (mockPrismaService.$executeRaw.mock.calls[0] as unknown[])
+        .slice(1)
+        .flatMap((value) =>
+          typeof value === 'object' && value !== null && 'values' in value
+            ? (value.values as unknown[])
+            : [value],
+        );
+      expect(values).toEqual(
+        expect.arrayContaining([
+          'users/u/photos/own.jpg',
+          JSON.stringify(focus),
+          'users/u/photos/profile.jpg',
+        ]),
+      );
+    });
+
     it("replaces a key that is not the CV's own without deleting that file", async () => {
       mockPrismaService.cvMetadata.findUnique.mockResolvedValue(
         cvRow(`${BUCKET}thumbnails/public/templates/template-1.jpg`),
@@ -591,6 +707,81 @@ describe('CvService - Advanced CV Management', () => {
   });
 
   describe('duplicateCv', () => {
+    const source = (overrides: Record<string, unknown> = {}) => ({
+      id: 'cv1',
+      auth0_user_id: 'user123',
+      template_id: 'template1',
+      cv_name: 'My CV',
+      preview_content: null,
+      style_overrides: null,
+      section_visibility: null,
+      section_metadata: null,
+      thumbnail_storage_location_key: null,
+      photo_storage_key: null,
+      photo_focus: null,
+      ...overrides,
+    });
+
+    it('copies the photo and focus of its source, not the profile photo', async () => {
+      const focus = { x: 0.7, y: 0.3, zoom: 2 };
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(
+        source({
+          photo_storage_key: 'users/u/photos/own.jpg',
+          photo_focus: focus,
+        }),
+      );
+      mockPrismaService.cvMetadata.create.mockResolvedValue({ id: 'cv2' });
+      mockUserPhotoService.profileColumns.mockResolvedValue({
+        photo_storage_key: 'users/u/photos/profile.jpg',
+        photo_focus: Prisma.DbNull,
+      });
+
+      await service.duplicateCv('user123', 'cv1');
+
+      expect(mockPrismaService.cvMetadata.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          photo_storage_key: 'users/u/photos/own.jpg',
+          photo_focus: focus,
+        }) as unknown,
+      });
+    });
+
+    it('copies the photo its source has when the lock is taken, not the one it had when first read', async () => {
+      mockPrismaService.cvMetadata.findUnique
+        .mockResolvedValueOnce(
+          source({ photo_storage_key: 'users/u/photos/own.jpg' }),
+        )
+        .mockResolvedValueOnce(source({ photo_storage_key: null }));
+      mockPrismaService.cvMetadata.create.mockResolvedValue({ id: 'cv2' });
+
+      await service.duplicateCv('user123', 'cv1');
+
+      expect(mockUserPhotoService.withPhotoLock).toHaveBeenCalledWith(
+        'user123',
+        expect.any(Function),
+      );
+      expect(mockPrismaService.cvMetadata.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          photo_storage_key: null,
+          photo_focus: Prisma.DbNull,
+        }) as unknown,
+      });
+    });
+
+    it('copies "no photo of its own" as no photo and no focus', async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(source());
+      mockPrismaService.cvMetadata.create.mockResolvedValue({ id: 'cv2' });
+
+      await service.duplicateCv('user123', 'cv1');
+
+      expect(mockPrismaService.cvMetadata.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          photo_storage_key: null,
+          photo_focus: Prisma.DbNull,
+        }) as unknown,
+      });
+    });
+
     it('copies seniority and role_category', async () => {
       mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
         id: 'cv1',
@@ -737,6 +928,406 @@ describe('CvService - Advanced CV Management', () => {
     });
   });
 
+  describe('the user photo in exports and thumbnails', () => {
+    const real = new RealHandlebarsService();
+    const UPLOAD = 'data:image/jpeg;base64,/9j/4AAQ';
+    const WITH_SPOT =
+      '<img src="{{about_me.photo}}"><p>{{about_me.full_name}}</p>';
+    const NO_SPOT = '<p>{{about_me.full_name}}</p>';
+
+    const cvRow = {
+      id: 'cv1',
+      auth0_user_id: 'user123',
+      cv_name: 'My CV',
+      company_name: null,
+      job_title: null,
+      template_id: 't1',
+      preview_content: { about_me: { full_name: 'Ann' } },
+      section_visibility: null,
+      section_order: null,
+      section_metadata: null,
+      style_overrides: null,
+      thumbnail_storage_location_key: null,
+      pdf_storage_location_key: null,
+      photo_storage_key: null,
+      photo_focus: null,
+      updated_at: new Date('2026-01-02T03:04:05.000Z'),
+      template: { id: 't1', style_variables: {} },
+    };
+
+    const useTemplate = (html: string) => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cvRow);
+      mockPrismaService.cvMetadata.updateMany.mockResolvedValue({ count: 1 });
+      mockTemplatesService.composeTemplate.mockResolvedValue({
+        html,
+        css: '',
+        variables: {},
+      });
+      (mockTemplatesService as Record<string, jest.Mock>).getBaseCss = jest
+        .fn()
+        .mockResolvedValue('');
+      mockStyleGenerationService.isValidStyleVariables.mockReturnValue(true);
+      mockHandlebarsService.compile.mockImplementation(
+        (template: string, data: unknown) => real.compile(template, data),
+      );
+      mockPdfGenerationService.generatePdf.mockResolvedValue(
+        Buffer.from('pdf'),
+      );
+      mockStorageService.upload.mockImplementation(
+        (_buffer: Buffer, path: string) =>
+          Promise.resolve({ path, url: `${BUCKET}${path}` }),
+      );
+      mockThumbnailGenerationService.generateThumbnail.mockResolvedValue(
+        Buffer.from('webp'),
+      );
+    };
+
+    it('refuses the export with PHOTO_REQUIRED when the placeholder would print', async () => {
+      useTemplate(WITH_SPOT);
+
+      const result = await service.generateAndStorePdf('user123', 'cv1');
+
+      expect(result.success).toBe(false);
+      if (result.success) return;
+      expect(result.error).toBeInstanceOf(ConflictException);
+      expect(result.error.getStatus()).toBe(409);
+      expect(result.error.getResponse()).toEqual({
+        message:
+          'This template has a photo spot. Add a photo before exporting.',
+        code: 'PHOTO_REQUIRED',
+      });
+      expect(mockPdfGenerationService.generatePdf).not.toHaveBeenCalled();
+      expect(mockStorageService.upload).not.toHaveBeenCalled();
+    });
+
+    it("prints the user's photo when there is one", async () => {
+      useTemplate(WITH_SPOT);
+      mockUserPhotoService.dataUriFor.mockResolvedValue(UPLOAD);
+
+      const result = await service.generateAndStorePdf('user123', 'cv1');
+
+      expect(result.success).toBe(true);
+      expect(mockUserPhotoService.dataUriFor).toHaveBeenCalledWith(
+        'user123',
+        'cv1',
+      );
+      const html = (
+        mockPdfGenerationService.generatePdf.mock.calls[0] as [string]
+      )[0];
+      expect(html).toContain(`src="${UPLOAD}"`);
+      expect(html).not.toContain(PLACEHOLDER_PHOTO);
+    });
+
+    describe('pinning the profile photo to an exported CV', () => {
+      const columns = {
+        photo_storage_key: 'users/user123/photos/p.jpg',
+        photo_focus: { x: 0.2, y: 0.4, zoom: 1.5 },
+      };
+      type Call = [{ where: Record<string, unknown>; data: object }];
+      const calls = () =>
+        mockPrismaService.cvMetadata.updateMany.mock.calls as unknown as Call[];
+
+      it('copies the profile key and focus onto a CV that printed the profile photo, before the render, without touching updated_at', async () => {
+        useTemplate(WITH_SPOT);
+        mockUserPhotoService.dataUriFor.mockResolvedValue(UPLOAD);
+        mockUserPhotoService.profileColumns.mockResolvedValue(columns);
+
+        const result = await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(result.success).toBe(true);
+        expect(calls()[0][0]).toEqual({
+          where: {
+            id: 'cv1',
+            auth0_user_id: 'user123',
+            updated_at: cvRow.updated_at,
+            photo_storage_key: null,
+            app_user: { photo_storage_key: columns.photo_storage_key },
+          },
+          data: { ...columns, updated_at: cvRow.updated_at },
+        });
+        expect(
+          mockPrismaService.cvMetadata.updateMany.mock.invocationCallOrder[0],
+        ).toBeLessThan(
+          mockPdfGenerationService.generatePdf.mock.invocationCallOrder[0],
+        );
+      });
+
+      it('finalizes only if the CV and the photo it printed are as they were', async () => {
+        useTemplate(WITH_SPOT);
+        mockUserPhotoService.dataUriFor.mockResolvedValue(UPLOAD);
+        mockUserPhotoService.profileColumns.mockResolvedValue(columns);
+
+        await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(calls()).toHaveLength(2);
+        const [{ where, data }] = calls()[1];
+        expect(where).toEqual({
+          id: 'cv1',
+          auth0_user_id: 'user123',
+          updated_at: cvRow.updated_at,
+          photo_storage_key: columns.photo_storage_key,
+          photo_focus: { equals: columns.photo_focus },
+        });
+        expect(data).toEqual({
+          pdf_storage_location_key: expect.stringContaining('users/user123/'),
+          status: 'FINALIZED',
+        });
+      });
+
+      it('leaves a CV with its own photo as it is, and finalizes only while that photo stands', async () => {
+        useTemplate(WITH_SPOT);
+        const own = {
+          photo_storage_key: 'users/user123/photos/own.jpg',
+          photo_focus: { x: 0.5, y: 0.5, zoom: 1 },
+        };
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+          ...cvRow,
+          ...own,
+        });
+        mockUserPhotoService.dataUriFor.mockResolvedValue(UPLOAD);
+        mockUserPhotoService.profileColumns.mockResolvedValue(columns);
+
+        await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(mockUserPhotoService.profileColumns).not.toHaveBeenCalled();
+        expect(calls()).toHaveLength(1);
+        expect(calls()[0][0].where).toMatchObject({
+          photo_storage_key: own.photo_storage_key,
+          photo_focus: { equals: own.photo_focus },
+        });
+      });
+
+      it('pins nothing on a template with no photo spot, and finalizes only while the CV has no photo', async () => {
+        useTemplate(NO_SPOT);
+        mockUserPhotoService.profileColumns.mockResolvedValue(columns);
+
+        await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(calls()).toHaveLength(1);
+        expect(calls()[0][0].where).toMatchObject({
+          photo_storage_key: null,
+          photo_focus: { equals: Prisma.DbNull },
+        });
+      });
+
+      it('pins nothing when the export is refused for want of a photo', async () => {
+        useTemplate(WITH_SPOT);
+
+        const result = await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(result.success).toBe(false);
+        expect(mockPrismaService.cvMetadata.updateMany).not.toHaveBeenCalled();
+      });
+
+      it('answers a retryable conflict, and renders nothing, when the pin finds the CV or the profile photo changed', async () => {
+        useTemplate(WITH_SPOT);
+        mockUserPhotoService.dataUriFor.mockResolvedValue(UPLOAD);
+        mockUserPhotoService.profileColumns.mockResolvedValue(columns);
+        mockPrismaService.cvMetadata.updateMany.mockResolvedValue({ count: 0 });
+
+        const result = await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(result.success).toBe(false);
+        if (result.success) return;
+        expect(result.error).toBeInstanceOf(ConflictException);
+        expect(result.error.getResponse()).toMatchObject({
+          code: 'CV_CHANGED_DURING_EXPORT',
+        });
+        expect(mockPdfGenerationService.generatePdf).not.toHaveBeenCalled();
+        expect(mockStorageService.upload).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('a CV that changed during the render', () => {
+      const missOnFinalWrite = () => {
+        // The pin (if any) and nothing else matches; the final write misses
+        mockPrismaService.cvMetadata.updateMany.mockResolvedValue({ count: 0 });
+      };
+
+      it('is not finalized: the PDF just uploaded is removed and the user gets a retryable conflict', async () => {
+        useTemplate(NO_SPOT);
+        missOnFinalWrite();
+
+        const result = await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(result.success).toBe(false);
+        if (result.success) return;
+        expect(result.error).toBeInstanceOf(ConflictException);
+        expect(result.error.getResponse()).toMatchObject({
+          code: 'CV_CHANGED_DURING_EXPORT',
+        });
+        const uploaded = (
+          mockStorageService.upload.mock.calls[0] as [Buffer, string]
+        )[1];
+        expect(mockStorageService.delete).toHaveBeenCalledWith(uploaded);
+      });
+
+      it('keeps a file the row already points to when the new PDF has the same name', async () => {
+        useTemplate(NO_SPOT);
+        missOnFinalWrite();
+        await service.generateAndStorePdf('user123', 'cv1');
+        const uploaded = (
+          mockStorageService.upload.mock.calls[0] as [Buffer, string]
+        )[1];
+        mockStorageService.delete.mockClear();
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+          ...cvRow,
+          pdf_storage_location_key: uploaded,
+        });
+
+        const result = await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(result.success).toBe(false);
+        expect(mockStorageService.delete).not.toHaveBeenCalled();
+      });
+
+      it('does not delete the previous PDF', async () => {
+        useTemplate(NO_SPOT);
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+          ...cvRow,
+          pdf_storage_location_key: 'users/user123/cvs/cv_Apr_2020.pdf',
+        });
+        missOnFinalWrite();
+
+        await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(mockStorageService.delete).not.toHaveBeenCalledWith(
+          'users/user123/cvs/cv_Apr_2020.pdf',
+        );
+      });
+    });
+
+    it('exports a template with no photo spot normally, without a photo', async () => {
+      useTemplate(NO_SPOT);
+
+      const result = await service.generateAndStorePdf('user123', 'cv1');
+
+      expect(result.success).toBe(true);
+      expect(mockPdfGenerationService.generatePdf).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails the export, and never prints the placeholder, when the photo cannot be read', async () => {
+      useTemplate(WITH_SPOT);
+      mockUserPhotoService.dataUriFor.mockRejectedValue(
+        new Error('storage down'),
+      );
+
+      const result = await service.generateAndStorePdf('user123', 'cv1');
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error).toBeInstanceOf(InternalServerErrorException);
+      }
+      expect(mockPdfGenerationService.generatePdf).not.toHaveBeenCalled();
+    });
+
+    it('never reads the photo for a template with no photo spot, in the export or the thumbnail, even when the read would fail', async () => {
+      useTemplate(NO_SPOT);
+      mockUserPhotoService.dataUriFor.mockRejectedValue(
+        new Error('storage down'),
+      );
+      mockPrismaService.$executeRaw.mockResolvedValue(1);
+
+      const pdf = await service.generateAndStorePdf('user123', 'cv1');
+      const thumbnail = await service.generateCvThumbnail('user123', 'cv1');
+
+      expect(pdf.success).toBe(true);
+      expect(thumbnail.success).toBe(true);
+      expect(mockUserPhotoService.dataUriFor).not.toHaveBeenCalled();
+    });
+
+    it("renders the thumbnail with the user's photo", async () => {
+      useTemplate(WITH_SPOT);
+      mockUserPhotoService.dataUriFor.mockResolvedValue(UPLOAD);
+      mockPrismaService.$executeRaw.mockResolvedValue(1);
+
+      const result = await service.generateCvThumbnail('user123', 'cv1');
+
+      expect(result.success).toBe(true);
+      const html = (
+        mockThumbnailGenerationService.generateThumbnail.mock.calls[0] as [
+          string,
+        ]
+      )[0];
+      expect(html).toContain(`src="${UPLOAD}"`);
+    });
+
+    it('shows the placeholder in a thumbnail of a user without a photo', async () => {
+      useTemplate(WITH_SPOT);
+      mockPrismaService.$executeRaw.mockResolvedValue(1);
+
+      await service.generateCvThumbnail('user123', 'cv1');
+
+      const html = (
+        mockThumbnailGenerationService.generateThumbnail.mock.calls[0] as [
+          string,
+        ]
+      )[0];
+      expect(html).toContain(`src="${PLACEHOLDER_PHOTO}"`);
+    });
+
+    it('fails the thumbnail when the photo cannot be read', async () => {
+      useTemplate(WITH_SPOT);
+      mockUserPhotoService.dataUriFor.mockRejectedValue(
+        new Error('storage down'),
+      );
+
+      const result = await service.generateCvThumbnail('user123', 'cv1');
+
+      expect(result.success).toBe(false);
+      expect(
+        mockThumbnailGenerationService.generateThumbnail,
+      ).not.toHaveBeenCalled();
+    });
+
+    describe('an export that replaces the one before', () => {
+      const OLD_PDF = 'users/user123/cvs/cv_Apr_2020.pdf';
+
+      const exportWith = async (previous: string | null) => {
+        useTemplate(NO_SPOT);
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+          ...cvRow,
+          pdf_storage_location_key: previous,
+        });
+        return service.generateAndStorePdf('user123', 'cv1');
+      };
+
+      it('deletes the previous file when the new name differs', async () => {
+        const result = await exportWith(OLD_PDF);
+
+        expect(result.success).toBe(true);
+        expect(mockStorageService.delete).toHaveBeenCalledTimes(1);
+        expect(mockStorageService.delete).toHaveBeenCalledWith(OLD_PDF);
+        expect(
+          mockPrismaService.cvMetadata.updateMany.mock.invocationCallOrder[0],
+        ).toBeLessThan(mockStorageService.delete.mock.invocationCallOrder[0]);
+      });
+
+      it('does not delete when the name is the same, or there was no previous file', async () => {
+        await exportWith(null);
+        const newPath = (
+          mockStorageService.upload.mock.calls[0] as [Buffer, string]
+        )[1];
+        expect(mockStorageService.delete).not.toHaveBeenCalled();
+
+        await exportWith(newPath);
+
+        expect(mockStorageService.delete).not.toHaveBeenCalled();
+      });
+
+      it('only warns when the previous file cannot be deleted', async () => {
+        mockStorageService.delete.mockRejectedValueOnce(new Error('gone'));
+
+        const result = await exportWith(OLD_PDF);
+
+        expect(result.success).toBe(true);
+        expect(mockLoggerService.warn).toHaveBeenCalledWith(
+          expect.stringContaining(OLD_PDF),
+        );
+      });
+    });
+  });
+
   describe('patchCvMetadata', () => {
     const auth0UserId = 'user123';
     const cvId = 'cv123';
@@ -818,13 +1409,10 @@ describe('CvService - Advanced CV Management', () => {
         template_id: 'new-template-id',
       };
 
-      const existingCv = { id: cvId };
+      const existingCv = { id: cvId, template_id: 'old-template-id' };
 
       mockPrismaService.cvMetadata.findUnique.mockResolvedValue(existingCv);
-      mockTemplatesService.getTemplateById.mockResolvedValue({
-        id: 'new-template-id',
-        name: 'New Template',
-      });
+      mockTemplatesService.assertCanUseTemplate.mockResolvedValue(undefined);
       mockPrismaService.cvMetadata.update.mockResolvedValue({
         ...existingCv,
         template_id: 'new-template-id',
@@ -837,8 +1425,9 @@ describe('CvService - Advanced CV Management', () => {
       );
 
       expect(result.success).toBe(true);
-      expect(mockTemplatesService.getTemplateById).toHaveBeenCalledWith(
+      expect(mockTemplatesService.assertCanUseTemplate).toHaveBeenCalledWith(
         'new-template-id',
+        auth0UserId,
       );
     });
 
@@ -848,7 +1437,9 @@ describe('CvService - Advanced CV Management', () => {
       };
 
       mockPrismaService.cvMetadata.findUnique.mockResolvedValue({ id: cvId });
-      mockTemplatesService.getTemplateById.mockResolvedValue(null);
+      mockTemplatesService.assertCanUseTemplate.mockRejectedValue(
+        new NotFoundException('Template not found'),
+      );
 
       const result = await service.patchCvMetadata(
         auth0UserId,
@@ -860,6 +1451,43 @@ describe('CvService - Advanced CV Management', () => {
       if (!result.success) {
         expect(result.error).toBeInstanceOf(NotFoundException);
       }
+    });
+
+    it("should refuse another user's private template", async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+        id: cvId,
+        template_id: 'old-template-id',
+      });
+      mockTemplatesService.assertCanUseTemplate.mockRejectedValue(
+        new ForbiddenException('Template not found or access denied'),
+      );
+
+      const result = await service.patchCvMetadata(auth0UserId, cvId, {
+        template_id: 'private-of-someone-else',
+      });
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error).toBeInstanceOf(ForbiddenException);
+      }
+      expect(mockPrismaService.cvMetadata.update).not.toHaveBeenCalled();
+    });
+
+    it('should not check the template the CV already has', async () => {
+      const existingCv = { id: cvId, template_id: 'same-template-id' };
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(existingCv);
+      mockPrismaService.cvMetadata.update.mockResolvedValue(existingCv);
+      mockTemplatesService.assertCanUseTemplate.mockRejectedValue(
+        new ForbiddenException('Template not found or access denied'),
+      );
+
+      const result = await service.patchCvMetadata(auth0UserId, cvId, {
+        template_id: 'same-template-id',
+        cv_name: 'Renamed',
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockTemplatesService.assertCanUseTemplate).not.toHaveBeenCalled();
     });
 
     it('should return failure if CV not found', async () => {
@@ -1028,6 +1656,37 @@ describe('CvService - Advanced CV Management', () => {
         pdf_storage_location_key: null,
         thumbnail_storage_location_key: null,
       });
+    });
+
+    it('lets go of its photo file after the row is gone', async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValueOnce({
+        id: 'cv1',
+        pdf_storage_location_key: null,
+        thumbnail_storage_location_key: null,
+        photo_storage_key: 'users/user123/photos/p.jpg',
+      });
+
+      const result = await service.deleteCv('user123', 'cv1');
+
+      expect(result.success).toBe(true);
+      expect(mockUserPhotoService.releaseFile).toHaveBeenCalledWith(
+        'user123',
+        'users/user123/photos/p.jpg',
+      );
+      expect(
+        mockPrismaService.cvMetadata.delete.mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        mockUserPhotoService.releaseFile.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('does not touch photo files when the CV is not found', async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValueOnce(null);
+
+      const result = await service.deleteCv('user123', 'cv1');
+
+      expect(result.success).toBe(false);
+      expect(mockUserPhotoService.releaseFile).not.toHaveBeenCalled();
     });
 
     it('cancels its thumbnail generations and deletes only its own thumbnail file', async () => {
@@ -1509,9 +2168,9 @@ describe('CvService - Advanced CV Management', () => {
         });
 
         it('uses only the incoming overrides when the template changes', async () => {
-          mockPrismaService.template.findUnique.mockResolvedValue({
-            id: 't-2',
-          });
+          mockTemplatesService.assertCanUseTemplate.mockResolvedValue(
+            undefined,
+          );
           expect(
             await savedOverrides({
               template_id: 't-2',
@@ -1521,10 +2180,47 @@ describe('CvService - Advanced CV Management', () => {
         });
 
         it('clears the overrides when the template changes without any', async () => {
-          mockPrismaService.template.findUnique.mockResolvedValue({
-            id: 't-2',
-          });
+          mockTemplatesService.assertCanUseTemplate.mockResolvedValue(
+            undefined,
+          );
           expect(await savedOverrides({ template_id: 't-2' })).toEqual({});
+        });
+
+        it("refuses another user's private template and writes nothing", async () => {
+          mockPrismaService.cvMetadata.findUnique.mockResolvedValue(styled);
+          mockTemplatesService.assertCanUseTemplate.mockRejectedValue(
+            new ForbiddenException('Template not found or access denied'),
+          );
+
+          const result = await service.updateCvCustomization('user-1', 'cv-1', {
+            template_id: 't-private',
+          });
+
+          expect(
+            mockTemplatesService.assertCanUseTemplate,
+          ).toHaveBeenCalledWith('t-private', 'user-1');
+          expect(result.success).toBe(false);
+          if (!result.success) {
+            expect(result.error).toBeInstanceOf(ForbiddenException);
+          }
+          expect(mockPrismaService.cvMetadata.update).not.toHaveBeenCalled();
+        });
+
+        it('does not check the template the CV already has', async () => {
+          mockPrismaService.cvMetadata.findUnique.mockResolvedValue(styled);
+          mockPrismaService.cvMetadata.update.mockResolvedValue(SAVED);
+          mockTemplatesService.assertCanUseTemplate.mockRejectedValue(
+            new ForbiddenException('Template not found or access denied'),
+          );
+
+          const result = await service.updateCvCustomization('user-1', 'cv-1', {
+            template_id: styled.template_id,
+          });
+
+          expect(result.success).toBe(true);
+          expect(
+            mockTemplatesService.assertCanUseTemplate,
+          ).not.toHaveBeenCalled();
         });
       });
     });

@@ -11,9 +11,6 @@ import { createCompleteProfileToolkit } from '../../tools/profile-state';
 import { TemplateDesignerToolkit } from '../../tools/template-designer/template-designer.toolkit';
 import { GetUserProfileTool } from '../../tools/get_user_profile_tool';
 import { LoggerService } from '../../../logger/logger.service';
-import { TemplateLayoutService } from '../../../cv/template-layout.service';
-import { TemplateSectionService } from '../../../cv/template-section.service';
-import { TemplateCssService } from '../../../cv/template-css.service';
 
 /**
  * Service to collect all tools from toolkits
@@ -29,9 +26,6 @@ export class ToolCollectorService {
     private readonly profileVersionService: ProfileVersionService,
     private readonly templatesService: TemplatesService,
     private readonly thumbnailDebounceService: ThumbnailDebounceService,
-    private readonly templateLayoutService: TemplateLayoutService,
-    private readonly templateSectionService: TemplateSectionService,
-    private readonly templateCssService: TemplateCssService,
     private readonly logger: LoggerService,
   ) {}
 
@@ -124,10 +118,6 @@ export class ToolCollectorService {
       const templateDesignerTools = TemplateDesignerToolkit.createTools(
         this.templatesService,
         this.MOCK_USER_ID,
-        this.templateLayoutService,
-        this.templateSectionService,
-        this.templateCssService,
-        this.thumbnailDebounceService,
       );
 
       categories.push({

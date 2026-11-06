@@ -2,6 +2,7 @@ import 'dotenv/config';
 // prisma/seed.ts
 import { PrismaClient } from '@prisma/client';
 import { prismaAdapter } from '../src/database/prisma-adapter';
+import { hasPhotoSpot } from '../src/cv/template-binder';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -249,12 +250,14 @@ export async function seedTemplate(
     const styleVariables = templateInfo.style_variables || {};
     const seedKey = templateInfo.seed_key || templateKey;
     const styleIds = templateInfo.styleIds || styleKeys;
+    const photoSpot = hasPhotoSpot(layoutHtml, sections);
 
     const updateData: any = {
       name: templateInfo.name || displayName,
       description: templateInfo.description || description,
       layout_html: layoutHtml,
       sections: sections,
+      has_photo_spot: photoSpot,
       global_css: globalCss,
       section_css: sectionCss,
       style_variables: styleVariables,
@@ -268,6 +271,7 @@ export async function seedTemplate(
       description: templateInfo.description || description,
       layout_html: layoutHtml,
       sections: sections,
+      has_photo_spot: photoSpot,
       global_css: globalCss,
       section_css: sectionCss,
       style_variables: styleVariables,

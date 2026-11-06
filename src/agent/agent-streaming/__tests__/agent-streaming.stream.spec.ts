@@ -1,17 +1,19 @@
 import type { MessageEvent as SseMessage } from '@nestjs/common';
-import { AgentStreamingController } from '../agent-streaming.controller';
+import { AgentStreamController } from '../agent-stream.controller';
 import { TaskEventStream } from '../../../task-management/task-event-stream';
 
 describe('task event stream', () => {
   const logger = { log: jest.fn(), debug: jest.fn(), warn: jest.fn() };
   let task: { stream: TaskEventStream };
-  let controller: AgentStreamingController;
+  let controller: AgentStreamController;
   let received: SseMessage[];
 
-  const open = (after?: string, headers: Record<string, string> = {}) =>
-    controller
-      .stream({ on: jest.fn(), headers } as never, 'task-1', 'token', after)
-      .subscribe((message) => received.push(message));
+  const connect = (after?: string, headers: Record<string, string> = {}) =>
+    controller.stream({ on: jest.fn(), headers } as never, 'task-1', after);
+  const open = async (after?: string, headers: Record<string, string> = {}) =>
+    (await connect(after, headers)).subscribe((message) =>
+      received.push(message),
+    );
 
   const ids = () => received.map((m) => m.id);
   const events = () =>
@@ -24,20 +26,12 @@ describe('task event stream', () => {
     jest.clearAllMocks();
     task = { stream: new TaskEventStream() };
     received = [];
-    const noop = {} as never;
-    controller = new AgentStreamingController(
+    controller = new AgentStreamController(
       logger as never,
-      noop,
-      noop,
-      { getTask: () => task } as never,
-      noop,
-      noop,
-      noop,
-      noop,
-      noop,
-      noop,
-      noop,
-      noop,
+      {
+        getLocalTask: () => task,
+      } as never,
+      { tail: jest.fn() } as never,
     );
   });
 
@@ -48,8 +42,8 @@ describe('task event stream', () => {
   const emit = (event: string) =>
     task.stream.next(JSON.stringify({ event, data: {} }));
 
-  it('gives every event the next id, in emit order, from 1', () => {
-    open();
+  it('gives every event the next id, in emit order, from 1', async () => {
+    await open();
     emit('a');
     emit('b');
     emit('c');
@@ -58,63 +52,63 @@ describe('task event stream', () => {
     expect(events()).toEqual(['a', 'b', 'c']);
   });
 
-  it('replays what a late client missed, then follows the live events', () => {
+  it('replays what a late client missed, then follows the live events', async () => {
     emit('a');
     emit('b');
 
-    open();
+    await open();
     emit('c');
 
     expect(ids()).toEqual(['1', '2', '3']);
   });
 
-  it('replays only the events after `after`', () => {
+  it('replays only the events after `after`', async () => {
     emit('a');
     emit('b');
     emit('c');
 
-    open('2');
+    await open('2');
     emit('d');
 
     expect(ids()).toEqual(['3', '4']);
     expect(events()).toEqual(['c', 'd']);
   });
 
-  it('reads the position from Last-Event-ID when `after` is not given', () => {
+  it('reads the position from Last-Event-ID when `after` is not given', async () => {
     emit('a');
     emit('b');
 
-    open(undefined, { 'last-event-id': '1' });
+    await open(undefined, { 'last-event-id': '1' });
 
     expect(ids()).toEqual(['2']);
   });
 
   it.each(['abc', '-4', '0', ''])(
     'replays everything for the position %p',
-    (after) => {
+    async (after) => {
       emit('a');
       emit('b');
 
-      open(after);
+      await open(after);
 
       expect(ids()).toEqual(['1', '2']);
     },
   );
 
-  it('keeps the ids of the first connection on a second one', () => {
-    const first = open();
+  it('keeps the ids of the first connection on a second one', async () => {
+    const first = await open();
     emit('a');
     emit('b');
     first.unsubscribe();
     emit('c');
 
-    open('2');
+    await open('2');
 
     expect(ids()).toEqual(['1', '2', '3']);
   });
 
-  it('sends a ping every 15 seconds that repeats the last id', () => {
-    open();
+  it('sends a ping every 15 seconds that repeats the last id', async () => {
+    await open();
     jest.advanceTimersByTime(14_999);
     expect(received).toHaveLength(0);
 
@@ -130,18 +124,18 @@ describe('task event stream', () => {
     });
   });
 
-  it('starts the ping ids at the position the client resumed from', () => {
+  it('starts the ping ids at the position the client resumed from', async () => {
     emit('a');
     emit('b');
-    open('2');
+    await open('2');
 
     jest.advanceTimersByTime(15_000);
 
     expect(ids()).toEqual(['2']);
   });
 
-  it('stops the ping when the client leaves', () => {
-    const connection = open();
+  it('stops the ping when the client leaves', async () => {
+    const connection = await open();
     connection.unsubscribe();
 
     jest.advanceTimersByTime(60_000);
@@ -150,11 +144,9 @@ describe('task event stream', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
-  it('stops the ping when the task stream completes', () => {
+  it('stops the ping when the task stream completes', async () => {
     let completed = false;
-    controller
-      .stream({ on: jest.fn(), headers: {} } as never, 'task-1', 'token')
-      .subscribe({ complete: () => (completed = true) });
+    (await connect()).subscribe({ complete: () => (completed = true) });
 
     task.stream.complete();
     jest.advanceTimersByTime(60_000);
@@ -163,27 +155,25 @@ describe('task event stream', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
-  it('replays the log and completes for a client that connects after the end', () => {
+  it('replays the log and completes for a client that connects after the end', async () => {
     emit('a');
     task.stream.complete();
     let completed = false;
-    controller
-      .stream({ on: jest.fn(), headers: {} } as never, 'task-1', 'token')
-      .subscribe({
-        next: (message) => received.push(message),
-        complete: () => (completed = true),
-      });
+    (await connect()).subscribe({
+      next: (message) => received.push(message),
+      complete: () => (completed = true),
+    });
 
     expect(ids()).toEqual(['1']);
     expect(completed).toBe(true);
     expect(jest.getTimerCount()).toBe(0);
   });
 
-  it('passes the failure of the task on to the client', () => {
+  it('passes the failure of the task on to the client', async () => {
     let failure: unknown;
-    controller
-      .stream({ on: jest.fn(), headers: {} } as never, 'task-1', 'token')
-      .subscribe({ error: (error: unknown) => (failure = error) });
+    (await connect()).subscribe({
+      error: (error: unknown) => (failure = error),
+    });
 
     task.stream.error(new Error('boom'));
 

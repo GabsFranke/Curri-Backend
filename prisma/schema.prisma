@@ -202,6 +202,8 @@ model AppUser {
   terms_accepted_at              DateTime? @map("terms_accepted_at") // GDPR: When user accepted Terms of Service
   privacy_accepted_at            DateTime? @map("privacy_accepted_at") // GDPR: When user accepted Privacy Policy
   welcome_bonus_granted          Boolean   @default(false) @map("welcome_bonus_granted") // Tracks if user received first-login welcome bonus
+  photo_storage_key              String?   @map("photo_storage_key") // CV photo (JPEG) in storage; null when none
+  photo_focus                    Json?     @map("photo_focus") // { x, y, zoom } framing of the CV photo; null means the default
   created_at                     DateTime  @default(now()) @map("created_at")
   updated_at                     DateTime  @updatedAt @map("updated_at")
 
@@ -412,6 +414,11 @@ model Template {
   created_at        DateTime @default(now()) @map("created_at")
   updated_at        DateTime @updatedAt @map("updated_at")
 
+  // Last template check (does it show and edit every CV field), stored apart from updated_at
+  check_report   Json?     @map("check_report")
+  checked_at     DateTime? @map("checked_at")
+  has_photo_spot Boolean   @default(false) @map("has_photo_spot")
+
   // Relations
   user           AppUser?                @relation(fields: [auth0_user_id], references: [auth0_user_id])
   styleRelations TemplateStyleRelation[]
@@ -508,6 +515,8 @@ model CvMetadata {
   status_before_archive          CvStatus?                   @map("status_before_archive") // the status an archive replaced, which restore puts back; null = restore to DRAFT
   seniority                      String?                     @map("seniority") // 'intern' | 'entry' | 'mid' | 'senior' | 'lead' | 'director' from job_title (classifySeniority); null = no job title
   role_category                  String?                     @map("role_category") // a ROLE_CATEGORIES value from the cached extraction of the posting Tailor CV wrote; null = none
+  photo_storage_key              String?                     @map("photo_storage_key") // the CV's own photo file in storage; null follows the profile photo
+  photo_focus                    Json?                       @map("photo_focus") // { x, y, zoom } framing of that photo; null means the default
 
   chat_session ChatSession?    @relation(fields: [chat_session_id], references: [id])
   applications CvApplication[]
@@ -590,9 +599,36 @@ model AgentTask {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
+  // The owning instance renews the lease while the run lives. A lapsed lease
+  // on an active row means that instance died.
+  lease_expires_at         DateTime? @map("lease_expires_at")
+  // SHA-256 of the stream ticket, never the ticket itself.
+  stream_ticket_hash       String?   @map("stream_ticket_hash")
+  stream_ticket_expires_at DateTime? @map("stream_ticket_expires_at")
+
+  // Raw SQL (migration 20261105180000): partial index agent_tasks_active_lease_idx
+  // (lease_expires_at) WHERE status IN ('pending', 'running').
+  // Raw SQL (migration 20261106090000): unique partial index
+  // agent_tasks_one_active_per_session_idx (session_id) WHERE status IN
+  // ('pending', 'running'), one active run per chat.
   @@index([auth0_user_id])
   @@index([session_id]) // Add index for session_id
   @@map("agent_tasks")
+  @@schema("user_content")
+}
+
+// Short-lived event log that lets another instance serve a chat stream. The
+// table is UNLOGGED (raw SQL in migration 20261105180000) and has no foreign
+// key on purpose: one deleted task must not fail a shared multi-row insert.
+model AgentTaskEvent {
+  task_id    String   @map("task_id")
+  first_seq  Int      @map("first_seq")
+  last_seq   Int      @map("last_seq")
+  events     String // JSON array of events, as text
+  created_at DateTime @default(now()) @map("created_at")
+
+  @@id([task_id, first_seq])
+  @@map("agent_task_events")
   @@schema("user_content")
 }
 

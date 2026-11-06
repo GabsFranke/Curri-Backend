@@ -1,12 +1,13 @@
 {
   "colors": {
     "text": {
-      "body": "#2D3748",
-      "headings": "#1A202C",
-      "subtle_text": "#4A5568"
+      "body": "#2B2B2B",
+      "headings": "#111111",
+      "subtle_text": "#595959"
     },
     "theme": {
-      "primary_accent": "#2C5282"
+      "primary_accent": "#B3202A",
+      "divider": "#C4C4C4"
     },
     "background": {
       "page": "#FFFFFF"
@@ -14,53 +15,72 @@
   },
   "layout": {
     "page": {
-      "margin_top": "15mm",
-      "margin_bottom": "15mm",
-      "margin_left": "15mm",
-      "margin_right": "15mm",
+      "margin_top": "18mm",
+      "margin_bottom": "18mm",
+      "margin_left": "18mm",
+      "margin_right": "18mm",
       "allow_section_breaks": true,
       "allow_item_breaks": false
     },
     "margins": {
       "below_heading": "4px",
-      "between_items": "20px",
-      "below_item_header": "8px",
-      "between_list_items": "4px"
+      "between_items": "18px",
+      "below_item_header": "6px",
+      "between_list_items": "3px"
     },
     "spacing": {
-      "list_indent": "20px",
+      "list_indent": "14px",
       "tag_padding": "2px 8px",
-      "between_tags": "8px",
-      "between_sections": "24px",
-      "around_contact_separator": "8px"
+      "between_tags": "6px",
+      "between_sections": "26px",
+      "around_contact_separator": "8px",
+      "label_column": "29mm",
+      "column_gap": "5mm",
+      "section_padding": "12px",
+      "label_offset": "2px",
+      "inline_gap": "6px",
+      "header_gap": "26px",
+      "link_key_width": "12mm",
+      "detail_gap": "14px",
+      "sub_column": "28mm"
     },
     "elements": {
-      "corner_radius": "4px"
+      "corner_radius": "4px",
+      "hairline": "0.5pt",
+      "accent_bar_width": "12mm",
+      "accent_bar_height": "3px"
     }
   },
   "typography": {
     "font_size": {
-      "body_text": "11pt",
-      "job_title": "14pt",
-      "item_title": "13pt",
-      "page_title": "28pt",
-      "item_subheader": "11pt",
-      "section_header": "16pt"
+      "body_text": "10pt",
+      "small_text": "9pt",
+      "summary_text": "12pt",
+      "job_title": "15pt",
+      "item_title": "11pt",
+      "page_title": "46pt",
+      "item_subheader": "10pt",
+      "section_header": "8pt"
     },
     "font_family": {
-      "body": "'Inter', sans-serif",
-      "headings": "'Inter', sans-serif"
+      "body": "'Work Sans', sans-serif",
+      "headings": "'Work Sans', sans-serif"
     },
     "font_weight": {
       "body": "400",
+      "light": "300",
+      "medium": "500",
       "emphasis": "600",
-      "headings": "700"
+      "headings": "300",
+      "section_header": "600"
     },
     "line_spacing": {
-      "paragraph": "1.5"
+      "paragraph": "1.55",
+      "headings": "1.05"
     },
     "letter_spacing": {
-      "section_header": "1px"
+      "section_header": "0.14em",
+      "page_title": "-0.02em"
     }
   }
 }

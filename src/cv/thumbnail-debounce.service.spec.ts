@@ -112,6 +112,23 @@ describe('ThumbnailDebounceService', () => {
     expect(service.getStatus().queuedCount).toBe(0);
   });
 
+  it('runs the extra step of a template in the same debounced slot, before the thumbnail', async () => {
+    const order: string[] = [];
+    generateAndUploadThumbnail.mockImplementation(async () => {
+      order.push('thumbnail');
+    });
+    service.scheduleTemplateThumbnailGeneration('template-1', async () => {
+      order.push('check');
+    });
+    service.scheduleTemplateThumbnailGeneration('template-1', async () => {
+      order.push('check');
+    });
+    jest.advanceTimersByTime(2 * MINUTE);
+    await flush();
+
+    expect(order).toEqual(['check', 'thumbnail']);
+  });
+
   it('moves a CV waiting as a repair ahead when it is edited', async () => {
     const first = pending();
     generateCvThumbnail.mockReturnValueOnce(first.promise);

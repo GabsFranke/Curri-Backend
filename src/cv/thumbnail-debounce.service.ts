@@ -30,9 +30,10 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
   private diagnosticInterval: NodeJS.Timeout;
 
   /**
-   * Generations wait in two lanes and run one at a time (each launches
-   * Puppeteer): changes (an edit, a template) first and never dropped, then
-   * the CV list's repairs, which can be many after a deploy and are capped.
+   * Generations wait in two lanes and run one at a time (each renders in a
+   * page of the shared Chrome pool): changes (an edit, a template) first and
+   * never dropped for being many, then the CV list's repairs, which can be
+   * many after a deploy and are capped. A restart loses what still waits.
    */
   private readonly changeLane: QueuedGeneration[] = [];
   private readonly repairLane: QueuedGeneration[] = [];
@@ -138,13 +139,18 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
 
   /**
    * Schedule thumbnail generation for a Template with debouncing
-   * Cancels any pending generation and schedules a new one
+   * Cancels any pending generation and schedules a new one. `alsoRun` runs in
+   * the same debounced slot first and must not throw (the template check).
    */
-  scheduleTemplateThumbnailGeneration(templateId: string): void {
+  scheduleTemplateThumbnailGeneration(
+    templateId: string,
+    alsoRun?: () => Promise<void>,
+  ): void {
     this.scheduleGeneration(templateId, 'template', async () => {
       this.logger.log(
         `Executing debounced template thumbnail generation for template ${templateId}`,
       );
+      await alsoRun?.();
       await this.templatesService.generateAndUploadThumbnail(templateId);
     });
   }

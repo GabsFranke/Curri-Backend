@@ -1,4 +1,4 @@
-import type { StyleVariables } from 'src/agent/tools/template-designer/dto';
+import type { StyleVariables } from 'src/cv/style-generation.service';
 import { TemplateRepository } from './template.repository';
 
 /** A public template's preview: another object in the bucket. */
@@ -46,6 +46,72 @@ describe('TemplateRepository', () => {
     await repository.updateTemplate('t1', 'auth0|user-1', {
       name: 'Renamed',
       preview_image_url: FOREIGN,
+    });
+
+    expect(dataOf(prisma.template.update)).toEqual({ name: 'Renamed' });
+  });
+
+  it('gives a blank template a layout with every section, including about_me', async () => {
+    const { prisma, repository } = build();
+    prisma.template.create.mockResolvedValue({ id: 't-1' });
+
+    await repository.createTemplate('auth0|user-1', {
+      name: 'Blank',
+      style_variables: { typography: {}, colors: {}, layout: {} },
+    });
+
+    const layout = dataOf(prisma.template.create).layout_html as string;
+    expect(layout).toContain('{{#> section "about_me"}}{{/section}}');
+    expect(layout).not.toContain('"header"');
+    expect(layout.match(/\{\{#> section /g)).toHaveLength(11);
+  });
+
+  it('always creates a template private, whatever the input says', async () => {
+    const { prisma, repository } = build();
+
+    await repository.createTemplate('auth0|user-1', {
+      name: 'Mine',
+      style_variables: {} as StyleVariables,
+      // A request body cannot carry this (the DTO refuses it): the cast is the
+      // bypass the repository has to survive.
+      ...({ is_public: true } as object),
+    });
+
+    expect(dataOf(prisma.template.create)).toMatchObject({ is_public: false });
+  });
+
+  it('creates with the content layers the server passes in', async () => {
+    const { prisma, repository } = build();
+
+    await repository.createTemplate('auth0|user-1', {
+      name: 'Mine',
+      style_variables: {} as StyleVariables,
+      layout_html: '<div class="cv-container"></div>',
+      sections: { summary: '<p></p>' },
+      global_css: 'body {}',
+      section_css: { summary: 'p {}' },
+    });
+
+    expect(dataOf(prisma.template.create)).toMatchObject({
+      layout_html: '<div class="cv-container"></div>',
+      sections: { summary: '<p></p>' },
+      global_css: 'body {}',
+      section_css: { summary: 'p {}' },
+    });
+  });
+
+  it('never updates is_public or the content layers', async () => {
+    const { prisma, repository } = build();
+
+    await repository.updateTemplate('t1', 'auth0|user-1', {
+      name: 'Renamed',
+      ...({
+        is_public: true,
+        layout_html: '<script></script>',
+        sections: { summary: '<script></script>' },
+        global_css: 'body {}',
+        section_css: { summary: 'p {}' },
+      } as object),
     });
 
     expect(dataOf(prisma.template.update)).toEqual({ name: 'Renamed' });

@@ -16,6 +16,7 @@ import {
   ParseIntPipe,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { Throttle } from '@nestjs/throttler';
 import { TemplatesService } from './templates.service';
 import {
   DetailedTemplateDto,
@@ -23,6 +24,8 @@ import {
   UpdateTemplateDto,
   PaginatedTemplatesDto,
   ComposedTemplateDto,
+  RenderTemplateDto,
+  RenderedTemplateDto,
 } from './dto/template.dto';
 import {
   ApiTags,
@@ -149,6 +152,10 @@ export class TemplatesController {
     type: DetailedTemplateDto,
   })
   @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Template is private and belongs to another user.',
+  })
+  @ApiResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'Template not found.',
   })
@@ -158,8 +165,13 @@ export class TemplatesController {
   })
   async getTemplateById(
     @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Req() req: AuthenticatedRequest,
   ): Promise<DetailedTemplateDto> {
     this.logger.log(`Request to get template by ID: ${templateId}`);
+    await this.templatesService.assertCanReadTemplate(
+      templateId,
+      req.user.auth0_user_id,
+    );
     return this.templatesService.getTemplateById(templateId);
   }
 
@@ -321,13 +333,22 @@ export class TemplatesController {
     },
   })
   @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Template is private and belongs to another user.',
+  })
+  @ApiResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'Template or thumbnail not found.',
   })
   async getThumbnailUrl(
     @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Req() req: AuthenticatedRequest,
   ): Promise<{ url: string }> {
     this.logger.log(`Request to get thumbnail URL for template: ${templateId}`);
+    await this.templatesService.assertCanReadTemplate(
+      templateId,
+      req.user.auth0_user_id,
+    );
     const url = await this.templatesService.getThumbnailSignedUrl(templateId);
     return { url };
   }
@@ -337,7 +358,7 @@ export class TemplatesController {
   @ApiOperation({
     summary: 'Generate thumbnail for a template',
     description:
-      'Manually trigger thumbnail generation for a template. This is useful for regenerating thumbnails after template updates.',
+      'Manually trigger thumbnail generation for one of your own templates. This is useful for regenerating thumbnails after template updates.',
   })
   @ApiParam({
     name: 'templateId',
@@ -356,6 +377,10 @@ export class TemplatesController {
     },
   })
   @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Only the owner can generate a thumbnail.',
+  })
+  @ApiResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'Template not found.',
   })
@@ -369,13 +394,82 @@ export class TemplatesController {
   })
   async generateThumbnail(
     @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Req() req: AuthenticatedRequest,
   ): Promise<{ message: string; templateId: string }> {
     this.logger.log(`Request to generate thumbnail for template ${templateId}`);
+    await this.templatesService.assertOwnsTemplate(
+      templateId,
+      req.user.auth0_user_id,
+    );
     await this.templatesService.generateAndUploadThumbnail(templateId);
     return {
       message: 'Thumbnail generated successfully',
       templateId,
     };
+  }
+
+  @Post(':templateId/render')
+  @HttpCode(HttpStatus.OK)
+  // Runs on every committed edit in the template editor, which sends one
+  // request at a time, so the limits stay low: each render holds the server's
+  // only thread for its whole compile. Short keeps the global value.
+  @Throttle({
+    medium: { limit: 60, ttl: 10_000 },
+    long: { limit: 300, ttl: 60_000 },
+  })
+  @ApiOperation({
+    summary: 'Render a template with CV data',
+    description:
+      'Composes the template and renders it with the given data (or the sample data) through the same compile the PDF export uses. Returns sanitized HTML without the CSS, which /compose supplies.',
+  })
+  @ApiParam({
+    name: 'templateId',
+    description: 'Unique identifier of the template (UUID)',
+    type: 'string',
+  })
+  @ApiBody({ type: RenderTemplateDto })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Template rendered successfully.',
+    type: RenderedTemplateDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Template is private and belongs to another user.',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Template not found.',
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid body or failed to compose template.',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNPROCESSABLE_ENTITY,
+    description:
+      'The template does not render (code TEMPLATE_RENDER_FAILED), for example an unknown helper.',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Authentication required.',
+  })
+  async renderTemplate(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Body() body: RenderTemplateDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<RenderedTemplateDto> {
+    this.logger.log(`Request to render template ${templateId}`);
+    await this.templatesService.assertCanReadTemplate(
+      templateId,
+      req.user.auth0_user_id,
+    );
+    return this.templatesService.renderTemplate(
+      templateId,
+      req.user.auth0_user_id,
+      body.data,
+      body.cvId,
+    );
   }
 
   @Get(':templateId/compose')
@@ -395,6 +489,10 @@ export class TemplatesController {
     type: ComposedTemplateDto,
   })
   @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Template is private and belongs to another user.',
+  })
+  @ApiResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'Template not found.',
   })
@@ -408,8 +506,13 @@ export class TemplatesController {
   })
   async composeTemplate(
     @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Req() req: AuthenticatedRequest,
   ): Promise<ComposedTemplateDto> {
     this.logger.log(`Request to compose template ${templateId}`);
+    await this.templatesService.assertCanReadTemplate(
+      templateId,
+      req.user.auth0_user_id,
+    );
     const composed = await this.templatesService.composeTemplate(templateId);
 
     // Map ComposedTemplate to ComposedTemplateDto

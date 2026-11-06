@@ -55,7 +55,10 @@ steps:
       - '--max-instances=3'
       - '--port=8080'
       - '--concurrency=80'
-      - '--timeout=300'
+      # 30 minutes, the cap on one chat run, so a stream is not cut at 5.
+      # Affinity sends a stream to the instance running its task, best effort.
+      - '--timeout=1800'
+      - '--session-affinity'
       - '--cpu-boost'
       # CPU between requests: search and match runs, the queue sweeper and
       # the rate refresh keep working after a response (job-run.scheduler.ts).

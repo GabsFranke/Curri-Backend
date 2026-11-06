@@ -7,6 +7,7 @@ import { TemplatesController } from './templates.controller';
 import { TemplateStylesController } from './template-styles.controller';
 import { TemplateRepository } from './repositories/template.repository';
 import { PdfGenerationService } from './pdf-generation.service';
+import { BrowserPoolService } from './browser-pool.service';
 import { StyleGenerationService } from './style-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
@@ -21,14 +22,16 @@ import { HandlebarsService } from './handlebars.service';
 import { ThumbnailCleanupService } from './thumbnail-cleanup.service';
 import { ScheduledCleanupService } from './scheduled-cleanup.service';
 import { LayoutValidationService } from './layout-validation.service';
-import { TemplateLayoutService } from './template-layout.service';
-import { AutoFixService } from './auto-fix.service';
-import { SectionValidationService } from './section-validation.service';
-import { TemplateSectionService } from './template-section.service';
 import { CssValidationService } from './css-validation.service';
-import { TemplateCssService } from './template-css.service';
 import { TemplateCompositionService } from './template-composition.service';
+import { TemplateCheckService } from './template-check.service';
+import { TemplateWriteService } from './template-write.service';
 import { ThumbnailController } from './thumbnail.controller';
+import {
+  CvPhotoController,
+  UserPhotoController,
+} from './user-photo.controller';
+import { UserPhotoService } from './user-photo.service';
 import { CvFacetBackfillService } from './cv-facet-backfill.service';
 import { CvBulkService } from './cv-bulk.service';
 import { CvLineRewriteService } from './cv-line-rewrite.service';
@@ -53,10 +56,13 @@ import { LoggerModule } from 'src/logger/logger.module';
     ApplicationsController,
     CvApplicationController,
     ThumbnailController,
+    UserPhotoController,
+    CvPhotoController,
   ],
   providers: [
     TemplatesService,
     TemplateRepository,
+    BrowserPoolService,
     PdfGenerationService,
     StyleGenerationService,
     ThumbnailGenerationService,
@@ -70,13 +76,11 @@ import { LoggerModule } from 'src/logger/logger.module';
     ThumbnailCleanupService,
     ScheduledCleanupService,
     LayoutValidationService,
-    TemplateLayoutService,
-    AutoFixService,
-    SectionValidationService,
-    TemplateSectionService,
     CssValidationService,
-    TemplateCssService,
     TemplateCompositionService,
+    TemplateCheckService,
+    TemplateWriteService,
+    UserPhotoService,
     CvFacetBackfillService,
     PrismaService, // Provide PrismaService directly if not using DatabaseModule for it here
   ],
@@ -90,13 +94,11 @@ import { LoggerModule } from 'src/logger/logger.module';
     ThumbnailGenerationService,
     ThumbnailDebounceService,
     LayoutValidationService,
-    TemplateLayoutService,
-    AutoFixService,
-    SectionValidationService,
-    TemplateSectionService,
     CssValidationService,
-    TemplateCssService,
     TemplateCompositionService,
+    TemplateCheckService,
+    TemplateWriteService,
+    UserPhotoService,
   ], // Export services if other modules need them
 })
 export class CvModule {}

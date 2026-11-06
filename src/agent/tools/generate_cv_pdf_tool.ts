@@ -14,7 +14,7 @@ export class GenerateCvPdfTool extends DynamicStructuredTool {
     super({
       name: 'generate_cv_pdf',
       description:
-        'After a CV draft has been successfully saved or updated, use this tool to generate the final PDF document for the CV. You MUST provide the `cvId` of the CV for which to generate the PDF. This tool will return a download URL for the generated PDF.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
+        'After a CV draft has been successfully saved or updated, use this tool to generate the final PDF document for the CV. You MUST provide the `cvId` of the CV for which to generate the PDF. This tool will return a download URL for the generated PDF. If it returns that the template has a photo spot, tell the user to add a photo by clicking the photo on the page or on their Profile page, since Curri cannot upload one.\n\nProvide a user_facing_msg parameter to display a clear message to the user.',
       schema: z.object({
         cvId: z
           .string()

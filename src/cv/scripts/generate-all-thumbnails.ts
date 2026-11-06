@@ -1,7 +1,53 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from '../../app.module';
-import { TemplatesService } from '../templates.service';
+import { DatabaseModule } from '../../database/database.module';
 import { PrismaService } from '../../database/prisma.service';
+import { LoggerModule } from '../../logger/logger.module';
+import { StorageModule } from '../../storage/storage.module';
+import { BrowserPoolService } from '../browser-pool.service';
+import { CvService } from '../cv.service';
+import { HandlebarsService } from '../handlebars.service';
+import { PdfGenerationService } from '../pdf-generation.service';
+import { TemplateRepository } from '../repositories/template.repository';
+import { StyleGenerationService } from '../style-generation.service';
+import { TemplateCompositionService } from '../template-composition.service';
+import { TemplatesService } from '../templates.service';
+import { ThumbnailDebounceService } from '../thumbnail-debounce.service';
+import { ThumbnailGenerationService } from '../thumbnail-generation.service';
+import { UserPhotoService } from '../user-photo.service';
+import { regenerateCvThumbnails } from './regenerate-cv-thumbnails';
+
+// Only what the thumbnails need, never AppModule and never CvModule: this runs
+// against production data, and booting the app would mark every running agent
+// task as interrupted (TaskManagementService) and start the match sweeper, the
+// backfills and the schedulers. CvModule is skipped too because it pulls in
+// BillingModule and LlmProxyModule and starts ScheduledCleanupService and the
+// facet backfill. Nothing here has a startup hook beyond PrismaService
+// connecting; ThumbnailDebounceService only sets a debug-log timer, which its
+// shutdown hook clears.
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    DatabaseModule,
+    LoggerModule,
+    StorageModule,
+  ],
+  providers: [
+    BrowserPoolService,
+    CvService,
+    HandlebarsService,
+    PdfGenerationService,
+    StyleGenerationService,
+    TemplateCompositionService,
+    TemplateRepository,
+    TemplatesService,
+    ThumbnailDebounceService,
+    ThumbnailGenerationService,
+    UserPhotoService,
+  ],
+})
+export class ThumbnailScriptModule {}
 
 /**
  * Script to generate thumbnails for all existing templates
@@ -9,10 +55,22 @@ import { PrismaService } from '../../database/prisma.service';
  * Usage:
  *   npm run generate:thumbnails              # Generate only for templates without thumbnails
  *   npm run regenerate:thumbnails            # Regenerate all thumbnails (force)
+ *   npm run regenerate:cv-thumbnails         # Regenerate the thumbnail of every CV
+ *   npm run regenerate:cv-thumbnails -- --template-seed-key <key>
+ *                                            # Only the CVs made on that seeded template
+ *
+ * CVs keep their own thumbnail, so run the --cvs mode after redesigning templates.
+ * It changes nothing else on a CV, updated_at included.
+ *
+ * It boots only ThumbnailScriptModule (below), not the app, so it does not
+ * touch agent tasks or start any scheduler. It uses the database in
+ * DATABASE_URL and the storage in STORAGE_PROVIDER, and exits 1 if anything
+ * failed.
  *
  * Or with ts-node:
  *   npx ts-node -r tsconfig-paths/register backend/src/cv/scripts/generate-all-thumbnails.ts
  *   npx ts-node -r tsconfig-paths/register backend/src/cv/scripts/generate-all-thumbnails.ts --force
+ *   npx ts-node -r tsconfig-paths/register backend/src/cv/scripts/generate-all-thumbnails.ts --cvs
  */
 
 // Simple console logger for the script
@@ -25,10 +83,76 @@ const log = {
   warn: (message: string) => console.warn(`[WARN] ${message}`),
 };
 
-async function generateAllThumbnails() {
-  const app = await NestFactory.createApplicationContext(AppModule, {
-    logger: ['error', 'warn'], // Only show errors and warnings from NestJS
-  });
+const CV_BATCH_SIZE = 20;
+const CV_CONCURRENCY = 2;
+
+/** Returns how many CVs failed. */
+async function regenerateAllCvThumbnails(): Promise<number> {
+  const app = await NestFactory.createApplicationContext(
+    ThumbnailScriptModule,
+    { logger: ['error', 'warn'] },
+  );
+  const cvService = app.get(CvService);
+  const prismaService = app.get(PrismaService);
+
+  try {
+    const seedKeyIndex = process.argv.indexOf('--template-seed-key');
+    const seedKey =
+      seedKeyIndex === -1 ? undefined : process.argv[seedKeyIndex + 1];
+    if (seedKeyIndex !== -1 && (!seedKey || seedKey.startsWith('--'))) {
+      throw new Error('--template-seed-key needs a template seed key');
+    }
+
+    log.info(
+      seedKey
+        ? `Regenerating CV thumbnails for template ${seedKey}...`
+        : 'Regenerating the thumbnail of every CV...',
+    );
+
+    const { done, failed } = await regenerateCvThumbnails({
+      listBatch: (afterId) =>
+        prismaService.cvMetadata.findMany({
+          where: seedKey ? { template: { seed_key: seedKey } } : undefined,
+          select: { id: true, auth0_user_id: true },
+          orderBy: { id: 'asc' },
+          take: CV_BATCH_SIZE,
+          ...(afterId ? { cursor: { id: afterId }, skip: 1 } : {}),
+        }),
+      generate: async (cv) => {
+        const result = await cvService.generateCvThumbnail(
+          cv.auth0_user_id,
+          cv.id,
+        );
+        if (!result.success) {
+          throw result.error;
+        }
+        log.info(`Regenerated thumbnail of CV ${cv.id}`);
+      },
+      concurrency: CV_CONCURRENCY,
+      onFailure: (cv, error) =>
+        log.error(
+          `Failed to regenerate thumbnail of CV ${cv.id}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        ),
+    });
+
+    log.info(`CV thumbnails done: ${done}, failed: ${failed}`);
+    if (seedKey && done + failed === 0) {
+      log.warn(
+        `No CV uses a template with seed key "${seedKey}", so nothing was regenerated. Check the key for typos.`,
+      );
+    }
+    return failed;
+  } finally {
+    await app.close();
+  }
+}
+
+/** Returns how many templates failed. */
+async function generateAllThumbnails(): Promise<number> {
+  const app = await NestFactory.createApplicationContext(
+    ThumbnailScriptModule,
+    { logger: ['error', 'warn'] }, // Only show errors and warnings from NestJS
+  );
   const templatesService = app.get(TemplatesService);
   const prismaService = app.get(PrismaService);
 
@@ -119,6 +243,7 @@ async function generateAllThumbnails() {
         `⚠️  ${errorCount} thumbnail(s) failed to generate. Check logs above for details.`,
       );
     }
+    return errorCount;
   } catch (error) {
     log.error(
       `Fatal error: ${error instanceof Error ? error.message : 'Unknown error'}`,
@@ -132,13 +257,25 @@ async function generateAllThumbnails() {
   }
 }
 
-// Run the script
-generateAllThumbnails()
-  .then(() => {
-    console.log('\n✅ Script completed successfully');
-    process.exit(0);
-  })
-  .catch((error) => {
-    console.error('\n❌ Script failed:', error);
-    process.exit(1);
-  });
+/** Runs the chosen mode and returns the exit code: 1 when anything failed. */
+export async function runThumbnailScript(): Promise<number> {
+  const failed = process.argv.includes('--cvs')
+    ? await regenerateAllCvThumbnails()
+    : await generateAllThumbnails();
+  if (failed > 0) {
+    console.error(`\n❌ Script finished with ${failed} failure(s)`);
+    return 1;
+  }
+  console.log('\n✅ Script completed successfully');
+  return 0;
+}
+
+// Only when run directly, so a spec can import the module and the function.
+if (require.main === module) {
+  runThumbnailScript()
+    .then((code) => process.exit(code))
+    .catch((error) => {
+      console.error('\n❌ Script failed:', error);
+      process.exit(1);
+    });
+}
