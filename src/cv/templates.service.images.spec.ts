@@ -72,6 +72,7 @@ function build() {
     storage as never,
     composition as never,
     {} as never,
+    {} as never,
   );
   return { service, prisma, repository, storage, thumbnails };
 }

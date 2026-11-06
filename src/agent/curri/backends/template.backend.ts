@@ -168,12 +168,7 @@ export class TemplateBackend implements BackendProtocolV2 {
       if (typeof at === 'string') return { error: at };
 
       if (!at.id) {
-        const rows = await this.deps.prisma.template.findMany({
-          where: this.visibleWhere(),
-          select: { id: true, updated_at: true },
-          orderBy: { updated_at: 'desc' },
-          take: MAX_TEMPLATES,
-        });
+        const rows = await this.visibleFolders();
         return {
           files: rows.map((row) => ({
             path: `${at.prefix}/${row.id}/`,
@@ -443,6 +438,42 @@ export class TemplateBackend implements BackendProtocolV2 {
       id: rest[0] ?? null,
       rel: rest.slice(1).join('/'),
     };
+  }
+
+  /**
+   * The templates `ls` lists: the caller's own first, then the others, each
+   * newest edit first, {@link MAX_TEMPLATES} in all, so an own template is
+   * never dropped for public ones.
+   */
+  private async visibleFolders(): Promise<{ id: string; updated_at: Date }[]> {
+    const select = { id: true, updated_at: true } as const;
+    const orderBy = { updated_at: 'desc' } as const;
+    const own = await this.deps.prisma.template.findMany({
+      where: { auth0_user_id: this.opts.userId },
+      select,
+      orderBy,
+      take: MAX_TEMPLATES,
+    });
+    if (own.length >= MAX_TEMPLATES) {
+      return own;
+    }
+    const others = await this.deps.prisma.template.findMany({
+      where: {
+        AND: [
+          this.visibleWhere(),
+          {
+            OR: [
+              { auth0_user_id: null },
+              { auth0_user_id: { not: this.opts.userId } },
+            ],
+          },
+        ],
+      },
+      select,
+      orderBy,
+      take: MAX_TEMPLATES - own.length,
+    });
+    return [...own, ...others];
   }
 
   private visibleWhere() {

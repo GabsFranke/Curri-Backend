@@ -457,6 +457,7 @@ describe('composed size limit', () => {
       {} as never,
       { composeTemplate: jest.fn().mockRejectedValue(refusal) } as never,
       {} as never,
+      {} as never,
     );
     await expect(templates.composeTemplate('t1')).rejects.toBe(refusal);
   });
@@ -589,6 +590,7 @@ describe('long names', () => {
         {} as never,
         style as never,
         logger as never,
+        {} as never,
         {} as never,
         {} as never,
         {} as never,

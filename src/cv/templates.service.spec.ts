@@ -1,7 +1,11 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '../database/prisma.service';
 import { TemplateRepository } from './repositories/template.repository';
-import { TemplatesService } from './templates.service';
+import {
+  AGENT_TEMPLATE_LIST_LIMIT,
+  TemplatesService,
+  templateListNote,
+} from './templates.service';
 
 const BUCKET = 'https://storage.googleapis.com/b/';
 const USER = 'auth0|user-1';
@@ -20,6 +24,7 @@ describe('TemplatesService previews', () => {
         findMany: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        count: jest.fn(),
       },
       cvMetadata: { findFirst: jest.fn() },
     };
@@ -51,6 +56,7 @@ describe('TemplatesService previews', () => {
       warn: jest.fn(),
       error: jest.fn(),
     };
+    const debounce = { queueTemplateImages: jest.fn() };
     const service = new TemplatesService(
       prisma as never,
       (repositoryOf ? repositoryOf(prisma) : repository) as never,
@@ -61,8 +67,9 @@ describe('TemplatesService previews', () => {
       storage as never,
       {} as never,
       {} as never,
+      debounce,
     );
-    return { service, prisma, repository, storage, logger };
+    return { service, prisma, repository, storage, logger, debounce };
   };
 
   /** A template row of USER. */
@@ -615,20 +622,17 @@ describe('TemplatesService previews', () => {
   });
 
   describe('updateTemplate', () => {
-    /** The service over a repository that returns the row, with a spy on the thumbnail. */
+    /** The service over a repository that returns the row. */
     const updating = () => {
       const built = build();
       Object.assign(built.repository, {
         updateTemplate: jest.fn(() => Promise.resolve(template())),
       });
-      const thumbnails = jest
-        .spyOn(built.service, 'generateAndUploadThumbnail')
-        .mockResolvedValue(undefined);
-      return { ...built, thumbnails };
+      return { ...built, queued: built.debounce.queueTemplateImages };
     };
 
-    it('regenerates the thumbnail when the style variables change', async () => {
-      const { service, thumbnails } = updating();
+    it('queues the card and the page images when the style variables change', async () => {
+      const { service, queued } = updating();
       Object.assign(service['styleGenerationService'], {
         isValidStyleVariables: () => true,
       });
@@ -637,16 +641,212 @@ describe('TemplatesService previews', () => {
         style_variables: { typography: {}, colors: {}, layout: {} },
       });
 
-      expect(thumbnails).toHaveBeenCalledWith('t1');
+      expect(queued).toHaveBeenCalledTimes(1);
+      expect(queued).toHaveBeenCalledWith('t1');
     });
 
     it('leaves the thumbnail alone for a rename', async () => {
-      const { service, prisma, thumbnails } = updating();
+      const { service, prisma, queued } = updating();
       prisma.template.findFirst.mockResolvedValue(null);
 
       await service.updateTemplate('t1', USER, { name: 'Renamed' });
 
-      expect(thumbnails).not.toHaveBeenCalled();
+      expect(queued).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('createTemplate', () => {
+    it('queues the card and the page images once, not rendering in the request', async () => {
+      const { service, repository, debounce } = build();
+      Object.assign(repository, {
+        createTemplate: jest.fn(() => Promise.resolve(template())),
+      });
+      Object.assign(service['styleGenerationService'], {
+        isValidStyleVariables: () => true,
+      });
+      const render = jest.spyOn(service, 'generateAndUploadThumbnail');
+
+      await service.createTemplate(USER, {
+        name: 'New',
+        style_variables: {},
+      } as never);
+
+      expect(debounce.queueTemplateImages).toHaveBeenCalledTimes(1);
+      expect(debounce.queueTemplateImages).toHaveBeenCalledWith('t1');
+      expect(render).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('queueImageGeneration', () => {
+    it('logs a queue that throws, so the saved template still answers', () => {
+      const { service, debounce, logger } = build();
+      debounce.queueTemplateImages.mockImplementation(() => {
+        throw new Error('stopped');
+      });
+
+      expect(() => service.queueImageGeneration('t1')).not.toThrow();
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('t1'));
+    });
+  });
+  describe('listTemplatesForAgent', () => {
+    const agentRow = (id: string, owner: string | null, overrides = {}) => ({
+      id,
+      name: `Name ${id}`,
+      description: 'A description',
+      is_public: owner === null,
+      auth0_user_id: owner,
+      ...overrides,
+    });
+
+    /** The service over a Prisma fake: the own query (a clause with the caller's id) and the rest. */
+    const listing = (own: unknown[], others: unknown[], total: number) => {
+      const built = build();
+      built.prisma.template.count.mockResolvedValue(total);
+      built.prisma.template.findMany.mockImplementation(
+        ({
+          where,
+          take,
+        }: {
+          where: { AND: Array<Record<string, unknown>> };
+          take: number;
+        }) =>
+          Promise.resolve(
+            (where.AND[1].auth0_user_id === USER ? own : others).slice(0, take),
+          ),
+      );
+      return built;
+    };
+
+    it('lists the own templates first and the public ones after, with only the fields it prints', async () => {
+      const { service, prisma } = listing(
+        [agentRow('mine', USER)],
+        [agentRow('pub', null)],
+        2,
+      );
+
+      const result = await service.listTemplatesForAgent(USER);
+
+      expect(result.total).toBe(2);
+      expect(
+        result.templates.map((t) => [t.id, t.is_owner, t.is_public]),
+      ).toEqual([
+        ['mine', true, false],
+        ['pub', false, true],
+      ]);
+      for (const [args] of prisma.template.findMany.mock.calls as Array<
+        [{ select: Record<string, boolean> }]
+      >) {
+        expect(Object.keys(args.select).sort()).toEqual([
+          'auth0_user_id',
+          'description',
+          'id',
+          'is_public',
+          'name',
+        ]);
+      }
+    });
+
+    it('stops at 30 however many exist, reading only what fits after the own ones', async () => {
+      const many = (prefix: string, owner: string | null, n: number) =>
+        Array.from({ length: n }, (_, i) => agentRow(`${prefix}${i}`, owner));
+      const { service, prisma } = listing(
+        many('own', USER, 4),
+        many('pub', null, 500),
+        504,
+      );
+
+      const result = await service.listTemplatesForAgent(USER);
+
+      expect(result.templates).toHaveLength(AGENT_TEMPLATE_LIST_LIMIT);
+      expect(result.templates[3].id).toBe('own3');
+      expect(result.templates[4].id).toBe('pub0');
+      expect(result.total).toBe(504);
+      const takes = (
+        prisma.template.findMany.mock.calls as Array<[{ take: number }]>
+      ).map(([args]) => args.take);
+      expect(takes).toEqual([30, 26]);
+    });
+
+    it('skips the public read when the own templates fill the list', async () => {
+      const { service, prisma } = listing(
+        Array.from({ length: 40 }, (_, i) => agentRow(`own${i}`, USER)),
+        [agentRow('pub', null)],
+        41,
+      );
+
+      const result = await service.listTemplatesForAgent(USER);
+
+      expect(result.templates).toHaveLength(30);
+      expect(prisma.template.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('narrows by group and by search, on both reads and the count', async () => {
+      const { service, prisma } = listing([], [], 0);
+
+      await service.listTemplatesForAgent(USER, {
+        group: 'ats',
+        search: '  compact  ',
+      });
+
+      const narrowed = expect.objectContaining({
+        AND: [
+          expect.objectContaining({ is_public: true }),
+          expect.objectContaining({ OR: expect.any(Array) }),
+        ],
+      });
+      expect(prisma.template.count).toHaveBeenCalledWith({ where: narrowed });
+      for (const [args] of prisma.template.findMany.mock.calls as Array<
+        [{ where: { AND: unknown[] } }]
+      >) {
+        expect(args.where.AND[0]).toEqual(narrowed);
+      }
+    });
+
+    it('lists only the own templates for the yours group', async () => {
+      const { service, prisma } = listing([agentRow('mine', USER)], [], 1);
+
+      await service.listTemplatesForAgent(USER, { group: 'yours' });
+
+      expect(prisma.template.count).toHaveBeenCalledWith({
+        where: { AND: [{ auth0_user_id: USER }] },
+      });
+    });
+
+    it('refuses a group that does not exist', async () => {
+      const { service } = listing([], [], 0);
+
+      await expect(
+        service.listTemplatesForAgent(USER, { group: 'everything-else' }),
+      ).rejects.toThrow('Unknown template group');
+    });
+
+    it('cuts a long description', async () => {
+      const { service } = listing(
+        [agentRow('mine', USER, { description: 'x'.repeat(5000) })],
+        [],
+        1,
+      );
+
+      const { templates } = await service.listTemplatesForAgent(USER);
+
+      expect(templates[0].description).toHaveLength(163);
+      expect(templates[0].description?.endsWith('...')).toBe(true);
+    });
+  });
+
+  describe('templateListNote', () => {
+    it('is empty when everything is shown', () => {
+      expect(templateListNote(12, 12)).toBe('');
+    });
+
+    it('says how many are left out and how to narrow', () => {
+      const note = templateListNote(30, 500);
+
+      expect(note).toContain('470 more');
+      expect(note).toContain(
+        'group (yours, ats, classic, modern, creative, photo)',
+      );
+      expect(note).toContain('search');
     });
   });
 });

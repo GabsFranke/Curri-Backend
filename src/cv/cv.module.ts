@@ -5,12 +5,15 @@ import { StorageModule } from '../storage/storage.module';
 import { TemplatesService } from './templates.service';
 import { TemplatesController } from './templates.controller';
 import { TemplateStylesController } from './template-styles.controller';
+import { PublicTemplatesController } from './public-templates.controller';
+import { PublicTemplatesService } from './public-templates.service';
 import { TemplateRepository } from './repositories/template.repository';
 import { PdfGenerationService } from './pdf-generation.service';
 import { BrowserPoolService } from './browser-pool.service';
 import { StyleGenerationService } from './style-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
+import { TEMPLATE_IMAGE_QUEUE } from './template-thumbnail.store';
 import { CvService } from './cv.service';
 import { CvController } from './cv.controller';
 import { ApplicationsService } from './applications.service';
@@ -52,6 +55,7 @@ import { LoggerModule } from 'src/logger/logger.module';
   controllers: [
     TemplatesController,
     TemplateStylesController,
+    PublicTemplatesController,
     CvController,
     ApplicationsController,
     CvApplicationController,
@@ -61,6 +65,8 @@ import { LoggerModule } from 'src/logger/logger.module';
   ],
   providers: [
     TemplatesService,
+    PublicTemplatesService,
+    { provide: TEMPLATE_IMAGE_QUEUE, useExisting: ThumbnailDebounceService },
     TemplateRepository,
     BrowserPoolService,
     PdfGenerationService,

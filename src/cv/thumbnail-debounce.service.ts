@@ -154,10 +154,34 @@ export class ThumbnailDebounceService implements OnModuleDestroy {
         `Executing debounced template thumbnail generation for template ${templateId}`,
       );
       await alsoRun?.();
-      await this.templatesService.generateAndUploadThumbnail(templateId);
-      // The large preview's page images, from the same edit
-      await this.templatePreviewService.generateAndStorePageImages(templateId);
+      await this.generateTemplateImages(templateId);
     });
+  }
+
+  /**
+   * Queues a template's images now, without the debounce wait: for a change
+   * that is complete when the request returns (a created or updated template,
+   * a manual regeneration). It runs behind the same one-at-a-time queue, so
+   * the request holds no Chrome page, and a template already waiting in the
+   * queue is not queued twice.
+   */
+  queueTemplateImages(templateId: string): void {
+    this.enqueue({
+      resourceId: templateId,
+      resourceType: 'template',
+      run: () => this.generateTemplateImages(templateId),
+      ensured: false,
+    });
+  }
+
+  /**
+   * The one path that makes a template's images, for the debounce and for
+   * {@link queueTemplateImages}: the card, then the large preview's page
+   * images, both from the template as it is now.
+   */
+  private async generateTemplateImages(templateId: string): Promise<void> {
+    await this.templatesService.generateAndUploadThumbnail(templateId);
+    await this.templatePreviewService.generateAndStorePageImages(templateId);
   }
 
   /**

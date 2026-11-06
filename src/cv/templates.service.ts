@@ -5,6 +5,7 @@ import {
   UnprocessableEntityException,
   ForbiddenException,
   Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -21,8 +22,11 @@ import { LoggerService } from '../logger/logger.service';
 import { TemplateRepository } from './repositories/template.repository';
 import {
   TEMPLATE_GROUPS,
+  YOURS_GROUP,
+  groupWhere,
   groupsOfTemplate,
   isKnownTemplateGroup,
+  searchWhere,
 } from './template-groups';
 import {
   TEMPLATE_CARD_HEIGHT,
@@ -30,6 +34,8 @@ import {
   TEMPLATE_CARD_WIDTH,
   TEMPLATE_IMAGE_CACHE_CONTROL,
   TEMPLATE_IMAGE_CONTENT_TYPE,
+  TEMPLATE_IMAGE_QUEUE,
+  type TemplateImageQueue,
   isTemplateImageSuffix,
   pageKeysOf,
   saveTemplateCardKey,
@@ -76,6 +82,36 @@ type TemplateWithRelations = Prisma.TemplateGetPayload<{
 // Define a base template type that can be extended
 type BaseTemplate = Prisma.TemplateGetPayload<null>;
 
+/** The templates a Curri tool lists at once; the rest is reached by narrowing. */
+export const AGENT_TEMPLATE_LIST_LIMIT = 30;
+/** A description in a tool's list is cut here, so 30 entries stay short. */
+const AGENT_DESCRIPTION_MAX = 160;
+
+export interface AgentTemplateListItem {
+  id: string;
+  name: string;
+  description: string | null;
+  is_public: boolean;
+  is_owner: boolean;
+}
+
+/** The groups a tool's `group` argument takes: `yours` and the gallery's groups. */
+export const AGENT_TEMPLATE_GROUP_IDS = [
+  YOURS_GROUP,
+  ...TEMPLATE_GROUPS.map((g) => g.id),
+] as [string, ...string[]];
+
+/**
+ * The line that ends a tool's list when templates are left out, or '' when
+ * all are shown: how many are missing and how to narrow.
+ */
+export function templateListNote(shown: number, total: number): string {
+  if (total <= shown) {
+    return '';
+  }
+  return `${total - shown} more templates match and are not shown (your own are listed first). Narrow the list with group (${AGENT_TEMPLATE_GROUP_IDS.join(', ')}) or search (a word from a name, description or style).`;
+}
+
 @Injectable()
 export class TemplatesService {
   constructor(
@@ -88,6 +124,8 @@ export class TemplatesService {
     @Inject(STORAGE_SERVICE) private readonly storageService: StorageService,
     private readonly templateCompositionService: TemplateCompositionService,
     private readonly userPhotoService: UserPhotoService,
+    @Inject(forwardRef(() => TEMPLATE_IMAGE_QUEUE))
+    private readonly imageQueue: TemplateImageQueue,
   ) {}
 
   async getTemplateById(templateId: string): Promise<DetailedTemplateDto> {
@@ -196,6 +234,84 @@ export class TemplatesService {
     });
   }
 
+  /**
+   * A short list of templates for Curri's tools: the caller's own first, then
+   * the public ones, each by name, at most {@link AGENT_TEMPLATE_LIST_LIMIT}.
+   * `group` and `search` narrow it as the gallery does (a group lists public
+   * templates, `yours` the caller's own, a search both). Only the fields the
+   * tools print are read, and `total` counts everything that matches.
+   */
+  async listTemplatesForAgent(
+    auth0UserId: string,
+    options: { group?: string; search?: string } = {},
+  ): Promise<{ templates: AgentTemplateListItem[]; total: number }> {
+    const { group } = options;
+    if (group && !isKnownTemplateGroup(group)) {
+      throw new BadRequestException(`Unknown template group "${group}"`);
+    }
+    const search = options.search?.trim();
+    const matching: Prisma.TemplateWhereInput = {
+      AND: [
+        groupWhere(group, auth0UserId),
+        ...(search ? [searchWhere(search)] : []),
+      ],
+    };
+    const select = {
+      id: true,
+      name: true,
+      description: true,
+      is_public: true,
+      auth0_user_id: true,
+    } satisfies Prisma.TemplateSelect;
+    const orderBy: Prisma.TemplateOrderByWithRelationInput[] = [
+      { name: 'asc' },
+      { id: 'asc' },
+    ];
+
+    const [total, own] = await Promise.all([
+      this.prisma.template.count({ where: matching }),
+      this.prisma.template.findMany({
+        where: { AND: [matching, { auth0_user_id: auth0UserId }] },
+        select,
+        orderBy,
+        take: AGENT_TEMPLATE_LIST_LIMIT,
+      }),
+    ]);
+    const others =
+      own.length < AGENT_TEMPLATE_LIST_LIMIT
+        ? await this.prisma.template.findMany({
+            where: {
+              AND: [
+                matching,
+                {
+                  OR: [
+                    { auth0_user_id: null },
+                    { auth0_user_id: { not: auth0UserId } },
+                  ],
+                },
+              ],
+            },
+            select,
+            orderBy,
+            take: AGENT_TEMPLATE_LIST_LIMIT - own.length,
+          })
+        : [];
+
+    return {
+      total,
+      templates: [...own, ...others].map((t) => ({
+        id: t.id,
+        name: t.name,
+        description:
+          t.description && t.description.length > AGENT_DESCRIPTION_MAX
+            ? `${t.description.slice(0, AGENT_DESCRIPTION_MAX)}...`
+            : t.description,
+        is_public: t.is_public,
+        is_owner: t.auth0_user_id === auth0UserId,
+      })),
+    };
+  }
+
   /** Every template of every user: for scripts that run outside a request. */
   async getAllTemplatesForScripts(): Promise<DetailedTemplateDto[]> {
     this.logger.log('Fetching all templates of all users');
@@ -271,12 +387,8 @@ export class TemplatesService {
       );
       this.logger.log(`Created template with ID: ${template.id}`);
 
-      // Trigger thumbnail generation asynchronously (fire and forget)
-      this.generateAndUploadThumbnail(template.id).catch((error) => {
-        this.logger.error(
-          `Async thumbnail generation failed for template ${template.id}: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        );
-      });
+      // The card and the page images, from the queue (no Chrome in the request)
+      this.queueImageGeneration(template.id);
 
       return this.mapTemplateToDto(template);
     } catch (error) {
@@ -412,12 +524,7 @@ export class TemplatesService {
 
       // Style variables are the only look a request can change
       if (updateTemplateDto.style_variables !== undefined) {
-        // Trigger thumbnail regeneration asynchronously (fire and forget)
-        this.generateAndUploadThumbnail(template.id).catch((error) => {
-          this.logger.error(
-            `Async thumbnail regeneration failed for template ${template.id}: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          );
-        });
+        this.queueImageGeneration(template.id);
       }
 
       return this.mapTemplateToDto(template);
@@ -778,7 +885,7 @@ export class TemplatesService {
    * folder, a `-<time>` suffix). An image is only ever signed, copied or
    * deleted through such a key, never through one pointing elsewhere.
    */
-  private isOwnThumbnailKey(
+  isOwnThumbnailKey(
     template: { id: string; auth0_user_id: string | null },
     storageKey: string,
   ): boolean {
@@ -1119,6 +1226,21 @@ export class TemplatesService {
       }
       this.logger.error(`Error getting base CSS: ${(error as Error).message}`);
       throw new BadRequestException('Failed to get base CSS');
+    }
+  }
+
+  /**
+   * Queues the card and the page images of a template (see
+   * `ThumbnailDebounceService.queueTemplateImages`). A failure to queue
+   * is logged: the template is saved either way.
+   */
+  queueImageGeneration(templateId: string): void {
+    try {
+      this.imageQueue.queueTemplateImages(templateId);
+    } catch (error) {
+      this.logger.error(
+        `Could not queue the images of template ${templateId}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
     }
   }
 

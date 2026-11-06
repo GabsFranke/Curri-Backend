@@ -391,7 +391,7 @@ export class TemplatesController {
   @ApiOperation({
     summary: 'Generate thumbnail for a template',
     description:
-      'Manually trigger thumbnail generation for one of your own templates. This is useful for regenerating thumbnails after template updates.',
+      'Queues the card and the page images of one of your own templates and returns at once; they are made one at a time in the background. This is useful for regenerating them after template updates.',
   })
   @ApiParam({
     name: 'templateId',
@@ -400,7 +400,7 @@ export class TemplatesController {
   })
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'Thumbnail generation initiated successfully.',
+    description: 'Image generation queued.',
     schema: {
       type: 'object',
       properties: {
@@ -434,9 +434,9 @@ export class TemplatesController {
       templateId,
       req.user.auth0_user_id,
     );
-    await this.templatesService.generateAndUploadThumbnail(templateId);
+    this.templatesService.queueImageGeneration(templateId);
     return {
-      message: 'Thumbnail generated successfully',
+      message: 'Thumbnail generation queued',
       templateId,
     };
   }

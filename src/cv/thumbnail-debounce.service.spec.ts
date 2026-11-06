@@ -148,6 +148,30 @@ describe('ThumbnailDebounceService', () => {
     expect(generateAndStorePageImages).toHaveBeenCalledWith('template-1');
   });
 
+  it('queues the images of a template at once, card then pages, once however often it is asked', async () => {
+    const order: string[] = [];
+    generateAndUploadThumbnail.mockImplementation(async () => {
+      order.push('card');
+    });
+    generateAndStorePageImages.mockImplementation(async () => {
+      order.push('pages');
+    });
+    const first = pending();
+    generateCvThumbnail.mockReturnValueOnce(first.promise);
+    service.ensureCvThumbnail('user', 'running');
+    await flush();
+
+    service.queueTemplateImages('template-1');
+    service.queueTemplateImages('template-1');
+    await flush();
+    expect(order).toEqual([]);
+
+    first.finish();
+    await flush();
+    expect(order).toEqual(['card', 'pages']);
+    expect(service.getStatus().pendingCount).toBe(0);
+  });
+
   it('moves a CV waiting as a repair ahead when it is edited', async () => {
     const first = pending();
     generateCvThumbnail.mockReturnValueOnce(first.promise);

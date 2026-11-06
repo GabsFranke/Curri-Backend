@@ -55,6 +55,7 @@ describe('TemplatesController access', () => {
       warn: jest.fn(),
       error: jest.fn(),
     };
+    const generate = jest.fn();
     const service = new TemplatesService(
       prisma as never,
       {} as never,
@@ -65,10 +66,8 @@ describe('TemplatesController access', () => {
       storage as never,
       composition as never,
       {} as never,
+      { queueTemplateImages: generate },
     );
-    const generate = jest
-      .spyOn(service, 'generateAndUploadThumbnail')
-      .mockResolvedValue(undefined);
     const controller = new TemplatesController(service, logger as never);
     return { controller, prisma, composition, storage, generate };
   };
@@ -210,13 +209,13 @@ describe('TemplatesController access', () => {
       expect(generate).not.toHaveBeenCalled();
     });
 
-    it('generates for the owner', async () => {
+    it('queues the card and the page images for the owner, without rendering', async () => {
       const { controller, generate } = build(privateOfOwner);
 
       await expect(
         controller.generateThumbnail(TEMPLATE, requestOf(OWNER)),
       ).resolves.toEqual({
-        message: 'Thumbnail generated successfully',
+        message: 'Thumbnail generation queued',
         templateId: TEMPLATE,
       });
       expect(generate).toHaveBeenCalledWith(TEMPLATE);
@@ -275,6 +274,7 @@ describe('TemplatesController access', () => {
         {} as never,
         {} as never,
         storage as never,
+        {} as never,
         {} as never,
         {} as never,
       );
@@ -408,6 +408,7 @@ describe('TemplatesController POST :templateId/render', () => {
       {} as never,
       composition as never,
       { dataUriFor: jest.fn().mockResolvedValue(null) } as never,
+      {} as never,
     );
     const controller = new TemplatesController(service, logger as never);
     return { controller, prisma, composition, logger, handlebars };
@@ -715,6 +716,7 @@ describe('TemplatesController POST :templateId/render', () => {
           upload: jest.fn(() => Promise.resolve({ path: 'p', url: 'u' })),
         } as never,
         composition as never,
+        {} as never,
         {} as never,
       );
 

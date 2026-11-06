@@ -12,6 +12,17 @@ export const TEMPLATE_PAGE_IMAGE_WIDTH = 1200;
 export const TEMPLATE_PAGE_IMAGE_COUNT = 2;
 export const TEMPLATE_PAGE_WEBP_QUALITY = 80;
 
+/**
+ * The queue that makes a template's card and page images (the thumbnail
+ * debounce service). The templates service reaches it by this token, not by
+ * its class: importing the class would close an import cycle (it imports the
+ * CV and templates services) that leaves their injected types undefined.
+ */
+export const TEMPLATE_IMAGE_QUEUE = 'TEMPLATE_IMAGE_QUEUE';
+export interface TemplateImageQueue {
+  queueTemplateImages(templateId: string): void;
+}
+
 /** Where a template's image files live: the owner's folder, or `public` for a seed. */
 export function templateImageFolder(sanitizedUserId: string | null): string {
   return `thumbnails/${sanitizedUserId ?? 'public'}/templates`;

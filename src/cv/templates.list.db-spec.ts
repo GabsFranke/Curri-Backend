@@ -82,6 +82,7 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
     storage as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 
   const rows: Row[] = [];
