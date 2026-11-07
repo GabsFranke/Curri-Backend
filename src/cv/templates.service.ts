@@ -54,9 +54,16 @@ import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 import type { StorageService } from '../storage/storage.service.interface';
 import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 import {
-  DEFAULT_PLACEHOLDER_DATA,
-  GALLERY_SAMPLE_DATA,
-} from './constants/placeholder-data';
+  SAMPLE_PERSONAS,
+  SAMPLE_SECTION_VISIBILITY,
+  buildSampleCv,
+  findPersona,
+  personaForId,
+  samplePersonaSummaries,
+  type SampleOptions,
+  type SamplePersona,
+  type SamplePersonaSummary,
+} from './sample-cv/sample-cv';
 import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
 import {
   TemplateCompositionService,
@@ -1165,9 +1172,71 @@ export class TemplatesService {
   }
 
   /**
-   * The template's HTML rendered with the given CV data (the sample data
-   * without any), through the same compile the PDF export uses. A template
-   * that does not compile or render is the template's fault, so it is a 422.
+   * The persona a template's sample shows unless another is asked for. A
+   * Curri template takes its place among Curri's templates (ties in the
+   * creation time broken by id), so the gallery's templates all show
+   * different people; removing one is followed by regenerating the images.
+   * A user's template takes one from its id: it never changes, whatever
+   * else the user creates or deletes, and says nothing about their other
+   * templates.
+   */
+  async defaultSamplePersona(templateId: string): Promise<SamplePersona> {
+    const template = await this.prisma.template.findUnique({
+      where: { id: templateId },
+      select: { auth0_user_id: true, created_at: true },
+    });
+    if (!template) return SAMPLE_PERSONAS[0];
+    if (template.auth0_user_id) return personaForId(templateId);
+    const before = await this.prisma.template.count({
+      where: {
+        auth0_user_id: null,
+        OR: [
+          { created_at: { lt: template.created_at } },
+          { created_at: template.created_at, id: { lt: templateId } },
+        ],
+      },
+    });
+    return SAMPLE_PERSONAS[before % SAMPLE_PERSONAS.length];
+  }
+
+  /** Every persona the template editor can show, and what this template's sample shows by default. */
+  async samplePersonas(templateId: string): Promise<{
+    default_persona: string;
+    default_section_visibility: Record<string, boolean>;
+    personas: SamplePersonaSummary[];
+  }> {
+    const [persona, personas] = await Promise.all([
+      this.defaultSamplePersona(templateId),
+      samplePersonaSummaries(),
+    ]);
+    return {
+      default_persona: persona.id,
+      default_section_visibility: { ...SAMPLE_SECTION_VISIBILITY },
+      personas,
+    };
+  }
+
+  /**
+   * The sample CV a template's previews show: the asked persona (the
+   * template's own when none or an unknown one is asked), with the asked
+   * sections in the asked order (SAMPLE_SECTION_VISIBILITY by default).
+   */
+  async sampleCv(
+    templateId: string,
+    options?: SampleOptions | null,
+  ): Promise<Record<string, unknown>> {
+    const asked = options ?? {};
+    const persona =
+      findPersona(asked.persona) ??
+      (await this.defaultSamplePersona(templateId));
+    return buildSampleCv(persona, asked);
+  }
+
+  /**
+   * The template's HTML rendered with the given CV data (a persona's sample
+   * CV without any, see {@link sampleCv}), through the same compile the PDF
+   * export uses. A template that does not compile or render is the
+   * template's fault, so it is a 422.
    * Given data, the photo is the user's, read only when the page shows a
    * photo spot; the placeholder when they have none or it cannot be read.
    * With the user's `cvId` it is that CV's photo; any other `cvId` is ignored.
@@ -1178,17 +1247,21 @@ export class TemplatesService {
     userId: string,
     data?: Record<string, unknown>,
     cvId?: string,
+    sample?: SampleOptions | null,
   ): Promise<{ html: string }> {
     const composed = await this.composeTemplate(templateId);
-    try {
-      if (!data) {
+    if (!data) {
+      // Read before the compile: a failure here is not the template's fault
+      const sampleData = await this.sampleCv(templateId, sample);
+      try {
         return {
-          html: this.handlebarsService.compile(
-            composed.html,
-            DEFAULT_PLACEHOLDER_DATA,
-          ),
+          html: this.handlebarsService.compile(composed.html, sampleData),
         };
+      } catch (error) {
+        throw this.renderFailure(templateId, error);
       }
+    }
+    try {
       const html = this.handlebarsService.compile(
         composed.html,
         withPhoto(data, null),
@@ -1210,15 +1283,23 @@ export class TemplatesService {
         ),
       };
     } catch (error) {
-      const firstLine = (
-        error instanceof Error ? error.message : String(error)
-      ).split('\n')[0];
-      this.logger.warn(`Template ${templateId} failed to render: ${firstLine}`);
-      throw new UnprocessableEntityException({
-        message: `Template rendering error: ${firstLine}`,
-        code: 'TEMPLATE_RENDER_FAILED',
-      });
+      throw this.renderFailure(templateId, error);
     }
+  }
+
+  /** A template that does not compile or render: a 422 with the error's first line. */
+  private renderFailure(
+    templateId: string,
+    error: unknown,
+  ): UnprocessableEntityException {
+    const firstLine = (
+      error instanceof Error ? error.message : String(error)
+    ).split('\n')[0];
+    this.logger.warn(`Template ${templateId} failed to render: ${firstLine}`);
+    return new UnprocessableEntityException({
+      message: `Template rendering error: ${firstLine}`,
+      code: 'TEMPLATE_RENDER_FAILED',
+    });
   }
 
   /**
@@ -1284,10 +1365,10 @@ export class TemplatesService {
       const templateCss = composed.css;
       const styleVariables = composed.variables;
 
-      // Compile the template HTML with the gallery's sample data
+      // Compile the template HTML with the template's sample CV
       const compiledHtml = this.handlebarsService.compile(
         templateHtml,
-        GALLERY_SAMPLE_DATA,
+        await this.sampleCv(templateId),
       );
 
       this.logger.log(`Compiled template HTML for ${templateId}`);

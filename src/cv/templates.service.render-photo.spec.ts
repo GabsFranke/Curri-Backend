@@ -1,6 +1,7 @@
 import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 import { HandlebarsService } from './handlebars.service';
 import { TemplatesService } from './templates.service';
+import { SAMPLE_PERSONAS, portraitOf } from './sample-cv/sample-cv';
 
 const USER = 'auth0|user-1';
 const HTML = '<img src="{{about_me.photo}}"><b>{{about_me.full_name}}</b>';
@@ -14,8 +15,12 @@ describe('TemplatesService.renderTemplate and the photo', () => {
       warn: jest.fn(),
       error: jest.fn(),
     };
+    // No such template row: the sample is the first persona's
+    const prisma = {
+      template: { findUnique: jest.fn().mockResolvedValue(null) },
+    };
     const service = new TemplatesService(
-      {} as never,
+      prisma as never,
       {} as never,
       {} as never,
       logger as never,
@@ -116,14 +121,15 @@ describe('TemplatesService.renderTemplate and the photo', () => {
     });
   });
 
-  it('renders the sample data, with its placeholder, and reads no photo, when there is no data', async () => {
+  it("renders a persona's sample CV, with their portrait, and reads no photo, when there is no data", async () => {
     const dataUriFor = jest.fn();
     const { service } = build(dataUriFor);
+    const persona = SAMPLE_PERSONAS[0];
 
     const { html } = await service.renderTemplate('t1', USER);
 
     expect(dataUriFor).not.toHaveBeenCalled();
-    expect(html).toContain(`src="${PLACEHOLDER_PHOTO}"`);
-    expect(html).toContain('<b>Alexandra Rivera</b>');
+    expect(html).toContain(`src="${portraitOf(persona.id)}"`);
+    expect(html).toContain(`<b>${persona.cv.about_me.full_name}</b>`);
   });
 });

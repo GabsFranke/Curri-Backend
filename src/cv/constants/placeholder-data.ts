@@ -1,8 +1,9 @@
-import { PLACEHOLDER_PHOTO, SAMPLE_PORTRAIT } from './placeholder-photo';
+import { PLACEHOLDER_PHOTO } from './placeholder-photo';
 
 /**
- * Default placeholder data for CV template previews and thumbnails
- * This data is used when generating preview images for templates
+ * A CV with every section filled and switched on: what Curri's template
+ * checks, the sample-CV scripts and tests render. Template previews show a
+ * persona instead (sample-cv/sample-cv.ts).
  */
 export const DEFAULT_PLACEHOLDER_DATA = {
   // About me section (matches PersonalDetails interface and {{#with about_me}} in templates)
@@ -486,10 +487,4 @@ export const DEFAULT_PLACEHOLDER_DATA = {
     volunteer_experience: { title: 'Volunteer Experience' },
     languages: { title: 'Languages' },
   },
-};
-
-/** The sample data of the gallery images (card and page images): the sample portrait in the photo spot. */
-export const GALLERY_SAMPLE_DATA = {
-  ...DEFAULT_PLACEHOLDER_DATA,
-  about_me: { ...DEFAULT_PLACEHOLDER_DATA.about_me, photo: SAMPLE_PORTRAIT },
 };
