@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import { TemplatePreviewService } from './template-preview.service';
-import { GALLERY_SAMPLE_DATA } from './constants/placeholder-data';
+
+const SAMPLE_CV = { about_me: { full_name: 'Maya Chen' } };
 
 const mockGetScreenshot = jest.fn();
 const mockDestroy = jest.fn().mockResolvedValue(undefined);
@@ -25,6 +26,7 @@ function setup(valid = true) {
     getBaseCss: jest.fn().mockResolvedValue('base'),
     readPageImageKeys: jest.fn().mockResolvedValue(['old-1']),
     storePageImages: jest.fn().mockResolvedValue(undefined),
+    sampleCv: jest.fn().mockResolvedValue(SAMPLE_CV),
   };
   const pdf = Buffer.from('pdf');
   const pdfGenerationService = {
@@ -112,7 +114,7 @@ describe('TemplatePreviewService', () => {
         .png()
         .toBuffer();
 
-    it('renders the first two pages 1200 wide with the sample portrait and stores them as WebP over the keys it read', async () => {
+    it("renders the first two pages of the template's sample CV 1200 wide and stores them as WebP over the keys it read", async () => {
       const {
         service,
         templatesService,
@@ -133,9 +135,8 @@ describe('TemplatePreviewService', () => {
         expect.objectContaining({ desiredWidth: 1200, partial: [1, 2] }),
       );
       expect(pdfGenerationService.generatePdf).toHaveBeenCalledTimes(1);
-      expect(handlebarsService.compile.mock.calls[0][1]).toBe(
-        GALLERY_SAMPLE_DATA,
-      );
+      expect(templatesService.sampleCv).toHaveBeenCalledWith('tpl');
+      expect(handlebarsService.compile.mock.calls[0][1]).toBe(SAMPLE_CV);
       const [id, images, previous] =
         templatesService.storePageImages.mock.calls[0];
       expect(id).toBe('tpl');

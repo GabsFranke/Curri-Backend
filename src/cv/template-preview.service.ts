@@ -4,10 +4,7 @@ import { StyleGenerationService } from './style-generation.service';
 import { TemplatesService } from './templates.service';
 import { HandlebarsService } from './handlebars.service';
 import { PdfGenerationService } from './pdf-generation.service';
-import {
-  DEFAULT_PLACEHOLDER_DATA,
-  GALLERY_SAMPLE_DATA,
-} from './constants/placeholder-data';
+import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
 import {
   TEMPLATE_PAGE_IMAGE_COUNT,
   TEMPLATE_PAGE_IMAGE_WIDTH,
@@ -58,17 +55,18 @@ export class TemplatePreviewService {
   }
 
   /**
-   * Makes the large preview's page images: the first two pages of the sample
-   * CV (the gallery data, with the sample portrait) as WebP files 1200 wide,
-   * through the same PDF path as above. The files and their keys are stored
-   * by {@link TemplatesService.storePageImages}, which also deletes the
+   * Makes the large preview's page images: the first two pages of the
+   * template's sample CV (its persona, with their portrait and the default
+   * sections) as WebP files 1200 wide, through the same PDF path as above.
+   * The files and their keys are stored by
+   * {@link TemplatesService.storePageImages}, which also deletes the
    * previous ones.
    */
   async generateAndStorePageImages(templateId: string): Promise<void> {
     const before = await this.templatesService.readPageImageKeys(templateId);
     const pages = await this.renderPages(
       templateId,
-      GALLERY_SAMPLE_DATA,
+      await this.templatesService.sampleCv(templateId),
       TEMPLATE_PAGE_IMAGE_WIDTH,
       Array.from({ length: TEMPLATE_PAGE_IMAGE_COUNT }, (_, i) => i + 1),
     );

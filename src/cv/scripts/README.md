@@ -287,6 +287,20 @@ Track:
 - Deletion success rate
 - Time to complete
 
+## Persona Portraits
+
+Template previews (the gallery's card and page images, and the template editor) show a made-up person's CV: one of the 30 personas in `src/cv/sample-cv/personas/`. A Curri template takes the persona at its place among Curri's templates, so the gallery's templates show different people. A user's template takes one from its id. Each persona's photo is `src/cv/assets/personas/<id>.webp` (480 by 600). Until that file exists, the photo spot shows the grey silhouette.
+
+The photos are free Unsplash photos (the Unsplash License allows commercial use without credit). `src/cv/sample-cv/portrait-sources.ts` lists each persona's photo: its Unsplash page, its CDN address, the photographer and where the crop sits. `fetch-persona-portraits.ts` downloads them from Unsplash's image CDN, which needs no key, and writes the WebPs:
+
+```bash
+npm run personas:photos                        # the missing ones
+npm run personas:photos -- --force             # all of them again
+npm run personas:photos -- --only maya-chen    # some of them (comma-separated ids)
+```
+
+To change a photo, change its entry in `portrait-sources.ts`, run the script with `--only <id> --force`, and commit the WebP. Then deploy and run `npm run regenerate:thumbnails` so the gallery's images show it.
+
 ## Other Scripts
 
 (Add documentation for other scripts as they are created)

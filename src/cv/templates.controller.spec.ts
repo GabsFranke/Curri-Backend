@@ -12,7 +12,16 @@ import { TemplateRepository } from './repositories/template.repository';
 import { HandlebarsService } from './handlebars.service';
 import { RenderTemplateDto } from './dto/template.dto';
 import { CvService } from './cv.service';
-import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
+import * as fs from 'fs';
+import * as path from 'path';
+import sharp from 'sharp';
+import {
+  SAMPLE_PERSONAS,
+  personaForId,
+  portraitFile,
+  type SamplePersona,
+} from './sample-cv/sample-cv';
+import Handlebars from 'handlebars';
 
 const OWNER = 'auth0|owner';
 const OTHER = 'auth0|other';
@@ -376,6 +385,8 @@ describe('TemplatesController POST :templateId/render', () => {
     const prisma = {
       template: {
         findUnique: jest.fn(() => Promise.resolve(template)),
+        // The template's place among its owner's: the first, so the first persona
+        count: jest.fn(() => Promise.resolve(0)),
       },
       cvMetadata: { findFirst: jest.fn(() => Promise.resolve(null)) },
     };
@@ -428,6 +439,12 @@ describe('TemplatesController POST :templateId/render', () => {
     }) as Promise<RenderTemplateDto>;
 
   const NAME_HTML = '<h1>{{about_me.full_name}}</h1>';
+  /** The page NAME_HTML makes for a persona. */
+  const pageOf = (persona: SamplePersona) =>
+    `<h1>${Handlebars.escapeExpression(persona.cv.about_me.full_name)}</h1>`;
+  const nameOf = (index: number) => pageOf(SAMPLE_PERSONAS[index]);
+  /** The page of the user's template (row): its persona comes from its id. */
+  const OWN = pageOf(personaForId(TEMPLATE));
 
   describe('access', () => {
     it('renders for the owner of a private template', async () => {
@@ -435,7 +452,7 @@ describe('TemplatesController POST :templateId/render', () => {
 
       await expect(
         controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
-      ).resolves.toEqual({ html: '<h1>Alexandra Rivera</h1>' });
+      ).resolves.toEqual({ html: OWN });
     });
 
     it('renders for any user of a public template', async () => {
@@ -443,7 +460,7 @@ describe('TemplatesController POST :templateId/render', () => {
 
       await expect(
         controller.renderTemplate(TEMPLATE, {}, requestOf(OTHER)),
-      ).resolves.toEqual({ html: '<h1>Alexandra Rivera</h1>' });
+      ).resolves.toEqual({ html: OWN });
     });
 
     it('renders for a user whose CV uses the private template', async () => {
@@ -454,7 +471,7 @@ describe('TemplatesController POST :templateId/render', () => {
 
       await expect(
         controller.renderTemplate(TEMPLATE, {}, requestOf(OTHER)),
-      ).resolves.toEqual({ html: '<h1>Alexandra Rivera</h1>' });
+      ).resolves.toEqual({ html: OWN });
     });
 
     it('refuses a stranger a private template and composes nothing', async () => {
@@ -502,7 +519,154 @@ describe('TemplatesController POST :templateId/render', () => {
 
       await expect(
         controller.renderTemplate(TEMPLATE, dto, requestOf(OWNER)),
-      ).resolves.toEqual({ html: '<h1>Alexandra Rivera</h1>' });
+      ).resolves.toEqual({ html: OWN });
+    });
+
+    it("shows a Curri template the persona at its place among Curri's templates", async () => {
+      const { controller, prisma } = build(NAME_HTML, {
+        ...row,
+        auth0_user_id: null,
+        is_public: true,
+      });
+      (prisma.template.count as jest.Mock).mockResolvedValue(
+        SAMPLE_PERSONAS.length + 3,
+      );
+
+      await expect(
+        controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+      ).resolves.toEqual({ html: nameOf(3) });
+      expect(prisma.template.count).toHaveBeenCalledWith({
+        where: {
+          auth0_user_id: null,
+          OR: [
+            { created_at: { lt: row.created_at } },
+            { created_at: row.created_at, id: { lt: TEMPLATE } },
+          ],
+        },
+      });
+    });
+
+    it("shows a user's template the persona of its id, whatever their other templates", async () => {
+      const { controller, prisma } = build(NAME_HTML);
+
+      await expect(
+        controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+      ).resolves.toEqual({ html: OWN });
+      expect(prisma.template.count).not.toHaveBeenCalled();
+    });
+
+    it('takes a null sample as no sample', async () => {
+      const { controller } = build(NAME_HTML);
+      const body = await validated({ sample: null });
+
+      await expect(
+        controller.renderTemplate(TEMPLATE, body, requestOf(OWNER)),
+      ).resolves.toEqual({ html: OWN });
+    });
+
+    it('refuses a sample that is a list', async () => {
+      await expect(
+        validated({ sample: [{ persona: 'maya-chen' }] }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it("prints the persona's portrait, as a WebP, in the photo spot", async () => {
+      const persona = SAMPLE_PERSONAS[7];
+      const file = portraitFile(persona.id);
+      // A real portrait is used as it is; otherwise a small one for this test only
+      const made = !fs.existsSync(file);
+      if (made) {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(
+          file,
+          await sharp({
+            create: { width: 4, height: 5, channels: 3, background: '#888' },
+          })
+            .webp()
+            .toBuffer(),
+        );
+      }
+      try {
+        const { controller } = build('<img src="{{about_me.photo}}">');
+        const body = await validated({ sample: { persona: persona.id } });
+
+        const { html } = await controller.renderTemplate(
+          TEMPLATE,
+          body,
+          requestOf(OWNER),
+        );
+
+        // Through the sanitizer whole: a data:image/webp source is kept
+        expect(html).toContain(
+          `src="data:image/webp;base64,${fs.readFileSync(file).toString('base64')}"`,
+        );
+      } finally {
+        if (made) fs.rmSync(file);
+      }
+    });
+
+    it('uses the asked persona and sections, and keeps the default sections for the rest', async () => {
+      const html =
+        NAME_HTML +
+        '{{#render_section "languages"}}<p>languages</p>{{/render_section}}' +
+        '{{#render_section "projects"}}<p>projects</p>{{/render_section}}' +
+        '{{#render_section "skills"}}<p>skills</p>{{/render_section}}' +
+        '{{#render_section "summary"}}<p>summary</p>{{/render_section}}';
+      const { controller } = build(html);
+      const body = await validated({
+        sample: {
+          persona: SAMPLE_PERSONAS[5].id,
+          section_visibility: { languages: true, skills: false },
+        },
+      });
+
+      // Projects is off by default in a sample, summary on
+      await expect(
+        controller.renderTemplate(TEMPLATE, body, requestOf(OWNER)),
+      ).resolves.toEqual({
+        html: `${nameOf(5)}<p>languages</p><p>summary</p>`,
+      });
+    });
+
+    it("lists the personas with the template's default persona and sections", async () => {
+      const { controller } = build(NAME_HTML);
+
+      const listed = await controller.getSamplePersonas(
+        TEMPLATE,
+        requestOf(OWNER),
+      );
+
+      expect(listed.default_persona).toBe(personaForId(TEMPLATE).id);
+      expect(listed.default_section_visibility).toMatchObject({
+        experience: true,
+        projects: false,
+      });
+      expect(listed.personas.map((persona) => persona.id)).toEqual(
+        SAMPLE_PERSONAS.map((persona) => persona.id),
+      );
+    });
+
+    it('refuses a stranger the personas of a private template', async () => {
+      const { controller } = build(NAME_HTML);
+
+      await expect(
+        controller.getSamplePersonas(TEMPLATE, requestOf(OTHER)),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it("shows the template's own persona for an unknown one", async () => {
+      const { controller } = build(NAME_HTML);
+      const body = await validated({ sample: { persona: 'nobody' } });
+
+      await expect(
+        controller.renderTemplate(TEMPLATE, body, requestOf(OWNER)),
+      ).resolves.toEqual({ html: OWN });
+    });
+
+    it('refuses a sample with a field it does not know', async () => {
+      await expect(
+        validated({ sample: { persona: 'maya-chen', photo: 'x' } }),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it("uses the body's data instead of the sample data", async () => {
@@ -729,12 +893,16 @@ describe('TemplatesController POST :templateId/render', () => {
 
       expect(thumbnailHtml).toHaveLength(1);
       expect(route.html).toBe(thumbnailHtml[0]);
-      // and it is the sample CV, not an empty render
+      // and it is the template's sample CV, not an empty render
+      const persona = personaForId(TEMPLATE).cv;
+      const escape = (text: string) => Handlebars.escapeExpression(text);
       expect(route.html).toContain(
-        `<h1>${DEFAULT_PLACEHOLDER_DATA.about_me.full_name}</h1>`,
+        `<h1>${escape(persona.about_me.full_name)}</h1>`,
       );
-      expect(route.html).toContain('<span>Programming Languages</span>');
-      expect(route.html).toContain('InnovateTech Solutions');
+      expect(route.html).toContain(
+        `<span>${escape(persona.skills.categorized![0].category_name)}</span>`,
+      );
+      expect(route.html).toContain(escape(persona.experience[0].company_name));
     });
   });
 });

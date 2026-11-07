@@ -30,6 +30,7 @@
     "seed:showcase": "ts-node -r dotenv/config scripts/seed-showcase.ts",
     "seed:blog": "ts-node -r tsconfig-paths/register scripts/seed-blog.ts",
     "generate:samples": "ts-node -r tsconfig-paths/register src/cv/scripts/generate-sample-cvs.ts",
+    "personas:photos": "ts-node -r tsconfig-paths/register src/cv/scripts/fetch-persona-portraits.ts",
     "generate:thumbnails": "ts-node -r tsconfig-paths/register src/cv/scripts/generate-all-thumbnails.ts",
     "regenerate:thumbnails": "ts-node -r tsconfig-paths/register src/cv/scripts/generate-all-thumbnails.ts --force",
     "regenerate:cv-thumbnails": "ts-node -r tsconfig-paths/register src/cv/scripts/generate-all-thumbnails.ts --cvs",

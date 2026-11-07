@@ -8,7 +8,11 @@ import {
   IsBoolean,
   IsNotEmpty,
   IsNumber,
+  ArrayMaxSize,
+  MaxLength,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import type { StyleVariables } from '../style-generation.service';
 import type { TemplateCheckSummary } from '../template-check.util';
 
@@ -258,16 +262,65 @@ export class PaginatedTemplatesDto {
   totalPages: number;
 }
 
+export class SampleOptionsDto {
+  @ApiProperty({
+    required: false,
+    example: 'maya-chen',
+    description:
+      "The persona whose CV fills the page (an id from GET /templates/:templateId/sample-personas). Omitted or unknown: the template's own.",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  persona?: string;
+
+  @ApiProperty({
+    required: false,
+    type: Object,
+    example: { languages: true, projects: false },
+    description:
+      'Sections to show (true) or hide (false). Those left out keep the default (see default_section_visibility of GET /templates/:templateId/sample-personas).',
+  })
+  @IsOptional()
+  @IsObject()
+  section_visibility?: Record<string, boolean>;
+
+  @ApiProperty({
+    required: false,
+    type: [String],
+    example: ['skills', 'experience'],
+    description:
+      "The section order, as a CV's section_order. Omitted: the template's order.",
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  section_order?: string[];
+}
+
 export class RenderTemplateDto {
   @ApiProperty({
     required: false,
     type: Object,
     description:
-      'CV data to render the template with: the preview content fields at the top level, plus section_metadata, section_visibility and section_order. Omit it to render with the sample data.',
+      'CV data to render the template with: the preview content fields at the top level, plus section_metadata, section_visibility and section_order. Omit it to render with a sample CV (see sample).',
   })
   @IsOptional()
   @IsObject()
   data?: Record<string, unknown>;
+
+  @ApiProperty({
+    required: false,
+    type: SampleOptionsDto,
+    description:
+      'Without data: which persona and sections the sample CV shows. Ignored with data.',
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => SampleOptionsDto)
+  sample?: SampleOptionsDto;
 
   @ApiProperty({
     required: false,
@@ -278,6 +331,44 @@ export class RenderTemplateDto {
   @IsOptional()
   @IsUUID()
   cvId?: string;
+}
+
+export class SamplePersonaDto {
+  @ApiProperty({ example: 'maya-chen' })
+  id: string;
+
+  @ApiProperty({ example: 'Maya Chen' })
+  full_name: string;
+
+  @ApiProperty({ example: 'Senior Product Designer' })
+  target_job_title: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'A small portrait (80 by 100 WebP) as a data URI; null while the persona has no portrait.',
+  })
+  avatar: string | null;
+}
+
+export class SamplePersonasDto {
+  @ApiProperty({
+    example: 'maya-chen',
+    description: 'The persona this template shows when none is asked for.',
+  })
+  default_persona: string;
+
+  @ApiProperty({
+    type: Object,
+    example: { about_me: true, summary: true, projects: false },
+    description:
+      'The sections a sample shows when none are asked for: those a new CV starts with, without Projects (two pages).',
+  })
+  default_section_visibility: Record<string, boolean>;
+
+  @ApiProperty({ type: [SamplePersonaDto] })
+  personas: SamplePersonaDto[];
 }
 
 export class RenderedTemplateDto {
