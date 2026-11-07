@@ -1180,7 +1180,7 @@ export class TemplatesService {
     try {
       const images = await this.sceneBake.bake(
         composed.scene_js,
-        composed.variables?.colors,
+        composed.variables,
       );
       return { ...composed, html: injectScenes(composed.html, images) };
     } catch (error) {

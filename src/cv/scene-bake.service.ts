@@ -5,6 +5,12 @@ import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as puppeteer from 'puppeteer';
 
+/** One baked spot: its picture as a data URL, and how the page uses it. */
+export type BakedScenes = Record<
+  string,
+  { url: string; as: 'img' | 'background' }
+>;
+
 const ORIGIN = 'https://scene.invalid/';
 const CACHE_LIMIT = 50;
 const DRAW_LIMIT_MS = 5_000;
@@ -12,8 +18,11 @@ const DRAW_LIMIT_MS = 5_000;
 const THREE_BUILD = path.dirname(require.resolve('three'));
 
 /** The page that runs scene.js and draws each spot to a PNG data URL. */
-function pageHtml(colors: unknown): string {
-  const colorsJson = JSON.stringify(colors ?? {}).replace(/</g, '\\u003c');
+function pageHtml(variables: unknown): string {
+  const variablesJson = JSON.stringify(variables ?? {}).replace(
+    /</g,
+    '\\u003c',
+  );
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <script type="importmap">{"imports":{"three":"${ORIGIN}three/three.module.js"}}</script>
 </head><body><script type="module">
@@ -21,27 +30,32 @@ const done = (r) => { window.__sceneResult = r; };
 try {
   const THREE = await import('three');
   const { default: spots } = await import('${ORIGIN}scene.js');
-  const colors = ${colorsJson};
+  const variables = ${variablesJson};
+  const colors = variables.colors ?? {};
   if (!spots || typeof spots !== 'object') throw new Error('scene.js must export default an object of spots');
   const names = Object.keys(spots);
   if (names.length === 0 || names.length > 4) throw new Error('scene.js must have 1 to 4 spots');
   const images = {};
+  const kinds = {};
   for (const name of names) {
     if (!/^[a-z0-9-]+$/.test(name)) throw new Error('bad spot name ' + name);
-    const { width, height, draw } = spots[name];
+    const { width, height, draw, format = 'png', as = 'img' } = spots[name];
     for (const v of [width, height]) if (!Number.isInteger(v) || v < 16 || v > 2400) throw new Error(name + ': width and height must be whole numbers from 16 to 2400');
     if (typeof draw !== 'function') throw new Error(name + ': draw must be a function');
+    if (format !== 'png' && format !== 'jpeg') throw new Error(name + ': format must be png or jpeg');
+    if (as !== 'img' && as !== 'background') throw new Error(name + ': as must be img or background');
     const canvas = document.createElement('canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(1);
     renderer.setSize(width, height, false);
-    const { scene, camera } = await draw({ THREE, renderer, colors, width, height });
+    const { scene, camera } = await draw({ THREE, renderer, colors, variables, width, height });
     renderer.render(scene, camera);
-    images[name] = canvas.toDataURL('image/png');
+    images[name] = format === 'jpeg' ? canvas.toDataURL('image/jpeg', 0.9) : canvas.toDataURL('image/png');
+    kinds[name] = as;
     renderer.dispose();
     renderer.forceContextLoss();
   }
-  done({ images });
+  done({ images, kinds });
 } catch (e) { done({ error: String(e && e.message || e) }); }
 </script></body></html>`;
 }
@@ -49,13 +63,13 @@ try {
 /**
  * Runs a template's scene.js (plain three.js) once in its own Chrome and
  * returns one PNG data URL per spot. The picture depends only on the scene
- * file and the template's colors, so the result is cached by those.
+ * file and the template's style variables, so the result is cached by those.
  */
 @Injectable()
 export class SceneBakeService implements OnModuleDestroy {
   private browser: puppeteer.Browser | null = null;
   private launching: Promise<puppeteer.Browser> | null = null;
-  private readonly cache = new Map<string, Promise<Record<string, string>>>();
+  private readonly cache = new Map<string, Promise<BakedScenes>>();
 
   constructor(private readonly configService: ConfigService) {}
 
@@ -65,17 +79,14 @@ export class SceneBakeService implements OnModuleDestroy {
     await browser?.close().catch(() => undefined);
   }
 
-  async bake(
-    sceneJs: string,
-    colors: unknown,
-  ): Promise<Record<string, string>> {
+  async bake(sceneJs: string, variables: unknown): Promise<BakedScenes> {
     const key = createHash('sha256')
-      .update(`${sceneJs}\0${JSON.stringify(colors ?? {})}`)
+      .update(`${sceneJs}\0${JSON.stringify(variables ?? {})}`)
       .digest('hex');
     const cached = this.cache.get(key);
     if (cached) return cached;
 
-    const pending = this.run(sceneJs, colors);
+    const pending = this.run(sceneJs, variables);
     if (this.cache.size >= CACHE_LIMIT) {
       this.cache.delete(this.cache.keys().next().value as string);
     }
@@ -118,10 +129,7 @@ export class SceneBakeService implements OnModuleDestroy {
     return browser;
   }
 
-  private async run(
-    sceneJs: string,
-    colors: unknown,
-  ): Promise<Record<string, string>> {
+  private async run(sceneJs: string, variables: unknown): Promise<BakedScenes> {
     const browser = await this.getBrowser();
     const page = await browser.newPage();
     try {
@@ -161,7 +169,7 @@ export class SceneBakeService implements OnModuleDestroy {
         );
       });
 
-      await page.setContent(pageHtml(colors), { waitUntil: 'load' });
+      await page.setContent(pageHtml(variables), { waitUntil: 'load' });
       await page.waitForFunction(
         () => (window as unknown as { __sceneResult?: unknown }).__sceneResult,
         { timeout: DRAW_LIMIT_MS },
@@ -172,15 +180,20 @@ export class SceneBakeService implements OnModuleDestroy {
             window as unknown as {
               __sceneResult: {
                 images?: Record<string, string>;
+                kinds?: Record<string, 'img' | 'background'>;
                 error?: string;
               };
             }
           ).__sceneResult,
       );
-      if (result.error || !result.images) {
+      if (result.error || !result.images || !result.kinds) {
         throw new Error(result.error ?? 'Scene returned no images');
       }
-      return result.images;
+      const baked: BakedScenes = {};
+      for (const [name, url] of Object.entries(result.images)) {
+        baked[name] = { url, as: result.kinds[name] };
+      }
+      return baked;
     } finally {
       await page.close().catch(() => {
         // A stuck page: drop the whole Chrome, the next bake starts a new one

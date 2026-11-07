@@ -853,6 +853,7 @@ describe('TemplatesService previews', () => {
 
 describe('TemplatesService composeTemplate scenes', () => {
   const PNG = 'data:image/png;base64,AAAA';
+  const BAKED = { url: PNG, as: 'img' as const };
   const composedOf = () => ({
     html: '<div data-scene="hero"></div>',
     css: '',
@@ -882,13 +883,14 @@ describe('TemplatesService composeTemplate scenes', () => {
     return { service, logger };
   };
 
-  it('puts the baked picture into the html, with the template colors', async () => {
-    const bake = jest.fn(() => Promise.resolve({ hero: PNG }));
-    const { service } = build(composedOf(), bake);
+  it('puts the baked picture into the html, baked from the style variables', async () => {
+    const bake = jest.fn(() => Promise.resolve({ hero: BAKED }));
+    const composed = composedOf();
+    const { service } = build(composed, bake);
 
     const result = await service.composeTemplate('t1');
 
-    expect(bake).toHaveBeenCalledWith('export default {}', { accent: '#fff' });
+    expect(bake).toHaveBeenCalledWith('export default {}', composed.variables);
     expect(result.html).toContain(
       '<div data-scene="hero"><img class="cv-scene"',
     );
@@ -897,7 +899,7 @@ describe('TemplatesService composeTemplate scenes', () => {
 
   it('does not change the composed object the composition service returned', async () => {
     const composed = composedOf();
-    const bake = jest.fn(() => Promise.resolve({ hero: PNG }));
+    const bake = jest.fn(() => Promise.resolve({ hero: BAKED }));
     const { service } = build(composed, bake);
 
     const result = await service.composeTemplate('t1');
