@@ -973,3 +973,75 @@ describe('TemplatesController list options', () => {
     expect(service.getStylesInUse).toHaveBeenCalledWith(OTHER);
   });
 });
+
+describe('GET :templateId/compose and the 3D scenes', () => {
+  const build = (sceneJs: string | null) => {
+    const bake = jest.fn();
+    const prisma = {
+      template: {
+        findUnique: jest.fn(() =>
+          Promise.resolve({
+            id: TEMPLATE,
+            auth0_user_id: OWNER,
+            is_public: true,
+          }),
+        ),
+      },
+      cvMetadata: { findFirst: jest.fn(() => Promise.resolve(null)) },
+    };
+    const composition = {
+      composeTemplate: jest.fn(() =>
+        Promise.resolve({
+          html: '<div data-scene="hero"></div>',
+          css: '',
+          variables: {},
+          scene_js: sceneJs,
+          metadata: { emptySections: [], undefinedVariables: [] },
+        }),
+      ),
+    };
+    const logger = {
+      log: jest.fn(),
+      debug: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+    };
+    const service = new TemplatesService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      logger as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      composition as never,
+      {} as never,
+      {} as never,
+      { bake } as never,
+    );
+    return {
+      controller: new TemplatesController(service, logger as never),
+      bake,
+    };
+  };
+
+  it('says a template has scenes, draws none, and never sends the scene file', async () => {
+    const { controller, bake } = build('export default {}');
+
+    const result = await controller.composeTemplate(TEMPLATE, requestOf(OTHER));
+
+    expect(result.has_scenes).toBe(true);
+    expect(bake).not.toHaveBeenCalled();
+    expect(result.html).toBe('<div data-scene="hero"></div>');
+    expect(JSON.stringify(result)).not.toContain('export default');
+    expect(result).not.toHaveProperty('scene_js');
+  });
+
+  it('says a template without a scene file has no scenes', async () => {
+    const { controller } = build(null);
+
+    const result = await controller.composeTemplate(TEMPLATE, requestOf(OTHER));
+
+    expect(result.has_scenes).toBe(false);
+  });
+});

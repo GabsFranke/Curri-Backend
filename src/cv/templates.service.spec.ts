@@ -1,9 +1,15 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { HandlebarsService } from './handlebars.service';
 import type { PrismaService } from '../database/prisma.service';
 import { TemplateRepository } from './repositories/template.repository';
 import {
   AGENT_TEMPLATE_LIST_LIMIT,
   TemplatesService,
+  VIEW_SCENE_SCALE,
   templateListNote,
 } from './templates.service';
 
@@ -890,7 +896,9 @@ describe('TemplatesService composeTemplate scenes', () => {
 
     const result = await service.composeTemplate('t1');
 
-    expect(bake).toHaveBeenCalledWith('export default {}', composed.variables);
+    expect(bake).toHaveBeenCalledWith('export default {}', composed.variables, {
+      scale: 1,
+    });
     expect(result.html).toContain(
       '<div data-scene="hero"><img class="cv-scene"',
     );
@@ -930,5 +938,118 @@ describe('TemplatesService composeTemplate scenes', () => {
 
     expect(bake).not.toHaveBeenCalled();
     expect(result.html).toBe('<div data-scene="hero"></div>');
+  });
+});
+
+describe('TemplatesService composeTemplate options and the view render', () => {
+  const PNG = 'data:image/png;base64,AAAA';
+  const composedOf = () => ({
+    html: '<div data-scene="hero"></div><p>{{about_me.full_name}}</p>',
+    css: '',
+    variables: { colors: { accent: '#fff' } },
+    scene_js: 'export default {}',
+    metadata: { emptySections: [], undefinedVariables: [] },
+  });
+
+  const build = (bake: jest.Mock) => {
+    const logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
+    const composed = composedOf();
+    const composition = {
+      composeTemplate: jest.fn(() => Promise.resolve(composed)),
+    };
+    const prisma = {
+      template: { findUnique: jest.fn().mockResolvedValue(null) },
+    };
+    const service = new TemplatesService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      logger as never,
+      {} as never,
+      new HandlebarsService(),
+      {} as never,
+      composition as never,
+      {} as never,
+      {} as never,
+      { bake } as never,
+    );
+    return { service, composed };
+  };
+  const bakeOk = () =>
+    jest.fn(() => Promise.resolve({ hero: { url: PNG, as: 'img' } }));
+
+  it('bakes the given variables at the given scale', async () => {
+    const bake = bakeOk();
+    const { service } = build(bake);
+    const variables = { colors: { accent: '#123456' } };
+
+    await service.composeTemplate('t1', {
+      variables: variables as never,
+      scale: 0.5,
+    });
+
+    expect(bake).toHaveBeenCalledWith('export default {}', variables, {
+      scale: 0.5,
+    });
+  });
+
+  it("bakes the template's own variables at scale 1 by default", async () => {
+    const bake = bakeOk();
+    const { service, composed } = build(bake);
+
+    await service.composeTemplate('t1');
+
+    expect(bake).toHaveBeenCalledWith('export default {}', composed.variables, {
+      scale: 1,
+    });
+  });
+
+  it('draws nothing with scenes: false', async () => {
+    const bake = bakeOk();
+    const { service, composed } = build(bake);
+
+    const result = await service.composeTemplate('t1', { scenes: false });
+
+    expect(bake).not.toHaveBeenCalled();
+    expect(result.html).toBe(composed.html);
+  });
+
+  it('renders with the request style_variables at the view scale', async () => {
+    const bake = bakeOk();
+    const { service } = build(bake);
+    const variables = { colors: { accent: '#abcdef' } };
+
+    const { html } = await service.renderTemplate(
+      't1',
+      'user',
+      { about_me: { full_name: 'Ann' } },
+      undefined,
+      undefined,
+      variables as never,
+    );
+
+    expect(VIEW_SCENE_SCALE).toBe(0.64);
+    expect(bake).toHaveBeenCalledWith('export default {}', variables, {
+      scale: VIEW_SCENE_SCALE,
+    });
+    expect(html).toContain('class="cv-scene"');
+  });
+
+  it('refuses style_variables over 64 KB with a 400', async () => {
+    const bake = bakeOk();
+    const { service } = build(bake);
+    const big = { colors: { x: 'a'.repeat(70 * 1024) } };
+
+    await expect(
+      service.renderTemplate(
+        't1',
+        'user',
+        {},
+        undefined,
+        undefined,
+        big as never,
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(bake).not.toHaveBeenCalled();
   });
 });

@@ -41,6 +41,10 @@ describe('SceneBakeService (real Chrome)', () => {
     service = new SceneBakeService(configService);
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   afterAll(async () => {
     await service.onModuleDestroy();
   });
@@ -113,13 +117,98 @@ describe('SceneBakeService (real Chrome)', () => {
     );
   });
 
-  it('rejects a draw that never resolves, in about 6 seconds', async () => {
+  it('draws each spot at its declared size times scale, and tells draw the scale', async () => {
+    const scene = `export default { hero: { width: 120, height: 80, draw({ THREE, width, height, scale }) {
+      if (scale !== 0.5 || width !== 60 || height !== 40) throw new Error('draw got ' + width + 'x' + height + ' at ' + scale);
+      const scene = new THREE.Scene();
+      return { scene, camera: new THREE.PerspectiveCamera(40, width / height) };
+    } } };`;
+
+    const images = await service.bake(scene, VARIABLES, { scale: 0.5 });
+
+    const meta = await sharp(
+      Buffer.from(images.hero.url.split(',')[1], 'base64'),
+    ).metadata();
+    expect([meta.width, meta.height]).toEqual([60, 40]);
+  });
+
+  it('keeps a size of at least 16 pixels when scaled down', async () => {
+    const scene = `export default { hero: { width: 20, height: 20, draw({ THREE, width, height }) {
+      return { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(40, width / height) };
+    } } };`;
+
+    const images = await service.bake(scene, VARIABLES, { scale: 0.1 });
+
+    const meta = await sharp(
+      Buffer.from(images.hero.url.split(',')[1], 'base64'),
+    ).metadata();
+    expect([meta.width, meta.height]).toEqual([16, 16]);
+  });
+
+  it('bakes the same scene at another scale again', async () => {
+    const newPage = jest.spyOn(browserOf(), 'newPage');
+
+    await service.bake(SMOKE_SCENE, VARIABLES, { scale: 0.75 });
+    await service.bake(SMOKE_SCENE, VARIABLES, { scale: 0.75 });
+
+    expect(newPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs queued bakes one at a time, in the order they came', async () => {
+    type Counted = { close: () => Promise<void> };
+    const browser = browserOf() as unknown as {
+      newPage: () => Promise<Counted>;
+    };
+    const original = browser.newPage.bind(browser) as () => Promise<Counted>;
+    let open = 0;
+    let most = 0;
+    jest.spyOn(browser, 'newPage').mockImplementation(async () => {
+      const page = await original();
+      open += 1;
+      most = Math.max(most, open);
+      const close = page.close.bind(page) as () => Promise<void>;
+      page.close = async () => {
+        open -= 1;
+        await close();
+      };
+      return page;
+    });
+    const done: number[] = [];
+    const scenes = [1, 2, 3].map((n) =>
+      SMOKE_SCENE.replace('120', String(100 + n)),
+    );
+
+    await Promise.all(
+      scenes.map((scene, i) =>
+        service.bake(scene, VARIABLES).then(() => done.push(i)),
+      ),
+    );
+
+    expect(most).toBe(1);
+    expect(done).toEqual([0, 1, 2]);
+  });
+
+  it('counts the draw limit from when a bake starts, not from when it queued', async () => {
+    const hang = `export default { hero: { width: 64, height: 64, draw: () => new Promise(() => {}) } };`;
+    const started = Date.now();
+    const first = service.bake(hang, { colors: { a: 1 } });
+    const second = service.bake(SMOKE_SCENE, { colors: { a: 2 } });
+
+    await expect(first).rejects.toThrow();
+    const afterFirst = Date.now() - started;
+    await expect(second).resolves.toBeDefined();
+
+    // The second one waited for the first to time out and still drew
+    expect(afterFirst).toBeGreaterThan(14000);
+  }, 60000);
+
+  it('rejects a draw that never resolves, in about 15 seconds', async () => {
     const scene = `export default { hero: { width: 64, height: 64, draw: () => new Promise(() => {}) } };`;
     const started = Date.now();
 
     await expect(service.bake(scene, VARIABLES)).rejects.toThrow();
 
-    expect(Date.now() - started).toBeLessThan(7000);
+    expect(Date.now() - started).toBeLessThan(18000);
   });
 
   it('rejects a scene that imports from the network', async () => {

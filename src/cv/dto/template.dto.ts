@@ -304,6 +304,16 @@ export class RenderTemplateDto {
     required: false,
     type: Object,
     description:
+      "The style variables the template's scene pictures are drawn from (the template's own with the CV's style overrides on top). Omit it for the template's own. At most 64 KB.",
+  })
+  @IsOptional()
+  @IsObject()
+  style_variables?: StyleVariables;
+
+  @ApiProperty({
+    required: false,
+    type: Object,
+    description:
       'CV data to render the template with: the preview content fields at the top level, plus section_metadata, section_visibility and section_order. Omit it to render with a sample CV (see sample).',
   })
   @IsOptional()
@@ -414,4 +424,10 @@ export class ComposedTemplateDto {
     emptySections: string[];
     undefinedVariables: string[];
   };
+
+  @ApiProperty({
+    description:
+      'True when the template draws 3D pictures (it has a scene.js). They are not in html here: POST /templates/:templateId/render returns them.',
+  })
+  has_scenes: boolean;
 }

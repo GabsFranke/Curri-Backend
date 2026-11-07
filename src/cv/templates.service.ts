@@ -84,6 +84,25 @@ function assertStyleVariablesSize(styleVariables: unknown): void {
   }
 }
 
+/**
+ * How much of a spot's declared size the view render draws. The editor shows
+ * an A4 page at about 96 dpi and a spot is declared for 150 dpi, so 0.64.
+ */
+export const VIEW_SCENE_SCALE = 0.64;
+
+/** The largest style_variables a render request may carry. */
+const VIEW_STYLE_VARIABLES_MAX_BYTES = 64 * 1024;
+
+/** What composeTemplate may be asked for besides the template. */
+export interface ComposeOptions {
+  /** The style variables the scene pictures are drawn from; the template's own by default. */
+  variables?: StyleVariables;
+  /** How much of each spot's declared size to draw; 1 by default. */
+  scale?: number;
+  /** False skips drawing the scene pictures; true by default. */
+  scenes?: boolean;
+}
+
 // Define a type that includes the style relations for templates
 type TemplateWithRelations = Prisma.TemplateGetPayload<{
   include: {
@@ -1153,14 +1172,19 @@ export class TemplatesService {
     };
   }
 
-  async composeTemplate(templateId: string): Promise<ComposedTemplate> {
+  async composeTemplate(
+    templateId: string,
+    options: ComposeOptions = {},
+  ): Promise<ComposedTemplate> {
     this.logger.log(`Composing template ${templateId}`);
 
     try {
       const composed =
         await this.templateCompositionService.composeTemplate(templateId);
       this.logger.log(`Successfully composed template ${templateId}`);
-      return await this.withScenes(composed);
+      return options.scenes === false
+        ? composed
+        : await this.withScenes(composed, options);
     } catch (error) {
       if (
         error instanceof NotFoundException ||
@@ -1243,12 +1267,14 @@ export class TemplatesService {
    */
   private async withScenes(
     composed: ComposedTemplate,
+    options: ComposeOptions,
   ): Promise<ComposedTemplate> {
     if (!composed.scene_js || !this.sceneBake) return composed;
     try {
       const images = await this.sceneBake.bake(
         composed.scene_js,
-        composed.variables,
+        options.variables ?? composed.variables,
+        { scale: options.scale ?? 1 },
       );
       return { ...composed, html: injectScenes(composed.html, images) };
     } catch (error) {
@@ -1274,8 +1300,20 @@ export class TemplatesService {
     data?: Record<string, unknown>,
     cvId?: string,
     sample?: SampleOptions | null,
+    styleVariables?: StyleVariables,
   ): Promise<{ html: string }> {
-    const composed = await this.composeTemplate(templateId);
+    if (styleVariables !== undefined) {
+      const size = Buffer.byteLength(JSON.stringify(styleVariables) ?? '');
+      if (size > VIEW_STYLE_VARIABLES_MAX_BYTES) {
+        throw new BadRequestException(
+          `style_variables is ${Math.ceil(size / 1024)} KB, over the ${VIEW_STYLE_VARIABLES_MAX_BYTES / 1024} KB limit.`,
+        );
+      }
+    }
+    const composed = await this.composeTemplate(templateId, {
+      variables: styleVariables,
+      scale: VIEW_SCENE_SCALE,
+    });
     if (!data) {
       // Read before the compile: a failure here is not the template's fault
       const sampleData = await this.sampleCv(templateId, sample);

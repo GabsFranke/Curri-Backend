@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as puppeteer from 'puppeteer';
 
@@ -13,12 +13,16 @@ export type BakedScenes = Record<
 
 const ORIGIN = 'https://scene.invalid/';
 const CACHE_LIMIT = 50;
-const DRAW_LIMIT_MS = 5_000;
+// Counted from when a bake starts running, not while it waits in the queue
+const DRAW_LIMIT_MS = 15_000;
 // three's entry file sits in its build folder, next to three.module.js
 const THREE_BUILD = path.dirname(require.resolve('three'));
 
-/** The page that runs scene.js and draws each spot to a PNG data URL. */
-function pageHtml(variables: unknown): string {
+/**
+ * The page that runs scene.js and draws each spot to a PNG or JPEG data URL.
+ * Each spot is drawn at its declared size times scale.
+ */
+function pageHtml(variables: unknown, scale: number): string {
   const variablesJson = JSON.stringify(variables ?? {}).replace(
     /</g,
     '\\u003c',
@@ -32,6 +36,7 @@ try {
   const { default: spots } = await import('${ORIGIN}scene.js');
   const variables = ${variablesJson};
   const colors = variables.colors ?? {};
+  const scale = ${scale};
   if (!spots || typeof spots !== 'object') throw new Error('scene.js must export default an object of spots');
   const names = Object.keys(spots);
   if (names.length === 0 || names.length > 4) throw new Error('scene.js must have 1 to 4 spots');
@@ -44,11 +49,13 @@ try {
     if (typeof draw !== 'function') throw new Error(name + ': draw must be a function');
     if (format !== 'png' && format !== 'jpeg') throw new Error(name + ': format must be png or jpeg');
     if (as !== 'img' && as !== 'background') throw new Error(name + ': as must be img or background');
+    const w = Math.max(16, Math.round(width * scale));
+    const h = Math.max(16, Math.round(height * scale));
     const canvas = document.createElement('canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(1);
-    renderer.setSize(width, height, false);
-    const { scene, camera } = await draw({ THREE, renderer, colors, variables, width, height });
+    renderer.setSize(w, h, false);
+    const { scene, camera } = await draw({ THREE, renderer, colors, variables, width: w, height: h, scale });
     renderer.render(scene, camera);
     images[name] = format === 'jpeg' ? canvas.toDataURL('image/jpeg', 0.9) : canvas.toDataURL('image/png');
     kinds[name] = as;
@@ -70,6 +77,10 @@ export class SceneBakeService implements OnModuleDestroy {
   private browser: puppeteer.Browser | null = null;
   private launching: Promise<puppeteer.Browser> | null = null;
   private readonly cache = new Map<string, Promise<BakedScenes>>();
+  // Bakes run one at a time: the end of the chain of those accepted so far
+  private queue: Promise<unknown> = Promise.resolve();
+  private readonly logger = new Logger(SceneBakeService.name);
+  private loggedNoSandbox = false;
 
   constructor(private readonly configService: ConfigService) {}
 
@@ -79,14 +90,24 @@ export class SceneBakeService implements OnModuleDestroy {
     await browser?.close().catch(() => undefined);
   }
 
-  async bake(sceneJs: string, variables: unknown): Promise<BakedScenes> {
+  /**
+   * Draws the scene's spots, each at its declared size times `scale`. Bakes
+   * run one at a time, in the order they came.
+   */
+  async bake(
+    sceneJs: string,
+    variables: unknown,
+    { scale = 1 }: { scale?: number } = {},
+  ): Promise<BakedScenes> {
+    const factor = Number.isFinite(scale) && scale > 0 ? scale : 1;
     const key = createHash('sha256')
-      .update(`${sceneJs}\0${JSON.stringify(variables ?? {})}`)
+      .update(`${sceneJs}\0${JSON.stringify(variables ?? {})}\0${factor}`)
       .digest('hex');
     const cached = this.cache.get(key);
     if (cached) return cached;
 
-    const pending = this.run(sceneJs, variables);
+    const pending = this.queue.then(() => this.run(sceneJs, variables, factor));
+    this.queue = pending.catch(() => undefined);
     if (this.cache.size >= CACHE_LIMIT) {
       this.cache.delete(this.cache.keys().next().value as string);
     }
@@ -115,8 +136,17 @@ export class SceneBakeService implements OnModuleDestroy {
         '--disable-dev-shm-usage',
       ],
       // A scene that never yields would otherwise hold a call for minutes
-      protocolTimeout: 15_000,
+      protocolTimeout: 30_000,
     };
+    if (this.configService.get<string>('SCENE_BAKE_NO_SANDBOX') === 'true') {
+      options.args!.push('--no-sandbox');
+      if (!this.loggedNoSandbox) {
+        this.loggedNoSandbox = true;
+        this.logger.warn(
+          "The scene bake Chrome runs without its sandbox (SCENE_BAKE_NO_SANDBOX=true): Docker's default seccomp profile blocks the namespaces the sandbox needs. It only runs the template's own scene.js, with no network.",
+        );
+      }
+    }
     const executablePath = this.configService.get<string>(
       'PUPPETEER_EXECUTABLE_PATH',
     );
@@ -129,7 +159,11 @@ export class SceneBakeService implements OnModuleDestroy {
     return browser;
   }
 
-  private async run(sceneJs: string, variables: unknown): Promise<BakedScenes> {
+  private async run(
+    sceneJs: string,
+    variables: unknown,
+    scale: number,
+  ): Promise<BakedScenes> {
     const browser = await this.getBrowser();
     const page = await browser.newPage();
     try {
@@ -169,7 +203,7 @@ export class SceneBakeService implements OnModuleDestroy {
         );
       });
 
-      await page.setContent(pageHtml(variables), { waitUntil: 'load' });
+      await page.setContent(pageHtml(variables, scale), { waitUntil: 'load' });
       await page.waitForFunction(
         () => (window as unknown as { __sceneResult?: unknown }).__sceneResult,
         { timeout: DRAW_LIMIT_MS },

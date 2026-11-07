@@ -538,6 +538,7 @@ export class TemplatesController {
       body.data,
       body.cvId,
       body.sample,
+      body.style_variables,
     );
   }
 
@@ -617,7 +618,10 @@ export class TemplatesController {
       templateId,
       req.user.auth0_user_id,
     );
-    const composed = await this.templatesService.composeTemplate(templateId);
+    // The browser gets the pictures from render, so none are drawn here
+    const composed = await this.templatesService.composeTemplate(templateId, {
+      scenes: false,
+    });
 
     // Map ComposedTemplate to ComposedTemplateDto
     return {
@@ -625,6 +629,7 @@ export class TemplatesController {
       css: composed.css,
       variables: composed.variables,
       metadata: composed.metadata,
+      has_scenes: !!composed.scene_js,
     };
   }
 }
