@@ -360,6 +360,8 @@ html:has(body > .cv-container) {
     position: relative;
     box-sizing: border-box;
     min-height: calc(var(--layout-sizing-page-height) - 1mm);
+    /* The server stretches the container over the whole last page, so the wall runs to its bottom. */
+    --cv-fill-last-page: 1;
     background-color: var(--colors-background-page);
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -398,7 +400,9 @@ html:has(body > .cv-container) {
 
 .scene-strip {
     position: absolute;
-    top: var(--layout-sizing-page-height);
+    /* Starts 0.6mm under the cover's bottom edge, so no paper shows at the join; the tile is
+       shifted down by the same 0.6mm, so the wall lines up across it. */
+    top: calc(var(--layout-sizing-page-height) - 0.6mm);
     bottom: 0;
     left: 0;
     z-index: 0;
@@ -406,8 +410,7 @@ html:has(body > .cv-container) {
     background-image: var(--scene);
     background-size: var(--layout-sizing-strip-width) var(--layout-sizing-page-height);
     background-repeat: repeat-y;
-    /* Where the content ends the wall ends too, on a broken, jagged foot. */
-    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 4mm), 78% calc(100% - 1mm), 62% calc(100% - 5mm), 44% calc(100% - 2mm), 26% calc(100% - 6mm), 10% calc(100% - 2.5mm), 0 calc(100% - 5mm));
+    background-position: 0 0.6mm;
     pointer-events: none;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

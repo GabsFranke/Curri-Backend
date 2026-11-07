@@ -98,7 +98,7 @@ const NEBULA_FRAG = `
     float s = sin(3.14159265 * vP.y / ${PAGE_H.toFixed(1)});
     neb *= mix(1.0, s * s, uSeam);
     // the cover fades out towards its foot
-    neb *= mix(1.0, 1.0 - 0.96 * smoothstep(0.5, 0.88, vP.y / ${PAGE_H.toFixed(1)}), uFoot);
+    neb *= mix(1.0, 1.0 - smoothstep(0.42, 0.9, vP.y / ${PAGE_H.toFixed(1)}), uFoot);
     vec3 col = uVoid + neb * uStrength;
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>

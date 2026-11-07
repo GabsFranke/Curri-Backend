@@ -16,8 +16,8 @@ const sceneJs = fs.readFileSync(path.join(__dirname, 'scene.js'), 'utf-8');
 // variables layout.grid), so panel and text line up. From page 2 on, the "strip"
 // spot (a CSS background that repeats down the page, periodic in y) draws the data
 // streams and both panels as straight columns at the same x positions. The "foot"
-// spot, the last thing in the page, draws the bottom of both panels where the
-// content ends, in the page colour, so the rest of the last page matches. Each region
+// spot, pinned to the bottom of the container (which is stretched to the bottom of
+// its last page), draws the bottom of both panels there, in the page colour. Each region
 // (header, main, side) is its own stacking context in markup order, so the PDF text
 // reads name, role, contacts, main column, then the side column.
 const layoutHtml = `<!DOCTYPE html>
@@ -371,6 +371,7 @@ html:has(body > .cv-container) .cv-container {
 }
 
 .cv-container {
+    --cv-fill-last-page: 1;
     position: relative;
     box-sizing: border-box;
     background-color: var(--colors-background-page);
@@ -418,8 +419,10 @@ html:has(body > .cv-container) .cv-container {
 .strip {
     position: absolute;
     z-index: 0;
-    top: var(--layout-grid-page-height);
-    /* runs a hair under the foot, which is painted over it, so no seam shows */
+    /* starts where the cover ends (0.6mm short of the page), so no hairline shows */
+    top: calc(var(--layout-grid-page-height) - 0.6mm);
+    /* from the top of page 2 to a hair under the foot, which is painted over it, so no
+       seam shows */
     bottom: calc(var(--layout-grid-foot-height) - 0.4mm);
     left: 0;
     width: var(--layout-grid-page-width);
@@ -433,16 +436,18 @@ html:has(body > .cv-container) .cv-container {
     print-color-adjust: exact;
 }
 
-/* The foot sits in the bottom padding of the columns, where their content ends */
+/* The foot is pinned to the bottom of the container. The container opts in to being
+   stretched to the bottom of its last page (the editor does the same over every sheet),
+   so the panels close at the very bottom of the last page. The bottom padding of both
+   columns, repeated on every page, keeps text out of the foot area. */
 .foot {
-    position: relative;
+    position: absolute;
     z-index: 0;
-    width: var(--layout-grid-page-width);
+    left: 0;
+    right: 0;
+    bottom: 0;
     height: var(--layout-grid-foot-height);
-    margin-top: calc(var(--layout-grid-foot-height) * -1);
     overflow: hidden;
-    break-inside: avoid;
-    page-break-inside: avoid;
     pointer-events: none;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

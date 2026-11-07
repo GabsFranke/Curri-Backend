@@ -31,6 +31,7 @@ const layoutHtml = `<!DOCTYPE html>
     <div class="cv-container">
         <div class="cover" data-scene="cover"></div>
         <div class="strip" data-scene="strip"></div>
+        <div class="foot" data-scene="foot"></div>
 
         <header class="hero">
             <h1 class="applicant-name">{{about_me.full_name}}</h1>
@@ -97,8 +98,6 @@ const layoutHtml = `<!DOCTYPE html>
                 </div>
             </aside>
         </div>
-
-        <div class="foot" data-scene="foot"></div>
     </div>
 </body>
 </html>
@@ -374,6 +373,8 @@ html:has(body > .cv-container) .cv-container {
     position: relative;
     box-sizing: border-box;
     min-height: calc(var(--layout-grid-page-height) - 0.6mm);
+    /* The server stretches the container over the whole last page, so the foot sits at its bottom. */
+    --cv-fill-last-page: 1;
     background-color: var(--colors-background-page);
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -418,12 +419,14 @@ html:has(body > .cv-container) .cv-container {
 .strip {
     position: absolute;
     z-index: 0;
-    top: var(--layout-grid-page-height);
+    /* Starts where the cover is cut (0.6mm short of the page), so no gap shows at the join;
+       the tile is shifted down by the same 0.6mm, so it lines up across it. */
+    top: calc(var(--layout-grid-page-height) - 0.6mm);
     bottom: 0;
     left: 0;
     width: var(--layout-grid-page-width);
     background-repeat: repeat-y;
-    background-position: 0 0;
+    background-position: 0 0.6mm;
     background-size: var(--layout-grid-page-width) var(--layout-grid-page-height);
     --scene: none;
     background-image: var(--scene);
@@ -432,16 +435,16 @@ html:has(body > .cv-container) .cv-container {
     print-color-adjust: exact;
 }
 
-/* The foot sits in the bottom padding of the columns, where their content ends */
+/* The foot sits at the bottom of the container, which reaches the bottom of the last page.
+   The columns' bottom padding keeps text clear of it on every page. */
 .foot {
-    position: relative;
+    position: absolute;
     z-index: 0;
-    width: var(--layout-grid-page-width);
+    left: 0;
+    right: 0;
+    bottom: 0;
     height: var(--layout-grid-foot-height);
-    margin-top: calc(var(--layout-grid-foot-height) * -1);
     overflow: hidden;
-    break-inside: avoid;
-    page-break-inside: avoid;
     pointer-events: none;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

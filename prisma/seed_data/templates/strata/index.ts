@@ -13,9 +13,10 @@ const sceneJs = fs.readFileSync(path.join(__dirname, 'scene.js'), 'utf-8');
 // sits on them, and the CSS boxes use the same numbers as the 3D (style variables
 // layout.grid), so slab and text line up. From page 2 on, the "strip" spot (a CSS
 // background that repeats down the page) draws the backdrop and both column slabs
-// at the same x positions. The "foot" spot, the last thing in the page, draws the
-// bottom caps of both slabs with their shadows where the content ends, and the page
-// colour is the backdrop colour, so the rest of the last page matches. Each region
+// at the same x positions. The "foot" spot, pinned to the bottom of the page
+// container, draws the bottom caps of both slabs with their shadows. The container
+// stretches to the bottom of the last sheet (--cv-fill-last-page), so every page is
+// framed to its bottom; the page colour is the backdrop colour. Each region
 // (header, main, rail) is its own stacking context in markup order, so the PDF text
 // reads name, role, contacts, main column, then rail.
 const layoutHtml = `<!DOCTYPE html>
@@ -366,8 +367,11 @@ html:has(body > .cv-container) .cv-container {
 }
 
 .cv-container {
+    /* Opt in: the page stretches to the bottom of its last sheet, where the foot is */
+    --cv-fill-last-page: 1;
     position: relative;
     box-sizing: border-box;
+    min-height: calc(var(--layout-grid-page-height) - 0.6mm);
     background-color: var(--colors-background-page);
 }
 
@@ -411,7 +415,8 @@ html:has(body > .cv-container) .cv-container {
 .strip {
     position: absolute;
     z-index: 0;
-    top: var(--layout-grid-page-height);
+    /* starts where the (0.6mm shorter) cover ends, so there is no line between them */
+    top: calc(var(--layout-grid-page-height) - 0.6mm);
     /* runs a hair under the foot, which is painted over it, so no seam shows */
     bottom: calc(var(--layout-grid-foot-height) - 0.4mm);
     left: 0;
@@ -426,13 +431,15 @@ html:has(body > .cv-container) .cv-container {
     print-color-adjust: exact;
 }
 
-/* The foot sits in the bottom padding of the columns, where their content ends */
+/* The foot is the bottom of the container, so the last page is framed to its bottom
+   in the editor and in the PDF. The columns' bottom padding keeps text out of it. */
 .foot {
-    position: relative;
+    position: absolute;
     z-index: 0;
-    width: var(--layout-grid-page-width);
+    left: 0;
+    right: 0;
+    bottom: 0;
     height: var(--layout-grid-foot-height);
-    margin-top: calc(var(--layout-grid-foot-height) * -1);
     overflow: hidden;
     break-inside: avoid;
     page-break-inside: avoid;
@@ -519,7 +526,6 @@ html:has(body > .cv-container) .cv-container {
    inside its slab by the slab padding; the bottom padding keeps page 1 text above
    the slabs' foot on every printed page. */
 .cv-body {
-    min-height: calc(var(--layout-grid-page-height) - 0.6mm - var(--layout-grid-inset) - var(--layout-grid-header-height) - var(--layout-grid-gap));
     display: flex;
     flex-direction: row-reverse;
     align-items: stretch;
