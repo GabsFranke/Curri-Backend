@@ -10,19 +10,19 @@
       "on_header_accent": "#FFA588"
     },
     "theme": {
-      "backdrop": "#05202B",
+      "backdrop": "#0A3342",
       "backdrop_glow": "#0F6E86",
       "backdrop_edge": "#04141B",
       "slab_header": "#0D2530",
-      "slab_light": "#F0F5F6",
-      "slab_shade": "#CBDADF",
+      "slab_light": "#FBFEFE",
+      "slab_shade": "#D2E4EA",
       "accent": "#FF6B4A",
       "accent_soft": "#FFB6A0",
       "rim": "#A6E6F4",
       "divider": "#C2D2D8"
     },
     "background": {
-      "page": "#F3F6F7",
+      "page": "#082F3E",
       "chip": "#DCE8EB",
       "rule": "#D5E0E4"
     }
@@ -48,6 +48,7 @@
       "slab_lift": "10mm",
       "header_padding": "10mm",
       "slab_padding": "8mm",
+      "foot_height": "24mm",
       "tab_width": "20mm",
       "tab_offset": "3.4mm"
     },

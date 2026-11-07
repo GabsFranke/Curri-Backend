@@ -7,13 +7,15 @@ const styleVariables = JSON.parse(
 
 const sceneJs = fs.readFileSync(path.join(__dirname, 'scene.js'), 'utf-8');
 
-// Layout: page 1 is one full-bleed 3D picture (the "cover" spot). Frosted glass
-// slabs float over a lit, deep backdrop: a dark smoked one for the header, a
-// frosted one for the side column and one for the main column. The HTML text sits
-// on them, and the CSS boxes use the same numbers as the 3D (style variables
-// layout.grid), so slab and text line up. On later pages the side-column slab
-// continues as a vertical strip that repeats down the page (the "strip" spot,
-// a CSS background one page tall that repeats down the page); the main area there is a plain calm surface. Each region
+// Layout: every page is a 3D picture. Page 1 is the "cover" spot: a deep teal
+// backdrop with three frosted glass slabs, a dark smoked one for the header, one
+// for the side column and one for the main column, with soft shadows. The HTML text
+// sits on them, and the CSS boxes use the same numbers as the 3D (style variables
+// layout.grid), so slab and text line up. From page 2 on, the "strip" spot (a CSS
+// background that repeats down the page) draws the backdrop and both column slabs
+// at the same x positions. The "foot" spot, the last thing in the page, draws the
+// bottom caps of both slabs with their shadows where the content ends, and the page
+// colour is the backdrop colour, so the rest of the last page matches. Each region
 // (header, main, rail) is its own stacking context in markup order, so the PDF text
 // reads name, role, contacts, main column, then rail.
 const layoutHtml = `<!DOCTYPE html>
@@ -91,6 +93,8 @@ const layoutHtml = `<!DOCTYPE html>
                 {{#> section "awards"}}{{/section}}
             </aside>
         </div>
+
+        <div class="foot" data-scene="foot"></div>
     </div>
 </body>
 </html>
@@ -351,8 +355,8 @@ body {
     color: var(--colors-text-body);
 }
 
-/* In the PDF the container sits directly in body; the page colour goes on the
-   canvas too, so the foot of the last page is clean. */
+/* In the PDF the container sits directly in body; the page colour (the backdrop
+   colour) goes on the canvas too, so the rest of the last page matches the foot. */
 html:has(body > .cv-container) {
     background-color: var(--colors-background-page);
 }
@@ -364,7 +368,6 @@ html:has(body > .cv-container) .cv-container {
 .cv-container {
     position: relative;
     box-sizing: border-box;
-    min-height: calc(var(--layout-grid-page-height) - 0.6mm);
     background-color: var(--colors-background-page);
 }
 
@@ -391,7 +394,7 @@ html:has(body > .cv-container) .cv-container {
     top: 0;
     left: 0;
     width: var(--layout-grid-page-width);
-    height: var(--layout-grid-page-height);
+    height: calc(var(--layout-grid-page-height) - 0.6mm);
     overflow: hidden;
     pointer-events: none;
     -webkit-print-color-adjust: exact;
@@ -400,23 +403,46 @@ html:has(body > .cv-container) .cv-container {
 
 .cover .cv-scene {
     display: block;
+    /* The container is 0.6mm shorter than the page, so the picture keeps its full
+       height and the cover is cut there; the foot then ends flush with the page. */
+    height: var(--layout-grid-page-height) !important;
 }
 
 .strip {
     position: absolute;
     z-index: 0;
     top: var(--layout-grid-page-height);
-    bottom: 0;
+    /* runs a hair under the foot, which is painted over it, so no seam shows */
+    bottom: calc(var(--layout-grid-foot-height) - 0.4mm);
     left: 0;
-    width: calc(var(--layout-grid-inset) + var(--layout-grid-rail-width) + var(--layout-grid-gap));
+    width: var(--layout-grid-page-width);
     background-repeat: repeat-y;
     background-position: 0 0;
-    background-size: calc(var(--layout-grid-inset) + var(--layout-grid-rail-width) + var(--layout-grid-gap)) var(--layout-grid-page-height);
+    background-size: var(--layout-grid-page-width) auto;
     --scene: none;
     background-image: var(--scene);
     pointer-events: none;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+}
+
+/* The foot sits in the bottom padding of the columns, where their content ends */
+.foot {
+    position: relative;
+    z-index: 0;
+    width: var(--layout-grid-page-width);
+    height: var(--layout-grid-foot-height);
+    margin-top: calc(var(--layout-grid-foot-height) * -1);
+    overflow: hidden;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    pointer-events: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.foot .cv-scene {
+    display: block;
 }
 
 /* Header: the text sits on the smoked slab, centred in it */
@@ -493,6 +519,7 @@ html:has(body > .cv-container) .cv-container {
    inside its slab by the slab padding; the bottom padding keeps page 1 text above
    the slabs' foot on every printed page. */
 .cv-body {
+    min-height: calc(var(--layout-grid-page-height) - 0.6mm - var(--layout-grid-inset) - var(--layout-grid-header-height) - var(--layout-grid-gap));
     display: flex;
     flex-direction: row-reverse;
     align-items: stretch;
@@ -504,7 +531,7 @@ html:has(body > .cv-container) .cv-container {
     box-sizing: border-box;
     flex: none;
     width: calc(var(--layout-grid-inset) + var(--layout-grid-rail-width));
-    padding: var(--layout-grid-slab-padding) var(--layout-grid-slab-padding) calc(var(--layout-grid-inset) + var(--layout-grid-slab-padding)) calc(var(--layout-grid-inset) + var(--layout-grid-slab-padding));
+    padding: var(--layout-grid-slab-padding) var(--layout-grid-slab-padding) var(--layout-grid-foot-height) calc(var(--layout-grid-inset) + var(--layout-grid-slab-padding));
     overflow-wrap: break-word;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
@@ -516,7 +543,7 @@ html:has(body > .cv-container) .cv-container {
     box-sizing: border-box;
     flex: 1 1 auto;
     min-width: 0;
-    padding: var(--layout-grid-slab-padding) calc(var(--layout-grid-inset) + var(--layout-grid-slab-padding)) calc(var(--layout-grid-inset) + var(--layout-grid-slab-padding)) calc(var(--layout-grid-gap) + var(--layout-grid-slab-padding));
+    padding: var(--layout-grid-slab-padding) calc(var(--layout-grid-inset) + var(--layout-grid-slab-padding)) var(--layout-grid-foot-height) calc(var(--layout-grid-gap) + var(--layout-grid-slab-padding));
     overflow-wrap: break-word;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
@@ -797,7 +824,7 @@ const sectionCss = {};
 export const strataData = {
   seed_key: 'strata',
   name: 'Strata',
-  description: `A 3D page. The first page is one rendered picture: frosted glass slabs with rounded bevels and soft shadows float over a deep teal backdrop, a dark smoked slab for the name, role and contact details, a frosted slab for skills, languages, certifications and awards, and a wide one for the career sections. The text is real text on the slabs. On later pages the side slab continues as a strip while the main area stays plain and calm. Suits design, product, technology and creative roles.`,
+  description: `A 3D page. The first page is one rendered picture: frosted glass slabs with rounded bevels and soft shadows float over a deep teal backdrop, a dark smoked slab for the name, role and contact details, a frosted slab for skills, languages, certifications and awards, and a wide one for the career sections. The text is real text on the slabs. From page 2 on, the same backdrop and both slabs continue down every page and end in rounded caps with soft shadows where the content ends. Suits design, product, technology and creative roles.`,
   styleIds: ['3d', 'modern', 'geometric'],
 
   layout_html: layoutHtml,

@@ -1,16 +1,21 @@
-// Strata: the page itself is the 3D picture. Frosted glass slabs with rounded
-// bevels float over a lit, deep backdrop and cast soft shadows onto it. One scene
-// unit is one millimetre and the camera is orthographic and looks straight at the
-// page, so a slab drawn at x 8..70 mm sits exactly under a CSS box at the same
-// place. Every number comes from style_variables.layout.grid, the same numbers the
-// CSS reads. No text is drawn here; the HTML text sits on the slabs.
+// Strata: every page is a 3D picture. Frosted glass slabs with rounded bevels
+// float over a lit, deep backdrop and cast soft shadows onto it. One scene unit is
+// one millimetre and the camera is orthographic and looks straight at the page, so a
+// slab drawn at x 8..70 mm sits exactly under a CSS box at the same place. Every
+// number comes from style_variables.layout.grid, the same numbers the CSS reads. No
+// text is drawn here; the HTML text sits on the slabs.
 //
 // Spots:
-//   cover  the whole of page 1, a JPEG shown in an <img>.
-//   strip  the side-column slab as a vertical strip, one page tall, repeated down
-//          the later pages as a CSS background. Everything in it is a function of y
-//          with period equal to the page height, and the slab runs past both ends
-//          of the tile, so the top and bottom edges meet without a seam.
+//   cover  the whole of page 1: header slab, side slab and main slab, as an <img>.
+//   strip  the page from page 2 on: backdrop and both column slabs at their page-1
+//          positions, as a CSS background that repeats down the page. Below the
+//          header everything is a function of x only (lights are directional, the
+//          backdrop is one colour, the slab sheen runs across the page), so the
+//          picture is a short slice that repeats at its own size: no seam inside a
+//          page or at a page join.
+//   foot   the last thing on the last page: the bottom caps of both slabs, with
+//          their shadows, on the same backdrop. Drawn in the same way as the strip,
+//          so it joins it without a visible edge.
 
 const num = (value, fallback) => {
   const n = parseFloat(value);
@@ -36,8 +41,9 @@ function readGrid(variables) {
     lift: num(g.slab_lift, 10),
     tabW: num(g.tab_width, 20),
     tabOffset: num(g.tab_offset, 3.4),
+    footH: num(g.foot_height, 24),
+    slabPad: num(g.slab_padding, 8),
   };
-  grid.stripW = grid.inset + grid.railW + grid.gap;
   return grid;
 }
 
@@ -50,7 +56,7 @@ function axisValues(half, radius, steps) {
 }
 
 // A box whose edges and corners are rounded with one radius, with exact smooth normals.
-// colorAt(lx, ly) gives the vertex colour from the vertex position in the box's own space.
+// colorAt(out, lx, ly) sets the vertex colour from the vertex position in the box's own space.
 function roundedBox(THREE, w, h, d, radius, steps, colorAt) {
   const hx = w / 2;
   const hy = h / 2;
@@ -76,14 +82,22 @@ function roundedBox(THREE, w, h, d, radius, steps, colorAt) {
     dx /= len;
     dy /= len;
     dz /= len;
-    const px = ix + dx * radius;
-    const py = iy + dy * radius;
-    const pz = iz + dz * radius;
-    positions.push(px, py, pz);
+    positions.push(ix + dx * radius, iy + dy * radius, iz + dz * radius);
     normals.push(dx, dy, dz);
-    colorAt(color, px, py);
+    colorAt(color, ix + dx * radius, iy + dy * radius);
     colors.push(color.r, color.g, color.b);
     return positions.length / 3 - 1;
+  };
+
+  // Keep each triangle's winding facing along its vertex normals.
+  const pushTriangle = (a, b, c) => {
+    const ax = positions[a * 3], ay = positions[a * 3 + 1], az = positions[a * 3 + 2];
+    const ux = positions[b * 3] - ax, uy = positions[b * 3 + 1] - ay, uz = positions[b * 3 + 2] - az;
+    const vx = positions[c * 3] - ax, vy = positions[c * 3 + 1] - ay, vz = positions[c * 3 + 2] - az;
+    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+    const dot = cx * normals[a * 3] + cy * normals[a * 3 + 1] + cz * normals[a * 3 + 2];
+    if (dot >= 0) indices.push(a, b, c);
+    else indices.push(a, c, b);
   };
 
   const addFace = (us, vs, map) => {
@@ -102,17 +116,6 @@ function roundedBox(THREE, w, h, d, radius, steps, colorAt) {
     }
   };
 
-  // Keep each triangle's winding facing along its vertex normals.
-  const pushTriangle = (a, b, c) => {
-    const ax = positions[a * 3], ay = positions[a * 3 + 1], az = positions[a * 3 + 2];
-    const ux = positions[b * 3] - ax, uy = positions[b * 3 + 1] - ay, uz = positions[b * 3 + 2] - az;
-    const vx = positions[c * 3] - ax, vy = positions[c * 3 + 1] - ay, vz = positions[c * 3 + 2] - az;
-    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
-    const dot = cx * normals[a * 3] + cy * normals[a * 3 + 1] + cz * normals[a * 3 + 2];
-    if (dot >= 0) indices.push(a, b, c);
-    else indices.push(a, c, b);
-  };
-
   addFace(xs, ys, (u, v) => [u, v, hz]);
   addFace(xs, ys, (u, v) => [u, v, -hz]);
   addFace(zs, ys, (u, v) => [hx, v, u]);
@@ -128,16 +131,17 @@ function roundedBox(THREE, w, h, d, radius, steps, colorAt) {
   return geo;
 }
 
+// kind: 'cover' (the page), 'strip' (a slice of the body of any later page) or 'foot'
+// (the bottom of the last page). The slice and the foot are `regionH` mm tall.
 function drawPage({ THREE, renderer, colors, variables, width, height }, kind) {
   const grid = readGrid(variables);
-  const { W, H, inset, gap, headerH, railW, radius, depth, lift } = grid;
-  const regionW = kind === 'strip' ? grid.stripW : W;
+  const { W, H, inset, gap, headerH, railW, radius, depth, lift, footH, slabPad } = grid;
+  const regionH = kind === 'cover' ? H : (height / width) * W;
   const TAU = Math.PI * 2;
 
-  const backdrop = new THREE.Color(pick(colors, 'theme', 'backdrop', '#071E27'));
-  const glow = new THREE.Color(pick(colors, 'theme', 'backdrop_glow', '#15566A'));
-  const edge = new THREE.Color(pick(colors, 'theme', 'backdrop_edge', '#04141B'));
-  const slabHeader = new THREE.Color(pick(colors, 'theme', 'slab_header', '#14323E'));
+  const backdrop = new THREE.Color(pick(colors, 'theme', 'backdrop', '#0A3342'));
+  const glow = new THREE.Color(pick(colors, 'theme', 'backdrop_glow', '#0F6E86'));
+  const slabHeader = new THREE.Color(pick(colors, 'theme', 'slab_header', '#0D2530'));
   const slabLight = new THREE.Color(pick(colors, 'theme', 'slab_light', '#F0F5F6'));
   const slabShade = new THREE.Color(pick(colors, 'theme', 'slab_shade', '#CBDADF'));
   const accent = new THREE.Color(pick(colors, 'theme', 'accent', '#FF6B4A'));
@@ -151,90 +155,59 @@ function drawPage({ THREE, renderer, colors, variables, width, height }, kind) {
   const scene = new THREE.Scene();
   scene.background = backdrop.clone();
 
-  // Studio reflections: bright panels around a dark room, baked to an environment map
-  // so the bevels pick up thin bright edges.
-  const studio = new THREE.Scene();
-  studio.background = new THREE.Color(0x0a1217);
-  const panel = (c, intensity, w, h, x, y, z) => {
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, h),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(intensity), side: THREE.DoubleSide }),
-    );
-    m.position.set(x, y, z);
-    m.lookAt(0, 0, 0);
-    studio.add(m);
-  };
-  panel('#ffffff', 5, 16, 6, -8, 10, 8);
-  panel(rim, 4, 5, 16, 11, 0, 4);
-  panel('#ffffff', 3, 18, 4, 0, -10, 6);
-  panel(accent, 1.6, 10, 5, 6, -4, -8);
-  panel('#ffffff', 2, 5, 14, -12, -2, 3);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(studio, 0.04).texture;
-  pmrem.dispose();
+  // The sheen runs across the page (x only) so it is the same on every page and at every
+  // height: that is what lets the strip be a thin slice and the foot join it.
+  const sheen = (px) => 0.5 + 0.5 * Math.cos((TAU * px) / (W * 1.3));
 
-  // Page coordinates (mm, y down) to world (y up); the box centre of a slab.
-  const placeSlab = (mesh, x0, y0, x1, y1, z) => {
-    mesh.position.set((x0 + x1) / 2, -(y0 + y1) / 2, z);
-  };
-
-  // One smooth sheen over the page, periodic in y with the page height so that the
-  // strip tiles without a seam. x only tilts it.
-  const sheen = (px, py) => 0.5 + 0.5 * Math.cos(TAU * (py / H - px / (W * 1.4)));
-
-  // Backdrop: a deep field with soft pools of light, vertex coloured.
-  const bw = regionW + 120;
-  const bh = H + 240;
+  // Backdrop: one colour (it is also the page colour below the foot). Only the top of
+  // page 1 gets a soft pool of light, far from where the foot and the strip are.
+  const bw = W + 120;
+  const bh = regionH + 240;
   const backGeo = new THREE.PlaneGeometry(bw, bh, Math.round(bw / 5), Math.round(bh / 5));
   const bpos = backGeo.attributes.position;
   const bcol = new Float32Array(bpos.count * 3);
   const tmp = new THREE.Color();
-  const cx = regionW / 2;
-  const cy = -H / 2;
+  const cx = W / 2;
+  const cy = -regionH / 2;
   for (let i = 0; i < bpos.count; i++) {
     const px = bpos.getX(i) + cx;
     const py = -(bpos.getY(i) + cy);
-    const s = Math.pow(sheen(px * 1.0, py + 40), 1.5);
-    tmp.copy(edge).lerp(backdrop, 0.55 + 0.45 * Math.min(1, px / 60)).lerp(glow, 0.9 * s);
+    let s = 0;
+    if (kind === 'cover') {
+      const along = 0.5 + 0.5 * Math.cos((TAU * (px - 30)) / (W * 1.1));
+      s = Math.exp(-Math.pow(py / 95, 2)) * (0.35 + 0.65 * along);
+    }
+    tmp.copy(backdrop).lerp(glow, 0.85 * s);
     bcol[i * 3] = tmp.r;
     bcol[i * 3 + 1] = tmp.g;
     bcol[i * 3 + 2] = tmp.b;
   }
   backGeo.setAttribute('color', new THREE.BufferAttribute(bcol, 3));
-  const backMesh = new THREE.Mesh(backGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }));
+  const backMesh = new THREE.Mesh(backGeo, new THREE.MeshLambertMaterial({ vertexColors: true }));
   backMesh.position.set(cx, cy, 0);
   backMesh.receiveShadow = true;
   scene.add(backMesh);
 
-  const lightMaterial = new THREE.MeshPhysicalMaterial({
+  const lightMaterial = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.5,
+    roughness: 0.38,
     metalness: 0,
-    clearcoat: 0.7,
-    clearcoatRoughness: 0.3,
-    envMapIntensity: 0.25,
   });
-  const smokedMaterial = new THREE.MeshPhysicalMaterial({
+  const smokedMaterial = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.28,
-    metalness: 0.1,
-    clearcoat: 1,
-    clearcoatRoughness: 0.18,
-    envMapIntensity: 0.9,
+    roughness: 0.3,
+    metalness: 0.05,
   });
 
+  // Page coordinates (mm, y down) to world (y up): the slab spans x0..x1 and y0..y1.
   const addSlab = (x0, y0, x1, y1, smoked) => {
-    const w = x1 - x0;
-    const h = y1 - y0;
-    const geo = roundedBox(THREE, w, h, depth, radius, 5, (out, lx, ly) => {
-      const px = (x0 + x1) / 2 + lx;
-      const py = (y0 + y1) / 2 - ly;
-      const g = sheen(px, py);
+    const geo = roundedBox(THREE, x1 - x0, y1 - y0, depth, radius, 5, (out, lx) => {
+      const g = sheen((x0 + x1) / 2 + lx);
       if (smoked) out.copy(slabHeader).lerp(rim, 0.07 * g);
       else out.copy(slabLight).lerp(slabShade, 0.42 * g);
     });
     const mesh = new THREE.Mesh(geo, smoked ? smokedMaterial : lightMaterial);
-    placeSlab(mesh, x0, y0, x1, y1, lift + depth / 2);
+    mesh.position.set((x0 + x1) / 2, -(y0 + y1) / 2, lift + depth / 2);
     mesh.castShadow = true;
     scene.add(mesh);
     return mesh;
@@ -253,30 +226,31 @@ function drawPage({ THREE, renderer, colors, variables, width, height }, kind) {
   };
 
   const top = inset + headerH + gap;
-  // Page 1's slabs run off the foot of the page, as the strip continues them, so text
-  // that runs past the page break on screen never lands on the backdrop.
-  const bottom = H + 20;
   const railX1 = inset + railW;
   const mainX0 = railX1 + gap;
   const mainX1 = W - inset;
   if (kind === 'cover') {
+    // The column slabs run off the foot of the page: the strip continues them.
+    const bottom = H + 20;
     addSlab(inset, inset, W - inset, inset + headerH, true);
     addSlab(inset, top, railX1, bottom, false);
     addSlab(mainX0, top, mainX1, bottom, false);
-    const padH = 10;
-    addTab(inset + padH, inset + grid.tabOffset);
-    addTab(inset + 8, top + grid.tabOffset);
-    addTab(mainX0 + 8, top + grid.tabOffset);
+    addTab(inset + 10, inset + grid.tabOffset);
+    addTab(inset + slabPad, top + grid.tabOffset);
+    addTab(mainX0 + slabPad, top + grid.tabOffset);
   } else {
-    // Runs past both ends of the tile so no end cap is ever in view.
-    addSlab(inset, -80, railX1, H + 80, false);
+    // Both slabs run past the top of the slice; in the foot they end slabPad below its top
+    // (the text ends at the top of the foot), with a rounded bevel and a shadow.
+    const end = kind === 'foot' ? slabPad : regionH + 80;
+    addSlab(inset, -80, railX1, end, false);
+    addSlab(mainX0, -80, mainX1, end, false);
   }
 
-  // Light: a warm key from the upper left (shadows fall to the lower right), a cool
-  // rim from the right and an even fill. All are directional, so lighting does not
-  // depend on where on the page a point is: the strip stays periodic.
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x6f8c96, 0.34));
-  const key = new THREE.DirectionalLight(0xfffcf8, 0.85);
+  // Light: a key from the upper left (shadows fall to the lower right), a cool rim
+  // from the right and an even fill. All directional, so lighting does not depend on
+  // where on the page a point is.
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb8cdd4, 1.35));
+  const key = new THREE.DirectionalLight(0xfffcf8, 1.75);
   key.position.set(cx - 90, cy + 120, 190);
   key.target.position.set(cx, cy, 0);
   key.castShadow = true;
@@ -285,7 +259,7 @@ function drawPage({ THREE, renderer, colors, variables, width, height }, kind) {
   key.shadow.blurSamples = 14;
   key.shadow.bias = -0.0004;
   const sc = key.shadow.camera;
-  const span = Math.max(regionW, H) * 0.62 + 120;
+  const span = Math.max(W, regionH) * 0.62 + 120;
   sc.left = -span;
   sc.right = span;
   sc.top = span;
@@ -305,11 +279,13 @@ function drawPage({ THREE, renderer, colors, variables, width, height }, kind) {
   scene.add(under);
   scene.add(under.target);
 
-  const camera = new THREE.OrthographicCamera(0, regionW, 0, -H, 1, 400);
+  const camera = new THREE.OrthographicCamera(0, W, 0, -regionH, 1, 400);
   camera.position.set(0, 0, 200);
   return { scene, camera };
 }
 
+// 200 dpi is 7.876 px per mm. The strip is a 296 px (37.6 mm) slice of the page body that the CSS
+// repeats down the page at its own size; the foot is the 24 mm (189 px) bottom of the last page.
 export default {
   cover: {
     width: 1654,
@@ -319,10 +295,17 @@ export default {
     draw: (args) => drawPage(args, 'cover'),
   },
   strip: {
-    width: 599,
-    height: 2339,
+    width: 1654,
+    height: 296,
     format: 'jpeg',
     as: 'background',
     draw: (args) => drawPage(args, 'strip'),
+  },
+  foot: {
+    width: 1654,
+    height: 189,
+    format: 'jpeg',
+    as: 'img',
+    draw: (args) => drawPage(args, 'foot'),
   },
 };
