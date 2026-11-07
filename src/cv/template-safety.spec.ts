@@ -10,6 +10,7 @@ import {
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { HandlebarsService } from './handlebars.service';
+import { injectScenes } from './scene-inject.util';
 import { UpdateCvCustomizationDto } from './dto/cv.dto';
 
 describe('findUnsafeMarkup', () => {
@@ -403,6 +404,36 @@ describe('sanitizeRenderedHtml', () => {
   });
 });
 
+describe('sanitizeRenderedHtml scene background style', () => {
+  const STYLE = '--scene:url(data:image/jpeg;base64,/9j/4AAQSkZJRg==)';
+
+  it('keeps the exact background style on a data-scene element', () => {
+    const out = sanitizeRenderedHtml(
+      `<div data-scene="bg" style="${STYLE}">x</div>`,
+    );
+    expect(out).toContain(`style="${STYLE}"`);
+  });
+
+  it('removes the same style on an element without data-scene', () => {
+    const out = sanitizeRenderedHtml(`<div style="${STYLE}">x</div>`);
+    expect(out).not.toContain('style=');
+  });
+
+  it('removes a scene style that points at a web address', () => {
+    const out = sanitizeRenderedHtml(
+      '<div data-scene="bg" style="--scene:url(https://x.test/a.png)">x</div>',
+    );
+    expect(out).not.toContain('style=');
+  });
+
+  it('removes a scene style followed by another declaration', () => {
+    const out = sanitizeRenderedHtml(
+      `<div data-scene="bg" style="${STYLE};background:url(https://x.test)">x</div>`,
+    );
+    expect(out).not.toContain('style=');
+  });
+});
+
 describe('HandlebarsService.compile sanitizes the render', () => {
   const service = new HandlebarsService();
 
@@ -419,6 +450,20 @@ describe('HandlebarsService.compile sanitizes the render', () => {
       a: 'hi',
     });
     expect(out).toBe('<p>hi</p>');
+  });
+
+  it('keeps the style an injected background scene spot gets', () => {
+    const url = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+    const html = injectScenes('<header data-scene="bg">{{name}}</header>', {
+      bg: { url, as: 'background' },
+    });
+
+    const out = service.compile(html, { name: 'Ann' });
+
+    expect(out).toContain(
+      `<header data-scene="bg" style="--scene:url(${url})">`,
+    );
+    expect(out).toContain('Ann');
   });
 
   it('keeps editable markers from joinArray', () => {

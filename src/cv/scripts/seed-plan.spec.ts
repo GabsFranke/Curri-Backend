@@ -141,6 +141,7 @@ describe('planTemplate', () => {
     expect(plan.action).toBe('create');
     expect(plan.create).toMatchObject({ seed_key: 'facet', name: 'Facet' });
     expect(plan.create).not.toHaveProperty('styleIds');
+    expect(plan.create).toMatchObject({ scene_js: null });
     expect(plan.missingStyleIds).toEqual(['modern']);
     expect(plan.unknownStyleIds).toEqual(['nope']);
   });
@@ -193,6 +194,7 @@ describe('planTemplate', () => {
       },
       'style_variables',
     ],
+    ['a scene file', { scene_js: 'export default {};' }, 'scene_js'],
   ])(
     'treats %s as a design change that empties the images and the check',
     (_n, over, field) => {

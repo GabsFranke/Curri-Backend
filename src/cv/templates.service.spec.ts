@@ -850,3 +850,85 @@ describe('TemplatesService previews', () => {
     });
   });
 });
+
+describe('TemplatesService composeTemplate scenes', () => {
+  const PNG = 'data:image/png;base64,AAAA';
+  const BAKED = { url: PNG, as: 'img' as const };
+  const composedOf = () => ({
+    html: '<div data-scene="hero"></div>',
+    css: '',
+    variables: { colors: { accent: '#fff' } },
+    scene_js: 'export default {}',
+    metadata: { emptySections: [], undefinedVariables: [] },
+  });
+
+  const build = (composed: object, bake: jest.Mock) => {
+    const logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
+    const composition = {
+      composeTemplate: jest.fn(() => Promise.resolve(composed)),
+    };
+    const service = new TemplatesService(
+      {} as never,
+      {} as never,
+      {} as never,
+      logger as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      composition as never,
+      {} as never,
+      {} as never,
+      { bake } as never,
+    );
+    return { service, logger };
+  };
+
+  it('puts the baked picture into the html, baked from the style variables', async () => {
+    const bake = jest.fn(() => Promise.resolve({ hero: BAKED }));
+    const composed = composedOf();
+    const { service } = build(composed, bake);
+
+    const result = await service.composeTemplate('t1');
+
+    expect(bake).toHaveBeenCalledWith('export default {}', composed.variables);
+    expect(result.html).toContain(
+      '<div data-scene="hero"><img class="cv-scene"',
+    );
+    expect(result.html).toContain(`src="${PNG}"`);
+  });
+
+  it('does not change the composed object the composition service returned', async () => {
+    const composed = composedOf();
+    const bake = jest.fn(() => Promise.resolve({ hero: BAKED }));
+    const { service } = build(composed, bake);
+
+    const result = await service.composeTemplate('t1');
+
+    expect(result).not.toBe(composed);
+    expect(composed.html).toBe('<div data-scene="hero"></div>');
+  });
+
+  it('returns the html as it was, and warns, when the bake fails', async () => {
+    const composed = composedOf();
+    const bake = jest.fn(() => Promise.reject(new Error('no gl\nstack line')));
+    const { service, logger } = build(composed, bake);
+
+    const result = await service.composeTemplate('t1');
+
+    expect(result.html).toBe(composed.html);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('no gl'));
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.not.stringContaining('stack line'),
+    );
+  });
+
+  it('does not bake a template without a scene file', async () => {
+    const bake = jest.fn();
+    const { service } = build({ ...composedOf(), scene_js: null }, bake);
+
+    const result = await service.composeTemplate('t1');
+
+    expect(bake).not.toHaveBeenCalled();
+    expect(result.html).toBe('<div data-scene="hero"></div>');
+  });
+});

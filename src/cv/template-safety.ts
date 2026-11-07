@@ -770,6 +770,14 @@ const IMAGE_DATA_URL = /^data:image\/(jpeg|png|webp|gif|svg\+xml)[;,]/i;
 // `\75rl(`, so the check needs no CSS decoding here.
 const UNSAFE_INLINE_STYLE = /[<>{}@\\]|\/\*|url\(|image-set\(|expression\(/i;
 
+/**
+ * The only inline style with url() that may reach a rendered page: the baked
+ * picture of a background scene spot (see scene-inject.util.ts), on an element
+ * marked data-scene, and nothing else in the value.
+ */
+const SCENE_BACKGROUND_STYLE =
+  /^--scene:url\(data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}\)$/;
+
 /** The one rule for an inline style, used when saving and when rendering. */
 export const isUnsafeInlineStyle = (style: string): boolean =>
   UNSAFE_INLINE_STYLE.test(style);
@@ -867,7 +875,14 @@ export function sanitizeRenderedHtml(html: string): string {
         return { tagName, attribs };
       },
       '*': (tagName, attribs) => {
-        if (attribs.style && isUnsafeInlineStyle(attribs.style)) {
+        if (
+          attribs.style &&
+          isUnsafeInlineStyle(attribs.style) &&
+          !(
+            attribs['data-scene'] !== undefined &&
+            SCENE_BACKGROUND_STYLE.test(attribs.style)
+          )
+        ) {
           delete attribs.style;
         }
         for (const name of SVG_PAINT_ATTRIBUTES) {
