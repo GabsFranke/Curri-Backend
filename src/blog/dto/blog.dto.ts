@@ -79,7 +79,7 @@ export class BlogImageInputDto {
   height: number;
 }
 
-/** The `post` field of `POST /blog/posts`, a JSON string. */
+/** The `post` field of `POST /blog/posts` and `PUT /blog/posts/:slug`, a JSON string. */
 export class CreateBlogPostDto {
   @IsString()
   @MaxLength(BLOG_SLUG_MAX_LENGTH)

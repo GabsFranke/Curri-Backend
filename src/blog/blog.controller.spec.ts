@@ -1,5 +1,6 @@
 import {
   BadGatewayException,
+  BadRequestException,
   ConflictException,
   INestApplication,
   NotFoundException,
@@ -31,7 +32,7 @@ const POST = {
   title: 'Tailor a CV',
   description: 'How to tailor a CV.',
   excerpt: 'A short guide.',
-  bodyMarkdown: '![The editor](images/editor.png)',
+  bodyMarkdown: 'Pick the job first, then the CV.',
   coverImage: 'editor.png',
   images: [{ file: 'editor.png', alt: 'The editor', width: 1440, height: 900 }],
 };
@@ -43,6 +44,7 @@ type BlogServiceMock = {
   get: jest.Mock;
   imageLocation: jest.Mock;
   create: jest.Mock;
+  update: jest.Mock;
   remove: jest.Mock;
 };
 
@@ -110,6 +112,9 @@ describe('BlogController (HTTP)', () => {
       get: jest.fn(),
       imageLocation: jest.fn(),
       create: jest
+        .fn()
+        .mockResolvedValue({ slug: 'tailor-a-cv', url: '/blog/tailor-a-cv' }),
+      update: jest
         .fn()
         .mockResolvedValue({ slug: 'tailor-a-cv', url: '/blog/tailor-a-cv' }),
       remove: jest.fn().mockResolvedValue(undefined),
@@ -333,6 +338,103 @@ describe('BlogController (HTTP)', () => {
       blogService.create.mockRejectedValue(new ConflictException());
 
       await publish().expect(409);
+    });
+  });
+
+  describe('PUT /blog/posts/:slug', () => {
+    const replace = (
+      post: unknown = POST,
+      auth = `Bearer ${KEY}`,
+      slug = 'tailor-a-cv',
+    ) =>
+      request(server())
+        .put(`/api/v1/blog/posts/${slug}`)
+        .set('Authorization', auth)
+        .field('post', typeof post === 'string' ? post : JSON.stringify(post))
+        .attach('images', PNG, {
+          filename: 'editor.png',
+          contentType: 'image/png',
+        });
+
+    it('replaces with the key: 200 and the post URL', async () => {
+      const res = await replace().expect(200);
+
+      expect(res.body).toEqual({
+        slug: 'tailor-a-cv',
+        url: '/blog/tailor-a-cv',
+      });
+      const [slug, post, files] = blogService.update.mock.calls[0];
+      expect(slug).toBe('tailor-a-cv');
+      expect(post).toEqual(POST);
+      expect(files).toHaveLength(1);
+      expect(files[0]).toMatchObject({
+        fieldname: 'images',
+        originalname: 'editor.png',
+        mimetype: 'image/png',
+        size: PNG.length,
+      });
+      expect(Buffer.compare(files[0].buffer, PNG)).toBe(0);
+      expect(blogService.create).not.toHaveBeenCalled();
+    });
+
+    it("leaves the slug check to the service: the URL's slug and the post go as sent", async () => {
+      await replace(POST, `Bearer ${KEY}`, 'another-post').expect(200);
+
+      expect(blogService.update).toHaveBeenCalledWith(
+        'another-post',
+        POST,
+        expect.any(Array),
+      );
+    });
+
+    it('answers 401 without the header, with another scheme, a wrong key or while the key is unset', async () => {
+      await request(server())
+        .put('/api/v1/blog/posts/tailor-a-cv')
+        .field('post', JSON.stringify(POST))
+        .expect(401);
+      await replace(POST, `Basic ${KEY}`).expect(401);
+      await replace(POST, 'Bearer wrong-key').expect(401);
+      publishKey = undefined;
+      await replace().expect(401);
+
+      expect(blogService.update).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 for a missing, malformed or invalid post field', async () => {
+      await request(server())
+        .put('/api/v1/blog/posts/tailor-a-cv')
+        .set('Authorization', `Bearer ${KEY}`)
+        .attach('images', PNG, 'editor.png')
+        .expect(400);
+      await replace('{not json').expect(400);
+      await replace({ ...POST, title: '' }).expect(400);
+
+      expect(blogService.update).not.toHaveBeenCalled();
+    });
+
+    it('answers 400, not 413, for an image over 5 MB', async () => {
+      const res = await request(server())
+        .put('/api/v1/blog/posts/tailor-a-cv')
+        .set('Authorization', `Bearer ${KEY}`)
+        .field('post', JSON.stringify(POST))
+        .attach('images', Buffer.alloc(5 * 1024 * 1024 + 1), {
+          filename: 'editor.png',
+          contentType: 'image/png',
+        })
+        .expect(400);
+
+      expect(res.body.message).toMatchObject({
+        message: 'Each image must be at most 5 MB',
+      });
+      expect(blogService.update).not.toHaveBeenCalled();
+    });
+
+    it("passes the service's 400 and 404 through", async () => {
+      blogService.update.mockRejectedValueOnce(new BadRequestException());
+      await replace().expect(400);
+
+      blogService.update.mockRejectedValueOnce(new NotFoundException());
+      await replace().expect(404);
     });
   });
 

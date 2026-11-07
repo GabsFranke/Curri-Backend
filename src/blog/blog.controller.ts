@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Put,
   Query,
   Res,
   UploadedFiles,
@@ -167,6 +168,37 @@ export class BlogController {
   ): Promise<PublishedBlogPost> {
     const post = await parseBlogPostField(postField);
     return this.blogService.create(post, files ?? []);
+  }
+
+  /**
+   * Replaces a post, sent as `create` takes it: the `post` field, whose
+   * slug must be the URL's, and one `images` part per image, every image
+   * uploaded again. The post keeps its URL, `publishedAt` and stored report.
+   */
+  @Put('posts/:slug')
+  @UseGuards(BlogPublishKeyGuard)
+  @UseInterceptors(
+    ImageTooLargeInterceptor,
+    FilesInterceptor('images', BLOG_MAX_IMAGES, {
+      limits: { fileSize: BLOG_MAX_IMAGE_BYTES },
+    }),
+  )
+  @ApiBearerAuth()
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Replace a blog post and its images' })
+  @ApiOkResponse({ description: '{ slug, url }' })
+  @ApiBadRequestResponse({
+    description: "Invalid post or images, or a slug other than the URL's",
+  })
+  @ApiUnauthorizedResponse({ description: 'Missing or wrong key' })
+  @ApiNotFoundResponse({ description: 'No post with that slug' })
+  async update(
+    @Param('slug') slug: string,
+    @Body('post') postField: unknown,
+    @UploadedFiles() files: Express.Multer.File[] | undefined,
+  ): Promise<PublishedBlogPost> {
+    const post = await parseBlogPostField(postField);
+    return this.blogService.update(slug, post, files ?? []);
   }
 
   @Post('posts/:slug/report')

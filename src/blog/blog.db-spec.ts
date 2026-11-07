@@ -3,8 +3,10 @@
  * images written in one go and read back, the list's order and total, the
  * search (every word, in any field, any case), a post's previous and next
  * (ties by id), the image lookup by post, two publishes racing for one
- * slug (one 409, its files deleted, the winner's kept) and a delete taking
- * the image rows with it (cascade).
+ * slug (one 409, its files deleted, the winner's kept), an update replacing
+ * a post's fields and images but keeping its publish date and report, two
+ * updates of one post at once (only the last one's files kept) and a delete
+ * taking the image rows with it (cascade).
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -79,7 +81,7 @@ const post = (slug: string, title = `Post ${slug}`): CreateBlogPostDto => ({
   title,
   description: `About ${slug}`,
   excerpt: `Excerpt of ${slug}`,
-  bodyMarkdown: '![Cover](images/cover.png)\n\n![Shot](images/shot.png)',
+  bodyMarkdown: 'Intro\n\n![Shot](images/shot.png)',
   coverImage: 'cover.png',
   images: [
     { file: 'cover.png', alt: 'The cover', width: 1440, height: 900 },
@@ -104,6 +106,21 @@ describe('Blog on a real database (5899)', () => {
     config,
     logger,
   );
+  const reports = new BlogReportService(
+    prisma as unknown as PrismaService,
+    {
+      sendGenericEmail: jest.fn().mockResolvedValue({}),
+    } as unknown as EmailService,
+    {
+      get: (name: string) =>
+        name === 'BLOG_REPORT_EMAIL' ? 'owner@example.test' : undefined,
+    } as unknown as ConfigService,
+    {
+      log: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+    } as unknown as LoggerService,
+  );
 
   const cleanUp = () =>
     prisma.blogPost.deleteMany({
@@ -124,7 +141,7 @@ describe('Blog on a real database (5899)', () => {
       slug,
       coverImageUrl: `/blog/images/${slug}/cover.png`,
       coverImageAlt: 'The cover',
-      bodyMarkdown: `![Cover](/blog/images/${slug}/cover.png)\n\n![Shot](/blog/images/${slug}/shot.png)`,
+      bodyMarkdown: `Intro\n\n![Shot](/blog/images/${slug}/shot.png)`,
       images: [
         {
           url: `/blog/images/${slug}/cover.png`,
@@ -352,6 +369,146 @@ describe('Blog on a real database (5899)', () => {
     }
   });
 
+  /** A post's id, dates, report and image rows, as stored. */
+  const stored = (slug: string) =>
+    prisma.blogPost.findUniqueOrThrow({
+      where: { slug },
+      select: {
+        id: true,
+        title: true,
+        body_markdown: true,
+        published_at: true,
+        updated_at: true,
+        report_markdown: true,
+        reported_at: true,
+        images: {
+          select: { file_name: true, alt: true, storage_key: true },
+          orderBy: { file_name: 'asc' },
+        },
+      },
+    });
+
+  const paths = (images: { storage_key: string }[]) =>
+    images.map((image) => storage.getPathFromUrl(image.storage_key));
+
+  it('replaces a post and its images, keeping its URL, publish date and report, and deletes the old files', async () => {
+    const slug = `${SLUG_PREFIX}-update`;
+    await service.create(post(slug), [file('cover.png'), file('shot.png')]);
+    await reports.send(slug, '# Report on the publish');
+    const before = await stored(slug);
+
+    await expect(
+      service.update(
+        slug,
+        {
+          ...post(slug, 'Updated title'),
+          bodyMarkdown: 'New intro\n\n![A new shot](images/new-shot.png)',
+          images: [
+            {
+              file: 'cover.png',
+              alt: 'The new cover',
+              width: 1200,
+              height: 630,
+            },
+            {
+              file: 'new-shot.png',
+              alt: 'A new shot',
+              width: 640,
+              height: 480,
+            },
+          ],
+        },
+        [file('cover.png', 'new cover'), file('new-shot.png', 'new shot')],
+      ),
+    ).resolves.toEqual({ slug, url: `/blog/${slug}` });
+
+    const after = await stored(slug);
+    expect(after).toMatchObject({
+      id: before.id,
+      title: 'Updated title',
+      body_markdown: `New intro\n\n![A new shot](/blog/images/${slug}/new-shot.png)`,
+      published_at: before.published_at,
+      report_markdown: '# Report on the publish',
+      reported_at: before.reported_at,
+    });
+    expect(after.updated_at.getTime()).toBeGreaterThan(
+      before.updated_at.getTime(),
+    );
+    expect(after.images.map(({ file_name, alt }) => [file_name, alt])).toEqual([
+      ['cover.png', 'The new cover'],
+      ['new-shot.png', 'A new shot'],
+    ]);
+
+    const oldPaths = paths(before.images);
+    const newPaths = paths(after.images);
+    expect(oldPaths.some((path) => storage.files.has(path))).toBe(false);
+    expect(newPaths.map((path) => storage.files.get(path)?.toString())).toEqual(
+      ['new cover', 'new shot'],
+    );
+    const folder = (path: string) => path.slice(0, path.lastIndexOf('/'));
+    expect(folder(newPaths[0])).not.toBe(folder(oldPaths[0]));
+
+    await expect(service.get(slug)).resolves.toMatchObject({
+      coverImageUrl: `/blog/images/${slug}/cover.png`,
+      coverImageAlt: 'The new cover',
+    });
+    await expect(service.imageLocation(slug, 'shot.png')).rejects.toMatchObject(
+      { status: 404 },
+    );
+  });
+
+  it('replaces a post with one without images or cover', async () => {
+    const slug = `${SLUG_PREFIX}-update-bare`;
+    await service.create(post(slug), [file('cover.png'), file('shot.png')]);
+    const before = await stored(slug);
+
+    await service.update(
+      slug,
+      { ...post(slug), coverImage: null, images: [], bodyMarkdown: 'Text' },
+      [],
+    );
+
+    const after = await stored(slug);
+    expect(after.images).toEqual([]);
+    expect(paths(before.images).some((path) => storage.files.has(path))).toBe(
+      false,
+    );
+    await expect(service.get(slug)).resolves.toMatchObject({
+      bodyMarkdown: 'Text',
+      coverImageUrl: null,
+      images: [],
+    });
+  });
+
+  it('lets two updates of one post at once keep only the files of the last one', async () => {
+    const slug = `${SLUG_PREFIX}-update-race`;
+    await service.create(post(slug), [
+      file('cover.png', 'first'),
+      file('shot.png', 'first'),
+    ]);
+
+    await Promise.all(
+      ['second', 'third'].map((title) =>
+        service.update(slug, post(slug, title), [
+          file('cover.png', title),
+          file('shot.png', title),
+        ]),
+      ),
+    );
+
+    // The second update to take the post row read the rows the first one
+    // wrote, so it deleted that one's files, and nothing is left over.
+    const last = await stored(slug);
+    const live = paths(last.images).sort();
+    const kept = [...storage.files.keys()]
+      .filter((path) => path.startsWith(`blog/${slug}/`))
+      .sort();
+    expect(kept).toEqual(live);
+    for (const path of live) {
+      expect(storage.files.get(path)?.toString()).toBe(last.title);
+    }
+  });
+
   it('deletes a post with its image rows and files', async () => {
     const slug = `${SLUG_PREFIX}-delete`;
     await service.create(post(slug), [file('cover.png'), file('shot.png')]);
@@ -373,21 +530,6 @@ describe('Blog on a real database (5899)', () => {
   });
 
   it('keeps each report with its post and lists them newest first, a resent one replacing the old', async () => {
-    const reports = new BlogReportService(
-      prisma as unknown as PrismaService,
-      {
-        sendGenericEmail: jest.fn().mockResolvedValue({}),
-      } as unknown as EmailService,
-      {
-        get: (name: string) =>
-          name === 'BLOG_REPORT_EMAIL' ? 'owner@example.test' : undefined,
-      } as unknown as ConfigService,
-      {
-        log: jest.fn(),
-        warn: jest.fn(),
-        error: jest.fn(),
-      } as unknown as LoggerService,
-    );
     const [first, second, silent] = ['first', 'second', 'silent'].map(
       (name) => `${SLUG_PREFIX}-report-${name}`,
     );
@@ -399,8 +541,9 @@ describe('Blog on a real database (5899)', () => {
     await reports.send(second, '# Second report');
     await reports.send(first, '# First report, sent again');
 
+    // The update test keeps a report too.
     const ours = (await reports.list(50)).items.filter((item) =>
-      item.slug.startsWith(SLUG_PREFIX),
+      item.slug.startsWith(`${SLUG_PREFIX}-report-`),
     );
     expect(ours.map((item) => [item.slug, item.markdown])).toEqual([
       [first, '# First report, sent again'],
