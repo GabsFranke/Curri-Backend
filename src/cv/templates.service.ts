@@ -5,6 +5,7 @@ import {
   UnprocessableEntityException,
   ForbiddenException,
   Inject,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
@@ -48,6 +49,8 @@ import { StyleGenerationService } from './style-generation.service';
 import type { StyleVariables } from 'src/cv/style-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { HandlebarsService } from './handlebars.service';
+import { SceneBakeService } from './scene-bake.service';
+import { injectScenes } from './scene-inject.util';
 import { summarizeCheck } from './template-check.util';
 import { UserPhotoService, withPhoto } from './user-photo.service';
 import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
@@ -128,6 +131,7 @@ export class TemplatesService {
     private readonly userPhotoService: UserPhotoService,
     @Inject(forwardRef(() => TEMPLATE_IMAGE_QUEUE))
     private readonly imageQueue: TemplateImageQueue,
+    @Optional() private readonly sceneBake?: SceneBakeService,
   ) {}
 
   async getTemplateById(templateId: string): Promise<DetailedTemplateDto> {
@@ -1149,7 +1153,7 @@ export class TemplatesService {
       const composed =
         await this.templateCompositionService.composeTemplate(templateId);
       this.logger.log(`Successfully composed template ${templateId}`);
-      return composed;
+      return await this.withScenes(composed);
     } catch (error) {
       if (
         error instanceof NotFoundException ||
@@ -1161,6 +1165,28 @@ export class TemplatesService {
         `Error composing template: ${(error as Error).message}`,
       );
       throw new BadRequestException('Failed to compose template');
+    }
+  }
+
+  /**
+   * The composed template with its scene pictures put in. The composed object
+   * is cached by the composition service, so it is copied, never changed. A
+   * scene that fails to bake leaves the page without its picture.
+   */
+  private async withScenes(
+    composed: ComposedTemplate,
+  ): Promise<ComposedTemplate> {
+    if (!composed.scene_js || !this.sceneBake) return composed;
+    try {
+      const images = await this.sceneBake.bake(
+        composed.scene_js,
+        composed.variables?.colors,
+      );
+      return { ...composed, html: injectScenes(composed.html, images) };
+    } catch (error) {
+      const first = ((error as Error)?.message ?? String(error)).split('\n')[0];
+      this.logger.warn(`Scene bake failed, rendering without it: ${first}`);
+      return composed;
     }
   }
 

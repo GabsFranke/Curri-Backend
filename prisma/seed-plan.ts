@@ -28,6 +28,7 @@ export interface TemplateSeed {
   global_css: string;
   section_css: Record<string, string>;
   style_variables: Prisma.InputJsonValue;
+  scene_js?: string | null;
   has_photo_spot: boolean;
   is_public: boolean;
   styleIds: string[];
@@ -43,6 +44,7 @@ export interface ExistingTemplate {
   global_css: string;
   section_css: unknown;
   style_variables: unknown;
+  scene_js?: string | null;
   has_photo_spot: boolean;
   is_public: boolean;
   styleRelations: Array<{ style_id: string }>;
@@ -55,6 +57,7 @@ const DESIGN_FIELDS = [
   'global_css',
   'section_css',
   'style_variables',
+  'scene_js',
 ] as const;
 const OTHER_FIELDS = [
   'name',
@@ -69,6 +72,7 @@ const OTHER_FIELDS = [
  * ending LF (the same seed checked out on Windows has CRLF).
  */
 function canonical(value: unknown): unknown {
+  if (value === undefined) return null;
   if (typeof value === 'string') return value.replace(/\r\n/g, '\n');
   if (Array.isArray(value)) return value.map(canonical);
   if (value !== null && typeof value === 'object') {
@@ -147,7 +151,10 @@ export function planTemplate(
 
   if (!existing) {
     // The style ids are relations, written after the row
-    const row: Record<string, unknown> = { ...seed };
+    const row: Record<string, unknown> = {
+      ...seed,
+      scene_js: seed.scene_js ?? null,
+    };
     delete row.styleIds;
     return {
       action: 'create',
@@ -169,7 +176,7 @@ export function planTemplate(
   );
 
   const update: Record<string, unknown> = {};
-  for (const field of changed) update[field] = seed[field];
+  for (const field of changed) update[field] = seed[field] ?? null;
   if (designChanged) {
     update.preview_pages = Prisma.DbNull;
     update.check_report = Prisma.DbNull;
@@ -290,6 +297,7 @@ export async function seedTemplates(
       global_css: true,
       section_css: true,
       style_variables: true,
+      scene_js: true,
       has_photo_spot: true,
       is_public: true,
       styleRelations: { select: { style_id: true } },

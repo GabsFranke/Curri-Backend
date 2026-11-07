@@ -10,6 +10,7 @@ import { PublicTemplatesService } from './public-templates.service';
 import { TemplateRepository } from './repositories/template.repository';
 import { PdfGenerationService } from './pdf-generation.service';
 import { BrowserPoolService } from './browser-pool.service';
+import { SceneBakeService } from './scene-bake.service';
 import { StyleGenerationService } from './style-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
@@ -69,6 +70,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     { provide: TEMPLATE_IMAGE_QUEUE, useExisting: ThumbnailDebounceService },
     TemplateRepository,
     BrowserPoolService,
+    SceneBakeService,
     PdfGenerationService,
     StyleGenerationService,
     ThumbnailGenerationService,

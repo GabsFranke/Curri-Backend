@@ -68,6 +68,8 @@ export interface ComposedTemplate {
   html: string;
   css: string;
   variables: StyleVariables;
+  /** The template's three.js scene file, if it has one. */
+  scene_js?: string | null;
   metadata: {
     emptySections: string[];
     undefinedVariables: string[];
@@ -173,6 +175,7 @@ export class TemplateCompositionService {
       html,
       css,
       variables: styleVariables,
+      scene_js: template.scene_js ?? null,
       metadata: {
         emptySections,
         undefinedVariables: validation.errors
