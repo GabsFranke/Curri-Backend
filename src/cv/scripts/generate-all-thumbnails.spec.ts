@@ -7,6 +7,7 @@ import { TaskEventLogService } from '../../task-management/task-event-log.servic
 import { CvFacetBackfillService } from '../cv-facet-backfill.service';
 import { CvService } from '../cv.service';
 import { ScheduledCleanupService } from '../scheduled-cleanup.service';
+import { TemplatePreviewService } from '../template-preview.service';
 import { TEMPLATE_IMAGE_QUEUE } from '../template-thumbnail.store';
 import { TemplatesService } from '../templates.service';
 import { ThumbnailDebounceService } from '../thumbnail-debounce.service';
@@ -97,8 +98,10 @@ describe('runThumbnailScript', () => {
   const findCvs = jest.fn();
   const generateTemplate = jest.fn();
   const generateCv = jest.fn();
+  const generatePages = jest.fn();
 
   beforeEach(() => {
+    generatePages.mockReset();
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -119,6 +122,10 @@ describe('runThumbnailScript', () => {
             },
           ],
           [TemplatesService, { generateAndUploadThumbnail: generateTemplate }],
+          [
+            TemplatePreviewService,
+            { generateAndStorePageImages: generatePages },
+          ],
           [CvService, { generateCvThumbnail: generateCv }],
         ]);
         return Promise.resolve({
@@ -160,11 +167,35 @@ describe('runThumbnailScript', () => {
 
   it('exits 0 when every template already has a thumbnail', async () => {
     findTemplates.mockResolvedValue([
-      { id: 't1', name: 'One', preview_image_url: 'k' },
+      { id: 't1', name: 'One', preview_image_url: 'k', preview_pages: ['p'] },
     ]);
 
     expect(await run()).toBe(0);
     expect(generateTemplate).not.toHaveBeenCalled();
+  });
+
+  it('skips a template with a card and page images, and prints no line for it', async () => {
+    findTemplates.mockResolvedValue([
+      { id: 't1', name: 'One', preview_image_url: 'k', preview_pages: ['p'] },
+    ]);
+
+    await run();
+
+    expect(generateTemplate).not.toHaveBeenCalled();
+    expect(generatePages).not.toHaveBeenCalled();
+    const printed = (console.log as jest.Mock).mock.calls.flat().join('\n');
+    expect(printed).not.toContain('Skipping');
+    expect(printed).toContain('Skipped (already exists): 1');
+  });
+
+  it('draws a template that has a card but no page images (a seed whose design changed)', async () => {
+    findTemplates.mockResolvedValue([
+      { id: 't1', name: 'One', preview_image_url: 'k', preview_pages: null },
+    ]);
+
+    expect(await run()).toBe(0);
+    expect(generateTemplate).toHaveBeenCalledWith('t1');
+    expect(generatePages).toHaveBeenCalledWith('t1');
   });
 
   it('exits 1 when a CV thumbnail fails', async () => {

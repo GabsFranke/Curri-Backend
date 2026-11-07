@@ -67,6 +67,7 @@ Metadata holds facts about an item that are not printed on the CV but drive sear
 
 - Take facts only from what the item or the user actually says or clearly shows. Do not pad.
 - Use arrays for several values under one key (`"skills": ["Python", "Docker"]`). Never repeat a key.
+- Keep each value a single value or a flat list, even when the source data is nested: the user can edit those on the profile page, and anything nested shows read-only there.
 - Name a framework's base technology too: Next.js also lists React, NestJS and Express list Node.js, Django lists Python, so a job asking for React still finds the item.
 - Soft skills and qualities count when the text states them or shows them ("mentored two juniors" shows mentoring); do not add flattering traits with no basis.
 - When you write highlights, include `evidence` for the ones that show skills or prove a number, pointing at the highlight by 0-based index. If you replace highlights, check evidence still points at the right ones.

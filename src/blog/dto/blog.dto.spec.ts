@@ -13,7 +13,7 @@ const validPost = () => ({
   title: 'How to tailor a CV',
   description: 'Tailor a CV to a job in five minutes.',
   excerpt: 'A short guide.',
-  bodyMarkdown: '# Tailoring\n\n![Editor](images/cover.webp)',
+  bodyMarkdown: '# Tailoring\n\nPick the job first.',
   coverImage: 'cover.webp',
   images: [{ file: 'cover.webp', alt: 'The editor', width: 1440, height: 900 }],
 });

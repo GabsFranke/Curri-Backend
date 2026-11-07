@@ -203,9 +203,6 @@ async function generateAllThumbnails(): Promise<number> {
           template.preview_pages !== null &&
           !forceRegenerate
         ) {
-          log.info(
-            `⏭️  Skipping ${template.name} (${template.id}) - thumbnail and page images already exist`,
-          );
           skippedCount++;
           continue;
         }

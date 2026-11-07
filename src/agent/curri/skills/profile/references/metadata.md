@@ -6,7 +6,7 @@ Metadata is an object on an item. It is not printed on the CV. It feeds search a
 - `technologies`: string array. Languages, frameworks, databases, platforms, tools. Specific names: "PostgreSQL" not "database", "AWS Lambda" not "cloud".
 - `skills`: string array. What the person did or is good at: "Team leadership", "System design", "Mentoring".
 - `evidence`: list of `{ "highlight": <0-based index>, "skills": ["..."], "metric": "<optional>" }`. One entry per highlight that shows skills or proves a number. `metric` is the number the highlight proves, short ("40% faster deploys"), and only present when the highlight contains a number. Entries pointing past the item's highlights are dropped with a note in the tool result.
-- Any other key is allowed with any JSON value: `languages`, `experience_level`, `team_size`, `gpa`, `qualities`.
+- Any other key is allowed: `languages`, `experience_level`, `team_size`, `gpa`, `qualities`. Keep its value a single value or a flat list, such as `"languages": ["English (C2)"]`. The tools accept nested objects, but the profile page shows them read-only.
 - About Me also takes `details`: a short list of `{ key, value }` such as `{ "key": "Work authorization", "value": "EU citizen" }`. It is stored as plain keys; sending `{ "Notice period": "30 days" }` as a plain key is equivalent.
 
 ## Rules that the tools enforce or assume

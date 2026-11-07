@@ -88,12 +88,28 @@ interface UploadedImage {
   upload: Express.Multer.File;
 }
 
+/** The image rows of a post, each with the storage key its file got. */
+function imageRows(
+  images: UploadedImage[],
+  storageKeys: string[],
+): Prisma.BlogImageCreateWithoutPostInput[] {
+  return images.map(({ image, upload }, index) => ({
+    file_name: image.file,
+    storage_key: storageKeys[index],
+    content_type: upload.mimetype,
+    alt: image.alt,
+    width: image.width,
+    height: image.height,
+    bytes: upload.size,
+  }));
+}
+
 /** Prisma's unique constraint violation. */
 const isUniqueViolation = (error: unknown): boolean =>
   error instanceof Prisma.PrismaClientKnownRequestError &&
   error.code === 'P2002';
 
-/** Prisma's "record to delete does not exist". */
+/** Prisma's "record to update or delete does not exist". */
 const isMissingRecord = (error: unknown): boolean =>
   error instanceof Prisma.PrismaClientKnownRequestError &&
   error.code === 'P2025';
@@ -102,10 +118,10 @@ const postNotFound = (slug: string) =>
   new NotFoundException(`Blog post ${slug} not found`);
 
 /**
- * The public blog: posts with their images, published and deleted through
- * the key-protected routes. Images live in the storage service; the API
- * points at them through `/blog/images/<slug>/<file>`, which redirects to
- * the stored file.
+ * The public blog: posts with their images, published, replaced and deleted
+ * through the key-protected routes. Images live in the storage service;
+ * the API points at them through `/blog/images/<slug>/<file>`, which
+ * redirects to the stored file.
  */
 @Injectable()
 export class BlogService {
@@ -224,20 +240,7 @@ export class BlogService {
     post: CreateBlogPostDto,
     files: Express.Multer.File[],
   ): Promise<PublishedBlogPost> {
-    const images = this.matchUploads(post, files);
-    const listed = new Set(images.map(({ image }) => image.file));
-    const body = rewriteBlogImageRefs(post.bodyMarkdown, post.slug);
-    if (body.unresolved.length > 0) {
-      throw new BadRequestException(
-        `bodyMarkdown links to images it cannot serve: ${body.unresolved.join(', ')}. Reference each image as images/<file>, with <file> one of images`,
-      );
-    }
-    const unlisted = body.files.filter((file) => !listed.has(file));
-    if (unlisted.length > 0) {
-      throw new BadRequestException(
-        `bodyMarkdown references images not in images: ${unlisted.join(', ')}`,
-      );
-    }
+    const { images, markdown } = this.checkPost(post, files);
 
     const existing = await this.prisma.blogPost.findUnique({
       where: { slug: post.slug },
@@ -247,38 +250,17 @@ export class BlogService {
       throw duplicateSlug(post.slug);
     }
 
-    const folder = `blog/${post.slug}/${randomUUID()}`;
-    const storageKeys: string[] = [];
+    const storageKeys = await this.storeImages(post.slug, images);
     try {
-      for (const { image, upload } of images) {
-        const stored = await this.storage.upload(
-          upload.buffer,
-          `${folder}/${image.file}`,
-          upload.mimetype,
-          { cacheControl: BLOG_IMAGE_CACHE_CONTROL },
-        );
-        storageKeys.push(stored.url);
-      }
-
       await this.prisma.blogPost.create({
         data: {
           slug: post.slug,
           title: post.title,
           description: post.description,
           excerpt: post.excerpt,
-          body_markdown: body.markdown,
+          body_markdown: markdown,
           cover_image_file: post.coverImage ?? null,
-          images: {
-            create: images.map(({ image, upload }, index) => ({
-              file_name: image.file,
-              storage_key: storageKeys[index],
-              content_type: upload.mimetype,
-              alt: image.alt,
-              width: image.width,
-              height: image.height,
-              bytes: upload.size,
-            })),
-          },
+          images: { create: imageRows(images, storageKeys) },
         },
       });
     } catch (error) {
@@ -293,6 +275,88 @@ export class BlogService {
       `Published blog post ${post.slug} with ${images.length} images`,
     );
     return { slug: post.slug, url: blogPostUrl(post.slug) };
+  }
+
+  /**
+   * Replaces a post, keeping its URL, `published_at` and the agent's stored
+   * report (`report_markdown`, `reported_at`), which a delete and a new
+   * publish would lose. Everything else comes from `post`, checked as
+   * `create` checks it: every image is uploaded again, to a folder of its
+   * own (`blog/<slug>/<upload id>/`), so the new files never overwrite the
+   * live ones.
+   *
+   * In one transaction, the post row is updated first, then the old image
+   * rows are read and deleted and the new ones written. Updating the row
+   * first takes its row lock: a second update of the same post waits there
+   * until this one commits, and then reads the rows this one wrote, so each
+   * update deletes the files of exactly the rows it replaced and none are
+   * left behind. When anything fails, the files just stored are deleted and
+   * the old ones stay.
+   *
+   * The old files are deleted only after the commit: until then the post
+   * still shows them, and a write that fails keeps them. A browser that
+   * cached the 50-minute image redirect to an old file almost always cached
+   * that file too (it may keep it an hour), so it shows the old image until
+   * the redirect expires rather than a broken one.
+   */
+  async update(
+    slug: string,
+    post: CreateBlogPostDto,
+    files: Express.Multer.File[],
+  ): Promise<PublishedBlogPost> {
+    if (post.slug !== slug) {
+      throw new BadRequestException(
+        `post.slug ${post.slug} does not match the URL's ${slug}: a post's slug cannot change`,
+      );
+    }
+    const { images, markdown } = this.checkPost(post, files);
+
+    const existing = await this.prisma.blogPost.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw postNotFound(slug);
+    }
+
+    const storageKeys = await this.storeImages(slug, images);
+    let replaced: string[];
+    try {
+      replaced = await this.prisma.$transaction(async (tx) => {
+        await tx.blogPost.update({
+          where: { id: existing.id },
+          data: {
+            title: post.title,
+            description: post.description,
+            excerpt: post.excerpt,
+            body_markdown: markdown,
+            cover_image_file: post.coverImage ?? null,
+          },
+        });
+        const old = await tx.blogImage.findMany({
+          where: { post_id: existing.id },
+          select: { storage_key: true },
+        });
+        await tx.blogImage.deleteMany({ where: { post_id: existing.id } });
+        await tx.blogImage.createMany({
+          data: imageRows(images, storageKeys).map((row) => ({
+            ...row,
+            post_id: existing.id,
+          })),
+        });
+        return old.map((image) => image.storage_key);
+      });
+    } catch (error) {
+      await this.deleteFiles(storageKeys, slug);
+      if (isMissingRecord(error)) {
+        throw postNotFound(slug);
+      }
+      throw error;
+    }
+
+    await this.deleteFiles(replaced, slug);
+    this.logger.log(`Updated blog post ${slug} with ${images.length} images`);
+    return { slug, url: blogPostUrl(slug) };
   }
 
   /** Deletes a post, its image rows (cascade) and then its stored files. */
@@ -317,6 +381,62 @@ export class BlogService {
       slug,
     );
     this.logger.log(`Deleted blog post ${slug}`);
+  }
+
+  /**
+   * The checks `create` and `update` run before anything is stored. Returns
+   * each listed image with its upload ({@link matchUploads}) and the body
+   * with its image targets rewritten. Throws a 400 for a body that links to
+   * an image it cannot serve or one not in `images`.
+   */
+  private checkPost(
+    post: CreateBlogPostDto,
+    files: Express.Multer.File[],
+  ): { images: UploadedImage[]; markdown: string } {
+    const images = this.matchUploads(post, files);
+    const listed = new Set(images.map(({ image }) => image.file));
+    const body = rewriteBlogImageRefs(post.bodyMarkdown, post.slug);
+    if (body.unresolved.length > 0) {
+      throw new BadRequestException(
+        `bodyMarkdown links to images it cannot serve: ${body.unresolved.join(', ')}. Reference each image as images/<file>, with <file> one of images`,
+      );
+    }
+    const unlisted = body.files.filter((file) => !listed.has(file));
+    if (unlisted.length > 0) {
+      throw new BadRequestException(
+        `bodyMarkdown references images not in images: ${unlisted.join(', ')}`,
+      );
+    }
+    return { images, markdown: body.markdown };
+  }
+
+  /**
+   * Stores each image in a new folder (`blog/<slug>/<upload id>/`) and
+   * returns their storage keys, in the order of `images`. When an upload
+   * fails, the files already stored are deleted and the upload's error is
+   * rethrown.
+   */
+  private async storeImages(
+    slug: string,
+    images: UploadedImage[],
+  ): Promise<string[]> {
+    const folder = `blog/${slug}/${randomUUID()}`;
+    const storageKeys: string[] = [];
+    try {
+      for (const { image, upload } of images) {
+        const stored = await this.storage.upload(
+          upload.buffer,
+          `${folder}/${image.file}`,
+          upload.mimetype,
+          { cacheControl: BLOG_IMAGE_CACHE_CONTROL },
+        );
+        storageKeys.push(stored.url);
+      }
+    } catch (error) {
+      await this.deleteFiles(storageKeys, slug);
+      throw error;
+    }
+    return storageKeys;
   }
 
   /**
