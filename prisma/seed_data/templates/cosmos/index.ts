@@ -845,7 +845,7 @@ export const cosmosData = {
   seed_key: 'cosmos',
   name: 'Cosmos',
   description: `A CV set in deep space. A nebula with dark dust lanes, a star field and a ringed planet with a glowing atmosphere fill page 1, with the name, role and contact details as real text on the calm dark corner beside the planet. The sections sit on dark glass panels, a wide one for experience, education and projects and a narrow one for skills, languages, certifications and awards. Every later page stays in the same universe, and the last one ends on the glowing limb of a planet. Suits science, engineering, game, data and creative technology roles.`,
-  styleIds: ['3d', 'dark', 'glow'],
+  styleIds: ['3d', 'creative', 'dark', 'glow'],
 
   layout_html: layoutHtml,
   sections: sections,
