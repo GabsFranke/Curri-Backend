@@ -1,0 +1,53 @@
+.masthead {
+  text-align: center;
+  padding-bottom: var(--layout-spacing-header-bottom);
+}
+
+.masthead .name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-page-title);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+}
+
+.masthead .name::after {
+  content: "";
+  display: block;
+  width: var(--layout-sizes-ornament-length);
+  margin: var(--layout-spacing-below-name) auto 0;
+  border-top: var(--layout-sizes-rule) solid var(--colors-theme-accent);
+}
+
+.masthead .role {
+  margin-top: var(--layout-spacing-ornament-gap);
+  font-size: var(--typography-font-size-role);
+  letter-spacing: var(--typography-letter-spacing-role);
+  text-transform: uppercase;
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-theme-accent);
+}
+
+.masthead .contact-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: var(--layout-spacing-between-contact-items);
+  row-gap: var(--layout-spacing-between-contact-rows);
+  margin-top: var(--layout-spacing-ornament-gap);
+  font-size: var(--typography-font-size-contact);
+  color: var(--colors-text-subtle);
+}
+
+.masthead .link-key {
+  margin-right: 0.4em;
+  font-size: var(--typography-font-size-label);
+  letter-spacing: var(--typography-letter-spacing-label);
+  text-transform: uppercase;
+  color: var(--colors-text-headings);
+  font-weight: var(--typography-font-weight-emphasis);
+}
+
+.masthead .contact-row + .contact-row {
+  margin-top: var(--layout-spacing-between-contact-rows);
+}

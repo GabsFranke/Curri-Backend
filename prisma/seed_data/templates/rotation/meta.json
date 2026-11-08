@@ -1,0 +1,10 @@
+{
+  "name": "Rotation",
+  "description": "A single-column CV threaded on a vertical timeline: every date sits in a narrow gutter to the left of a thin spine, and each job, course or certificate hangs off it as a marked stop. Suits clinicians, nurses and anyone whose career is a clear sequence of posts and qualifications.",
+  "styleIds": [
+    "modern",
+    "line",
+    "clean",
+    "professional"
+  ]
+}

@@ -1,0 +1,16 @@
+<section class="sheet">
+  <h2 class="sheet-bar">{{section_metadata.publications.title}}</h2>
+  {{#each publications as |pub|}}
+  <div class="row publication-item">
+    <div class="cell-label">
+      {{#if pub.publication_date}}<span class="label-date">{{formatDate pub.publication_date}}</span>{{/if}}
+    </div>
+    <div class="cell-body">
+      <h3 class="item-title">{{pub.title}}</h3>
+      {{#if pub.publisher_or_conference}}<p class="item-sub"><span class="part">{{pub.publisher_or_conference}}</span></p>{{/if}}
+      {{#if pub.description}}<p class="item-text">{{pub.description}}</p>{{/if}}
+      {{#if pub.url}}<a class="item-link" href="{{pub.url}}">{{pub.url}}</a>{{/if}}
+    </div>
+  </div>
+  {{/each}}
+</section>

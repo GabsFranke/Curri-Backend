@@ -1,0 +1,15 @@
+<section class="sn-section awards-section">
+  <h2 class="section-title">{{section_metadata.awards.title}}</h2>
+  {{#each awards as |award|}}
+    <div class="award-item sn-item sn-row">
+      <div class="sn-main">
+        <h3 class="item-title">{{award.name}}</h3>
+        {{#if award.awarding_body}}<p class="item-sub">{{award.awarding_body}}</p>{{/if}}
+        {{#if award.description}}<p class="item-text">{{award.description}}</p>{{/if}}
+      </div>
+      <div class="sn-note">
+        {{#if award.date_awarded}}<div class="note-when">{{formatDate award.date_awarded}}</div>{{/if}}
+      </div>
+    </div>
+  {{/each}}
+</section>

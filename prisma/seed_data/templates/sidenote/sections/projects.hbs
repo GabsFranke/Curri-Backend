@@ -1,0 +1,19 @@
+<section class="sn-section projects-section">
+  <h2 class="section-title">{{section_metadata.projects.title}}</h2>
+  {{#each projects as |project|}}
+    <div class="project-item sn-item sn-row">
+      <div class="sn-main">
+        <h3 class="item-title">{{project.project_name}}</h3>
+        {{#if project.role}}<p class="item-sub">{{project.role}}</p>{{/if}}
+        {{#if project.description}}<p class="item-text">{{project.description}}</p>{{/if}}
+        {{#if project.highlights}}<ul class="item-list">{{#each project.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+        {{#if project.technologies_used}}<p class="item-text tech inline-list">{{#each project.technologies_used}}<span>{{this}}</span>{{/each}}</p>{{/if}}
+      </div>
+      <div class="sn-note">
+        {{#if (or project.start_date project.end_date)}}<div class="note-when">{{#if project.start_date}}<span>{{formatDate project.start_date}}</span>{{/if}}{{#if (and project.start_date project.end_date)}}&nbsp;&ndash; {{/if}}{{#if project.end_date}}<span>{{formatDate project.end_date}}</span>{{/if}}</div>{{/if}}
+        {{#if project.project_url}}<div><a href="{{project.project_url}}">{{project.project_url}}</a></div>{{/if}}
+        {{#if project.repository_url}}<div><a href="{{project.repository_url}}">{{project.repository_url}}</a></div>{{/if}}
+      </div>
+    </div>
+  {{/each}}
+</section>

@@ -1,0 +1,7 @@
+.rotation .skills-summary { margin-bottom: var(--layout-margins-between-items); }
+.rotation .skills .stop { margin-bottom: var(--layout-spacing-skill-gap); }
+.rotation .skills .stop:last-child { margin-bottom: 0; }
+.rotation .skills .stop::before { top: 0.4em; }
+.rotation .cat-name { font-weight: var(--typography-font-weight-item-title); color: var(--colors-text-headings); }
+.rotation .cat-name::after { content: ":\0020"; }
+.rotation .skill + .skill::before { content: "\00a0\00b7\0020"; color: var(--colors-theme-accent); }

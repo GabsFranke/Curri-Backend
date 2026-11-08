@@ -1,0 +1,14 @@
+<section class="sheet">
+  <h2 class="sheet-bar">{{section_metadata.skills.title}}</h2>
+  {{#if skills.summary_text}}
+  <div class="row row-wide">
+    <div class="cell-body"><p class="skills-summary">{{skills.summary_text}}</p></div>
+  </div>
+  {{/if}}
+  {{#each skills.categorized as |category|}}
+  <div class="row skill-category">
+    <div class="cell-label"><span class="label-cat">{{category.category_name}}</span></div>
+    <div class="cell-body skill-list">{{#each category.skill_list as |skill|}}<span class="skill">{{skill}}</span>{{/each}}</div>
+  </div>
+  {{/each}}
+</section>

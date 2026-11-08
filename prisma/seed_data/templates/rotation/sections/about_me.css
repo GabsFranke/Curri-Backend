@@ -1,0 +1,47 @@
+.rotation .about { padding-bottom: calc(var(--layout-spacing-between-sections) + 4px); }
+.rotation .about::before {
+  content: "";
+  position: absolute;
+  top: 0.55em;
+  left: calc(var(--line) / -2 - var(--marker));
+  width: calc(var(--marker) * 2);
+  height: calc(var(--marker) * 2);
+  border-radius: 50%;
+  background: var(--colors-theme-accent);
+  font-size: var(--typography-font-size-page-title);
+  margin-top: calc(var(--marker) * -1);
+  z-index: 1;
+}
+.rotation .about::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(var(--line) * -1);
+  width: var(--line);
+  height: 0.7em;
+  font-size: var(--typography-font-size-page-title);
+  background: var(--colors-background-page);
+}
+.rotation .about-name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-page-title);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-margins-below-name);
+}
+.rotation .about-role {
+  font-size: var(--typography-font-size-target-title);
+  font-weight: var(--typography-font-weight-light);
+  color: var(--colors-theme-accent);
+}
+.rotation .about-contact {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--layout-spacing-contact-info-gap);
+  row-gap: 2px;
+  margin-top: var(--layout-margins-item-description-top);
+  font-size: var(--typography-font-size-contact);
+  color: var(--colors-text-subtle);
+}
+.rotation .contact-key { font-weight: var(--typography-font-weight-item-title); color: var(--colors-text-body); }

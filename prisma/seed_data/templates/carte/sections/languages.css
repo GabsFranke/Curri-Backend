@@ -1,0 +1,15 @@
+.language-grid {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--layout-spacing-column-gap);
+  row-gap: var(--layout-margins-between-language-rows);
+}
+
+.language-item {
+  flex: 0 0 calc((100% - var(--layout-spacing-column-gap)) / 2);
+}
+
+.language-name {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}

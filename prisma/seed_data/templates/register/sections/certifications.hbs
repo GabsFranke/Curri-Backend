@@ -1,0 +1,15 @@
+<section class="sheet">
+  <h2 class="sheet-bar">{{section_metadata.certifications.title}}</h2>
+  {{#each certifications as |cert|}}
+  <div class="row certification-item">
+    <div class="cell-label">
+      {{#if cert.date_obtained}}<span class="label-date">{{formatDate cert.date_obtained}}</span>{{/if}}{{#if cert.expiration_date}}<span class="label-date">{{formatDate cert.expiration_date}}</span>{{/if}}
+    </div>
+    <div class="cell-body">
+      <h3 class="item-title">{{cert.name}}</h3>
+      <p class="item-sub">{{#if cert.issuing_organization}}<span class="part">{{cert.issuing_organization}}</span>{{/if}}{{#if cert.credential_id}}<span class="part muted">{{cert.credential_id}}</span>{{/if}}</p>
+      {{#if cert.credential_url}}<a class="item-link" href="{{cert.credential_url}}">{{cert.credential_url}}</a>{{/if}}
+    </div>
+  </div>
+  {{/each}}
+</section>

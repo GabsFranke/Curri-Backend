@@ -1,0 +1,15 @@
+<header class="head">
+  <div class="head-main">
+    <h1 class="head-name">{{about_me.full_name}}</h1>
+    {{#if about_me.target_job_title}}<p class="head-role">{{about_me.target_job_title}}</p>{{/if}}
+    <ul class="head-contact">
+      {{#if about_me.email}}<li class="contact-cell"><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></li>{{/if}}
+      {{#if about_me.phone}}<li class="contact-cell">{{about_me.phone}}</li>{{/if}}
+      {{#if about_me.address}}<li class="contact-cell">{{about_me.address}}</li>{{/if}}
+      {{#each about_me.links as |link|}}<li class="contact-cell"><span class="contact-key">{{link.key}}</span><a class="contact-value" href="{{link.value}}">{{link.value}}</a></li>{{/each}}
+    </ul>
+  </div>
+  <div class="head-photo">
+    <img class="passport" src="{{about_me.photo}}" alt="">
+  </div>
+</header>

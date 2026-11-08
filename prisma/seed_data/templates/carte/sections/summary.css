@@ -1,0 +1,6 @@
+.summary-text {
+  max-width: var(--layout-sizes-summary-width);
+  margin: 0 auto;
+  text-align: center;
+  font-size: var(--typography-font-size-summary);
+}

@@ -1,0 +1,11 @@
+<section class="sheet">
+  <h2 class="sheet-bar">{{section_metadata.languages.title}}</h2>
+  <div class="lang-grid">
+    {{#each languages as |lang|}}
+    <div class="row language-item">
+      <div class="cell-label"><span class="label-cat">{{lang.language_name}}</span></div>
+      <div class="cell-body">{{lang.proficiency}}</div>
+    </div>
+    {{/each}}
+  </div>
+</section>

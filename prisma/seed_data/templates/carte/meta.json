@@ -1,0 +1,9 @@
+{
+  "name": "Carte",
+  "description": "A centered, menu-like page for chefs, cooks and hospitality managers: a calm serif masthead, centered section titles between fine rules, and every role joined to its dates by a dotted leader.",
+  "styleIds": [
+    "classic",
+    "elegant",
+    "dotted"
+  ]
+}

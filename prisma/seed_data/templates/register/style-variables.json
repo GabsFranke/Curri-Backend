@@ -1,0 +1,86 @@
+{
+  "colors": {
+    "text": {
+      "body": "#2A2E2C",
+      "subtle": "#5B625E",
+      "headings": "#151917",
+      "on_title_bar": "#1F4D3A"
+    },
+    "theme": {
+      "rule": "#B9BEB9",
+      "frame": "#5E6A63",
+      "accent": "#1F4D3A"
+    },
+    "background": {
+      "page": "#FFFFFF",
+      "title_bar": "#ECEEE9",
+      "label_cell": "#F7F8F5"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "15mm",
+      "margin_left": "16mm",
+      "margin_right": "16mm",
+      "margin_bottom": "15mm",
+      "allow_item_breaks": false,
+      "allow_section_breaks": true
+    },
+    "photo": {
+      "width": "32mm",
+      "height": "40mm"
+    },
+    "borders": {
+      "rule_width": "1px",
+      "frame_width": "1px",
+      "accent_width": "3px"
+    },
+    "columns": {
+      "label_width": "32mm"
+    },
+    "margins": {
+      "below_name": "4px",
+      "below_role": "10px",
+      "below_item_title": "2px",
+      "item_description_top": "5px",
+      "highlight_item_bottom": "3px"
+    },
+    "padding": {
+      "highlights_list_left": "15px"
+    },
+    "spacing": {
+      "between_sections": "18px",
+      "cell_padding_vertical": "7px",
+      "cell_padding_horizontal": "10px",
+      "title_bar_padding_vertical": "5px",
+      "contact_cell_padding_vertical": "5px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body": "10pt",
+      "name": "25pt",
+      "role": "12pt",
+      "small": "9pt",
+      "item_title": "11.5pt",
+      "section_title": "9.5pt"
+    },
+    "font_family": {
+      "body": "'Source Sans Pro', sans-serif",
+      "headings": "'Source Serif Pro', serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "name": "700",
+      "emphasis": "600",
+      "headings": "600"
+    },
+    "line_spacing": {
+      "headings": "1.2",
+      "paragraph": "1.45"
+    },
+    "letter_spacing": {
+      "section_title": "0.12em"
+    }
+  }
+}

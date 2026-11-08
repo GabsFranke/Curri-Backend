@@ -1,0 +1,9 @@
+<section class="sn-section languages-section">
+  <h2 class="section-title">{{section_metadata.languages.title}}</h2>
+  {{#each languages as |lang|}}
+    <div class="language-item sn-row">
+      <p class="sn-main language-name">{{lang.language_name}}</p>
+      <div class="sn-note">{{#if lang.proficiency}}<span class="proficiency">{{lang.proficiency}}</span>{{/if}}</div>
+    </div>
+  {{/each}}
+</section>

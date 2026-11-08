@@ -1,0 +1,133 @@
+:where(.cv-container) :where(h1, h2, h3, h4, p, ul, ol, li, dl, dd, dt) {
+  margin: 0;
+  padding: 0;
+}
+
+.sidenote {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-spacing-paragraph);
+  color: var(--colors-text-body);
+  background: var(--colors-background-page);
+}
+
+.sidenote a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The one structural rule: every row is a reading column plus a right margin. */
+.sn-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--layout-columns-margin-width);
+  column-gap: var(--layout-columns-gutter);
+}
+
+.sn-main {
+  min-width: 0;
+}
+
+.sn-note {
+  min-width: 0;
+  padding-left: var(--layout-spacing-note-padding-left);
+  border-left: var(--layout-borders-note-rule) solid var(--colors-theme-note-rule);
+  font-family: var(--typography-font-family-notes);
+  font-size: var(--typography-font-size-notes);
+  font-weight: var(--typography-font-weight-notes);
+  line-height: var(--typography-line-spacing-notes);
+  color: var(--colors-text-notes);
+  overflow-wrap: anywhere;
+  align-self: start;
+}
+
+.sn-note > * + * {
+  margin-top: var(--layout-spacing-note-line-gap);
+}
+
+.note-when {
+  font-weight: var(--typography-font-weight-note-emphasis);
+  color: var(--colors-theme-accent);
+}
+
+.note-label {
+  display: block;
+  font-size: var(--typography-font-size-note-label);
+  font-weight: var(--typography-font-weight-note-emphasis);
+  letter-spacing: var(--typography-letter-spacing-note-label);
+  text-transform: uppercase;
+  color: var(--colors-text-subtle);
+}
+
+/* Sections: a full-width hairline, the title in the reading column. */
+.sn-section {
+  margin-top: var(--layout-spacing-between-sections);
+  padding-top: var(--layout-margins-section-rule-to-title);
+  border-top: var(--layout-borders-section-rule) solid var(--colors-theme-rule);
+}
+
+.section-title {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-theme-accent);
+  margin-bottom: var(--layout-margins-below-section-title);
+}
+
+.sn-item + .sn-item {
+  margin-top: var(--layout-margins-between-items);
+}
+
+.item-title {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-item-title);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-margins-below-item-title);
+}
+
+.item-sub {
+  font-size: var(--typography-font-size-item-subtitle);
+  color: var(--colors-text-subtle);
+}
+
+.item-sub > span + span::before {
+  content: ", ";
+}
+
+.item-text {
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.item-list {
+  margin-top: var(--layout-margins-item-description-top);
+  padding-left: var(--layout-padding-highlights-list-left);
+  list-style: none;
+}
+
+.item-list li {
+  position: relative;
+  margin-bottom: var(--layout-margins-highlight-item-bottom);
+}
+
+.item-list li::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--layout-padding-highlights-list-left) * -0.7);
+  top: 0.7em;
+  width: 6px;
+  height: 1px;
+  background: var(--colors-theme-accent);
+}
+
+.inline-list > span + span::before {
+  content: "\00B7";
+  padding: 0 var(--layout-spacing-inline-separator-gap);
+  color: var(--colors-theme-accent);
+}
+
+.note-when > span {
+  white-space: nowrap;
+}

@@ -1,0 +1,17 @@
+<section class="sheet">
+  <h2 class="sheet-bar">{{section_metadata.volunteer_experience.title}}</h2>
+  {{#each volunteer_experience as |vol|}}
+  <div class="row volunteer-item">
+    <div class="cell-label">
+      {{#if vol.start_date}}<span class="label-date">{{formatDate vol.start_date}}</span>{{/if}}{{#if vol.end_date}}<span class="label-date">{{formatDate vol.end_date}}</span>{{/if}}
+      {{#if vol.cause}}<span class="label-note">{{vol.cause}}</span>{{/if}}
+    </div>
+    <div class="cell-body">
+      <h3 class="item-title">{{vol.role}}</h3>
+      {{#if vol.organization_name}}<p class="item-sub"><span class="part">{{vol.organization_name}}</span></p>{{/if}}
+      {{#if vol.description}}<p class="item-text">{{vol.description}}</p>{{/if}}
+      {{#if vol.highlights}}<ul class="item-list">{{#each vol.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+    </div>
+  </div>
+  {{/each}}
+</section>

@@ -1,0 +1,19 @@
+<section class="sheet">
+  <h2 class="sheet-bar">{{section_metadata.projects.title}}</h2>
+  {{#each projects as |proj|}}
+  <div class="row project-item">
+    <div class="cell-label">
+      {{#if proj.start_date}}<span class="label-date">{{formatDate proj.start_date}}</span>{{/if}}{{#if proj.end_date}}<span class="label-date">{{formatDate proj.end_date}}</span>{{/if}}
+      {{#if proj.role}}<span class="label-note">{{proj.role}}</span>{{/if}}
+    </div>
+    <div class="cell-body">
+      <h3 class="item-title">{{proj.project_name}}</h3>
+      {{#if proj.technologies_used}}<p class="item-sub tech-list">{{#each proj.technologies_used}}<span class="part">{{this}}</span>{{/each}}</p>{{/if}}
+      {{#if proj.description}}<p class="item-text">{{proj.description}}</p>{{/if}}
+      {{#if proj.highlights}}<ul class="item-list">{{#each proj.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+      {{#if proj.project_url}}<a class="item-link" href="{{proj.project_url}}">{{proj.project_url}}</a>{{/if}}
+      {{#if proj.repository_url}}<a class="item-link" href="{{proj.repository_url}}">{{proj.repository_url}}</a>{{/if}}
+    </div>
+  </div>
+  {{/each}}
+</section>

@@ -1,0 +1,9 @@
+{
+  "name": "Sidenote",
+  "description": "A bookish one-column CV for researchers, academics and writers: what you did reads first in a calm serif column, and every date, place and detail sits beside it as a sidenote in a wide right margin.",
+  "styleIds": [
+    "classic",
+    "elegant",
+    "minimal"
+  ]
+}

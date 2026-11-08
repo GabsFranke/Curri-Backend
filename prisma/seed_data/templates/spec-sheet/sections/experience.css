@@ -1,0 +1,4 @@
+.experience-section .location {
+  font-weight: var(--typography-font-weight-body);
+  color: var(--colors-text-subtle);
+}

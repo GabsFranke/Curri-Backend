@@ -1,0 +1,10 @@
+{
+  "name": "Spec Sheet",
+  "description": "A tiered one-column CV for software, data and infrastructure engineers: the tech stack sits in a tinted band under the name, experience runs full width, and education, certifications and languages close the page in two columns.",
+  "styleIds": [
+    "modern",
+    "tech",
+    "professional",
+    "grid"
+  ]
+}

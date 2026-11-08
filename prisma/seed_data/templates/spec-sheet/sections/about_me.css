@@ -1,0 +1,46 @@
+.masthead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--layout-spacing-header-gap);
+  padding-bottom: var(--layout-spacing-header-bottom);
+  border-bottom: var(--layout-elements-accent-rule-width) solid var(--colors-text-headings);
+}
+
+.masthead-name {
+  min-width: 0;
+}
+
+.masthead .name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-name);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+}
+
+.masthead .target {
+  margin-top: var(--layout-margins-below-target-title);
+  font-size: var(--typography-font-size-target-title);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-theme-accent);
+}
+
+.masthead .contact {
+  list-style: none;
+  flex: 0 1 auto;
+  max-width: 55%;
+  text-align: right;
+  font-size: var(--typography-font-size-small);
+  color: var(--colors-text-body);
+  overflow-wrap: anywhere;
+}
+
+.masthead .contact li + li {
+  margin-top: var(--layout-spacing-contact-line-gap);
+}
+
+.masthead .link-key {
+  color: var(--colors-text-subtle);
+  margin-right: var(--gap-sep);
+}
