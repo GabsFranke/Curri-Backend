@@ -458,6 +458,84 @@ const buildPlanet = (THREE, colors, o) => {
   return group;
 };
 
+// ------------------------------------------------------------------- glass panels
+
+// Parses #hex or rgba(r, g, b, a) into a THREE.Color and an alpha.
+const parseColor = (THREE, text, fallback) => {
+  const s = typeof text === 'string' ? text.trim() : '';
+  const m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(s);
+  if (m) {
+    const color = new THREE.Color().setRGB(+m[1] / 255, +m[2] / 255, +m[3] / 255, THREE.SRGBColorSpace);
+    return { color, alpha: m[4] === undefined ? 1 : Math.min(1, +m[4]) };
+  }
+  if (/^#[0-9a-f]{3,8}$/i.test(s)) return { color: new THREE.Color(s.slice(0, 7)), alpha: 1 };
+  return parseColor(THREE, fallback, '#000000');
+};
+
+// The two dark glass panels of a page (a wide one and a narrow one), as rounded boxes with a thin
+// edge, in the same positions the CSS lays the text on: layout.grid inset, gap, rail width,
+// panel radius, foot height, and, on page 1, the header height. Both panels run from the same top
+// to the same bottom, whatever the content, so every page shows equal panels down to the foot.
+const buildPanels = (THREE, variables, firstPage, mmPerPx) => {
+  const g = (variables && variables.layout && variables.layout.grid) || {};
+  const inset = num(g.inset, 9);
+  const gap = num(g.gap, 6);
+  const rail = num(g.rail_width, 60);
+  const radius = num(g.panel_radius, 3);
+  const footH = num(g.foot_height, 28);
+  const header = num(g.header_height, 72);
+  const bg = (variables && variables.colors && variables.colors.background) || {};
+  const theme = (variables && variables.colors && variables.colors.theme) || {};
+  const fill = parseColor(THREE, bg.panel, 'rgba(6, 8, 22, 0.8)');
+  const edge = parseColor(THREE, theme.panel_edge, 'rgba(143, 220, 255, 0.28)');
+  const top = firstPage ? header + inset : inset;
+  const bottom = PAGE_H - footH;
+  const mainX0 = inset;
+  const mainX1 = PAGE_W - inset - rail - gap;
+  const sideX0 = PAGE_W - inset - rail;
+  const sideX1 = PAGE_W - inset;
+  const material = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    fog: false,
+    uniforms: {
+      uFill: { value: new THREE.Vector4(fill.color.r, fill.color.g, fill.color.b, fill.alpha) },
+      uEdge: { value: new THREE.Vector4(edge.color.r, edge.color.g, edge.color.b, edge.alpha) },
+      uBox1: { value: new THREE.Vector4(mainX0, top, mainX1, bottom) },
+      uBox2: { value: new THREE.Vector4(sideX0, top, sideX1, bottom) },
+      uRadius: { value: radius },
+      uPx: { value: mmPerPx },
+    },
+    vertexShader: VERTEX_PAGE,
+    fragmentShader: `
+      uniform vec4 uFill; uniform vec4 uEdge; uniform vec4 uBox1; uniform vec4 uBox2;
+      uniform float uRadius; uniform float uPx;
+      varying vec2 vP;
+      float sdBox(vec2 p, vec4 b, float r) {
+        vec2 c = (b.xy + b.zw) * 0.5; vec2 h = (b.zw - b.xy) * 0.5;
+        vec2 q = abs(p - c) - h + r;
+        return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+      }
+      void main() {
+        float d = min(sdBox(vP, uBox1, uRadius), sdBox(vP, uBox2, uRadius));
+        float aa = uPx;
+        float inside = 1.0 - smoothstep(-aa, 0.0, d);
+        float rim = (1.0 - smoothstep(0.0, aa * 1.6, abs(d + 0.13))) ;
+        vec4 col = vec4(uFill.rgb, uFill.a * inside);
+        float ea = clamp(uEdge.a * rim * step(d, 0.05), 0.0, 1.0);
+        vec3 rgb = mix(col.rgb, uEdge.rgb, ea / max(ea + col.a * (1.0 - ea), 0.0001));
+        float a = ea + col.a * (1.0 - ea);
+        gl_FragColor = vec4(rgb, a);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(PAGE_W, PAGE_H), material);
+  mesh.position.set(PAGE_W / 2, PAGE_H / 2, 20);
+  mesh.renderOrder = 5;
+  return mesh;
+};
+
 // ------------------------------------------------------------------- the foot
 
 const buildFoot = (THREE, colors, footH) => {
@@ -568,6 +646,7 @@ export default {
       for (const [x, y, s, tint] of bright) scene.add(spikeStar(THREE, colors, x, y, s, tint));
 
       scene.add(buildPlanet(THREE, colors, { x: 176, y: 42, r: opt.planetSize, rings: opt.rings, sun: new THREE.Vector3(-0.8, 0.28, 0.52) }));
+      scene.add(buildPanels(THREE, variables, true, PAGE_W / width));
 
       return { scene, camera: orthoPage(THREE, PAGE_W, PAGE_H) };
     },
@@ -605,6 +684,7 @@ export default {
       ]) {
         scene.add(spikeStar(THREE, colors, x, y, s, tint));
       }
+      scene.add(buildPanels(THREE, variables, false, PAGE_W / width));
       return { scene, camera: orthoPage(THREE, PAGE_W, PAGE_H) };
     },
   },

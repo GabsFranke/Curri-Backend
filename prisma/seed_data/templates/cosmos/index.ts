@@ -419,15 +419,19 @@ html:has(body > .cv-container) .cv-container {
 .strip {
     position: absolute;
     z-index: 0;
-    /* Starts where the cover is cut (0.6mm short of the page), so no gap shows at the join;
-       the tile is shifted down by the same 0.6mm, so it lines up across it. */
-    top: calc(var(--layout-grid-page-height) - 0.6mm);
+    /* Starts where the cover is cut (0.6mm short of the sheet), so no gap shows at the join; the
+       tile is shifted down by the same 0.6mm, so it lines up across it. The editor puts a gap
+       (--curri-page-gap, in px, 0 when page breaks are hidden) between sheets, so sheet N starts
+       at (N - 1) * (sheet + gap): the strip starts one gap lower and repeats every sheet + gap,
+       so every repeat is one sheet and the drawn panels stay inside theirs. In the PDF the
+       variable is undefined and the gap is 0. */
+    top: calc(var(--layout-grid-page-height) + var(--curri-page-gap, 0px) - 0.6mm);
     bottom: 0;
     left: 0;
     width: var(--layout-grid-page-width);
     background-repeat: repeat-y;
     background-position: 0 0.6mm;
-    background-size: var(--layout-grid-page-width) var(--layout-grid-page-height);
+    background-size: var(--layout-grid-page-width) calc(var(--layout-grid-page-height) + var(--curri-page-gap, 0px));
     --scene: none;
     background-image: var(--scene);
     pointer-events: none;
@@ -566,15 +570,13 @@ html:has(body > .cv-container) .cv-container {
     width: var(--layout-grid-rail-width);
 }
 
-/* Dark glass: a translucent panel, so the nebula shows faintly and the text stays clear */
+/* The dark glass panels are drawn in the cover and the strip (scene.js), full height on every
+   page and equal in height, from the same layout.grid numbers. This box only holds the text,
+   inset by the panel padding and the 1px edge. */
 .panel {
     box-sizing: border-box;
     padding: var(--layout-grid-panel-padding);
-    border: 1px solid var(--colors-theme-panel-edge);
-    border-radius: var(--layout-grid-panel-radius);
-    background: var(--colors-background-panel);
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    border: 1px solid transparent;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
 }
