@@ -1,20 +1,37 @@
 import { createHash } from 'crypto';
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as puppeteer from 'puppeteer';
+import { readChromeMemoryMb } from './chrome-memory.util';
+import {
+  type BakedScenes,
+  MAX_BAKED_BYTES,
+  MAX_RESULT_CHARS,
+  parseSceneResult,
+  resultTooLargeMessage,
+} from './scene-bake-result.util';
 
-/** One baked spot: its picture as a data URL, and how the page uses it. */
-export type BakedScenes = Record<
-  string,
-  { url: string; as: 'img' | 'background' }
->;
+export { type BakedScenes, MAX_BAKED_BYTES };
 
 const ORIGIN = 'https://scene.invalid/';
 const CACHE_LIMIT = 50;
-// Counted from when a bake starts running, not while it waits in the queue
+// Both draw limits are counted from when a bake starts running, not while it
+// waits in the queue. A scene written for a user's template gets less time.
 const DRAW_LIMIT_MS = 15_000;
+export const UNTRUSTED_DRAW_LIMIT_MS = 8_000;
+const POLL_MS = 100;
+// One bake runs at a time, so a long backlog delays every 3D picture. Past
+// these, a bake is refused at once and the page shows without its picture.
+export const MAX_WAITING_BAKES = 16;
+export const MAX_WAITING_UNTRUSTED_BAKES = 4;
+// The bake Chrome shares the instance's memory with Node and the PDF Chromes,
+// and the draw limit bounds time, not memory (Linux only: read from /proc)
+export const BAKE_CHROME_LIMIT_MB = 800;
+const MEMORY_WATCH_MS = 250;
+const PAGE_CLOSE_LIMIT_MS = 5_000;
 // Chrome closes after this long with no bake running or queued
 const DEFAULT_IDLE_MS = 180_000;
 // three's entry file sits in its build folder, next to three.module.js
@@ -22,7 +39,8 @@ const THREE_BUILD = path.dirname(require.resolve('three'));
 
 /**
  * The page that runs scene.js and draws each spot to a PNG or JPEG data URL.
- * Each spot is drawn at its declared size times scale.
+ * Each spot is drawn at its declared size times scale. A size is a number, or
+ * a function of `{ variables, colors }` that returns one.
  */
 function pageHtml(variables: unknown, scale: number): string {
   const variablesJson = JSON.stringify(variables ?? {}).replace(
@@ -32,7 +50,13 @@ function pageHtml(variables: unknown, scale: number): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <script type="importmap">{"imports":{"three":"${ORIGIN}three/three.module.js"}}</script>
 </head><body><script type="module">
-const done = (r) => { window.__sceneResult = r; };
+const done = (r) => {
+  const el = document.createElement('script');
+  el.type = 'application/json';
+  el.id = 'scene-result';
+  el.textContent = JSON.stringify(r);
+  document.body.append(el);
+};
 try {
   const THREE = await import('three');
   const { default: spots } = await import('${ORIGIN}scene.js');
@@ -43,10 +67,15 @@ try {
   const names = Object.keys(spots);
   if (names.length === 0 || names.length > 4) throw new Error('scene.js must have 1 to 4 spots');
   const images = {};
-  const kinds = {};
+  const spotInfo = {};
   for (const name of names) {
     if (!/^[a-z0-9-]+$/.test(name)) throw new Error('bad spot name ' + name);
-    const { width, height, draw, format = 'png', as = 'img' } = spots[name];
+    const spot = spots[name];
+    const { draw, format = 'png', as = 'img' } = spot;
+    // A size can follow the settings, so a box a setting resizes keeps its picture's proportions
+    const sizeOf = (v) => (typeof v === 'function' ? v({ variables, colors }) : v);
+    const width = sizeOf(spot.width);
+    const height = sizeOf(spot.height);
     for (const v of [width, height]) if (!Number.isInteger(v) || v < 16 || v > 2400) throw new Error(name + ': width and height must be whole numbers from 16 to 2400');
     if (typeof draw !== 'function') throw new Error(name + ': draw must be a function');
     if (format !== 'png' && format !== 'jpeg') throw new Error(name + ': format must be png or jpeg');
@@ -60,11 +89,11 @@ try {
     const { scene, camera } = await draw({ THREE, renderer, colors, variables, width: w, height: h, scale });
     renderer.render(scene, camera);
     images[name] = format === 'jpeg' ? canvas.toDataURL('image/jpeg', 0.9) : canvas.toDataURL('image/png');
-    kinds[name] = as;
+    spotInfo[name] = { as, width: w, height: h };
     renderer.dispose();
     renderer.forceContextLoss();
   }
-  done({ images, kinds });
+  done({ images, spots: spotInfo });
 } catch (e) { done({ error: String(e && e.message || e) }); }
 </script></body></html>`;
 }
@@ -85,6 +114,7 @@ export class SceneBakeService implements OnModuleDestroy {
   private loggedNoSandbox = false;
   // Bakes accepted and not yet finished: running or waiting in the queue
   private unfinished = 0;
+  private unfinishedUntrusted = 0;
   private idleTimer: NodeJS.Timeout | null = null;
 
   constructor(private readonly configService: ConfigService) {}
@@ -98,13 +128,27 @@ export class SceneBakeService implements OnModuleDestroy {
 
   /**
    * Draws the scene's spots, each at its declared size times `scale`. Bakes
-   * run one at a time, in the order they came.
+   * run one at a time, in the order they came. An `untrusted` scene gets a
+   * shorter draw limit and is refused when Chrome runs without its sandbox.
    */
   async bake(
     sceneJs: string,
     variables: unknown,
-    { scale = 1 }: { scale?: number } = {},
+    {
+      scale = 1,
+      untrusted = false,
+    }: { scale?: number; untrusted?: boolean } = {},
   ): Promise<BakedScenes> {
+    // Never run code a user could steer without Chrome's sandbox. A cached
+    // result is only pictures, so this is checked before anything else.
+    if (
+      untrusted &&
+      this.configService.get<string>('SCENE_BAKE_NO_SANDBOX') === 'true'
+    ) {
+      throw new Error(
+        "This scene was written for a user's template, and the scene bake Chrome runs without its sandbox on this server (SCENE_BAKE_NO_SANDBOX=true), so it is not run.",
+      );
+    }
     const factor = Number.isFinite(scale) && scale > 0 ? scale : 1;
     const key = createHash('sha256')
       .update(`${sceneJs}\0${JSON.stringify(variables ?? {})}\0${factor}`)
@@ -112,16 +156,31 @@ export class SceneBakeService implements OnModuleDestroy {
     const cached = this.cache.get(key);
     if (cached) return cached;
 
+    if (
+      this.unfinished >= MAX_WAITING_BAKES ||
+      (untrusted && this.unfinishedUntrusted >= MAX_WAITING_UNTRUSTED_BAKES)
+    ) {
+      throw new Error(
+        'The scene bake is busy: too many pictures are waiting to be drawn. Try again in a moment.',
+      );
+    }
     this.unfinished += 1;
+    if (untrusted) this.unfinishedUntrusted += 1;
     this.clearIdleTimer();
     const pending = this.queue.then(() => {
       this.clearIdleTimer();
-      return this.run(sceneJs, variables, factor);
+      return this.run(
+        sceneJs,
+        variables,
+        factor,
+        untrusted ? UNTRUSTED_DRAW_LIMIT_MS : DRAW_LIMIT_MS,
+      );
     });
     this.queue = pending.catch(() => undefined);
     void pending
       .finally(() => {
         this.unfinished -= 1;
+        if (untrusted) this.unfinishedUntrusted -= 1;
         this.armIdleTimer();
       })
       .catch(() => undefined);
@@ -227,9 +286,17 @@ export class SceneBakeService implements OnModuleDestroy {
     sceneJs: string,
     variables: unknown,
     scale: number,
+    limitMs: number,
   ): Promise<BakedScenes> {
     const browser = await this.getBrowser();
+    const before = new Set(await browser.pages());
     const page = await browser.newPage();
+    let timedOut = false;
+    let overMemoryMb = 0;
+    const watch = this.watchMemory(browser, (mb) => {
+      overMemoryMb = mb;
+      this.dropBrowser(browser);
+    });
     try {
       await page.setOfflineMode(true);
       await page.setRequestInterception(true);
@@ -267,38 +334,187 @@ export class SceneBakeService implements OnModuleDestroy {
         );
       });
 
-      await page.setContent(pageHtml(variables, scale), { waitUntil: 'load' });
-      await page.waitForFunction(
-        () => (window as unknown as { __sceneResult?: unknown }).__sceneResult,
-        { timeout: DRAW_LIMIT_MS },
-      );
-      const result = await page.evaluate(
-        () =>
-          (
-            window as unknown as {
-              __sceneResult: {
-                images?: Record<string, string>;
-                kinds?: Record<string, 'img' | 'background'>;
-                error?: string;
-              };
-            }
-          ).__sceneResult,
-      );
-      if (result.error || !result.images || !result.kinds) {
-        throw new Error(result.error ?? 'Scene returned no images');
+      const deadline = Date.now() + limitMs;
+      const tooSlow = () => {
+        timedOut = true;
+        return new Error(
+          `The scene took longer than ${limitMs / 1000} seconds to draw. Check for an endless loop, a draw() that never resolves, or heavy work at the top of scene.js.`,
+        );
+      };
+      // A page stuck in a loop never answers: every call races the time left
+      const within = <T>(promise: Promise<T>): Promise<T> => {
+        promise.catch(() => undefined);
+        const left = deadline - Date.now();
+        if (left <= 0) return Promise.reject(tooSlow());
+        let timer: NodeJS.Timeout;
+        return Promise.race([
+          promise,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(tooSlow()), left);
+          }),
+        ]).finally(() => clearTimeout(timer));
+      };
+
+      try {
+        await within(
+          page.setContent(pageHtml(variables, scale), {
+            waitUntil: 'load',
+            timeout: limitMs,
+          }),
+        );
+      } catch (error) {
+        if (error instanceof puppeteer.TimeoutError) throw tooSlow();
+        throw error;
       }
-      const baked: BakedScenes = {};
-      for (const [name, url] of Object.entries(result.images)) {
-        baked[name] = { url, as: result.kinds[name] };
+      const text = await this.readResult(page, within, deadline, tooSlow);
+      return parseSceneResult(text, scale);
+    } catch (error) {
+      // Killing Chrome fails the bake with a protocol error; say why instead
+      if (overMemoryMb) {
+        throw new Error(
+          `The scene used too much memory: ${Math.round(overMemoryMb)} MB, over the ${BAKE_CHROME_LIMIT_MB} MB limit. Draw fewer or smaller meshes and pictures, and do not keep large arrays.`,
+          { cause: error },
+        );
       }
-      return baked;
+      throw error;
     } finally {
-      await page.close().catch(() => {
-        // A stuck page: drop the whole Chrome, the next bake starts a new one
-        const stuck = this.browser;
-        this.browser = null;
-        void stuck?.close().catch(() => undefined);
-      });
+      if (watch) clearInterval(watch);
+      // A renderer stuck in a loop is not stopped by closing its page or by a
+      // polite Chrome close, and would keep burning CPU: kill the whole Chrome
+      if (timedOut || overMemoryMb) this.dropBrowser(browser);
+      else await this.closePages(browser, page, before);
     }
+  }
+
+  /**
+   * Calls `onOver` once when the bake Chrome's processes together use more
+   * than BAKE_CHROME_LIMIT_MB. Nothing is watched where /proc cannot be read.
+   */
+  private watchMemory(
+    browser: puppeteer.Browser,
+    onOver: (mb: number) => void,
+  ): NodeJS.Timeout | undefined {
+    const group = browser.process()?.pid;
+    if (!group) return undefined;
+    const timer = setInterval(() => {
+      const mb = readChromeMemoryMb([group])?.get(group);
+      if (mb === undefined) {
+        clearInterval(timer);
+        return;
+      }
+      if (mb > BAKE_CHROME_LIMIT_MB) {
+        clearInterval(timer);
+        this.logger.warn(
+          `A scene took the bake Chrome to ${Math.round(mb)} MB, over ${BAKE_CHROME_LIMIT_MB} MB: killing it`,
+        );
+        onOver(mb);
+      }
+    }, MEMORY_WATCH_MS);
+    timer.unref();
+    return timer;
+  }
+
+  /**
+   * Reads the result the page wrote, from an isolated world: the scene's code
+   * runs in the page's own world and can change anything there, but not here.
+   */
+  private async readResult(
+    page: puppeteer.Page,
+    within: <T>(promise: Promise<T>) => Promise<T>,
+    deadline: number,
+    tooSlow: () => Error,
+  ): Promise<string> {
+    const session = await within(page.createCDPSession());
+    try {
+      const { frameTree } = await within(session.send('Page.getFrameTree'));
+      const { executionContextId } = await within(
+        session.send('Page.createIsolatedWorld', {
+          frameId: frameTree.frame.id,
+          worldName: 'scene-bake-reader',
+        }),
+      );
+      const expression = `(() => {
+        const el = document.getElementById('scene-result');
+        if (!el) return null;
+        const text = el.textContent || '';
+        return text.length > ${MAX_RESULT_CHARS} ? { tooLong: text.length } : { text };
+      })()`;
+      for (;;) {
+        const { result, exceptionDetails } = await within(
+          session.send('Runtime.evaluate', {
+            expression,
+            contextId: executionContextId,
+            returnByValue: true,
+          }),
+        );
+        if (exceptionDetails)
+          throw new Error('The scene page failed to answer');
+        const value = result.value as
+          { text: string } | { tooLong: number } | null;
+        if (value && 'tooLong' in value) {
+          throw new Error(resultTooLargeMessage(value.tooLong));
+        }
+        if (value) return value.text;
+        if (deadline - Date.now() <= POLL_MS) throw tooSlow();
+        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      }
+    } finally {
+      void session.detach().catch(() => undefined);
+    }
+  }
+
+  /**
+   * Closes the bake's page and any page the scene opened (Chrome allows
+   * popups), so nothing outlives the bake. If a page will not close, drops the
+   * whole Chrome.
+   */
+  private async closePages(
+    browser: puppeteer.Browser,
+    page: puppeteer.Page,
+    before: Set<puppeteer.Page>,
+  ): Promise<void> {
+    const closing = (async () => {
+      await page.close();
+      for (const other of await browser.pages()) {
+        if (!before.has(other)) await other.close();
+      }
+    })();
+    closing.catch(() => undefined);
+    // A close that hangs would hold the queue until the protocol timeout
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        closing,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error('The scene page did not close')),
+            PAGE_CLOSE_LIMIT_MS,
+          );
+        }),
+      ]);
+    } catch {
+      this.dropBrowser(browser);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Kills Chrome and every process it started. The next bake starts a new one. */
+  private dropBrowser(browser: puppeteer.Browser): void {
+    if (this.browser === browser) this.browser = null;
+    const child = browser.process();
+    if (child?.pid) {
+      try {
+        if (process.platform === 'win32') {
+          spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F']);
+        } else {
+          // puppeteer starts Chrome as the leader of its own process group
+          process.kill(-child.pid, 'SIGKILL');
+        }
+      } catch {
+        child.kill('SIGKILL');
+      }
+    }
+    void browser.close().catch(() => undefined);
   }
 }

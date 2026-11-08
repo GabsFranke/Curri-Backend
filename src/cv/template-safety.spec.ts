@@ -455,7 +455,7 @@ describe('HandlebarsService.compile sanitizes the render', () => {
   it('keeps the style an injected background scene spot gets', () => {
     const url = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
     const html = injectScenes('<header data-scene="bg">{{name}}</header>', {
-      bg: { url, as: 'background' },
+      bg: { url, as: 'background', width: 64, height: 64 },
     });
 
     const out = service.compile(html, { name: 'Ann' });

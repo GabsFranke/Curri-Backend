@@ -1,11 +1,22 @@
 import { injectScenes } from './scene-inject.util';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+const PNG2 = 'data:image/png;base64,iVBORw0KGgoBBBB';
 const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
 const IMG = (url: string) =>
   `<img class="cv-scene" alt="" src="${url}" style="display:block;width:100%;height:100%;object-fit:contain">`;
-const img = (url: string) => ({ url, as: 'img' as const });
-const background = (url: string) => ({ url, as: 'background' as const });
+const img = (url: string) => ({
+  url,
+  as: 'img' as const,
+  width: 64,
+  height: 64,
+});
+const background = (url: string) => ({
+  url,
+  as: 'background' as const,
+  width: 64,
+  height: 64,
+});
 
 describe('injectScenes', () => {
   it('puts the picture right after the opening tag of a spot', () => {
@@ -27,8 +38,8 @@ describe('injectScenes', () => {
   it('fills two spots', () => {
     const html = '<div data-scene="one"></div><p data-scene="two">text</p>';
 
-    expect(injectScenes(html, { one: img(PNG), two: img(`${PNG}BBBB`) })).toBe(
-      `<div data-scene="one">${IMG(PNG)}</div><p data-scene="two">${IMG(`${PNG}BBBB`)}text</p>`,
+    expect(injectScenes(html, { one: img(PNG), two: img(PNG2) })).toBe(
+      `<div data-scene="one">${IMG(PNG)}</div><p data-scene="two">${IMG(PNG2)}text</p>`,
     );
   });
 
@@ -83,6 +94,18 @@ describe('injectScenes', () => {
     expect(
       injectScenes(html, { hero: background('https://evil.test/x.png') }),
     ).toBe(html);
+  });
+
+  it('ignores a data URL that carries anything past the base64', () => {
+    const html = '<div data-scene="hero"></div>';
+    const quote = 'data:image/png;base64,AAAA" onerror="alert(1)';
+
+    expect(injectScenes(html, { hero: img(quote) })).toBe(html);
+    expect(injectScenes(html, { hero: img(`${PNG}"><b>`) })).toBe(html);
+    expect(injectScenes(html, { hero: img('data:image/png;base64,') })).toBe(
+      html,
+    );
+    expect(injectScenes(html, { hero: background(`${PNG})x`) })).toBe(html);
   });
 
   it('finds data-scene among other attributes', () => {
