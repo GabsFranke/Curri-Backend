@@ -144,6 +144,10 @@ describe('the job pages of the sitemap on a real database (5899)', () => {
           posting(OPEN, 'placeholder-text', {
             description: 'No description available.',
           }),
+          // Over 1,000 bytes: passes on its stored size, never read.
+          posting(OPEN, 'long-text', {
+            description: 'Ship and review code every week. '.repeat(40),
+          }),
           posting(OPEN, 'expired-an-hour-ago', {
             expires_at: new Date(now.getTime() - 60 * 60 * 1000),
           }),
@@ -165,6 +169,7 @@ describe('the job pages of the sitemap on a real database (5899)', () => {
         [
           'a/b c?d=e',
           'expires-in-two-days',
+          'long-text',
           'new',
           'posted-88-days-ago',
           'undated',

@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../database/prisma.service';
 import type { JobSearchService } from '../shared/services/job-search.service';
 import {
+  DESCRIPTION_CHECK_UNREAD_FROM_BYTES,
   JobBoardSitemapService,
   MIN_INDEXABLE_DESCRIPTION_CHARS,
   SITEMAP_MARGIN_MS,
@@ -48,17 +49,28 @@ describe('sitemapVisibleSql', () => {
     expect(SITEMAP_MARGIN_MS).toBe(DAY);
     expect(flat(sql)).toBe(
       'p.source = ANY($1::text[]) AND p.description_complete' +
-        " AND char_length(btrim(p.description, ' ' || chr(9) || chr(10) || chr(13))) >= $2" +
-        ' AND (p.expires_at IS NULL OR p.expires_at > $3::timestamptz)' +
-        " AND (p.posted_at IS NULL OR p.posted_at >= ($4::timestamptz AT TIME ZONE 'UTC'))",
+        ' AND CASE WHEN octet_length(p.description) < $2 THEN false' +
+        ' WHEN octet_length(p.description) >= $3 THEN true' +
+        " ELSE char_length(btrim(p.description, ' ' || chr(9) || chr(10) || chr(13))) >= $4 END" +
+        ' AND (p.expires_at IS NULL OR p.expires_at > $5::timestamptz)' +
+        " AND (p.posted_at IS NULL OR p.posted_at >= ($6::timestamptz AT TIME ZONE 'UTC'))",
     );
     expect(MIN_INDEXABLE_DESCRIPTION_CHARS).toBe(80);
     expect(sql.values).toEqual([
       ['ashby', 'careerjet'],
       MIN_INDEXABLE_DESCRIPTION_CHARS,
+      DESCRIPTION_CHECK_UNREAD_FROM_BYTES,
+      MIN_INDEXABLE_DESCRIPTION_CHARS,
       EXPIRES_AFTER,
       POSTED_SINCE,
     ]);
+  });
+
+  it('reads a description only when its stored size is between 80 bytes and 1,000: one of 1,000 bytes holds 250 characters at least', () => {
+    expect(DESCRIPTION_CHECK_UNREAD_FROM_BYTES).toBe(1000);
+    expect(
+      Math.floor(DESCRIPTION_CHECK_UNREAD_FROM_BYTES / 4),
+    ).toBeGreaterThanOrEqual(MIN_INDEXABLE_DESCRIPTION_CHARS);
   });
 });
 
@@ -142,9 +154,11 @@ describe('JobBoardSitemapService', () => {
     const marks = tx.$queryRaw.mock.calls[1][0] as Prisma.Sql;
     expect(flat(marks)).toContain('row_number() OVER (ORDER BY p.id) AS n');
     expect(flat(marks)).toContain('WHERE p.source = ANY($1::text[])');
-    expect(flat(marks)).toContain('WHERE r.n % $5 = 1 ORDER BY r.id');
+    expect(flat(marks)).toContain('WHERE r.n % $7 = 1 ORDER BY r.id');
     expect(marks.values).toEqual([
       ['careerjet', 'greenhouse'],
+      MIN_INDEXABLE_DESCRIPTION_CHARS,
+      DESCRIPTION_CHECK_UNREAD_FROM_BYTES,
       MIN_INDEXABLE_DESCRIPTION_CHARS,
       EXPIRES_AFTER,
       POSTED_SINCE,
@@ -165,10 +179,12 @@ describe('JobBoardSitemapService', () => {
 
     const sql = prisma.$queryRaw.mock.calls[0][0] as Prisma.Sql;
     expect(flat(sql)).toContain(
-      'AND p.id >= $5 AND p.id < $6 ORDER BY p.id LIMIT $7',
+      'AND p.id >= $7 AND p.id < $8 ORDER BY p.id LIMIT $9',
     );
     expect(sql.values).toEqual([
       ['careerjet', 'greenhouse'],
+      MIN_INDEXABLE_DESCRIPTION_CHARS,
+      DESCRIPTION_CHECK_UNREAD_FROM_BYTES,
       MIN_INDEXABLE_DESCRIPTION_CHARS,
       EXPIRES_AFTER,
       POSTED_SINCE,
@@ -183,11 +199,11 @@ describe('JobBoardSitemapService', () => {
     await service.page(2);
 
     const first = prisma.$queryRaw.mock.calls[0][0] as Prisma.Sql;
-    expect(flat(first)).toContain('AND p.id < $5 ORDER BY p.id LIMIT $6');
-    expect(first.values.slice(4)).toEqual(['5b', SITEMAP_MAX_URLS + 1]);
+    expect(flat(first)).toContain('AND p.id < $7 ORDER BY p.id LIMIT $8');
+    expect(first.values.slice(6)).toEqual(['5b', SITEMAP_MAX_URLS + 1]);
     const last = prisma.$queryRaw.mock.calls[1][0] as Prisma.Sql;
-    expect(flat(last)).toContain('AND p.id >= $5 ORDER BY p.id LIMIT $6');
-    expect(last.values.slice(4)).toEqual(['c3', SITEMAP_MAX_URLS + 1]);
+    expect(flat(last)).toContain('AND p.id >= $7 ORDER BY p.id LIMIT $8');
+    expect(last.values.slice(6)).toEqual(['c3', SITEMAP_MAX_URLS + 1]);
   });
 
   it('lists at most 50,000 job pages, warning when a page holds more', async () => {
@@ -250,7 +266,8 @@ describe('JobBoardSitemapService', () => {
     await expect(service.page(0)).resolves.toEqual({ urls: [] });
   });
 
-  it('keeps its plan for 30 minutes, then makes another', async () => {
+  it('keeps its plan for 6 hours, then makes another', async () => {
+    expect(SITEMAP_PLAN_TTL_MS).toBe(6 * 60 * 60 * 1000);
     await service.summary();
     await service.page(0);
     jest.setSystemTime(NOW.getTime() + SITEMAP_PLAN_TTL_MS - 1);
