@@ -1,0 +1,33 @@
+.sn-header {
+  padding-bottom: var(--layout-spacing-header-bottom);
+}
+
+.cv-name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-page-title);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+}
+
+.cv-role {
+  margin-top: var(--layout-margins-below-item-title);
+  font-size: var(--typography-font-size-target-title);
+  color: var(--colors-theme-accent);
+}
+
+.header-main {
+  align-self: end;
+}
+
+.header-link .note-label {
+  margin-top: var(--layout-spacing-note-line-gap);
+}
+
+.sn-header.sn-row {
+  grid-template-columns: minmax(0, 1fr) minmax(var(--layout-columns-margin-width), max-content);
+}
+
+.header-note {
+  max-width: var(--layout-columns-header-contact-width);
+}

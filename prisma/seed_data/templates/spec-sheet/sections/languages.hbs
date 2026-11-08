@@ -1,0 +1,11 @@
+<section class="spec-section languages-section">
+  <h2 class="section-title">{{section_metadata.languages.title}}</h2>
+  <dl class="language-table">
+    {{#each languages as |lang|}}
+    <div class="language-item">
+      <dt class="language-name">{{lang.language_name}}</dt>
+      <dd class="language-level">{{lang.proficiency}}</dd>
+    </div>
+    {{/each}}
+  </dl>
+</section>

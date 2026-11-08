@@ -1,0 +1,2 @@
+.rotation .stop-title .field { font-weight: var(--typography-font-weight-light); }
+.rotation .stop-title .field::before { content: ",\00a0"; }

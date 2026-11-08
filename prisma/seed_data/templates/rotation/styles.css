@@ -1,0 +1,111 @@
+.rotation {
+  --gutter: var(--layout-spine-date-column-width);
+  --gap: var(--layout-spine-gap-after-spine);
+  --line: var(--layout-spine-line-width);
+  --marker: var(--layout-spine-marker-size);
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-spacing-paragraph);
+  color: var(--colors-text-body);
+  background: var(--colors-background-page);
+}
+
+:where(.cv-container) :where(h1, h2, h3, h4, p, ul, ol) { margin: 0; padding: 0; }
+
+/* Every section hangs on the spine: the gutter is a margin, the spine a border. */
+.rotation .cv-section,
+.rotation section {
+  position: relative;
+  margin-left: var(--gutter);
+  border-left: var(--line) solid var(--colors-theme-spine);
+  padding-left: var(--gap);
+  padding-bottom: var(--layout-spacing-between-sections);
+}
+
+.rotation .sec-title {
+  position: relative;
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-spacing-headings);
+  letter-spacing: var(--typography-letter-spacing-section-header);
+  text-transform: uppercase;
+  color: var(--colors-theme-accent);
+  margin-bottom: var(--layout-margins-below-section-title);
+}
+
+.rotation .sec-title::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(-1 * var(--gap) - var(--line) / 2 - var(--marker) / 2);
+  width: var(--marker);
+  height: var(--marker);
+  margin-top: calc(var(--marker) / -2);
+  background: var(--colors-theme-accent);
+}
+
+/* An item is a stop on the spine, with its dates in the gutter. */
+.rotation .stop {
+  position: relative;
+  margin-bottom: var(--layout-margins-between-items);
+}
+.rotation .stop:last-child { margin-bottom: 0; }
+
+.rotation .stop::before {
+  content: "";
+  position: absolute;
+  top: 0.35em;
+  left: calc(-1 * var(--gap) - var(--line) / 2 - var(--marker) / 2);
+  width: var(--marker);
+  height: var(--marker);
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: var(--line) solid var(--colors-theme-accent);
+  background: var(--colors-background-page);
+}
+
+.rotation .when {
+  position: absolute;
+  top: 0.15em;
+  right: 100%;
+  width: var(--gutter);
+  margin-right: calc(var(--gap) + var(--marker));
+  text-align: right;
+  font-size: var(--typography-font-size-date-column);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-subtle);
+  overflow-wrap: anywhere;
+}
+.rotation .when > span { display: block; white-space: nowrap; }
+.rotation .when .until { font-weight: var(--typography-font-weight-light); }
+.rotation .when .from:not(:last-child)::after { content: "\00a0\2013"; }
+
+.rotation .stop-title {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-item-title);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-margins-below-item-title);
+}
+
+.rotation .stop-sub {
+  color: var(--colors-text-subtle);
+}
+.rotation .stop-sub > span + span::before { content: "\00a0\00b7\00a0"; }
+
+.rotation .stop-text {
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.rotation .stop-list {
+  margin-top: var(--layout-margins-item-description-top);
+  padding-left: var(--layout-padding-highlights-list-left);
+}
+.rotation .stop-list li { margin-bottom: var(--layout-margins-highlight-item-bottom); }
+.rotation .stop-list li::marker { color: var(--colors-theme-accent); }
+
+.rotation a { color: inherit; text-decoration: none; }

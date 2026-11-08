@@ -1,0 +1,18 @@
+.language-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--layout-spacing-band-column-gap);
+  padding: var(--layout-margins-between-highlights) 0;
+  border-bottom: var(--layout-elements-rule-width) dotted var(--colors-theme-divider);
+}
+
+.language-name {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.language-level {
+  color: var(--colors-text-subtle);
+  text-align: right;
+}

@@ -1,0 +1,135 @@
+{
+  "colors": {
+    "text": {
+      "body": "#CFE6EE",
+      "headings": "#F4FDFF",
+      "subtle": "#8BB0BE",
+      "accent": "#4DF0DE",
+      "accent_warm": "#FFC061",
+      "on_header": "#FFFFFF",
+      "on_header_muted": "#B4D2DD"
+    },
+    "theme": {
+      "accent": "#3CF2E0",
+      "accent_warm": "#FFB547",
+      "divider": "rgba(77, 240, 222, 0.22)",
+      "chip_edge": "rgba(77, 240, 222, 0.42)"
+    },
+    "background": {
+      "page": "#02070B",
+      "chip": "rgba(77, 240, 222, 0.09)",
+      "rule": "rgba(77, 240, 222, 0.16)"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "0mm",
+      "margin_bottom": "0mm",
+      "margin_left": "0mm",
+      "margin_right": "0mm",
+      "allow_section_breaks": true,
+      "allow_item_breaks": false
+    },
+    "grid": {
+      "page_width": "210mm",
+      "page_height": "297mm",
+      "inset": "9mm",
+      "gap": "5mm",
+      "header_top": "9mm",
+      "header_height": "58mm",
+      "rail_width": "60mm",
+      "panel_padding": "7mm",
+      "foot_height": "22mm",
+      "strip_height": "108mm"
+    },
+    "sizing": {
+      "marker_width": "14px",
+      "contact_width": "86mm",
+      "bullet_width": "5px"
+    },
+    "padding": {
+      "chip_vertical": "3px",
+      "chip_horizontal": "8px",
+      "highlights_list_left": "15px",
+      "summary_vertical": "2px"
+    },
+    "spacing": {
+      "between_sections": "22px",
+      "header_columns_gap": "8mm",
+      "below_name": "7px",
+      "contact_gap": "4px",
+      "title_gap": "9px",
+      "chip_gap": "5px",
+      "meta_gap": "6px"
+    },
+    "margins": {
+      "below_section_title": "14px",
+      "between_items": "16px",
+      "below_item_title": "2px",
+      "item_description_top": "6px",
+      "highlight_item_bottom": "3px",
+      "below_summary_paragraph": "6px",
+      "tags_top": "7px",
+      "rail_block_gap": "14px"
+    }
+  },
+  "typography": {
+    "font_family": {
+      "body": "'Fira Sans', sans-serif",
+      "headings": "'Montserrat', sans-serif"
+    },
+    "font_size": {
+      "body": "12.5px",
+      "lead": "13.5px",
+      "small": "11.5px",
+      "label": "10px",
+      "contact": "12.5px",
+      "item_title": "14.5px",
+      "rail_title": "13px",
+      "section_header": "12.5px",
+      "role": "15px",
+      "page_title": "34px"
+    },
+    "font_weight": {
+      "body": "400",
+      "emphasis": "500",
+      "strong": "600",
+      "headings": "700"
+    },
+    "line_height": {
+      "body": "1.5",
+      "headings": "1.08",
+      "compact": "1.35"
+    },
+    "letter_spacing": {
+      "name": "0em",
+      "section": "0.02em",
+      "label": "0.02em",
+      "role": "0.02em",
+      "item": "0em"
+    }
+  },
+  "scene": {
+    "glow": {
+      "color": "#3CF2E0",
+      "strength": "70%"
+    },
+    "fringe": {
+      "outer": "#FF4FA3",
+      "inner": "#4C8DFF"
+    },
+    "grid": {
+      "color": "#3CF2E0",
+      "strength": "70%"
+    },
+    "panels": {
+      "tint": "#041019",
+      "opacity": "90%",
+      "accent": "#FFB547"
+    },
+    "pattern": {
+      "hex": true,
+      "scanlines": "30%"
+    }
+  }
+}

@@ -10,6 +10,7 @@ import { CvService } from '../cv.service';
 import { HandlebarsService } from '../handlebars.service';
 import { PdfGenerationService } from '../pdf-generation.service';
 import { TemplateRepository } from '../repositories/template.repository';
+import { SceneBakeService } from '../scene-bake.service';
 import { StyleGenerationService } from '../style-generation.service';
 import { TemplateCompositionService } from '../template-composition.service';
 import { TemplatePreviewService } from '../template-preview.service';
@@ -44,6 +45,8 @@ import { regenerateCvThumbnails } from './regenerate-cv-thumbnails';
     TemplateCompositionService,
     TemplatePreviewService,
     TemplateRepository,
+    // Without it TemplatesService renders 3D templates without their pictures
+    SceneBakeService,
     TemplatesService,
     ThumbnailDebounceService,
     { provide: TEMPLATE_IMAGE_QUEUE, useExisting: ThumbnailDebounceService },

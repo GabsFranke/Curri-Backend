@@ -1,0 +1,161 @@
+:where(.cv-container) :where(h1, h2, h3, h4, p, ul, li) {
+  margin: 0;
+  padding: 0;
+}
+
+.cv-container {
+  background: var(--colors-background-page);
+  color: var(--colors-text-body);
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-spacing-paragraph);
+}
+
+.cv-container a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Sections: a centered title between two hairlines, like a course heading */
+.cv-section {
+  margin-top: var(--layout-spacing-between-sections);
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--layout-spacing-title-rule-gap);
+  margin-bottom: var(--layout-margins-below-section-title);
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-section-header);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+  text-align: center;
+}
+
+.section-title::before,
+.section-title::after {
+  content: "";
+  flex: 1 1 0;
+  border-top: var(--layout-sizes-rule) solid var(--colors-theme-rule);
+}
+
+.title-text {
+  flex: 0 1 auto;
+}
+
+/* Items: title, dotted leader, date */
+.entry + .entry {
+  margin-top: var(--layout-margins-between-items);
+}
+
+.item-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--layout-spacing-leader-gap);
+}
+
+.item-title {
+  flex: 0 1 auto;
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-item-title);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+}
+
+.title-part + .title-part::before {
+  content: ", ";
+}
+
+.leader {
+  flex: 1 1 auto;
+  min-width: 18px;
+  position: relative;
+  top: calc(var(--layout-sizes-leader-lift) * -1);
+  border-bottom: var(--layout-sizes-leader) dotted var(--colors-theme-leader);
+}
+
+.item-dates {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: var(--typography-font-size-date);
+  color: var(--colors-theme-accent);
+  font-weight: var(--typography-font-weight-emphasis);
+  font-variant-numeric: tabular-nums;
+}
+
+.date-part + .date-part::before {
+  content: "\2013";
+  padding: 0 0.3em;
+}
+
+.item-sub,
+.item-links {
+  margin-top: var(--layout-margins-below-item-header);
+  font-size: var(--typography-font-size-item-subtitle);
+  color: var(--colors-text-subtle);
+}
+
+.sub-strong {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-body);
+}
+
+.sub-part + .sub-part::before {
+  content: "\00B7";
+  padding: 0 var(--layout-spacing-inline-separator);
+  color: var(--colors-theme-accent);
+  font-weight: var(--typography-font-weight-emphasis);
+}
+
+.item-links {
+  word-break: break-word;
+}
+
+.item-description {
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.highlights {
+  list-style: none;
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.highlights li {
+  position: relative;
+  padding-left: var(--layout-spacing-list-indent);
+}
+
+.highlights li + li {
+  margin-top: var(--layout-margins-between-highlights);
+}
+
+.highlights li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.65em;
+  width: var(--layout-sizes-bullet);
+  height: var(--layout-sizes-bullet);
+  border-radius: 50%;
+  background: var(--colors-theme-accent);
+}
+
+/* Inline lists: skills, technologies */
+.tag-line {
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.tag {
+  display: inline-block;
+}
+
+.tag:not(:last-child)::after {
+  content: "\00B7";
+  padding: 0 var(--layout-spacing-inline-separator);
+  color: var(--colors-theme-accent);
+  font-weight: var(--typography-font-weight-emphasis);
+}

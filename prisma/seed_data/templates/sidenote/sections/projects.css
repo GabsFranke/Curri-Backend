@@ -1,0 +1,5 @@
+.projects-section .tech {
+  font-family: var(--typography-font-family-notes);
+  font-size: var(--typography-font-size-notes);
+  color: var(--colors-text-notes);
+}

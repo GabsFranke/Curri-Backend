@@ -1,0 +1,13 @@
+.projects-section .tech-list {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: var(--layout-margins-item-description-top);
+  font-size: var(--typography-font-size-small);
+  color: var(--colors-theme-accent);
+}
+
+.projects-section .tech:not(:last-child)::after {
+  content: "/";
+  margin: 0 var(--gap-sep);
+  color: var(--colors-text-subtle);
+}

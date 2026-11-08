@@ -30,6 +30,11 @@ import type { StyleVariables } from '../style-generation.service';
  *
  * Usage:
  *   npm run generate:samples
+ *   npm run generate:samples -- --only=<name part>
+ *   npm run generate:samples -- --data=<CV JSON file> --suffix=<word>
+ *
+ * --data renders that CV instead of the placeholder profile; --suffix writes
+ * samples/<slug>-<word>.pdf and .png, so the default samples stay as they are.
  */
 
 const log = {
@@ -37,6 +42,13 @@ const log = {
   warn: (m: string) => console.warn(`[WARN] ${m}`),
   error: (m: string) => console.error(`[ERROR] ${m}`),
 };
+
+/** The value of a --name=value argument, if given. */
+const argValue = (name: string): string | undefined =>
+  process.argv
+    .slice(2)
+    .find((a) => a.startsWith(`--${name}=`))
+    ?.slice(name.length + 3);
 
 const slugify = (s: string) =>
   s
@@ -132,11 +144,12 @@ async function generateSamples() {
     const all = await templatesService.getAllTemplatesForScripts();
 
     // --only=<substring> regenerates a single sample without redoing the set.
-    const onlyArg = process.argv
-      .slice(2)
-      .find((a) => a.startsWith('--only='))
-      ?.slice('--only='.length)
-      .toLowerCase();
+    const onlyArg = argValue('only')?.toLowerCase();
+    const dataArg = argValue('data');
+    const data: unknown = dataArg
+      ? JSON.parse(fs.readFileSync(dataArg, 'utf-8'))
+      : DEFAULT_PLACEHOLDER_DATA;
+    const suffix = argValue('suffix');
 
     const templates = onlyArg
       ? all.filter((t) => t.name.toLowerCase().includes(onlyArg))
@@ -150,17 +163,15 @@ async function generateSamples() {
     );
 
     for (const template of templates) {
-      const slug = slugify(template.name);
+      const slug =
+        slugify(template.name) + (suffix ? `-${slugify(suffix)}` : '');
       log.info(`Rendering "${template.name}"`);
 
       try {
         const composed = await templatesService.composeTemplate(template.id);
 
         // Same compile step the preview and the export both use.
-        const processedHtml = handlebarsService.compile(
-          composed.html,
-          DEFAULT_PLACEHOLDER_DATA,
-        );
+        const processedHtml = handlebarsService.compile(composed.html, data);
 
         // composed.variables is what cv.service feeds the PDF service, so the
         // sample exercises the production path rather than a parallel one.

@@ -1,0 +1,14 @@
+<header class="sn-header sn-row">
+  <div class="sn-main header-main">
+    <h1 class="cv-name">{{about_me.full_name}}</h1>
+    {{#if about_me.target_job_title}}<p class="cv-role">{{about_me.target_job_title}}</p>{{/if}}
+  </div>
+  <div class="sn-note header-note">
+    {{#if about_me.email}}<div><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></div>{{/if}}
+    {{#if about_me.phone}}<div>{{about_me.phone}}</div>{{/if}}
+    {{#if about_me.address}}<div>{{about_me.address}}</div>{{/if}}
+    {{#each about_me.links as |link|}}
+      <div class="header-link">{{#if link.key}}<span class="note-label">{{link.key}}</span>{{/if}}<a href="{{link.value}}">{{link.value}}</a></div>
+    {{/each}}
+  </div>
+</header>

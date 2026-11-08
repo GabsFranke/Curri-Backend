@@ -1,0 +1,16 @@
+<section class="spec-section skills-section">
+  <h2 class="section-title">{{section_metadata.skills.title}}</h2>
+  <div class="stack-band">
+    {{#if skills.summary_text}}<p class="skills-summary">{{skills.summary_text}}</p>{{/if}}
+    {{#if skills.categorized}}
+    <div class="stack-grid">
+      {{#each skills.categorized as |category|}}
+      <div class="skill-category">
+        <h3 class="category-title">{{category.category_name}}</h3>
+        <p class="skill-list">{{#each category.skill_list as |skill|}}<span class="skill">{{skill}}</span>{{/each}}</p>
+      </div>
+      {{/each}}
+    </div>
+    {{/if}}
+  </div>
+</section>

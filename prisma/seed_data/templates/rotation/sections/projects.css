@@ -1,0 +1,4 @@
+.rotation .stop-tags { margin-top: var(--layout-margins-item-description-top); font-size: var(--typography-font-size-contact); color: var(--colors-text-subtle); }
+.rotation .stop-tags .tag + .tag::before { content: "\00a0\00b7\0020"; color: var(--colors-theme-accent); }
+.rotation .projects .stop-link { margin-top: var(--layout-margins-below-item-title); font-size: var(--typography-font-size-contact); color: var(--colors-text-subtle); overflow-wrap: anywhere; }
+.rotation .projects .stop-link a + a::before { content: "\00a0\00b7\0020"; }

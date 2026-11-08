@@ -1,0 +1,10 @@
+<section class="sn-section skills-section">
+  <h2 class="section-title">{{section_metadata.skills.title}}</h2>
+  {{#if skills.summary_text}}<div class="sn-row"><p class="sn-main skills-summary">{{skills.summary_text}}</p></div>{{/if}}
+  {{#each skills.categorized as |category|}}
+    <div class="skill-category sn-row">
+      <p class="sn-main skill-list inline-list">{{#each category.skill_list}}<span>{{this}}</span>{{/each}}</p>
+      <div class="sn-note"><span class="note-label">{{category.category_name}}</span></div>
+    </div>
+  {{/each}}
+</section>

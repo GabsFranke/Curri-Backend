@@ -1,0 +1,13 @@
+.education-section .field::before {
+  content: ",";
+  margin-right: 0.3em;
+}
+
+.education-section .field {
+  font-weight: var(--typography-font-weight-body);
+}
+
+.education-section .gpa {
+  font-weight: var(--typography-font-weight-body);
+  color: var(--colors-text-subtle);
+}

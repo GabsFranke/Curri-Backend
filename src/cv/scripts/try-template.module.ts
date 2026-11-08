@@ -4,6 +4,7 @@ import { DatabaseModule } from '../../database/database.module';
 import { LoggerModule } from '../../logger/logger.module';
 import { StorageModule } from '../../storage/storage.module';
 import { BrowserPoolService } from '../browser-pool.service';
+import { SceneBakeService } from '../scene-bake.service';
 import { CssValidationService } from '../css-validation.service';
 import { HandlebarsService } from '../handlebars.service';
 import { LayoutValidationService } from '../layout-validation.service';
@@ -36,6 +37,7 @@ import { UserPhotoService } from '../user-photo.service';
     HandlebarsService,
     LayoutValidationService,
     PdfGenerationService,
+    SceneBakeService,
     StyleGenerationService,
     TemplateCheckService,
     TemplateCompositionService,

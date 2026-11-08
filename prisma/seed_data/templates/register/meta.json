@@ -1,0 +1,10 @@
+{
+  "name": "Register",
+  "description": "A tabular CV in the German, Austrian and Swiss manner, drawn as a ruled form: framed sections with tinted title bars, dates in a fixed left cell and a passport-style photo. Suits engineers, technicians and skilled trades.",
+  "styleIds": [
+    "classic",
+    "table",
+    "photo",
+    "professional"
+  ]
+}

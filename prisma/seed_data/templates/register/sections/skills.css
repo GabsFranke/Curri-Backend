@@ -1,0 +1,16 @@
+.label-cat {
+  display: block;
+  font-size: var(--typography-font-size-body);
+  line-height: var(--typography-line-spacing-paragraph);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.skill-list {
+  line-height: var(--typography-line-spacing-paragraph);
+}
+
+.skill + .skill::before {
+  content: "\00a0\00b7\00a0";
+  color: var(--colors-theme-accent);
+}

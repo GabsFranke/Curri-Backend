@@ -1,0 +1,17 @@
+<section class="sheet">
+  <h2 class="sheet-bar">{{section_metadata.experience.title}}</h2>
+  {{#each experience as |job|}}
+  <div class="row experience-item">
+    <div class="cell-label">
+      {{#if job.start_date}}<span class="label-date">{{formatDate job.start_date}}</span>{{/if}}{{#if job.end_date}}<span class="label-date">{{formatDate job.end_date}}</span>{{/if}}
+      {{#if job.location}}<span class="label-note">{{job.location}}</span>{{/if}}
+    </div>
+    <div class="cell-body">
+      <h3 class="item-title">{{job.job_title}}</h3>
+      {{#if job.company_name}}<p class="item-sub"><span class="part">{{job.company_name}}</span></p>{{/if}}
+      {{#if job.description}}<p class="item-text">{{job.description}}</p>{{/if}}
+      {{#if job.highlights}}<ul class="item-list">{{#each job.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+    </div>
+  </div>
+  {{/each}}
+</section>

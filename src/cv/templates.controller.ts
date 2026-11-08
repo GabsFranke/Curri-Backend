@@ -28,6 +28,7 @@ import {
   ComposedTemplateDto,
   RenderTemplateDto,
   RenderedTemplateDto,
+  SamplePersonasDto,
 } from './dto/template.dto';
 import {
   ApiTags,
@@ -536,7 +537,44 @@ export class TemplatesController {
       req.user.auth0_user_id,
       body.data,
       body.cvId,
+      body.sample,
+      body.style_variables,
     );
+  }
+
+  @Get(':templateId/sample-personas')
+  @ApiOperation({
+    summary: "List the personas a template's preview can show",
+    description:
+      'The made-up people whose CVs fill template previews, each with a small portrait, and the one this template shows when none is asked for. Pass an id as sample.persona to POST /templates/:templateId/render.',
+  })
+  @ApiParam({
+    name: 'templateId',
+    description: 'Unique identifier of the template (UUID)',
+    type: 'string',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'The personas, in a stable order.',
+    type: SamplePersonasDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    description: 'Template is private and belongs to another user.',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Template not found.',
+  })
+  async getSamplePersonas(
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<SamplePersonasDto> {
+    await this.templatesService.assertCanReadTemplate(
+      templateId,
+      req.user.auth0_user_id,
+    );
+    return this.templatesService.samplePersonas(templateId);
   }
 
   @Get(':templateId/compose')
@@ -580,7 +618,10 @@ export class TemplatesController {
       templateId,
       req.user.auth0_user_id,
     );
-    const composed = await this.templatesService.composeTemplate(templateId);
+    // The browser gets the pictures from render, so none are drawn here
+    const composed = await this.templatesService.composeTemplate(templateId, {
+      scenes: false,
+    });
 
     // Map ComposedTemplate to ComposedTemplateDto
     return {
@@ -588,6 +629,7 @@ export class TemplatesController {
       css: composed.css,
       variables: composed.variables,
       metadata: composed.metadata,
+      has_scenes: !!composed.scene_js,
     };
   }
 }

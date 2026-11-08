@@ -1,0 +1,82 @@
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border: var(--layout-borders-frame-width) solid var(--colors-theme-frame);
+  border-top: var(--layout-borders-accent-width) solid var(--colors-theme-accent);
+}
+
+.head-main {
+  display: flex;
+  flex-direction: column;
+  padding: var(--layout-spacing-cell-padding-horizontal) 0 0 0;
+}
+
+.head-name {
+  padding: 0 var(--layout-spacing-cell-padding-horizontal);
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-name);
+  font-weight: var(--typography-font-weight-name);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-margins-below-name);
+}
+
+.head-role {
+  padding: 0 var(--layout-spacing-cell-padding-horizontal);
+  font-size: var(--typography-font-size-role);
+  font-weight: var(--typography-font-weight-emphasis);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-theme-accent);
+}
+
+/* Contact details sit in ruled cells, two to a row, along the foot of the block. */
+.head-contact {
+  margin-top: auto;
+  padding-top: var(--layout-margins-below-role);
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.contact-cell {
+  padding: var(--layout-spacing-contact-cell-padding-vertical) var(--layout-spacing-cell-padding-horizontal);
+  border-top: var(--layout-borders-rule-width) solid var(--colors-theme-rule);
+  font-size: var(--typography-font-size-small);
+  line-height: var(--typography-line-spacing-headings);
+  overflow-wrap: anywhere;
+}
+
+.contact-cell:nth-child(odd) {
+  border-right: var(--layout-borders-rule-width) solid var(--colors-theme-rule);
+}
+
+.contact-cell:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  border-right: 0;
+}
+
+.contact-key {
+  display: block;
+  color: var(--colors-text-subtle);
+  font-size: var(--typography-font-size-small);
+}
+
+.contact-value {
+  color: var(--colors-text-body);
+}
+
+.head-photo {
+  padding: var(--layout-spacing-cell-padding-horizontal);
+  border-left: var(--layout-borders-rule-width) solid var(--colors-theme-rule);
+  background: var(--colors-background-label-cell);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.passport {
+  display: block;
+  width: var(--layout-photo-width);
+  height: var(--layout-photo-height);
+  object-fit: cover;
+  border: var(--layout-borders-rule-width) solid var(--colors-theme-frame);
+}

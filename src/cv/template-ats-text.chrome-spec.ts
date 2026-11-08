@@ -4,7 +4,7 @@ import type { ConfigService } from '@nestjs/config';
 import type { LoggerService } from '../logger/logger.service';
 import type { PrismaService } from '../database/prisma.service';
 import { BrowserPoolService } from './browser-pool.service';
-import { GALLERY_SAMPLE_DATA } from './constants/placeholder-data';
+import { DEFAULT_PLACEHOLDER_DATA } from './constants/placeholder-data';
 import { HandlebarsService } from './handlebars.service';
 import { PdfGenerationService } from './pdf-generation.service';
 import { StyleGenerationService } from './style-generation.service';
@@ -88,7 +88,7 @@ describe('ATS-friendly seeds as a parser reads them', () => {
       seed.layout_html,
       seed.sections,
     );
-    const html = handlebars.compile(source, GALLERY_SAMPLE_DATA);
+    const html = handlebars.compile(source, DEFAULT_PLACEHOLDER_DATA);
     const css = [
       seed.global_css ?? '',
       ...Object.values(seed.section_css ?? {}),

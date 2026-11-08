@@ -1,9 +1,15 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import type { Page } from 'puppeteer';
 import { LoggerService } from '../logger/logger.service';
 import type { StyleVariables } from './style-generation.service';
 import { StyleGenerationService } from './style-generation.service';
 import { extractPageMargins } from './style-utils';
 import { BrowserPoolService } from './browser-pool.service';
+import { countPdfPages } from './pdf-page-count.util';
+import type { PageMargins } from './style-utils';
+
+/** A template opts in by setting this custom property to 1 on .cv-container. */
+const FILL_LAST_PAGE_PROPERTY = '--cv-fill-last-page';
 
 @Injectable()
 export class PdfGenerationService {
@@ -12,6 +18,68 @@ export class PdfGenerationService {
     private readonly styleGenerationService: StyleGenerationService,
     private readonly browserPool: BrowserPoolService,
   ) {}
+
+  private async wantsFilledLastPage(page: Page): Promise<boolean> {
+    return page.evaluate((property) => {
+      const container = document.querySelector('.cv-container');
+      if (!container) return false;
+      return (
+        getComputedStyle(container).getPropertyValue(property).trim() === '1'
+      );
+    }, FILL_LAST_PAGE_PROPERTY);
+  }
+
+  /**
+   * Sets the container's min-height so its bottom edge lands 1 px above the
+   * bottom of page number `pages`. The page is laid out at the print width
+   * first, as the print will. False when the page box could not be measured.
+   */
+  private async fillLastPage(
+    page: Page,
+    pages: number,
+    margins: PageMargins,
+  ): Promise<boolean> {
+    const box = await page.evaluate((m) => {
+      const probe = document.createElement('div');
+      probe.style.position = 'absolute';
+      probe.style.visibility = 'hidden';
+      probe.style.setProperty('width', `calc(210mm - ${m.left} - ${m.right})`);
+      probe.style.setProperty('height', `calc(297mm - ${m.top} - ${m.bottom})`);
+      document.body.appendChild(probe);
+      const rect = probe.getBoundingClientRect();
+      probe.remove();
+      return { width: rect.width, height: rect.height };
+    }, margins);
+    if (!(box.width > 0) || !(box.height > 0)) return false;
+
+    await page.setViewport({
+      width: Math.round(box.width),
+      height: Math.round(box.height),
+    });
+    return page.evaluate(
+      (pageHeight, count) => {
+        const container = document.querySelector<HTMLElement>('.cv-container');
+        if (!container) return false;
+        const top = container.getBoundingClientRect().top + window.scrollY;
+        let height = count * pageHeight - top - 1;
+        const style = getComputedStyle(container);
+        if (style.boxSizing === 'content-box') {
+          for (const side of [
+            'paddingTop',
+            'paddingBottom',
+            'borderTopWidth',
+            'borderBottomWidth',
+          ] as const) {
+            height -= parseFloat(style[side]) || 0;
+          }
+        }
+        container.style.setProperty('min-height', `${height}px`, 'important');
+        return true;
+      },
+      box.height,
+      pages,
+    );
+  }
 
   async generatePdf(
     htmlContent: string,
@@ -107,13 +175,38 @@ export class PdfGenerationService {
         this.logger.log(
           `Generating PDF with margins: ${JSON.stringify(pageMargins)}...`,
         );
-        const puppeteerPdfBuffer = await page.pdf({
-          format: 'A4',
-          printBackground: true,
-          displayHeaderFooter: false,
-          scale: 1,
-          margin: pageMargins,
-        });
+        const print = () =>
+          page.pdf({
+            format: 'A4',
+            printBackground: true,
+            displayHeaderFooter: false,
+            scale: 1,
+            margin: pageMargins,
+          });
+        let puppeteerPdfBuffer = await print();
+
+        // The editor stretches .cv-container over every sheet, so a decoration
+        // at its bottom: 0 sits at the bottom of the last sheet. A template
+        // that wants the same in the PDF opts in; print again with the
+        // container stretched to the bottom of the last page.
+        if (await this.wantsFilledLastPage(page)) {
+          const pages = countPdfPages(Buffer.from(puppeteerPdfBuffer));
+          if (
+            pages > 0 &&
+            (await this.fillLastPage(page, pages, pageMargins))
+          ) {
+            const filled = await print();
+            const filledPages = countPdfPages(Buffer.from(filled));
+            if (filledPages === pages) {
+              puppeteerPdfBuffer = filled;
+              this.logger.log(`[PDF] Filled the last page (${pages} pages).`);
+            } else {
+              this.logger.warn(
+                `[PDF] Filling the last page changed the page count from ${pages} to ${filledPages}; using the unfilled PDF.`,
+              );
+            }
+          }
+        }
 
         this.logger.log('[PDF] PDF generated successfully.');
         this.logger.log(

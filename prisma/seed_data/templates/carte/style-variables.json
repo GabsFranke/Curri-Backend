@@ -1,0 +1,91 @@
+{
+  "colors": {
+    "text": {
+      "body": "#34312C",
+      "subtle": "#655F56",
+      "headings": "#1F1D1A"
+    },
+    "theme": {
+      "rule": "#C9C2B5",
+      "accent": "#56632A",
+      "leader": "#A9A194"
+    },
+    "background": {
+      "page": "#FFFFFF"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "17mm",
+      "margin_left": "19mm",
+      "margin_right": "19mm",
+      "margin_bottom": "17mm",
+      "allow_item_breaks": false,
+      "allow_section_breaks": true
+    },
+    "sizes": {
+      "rule": "1px",
+      "bullet": "4px",
+      "leader": "1px",
+      "leader_lift": "3px",
+      "summary_width": "88%",
+      "ornament_length": "36px"
+    },
+    "margins": {
+      "between_items": "14px",
+      "below_item_header": "2px",
+      "between_highlights": "3px",
+      "below_section_title": "12px",
+      "below_category_title": "2px",
+      "item_description_top": "5px",
+      "between_language_rows": "5px",
+      "between_skill_categories": "10px"
+    },
+    "spacing": {
+      "below_name": "8px",
+      "column_gap": "28px",
+      "leader_gap": "6px",
+      "list_indent": "15px",
+      "ornament_gap": "10px",
+      "header_bottom": "8px",
+      "title_rule_gap": "14px",
+      "between_sections": "22px",
+      "inline_separator": "6px",
+      "between_contact_rows": "3px",
+      "between_contact_items": "18px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body": "10pt",
+      "date": "9.5pt",
+      "role": "9.5pt",
+      "label": "8.5pt",
+      "contact": "9.5pt",
+      "summary": "10.5pt",
+      "item_title": "12pt",
+      "page_title": "30pt",
+      "item_subtitle": "10pt",
+      "section_header": "15pt"
+    },
+    "font_family": {
+      "body": "'Karla', sans-serif",
+      "headings": "'Playfair Display', serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "emphasis": "700",
+      "item_title": "700",
+      "page_title": "400",
+      "section_header": "400"
+    },
+    "line_spacing": {
+      "headings": "1.2",
+      "paragraph": "1.5"
+    },
+    "letter_spacing": {
+      "role": "0.22em",
+      "label": "0.12em"
+    }
+  }
+}

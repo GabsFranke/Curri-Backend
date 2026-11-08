@@ -32,6 +32,7 @@ import {
   SectionMetadataType,
 } from '../agent/schemas/cv-preview-content.schema';
 import { merge } from 'lodash';
+import type { ComposedTemplate } from './template-composition.service';
 import type { DeepPartial } from 'src/common/types/deep-partial.type';
 import { LoggerService } from '../logger/logger.service';
 import { HandlebarsService, RenderLimitError } from './handlebars.service';
@@ -864,9 +865,11 @@ export class CvService {
       // Merge base template styles with CV-specific overrides
       const mergedStyles = merge({}, baseStyles, styleOverrides);
 
-      // Get composed CSS from template (includes all layers)
+      // Get composed CSS from template (includes all layers); the CSS needs
+      // no scene pictures
       const composed = await this.templatesService.composeTemplate(
         cvWithTemplate.template.id,
+        { scenes: false },
       );
 
       // Get section visibility (default to all visible if not set)
@@ -910,6 +913,28 @@ export class CvService {
         ),
       );
     }
+  }
+
+  /**
+   * The template composed for one CV. Its scene pictures are drawn from the
+   * template's variables with the CV's style_overrides merged on top, as the
+   * PDF's CSS is, so the picture matches the CV's colors.
+   */
+  private async composeForCv(
+    templateId: string,
+    styleOverrides: unknown,
+  ): Promise<ComposedTemplate> {
+    const overrides = styleOverrides as StyleVariables | null;
+    if (!overrides || Object.keys(overrides).length === 0) {
+      return this.templatesService.composeTemplate(templateId);
+    }
+    // The template's own variables come with the composition, without pictures
+    const base = await this.templatesService.composeTemplate(templateId, {
+      scenes: false,
+    });
+    return this.templatesService.composeTemplate(templateId, {
+      variables: merge({}, base.variables, overrides),
+    });
   }
 
   async listCvsForUser(
@@ -1263,9 +1288,11 @@ export class CvService {
         );
       }
 
-      // Get composed template (layout + sections)
-      const composed = await this.templatesService.composeTemplate(
+      // Get composed template (layout + sections), its pictures drawn from
+      // the template's variables with this CV's style overrides on top
+      const composed = await this.composeForCv(
         cvMetadata.template_id,
+        cvMetadata.style_overrides,
       );
 
       // Get base CSS (without variables or A4 constraints) for PDF generation
@@ -2295,9 +2322,11 @@ export class CvService {
         return success(null);
       }
 
-      // Get composed template (layout + sections)
-      const composed = await this.templatesService.composeTemplate(
+      // Get composed template (layout + sections), its pictures drawn from
+      // the template's variables with this CV's style overrides on top
+      const composed = await this.composeForCv(
         cvWithTemplate.template.id,
+        cvWithTemplate.style_overrides,
       );
 
       // Compile HTML with CV data; a failed photo read fails the generation

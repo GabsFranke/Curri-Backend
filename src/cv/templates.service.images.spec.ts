@@ -29,7 +29,11 @@ const row = (overrides: Record<string, unknown> = {}) => ({
 
 function build() {
   const prisma = {
-    template: { findUnique: jest.fn() },
+    // count: the template's place among its owner's, which picks its sample persona
+    template: {
+      findUnique: jest.fn(),
+      count: jest.fn(() => Promise.resolve(0)),
+    },
     $executeRaw: jest.fn(() => Promise.resolve(1)),
     $queryRaw: jest.fn(() => Promise.resolve([{ found: 1 }])),
   };

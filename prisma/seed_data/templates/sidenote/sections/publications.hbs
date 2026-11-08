@@ -1,0 +1,16 @@
+<section class="sn-section publications-section">
+  <h2 class="section-title">{{section_metadata.publications.title}}</h2>
+  {{#each publications as |pub|}}
+    <div class="publication-item sn-item sn-row">
+      <div class="sn-main">
+        <h3 class="item-title">{{pub.title}}</h3>
+        {{#if pub.publisher_or_conference}}<p class="item-sub">{{pub.publisher_or_conference}}</p>{{/if}}
+        {{#if pub.description}}<p class="item-text">{{pub.description}}</p>{{/if}}
+      </div>
+      <div class="sn-note">
+        {{#if pub.publication_date}}<div class="note-when">{{formatDate pub.publication_date}}</div>{{/if}}
+        {{#if pub.url}}<div><a href="{{pub.url}}">{{pub.url}}</a></div>{{/if}}
+      </div>
+    </div>
+  {{/each}}
+</section>

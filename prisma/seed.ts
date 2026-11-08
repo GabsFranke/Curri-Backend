@@ -108,6 +108,7 @@ export function loadTemplateSeeds(): { seeds: TemplateSeed[]; failed: number } {
         global_css: info.global_css || '',
         section_css: info.section_css || {},
         style_variables: info.style_variables || {},
+        scene_js: info.scene_js ?? null,
         has_photo_spot: hasPhotoSpot(layoutHtml, sections),
         is_public: info.is_public !== undefined ? info.is_public : true,
         styleIds: info.styleIds || [],

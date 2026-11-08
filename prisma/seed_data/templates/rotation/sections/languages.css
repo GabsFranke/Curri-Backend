@@ -1,0 +1,4 @@
+.rotation .lang-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--layout-spacing-contact-info-gap); row-gap: var(--layout-spacing-skill-gap); }
+.rotation .lang-name { font-weight: var(--typography-font-weight-item-title); color: var(--colors-text-headings); }
+.rotation .lang-level { color: var(--colors-text-subtle); }
+.rotation .lang-level::before { content: "\00a0\00b7\0020"; color: var(--colors-theme-accent); }

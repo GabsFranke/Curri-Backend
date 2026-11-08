@@ -1,0 +1,11 @@
+.skills-summary {
+  margin-bottom: var(--layout-margins-skill-category-bottom);
+}
+
+.skill-category + .skill-category {
+  margin-top: var(--layout-margins-skill-category-bottom);
+}
+
+.skill-category .sn-note {
+  padding-top: 0.4em;
+}

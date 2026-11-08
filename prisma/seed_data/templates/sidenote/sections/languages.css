@@ -1,0 +1,7 @@
+.language-item {
+  align-items: baseline;
+}
+
+.language-item + .language-item {
+  margin-top: var(--layout-margins-between-languages);
+}

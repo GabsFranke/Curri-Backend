@@ -1000,6 +1000,53 @@ describe('CvService - Advanced CV Management', () => {
       expect(mockStorageService.upload).not.toHaveBeenCalled();
     });
 
+    describe('the variables the scene pictures are drawn from', () => {
+      const withOverrides = (overrides: unknown) => {
+        useTemplate(NO_SPOT);
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+          ...cvRow,
+          style_overrides: overrides,
+        });
+        mockTemplatesService.composeTemplate.mockResolvedValue({
+          html: NO_SPOT,
+          css: '',
+          variables: { colors: { accent: '#000', text: '#111' } },
+        });
+      };
+
+      it('exports with the template variables and the CV overrides merged', async () => {
+        withOverrides({ colors: { accent: '#ff0000' } });
+
+        const result = await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(result.success).toBe(true);
+        expect(mockTemplatesService.composeTemplate).toHaveBeenLastCalledWith(
+          't1',
+          { variables: { colors: { accent: '#ff0000', text: '#111' } } },
+        );
+      });
+
+      it('exports a CV without overrides with the plain composition', async () => {
+        withOverrides(null);
+
+        await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(mockTemplatesService.composeTemplate).toHaveBeenCalledTimes(1);
+        expect(mockTemplatesService.composeTemplate).toHaveBeenCalledWith('t1');
+      });
+
+      it('draws the CV thumbnail from the merged variables too', async () => {
+        withOverrides({ colors: { accent: '#00ff00' } });
+
+        await service.generateCvThumbnail('user123', 'cv1');
+
+        expect(mockTemplatesService.composeTemplate).toHaveBeenLastCalledWith(
+          't1',
+          { variables: { colors: { accent: '#00ff00', text: '#111' } } },
+        );
+      });
+    });
+
     it("prints the user's photo when there is one", async () => {
       useTemplate(WITH_SPOT);
       mockUserPhotoService.dataUriFor.mockResolvedValue(UPLOAD);
