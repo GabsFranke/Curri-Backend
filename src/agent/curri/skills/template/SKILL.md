@@ -58,6 +58,14 @@ Colors, fonts, sizes and spacing come from `variables.json`, so the user's style
 - A `var(--name)` must be defined, either in variables.json or as a custom property in the template's own CSS (`--rule: 1px;` in a rule of styles.css). An undefined one is refused.
 - One variable, one job. Use a variable only where its name says it applies, never because its value happens to fit. Using `--layout-margins-category-title-bottom` for the gap after a comma in the skills list means the user's "category title bottom" control also moves the commas. When a new place needs a value, add a variable named for it (`layout.spacing.separator_gap`) and use that one variable for every place of the same kind.
 
+## 3D templates
+
+Some seeded templates have 3D pictures that the server renders. You cannot write or change their 3D code, only their settings.
+
+- Their 3D settings are in a `scene` group of variables.json, next to `typography`, `colors` and `layout`. Changing a value there is how the user's 3D changes ("make the planet bigger", "a warmer glow"); the picture follows in a second or two.
+- In their markup, keep every element that has a `data-scene` attribute, with its classes, exactly as it is: the 3D pictures are placed there.
+- Never add `data-scene` to a template you write: without 3D code it shows nothing.
+
 ## The photo spot
 
 A template either has a photo spot or it does not. There is no optional photo. To give it one, write
