@@ -8,11 +8,15 @@ const styleVariables = JSON.parse(
 const sceneJs = fs.readFileSync(path.join(__dirname, 'scene.js'), 'utf-8');
 
 // Layout: a white, single-column CV that a parser reads in file order: name, role,
-// contact details, summary, experience, education, skills, then the rest. The 3D is
-// two pale relief pictures in places that hold no text: the "head" spot fills the
-// right of the header band on page 1 (the name and the contact details sit in the
-// flat, white left part of it), and the "foot" spot is a thin ribbon where the
-// content ends. Every word is real text on plain white, near-black on white.
+// contact details, summary, experience, education, skills, then the rest. There are no
+// rules, separators or generated characters: dates read "March 2021 to Present", a
+// place follows its company after a comma in the text, and the lists use plain bullets.
+// The 3D is two pale relief pictures in places that hold no text: the "head" spot fills
+// the right of the header band on page 1 (the name and contact details sit in the flat
+// white left part of it), and the "foot" spot sits at the bottom of the container, which
+// the server stretches to the bottom of the last page (--cv-fill-last-page). The body's
+// bottom padding is as tall as the foot, so text stays clear of it on every page. The
+// look of both pictures is set by the "scene" style variables (the Design tab's 3D section).
 const layoutHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -101,13 +105,12 @@ const sections = {
         <div class="item-head">
             <h3 class="item-title">{{job.job_title}}</h3>
             {{#if (or job.start_date job.end_date)}}
-            <p class="item-dates">{{#if job.start_date}}<span>{{formatDate job.start_date}}</span>{{/if}}{{#if job.start_date}}{{#if job.end_date}}<span class="date-sep">-</span>{{/if}}{{/if}}{{#if job.end_date}}<span>{{formatDate job.end_date}}</span>{{/if}}</p>
+            <p class="item-dates">{{#if job.start_date}}<span>{{formatDate job.start_date}}</span>{{/if}}{{#if job.start_date}}{{#if job.end_date}}<span class="date-to">to</span>{{/if}}{{/if}}{{#if job.end_date}}<span>{{formatDate job.end_date}}</span>{{/if}}</p>
             {{/if}}
         </div>
         {{#if (or job.company_name job.location)}}
         <p class="item-sub">
-            {{#if job.company_name}}<span class="item-org">{{job.company_name}}</span>{{/if}}
-            {{#if job.location}}<span class="item-place">{{job.location}}</span>{{/if}}
+            {{#if job.company_name}}<span class="item-org">{{job.company_name}}</span>{{/if}}{{#if (and job.company_name job.location)}}, {{/if}}{{#if job.location}}<span class="item-place">{{job.location}}</span>{{/if}}
         </p>
         {{/if}}
         {{#if job.description}}
@@ -133,13 +136,12 @@ const sections = {
         <div class="item-head">
             <h3 class="item-title">{{edu.institution_name}}</h3>
             {{#if (or edu.start_date edu.end_date)}}
-            <p class="item-dates">{{#if edu.start_date}}<span>{{formatDate edu.start_date}}</span>{{/if}}{{#if edu.start_date}}{{#if edu.end_date}}<span class="date-sep">-</span>{{/if}}{{/if}}{{#if edu.end_date}}<span>{{formatDate edu.end_date}}</span>{{/if}}</p>
+            <p class="item-dates">{{#if edu.start_date}}<span>{{formatDate edu.start_date}}</span>{{/if}}{{#if edu.start_date}}{{#if edu.end_date}}<span class="date-to">to</span>{{/if}}{{/if}}{{#if edu.end_date}}<span>{{formatDate edu.end_date}}</span>{{/if}}</p>
             {{/if}}
         </div>
         {{#if (or edu.degree_name edu.field_of_study)}}
         <p class="item-sub">
-            {{#if edu.degree_name}}<span class="item-org">{{edu.degree_name}}</span>{{/if}}
-            {{#if edu.field_of_study}}<span class="item-place">{{edu.field_of_study}}</span>{{/if}}
+            {{#if edu.degree_name}}<span class="item-org">{{edu.degree_name}}</span>{{/if}}{{#if (and edu.degree_name edu.field_of_study)}}, {{/if}}{{#if edu.field_of_study}}<span class="item-place">{{edu.field_of_study}}</span>{{/if}}
         </p>
         {{/if}}
         {{#if edu.gpa}}
@@ -162,7 +164,7 @@ const sections = {
     {{#each skills.categorized as |category|}}
     <div class="skill-category">
         <p class="category-title">{{category.category_name}}</p>
-        <p class="skill-list">{{#each category.skill_list as |skill|}}<span class="skill-item">{{skill}}</span>{{/each}}</p>
+        <p class="skill-list">{{#each category.skill_list as |skill|}}<span class="skill-item">{{skill}}</span>{{#unless @last}}, {{/unless}}{{/each}}</p>
     </div>
     {{/each}}
 </section>
@@ -176,7 +178,7 @@ const sections = {
         <div class="item-head">
             <h3 class="item-title">{{proj.project_name}}</h3>
             {{#if (or proj.start_date proj.end_date)}}
-            <p class="item-dates">{{#if proj.start_date}}<span>{{formatDate proj.start_date}}</span>{{/if}}{{#if proj.start_date}}{{#if proj.end_date}}<span class="date-sep">-</span>{{/if}}{{/if}}{{#if proj.end_date}}<span>{{formatDate proj.end_date}}</span>{{/if}}</p>
+            <p class="item-dates">{{#if proj.start_date}}<span>{{formatDate proj.start_date}}</span>{{/if}}{{#if proj.start_date}}{{#if proj.end_date}}<span class="date-to">to</span>{{/if}}{{/if}}{{#if proj.end_date}}<span>{{formatDate proj.end_date}}</span>{{/if}}</p>
             {{/if}}
         </div>
         {{#if proj.role}}
@@ -199,7 +201,7 @@ const sections = {
         </ul>
         {{/if}}
         {{#if proj.technologies_used}}
-        <p class="item-tech">{{#each proj.technologies_used as |tech|}}<span class="tech-item">{{tech}}</span>{{/each}}</p>
+        <p class="item-tech">{{#each proj.technologies_used as |tech|}}<span class="tech-item">{{tech}}</span>{{#unless @last}}, {{/unless}}{{/each}}</p>
         {{/if}}
     </article>
     {{/each}}
@@ -214,7 +216,7 @@ const sections = {
         <div class="item-head">
             <h3 class="item-title">{{cert.name}}</h3>
             {{#if (or cert.date_obtained cert.expiration_date)}}
-            <p class="item-dates">{{#if cert.date_obtained}}<span>{{formatDate cert.date_obtained}}</span>{{/if}}{{#if cert.date_obtained}}{{#if cert.expiration_date}}<span class="date-sep">-</span>{{/if}}{{/if}}{{#if cert.expiration_date}}<span>{{formatDate cert.expiration_date}}</span>{{/if}}</p>
+            <p class="item-dates">{{#if cert.date_obtained}}<span>{{formatDate cert.date_obtained}}</span>{{/if}}{{#if cert.date_obtained}}{{#if cert.expiration_date}}<span class="date-to">to</span>{{/if}}{{/if}}{{#if cert.expiration_date}}<span>{{formatDate cert.expiration_date}}</span>{{/if}}</p>
             {{/if}}
         </div>
         {{#if cert.issuing_organization}}
@@ -286,13 +288,12 @@ const sections = {
         <div class="item-head">
             <h3 class="item-title">{{vol.organization_name}}</h3>
             {{#if (or vol.start_date vol.end_date)}}
-            <p class="item-dates">{{#if vol.start_date}}<span>{{formatDate vol.start_date}}</span>{{/if}}{{#if vol.start_date}}{{#if vol.end_date}}<span class="date-sep">-</span>{{/if}}{{/if}}{{#if vol.end_date}}<span>{{formatDate vol.end_date}}</span>{{/if}}</p>
+            <p class="item-dates">{{#if vol.start_date}}<span>{{formatDate vol.start_date}}</span>{{/if}}{{#if vol.start_date}}{{#if vol.end_date}}<span class="date-to">to</span>{{/if}}{{/if}}{{#if vol.end_date}}<span>{{formatDate vol.end_date}}</span>{{/if}}</p>
             {{/if}}
         </div>
         {{#if (or vol.role vol.cause)}}
         <p class="item-sub">
-            {{#if vol.role}}<span class="item-org">{{vol.role}}</span>{{/if}}
-            {{#if vol.cause}}<span class="item-place">{{vol.cause}}</span>{{/if}}
+            {{#if vol.role}}<span class="item-org">{{vol.role}}</span>{{/if}}{{#if (and vol.role vol.cause)}}, {{/if}}{{#if vol.cause}}<span class="item-place">{{vol.cause}}</span>{{/if}}
         </p>
         {{/if}}
         {{#if vol.description}}
@@ -347,6 +348,8 @@ html:has(body > .cv-container) .cv-container {
 }
 
 .cv-container {
+    /* Opt in: the page stretches to the bottom of its last sheet, where the foot is */
+    --cv-fill-last-page: 1;
     position: relative;
     box-sizing: border-box;
     background-color: var(--colors-background-page);
@@ -380,15 +383,16 @@ html:has(body > .cv-container) .cv-container {
     print-color-adjust: exact;
 }
 
+/* The foot sits at the bottom of the container, which reaches the bottom of the last
+   page. The body's bottom padding keeps text clear of it on every page. */
 .foot {
-    position: relative;
+    position: absolute;
     z-index: 0;
-    width: var(--layout-grid-page-width);
+    left: 0;
+    right: 0;
+    bottom: 0;
     height: var(--layout-grid-foot-height);
-    margin-top: calc(var(--layout-grid-foot-height) * -1);
     overflow: hidden;
-    break-inside: avoid;
-    page-break-inside: avoid;
     pointer-events: none;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -450,10 +454,6 @@ html:has(body > .cv-container) .cv-container {
     color: var(--colors-text-subtle);
 }
 
-.link-key::after {
-    content: ":";
-}
-
 /* Body: one column. The vertical padding repeats on every printed page. */
 .cv-body {
     position: relative;
@@ -469,9 +469,6 @@ html:has(body > .cv-container) .cv-container {
 }
 
 .section-title {
-    display: flex;
-    align-items: center;
-    gap: var(--layout-spacing-title-gap);
     margin-bottom: var(--layout-margins-below-section-title);
     font-family: var(--typography-font-family-headings);
     font-size: var(--typography-font-size-section-header);
@@ -480,21 +477,6 @@ html:has(body > .cv-container) .cv-container {
     letter-spacing: var(--typography-letter-spacing-section);
     text-transform: uppercase;
     color: var(--colors-text-headings);
-}
-
-.section-title::before {
-    content: "";
-    flex: none;
-    width: var(--layout-sizing-title-rule-width);
-    height: 3px;
-    background: var(--colors-theme-accent);
-}
-
-.section-title::after {
-    content: "";
-    flex: 1 1 auto;
-    height: 1px;
-    background: var(--colors-theme-divider);
 }
 
 .summary-text {
@@ -535,7 +517,7 @@ html:has(body > .cv-container) .cv-container {
     color: var(--colors-text-subtle);
 }
 
-.date-sep {
+.date-to {
     margin: 0 0.4em;
 }
 
@@ -553,12 +535,6 @@ html:has(body > .cv-container) .cv-container {
 .item-place {
     font-weight: var(--typography-font-weight-body);
     color: var(--colors-text-subtle);
-}
-
-.item-org + .item-place::before {
-    content: "|";
-    margin: 0 0.6em;
-    color: var(--colors-theme-divider);
 }
 
 .item-quiet {
@@ -588,35 +564,23 @@ html:has(body > .cv-container) .cv-container {
     margin-top: var(--layout-margins-item-description-top);
 }
 
+.cv-container .highlights {
+    padding-left: var(--layout-padding-list-left);
+    list-style: disc;
+}
+
 .highlights li {
-    position: relative;
     margin-bottom: var(--layout-margins-highlight-item-bottom);
-    padding-left: var(--layout-padding-highlights-list-left);
 }
 
 .highlights li:last-child {
     margin-bottom: 0;
 }
 
-.highlights li::before {
-    content: "";
-    position: absolute;
-    left: 1px;
-    top: 0.62em;
-    width: var(--layout-sizing-bullet-width);
-    height: var(--layout-sizing-bullet-width);
-    background: var(--colors-theme-accent);
-}
-
 .item-tech {
     margin-top: var(--layout-margins-item-meta-top);
     font-size: var(--typography-font-size-small);
     color: var(--colors-text-subtle);
-}
-
-.tech-item + .tech-item::before,
-.skill-item + .skill-item::before {
-    content: ", ";
 }
 
 /* Skills: the category name on the left, its skills running on beside it */
@@ -671,7 +635,7 @@ const sectionCss = {};
 export const reliefData = {
   seed_key: 'relief',
   name: 'Relief',
-  description: `An ATS-friendly CV with a quiet 3D accent. The page is plain white with near-black text in a single column, in the order a parser reads it: name, contact details, summary, experience, education, skills. The only 3D is a pale sculpted relief, soft folds lit from the upper left, that rises out of the white at the right of the header and a thin ribbon of the same folds where the CV ends. Neither sits behind any text, both are light in grayscale and use little ink. Suits any role where the CV has to pass a parser and still be remembered.`,
+  description: `An ATS-friendly CV with a sculpted 3D relief. The page is plain white with near-black text in a single column, in the order a parser reads it: name, contact details, summary, experience, education, skills. No rules, separators or icons, just text. The 3D is pale and soft: an embossed seal of rings with folds flowing around it at the right of the header, and low dunes that rise from the bottom edge of the last page. Neither sits behind any text, both are light in grayscale and use little ink. The 3D section of the Design tab sets the relief color, depth, fold size, light direction and height, shadow strength, and which pieces show. Suits any role where the CV has to pass a parser and still be remembered.`,
   styleIds: ['ats', '3d', 'minimal'],
 
   layout_html: layoutHtml,
