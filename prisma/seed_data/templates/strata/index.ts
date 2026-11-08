@@ -7,18 +7,17 @@ const styleVariables = JSON.parse(
 
 const sceneJs = fs.readFileSync(path.join(__dirname, 'scene.js'), 'utf-8');
 
-// Layout: every page is a 3D picture. Page 1 is the "cover" spot: a deep teal
-// backdrop with three frosted glass slabs, a dark smoked one for the header, one
-// for the side column and one for the main column, with soft shadows. The HTML text
-// sits on them, and the CSS boxes use the same numbers as the 3D (style variables
-// layout.grid), so slab and text line up. From page 2 on, the "strip" spot (a CSS
-// background that repeats down the page) draws the backdrop and both column slabs
-// at the same x positions. The "foot" spot, pinned to the bottom of the page
-// container, draws the bottom caps of both slabs with their shadows. The container
-// stretches to the bottom of the last sheet (--cv-fill-last-page), so every page is
-// framed to its bottom; the page colour is the backdrop colour. Each region
-// (header, main, rail) is its own stacking context in markup order, so the PDF text
-// reads name, role, contacts, main column, then rail.
+// Layout: every box is a frosted glass slab with real 3D edges. One baked slab picture
+// (the "slab" spot, a background spot on .cv-container, so --scene inherits to every box)
+// is applied to each box as a 9-slice border-image; the backdrop is a baked pleated tile
+// (the "backdrop" spot) that repeats down the page. The sidebar is a slim float on the
+// left, its sections are boxes; each main section is a small title box plus one box per
+// job, project, degree and so on, all display: flow-root. A box that starts beside the
+// sidebar sits narrow beside it, one that starts below the sidebar's end runs full width,
+// and the sidebar ends where its own content ends. Items never split across a page; a box
+// cut by a break (long summary, tall sidebar) is closed on both pages
+// (box-decoration-break: clone). The header and the sidebar come first in the markup, so
+// the name is the first line of the PDF text, then the sidebar, then the main column.
 const layoutHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -27,64 +26,39 @@ const layoutHtml = `<!DOCTYPE html>
     <title>Strata</title>
 </head>
 <body>
-    <div class="cv-container">
-        <div class="cover" data-scene="cover"></div>
-        <div class="strip" data-scene="strip"></div>
+    <div class="cv-container" data-scene="slab">
+        <div class="backdrop" data-scene="backdrop"></div>
 
-        <header class="hero">
-            <div class="hero-id">
+        <div class="wrap">
+            <header class="box hero">
                 <h1 class="applicant-name">{{about_me.full_name}}</h1>
                 {{#if about_me.target_job_title}}
                 <p class="applicant-role">{{about_me.target_job_title}}</p>
                 {{/if}}
-            </div>
-            {{#if (or about_me.email about_me.phone about_me.address about_me.links)}}
-            <div class="contact">
-                {{#if (or about_me.email about_me.phone about_me.address)}}
-                <ul class="contact-list">
+                {{#if (or about_me.email about_me.phone about_me.address about_me.links)}}
+                <div class="contact">
                     {{#if about_me.email}}
-                    <li class="contact-item"><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></li>
+                    <span class="contact-item"><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></span>
                     {{/if}}
                     {{#if about_me.phone}}
-                    <li class="contact-item">{{about_me.phone}}</li>
+                    <span class="contact-item">{{about_me.phone}}</span>
                     {{/if}}
                     {{#if about_me.address}}
-                    <li class="contact-item">{{about_me.address}}</li>
+                    <span class="contact-item">{{about_me.address}}</span>
                     {{/if}}
-                </ul>
-                {{/if}}
-                {{#if about_me.links}}
-                <ul class="link-list">
                     {{#each about_me.links as |link|}}
-                    <li class="link-item">
+                    <span class="contact-item link-item">
                         {{#if link.key}}
                         <span class="link-key">{{link.key}}</span>
                         {{/if}}
                         <a class="link-value" href="{{link.value}}">{{link.value}}</a>
-                    </li>
+                    </span>
                     {{/each}}
-                </ul>
+                </div>
                 {{/if}}
-            </div>
-            {{/if}}
-        </header>
+            </header>
 
-        <div class="cv-body">
-            <main class="cv-main">
-                {{#> section "summary"}}{{/section}}
-
-                {{#> section "experience"}}{{/section}}
-
-                {{#> section "education"}}{{/section}}
-
-                {{#> section "projects"}}{{/section}}
-
-                {{#> section "volunteer_experience"}}{{/section}}
-
-                {{#> section "publications"}}{{/section}}
-            </main>
-
-            <aside class="cv-rail">
+            <aside class="side">
                 {{#> section "skills"}}{{/section}}
 
                 {{#> section "languages"}}{{/section}}
@@ -93,9 +67,19 @@ const layoutHtml = `<!DOCTYPE html>
 
                 {{#> section "awards"}}{{/section}}
             </aside>
-        </div>
 
-        <div class="foot" data-scene="foot"></div>
+            {{#> section "summary"}}{{/section}}
+
+            {{#> section "experience"}}{{/section}}
+
+            {{#> section "education"}}{{/section}}
+
+            {{#> section "projects"}}{{/section}}
+
+            {{#> section "volunteer_experience"}}{{/section}}
+
+            {{#> section "publications"}}{{/section}}
+        </div>
     </div>
 </body>
 </html>
@@ -103,114 +87,171 @@ const layoutHtml = `<!DOCTYPE html>
 
 const sections = {
   summary: `
-<section class="cv-section summary-section">
+<section class="box cv-section summary-section">
     <h2 class="section-title">{{section_metadata.summary.title}}</h2>
     <p class="summary-text">{{summary}}</p>
 </section>
 `,
 
   experience: `
-<section class="cv-section experience-section">
+<div class="box titlebox">
     <h2 class="section-title">{{section_metadata.experience.title}}</h2>
-    {{#each experience as |job|}}
-    <article class="item experience-item">
-        <div class="item-head">
-            <h3 class="item-title">{{job.job_title}}</h3>
-            {{#if (or job.start_date job.end_date)}}
-            <p class="date-chip">{{#if job.start_date}}<span>{{formatDate job.start_date}}</span>{{/if}}{{#if job.start_date}}{{#if job.end_date}}<span class="date-sep">-</span>{{/if}}{{/if}}{{#if job.end_date}}<span>{{formatDate job.end_date}}</span>{{/if}}</p>
-            {{/if}}
-        </div>
-        {{#if (or job.company_name job.location)}}
-        <p class="item-sub">
-            {{#if job.company_name}}<span class="item-org">{{job.company_name}}</span>{{/if}}
-            {{#if job.location}}<span class="item-place">{{job.location}}</span>{{/if}}
-        </p>
+</div>
+{{#each experience as |job|}}
+<article class="box item experience-item">
+    <div class="item-head">
+        <h3 class="item-title">{{job.job_title}}</h3>
+        {{#if (or job.start_date job.end_date)}}
+        <p class="date-chip">{{#if job.start_date}}<span>{{formatDate job.start_date}}</span>{{/if}}{{#if job.start_date}}{{#if job.end_date}}<span class="date-sep">-</span>{{/if}}{{/if}}{{#if job.end_date}}<span>{{formatDate job.end_date}}</span>{{/if}}</p>
         {{/if}}
-        {{#if job.description}}
-        <div class="item-description">{{{job.description}}}</div>
-        {{/if}}
-        {{#if job.highlights}}
-        <ul class="highlights">
-            {{#each job.highlights}}
-            <li>{{this}}</li>
-            {{/each}}
-        </ul>
-        {{/if}}
-    </article>
-    {{/each}}
-</section>
+    </div>
+    {{#if (or job.company_name job.location)}}
+    <p class="item-sub">
+        {{#if job.company_name}}<span class="item-org">{{job.company_name}}</span>{{/if}}
+        {{#if job.location}}<span class="item-place">{{job.location}}</span>{{/if}}
+    </p>
+    {{/if}}
+    {{#if job.description}}
+    <div class="item-description">{{{job.description}}}</div>
+    {{/if}}
+    {{#if job.highlights}}
+    <ul class="highlights">
+        {{#each job.highlights}}
+        <li>{{this}}</li>
+        {{/each}}
+    </ul>
+    {{/if}}
+</article>
+{{/each}}
 `,
 
   education: `
-<section class="cv-section education-section">
+<div class="box titlebox">
     <h2 class="section-title">{{section_metadata.education.title}}</h2>
-    {{#each education as |edu|}}
-    <article class="item education-item">
-        <div class="item-head">
-            <h3 class="item-title">{{edu.institution_name}}</h3>
-            {{#if (or edu.start_date edu.end_date)}}
-            <p class="date-chip">{{#if edu.start_date}}<span>{{formatDate edu.start_date}}</span>{{/if}}{{#if edu.start_date}}{{#if edu.end_date}}<span class="date-sep">-</span>{{/if}}{{/if}}{{#if edu.end_date}}<span>{{formatDate edu.end_date}}</span>{{/if}}</p>
-            {{/if}}
-        </div>
-        {{#if (or edu.degree_name edu.field_of_study)}}
-        <p class="item-sub">
-            {{#if edu.degree_name}}<span class="item-org">{{edu.degree_name}}</span>{{/if}}
-            {{#if edu.field_of_study}}<span class="item-place">{{edu.field_of_study}}</span>{{/if}}
-        </p>
+</div>
+{{#each education as |edu|}}
+<article class="box item education-item">
+    <div class="item-head">
+        <h3 class="item-title">{{edu.institution_name}}</h3>
+        {{#if (or edu.start_date edu.end_date)}}
+        <p class="date-chip">{{#if edu.start_date}}<span>{{formatDate edu.start_date}}</span>{{/if}}{{#if edu.start_date}}{{#if edu.end_date}}<span class="date-sep">-</span>{{/if}}{{/if}}{{#if edu.end_date}}<span>{{formatDate edu.end_date}}</span>{{/if}}</p>
         {{/if}}
-        {{#if edu.gpa}}
-        <p class="item-quiet"><span class="quiet-label">GPA</span><span>{{edu.gpa}}</span></p>
-        {{/if}}
-        {{#if edu.description}}
-        <div class="item-description">{{{edu.description}}}</div>
-        {{/if}}
-    </article>
-    {{/each}}
-</section>
+    </div>
+    {{#if (or edu.degree_name edu.field_of_study)}}
+    <p class="item-sub">
+        {{#if edu.degree_name}}<span class="item-org">{{edu.degree_name}}</span>{{/if}}
+        {{#if edu.field_of_study}}<span class="item-place">{{edu.field_of_study}}</span>{{/if}}
+    </p>
+    {{/if}}
+    {{#if edu.gpa}}
+    <p class="item-quiet"><span class="quiet-label">GPA</span><span>{{edu.gpa}}</span></p>
+    {{/if}}
+    {{#if edu.description}}
+    <div class="item-description">{{{edu.description}}}</div>
+    {{/if}}
+</article>
+{{/each}}
 `,
 
   projects: `
-<section class="cv-section projects-section">
+<div class="box titlebox">
     <h2 class="section-title">{{section_metadata.projects.title}}</h2>
-    {{#each projects as |proj|}}
-    <article class="item project-item">
-        <div class="item-head">
-            <h3 class="item-title">{{proj.project_name}}</h3>
-            {{#if (or proj.start_date proj.end_date)}}
-            <p class="date-chip">{{#if proj.start_date}}<span>{{formatDate proj.start_date}}</span>{{/if}}{{#if proj.start_date}}{{#if proj.end_date}}<span class="date-sep">-</span>{{/if}}{{/if}}{{#if proj.end_date}}<span>{{formatDate proj.end_date}}</span>{{/if}}</p>
-            {{/if}}
-        </div>
-        {{#if proj.role}}
-        <p class="item-sub"><span class="item-org">{{proj.role}}</span></p>
+</div>
+{{#each projects as |proj|}}
+<article class="box item project-item">
+    <div class="item-head">
+        <h3 class="item-title">{{proj.project_name}}</h3>
+        {{#if (or proj.start_date proj.end_date)}}
+        <p class="date-chip">{{#if proj.start_date}}<span>{{formatDate proj.start_date}}</span>{{/if}}{{#if proj.start_date}}{{#if proj.end_date}}<span class="date-sep">-</span>{{/if}}{{/if}}{{#if proj.end_date}}<span>{{formatDate proj.end_date}}</span>{{/if}}</p>
         {{/if}}
-        {{#if (or proj.project_url proj.repository_url)}}
-        <p class="item-quiet item-links">
-            {{#if proj.project_url}}<a href="{{proj.project_url}}">{{proj.project_url}}</a>{{/if}}
-            {{#if proj.repository_url}}<a href="{{proj.repository_url}}">{{proj.repository_url}}</a>{{/if}}
-        </p>
+    </div>
+    {{#if proj.role}}
+    <p class="item-sub"><span class="item-org">{{proj.role}}</span></p>
+    {{/if}}
+    {{#if (or proj.project_url proj.repository_url)}}
+    <p class="item-quiet item-links">
+        {{#if proj.project_url}}<a href="{{proj.project_url}}">{{proj.project_url}}</a>{{/if}}
+        {{#if proj.repository_url}}<a href="{{proj.repository_url}}">{{proj.repository_url}}</a>{{/if}}
+    </p>
+    {{/if}}
+    {{#if proj.description}}
+    <div class="item-description">{{{proj.description}}}</div>
+    {{/if}}
+    {{#if proj.highlights}}
+    <ul class="highlights">
+        {{#each proj.highlights}}
+        <li>{{this}}</li>
+        {{/each}}
+    </ul>
+    {{/if}}
+    {{#if proj.technologies_used}}
+    <div class="tag-list">
+        {{#each proj.technologies_used as |tech|}}<span class="tag">{{tech}}</span>{{/each}}
+    </div>
+    {{/if}}
+</article>
+{{/each}}
+`,
+
+  publications: `
+<div class="box titlebox">
+    <h2 class="section-title">{{section_metadata.publications.title}}</h2>
+</div>
+{{#each publications as |pub|}}
+<article class="box item publication-item">
+    <div class="item-head">
+        <h3 class="item-title">{{pub.title}}</h3>
+        {{#if pub.publication_date}}
+        <p class="date-chip"><span>{{formatDate pub.publication_date}}</span></p>
         {{/if}}
-        {{#if proj.description}}
-        <div class="item-description">{{{proj.description}}}</div>
+    </div>
+    {{#if pub.publisher_or_conference}}
+    <p class="item-sub"><span class="item-org">{{pub.publisher_or_conference}}</span></p>
+    {{/if}}
+    {{#if pub.url}}
+    <p class="item-quiet item-links"><a href="{{pub.url}}">{{pub.url}}</a></p>
+    {{/if}}
+    {{#if pub.description}}
+    <div class="item-description">{{{pub.description}}}</div>
+    {{/if}}
+</article>
+{{/each}}
+`,
+
+  volunteer_experience: `
+<div class="box titlebox">
+    <h2 class="section-title">{{section_metadata.volunteer_experience.title}}</h2>
+</div>
+{{#each volunteer_experience as |vol|}}
+<article class="box item volunteer-item">
+    <div class="item-head">
+        <h3 class="item-title">{{vol.organization_name}}</h3>
+        {{#if (or vol.start_date vol.end_date)}}
+        <p class="date-chip">{{#if vol.start_date}}<span>{{formatDate vol.start_date}}</span>{{/if}}{{#if vol.start_date}}{{#if vol.end_date}}<span class="date-sep">-</span>{{/if}}{{/if}}{{#if vol.end_date}}<span>{{formatDate vol.end_date}}</span>{{/if}}</p>
         {{/if}}
-        {{#if proj.highlights}}
-        <ul class="highlights">
-            {{#each proj.highlights}}
-            <li>{{this}}</li>
-            {{/each}}
-        </ul>
-        {{/if}}
-        {{#if proj.technologies_used}}
-        <div class="tag-list">
-            {{#each proj.technologies_used as |tech|}}<span class="tag">{{tech}}</span>{{/each}}
-        </div>
-        {{/if}}
-    </article>
-    {{/each}}
-</section>
+    </div>
+    {{#if (or vol.role vol.cause)}}
+    <p class="item-sub">
+        {{#if vol.role}}<span class="item-org">{{vol.role}}</span>{{/if}}
+        {{#if vol.cause}}<span class="item-place">{{vol.cause}}</span>{{/if}}
+    </p>
+    {{/if}}
+    {{#if vol.description}}
+    <div class="item-description">{{{vol.description}}}</div>
+    {{/if}}
+    {{#if vol.highlights}}
+    <ul class="highlights">
+        {{#each vol.highlights}}
+        <li>{{this}}</li>
+        {{/each}}
+    </ul>
+    {{/if}}
+</article>
+{{/each}}
 `,
 
   skills: `
-<section class="cv-section skills-section">
+<section class="box cv-section skills-section">
     <h2 class="section-title">{{section_metadata.skills.title}}</h2>
     {{#if skills.summary_text}}
     <p class="skills-summary">{{skills.summary_text}}</p>
@@ -227,7 +268,7 @@ const sections = {
 `,
 
   languages: `
-<section class="cv-section languages-section">
+<section class="box cv-section languages-section">
     <h2 class="section-title">{{section_metadata.languages.title}}</h2>
     {{#each languages as |lang|}}
     <div class="language-item">
@@ -241,7 +282,7 @@ const sections = {
 `,
 
   certifications: `
-<section class="cv-section certifications-section">
+<section class="box cv-section certifications-section">
     <h2 class="section-title">{{section_metadata.certifications.title}}</h2>
     {{#each certifications as |cert|}}
     <div class="certification-item rail-block">
@@ -267,7 +308,7 @@ const sections = {
 `,
 
   awards: `
-<section class="cv-section awards-section">
+<section class="box cv-section awards-section">
     <h2 class="section-title">{{section_metadata.awards.title}}</h2>
     {{#each awards as |award|}}
     <div class="award-item rail-block">
@@ -285,68 +326,12 @@ const sections = {
     {{/each}}
 </section>
 `,
-
-  publications: `
-<section class="cv-section publications-section">
-    <h2 class="section-title">{{section_metadata.publications.title}}</h2>
-    {{#each publications as |pub|}}
-    <article class="item publication-item">
-        <div class="item-head">
-            <h3 class="item-title">{{pub.title}}</h3>
-            {{#if pub.publication_date}}
-            <p class="date-chip"><span>{{formatDate pub.publication_date}}</span></p>
-            {{/if}}
-        </div>
-        {{#if pub.publisher_or_conference}}
-        <p class="item-sub"><span class="item-org">{{pub.publisher_or_conference}}</span></p>
-        {{/if}}
-        {{#if pub.url}}
-        <p class="item-quiet item-links"><a href="{{pub.url}}">{{pub.url}}</a></p>
-        {{/if}}
-        {{#if pub.description}}
-        <div class="item-description">{{{pub.description}}}</div>
-        {{/if}}
-    </article>
-    {{/each}}
-</section>
-`,
-
-  volunteer_experience: `
-<section class="cv-section volunteer-section">
-    <h2 class="section-title">{{section_metadata.volunteer_experience.title}}</h2>
-    {{#each volunteer_experience as |vol|}}
-    <article class="item volunteer-item">
-        <div class="item-head">
-            <h3 class="item-title">{{vol.organization_name}}</h3>
-            {{#if (or vol.start_date vol.end_date)}}
-            <p class="date-chip">{{#if vol.start_date}}<span>{{formatDate vol.start_date}}</span>{{/if}}{{#if vol.start_date}}{{#if vol.end_date}}<span class="date-sep">-</span>{{/if}}{{/if}}{{#if vol.end_date}}<span>{{formatDate vol.end_date}}</span>{{/if}}</p>
-            {{/if}}
-        </div>
-        {{#if (or vol.role vol.cause)}}
-        <p class="item-sub">
-            {{#if vol.role}}<span class="item-org">{{vol.role}}</span>{{/if}}
-            {{#if vol.cause}}<span class="item-place">{{vol.cause}}</span>{{/if}}
-        </p>
-        {{/if}}
-        {{#if vol.description}}
-        <div class="item-description">{{{vol.description}}}</div>
-        {{/if}}
-        {{#if vol.highlights}}
-        <ul class="highlights">
-            {{#each vol.highlights}}
-            <li>{{this}}</li>
-            {{/each}}
-        </ul>
-        {{/if}}
-    </article>
-    {{/each}}
-</section>
-`,
 };
 
-// Every box that has to line up with a slab is sized from layout.grid, the same
-// numbers scene.js reads: inset (page edge to slab), gap (between slabs), header
-// height, rail width and the padding between a slab's edge and its text.
+// The border-image numbers (8mm border, slices, widths, outsets) belong to the baked slab
+// picture in scene.js: 8 px per mm, slab margins left 4, top 3, right 14, bottom 15 mm.
+// The outsets let the soft shadow reach past the box without taking layout space, so
+// boxes are 6mm apart, a bit more than the shadow halo on their near sides.
 const globalCss = `
 body {
     font-family: var(--typography-font-family-body);
@@ -356,8 +341,6 @@ body {
     color: var(--colors-text-body);
 }
 
-/* In the PDF the container sits directly in body; the page colour (the backdrop
-   colour) goes on the canvas too, so the rest of the last page matches the foot. */
 html:has(body > .cv-container) {
     background-color: var(--colors-background-page);
 }
@@ -367,11 +350,12 @@ html:has(body > .cv-container) .cv-container {
 }
 
 .cv-container {
-    /* Opt in: the page stretches to the bottom of its last sheet, where the foot is */
+    /* Opt in: the backdrop reaches the bottom of the last sheet */
     --cv-fill-last-page: 1;
+    --box-border: 8mm;
     position: relative;
     box-sizing: border-box;
-    min-height: calc(var(--layout-grid-page-height) - 0.6mm);
+    min-height: calc(297mm - 0.6mm);
     background-color: var(--colors-background-page);
 }
 
@@ -390,94 +374,83 @@ html:has(body > .cv-container) .cv-container {
     overflow-wrap: anywhere;
 }
 
-/* The 3D pictures. The cover is page 1 in full; the strip repeats one page tall
-   down the later pages behind the side column. Neither holds text. */
-.cover {
+/* The backdrop: a baked tile, repeated down the whole container */
+.backdrop {
     position: absolute;
     z-index: 0;
     top: 0;
-    left: 0;
-    width: var(--layout-grid-page-width);
-    height: calc(var(--layout-grid-page-height) - 0.6mm);
-    overflow: hidden;
-    pointer-events: none;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-}
-
-.cover .cv-scene {
-    display: block;
-    /* The container is 0.6mm shorter than the page, so the picture keeps its full
-       height and the cover is cut there; the foot then ends flush with the page. */
-    height: var(--layout-grid-page-height) !important;
-}
-
-.strip {
-    position: absolute;
-    z-index: 0;
-    /* starts where the (0.6mm shorter) cover ends, so there is no line between them */
-    top: calc(var(--layout-grid-page-height) - 0.6mm);
-    /* runs a hair under the foot, which is painted over it, so no seam shows */
-    bottom: calc(var(--layout-grid-foot-height) - 0.4mm);
-    left: 0;
-    width: var(--layout-grid-page-width);
-    background-repeat: repeat-y;
-    background-position: 0 0;
-    background-size: var(--layout-grid-page-width) auto;
-    --scene: none;
-    background-image: var(--scene);
-    pointer-events: none;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-}
-
-/* The foot is the bottom of the container, so the last page is framed to its bottom
-   in the editor and in the PDF. The columns' bottom padding keeps text out of it. */
-.foot {
-    position: absolute;
-    z-index: 0;
-    left: 0;
     right: 0;
     bottom: 0;
-    height: var(--layout-grid-foot-height);
-    overflow: hidden;
-    break-inside: avoid;
-    page-break-inside: avoid;
+    left: 0;
+    background-image: var(--scene);
+    background-repeat: repeat-y;
+    background-position: 0 0;
+    background-size: 100% auto;
     pointer-events: none;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
 }
 
-.foot .cv-scene {
-    display: block;
-}
-
-/* Header: the text sits on the smoked slab, centred in it */
-.hero {
+/* The page padding repeats on every printed sheet */
+.wrap {
     position: relative;
     z-index: 0;
     box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    gap: var(--layout-spacing-header-columns-gap);
-    height: calc(var(--layout-grid-inset) + var(--layout-grid-header-height) + var(--layout-grid-gap));
-    padding: var(--layout-grid-inset) calc(var(--layout-grid-inset) + var(--layout-grid-header-padding)) var(--layout-grid-gap);
-    color: var(--colors-text-on-header);
+    padding: var(--layout-padding-page-top) var(--layout-padding-page-right) var(--layout-padding-page-bottom) var(--layout-padding-page-left);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
 }
 
-.hero-id {
-    flex: 1 1 0;
-    min-width: 0;
+/* Every box: the slab picture as a 9-slice border-image. */
+.box {
+    display: flow-root;
+    position: relative;
+    z-index: 1;
+    box-sizing: border-box;
+    margin: 0 0 var(--layout-spacing-between-boxes) 0;
+    border: var(--box-border) solid transparent;
+    border-image-source: var(--scene);
+    border-image-slice: 88 176 184 96 fill;
+    border-image-width: 11mm 22mm 23mm 12mm;
+    border-image-outset: 3mm 14mm 15mm 4mm;
+    border-image-repeat: stretch;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    overflow-wrap: break-word;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
 }
 
+/* Floats paint over in-flow boxes, so the header and the sidebar sit in the same layer
+   in markup order and the main boxes above them: no shadow lands on a box above it. */
+.hero {
+    z-index: 0;
+}
+
+.side {
+    position: relative;
+    z-index: 0;
+    float: left;
+    width: var(--layout-sizing-sidebar-width);
+    margin: 0 var(--layout-spacing-between-boxes) 0 0;
+}
+
+.side .box {
+    z-index: auto;
+}
+
+.side:not(:has(.box)) {
+    display: none;
+}
+
+/* Header */
 .applicant-name {
     font-family: var(--typography-font-family-headings);
     font-size: var(--typography-font-size-page-title);
     font-weight: var(--typography-font-weight-headings);
     line-height: var(--typography-line-height-headings);
     letter-spacing: var(--typography-letter-spacing-name);
-    color: var(--colors-text-on-header);
-    overflow-wrap: break-word;
+    color: var(--colors-text-headings);
 }
 
 .applicant-role {
@@ -487,79 +460,34 @@ html:has(body > .cv-container) .cv-container {
     font-weight: var(--typography-font-weight-strong);
     letter-spacing: var(--typography-letter-spacing-role);
     line-height: var(--typography-line-height-compact);
-    color: var(--colors-text-on-header-accent);
+    color: var(--colors-text-accent);
 }
 
 .contact {
-    flex: 0 0 var(--layout-sizing-contact-width);
-    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--layout-spacing-contact-gap) var(--layout-spacing-header-gap);
+    margin-top: var(--layout-spacing-below-role);
     font-size: var(--typography-font-size-contact);
     line-height: var(--typography-line-height-compact);
-    color: var(--colors-text-on-header-muted);
+    color: var(--colors-text-subtle);
 }
 
 .contact a {
-    color: var(--colors-text-on-header);
-}
-
-.contact-item,
-.link-item {
-    margin-bottom: var(--layout-spacing-contact-gap);
-    overflow-wrap: anywhere;
-}
-
-.link-list {
-    margin-top: calc(var(--layout-spacing-contact-gap) * 2);
+    color: var(--colors-text-subtle);
 }
 
 .link-key {
-    display: block;
+    margin-right: 0.4em;
     font-family: var(--typography-font-family-headings);
     font-size: var(--typography-font-size-label);
     font-weight: var(--typography-font-weight-strong);
     letter-spacing: var(--typography-letter-spacing-label);
     text-transform: uppercase;
-    color: var(--colors-text-on-header-accent);
+    color: var(--colors-text-accent);
 }
 
-/* Columns. The rail is on the left but last in the markup. Each text column is
-   inside its slab by the slab padding; the bottom padding keeps page 1 text above
-   the slabs' foot on every printed page. */
-.cv-body {
-    display: flex;
-    flex-direction: row-reverse;
-    align-items: stretch;
-}
-
-.cv-rail {
-    position: relative;
-    z-index: 0;
-    box-sizing: border-box;
-    flex: none;
-    width: calc(var(--layout-grid-inset) + var(--layout-grid-rail-width));
-    padding: var(--layout-grid-slab-padding) var(--layout-grid-slab-padding) var(--layout-grid-foot-height) calc(var(--layout-grid-inset) + var(--layout-grid-slab-padding));
-    overflow-wrap: break-word;
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
-}
-
-.cv-main {
-    position: relative;
-    z-index: 0;
-    box-sizing: border-box;
-    flex: 1 1 auto;
-    min-width: 0;
-    padding: var(--layout-grid-slab-padding) calc(var(--layout-grid-inset) + var(--layout-grid-slab-padding)) var(--layout-grid-foot-height) calc(var(--layout-grid-gap) + var(--layout-grid-slab-padding));
-    overflow-wrap: break-word;
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
-}
-
-/* Sections and titles */
-.cv-section {
-    margin-bottom: var(--layout-spacing-between-sections);
-}
-
+/* Titles */
 .section-title {
     display: flex;
     align-items: center;
@@ -590,26 +518,25 @@ html:has(body > .cv-container) .cv-container {
     background: var(--colors-theme-divider);
 }
 
+.titlebox {
+    break-after: avoid;
+}
+
+.titlebox .section-title {
+    margin-bottom: 0;
+}
+
+.side .section-title {
+    margin-bottom: var(--layout-margins-below-section-title);
+}
+
 .summary-text {
-    padding: var(--layout-padding-summary-vertical) 0;
     font-size: var(--typography-font-size-lead);
     line-height: var(--typography-line-height-body);
     color: var(--colors-text-headings);
 }
 
-/* Items in the main column, divided by a hairline */
-.item {
-    margin-bottom: var(--layout-margins-between-items);
-    padding-bottom: var(--layout-margins-between-items);
-    border-bottom: 1px solid var(--colors-background-rule);
-}
-
-.item:last-child {
-    margin-bottom: 0;
-    padding-bottom: 0;
-    border-bottom: none;
-}
-
+/* Items */
 .item-head {
     display: flex;
     align-items: flex-start;
@@ -736,12 +663,12 @@ html:has(body > .cv-container) .cv-container {
     color: var(--colors-text-body);
 }
 
-/* The rail: plain blocks on the frosted slab */
+/* Sidebar blocks */
 .rail-block {
     margin-bottom: var(--layout-margins-rail-block-gap);
 }
 
-.cv-rail .cv-section > .rail-block:last-child {
+.side .box > .rail-block:last-child {
     margin-bottom: 0;
 }
 
@@ -830,7 +757,7 @@ const sectionCss = {};
 export const strataData = {
   seed_key: 'strata',
   name: 'Strata',
-  description: `A 3D page. The first page is one rendered picture: frosted glass slabs with rounded bevels and soft shadows float over a deep teal backdrop, a dark smoked slab for the name, role and contact details, a frosted slab for skills, languages, certifications and awards, and a wide one for the career sections. The text is real text on the slabs. From page 2 on, the same backdrop and both slabs continue down every page and end in rounded caps with soft shadows where the content ends. Suits design, product, technology and creative roles.`,
+  description: `A 3D page of frosted glass boxes. Every job, project, degree and section is its own glass slab with a bevelled edge and a soft shadow, floating over a deep pleated backdrop, all baked into the pictures so the text stays real text. A slim sidebar of skills, languages, certifications and awards sits to the left and ends where its content ends; the career boxes sit beside it and run full width below it. The 3D tab controls the glass, bevel, shadow, light and backdrop. Suits design, product, technology and creative roles.`,
   styleIds: ['3d', 'modern', 'geometric'],
 
   layout_html: layoutHtml,
