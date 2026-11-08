@@ -22,3 +22,11 @@ pool.sampleMemory = function (this: unknown, groups) {
   const sample = sampleMemory.call(this, groups) as ReturnType<SampleMemory>;
   return sample && { ...sample, nodeMb: 0 };
 };
+
+/**
+ * GitHub's Ubuntu runners block the user namespaces Chrome's sandbox needs
+ * ("No usable sandbox!", AppArmor), as Docker's default seccomp does, so the
+ * scene bake Chrome cannot start there with its sandbox on. These specs test
+ * the rendering, not the sandbox; `scene-bake.service.spec.ts` covers the flag.
+ */
+process.env.SCENE_BAKE_NO_SANDBOX ??= 'true';
