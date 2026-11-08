@@ -101,6 +101,13 @@ export const GATHER_UNLOGGED_REUSE_MS = 90_000;
  */
 export const GATHER_UNLOGGED_MAX_KEPT = 2_000;
 
+/**
+ * How often, at most, a run's partial results
+ * ({@link FetchPostingsOptions.onPartial}) are delivered: the first at once,
+ * each next one this long after the start of the previous one.
+ */
+export const PARTIAL_RESULTS_INTERVAL_MS = 2_000;
+
 /** Kept calls past their reuse window are swept at most this often. */
 const FLIGHT_SWEEP_INTERVAL_MS = 1_000;
 
@@ -435,7 +442,8 @@ export class JobSearchService {
    *   collapse into one task per provider. Only `filters.country` (an ISO
    *   code) and `filters.remote === true` reach a provider, each only when
    *   the provider supports it.
-   * @param options - Query-log bypass and per-call timeout.
+   * @param options - Query-log bypass, per-call timeout, and the partial
+   *   results callback ({@link FetchPostingsOptions.onPartial}).
    */
   async fetchPostings(
     queries: SearchQuery[],
@@ -443,15 +451,8 @@ export class JobSearchService {
   ): Promise<FetchPostingsResult> {
     const { entries, providerCalls, failures, succeededTasks } =
       await this.fetchEntries(queries, options);
-    const copies: Record<string, string[]> = {};
-    for (const entry of entries) {
-      if (entry.copies.length > 0) {
-        copies[entry.posting.id] = entry.copies;
-      }
-    }
     return {
-      postings: entries.map((entry) => entry.posting),
-      copies,
+      ...postingsAndCopies(entries),
       providerCalls,
       failures,
       succeededTasks,
@@ -1125,10 +1126,49 @@ export class JobSearchService {
 
     // Per provider: page 1 of all its tasks first, then its further pages,
     // each task logged as soon as its own paging ends. A slow provider
-    // holds back no other provider's paging.
+    // holds back no other provider's paging. A task's outcome is in
+    // `settled` as soon as its page 1 settles, so a partial result sees it.
     const settled: PromiseSettledResult<TaskOutcome>[] = new Array<
       PromiseSettledResult<TaskOutcome>
     >(tasks.length);
+    // The query-log rows are read once per search: a partial result does not
+    // read again the postings an earlier one (or the final result) loaded.
+    const loaded = new Map<string, JobPosting>();
+    const rows: EntryRows<JobPosting> = {
+      load: async (ids) => {
+        const unique = [...new Set(ids)];
+        const missing = unique.filter((id) => !loaded.has(id));
+        if (missing.length > 0) {
+          for (const row of await this.postings.findByIds(missing)) {
+            loaded.set(row.id, row);
+          }
+        }
+        return unique.flatMap((id) => {
+          const row = loaded.get(id);
+          return row ? [row] : [];
+        });
+      },
+      fromFetched: (row) => row,
+      toListing: postingToListing,
+    };
+    const { onPartial } = options;
+    const partials = onPartial
+      ? coalescedDelivery(async () => {
+          try {
+            const { entries } = await this.entriesOf(
+              tasks,
+              [...settled],
+              rows,
+              { quiet: true },
+            );
+            await onPartial(postingsAndCopies(entries));
+          } catch (error) {
+            this.logger.warn(
+              `Job search partial result failed: ${this.describeError(error)}`,
+            );
+          }
+        })
+      : undefined;
     const taskIndexesBySource = new Map<string, number[]>();
     tasks.forEach((task, index) => {
       const source = normalizeSource(task.provider.source);
@@ -1137,46 +1177,52 @@ export class JobSearchService {
         index,
       ]);
     });
-    await Promise.all(
-      [...taskIndexesBySource.values()].map(async (indexes) => {
-        const outcomes = await Promise.allSettled(
-          indexes.map((index) => this.firstPage(tasks[index], call)),
-        );
-        outcomes.forEach((outcome, position) => {
-          settled[indexes[position]] = outcome;
-        });
-        await Promise.all(
-          outcomes.map(async (outcome) => {
-            if (
-              pagingUser === undefined ||
-              outcome.status !== 'fulfilled' ||
-              !('fetched' in outcome.value) ||
-              !this.pagesFurther(outcome.value.fetched.task, pagingUser)
-            ) {
-              return;
-            }
-            const { fetched } = outcome.value;
-            // Read after the await: the tasks page concurrently.
-            const pages = await this.fetchMorePages(
-              fetched,
-              pagingUser,
-              options.client,
-            );
-            providerCalls += pages;
-            await this.logFetch(fetched);
-          }),
-        );
-      }),
-    );
+    try {
+      await Promise.all(
+        [...taskIndexesBySource.values()].map(async (indexes) => {
+          const outcomes = await Promise.all(
+            indexes.map(async (index) => {
+              const [outcome] = await Promise.allSettled([
+                this.firstPage(tasks[index], call),
+              ]);
+              settled[index] = outcome;
+              partials?.notify();
+              return outcome;
+            }),
+          );
+          await Promise.all(
+            outcomes.map(async (outcome) => {
+              if (
+                pagingUser === undefined ||
+                outcome.status !== 'fulfilled' ||
+                !('fetched' in outcome.value) ||
+                !this.pagesFurther(outcome.value.fetched.task, pagingUser)
+              ) {
+                return;
+              }
+              const { fetched } = outcome.value;
+              // Read after the await: the tasks page concurrently.
+              const pages = await this.fetchMorePages(
+                fetched,
+                pagingUser,
+                options.client,
+              );
+              providerCalls += pages;
+              await this.logFetch(fetched);
+              partials?.notify();
+            }),
+          );
+        }),
+      );
+    } finally {
+      // No partial is delivered after, or races, the final result.
+      await partials?.close();
+    }
 
     const { entries, raw, failures, skippedTasks } = await this.entriesOf(
       tasks,
       settled,
-      {
-        load: (ids) => this.postings.findByIds(ids),
-        fromFetched: (row) => row,
-        toListing: postingToListing,
-      },
+      rows,
     );
 
     this.logger.log(
@@ -1281,6 +1327,9 @@ export class JobSearchService {
    * script, say) keeps its rows. The query log and the stored postings
    * keep every row, since other searches share them.
    *
+   * @param options - `quiet`: log nothing about the tasks (a run's partial
+   *   results read the same outcomes again and again; the final read logs
+   *   each once)
    * @returns The entries, and how many rows there were before
    *   deduplication
    */
@@ -1288,12 +1337,14 @@ export class JobSearchService {
     tasks: readonly FanOutTask[],
     settled: ReadonlyArray<PromiseSettledResult<TaskOutcome> | undefined>,
     rows: EntryRows<T>,
+    { quiet = false }: { quiet?: boolean } = {},
   ): Promise<{
     entries: FetchedEntry<T>[];
     raw: number;
     failures: JobSearchProviderFailure[];
     skippedTasks: number;
   }> {
+    const log = quiet ? undefined : this.logger;
     const cachedIds = settled.flatMap((outcome) =>
       outcome?.status === 'fulfilled' && 'cachedIds' in outcome.value
         ? outcome.value.cachedIds
@@ -1335,7 +1386,7 @@ export class JobSearchService {
           }
         }
         if (left > 0) {
-          this.logger.debug(
+          log?.debug(
             `${provider.source} "${query.text}": ${left} of ${taskRows.length} postings left out, the title has none of the search words`,
           );
         }
@@ -1346,7 +1397,7 @@ export class JobSearchService {
         // The provider's allowance logs the pause; nothing reaches the
         // client, and the first search after the refill fetches it.
         skippedTasks += 1;
-        this.logger.debug(
+        log?.debug(
           `${provider.source} skipped "${query.text}": allowance used up`,
         );
         return;
@@ -1363,11 +1414,11 @@ export class JobSearchService {
           outcome.reason.notSent
         ) {
           // Its request queue refused it: no request reached the provider.
-          this.logger.debug(
+          log?.debug(
             `Provider ${provider.source} did not send query "${query.text}": ${this.describeError(outcome.reason)}; continuing with degraded results`,
           );
         } else {
-          this.logger.warn(
+          log?.warn(
             `Provider ${provider.source} failed for query "${query.text}": ${this.describeError(outcome.reason)}; continuing with degraded results`,
           );
         }
@@ -1376,7 +1427,7 @@ export class JobSearchService {
 
       if ('skipped' in outcome.value) {
         skippedTasks += 1;
-        this.logger.debug(
+        log?.debug(
           `${provider.source} skipped "${query.text}": no end user, and nothing in the query log`,
         );
         return;
@@ -1390,7 +1441,7 @@ export class JobSearchService {
         );
         return;
       }
-      this.logger.debug(
+      log?.debug(
         `Query log hit: ${provider.source} "${query.text}" (${outcome.value.cachedIds.length} postings)`,
       );
       // Entries logged before the per-Location rule (or by another task
@@ -2075,6 +2126,79 @@ function failureReason(error: unknown): ProviderFailureReason {
     }
   }
   return 'unavailable';
+}
+
+/**
+ * The postings of deduplicated entries, in order, and the copies merged
+ * into each kept one (by its id; kept postings without copies are absent).
+ */
+function postingsAndCopies(
+  entries: readonly FetchedEntry[],
+): Pick<FetchPostingsResult, 'postings' | 'copies'> {
+  const copies: Record<string, string[]> = {};
+  for (const entry of entries) {
+    if (entry.copies.length > 0) {
+      copies[entry.posting.id] = entry.copies;
+    }
+  }
+  return { postings: entries.map((entry) => entry.posting), copies };
+}
+
+/**
+ * Runs `deliver` for the partial results of a search
+ * ({@link FetchPostingsOptions.onPartial}) as `notify` is called: at most
+ * one run at a time, the first at once, each next one at least
+ * {@link PARTIAL_RESULTS_INTERVAL_MS} after the start of the previous one.
+ * Notifies that come while a run is going or waiting fold into one more run.
+ * `deliver` must not reject.
+ *
+ * `close` cancels a waiting run and waits for the one going; after it
+ * nothing runs and no timer is left.
+ */
+function coalescedDelivery(deliver: () => Promise<void>): {
+  notify: () => void;
+  close: () => Promise<void>;
+} {
+  let timer: NodeJS.Timeout | undefined;
+  let running: Promise<void> | undefined;
+  let pending = false;
+  let closed = false;
+  let lastStart = Number.NEGATIVE_INFINITY;
+
+  const schedule = (): void => {
+    if (closed || !pending || timer !== undefined || running) {
+      return;
+    }
+    const wait = lastStart + PARTIAL_RESULTS_INTERVAL_MS - Date.now();
+    if (wait <= 0) {
+      start();
+    } else {
+      timer = setTimeout(start, wait);
+    }
+  };
+  const start = (): void => {
+    timer = undefined;
+    pending = false;
+    lastStart = Date.now();
+    running = deliver().finally(() => {
+      running = undefined;
+      schedule();
+    });
+  };
+
+  return {
+    notify: () => {
+      pending = true;
+      schedule();
+    },
+    close: async () => {
+      closed = true;
+      pending = false;
+      clearTimeout(timer);
+      timer = undefined;
+      await running;
+    },
+  };
 }
 
 /**

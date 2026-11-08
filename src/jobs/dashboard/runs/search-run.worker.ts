@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { JobSearchRun, Prisma } from '@prisma/client';
+import { Prisma, type JobSearchRun } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { LoggerService } from '../../../logger/logger.service';
 import type { SearchClient } from '../../interfaces/job-provider.interface';
@@ -66,9 +66,16 @@ export function searchRunStatus(
  *    per snapshot Location (`searchesPerLocation`): query-log hits reuse
  *    stored postings, misses call the providers with the longer background
  *    budget ({@link SEARCH_RUN_PROVIDER_TIMEOUT_MS}).
- * 3. Records the postings in `user_job_states` and caps the user's feed
+ *    While the sources answer, the search hands over what it has so far
+ *    (`FetchPostingsOptions.onPartial`, at most every two seconds) and each
+ *    such partial result is recorded as in step 3 (and sets the run's
+ *    `postings_found`), so the jobs show in the feed as they arrive; a
+ *    partial write does not cap the feed.
+ * 3. Records the final postings in `user_job_states` and caps the user's feed
  *    (`RunResultsWriter.pruneFeed`) in one lease-guarded transaction, so a
- *    worker whose run was recovered (or deleted) writes nothing.
+ *    worker whose run was recovered (or deleted) writes nothing. The run's
+ *    `new_postings` is then counted: the user's rows with this run and the
+ *    run's timestamp as their first find, however many writes made them.
  * 4. Auto-score (the run snapshotted it on): queues a run over the new
  *    jobs passing the run's filters, free while the user has free scores
  *    left, else paid up to the limit (`AutoScoreService.enqueueFor`, which
@@ -173,6 +180,14 @@ export class SearchRunWorker {
         providerTimeoutMs: SEARCH_RUN_PROVIDER_TIMEOUT_MS,
         budgetUserId: run.auth0_user_id,
         ...(client ? { client } : {}),
+        // What has arrived so far goes to the inbox while the slower sites
+        // are still answering. A lost lease is left to the heartbeat, which
+        // aborts the signal.
+        onPartial: async (partial) => {
+          if (!signal.aborted) {
+            await this.writeResults(run, foundAt, partial);
+          }
+        },
       },
     );
     if (signal.aborted) {
@@ -181,29 +196,9 @@ export class SearchRunWorker {
     }
 
     const postingIds = result.postings.map((posting) => posting.id);
-    const newPostings = await this.prisma.$transaction(
-      async (tx) => {
-        const now = new Date();
-        const guard = await tx.jobSearchRun.updateMany({
-          where: { id: run.id, ...leaseHeld(now) },
-          data: { lease_expires_at: leaseExpiry(now) },
-        });
-        if (guard.count === 0) {
-          return null;
-        }
-        const added = await this.writer.recordSearchResults(
-          tx,
-          run.auth0_user_id,
-          run.id,
-          postingIds,
-          foundAt,
-          result.copies,
-        );
-        await this.writer.pruneFeed(tx, run.auth0_user_id);
-        return added;
-      },
-      { timeout: RUN_WRITE_TX_TIMEOUT_MS },
-    );
+    const newPostings = await this.writeResults(run, foundAt, result, {
+      final: true,
+    });
     if (newPostings === null) {
       this.logger.warn(
         `Search run ${run.id} stopped before recording results: its lease was lost`,
@@ -236,6 +231,87 @@ export class SearchRunWorker {
       })),
       ...(autoScore ? { auto_score_outcome: autoScoreJson(autoScore) } : {}),
     });
+  }
+
+  /**
+   * Records `found` (all the run has found so far, or its final result) in
+   * the user's feed in one lease-guarded transaction that also renews the
+   * lease and sets the run's `postings_found`. Only the final write caps the
+   * feed: a partial prune could delete an older plain row that a later write
+   * of the same run then records again as new. A transaction that loses to a
+   * write conflict or deadlock (Prisma `P2034`) is run once more; any other
+   * error, or a second conflict, is thrown.
+   *
+   * @returns how many rows the run has added to the feed so far (rows of the
+   *   user with this run and `foundAt` as their first find), or null when the
+   *   lease was lost and nothing was written
+   */
+  private async writeResults(
+    run: JobSearchRun,
+    foundAt: Date,
+    found: Pick<FetchPostingsResult, 'postings' | 'copies'>,
+    { final = false }: { final?: boolean } = {},
+  ): Promise<number | null> {
+    const write = () => this.writeResultsOnce(run, foundAt, found, final);
+    try {
+      return await write();
+    } catch (error) {
+      if (
+        !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+        error.code !== 'P2034'
+      ) {
+        throw error;
+      }
+      // A write conflict or deadlock (a match run scoring rows of the same
+      // user meanwhile): the transaction rolled back whole, so it is run
+      // once more.
+      this.logger.warn(
+        `Search run ${run.id}: results write lost to a conflict, trying again`,
+      );
+      return write();
+    }
+  }
+
+  private writeResultsOnce(
+    run: JobSearchRun,
+    foundAt: Date,
+    found: Pick<FetchPostingsResult, 'postings' | 'copies'>,
+    final: boolean,
+  ): Promise<number | null> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const now = new Date();
+        const guard = await tx.jobSearchRun.updateMany({
+          where: { id: run.id, ...leaseHeld(now) },
+          data: {
+            lease_expires_at: leaseExpiry(now),
+            postings_found: found.postings.length,
+          },
+        });
+        if (guard.count === 0) {
+          return null;
+        }
+        await this.writer.recordSearchResults(
+          tx,
+          run.auth0_user_id,
+          run.id,
+          found.postings.map((posting) => posting.id),
+          foundAt,
+          found.copies,
+        );
+        if (final) {
+          await this.writer.pruneFeed(tx, run.auth0_user_id);
+        }
+        return tx.userJobState.count({
+          where: {
+            auth0_user_id: run.auth0_user_id,
+            last_run_id: run.id,
+            first_found_at: foundAt,
+          },
+        });
+      },
+      { timeout: RUN_WRITE_TX_TIMEOUT_MS },
+    );
   }
 
   /** Compare-and-set from `running` to the terminal status in `data`. */

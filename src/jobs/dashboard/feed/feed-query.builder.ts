@@ -248,20 +248,27 @@ export function feedViewWhere(
 }
 
 /**
- * `where` of the `new` badge count, the rows {@link isNewState} flags. Like
- * every count it ignores the request's view and filters.
+ * `where` of the `new` badge count, the rows {@link isNewState} flags that
+ * are still in the newest search run. Like every count it ignores the
+ * request's view and filters. A row the run created and then took out of
+ * itself (a copy of a job a better copy replaced while the run recorded its
+ * results in several writes: `RunResultsWriter.recordSearchResults`) is
+ * not counted.
  *
  * @param latestRunStartedAt - `started_at` of the user's newest search run
  * (the one view `all` shows); the count is 0 (no query) when there is none
  * or it has not started
+ * @param latestRunId - that run's id
  */
 export function newCountWhere(
   userId: string,
   latestRunStartedAt: Date,
+  latestRunId: string,
 ): Prisma.UserJobStateWhereInput {
   return {
     auth0_user_id: userId,
     ...NOT_PASTED,
+    last_run_id: latestRunId,
     first_found_at: { gte: latestRunStartedAt },
     seen_at: null,
     hidden_at: null,
@@ -289,8 +296,8 @@ export function feedCountWheres(userId: string): FeedCountWheres {
  * "New" (D11): the posting entered the feed with the user's newest search
  * run (`first_found_at >= run.started_at`), was never opened and is
  * neither hidden nor applied (so it is in view `all`). False when there is
- * no such run or it has not started; nothing is new while it runs, as its
- * jobs are recorded when it ends.
+ * no such run or it has not started; while it runs, the jobs it has
+ * recorded so far are.
  */
 export function isNewState(
   row: Pick<

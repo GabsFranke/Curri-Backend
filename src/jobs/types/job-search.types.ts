@@ -104,6 +104,19 @@ export interface FetchPostingsOptions {
    * Default {@link DEFAULT_PROVIDER_TIMEOUT_MS}.
    */
   providerTimeoutMs?: number;
+  /**
+   * Called with the postings and copies of what has settled so far, as the
+   * tasks answer (each task's first page, then its further pages), shaped
+   * as the final result's. At most one call runs at a time and one starts
+   * at most every `PARTIAL_RESULTS_INTERVAL_MS`, the first at once;
+   * answers that come meanwhile are folded into the next call. No call
+   * starts or is running once `fetchPostings` resolves, and the final
+   * result is the same with or without it. A call that rejects is logged
+   * and never fails the search.
+   */
+  onPartial?: (
+    partial: Pick<FetchPostingsResult, 'postings' | 'copies'>,
+  ) => Promise<void>;
 }
 
 /** Output of {@link JobSearchService.fetchPostings}. */
