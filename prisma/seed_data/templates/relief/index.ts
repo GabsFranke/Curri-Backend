@@ -5,18 +5,10 @@ const styleVariables = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'style-variables.json'), 'utf-8'),
 );
 
-const sceneJs = fs.readFileSync(path.join(__dirname, 'scene.js'), 'utf-8');
-
 // Layout: a white, single-column CV that a parser reads in file order: name, role,
 // contact details, summary, experience, education, skills, then the rest. There are no
-// rules, separators or generated characters: dates read "March 2021 to Present", a
-// place follows its company after a comma in the text, and the lists use plain bullets.
-// The 3D is two pale relief pictures in places that hold no text: the "head" spot fills
-// the right of the header band on page 1 (the name and contact details sit in the flat
-// white left part of it), and the "foot" spot sits at the bottom of the container, which
-// the server stretches to the bottom of the last page (--cv-fill-last-page). The body's
-// bottom padding is as tall as the foot, so text stays clear of it on every page. The
-// look of both pictures is set by the "scene" style variables (the Design tab's 3D section).
+// rules, separators, images or generated characters: dates read "March 2021 to Present",
+// a place follows its company after a comma in the text, and the lists use plain bullets.
 const layoutHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -27,7 +19,6 @@ const layoutHtml = `<!DOCTYPE html>
 <body>
     <div class="cv-container">
         <header class="hero">
-            <div class="relief-head" data-scene="head"></div>
             <div class="hero-text">
                 <h1 class="applicant-name">{{about_me.full_name}}</h1>
                 {{#if about_me.target_job_title}}
@@ -82,8 +73,6 @@ const layoutHtml = `<!DOCTYPE html>
 
             {{#> section "languages"}}{{/section}}
         </main>
-
-        <div class="foot" data-scene="foot"></div>
     </div>
 </body>
 </html>
@@ -323,12 +312,6 @@ const sections = {
 `,
 };
 
-// The header band is page_width by header_height, the size of the "head" picture;
-// the name and contact details stay inside header_text_width, which is the flat
-// white part of it. The page margins are 0 so the band reaches the page edge; the
-// body gets its own side padding, and its top and bottom padding repeat on every
-// page (box-decoration-break: clone), which is where the page margins would be.
-// The "foot" ribbon sits in the bottom padding of the body, where the content ends.
 const globalCss = `
 body {
     font-family: var(--typography-font-family-body);
@@ -338,18 +321,7 @@ body {
     color: var(--colors-text-body);
 }
 
-/* In the PDF the container sits directly in body; the page colour goes on the canvas too. */
-html:has(body > .cv-container) {
-    background-color: var(--colors-background-page);
-}
-
-html:has(body > .cv-container) .cv-container {
-    background: none;
-}
-
 .cv-container {
-    /* Opt in: the page stretches to the bottom of its last sheet, where the foot is */
-    --cv-fill-last-page: 1;
     position: relative;
     box-sizing: border-box;
     background-color: var(--colors-background-page);
@@ -369,48 +341,9 @@ html:has(body > .cv-container) .cv-container {
     text-decoration: none;
 }
 
-/* The 3D pictures. Neither holds text, and neither is under body text. */
-.relief-head {
-    position: absolute;
-    z-index: 0;
-    top: 0;
-    left: 0;
-    width: var(--layout-grid-page-width);
-    height: var(--layout-grid-header-height);
-    overflow: hidden;
-    pointer-events: none;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-}
-
-/* The foot sits at the bottom of the container, which reaches the bottom of the last
-   page. The body's bottom padding keeps text clear of it on every page. */
-.foot {
-    position: absolute;
-    z-index: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: var(--layout-grid-foot-height);
-    overflow: hidden;
-    pointer-events: none;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-}
-
-/* Header: name, role and contact details on the flat white part of the band */
+/* Header: name, role and contact details */
 .hero {
-    position: relative;
-    z-index: 0;
-    box-sizing: border-box;
-    min-height: var(--layout-grid-header-height);
-    padding: var(--layout-grid-header-padding-top) 0 0 var(--layout-grid-side-padding);
-}
-
-.hero-text {
-    position: relative;
-    z-index: 1;
-    width: var(--layout-grid-header-text-width);
+    margin-bottom: var(--layout-spacing-below-header);
 }
 
 .applicant-name {
@@ -454,16 +387,7 @@ html:has(body > .cv-container) .cv-container {
     color: var(--colors-text-subtle);
 }
 
-/* Body: one column. The vertical padding repeats on every printed page. */
-.cv-body {
-    position: relative;
-    z-index: 0;
-    box-sizing: border-box;
-    padding: var(--layout-grid-body-padding-top) var(--layout-grid-side-padding) var(--layout-grid-body-padding-bottom);
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
-}
-
+/* Body: one column */
 .cv-section {
     margin-bottom: var(--layout-spacing-between-sections);
 }
@@ -635,14 +559,13 @@ const sectionCss = {};
 export const reliefData = {
   seed_key: 'relief',
   name: 'Relief',
-  description: `An ATS-friendly CV with a sculpted 3D relief. The page is plain white with near-black text in a single column, in the order a parser reads it: name, contact details, summary, experience, education, skills. No rules, separators or icons, just text. The 3D is pale and soft: an embossed seal of rings with folds flowing around it at the right of the header, and low dunes that rise from the bottom edge of the last page. Neither sits behind any text, both are light in grayscale and use little ink. The 3D section of the Design tab sets the relief color, depth, fold size, light direction and height, shadow strength, and which pieces show. Suits any role where the CV has to pass a parser and still be remembered.`,
-  styleIds: ['ats', '3d', 'minimal'],
+  description: `A plain, ATS-friendly CV. White page, near-black text, a single column in the order a parser reads it: name, contact details, summary, experience, education, skills, then the rest. No images, no rules, no separators, no icons: dates read as words, a place follows its company after a comma, and the lists use plain bullets. Suits any role where the CV has to pass a parser.`,
+  styleIds: ['ats', 'minimal'],
 
   layout_html: layoutHtml,
   sections: sections,
   global_css: globalCss,
   section_css: sectionCss,
-  scene_js: sceneJs,
 
   style_variables: styleVariables,
   is_public: true,

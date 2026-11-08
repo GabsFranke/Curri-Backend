@@ -15,22 +15,12 @@
   },
   "layout": {
     "page": {
-      "margin_top": "0mm",
-      "margin_bottom": "0mm",
-      "margin_left": "0mm",
-      "margin_right": "0mm",
+      "margin_top": "16mm",
+      "margin_bottom": "16mm",
+      "margin_left": "18mm",
+      "margin_right": "18mm",
       "allow_section_breaks": true,
       "allow_item_breaks": false
-    },
-    "grid": {
-      "page_width": "210mm",
-      "header_height": "68mm",
-      "foot_height": "26mm",
-      "side_padding": "18mm",
-      "body_padding_top": "12mm",
-      "body_padding_bottom": "26mm",
-      "header_text_width": "94mm",
-      "header_padding_top": "15mm"
     },
     "padding": {
       "list_left": "16px"
@@ -39,9 +29,9 @@
       "between_sections": "22px",
       "below_name": "6px",
       "contact_gap": "3px",
-      "title_gap": "10px",
       "skill_label_width": "30%",
-      "date_gap": "16px"
+      "date_gap": "16px",
+      "below_header": "20px"
     },
     "margins": {
       "below_section_title": "10px",
@@ -83,25 +73,6 @@
     "letter_spacing": {
       "name": "-0.01em",
       "section": "0.02em"
-    }
-  },
-  "scene": {
-    "relief": {
-      "color": "#7F93A6",
-      "highlight": "#FFFFFF",
-      "depth": "3.3mm",
-      "fold_width": "11mm",
-      "waviness": "3mm"
-    },
-    "light": {
-      "direction": "88%",
-      "height": "42%",
-      "shadow_strength": "100%"
-    },
-    "pieces": {
-      "header": true,
-      "footer": true,
-      "seal": true
     }
   }
 }
