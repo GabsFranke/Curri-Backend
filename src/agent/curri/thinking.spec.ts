@@ -2,6 +2,7 @@ import { thinkingFields } from './thinking';
 
 const SONNET = 'us.anthropic.claude-sonnet-5-5';
 const HAIKU = 'us.anthropic.claude-haiku-5-5';
+const OPUS = 'us.anthropic.claude-opus-5-5';
 
 const adaptive = (effort: string) => ({
   thinking: { type: 'adaptive', display: 'summarized' },
@@ -37,6 +38,14 @@ describe('thinkingFields', () => {
   it('uses the default level when the model does not list the one sent', () => {
     expect(thinkingFields(SONNET, 'on')).toEqual(adaptive('high'));
     expect(thinkingFields(HAIKU, 'on')).toEqual(adaptive('medium'));
+  });
+
+  it('gives Opus its default effort when asked for off, which it cannot do', () => {
+    expect(thinkingFields(OPUS, 'off')).toEqual(adaptive('high'));
+  });
+
+  it('sets the Opus effort to max', () => {
+    expect(thinkingFields(OPUS, 'max')).toEqual(adaptive('max'));
   });
 
   it('returns nothing for a model with no thinking control', () => {

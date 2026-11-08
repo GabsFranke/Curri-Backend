@@ -21,11 +21,7 @@ export const OLLAMA_FAST: ModelDefinition = {
   },
   metadata: {
     name: 'GPT-OSS 20B (Local)',
-    description: 'Local model served by Ollama, no API cost',
-    costLabel: 'Very Cheap',
     isDefault: false,
-    isRecommended: false,
-    useFor: 'Local development and offline runs',
     maxContextLength: 128000,
     maxOutputTokens: 16384,
     supportsMedia: false,
@@ -40,11 +36,7 @@ export const OLLAMA_QUALITY: ModelDefinition = {
   },
   metadata: {
     name: 'GPT-OSS 120B (Local)',
-    description: 'Larger local model served by Ollama, no API cost',
-    costLabel: 'Very Cheap',
     isDefault: false,
-    isRecommended: false,
-    useFor: 'Local runs that need stronger reasoning',
     maxContextLength: 128000,
     maxOutputTokens: 16384,
     supportsMedia: false,

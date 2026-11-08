@@ -15,11 +15,7 @@ export const ZAI_GLM: ModelDefinition = {
   },
   metadata: {
     name: 'GLM',
-    description: 'High-quality model with competitive pricing',
-    costLabel: 'Cheap',
     isDefault: false,
-    isRecommended: true,
-    useFor: 'Quality responses for complex tasks',
     maxContextLength: 204800,
     maxOutputTokens: 16384,
     supportsMedia: false,
@@ -34,11 +30,7 @@ export const ZAI_GLM_4_5_FLASH: ModelDefinition = {
   },
   metadata: {
     name: 'GLM Flash',
-    description: 'Free fast model for rapid responses',
-    costLabel: 'Very Cheap',
     isDefault: true,
-    isRecommended: false,
-    useFor: 'Fast, cost-free responses',
     maxContextLength: 204800,
     maxOutputTokens: 16384,
     supportsMedia: false,

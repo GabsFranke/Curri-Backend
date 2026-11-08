@@ -7,7 +7,8 @@ import {
 import { createProviderSettings, resolveProviderCost } from '../utils';
 
 // Claude 5.5 on the Anthropic API, at Anthropic's list prices. Cache prices
-// are the 5-minute write (1.25x the input price) and the read (0.1x).
+// are the 5-minute write (1.25x the input price) and the read (0.1x, but 0.05x
+// on Sonnet 5.5 and Opus 5.5).
 export const CLAUDE_HAIKU: ModelDefinition = {
   id: 'claude-haiku-5-5',
   cost: [
@@ -29,10 +30,6 @@ export const CLAUDE_HAIKU: ModelDefinition = {
   ],
   metadata: {
     name: 'Haiku 5.5',
-    description: 'Efficient and reliable for everyday tasks',
-    costLabel: 'Moderate',
-    isRecommended: false,
-    useFor: 'Balanced speed and quality for routine work',
     maxContextLength: 200000,
     maxOutputTokens: 16384,
     supportsMedia: true,
@@ -44,15 +41,28 @@ export const CLAUDE_SONNET: ModelDefinition = {
   cost: {
     promptTokensPerDollar: 500000, // $2 / 1M
     completionTokensPerDollar: 100000, // $10 / 1M
-    cacheReadTokensPerDollar: 5000000, // $0.20 / 1M
+    cacheReadTokensPerDollar: 10000000, // $0.10 / 1M
     cacheWriteTokensPerDollar: 400000, // $2.50 / 1M
   },
   metadata: {
     name: 'Sonnet 5.5',
-    description: 'Sophisticated analysis and creative excellence',
-    costLabel: 'Premium',
-    isRecommended: false,
-    useFor: 'Premium quality for creative and analytical work',
+    maxContextLength: 200000,
+    maxOutputTokens: 16384,
+    supportsMedia: true,
+  },
+};
+
+// Opus 5.5 is the Best level.
+export const CLAUDE_OPUS: ModelDefinition = {
+  id: 'claude-opus-5-5',
+  cost: {
+    promptTokensPerDollar: 250000, // $4 / 1M
+    completionTokensPerDollar: 50000, // $20 / 1M
+    cacheReadTokensPerDollar: 5000000, // $0.20 / 1M
+    cacheWriteTokensPerDollar: 200000, // $5 / 1M
+  },
+  metadata: {
+    name: 'Opus 5.5',
     maxContextLength: 200000,
     maxOutputTokens: 16384,
     supportsMedia: true,
@@ -61,9 +71,10 @@ export const CLAUDE_SONNET: ModelDefinition = {
 
 export const ANTHROPIC_SETTINGS = createProviderSettings({
   providerName: 'Anthropic Claude',
-  models: [CLAUDE_HAIKU, CLAUDE_SONNET],
+  models: [CLAUDE_HAIKU, CLAUDE_SONNET, CLAUDE_OPUS],
   defaultFast: CLAUDE_HAIKU.id,
   defaultQuality: CLAUDE_SONNET.id,
+  defaultBest: CLAUDE_OPUS.id,
 });
 
 export const AnthropicAdapter: ProviderAdapter = {
@@ -82,6 +93,8 @@ export const AnthropicAdapter: ProviderAdapter = {
     const qualityModel =
       process.env.ANTHROPIC_QUALITY_MODEL_NAME ||
       ANTHROPIC_SETTINGS.models.quality;
+    const bestModel =
+      process.env.ANTHROPIC_BEST_MODEL_NAME || ANTHROPIC_SETTINGS.models.best;
 
     return {
       apiKey: process.env.ANTHROPIC_API_KEY,
@@ -91,6 +104,7 @@ export const AnthropicAdapter: ProviderAdapter = {
       models: {
         fast: fastModel,
         quality: qualityModel,
+        ...(bestModel && { best: bestModel }),
       },
     };
   },
@@ -100,7 +114,7 @@ export const AnthropicAdapter: ProviderAdapter = {
     const config = AnthropicAdapter.getConfig();
     if (!config) return {};
 
-    const costs = {
+    const costs: LlmProviderCosts = {
       [config.models.fast]: resolveProviderCost(
         ANTHROPIC_SETTINGS,
         config.models.fast,
@@ -110,6 +124,12 @@ export const AnthropicAdapter: ProviderAdapter = {
         config.models.quality,
       ),
     };
+    if (config.models.best) {
+      costs[config.models.best] = resolveProviderCost(
+        ANTHROPIC_SETTINGS,
+        config.models.best,
+      );
+    }
     return costs;
   },
 };

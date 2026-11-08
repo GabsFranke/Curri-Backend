@@ -1,6 +1,10 @@
 import { IsNotEmpty, IsString, IsOptional, IsIn } from 'class-validator';
 import { InvokeAgentContextDto } from 'src/agent/dto/invoke-agent-context.dto';
-import { THINKING_LEVELS, type ThinkingLevel } from 'src/models-config/types';
+import {
+  THINKING_LEVELS,
+  type ModelGroup,
+  type ThinkingLevel,
+} from 'src/models-config/types';
 
 export class InvokeAgentDto {
   // Accepted for older clients and ignored: every chat is answered by Curri
@@ -21,8 +25,8 @@ export class InvokeAgentDto {
   provider?: string;
 
   @IsOptional()
-  @IsIn(['fast', 'quality'])
-  model_group?: 'fast' | 'quality';
+  @IsIn(['fast', 'quality', 'best'])
+  model_group?: ModelGroup;
 
   @IsOptional()
   @IsIn(THINKING_LEVELS)

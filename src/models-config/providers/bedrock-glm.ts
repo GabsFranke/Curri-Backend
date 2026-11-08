@@ -16,10 +16,6 @@ export const BEDROCK_GLM_4_7: ModelDefinition = {
   },
   metadata: {
     name: 'GLM-5',
-    description: 'High-quality model with competitive pricing',
-    costLabel: 'Cheap',
-    isRecommended: true,
-    useFor: 'Quality responses for complex tasks',
     maxContextLength: 204800,
     maxOutputTokens: 16384,
     supportsMedia: false,
@@ -34,10 +30,6 @@ export const BEDROCK_GLM_4_7_FLASH: ModelDefinition = {
   },
   metadata: {
     name: 'GLM-4.7 Flash',
-    description: 'Fast model for rapid responses',
-    costLabel: 'Very Cheap',
-    isRecommended: false,
-    useFor: 'Fast, cost-effective responses',
     maxContextLength: 204800,
     maxOutputTokens: 16384,
     supportsMedia: false,

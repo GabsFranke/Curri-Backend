@@ -14,10 +14,6 @@ export const GPT_5_MINI: ModelDefinition = {
   },
   metadata: {
     name: 'GPT-5 Mini',
-    description: 'Lightning-fast responses with solid accuracy',
-    costLabel: 'Cheap',
-    isRecommended: true,
-    useFor: 'Quick responses, general tasks, and everyday use',
     maxContextLength: 400000,
     maxOutputTokens: 16384,
     supportsMedia: true,
@@ -32,10 +28,6 @@ export const GPT_5: ModelDefinition = {
   },
   metadata: {
     name: 'GPT-5',
-    description: 'Top-tier reasoning and comprehensive understanding',
-    costLabel: 'Expensive',
-    isRecommended: true,
-    useFor: 'Complex analysis, detailed content, and critical tasks',
     maxContextLength: 400000,
     maxOutputTokens: 16384,
     supportsMedia: true,

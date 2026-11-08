@@ -5,7 +5,6 @@ interface CostResult {
   provider: string;
   model: string;
   displayName: string;
-  costLabel: string;
   tokens: number;
   promptTokens: number;
   completionTokens: number;
@@ -129,7 +128,6 @@ function calculateModelCosts() {
             provider: providerName,
             model: modelName,
             displayName: metadata?.name || modelName,
-            costLabel: metadata?.costLabel || 'Unknown',
             tokens: totalTokens,
             promptTokens,
             completionTokens,
@@ -166,7 +164,7 @@ function calculateModelCosts() {
 
       for (const [_modelName, costs] of Object.entries(models)) {
         const firstCost = costs[0];
-        console.log(`\n  📊 ${firstCost.displayName} (${firstCost.costLabel})`);
+        console.log(`\n  📊 ${firstCost.displayName}`);
         console.log(
           `  ─────────────────────────────────────────────────────────────────────────`,
         );

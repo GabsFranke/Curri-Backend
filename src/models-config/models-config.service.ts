@@ -2,6 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LlmConfiguration, DEFAULT_LLM_SETTINGS } from './llm.config';
 import { ModelConfigDto } from './dto/model-config.dto';
+import type { ModelGroup } from './types';
+
+const MODEL_GROUPS: ModelGroup[] = ['fast', 'quality', 'best'];
 
 @Injectable()
 export class ModelsConfigService {
@@ -26,51 +29,28 @@ export class ModelsConfigService {
       const providerMetadata = this.getProviderMetadata(providerId);
       if (!providerMetadata) continue;
 
-      // Add fast model
-      const fastModelId = providerConfig.models.fast;
-      const fastMetadata = providerMetadata.metadata[fastModelId];
+      for (const category of MODEL_GROUPS) {
+        const modelId = providerConfig.models[category];
+        // Only the Claude providers have a best model.
+        if (!modelId) continue;
 
-      // If metadata exists, use it; otherwise create generic metadata for ENV-overridden models
-      models.push({
-        id: fastModelId,
-        name: fastMetadata?.name || this.extractModelName(fastModelId),
-        provider: providerId,
-        providerName: providerMetadata.providerName,
-        description:
-          fastMetadata?.description || 'Fast model for quick responses',
-        costLabel: fastMetadata?.costLabel || 'Moderate',
-        category: 'fast',
-        isDefault: fastMetadata?.isDefault ?? false,
-        isRecommended: fastMetadata?.isRecommended ?? false,
-        useFor: fastMetadata?.useFor || 'Quick responses and routine tasks',
-        maxContextLength: fastMetadata?.maxContextLength || 128000,
-        supportsMedia: fastMetadata?.supportsMedia ?? true,
-        thinking: fastMetadata?.thinking,
-      });
+        // If metadata exists, use it; otherwise create generic metadata for ENV-overridden models
+        const metadata = providerMetadata.metadata[modelId];
 
-      // Add quality model
-      const qualityModelId = providerConfig.models.quality;
-      const qualityMetadata = providerMetadata.metadata[qualityModelId];
-
-      // If metadata exists, use it; otherwise create generic metadata for ENV-overridden models
-      models.push({
-        id: qualityModelId,
-        name: qualityMetadata?.name || this.extractModelName(qualityModelId),
-        provider: providerId,
-        providerName: providerMetadata.providerName,
-        description:
-          qualityMetadata?.description ||
-          'High-quality model for complex tasks',
-        costLabel: qualityMetadata?.costLabel || 'Premium',
-        category: 'quality',
-        isDefault: qualityMetadata?.isDefault ?? false,
-        isRecommended: qualityMetadata?.isRecommended ?? true,
-        useFor:
-          qualityMetadata?.useFor || 'Complex reasoning and content generation',
-        maxContextLength: qualityMetadata?.maxContextLength || 200000,
-        supportsMedia: qualityMetadata?.supportsMedia ?? true,
-        thinking: qualityMetadata?.thinking,
-      });
+        models.push({
+          id: modelId,
+          name: metadata?.name || this.extractModelName(modelId),
+          provider: providerId,
+          providerName: providerMetadata.providerName,
+          category,
+          isDefault: metadata?.isDefault ?? false,
+          maxContextLength:
+            metadata?.maxContextLength ||
+            (category === 'fast' ? 128000 : 200000),
+          supportsMedia: metadata?.supportsMedia ?? true,
+          thinking: metadata?.thinking,
+        });
+      }
     }
 
     return models;

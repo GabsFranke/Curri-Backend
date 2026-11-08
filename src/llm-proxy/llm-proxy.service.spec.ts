@@ -212,6 +212,73 @@ describe('LlmProxyService', () => {
         InternalServerErrorException,
       );
     });
+
+    describe('best model group', () => {
+      const withBest = {
+        ...mockLlmConfig,
+        providers: {
+          ...mockLlmConfig.providers,
+          anthropic: {
+            ...mockLlmConfig.providers.anthropic,
+            models: {
+              ...mockLlmConfig.providers.anthropic.models,
+              best: 'claude-opus-5-5',
+            },
+          },
+        },
+      };
+
+      it('uses the best model when the provider has one', () => {
+        jest.spyOn(configService, 'get').mockReturnValue(withBest);
+
+        service.getChatModel('best', 'anthropic');
+
+        expect(ChatAnthropic).toHaveBeenCalledWith(
+          expect.objectContaining({ modelName: 'claude-opus-5-5' }),
+        );
+      });
+
+      it('falls back to the quality model when the provider has no best model', () => {
+        const logger = (service as unknown as { logger: LoggerService }).logger;
+
+        service.getChatModel('best', 'openai');
+
+        expect(ChatOpenAI).toHaveBeenCalledWith(
+          expect.objectContaining({ modelName: 'gpt-4o' }),
+        );
+        expect(logger.debug).toHaveBeenCalledWith(
+          expect.stringContaining('no best model'),
+        );
+      });
+
+      it('falls back to the quality model on the quota fallback provider', () => {
+        (service as unknown as { fallbackProvider: string }).fallbackProvider =
+          'openai';
+
+        service.getFallbackChatModel('best');
+
+        expect(ChatOpenAI).toHaveBeenCalledWith(
+          expect.objectContaining({ modelName: 'gpt-4o' }),
+        );
+      });
+
+      it('still throws when the quality model is missing too', () => {
+        jest.spyOn(configService, 'get').mockReturnValue({
+          ...mockLlmConfig,
+          providers: {
+            ...mockLlmConfig.providers,
+            openai: {
+              ...mockLlmConfig.providers.openai,
+              models: { fast: 'gpt-3.5-turbo' },
+            },
+          },
+        });
+
+        expect(() => service.getChatModel('best', 'openai')).toThrow(
+          InternalServerErrorException,
+        );
+      });
+    });
   });
 
   describe('streaming functionality', () => {

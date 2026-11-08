@@ -10,12 +10,14 @@ interface CreateProviderSettingsOptions {
   models: ModelDefinition[];
   defaultFast: string;
   defaultQuality: string;
+  defaultBest?: string;
 }
 
 export function createProviderSettings(
   options: CreateProviderSettingsOptions,
 ): DefaultProviderSettings {
-  const { providerName, models, defaultFast, defaultQuality } = options;
+  const { providerName, models, defaultFast, defaultQuality, defaultBest } =
+    options;
 
   const costs: { [modelName: string]: LlmCost } = {};
   const metadata: { [modelName: string]: ModelMetadata } = {};
@@ -30,6 +32,7 @@ export function createProviderSettings(
     models: {
       fast: defaultFast,
       quality: defaultQuality,
+      ...(defaultBest && { best: defaultBest }),
     },
     costs,
     metadata,

@@ -8,6 +8,7 @@ import {
 import { TokenUsage } from 'src/billing/dto/token-usage.dto';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { LoggerService } from 'src/logger/logger.service';
+import type { ModelGroup } from 'src/models-config/types';
 import { extractTextContent } from '../../utils/tool-call-detection.util';
 import { AgentUsageBillingService } from '../billing/agent-usage-billing';
 import { BillingCallbackHandler } from '../billing/billing-callback-handler';
@@ -22,7 +23,7 @@ export interface RunCurriOptions {
   /** Names the run: same id, same thread, so a crashed run continues. */
   runId: string;
   signal?: AbortSignal;
-  modelGroup?: 'quality' | 'fast';
+  modelGroup?: ModelGroup;
   provider?: string;
 }
 
