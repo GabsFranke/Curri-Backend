@@ -5,8 +5,8 @@
  * updated_at, the 30-tag cap, a CV deleted mid-request, delete removing the
  * row and keeping its applications without a CV, the seniority and role
  * backfills keeping updated_at (the role taken from the posting the CV
- * holds, a pasted description's key, the CV's own user only), and the
- * backfill's advisory lock.
+ * holds, a pasted description's key, the CV's own user only), the
+ * backfill's advisory lock, and a download keeping updated_at.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -19,6 +19,7 @@
  * this file's, so their checks run in a transaction that is rolled back.
  */
 import { randomUUID } from 'crypto';
+import { NotFoundException } from '@nestjs/common';
 import { CvStatus, Prisma, PrismaClient } from '@prisma/client';
 import { prismaAdapter } from '../database/prisma-adapter';
 import type { PrismaService } from '../database/prisma.service';
@@ -650,5 +651,38 @@ describe('CV bulk actions on a real database (5899)', () => {
       { thumbnail_storage_location_key: NEW, updated_at: UPDATED_AT },
       { thumbnail_storage_location_key: NEW, updated_at: UPDATED_AT },
     ]);
+  });
+
+  it('records a download without touching updated_at, for the CV owner only', async () => {
+    const id = await createCv();
+
+    const result = await cvService.trackDownload(USER, id);
+    expect(result.success).toBe(true);
+
+    const row = await prisma.cvMetadata.findUniqueOrThrow({
+      where: { id },
+      select: { last_downloaded_at: true, updated_at: true },
+    });
+    expect(row.updated_at).toEqual(UPDATED_AT);
+    expect(row.last_downloaded_at).toBeInstanceOf(Date);
+    expect(
+      Math.abs(Date.now() - (row.last_downloaded_at as Date).getTime()),
+    ).toBeLessThan(60_000);
+
+    // Another user's CV is not found and stays untouched.
+    const other = await createCv({}, OTHER);
+    const denied = await cvService.trackDownload(USER, other);
+    expect(denied.success).toBe(false);
+    if (!denied.success) {
+      expect(denied.error).toBeInstanceOf(NotFoundException);
+    }
+    const untouched = await prisma.cvMetadata.findUniqueOrThrow({
+      where: { id: other },
+      select: { last_downloaded_at: true, updated_at: true },
+    });
+    expect(untouched).toEqual({
+      last_downloaded_at: null,
+      updated_at: UPDATED_AT,
+    });
   });
 });

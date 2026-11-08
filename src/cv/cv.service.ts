@@ -1811,21 +1811,20 @@ export class CvService {
       `Tracking download for CV ID: ${cvId} for user ${auth0_user_id}`,
     );
     try {
-      const existingCv = await this.prisma.cvMetadata.findUnique({
-        where: { id: cvId, auth0_user_id },
-      });
-      if (!existingCv) {
+      // A download is not a change to the CV, so its updated_at (the revision
+      // an open editor saves against) stays. Raw SQL skips Prisma's @updatedAt.
+      // Prisma binds a Date as timestamptz; the column holds UTC timestamps.
+      const updated = await this.prisma.$executeRaw`
+        UPDATE "user_content"."cv_metadata"
+        SET "last_downloaded_at" =
+          ${new Date()}::timestamptz AT TIME ZONE 'UTC'
+        WHERE "id" = ${cvId} AND "auth0_user_id" = ${auth0_user_id}
+      `;
+      if (updated === 0) {
         return failure(
           new NotFoundException(`CV with ID ${cvId} not found for this user.`),
         );
       }
-
-      await this.prisma.cvMetadata.update({
-        where: { id: cvId, auth0_user_id },
-        data: {
-          last_downloaded_at: new Date(),
-        },
-      });
 
       this.logger.log(`Successfully tracked download for CV ID: ${cvId}`);
       return success(undefined);
