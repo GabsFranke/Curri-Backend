@@ -183,7 +183,9 @@ export class SceneBakeService implements OnModuleDestroy {
       // A scene that never yields would otherwise hold a call for minutes
       protocolTimeout: 30_000,
     };
-    if (this.configService.get<string>('SCENE_BAKE_NO_SANDBOX') === 'true') {
+    const sandboxed =
+      this.configService.get<string>('SCENE_BAKE_NO_SANDBOX') !== 'true';
+    if (!sandboxed) {
       options.args!.push('--no-sandbox');
       if (!this.loggedNoSandbox) {
         this.loggedNoSandbox = true;
@@ -196,7 +198,24 @@ export class SceneBakeService implements OnModuleDestroy {
       'PUPPETEER_EXECUTABLE_PATH',
     );
     if (executablePath) options.executablePath = executablePath;
-    const browser = await puppeteer.launch(options);
+    let browser: puppeteer.Browser;
+    try {
+      browser = await puppeteer.launch(options);
+    } catch (error) {
+      // The first line only says the launch failed; the reason (for example
+      // "No usable sandbox!") is further down Chrome's stderr
+      const message = error instanceof Error ? error.message : String(error);
+      const reason =
+        message.split('\n').find((line) => /sandbox|FATAL/i.test(line)) ??
+        message.split('\n')[0];
+      this.logger.error(
+        `The scene bake Chrome did not start (sandbox ${sandboxed ? 'on' : 'off'}): ${reason.trim()}`,
+      );
+      throw error;
+    }
+    this.logger.log(
+      `The scene bake Chrome started with its sandbox ${sandboxed ? 'on' : 'off'}`,
+    );
     this.browser = browser;
     browser.on('disconnected', () => {
       if (this.browser === browser) this.browser = null;
