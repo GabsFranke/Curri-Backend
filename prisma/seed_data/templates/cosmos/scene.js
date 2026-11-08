@@ -1,5 +1,6 @@
 // Cosmos: deep space, built in shaders. Three spots share one set of numbers
-// (layout.grid and colors.scene in style-variables.json, which the CSS reads too):
+// (layout.grid for the foot height, the "3D" group variables.scene for every look setting,
+// and colors.background.page as the void, in style-variables.json, which the CSS reads too):
 //   cover  page 1, opaque JPEG: a domain-warped nebula with dark dust lanes, a star
 //          field of every colour temperature, a few bright stars with diffraction
 //          spikes, and a banded gas giant with rings, a soft terminator and a
@@ -29,6 +30,50 @@ const pick = (colors, group, key, fallback) => {
 const grid = (variables) => {
   const g = (variables && variables.layout && variables.layout.grid) || {};
   return { footH: num(g.foot_height, 28) };
+};
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// The "3D" settings (variables.scene), each with a fallback, in the shape the builders below
+// read: colours as colors.scene.<key>. The void is the page colour, which the foot ends in.
+const adapt = (variables) => {
+  const s = (variables && variables.scene) || {};
+  const g = (name) => s[name] || {};
+  const c = (name, key, fallback) => {
+    const v = g(name)[key];
+    return typeof v === 'string' && v.trim() ? v.trim() : fallback;
+  };
+  const page = variables && variables.colors && variables.colors.background && variables.colors.background.page;
+  return {
+    scene: {
+      void: typeof page === 'string' && page ? page : '#04050D',
+      violet: c('nebula', 'violet', '#5B2A9E'),
+      magenta: c('nebula', 'magenta', '#B3338F'),
+      teal: c('nebula', 'teal', '#1F8FA6'),
+      gold: c('nebula', 'gold', '#E8893A'),
+      planet_light: c('planet', 'light_color', '#F0D9AE'),
+      planet_mid: c('planet', 'mid_color', '#C58B5A'),
+      planet_dark: c('planet', 'dark_color', '#6E3F33'),
+      atmosphere: c('planet', 'atmosphere_color', '#69C9FF'),
+      atmosphere_warm: c('planet', 'sunset_color', '#FF9A63'),
+      ring: c('planet', 'ring_color', '#D7BC8E'),
+      star_cool: c('stars', 'cool_color', '#A9C4FF'),
+      star_warm: c('stars', 'warm_color', '#FFD2A0'),
+    },
+  };
+};
+
+// The numeric and on/off settings: nebula brightness, planet size, rings, star density.
+const options = (variables) => {
+  const s = (variables && variables.scene) || {};
+  const g = (name) => s[name] || {};
+  const ringsValue = g('planet').rings;
+  return {
+    brightness: clamp(num(g('nebula').brightness, 80) / 100, 0, 1.5),
+    planetSize: clamp(num(g('planet').size, 35), 4, 80),
+    rings: !(ringsValue === false || ringsValue === 'false'),
+    density: clamp(num(g('stars').density, 60) / 100, 0, 1.2) / 0.6,
+  };
 };
 
 const rng = (seed) => {
@@ -149,7 +194,7 @@ const starColor = (THREE, colors, rand) => {
 // a probability that follows a soft diagonal band, like the plane of a galaxy.
 // With wrapY, stars near the top or bottom edge are copied to the other side, so the
 // field repeats at the tile height.
-const buildStars = (THREE, colors, { seed, tiers, wrapY, pxScale = 1, avoid = [], band = [0.55, 0.45] }) => {
+const buildStars = (THREE, colors, { seed, tiers, wrapY, pxScale = 1, density = 1, avoid = [], band = [0.55, 0.45] }) => {
   const rand = rng(seed);
   const pos = [];
   const size = [];
@@ -165,7 +210,8 @@ const buildStars = (THREE, colors, { seed, tiers, wrapY, pxScale = 1, avoid = []
     size.push(px * pxScale);
     col.push(c.r * bright, c.g * bright, c.b * bright);
   };
-  for (const [count, minPx, maxPx, minB, maxB, pw] of tiers) {
+  for (const [baseCount, minPx, maxPx, minB, maxB, pw] of tiers) {
+    const count = Math.round(baseCount * density);
     let placed = 0;
     let guard = 0;
     while (placed < count && guard++ < count * 40) {
@@ -284,13 +330,13 @@ const buildPlanet = (THREE, colors, o) => {
           float band = sin(o.y * 15.0 + warp * 3.4 + 0.6 * sin(o.y * 33.0)) * 0.5 + 0.5;
           float fine = fbm3(o * vec3(5.0, 38.0, 5.0));
           vec3 col = mix(uDark, uMid, smoothstep(0.2, 0.8, band));
-          col = mix(col, uLight, smoothstep(0.62, 1.0, band * 0.7 + fine * 0.5) * 0.75);
+          col = mix(col, uLight, smoothstep(0.62, 1.0, band * 0.7 + fine * 0.5) * 0.5);
           col *= 0.8 + 0.4 * fine;
           float storm = distance(o, normalize(vec3(0.35, -0.28, 0.9)));
           col = mix(col, uDark * 1.3, smoothstep(0.2, 0.06, storm) * 0.55);
           float ndl = dot(n, uSun);
           float lit = smoothstep(-0.1, 0.55, ndl);
-          vec3 c = col * lit * 0.95;
+          vec3 c = col * lit * 0.8;
           c += uWarm * exp(-pow(ndl / 0.13, 2.0)) * 0.2 * col;
           c += col * 0.03 * vec3(0.55, 0.65, 1.0);
           c *= 0.5 + 0.5 * pow(max(n.z, 0.0), 0.35);
@@ -351,10 +397,12 @@ const buildPlanet = (THREE, colors, o) => {
         #include <colorspace_fragment>
       }`,
   });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 160, 1), ringMat);
-  ring.position.copy(center);
-  ring.rotation.copy(ringRot);
-  group.add(ring);
+  if (o.rings) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 160, 1), ringMat);
+    ring.position.copy(center);
+    ring.rotation.copy(ringRot);
+    group.add(ring);
+  }
 
   // Atmosphere: a ray march through a thin shell with exponential density, added on
   // top. It brightens on the sun side, goes warm near the terminator, and glows
@@ -485,11 +533,13 @@ export default {
     height: 1754,
     format: 'jpeg',
     as: 'img',
-    draw({ THREE, colors, width }) {
+    draw({ THREE, variables, width }) {
+      const colors = adapt(variables);
+      const opt = options(variables);
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(pick(colors, 'scene', 'void', '#04050D'));
 
-      scene.add(buildNebula(THREE, colors, { per: 1000, strength: 0.8, calm: 0.8, seam: 0, foot: 1 }));
+      scene.add(buildNebula(THREE, colors, { per: 1000, strength: opt.brightness, calm: 0.8, seam: 0, foot: 1 }));
 
       const keepClear = [[58, 38, 60]];
       scene.add(
@@ -497,6 +547,7 @@ export default {
           seed: 11,
           wrapY: false,
           pxScale: width / 1654,
+          density: opt.density,
           avoid: keepClear,
           tiers: [
             [5200, 1.4, 2.6, 0.18, 0.6, 1.6],
@@ -516,7 +567,7 @@ export default {
       ];
       for (const [x, y, s, tint] of bright) scene.add(spikeStar(THREE, colors, x, y, s, tint));
 
-      scene.add(buildPlanet(THREE, colors, { x: 176, y: 42, r: 35, sun: new THREE.Vector3(-0.8, 0.28, 0.52) }));
+      scene.add(buildPlanet(THREE, colors, { x: 176, y: 42, r: opt.planetSize, rings: opt.rings, sun: new THREE.Vector3(-0.8, 0.28, 0.52) }));
 
       return { scene, camera: orthoPage(THREE, PAGE_W, PAGE_H) };
     },
@@ -527,15 +578,18 @@ export default {
     height: 1754,
     format: 'jpeg',
     as: 'background',
-    draw({ THREE, colors, width }) {
+    draw({ THREE, variables, width }) {
+      const colors = adapt(variables);
+      const opt = options(variables);
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(pick(colors, 'scene', 'void', '#04050D'));
-      scene.add(buildNebula(THREE, colors, { per: 4, strength: 0.62, calm: 0, seam: 1, foot: 0 }));
+      scene.add(buildNebula(THREE, colors, { per: 4, strength: opt.brightness * 0.775, calm: 0, seam: 1, foot: 0 }));
       scene.add(
         buildStars(THREE, colors, {
           seed: 29,
           wrapY: true,
           pxScale: width / 1654,
+          density: opt.density,
           tiers: [
             [5200, 1.4, 2.6, 0.18, 0.6, 1.6],
             [900, 2.4, 4.6, 0.35, 0.85, 1.8],
@@ -560,7 +614,8 @@ export default {
     height: 112,
     format: 'png',
     as: 'img',
-    draw({ THREE, colors, variables }) {
+    draw({ THREE, variables }) {
+      const colors = adapt(variables);
       const { footH } = grid(variables);
       const scene = new THREE.Scene();
       scene.add(buildFoot(THREE, colors, footH));

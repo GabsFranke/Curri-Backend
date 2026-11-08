@@ -1,104 +1,4 @@
 {
-  "colors": {
-    "text": {
-      "body": "#26303F",
-      "headings": "#14213A",
-      "subtle": "#5A6677",
-      "accent": "#9C4416",
-      "on_sky": "#FFFFFF",
-      "on_sky_muted": "#E3EAF2"
-    },
-    "theme": {
-      "accent": "#E27B3E",
-      "accent_soft": "#F4CDB0",
-      "divider": "#D9D2CB",
-      "rock_edge": "#1B2D45"
-    },
-    "background": {
-      "page": "#F6F2EE",
-      "chip": "#ECE5DE"
-    },
-    "scene": {
-      "sky_top": "#16294A",
-      "sky_upper": "#27476C",
-      "sky_mid": "#4E7290",
-      "sky_low": "#D99A86",
-      "sky_horizon": "#F6C9A0",
-      "sun": "#FFE0B2",
-      "haze": "#EBC4AC",
-      "ridge_far": "#9A9CB4",
-      "ridge_near": "#1A3550",
-      "ridge_front": "#102338",
-      "snow": "#F4E4DA",
-      "rock_dark": "#1B2D45",
-      "rock_mid": "#2F4A63",
-      "rock_light": "#4C6A80",
-      "rock_warm": "#5C4A52",
-      "rock_ember": "#E27B3E"
-    },
-    "effects": {
-      "rule": "rgba(20, 33, 58, 0.18)"
-    }
-  },
-  "layout": {
-    "page": {
-      "margin_top": "0mm",
-      "margin_bottom": "0mm",
-      "margin_left": "0mm",
-      "margin_right": "0mm",
-      "allow_section_breaks": true,
-      "allow_item_breaks": false
-    },
-    "sizing": {
-      "page_width": "210mm",
-      "page_height": "297mm",
-      "band_width": "16mm",
-      "strip_width": "22mm",
-      "horizon": "72mm",
-      "fade_start": "82mm",
-      "landscape_height": "116mm",
-      "band_mist": "26mm",
-      "side_width": "52mm",
-      "marker_width": "13px",
-      "marker_height": "9px",
-      "bullet_width": "6px"
-    },
-    "padding": {
-      "header_top": "13mm",
-      "header_left": "30mm",
-      "header_right": "16mm",
-      "content_left": "28mm",
-      "content_right": "13mm",
-      "column_top": "9mm",
-      "column_bottom": "13mm",
-      "side_left": "6mm",
-      "chip_vertical": "3px",
-      "chip_horizontal": "8px",
-      "highlights_list_left": "15px"
-    },
-    "spacing": {
-      "between_sections": "22px",
-      "between_columns": "7mm",
-      "below_name": "6px",
-      "below_role": "16px",
-      "contact_gap": "4px",
-      "contact_columns_gap": "20px",
-      "title_gap": "9px",
-      "chip_gap": "5px",
-      "meta_gap": "6px",
-      "date_gap": "10px"
-    },
-    "margins": {
-      "below_section_title": "12px",
-      "between_items": "15px",
-      "below_item_title": "2px",
-      "item_description_top": "6px",
-      "highlight_item_bottom": "3px",
-      "below_summary_paragraph": "6px",
-      "tags_top": "7px",
-      "skill_category_bottom": "12px"
-    }
-  },
   "typography": {
     "font_family": {
       "body": "'Work Sans', sans-serif",
@@ -131,6 +31,107 @@
       "name": "-0.01em",
       "section": "0em",
       "label": "0.02em"
+    }
+  },
+  "colors": {
+    "text": {
+      "body": "#26303F",
+      "headings": "#14213A",
+      "subtle": "#5A6677",
+      "accent": "#9C4416",
+      "on_sky": "#FFFFFF",
+      "on_sky_muted": "#E3EAF2"
+    },
+    "theme": {
+      "accent": "#E27B3E",
+      "accent_soft": "#F4CDB0",
+      "divider": "#D9D2CB"
+    },
+    "background": {
+      "page": "#F6F2EE",
+      "chip": "#ECE5DE"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "0mm",
+      "margin_bottom": "0mm",
+      "margin_left": "0mm",
+      "margin_right": "0mm",
+      "allow_section_breaks": true,
+      "allow_item_breaks": false
+    },
+    "sizing": {
+      "page_width": "210mm",
+      "landscape_height": "116mm",
+      "side_width": "52mm",
+      "marker_width": "13px",
+      "marker_height": "9px",
+      "bullet_width": "6px"
+    },
+    "padding": {
+      "header_top": "13mm",
+      "header_left": "16mm",
+      "header_right": "58mm",
+      "content_left": "16mm",
+      "content_right": "13mm",
+      "column_top": "9mm",
+      "column_bottom": "13mm",
+      "side_left": "6mm",
+      "chip_vertical": "3px",
+      "chip_horizontal": "8px",
+      "highlights_list_left": "15px"
+    },
+    "spacing": {
+      "between_sections": "22px",
+      "between_columns": "7mm",
+      "below_name": "6px",
+      "below_role": "16px",
+      "contact_gap": "4px",
+      "contact_columns_gap": "20px",
+      "title_gap": "9px",
+      "chip_gap": "5px",
+      "meta_gap": "6px",
+      "date_gap": "10px"
+    },
+    "margins": {
+      "below_section_title": "12px",
+      "between_items": "15px",
+      "below_item_title": "2px",
+      "item_description_top": "6px",
+      "highlight_item_bottom": "3px",
+      "below_summary_paragraph": "6px",
+      "tags_top": "7px",
+      "skill_category_bottom": "12px"
+    }
+  },
+  "scene": {
+    "sky": {
+      "top": "#16294A",
+      "upper": "#27476C",
+      "middle": "#4E7290",
+      "low": "#D99A86",
+      "horizon": "#F6C9A0"
+    },
+    "sun": {
+      "color": "#FFE0B2",
+      "glow_color": "#FF8C38",
+      "position_x": "71%",
+      "position_y": "67mm",
+      "size": "9mm"
+    },
+    "mountains": {
+      "far_color": "#9A9CB4",
+      "near_color": "#1A3550",
+      "front_color": "#102338",
+      "snow_color": "#F4E4DA",
+      "layers": 6,
+      "peak_height": "60%"
+    },
+    "fog": {
+      "color": "#EBC4AC",
+      "height": "28mm",
+      "density": "36%"
     }
   }
 }

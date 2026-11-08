@@ -1,4 +1,38 @@
 {
+  "typography": {
+    "font_family": {
+      "body": "'IBM Plex Sans', sans-serif",
+      "headings": "'Montserrat', sans-serif"
+    },
+    "font_size": {
+      "body": "12.5px",
+      "lead": "13.5px",
+      "small": "11.5px",
+      "label": "10.5px",
+      "contact": "12.5px",
+      "item_title": "14.5px",
+      "category_title": "12.5px",
+      "section_header": "16px",
+      "role": "16px",
+      "page_title": "40px"
+    },
+    "font_weight": {
+      "body": "400",
+      "emphasis": "500",
+      "strong": "600",
+      "headings": "700"
+    },
+    "line_height": {
+      "body": "1.55",
+      "headings": "1.08",
+      "compact": "1.35"
+    },
+    "letter_spacing": {
+      "name": "0em",
+      "section": "0.01em",
+      "label": "0.02em"
+    }
+  },
   "colors": {
     "text": {
       "body": "#DDE3F4",
@@ -20,22 +54,6 @@
       "page": "#04050D",
       "panel": "rgba(6, 8, 22, 0.8)",
       "chip": "rgba(111, 211, 255, 0.1)"
-    },
-    "scene": {
-      "void": "#04050D",
-      "violet": "#5B2A9E",
-      "magenta": "#B3338F",
-      "teal": "#1F8FA6",
-      "gold": "#E8893A",
-      "dust": "#05060F",
-      "atmosphere": "#69C9FF",
-      "atmosphere_warm": "#FF9A63",
-      "planet_light": "#F0D9AE",
-      "planet_mid": "#C58B5A",
-      "planet_dark": "#6E3F33",
-      "ring": "#D7BC8E",
-      "star_cool": "#A9C4FF",
-      "star_warm": "#FFD2A0"
     }
   },
   "layout": {
@@ -92,38 +110,28 @@
       "skill_category_bottom": "12px"
     }
   },
-  "typography": {
-    "font_family": {
-      "body": "'IBM Plex Sans', sans-serif",
-      "headings": "'Montserrat', sans-serif"
+  "scene": {
+    "nebula": {
+      "violet": "#5B2A9E",
+      "magenta": "#B3338F",
+      "teal": "#1F8FA6",
+      "gold": "#E8893A",
+      "brightness": "80%"
     },
-    "font_size": {
-      "body": "12.5px",
-      "lead": "13.5px",
-      "small": "11.5px",
-      "label": "10.5px",
-      "contact": "12.5px",
-      "item_title": "14.5px",
-      "category_title": "12.5px",
-      "section_header": "16px",
-      "role": "16px",
-      "page_title": "40px"
+    "planet": {
+      "size": "35mm",
+      "light_color": "#F0D9AE",
+      "mid_color": "#C58B5A",
+      "dark_color": "#6E3F33",
+      "atmosphere_color": "#69C9FF",
+      "sunset_color": "#FF9A63",
+      "rings": true,
+      "ring_color": "#D7BC8E"
     },
-    "font_weight": {
-      "body": "400",
-      "emphasis": "500",
-      "strong": "600",
-      "headings": "700"
-    },
-    "line_height": {
-      "body": "1.55",
-      "headings": "1.08",
-      "compact": "1.35"
-    },
-    "letter_spacing": {
-      "name": "0em",
-      "section": "0.01em",
-      "label": "0.02em"
+    "stars": {
+      "density": "60%",
+      "cool_color": "#A9C4FF",
+      "warm_color": "#FFD2A0"
     }
   }
 }

@@ -1,39 +1,21 @@
-// Horizon: a dawn landscape. Two spots share one set of numbers (layout.sizing and
-// colors.scene in style-variables.json, which the CSS reads too):
-//   cover  page 1, opaque JPEG. A gradient sky with a low sun, six layers of faceted
-//          mountains fading into fog, and a rock wall down the left edge that
-//          emerges from the mist under the landscape.
-//   strip  the same rock wall as a tile that repeats without a seam, for pages 2 and on.
-// Everything is orthographic and front-on, like layers of relief, so the wall in
-// the cover and the strip are literally the same geometry under the same lights.
-// The wall is periodic in y with a period of exactly one page, so the tile's top
-// meets its bottom, and the cover's bottom meets the strip's top.
+// Horizon: a dawn landscape across the top of page 1, one opaque JPEG.
+// A gradient sky with a low sun, layers of faceted mountains fading into fog, and a
+// last veil of fog that turns into the paper colour at the foot of the picture, so
+// the rest of the page is plain paper. Everything is orthographic and front-on, like
+// layers of relief. The "3D" settings of the template (variables.scene: sky, sun,
+// mountains, fog) and layout.sizing.landscape_height are all read here, with
+// fallbacks; the paper colour is colors.background.page, which the CSS paints too.
 
-const PX_PER_MM = 1654 / 210;
 const PAGE_W = 210;
 const PAGE_H = 297;
+const HORIZON = 77;
 
 const num = (value, fallback) => {
   const n = parseFloat(value);
   return Number.isFinite(n) ? n : fallback;
 };
 
-const pick = (colors, group, key, fallback) => {
-  const v = colors && colors[group] && colors[group][key];
-  return typeof v === 'string' && v ? v : fallback;
-};
-
-const sizing = (variables) => {
-  const s = (variables && variables.layout && variables.layout.sizing) || {};
-  return {
-    bandWidth: num(s.band_width, 16),
-    stripWidth: num(s.strip_width, 22),
-    horizon: num(s.horizon, 70),
-    fadeStart: num(s.fade_start, 80),
-    landscapeHeight: num(s.landscape_height, 114),
-    bandMist: num(s.band_mist, 26),
-  };
-};
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const rng = (seed) => {
   let a = seed >>> 0;
@@ -46,12 +28,43 @@ const rng = (seed) => {
   };
 };
 
-// A deterministic hash in [0, 1) of two integers, used so the wall repeats exactly.
-const hash2 = (a, b, seed = 0) => {
-  let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(seed | 0, 2147483647)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
+// The template's settings, each with a fallback: a missing one never breaks the picture.
+const settings = (variables) => {
+  const s = (variables && variables.scene) || {};
+  const group = (name) => s[name] || {};
+  const color = (name, key, fallback) => {
+    const v = group(name)[key];
+    return typeof v === 'string' && v.trim() ? v.trim() : fallback;
+  };
+  const length = (name, key, fallback) => num(group(name)[key], fallback);
+  const percent = (name, key, fallback) => num(group(name)[key], fallback) / 100;
+  const layout = (variables && variables.layout && variables.layout.sizing) || {};
+  const colors = (variables && variables.colors) || {};
+  return {
+    paper: (colors.background && colors.background.page) || '#F6F2EE',
+    landscapeH: num(layout.landscape_height, 116),
+    sky: [
+      color('sky', 'top', '#16294A'),
+      color('sky', 'upper', '#27476C'),
+      color('sky', 'middle', '#4E7290'),
+      color('sky', 'low', '#D99A86'),
+      color('sky', 'horizon', '#F6C9A0'),
+    ],
+    sunColor: color('sun', 'color', '#FFE0B2'),
+    sunGlow: color('sun', 'glow_color', '#FF8C38'),
+    sunX: clamp(percent('sun', 'position_x', 0.71), 0, 1) * PAGE_W,
+    sunY: clamp(length('sun', 'position_y', 67), 0, 160),
+    sunSize: clamp(length('sun', 'size', 9), 0, 40),
+    far: color('mountains', 'far_color', '#9A9CB4'),
+    near: color('mountains', 'near_color', '#1A3550'),
+    front: color('mountains', 'front_color', '#102338'),
+    snow: color('mountains', 'snow_color', '#F4E4DA'),
+    layers: clamp(Math.round(num(group('mountains').layers, 6)), 2, 12),
+    peakScale: clamp(percent('mountains', 'peak_height', 0.6), 0.05, 1.2) / 0.6,
+    fogColor: color('fog', 'color', '#EBC4AC'),
+    fogHeight: clamp(length('fog', 'height', 28), 4, 110),
+    fogDensity: clamp(percent('fog', 'density', 0.36), 0, 1),
+  };
 };
 
 const flatMaterial = (THREE, extra = {}) =>
@@ -96,107 +109,6 @@ const addLights = (THREE, scene) => {
   cool.position.set(-80, 30, 60);
   scene.add(cool);
 };
-
-// ---------------------------------------------------------------- the rock wall
-
-// Rows are 3 mm; 99 of them make exactly one page. Every random value comes from
-// hash2(row mod 99, ...), so the tile repeats.
-const ROWS = 99;
-const ROW_H = PAGE_H / ROWS;
-
-const buildWall = (THREE, colors, bandWidth, clipPlanes) => {
-  const dark = new THREE.Color(pick(colors, 'scene', 'rock_dark', '#1B2D45'));
-  const mid = new THREE.Color(pick(colors, 'scene', 'rock_mid', '#2F4A63'));
-  const light = new THREE.Color(pick(colors, 'scene', 'rock_light', '#4C6A80'));
-  const warm = new THREE.Color(pick(colors, 'scene', 'rock_warm', '#7A5A55'));
-  const ember = new THREE.Color(pick(colors, 'scene', 'rock_ember', '#E27B3E'));
-  const palette = [dark, mid, light, mid, warm, dark, light, mid, dark];
-
-  // Strata: runs of rows of varying thickness that add up to exactly ROWS.
-  const rand = rng(7);
-  const strata = [];
-  let used = 0;
-  let k = 0;
-  while (used < ROWS) {
-    const left = ROWS - used;
-    const thick = left <= 9 ? left : 3 + Math.floor(rand() * 6);
-    strata.push({
-      start: used,
-      end: used + thick,
-      color: palette[k % palette.length].clone(),
-      z: (rand() - 0.5) * 7,
-      ember: false,
-    });
-    used += thick;
-    k++;
-  }
-  // One thin ember seam, lit like a layer the dawn has caught.
-  const seam = strata[Math.floor(strata.length * 0.55)];
-  seam.color = ember.clone().lerp(dark, 0.45);
-  seam.ember = true;
-  seam.z += 1.5;
-
-  const stratumOf = (row) => {
-    const r = ((row % ROWS) + ROWS) % ROWS;
-    return strata.find((s) => r >= s.start && r < s.end);
-  };
-
-  const COLS = 7;
-  const nodeCache = new Map();
-  const node = (row, col) => {
-    const key = row * 16 + col;
-    if (nodeCache.has(key)) return nodeCache.get(key);
-    const r = ((row % ROWS) + ROWS) % ROWS;
-    const s = stratumOf(r);
-    const edge = bandWidth * (0.82 + 0.42 * hash2(r, 91, 1));
-    const t = col / (COLS - 1);
-    const jitter = col === 0 || col === COLS - 1 ? 0 : (hash2(r, col, 2) - 0.5) * (edge / COLS) * 0.9;
-    const x = -4 + (edge + 4) * t + jitter;
-    let z = 50 + s.z + (hash2(r, col, 3) - 0.5) * 3.2;
-    if (col === COLS - 1) z -= 7;
-    if (col === 0) z += 2;
-    const y = row * ROW_H + (col === 0 || col === COLS - 1 ? 0 : (hash2(r, col, 4) - 0.5) * ROW_H * 0.5);
-    const out = { x, y, z };
-    nodeCache.set(key, out);
-    return out;
-  };
-
-  const positions = [];
-  const cols = [];
-  const c = new THREE.Color();
-  const push = (a, b, d, color, shade) => {
-    for (const p of [a, b, d]) positions.push(p.x, p.y, p.z);
-    c.copy(color).multiplyScalar(shade);
-    for (let i = 0; i < 3; i++) cols.push(c.r, c.g, c.b);
-  };
-  for (let row = -3; row < ROWS + 3; row++) {
-    const r = ((row % ROWS) + ROWS) % ROWS;
-    const s = stratumOf(r);
-    for (let col = 0; col < COLS - 1; col++) {
-      const a = node(row, col);
-      const b = node(row, col + 1);
-      const d = node(row + 1, col);
-      const e = node(row + 1, col + 1);
-      const sa = 0.88 + hash2(r, col, 5) * 0.24;
-      const sb = 0.88 + hash2(r, col, 6) * 0.24;
-      if (hash2(r, col, 7) > 0.5) {
-        push(a, d, b, s.color, sa);
-        push(b, d, e, s.color, sb);
-      } else {
-        push(a, d, e, s.color, sa);
-        push(a, e, b, s.color, sb);
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, flatMaterial(THREE, { side: THREE.DoubleSide, ...(clipPlanes ? { clippingPlanes: clipPlanes } : {}) }));
-  return mesh;
-};
-
-// ---------------------------------------------------------------- the mountains
 
 // One ridge as a faceted relief sheet. peaks are [centreX, height, halfWidth].
 const buildRidge = (THREE, { peaks, baseY, bottomY, z, run, seed, color, tipColor, step = 3.6, noise = 1.6 }) => {
@@ -261,26 +173,23 @@ const buildRidge = (THREE, { peaks, baseY, bottomY, z, run, seed, color, tipColo
   return new THREE.Mesh(geometry, flatMaterial(THREE));
 };
 
-const buildSky = (THREE, colors, sunX, sunY) => {
-  const stops = [
-    [0, pick(colors, 'scene', 'sky_top', '#16294A')],
-    [28, pick(colors, 'scene', 'sky_upper', '#27476C')],
-    [54, pick(colors, 'scene', 'sky_mid', '#587C98')],
-    [71, pick(colors, 'scene', 'sky_low', '#D99A86')],
-    [82, pick(colors, 'scene', 'sky_horizon', '#F6C9A0')],
-    [100, pick(colors, 'scene', 'haze', '#EBC4AC')],
-  ];
+const buildSky = (THREE, o) => {
+  const positions = [0, 26, 52, 65, 73, 100];
+  const stops = [...o.sky, o.fogColor];
   const material = new THREE.ShaderMaterial({
     fog: false,
     uniforms: {
-      uPos: { value: stops.map((s) => s[0]) },
-      uCol: { value: stops.map((s) => new THREE.Color(s[1])) },
-      uSun: { value: new THREE.Color(pick(colors, 'scene', 'sun', '#FFE0B2')) },
-      uSunAt: { value: new THREE.Vector2(sunX, sunY) },
+      uPos: { value: positions },
+      uCol: { value: stops.map((c) => new THREE.Color(c)) },
+      uSun: { value: new THREE.Color(o.sunColor) },
+      uGlow: { value: new THREE.Color(o.sunGlow) },
+      uSunAt: { value: new THREE.Vector2(o.sunX, o.sunY) },
+      uSunR: { value: Math.max(o.sunSize, 0.001) },
     },
     vertexShader: 'varying vec2 vP; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vP = vec2(wp.x, ' + PAGE_H.toFixed(1) + ' - wp.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: `
-      uniform float uPos[6]; uniform vec3 uCol[6]; uniform vec3 uSun; uniform vec2 uSunAt;
+      uniform float uPos[6]; uniform vec3 uCol[6]; uniform vec3 uSun; uniform vec3 uGlow;
+      uniform vec2 uSunAt; uniform float uSunR;
       varying vec2 vP;
       void main(){
         vec3 col = uCol[0];
@@ -291,11 +200,11 @@ const buildSky = (THREE, colors, sunX, sunY) => {
           }
         }
         float d = distance(vP, uSunAt);
-        float halo = pow(max(0.0, 1.0 - d / 70.0), 2.2) * 0.5;
-        float disc = smoothstep(9.0, 7.5, d);
-        col = col + vec3(1.0, 0.55, 0.22) * halo * 0.55;
+        float haloR = uSunR * 7.8;
+        float halo = pow(max(0.0, 1.0 - d / haloR), 2.2) * 0.5;
+        float disc = smoothstep(uSunR, uSunR * 0.83, d);
+        col = col + uGlow * halo * 0.55;
         col = mix(col, uSun, clamp(disc, 0.0, 1.0));
-        col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -305,57 +214,48 @@ const buildSky = (THREE, colors, sunX, sunY) => {
   return mesh;
 };
 
-// ---------------------------------------------------------------- the spots
-
 export default {
   cover: {
     width: 1654,
-    height: 2339,
+    height: 914,
     format: 'jpeg',
     as: 'img',
-    draw({ THREE, renderer, colors, variables, width, height }) {
-      const s = sizing(variables);
-      const paper = pick(colors, 'background', 'page', '#F6F2EE');
-      const haze = pick(colors, 'scene', 'haze', '#EBC4AC');
-      renderer.localClippingEnabled = true;
-
+    draw({ THREE, variables }) {
+      const o = settings(variables);
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(paper);
-      scene.fog = new THREE.Fog(haze, 140, 460);
+      scene.background = new THREE.Color(o.paper);
+      scene.fog = new THREE.Fog(o.fogColor, 100 + (1 - o.fogDensity) * 62.5, 300 + (1 - o.fogDensity) * 250);
       addLights(THREE, scene);
+      scene.add(buildSky(THREE, o));
 
-      const sunX = 150;
-      scene.add(buildSky(THREE, colors, sunX, s.horizon - 4));
-
-      const far = pick(colors, 'scene', 'ridge_far', '#8E94A8');
-      const near = pick(colors, 'scene', 'ridge_near', '#1F3C52');
-      const front = pick(colors, 'scene', 'ridge_front', '#142B40');
-      const snow = pick(colors, 'scene', 'snow', '#F4E4DA');
+      // Layers run from the far, pale ridge to the near, dark one. The peaks on the left
+      // stay low so the header text keeps quiet sky; the tall ones stand on the right.
       const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
-
-      // [z, baseY, bottomY, run, colour, peaks]. Peaks on the left stay low so the
-      // header text has quiet sky; the tall ones stand on the right.
-      const layers = [
-        { z: -215, baseY: s.horizon - 2, color: mix(far, near, 0.0), peaks: [[35, 5, 40], [90, 6, 34], [140, 7, 30], [196, 26, 42]] },
-        { z: -170, baseY: s.horizon + 5, color: mix(far, near, 0.18), peaks: [[18, 5, 30], [75, 7, 36], [130, 9, 34], [190, 30, 44]] },
-        { z: -125, baseY: s.horizon + 13, color: mix(far, near, 0.4), peaks: [[30, 5, 34], [88, 8, 38], [140, 12, 40], [198, 26, 42]] },
-        { z: -85, baseY: s.horizon + 23, color: mix(far, near, 0.65), peaks: [[10, 7, 36], [66, 8, 40], [120, 14, 40], [178, 20, 46]] },
-        { z: -50, baseY: s.horizon + 34, color: mix(near, front, 0.2), peaks: [[40, 8, 44], [110, 9, 40], [170, 14, 40], [215, 16, 40]] },
-        { z: -25, baseY: s.horizon + 46, color: mix(near, front, 0.7), peaks: [[8, 11, 40], [74, 8, 40], [132, 11, 42], [196, 9, 36]] },
-      ];
-      layers.forEach((layer, i) => {
+      const n = o.layers;
+      for (let i = 0; i < n; i++) {
+        const t = n === 1 ? 0 : i / (n - 1);
+        const r = rng(100 + i * 7);
+        const peaks = [];
+        for (let cx = -10 + r() * 20; cx < PAGE_W + 30; cx += 42 + r() * 22) {
+          const right = cx > 168;
+          const h = (right ? 18 + r() * 12 : 4 + r() * 8) * (1 - 0.45 * t) * o.peakScale;
+          peaks.push([cx, h, 30 + r() * 14]);
+        }
+        const color = t < 0.72 ? mix(o.far, o.near, (t / 0.72) * 0.7) : mix(o.near, o.front, ((t - 0.72) / 0.28) * 0.7);
+        const z = -215 + t * 190;
+        const baseY = HORIZON - 2 + t * 30;
         scene.add(
           buildRidge(THREE, {
-            peaks: layer.peaks,
-            baseY: layer.baseY,
-            bottomY: s.landscapeHeight + 4,
-            z: layer.z,
-            run: 26 + i * 3,
+            peaks,
+            baseY,
+            bottomY: o.landscapeH + 4,
+            z,
+            run: 26 + t * 15,
             seed: 11 + i * 17,
-            color: layer.color,
-            tipColor: snow,
-            step: 3.2 + i * 0.5,
-            noise: 1.2 + i * 0.4,
+            color,
+            tipColor: o.snow,
+            step: 3.2 + t * 2.5,
+            noise: 1.2 + t * 2,
           }),
         );
         // Mist in the valley in front of this layer.
@@ -363,74 +263,32 @@ export default {
           fadePlane(THREE, {
             x0: -5,
             x1: PAGE_W + 5,
-            yTop: layer.baseY - 12,
-            yBottom: layer.baseY + 20,
+            yTop: baseY - 12,
+            yBottom: baseY + 20,
             alphaTop: 0,
-            alphaBottom: 0.36,
-            color: haze,
-            z: layer.z + 3,
+            alphaBottom: o.fogDensity,
+            color: o.fogColor,
+            z: z + 3,
           }),
         );
-      });
+      }
 
-      // The landscape dissolves into the paper colour.
+      // The landscape dissolves into the paper colour over the fog height.
       scene.add(
         fadePlane(THREE, {
           x0: -5,
           x1: PAGE_W + 5,
-          yTop: s.fadeStart,
-          yBottom: s.landscapeHeight,
+          yTop: o.landscapeH - o.fogHeight,
+          yBottom: o.landscapeH,
           alphaTop: 0,
           alphaBottom: 1,
-          color: paper,
+          color: o.paper,
           z: 30,
         }),
       );
-      // Plain paper below the landscape, behind the wall.
-      const paperFloor = new THREE.Mesh(
-        new THREE.PlaneGeometry(PAGE_W + 20, PAGE_H),
-        new THREE.MeshBasicMaterial({ color: new THREE.Color(paper), fog: false }),
-      );
-      paperFloor.position.set(PAGE_W / 2, PAGE_H - s.landscapeHeight - PAGE_H / 2, 29);
-      scene.add(paperFloor);
 
-      // The rock wall, from the foot of the landscape down, rising out of mist.
-      const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), PAGE_H - s.landscapeHeight);
-      scene.add(buildWall(THREE, colors, s.bandWidth, [clip]));
-      scene.add(
-        fadePlane(THREE, {
-          x0: -5,
-          x1: s.stripWidth + 6,
-          yTop: s.landscapeHeight - 1,
-          yBottom: s.landscapeHeight + s.bandMist,
-          alphaTop: 1,
-          alphaBottom: 0,
-          color: paper,
-          z: 70,
-        }),
-      );
-
-      const camera = new THREE.OrthographicCamera(0, PAGE_W, PAGE_H, 0, 1, 700);
-      camera.position.set(0, 0, 100);
-      return { scene, camera };
-    },
-  },
-
-  strip: {
-    width: 173,
-    height: 2339,
-    format: 'jpeg',
-    as: 'background',
-    draw({ THREE, colors, variables }) {
-      const s = sizing(variables);
-      const paper = pick(colors, 'background', 'page', '#F6F2EE');
-      const haze = pick(colors, 'scene', 'haze', '#EBC4AC');
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(paper);
-      scene.fog = new THREE.Fog(haze, 140, 460);
-      addLights(THREE, scene);
-      scene.add(buildWall(THREE, colors, s.bandWidth, null));
-      const camera = new THREE.OrthographicCamera(0, s.stripWidth, PAGE_H, 0, 1, 700);
+      // Only the top of the page is drawn: the picture ends in paper, so the rest of the page is plain.
+      const camera = new THREE.OrthographicCamera(0, PAGE_W, PAGE_H, PAGE_H - o.landscapeH, 1, 700);
       camera.position.set(0, 0, 100);
       return { scene, camera };
     },

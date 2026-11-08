@@ -7,15 +7,14 @@ const styleVariables = JSON.parse(
 
 const sceneJs = fs.readFileSync(path.join(__dirname, 'scene.js'), 'utf-8');
 
-// Layout: a full-bleed 3D dawn landscape (the "cover" spot) fills the top of page 1.
-// The name, the role and every contact detail are real text on the calm sky. Under
-// the landscape the page is a light paper area, and a rock wall (the same 3D
-// geometry) rises out of the mist down the left edge. On pages 2 and later the
-// "strip" spot repeats that wall without a seam. The main column comes first in
-// the markup, then the side column, so a parser reads them in that order; the
-// header, main and side regions each get their own stacking context in markup
-// order, above the pictures. Layout numbers (band, strip, landscape height) live
-// in style-variables.json under layout.sizing, and scene.js reads the same ones.
+// Layout: a 3D dawn landscape (the "cover" spot, a picture as wide as the page and as tall
+// as layout.sizing.landscape_height) fills the top of page 1. The name, the role and
+// every contact detail are real text on the calm sky. The picture ends in the paper
+// colour, so under it, and on every later page, the page is plain paper. The main
+// column comes first in the markup, then the side column, so a parser reads them in
+// that order; the header, main and side regions each get their own stacking context
+// in markup order, above the picture. The look of the picture (sky, sun, mountains,
+// fog) is the "3D" group of style-variables.json (the scene key), which scene.js reads.
 const layoutHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -26,7 +25,6 @@ const layoutHtml = `<!DOCTYPE html>
 <body>
     <div class="cv-container">
         <div class="scene-cover" data-scene="cover"></div>
-        <div class="scene-strip" data-scene="strip"></div>
 
         <header class="hero">
             <h1 class="applicant-name">{{about_me.full_name}}</h1>
@@ -359,9 +357,6 @@ html:has(body > .cv-container) {
 .cv-container {
     position: relative;
     box-sizing: border-box;
-    min-height: calc(var(--layout-sizing-page-height) - 1mm);
-    /* The server stretches the container over the whole last page, so the wall runs to its bottom. */
-    --cv-fill-last-page: 1;
     background-color: var(--colors-background-page);
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -381,14 +376,14 @@ html:has(body > .cv-container) {
     text-decoration: none;
 }
 
-/* The pictures sit under everything. */
+/* The picture sits under everything. */
 .scene-cover {
     position: absolute;
     top: 0;
     left: 0;
     z-index: 0;
     width: var(--layout-sizing-page-width);
-    height: var(--layout-sizing-page-height);
+    height: var(--layout-sizing-landscape-height);
     pointer-events: none;
 }
 
@@ -396,24 +391,6 @@ html:has(body > .cv-container) {
     display: block;
     width: 100%;
     height: 100%;
-}
-
-.scene-strip {
-    position: absolute;
-    /* Starts 0.6mm under the cover's bottom edge, so no paper shows at the join; the tile is
-       shifted down by the same 0.6mm, so the wall lines up across it. */
-    top: calc(var(--layout-sizing-page-height) - 0.6mm);
-    bottom: 0;
-    left: 0;
-    z-index: 0;
-    width: var(--layout-sizing-strip-width);
-    background-image: var(--scene);
-    background-size: var(--layout-sizing-strip-width) var(--layout-sizing-page-height);
-    background-repeat: repeat-y;
-    background-position: 0 0.6mm;
-    pointer-events: none;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
 }
 
 /* Header, on the calm sky */
