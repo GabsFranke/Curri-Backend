@@ -25,8 +25,8 @@ This directory contains utility scripts for database management and migrations.
 - Usage: `npm run delete:template`
 
 **extract-templates.ts**
-- Extracts template data for analysis
-- Usage: `npm run extract:templates`
+- Writes stored templates as seed folders in `prisma/seed_data/templates/<seed key or name>/` (meta.json, layout.hbs, styles.css, style-variables.json, sections/, scene.js for a 3D template, and an index.ts that loads them); an existing folder of that name is replaced
+- Usage: `npm run extract:templates -- <template-id> [...]` or `npm run extract:templates -- --user <user-id>`
 
 **delete-user-templates.ts**
 - Deletes all templates for a specific user
