@@ -7,19 +7,19 @@ const styleVariables = JSON.parse(
 
 const sceneJs = fs.readFileSync(path.join(__dirname, 'scene.js'), 'utf-8');
 
-// Layout: every page is a holographic game HUD. Page 1 is the "cover" spot: a night
-// sky with a skyline and a crystal over a perspective grid floor running to a glowing
-// horizon, and three chamfered holographic panels with glowing chromatic edges, a
-// player card for the name, role and contacts, a wide panel for the career sections
-// and a narrow one on the right for the light ones. The text is real text on the
-// dark panel interiors, and the CSS boxes use the same numbers as the 3D (style
-// variables layout.grid), so panel and text line up. From page 2 on, the "strip"
-// spot (a CSS background that repeats down the page, periodic in y) draws the data
-// streams and both panels as straight columns at the same x positions. The "foot"
-// spot, pinned to the bottom of the container (which is stretched to the bottom of
-// its last page), draws the bottom of both panels there, in the page colour. Each region
-// (header, main, side) is its own stacking context in markup order, so the PDF text
-// reads name, role, contacts, main column, then the side column.
+// Layout: every page is a holographic game HUD. Page 1 is the "cover" spot: a
+// perspective grid floor receding to a horizon above the page, and three chamfered
+// holographic panels with glowing chromatic edges, a player card for the name, role
+// and contacts, a wide panel for the career sections and a narrow one on the right for
+// the light ones. The text is real text on the dark panel interiors, and the CSS boxes
+// use the same numbers as the 3D (style variables layout.grid), so panel and text line
+// up. From page 2 on, the "strip" spot (a CSS background that repeats down the page,
+// periodic in y) draws the data streams and both panels as straight columns at the
+// same x positions. The "foot" spot, pinned to the bottom of the container (which is
+// stretched to the bottom of its last page), draws the bottom of both panels there,
+// in the page colour. Each region (header, main, side) is its own stacking context in
+// markup order, so the PDF text reads name, role, contacts, main column, then the
+// side column.
 const layoutHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -863,7 +863,7 @@ const sectionCss = {};
 export const hologridData = {
   seed_key: 'hologrid',
   name: 'Hologrid',
-  description: `A 3D page in the style of a futuristic game interface, drawn with shaders. The first page is one rendered picture: a night sky with a distant skyline and a floating holographic crystal over a perspective grid floor that runs to a glowing horizon, with three chamfered holographic panels whose bevelled edges glow with a chromatic fringe, a player card for the name, role and contact details, a wide panel for the career sections and a narrow one for skills, languages, certifications and awards. The text is real text on the dark panel interiors. From page 2 on, streams of light run down the margins and both panels continue as straight columns, ending with their bottom edges and corner brackets where the content ends. Suits technology, games, engineering and creative roles.`,
+  description: `A 3D page in the style of a futuristic game interface, drawn with shaders. The first page is one rendered picture: a glowing perspective grid floor receding behind three chamfered holographic panels whose bevelled edges glow with a chromatic fringe, a player card for the name, role and contact details, a wide panel for the career sections and a narrow one for skills, languages, certifications and awards. The text is real text on the dark panel interiors. From page 2 on, streams of light run down the margins and both panels continue as straight columns, ending with their bottom edges and corner brackets at the bottom of the last page. The 3D section of the Design tab sets the glow, the chromatic fringe, the grid, the panel tint and opacity, the hex pattern and the scanlines. Suits technology, games, engineering and creative roles.`,
   styleIds: ['3d', 'modern', 'geometric'],
 
   layout_html: layoutHtml,

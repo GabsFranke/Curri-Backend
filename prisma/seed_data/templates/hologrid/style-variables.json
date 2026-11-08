@@ -19,15 +19,6 @@
       "page": "#02070B",
       "chip": "rgba(77, 240, 222, 0.09)",
       "rule": "rgba(77, 240, 222, 0.16)"
-    },
-    "scene": {
-      "void": "#02070C",
-      "sky": "#072233",
-      "panel": "#041019",
-      "cyan": "#3CF2E0",
-      "blue": "#4C8DFF",
-      "magenta": "#FF4FA3",
-      "amber": "#FFB547"
     }
   },
   "layout": {
@@ -44,7 +35,7 @@
       "page_height": "297mm",
       "inset": "9mm",
       "gap": "5mm",
-      "header_top": "34mm",
+      "header_top": "9mm",
       "header_height": "58mm",
       "rail_width": "60mm",
       "panel_padding": "7mm",
@@ -116,6 +107,29 @@
       "label": "0.02em",
       "role": "0.02em",
       "item": "0em"
+    }
+  },
+  "scene": {
+    "glow": {
+      "color": "#3CF2E0",
+      "strength": "70%"
+    },
+    "fringe": {
+      "outer": "#FF4FA3",
+      "inner": "#4C8DFF"
+    },
+    "grid": {
+      "color": "#3CF2E0",
+      "strength": "70%"
+    },
+    "panels": {
+      "tint": "#041019",
+      "opacity": "90%",
+      "accent": "#FFB547"
+    },
+    "pattern": {
+      "hex": true,
+      "scanlines": "30%"
     }
   }
 }

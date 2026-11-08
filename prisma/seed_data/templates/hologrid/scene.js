@@ -2,21 +2,27 @@
 // millimetre; the camera is orthographic and looks straight at the page, so a HUD
 // panel drawn at x 9..138 mm sits exactly under a CSS box at the same place. The
 // numbers come from style_variables.layout.grid (the CSS reads them too) and the
-// colours from style_variables.colors.scene. No text is drawn here: the CV text is
+// settings from style_variables.scene. No text is drawn here: the CV text is
 // real HTML text on the dark panel interiors.
 //
 // Spots (all at 6 px per mm, 1260 px across a 210 mm page):
-//   cover  page 1 in full, as an <img>. A night sky with a distant skyline and a
-//          holographic crystal with orbiting rings, over a perspective grid floor that
-//          runs to a glowing horizon and fades into the dark; three chamfered
+//   cover  page 1 in full, as an <img>. A perspective grid floor that runs back to a
+//          horizon above the page and fades into the dark, behind three chamfered
 //          holographic panels (player card, career, side) with glowing, chromatic
-//          bevelled edges, a hex lattice, scanlines, corner brackets and tick rulers.
+//          bevelled edges, a hex lattice, scanlines, corner brackets and a tick ruler.
 //   strip  pages 2 and later, a CSS background that repeats down the page. The same
 //          panels as straight columns and the data streams behind them. Everything
 //          is periodic in y with a period of exactly one tile (strip_height), and the
 //          cover continues it, so no seam shows at the page join or inside a page.
-//   foot   the last thing in the page: the bottom of both panels with their chamfers
-//          and brackets, ending in the flat void colour that is also the page colour.
+//   foot   pinned to the bottom of the last page: the bottom of both panels with their
+//          chamfers and brackets, ending in the flat void colour.
+//
+// The 3D settings come from style_variables.scene (the Design tab shows them as "3D"):
+//   glow     color, strength     the light on the panel frames
+//   fringe   outer, inner        the chromatic fringe on the frames
+//   grid     color, strength     the floor grid, the data streams and the guide rails
+//   panels   tint, opacity, accent
+//   pattern  hex, scanlines      the lattice and the scanlines inside the panels
 
 const PPM = 6;
 const PAGE_W = 210;
@@ -27,9 +33,10 @@ const num = (value, fallback) => {
   return Number.isFinite(n) ? n : fallback;
 };
 
-const hexVec = (THREE, colors, key, fallback) => {
-  const v = colors && colors.scene && colors.scene[key];
-  const s = typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback;
+const hexVec = (THREE, value, fallback) => {
+  let t = typeof value === 'string' ? value.trim() : '';
+  if (/^#[0-9a-f]{3}$/i.test(t)) t = '#' + t[1] + t[1] + t[2] + t[2] + t[3] + t[3];
+  const s = /^#[0-9a-f]{6}$/i.test(t) ? t : fallback;
   return new THREE.Vector3(
     parseInt(s.slice(1, 3), 16) / 255,
     parseInt(s.slice(3, 5), 16) / 255,
@@ -37,12 +44,20 @@ const hexVec = (THREE, colors, key, fallback) => {
   );
 };
 
+// "70%" or 0.7 as 0.7, never below 0
+const pct = (value, fallback) => {
+  const n = parseFloat(value);
+  return Number.isFinite(n) ? Math.max(0, n) / 100 : fallback;
+};
+
+const flag = (value, fallback) => (value === undefined || value === null ? fallback : value === true || value === 'true');
+
 const readGrid = (variables) => {
   const g = (variables && variables.layout && variables.layout.grid) || {};
   return {
     inset: num(g.inset, 9),
     gap: num(g.gap, 5),
-    headerTop: num(g.header_top, 34),
+    headerTop: num(g.header_top, 9),
     headerH: num(g.header_height, 52),
     railW: num(g.rail_width, 58),
     pad: num(g.panel_padding, 7),
@@ -60,6 +75,7 @@ const COMMON = `
   uniform float uT;
   uniform vec3 uVoid; uniform vec3 uSky; uniform vec3 uPanel;
   uniform vec3 uCyan; uniform vec3 uBlue; uniform vec3 uMagenta; uniform vec3 uAmber;
+  uniform float uK; uniform float uHex; uniform float uScan;
   varying vec2 vP;
   float h11(float n) { return fract(sin(n * 127.1) * 43758.5453); }
   float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -95,7 +111,7 @@ const ENV_FRAG = `
       float lane = exp(-fx * fx / 0.0064);
       float hue = h11(seed + 9.0);
       vec3 tint = hue > 0.93 ? uMagenta : mix(uCyan, uBlue, hue);
-      acc += tint * lane * tr * 0.8;
+      acc += tint * lane * tr * 0.8 * uK;
     }
     return acc;
   }
@@ -107,50 +123,19 @@ const ENV_FRAG = `
     float sFade = 1.0;
 
     #if KIND == 0
+      // the floor runs back to a horizon above the top of the page
       float hy = uHorizon;
-      if (p.y < hy) {
-        float t = hy - p.y;
-        float up = clamp(t / hy, 0.0, 1.0);
-        col = mix(uSky, uVoid, pow(up, 0.55));
-        col += uBlue * 0.26 * exp(-t / 6.0) + uCyan * 0.55 * exp(-t / 1.5);
-        float r = length(p - vec2(105.0, hy - 8.0));
-        col += uCyan * 0.2 * exp(-r / 9.0) + uBlue * 0.14 * exp(-r / 24.0);
-        // stars
-        vec2 sc = floor(p / 2.0);
-        float hs = h21(sc + 3.7);
-        if (hs > 0.955 && t > 3.0) {
-          vec2 jit = vec2(h11(hs * 91.0), h11(hs * 53.0));
-          float sd = length(fract(p / 2.0) - jit) * 2.0;
-          col += vec3(0.72, 0.92, 1.0) * exp(-sd * sd / 0.02) * (hs - 0.955) * 16.0 * smoothstep(3.0, 9.0, t);
-        }
-        // distant skyline
-        float ci = floor(p.x / 2.6);
-        float lx = fract(p.x / 2.6);
-        float r1 = h11(ci + 3.0);
-        float r2 = h11(ci + 9.0);
-        float bh = 1.4 + 8.0 * r1 * r1 + (r2 > 0.9 ? 5.0 : 0.0);
-        bh *= mix(0.12, 1.0, smoothstep(8.0, 46.0, abs(p.x - 105.0)));
-        if (t < bh && lx > 0.1 && lx < 0.9) {
-          col = mix(col, vec3(0.004, 0.015, 0.024), 0.94);
-          col += uCyan * 0.4 * smoothstep(bh - 0.3, bh, t);
-          float wy = floor(t / 0.9);
-          if (h21(vec2(ci, wy) + 1.3) > 0.82 && fract(t / 0.9) > 0.35 && lx > 0.3 && lx < 0.7) {
-            col += mix(uAmber, uCyan, r2) * 0.5;
-          }
-        }
-      } else {
-        float dd = max(p.y - hy, 0.001);
-        vec2 g = vec2((p.x - 105.0) / dd / 0.30, 55.0 / dd);
-        vec2 w = fwidth(g);
-        vec2 a = abs(fract(g - 0.5) - 0.5) / max(w, vec2(1e-4));
-        vec2 ln = 1.0 - min(a * 0.8, vec2(1.0));
-        float dense = 1.0 - smoothstep(0.3, 0.85, max(w.x, w.y));
-        float major = mod(floor(g.x + 0.5), 5.0) < 0.5 ? 1.0 : 0.42;
-        float lines = max(ln.x * major, ln.y * 0.8) * dense * exp(-dd / 36.0);
-        col = mix(uSky * 0.4, uVoid, smoothstep(0.0, 36.0, dd));
-        col += uBlue * 0.2 * exp(-dd / 6.0) + uCyan * 0.4 * exp(-dd / 1.1);
-        col += mix(uCyan, uBlue, smoothstep(0.0, 34.0, dd)) * lines * 0.78;
-      }
+      float dd = max(p.y - hy, 0.001);
+      vec2 g = vec2((p.x - 105.0) / dd / 0.30, 55.0 / dd);
+      vec2 w = fwidth(g);
+      vec2 a = abs(fract(g - 0.5) - 0.5) / max(w, vec2(1e-4));
+      vec2 ln = 1.0 - min(a * 0.8, vec2(1.0));
+      float dense = 1.0 - smoothstep(0.3, 0.85, max(w.x, w.y));
+      float major = mod(floor(g.x + 0.5), 5.0) < 0.5 ? 1.0 : 0.42;
+      float lines = max(ln.x * major, ln.y * 0.8) * dense * exp(-dd / 40.0);
+      col = mix(uSky * 0.5, uVoid, smoothstep(0.0, 40.0, dd));
+      col += uBlue * 0.18 * exp(-dd / 9.0) + uCyan * 0.12 * exp(-dd / 3.0) * uK;
+      col += mix(uCyan, uBlue, smoothstep(0.0, 34.0, dd)) * lines * 0.9 * uK;
       sFade = smoothstep(55.0, 115.0, p.y);
     #elif KIND == 2
       sFade = smoothstep(0.4, 4.0, p.y) * (1.0 - smoothstep(9.0, 17.0, p.y));
@@ -159,7 +144,7 @@ const ENV_FRAG = `
     col += streams(p, yy) * sFade;
     // faint guide lines every 10 mm: a function of x only
     float gl = abs(fract(p.x / 10.0 + 0.5) - 0.5) * 10.0;
-    col += uCyan * 0.03 * exp(-gl * gl / 0.01) * sFade;
+    col += uCyan * 0.03 * exp(-gl * gl / 0.01) * sFade * uK;
 
     // guide rails in the page margins: thin dashed lines with an odd amber segment
     for (int s = 0; s < 2; s++) {
@@ -172,7 +157,7 @@ const ENV_FRAG = `
       float dash = step(0.3, hr) * (1.0 - smoothstep(1.2, 1.35, within));
       float amber = step(0.93, hr);
       float lineX = exp(-dx * dx / 0.011);
-      col += mix(uCyan * 0.3, uAmber * 0.7, amber) * lineX * dash * sFade;
+      col += mix(uCyan * 0.3 * uK, uAmber * 0.7, amber) * lineX * dash * sFade;
     }
 
     gl_FragColor = vec4(col, 1.0);
@@ -238,9 +223,9 @@ const UI_FRAG = `
     vec3 fill = uPanel;
 
     // inner glow and bevel, lit from the upper left
-    add += uCyan * 0.05 * exp(-depth / 3.0) * (0.55 + 0.45 * lit) * inside;
+    add += uCyan * 0.05 * uK * exp(-depth / 3.0) * (0.55 + 0.45 * lit) * inside;
     float bv = 1.0 - smoothstep(0.0, 1.5, depth);
-    if (lit > 0.0) add += mix(uCyan, vec3(1.0), 0.35) * 0.2 * lit * bv * inside * m;
+    if (lit > 0.0) add += mix(uCyan, vec3(1.0), 0.35) * 0.2 * uK * lit * bv * inside * m;
     fill *= 1.0 - 0.4 * max(-lit, 0.0) * bv;
 
     // hex lattice, lit cells, scanlines and a slow sweep, all calm and faint
@@ -249,8 +234,8 @@ const UI_FRAG = `
     float hl = 1.0 - smoothstep(px * 0.5, px * 1.7, hx.x);
     float rnd = h21(vec2(floor(hx.z * 2.0 + 0.5), mod(floor(hx.w / 0.8660254 + 0.5), 24.0)));
     float litCell = step(0.9, rnd) * (0.5 + 0.5 * h11(rnd * 77.0));
-    add += (uCyan * 0.05 * hl + mix(uBlue, uCyan, 0.4) * 0.04 * litCell * (1.0 - hl)) * interior;
-    add += uCyan * 0.014 * (0.5 + 0.5 * sin(yy * TAU / 0.5)) * interior;
+    add += (uCyan * 0.05 * hl + mix(uBlue, uCyan, 0.4) * 0.04 * litCell * (1.0 - hl)) * interior * uHex;
+    add += uCyan * 0.014 * (uScan / 0.3) * (0.5 + 0.5 * sin(yy * TAU / 0.5)) * interior;
     float band = exp(-pow((fract(yy / uT * 2.0 + 0.15) - 0.5) * uT / 2.0 / 14.0, 2.0));
     add += uBlue * 0.035 * band * interior;
 
@@ -261,8 +246,9 @@ const UI_FRAG = `
     float outer = exp(-max(d, 0.0) / 1.7) * step(0.0, d);
     float inner = exp(-max(-d, 0.0) / 1.1) * step(d, 0.0);
     float line2 = 1.0 - smoothstep(0.05, 0.05 + px * 1.3, abs(d + 1.5));
-    add += (vec3(0.85, 1.0, 0.98) * core + uMagenta * fringe * 0.55 + uBlue * fringeIn * 0.7
-            + uCyan * (outer * 0.22 + inner * 0.2 + line2 * 0.2)) * m;
+    vec3 coreCol = mix(vec3(1.0), uCyan, 0.25);
+    add += (coreCol * core + (uMagenta * fringe * 0.55 + uBlue * fringeIn * 0.7
+            + uCyan * (outer * 0.22 + inner * 0.2 + line2 * 0.2)) * uK) * m;
 
     // short ticks inside the straight vertical edges
     float vert = smoothstep(0.8, 0.98, abs(gr.x));
@@ -271,7 +257,7 @@ const UI_FRAG = `
     float ty = abs(fract(yy / 3.0) - 0.5) * 3.0;
     float tk = (1.0 - smoothstep(0.07, 0.07 + px * 1.3, ty)) * (1.0 - smoothstep(0.9, 1.0, depth))
              * step(0.35, depth) * vert * on;
-    add += uCyan * 0.38 * tk * inside;
+    add += uCyan * 0.38 * uK * tk * inside;
 
     // corner brackets, set off the corners
     float br = 0.0;
@@ -286,7 +272,7 @@ const UI_FRAG = `
       float d2 = sdBox(q - vec2(-off + len * 0.5, -off), vec2(len * 0.5 + t, t));
       br = max(br, 1.0 - smoothstep(0.0, px * 1.3, min(d1, d2)));
     }
-    add += mix(uCyan, vec3(1.0), 0.3) * br * 0.8;
+    add += mix(uCyan, vec3(1.0), 0.3) * br * 0.8 * min(uK, 1.0);
 
     // the amber tab on the notch
     vec4 tb = uTab[i];
@@ -330,143 +316,6 @@ const UI_FRAG = `
     gl_FragColor = vec4(acc.rgb, acc.a);
   }`;
 
-// --------------------------------------------------------------- the holo crystal
-
-const GLOW_FRAG = `
-  precision highp float;
-  uniform vec3 uCyan; uniform vec3 uBlue; uniform vec2 uBox; uniform float uMode;
-  varying vec2 vL;
-  void main() {
-    float r = length(vL);
-    float win = smoothstep(uBox.x, uBox.x * 0.6, abs(vL.x)) * smoothstep(uBox.y, uBox.y * 0.6, abs(vL.y));
-    if (uMode < 0.5) win *= 1.0 - smoothstep(9.0, 19.0, r);
-    vec3 c;
-    if (uMode < 0.5) {
-      c = uCyan * (exp(-r / 3.6) * 0.8 + exp(-r / 11.0) * 0.18) + uBlue * exp(-r / 20.0) * 0.1;
-    } else {
-      c = vec3(0.85, 1.0, 0.98) * exp(-pow(vL.y / 0.26, 2.0)) * exp(-abs(vL.x) / 30.0) * 0.9;
-    }
-    gl_FragColor = vec4(c * win, 1.0);
-  }`;
-
-const RING_FRAG = `
-  precision highp float;
-  #define TAU 6.2831853
-  uniform vec3 uColor; uniform float uCount; uniform float uDuty; uniform float uPhase; uniform float uGain;
-  varying vec2 vL;
-  void main() {
-    float a = atan(vL.y, vL.x) / TAU + 0.5;
-    float seg = fract(a * uCount + uPhase);
-    float on = smoothstep(0.0, 0.03, seg) * smoothstep(uDuty, uDuty - 0.04, seg);
-    float head = 0.3 + 0.7 * (seg / uDuty);
-    float v = on * head * uGain;
-    gl_FragColor = vec4(uColor * v, 1.0);
-  }`;
-
-const CRYSTAL_FRAG = `
-  precision highp float;
-  uniform vec3 uCyan; uniform vec3 uBlue;
-  varying vec3 vN;
-  void main() {
-    vec3 n = normalize(vN);
-    float fres = pow(1.0 - abs(n.z), 2.0);
-    float l = 0.5 + 0.5 * dot(n, normalize(vec3(-0.4, 0.6, 0.7)));
-    vec3 c = mix(uBlue * 0.18, uCyan, l * l) * 0.75 + uCyan * fres * 0.8;
-    gl_FragColor = vec4(c, 0.86);
-  }`;
-
-const localVertex = `
-  varying vec2 vL;
-  void main() { vL = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-
-function addCrystal(THREE, scene, v, cx, cy, hy) {
-  const group = new THREE.Group();
-  group.position.set(cx, -cy, 20);
-  scene.add(group);
-
-  const additive = (frag, uniforms, geo) => {
-    const mat = new THREE.ShaderMaterial({
-      vertexShader: localVertex,
-      fragmentShader: frag,
-      uniforms,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      blending: THREE.CustomBlending,
-      blendSrc: THREE.OneFactor,
-      blendDst: THREE.OneFactor,
-      blendSrcAlpha: THREE.ZeroFactor,
-      blendDstAlpha: THREE.OneFactor,
-    });
-    return new THREE.Mesh(geo, mat);
-  };
-
-  // halo around the crystal and a light streak along the horizon
-  const halo = additive(GLOW_FRAG, { uCyan: { value: v.cyan }, uBlue: { value: v.blue }, uBox: { value: new THREE.Vector2(20, 20) }, uMode: { value: 0 } }, new THREE.PlaneGeometry(40, 40));
-  halo.renderOrder = 1;
-  group.add(halo);
-  const streak = additive(GLOW_FRAG, { uCyan: { value: v.cyan }, uBlue: { value: v.blue }, uBox: { value: new THREE.Vector2(65, 1.5) }, uMode: { value: 1 } }, new THREE.PlaneGeometry(130, 3));
-  streak.position.set(0, -(hy - cy), 0);
-  streak.renderOrder = 1;
-  group.add(streak);
-
-  // the crystal: flat-shaded facets, bright edges
-  const ico = new THREE.IcosahedronGeometry(4.6, 0);
-  const body = new THREE.Mesh(
-    ico,
-    new THREE.ShaderMaterial({
-      vertexShader: 'varying vec3 vN; void main() { vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: CRYSTAL_FRAG,
-      uniforms: { uCyan: { value: v.cyan }, uBlue: { value: v.blue } },
-      transparent: true,
-    }),
-  );
-  body.rotation.set(0.62, 0.5, 0.15);
-  body.renderOrder = 2;
-  group.add(body);
-  const edges = new THREE.LineSegments(
-    new THREE.EdgesGeometry(ico),
-    new THREE.LineBasicMaterial({ color: 0xc8fff6, transparent: true, opacity: 0.95, depthTest: false }),
-  );
-  edges.rotation.copy(body.rotation);
-  edges.renderOrder = 3;
-  group.add(edges);
-  const cage = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(7.4, 1)),
-    new THREE.LineBasicMaterial({ color: 0x3cf2e0, transparent: true, opacity: 0.28, depthTest: false }),
-  );
-  cage.rotation.set(-0.3, 0.9, 0.4);
-  cage.renderOrder = 3;
-  group.add(cage);
-
-  // orbit rings: dashed arcs that brighten towards one end
-  const ring = (r, tube, rx, ry, rz, count, duty, phase, gain, color) => {
-    const m = additive(
-      RING_FRAG,
-      { uColor: { value: color }, uCount: { value: count }, uDuty: { value: duty }, uPhase: { value: phase }, uGain: { value: gain } },
-      new THREE.RingGeometry(r - tube, r + tube, 200, 1),
-    );
-    m.rotation.set(rx, ry, rz);
-    m.renderOrder = 4;
-    group.add(m);
-    return m;
-  };
-  ring(15, 0.13, 1.2, 0.0, -0.1, 3, 0.7, 0.1, 1.0, v.cyan);
-  const r2 = ring(23, 0.12, 1.36, 0.0, 0.08, 48, 0.4, 0.0, 0.7, v.blue);
-  ring(10, 0.11, 0.55, 0.85, 0.3, 2, 0.8, 0.5, 0.9, v.cyan);
-
-  // two small nodes riding the wide ring
-  for (const [ang, col] of [[2.3, 0xffb547], [5.4, 0x3cf2e0]]) {
-    const node = new THREE.Mesh(
-      new THREE.SphereGeometry(0.5, 12, 8),
-      new THREE.MeshBasicMaterial({ color: col, depthTest: false }),
-    );
-    node.position.set(Math.cos(ang) * 23, Math.sin(ang) * 23, 0);
-    node.renderOrder = 5;
-    r2.add(node);
-  }
-}
-
 // ------------------------------------------------------------------- one spot
 
 function drawSpot({ THREE, renderer, colors, variables }, kind, regionH) {
@@ -477,27 +326,38 @@ function drawSpot({ THREE, renderer, colors, variables }, kind, regionH) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
 
+  const S = (variables && variables.scene) || {};
+  const sect = (name) => S[name] || {};
+  const glowK = pct(sect('glow').strength, 0.7) / 0.7;
+  const gridK = pct(sect('grid').strength, 0.7) / 0.7;
   const v = {
-    void: hexVec(THREE, colors, 'void', '#02070C'),
-    sky: hexVec(THREE, colors, 'sky', '#072233'),
-    panel: hexVec(THREE, colors, 'panel', '#041019'),
-    cyan: hexVec(THREE, colors, 'cyan', '#3CF2E0'),
-    blue: hexVec(THREE, colors, 'blue', '#4C8DFF'),
-    magenta: hexVec(THREE, colors, 'magenta', '#FF4FA3'),
-    amber: hexVec(THREE, colors, 'amber', '#FFB547'),
+    void: hexVec(THREE, '#02070C', '#02070C'),
+    sky: hexVec(THREE, '#041824', '#041824'),
+    blue: hexVec(THREE, '#4C8DFF', '#4C8DFF'),
+    glow: hexVec(THREE, sect('glow').color, '#3CF2E0'),
+    fringeOut: hexVec(THREE, sect('fringe').outer, '#FF4FA3'),
+    fringeIn: hexVec(THREE, sect('fringe').inner, '#4C8DFF'),
+    grid: hexVec(THREE, sect('grid').color, '#3CF2E0'),
+    tint: hexVec(THREE, sect('panels').tint, '#041019'),
+    accent: hexVec(THREE, sect('panels').accent, '#FFB547'),
   };
-  const base = () => ({
+  const opacity = Math.min(1, pct(sect('panels').opacity, 0.9));
+  // env draws the floor, streams and rails; ui draws the panels
+  const base = (cyan, magenta, blue, amber, k) => ({
     uPx: { value: 1 / PPM },
     uSize: { value: new THREE.Vector2(W, regionH) },
     uYRef: { value: kind === 'cover' ? H : 0 },
     uT: { value: tile },
     uVoid: { value: v.void },
     uSky: { value: v.sky },
-    uPanel: { value: v.panel },
-    uCyan: { value: v.cyan },
-    uBlue: { value: v.blue },
-    uMagenta: { value: v.magenta },
-    uAmber: { value: v.amber },
+    uPanel: { value: v.tint },
+    uCyan: { value: cyan },
+    uBlue: { value: blue },
+    uMagenta: { value: magenta },
+    uAmber: { value: amber },
+    uK: { value: k },
+    uHex: { value: flag(sect('pattern').hex, true) ? 1 : 0 },
+    uScan: { value: pct(sect('pattern').scanlines, 0.3) },
   });
 
   const scene = new THREE.Scene();
@@ -505,21 +365,19 @@ function drawSpot({ THREE, renderer, colors, variables }, kind, regionH) {
   const quad = () => new THREE.PlaneGeometry(W, regionH);
 
   const kindId = kind === 'cover' ? 0 : kind === 'strip' ? 1 : 2;
-  const horizon = 22;
+  const horizon = -14;
   const env = new THREE.Mesh(
     quad(),
     new THREE.ShaderMaterial({
       vertexShader: VERTEX,
       fragmentShader: ENV_FRAG,
       defines: { KIND: kindId },
-      uniforms: { ...base(), uHorizon: { value: horizon } },
+      uniforms: { ...base(v.grid, v.fringeOut, v.blue, v.accent, gridK), uHorizon: { value: horizon } },
     }),
   );
   env.position.set(W / 2, -regionH / 2, 0);
   env.renderOrder = 0;
   scene.add(env);
-
-  if (kind === 'cover') addCrystal(THREE, scene, v, W / 2, 13.5, horizon);
 
   // panels (page-local mm, y down)
   const railX0 = W - inset - railW;
@@ -547,7 +405,7 @@ function drawSpot({ THREE, renderer, colors, variables }, kind, regionH) {
     noteNotch(inset, bodyTop, 7, 9);
     noteNotch(railX0, bodyTop, 7, 9);
     br.push(R(1, 1, 1, 1), R(1, 1, 0, 0), R(1, 1, 0, 0));
-    alpha.push(0.8, 0.9, 0.9);
+    alpha.push(opacity * 0.89, opacity, opacity);
   } else if (kind === 'strip') {
     const top = -100;
     const bottom = regionH + 100;
@@ -556,7 +414,7 @@ function drawSpot({ THREE, renderer, colors, variables }, kind, regionH) {
     notch.push(none, none);
     tab.push(none, none);
     br.push(none, none);
-    alpha.push(0.9, 0.9);
+    alpha.push(opacity, opacity);
   } else {
     const end = pad;
     rect.push(R(inset, -100, mainX1, end), R(railX0, -100, W - inset, end));
@@ -564,7 +422,7 @@ function drawSpot({ THREE, renderer, colors, variables }, kind, regionH) {
     notch.push(none, none);
     tab.push(none, none);
     br.push(R(0, 0, 1, 1), R(0, 0, 1, 1));
-    alpha.push(0.9, 0.9);
+    alpha.push(opacity, opacity);
   }
   while (rect.length < 3) {
     rect.push(none); ch.push(none); notch.push(none); tab.push(none); br.push(none); alpha.push(0);
@@ -579,7 +437,7 @@ function drawSpot({ THREE, renderer, colors, variables }, kind, regionH) {
       vertexShader: VERTEX,
       fragmentShader: UI_FRAG,
       uniforms: {
-        ...base(),
+        ...base(v.glow, v.fringeOut, v.fringeIn, v.accent, glowK),
         uRect: { value: rect },
         uCh: { value: ch },
         uNotch: { value: notch },
