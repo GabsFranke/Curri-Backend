@@ -134,4 +134,21 @@ describe('TemplateRepository', () => {
       preview_image_url: null,
     });
   });
+
+  it('gives a duplicate the 3D scene of the original', async () => {
+    const { prisma, repository } = build();
+    prisma.template.findFirst.mockResolvedValueOnce({
+      id: 't1',
+      name: 'Cosmos',
+      scene_js: 'export default {};',
+      styleRelations: [],
+    });
+    prisma.template.create.mockResolvedValueOnce({ id: 't2' });
+
+    await repository.duplicateTemplate('t1', 'auth0|user-1');
+
+    expect(dataOf(prisma.template.create)).toMatchObject({
+      scene_js: 'export default {};',
+    });
+  });
 });
