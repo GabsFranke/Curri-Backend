@@ -898,11 +898,38 @@ describe('TemplatesService composeTemplate scenes', () => {
 
     expect(bake).toHaveBeenCalledWith('export default {}', composed.variables, {
       scale: 1,
+      untrusted: true,
     });
     expect(result.html).toContain(
       '<div data-scene="hero"><img class="cv-scene"',
     );
     expect(result.html).toContain(`src="${PNG}"`);
+  });
+
+  it("bakes a seed template's scene trusted", async () => {
+    const bake = jest.fn(() => Promise.resolve({ hero: BAKED }));
+    const composed = { ...composedOf(), scene_trusted: true };
+    const { service } = build(composed, bake);
+
+    await service.composeTemplate('t1');
+
+    expect(bake).toHaveBeenCalledWith('export default {}', composed.variables, {
+      scale: 1,
+      untrusted: false,
+    });
+  });
+
+  it("bakes a user's scene untrusted", async () => {
+    const bake = jest.fn(() => Promise.resolve({ hero: BAKED }));
+    const composed = { ...composedOf(), scene_trusted: false };
+    const { service } = build(composed, bake);
+
+    await service.composeTemplate('t1');
+
+    expect(bake).toHaveBeenCalledWith('export default {}', composed.variables, {
+      scale: 1,
+      untrusted: true,
+    });
   });
 
   it('does not change the composed object the composition service returned', async () => {
@@ -990,6 +1017,7 @@ describe('TemplatesService composeTemplate options and the view render', () => {
 
     expect(bake).toHaveBeenCalledWith('export default {}', variables, {
       scale: 0.5,
+      untrusted: true,
     });
   });
 
@@ -1001,6 +1029,7 @@ describe('TemplatesService composeTemplate options and the view render', () => {
 
     expect(bake).toHaveBeenCalledWith('export default {}', composed.variables, {
       scale: 1,
+      untrusted: true,
     });
   });
 
@@ -1031,6 +1060,7 @@ describe('TemplatesService composeTemplate options and the view render', () => {
     expect(VIEW_SCENE_SCALE).toBe(0.64);
     expect(bake).toHaveBeenCalledWith('export default {}', variables, {
       scale: VIEW_SCENE_SCALE,
+      untrusted: true,
     });
     expect(html).toContain('class="cv-scene"');
   });

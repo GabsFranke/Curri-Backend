@@ -186,7 +186,21 @@ export class StyleGenerationService {
    * This ensures consistent data structure for the frontend.
    */
   public normalizeStyleVariables(variables: StyleVariables): StyleVariables {
+    // A template can keep more groups, such as the `scene` settings of a 3D
+    // template; they are unflattened the same way and nothing else is dropped
+    const result: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(variables)) {
+      if (hasForbiddenKeySegment(key)) {
+        console.warn(`Skipping style variable with a forbidden key: ${key}`);
+        continue;
+      }
+      result[key] =
+        typeof value === 'object' && value !== null && !Array.isArray(value)
+          ? this.unflattenSection(value as StyleVariableSection)
+          : value;
+    }
     return {
+      ...result,
       typography: this.unflattenSection(variables.typography),
       colors: this.unflattenSection(variables.colors),
       layout: this.unflattenSection(variables.layout),

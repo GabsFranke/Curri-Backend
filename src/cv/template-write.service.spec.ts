@@ -10,6 +10,9 @@ import { StyleGenerationService } from './style-generation.service';
 import { TemplateCompositionService } from './template-composition.service';
 import { Prisma } from '@prisma/client';
 import {
+  MAX_SCENE_BYTES,
+  SCENE_CHECK_MAX_BYTES,
+  SCENE_CHECKS_PER_HOUR,
   TEMPLATE_WRITE_LOCK_NAMESPACE,
   TemplateWriteService,
 } from './template-write.service';
@@ -32,11 +35,16 @@ function makeRow(overrides: Record<string, unknown> = {}) {
 }
 
 /** `real` swaps the layout and CSS validator mocks for the real services. */
-function setup(row: Record<string, unknown> | null = makeRow(), real = false) {
+function setup(
+  row: Record<string, unknown> | null = makeRow(),
+  real = false,
+  sceneBake?: unknown,
+) {
   const prisma = {
     template: {
       findUnique: jest.fn().mockResolvedValue(row),
       update: jest.fn().mockResolvedValue({}),
+      count: jest.fn().mockResolvedValue(0),
     },
     $executeRaw: jest.fn().mockResolvedValue(1),
     $transaction: jest.fn(),
@@ -66,6 +74,7 @@ function setup(row: Record<string, unknown> | null = makeRow(), real = false) {
     check as never,
     logger as never,
     new TemplateCompositionService(null as never, null as never, null as never),
+    sceneBake as never,
   );
   return {
     service,
@@ -584,6 +593,313 @@ describe('TemplateWriteService', () => {
     });
   });
 
+  describe('variables.json scene group', () => {
+    it('is stored with the other groups, dotted keys nested', async () => {
+      const { service, prisma } = setup();
+      await service.writeFile(
+        ID,
+        USER,
+        'variables.json',
+        JSON.stringify({
+          typography: {},
+          colors: {},
+          layout: {},
+          scene: { 'stars.count': 400, mode: 'night' },
+        }),
+      );
+
+      expect(lastUpdate(prisma).style_variables.scene).toEqual({
+        stars: { count: 400 },
+        mode: 'night',
+      });
+    });
+  });
+
+  describe('scene.js', () => {
+    const SCENE = 'export default { hero: {} }';
+    const spot = (kb: number, extra: Record<string, unknown> = {}) => ({
+      url: 'a'.repeat(kb * 1024),
+      as: 'img' as const,
+      width: 800,
+      height: 600,
+      ...extra,
+    });
+    const sceneSetup = (
+      row: Record<string, unknown> | null = makeRow(),
+      baked: unknown = { hero: spot(10) },
+    ) => {
+      const sceneBake = { bake: jest.fn().mockResolvedValue(baked) };
+      return { ...setup(row, false, sceneBake), sceneBake };
+    };
+    let now: jest.SpyInstance;
+
+    beforeEach(() => {
+      now = jest.spyOn(Date, 'now');
+    });
+    afterEach(() => now.mockRestore());
+
+    it('bakes it untrusted with the template variables and stores it', async () => {
+      const row = makeRow({ style_variables: { colors: { a: '#fff' } } });
+      const { service, prisma, sceneBake, thumbnails } = sceneSetup(row);
+
+      await expect(
+        service.writeFile(ID, USER, 'scene.js', SCENE),
+      ).resolves.toEqual({ warnings: [] });
+
+      expect(sceneBake.bake).toHaveBeenCalledWith(
+        SCENE,
+        { colors: { a: '#fff' } },
+        { scale: 1, untrusted: true },
+      );
+      expect(lastUpdate(prisma)).toEqual({ scene_js: SCENE });
+      expect(lastUpdateRaw(prisma).check_report).toBe(Prisma.DbNull);
+      expect(
+        thumbnails.scheduleTemplateThumbnailGeneration,
+      ).toHaveBeenCalledTimes(1);
+    });
+
+    it("checks a seed's exact scene as trusted, like it renders", async () => {
+      const { service, prisma, sceneBake } = sceneSetup(makeRow());
+      prisma.template.count.mockResolvedValueOnce(1);
+
+      await service.writeFile(ID, USER, 'scene.js', SCENE);
+
+      expect(prisma.template.count).toHaveBeenCalledWith({
+        where: { seed_key: { not: null }, scene_js: SCENE },
+      });
+      expect(sceneBake.bake).toHaveBeenCalledWith(SCENE, expect.anything(), {
+        scale: 1,
+        untrusted: false,
+      });
+    });
+
+    it('does not count it in the template size', async () => {
+      // The other files fill the template to within 10 KB of its limit
+      const row = makeRow({
+        global_css: 'a'.repeat(MAX_TEMPLATE_BYTES - 11_000),
+      });
+      const { service, prisma } = sceneSetup(row);
+      const scene = `export default {}; // ${'x'.repeat(40 * 1024)}`;
+
+      await service.writeFile(ID, USER, 'scene.js', scene);
+
+      expect(lastUpdate(prisma).scene_js).toBe(scene);
+    });
+
+    it('removes the 3D with empty content, with no bake and no count', async () => {
+      const { service, prisma, sceneBake } = sceneSetup();
+
+      await service.writeFile(ID, USER, 'scene.js', '  \n ');
+
+      expect(sceneBake.bake).not.toHaveBeenCalled();
+      expect(lastUpdate(prisma)).toEqual({ scene_js: null });
+    });
+
+    it('does not count an empty write against the hourly limit', async () => {
+      const { service, sceneBake } = sceneSetup();
+      for (let i = 0; i < SCENE_CHECKS_PER_HOUR + 5; i++) {
+        await service.writeFile(ID, USER, 'scene.js', '');
+      }
+      await service.writeFile(ID, USER, 'scene.js', SCENE);
+      expect(sceneBake.bake).toHaveBeenCalledTimes(1);
+    });
+
+    it('removes the 3D even where no scene can be checked', async () => {
+      const { service, prisma } = setup();
+      await service.writeFile(ID, USER, 'scene.js', '');
+      expect(lastUpdate(prisma)).toEqual({ scene_js: null });
+    });
+
+    it('refuses over 64 KB without a bake', async () => {
+      const { service, prisma, sceneBake } = sceneSetup();
+      const big = 'a'.repeat(MAX_SCENE_BYTES + 1);
+
+      const result = service.writeFile(ID, USER, 'scene.js', big);
+
+      await expect(result).rejects.toThrow(BadRequestException);
+      await expect(result).rejects.toThrow('over the 64 KB limit');
+      expect(sceneBake.bake).not.toHaveBeenCalled();
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it('counts the size in bytes, not characters', async () => {
+      const { service, sceneBake } = sceneSetup();
+      // 3 bytes each: under the cap in characters, over it in bytes
+      const text = String.fromCharCode(0x3042).repeat(MAX_SCENE_BYTES / 3 + 1);
+      expect(text.length).toBeLessThan(MAX_SCENE_BYTES);
+
+      await expect(
+        service.writeFile(ID, USER, 'scene.js', text),
+      ).rejects.toThrow('over the 64 KB limit');
+      expect(sceneBake.bake).not.toHaveBeenCalled();
+    });
+
+    it('refuses it where no scene can be checked', async () => {
+      const { service, prisma } = setup();
+
+      const result = service.writeFile(ID, USER, 'scene.js', SCENE);
+
+      await expect(result).rejects.toThrow(BadRequestException);
+      await expect(result).rejects.toThrow(
+        '3D scenes cannot be checked on this server, so scene.js was not saved.',
+      );
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it('turns a failed bake into the numbered message, with the bake text', async () => {
+      const { service, prisma, sceneBake } = sceneSetup();
+      sceneBake.bake.mockRejectedValue(
+        new Error('scene.js must export default an object of spots'),
+      );
+
+      const result = service.writeFile(ID, USER, 'scene.js', SCENE);
+
+      await expect(result).rejects.toThrow(BadRequestException);
+      await expect(result).rejects.toThrow(
+        'Scene check failed.\n\nErrors:\n1. scene.js must export default an object of spots\n\nFix scene.js and write it again.',
+      );
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses pictures over 700 KB, listing each spot and the total', async () => {
+      const { service, prisma } = sceneSetup(makeRow(), {
+        hero: spot(500, { width: 1200, height: 800 }),
+        card: spot(300, { as: 'background', width: 400, height: 300 }),
+      });
+
+      const result = service.writeFile(ID, USER, 'scene.js', SCENE);
+
+      await expect(result).rejects.toThrow(BadRequestException);
+      const message = await result.catch((e: Error) => e.message);
+      expect(message).toContain('Scene check failed.');
+      expect(message).toContain('800 KB, over the 700 KB limit');
+      expect(message).toContain('hero: 1200x800, img, 500 KB');
+      expect(message).toContain('card: 400x300, background, 300 KB');
+      expect(message).toContain("format: 'jpeg'");
+      expect(message).toContain('draw fewer or smaller spots');
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it('allows pictures at the limit', async () => {
+      const { service, prisma } = sceneSetup(makeRow(), {
+        hero: spot(SCENE_CHECK_MAX_BYTES / 1024),
+      });
+      await service.writeFile(ID, USER, 'scene.js', SCENE);
+      expect(lastUpdate(prisma).scene_js).toBe(SCENE);
+    });
+
+    it.each([
+      ['a foreign', { auth0_user_id: 'someone-else' }, 'permission'],
+      ['a public', { is_public: true }, 'Cannot modify public templates'],
+    ])('refuses %s template before the bake', async (_name, over, text) => {
+      const { service, prisma, sceneBake } = sceneSetup(makeRow(over));
+
+      const result = service.writeFile(ID, USER, 'scene.js', SCENE);
+
+      await expect(result).rejects.toThrow(ForbiddenException);
+      await expect(result).rejects.toThrow(text);
+      expect(sceneBake.bake).not.toHaveBeenCalled();
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses a missing template before the bake', async () => {
+      const { service, sceneBake } = sceneSetup(null);
+      await expect(
+        service.writeFile(ID, USER, 'scene.js', SCENE),
+      ).rejects.toThrow(NotFoundException);
+      expect(sceneBake.bake).not.toHaveBeenCalled();
+    });
+
+    it('does not count a refused write against the limit', async () => {
+      const { service, sceneBake } = sceneSetup(
+        makeRow({ auth0_user_id: 'someone-else' }),
+      );
+      for (let i = 0; i < SCENE_CHECKS_PER_HOUR + 1; i++) {
+        await service.writeFile(ID, USER, 'scene.js', SCENE).catch(() => 0);
+      }
+      expect(sceneBake.bake).not.toHaveBeenCalled();
+    });
+
+    it('allows 30 checks an hour per user, then says when another is allowed', async () => {
+      const { service, sceneBake } = sceneSetup();
+      const start = 1_000_000_000_000;
+      now.mockReturnValue(start);
+      for (let i = 0; i < SCENE_CHECKS_PER_HOUR; i++) {
+        await service.writeFile(ID, USER, 'scene.js', SCENE);
+      }
+      expect(sceneBake.bake).toHaveBeenCalledTimes(SCENE_CHECKS_PER_HOUR);
+
+      now.mockReturnValue(start + 10 * 60_000);
+      const result = service.writeFile(ID, USER, 'scene.js', SCENE);
+      await expect(result).rejects.toThrow(BadRequestException);
+      await expect(result).rejects.toThrow(
+        '30 scene checks were made in the last hour, which is the limit. Another is allowed in about 50 minutes.',
+      );
+      expect(sceneBake.bake).toHaveBeenCalledTimes(SCENE_CHECKS_PER_HOUR);
+
+      now.mockReturnValue(start + 60 * 60_000 + 1);
+      await service.writeFile(ID, USER, 'scene.js', SCENE);
+      expect(sceneBake.bake).toHaveBeenCalledTimes(SCENE_CHECKS_PER_HOUR + 1);
+    });
+
+    it('counts a check whose bake fails', async () => {
+      const { service, sceneBake } = sceneSetup();
+      sceneBake.bake.mockRejectedValue(new Error('boom'));
+      now.mockReturnValue(1_000_000_000_000);
+      for (let i = 0; i < SCENE_CHECKS_PER_HOUR; i++) {
+        await service.writeFile(ID, USER, 'scene.js', SCENE).catch(() => 0);
+      }
+      await expect(
+        service.writeFile(ID, USER, 'scene.js', SCENE),
+      ).rejects.toThrow('scene checks were made in the last hour');
+      expect(sceneBake.bake).toHaveBeenCalledTimes(SCENE_CHECKS_PER_HOUR);
+    });
+
+    it('keeps the count per user', async () => {
+      const { service, prisma, sceneBake } = sceneSetup();
+      let owner = USER;
+      prisma.template.findUnique.mockImplementation(() =>
+        Promise.resolve(makeRow({ auth0_user_id: owner })),
+      );
+      now.mockReturnValue(1_000_000_000_000);
+      for (let i = 0; i < SCENE_CHECKS_PER_HOUR; i++) {
+        await service.writeFile(ID, USER, 'scene.js', SCENE);
+      }
+      owner = 'user-2';
+
+      await service.writeFile(ID, 'user-2', 'scene.js', SCENE);
+
+      expect(sceneBake.bake).toHaveBeenCalledTimes(SCENE_CHECKS_PER_HOUR + 1);
+    });
+
+    it('bakes before the transaction starts, so the lock is not held', async () => {
+      const { service, prisma, sceneBake } = sceneSetup();
+      let transactionsAtBake = -1;
+      sceneBake.bake.mockImplementation(() => {
+        transactionsAtBake = prisma.$transaction.mock.calls.length;
+        return Promise.resolve({ hero: spot(1) });
+      });
+
+      await service.writeFile(ID, USER, 'scene.js', SCENE);
+
+      expect(transactionsAtBake).toBe(0);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('is still refused by the owner check inside the transaction', async () => {
+      // The template changed hands between the check and the lock
+      const { service, prisma } = sceneSetup();
+      prisma.template.findUnique
+        .mockResolvedValueOnce(makeRow())
+        .mockResolvedValueOnce(makeRow({ auth0_user_id: 'someone-else' }));
+
+      await expect(
+        service.writeFile(ID, USER, 'scene.js', SCENE),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('files that cannot be written', () => {
     it.each([
       'notes.txt',
@@ -595,6 +911,7 @@ describe('TemplateWriteService', () => {
       const result = service.writeFile(ID, USER, file, 'x');
 
       await expect(result).rejects.toThrow('is not a template file');
+      await expect(result).rejects.toThrow('variables.json, scene.js,');
       expect(prisma.template.update).not.toHaveBeenCalled();
     });
   });

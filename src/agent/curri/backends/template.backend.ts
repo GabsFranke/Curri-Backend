@@ -44,6 +44,7 @@ const ROW_SELECT = {
   global_css: true,
   section_css: true,
   style_variables: true,
+  scene_js: true,
   updated_at: true,
 } as const;
 
@@ -139,7 +140,8 @@ function replaceExact(
 /**
  * The user's templates as files, mapped onto the Template row:
  * `<id>/layout.hbs`, `<id>/sections/<key>.hbs|.css`, `<id>/styles.css`,
- * `<id>/variables.json` and the read-only `<id>/preview.png`, plus
+ * `<id>/variables.json`, `<id>/scene.js` (the three.js scene, listed only when
+ * the template has one; writing it creates one) and the read-only `<id>/preview.png`, plus
  * `preview-2.png` and on when the sample CV fills more pages, and the read-only
  * `<id>/check.md`, the result of the template check.
  *
@@ -521,6 +523,13 @@ export class TemplateBackend implements BackendProtocolV2 {
       previewFile(0),
       CHECK_FILE,
     ];
+    if (typeof row.scene_js === 'string') {
+      files.push({
+        rel: 'scene.js',
+        content: row.scene_js,
+        mimeType: 'text/javascript',
+      });
+    }
     for (const key of SECTION_KEYS) {
       const html = sections[key];
       if (typeof html === 'string') {

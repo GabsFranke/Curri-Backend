@@ -1274,7 +1274,7 @@ export class TemplatesService {
       const images = await this.sceneBake.bake(
         composed.scene_js,
         options.variables ?? composed.variables,
-        { scale: options.scale ?? 1 },
+        { scale: options.scale ?? 1, untrusted: !composed.scene_trusted },
       );
       return { ...composed, html: injectScenes(composed.html, images) };
     } catch (error) {

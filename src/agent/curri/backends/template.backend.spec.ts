@@ -15,6 +15,7 @@ function makeRow(overrides: Record<string, unknown> = {}) {
     global_css: 'body { color: var(--c); }',
     section_css: { summary: '.s { margin: 0; }' },
     style_variables: { typography: {}, colors: {}, layout: {} },
+    scene_js: null,
     updated_at: new Date('2026-01-01T00:00:00Z'),
     ...overrides,
   };
@@ -162,6 +163,18 @@ describe('TemplateBackend', () => {
       ]);
     });
 
+    it('lists scene.js only when the template has a scene', async () => {
+      const without = await setup().backend.ls(`/${ID}/`);
+      const withScene = await setup(
+        makeRow({ scene_js: 'export default {}' }),
+      ).backend.ls(`/${ID}/`);
+
+      expect(without.files?.map((f) => f.path)).not.toContain(
+        `/${ID}/scene.js`,
+      );
+      expect(withScene.files?.map((f) => f.path)).toContain(`/${ID}/scene.js`);
+    });
+
     it('returns an error for an unknown template', async () => {
       const { backend } = setup(null);
       const result = await backend.ls(`/${ID}/`);
@@ -186,6 +199,31 @@ describe('TemplateBackend', () => {
           ? value
           : (value as { summary: string }).summary;
       expect(result.content).toBe(expected);
+    });
+
+    it('reads scene.js as JavaScript', async () => {
+      const { backend } = setup(makeRow({ scene_js: 'export default {}' }));
+      const result = await backend.read(`/${ID}/scene.js`);
+      expect(result.mimeType).toBe('text/javascript');
+      expect(result.content).toBe('export default {}');
+    });
+
+    it('does not find scene.js on a template without a scene', async () => {
+      const { backend } = setup();
+      const result = await backend.read(`/${ID}/scene.js`);
+      expect(result.error).toContain('not found');
+    });
+
+    it('reads the scene.js of a public template of another user', async () => {
+      const { backend } = setup(
+        makeRow({
+          auth0_user_id: null,
+          is_public: true,
+          scene_js: 'export default {}',
+        }),
+      );
+      const result = await backend.read(`/${ID}/scene.js`);
+      expect(result.content).toBe('export default {}');
     });
 
     it('reads variables.json as pretty JSON', async () => {
@@ -522,6 +560,46 @@ describe('TemplateBackend', () => {
       ]);
     });
 
+    it('creates scene.js through the write service when the template has none', async () => {
+      const { backend, deps } = setup();
+      const result = await backend.write(
+        `/${ID}/scene.js`,
+        'export default {}',
+      );
+
+      expect(result.error).toBeUndefined();
+      expect(deps.writer.writeFile).toHaveBeenCalledWith(
+        ID,
+        USER,
+        'scene.js',
+        'export default {}',
+      );
+    });
+
+    it('returns the text of a refused scene.js', async () => {
+      const { backend, deps, emitUiAction } = setup();
+      deps.writer.writeFile.mockRejectedValue(
+        new BadRequestException(
+          'Scene check failed.\n\nErrors:\n1. no spots\n\nFix scene.js and write it again.',
+        ),
+      );
+      const result = await backend.write(`/${ID}/scene.js`, 'x');
+
+      expect(result.error).toContain('Scene check failed.');
+      expect(result.error).toContain('1. no spots');
+      expect(emitUiAction).not.toHaveBeenCalled();
+    });
+
+    it('refuses to write scene.js of a public template', async () => {
+      const { backend, deps } = setup(
+        makeRow({ is_public: true, scene_js: 'export default {}' }),
+      );
+      const result = await backend.write(`/${ID}/scene.js`, 'x');
+
+      expect(result.error).toContain('read-only');
+      expect(deps.writer.writeFile).not.toHaveBeenCalled();
+    });
+
     it('reports the warnings of a write that went through', async () => {
       const { backend, deps } = setup();
       deps.writer.writeFile.mockResolvedValue({
@@ -669,6 +747,45 @@ describe('TemplateBackend', () => {
         'styles.css',
         'body { color: var(--d); }',
       );
+    });
+
+    it('edits scene.js through the write service', async () => {
+      const { backend, deps } = setup(
+        makeRow({ scene_js: 'const a = 1;\nexport default {}' }),
+      );
+      const result = await backend.edit(`/${ID}/scene.js`, 'a = 1', 'a = 2');
+
+      expect(result.error).toBeUndefined();
+      expect(deps.writer.writeFile).toHaveBeenCalledWith(
+        ID,
+        USER,
+        'scene.js',
+        'const a = 2;\nexport default {}',
+      );
+    });
+
+    it('cannot edit a scene.js that does not exist yet', async () => {
+      const { backend, deps } = setup();
+      const result = await backend.edit(`/${ID}/scene.js`, 'a', 'b');
+
+      expect(result.error).toContain('not found');
+      expect(deps.writer.writeFile).not.toHaveBeenCalled();
+    });
+
+    it('returns the scene check text when the edited scene.js is refused', async () => {
+      const { backend, deps } = setup(
+        makeRow({ scene_js: 'export default {}' }),
+      );
+      deps.writer.writeFile.mockRejectedValue(
+        new BadRequestException('Scene check failed.\n\nErrors:\n1. boom'),
+      );
+      const result = await backend.edit(
+        `/${ID}/scene.js`,
+        'default',
+        'default 1',
+      );
+
+      expect(result.error).toContain('Scene check failed.');
     });
 
     it('fails when the text is missing or ambiguous', async () => {

@@ -62,6 +62,7 @@ describe('TemplateCompositionService', () => {
           useValue: {
             template: {
               findUnique: jest.fn(),
+              count: jest.fn().mockResolvedValue(0),
             },
           },
         },
@@ -241,6 +242,39 @@ describe('TemplateCompositionService', () => {
       // Note: A4 constraints are NOT included in composed CSS
       expect(result.css).toContain('@import');
       expect(result.css).toContain(':root');
+    });
+  });
+
+  describe('scene trust', () => {
+    const compose = (extra: Record<string, unknown>) => {
+      jest
+        .spyOn(prismaService.template, 'findUnique')
+        .mockResolvedValue({ ...mockTemplate, ...extra } as any);
+      return service.composeTemplate('test-template-id');
+    };
+
+    it('trusts the scene of a seed template', async () => {
+      const result = await compose({ scene_js: 'x', seed_key: 'horizon' });
+      expect(result.scene_trusted).toBe(true);
+    });
+
+    it("does not trust a user's scene", async () => {
+      const result = await compose({ scene_js: 'x', seed_key: null });
+      expect(result.scene_trusted).toBe(false);
+      expect(prismaService.template.count).toHaveBeenCalledWith({
+        where: { seed_key: { not: null }, scene_js: 'x' },
+      });
+    });
+
+    it("trusts a user's copy whose scene is exactly a seed's", async () => {
+      jest.spyOn(prismaService.template, 'count').mockResolvedValueOnce(1);
+      const result = await compose({ scene_js: 'x', seed_key: null });
+      expect(result.scene_trusted).toBe(true);
+    });
+
+    it('sets no trust when there is no scene', async () => {
+      const result = await compose({ seed_key: 'horizon' });
+      expect(result.scene_trusted).toBeUndefined();
     });
   });
 
