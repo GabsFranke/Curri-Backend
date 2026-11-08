@@ -10,10 +10,12 @@ import { JwksService } from '../../auth/jwks.service';
 import { jobNotFoundError, jobsHttpError } from '../dto/jobs-http-errors';
 import type { JobBoardFeedResponseDto } from './dto/job-board-query.dto';
 import { JobBoardFeedService } from './job-board-feed.service';
+import { JobBoardSitemapService } from './job-board-sitemap.service';
 import { JobBoardStatsService } from './job-board-stats.service';
 import {
   BOARD_STATS_CACHE_CONTROL,
   JobBoardController,
+  SITEMAP_CACHE_CONTROL,
 } from './job-board.controller';
 import {
   PUBLIC_DETAIL_CACHE_CONTROL,
@@ -58,12 +60,30 @@ const STATS = {
   computedAt: '2026-10-16T10:00:00.000Z',
 };
 
+type SitemapMock = { summary: jest.Mock; page: jest.Mock };
+
+const SITEMAP_URLS = {
+  urls: [
+    {
+      source: 'greenhouse',
+      externalId: 'acme/4012345',
+      lastModified: '2026-11-01T08:00:00.000Z',
+    },
+  ],
+};
+
+const sitemapMock = (): SitemapMock => ({
+  summary: jest.fn().mockResolvedValue({ count: 91000, pageSize: 45000 }),
+  page: jest.fn().mockResolvedValue(SITEMAP_URLS),
+});
+
 /** Same pipeline as `main.ts` (pipe options, filter, prefix) plus the global throttler guard. */
 async function createApp(
   board: BoardMock,
   boardStats: { stats: jest.Mock } = {
     stats: jest.fn().mockResolvedValue(STATS),
   },
+  sitemap: SitemapMock = sitemapMock(),
 ): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({
     imports: [
@@ -77,6 +97,7 @@ async function createApp(
       { provide: ConfigService, useValue: { get: () => undefined } },
       { provide: JobBoardFeedService, useValue: board },
       { provide: JobBoardStatsService, useValue: boardStats },
+      { provide: JobBoardSitemapService, useValue: sitemap },
     ],
   }).compile();
 
@@ -335,6 +356,89 @@ describe('JobBoardController (HTTP)', () => {
       const res = await get('/stats?q=react').expect(200);
 
       expect(res.body).toEqual(STATS);
+    });
+  });
+
+  describe('GET /job-board/sitemap and /job-board/sitemap/:page', () => {
+    let sitemap: SitemapMock;
+    /** A request from the SSR server, with its key. */
+    const ssrGet = (path: string) =>
+      get(path).set(JOBS_SSR_KEY_HEADER, 'ssr-secret');
+
+    beforeEach(async () => {
+      process.env.JOBS_SSR_SHARED_KEY = 'ssr-secret';
+      await app.close();
+      sitemap = sitemapMock();
+      app = await createApp(board, undefined, sitemap);
+    });
+
+    afterEach(() => {
+      delete process.env.JOBS_SSR_SHARED_KEY;
+    });
+
+    it('answers the SSR server the count and page size, kept by no shared cache', async () => {
+      const res = await ssrGet('/sitemap').expect(200);
+
+      expect(res.body).toEqual({ count: 91000, pageSize: 45000 });
+      expect(res.headers['cache-control']).toBe(SITEMAP_CACHE_CONTROL);
+      expect(SITEMAP_CACHE_CONTROL).toMatch(/^private,/);
+    });
+
+    it("answers the SSR server one page's job pages, kept by no shared cache", async () => {
+      const res = await ssrGet('/sitemap/1').expect(200);
+
+      expect(res.body).toEqual(SITEMAP_URLS);
+      expect(sitemap.page).toHaveBeenCalledWith(1);
+      expect(res.headers['cache-control']).toBe(SITEMAP_CACHE_CONTROL);
+    });
+
+    it.each([
+      ['no key', undefined],
+      ['a wrong key', 'wrong'],
+    ])(
+      'answers 403 to a request with %s, reading nothing',
+      async (_label, key) => {
+        for (const path of ['/sitemap', '/sitemap/0']) {
+          const request = get(path);
+          const res = await (
+            key ? request.set(JOBS_SSR_KEY_HEADER, key) : request
+          ).expect(403);
+          expect(res.headers['cache-control']).not.toBe(SITEMAP_CACHE_CONTROL);
+        }
+
+        expect(sitemap.summary).not.toHaveBeenCalled();
+        expect(sitemap.page).not.toHaveBeenCalled();
+      },
+    );
+
+    it('answers 403 to everyone when no SSR key is configured', async () => {
+      delete process.env.JOBS_SSR_SHARED_KEY;
+
+      await ssrGet('/sitemap').expect(403);
+    });
+
+    it.each(['x', '1.5', '2a'])(
+      'answers 400 for the page %s, asking nothing',
+      async (page) => {
+        await ssrGet(`/sitemap/${page}`).expect(400);
+
+        expect(sitemap.page).not.toHaveBeenCalled();
+      },
+    );
+
+    it('answers a failure without the sitemap Cache-Control', async () => {
+      sitemap.page.mockRejectedValue(new Error('database down'));
+
+      const res = await ssrGet('/sitemap/0').expect(500);
+
+      expect(res.headers['cache-control']).not.toBe(SITEMAP_CACHE_CONTROL);
+    });
+
+    it('never rate limits the SSR server', async () => {
+      for (let i = 0; i < 65; i++) {
+        await ssrGet('/sitemap/0').expect(200);
+      }
+      await ssrGet('/sitemap').expect(200);
     });
   });
 

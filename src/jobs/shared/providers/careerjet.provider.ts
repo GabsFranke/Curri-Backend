@@ -323,7 +323,11 @@ function careerjetHasMore(response: CareerjetResponse, page: number): boolean {
  * read from the title and excerpt ({@link careerjetArrangement}); a remote
  * job is open to the searched country unless its title says otherwise
  * ({@link careerjetRemoteReach}). Postings
- * credit Careerjet with a link to the job and are not syndicated.
+ * credit Careerjet with a link to the job. Its publisher program exists
+ * for "displaying Careerjet's job listings on your site" and nothing
+ * public forbids indexing (checked 2026-11-08, `job-apis/`), hence
+ * `syndicationAllowed: true`; its pages stay unindexed all the same, as
+ * an excerpt is not a complete description.
  *
  * Failures are thrown as {@link JobProviderError}; a 403 (unregistered
  * server IP, undeclared referrer, missing end-user data) is
@@ -355,7 +359,7 @@ function careerjetHasMore(response: CareerjetResponse, page: number): boolean {
 export class CareerjetProvider implements JobProvider {
   readonly source = CAREERJET_SOURCE;
   readonly attributionName = CAREERJET_ATTRIBUTION_NAME;
-  readonly syndicationAllowed = false;
+  readonly syndicationAllowed = true;
   /**
    * The public search passes its visitor's IP and User-Agent, so it may
    * search Careerjet (only with a Location, which it has none of today).

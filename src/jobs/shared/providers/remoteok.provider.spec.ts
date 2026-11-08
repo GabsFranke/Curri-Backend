@@ -98,7 +98,7 @@ describe('RemoteOkProvider', () => {
     it('exposes its source, attribution and syndication terms', () => {
       expect(provider.source).toBe('remoteok');
       expect(provider.attributionName).toBe('Remote OK');
-      expect(provider.syndicationAllowed).toBe(false);
+      expect(provider.syndicationAllowed).toBe(true);
     });
 
     it('supports the country search filter only (every job is remote)', () => {

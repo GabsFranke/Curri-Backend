@@ -36,7 +36,10 @@ import { searchClientOf } from '../shared/services/search-client.util';
 import type { JobListing } from '../types/job.types';
 import { DEFAULT_PAGE_SIZE } from '../types/job-search.types';
 import { PublicSearchQueryDto } from './dto/public-search-query.dto';
-import { PUBLIC_JOBS_THROTTLE } from './public-throttle.util';
+import {
+  PUBLIC_JOB_DETAIL_THROTTLE,
+  PUBLIC_JOBS_THROTTLE,
+} from './public-throttle.util';
 
 export const PUBLIC_SEARCH_CACHE_CONTROL =
   'public, max-age=60, s-maxage=300, stale-while-revalidate=600';
@@ -62,7 +65,9 @@ export const NO_RESULTS_MESSAGE = 'No jobs found. Try a broader search.';
  *
  * Rate limit: {@link PUBLIC_JOBS_THROTTLE}, 60 requests per minute per
  * tracked client, so SSR traffic is counted per end user rather than per
- * Next.js server.
+ * Next.js server; a job's detail read forwarded by the SSR server allows
+ * more ({@link PUBLIC_JOB_DETAIL_THROTTLE}), as search engines read many
+ * job pages from one address.
  *
  * Cache-Control is set only on successful responses, so CDNs never cache a
  * 404 or a 503, and a degraded or unavailable search is cached only
@@ -159,6 +164,7 @@ export class PublicJobsController {
   }
 
   @Get(':source/:jobId')
+  @Throttle(PUBLIC_JOB_DETAIL_THROTTLE)
   @ApiOperation({ summary: 'Get one job with its full description' })
   @ApiParam({ name: 'source', example: 'fixture' })
   @ApiParam({
@@ -170,7 +176,9 @@ export class PublicJobsController {
   @ApiBadRequestResponse({ description: 'Invalid params, or UNKNOWN_SOURCE' })
   @ApiNotFoundResponse({ description: 'JOB_NOT_FOUND' })
   @ApiServiceUnavailableResponse({ description: 'PROVIDER_UNAVAILABLE' })
-  @ApiTooManyRequestsResponse({ description: 'More than 60 requests/min' })
+  @ApiTooManyRequestsResponse({
+    description: 'More than 60 requests/min (600 forwarded by the SSR server)',
+  })
   async getJob(
     @Param() params: JobRefDto,
     @Res({ passthrough: true }) res: Response,

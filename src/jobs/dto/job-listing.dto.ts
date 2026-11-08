@@ -119,6 +119,13 @@ export class JobListingDto {
   })
   minYearsExperience?: number | null;
 
+  @ApiPropertyOptional({
+    description:
+      "ISO 3166-1 alpha-2 code of an on-site posting's country; absent when unknown",
+    example: 'AR',
+  })
+  country?: string;
+
   @ApiProperty({
     type: [String],
     description:
@@ -160,7 +167,7 @@ export class JobListingDto {
 
   @ApiProperty({
     description:
-      'false: the source forbids syndication; its public page gets no JobPosting structured data and noindex',
+      "true: the source's terms allow syndication or say nothing about it; its public page is indexed with JobPosting structured data when the description is complete and the job is open. false: noindex and no JobPosting",
   })
   syndicationAllowed: boolean;
 

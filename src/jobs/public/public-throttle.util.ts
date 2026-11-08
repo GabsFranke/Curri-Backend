@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
+import type { ExecutionContext } from '@nestjs/common';
 import type { Throttle } from '@nestjs/throttler';
 
 /** Header carrying the shared secret of the Next.js SSR server. */
@@ -75,6 +76,32 @@ export const PUBLIC_JOBS_THROTTLE: Parameters<typeof Throttle>[0] = {
   medium: { getTracker: publicJobsTracker },
   long: {
     limit: PUBLIC_JOBS_RATE_LIMIT,
+    ttl: 60_000,
+    getTracker: publicJobsTracker,
+  },
+};
+
+/**
+ * Requests per minute per tracked client on a job's detail read when the
+ * SSR server forwards it. A search engine reads many job pages from one
+ * address, and a throttled read renders the page noindex, which drops an
+ * indexed job; a stored posting is a cheap read. The global `short` and
+ * `medium` limits (30 a second, 100 in 10 seconds) still apply.
+ */
+export const PUBLIC_JOB_DETAIL_SSR_RATE_LIMIT = 600;
+
+/**
+ * The `@Throttle` options of the public job detail route: as
+ * {@link PUBLIC_JOBS_THROTTLE}, with the `long` limit raised to
+ * {@link PUBLIC_JOB_DETAIL_SSR_RATE_LIMIT} for the SSR server.
+ */
+export const PUBLIC_JOB_DETAIL_THROTTLE: Parameters<typeof Throttle>[0] = {
+  ...PUBLIC_JOBS_THROTTLE,
+  long: {
+    limit: (context: ExecutionContext) =>
+      isTrustedSsrRequest(context.switchToHttp().getRequest<TrackerRequest>())
+        ? PUBLIC_JOB_DETAIL_SSR_RATE_LIMIT
+        : PUBLIC_JOBS_RATE_LIMIT,
     ttl: 60_000,
     getTracker: publicJobsTracker,
   },

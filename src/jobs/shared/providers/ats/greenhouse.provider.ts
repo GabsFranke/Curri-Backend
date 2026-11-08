@@ -78,8 +78,8 @@ const DEFAULT_MIN_INTERVAL_MS = 500;
  * without a remote word is on-site, in the one country its location names
  * (none when it names several). The date is `first_published`
  * (`updated_at` changes with bulk edits), so a long-open job keeps its
- * age. The terms name no attribution and say nothing about syndication,
- * hence `syndicationAllowed: false`.
+ * age. The terms name no attribution and say nothing about syndication
+ * (checked 2026-11-08, `job-apis/`), hence `syndicationAllowed: true`.
  *
  * Failures are thrown as {@link JobProviderError}; the search service turns
  * them into `degraded` results.
@@ -94,6 +94,7 @@ const DEFAULT_MIN_INTERVAL_MS = 500;
 @Injectable()
 export class GreenhouseProvider extends BoardIndexProvider {
   readonly source = GREENHOUSE_SOURCE;
+  readonly syndicationAllowed = true;
   readonly queryLogTtlMs = GREENHOUSE_QUERY_LOG_TTL_MS;
 
   private readonly logger = new LoggerService(GreenhouseProvider.name);

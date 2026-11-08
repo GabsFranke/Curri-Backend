@@ -175,7 +175,7 @@ describe('GreenhouseProvider', () => {
       expect(
         (provider as { attributionName?: string }).attributionName,
       ).toBeUndefined();
-      expect(provider.syndicationAllowed).toBe(false);
+      expect(provider.syndicationAllowed).toBe(true);
       expect(provider.supportedSearchFilters).toEqual(['country', 'remote']);
       expect(provider.queryLogTtlMs).toBe(GREENHOUSE_QUERY_LOG_TTL_MS);
       expect(GREENHOUSE_QUERY_LOG_TTL_MS).toBe(60 * 60 * 1000);

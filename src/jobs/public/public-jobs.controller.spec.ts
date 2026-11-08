@@ -29,6 +29,7 @@ import {
 import {
   JOBS_CLIENT_IP_HEADER,
   JOBS_SSR_KEY_HEADER,
+  PUBLIC_JOB_DETAIL_SSR_RATE_LIMIT,
 } from './public-throttle.util';
 
 const LONG_DESCRIPTION = 'Build accessible React interfaces.\n\n'.repeat(60);
@@ -600,6 +601,33 @@ describe('PublicJobsController (HTTP)', () => {
         .set(JOBS_CLIENT_IP_HEADER, '192.0.2.200');
 
       expect(spoofed.status).toBe(429);
+    });
+
+    it("lets the SSR server read a job's detail past 60 a minute for one client (a crawler), never anyone else", async () => {
+      process.env.JOBS_SSR_SHARED_KEY = 'ssr-secret';
+      const detail = (headers: Record<string, string> = {}) =>
+        get('/fixture/fx-01').set(headers);
+      const crawler = {
+        [JOBS_SSR_KEY_HEADER]: 'ssr-secret',
+        [JOBS_CLIENT_IP_HEADER]: '66.249.66.1',
+      };
+
+      const forwarded: number[] = [];
+      for (let i = 0; i < 120; i++) {
+        forwarded.push((await detail(crawler)).status);
+      }
+      expect(forwarded).not.toContain(429);
+      expect(PUBLIC_JOB_DETAIL_SSR_RATE_LIMIT).toBe(600);
+
+      const direct: number[] = [];
+      for (let i = 0; i < 61; i++) {
+        direct.push((await detail()).status);
+      }
+      expect(direct.slice(0, 60)).not.toContain(429);
+      expect(direct[60]).toBe(429);
+      expect((await detail({ [JOBS_SSR_KEY_HEADER]: 'wrong' })).status).toBe(
+        429,
+      );
     });
   });
 });

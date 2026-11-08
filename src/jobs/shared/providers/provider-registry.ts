@@ -118,16 +118,26 @@ export class ProviderRegistry {
 
   /**
    * Listing terms of a source ({@link listingTermsOf}): the registered
-   * provider's, else a described provider's, else the defaults.
+   * provider's, else a described provider's, else the defaults. A source
+   * is syndicated only while it is registered and on the public board,
+   * whatever its terms: a source Curri no longer reads (disabled, or
+   * without its key) cannot keep its jobs' closings current, and its terms
+   * may want the pages down once it is unused (TheirStack §4.10); a source
+   * off the public board has only the jobs members' private searches
+   * found. A described source keeps its attribution.
    */
   getListingTerms(source: string): ProviderListingTerms {
     const wanted = ProviderRegistry.normalize(source);
-    return listingTermsOf(
-      this.get(source) ??
+    const registered = this.get(source);
+    const terms = listingTermsOf(
+      registered ??
         this.described.find(
           (provider) => ProviderRegistry.normalize(provider.source) === wanted,
         ),
     );
+    return registered && providerTraits(registered).publicBoard
+      ? terms
+      : { ...terms, syndicationAllowed: false };
   }
 
   private static normalize(source: unknown): string {

@@ -113,8 +113,9 @@ const DEFAULT_MIN_INTERVAL_MS = 1000;
  * unknown. An unknown company answers 200 with no postings, so a wrong
  * slug cannot be told from a company without remote jobs: either is
  * logged at warn, once per feed TTL ("unknown or empty"). The terms name
- * no attribution and say nothing about syndication, hence
- * `syndicationAllowed: false`.
+ * no attribution; the SAP API Policy that governs the API prohibits use
+ * "not part of the Documented Use" (building the customer's career site),
+ * hence `syndicationAllowed: false`.
  *
  * Failures are thrown as {@link JobProviderError}; the search service turns
  * them into `degraded` results.
@@ -131,6 +132,7 @@ const DEFAULT_MIN_INTERVAL_MS = 1000;
 @Injectable()
 export class SmartRecruitersProvider extends BoardIndexProvider {
   readonly source = SMARTRECRUITERS_SOURCE;
+  readonly syndicationAllowed = false;
   readonly queryLogTtlMs = SMARTRECRUITERS_QUERY_LOG_TTL_MS;
 
   private readonly logger = new LoggerService(SmartRecruitersProvider.name);

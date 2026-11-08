@@ -250,3 +250,47 @@ export class JobBoardPostingResponseDto {
   })
   item: FeedItemDto;
 }
+
+/** `GET /job-board/sitemap` response. */
+export class JobBoardSitemapResponseDto {
+  @ApiProperty({
+    description:
+      'Job pages the sitemap lists: postings of a source whose terms allow syndication, with their full text, not expired and posted at most 90 days ago (or undated)',
+  })
+  count: number;
+
+  @ApiProperty({
+    description:
+      'Job pages per sitemap page: pages 0 to ceil(count / pageSize) - 1 exist',
+    example: 45000,
+  })
+  pageSize: number;
+}
+
+/** One job page of a sitemap page. */
+export class JobBoardSitemapUrlDto {
+  @ApiProperty({ example: 'greenhouse' })
+  source: string;
+
+  @ApiProperty({
+    description: "The provider's external job id, not URL-encoded",
+    example: 'acme-4012345',
+  })
+  externalId: string;
+
+  @ApiProperty({
+    format: 'date-time',
+    description: 'When the posting was last written (`updated_at`)',
+  })
+  lastModified: string;
+}
+
+/** `GET /job-board/sitemap/:page` response. */
+export class JobBoardSitemapPageResponseDto {
+  @ApiProperty({
+    type: [JobBoardSitemapUrlDto],
+    description:
+      "The job pages of this page, at most 50,000 (Google's limit), by posting id; empty for a page past the last",
+  })
+  urls: JobBoardSitemapUrlDto[];
+}

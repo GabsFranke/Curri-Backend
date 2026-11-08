@@ -238,6 +238,9 @@ export function toJobListingDto(
   if (listing.salaryCurrency) {
     dto.salaryCurrency = listing.salaryCurrency;
   }
+  if (listing.country) {
+    dto.country = listing.country;
+  }
   const period = oneOf(SALARY_PERIODS, listing.salaryPeriod);
   if (period) {
     dto.salaryPeriod = period;
@@ -283,6 +286,7 @@ export function postingToJobListingDto(
       salaryMax: row.salary_max ?? undefined,
       salaryCurrency: row.salary_currency ?? undefined,
       postedDate: row.posted_at ?? '',
+      country: row.country ?? undefined,
       locationRestrictions: row.location_restrictions,
       timezoneRestrictions: row.timezone_restrictions,
       remoteScope: oneOf(REMOTE_SCOPES, row.remote_scope) ?? undefined,

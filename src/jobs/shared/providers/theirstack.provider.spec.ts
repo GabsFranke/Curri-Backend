@@ -185,8 +185,8 @@ describe('TheirStackProvider', () => {
       expect(provider).not.toHaveProperty('attributionName');
     });
 
-    it('forbids syndication: its jobs repost other boards', () => {
-      expect(provider.syndicationAllowed).toBe(false);
+    it('allows syndication: its terms allow indexable job pages', () => {
+      expect(provider.syndicationAllowed).toBe(true);
     });
 
     it('supports the country and remote search filters', () => {

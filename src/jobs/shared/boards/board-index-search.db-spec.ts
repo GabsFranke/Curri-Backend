@@ -118,6 +118,7 @@ class TestLease extends BackgroundLeaseService {
 
 /** A board provider of a test site whose live path is a mock. */
 class SiteProvider extends BoardIndexProvider {
+  readonly syndicationAllowed = false;
   readonly live: jest.Mock<Promise<ProviderPage>, [SearchQuery, unknown]>;
 
   constructor(

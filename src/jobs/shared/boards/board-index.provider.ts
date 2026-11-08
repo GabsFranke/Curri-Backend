@@ -27,14 +27,16 @@ import type { BoardSite } from './board-sites';
  * `job_postings`), so the search stores nothing; the live path's
  * listings are upserted as any provider's. Traits shared by the four:
  * {@link BOARD_INDEX_PAGING} (the live path answers one page with no more
- * after it), the public board, no syndication (their terms say nothing
- * about it) and no attribution. A query without words is not searched
+ * after it), the public board and no attribution. Each site states its
+ * own `syndicationAllowed`: Greenhouse, Lever and Ashby say nothing about
+ * it (true), SmartRecruiters' SAP API Policy limits use to its documented
+ * one (false). A query without words is not searched
  * ({@link canSearch}). `getJob` is always null: the public detail page
  * reads the stored posting.
  */
 export abstract class BoardIndexProvider implements JobProvider {
   abstract readonly source: BoardSite;
-  readonly syndicationAllowed = false;
+  abstract readonly syndicationAllowed: boolean;
   readonly publicBoard = true;
   readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [
     'country',

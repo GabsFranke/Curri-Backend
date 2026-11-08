@@ -42,10 +42,10 @@ jest.mock('../../../logger/logger.service', () => ({
 const providers: RegistryProviders = {
   greenhouse: {
     source: 'greenhouse',
-    syndicationAllowed: false,
+    syndicationAllowed: true,
   } as GreenhouseProvider,
-  lever: { source: 'lever', syndicationAllowed: false } as LeverProvider,
-  ashby: { source: 'ashby', syndicationAllowed: false } as AshbyProvider,
+  lever: { source: 'lever', syndicationAllowed: true } as LeverProvider,
+  ashby: { source: 'ashby', syndicationAllowed: true } as AshbyProvider,
   smartRecruiters: {
     source: 'smartrecruiters',
     syndicationAllowed: false,
@@ -63,7 +63,7 @@ const providers: RegistryProviders = {
   remoteOk: {
     source: 'remoteok',
     attributionName: 'Remote OK',
-    syndicationAllowed: false,
+    syndicationAllowed: true,
   } as RemoteOkProvider,
   workable: {
     source: 'workable',
@@ -72,13 +72,13 @@ const providers: RegistryProviders = {
   } as WorkableProvider,
   theirStack: {
     source: 'theirstack',
-    syndicationAllowed: false,
+    syndicationAllowed: true,
     publicBoard: false,
   } as TheirStackProvider,
   careerjet: {
     source: 'careerjet',
     attributionName: 'Careerjet',
-    syndicationAllowed: false,
+    syndicationAllowed: true,
     requiresClient: true,
   } as CareerjetProvider,
   jobven: {
@@ -155,6 +155,14 @@ const FREE_SOURCES = [
 
 /** Every free source id, in registration order. */
 const FREE = FREE_SOURCES.map(([, source]) => source);
+
+/** The free sources whose terms allow syndication or say nothing about it. */
+const SYNDICATED_FREE: ReadonlySet<string> = new Set([
+  'greenhouse',
+  'lever',
+  'ashby',
+  'remoteok',
+]);
 
 /** The OpenWeb Ninja sources in registration order: switch, source, log label. */
 const OPENWEBNINJA_SOURCES = [
@@ -236,6 +244,7 @@ describe('createProviderRegistry', () => {
         FREE.filter((free) => free !== source),
       );
       expect(registry.get(source)).toBeUndefined();
+      // A source Curri does not read is not syndicated, whatever its terms.
       expect(registry.getListingTerms(source).syndicationAllowed).toBe(false);
       expect(mockLog).toHaveBeenCalledWith(
         `${label} job provider disabled (${flag}=true)`,
@@ -250,13 +259,31 @@ describe('createProviderRegistry', () => {
     });
   });
 
-  it('keeps the listing terms of a disabled job board with an attribution', () => {
+  it('keeps the attribution of a disabled job board, no longer syndicated', () => {
     const registry = build({ JOBS_REMOTEOK_DISABLED: 'true' });
 
     expect(registry.getListingTerms('remoteok')).toEqual({
       attributionName: 'Remote OK',
       syndicationAllowed: false,
     });
+  });
+
+  it('syndicates the registered public-board sources whose terms allow it or say nothing', () => {
+    const registry = build({
+      THEIRSTACK_API_KEY: 'key',
+      CAREERJET_API_KEY: 'key',
+      CAREERJET_REFERER: 'https://curri-ai.com/jobs',
+    });
+
+    const syndicated = registry
+      .getSources()
+      .filter((source) => registry.getListingTerms(source).syndicationAllowed);
+    expect(syndicated).toEqual([...SYNDICATED_FREE, 'careerjet']);
+    // TheirStack's terms allow it, but its jobs are off the public board.
+    expect(registry.get('theirstack')).toBe(providers.theirStack);
+    expect(registry.getListingTerms('theirstack').syndicationAllowed).toBe(
+      false,
+    );
   });
 
   describe.each([
@@ -284,6 +311,7 @@ describe('createProviderRegistry', () => {
         const registry = build({ [keyVar]: key });
 
         expect(registry.get(source)).toBeUndefined();
+        // Not read, so not syndicated (TheirStack's terms would allow it).
         expect(registry.getListingTerms(source)).toEqual({
           attributionName,
           syndicationAllowed: false,

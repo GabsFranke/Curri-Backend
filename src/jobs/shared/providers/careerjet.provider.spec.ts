@@ -123,10 +123,10 @@ describe('CareerjetProvider', () => {
   });
 
   describe('configuration', () => {
-    it('credits Careerjet, is not syndicated and needs the end user', () => {
+    it('credits Careerjet, is syndicated and needs the end user', () => {
       expect(provider.source).toBe('careerjet');
       expect(provider.attributionName).toBe('Careerjet');
-      expect(provider.syndicationAllowed).toBe(false);
+      expect(provider.syndicationAllowed).toBe(true);
       expect(provider.publicBoard).toBe(true);
       expect(provider.requiresClient).toBe(true);
       expect(provider.supportedSearchFilters).toEqual(['country']);
