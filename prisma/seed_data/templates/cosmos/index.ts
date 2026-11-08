@@ -419,24 +419,47 @@ html:has(body > .cv-container) .cv-container {
 .strip {
     position: absolute;
     z-index: 0;
-    /* Starts where the cover is cut (0.6mm short of the sheet), so no gap shows at the join; the
-       tile is shifted down by the same 0.6mm, so it lines up across it. The editor puts a gap
-       (--curri-page-gap, in px, 0 when page breaks are hidden) between sheets, so sheet N starts
-       at (N - 1) * (sheet + gap): the strip starts one gap lower and repeats every sheet + gap,
-       so every repeat is one sheet and the drawn panels stay inside theirs. In the PDF the
-       variable is undefined and the gap is 0. */
+    /* Starts at the second sheet (one gap lower in the editor), 0.6mm above it, where the cover is cut, so no gap shows at the join. */
     top: calc(var(--layout-grid-page-height) + var(--curri-page-gap, 0px) - 0.6mm);
     bottom: 0;
     left: 0;
     width: var(--layout-grid-page-width);
-    background-repeat: repeat-y;
-    background-position: 0 0.6mm;
-    background-size: var(--layout-grid-page-width) calc(var(--layout-grid-page-height) + var(--curri-page-gap, 0px));
     --scene: none;
-    background-image: var(--scene);
     pointer-events: none;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+}
+
+/* The editor puts a gap between sheets (--curri-page-gap, in px, 0 when page breaks are hidden, and
+   not defined at all in the PDF), so sheet N starts at (N - 1) * (sheet + gap). Two layers draw the
+   strip, and the gap picks one by making the other one zero tall (a height or max height of gap * 20000
+   is clamped to the strip; 100% minus that is clamped to nothing):
+   - after: the plain repeat, one tile per page, shifted down by the 0.6mm so it lines up with the
+     cover across the join. It is the layer in the PDF and when the gap is 0, where it is exact.
+   - before: with a gap, whole 297mm tiles spread one gap apart ("space" repeat), so each tile is one
+     sheet, undistorted: the drawn panels stay inside their sheet and above the foot on the last. */
+.strip::after,
+.strip::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    background-image: var(--scene);
+    background-size: var(--layout-grid-page-width) var(--layout-grid-page-height);
+}
+
+.strip::after {
+    top: 0;
+    height: calc(100% - var(--curri-page-gap, 0px) * 20000);
+    background-repeat: repeat-y;
+    background-position: 0 0.6mm;
+}
+
+.strip::before {
+    top: 0.6mm;
+    bottom: -0.5mm;
+    max-height: calc(var(--curri-page-gap, 0px) * 20000);
+    background-repeat: no-repeat space;
 }
 
 /* The foot sits at the bottom of the container, which reaches the bottom of the last page.
