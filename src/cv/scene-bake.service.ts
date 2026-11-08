@@ -15,6 +15,8 @@ const ORIGIN = 'https://scene.invalid/';
 const CACHE_LIMIT = 50;
 // Counted from when a bake starts running, not while it waits in the queue
 const DRAW_LIMIT_MS = 15_000;
+// Chrome closes after this long with no bake running or queued
+const DEFAULT_IDLE_MS = 180_000;
 // three's entry file sits in its build folder, next to three.module.js
 const THREE_BUILD = path.dirname(require.resolve('three'));
 
@@ -81,10 +83,14 @@ export class SceneBakeService implements OnModuleDestroy {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly logger = new Logger(SceneBakeService.name);
   private loggedNoSandbox = false;
+  // Bakes accepted and not yet finished: running or waiting in the queue
+  private unfinished = 0;
+  private idleTimer: NodeJS.Timeout | null = null;
 
   constructor(private readonly configService: ConfigService) {}
 
   async onModuleDestroy(): Promise<void> {
+    this.clearIdleTimer();
     const browser = this.browser;
     this.browser = null;
     await browser?.close().catch(() => undefined);
@@ -106,8 +112,19 @@ export class SceneBakeService implements OnModuleDestroy {
     const cached = this.cache.get(key);
     if (cached) return cached;
 
-    const pending = this.queue.then(() => this.run(sceneJs, variables, factor));
+    this.unfinished += 1;
+    this.clearIdleTimer();
+    const pending = this.queue.then(() => {
+      this.clearIdleTimer();
+      return this.run(sceneJs, variables, factor);
+    });
     this.queue = pending.catch(() => undefined);
+    void pending
+      .finally(() => {
+        this.unfinished -= 1;
+        this.armIdleTimer();
+      })
+      .catch(() => undefined);
     if (this.cache.size >= CACHE_LIMIT) {
       this.cache.delete(this.cache.keys().next().value as string);
     }
@@ -117,6 +134,34 @@ export class SceneBakeService implements OnModuleDestroy {
       if (this.cache.get(key) === pending) this.cache.delete(key);
     });
     return pending;
+  }
+
+  private clearIdleTimer(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+  }
+
+  /** Closes Chrome after the idle time with nothing running or queued. */
+  private armIdleTimer(): void {
+    this.clearIdleTimer();
+    if (this.unfinished > 0 || !this.browser) return;
+    const configured = Number(
+      this.configService.get<string>('SCENE_BAKE_IDLE_MS') ?? DEFAULT_IDLE_MS,
+    );
+    const idleMs =
+      Number.isFinite(configured) && configured >= 0
+        ? configured
+        : DEFAULT_IDLE_MS;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.unfinished > 0) return;
+      const browser = this.browser;
+      if (!browser) return;
+      this.browser = null;
+      this.logger.log(`Closing the scene bake Chrome after ${idleMs} ms idle`);
+      void browser.close().catch(() => undefined);
+    }, idleMs);
+    this.idleTimer.unref();
   }
 
   private async getBrowser(): Promise<puppeteer.Browser> {
