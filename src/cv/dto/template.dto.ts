@@ -77,13 +77,6 @@ export class DetailedTemplateDto {
   })
   styles: { id: string; name: string }[];
 
-  @ApiProperty({
-    example: ['ats', 'modern'],
-    description:
-      'The ids of the gallery groups the template is in, `photo` included',
-  })
-  groups: string[];
-
   @ApiProperty({ example: 'user-uuid', required: false })
   @IsOptional()
   @IsString()
@@ -226,12 +219,54 @@ export class TemplateListItemDto extends OmitType(DetailedTemplateDto, [
   'style_variables',
 ] as const) {}
 
-export class TemplateGroupDto {
-  @ApiProperty({ example: 'ats' })
-  id: string;
+/** One row of the gallery: a style (or with / without photo) and its first templates. */
+export class TemplateRowDto {
+  @ApiProperty({
+    example: 'modern',
+    description:
+      'The row as a group: a style id, `with-photo` or `without-photo`. GET /templates?group= lists it.',
+  })
+  group: string;
 
-  @ApiProperty({ example: 'ATS-friendly' })
+  @ApiProperty({ example: 'Modern', description: 'What the row is called' })
   label: string;
+
+  @ApiProperty({
+    example: 42,
+    description: 'Templates in the row, whatever the batch shows of them',
+  })
+  total: number;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      'The first templates of the row in the asked order, ids into `templates`',
+  })
+  templateIds: string[];
+}
+
+/** A batch of the gallery's rows with the templates they show. */
+export class TemplateRowsDto {
+  @ApiProperty({ type: [TemplateRowDto] })
+  rows: TemplateRowDto[];
+
+  @ApiProperty({
+    type: [TemplateListItemDto],
+    description:
+      'Every template the rows of the batch show, each once even when several rows show it',
+  })
+  templates: TemplateListItemDto[];
+
+  @ApiProperty({ example: 30, description: 'Rows there are, in all batches' })
+  totalRows: number;
+
+  @ApiProperty({
+    example: 6,
+    nullable: true,
+    type: Number,
+    description: 'The offset of the next batch, null at the end',
+  })
+  nextOffset: number | null;
 }
 
 export class TemplateStyleInUseDto {

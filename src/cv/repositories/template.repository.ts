@@ -5,10 +5,16 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { Template, TemplateStyle, Prisma } from '@prisma/client';
-import { CreateTemplateInput, UpdateTemplateDto } from '../dto/template.dto';
+import {
+  CreateTemplateInput,
+  TemplateRowDto,
+  UpdateTemplateDto,
+} from '../dto/template.dto';
 import { CV_SECTION_KEYS } from '../cv-fields';
 import { hasPhotoSpot } from '../template-binder';
 import {
+  WITHOUT_PHOTO_GROUP,
+  WITH_PHOTO_GROUP,
   groupWhere,
   searchWhere,
   templateOrderBy,
@@ -37,6 +43,29 @@ const TEMPLATE_LIST_SELECT = {
 export type TemplateListRow = Prisma.TemplateGetPayload<{
   select: typeof TEMPLATE_LIST_SELECT;
 }>;
+
+/**
+ * The order of a sort for the row query, the same as {@link templateOrderBy}
+ * (the id breaks ties) so a row's first templates are the first of its group.
+ * Fixed fragments: the order never comes from request text.
+ */
+const ROW_ORDER_SQL: Record<TemplateSort, Prisma.Sql> = {
+  newest: Prisma.sql`t.created_at DESC, t.id ASC`,
+  oldest: Prisma.sql`t.created_at ASC, t.id ASC`,
+  name_asc: Prisma.sql`t.name ASC, t.id ASC`,
+  name_desc: Prisma.sql`t.name DESC, t.id ASC`,
+};
+
+export interface TemplateRowsOptions {
+  offset: number;
+  rows: number;
+  cards: number;
+  sort: TemplateSort;
+  /** Count only templates with a photo spot. */
+  photo: boolean;
+  /** Narrow to these styles (the rows of by=style, the templates of by=photo). */
+  styleIds?: string[];
+}
 
 @Injectable()
 export class TemplateRepository {
@@ -191,6 +220,162 @@ export class TemplateRepository {
     ]);
 
     return { templates, total };
+  }
+
+  /**
+   * A batch of the gallery's rows over the public templates: one row per
+   * style (biggest first, then by name), or with and without photo. Each row
+   * has its first `cards` templates in the order of `sort`, the same as the
+   * first page of that row's group in {@link findTemplatesForUser}. Three
+   * queries at most, whatever the number of rows or templates.
+   */
+  async findTemplateRows(
+    by: 'style' | 'photo',
+    options: TemplateRowsOptions,
+  ): Promise<{
+    rows: TemplateRowDto[];
+    templates: TemplateListRow[];
+    totalRows: number;
+  }> {
+    return by === 'style'
+      ? this.findStyleRows(options)
+      : this.findPhotoRows(options);
+  }
+
+  private async findStyleRows(options: TemplateRowsOptions): Promise<{
+    rows: TemplateRowDto[];
+    templates: TemplateListRow[];
+    totalRows: number;
+  }> {
+    const { offset, rows, cards, sort, photo, styleIds } = options;
+    const matching = Prisma.sql`t.is_public = true
+      ${photo ? Prisma.sql`AND t.has_photo_spot = true` : Prisma.empty}`;
+    const onlyStyles = styleIds?.length
+      ? Prisma.sql`AND r.style_id IN (${Prisma.join(styleIds)})`
+      : Prisma.empty;
+
+    // Every style's count (at most ~100 styles): gives the order and the number of rows
+    const counts = await this.prisma.$queryRaw<
+      { style_id: string; label: string; total: number }[]
+    >(Prisma.sql`
+      SELECT r.style_id AS style_id, s.name AS label, COUNT(*)::int AS total
+      FROM user_content.template_style_relations r
+      JOIN user_content.templates t ON t.id = r.template_id
+      JOIN user_content."TemplateStyle" s ON s.id = r.style_id
+      WHERE ${matching} ${onlyStyles}
+      GROUP BY r.style_id, s.name
+      ORDER BY total DESC, s.name ASC, r.style_id ASC
+    `);
+    const batch = counts.slice(offset, offset + rows);
+    if (batch.length === 0) {
+      return { rows: [], templates: [], totalRows: counts.length };
+    }
+
+    // The first `cards` templates of each style of the batch, in one query
+    const firsts = await this.prisma.$queryRaw<
+      { style_id: string; id: string }[]
+    >(Prisma.sql`
+      SELECT ranked.style_id AS style_id, ranked.id AS id
+      FROM (
+        SELECT r.style_id AS style_id, t.id AS id,
+          ROW_NUMBER() OVER (PARTITION BY r.style_id ORDER BY ${ROW_ORDER_SQL[sort]}) AS n
+        FROM user_content.template_style_relations r
+        JOIN user_content.templates t ON t.id = r.template_id
+        WHERE ${matching}
+          AND r.style_id IN (${Prisma.join(batch.map((b) => b.style_id))})
+      ) ranked
+      WHERE ranked.n <= ${cards}
+      ORDER BY ranked.style_id ASC, ranked.n ASC
+    `);
+    const idsByStyle = new Map<string, string[]>();
+    for (const { style_id, id } of firsts) {
+      const ids = idsByStyle.get(style_id) ?? [];
+      ids.push(id);
+      idsByStyle.set(style_id, ids);
+    }
+
+    const resultRows = batch.map((b) => ({
+      group: b.style_id,
+      label: b.label,
+      total: b.total,
+      templateIds: idsByStyle.get(b.style_id) ?? [],
+    }));
+    const templates = await this.findListRowsInOrder(
+      resultRows.flatMap((row) => row.templateIds),
+    );
+    return { rows: resultRows, templates, totalRows: counts.length };
+  }
+
+  private async findPhotoRows(options: TemplateRowsOptions): Promise<{
+    rows: TemplateRowDto[];
+    templates: TemplateListRow[];
+    totalRows: number;
+  }> {
+    const { offset, rows, cards, sort, photo, styleIds } = options;
+    const where: Prisma.TemplateWhereInput = {
+      is_public: true,
+      ...(photo ? { has_photo_spot: true } : {}),
+      ...(styleIds?.length
+        ? { styleRelations: { some: { style_id: { in: styleIds } } } }
+        : {}),
+    };
+    const counts = await this.prisma.template.groupBy({
+      by: ['has_photo_spot'],
+      where,
+      _count: { _all: true },
+    });
+    const totalOf = (hasPhotoSpot: boolean) =>
+      counts.find((c) => c.has_photo_spot === hasPhotoSpot)?._count._all ?? 0;
+    const all = [
+      { group: WITH_PHOTO_GROUP, label: 'With photo', spot: true },
+      { group: WITHOUT_PHOTO_GROUP, label: 'Without photo', spot: false },
+    ]
+      .map((row) => ({ ...row, total: totalOf(row.spot) }))
+      .filter((row) => row.total > 0);
+    const batch = all.slice(offset, offset + rows);
+
+    const firsts = await Promise.all(
+      batch.map((row) =>
+        this.prisma.template.findMany({
+          where: { ...where, has_photo_spot: row.spot },
+          take: cards,
+          orderBy: templateOrderBy(sort),
+          select: TEMPLATE_LIST_SELECT,
+        }),
+      ),
+    );
+    const seen = new Set<string>();
+    const templates: TemplateListRow[] = [];
+    for (const template of firsts.flat()) {
+      if (!seen.has(template.id)) {
+        seen.add(template.id);
+        templates.push(template);
+      }
+    }
+    return {
+      rows: batch.map((row, i) => ({
+        group: row.group,
+        label: row.label,
+        total: row.total,
+        templateIds: firsts[i].map((t) => t.id),
+      })),
+      templates,
+      totalRows: all.length,
+    };
+  }
+
+  /** The list rows of these ids, each once, in the order of their first appearance in `ids`. */
+  private async findListRowsInOrder(ids: string[]): Promise<TemplateListRow[]> {
+    const unique = [...new Set(ids)];
+    const found = await this.prisma.template.findMany({
+      where: { id: { in: unique } },
+      select: TEMPLATE_LIST_SELECT,
+    });
+    const byId = new Map(found.map((t) => [t.id, t]));
+    return unique.flatMap((id) => {
+      const template = byId.get(id);
+      return template ? [template] : [];
+    });
   }
 
   /**

@@ -1,8 +1,9 @@
 /**
- * Real-database checks of the template list: 500 public templates and 50 of
- * the caller's own, among 20 private ones of another user. Filters (group,
- * search), order, paging, own templates never lost, and no leak of another
- * user's templates.
+ * Real-database checks of the template list and the gallery rows: 500 public
+ * templates and 50 of the caller's own, among 20 private ones of another
+ * user. Filters (group, search), order, paging, own templates never lost, no
+ * leak of another user's templates, and the rows of the gallery (one per
+ * style, or with and without photo) agreeing with the list of their group.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -11,9 +12,9 @@
  *     node --experimental-vm-modules ./node_modules/jest/bin/jest.js \
  *     --testRegex='templates\.list\.db-spec\.ts$' --coverage=false --runInBand src/cv/templates.list.db-spec.ts
  *
- * The checks write templates and users made for the run, deleted at the end.
- * The four style rows (`ats`, `classic`, `modern`, `creative`) are created
- * when missing and left in place.
+ * The checks write templates, users and styles made for the run, deleted at
+ * the end. The style ids end in the run id, so styles a seeded database holds
+ * never add to a count.
  */
 import { randomUUID } from 'crypto';
 import { PrismaClient } from '@prisma/client';
@@ -37,14 +38,28 @@ const ME = `auth0|gallery-me-${RUN}`;
 const OTHER = `auth0|gallery-other-${RUN}`;
 const BASE = Date.parse('2026-06-01T00:00:00Z');
 
-const STYLES = [
-  { id: 'ats', name: 'Gallery ATS' },
-  { id: 'classic', name: 'Gallery Classic' },
-  { id: 'modern', name: 'Gallery Modern' },
-  { id: 'creative', name: 'Gallery Creative' },
-];
+/** A style id made for the run: a style id is a lower-case seed key. */
+const sid = (key: string) => `${key}-${RUN}`;
+const ATS = sid('ats');
+const CLASSIC = sid('classic');
+const MODERN = sid('modern');
+const CREATIVE = sid('creative');
+const MINIMAL = sid('minimal');
+const DARK = sid('dark');
+const THREE_D = sid('3d');
 
-/** What the database holds for each style id: a seeded database keeps its own names. */
+const STYLES = [
+  { id: ATS, name: `Gallery ATS ${RUN}` },
+  { id: CLASSIC, name: `Gallery Classic ${RUN}` },
+  { id: MODERN, name: `Gallery Modern ${RUN}` },
+  { id: CREATIVE, name: `Gallery Creative ${RUN}` },
+  { id: MINIMAL, name: `Gallery Minimal ${RUN}` },
+  { id: DARK, name: `Gallery Dark ${RUN}` },
+  { id: THREE_D, name: `Gallery 3D ${RUN}` },
+];
+const ALL_STYLE_IDS = STYLES.map((style) => style.id);
+
+/** What the database holds for each style id. */
 const styleNames = new Map<string, string>();
 
 type Row = {
@@ -162,7 +177,10 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
         created_at: new Date(BASE + Math.floor(i / 10) * 1000),
         styles: [
           STYLES[i % 4].id,
-          ...(i % 20 === 0 && i % 4 !== 2 ? ['modern'] : []),
+          ...(i % 20 === 0 && i % 4 !== 2 ? [MODERN] : []),
+          ...(i % 3 === 0 ? [MINIMAL] : []),
+          ...(i % 7 === 0 ? [DARK] : []),
+          ...(i % 50 === 0 ? [THREE_D] : []),
         ],
       });
     }
@@ -176,7 +194,7 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
         has_photo_spot: i % 10 === 0,
         // Older than every public template: buried on a plain list
         created_at: new Date(BASE - 86_400_000 + i * 1000),
-        styles: i % 2 === 0 ? ['modern'] : [],
+        styles: i % 2 === 0 ? [MODERN, MINIMAL] : [],
       });
     }
     for (let i = 0; i < 20; i++) {
@@ -189,7 +207,7 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
         has_photo_spot: false,
         // Newer than everything: first on any list that leaked them
         created_at: new Date(BASE + 1_000_000 + i * 1000),
-        styles: ['modern'],
+        styles: [MODERN, DARK],
       });
     }
 
@@ -214,6 +232,9 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
   afterAll(async () => {
     await prisma.template.deleteMany({
       where: { id: { in: rows.map((r) => r.id) } },
+    });
+    await prisma.templateStyle.deleteMany({
+      where: { id: { in: ALL_STYLE_IDS } },
     });
     await prisma.appUser.deleteMany({
       where: { auth0_user_id: { in: [ME, OTHER] } },
@@ -262,11 +283,15 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
   });
 
   it.each([
-    ['ats', (r: Row) => r.styles.includes('ats')],
-    ['classic', (r: Row) => r.styles.includes('classic')],
-    ['modern', (r: Row) => r.styles.includes('modern')],
-    ['creative', (r: Row) => r.styles.includes('creative')],
-    ['photo', (r: Row) => r.has_photo_spot],
+    ...STYLES.map(
+      (style) =>
+        [style.id, (r: Row) => r.styles.includes(style.id)] as [
+          string,
+          (r: Row) => boolean,
+        ],
+    ),
+    ['with-photo', (r: Row) => r.has_photo_spot],
+    ['without-photo', (r: Row) => !r.has_photo_spot],
   ])('lists public templates only for group %s', async (group, inGroup) => {
     const expected = publicRows().filter(inGroup).sort(byListOrder);
 
@@ -279,7 +304,15 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
     expect(all.items.some((t) => t.auth0_user_id !== null)).toBe(false);
   });
 
-  it('answers the groups of each item and its styles', async () => {
+  it('lists nothing for a style no template has, and refuses what is no style id', async () => {
+    const none = await listAll({ group: `no-such-style-${RUN}` });
+    expect(none.total).toBe(0);
+    await expect(listAll({ group: 'Bad Group!' })).rejects.toThrow(
+      /Unknown template group/,
+    );
+  });
+
+  it('answers each item with its styles and no groups', async () => {
     const result = await service.getTemplatesForUser(
       ME,
       1,
@@ -299,12 +332,7 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
     expect(first.styles.every((s) => s.name === styleNames.get(s.id))).toBe(
       true,
     );
-    expect(first.groups).toEqual([
-      ...['ats', 'classic', 'modern', 'creative'].filter((g) =>
-        row.styles.includes(g),
-      ),
-      ...(row.has_photo_spot ? ['photo'] : []),
-    ]);
+    expect(first).not.toHaveProperty('groups');
     expect(first).not.toHaveProperty('style_variables');
     expect(first).not.toHaveProperty('layout_html');
     expect(first.previewPageUrls).toEqual([]);
@@ -323,9 +351,9 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
     });
 
     it('matches a style name, over the own and the public templates', async () => {
-      const all = await listAll({ q: styleNames.get('modern')!.toUpperCase() });
+      const all = await listAll({ q: styleNames.get(MODERN)!.toUpperCase() });
       const expected = [...publicRows(), ...mine()].filter((r) =>
-        r.styles.includes('modern'),
+        r.styles.includes(MODERN),
       );
 
       expect(
@@ -459,7 +487,7 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
       expect(all.items.every((t) => t.has_photo_spot)).toBe(true);
 
       const inGroup = await listAll({
-        group: 'modern',
+        group: MODERN,
         q: RUN,
         photo: true,
         limit: 100,
@@ -467,7 +495,7 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
       expect(idsOf(inGroup.items)).toEqual(
         idsOf(
           publicRows()
-            .filter((r) => r.has_photo_spot && r.styles.includes('modern'))
+            .filter((r) => r.has_photo_spot && r.styles.includes(MODERN))
             .sort(byListOrder),
         ),
       );
@@ -477,12 +505,10 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
       const all = await listAll({
         group: 'everything',
         q: RUN,
-        styleIds: ['ats', 'creative'],
+        styleIds: [ATS, CREATIVE],
       });
       const expected = publicRows()
-        .filter(
-          (r) => r.styles.includes('ats') || r.styles.includes('creative'),
-        )
+        .filter((r) => r.styles.includes(ATS) || r.styles.includes(CREATIVE))
         .sort(byListOrder);
       expect(idsOf(all.items)).toEqual(idsOf(expected));
     });
@@ -491,13 +517,13 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
       const all = await listAll({
         group: 'everything',
         q: RUN,
-        styleIds: ['modern'],
+        styleIds: [MODERN],
         photo: true,
         sort: 'oldest',
         limit: 10,
       });
       const expected = publicRows()
-        .filter((r) => r.has_photo_spot && r.styles.includes('modern'))
+        .filter((r) => r.has_photo_spot && r.styles.includes(MODERN))
         .sort(oldest);
       expect(all.total).toBe(expected.length);
       expect(idsOf(all.items)).toEqual(idsOf(expected));
@@ -523,8 +549,8 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
       }
       const counts = after.map((s) => s.count);
       expect(counts).toEqual([...counts].sort((a, b) => b - a));
-      expect(after.find((s) => s.id === 'modern')?.name).toBe(
-        styleNames.get('modern'),
+      expect(after.find((s) => s.id === MODERN)?.name).toBe(
+        styleNames.get(MODERN),
       );
     });
 
@@ -533,17 +559,350 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
       const forOther = await service.getStylesInUse(OTHER);
       const forMe = await service.getStylesInUse(ME);
       const modernMine = [...publicRows(), ...mine()].filter((r) =>
-        r.styles.includes('modern'),
+        r.styles.includes(MODERN),
       ).length;
       const modernOther = publicRows().filter((r) =>
-        r.styles.includes('modern'),
+        r.styles.includes(MODERN),
       ).length;
-      expect(countOf(forMe, 'modern') - countOf(stylesBefore, 'modern')).toBe(
+      expect(countOf(forMe, MODERN) - countOf(stylesBefore, MODERN)).toBe(
         modernMine,
       );
-      expect(
-        countOf(forOther, 'modern') - countOf(stylesBefore, 'modern'),
-      ).toBe(modernOther + 20);
+      expect(countOf(forOther, MODERN) - countOf(stylesBefore, MODERN)).toBe(
+        modernOther + 20,
+      );
+    });
+  });
+
+  describe('gallery rows', () => {
+    const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+    const ORDERS: Record<string, (a: Row, b: Row) => number> = {
+      newest: byListOrder,
+      oldest: (a, b) =>
+        a.created_at.getTime() - b.created_at.getTime() || cmp(a.id, b.id),
+      name_asc: (a, b) => cmp(a.name, b.name) || cmp(a.id, b.id),
+      name_desc: (a, b) => cmp(b.name, a.name) || cmp(a.id, b.id),
+    };
+    type Shape = { sort?: string; photo?: boolean; cards?: number };
+
+    /** The rows by=style must give: the biggest first, then by label. */
+    function expectedStyleRows(options: Shape & { styleIds?: string[] } = {}) {
+      const {
+        sort = 'newest',
+        photo = false,
+        cards = 6,
+        styleIds = ALL_STYLE_IDS,
+      } = options;
+      return STYLES.filter((style) => styleIds.includes(style.id))
+        .map((style) => {
+          const members = publicRows()
+            .filter(
+              (r) =>
+                (!photo || r.has_photo_spot) && r.styles.includes(style.id),
+            )
+            .sort(ORDERS[sort]);
+          return {
+            group: style.id,
+            label: styleNames.get(style.id)!,
+            total: members.length,
+            templateIds: idsOf(members.slice(0, cards)),
+          };
+        })
+        .filter((row) => row.total > 0)
+        .sort(
+          (a, b) =>
+            b.total - a.total || cmp(a.label, b.label) || cmp(a.group, b.group),
+        );
+    }
+
+    /** The rows by=photo must give. */
+    function expectedPhotoRows(options: Shape & { styleIds?: string[] } = {}) {
+      const {
+        sort = 'newest',
+        photo = false,
+        cards = 6,
+        styleIds = ALL_STYLE_IDS,
+      } = options;
+      const pool = publicRows().filter(
+        (r) =>
+          (!photo || r.has_photo_spot) &&
+          r.styles.some((style) => styleIds.includes(style)),
+      );
+      return [
+        { group: 'with-photo', label: 'With photo', spot: true },
+        { group: 'without-photo', label: 'Without photo', spot: false },
+      ]
+        .map(({ spot, ...row }) => {
+          const members = pool
+            .filter((r) => r.has_photo_spot === spot)
+            .sort(ORDERS[sort]);
+          return {
+            ...row,
+            total: members.length,
+            templateIds: idsOf(members.slice(0, cards)),
+          };
+        })
+        .filter((row) => row.total > 0);
+    }
+
+    /** The first page of a row's group in the list: the rows promise to match it. */
+    async function expectRowMatchesList(
+      row: { group: string; total: number; templateIds: string[] },
+      options: Shape & { styleIds?: string[] },
+    ) {
+      const { sort, photo, cards = 6, styleIds = ALL_STYLE_IDS } = options;
+      const page = await service.getTemplatesForUser(
+        ME,
+        1,
+        cards,
+        undefined,
+        styleIds,
+        row.group,
+        undefined,
+        { sort, photo },
+      );
+      expect(page.total).toBe(row.total);
+      expect(idsOf(page.data)).toEqual(row.templateIds);
+    }
+
+    const rowsOf = (
+      by: string,
+      options: Shape & {
+        offset?: number;
+        rows?: number;
+        styleIds?: string[];
+      } = {},
+    ) =>
+      service.getTemplateRows(by, {
+        styleIds: ALL_STYLE_IDS,
+        ...options,
+      });
+
+    it('gives one row per style, the biggest first, then by label, with the totals', async () => {
+      const answer = await rowsOf('style', { rows: 20 });
+
+      expect(answer.rows).toEqual(expectedStyleRows());
+      expect(answer.totalRows).toBe(STYLES.length);
+      expect(answer.nextOffset).toBeNull();
+      // Several styles tie on 125 templates: the label breaks it
+      const ties = answer.rows.filter((row) => row.total === 125);
+      expect(ties.length).toBeGreaterThan(1);
+      expect(ties.map((row) => row.label)).toEqual(
+        ties.map((row) => row.label).sort(),
+      );
+    });
+
+    it.each(['newest', 'oldest', 'name_asc', 'name_desc'])(
+      'lists the first 6 templates of each row in the %s order',
+      async (sort) => {
+        const answer = await rowsOf('style', { rows: 20, sort });
+
+        expect(answer.rows).toEqual(expectedStyleRows({ sort }));
+        expect(answer.rows.every((row) => row.templateIds.length === 6)).toBe(
+          true,
+        );
+      },
+    );
+
+    it.each(['newest', 'oldest', 'name_asc', 'name_desc'])(
+      'agrees with the list on every row of a batch in the %s order (the same total and first page)',
+      async (sort) => {
+        for (const cards of [3, 12]) {
+          const answer = await rowsOf('style', { rows: 20, cards, sort });
+          expect(answer.rows).toHaveLength(STYLES.length);
+          for (const row of answer.rows) {
+            await expectRowMatchesList(row, { sort, cards });
+          }
+        }
+      },
+    );
+
+    it('agrees with the list under the photo filter and a style filter', async () => {
+      const options = {
+        photo: true,
+        sort: 'name_desc',
+        cards: 5,
+        styleIds: [MODERN, MINIMAL, DARK],
+      };
+      const answer = await rowsOf('style', { rows: 20, ...options });
+
+      expect(answer.rows).toEqual(expectedStyleRows(options));
+      expect(answer.rows.map((row) => row.group).sort()).toEqual(
+        [DARK, MINIMAL, MODERN].sort(),
+      );
+      for (const row of answer.rows) {
+        await expectRowMatchesList(row, options);
+      }
+    });
+
+    it('lists each template once in templates, however many rows show it', async () => {
+      const answer = await rowsOf('style', { rows: 20, cards: 12 });
+
+      const shown = answer.rows.flatMap((row) => row.templateIds);
+      const unique = new Set(shown);
+      expect(unique.size).toBeLessThan(shown.length);
+      expect(idsOf(answer.templates)).toHaveLength(unique.size);
+      expect(new Set(idsOf(answer.templates))).toEqual(unique);
+      // A template with several styles sits in the rows of all of them
+      const counts = new Map<string, number>();
+      shown.forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1));
+      const multi = [...counts].find(([, n]) => n >= 3)?.[0];
+      expect(multi).toBeDefined();
+      expect(idsOf(answer.templates).filter((id) => id === multi)).toHaveLength(
+        1,
+      );
+    });
+
+    it('maps the templates like the list: styles, no groups, no style variables', async () => {
+      const answer = await rowsOf('style', { rows: 2, cards: 2 });
+
+      expect(answer.templates.length).toBeGreaterThan(0);
+      for (const template of answer.templates) {
+        const row = rows.find((r) => r.id === template.id)!;
+        expect([...(template.styleIds ?? [])].sort()).toEqual(
+          [...row.styles].sort(),
+        );
+        expect(template.styles.map((x) => x.id).sort()).toEqual(
+          [...row.styles].sort(),
+        );
+        expect(
+          template.styles.every((x) => x.name === styleNames.get(x.id)),
+        ).toBe(true);
+        expect(template).not.toHaveProperty('groups');
+        expect(template).not.toHaveProperty('style_variables');
+        expect(template.previewPageUrls).toEqual([]);
+      }
+    });
+
+    it('walks the batches to the end: offset, nextOffset and totalRows', async () => {
+      const walked: string[] = [];
+      const batches: number[] = [];
+      let offset: number | null = 0;
+      while (offset !== null) {
+        const answer: Awaited<ReturnType<typeof rowsOf>> = await rowsOf(
+          'style',
+          { offset, rows: 3 },
+        );
+        expect(answer.totalRows).toBe(STYLES.length);
+        batches.push(answer.rows.length);
+        walked.push(...answer.rows.map((row) => row.group));
+        const shown = new Set(answer.rows.flatMap((row) => row.templateIds));
+        expect(new Set(idsOf(answer.templates))).toEqual(shown);
+        offset = answer.nextOffset;
+        if (offset !== null) expect(offset).toBe(walked.length);
+      }
+
+      expect(batches).toEqual([3, 3, 1]);
+      expect(walked).toEqual(expectedStyleRows().map((row) => row.group));
+    });
+
+    it('gives no rows, no templates and no next offset past the end', async () => {
+      const answer = await rowsOf('style', { offset: 40, rows: 6 });
+
+      expect(answer).toEqual({
+        rows: [],
+        templates: [],
+        totalRows: STYLES.length,
+        nextOffset: null,
+      });
+    });
+
+    it('has no next offset when the last batch ends exactly at the last row', async () => {
+      const last = await rowsOf('style', { offset: 4, rows: 3 });
+      expect(last.rows).toHaveLength(3);
+      expect(last.nextOffset).toBeNull();
+      const exact = await rowsOf('style', { offset: 0, rows: 7 });
+      expect(exact.nextOffset).toBeNull();
+      const short = await rowsOf('style', { offset: 0, rows: 6 });
+      expect(short.nextOffset).toBe(6);
+    });
+
+    it('gives with-photo then without-photo for by=photo, with the totals and the first templates', async () => {
+      for (const sort of ['newest', 'oldest', 'name_asc', 'name_desc']) {
+        const answer = await rowsOf('photo', { sort, cards: 4 });
+
+        expect(answer.rows).toEqual(expectedPhotoRows({ sort, cards: 4 }));
+        expect(answer.rows.map((row) => row.group)).toEqual([
+          'with-photo',
+          'without-photo',
+        ]);
+        expect(answer.totalRows).toBe(2);
+        expect(answer.nextOffset).toBeNull();
+        for (const row of answer.rows) {
+          await expectRowMatchesList(row, { sort, cards: 4 });
+        }
+      }
+    });
+
+    it('leaves out the without-photo row under photo=true, and narrows by=photo to the styles asked', async () => {
+      const onlyPhoto = await rowsOf('photo', { photo: true });
+      expect(onlyPhoto.rows).toEqual(expectedPhotoRows({ photo: true }));
+      expect(onlyPhoto.rows.map((row) => row.group)).toEqual(['with-photo']);
+      expect(onlyPhoto.totalRows).toBe(1);
+
+      const narrowed = await rowsOf('photo', { styleIds: [THREE_D] });
+      expect(narrowed.rows).toEqual(expectedPhotoRows({ styleIds: [THREE_D] }));
+      expect(narrowed.rows.length).toBeGreaterThan(0);
+      for (const row of narrowed.rows) {
+        await expectRowMatchesList(row, { styleIds: [THREE_D] });
+      }
+    });
+
+    it('pages by=photo: one row a batch', async () => {
+      const first = await rowsOf('photo', { offset: 0, rows: 1, cards: 2 });
+      expect(first.rows.map((row) => row.group)).toEqual(['with-photo']);
+      expect(first.nextOffset).toBe(1);
+      const second = await rowsOf('photo', { offset: 1, rows: 1, cards: 2 });
+      expect(second.rows.map((row) => row.group)).toEqual(['without-photo']);
+      expect(second.nextOffset).toBeNull();
+      expect(second.totalRows).toBe(2);
+    });
+
+    it('counts the photo filter in the style rows', async () => {
+      const answer = await rowsOf('style', { rows: 20, photo: true });
+
+      expect(answer.rows).toEqual(expectedStyleRows({ photo: true }));
+      expect(answer.rows.every((row) => row.total < 125)).toBe(true);
+    });
+
+    it('never counts or shows a private template, the own ones and those of another user included', async () => {
+      const privateIds = new Set([...mine(), ...others()].map((r) => r.id));
+      for (const sort of ['newest', 'oldest']) {
+        for (const by of ['style', 'photo']) {
+          const answer = await rowsOf(by, { rows: 20, cards: 12, sort });
+          expect(idsOf(answer.templates).some((id) => privateIds.has(id))).toBe(
+            false,
+          );
+          expect(answer.templates.every((t) => t.is_public)).toBe(true);
+        }
+      }
+      // Both private groups have modern templates, yet the row counts the public ones only
+      const modern = (await rowsOf('style', { rows: 20 })).rows.find(
+        (row) => row.group === MODERN,
+      );
+      expect(modern?.total).toBe(
+        publicRows().filter((r) => r.styles.includes(MODERN)).length,
+      );
+    });
+
+    it('runs the same number of raw queries for a batch of one row as for a batch of seven', async () => {
+      const spy = jest.spyOn(prisma, '$queryRaw');
+      try {
+        await rowsOf('style', { rows: 1 });
+        const forOne = spy.mock.calls.length;
+        spy.mockClear();
+        await rowsOf('style', { rows: 20, cards: 12 });
+        expect(spy.mock.calls.length).toBe(forOne);
+        expect(forOne).toBe(2);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('refuses an unknown grouping and an unknown sort', async () => {
+      await expect(rowsOf('color')).rejects.toThrow(/Unknown template rows/);
+      await expect(rowsOf('style', { sort: 'random' })).rejects.toThrow(
+        /Unknown template sort/,
+      );
     });
   });
 });

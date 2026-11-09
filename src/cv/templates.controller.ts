@@ -23,7 +23,7 @@ import {
   CreateTemplateDto,
   UpdateTemplateDto,
   PaginatedTemplatesDto,
-  TemplateGroupDto,
+  TemplateRowsDto,
   TemplateStyleInUseDto,
   ComposedTemplateDto,
   RenderTemplateDto,
@@ -113,7 +113,7 @@ export class TemplatesController {
     required: false,
     type: String,
     description:
-      'A gallery group (see GET /templates/groups): lists public templates only. `yours` lists your own, `everything` every public one. Without it: your own and the public ones.',
+      '`yours` (your own), `everything` (every public one), `with-photo` / `without-photo` (public ones with or without a photo spot), or a style id (public ones with that style). Without it: your own and the public ones.',
   })
   @ApiQuery({
     name: 'q',
@@ -193,18 +193,97 @@ export class TemplatesController {
     return this.templatesService.getStylesInUse(req.user.auth0_user_id);
   }
 
-  // Declared before ':templateId', which would take "groups" for an id
-  @Get('groups')
+  // Declared before ':templateId', which would take "rows" for an id
+  @Get('rows')
   @ApiOperation({
-    summary: 'The gallery groups: ids and labels for the filter chips',
+    summary:
+      'A batch of the gallery rows (one per style, or with and without photo) with their first templates',
+  })
+  @ApiQuery({
+    name: 'by',
+    required: true,
+    type: String,
+    enum: ['style', 'photo'],
+    description:
+      '`style`: one row per style, the biggest first. `photo`: with and without photo.',
+  })
+  @ApiQuery({
+    name: 'offset',
+    required: false,
+    type: Number,
+    description: 'The first row of the batch (default 0)',
+    example: 0,
+  })
+  @ApiQuery({
+    name: 'rows',
+    required: false,
+    type: Number,
+    description: 'Rows in the batch, 1 to 20 (default 6)',
+    example: 6,
+  })
+  @ApiQuery({
+    name: 'cards',
+    required: false,
+    type: Number,
+    description: 'Templates in each row, 1 to 12 (default 6)',
+    example: 6,
+  })
+  @ApiQuery({
+    name: 'sort',
+    required: false,
+    type: String,
+    enum: ['newest', 'oldest', 'name_asc', 'name_desc'],
+    description:
+      'Order of the templates in a row (default newest); anything else is 400',
+  })
+  @ApiQuery({
+    name: 'photo',
+    required: false,
+    type: Boolean,
+    description: 'true counts only templates with a photo spot',
+  })
+  @ApiQuery({
+    name: 'styleId',
+    required: false,
+    type: String,
+    description:
+      'Narrow to these styles (repeatable): only their rows, or only templates with any of them',
   })
   @ApiResponse({
     status: HttpStatus.OK,
-    description: 'Returns the groups.',
-    type: [TemplateGroupDto],
+    description: 'Returns the batch of rows and the templates they show.',
+    type: TemplateRowsDto,
   })
-  getTemplateGroups(): TemplateGroupDto[] {
-    return this.templatesService.getTemplateGroups();
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Unknown by or sort.',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Authentication required.',
+  })
+  getTemplateRows(
+    @Query('by') by: string,
+    @Query('offset', new DefaultValuePipe(0), ParseIntPipe) offset: number,
+    @Query('rows', new DefaultValuePipe(6), ParseIntPipe) rows: number,
+    @Query('cards', new DefaultValuePipe(6), ParseIntPipe) cards: number,
+    @Query('sort') sort?: string,
+    @Query('photo') photo?: string,
+    @Query('styleId') styleIds?: string | string[],
+  ): Promise<TemplateRowsDto> {
+    const normalizedStyleIds = Array.isArray(styleIds)
+      ? styleIds
+      : styleIds
+        ? [styleIds]
+        : undefined;
+    return this.templatesService.getTemplateRows(by, {
+      offset,
+      rows,
+      cards,
+      sort: sort || undefined,
+      photo: photo === 'true',
+      styleIds: normalizedStyleIds,
+    });
   }
 
   @Get(':templateId')

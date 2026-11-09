@@ -1,65 +1,39 @@
 import {
   EVERYTHING_GROUP,
-  TEMPLATE_GROUPS,
+  WITHOUT_PHOTO_GROUP,
+  WITH_PHOTO_GROUP,
   YOURS_GROUP,
   groupWhere,
-  groupsOfTemplate,
-  isKnownTemplateGroup,
+  isTemplateGroup,
   isTemplateSort,
   searchWhere,
   templateOrderBy,
 } from './template-groups';
 
 describe('template groups', () => {
-  it('lists ats, classic, modern, creative and photo, in that order', () => {
-    expect(TEMPLATE_GROUPS.map((g) => g.id)).toEqual([
-      'ats',
-      'classic',
-      'modern',
-      'creative',
-      'photo',
-    ]);
-    expect(TEMPLATE_GROUPS.every((g) => g.label.length > 0)).toBe(true);
-  });
-
-  describe('groupsOfTemplate', () => {
-    it('is every group a template has a style or a photo spot for', () => {
-      expect(
-        groupsOfTemplate({
-          styleIds: ['clean', 'modern', 'ats'],
-          has_photo_spot: false,
-        }),
-      ).toEqual(['ats', 'modern']);
-      expect(
-        groupsOfTemplate({ styleIds: ['geometric'], has_photo_spot: true }),
-      ).toEqual(['photo']);
-      expect(
-        groupsOfTemplate({ styleIds: ['creative'], has_photo_spot: true }),
-      ).toEqual(['creative', 'photo']);
-    });
-
-    it('is none for a template with no style and no photo spot', () => {
-      expect(
-        groupsOfTemplate({ styleIds: ['simple'], has_photo_spot: false }),
-      ).toEqual([]);
-      expect(groupsOfTemplate({ styleIds: [], has_photo_spot: false })).toEqual(
-        [],
-      );
-    });
-  });
-
   describe('groupWhere', () => {
-    it('lists public templates only for a style group', () => {
+    it('lists public templates with that style for a style id', () => {
       expect(groupWhere('ats', 'u1')).toEqual({
         is_public: true,
-        styleRelations: { some: { style_id: { in: ['ats'] } } },
+        styleRelations: { some: { style_id: 'ats' } },
+      });
+      expect(groupWhere('black-and-white', 'u1')).toEqual({
+        is_public: true,
+        styleRelations: { some: { style_id: 'black-and-white' } },
       });
     });
 
-    it('lists public templates with a photo spot for photo', () => {
-      expect(groupWhere('photo', 'u1')).toEqual({
+    it('lists public templates with a photo spot for with-photo', () => {
+      expect(groupWhere(WITH_PHOTO_GROUP, 'u1')).toEqual({
         is_public: true,
         has_photo_spot: true,
+      });
+    });
+
+    it('lists public templates without a photo spot for without-photo', () => {
+      expect(groupWhere(WITHOUT_PHOTO_GROUP, 'u1')).toEqual({
+        is_public: true,
+        has_photo_spot: false,
       });
     });
 
@@ -96,12 +70,40 @@ describe('template groups', () => {
     expect(contains).toBe('50\\%\\_a\\\\b');
   });
 
-  it('knows the groups, yours and everything', () => {
-    for (const id of ['ats', 'photo', 'yours', 'everything']) {
-      expect(isKnownTemplateGroup(id)).toBe(true);
-    }
-    expect(isKnownTemplateGroup('nope')).toBe(false);
-    expect(isKnownTemplateGroup('')).toBe(false);
+  describe('isTemplateGroup', () => {
+    it('knows yours, everything, with-photo and without-photo', () => {
+      for (const id of [
+        YOURS_GROUP,
+        EVERYTHING_GROUP,
+        WITH_PHOTO_GROUP,
+        WITHOUT_PHOTO_GROUP,
+      ]) {
+        expect(isTemplateGroup(id)).toBe(true);
+      }
+    });
+
+    it('knows a style id, whether or not a template has it', () => {
+      for (const id of ['modern', '3d', 'black-and-white', 'art-deco']) {
+        expect(isTemplateGroup(id)).toBe(true);
+      }
+    });
+
+    it('refuses what is no style id', () => {
+      for (const id of [
+        '',
+        'Bad Group!',
+        'Modern',
+        'two words',
+        '-lead',
+        'trail-',
+        'dou--ble',
+        'under_score',
+        'a'.repeat(101),
+      ]) {
+        expect(isTemplateGroup(id)).toBe(false);
+      }
+      expect(isTemplateGroup('a'.repeat(100))).toBe(true);
+    });
   });
 
   describe('sorts', () => {

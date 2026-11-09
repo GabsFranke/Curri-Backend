@@ -34,7 +34,10 @@ describe('TemplatesController gallery list (HTTP)', () => {
 
   let app: INestApplication;
   let service: Record<
-    'getTemplatesForUser' | 'getStylesInUse' | 'getTemplateById',
+    | 'getTemplatesForUser'
+    | 'getStylesInUse'
+    | 'getTemplateById'
+    | 'getTemplateRows',
     jest.Mock
   >;
 
@@ -45,6 +48,12 @@ describe('TemplatesController gallery list (HTTP)', () => {
         .fn()
         .mockResolvedValue([{ id: 'modern', name: 'Modern', count: 3 }]),
       getTemplateById: jest.fn(),
+      getTemplateRows: jest.fn().mockResolvedValue({
+        rows: [],
+        templates: [],
+        totalRows: 0,
+        nextOffset: null,
+      }),
     };
     const moduleRef = await Test.createTestingModule({
       controllers: [TemplatesController],
@@ -107,6 +116,44 @@ describe('TemplatesController gallery list (HTTP)', () => {
       'cv',
       { sort: 'name_desc', photo: true },
     );
+  });
+
+  it('reads rows as its own route, with the defaults and every repeated styleId', async () => {
+    const response = await request(app.getHttpServer())
+      .get(
+        '/templates/rows?by=style&sort=name_asc&photo=true&styleId=modern&styleId=ats',
+      )
+      .set(auth)
+      .expect(200);
+
+    expect(response.body.nextOffset).toBeNull();
+    expect(service.getTemplateRows).toHaveBeenCalledWith('style', {
+      offset: 0,
+      rows: 6,
+      cards: 6,
+      sort: 'name_asc',
+      photo: true,
+      styleIds: ['modern', 'ats'],
+    });
+    expect(service.getTemplateById).not.toHaveBeenCalled();
+  });
+
+  it('takes the rows numbers from the query', async () => {
+    await request(app.getHttpServer())
+      .get('/templates/rows?by=photo&offset=12&rows=3&cards=2')
+      .set(auth)
+      .expect(200);
+    expect(service.getTemplateRows).toHaveBeenCalledWith(
+      'photo',
+      expect.objectContaining({ offset: 12, rows: 3, cards: 2 }),
+    );
+  });
+
+  it('asks for a login on rows', async () => {
+    await request(app.getHttpServer())
+      .get('/templates/rows?by=style')
+      .expect(401);
+    expect(service.getTemplateRows).not.toHaveBeenCalled();
   });
 
   it('takes a single styleId as a list of one', async () => {
