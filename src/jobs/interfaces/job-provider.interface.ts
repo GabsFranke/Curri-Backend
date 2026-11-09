@@ -104,9 +104,11 @@ export interface ProviderListingTerms {
    */
   attributionName: string | null;
   /**
-   * true only when the terms allow passing postings on. Otherwise (the
-   * default, for a source no provider describes too) their public pages
-   * get no JobPosting structured data and are not indexed.
+   * true only when the terms allow passing postings on, or say nothing
+   * about it: their public pages may be indexed and carry JobPosting
+   * structured data (the frontend also asks for a complete description and
+   * an open job). Otherwise (the default, for a source no provider
+   * describes too) they get neither.
    */
   syndicationAllowed: boolean;
 }
@@ -153,8 +155,11 @@ export interface JobProvider {
 
   /**
    * true when the provider's terms allow syndicating its postings (for
-   * example to Google Jobs). Default false: only an explicit true allows
-   * it, so a provider that forgets the trait fails closed.
+   * example to Google Jobs) or are silent on it; false when they forbid it,
+   * or the postings are other sites' content whose terms do (the terms
+   * checked are in `job-apis/`, 2026-11-08). Default false: only an
+   * explicit true allows it, so a provider that forgets the trait fails
+   * closed.
    */
   readonly syndicationAllowed?: boolean;
 

@@ -1,7 +1,9 @@
 import {
   Controller,
+  ForbiddenException,
   Get,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Query,
   Req,
@@ -9,6 +11,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -20,6 +23,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
+import { SkipThrottleForSsr } from '../../common/guards/throttle.guard';
 import { FeedFacetsResponseDto } from '../dashboard/feed/dto/feed.dto';
 import { SalaryOptionsResponseDto } from '../dashboard/feed/dto/salary-options.dto';
 import { boardSearchClientOf } from '../shared/services/search-client.util';
@@ -30,16 +34,25 @@ import {
   JobBoardPostingResponseDto,
   JobBoardSalaryOptionsQueryDto,
   JobBoardSearchStateDto,
+  JobBoardSitemapPageResponseDto,
+  JobBoardSitemapResponseDto,
   JobBoardStatsResponseDto,
 } from './dto/job-board-query.dto';
 import { JobBoardFeedService } from './job-board-feed.service';
+import {
+  JobBoardSitemapService,
+  SITEMAP_MAX_URLS,
+} from './job-board-sitemap.service';
 import { JobBoardStatsService } from './job-board-stats.service';
 import {
   PUBLIC_DETAIL_CACHE_CONTROL,
   PUBLIC_SEARCH_CACHE_CONTROL,
   PUBLIC_SEARCH_INCOMPLETE_CACHE_CONTROL,
 } from './public-jobs.controller';
-import { PUBLIC_JOBS_THROTTLE } from './public-throttle.util';
+import {
+  isTrustedSsrRequest,
+  PUBLIC_JOBS_THROTTLE,
+} from './public-throttle.util';
 
 /**
  * Cache-Control of the board stats: the numbers change at most every 30
@@ -49,14 +62,32 @@ export const BOARD_STATS_CACHE_CONTROL =
   'public, max-age=300, s-maxage=600, stale-while-revalidate=1800';
 
 /**
+ * Cache-Control of the sitemap routes: only the SSR server may read them,
+ * so no shared cache may keep an answer to give anyone else.
+ */
+export const SITEMAP_CACHE_CONTROL = 'private, max-age=300';
+
+/** Refuses a sitemap read that is not from the Next.js SSR server. */
+function assertSsrRequest(req: Request): void {
+  if (!isTrustedSsrRequest(req)) {
+    throw new ForbiddenException('The sitemap is read by the site only.');
+  }
+}
+
+/**
  * The public job board for visitors with no account, under `job-board`:
  * the dashboard's feed routes (`feed`, `feed/facets`, `salary-options`,
  * `postings/:postingId`) over the whole catalog, with no user state, and
- * the board's numbers (`stats`). A prefix of its own, since
+ * the board's numbers (`stats`), and the job pages of the XML sitemap
+ * (`sitemap`, `sitemap/:page`). A prefix of its own, since
  * `GET jobs/:source/:jobId` would also match `jobs/feed/facets`.
  *
  * Rate limit: {@link PUBLIC_JOBS_THROTTLE} (60 a minute per tracked
- * client, per route). Cache-Control is set only on successful responses:
+ * client, per route). The sitemap routes answer the Next.js SSR server
+ * only (a valid `x-curri-ssr-key`, else 403), unthrottled
+ * ({@link SkipThrottleForSsr}): it builds every sitemap page from its one
+ * address, and each page is a large read. Cache-Control is set only on
+ * successful responses:
  * `no-store` while a search still asks job sites (the page polls), brief
  * when it is degraded or unavailable, else the public search caching.
  *
@@ -73,6 +104,7 @@ export class JobBoardController {
   constructor(
     private readonly board: JobBoardFeedService,
     private readonly boardStats: JobBoardStatsService,
+    private readonly sitemap: JobBoardSitemapService,
   ) {}
 
   @Get('stats')
@@ -91,6 +123,48 @@ export class JobBoardController {
     const stats = await this.boardStats.stats();
     res.setHeader('Cache-Control', BOARD_STATS_CACHE_CONTROL);
     return stats;
+  }
+
+  @Get('sitemap')
+  @SkipThrottleForSsr()
+  @ApiOperation({
+    summary:
+      'How many job pages the XML sitemap lists (indexable postings: syndication allowed, full text, open, posted at most 90 days ago or undated), and how many per sitemap page',
+  })
+  @ApiOkResponse({ type: JobBoardSitemapResponseDto })
+  @ApiForbiddenResponse({ description: 'Not the SSR server (no valid key)' })
+  async getSitemap(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<JobBoardSitemapResponseDto> {
+    assertSsrRequest(req);
+    const summary = await this.sitemap.summary();
+    res.setHeader('Cache-Control', SITEMAP_CACHE_CONTROL);
+    return summary;
+  }
+
+  @Get('sitemap/:page')
+  @SkipThrottleForSsr()
+  @ApiOperation({
+    summary: `One page of the XML sitemap's job pages, by posting id (at most ${SITEMAP_MAX_URLS})`,
+  })
+  @ApiParam({
+    name: 'page',
+    schema: { type: 'integer', minimum: 0 },
+    description: 'From 0; a page past the last has no job pages',
+  })
+  @ApiOkResponse({ type: JobBoardSitemapPageResponseDto })
+  @ApiBadRequestResponse({ description: 'page is not a whole number' })
+  @ApiForbiddenResponse({ description: 'Not the SSR server (no valid key)' })
+  async getSitemapPage(
+    @Param('page', ParseIntPipe) page: number,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<JobBoardSitemapPageResponseDto> {
+    assertSsrRequest(req);
+    const urls = await this.sitemap.page(page);
+    res.setHeader('Cache-Control', SITEMAP_CACHE_CONTROL);
+    return urls;
   }
 
   @Get('feed')

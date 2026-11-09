@@ -217,7 +217,9 @@ const buildSky = (THREE, o) => {
 export default {
   cover: {
     width: 1654,
-    height: 914,
+    // As tall as layout.sizing.landscape_height, at the same pixels per mm as the width
+    height: ({ variables }) =>
+      clamp(Math.round((settings(variables).landscapeH * 1654) / PAGE_W), 16, 2400),
     format: 'jpeg',
     as: 'img',
     draw({ THREE, variables }) {

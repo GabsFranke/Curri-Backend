@@ -23,7 +23,7 @@ import { TemplatesService } from 'src/cv/templates.service';
 import { ThumbnailDebounceService } from 'src/cv/thumbnail-debounce.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { LoggerService } from 'src/logger/logger.service';
-import type { ThinkingLevel } from 'src/models-config/types';
+import type { ModelGroup, ThinkingLevel } from 'src/models-config/types';
 import { ProfileVersionService } from 'src/profile-data/profile-version.service';
 import { ProfileSemanticSearchService } from 'src/profile-data/services/profile-semantic-search.service';
 import { TodoService } from 'src/task-management/services/todo.service';
@@ -67,7 +67,7 @@ export interface CurriAgentOptions {
   userId: string;
   sessionId: string;
   taskId?: string;
-  modelGroup: 'quality' | 'fast';
+  modelGroup: ModelGroup;
   provider?: string;
   emitUiAction?: (action: UiActionDto) => void;
   /**

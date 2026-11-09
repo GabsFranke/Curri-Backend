@@ -581,6 +581,8 @@ describe('JobFeedService', () => {
             auth0_user_id: USER,
             // Pasted postings are not Jobs For You jobs.
             posting: { source: { not: 'manual' } },
+            // Still in the newest run: a copy it took out of itself is not new.
+            last_run_id: 'run-1',
             first_found_at: { gte: startedAt },
             seen_at: null,
             hidden_at: null,

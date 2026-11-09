@@ -151,7 +151,7 @@ describe('TemplatesService images', () => {
       expect(data.map((d) => d.preview_image_url)).toEqual([null, null, null]);
     });
 
-    it('lists the styles, the groups and no style variables', async () => {
+    it('lists the styles and no style variables', async () => {
       const { service, repository } = build();
       repository.findTemplatesForUser.mockResolvedValue({
         templates: [
@@ -173,7 +173,7 @@ describe('TemplatesService images', () => {
         { id: 'ats', name: 'ATS' },
         { id: 'modern', name: 'Modern' },
       ]);
-      expect(data[0].groups).toEqual(['ats', 'modern', 'photo']);
+      expect(data[0]).not.toHaveProperty('groups');
       expect(data[0]).not.toHaveProperty('style_variables');
     });
 
@@ -198,7 +198,14 @@ describe('TemplatesService images', () => {
       );
       expect(result).toMatchObject({ limit: 100, page: 2, totalPages: 3 });
       await expect(
-        service.getTemplatesForUser(USER, 1, 10, undefined, undefined, 'nope'),
+        service.getTemplatesForUser(
+          USER,
+          1,
+          10,
+          undefined,
+          undefined,
+          'Bad Group!',
+        ),
       ).rejects.toThrow(BadRequestException);
     });
 
@@ -246,7 +253,7 @@ describe('TemplatesService images', () => {
   });
 
   describe('getTemplateById', () => {
-    it('carries the groups, styles and image URLs', async () => {
+    it('carries the styles and image URLs', async () => {
       const { service, prisma } = build();
       prisma.template.findUnique.mockResolvedValue({
         ...row(),
@@ -259,7 +266,7 @@ describe('TemplatesService images', () => {
       const dto = await service.getTemplateById('t1');
 
       expect(dto.style_variables).toEqual({ a: 1 });
-      expect(dto.groups).toEqual(['ats']);
+      expect(dto).not.toHaveProperty('groups');
       expect(dto.styles).toEqual([{ id: 'ats', name: 'ATS' }]);
       expect(dto.thumbnailUrl).toBe(`cached ${CARD}`);
       expect(dto.previewPageUrls).toHaveLength(2);

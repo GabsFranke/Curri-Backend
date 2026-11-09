@@ -12,7 +12,7 @@ import { randomUUID } from 'crypto';
 import { TodoService } from 'src/task-management/services/todo.service';
 import { ChatService } from 'src/chat/chat.service';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
-import type { ThinkingLevel } from 'src/models-config/types';
+import type { ModelGroup, ThinkingLevel } from 'src/models-config/types';
 import { TokenUsage } from 'src/billing/dto/token-usage.dto';
 import { AgentUsageBillingService } from '../curri/billing/agent-usage-billing';
 import { CurriAgentService } from '../curri/curri-agent.service';
@@ -44,7 +44,7 @@ export class AgentStreamingService {
     initialState: Record<string, unknown>,
     signal: AbortSignal,
     taskId: string,
-    modelGroup: 'quality' | 'fast',
+    modelGroup: ModelGroup,
     provider?: string,
     modelName?: string,
     maxOutputTokens?: number,

@@ -36,10 +36,6 @@ export const BEDROCK_CLAUDE_HAIKU_5_5: ModelDefinition = {
   ],
   metadata: {
     name: 'Claude Haiku',
-    description: 'Fast and efficient for everyday tasks',
-    costLabel: 'Moderate',
-    isRecommended: false,
-    useFor: 'Quick responses and routine tasks',
     maxContextLength: 200000,
     maxOutputTokens: 128000,
     supportsMedia: true,
@@ -62,10 +58,6 @@ export const BEDROCK_CLAUDE_SONNET_5_5: ModelDefinition = {
   },
   metadata: {
     name: 'Claude Sonnet',
-    description: 'Balanced intelligence and performance',
-    costLabel: 'Premium',
-    isRecommended: true,
-    useFor: 'Complex reasoning and content generation',
     maxContextLength: 200000,
     maxOutputTokens: 128000,
     supportsMedia: true,
@@ -76,11 +68,41 @@ export const BEDROCK_CLAUDE_SONNET_5_5: ModelDefinition = {
   },
 };
 
+// Opus 5.5 is the Best level. Its prices are Anthropic's list prices plus the
+// 10% Bedrock charges for regional and multi-region endpoints, checked
+// 2026-11-08 at platform.claude.com/docs/en/about-claude/pricing. Cache reads
+// are 0.05x the input price, like Sonnet 5.5. Opus 5.5 cannot turn thinking
+// off (`disabled` and `between_tools` are rejected), so it has no 'off' level.
+export const BEDROCK_CLAUDE_OPUS_5_5: ModelDefinition = {
+  id: 'us.anthropic.claude-opus-5-5',
+  cost: {
+    promptTokensPerDollar: 227273, // $4.40 / 1M ($4 list)
+    completionTokensPerDollar: 45455, // $22 / 1M ($20 list)
+    cacheReadTokensPerDollar: 4545455, // $0.22 / 1M ($0.20 list)
+    cacheWriteTokensPerDollar: 181818, // $5.50 / 1M ($5 list)
+  },
+  metadata: {
+    name: 'Claude Opus',
+    maxContextLength: 200000,
+    maxOutputTokens: 128000,
+    supportsMedia: true,
+    thinking: {
+      levels: ['low', 'medium', 'high', 'xhigh', 'max'],
+      default: 'high',
+    },
+  },
+};
+
 export const BEDROCK_SETTINGS = createProviderSettings({
   providerName: 'AWS Bedrock',
-  models: [BEDROCK_CLAUDE_HAIKU_5_5, BEDROCK_CLAUDE_SONNET_5_5],
+  models: [
+    BEDROCK_CLAUDE_HAIKU_5_5,
+    BEDROCK_CLAUDE_SONNET_5_5,
+    BEDROCK_CLAUDE_OPUS_5_5,
+  ],
   defaultFast: BEDROCK_CLAUDE_HAIKU_5_5.id,
   defaultQuality: BEDROCK_CLAUDE_SONNET_5_5.id,
+  defaultBest: BEDROCK_CLAUDE_OPUS_5_5.id,
 });
 
 export const BedrockAdapter: ProviderAdapter = {
@@ -102,11 +124,14 @@ export const BedrockAdapter: ProviderAdapter = {
       process.env.BEDROCK_FAST_MODEL_NAME || BEDROCK_SETTINGS.models.fast;
     const qualityModel =
       process.env.BEDROCK_QUALITY_MODEL_NAME || BEDROCK_SETTINGS.models.quality;
+    const bestModel =
+      process.env.BEDROCK_BEST_MODEL_NAME || BEDROCK_SETTINGS.models.best;
 
     return {
       models: {
         fast: fastModel,
         quality: qualityModel,
+        ...(bestModel && { best: bestModel }),
       },
     };
   },
@@ -116,7 +141,7 @@ export const BedrockAdapter: ProviderAdapter = {
     const config = BedrockAdapter.getConfig();
     if (!config) return {};
 
-    const costs = {
+    const costs: LlmProviderCosts = {
       [config.models.fast]: resolveProviderCost(
         BEDROCK_SETTINGS,
         config.models.fast,
@@ -126,6 +151,12 @@ export const BedrockAdapter: ProviderAdapter = {
         config.models.quality,
       ),
     };
+    if (config.models.best) {
+      costs[config.models.best] = resolveProviderCost(
+        BEDROCK_SETTINGS,
+        config.models.best,
+      );
+    }
     return costs;
   },
 };

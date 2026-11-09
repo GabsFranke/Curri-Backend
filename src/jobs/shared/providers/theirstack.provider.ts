@@ -254,8 +254,12 @@ export function markdownToText(markdown: string): string {
  * salaries, a seniority and employment statuses. `hiring_team` (people's
  * names and profiles) is never read.
  *
- * Its jobs are mostly other boards' postings (Indeed and LinkedIn in a
- * live search), hence `syndicationAllowed: false`.
+ * Its terms (§4.3) allow publishing job postings "on publicly indexable
+ * pages, including for search engine optimization (SEO) purposes", hence
+ * `syndicationAllowed: true`. Its jobs are mostly other boards' postings
+ * (Indeed and LinkedIn in a live search), and claims from those sites are
+ * ours (§8.4); if Curri stops using TheirStack, the pages built from its
+ * data must come down (§4.10). Checked 2026-11-08, `job-apis/`.
  *
  * Credits: there is no limit of our own; running out pauses the source
  * through its {@link ProviderAllowance} (`canSearch` is false meanwhile,
@@ -294,7 +298,7 @@ export function markdownToText(markdown: string): string {
 @Injectable()
 export class TheirStackProvider implements JobProvider {
   readonly source = THEIRSTACK_SOURCE;
-  readonly syndicationAllowed = false;
+  readonly syndicationAllowed = true;
   /** Every job returned costs a credit: dashboard runs only. */
   readonly publicBoard = false;
   readonly metered = true;

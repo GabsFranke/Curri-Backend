@@ -1,0 +1,39 @@
+.skills-summary {
+    margin-bottom: var(--layout-margins-item-part-top);
+}
+
+.skill-category {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.skill-category + .skill-category {
+    margin-top: var(--layout-margins-skill-category);
+}
+
+.category-title {
+    flex: none;
+    width: var(--layout-sizing-skill-category-width);
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-item-subtitle);
+    font-weight: var(--typography-font-weight-item-title);
+    line-height: var(--typography-line-spacing-headings);
+    color: var(--colors-text-headings);
+}
+
+.skill-list {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.skill {
+    display: inline-block;
+    margin-right: var(--layout-spacing-separator-gap);
+}
+
+.skill:not(:last-child)::after {
+    content: "/";
+    padding-left: var(--layout-spacing-separator-gap);
+    color: var(--colors-theme-accent);
+}

@@ -14,10 +14,6 @@ export const GEMINI_FLASH: ModelDefinition = {
   },
   metadata: {
     name: 'Gemini Flash',
-    description: 'Quick processing with excellent value',
-    costLabel: 'Very Cheap',
-    isRecommended: false,
-    useFor: 'Budget-friendly quick tasks and high-volume processing',
     maxContextLength: 200000,
     maxOutputTokens: 16384,
     supportsMedia: true,
@@ -40,10 +36,6 @@ export const GEMINI_PRO: ModelDefinition = {
   ],
   metadata: {
     name: 'Gemini Pro',
-    description: 'Advanced reasoning with tiered pricing',
-    costLabel: 'Moderate',
-    isRecommended: false,
-    useFor: 'Balanced performance for complex reasoning tasks',
     maxContextLength: 200000,
     maxOutputTokens: 16384,
     supportsMedia: true,

@@ -1,6 +1,7 @@
-import type { BakedScenes } from './scene-bake.service';
+import type { BakedScenes } from './scene-bake-result.util';
 
-const DATA_IMAGE = /^data:image\/(png|jpeg);base64,/;
+// A full match, so nothing but a clean data URL is ever written into an attribute
+const DATA_IMAGE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 /**
  * Puts each baked picture into the element marked data-scene="<name>". An

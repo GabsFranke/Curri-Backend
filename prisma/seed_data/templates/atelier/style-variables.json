@@ -1,0 +1,165 @@
+{
+  "scene": {
+    "gold": {
+      "color": "#C49A55",
+      "highlight": "#FBEBC4",
+      "ring_tilt": 66,
+      "ring_thickness": "2.4mm"
+    },
+    "pearls": {
+      "color": "#F2EADD",
+      "count": 9,
+      "main_size": "14mm",
+      "sheen_color": "#C7B6DC"
+    },
+    "strand": {
+      "drape": "3mm",
+      "pearls": 19
+    },
+    "backdrop": {
+      "top_color": "#0A0F1E",
+      "glow_color": "#C9A46A",
+      "orbit_lines": "40%",
+      "glow_strength": "22%"
+    },
+    "stardust": {
+      "color": "#E8C98A",
+      "count": 48
+    },
+    "sculpture": {
+      "size": "100%",
+      "turn": 16,
+      "position_x": "77%",
+      "position_y": "50%"
+    }
+  },
+  "colors": {
+    "text": {
+      "body": "#2B2F3A",
+      "accent": "#87622D",
+      "subtle": "#666A74",
+      "on_band": "#F8F2E7",
+      "headings": "#161C2E",
+      "role_on_band": "#DDBF86"
+    },
+    "theme": {
+      "gold": "#B48E52",
+      "line": "#DCCDB0",
+      "spine": "#D8C6A4",
+      "marker_fill": "#FBF8F3"
+    },
+    "background": {
+      "band": "#151B2E",
+      "page": "#FBF8F3"
+    }
+  },
+  "layout": {
+    "grid": {
+      "band_height": "64mm",
+      "foot_bottom": "5mm",
+      "gutter_width": "32mm",
+      "language_columns": "4"
+    },
+    "page": {
+      "margin_top": "0mm",
+      "margin_left": "0mm",
+      "margin_right": "0mm",
+      "margin_bottom": "0mm",
+      "allow_item_breaks": false,
+      "allow_section_breaks": true
+    },
+    "sizing": {
+      "band_edge": "2px",
+      "rule_width": "1px",
+      "bullet_size": "5px",
+      "marker_size": "9px",
+      "marker_border": "1.5px",
+      "ornament_size": "7px",
+      "separator_size": "4px",
+      "hero_rule_width": "40px",
+      "hero_rule_height": "1.5px"
+    },
+    "margins": {
+      "meta_top": "3px",
+      "bullet_top": "0.56em",
+      "marker_top": "5px",
+      "lead_bottom": "12px",
+      "between_items": "16px",
+      "aside_line_gap": "2px",
+      "row_marker_top": "4px",
+      "inline_list_top": "6px",
+      "below_item_title": "3px",
+      "between_paragraphs": "6px",
+      "language_level_top": "2px",
+      "below_section_title": "14px",
+      "item_description_top": "6px",
+      "highlight_item_bottom": "3px",
+      "skill_category_bottom": "9px"
+    },
+    "padding": {
+      "body_top": "12mm",
+      "aside_top": "3px",
+      "page_side": "20mm",
+      "body_bottom": "20mm",
+      "header_right": "84mm",
+      "highlights_left": "14px",
+      "contact_vertical": "4.5mm"
+    },
+    "spacing": {
+      "meta_gap": "12px",
+      "label_gap": "4px",
+      "spine_gap": "6mm",
+      "below_name": "10px",
+      "below_rule": "9px",
+      "gutter_gap": "5mm",
+      "link_key_gap": "5px",
+      "inline_row_gap": "3px",
+      "title_line_gap": "12px",
+      "inline_item_gap": "12px",
+      "between_sections": "24px",
+      "contact_rows_gap": "5px",
+      "contact_items_gap": "18px",
+      "inline_marker_gap": "6px",
+      "language_rows_gap": "10px",
+      "language_columns_gap": "12px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body": "13.3px",
+      "lead": "14px",
+      "meta": "11.5px",
+      "role": "15px",
+      "label": "10px",
+      "small": "12.3px",
+      "contact": "12.3px",
+      "item_title": "15px",
+      "page_title": "42px",
+      "category_title": "12.3px",
+      "section_header": "20px"
+    },
+    "font_family": {
+      "body": "'Lato', sans-serif",
+      "headings": "'Playfair Display', serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "name": "400",
+      "strong": "700",
+      "headings": "400",
+      "item_title": "700"
+    },
+    "line_height": {
+      "body": "1.5",
+      "lead": "1.6",
+      "compact": "1.3",
+      "headings": "1.1"
+    },
+    "letter_spacing": {
+      "name": "0em",
+      "role": "0.02em",
+      "label": "0.02em",
+      "section": "0.02em"
+    }
+  }
+}

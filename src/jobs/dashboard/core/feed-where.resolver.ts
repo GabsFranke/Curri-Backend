@@ -76,8 +76,9 @@ export class FeedWhereResolver {
 
   /**
    * The search run whose jobs view `all` shows: the user's newest by
-   * creation, whatever its status (one still queued or running has no jobs
-   * yet: they are recorded when it ends; one that failed has none), or null
+   * creation, whatever its status (one still queued has no jobs yet; a
+   * running one has those its sources have answered so far, recorded as
+   * they answer; one that failed has none), or null
    * when the user never searched. A board import counts as a search
    * (`BoardImportService`).
    */

@@ -1,0 +1,44 @@
+<div class="cv-container atelier">
+    <div class="scene-band" data-scene="band"></div>
+    <div class="scene-foot" data-scene="foot"></div>
+
+    <header class="hero">
+        <h1 class="applicant-name">{{about_me.full_name}}</h1>
+        <span class="hero-rule" aria-hidden="true"></span>
+        {{#if about_me.target_job_title}}
+        <p class="applicant-role">{{about_me.target_job_title}}</p>
+        {{/if}}
+    </header>
+
+    {{#if (or about_me.email about_me.phone about_me.address about_me.links)}}
+    <div class="contact-strip">
+        <ul class="contact-list">
+            {{#if about_me.email}}
+            <li class="contact-item"><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></li>
+            {{/if}}
+            {{#if about_me.phone}}
+            <li class="contact-item">{{about_me.phone}}</li>
+            {{/if}}
+            {{#if about_me.address}}
+            <li class="contact-item">{{about_me.address}}</li>
+            {{/if}}
+            {{#each about_me.links as |link|}}
+            <li class="contact-item contact-link">{{#if link.key}}<span class="contact-key">{{link.key}}</span>{{/if}}<a class="contact-value" href="{{link.value}}">{{link.value}}</a></li>
+            {{/each}}
+        </ul>
+    </div>
+    {{/if}}
+
+    <main class="cv-body">
+        {{#> section "summary"}}{{/section}}
+        {{#> section "experience"}}{{/section}}
+        {{#> section "education"}}{{/section}}
+        {{#> section "projects"}}{{/section}}
+        {{#> section "skills"}}{{/section}}
+        {{#> section "certifications"}}{{/section}}
+        {{#> section "awards"}}{{/section}}
+        {{#> section "publications"}}{{/section}}
+        {{#> section "volunteer_experience"}}{{/section}}
+        {{#> section "languages"}}{{/section}}
+    </main>
+</div>

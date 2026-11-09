@@ -691,7 +691,8 @@ export default {
 
   foot: {
     width: 840,
-    height: 112,
+    // 4 pixels per mm, as tall as layout.grid.foot_height
+    height: ({ variables }) => clamp(Math.round(grid(variables).footH * 4), 16, 2400),
     format: 'png',
     as: 'img',
     draw({ THREE, variables }) {

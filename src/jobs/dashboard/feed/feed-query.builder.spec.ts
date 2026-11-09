@@ -757,11 +757,12 @@ describe('feed counts', () => {
     });
   });
 
-  it('new: entered with the latest run, never seen, neither hidden nor applied', () => {
+  it('new: entered with the latest run and still in it, never seen, neither hidden nor applied', () => {
     const startedAt = daysAgo(1);
-    expect(newCountWhere(USER, startedAt)).toEqual({
+    expect(newCountWhere(USER, startedAt, 'run-latest')).toEqual({
       auth0_user_id: USER,
       ...NOT_PASTED_WHERE,
+      last_run_id: 'run-latest',
       first_found_at: { gte: startedAt },
       seen_at: null,
       hidden_at: null,

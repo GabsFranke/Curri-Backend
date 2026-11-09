@@ -31,7 +31,7 @@ const SMOKE_SCENE = `export default {
 
 const VARIABLES = { colors: { accent: '#e11d48' } };
 
-type Launched = { newPage: () => unknown };
+type Launched = { newPage: () => unknown; pages: () => Promise<unknown[]> };
 
 describe('SceneBakeService (real Chrome)', () => {
   let service: SceneBakeService;
@@ -132,6 +132,36 @@ describe('SceneBakeService (real Chrome)', () => {
     expect([meta.width, meta.height]).toEqual([60, 40]);
   });
 
+  it('takes a size given as a function of the variables, times scale', async () => {
+    const scene = `export default { band: {
+      width: 100,
+      height: ({ variables }) => Math.round(variables.layout.band_mm * 4),
+      draw({ THREE, width, height }) {
+        return { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(40, width / height) };
+      },
+    } };`;
+
+    const images = await service.bake(
+      scene,
+      { ...VARIABLES, layout: { band_mm: 30 } },
+      { scale: 0.5 },
+    );
+
+    expect([images.band.width, images.band.height]).toEqual([50, 60]);
+    const meta = await sharp(
+      Buffer.from(images.band.url.split(',')[1], 'base64'),
+    ).metadata();
+    expect([meta.width, meta.height]).toEqual([50, 60]);
+  });
+
+  it('rejects a size function that does not return a whole number in range', async () => {
+    const scene = `export default { band: { width: 100, height: () => 12.5, draw: () => ({}) } };`;
+
+    await expect(service.bake(scene, VARIABLES)).rejects.toThrow(
+      /whole numbers from 16 to 2400/,
+    );
+  });
+
   it('keeps a size of at least 16 pixels when scaled down', async () => {
     const scene = `export default { hero: { width: 20, height: 20, draw({ THREE, width, height }) {
       return { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(40, width / height) };
@@ -227,5 +257,96 @@ export default { hero: { width: 64, height: 64, draw: () => ({}) } };`;
     await expect(service.bake(scene, VARIABLES)).rejects.toThrow(
       /whole numbers/,
     );
+  });
+
+  /** A scene whose draw runs `body` first, then returns an empty scene. */
+  const scenePlus = (
+    body: string,
+  ) => `export default { hero: { width: 64, height: 64, async draw({ THREE, width, height }) {
+    ${body}
+    return { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(40, width / height) };
+  } } };`;
+
+  it('rejects a picture url that would break out of an attribute', async () => {
+    const scene = scenePlus(
+      `HTMLCanvasElement.prototype.toDataURL = () => 'data:image/png;base64,AAAA" onerror="alert(1)';`,
+    );
+
+    await expect(service.bake(scene, VARIABLES)).rejects.toThrow(
+      /not a PNG or JPEG data URL/,
+    );
+  });
+
+  it('rejects a result of several MB without reading it into Node', async () => {
+    const scene = scenePlus(
+      `HTMLCanvasElement.prototype.toDataURL = () => 'data:image/png;base64,' + 'A'.repeat(5_000_000);`,
+    );
+
+    await expect(service.bake(scene, VARIABLES)).rejects.toThrow(
+      /pictures are too large.*jpeg/,
+    );
+  });
+
+  it('is not fooled by a scene that patches the page-side result readers', async () => {
+    const scene = scenePlus(`
+      const real = document.getElementById.bind(document);
+      document.getElementById = () => ({ textContent: '{"error":"forged"}' });
+      Object.defineProperty(Node.prototype, 'textContent', { get() { return '{"error":"forged"}'; }, configurable: true });
+      void real;`);
+
+    const images = await service.bake(scene, { colors: { a: 'patched' } });
+
+    expect(Object.keys(images)).toEqual(['hero']);
+  });
+
+  it('rejects a draw stuck in a loop within the limit, and bakes again after', async () => {
+    const scene = scenePlus('for (;;) {}');
+    const started = Date.now();
+
+    await expect(service.bake(scene, VARIABLES)).rejects.toThrow(
+      /longer than 15 seconds/,
+    );
+
+    expect(Date.now() - started).toBeLessThan(20000);
+    await expect(
+      service.bake(SMOKE_SCENE, { colors: { accent: '#123456' } }),
+    ).resolves.toBeDefined();
+  }, 60000);
+
+  it('rejects a top-level loop within the limit', async () => {
+    const scene = `for (;;) {}
+export default {};`;
+    const started = Date.now();
+
+    await expect(service.bake(scene, VARIABLES)).rejects.toThrow(
+      /longer than 15 seconds/,
+    );
+
+    expect(Date.now() - started).toBeLessThan(20000);
+  }, 60000);
+
+  it('closes a page the scene opened', async () => {
+    await service.bake(SMOKE_SCENE, { colors: { accent: '#abcdef' } });
+    const open = async () => (await browserOf().pages()).length;
+    const before = await open();
+    const scene = scenePlus(
+      `window.open('about:blank'); await new Promise((r) => setTimeout(r, 300));`,
+    );
+
+    await service.bake(scene, VARIABLES);
+
+    expect(await open()).toBe(before);
+  });
+
+  it('refuses an untrusted scene when Chrome runs without its sandbox', async () => {
+    const noSandbox = new SceneBakeService({
+      get: (key: string) =>
+        key === 'SCENE_BAKE_NO_SANDBOX' ? 'true' : process.env[key],
+    } as unknown as ConfigService);
+
+    await expect(
+      noSandbox.bake(SMOKE_SCENE, VARIABLES, { untrusted: true }),
+    ).rejects.toThrow(/so it is not run/);
+    expect((noSandbox as unknown as { browser: unknown }).browser).toBeNull();
   });
 });

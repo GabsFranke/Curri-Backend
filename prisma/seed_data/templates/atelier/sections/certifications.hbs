@@ -1,0 +1,24 @@
+<section class="cv-section certifications-section">
+    <h2 class="section-title"><span class="title-text">{{section_metadata.certifications.title}}</span></h2>
+    {{#each certifications as |cert|}}
+    <article class="entry certification-item">
+        <div class="entry-aside">
+            {{#if cert.date_obtained}}
+            <p class="entry-dates"><span class="date-start">{{formatDate cert.date_obtained}}</span></p>
+            {{/if}}
+            {{#if cert.expiration_date}}
+            <p class="entry-place"><span class="meta-label">Expires</span><span>{{formatDate cert.expiration_date}}</span></p>
+            {{/if}}
+        </div>
+        <div class="entry-main">
+            <h3 class="entry-title">{{cert.name}}</h3>
+            {{#if cert.issuing_organization}}
+            <p class="entry-org">{{cert.issuing_organization}}</p>
+            {{/if}}
+            {{#if (or cert.credential_id cert.credential_url)}}
+            <p class="entry-meta">{{#if cert.credential_id}}<span class="meta-part"><span class="meta-label">ID</span><span>{{cert.credential_id}}</span></span>{{/if}}{{#if cert.credential_url}}<a class="meta-part" href="{{cert.credential_url}}">{{cert.credential_url}}</a>{{/if}}</p>
+            {{/if}}
+        </div>
+    </article>
+    {{/each}}
+</section>

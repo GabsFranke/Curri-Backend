@@ -55,10 +55,10 @@ describe('ListAvailableTemplatesTool', () => {
   it('passes group and search on', async () => {
     const { tool, listTemplatesForAgent } = build([]);
 
-    await run(tool, { group: 'photo', search: 'portrait' });
+    await run(tool, { group: 'with-photo', search: 'portrait' });
 
     expect(listTemplatesForAgent).toHaveBeenCalledWith(USER, {
-      group: 'photo',
+      group: 'with-photo',
       search: 'portrait',
     });
   });

@@ -880,6 +880,12 @@ describe('CurriStreamService', () => {
             'Validation failed for sections/skills.hbs.\n\nErrors:\n1. x',
           ),
         ).toBe('rejected');
+        expect(
+          await statusOf(
+            'write_file',
+            'Scene check failed.\n\nErrors:\n1. scene.js must export default an object of spots\n\nFix scene.js and write it again.',
+          ),
+        ).toBe('rejected');
         // Text that only mentions validation is not a rejection
         expect(await statusOf('read_file', 'validation failed somewhere')).toBe(
           'ok',

@@ -69,6 +69,17 @@ export class RunResultsWriter {
    * the transaction ends, and the ids not found are dropped, so the rows
    * insert without a foreign key error.
    *
+   * A run may record several times as its sources answer, each call with
+   * everything found so far. A job the run recorded under one copy keeps
+   * that copy in the calls after it, even when a better copy arrives later
+   * (the rule of {@link chooseCopies} for a row of any earlier call or
+   * search), so the copy a user opens or scores mid-run stays. In every call
+   * the user's rows of this run that are not among the postings recorded in
+   * it are taken out of the run (`last_run_id = NULL`), so a job never shows
+   * twice (a later copy can merge two jobs that earlier calls recorded
+   * separately). `last_run_id` is only read as "in the newest run", so NULL
+   * is safe. Rows already holding this run and rank are not written again.
+   *
    * @param postingIds - the run's deduplicated postings in provider order
    * @param copies - other postings merged into a kept one, by its id
    * @returns how many postings entered the feed with this run
@@ -88,6 +99,7 @@ export class RunResultsWriter {
       copies,
     );
     if (chosen.length === 0) {
+      await this.leaveRunExcept(tx, userId, runId, []);
       return 0;
     }
     const stored = await tx.$queryRaw<Array<{ id: string }>>`
@@ -99,6 +111,7 @@ export class RunResultsWriter {
     const present = new Set(stored.map((row) => row.id));
     const ids = chosen.filter((id) => present.has(id));
     if (ids.length === 0) {
+      await this.leaveRunExcept(tx, userId, runId, []);
       return 0;
     }
 
@@ -148,10 +161,32 @@ export class RunResultsWriter {
           AS found(posting_id, rank)
         WHERE s.auth0_user_id = ${userId}
           AND s.posting_id = found.posting_id
+          AND (s.last_run_id IS DISTINCT FROM ${runId}
+            OR s.relevance_rank IS DISTINCT FROM found.rank)
       `;
     }
 
+    await this.leaveRunExcept(tx, userId, runId, ids);
     return created.count;
+  }
+
+  /**
+   * Takes the user's rows of the run `runId` out of it
+   * (`last_run_id = NULL`) unless their posting is in `ids`.
+   */
+  private async leaveRunExcept(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    runId: string,
+    ids: string[],
+  ): Promise<void> {
+    await tx.$executeRaw`
+      UPDATE "user_content"."user_job_states"
+      SET last_run_id = NULL
+      WHERE auth0_user_id = ${userId}
+        AND last_run_id = ${runId}
+        AND NOT (posting_id = ANY(${ids}::text[]))
+    `;
   }
 
   /**

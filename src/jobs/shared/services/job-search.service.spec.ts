@@ -4,6 +4,7 @@ import {
   GATHER_UNLOGGED_MAX_KEPT,
   GATHER_UNLOGGED_REUSE_MS,
   JobSearchService,
+  PARTIAL_RESULTS_INTERVAL_MS,
   PROVIDER_BUDGET_MAX_CALLS,
   PROVIDER_BUDGET_MAX_USERS,
   PROVIDER_BUDGET_WINDOW_MS,
@@ -21,6 +22,7 @@ import {
 import { JobListing, SearchQuery } from '../../types/job.types';
 import {
   DEFAULT_PAGE_SIZE,
+  FetchPostingsResult,
   JobSearchOptions,
   MAX_PAGE_SIZE,
 } from '../../types/job-search.types';
@@ -2055,6 +2057,340 @@ describe('JobSearchService', () => {
       // provider-a answers from the query log, provider-b fails again.
       expect(logged).toMatchObject({ providerCalls: 1, succeededTasks: 1 });
       expect(answering.search).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('partial results (fetchPostings onPartial)', () => {
+    const START = new Date('2026-11-08T12:00:00.000Z').getTime();
+    type PartialResult = Pick<FetchPostingsResult, 'postings' | 'copies'>;
+
+    beforeEach(() => {
+      jest.useFakeTimers({
+        now: START,
+        doNotFake: ['nextTick', 'setImmediate'],
+      });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    /** A promise a test settles by hand. */
+    function gate() {
+      let open!: () => void;
+      const opened = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      return { opened, open };
+    }
+
+    /** One distinct listing of `source` per id (no two merge in deduplication). */
+    const jobOfSource = (source: string, id: string) =>
+      listing({
+        id,
+        title: `Engineer ${id}`,
+        company: `Company ${id}`,
+        url: `https://x.com/${source}/${id}`,
+        source,
+      });
+
+    const idsOf = (partial: PartialResult): string[] =>
+      partial.postings.map((posting) => posting.external_id);
+
+    /** A provider whose answer to each query waits for that query's gate. */
+    function gatedProvider(queries: string[]) {
+      const gates = Object.fromEntries(queries.map((query) => [query, gate()]));
+      const provider = new ProviderA(async (query) => {
+        await gates[query.query].opened;
+        return [jobOfSource('provider-a', query.query)];
+      });
+      return { provider, gates };
+    }
+
+    it('delivers what a fast provider found before a slow one answers, and the final result is the same', async () => {
+      const slowGate = gate();
+      const fast = new ProviderA(async () => [
+        jobOfSource('provider-a', 'fast-1'),
+      ]);
+      const slow = new ProviderB(async () => {
+        await slowGate.opened;
+        return [jobOfSource('provider-b', 'slow-1')];
+      });
+      const { service } = buildHarness([fast, slow]);
+      const partials: string[][] = [];
+
+      const search = service.fetchPostings([{ query: 'react' }], {
+        onPartial: async (partial) => {
+          partials.push(idsOf(partial));
+        },
+      });
+      await flush();
+      expect(partials).toEqual([['fast-1']]);
+
+      slowGate.open();
+      const result = await search;
+
+      const plain = await buildHarness([
+        new ProviderA(async () => [jobOfSource('provider-a', 'fast-1')]),
+        new ProviderB(async () => [jobOfSource('provider-b', 'slow-1')]),
+      ]).service.fetchPostings([{ query: 'react' }]);
+      expect(idsOf(result)).toEqual(['fast-1', 'slow-1']);
+      expect(idsOf(result)).toEqual(idsOf(plain));
+      expect(result.copies).toEqual(plain.copies);
+      expect(result).toMatchObject({
+        providerCalls: plain.providerCalls,
+        failures: plain.failures,
+        succeededTasks: plain.succeededTasks,
+      });
+    });
+
+    it('folds answers that come while it waits into one partial, spaced PARTIAL_RESULTS_INTERVAL_MS apart', async () => {
+      const { provider, gates } = gatedProvider(['a', 'b', 'c', 'd']);
+      const { service } = buildHarness([provider]);
+      const partials: Array<{ at: number; ids: string[] }> = [];
+
+      const search = service.fetchPostings(
+        ['a', 'b', 'c', 'd'].map((query) => ({ query })),
+        {
+          onPartial: async (partial) => {
+            partials.push({ at: Date.now() - START, ids: idsOf(partial) });
+          },
+        },
+      );
+      gates.a.open();
+      await flush();
+      // The first at once.
+      expect(partials).toEqual([{ at: 0, ids: ['a'] }]);
+
+      gates.b.open();
+      gates.c.open();
+      await flush();
+      await jest.advanceTimersByTimeAsync(PARTIAL_RESULTS_INTERVAL_MS - 1);
+      expect(partials).toHaveLength(1);
+
+      await jest.advanceTimersByTimeAsync(1);
+      expect(partials).toEqual([
+        { at: 0, ids: ['a'] },
+        { at: PARTIAL_RESULTS_INTERVAL_MS, ids: ['a', 'b', 'c'] },
+      ]);
+
+      gates.d.open();
+      await search;
+    });
+
+    it('runs one partial at a time: an answer meanwhile waits for it, then for the interval', async () => {
+      const { provider, gates } = gatedProvider(['a', 'b', 'c']);
+      const { service } = buildHarness([provider]);
+      const calls: string[][] = [];
+      const holds = [gate(), gate()];
+
+      const search = service.fetchPostings(
+        ['a', 'b', 'c'].map((query) => ({ query })),
+        {
+          onPartial: async (partial) => {
+            calls.push(idsOf(partial));
+            await holds[calls.length - 1]?.opened;
+          },
+        },
+      );
+      gates.a.open();
+      await flush();
+      expect(calls).toEqual([['a']]);
+
+      // The interval passes while the first call is still running.
+      gates.b.open();
+      await flush();
+      await jest.advanceTimersByTimeAsync(PARTIAL_RESULTS_INTERVAL_MS * 3);
+      expect(calls).toHaveLength(1);
+
+      holds[0].open();
+      await flush();
+      expect(calls).toEqual([['a'], ['a', 'b']]);
+
+      holds[1].open();
+      gates.c.open();
+      await search;
+    });
+
+    it('delivers no partial after fetchPostings resolves, and cancels a waiting one', async () => {
+      const { provider, gates } = gatedProvider(['a', 'b']);
+      const { service } = buildHarness([provider]);
+      const partials: string[][] = [];
+
+      const search = service.fetchPostings(
+        ['a', 'b'].map((query) => ({ query })),
+        {
+          onPartial: async (partial) => {
+            partials.push(idsOf(partial));
+          },
+        },
+      );
+      gates.a.open();
+      await flush();
+      // Waiting for the interval when the last answer arrives.
+      gates.b.open();
+      const result = await search;
+
+      expect(idsOf(result)).toEqual(['a', 'b']);
+      await jest.advanceTimersByTimeAsync(PARTIAL_RESULTS_INTERVAL_MS * 5);
+      expect(partials).toEqual([['a']]);
+    });
+
+    it('waits for a partial in flight before it resolves', async () => {
+      const { provider, gates } = gatedProvider(['a', 'b']);
+      const { service } = buildHarness([provider]);
+      const hold = gate();
+      const delivered = jest.fn();
+
+      const search = service.fetchPostings(
+        ['a', 'b'].map((query) => ({ query })),
+        {
+          onPartial: async () => {
+            await hold.opened;
+            delivered();
+          },
+        },
+      );
+      gates.a.open();
+      await flush();
+      gates.b.open();
+      let resolved = false;
+      void search.then(() => {
+        resolved = true;
+      });
+      await flush();
+      expect(resolved).toBe(false);
+
+      hold.open();
+      await search;
+      expect(delivered).toHaveBeenCalledTimes(1);
+      expect(resolved).toBe(true);
+    });
+
+    it('logs a failing callback and still returns the whole result', async () => {
+      const { provider, gates } = gatedProvider(['a', 'b']);
+      const { service, logger } = buildHarness([provider]);
+
+      const search = service.fetchPostings(
+        ['a', 'b'].map((query) => ({ query })),
+        {
+          onPartial: () => Promise.reject(new Error('inbox write failed')),
+        },
+      );
+      gates.a.open();
+      await flush();
+      gates.b.open();
+      const result = await search;
+
+      expect(idsOf(result)).toEqual(['a', 'b']);
+      expect(result.failures).toEqual([]);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('inbox write failed'),
+      );
+    });
+
+    it('logs a failed provider once, with the final result, however many partials read it', async () => {
+      const { provider, gates } = gatedProvider(['a', 'b', 'c']);
+      const failing = new ProviderB(async () => {
+        throw new Error('provider down');
+      });
+      const { service, logger } = buildHarness([provider, failing]);
+      const onPartial = jest.fn(async () => undefined);
+
+      const search = service.fetchPostings(
+        ['a', 'b', 'c'].map((query) => ({ query })),
+        { onPartial },
+      );
+      gates.a.open();
+      await flush();
+      gates.b.open();
+      await flush();
+      await jest.advanceTimersByTimeAsync(PARTIAL_RESULTS_INTERVAL_MS);
+      gates.c.open();
+      await search;
+
+      expect(onPartial.mock.calls.length).toBeGreaterThanOrEqual(2);
+      const failed = logger.warn.mock.calls.filter(([line]) =>
+        String(line).includes('Provider provider-b failed for query "a"'),
+      );
+      expect(failed).toHaveLength(1);
+    });
+
+    it('reads the query-log postings once, not again for each partial and the final result', async () => {
+      const db = new FakePostingsDb();
+      await buildHarness(
+        [new ProviderA(async () => [jobOfSource('provider-a', 'logged-1')])],
+        db,
+      ).service.fetchPostings([{ query: 'react' }]);
+      const slowGate = gate();
+      const slow = new ProviderB(async () => {
+        await slowGate.opened;
+        return [jobOfSource('provider-b', 'slow-1')];
+      });
+      const { service } = buildHarness(
+        [new ProviderA(async () => []), slow],
+        db,
+      );
+      const findByIds = jest.spyOn(JobPostingsService.prototype, 'findByIds');
+      const partials: string[][] = [];
+
+      try {
+        const search = service.fetchPostings([{ query: 'react' }], {
+          onPartial: async (partial) => {
+            partials.push(idsOf(partial));
+          },
+        });
+        await flush();
+        expect(partials).toEqual([['logged-1']]);
+        slowGate.open();
+        const result = await search;
+
+        expect(idsOf(result)).toEqual(['logged-1', 'slow-1']);
+        expect(findByIds).toHaveBeenCalledTimes(1);
+      } finally {
+        findByIds.mockRestore();
+      }
+    });
+
+    it('includes the further pages of a paging provider in later partials and the final result', async () => {
+      const provider = new PagedProvider(async (query, page) =>
+        pageOf(query.query, page, { hasMore: page < 3 }),
+      );
+      const { service } = buildHarness([provider]);
+      const partials: string[][] = [];
+      const run = { budgetUserId: 'auth0|partial-user' };
+
+      const result = await service.fetchPostings([{ query: 'react' }], {
+        ...run,
+        onPartial: async (partial) => {
+          partials.push(idsOf(partial));
+        },
+      });
+
+      const plain = await buildHarness([
+        new PagedProvider(async (query, page) =>
+          pageOf(query.query, page, { hasMore: page < 3 }),
+        ),
+      ]).service.fetchPostings([{ query: 'react' }], run);
+      expect(idsOf(result)).toHaveLength(6);
+      expect(idsOf(result)).toEqual(idsOf(plain));
+      expect(partials[0].slice(0, 2)).toEqual(['react-1-1', 'react-1-2']);
+      for (const partial of partials) {
+        expect(idsOf(result)).toEqual(expect.arrayContaining(partial));
+      }
+    });
+
+    it('is not used by the public board search', async () => {
+      const provider = new ProviderA(async () => [
+        jobOfSource('provider-a', 'a'),
+      ]);
+      const { service } = buildHarness([provider]);
+      const onPartial = jest.fn().mockResolvedValue(undefined);
+
+      const board = await service.search([{ query: 'react' }], { onPartial });
+
+      expect(board.total).toBe(1);
+      expect(onPartial).not.toHaveBeenCalled();
     });
   });
 

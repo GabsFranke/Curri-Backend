@@ -141,4 +141,56 @@ describe('StyleGenerationService safety', () => {
       expect(result.colors).toEqual({ text: '#111' });
     });
   });
+
+  describe('other top-level groups', () => {
+    const withScene = (scene: unknown) =>
+      ({
+        ...base({ text: '#111111' }),
+        scene,
+      }) as unknown as StyleVariables;
+    const sceneOf = (result: StyleVariables) =>
+      (result as unknown as Record<string, unknown>).scene;
+
+    it('keeps a scene group', () => {
+      const result = service.normalizeStyleVariables(
+        withScene({ intensity: 3, mode: 'night' }),
+      );
+      expect(sceneOf(result)).toEqual({ intensity: 3, mode: 'night' });
+      expect(result.colors).toEqual({ text: '#111111' });
+    });
+
+    it('nests dotted keys inside it', () => {
+      const result = service.normalizeStyleVariables(
+        withScene({ 'stars.count': 400, 'stars.size': 2, on: true }),
+      );
+      expect(sceneOf(result)).toEqual({
+        stars: { size: 2, count: 400 },
+        on: true,
+      });
+    });
+
+    it('keeps a value that is not an object as it is', () => {
+      const vars = {
+        ...base({}),
+        version: 2,
+      } as unknown as StyleVariables;
+      const result = service.normalizeStyleVariables(vars);
+      expect((result as unknown as Record<string, unknown>).version).toBe(2);
+    });
+
+    it('skips __proto__ inside it, also at the top', () => {
+      const warn = jest
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const vars = JSON.parse(
+        '{"typography":{},"colors":{},"layout":{},"__proto__":{"polluted":"yes"},"scene":{"__proto__":{"polluted":"yes"},"ok":1}}',
+      ) as StyleVariables;
+      const result = service.normalizeStyleVariables(vars);
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+      expect(sceneOf(result)).toEqual({ ok: 1 });
+      expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
+    });
+  });
 });

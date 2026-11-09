@@ -38,6 +38,7 @@ const DAY = 24 * 60 * 60 * 1000;
 /** A board provider whose live path is a mock. */
 class TestProvider extends BoardIndexProvider {
   readonly source = 'greenhouse' as const;
+  readonly syndicationAllowed = true;
   readonly live = jest.fn(
     (_query: SearchQuery, _options: ProviderPageOptions) =>
       Promise.resolve<ProviderPage>({
@@ -153,14 +154,14 @@ describe('BoardIndexProvider', () => {
     jest.useRealTimers();
   });
 
-  it('declares the traits of the four board providers', () => {
+  it('declares the traits of the four board providers (syndication is each site its own)', () => {
     const { provider } = setup();
 
     expect(providerTraits(provider)).toEqual({
       searchFilters: ['country', 'remote'],
       queryLogTtlMs: undefined,
       attributionName: null,
-      syndicationAllowed: false,
+      syndicationAllowed: true,
       publicBoard: true,
       metered: false,
       requiresClient: false,

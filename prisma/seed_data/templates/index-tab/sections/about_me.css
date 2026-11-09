@@ -1,0 +1,36 @@
+.index-tab .about {
+  display: flex;
+  align-items: center;
+  gap: var(--layout-photo-gap-to-name);
+  margin-bottom: var(--layout-margins-below-header);
+}
+.index-tab .portrait {
+  flex: 0 0 auto;
+  width: var(--layout-photo-width);
+  height: var(--layout-photo-height);
+  object-fit: cover;
+  border-radius: var(--layout-photo-corner);
+}
+.index-tab .about-text { min-width: 0; }
+.index-tab .about-name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-page-title);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-margins-below-name);
+}
+.index-tab .about-role {
+  font-size: var(--typography-font-size-target-title);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-theme-accent);
+  margin-bottom: var(--layout-margins-item-description-top);
+}
+.index-tab .about-contact {
+  list-style: none;
+  font-size: var(--typography-font-size-contact);
+  color: var(--colors-text-subtle);
+  overflow-wrap: anywhere;
+}
+.index-tab .contact-item + .contact-item { margin-top: var(--layout-spacing-contact-info-gap); }
+.index-tab .contact-key { font-weight: var(--typography-font-weight-emphasis); color: var(--colors-text-body); }

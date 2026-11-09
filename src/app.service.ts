@@ -38,7 +38,7 @@ export class AppService {
           llmConfig.providers[providerName as keyof typeof llmConfig.providers];
         if (providerConfig) {
           this.logger.log(
-            `  ${providerName}: Fast model = ${providerConfig.models.fast}, Quality model = ${providerConfig.models.quality}`,
+            `  ${providerName}: Fast model = ${providerConfig.models.fast}, Quality model = ${providerConfig.models.quality}${providerConfig.models.best ? `, Best model = ${providerConfig.models.best}` : ''}`,
           );
 
           // Log cost information for quality model

@@ -324,13 +324,16 @@ export interface SeedFolderInput {
   styleVariables: unknown;
   sections: Record<string, string>;
   sectionCss: Record<string, string>;
+  /** A 3D template's three.js scene; written as scene.js when present. */
+  sceneJs?: string | null;
 }
 
 /**
  * Writes a design as a seed folder of plain files, creating dir when missing:
- * meta.json, layout.hbs, styles.css, style-variables.json and
- * sections/<key>.hbs|.css. No code: the owner's machine writes the only
- * index.ts, so a design can travel as data.
+ * meta.json, layout.hbs, styles.css, style-variables.json,
+ * sections/<key>.hbs|.css and, for a 3D template, scene.js. The seed only
+ * reads them (scene.js runs in the server's bake, never in the seed), and the
+ * owner's machine writes the only index.ts, so a design can travel as data.
  */
 export function writeSeedFolderFiles(
   dir: string,
@@ -375,4 +378,5 @@ export function writeSeedFolderFiles(
   for (const [key, content] of Object.entries(input.sectionCss)) {
     write(`sections/${key}.css`, content);
   }
+  if (input.sceneJs) write('scene.js', input.sceneJs);
 }

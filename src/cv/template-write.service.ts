@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import Handlebars from 'handlebars';
@@ -22,6 +23,7 @@ import {
   MAX_COMPOSED_BYTES,
   TemplateCompositionService,
 } from './template-composition.service';
+import { SceneBakeService } from './scene-bake.service';
 import { hasPhotoSpot } from './template-binder';
 import {
   findUnsafeMarkup,
@@ -35,6 +37,14 @@ import { ThumbnailDebounceService } from './thumbnail-debounce.service';
 export const TEMPLATE_WRITE_LOCK_NAMESPACE = 41_208;
 
 const WRITE_TX_TIMEOUT_MS = 30_000;
+
+/** scene.js has its own cap: it is not counted in MAX_TEMPLATE_BYTES. */
+export const MAX_SCENE_BYTES = 64 * 1024;
+/** Scene checks run Chrome, so one user gets this many in a rolling hour. */
+export const SCENE_CHECKS_PER_HOUR = 30;
+/** Under the render cap on the baked pictures, so later 3D settings have room. */
+export const SCENE_CHECK_MAX_BYTES = 700 * 1024;
+const HOUR_MS = 60 * 60 * 1000;
 
 export interface WriteFileResult {
   warnings: string[];
@@ -80,6 +90,16 @@ function tooLarge(size: number, file: string): BadRequestException {
   );
 }
 
+/** The refusal of a scene that failed its check, in the shape of the other validators. */
+function sceneFailed(
+  error: string,
+  advice = 'Fix scene.js and write it again.',
+): BadRequestException {
+  return new BadRequestException(
+    `Scene check failed.\n\nErrors:\n${numbered([error])}\n\n${advice}`,
+  );
+}
+
 function numbered(items: string[]): string {
   return items.map((item, i) => `${i + 1}. ${item}`).join('\n');
 }
@@ -108,15 +128,20 @@ function withPageDefaults(layout: StyleVariableSection): StyleVariableSection {
 
 /**
  * The one place template content is written: layout.hbs, styles.css,
- * variables.json and sections/<key>.hbs|.css. Checks the owner, refuses unsafe
- * or unparsable files, keeps the whole template under the size limit, stores
- * it, then schedules the thumbnail and the stored check. How the markup is
- * written is the author's choice: the binder adds the editing wiring and the
- * check proves that every field shows. Callers serialize writes per template,
- * since the JSON columns are read and rewritten whole.
+ * variables.json, sections/<key>.hbs|.css and scene.js. Checks the owner,
+ * refuses unsafe or unparsable files, keeps the whole template under the size
+ * limit, stores it, then schedules the thumbnail and the stored check. How the
+ * markup is written is the author's choice: the binder adds the editing wiring
+ * and the check proves that every field shows. scene.js is the three.js scene
+ * of a 3D template: it is baked once, untrusted and before the transaction,
+ * and only stored if that works. Callers serialize writes per template, since
+ * the JSON columns are read and rewritten whole.
  */
 @Injectable()
 export class TemplateWriteService {
+  /** Times of the scene checks of each user in the last hour, per instance. */
+  private readonly sceneChecks = new Map<string, number[]>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly layoutValidation: LayoutValidationService,
@@ -126,6 +151,7 @@ export class TemplateWriteService {
     private readonly check: TemplateCheckService,
     private readonly logger: LoggerService,
     private readonly composition: TemplateCompositionService,
+    @Optional() private readonly sceneBake?: SceneBakeService,
   ) {}
 
   /**
@@ -138,6 +164,9 @@ export class TemplateWriteService {
     file: string,
     content: string,
   ): Promise<WriteFileResult> {
+    // A bake takes seconds, so it runs before the lock and the transaction
+    if (file === 'scene.js') await this.checkScene(templateId, userId, content);
+
     // The columns are read and rewritten whole, so two chats on one template
     // on two instances would lose one write. The lock makes the second wait.
     const result = await this.prisma.$transaction(
@@ -183,25 +212,19 @@ export class TemplateWriteService {
         style_variables: true,
       },
     });
-    if (!template) {
-      this.logger.warn(`Template with ID "${templateId}" not found`);
-      throw new NotFoundException(`Template with ID "${templateId}" not found`);
-    }
-    if (template.auth0_user_id !== userId) {
-      this.logger.warn(
-        `User ${userId} attempted to modify template ${templateId} owned by ${template.auth0_user_id}`,
-      );
-      throw new ForbiddenException(
-        'You do not have permission to modify this template',
-      );
-    }
-    if (template.is_public) {
-      this.logger.warn(
-        `User ${userId} attempted to modify public template ${templateId}`,
-      );
-      throw new ForbiddenException(
-        'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
-      );
+    this.assertCanWrite(template, templateId, userId);
+
+    if (file === 'scene.js') {
+      // Checked before the transaction; it has its own cap, outside the template total
+      await tx.template.update({
+        where: { id: templateId },
+        data: {
+          scene_js: content.trim() === '' ? null : content,
+          check_report: Prisma.DbNull,
+          checked_at: null,
+        },
+      });
+      return { warnings: [] };
     }
 
     // Before the checks below, which all read the file and cannot let it pass
@@ -268,7 +291,7 @@ export class TemplateWriteService {
       }
     } else {
       throw new BadRequestException(
-        `Error: '${file}' is not a template file. Writable files: layout.hbs, styles.css, variables.json, sections/<key>.hbs and sections/<key>.css, where <key> is one of ${CV_SECTION_KEYS.join(', ')}.`,
+        `Error: '${file}' is not a template file. Writable files: layout.hbs, styles.css, variables.json, scene.js, sections/<key>.hbs and sections/<key>.css, where <key> is one of ${CV_SECTION_KEYS.join(', ')}.`,
       );
     }
 
@@ -308,6 +331,115 @@ export class TemplateWriteService {
       data: { ...data, check_report: Prisma.DbNull, checked_at: null } as never,
     });
     return result;
+  }
+
+  /** Refuses a missing, foreign or public template, as the write and the scene check both must. */
+  private assertCanWrite<
+    T extends { auth0_user_id: string | null; is_public: boolean },
+  >(
+    template: T | null,
+    templateId: string,
+    userId: string,
+  ): asserts template is T {
+    if (!template) {
+      this.logger.warn(`Template with ID "${templateId}" not found`);
+      throw new NotFoundException(`Template with ID "${templateId}" not found`);
+    }
+    if (template.auth0_user_id !== userId) {
+      this.logger.warn(
+        `User ${userId} attempted to modify template ${templateId} owned by ${template.auth0_user_id}`,
+      );
+      throw new ForbiddenException(
+        'You do not have permission to modify this template',
+      );
+    }
+    if (template.is_public) {
+      this.logger.warn(
+        `User ${userId} attempted to modify public template ${templateId}`,
+      );
+      throw new ForbiddenException(
+        'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
+      );
+    }
+  }
+
+  /**
+   * Draws the scene once, as untrusted code, so a scene that does not run or
+   * draws too much is refused with what to fix. Empty content removes the 3D
+   * and needs no check.
+   */
+  private async checkScene(
+    templateId: string,
+    userId: string,
+    content: string,
+  ): Promise<void> {
+    if (content.trim() === '') return;
+    const bytes = Buffer.byteLength(content);
+    if (bytes > MAX_SCENE_BYTES) {
+      throw new BadRequestException(
+        `scene.js is ${Math.ceil(bytes / 1024)} KB, over the ${MAX_SCENE_BYTES / 1024} KB limit. Shorten it and write it again.`,
+      );
+    }
+    if (!this.sceneBake) {
+      throw new BadRequestException(
+        '3D scenes cannot be checked on this server, so scene.js was not saved.',
+      );
+    }
+    const template = await this.prisma.template.findUnique({
+      where: { id: templateId },
+      select: { auth0_user_id: true, is_public: true, style_variables: true },
+    });
+    this.assertCanWrite(template, templateId, userId);
+    this.countSceneCheck(userId);
+
+    // A seed's exact code (a copy started from Horizon, Cosmos or Hologrid) is
+    // ours and renders trusted, so it is checked the same way
+    const shipped =
+      (await this.prisma.template.count({
+        where: { seed_key: { not: null }, scene_js: content },
+      })) > 0;
+    let baked: Awaited<ReturnType<SceneBakeService['bake']>>;
+    try {
+      baked = await this.sceneBake.bake(content, template.style_variables, {
+        scale: 1,
+        untrusted: !shipped,
+      });
+    } catch (error) {
+      throw sceneFailed(getErrorMessage(error));
+    }
+
+    const spots = Object.entries(baked);
+    const total = spots.reduce((sum, [, spot]) => sum + spot.url.length, 0);
+    if (total > SCENE_CHECK_MAX_BYTES) {
+      const lines = spots.map(
+        ([name, spot]) =>
+          `   ${name}: ${spot.width}x${spot.height}, ${spot.as}, ${Math.ceil(spot.url.length / 1024)} KB`,
+      );
+      throw sceneFailed(
+        `The pictures add up to ${Math.ceil(total / 1024)} KB, over the ${SCENE_CHECK_MAX_BYTES / 1024} KB limit for a saved scene. Each spot:\n${lines.join('\n')}`,
+        "Use format: 'jpeg' for large or full-page spots, and draw fewer or smaller spots, then write scene.js again.",
+      );
+    }
+  }
+
+  /** Counts a check that reaches the bake, or refuses it when the hour is used up. */
+  private countSceneCheck(userId: string): void {
+    const now = Date.now();
+    const recent = (this.sceneChecks.get(userId) ?? []).filter(
+      (at) => now - at < HOUR_MS,
+    );
+    if (recent.length >= SCENE_CHECKS_PER_HOUR) {
+      this.sceneChecks.set(userId, recent);
+      const minutes = Math.max(
+        1,
+        Math.ceil((recent[0] + HOUR_MS - now) / 60_000),
+      );
+      throw new BadRequestException(
+        `${recent.length} scene checks were made in the last hour, which is the limit. Another is allowed in about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+      );
+    }
+    recent.push(now);
+    this.sceneChecks.set(userId, recent);
   }
 
   /** The CSS warnings, or a BadRequestException naming the errors. */

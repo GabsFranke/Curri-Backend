@@ -99,7 +99,10 @@ describe('ListAvailableCvTemplatesTool', () => {
     const { service, prisma } = build([]);
     const tool = new ListAvailableCvTemplatesTool(service, USER);
 
-    const result = await tool.invoke({ group: 'ats', search: 'compact' });
+    const result = await tool.invoke({
+      group: 'with-photo',
+      search: 'compact',
+    });
 
     expect(result).toContain('No CV templates match');
     expect(prisma.template.count).toHaveBeenCalledWith({

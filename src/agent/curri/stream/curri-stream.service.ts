@@ -95,7 +95,7 @@ function skillFolder(path: string): string | undefined {
 
 /** The validators' rejection messages (template.backend.ts), by their shape. */
 const VALIDATOR_REJECTION =
-  /^(?:Global CSS validation failed|Section CSS validation failed for "[^"\n]*"|Style variables validation failed|Validation failed for [^\n]+)\.\n\nErrors:\n/;
+  /^(?:Global CSS validation failed|Section CSS validation failed for "[^"\n]*"|Style variables validation failed|Scene check failed|Validation failed for [^\n]+)\.\n\nErrors:\n/;
 
 type ToolStatus = 'ok' | 'error' | 'rejected';
 

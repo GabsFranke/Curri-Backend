@@ -233,9 +233,9 @@ export class JobFeedService {
     const { rows } = read;
     const latestRunStartedAt = latestRun?.started_at ?? null;
     const [newCount, existingCvIds, requirements, scoring] = await Promise.all([
-      latestRunStartedAt
+      latestRun && latestRunStartedAt
         ? this.prisma.userJobState.count({
-            where: newCountWhere(userId, latestRunStartedAt),
+            where: newCountWhere(userId, latestRunStartedAt, latestRun.id),
           })
         : 0,
       this.existingCvIds(userId, rows),

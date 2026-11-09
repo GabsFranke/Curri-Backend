@@ -69,6 +69,7 @@ import {
   FREE_SCORES,
 } from '../core/jobs-dashboard.constants';
 import { ProfileFingerprintService } from '../core/profile-fingerprint.service';
+import { newCountWhere } from '../feed/feed-query.builder';
 import { JobFeedService } from '../feed/job-feed.service';
 import { JobsStatusService } from '../feed/jobs-status.service';
 import { JobsBillingService } from '../jobs-billing.service';
@@ -1197,6 +1198,133 @@ describe('job runs on a real database (5899)', () => {
       expect(byId.get(savedCopy)?.last_run_id).toBe(run.id);
       expect(byId.get(plainCopy)?.last_run_id).toBeNull();
       expect(byId.get(hiddenCopy)?.last_run_id).toBeNull();
+    });
+
+    describe('a better copy arriving after an earlier write of the same run', () => {
+      const foundAt = new Date('2026-11-08T10:00:00.123Z');
+
+      /** Two stored postings of one job, a run, and a user without rows. */
+      async function setUp() {
+        const userId = await createUser();
+        const [employer, aggregator] = (
+          await h.postings.upsertListings(
+            listingsFor(`partial ${randomUUID().slice(0, 8)}`).slice(0, 2),
+          )
+        ).map((row) => row.id);
+        const run = await h.prisma.jobSearchRun.create({
+          data: { auth0_user_id: userId, status: 'running', queries: ['x'] },
+        });
+        const record = (ids: string[], copies: Record<string, string[]> = {}) =>
+          h.prisma.$transaction((tx) =>
+            h.writer.recordSearchResults(
+              tx,
+              userId,
+              run.id,
+              ids,
+              foundAt,
+              copies,
+            ),
+          );
+        const rowsOf = () =>
+          h.prisma.userJobState.findMany({ where: { auth0_user_id: userId } });
+        const inRun = () =>
+          h.prisma.userJobState.count({
+            where: {
+              auth0_user_id: userId,
+              last_run_id: run.id,
+              first_found_at: foundAt,
+            },
+          });
+        return {
+          userId,
+          employer,
+          aggregator,
+          record,
+          rowsOf,
+          inRun,
+          runId: run.id,
+        };
+      }
+
+      it('keeps the copy the run recorded first when a better one arrives, in every later write', async () => {
+        const { userId, employer, aggregator, record, rowsOf, inRun, runId } =
+          await setUp();
+        const newBadge = () =>
+          h.prisma.userJobState.count({
+            where: newCountWhere(userId, foundAt, runId),
+          });
+
+        // The aggregator answers first: its posting is a new row of the run.
+        await expect(record([aggregator])).resolves.toBe(1);
+
+        // The employer's own posting arrives with the aggregator's merged in,
+        // in two writes: the run keeps the copy it has, both times.
+        for (let write = 0; write < 2; write++) {
+          await expect(
+            record([employer], { [employer]: [aggregator] }),
+          ).resolves.toBe(0);
+
+          const rows = await rowsOf();
+          expect(rows.map((row) => row.posting_id)).toEqual([aggregator]);
+          expect(rows[0].last_run_id).toBe(runId);
+          await expect(inRun()).resolves.toBe(1);
+          await expect(newBadge()).resolves.toBe(1);
+        }
+      });
+
+      it('takes a row out of the run when a later copy merges two jobs recorded separately', async () => {
+        const {
+          userId,
+          employer: x,
+          aggregator: y,
+          record,
+          rowsOf,
+          inRun,
+          runId,
+        } = await setUp();
+
+        await expect(record([x, y])).resolves.toBe(2);
+        await expect(inRun()).resolves.toBe(2);
+
+        // The two turn out to be one job, kept as X with Y merged in.
+        await expect(record([x], { [x]: [y] })).resolves.toBe(0);
+
+        const rows = await rowsOf();
+        const byId = new Map(rows.map((row) => [row.posting_id, row]));
+        expect(rows).toHaveLength(2);
+        expect(byId.get(x)?.last_run_id).toBe(runId);
+        expect(byId.get(y)?.last_run_id).toBeNull();
+        await expect(inRun()).resolves.toBe(1);
+        await expect(
+          h.prisma.userJobState.count({
+            where: newCountWhere(userId, foundAt, runId),
+          }),
+        ).resolves.toBe(1);
+      });
+
+      it("keeps the aggregator's row when an earlier search created it", async () => {
+        const { userId, employer, aggregator, record, rowsOf, inRun } =
+          await setUp();
+        // An earlier search found the aggregator's posting.
+        await h.prisma.userJobState.create({
+          data: {
+            auth0_user_id: userId,
+            posting_id: aggregator,
+            first_found_at: new Date('2026-09-01T08:00:00.000Z'),
+          },
+        });
+
+        await expect(record([aggregator])).resolves.toBe(0);
+        await expect(
+          record([employer], { [employer]: [aggregator] }),
+        ).resolves.toBe(0);
+
+        const rows = await rowsOf();
+        expect(rows.map((row) => row.posting_id)).toEqual([aggregator]);
+        expect(rows[0].last_run_id).not.toBeNull();
+        // It was not created by this run, so it is not counted as new.
+        await expect(inRun()).resolves.toBe(0);
+      });
     });
   });
 

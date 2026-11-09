@@ -912,6 +912,7 @@ describe('TemplatesController list options', () => {
     const service = {
       getTemplatesForUser: jest.fn(() => Promise.resolve({ data: [] })),
       getStylesInUse: jest.fn(() => Promise.resolve([])),
+      getTemplateRows: jest.fn(() => Promise.resolve({ rows: [] })),
     };
     const logger = { log: jest.fn() };
     const controller = new TemplatesController(
@@ -963,6 +964,36 @@ describe('TemplatesController list options', () => {
       undefined,
       { sort: undefined, photo: false },
     );
+  });
+
+  it('passes the rows request on, with a single styleId as a list of one', async () => {
+    const { controller, service } = build();
+
+    await controller.getTemplateRows('style', 6, 4, 8, 'oldest', 'true', 'ats');
+
+    expect(service.getTemplateRows).toHaveBeenCalledWith('style', {
+      offset: 6,
+      rows: 4,
+      cards: 8,
+      sort: 'oldest',
+      photo: true,
+      styleIds: ['ats'],
+    });
+  });
+
+  it('leaves the rows sort, photo and styles off when not asked for', async () => {
+    const { controller, service } = build();
+
+    await controller.getTemplateRows('photo', 0, 6, 6);
+
+    expect(service.getTemplateRows).toHaveBeenCalledWith('photo', {
+      offset: 0,
+      rows: 6,
+      cards: 6,
+      sort: undefined,
+      photo: false,
+      styleIds: undefined,
+    });
   });
 
   it('lists the styles in use for the caller', async () => {

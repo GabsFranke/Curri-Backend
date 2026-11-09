@@ -40,9 +40,14 @@ export interface AllLlmProviderCosts {
   // Add other providers as needed
 }
 
+/** The model levels a user can pick: fast, quality (shown as Standard) and best. */
+export type ModelGroup = 'fast' | 'quality' | 'best';
+
 export interface ModelMapping {
   fast: string;
   quality: string;
+  /** Only the Claude providers have a best model. */
+  best?: string;
 }
 
 export interface ProviderConfig {
@@ -92,11 +97,7 @@ export const THINKING_LEVELS: ThinkingLevel[] = [
 // --- Default Settings Object ---
 export interface ModelMetadata {
   name: string; // Display name
-  description: string;
-  costLabel: 'Very Cheap' | 'Cheap' | 'Moderate' | 'Expensive' | 'Premium';
   isDefault?: boolean; // Whether this is the default model for its category
-  isRecommended?: boolean; // Whether this model is recommended
-  useFor?: string; // What this model is best suited for
   maxContextLength: number; // Maximum context window size in tokens
   maxOutputTokens: number; // Maximum number of tokens to generate in a response
   supportsMedia?: boolean; // Whether this model supports image/PDF inputs (default: true for most models)
@@ -109,6 +110,7 @@ export interface DefaultProviderSettings {
   models: {
     fast: string;
     quality: string;
+    best?: string;
   };
   costs: {
     [modelName: string]: LlmCost;

@@ -1,77 +1,60 @@
 import type { Prisma } from '@prisma/client';
 
 /**
- * The groups of the template gallery. A template can be in several: a group
- * is the styles it lists (`styleIds`), or, for `photo`, a photo spot. Adding
- * a group is one line here.
+ * The groups of the template gallery are its styles: a group is a style id
+ * (`modern`, `3d`, `black-and-white`), and a template is in every group of a
+ * style it has. Besides them, `with-photo` and `without-photo` split the
+ * public templates by photo spot, and `yours` and `everything` are filters
+ * that are not styles.
  */
-export interface TemplateGroup {
-  id: string;
-  label: string;
-  /** The template is in the group when it has any of these styles. */
-  styleIds?: readonly string[];
-  /** The template is in the group when it has a photo spot. */
-  photoSpot?: true;
-}
-
-export const TEMPLATE_GROUPS: readonly TemplateGroup[] = [
-  { id: 'ats', label: 'ATS-friendly', styleIds: ['ats'] },
-  { id: 'classic', label: 'Classic', styleIds: ['classic'] },
-  { id: 'modern', label: 'Modern', styleIds: ['modern'] },
-  { id: 'creative', label: 'Creative', styleIds: ['creative'] },
-  { id: 'photo', label: 'With photo', photoSpot: true },
-];
-
-/** Filters of the list that are not groups: the caller's own, and every public one. */
 export const YOURS_GROUP = 'yours';
 export const EVERYTHING_GROUP = 'everything';
+export const WITH_PHOTO_GROUP = 'with-photo';
+export const WITHOUT_PHOTO_GROUP = 'without-photo';
 
-export function isKnownTemplateGroup(group: string): boolean {
+/** A style id is a seed key: lower-case words joined by dashes. */
+const STYLE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const STYLE_ID_MAX_LENGTH = 100;
+
+/** True for a group the list takes: one of the four named ones, or a style id. */
+export function isTemplateGroup(group: string): boolean {
   return (
     group === YOURS_GROUP ||
     group === EVERYTHING_GROUP ||
-    TEMPLATE_GROUPS.some((g) => g.id === group)
+    group === WITH_PHOTO_GROUP ||
+    group === WITHOUT_PHOTO_GROUP ||
+    (group.length <= STYLE_ID_MAX_LENGTH && STYLE_ID.test(group))
   );
 }
 
-/** The ids of the groups a template is in, in the order of {@link TEMPLATE_GROUPS}. */
-export function groupsOfTemplate(template: {
-  styleIds: readonly string[];
-  has_photo_spot: boolean;
-}): string[] {
-  return TEMPLATE_GROUPS.filter(
-    (group) =>
-      (group.photoSpot && template.has_photo_spot) ||
-      group.styleIds?.some((styleId) => template.styleIds.includes(styleId)),
-  ).map((group) => group.id);
-}
-
 /**
- * The rows a group lists. A group lists public templates only, `yours` the
- * caller's own, `everything` every public one. No group (or an unknown one)
- * is the caller's own and the public ones together.
+ * The rows a group lists. A group lists public templates only: `yours` is
+ * the caller's own, `everything` every public one, `with-photo` and
+ * `without-photo` the public ones with or without a photo spot, any other
+ * value the public ones with that style (a style no template has lists
+ * nothing). No group is the caller's own and the public ones together.
  */
 export function groupWhere(
   group: string | undefined,
   auth0UserId: string,
 ): Prisma.TemplateWhereInput {
-  if (group === YOURS_GROUP) {
-    return { auth0_user_id: auth0UserId };
+  switch (group) {
+    case undefined:
+      return { OR: [{ auth0_user_id: auth0UserId }, { is_public: true }] };
+    case YOURS_GROUP:
+      return { auth0_user_id: auth0UserId };
+    case EVERYTHING_GROUP:
+      return { is_public: true };
+    case WITH_PHOTO_GROUP:
+      return { is_public: true, has_photo_spot: true };
+    case WITHOUT_PHOTO_GROUP:
+      return { is_public: true, has_photo_spot: false };
+    default:
+      return {
+        is_public: true,
+        styleRelations: { some: { style_id: group } },
+      };
   }
-  if (group === EVERYTHING_GROUP) {
-    return { is_public: true };
-  }
-  const known = TEMPLATE_GROUPS.find((g) => g.id === group);
-  if (known?.photoSpot) {
-    return { is_public: true, has_photo_spot: true };
-  }
-  if (known?.styleIds) {
-    return {
-      is_public: true,
-      styleRelations: { some: { style_id: { in: [...known.styleIds] } } },
-    };
-  }
-  return { OR: [{ auth0_user_id: auth0UserId }, { is_public: true }] };
 }
 
 /** The orders the gallery list takes (`sort`). The default is `newest`. */

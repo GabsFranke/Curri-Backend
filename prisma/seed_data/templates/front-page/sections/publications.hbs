@@ -1,0 +1,11 @@
+<section class="fp-section publications-section">
+  <h2 class="fp-kicker">{{section_metadata.publications.title}}</h2>
+  {{#each publications as |pub|}}
+    <article class="publication-item fp-story">
+      <h3 class="fp-headline">{{pub.title}}</h3>
+      <p class="fp-byline">{{#if pub.publisher_or_conference}}<span class="fp-by-main">{{pub.publisher_or_conference}}</span>{{/if}}{{#if pub.publication_date}}<span class="fp-by-part fp-when">{{formatDate pub.publication_date}}</span>{{/if}}</p>
+      {{#if pub.description}}<p class="fp-copy">{{pub.description}}</p>{{/if}}
+      {{#if pub.url}}<p class="fp-urls"><a class="fp-url" href="{{pub.url}}">{{pub.url}}</a></p>{{/if}}
+    </article>
+  {{/each}}
+</section>

@@ -18,6 +18,8 @@ export interface LoadedSeed {
   global_css: string;
   section_css: Record<string, string>;
   style_variables: Record<string, unknown>;
+  /** The three.js scene of a 3D template, read as text; absent otherwise. */
+  scene_js?: string;
   is_public: true;
 }
 
@@ -44,9 +46,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * Loads dir (named after the seed key): meta.json, layout.hbs, styles.css,
- * style-variables.json, sections/<key>.hbs and sections/<key>.css. Throws a
- * clear error on a missing file or a wrongly typed value. `is_public` is
- * always true and is never read from a file.
+ * style-variables.json, sections/<key>.hbs and sections/<key>.css, plus
+ * scene.js when the template is 3D (kept as text for the server's bake, never
+ * run here). Throws a clear error on a missing file or a wrongly typed value.
+ * `is_public` is always true and is never read from a file.
  */
 export function loadSeedFolder(dir: string): LoadedSeed {
   const meta = readJson(dir, 'meta.json');
@@ -95,6 +98,10 @@ export function loadSeedFolder(dir: string): LoadedSeed {
     (match[2] === 'hbs' ? sections : sectionCss)[match[1]] = content;
   }
 
+  const sceneJs = fs.existsSync(path.join(dir, 'scene.js'))
+    ? readText(dir, 'scene.js')
+    : undefined;
+
   return {
     seed_key: path.basename(path.resolve(dir)),
     name,
@@ -105,6 +112,7 @@ export function loadSeedFolder(dir: string): LoadedSeed {
     global_css: readText(dir, 'styles.css'),
     section_css: sectionCss,
     style_variables: styleVariables,
+    ...(sceneJs === undefined ? {} : { scene_js: sceneJs }),
     is_public: true,
   };
 }

@@ -41,6 +41,11 @@ describe('RunResultsWriter', () => {
 
   describe('recordSearchResults', () => {
     const foundAt = new Date('2026-10-08T10:00:00Z');
+    /** The SQL text of the nth raw statement, whitespace collapsed. */
+    const sqlOf = (call: number): string =>
+      (tx.$executeRaw.mock.calls[call] as [string[]])[0]
+        .join('?')
+        .replace(/\s+/g, ' ');
 
     it('adds new postings with the run timestamp and rank, and counts them', async () => {
       const added = await writer.recordSearchResults(
@@ -74,7 +79,9 @@ describe('RunResultsWriter', () => {
         skipDuplicates: true,
       });
       expect(tx.userJobState.updateMany).not.toHaveBeenCalled();
-      expect(tx.$executeRaw).not.toHaveBeenCalled();
+      // Only the reset of this run's other rows: no known posting to move.
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(sqlOf(0)).toContain('SET last_run_id = NULL');
     });
 
     it('locks the postings and skips one no longer stored', async () => {
@@ -125,7 +132,7 @@ describe('RunResultsWriter', () => {
         skipDuplicates: true,
       });
       expect(tx.userJobState.updateMany).not.toHaveBeenCalled();
-      expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
       const [strings, ...params] = tx.$executeRaw.mock.calls[0] as [
         string[],
         ...unknown[],
@@ -135,6 +142,10 @@ describe('RunResultsWriter', () => {
       expect(sql).toContain('unnest(?::text[], ?::int[])');
       expect(sql).toContain('last_found_at = ?');
       expect(sql).toContain('last_run_id = ?');
+      // A row already holding this run and rank is not written again.
+      expect(sql.replace(/\s+/g, ' ')).toContain(
+        'AND (s.last_run_id IS DISTINCT FROM ? OR s.relevance_rank IS DISTINCT FROM found.rank)',
+      );
       expect(sql).not.toMatch(
         /first_found_at|seen_at|saved_at|hidden_at|applied_at|tailor/,
       );
@@ -145,6 +156,7 @@ describe('RunResultsWriter', () => {
         ['old-a', 'old-b'],
         [0, 2],
         USER,
+        'run-2',
       ]);
     });
 
@@ -212,6 +224,7 @@ describe('RunResultsWriter', () => {
           ['saved-copy'],
           [0],
           USER,
+          'run-7',
         ]);
       });
 
@@ -271,6 +284,7 @@ describe('RunResultsWriter', () => {
           ['jobicy-copy'],
           [0],
           USER,
+          'run-4',
         ]);
       });
 
@@ -296,7 +310,35 @@ describe('RunResultsWriter', () => {
           ],
           skipDuplicates: true,
         });
-        expect(tx.$executeRaw).not.toHaveBeenCalled();
+        // No known posting moved: only the reset of the run's other rows.
+        expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+        expect(sqlOf(0)).toContain('SET last_run_id = NULL');
+      });
+
+      it('keeps the copy an earlier call of the run recorded when a better one arrives, and takes no other row out of the run', async () => {
+        // The aggregator's copy was recorded first (a plain row of this
+        // run); the employer's own posting (kept) arrives later.
+        userHas([['aggregator', []]]);
+
+        const added = await writer.recordSearchResults(
+          asTx(),
+          USER,
+          'run-10',
+          ['kept'],
+          foundAt,
+          { kept: ['aggregator'] },
+        );
+
+        expect(added).toBe(0);
+        expect(tx.userJobState.createMany).toHaveBeenCalledWith({
+          data: [],
+          skipDuplicates: true,
+        });
+        const [, ...moved] = tx.$executeRaw.mock.calls[0] as unknown[];
+        expect(moved[2]).toEqual(['aggregator']);
+        // The reset keeps the recorded copy in the run.
+        const [, ...reset] = tx.$executeRaw.mock.calls[1] as unknown[];
+        expect(reset).toEqual([USER, 'run-10', ['aggregator']]);
       });
 
       it('records the kept posting when the user has none of the copies', async () => {
@@ -325,6 +367,52 @@ describe('RunResultsWriter', () => {
       ).resolves.toBe(0);
       expect(tx.userJobState.findMany).not.toHaveBeenCalled();
       expect(tx.userJobState.createMany).not.toHaveBeenCalled();
+    });
+
+    it("takes the run's rows not recorded in the call out of the run, in every call", async () => {
+      await writer.recordSearchResults(asTx(), USER, 'run-3', [], foundAt);
+      await writer.recordSearchResults(
+        asTx(),
+        USER,
+        'run-3',
+        ['p1', 'p1', 'p2'],
+        foundAt,
+      );
+
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
+      for (const call of [0, 1]) {
+        const sql = sqlOf(call);
+        expect(sql).toContain('UPDATE "user_content"."user_job_states"');
+        expect(sql).toContain('SET last_run_id = NULL');
+        expect(sql).toContain(
+          'WHERE auth0_user_id = ? AND last_run_id = ? AND NOT (posting_id = ANY(?::text[]))',
+        );
+      }
+      expect(tx.$executeRaw.mock.calls[0].slice(1)).toEqual([
+        USER,
+        'run-3',
+        [],
+      ]);
+      expect(tx.$executeRaw.mock.calls[1].slice(1)).toEqual([
+        USER,
+        'run-3',
+        ['p1', 'p2'],
+      ]);
+    });
+
+    it('also resets when every chosen posting was deleted meanwhile', async () => {
+      tx.$queryRaw.mockResolvedValue([]);
+
+      await expect(
+        writer.recordSearchResults(asTx(), USER, 'run-3', ['gone'], foundAt),
+      ).resolves.toBe(0);
+
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(tx.$executeRaw.mock.calls[0].slice(1)).toEqual([
+        USER,
+        'run-3',
+        [],
+      ]);
     });
   });
 

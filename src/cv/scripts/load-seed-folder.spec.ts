@@ -72,6 +72,14 @@ describe('loadSeedFolder', () => {
     ]);
   });
 
+  it('carries a 3D template scene.js through as text, and has none without it', () => {
+    expect(loadSeedFolder(dir)).not.toHaveProperty('scene_js');
+    const sceneJs = 'export default function scene() { return `${a}\\n`; }';
+    writeSeedFolderFiles(dir, { ...input, sceneJs });
+    expect(fs.readFileSync(path.join(dir, 'scene.js'), 'utf-8')).toBe(sceneJs);
+    expect(loadSeedFolder(dir).scene_js).toBe(sceneJs);
+  });
+
   it('ignores is_public in meta.json', () => {
     const metaFile = path.join(dir, 'meta.json');
     const meta = JSON.parse(fs.readFileSync(metaFile, 'utf-8')) as object;

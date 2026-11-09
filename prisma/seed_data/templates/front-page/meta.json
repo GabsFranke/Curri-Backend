@@ -1,0 +1,10 @@
+{
+  "name": "Front Page",
+  "description": "A CV set like a newspaper front page, for journalists, editors and communications people: a large nameplate over a dateline strip of contact details, the summary as a lede with a drop cap, and the rest in ruled news columns.",
+  "styleIds": [
+    "classic",
+    "creative",
+    "bold",
+    "lines"
+  ]
+}

@@ -14,8 +14,8 @@ import {
   CreateTemplateInput,
   UpdateTemplateDto,
   PaginatedTemplatesDto,
-  TemplateGroupDto,
   TemplateListItemDto,
+  TemplateRowsDto,
   TemplateStyleInUseDto,
   TemplateStyleDto,
 } from './dto/template.dto';
@@ -23,11 +23,10 @@ import { TemplateStyle, Prisma } from '@prisma/client';
 import { LoggerService } from '../logger/logger.service';
 import { TemplateRepository } from './repositories/template.repository';
 import {
-  TEMPLATE_GROUPS,
+  WITH_PHOTO_GROUP,
   YOURS_GROUP,
   groupWhere,
-  groupsOfTemplate,
-  isKnownTemplateGroup,
+  isTemplateGroup,
   isTemplateSort,
   searchWhere,
 } from './template-groups';
@@ -126,11 +125,14 @@ export interface AgentTemplateListItem {
   is_owner: boolean;
 }
 
-/** The groups a tool's `group` argument takes: `yours` and the gallery's groups. */
-export const AGENT_TEMPLATE_GROUP_IDS = [
-  YOURS_GROUP,
-  ...TEMPLATE_GROUPS.map((g) => g.id),
-] as [string, ...string[]];
+/**
+ * The groups a tool's `group` argument takes. A style is narrowed through
+ * `search`, which matches style names.
+ */
+export const AGENT_TEMPLATE_GROUP_IDS = [YOURS_GROUP, WITH_PHOTO_GROUP] as [
+  string,
+  ...string[],
+];
 
 /**
  * The line that ends a tool's list when templates are left out, or '' when
@@ -190,9 +192,62 @@ export class TemplatesService {
     return this.templateRepository.findStylesInUse(auth0_user_id);
   }
 
-  /** The gallery's groups, for the filter chips: ids and labels. */
-  getTemplateGroups(): TemplateGroupDto[] {
-    return TEMPLATE_GROUPS.map(({ id, label }) => ({ id, label }));
+  /**
+   * The gallery's rows (one per style, or with and without photo) for a batch
+   * at a time: the rows, their first `cards` templates and the templates of
+   * all of them once. Public templates only. The numbers are clamped.
+   */
+  async getTemplateRows(
+    by: string,
+    options: {
+      offset?: number;
+      rows?: number;
+      cards?: number;
+      sort?: string;
+      photo?: boolean;
+      styleIds?: string[];
+    } = {},
+  ): Promise<TemplateRowsDto> {
+    if (by !== 'style' && by !== 'photo') {
+      throw new BadRequestException(`Unknown template rows grouping "${by}"`);
+    }
+    const sort = options.sort ?? 'newest';
+    if (!isTemplateSort(sort)) {
+      throw new BadRequestException(`Unknown template sort "${sort}"`);
+    }
+    const offset = Math.max(Math.floor(options.offset ?? 0) || 0, 0);
+    const rowCount = Math.min(
+      Math.max(Math.floor(options.rows ?? 6) || 1, 1),
+      20,
+    );
+    const cards = Math.min(
+      Math.max(Math.floor(options.cards ?? 6) || 1, 1),
+      12,
+    );
+
+    const { rows, templates, totalRows } =
+      await this.templateRepository.findTemplateRows(by, {
+        offset,
+        rows: rowCount,
+        cards,
+        sort: sort,
+        photo: options.photo === true,
+        styleIds: options.styleIds,
+      });
+
+    const items = await Promise.all(
+      templates.map(async (template) => {
+        const dto = this.mapListItem(template);
+        await this.attachImageUrls(dto, template);
+        return dto;
+      }),
+    );
+    return {
+      rows,
+      templates: items,
+      totalRows,
+      nextOffset: offset + rowCount < totalRows ? offset + rowCount : null,
+    };
   }
 
   /**
@@ -283,7 +338,7 @@ export class TemplatesService {
     options: { group?: string; search?: string } = {},
   ): Promise<{ templates: AgentTemplateListItem[]; total: number }> {
     const { group } = options;
-    if (group && !isKnownTemplateGroup(group)) {
+    if (group && !isTemplateGroup(group)) {
       throw new BadRequestException(`Unknown template group "${group}"`);
     }
     const search = options.search?.trim();
@@ -444,7 +499,7 @@ export class TemplatesService {
     q?: string,
     options: { sort?: string; photo?: boolean } = {},
   ): Promise<PaginatedTemplatesDto> {
-    if (group !== undefined && !isKnownTemplateGroup(group)) {
+    if (group !== undefined && !isTemplateGroup(group)) {
       throw new BadRequestException(`Unknown template group "${group}"`);
     }
     if (options.sort !== undefined && !isTemplateSort(options.sort)) {
@@ -1136,7 +1191,6 @@ export class TemplatesService {
       }>;
     },
   ): TemplateListItemDto {
-    const styleIds = template.styleRelations?.map((r) => r.style_id) || [];
     return {
       id: template.id,
       name: template.name,
@@ -1145,15 +1199,11 @@ export class TemplatesService {
       previewPageUrls: [],
       created_at: template.created_at,
       updated_at: template.updated_at,
-      styleIds,
+      styleIds: template.styleRelations?.map((r) => r.style_id) || [],
       styles:
         template.styleRelations?.flatMap((r) =>
           r.style ? [{ id: r.style.id, name: r.style.name }] : [],
         ) || [],
-      groups: groupsOfTemplate({
-        styleIds,
-        has_photo_spot: template.has_photo_spot,
-      }),
       auth0_user_id: template.auth0_user_id,
       is_public: template.is_public,
       has_photo_spot: template.has_photo_spot,
@@ -1274,7 +1324,7 @@ export class TemplatesService {
       const images = await this.sceneBake.bake(
         composed.scene_js,
         options.variables ?? composed.variables,
-        { scale: options.scale ?? 1 },
+        { scale: options.scale ?? 1, untrusted: !composed.scene_trusted },
       );
       return { ...composed, html: injectScenes(composed.html, images) };
     } catch (error) {

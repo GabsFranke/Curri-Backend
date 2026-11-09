@@ -1,0 +1,10 @@
+.index-tab .lang-grid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+  row-gap: var(--layout-margins-skill-category-bottom);
+}
+.index-tab .lang-name { font-weight: var(--typography-font-weight-headings); color: var(--colors-text-headings); }
+.index-tab .lang-level { color: var(--colors-text-subtle); }
+.index-tab .lang-name + .lang-level::before { content: "\00a0\00b7\00a0"; color: var(--colors-theme-accent); }

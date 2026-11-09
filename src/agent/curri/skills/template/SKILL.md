@@ -60,11 +60,11 @@ Colors, fonts, sizes and spacing come from `variables.json`, so the user's style
 
 ## 3D templates
 
-Some seeded templates have 3D pictures that the server renders. You cannot write or change their 3D code, only their settings.
+A template can have a `scene.js`: three.js code that the server renders into 3D pictures. You can write one for the user's own templates. Read /skills/template-3d/SKILL.md before you add, change or remove 3D.
 
-- Their 3D settings are in a `scene` group of variables.json, next to `typography`, `colors` and `layout`. Changing a value there is how the user's 3D changes ("make the planet bigger", "a warmer glow"); the picture follows in a second or two.
-- In their markup, keep every element that has a `data-scene` attribute, with its classes, exactly as it is: the 3D pictures are placed there.
-- Never add `data-scene` to a template you write: without 3D code it shows nothing.
+- The 3D settings are in a `scene` group of variables.json, next to `typography`, `colors` and `layout`. Changing a value there is how most 3D requests are done ("make the planet bigger", "a warmer glow"); the picture follows in a second or two.
+- In the markup of a 3D template, keep every element that has a `data-scene` attribute, with its classes, exactly as it is: the 3D pictures are placed there.
+- A `data-scene` element only shows something when `scene.js` has a spot of that name. Without one it shows nothing.
 
 ## The photo spot
 

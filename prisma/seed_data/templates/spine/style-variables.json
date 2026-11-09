@@ -1,0 +1,100 @@
+{
+  "colors": {
+    "text": {
+      "body": "#33383C",
+      "subtle": "#5E666C",
+      "headings": "#1C2328",
+      "on_spine": "#F3EEE6",
+      "accent_text": "#9A5418"
+    },
+    "theme": {
+      "accent": "#C27A2C",
+      "divider": "#D9D5CF",
+      "spine_mark": "#C27A2C"
+    },
+    "background": {
+      "page": "#FFFFFF",
+      "spine": "#1F2A30"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "0mm",
+      "margin_left": "0mm",
+      "margin_right": "0mm",
+      "margin_bottom": "0mm",
+      "allow_item_breaks": false,
+      "allow_section_breaks": true
+    },
+    "sizing": {
+      "marker": "6px",
+      "canvas_tile": "96px",
+      "spine_width": "24mm",
+      "page_min_height": "296.5mm",
+      "spine_mark_width": "3px",
+      "spine_mark_height": "18mm",
+      "skill_category_width": "38mm"
+    },
+    "margins": {
+      "below_role": "8px",
+      "between_items": "15px",
+      "item_part_top": "5px",
+      "language_item": "5px",
+      "below_masthead": "24px",
+      "highlight_item": "3px",
+      "skill_category": "7px",
+      "spine_mark_gap": "10mm",
+      "title_rule_gap": "10px",
+      "below_item_title": "2px",
+      "below_section_title": "12px"
+    },
+    "padding": {
+      "main_top": "16mm",
+      "main_left": "13mm",
+      "spine_top": "16mm",
+      "main_right": "16mm",
+      "main_bottom": "14mm",
+      "bullet_indent": "14px"
+    },
+    "spacing": {
+      "contact_gap": "14px",
+      "separator_gap": "6px",
+      "between_sections": "22px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body": "10pt",
+      "name": "30pt",
+      "role": "15pt",
+      "dates": "9pt",
+      "small": "9pt",
+      "contact": "9.5pt",
+      "item_title": "11.5pt",
+      "item_subtitle": "10pt",
+      "section_header": "9pt"
+    },
+    "font_family": {
+      "body": "'Work Sans', sans-serif",
+      "name": "'Montserrat', sans-serif",
+      "headings": "'Montserrat', sans-serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "name": "600",
+      "role": "300",
+      "emphasis": "500",
+      "headings": "600",
+      "item_title": "600"
+    },
+    "line_spacing": {
+      "headings": "1.25",
+      "paragraph": "1.5"
+    },
+    "letter_spacing": {
+      "name": "0.06em",
+      "dates": "0.02em",
+      "section_header": "0.18em"
+    }
+  }
+}

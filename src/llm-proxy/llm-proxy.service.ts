@@ -16,6 +16,7 @@ import {
   ModelMetadata,
 } from '../models-config/llm.config';
 import { LoggerService } from '../logger/logger.service';
+import type { ModelGroup } from '../models-config/types';
 import { detectQuotaError } from './quota-detection.util';
 import { NotificationService } from './notification.service';
 
@@ -299,7 +300,7 @@ export class LlmProxyService {
   }
 
   getChatModel(
-    modelGroup: 'fast' | 'quality',
+    modelGroup: ModelGroup,
     targetProviderName?: string, // Optional: allow specifying a provider
     overrideParams?: Partial<LlmModelConfig>,
   ): BaseChatModel {
@@ -358,7 +359,17 @@ export class LlmProxyService {
       );
     }
 
-    const modelName = providerConfig.models[modelGroup];
+    let modelName = providerConfig.models[modelGroup];
+    if (!modelName && modelGroup === 'best') {
+      // Providers without a best model (GLM, OpenAI, Gemini, Ollama) serve the
+      // quality model instead, so a Best request still works on them and on
+      // the quota fallback provider. Debug, not warn: Curri builds the
+      // fallback model for every Best chat, and GLM is the fallback in prod.
+      this.logger.debug(
+        `Provider ${providerName} has no best model, using its quality model.`,
+      );
+      modelName = providerConfig.models.quality;
+    }
     if (!modelName) {
       this.logger.error(
         `Model name for group ${modelGroup} and provider ${providerName} is not configured.`,
@@ -522,7 +533,7 @@ export class LlmProxyService {
    * Returns null if no fallback is available
    */
   getFallbackChatModel(
-    modelGroup: 'fast' | 'quality',
+    modelGroup: ModelGroup,
     overrideParams?: Partial<LlmModelConfig>,
   ): BaseChatModel | null {
     if (!this.fallbackProvider) {

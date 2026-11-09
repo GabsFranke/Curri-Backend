@@ -1643,32 +1643,18 @@ describe('CvService - Advanced CV Management', () => {
     const auth0UserId = 'user123';
     const cvId = 'cv123';
 
-    it('should update last_downloaded_at to current timestamp', async () => {
-      const existingCv = {
-        id: cvId,
-        auth0_user_id: auth0UserId,
-        last_downloaded_at: null,
-      };
-
-      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(existingCv);
-      mockPrismaService.cvMetadata.update.mockResolvedValue({
-        ...existingCv,
-        last_downloaded_at: new Date(),
-      });
+    it('records the download with one raw update and no Prisma update', async () => {
+      mockPrismaService.$executeRaw.mockResolvedValue(1);
 
       const result = await service.trackDownload(auth0UserId, cvId);
 
       expect(result.success).toBe(true);
-      expect(mockPrismaService.cvMetadata.update).toHaveBeenCalledWith({
-        where: { id: cvId, auth0_user_id: auth0UserId },
-        data: {
-          last_downloaded_at: expect.any(Date),
-        },
-      });
+      expect(mockPrismaService.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(mockPrismaService.cvMetadata.update).not.toHaveBeenCalled();
     });
 
-    it('should return failure if CV not found', async () => {
-      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(null);
+    it('returns NotFoundException when no row matches the CV and user', async () => {
+      mockPrismaService.$executeRaw.mockResolvedValue(0);
 
       const result = await service.trackDownload(auth0UserId, cvId);
 
@@ -1677,22 +1663,6 @@ describe('CvService - Advanced CV Management', () => {
         expect(result.error).toBeInstanceOf(NotFoundException);
       }
       expect(mockPrismaService.cvMetadata.update).not.toHaveBeenCalled();
-    });
-
-    it('should verify CV ownership before tracking', async () => {
-      const existingCv = {
-        id: cvId,
-        auth0_user_id: auth0UserId,
-      };
-
-      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(existingCv);
-      mockPrismaService.cvMetadata.update.mockResolvedValue(existingCv);
-
-      await service.trackDownload(auth0UserId, cvId);
-
-      expect(mockPrismaService.cvMetadata.findUnique).toHaveBeenCalledWith({
-        where: { id: cvId, auth0_user_id: auth0UserId },
-      });
     });
   });
 

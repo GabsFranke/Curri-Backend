@@ -62,8 +62,13 @@ const readGrid = (variables) => {
     railW: num(g.rail_width, 58),
     pad: num(g.panel_padding, 7),
     tile: num(g.strip_height, 108),
+    footH: num(g.foot_height, 22),
   };
 };
+
+// The strip and the foot follow their layout heights, so a box a setting resizes
+// keeps its picture's proportions (and the strip stays one period of its pattern)
+const px = (mm) => Math.min(2400, Math.max(16, Math.round(mm * PPM)));
 
 const COMMON = `
   precision highp float;
@@ -477,16 +482,16 @@ export default {
   },
   strip: {
     width: 1260,
-    height: 648,
+    height: ({ variables }) => px(readGrid(variables).tile),
     format: 'jpeg',
     as: 'background',
-    draw: (args) => drawSpot(args, 'strip', 648 / PPM),
+    draw: (args) => drawSpot(args, 'strip', px(readGrid(args.variables).tile) / PPM),
   },
   foot: {
     width: 1260,
-    height: 132,
+    height: ({ variables }) => px(readGrid(variables).footH),
     format: 'jpeg',
     as: 'img',
-    draw: (args) => drawSpot(args, 'foot', 132 / PPM),
+    draw: (args) => drawSpot(args, 'foot', px(readGrid(args.variables).footH) / PPM),
   },
 };

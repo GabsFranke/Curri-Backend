@@ -243,8 +243,9 @@ export function remoteOkPostedDate(date: unknown, epoch: unknown): Date {
  * {@link fixMojibake} undoes. The terms ask for a followed link back to the
  * job's RemoteOK page and for Remote OK to be named as the source:
  * listings link to the RemoteOK page (`url`), with {@link attributionName}
- * set. The terms are silent on passing jobs on, hence
- * `syndicationAllowed: false`.
+ * set (the credited link stays followable). Its FAQ welcomes job
+ * aggregators that credit it, and nothing forbids indexing (checked
+ * 2026-11-08, `job-apis/`), hence `syndicationAllowed: true`.
  *
  * Failures are thrown as {@link JobProviderError}; the search service turns
  * them into `degraded` results. A failed feed load is remembered by the
@@ -261,7 +262,7 @@ export function remoteOkPostedDate(date: unknown, epoch: unknown): Date {
 export class RemoteOkProvider implements JobProvider {
   readonly source = REMOTEOK_SOURCE;
   readonly attributionName = REMOTEOK_ATTRIBUTION_NAME;
-  readonly syndicationAllowed = false;
+  readonly syndicationAllowed = true;
   readonly supportedSearchFilters: readonly ProviderSearchFilter[] = [
     'country',
   ];

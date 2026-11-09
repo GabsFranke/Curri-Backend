@@ -67,8 +67,8 @@ const DEFAULT_MIN_INTERVAL_MS = 500;
  * `country` and of its `categories.allLocations`; a hybrid or on-site one
  * is in its `country`. `salaryRange` is annualized by its `interval`
  * ({@link leverPostingListing}, shared with the board index). The terms
- * name no attribution and say nothing about syndication, hence
- * `syndicationAllowed: false`.
+ * name no attribution and say nothing about syndication (checked
+ * 2026-11-08, `job-apis/`), hence `syndicationAllowed: true`.
  *
  * Failures are thrown as {@link JobProviderError}; the search service turns
  * them into `degraded` results.
@@ -83,6 +83,7 @@ const DEFAULT_MIN_INTERVAL_MS = 500;
 @Injectable()
 export class LeverProvider extends BoardIndexProvider {
   readonly source = LEVER_SOURCE;
+  readonly syndicationAllowed = true;
   readonly queryLogTtlMs = LEVER_QUERY_LOG_TTL_MS;
 
   private readonly logger = new LoggerService(LeverProvider.name);

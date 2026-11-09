@@ -16,11 +16,7 @@ export const GLM_4_5: ModelDefinition = {
   },
   metadata: {
     name: 'GLM-4.5',
-    description: 'Good quality at an affordable price',
-    costLabel: 'Cheap',
     isDefault: true,
-    isRecommended: false,
-    useFor: 'Cost-effective rapid responses',
     maxContextLength: 204800,
     maxOutputTokens: 16384,
     supportsMedia: false,
@@ -35,11 +31,7 @@ export const GLM_4_7: ModelDefinition = {
   },
   metadata: {
     name: 'GLM-4.7',
-    description: 'Good quality at an affordable price',
-    costLabel: 'Cheap',
     isDefault: true,
-    isRecommended: false,
-    useFor: 'Affordable quality for standard tasks',
     maxContextLength: 204800,
     maxOutputTokens: 16384,
     supportsMedia: false,

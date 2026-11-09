@@ -12,6 +12,7 @@ import {
   VIEW_SCENE_SCALE,
   templateListNote,
 } from './templates.service';
+import { templateImagePath } from './template-thumbnail.store';
 
 const BUCKET = 'https://storage.googleapis.com/b/';
 const USER = 'auth0|user-1';
@@ -37,6 +38,7 @@ describe('TemplatesService previews', () => {
     const repository = {
       deleteTemplate: jest.fn(() => Promise.resolve()),
       findTemplatesForUser: jest.fn(),
+      findTemplateRows: jest.fn(),
     };
     const storage = {
       getPathFromUrl: jest.fn((url: string) => {
@@ -217,6 +219,182 @@ describe('TemplatesService previews', () => {
         { preview_image_url: OWN, thumbnailUrl: `cached ${OWN}` },
         { preview_image_url: null, thumbnailUrl: undefined },
       ]);
+    });
+
+    it('takes a style id, with-photo and without-photo as a group', async () => {
+      const { service, repository } = build();
+      repository.findTemplatesForUser.mockResolvedValue({
+        templates: [],
+        total: 0,
+      });
+
+      for (const group of ['modern', '3d', 'with-photo', 'without-photo']) {
+        await service.getTemplatesForUser(
+          USER,
+          1,
+          10,
+          undefined,
+          undefined,
+          group,
+        );
+      }
+
+      expect(repository.findTemplatesForUser).toHaveBeenCalledTimes(4);
+    });
+
+    it('refuses a group that is no style id', async () => {
+      const { service, repository } = build();
+
+      await expect(
+        service.getTemplatesForUser(
+          USER,
+          1,
+          10,
+          undefined,
+          undefined,
+          'Bad Group!',
+        ),
+      ).rejects.toThrow('Unknown template group "Bad Group!"');
+      expect(repository.findTemplatesForUser).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getTemplateRows', () => {
+    const PUBLIC = FOREIGN;
+    /** A public template of the Curri account with a card of its own. */
+    const publicTemplate = (id: string) =>
+      template({
+        id,
+        name: id,
+        auth0_user_id: null,
+        is_public: true,
+        preview_image_url: `${BUCKET}${templateImagePath(null, id)}`,
+        styleRelations: [
+          { style_id: 'modern', style: { id: 'modern', name: 'Modern' } },
+        ],
+      });
+    const found = (templates: unknown[], totalRows = 1) => ({
+      rows: [
+        { group: 'modern', label: 'Modern', total: 2, templateIds: ['a'] },
+      ],
+      templates,
+      totalRows,
+    });
+
+    it('refuses an unknown by and an unknown sort, without a query', async () => {
+      const { service, repository } = build();
+
+      await expect(service.getTemplateRows('color')).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(service.getTemplateRows(undefined as never)).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(
+        service.getTemplateRows('style', { sort: 'random' }),
+      ).rejects.toThrow('Unknown template sort "random"');
+      expect(repository.findTemplateRows).not.toHaveBeenCalled();
+    });
+
+    it('asks for 6 rows of 6 cards from the start, newest first, by default', async () => {
+      const { service, repository } = build();
+      repository.findTemplateRows.mockResolvedValue(found([]));
+
+      await service.getTemplateRows('style');
+
+      expect(repository.findTemplateRows).toHaveBeenCalledWith('style', {
+        offset: 0,
+        rows: 6,
+        cards: 6,
+        sort: 'newest',
+        photo: false,
+        styleIds: undefined,
+      });
+    });
+
+    it('clamps the offset, the rows and the cards', async () => {
+      const { service, repository } = build();
+      repository.findTemplateRows.mockResolvedValue(found([]));
+
+      await service.getTemplateRows('photo', {
+        offset: -5,
+        rows: 99,
+        cards: 0,
+        sort: 'name_desc',
+        photo: true,
+        styleIds: ['modern'],
+      });
+      await service.getTemplateRows('photo', { rows: 0, cards: 50 });
+
+      expect(repository.findTemplateRows.mock.calls).toEqual([
+        [
+          'photo',
+          {
+            offset: 0,
+            rows: 20,
+            cards: 1,
+            sort: 'name_desc',
+            photo: true,
+            styleIds: ['modern'],
+          },
+        ],
+        ['photo', expect.objectContaining({ offset: 0, rows: 1, cards: 12 })],
+      ]);
+    });
+
+    it('maps the templates like the list and signs their own cards', async () => {
+      const { service, repository, storage } = build();
+      const a = publicTemplate('a');
+      repository.findTemplateRows.mockResolvedValue(found([a]));
+
+      const result = await service.getTemplateRows('style');
+
+      expect(result.rows).toEqual(found([]).rows);
+      expect(result.templates).toHaveLength(1);
+      expect(result.templates[0]).toMatchObject({
+        id: 'a',
+        styleIds: ['modern'],
+        styles: [{ id: 'modern', name: 'Modern' }],
+        thumbnailUrl: `cached ${a.preview_image_url}`,
+      });
+      expect(result.templates[0]).not.toHaveProperty('groups');
+      expect(storage.getCacheableUrl).toHaveBeenCalledWith(a.preview_image_url);
+    });
+
+    it('does not pass on a card that is not the template own file', async () => {
+      const { service, repository } = build();
+      repository.findTemplateRows.mockResolvedValue(
+        found([{ ...publicTemplate('a'), preview_image_url: PUBLIC }]),
+      );
+
+      const { templates } = await service.getTemplateRows('style');
+
+      expect(templates[0].preview_image_url).toBeNull();
+      expect(templates[0].thumbnailUrl).toBeUndefined();
+    });
+
+    it('gives the next offset while rows are left and null at the end', async () => {
+      const { service, repository } = build();
+      repository.findTemplateRows.mockResolvedValue(found([], 15));
+
+      expect(
+        (await service.getTemplateRows('style', { offset: 0, rows: 6 }))
+          .nextOffset,
+      ).toBe(6);
+      expect(
+        (await service.getTemplateRows('style', { offset: 6, rows: 6 }))
+          .nextOffset,
+      ).toBe(12);
+      const last = await service.getTemplateRows('style', {
+        offset: 12,
+        rows: 6,
+      });
+      expect(last.nextOffset).toBeNull();
+      expect(last.totalRows).toBe(15);
+      expect(
+        (await service.getTemplateRows('style', { offset: 9, rows: 6 }))
+          .nextOffset,
+      ).toBeNull();
     });
   });
 
@@ -822,7 +1000,7 @@ describe('TemplatesService previews', () => {
       const { service } = listing([], [], 0);
 
       await expect(
-        service.listTemplatesForAgent(USER, { group: 'everything-else' }),
+        service.listTemplatesForAgent(USER, { group: 'Bad Group!' }),
       ).rejects.toThrow('Unknown template group');
     });
 
@@ -849,9 +1027,7 @@ describe('TemplatesService previews', () => {
       const note = templateListNote(30, 500);
 
       expect(note).toContain('470 more');
-      expect(note).toContain(
-        'group (yours, ats, classic, modern, creative, photo)',
-      );
+      expect(note).toContain('group (yours, with-photo)');
       expect(note).toContain('search');
     });
   });
@@ -898,11 +1074,38 @@ describe('TemplatesService composeTemplate scenes', () => {
 
     expect(bake).toHaveBeenCalledWith('export default {}', composed.variables, {
       scale: 1,
+      untrusted: true,
     });
     expect(result.html).toContain(
       '<div data-scene="hero"><img class="cv-scene"',
     );
     expect(result.html).toContain(`src="${PNG}"`);
+  });
+
+  it("bakes a seed template's scene trusted", async () => {
+    const bake = jest.fn(() => Promise.resolve({ hero: BAKED }));
+    const composed = { ...composedOf(), scene_trusted: true };
+    const { service } = build(composed, bake);
+
+    await service.composeTemplate('t1');
+
+    expect(bake).toHaveBeenCalledWith('export default {}', composed.variables, {
+      scale: 1,
+      untrusted: false,
+    });
+  });
+
+  it("bakes a user's scene untrusted", async () => {
+    const bake = jest.fn(() => Promise.resolve({ hero: BAKED }));
+    const composed = { ...composedOf(), scene_trusted: false };
+    const { service } = build(composed, bake);
+
+    await service.composeTemplate('t1');
+
+    expect(bake).toHaveBeenCalledWith('export default {}', composed.variables, {
+      scale: 1,
+      untrusted: true,
+    });
   });
 
   it('does not change the composed object the composition service returned', async () => {
@@ -990,6 +1193,7 @@ describe('TemplatesService composeTemplate options and the view render', () => {
 
     expect(bake).toHaveBeenCalledWith('export default {}', variables, {
       scale: 0.5,
+      untrusted: true,
     });
   });
 
@@ -1001,6 +1205,7 @@ describe('TemplatesService composeTemplate options and the view render', () => {
 
     expect(bake).toHaveBeenCalledWith('export default {}', composed.variables, {
       scale: 1,
+      untrusted: true,
     });
   });
 
@@ -1031,6 +1236,7 @@ describe('TemplatesService composeTemplate options and the view render', () => {
     expect(VIEW_SCENE_SCALE).toBe(0.64);
     expect(bake).toHaveBeenCalledWith('export default {}', variables, {
       scale: VIEW_SCENE_SCALE,
+      untrusted: true,
     });
     expect(html).toContain('class="cv-scene"');
   });

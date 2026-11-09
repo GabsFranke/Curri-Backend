@@ -1,0 +1,6 @@
+.index-tab .tech {
+  margin-top: var(--layout-margins-item-description-top);
+  font-size: var(--typography-font-size-item-meta);
+  color: var(--colors-text-subtle);
+}
+.index-tab .tech-item + .tech-item::before { content: "\00a0\00b7\00a0"; color: var(--colors-theme-accent); }

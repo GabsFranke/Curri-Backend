@@ -1,0 +1,93 @@
+{
+  "colors": {
+    "text": {
+      "body": "#2a2a2a",
+      "subtle": "#5b5b5b",
+      "headings": "#111111"
+    },
+    "theme": {
+      "rule": "#1a1a1a",
+      "accent": "#a3201b",
+      "hairline": "#c8c4bc"
+    },
+    "background": {
+      "page": "#ffffff"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "14mm",
+      "margin_left": "15mm",
+      "margin_right": "15mm",
+      "margin_bottom": "15mm",
+      "allow_item_breaks": false,
+      "allow_section_breaks": true
+    },
+    "borders": {
+      "item_rule": "1px",
+      "column_rule": "1px",
+      "masthead_thin": "1px",
+      "masthead_heavy": "3px"
+    },
+    "columns": {
+      "gutter": "7mm",
+      "briefs_width": "31%"
+    },
+    "margins": {
+      "between_items": "14px",
+      "below_item_title": "3px",
+      "below_section_title": "10px",
+      "item_description_top": "5px",
+      "category_title_bottom": "2px",
+      "highlight_item_bottom": "3px",
+      "skill_category_bottom": "9px"
+    },
+    "padding": {
+      "section_title_top": "4px",
+      "highlights_list_left": "14px"
+    },
+    "spacing": {
+      "lede_bottom": "18px",
+      "dateline_gap": "14px",
+      "below_masthead": "16px",
+      "between_sections": "20px",
+      "dateline_padding": "6px",
+      "nameplate_padding": "8px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body": "10pt",
+      "lede": "12.5pt",
+      "byline": "8pt",
+      "dateline": "8.5pt",
+      "drop_cap": "38pt",
+      "brief_body": "9.5pt",
+      "item_title": "13pt",
+      "page_title": "40pt",
+      "section_header": "8pt",
+      "item_title_brief": "10.5pt"
+    },
+    "font_family": {
+      "body": "'PT Serif', serif",
+      "labels": "'Inter', sans-serif",
+      "headings": "'Playfair Display', serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "labels": "600",
+      "emphasis": "700",
+      "headings": "700",
+      "item_title": "700",
+      "page_title": "900"
+    },
+    "line_spacing": {
+      "lede": "1.45",
+      "headings": "1.15",
+      "paragraph": "1.5"
+    },
+    "letter_spacing": {
+      "labels": "0.12em"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+<section class="cv-section skills-section">
+    <h2 class="section-title"><span class="title-text">{{section_metadata.skills.title}}</span></h2>
+    {{#if skills.summary_text}}
+    <p class="lead-note">{{skills.summary_text}}</p>
+    {{/if}}
+    {{#each skills.categorized as |category|}}
+    <div class="entry entry-row skill-category">
+        <div class="entry-aside">
+            <h3 class="row-label">{{category.category_name}}</h3>
+        </div>
+        <div class="entry-main">
+            <p class="inline-list">{{#each category.skill_list as |skill|}}<span class="inline-item">{{skill}}</span>{{/each}}</p>
+        </div>
+    </div>
+    {{/each}}
+</section>

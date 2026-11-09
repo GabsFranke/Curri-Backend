@@ -70,6 +70,8 @@ export interface ComposedTemplate {
   variables: StyleVariables;
   /** The template's three.js scene file, if it has one. */
   scene_js?: string | null;
+  /** True for a seed template's scene (shipped with the app); a user's scene is not trusted. */
+  scene_trusted?: boolean;
   metadata: {
     emptySections: string[];
     undefinedVariables: string[];
@@ -98,6 +100,22 @@ export class TemplateCompositionService {
     private readonly handlebarsService: HandlebarsService,
     private readonly styleGenerationService: StyleGenerationService,
   ) {}
+
+  /**
+   * A scene is trusted when it is a seed's (shipped with the app), or the
+   * exact code of one, as in a user's copy of a seed: the same code is as safe
+   * in either row. Any change to it makes it the user's code.
+   */
+  private async isShippedScene(template: {
+    seed_key: string | null;
+    scene_js: string | null;
+  }): Promise<boolean> {
+    if (template.seed_key != null) return true;
+    const seeds = await this.prisma.template.count({
+      where: { seed_key: { not: null }, scene_js: template.scene_js },
+    });
+    return seeds > 0;
+  }
 
   /**
    * Compose a template by combining layout, sections, and CSS layers
@@ -176,6 +194,9 @@ export class TemplateCompositionService {
       css,
       variables: styleVariables,
       scene_js: template.scene_js ?? null,
+      ...(template.scene_js
+        ? { scene_trusted: await this.isShippedScene(template) }
+        : {}),
       metadata: {
         emptySections,
         undefinedVariables: validation.errors
