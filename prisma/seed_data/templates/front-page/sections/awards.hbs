@@ -1,0 +1,10 @@
+<section class="fp-section fp-brief-section awards-section">
+  <h2 class="fp-kicker">{{section_metadata.awards.title}}</h2>
+  {{#each awards as |award|}}
+    <div class="award-item fp-brief">
+      <h3 class="fp-brief-title">{{award.name}}</h3>
+      <p class="fp-brief-meta">{{#if award.awarding_body}}<span class="fp-meta-part">{{award.awarding_body}}</span>{{/if}}{{#if award.date_awarded}}<span class="fp-meta-part">{{formatDate award.date_awarded}}</span>{{/if}}</p>
+      {{#if award.description}}<p class="fp-brief-copy">{{award.description}}</p>{{/if}}
+    </div>
+  {{/each}}
+</section>

@@ -1,0 +1,11 @@
+<section class="fp-section fp-brief-section certifications-section">
+  <h2 class="fp-kicker">{{section_metadata.certifications.title}}</h2>
+  {{#each certifications as |cert|}}
+    <div class="certification-item fp-brief">
+      <h3 class="fp-brief-title">{{cert.name}}</h3>
+      <p class="fp-brief-meta">{{#if cert.issuing_organization}}<span class="fp-meta-part">{{cert.issuing_organization}}</span>{{/if}}{{#if (or cert.date_obtained cert.expiration_date)}}<span class="fp-meta-part fp-when">{{#if cert.date_obtained}}<span class="fp-date">{{formatDate cert.date_obtained}}</span>{{/if}}{{#if cert.expiration_date}}<span class="fp-date">{{formatDate cert.expiration_date}}</span>{{/if}}</span>{{/if}}</p>
+      {{#if cert.credential_id}}<p class="fp-brief-meta">{{cert.credential_id}}</p>{{/if}}
+      {{#if cert.credential_url}}<p class="fp-brief-meta"><a class="fp-url" href="{{cert.credential_url}}">{{cert.credential_url}}</a></p>{{/if}}
+    </div>
+  {{/each}}
+</section>

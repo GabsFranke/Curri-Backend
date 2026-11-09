@@ -1,0 +1,23 @@
+.language-list {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 28px;
+    row-gap: var(--layout-margins-language-item);
+}
+
+.language-item {
+    display: inline-flex;
+    align-items: baseline;
+}
+
+.language-name {
+    font-family: var(--typography-font-family-headings);
+    font-weight: var(--typography-font-weight-item-title);
+    color: var(--colors-text-headings);
+}
+
+.language-level {
+    margin-left: var(--layout-spacing-separator-gap);
+    color: var(--colors-text-subtle);
+}

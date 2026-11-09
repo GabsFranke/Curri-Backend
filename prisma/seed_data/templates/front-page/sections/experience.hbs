@@ -1,0 +1,11 @@
+<section class="fp-section experience-section">
+  <h2 class="fp-kicker">{{section_metadata.experience.title}}</h2>
+  {{#each experience as |job|}}
+    <article class="experience-item fp-story">
+      <h3 class="fp-headline">{{job.job_title}}</h3>
+      <p class="fp-byline"><span class="fp-by-main">{{job.company_name}}</span>{{#if job.location}}<span class="fp-by-part">{{job.location}}</span>{{/if}}{{#if (or job.start_date job.end_date)}}<span class="fp-by-part fp-when">{{#if job.start_date}}<span class="fp-date">{{formatDate job.start_date}}</span>{{/if}}{{#if job.end_date}}<span class="fp-date">{{formatDate job.end_date}}</span>{{/if}}</span>{{/if}}</p>
+      {{#if job.description}}<p class="fp-copy">{{job.description}}</p>{{/if}}
+      {{#if job.highlights}}<ul class="fp-points">{{#each job.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+    </article>
+  {{/each}}
+</section>

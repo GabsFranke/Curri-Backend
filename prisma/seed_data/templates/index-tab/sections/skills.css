@@ -1,0 +1,22 @@
+.index-tab .skills-summary { margin-bottom: var(--layout-margins-item-description-top); }
+.index-tab .skill-category {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: var(--layout-margins-skill-category-bottom);
+}
+.index-tab .skill-category:last-child { margin-bottom: 0; }
+.index-tab .cat-name {
+  flex: 0 0 var(--layout-sizing-skill-category-width);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-spacing-paragraph);
+  color: var(--colors-text-headings);
+}
+.index-tab .skill-list { flex: 1 1 auto; min-width: 0; }
+.index-tab .skill + .skill::before {
+  content: "\00b7";
+  color: var(--colors-theme-accent);
+  font-weight: var(--typography-font-weight-headings);
+  padding: 0 var(--layout-spacing-inline-separator-gap);
+}

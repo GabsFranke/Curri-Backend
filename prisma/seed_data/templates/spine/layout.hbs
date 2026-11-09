@@ -1,0 +1,35 @@
+<div class="cv-container spine-page">
+    <aside class="spine" aria-hidden="false">
+        <span class="spine-mark"></span>
+        <h1 class="spine-name">{{about_me.full_name}}</h1>
+    </aside>
+
+    <main class="main-column">
+        <header class="masthead">
+            {{#if about_me.target_job_title}}
+            <p class="role">{{about_me.target_job_title}}</p>
+            {{/if}}
+            {{#if (or about_me.email about_me.phone about_me.address about_me.links)}}
+            <ul class="contact-list">
+                {{#if about_me.email}}<li class="contact-item"><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></li>{{/if}}
+                {{#if about_me.phone}}<li class="contact-item">{{about_me.phone}}</li>{{/if}}
+                {{#if about_me.address}}<li class="contact-item">{{about_me.address}}</li>{{/if}}
+                {{#each about_me.links as |link|}}
+                <li class="contact-item contact-link">{{#if link.key}}<span class="link-key">{{link.key}}</span>{{/if}}<a class="link-value" href="{{link.value}}">{{link.value}}</a></li>
+                {{/each}}
+            </ul>
+            {{/if}}
+        </header>
+
+        {{#> section "summary"}}{{/section}}
+        {{#> section "experience"}}{{/section}}
+        {{#> section "projects"}}{{/section}}
+        {{#> section "education"}}{{/section}}
+        {{#> section "skills"}}{{/section}}
+        {{#> section "certifications"}}{{/section}}
+        {{#> section "awards"}}{{/section}}
+        {{#> section "publications"}}{{/section}}
+        {{#> section "volunteer_experience"}}{{/section}}
+        {{#> section "languages"}}{{/section}}
+    </main>
+</div>

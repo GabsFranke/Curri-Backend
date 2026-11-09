@@ -1,0 +1,21 @@
+.fp-lede-section {
+  margin-bottom: var(--layout-spacing-lede-bottom);
+  padding-bottom: var(--layout-spacing-lede-bottom);
+  border-bottom: var(--layout-borders-masthead-thin) solid var(--colors-theme-rule);
+}
+.fp-lede-kicker { border-top: none; padding-top: 0; }
+.fp-lede {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-lede);
+  line-height: var(--typography-line-spacing-lede);
+  color: var(--colors-text-headings);
+}
+.fp-lede::first-letter {
+  float: left;
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-drop-cap);
+  font-weight: var(--typography-font-weight-page-title);
+  line-height: 0.85;
+  padding: 4px 8px 0 0;
+  color: var(--colors-theme-accent);
+}

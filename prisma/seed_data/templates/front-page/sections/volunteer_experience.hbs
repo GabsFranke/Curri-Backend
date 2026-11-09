@@ -1,0 +1,11 @@
+<section class="fp-section volunteer-section">
+  <h2 class="fp-kicker">{{section_metadata.volunteer_experience.title}}</h2>
+  {{#each volunteer_experience as |vol|}}
+    <article class="volunteer-item fp-story">
+      <h3 class="fp-headline">{{vol.role}}</h3>
+      <p class="fp-byline"><span class="fp-by-main">{{vol.organization_name}}</span>{{#if vol.cause}}<span class="fp-by-part">{{vol.cause}}</span>{{/if}}{{#if (or vol.start_date vol.end_date)}}<span class="fp-by-part fp-when">{{#if vol.start_date}}<span class="fp-date">{{formatDate vol.start_date}}</span>{{/if}}{{#if vol.end_date}}<span class="fp-date">{{formatDate vol.end_date}}</span>{{/if}}</span>{{/if}}</p>
+      {{#if vol.description}}<p class="fp-copy">{{vol.description}}</p>{{/if}}
+      {{#if vol.highlights}}<ul class="fp-points">{{#each vol.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+    </article>
+  {{/each}}
+</section>

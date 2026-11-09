@@ -1,0 +1,10 @@
+{
+  "name": "Index Tab",
+  "description": "For office managers, executive assistants and coordinators in Spain, France, Italy and Latin America. One clear column with a portrait photo, and every section title is a plum divider tab running out to the right edge of the page, like a well kept binder.",
+  "styleIds": [
+    "classic",
+    "photo",
+    "professional",
+    "clean"
+  ]
+}
