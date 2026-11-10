@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { loadSeedPersona } from '../../load-seed-folder';
 
 const styleVariables = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'style-variables.json'), 'utf-8'),
@@ -873,5 +874,8 @@ export const hologridData = {
   scene_js: sceneJs,
 
   style_variables: styleVariables,
+  // The persona its previews show (persona.json and persona.webp beside this file):
+  // made for technology, games, engineering and creative roles
+  sample_persona: loadSeedPersona(__dirname),
   is_public: true,
 };

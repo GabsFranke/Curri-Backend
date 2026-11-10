@@ -1,0 +1,254 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Rohan Kapadia",
+      "target_job_title": "Senior Gameplay Programmer",
+      "email": "rohan.kapadia@email.com",
+      "phone": "+1 604 555 0173",
+      "address": "Vancouver, Canada",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/rohan-kapadia-3f8c"
+        },
+        {
+          "key": "GitHub",
+          "value": "https://github.com/rkapadia-dev"
+        }
+      ]
+    },
+    "summary": "Senior gameplay programmer with ten years in C++ and Unreal, currently leading combat and movement code on a co-op action game in Vancouver. I build responsive systems that designers can tune without an engineer, and I care most about games that feel good in the first minute and hold 60 fps on console.",
+    "experience": [
+      {
+        "id": "exp-1",
+        "job_title": "Senior Gameplay Programmer",
+        "company_name": "Northlight Studios",
+        "location": "Vancouver, Canada",
+        "start_date": "2021-04-05",
+        "end_date": "Present",
+        "description": "Lead five gameplay programmers on Ember Run, a four-player co-op action game for PC and consoles.",
+        "highlights": [
+          "Rebuilt the combat and movement system in C++, cutting input latency from 96 ms to 52 ms on console",
+          "Built a data-driven Unreal ability tool that lets designers ship abilities without engineers",
+          "Fixed boss-fight frame spikes, lifting the console build from 38 to a steady 60 fps",
+          "Mentor three junior programmers and run the weekly gameplay code review"
+        ]
+      },
+      {
+        "id": "exp-2",
+        "job_title": "Gameplay Programmer",
+        "company_name": "Brightwater Interactive",
+        "location": "Montreal, Canada",
+        "start_date": "2018-06-04",
+        "end_date": "2021-03-26",
+        "description": "Wrote gameplay and AI code for two shipped PC and console titles at a 60-person studio.",
+        "highlights": [
+          "Shipped the enemy AI for Tidecallers, with behaviour trees that designers tuned live in the editor",
+          "Added a playtest bot that caught about 40 progression bugs before QA saw each build",
+          "Cut level load times by 45% by streaming assets in the background"
+        ]
+      },
+      {
+        "id": "exp-3",
+        "job_title": "Junior Programmer",
+        "company_name": "Kettle Lane Games",
+        "location": "Vancouver, Canada",
+        "start_date": "2016-09-06",
+        "end_date": "2018-05-25",
+        "description": "Built tools and gameplay features for the puzzle games of a ten-person mobile studio.",
+        "highlights": [
+          "Wrote the level editor that three designers used to build more than 150 puzzles",
+          "Ported the studio's first game from iOS to Android in ten weeks, reaching 400,000 installs"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "id": "edu-1",
+        "institution_name": "Simon Fraser University",
+        "degree_name": "Bachelor's Degree",
+        "field_of_study": "Computing Science",
+        "start_date": "2012-09-05",
+        "end_date": "2016-04-22",
+        "description": "Capstone: a C++ game engine with a custom physics solver; teaching assistant for computer graphics."
+      },
+      {
+        "id": "edu-2",
+        "institution_name": "Langara College",
+        "degree_name": "Associate Degree",
+        "field_of_study": "Computer Science",
+        "start_date": "2010-09-07",
+        "end_date": "2012-04-27"
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-1",
+        "project_name": "Ember Run Ability Toolkit",
+        "role": "Lead Programmer",
+        "start_date": "2022-02-07",
+        "end_date": "2023-06-30",
+        "description": "An Unreal editor tool where designers build abilities from reusable effects, timings and targeting rules, with no code.",
+        "technologies_used": [
+          "Unreal Engine 5",
+          "C++",
+          "Gameplay Ability System",
+          "Editor Utility Widgets"
+        ],
+        "highlights": [
+          "Used to create 120 of the game's 140 abilities, most of them by designers alone",
+          "Cut the time to add a new ability from three days to under half a day"
+        ]
+      },
+      {
+        "id": "proj-2",
+        "project_name": "Tideline Replay",
+        "role": "Creator",
+        "start_date": "2024-01-08",
+        "end_date": "Present",
+        "description": "An open-source Unity plugin that records player input and replays it, to reproduce bugs and test balance.",
+        "technologies_used": [
+          "Unity",
+          "C#",
+          "Deterministic Simulation",
+          "GitHub Actions"
+        ],
+        "highlights": [
+          "Adopted by 30 indie teams, with 1,100 stars on GitHub",
+          "Merged contributions from 14 outside developers"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Gameplay engineer who makes games feel responsive, run smoothly on console and stay easy to tune.",
+      "categorized": [
+        {
+          "id": "skill-cat-1",
+          "category_name": "Programming",
+          "skill_list": [
+            "C++",
+            "C#",
+            "Python",
+            "Lua",
+            "HLSL"
+          ]
+        },
+        {
+          "id": "skill-cat-2",
+          "category_name": "Engines and Tools",
+          "skill_list": [
+            "Unreal Engine 5",
+            "Unity",
+            "Perforce",
+            "RenderDoc",
+            "Unreal Insights"
+          ]
+        },
+        {
+          "id": "skill-cat-3",
+          "category_name": "Game Systems",
+          "skill_list": [
+            "Combat and Movement",
+            "Behaviour Trees",
+            "Netcode",
+            "Performance Profiling",
+            "Tools Programming"
+          ]
+        },
+        {
+          "id": "skill-cat-4",
+          "category_name": "Leadership",
+          "skill_list": [
+            "Code Review",
+            "Mentoring",
+            "Technical Design",
+            "Cross-Team Planning"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "id": "cert-1",
+        "name": "Certified ScrumMaster",
+        "issuing_organization": "Scrum Alliance",
+        "date_obtained": "2020-05-14"
+      },
+      {
+        "id": "cert-2",
+        "name": "AWS Certified Cloud Practitioner",
+        "issuing_organization": "Amazon Web Services",
+        "date_obtained": "2022-09-23"
+      }
+    ],
+    "languages": [
+      {
+        "id": "lang-1",
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "id": "lang-2",
+        "language_name": "French",
+        "proficiency": "Intermediate (B1)"
+      },
+      {
+        "id": "lang-3",
+        "language_name": "Japanese",
+        "proficiency": "Elementary (A2)"
+      }
+    ],
+    "publications": [
+      {
+        "id": "pub-1",
+        "title": "Making Combat Feel Fast: Cutting Input Latency on Console",
+        "publisher_or_conference": "Pacific Game Developers Conference 2025",
+        "publication_date": "2025-03-20",
+        "description": "Talk on measuring button-to-screen delay, finding where the frames go and winning back 44 ms."
+      },
+      {
+        "id": "pub-2",
+        "title": "Let Designers Tune the Jump",
+        "publisher_or_conference": "Northlight Engineering Blog",
+        "publication_date": "2023-08-15",
+        "description": "Article on exposing movement values as data, with safe limits, so designers can iterate alone."
+      }
+    ],
+    "awards": [
+      {
+        "id": "award-1",
+        "name": "Engineering Excellence Award",
+        "awarding_body": "Northlight Studios",
+        "date_awarded": "2024-12-06",
+        "description": "Chosen by the whole studio for the combat rebuild and the ability toolkit on Ember Run."
+      },
+      {
+        "id": "award-2",
+        "name": "Best Technical Achievement",
+        "awarding_body": "Montreal Game Jam",
+        "date_awarded": "2019-11-10",
+        "description": "Won with a three-person team that built a physics puzzle game in 48 hours."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "id": "vol-1",
+        "organization_name": "Pixel Pathways Vancouver",
+        "role": "Volunteer Mentor",
+        "cause": "Game-making for teenagers",
+        "start_date": "2019-09-14",
+        "end_date": "Present",
+        "description": "Teach beginner game programming to teenagers at a Saturday workshop in East Vancouver.",
+        "highlights": [
+          "Mentored 35 teenagers across six terms, 9 of whom went on to study computing",
+          "Wrote a ten-week Unity starter course now used by all the workshop's mentors"
+        ]
+      }
+    ]
+  },
+  "photo_source": {
+    "page": "https://unsplash.com/photos/a-man-sitting-in-front-of-a-computer-monitor-4uLggtgBBCo",
+    "image": "https://images.unsplash.com/photo-1737575655055-e3967cbefd03?fm=jpg&q=80&w=3000&auto=format&fit=crop&ixlib=rb-4.1.0",
+    "photographer": "litoon dev"
+  }
+}

@@ -723,5 +723,7 @@ export const editorial_portraitData = {
   section_css: sectionCss,
 
   style_variables: styleVariables,
+  // The persona its previews show: made for senior roles in media, architecture, consulting and the arts
+  sample_persona: { persona: 'noah-bennett' },
   is_public: true,
 };

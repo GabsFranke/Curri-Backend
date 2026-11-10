@@ -779,5 +779,7 @@ export const horizonData = {
   scene_js: sceneJs,
 
   style_variables: styleVariables,
+  // The persona its previews show: made for architecture, design, outdoor, engineering and research roles
+  sample_persona: { persona: 'diego-hernandez' },
   is_public: true,
 };

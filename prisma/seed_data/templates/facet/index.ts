@@ -888,5 +888,7 @@ export const facetData = {
   section_css: sectionCss,
 
   style_variables: styleVariables,
+  // The persona its previews show: made for technology, product and engineering roles
+  sample_persona: { persona: 'lucas-oliveira' },
   is_public: true,
 };
