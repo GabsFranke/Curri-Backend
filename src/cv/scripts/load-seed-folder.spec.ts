@@ -1,7 +1,12 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { loadSeedFolder } from '../../../prisma/seed_data/load-seed-folder';
+import sharp from 'sharp';
+import {
+  checkSeedPersona,
+  loadSeedFolder,
+} from '../../../prisma/seed_data/load-seed-folder';
+import { SAMPLE_PERSONAS } from '../sample-cv/sample-cv';
 import { writeSeedFolderFiles } from './try-template.lib';
 
 // What breaks a backtick string or an escape: a backslash escape, a backtick,
@@ -80,6 +85,98 @@ describe('loadSeedFolder', () => {
     expect(loadSeedFolder(dir).scene_js).toBe(sceneJs);
   });
 
+  describe('the sample persona', () => {
+    const [MAYA, SECOND] = SAMPLE_PERSONAS;
+    const SOURCE = {
+      page: 'https://unsplash.com/photos/a-woman-smiling-Ab12_x',
+      image: 'https://images.unsplash.com/photo-1234-abcd?w=600',
+      photographer: 'Jane Doe',
+    };
+    const put = (file: string, content: string | Buffer) =>
+      fs.writeFileSync(path.join(dir, file), content);
+    const photo = () =>
+      sharp({
+        create: {
+          width: 480,
+          height: 600,
+          channels: 3,
+          background: { r: 20, g: 120, b: 200 },
+        },
+      })
+        .webp()
+        .toBuffer();
+
+    it('has none without a persona.json', () => {
+      expect(loadSeedFolder(dir)).not.toHaveProperty('sample_persona');
+    });
+
+    it('reads a built-in persona', () => {
+      put('persona.json', JSON.stringify({ persona: MAYA.id }));
+      expect(loadSeedFolder(dir).sample_persona).toEqual({ persona: MAYA.id });
+    });
+
+    it('reads a written persona that borrows a portrait', () => {
+      put('persona.json', JSON.stringify({ cv: MAYA.cv, photo: SECOND.id }));
+      expect(loadSeedFolder(dir).sample_persona).toEqual({
+        cv: MAYA.cv,
+        photo: SECOND.id,
+      });
+    });
+
+    it('reads a written persona with its own photo into the stored form', async () => {
+      const bytes = await photo();
+      put(
+        'persona.json',
+        JSON.stringify({ cv: MAYA.cv, photo_source: SOURCE }),
+      );
+      put('persona.webp', bytes);
+      expect(loadSeedFolder(dir).sample_persona).toEqual({
+        cv: MAYA.cv,
+        photo_data: `data:image/webp;base64,${bytes.toString('base64')}`,
+        photo_source: SOURCE,
+      });
+    });
+
+    it('lists the problems of a persona.json', () => {
+      put('persona.json', JSON.stringify({ persona: 'nobody-here' }));
+      expect(() => loadSeedFolder(dir)).toThrow(
+        /Seed folder .*: persona\.json is not valid:\n- persona "nobody-here"/,
+      );
+    });
+
+    it('throws on a persona.json that is not JSON', () => {
+      put('persona.json', '{nope');
+      expect(() => loadSeedFolder(dir)).toThrow(
+        'persona.json is not valid JSON',
+      );
+    });
+
+    it('throws on a persona.webp without a persona.json', async () => {
+      put('persona.webp', await photo());
+      expect(() => loadSeedFolder(dir)).toThrow(
+        /Seed folder .*: persona\.webp needs a persona\.json with a photo_source/,
+      );
+    });
+
+    it('throws on a persona.webp beside a persona.json that has no photo_source', async () => {
+      put('persona.json', JSON.stringify({ persona: MAYA.id }));
+      put('persona.webp', await photo());
+      expect(() => loadSeedFolder(dir)).toThrow(
+        /persona\.webp is only used with a photo_source/,
+      );
+    });
+
+    it('throws on a photo_source without a persona.webp', () => {
+      put(
+        'persona.json',
+        JSON.stringify({ cv: MAYA.cv, photo_source: SOURCE }),
+      );
+      expect(() => loadSeedFolder(dir)).toThrow(
+        /Seed folder .*: persona\.json has a photo_source, so persona\.webp is missing/,
+      );
+    });
+  });
+
   it('ignores is_public in meta.json', () => {
     const metaFile = path.join(dir, 'meta.json');
     const meta = JSON.parse(fs.readFileSync(metaFile, 'utf-8')) as object;
@@ -127,6 +224,48 @@ describe('loadSeedFolder', () => {
   });
 });
 
+describe('checkSeedPersona', () => {
+  const [MAYA, SECOND] = SAMPLE_PERSONAS;
+
+  it('returns a built-in persona and a written one that borrows a portrait', () => {
+    expect(checkSeedPersona({ persona: MAYA.id }, 'T')).toEqual({
+      persona: MAYA.id,
+    });
+    const written = { cv: MAYA.cv, photo: SECOND.id };
+    expect(checkSeedPersona(written, 'T')).toEqual(written);
+  });
+
+  it('names the template and the problems of a bad persona', () => {
+    expect(() =>
+      checkSeedPersona({ persona: 'nobody-here' }, 'Template "x"'),
+    ).toThrow(
+      /Template "x": sample_persona is not valid:\n- persona "nobody-here"/,
+    );
+  });
+
+  it('refuses a photo_source, which needs a persona.webp', () => {
+    expect(() =>
+      checkSeedPersona(
+        {
+          cv: MAYA.cv,
+          photo_source: {
+            page: 'https://unsplash.com/photos/abc',
+            image: 'https://images.unsplash.com/photo-1-x',
+            photographer: 'J',
+          },
+        },
+        'T',
+      ),
+    ).toThrow('needs its photo');
+  });
+
+  it('refuses a stored form 3 that is not valid', () => {
+    expect(() =>
+      checkSeedPersona({ cv: MAYA.cv, photo_data: 'nope' }, 'T'),
+    ).toThrow('T: sample_persona is not valid');
+  });
+});
+
 describe('writeSeedFolderFiles', () => {
   it.each(['../evil', 'Bad', 'a-b', 'a.b', ''])(
     'refuses the section key %j before any path is made',
@@ -151,8 +290,11 @@ describe('a seed folder next to the written index.ts', () => {
   let root: string;
 
   beforeEach(() => {
-    // prisma/seed_data in miniature: the loader, and templates/<name>/
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'seed-data-'));
+    // prisma/seed_data in miniature: the loader, and templates/<name>/. It sits
+    // in backend/prisma/ so the loader's ../../src import still resolves.
+    root = fs.mkdtempSync(
+      path.join(__dirname, '..', '..', '..', 'prisma', 'seed-data-spec-'),
+    );
     fs.copyFileSync(
       path.join(
         __dirname,

@@ -2,13 +2,16 @@ import { NestFactory } from '@nestjs/core';
 import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaService } from '../../database/prisma.service';
+import { parseStoredPersona } from '../sample-cv/template-persona';
 import { TemplateCheckService } from '../template-check.service';
 import { formatCheckReport } from '../template-check.util';
 import { TemplatePreviewService } from '../template-preview.service';
 import { TemplateWriteService } from '../template-write.service';
+import { TemplatesService } from '../templates.service';
 import {
   clearPngs,
   formatTryResult,
+  hasPhotoSource,
   listSeedFolders,
   parseArgs,
   productionRefusal,
@@ -33,8 +36,12 @@ import { TryTemplateModule } from './try-template.module';
  *   npm run template:try -- <folder> --user <auth0 sub> --out <dir> --seed-out <dir> [--cv <name>=<file.json> ...]
  *
  * <folder> holds template.json, layout.hbs, styles.css, variables.json and
- * sections/<key>.hbs|.css. The last line printed is TRY_RESULT {json}. Exit 0
- * on a pass, 1 on a failure or refusal, 2 on a usage error.
+ * sections/<key>.hbs|.css, and may hold persona.json (the template's sample
+ * persona) with persona.webp (its photo, for a persona.json with a
+ * photo_source). With a persona.json a pass also renders the template's own
+ * sample: persona-1.png, persona-2.png and on. The last line printed is
+ * TRY_RESULT {json}. Exit 0 on a pass, 1 on a failure or refusal, 2 on a usage
+ * error.
  *
  * Sandbox only: it refuses to run with NODE_ENV=production. It uses the
  * database in DATABASE_URL.
@@ -120,6 +127,29 @@ async function run(
         return;
       }
     }
+    if (folder.personaJson !== undefined) {
+      try {
+        if (hasPhotoSource(folder.personaJson)) {
+          await write.writePersona(
+            row.id,
+            args.user,
+            folder.personaJson,
+            folder.personaPhoto as Buffer,
+          );
+        } else {
+          await write.writeFile(
+            row.id,
+            args.user,
+            'persona.json',
+            folder.personaJson,
+          );
+        }
+      } catch (error) {
+        console.error(`persona.json was refused:\n${errorText(error)}`);
+        await prisma.template.delete({ where: { id: row.id } });
+        return;
+      }
+    }
     result.id = row.id;
 
     await prisma.templateStyleRelation.createMany({
@@ -150,8 +180,12 @@ async function run(
       force: true,
     });
     const preview = app.get(TemplatePreviewService);
+    const templates = app.get(TemplatesService);
     const renders = [
       { name: 'sample', data: undefined },
+      ...(folder.personaJson === undefined
+        ? []
+        : [{ name: 'persona', data: await templates.sampleCv(row.id) }]),
       ...cvs.map((cv) => ({ name: cv.name, data: cv.data })),
     ];
     const pages: Record<string, number> = {};
@@ -173,6 +207,7 @@ async function run(
       styleVariables: stored.style_variables,
       sections: stored.sections as Record<string, string>,
       sectionCss: stored.section_css as Record<string, string>,
+      samplePersona: parseStoredPersona(stored.sample_persona),
     });
     result.pages = pages;
     result.passed = true;

@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import sharp from 'sharp';
@@ -104,9 +105,17 @@ export function portraitOf(personaId: string): string {
 
 const SECTION_KEYS = new Set(CV_SECTION_KEYS);
 
-/** The render data of a persona's CV: their portrait in the photo spot, the default titles, the asked sections in the asked order. */
+/**
+ * Whose CV a sample shows: a built-in persona (the portrait is read from its
+ * file) or a resolved one with its photo as a data URI.
+ */
+export type SamplePerson = Pick<SamplePersona, 'id' | 'cv'> & {
+  photo?: string;
+};
+
+/** The render data of a person's CV: their portrait in the photo spot, the default titles, the asked sections in the asked order. */
 export function buildSampleCv(
-  persona: SamplePersona,
+  persona: SamplePerson,
   options: Omit<SampleOptions, 'persona'> = {},
 ): Record<string, unknown> {
   const asked = Object.entries(options.section_visibility ?? {}).filter(
@@ -117,7 +126,10 @@ export function buildSampleCv(
   );
   return {
     ...persona.cv,
-    about_me: { ...persona.cv.about_me, photo: portraitOf(persona.id) },
+    about_me: {
+      ...persona.cv.about_me,
+      photo: persona.photo ?? portraitOf(persona.id),
+    },
     section_metadata: DEFAULT_PLACEHOLDER_DATA.section_metadata,
     section_visibility: {
       ...SAMPLE_SECTION_VISIBILITY,
@@ -142,13 +154,16 @@ const AVATAR_HEIGHT = 100;
 
 const avatars = new Map<string, string>();
 
-/** The persona's avatar, made once; null while it has no portrait (looked for again next time). */
-async function avatarOf(personaId: string): Promise<string | null> {
-  const cached = avatars.get(personaId);
+/** The avatar of a portrait's bytes, made once for each (cached by their hash); null when they are no image. */
+async function avatarFromBytes(
+  source: Buffer | string,
+  key: string,
+): Promise<string | null> {
+  const cached = avatars.get(key);
   if (cached) return cached;
   let bytes: Buffer;
   try {
-    bytes = await sharp(portraitFile(personaId))
+    bytes = await sharp(source)
       .resize(AVATAR_WIDTH, AVATAR_HEIGHT, { fit: 'cover', position: 'top' })
       .webp({ quality: 70 })
       .toBuffer();
@@ -156,8 +171,22 @@ async function avatarOf(personaId: string): Promise<string | null> {
     return null;
   }
   const uri = `data:image/webp;base64,${bytes.toString('base64')}`;
-  avatars.set(personaId, uri);
+  avatars.set(key, uri);
   return uri;
+}
+
+/** The persona's avatar, made once; null while it has no portrait (looked for again next time). */
+function avatarOf(personaId: string): Promise<string | null> {
+  return avatarFromBytes(portraitFile(personaId), `persona:${personaId}`);
+}
+
+/** The avatar of a photo given as a data URI (a template's own persona). */
+export function avatarOfDataUri(photo: string): Promise<string | null> {
+  const bytes = Buffer.from(photo.slice(photo.indexOf(',') + 1), 'base64');
+  return avatarFromBytes(
+    bytes,
+    `bytes:${createHash('sha1').update(bytes).digest('hex')}`,
+  );
 }
 
 /** The avatars being made, so concurrent requests share one pass. */

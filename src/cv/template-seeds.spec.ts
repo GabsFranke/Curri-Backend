@@ -1,5 +1,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { SAMPLE_PERSONAS } from './sample-cv/sample-cv';
+import {
+  checkPersonaPhoto,
+  parseStoredPersona,
+} from './sample-cv/template-persona';
 
 const seedDataDir = path.join(__dirname, '..', '..', 'prisma', 'seed_data');
 const templatesDir = path.join(seedDataDir, 'templates');
@@ -15,6 +20,7 @@ interface SeedInfo {
   seed_key: string;
   styleIds: string[];
   is_public: boolean;
+  sample_persona?: unknown;
 }
 
 const loadSeed = (key: string): SeedInfo => {
@@ -55,6 +61,36 @@ describe('seed folders', () => {
 
     it('is public', () => {
       expect(seed.is_public).not.toBe(false);
+    });
+
+    // A persona the seed writes that is bad would be read as none, quietly
+    it('has a valid sample persona, or none', () => {
+      if (seed.sample_persona == null) return;
+      expect(parseStoredPersona(seed.sample_persona)).not.toBeNull();
+    });
+
+    it('names only built-in personas', () => {
+      const stored = seed.sample_persona as
+        { persona?: string; photo?: string } | null | undefined;
+      const ids = [stored?.persona, stored?.photo].filter(
+        (id): id is string => id !== undefined,
+      );
+      const known = SAMPLE_PERSONAS.map((persona) => persona.id);
+      expect(ids.filter((id) => !known.includes(id))).toEqual([]);
+    });
+
+    it('has a persona.webp that passes the photo check, if it has one', async () => {
+      const file = path.join(templatesDir, key, 'persona.webp');
+      if (!fs.existsSync(file)) return;
+      expect(await checkPersonaPhoto(fs.readFileSync(file))).toEqual([]);
+    });
+
+    it('keeps persona.webp and the photo in its sample persona together', () => {
+      const hasFile = fs.existsSync(
+        path.join(templatesDir, key, 'persona.webp'),
+      );
+      const stored = seed.sample_persona as { photo_data?: string } | null;
+      expect(hasFile).toBe(stored?.photo_data !== undefined);
     });
   });
 });

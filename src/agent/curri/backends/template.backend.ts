@@ -18,6 +18,10 @@ import { TemplatePreviewService } from '../../../cv/template-preview.service';
 import { TemplateWriteService } from '../../../cv/template-write.service';
 import { LoggerService } from '../../../logger/logger.service';
 import { CV_SECTION_KEYS } from '../../../cv/cv-fields';
+import {
+  parseStoredPersona,
+  toPersonaFile,
+} from '../../../cv/sample-cv/template-persona';
 import { getErrorMessage } from '../../../common/utils/error.utils';
 import { UiActionDto } from '../../dto/ui-action.dto';
 import { createUiAction } from '../../dto/ui-action.factory';
@@ -45,6 +49,7 @@ const ROW_SELECT = {
   section_css: true,
   style_variables: true,
   scene_js: true,
+  sample_persona: true,
   updated_at: true,
 } as const;
 
@@ -141,7 +146,10 @@ function replaceExact(
  * The user's templates as files, mapped onto the Template row:
  * `<id>/layout.hbs`, `<id>/sections/<key>.hbs|.css`, `<id>/styles.css`,
  * `<id>/variables.json`, `<id>/scene.js` (the three.js scene, listed only when
- * the template has one; writing it creates one) and the read-only `<id>/preview.png`, plus
+ * the template has one; writing it creates one), `<id>/persona.json` (the
+ * sample persona its previews show, listed only when the template has one; a
+ * built-in persona's id or a written CV that borrows a portrait, `{}` clears
+ * it) and the read-only `<id>/preview.png`, plus
  * `preview-2.png` and on when the sample CV fills more pages, and the read-only
  * `<id>/check.md`, the result of the template check.
  *
@@ -528,6 +536,14 @@ export class TemplateBackend implements BackendProtocolV2 {
         rel: 'scene.js',
         content: row.scene_js,
         mimeType: 'text/javascript',
+      });
+    }
+    const persona = parseStoredPersona(row.sample_persona);
+    if (persona) {
+      files.push({
+        rel: 'persona.json',
+        content: JSON.stringify(toPersonaFile(persona), null, 2),
+        mimeType: 'application/json',
       });
     }
     for (const key of SECTION_KEYS) {

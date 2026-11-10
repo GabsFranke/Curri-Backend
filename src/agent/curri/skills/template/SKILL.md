@@ -44,6 +44,7 @@ Page breaks follow `layout.page` (`allow_section_breaks`, `allow_item_breaks`). 
 | `sections/<key>.css` | CSS for that section |
 | `styles.css` | global CSS: page, typography, shared classes |
 | `variables.json` | style variables (`typography`, `colors`, `layout`) |
+| `persona.json` | the sample persona of the template's previews (listed only when the template has one; see The sample persona) |
 | `preview.png`, `preview-2.png`, ... | read-only: one image per page of the PDF the user downloads, filled with sample data; `ls` lists them |
 | `check.md` | read-only: the result of the template check, made when you read it |
 
@@ -80,6 +81,19 @@ where the photo goes. Inside `{{#with about_me}}` the field is `{{photo}}`. A cl
 - A CV on a template with a photo spot cannot be exported until the user has a photo.
 - So add a spot only when the user asks for a photo, or the design is clearly built around one. Then tell the user the template has a photo spot.
 
+## The sample persona
+
+`persona.json` names the made-up person whose CV fills the template's previews in the gallery and on the template's own page. The file is listed only once the template has one; without it the app picks a persona for the template itself. You write it in one of two forms:
+
+- `{"persona": "<id>"}`: a built-in persona. Every id, with the person's job, place and photo, is in `/skills/template/references/personas.md`.
+- `{"cv": {...}, "photo": "<id>"}`: a persona you write, with the portrait of the built-in persona `<id>`.
+
+`{}` clears it, back to the automatic pick.
+
+Set one when the template is made for a field, a profession or a country: pick the persona who fits it (the nurse for a nurses' template, a Lyon analyst for a French one). Write a new persona only when none fits or the user asks for one. Its `cv` has the same fields as a CV (see data-paths.md) with every section filled: `about_me` with `full_name` and `target_job_title`, `summary`, `experience`, `education`, `projects`, `skills`, `certifications`, `awards`, `publications`, `volunteer_experience` and `languages`. Give it about as much text as the built-in personas, so the previews fill two pages. Leave out `about_me.photo`: the portrait you borrow goes there. Pick the portrait of a built-in persona that looks right for the person.
+
+`preview.png` and `check.md` still use the check's sample CV, not the persona.
+
 ## Writing a template
 
 - Write `variables.json` first, then `layout.hbs`, then the sections, then the CSS. A `var()` in the CSS must already be defined when you write it.
@@ -98,5 +112,6 @@ Read the one you need before you write that kind of file.
 - `/skills/template/references/validator-rules.md`: what saving refuses, with the errors it returns, who may write, and what the check reports and how to fix each finding. Read before your first write, and again when a write fails or `check.md` lists something.
 - `/skills/template/references/data-paths.md`: the CV fields, the Handlebars helpers, and working examples of a header, a single section, a list section and a section with a nested list. Read before writing any section.
 - `/skills/template/references/style-variables.md`: the shape and naming of variables.json, the page settings, the font list, and a reference set of values. Read before writing variables.json or choosing fonts.
+- `/skills/template/references/personas.md`: the built-in personas, one row each with id, name, job, place and what the photo shows. Read before setting a persona.
 
 For the look of a template (spacing, type, hierarchy, photo, checking the preview), read /skills/template-design/SKILL.md.

@@ -17,6 +17,8 @@ import {
   TemplateWriteService,
 } from './template-write.service';
 import { MAX_TEMPLATE_BYTES } from './template-safety';
+import sharp from 'sharp';
+import { SAMPLE_PERSONAS } from './sample-cv/sample-cv';
 
 const USER = 'user-1';
 const ID = 'tpl-1';
@@ -913,6 +915,203 @@ describe('TemplateWriteService', () => {
       await expect(result).rejects.toThrow('is not a template file');
       await expect(result).rejects.toThrow('variables.json, scene.js,');
       expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('persona.json', () => {
+    const PERSONA = SAMPLE_PERSONAS[2];
+    const SOURCE = {
+      page: 'https://unsplash.com/photos/a-woman-smiling-Ab12_x',
+      image: 'https://images.unsplash.com/photo-1234-abcd?w=600',
+      photographer: 'Jane Doe',
+    };
+    const webp = (width = 480, height = 600) =>
+      sharp({
+        create: { width, height, channels: 3, background: '#c86432' },
+      })
+        .webp()
+        .toBuffer();
+
+    it('stores a built-in persona', async () => {
+      const { service, prisma } = setup();
+
+      await expect(
+        service.writeFile(
+          ID,
+          USER,
+          'persona.json',
+          JSON.stringify({ persona: PERSONA.id }),
+        ),
+      ).resolves.toEqual({ warnings: [] });
+
+      expect(prisma.template.update).toHaveBeenCalledWith({
+        where: { id: ID },
+        data: { sample_persona: { persona: PERSONA.id } },
+      });
+    });
+
+    it('stores a written persona that borrows a portrait', async () => {
+      const { service, prisma } = setup();
+      const stored = { cv: PERSONA.cv, photo: SAMPLE_PERSONAS[0].id };
+
+      await service.writeFile(ID, USER, 'persona.json', JSON.stringify(stored));
+
+      expect(lastUpdateRaw(prisma)).toEqual({ sample_persona: stored });
+    });
+
+    it.each([[''], ['  \n'], ['{}']])('clears it for %j', async (content) => {
+      const { service, prisma } = setup();
+
+      await service.writeFile(ID, USER, 'persona.json', content);
+
+      expect(lastUpdateRaw(prisma)).toEqual({ sample_persona: Prisma.DbNull });
+    });
+
+    it('refuses a persona with its own photo and says to borrow a portrait', async () => {
+      const { service, prisma } = setup();
+      const result = service.writeFile(
+        ID,
+        USER,
+        'persona.json',
+        JSON.stringify({ cv: PERSONA.cv, photo_source: SOURCE }),
+      );
+
+      await expect(result).rejects.toThrow(BadRequestException);
+      await expect(result).rejects.toThrow('"photo": "<id>"');
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses what is not JSON, and names every problem of a bad persona', async () => {
+      const { service, prisma } = setup();
+
+      await expect(
+        service.writeFile(ID, USER, 'persona.json', '{nope'),
+      ).rejects.toThrow('persona.json must be valid JSON');
+      const result = service.writeFile(
+        ID,
+        USER,
+        'persona.json',
+        JSON.stringify({ cv: {}, photo: 'nobody-here' }),
+      );
+      await expect(result).rejects.toThrow('Persona validation failed');
+      await expect(result).rejects.toThrow('cv.summary is missing');
+      await expect(result).rejects.toThrow('personas.md');
+      expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it('is checked for the owner, like every other file', async () => {
+      const content = JSON.stringify({ persona: PERSONA.id });
+
+      const stranger = setup(makeRow({ auth0_user_id: 'someone-else' }));
+      await expect(
+        stranger.service.writeFile(ID, USER, 'persona.json', content),
+      ).rejects.toThrow(ForbiddenException);
+      const published = setup(makeRow({ is_public: true }));
+      await expect(
+        published.service.writeFile(ID, USER, 'persona.json', content),
+      ).rejects.toThrow('Cannot modify public templates');
+      const missing = setup(null);
+      await expect(
+        missing.service.writeFile(ID, USER, 'persona.json', content),
+      ).rejects.toThrow(NotFoundException);
+      for (const { prisma } of [stranger, published, missing]) {
+        expect(prisma.template.update).not.toHaveBeenCalled();
+      }
+    });
+
+    it('takes the write lock, keeps the stored check and does not count toward the template size', async () => {
+      const { service, prisma } = setup(
+        makeRow({ global_css: 'a'.repeat(MAX_TEMPLATE_BYTES - 1000) }),
+      );
+
+      await service.writeFile(
+        ID,
+        USER,
+        'persona.json',
+        JSON.stringify({ cv: PERSONA.cv, photo: PERSONA.id }),
+      );
+
+      const data = lastUpdateRaw(prisma);
+      expect(data).not.toHaveProperty('check_report');
+      expect(data).not.toHaveProperty('checked_at');
+      const [strings, namespace, id] = prisma.$executeRaw.mock.calls[0];
+      expect(strings.join('?')).toContain('pg_advisory_xact_lock');
+      expect([namespace, id]).toEqual([TEMPLATE_WRITE_LOCK_NAMESPACE, ID]);
+    });
+
+    it('regenerates the images, with the check as the extra step', async () => {
+      const { service, thumbnails } = setup();
+
+      await service.writeFile(
+        ID,
+        USER,
+        'persona.json',
+        JSON.stringify({ persona: PERSONA.id }),
+      );
+
+      expect(
+        thumbnails.scheduleTemplateThumbnailGeneration,
+      ).toHaveBeenCalledWith(ID, expect.any(Function));
+    });
+
+    describe('writePersona, the form with its own photo', () => {
+      const content = () =>
+        JSON.stringify({ cv: PERSONA.cv, photo_source: SOURCE });
+
+      it('stores the persona with the photo as a data URI and regenerates the images', async () => {
+        const { service, prisma, thumbnails } = setup();
+        const photo = await webp();
+
+        await service.writePersona(ID, USER, content(), photo);
+
+        expect(lastUpdateRaw(prisma)).toEqual({
+          sample_persona: {
+            cv: PERSONA.cv,
+            photo_data: `data:image/webp;base64,${photo.toString('base64')}`,
+            photo_source: SOURCE,
+          },
+        });
+        expect(
+          thumbnails.scheduleTemplateThumbnailGeneration,
+        ).toHaveBeenCalledTimes(1);
+      });
+
+      it('refuses a photo that is not 480 by 600 and stores nothing', async () => {
+        const { service, prisma } = setup();
+
+        await expect(
+          service.writePersona(ID, USER, content(), await webp(100, 100)),
+        ).rejects.toThrow('480 by 600 pixels (it is 100 by 100)');
+        expect(prisma.template.update).not.toHaveBeenCalled();
+      });
+
+      it('refuses a persona without a photo_source', async () => {
+        const { service, prisma } = setup();
+
+        await expect(
+          service.writePersona(
+            ID,
+            USER,
+            JSON.stringify({ persona: PERSONA.id }),
+            await webp(),
+          ),
+        ).rejects.toThrow('has none');
+        await expect(
+          service.writePersona(ID, USER, '{}', await webp()),
+        ).rejects.toThrow('has none');
+        expect(prisma.template.update).not.toHaveBeenCalled();
+      });
+
+      it("refuses another user's template", async () => {
+        const { service, prisma } = setup(
+          makeRow({ auth0_user_id: 'someone-else' }),
+        );
+
+        await expect(
+          service.writePersona(ID, USER, content(), await webp()),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.template.update).not.toHaveBeenCalled();
+      });
     });
   });
 

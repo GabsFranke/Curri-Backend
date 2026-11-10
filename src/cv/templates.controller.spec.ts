@@ -19,9 +19,11 @@ import {
   SAMPLE_PERSONAS,
   personaForId,
   portraitFile,
+  portraitOf,
   type SamplePersona,
 } from './sample-cv/sample-cv';
 import Handlebars from 'handlebars';
+import { Prisma } from '@prisma/client';
 
 const OWNER = 'auth0|owner';
 const OTHER = 'auth0|other';
@@ -388,6 +390,8 @@ describe('TemplatesController POST :templateId/render', () => {
         // The template's place among its owner's: the first, so the first persona
         count: jest.fn(() => Promise.resolve(0)),
       },
+      // The built-in personas Curri's templates were given: none
+      $queryRaw: jest.fn(() => Promise.resolve([])),
       cvMetadata: { findFirst: jest.fn(() => Promise.resolve(null)) },
     };
     const composition = {
@@ -535,14 +539,244 @@ describe('TemplatesController POST :templateId/render', () => {
       await expect(
         controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
       ).resolves.toEqual({ html: nameOf(3) });
+      // Only the Curri templates without a persona of their own count
       expect(prisma.template.count).toHaveBeenCalledWith({
         where: {
           auth0_user_id: null,
+          sample_persona: { equals: Prisma.DbNull },
           OR: [
             { created_at: { lt: row.created_at } },
             { created_at: row.created_at, id: { lt: TEMPLATE } },
           ],
         },
+      });
+    });
+
+    describe("a Curri template's persona and the ones other Curri templates were given", () => {
+      const curri = { ...row, auth0_user_id: null, is_public: true };
+      const given = [
+        { persona: SAMPLE_PERSONAS[0].id, photo: null },
+        { persona: null, photo: SAMPLE_PERSONAS[1].id },
+      ];
+
+      it('skips the built-in personas given as `persona` or borrowed as `photo`', async () => {
+        const { controller, prisma } = build(NAME_HTML, curri);
+        (prisma.$queryRaw as jest.Mock).mockResolvedValue(given);
+
+        await expect(
+          controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+        ).resolves.toEqual({ html: nameOf(2) });
+
+        (prisma.template.count as jest.Mock).mockResolvedValue(3);
+        await expect(
+          controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+        ).resolves.toEqual({ html: nameOf(5) });
+      });
+
+      it('wraps around the personas that are left', async () => {
+        const { controller, prisma } = build(NAME_HTML, curri);
+        (prisma.$queryRaw as jest.Mock).mockResolvedValue(given);
+        (prisma.template.count as jest.Mock).mockResolvedValue(
+          SAMPLE_PERSONAS.length - 2,
+        );
+
+        await expect(
+          controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+        ).resolves.toEqual({ html: nameOf(2) });
+      });
+
+      it('takes all the personas when the others were given every one', async () => {
+        const { controller, prisma } = build(NAME_HTML, curri);
+        (prisma.$queryRaw as jest.Mock).mockResolvedValue(
+          SAMPLE_PERSONAS.map((persona) => ({
+            persona: persona.id,
+            photo: null,
+          })),
+        );
+        (prisma.template.count as jest.Mock).mockResolvedValue(4);
+
+        await expect(
+          controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+        ).resolves.toEqual({ html: nameOf(4) });
+      });
+
+      it('asks for no photo data, and not at all for a template with a persona or a user template', async () => {
+        const { controller, prisma } = build(NAME_HTML, curri);
+        await controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER));
+        const [strings] = (prisma.$queryRaw as jest.Mock).mock.calls[0] as [
+          string[],
+        ];
+        expect(strings.join('?')).not.toContain('photo_data');
+
+        const withPersona = build(NAME_HTML, {
+          ...curri,
+          sample_persona: { persona: SAMPLE_PERSONAS[9].id },
+        });
+        await expect(
+          withPersona.controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+        ).resolves.toEqual({ html: nameOf(9) });
+        expect(withPersona.prisma.$queryRaw).not.toHaveBeenCalled();
+        expect(withPersona.prisma.template.count).not.toHaveBeenCalled();
+
+        const user = build(NAME_HTML);
+        await user.controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER));
+        expect(user.prisma.$queryRaw).not.toHaveBeenCalled();
+      });
+    });
+
+    describe("a template's own persona", () => {
+      const written = {
+        cv: { ...SAMPLE_PERSONAS[4].cv },
+        photo: SAMPLE_PERSONAS[5].id,
+      };
+      const WRITTEN = pageOf(SAMPLE_PERSONAS[4]);
+
+      it('is a built-in persona assigned by id, for a user template too', async () => {
+        const { controller } = build(NAME_HTML, {
+          ...row,
+          sample_persona: { persona: SAMPLE_PERSONAS[11].id },
+        });
+
+        await expect(
+          controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+        ).resolves.toEqual({ html: nameOf(11) });
+        const listed = await controller.getSamplePersonas(
+          TEMPLATE,
+          requestOf(OWNER),
+        );
+        expect(listed.default_persona).toBe(SAMPLE_PERSONAS[11].id);
+        expect(listed.personas.map((persona) => persona.id)).toEqual(
+          SAMPLE_PERSONAS.map((persona) => persona.id),
+        );
+      });
+
+      it('is shown by default, listed first as `own`, and by asking for `own`', async () => {
+        const { controller } = build(NAME_HTML, {
+          ...row,
+          sample_persona: written,
+        });
+
+        await expect(
+          controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+        ).resolves.toEqual({ html: WRITTEN });
+        const body = await validated({ sample: { persona: 'own' } });
+        await expect(
+          controller.renderTemplate(TEMPLATE, body, requestOf(OWNER)),
+        ).resolves.toEqual({ html: WRITTEN });
+        const listed = await controller.getSamplePersonas(
+          TEMPLATE,
+          requestOf(OWNER),
+        );
+        expect(listed.default_persona).toBe('own');
+        expect(listed.personas.map((persona) => persona.id)).toEqual([
+          'own',
+          ...SAMPLE_PERSONAS.map((persona) => persona.id),
+        ]);
+        expect(listed.personas[0]).toMatchObject({
+          full_name: SAMPLE_PERSONAS[4].cv.about_me.full_name,
+          target_job_title: SAMPLE_PERSONAS[4].cv.about_me.target_job_title,
+        });
+      });
+
+      it('still lets a built-in persona be asked for', async () => {
+        const { controller } = build(NAME_HTML, {
+          ...row,
+          sample_persona: written,
+        });
+        const body = await validated({
+          sample: { persona: SAMPLE_PERSONAS[1].id },
+        });
+
+        await expect(
+          controller.renderTemplate(TEMPLATE, body, requestOf(OWNER)),
+        ).resolves.toEqual({ html: nameOf(1) });
+      });
+
+      it('shows the borrowed portrait, or its own photo, in the photo spot', async () => {
+        const photoPage = '<img src="{{about_me.photo}}">';
+        const own = 'data:image/webp;base64,AAAA';
+
+        const own3 = build(photoPage, {
+          ...row,
+          sample_persona: {
+            cv: written.cv,
+            photo_data: own,
+            photo_source: {
+              page: 'https://unsplash.com/photos/a-b-Ab12',
+              image: 'https://images.unsplash.com/photo-1-a',
+              photographer: 'Jane Doe',
+            },
+          },
+        });
+        await expect(
+          own3.controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+        ).resolves.toEqual({ html: `<img src="${own}" />` });
+
+        // The borrowed portrait is the built-in's, whatever it is made of
+        const borrowed = build(photoPage, { ...row, sample_persona: written });
+        const { html } = await borrowed.controller.renderTemplate(
+          TEMPLATE,
+          {},
+          requestOf(OWNER),
+        );
+        expect(html).toContain(`src="${portraitOf(written.photo)}"`);
+      });
+
+      it('lists the avatar made from its own photo', async () => {
+        const bytes = await sharp({
+          create: { width: 480, height: 600, channels: 3, background: '#a33' },
+        })
+          .webp()
+          .toBuffer();
+        const { controller } = build(NAME_HTML, {
+          ...row,
+          sample_persona: {
+            cv: written.cv,
+            photo_data: `data:image/webp;base64,${bytes.toString('base64')}`,
+            photo_source: {
+              page: 'https://unsplash.com/photos/a-b-Ab12',
+              image: 'https://images.unsplash.com/photo-1-a',
+              photographer: 'Jane Doe',
+            },
+          },
+        });
+
+        const listed = await controller.getSamplePersonas(
+          TEMPLATE,
+          requestOf(OWNER),
+        );
+
+        expect(listed.personas[0].avatar).toMatch(/^data:image\/webp;base64,/);
+      });
+
+      it('falls back to the computed pick when `own` is asked for and there is none', async () => {
+        const { controller } = build(NAME_HTML);
+        const body = await validated({ sample: { persona: 'own' } });
+
+        await expect(
+          controller.renderTemplate(TEMPLATE, body, requestOf(OWNER)),
+        ).resolves.toEqual({ html: OWN });
+      });
+
+      it.each([
+        ['an id that is no longer a built-in', { persona: 'removed-persona' }],
+        ['a CV that is not valid', { cv: {}, photo: SAMPLE_PERSONAS[5].id }],
+        ['a value that is not an object', 'broken'],
+      ])('falls back to the computed pick for %s', async (_name, stored) => {
+        const { controller } = build(NAME_HTML, {
+          ...row,
+          sample_persona: stored,
+        });
+
+        await expect(
+          controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
+        ).resolves.toEqual({ html: OWN });
+        const listed = await controller.getSamplePersonas(
+          TEMPLATE,
+          requestOf(OWNER),
+        );
+        expect(listed.default_persona).toBe(personaForId(TEMPLATE).id);
+        expect(listed.personas[0].id).not.toBe('own');
       });
     });
 

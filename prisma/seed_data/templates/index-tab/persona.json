@@ -1,0 +1,250 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Marta Beltrán Ríos",
+      "target_job_title": "Executive Assistant to the CEO",
+      "email": "marta.beltran@email.com",
+      "phone": "+34 655 018 342",
+      "address": "Madrid, Spain",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/marta-beltran-rios-7d2a"
+        }
+      ]
+    },
+    "summary": "Executive assistant and office manager with 14 years supporting senior leaders in engineering, law and hospitality in Madrid. Currently the right hand of the CEO at an engineering group with 1,100 staff. I keep calendars, travel and board papers running quietly, work comfortably in Spanish, English and French, and like fixing small processes before they become problems.",
+    "experience": [
+      {
+        "id": "exp-1",
+        "job_title": "Executive Assistant to the CEO",
+        "company_name": "Grupo Cimbra",
+        "location": "Madrid, Spain",
+        "start_date": "2021-03-01",
+        "end_date": "Present",
+        "description": "Support the CEO and five-person executive committee of an engineering group with 1,100 staff in Madrid, Lisbon and Bogotá.",
+        "highlights": [
+          "Run the CEO's calendar and travel across three time zones, arranging about 90 trips a year",
+          "Prepare the monthly board pack and quarterly meetings, with papers now issued five days ahead, not two",
+          "Moved executive contracts, expenses and approvals into one shared tracker, saving six hours a week",
+          "Coordinated the head office move for 220 staff, finished on schedule and 8% under budget"
+        ]
+      },
+      {
+        "id": "exp-2",
+        "job_title": "Office Manager",
+        "company_name": "Bufete Álvarez & Roca",
+        "location": "Madrid, Spain",
+        "start_date": "2016-09-05",
+        "end_date": "2021-02-26",
+        "description": "Ran day-to-day operations and supported the three managing partners of a 35-person commercial law firm.",
+        "highlights": [
+          "Renegotiated the cleaning, IT and stationery contracts, saving €42,000 a year",
+          "Replaced 600 paper client folders with a digital filing system, cutting retrieval time to minutes",
+          "Set up remote working for the whole firm in nine days at the start of the 2020 lockdown"
+        ]
+      },
+      {
+        "id": "exp-3",
+        "job_title": "Personal Assistant to the Regional Director",
+        "company_name": "Mediterránea Hoteles",
+        "location": "Madrid, Spain",
+        "start_date": "2012-09-03",
+        "end_date": "2016-08-31",
+        "description": "Assisted the regional director of a hotel group with 14 hotels in Spain and France.",
+        "highlights": [
+          "Wrote bilingual Spanish and French reports and correspondence for the group's French owners",
+          "Organised the annual managers' convention for 120 people in Seville, twice"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "id": "edu-1",
+        "institution_name": "Universidad Complutense de Madrid",
+        "degree_name": "Bachelor's Degree",
+        "field_of_study": "Translation and Interpreting (English and French)",
+        "start_date": "2008-09-22",
+        "end_date": "2012-06-22",
+        "description": "Erasmus year at Université Paul-Valéry in Montpellier; dissertation on legal translation."
+      },
+      {
+        "id": "edu-2",
+        "institution_name": "ESIC Business & Marketing School",
+        "degree_name": "Postgraduate Diploma",
+        "field_of_study": "Executive Assistance and Office Management",
+        "start_date": "2013-10-07",
+        "end_date": "2014-06-27"
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-1",
+        "project_name": "Head Office Move",
+        "role": "Project Lead",
+        "start_date": "2023-01-09",
+        "end_date": "2023-10-27",
+        "description": "Planned the relocation of 220 staff from two older floors in Chamartín to one open, modern floor, with no day of lost work.",
+        "technologies_used": [
+          "Microsoft Planner",
+          "Floor Planning",
+          "Vendor Tendering",
+          "Move Checklists"
+        ],
+        "highlights": [
+          "Tendered three removal and fit-out suppliers and chose the one that came in 11% below budget",
+          "Moved every team over two weekends, with all desks and systems ready by Monday morning"
+        ]
+      },
+      {
+        "id": "proj-2",
+        "project_name": "Paperless Expenses and Approvals",
+        "role": "Owner",
+        "start_date": "2022-04-04",
+        "end_date": "2022-11-18",
+        "description": "Replaced email chains and printed forms with one approvals flow for executive expenses and contracts.",
+        "technologies_used": [
+          "Microsoft Power Automate",
+          "SharePoint",
+          "Excel",
+          "Concur"
+        ],
+        "highlights": [
+          "Cut the average approval time from six days to under two",
+          "Adopted by the finance and legal teams without any change to their own systems"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Calm, well-organised assistant who keeps senior leaders prepared and offices running smoothly, in three languages.",
+      "categorized": [
+        {
+          "id": "skill-cat-1",
+          "category_name": "Executive Support",
+          "skill_list": [
+            "Calendar Management",
+            "Complex Travel Planning",
+            "Board Meeting Preparation",
+            "Minute Taking",
+            "Confidential Correspondence"
+          ]
+        },
+        {
+          "id": "skill-cat-2",
+          "category_name": "Office Operations",
+          "skill_list": [
+            "Supplier Negotiation",
+            "Budget Tracking",
+            "Event Planning",
+            "Facilities Management",
+            "Staff Onboarding"
+          ]
+        },
+        {
+          "id": "skill-cat-3",
+          "category_name": "Tools",
+          "skill_list": [
+            "Microsoft 365",
+            "Outlook",
+            "SharePoint",
+            "Power Automate",
+            "Concur"
+          ]
+        },
+        {
+          "id": "skill-cat-4",
+          "category_name": "Communication",
+          "skill_list": [
+            "Bilingual Correspondence",
+            "Interpreting",
+            "Stakeholder Liaison",
+            "Discretion"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "id": "cert-1",
+        "name": "C1 Advanced (CAE)",
+        "issuing_organization": "Cambridge Assessment English",
+        "date_obtained": "2015-12-09"
+      },
+      {
+        "id": "cert-2",
+        "name": "DELF B2",
+        "issuing_organization": "France Éducation international",
+        "date_obtained": "2012-06-15"
+      }
+    ],
+    "languages": [
+      {
+        "id": "lang-1",
+        "language_name": "Spanish",
+        "proficiency": "Native"
+      },
+      {
+        "id": "lang-2",
+        "language_name": "English",
+        "proficiency": "Fluent (C1)"
+      },
+      {
+        "id": "lang-3",
+        "language_name": "French",
+        "proficiency": "Upper-intermediate (B2)"
+      }
+    ],
+    "publications": [
+      {
+        "id": "pub-1",
+        "title": "The Calm Calendar: Protecting a CEO's Time",
+        "publisher_or_conference": "Madrid Office Professionals Forum 2024",
+        "publication_date": "2024-03-14",
+        "description": "Talk on saying no politely, building in thinking time and keeping an executive diary honest."
+      },
+      {
+        "id": "pub-2",
+        "title": "Running a Paperless Executive Office",
+        "publisher_or_conference": "Revista Gestión de Oficina",
+        "publication_date": "2023-02-20",
+        "description": "Article on moving approvals and travel bookings online without losing the personal touch."
+      }
+    ],
+    "awards": [
+      {
+        "id": "award-1",
+        "name": "Employee of the Year",
+        "awarding_body": "Grupo Cimbra",
+        "date_awarded": "2023-12-12",
+        "description": "Voted by colleagues in Madrid, Lisbon and Bogotá for keeping the executive floor running through the move."
+      },
+      {
+        "id": "award-2",
+        "name": "Assistant of the Year, Finalist",
+        "awarding_body": "Madrid Executive Assistants Network",
+        "date_awarded": "2024-05-16",
+        "description": "Shortlisted from 140 nominations across Madrid."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "id": "vol-1",
+        "organization_name": "Fundación Lengua Viva",
+        "role": "Volunteer Language Tutor",
+        "cause": "Language access for newcomers",
+        "start_date": "2018-02-03",
+        "end_date": "Present",
+        "description": "Teach Spanish and basic French to newly arrived families at a community centre in Lavapiés.",
+        "highlights": [
+          "Taught 40 adults in small weekend groups, 12 of whom passed the A2 DELE exam",
+          "Built a shared phrasebook for school and medical appointments now used by all tutors"
+        ]
+      }
+    ]
+  },
+  "photo_source": {
+    "page": "https://unsplash.com/photos/a-smiling-woman-wearing-glasses-and-a-blue-suit-jI4HREHtae4",
+    "image": "https://images.unsplash.com/photo-1758518729459-235dcaadc611?fm=jpg&q=80&w=3000&auto=format&fit=crop&ixlib=rb-4.1.0",
+    "photographer": "Vitaly Gariev"
+  }
+}

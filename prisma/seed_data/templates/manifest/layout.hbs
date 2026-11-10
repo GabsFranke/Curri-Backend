@@ -1,0 +1,31 @@
+<div class="cv-container manifest-page">
+    <header class="masthead">
+        <h1 class="name">{{about_me.full_name}}</h1>
+        {{#if about_me.target_job_title}}
+        <p class="role">{{about_me.target_job_title}}</p>
+        {{/if}}
+        {{#if (or about_me.email about_me.phone about_me.address about_me.links)}}
+        <ul class="contact-list">
+            {{#if about_me.email}}<li class="contact-item"><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></li>{{/if}}
+            {{#if about_me.phone}}<li class="contact-item">{{about_me.phone}}</li>{{/if}}
+            {{#if about_me.address}}<li class="contact-item">{{about_me.address}}</li>{{/if}}
+            {{#each about_me.links as |link|}}
+            <li class="contact-item">{{#if link.key}}<span class="link-key">{{link.key}}</span>{{/if}}<a class="link-value" href="{{link.value}}">{{link.value}}</a></li>
+            {{/each}}
+        </ul>
+        {{/if}}
+    </header>
+
+    <main class="sections">
+        {{#> section "summary"}}{{/section}}
+        {{#> section "experience"}}{{/section}}
+        {{#> section "education"}}{{/section}}
+        {{#> section "skills"}}{{/section}}
+        {{#> section "projects"}}{{/section}}
+        {{#> section "certifications"}}{{/section}}
+        {{#> section "languages"}}{{/section}}
+        {{#> section "volunteer_experience"}}{{/section}}
+        {{#> section "awards"}}{{/section}}
+        {{#> section "publications"}}{{/section}}
+    </main>
+</div>

@@ -1,10 +1,12 @@
 import * as fs from 'fs';
+import sharp from 'sharp';
 import { CvPreviewContentSchema } from '../../agent/schemas/cv-preview-content.schema';
 import { PLACEHOLDER_PHOTO } from '../constants/placeholder-photo';
 import { CV_SECTION_KEYS } from '../cv-fields';
 import {
   SAMPLE_PERSONAS,
   SAMPLE_SECTION_VISIBILITY,
+  avatarOfDataUri,
   buildSampleCv,
   findPersona,
   portraitFile,
@@ -166,5 +168,36 @@ describe('portraits', () => {
           summary.avatar.startsWith('data:image/webp;base64,'),
       ).toBe(true);
     }
+  });
+});
+
+describe('a resolved person', () => {
+  const photo = 'data:image/webp;base64,AAAA';
+
+  it('puts its own photo in the photo spot instead of a portrait file', () => {
+    const persona = SAMPLE_PERSONAS[0];
+    const cv = buildSampleCv({ id: 'own', cv: persona.cv, photo });
+
+    expect((cv.about_me as { photo: string }).photo).toBe(photo);
+    expect(cv.summary).toBe(persona.cv.summary);
+  });
+
+  it('makes an avatar from the bytes of a data URI, and null from bytes that are no image', async () => {
+    const bytes = await sharp({
+      create: { width: 480, height: 600, channels: 3, background: '#c86432' },
+    })
+      .webp()
+      .toBuffer();
+
+    const avatar = await avatarOfDataUri(
+      `data:image/webp;base64,${bytes.toString('base64')}`,
+    );
+
+    expect(avatar).toMatch(/^data:image\/webp;base64,/);
+    const meta = await sharp(
+      Buffer.from(avatar!.slice(avatar!.indexOf(',') + 1), 'base64'),
+    ).metadata();
+    expect([meta.width, meta.height]).toEqual([80, 100]);
+    expect(await avatarOfDataUri(photo)).toBeNull();
   });
 });

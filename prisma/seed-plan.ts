@@ -4,6 +4,7 @@
 // it with a fake. prisma/seed.ts loads the files and calls these.
 import { Prisma } from '@prisma/client';
 import type { PrismaClient } from '@prisma/client';
+import type { TemplatePersona } from '../src/cv/sample-cv/template-persona';
 
 export interface StyleSeed {
   key: string;
@@ -29,6 +30,8 @@ export interface TemplateSeed {
   section_css: Record<string, string>;
   style_variables: Prisma.InputJsonValue;
   scene_js?: string | null;
+  /** The template's own sample persona; none (null) writes DB null. */
+  sample_persona?: TemplatePersona | null;
   has_photo_spot: boolean;
   is_public: boolean;
   styleIds: string[];
@@ -45,6 +48,7 @@ export interface ExistingTemplate {
   section_css: unknown;
   style_variables: unknown;
   scene_js?: string | null;
+  sample_persona?: unknown;
   has_photo_spot: boolean;
   is_public: boolean;
   styleRelations: Array<{ style_id: string }>;
@@ -58,7 +62,11 @@ const DESIGN_FIELDS = [
   'section_css',
   'style_variables',
   'scene_js',
+  'sample_persona',
 ] as const;
+/** A JSON column holds no JS null: DB null is written with Prisma.DbNull. */
+const jsonOrDbNull = (value: unknown) => value ?? Prisma.DbNull;
+
 const OTHER_FIELDS = [
   'name',
   'description',
@@ -154,6 +162,7 @@ export function planTemplate(
     const row: Record<string, unknown> = {
       ...seed,
       scene_js: seed.scene_js ?? null,
+      sample_persona: jsonOrDbNull(seed.sample_persona),
     };
     delete row.styleIds;
     return {
@@ -176,7 +185,12 @@ export function planTemplate(
   );
 
   const update: Record<string, unknown> = {};
-  for (const field of changed) update[field] = seed[field] ?? null;
+  for (const field of changed) {
+    update[field] =
+      field === 'sample_persona'
+        ? jsonOrDbNull(seed[field])
+        : (seed[field] ?? null);
+  }
   if (designChanged) {
     update.preview_pages = Prisma.DbNull;
     update.check_report = Prisma.DbNull;
@@ -298,6 +312,7 @@ export async function seedTemplates(
       section_css: true,
       style_variables: true,
       scene_js: true,
+      sample_persona: true,
       has_photo_spot: true,
       is_public: true,
       styleRelations: { select: { style_id: true } },

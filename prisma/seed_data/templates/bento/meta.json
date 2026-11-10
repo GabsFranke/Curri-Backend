@@ -1,0 +1,11 @@
+{
+  "name": "Bento",
+  "description": "For UX, UI and product designers in Europe and Latin America who use a photo: the page is a set of rounded tiles, with your photo and a dark name tile on top, full-width tiles for experience and projects, and small sections paired side by side.",
+  "styleIds": [
+    "modern",
+    "creative",
+    "photo",
+    "shapes",
+    "round"
+  ]
+}

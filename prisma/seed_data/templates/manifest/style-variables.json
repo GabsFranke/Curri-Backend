@@ -1,0 +1,96 @@
+{
+  "colors": {
+    "text": {
+      "body": "#2B3138",
+      "accent": "#1D4F7A",
+      "subtle": "#5A646E",
+      "on_tape": "#FFFFFF",
+      "headings": "#151B22"
+    },
+    "theme": {
+      "tape": "#1D4F7A",
+      "marker": "#1D4F7A",
+      "divider": "#D5DCE3",
+      "header_rule": "#151B22"
+    },
+    "background": {
+      "page": "#FFFFFF"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "16mm",
+      "margin_left": "16mm",
+      "margin_right": "16mm",
+      "margin_bottom": "15mm",
+      "allow_item_breaks": false,
+      "allow_section_breaks": true
+    },
+    "sizing": {
+      "tape_width": "30px",
+      "header_rule": "4px",
+      "item_divider": "1px",
+      "bullet_marker": "5px",
+      "contact_marker": "5px",
+      "tape_title_max": "96px"
+    },
+    "margins": {
+      "below_name": "4px",
+      "below_role": "10px",
+      "below_header": "22px",
+      "between_items": "14px",
+      "item_part_top": "5px",
+      "language_item": "5px",
+      "below_contacts": "12px",
+      "highlight_item": "3px",
+      "skill_category": "8px",
+      "below_item_title": "2px",
+      "between_sections": "20px"
+    },
+    "padding": {
+      "tape_top": "10px",
+      "bullet_indent": "15px"
+    },
+    "spacing": {
+      "tape_gap": "16px",
+      "contact_gap": "16px",
+      "separator_gap": "6px",
+      "contact_marker_gap": "8px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body": "10.5pt",
+      "name": "28pt",
+      "role": "12.5pt",
+      "dates": "9.5pt",
+      "small": "9.5pt",
+      "contact": "9.5pt",
+      "item_title": "11.5pt",
+      "tape_title": "8pt",
+      "item_subtitle": "10.5pt"
+    },
+    "font_family": {
+      "body": "'Lato', sans-serif",
+      "headings": "'Raleway', sans-serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "name": "800",
+      "role": "600",
+      "emphasis": "700",
+      "item_title": "700",
+      "tape_title": "700"
+    },
+    "line_spacing": {
+      "headings": "1.2",
+      "paragraph": "1.5",
+      "tape_title": "1.2"
+    },
+    "letter_spacing": {
+      "name": "-0.01em",
+      "dates": "0.02em",
+      "tape_title": "0.14em"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+<section class="cv-section tape-section publications-section">
+    <h2 class="tape"><span class="tape-title">{{section_metadata.publications.title}}</span></h2>
+    <div class="tape-body">
+        {{#each publications as |pub|}}
+        <div class="item publication-item">
+            <div class="item-head">
+            <h3 class="item-title">{{pub.title}}</h3>
+            {{#if pub.publication_date}}<p class="item-dates"><span class="date">{{formatDate pub.publication_date}}</span></p>{{/if}}
+            </div>
+            {{#if pub.publisher_or_conference}}<p class="item-subtitle"><span class="item-org">{{pub.publisher_or_conference}}</span></p>{{/if}}
+            {{#if pub.url}}<p class="item-links"><a href="{{pub.url}}">{{pub.url}}</a></p>{{/if}}
+            {{#if pub.description}}<div class="item-description">{{{pub.description}}}</div>{{/if}}
+        </div>
+        {{/each}}
+    </div>
+</section>

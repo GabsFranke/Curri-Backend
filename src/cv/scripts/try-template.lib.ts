@@ -2,6 +2,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { SECTION_KEY_PATTERN } from '../../../prisma/seed_data/load-seed-folder';
 import { PLACEHOLDER_PHOTO } from '../constants/placeholder-photo';
+import {
+  toPersonaFile,
+  type TemplatePersona,
+} from '../sample-cv/template-persona';
 
 /** The parts of try-template.ts that need no database or browser. */
 
@@ -11,6 +15,9 @@ const MAX_STYLES = 6;
 
 export const USAGE =
   'Usage: template:try -- <folder> --user <auth0 sub> --out <dir> --seed-out <dir> [--cv <name>=<file.json> ...]';
+
+/** Page-image names a --cv may not take: the built-in CV and the template's own persona. */
+const RESERVED_CV_NAMES = ['sample', 'persona'];
 
 export interface TemplateJson {
   slug: string;
@@ -33,7 +40,7 @@ export interface TryResult {
   id: string | null;
   slug: string;
   name: string;
-  /** Page count per CV: `sample` and each --cv name. Empty on a failure. */
+  /** Page count per CV: `sample`, `persona` (when the folder has a persona.json) and each --cv name. Empty on a failure. */
   pages: Record<string, number>;
 }
 
@@ -75,9 +82,12 @@ export function parseArgs(
           error: `--cv needs <name>=<file.json>, with a name of letters, digits, - and _ (got "${value}")`,
         };
       }
-      if (name === 'sample' || cvs.some((cv) => cv.name === name)) {
+      if (
+        RESERVED_CV_NAMES.includes(name) ||
+        cvs.some((cv) => cv.name === name)
+      ) {
         return {
-          error: `--cv name "${name}" is already taken ("sample" is the built-in CV)`,
+          error: `--cv name "${name}" is already taken ("sample" is the built-in CV, "persona" the template's own persona)`,
         };
       }
       cvs.push({ name, file });
@@ -192,7 +202,22 @@ export interface TemplateFolder {
   templateJson?: unknown;
   /** In write order: variables, layout, section markup, styles, section CSS. */
   files: { file: string; content: string }[];
+  /** persona.json as text, when the folder has one; kept out of `files`. */
+  personaJson?: string;
+  /** persona.webp, the photo of a persona.json with a photo_source. */
+  personaPhoto?: Buffer;
   problems: string[];
+}
+
+/** True when the persona.json text is an object with a photo_source (a persona with its own photo). */
+export function hasPhotoSource(personaJson: string | undefined): boolean {
+  if (personaJson === undefined) return false;
+  try {
+    const parsed: unknown = JSON.parse(personaJson);
+    return isRecord(parsed) && 'photo_source' in parsed;
+  } catch {
+    return false;
+  }
 }
 
 function readIfThere(dir: string, file: string): string | undefined {
@@ -246,6 +271,22 @@ export function readTemplateFolder(folder: string): TemplateFolder {
   const other = sectionFiles.filter(
     (f) => !hbs.includes(f) && !css.includes(f),
   );
+
+  const personaFile = path.join(folder, 'persona.webp');
+  result.personaJson = readIfThere(folder, 'persona.json');
+  if (fs.existsSync(personaFile) && fs.statSync(personaFile).isFile()) {
+    result.personaPhoto = fs.readFileSync(personaFile);
+  }
+  if (result.personaPhoto && !hasPhotoSource(result.personaJson)) {
+    problems.push(
+      'persona.webp is only used with a persona.json that has a photo_source',
+    );
+  }
+  if (!result.personaPhoto && hasPhotoSource(result.personaJson)) {
+    problems.push(
+      'persona.json has a photo_source, so persona.webp is missing',
+    );
+  }
 
   const styles = readIfThere(folder, 'styles.css');
   result.files = [
@@ -326,12 +367,15 @@ export interface SeedFolderInput {
   sectionCss: Record<string, string>;
   /** A 3D template's three.js scene; written as scene.js when present. */
   sceneJs?: string | null;
+  /** The template's sample persona; written as persona.json (and persona.webp for its own photo). */
+  samplePersona?: TemplatePersona | null;
 }
 
 /**
  * Writes a design as a seed folder of plain files, creating dir when missing:
  * meta.json, layout.hbs, styles.css, style-variables.json,
- * sections/<key>.hbs|.css and, for a 3D template, scene.js. The seed only
+ * sections/<key>.hbs|.css and, for a 3D template, scene.js and, for a template
+ * with a sample persona, persona.json (and persona.webp). The seed only
  * reads them (scene.js runs in the server's bake, never in the seed), and the
  * owner's machine writes the only index.ts, so a design can travel as data.
  */
@@ -379,4 +423,14 @@ export function writeSeedFolderFiles(
     write(`sections/${key}.css`, content);
   }
   if (input.sceneJs) write('scene.js', input.sceneJs);
+  const persona = input.samplePersona;
+  if (persona) {
+    write('persona.json', JSON.stringify(toPersonaFile(persona), null, 2));
+    if ('photo_data' in persona) {
+      fs.writeFileSync(
+        path.join(dir, 'persona.webp'),
+        Buffer.from(persona.photo_data.replace(/^data:[^,]*,/, ''), 'base64'),
+      );
+    }
+  }
 }
