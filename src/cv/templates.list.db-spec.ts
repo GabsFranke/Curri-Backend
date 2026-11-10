@@ -17,7 +17,7 @@
  * never add to a count.
  */
 import { randomUUID } from 'crypto';
-import { PrismaClient } from '@prisma/client';
+import { CvStatus, PrismaClient } from '@prisma/client';
 import { prismaAdapter } from '../database/prisma-adapter';
 import type { PrismaService } from '../database/prisma.service';
 import type { LoggerService } from '../logger/logger.service';
@@ -230,6 +230,10 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
   });
 
   afterAll(async () => {
+    // A CV points at its template without a cascade, so the CVs go first
+    await prisma.cvMetadata.deleteMany({
+      where: { auth0_user_id: { in: [ME, OTHER] } },
+    });
     await prisma.template.deleteMany({
       where: { id: { in: rows.map((r) => r.id) } },
     });
@@ -570,6 +574,132 @@ describe('Template list on a real database (5899), 500 public and 50 own', () =>
       expect(countOf(forOther, MODERN) - countOf(stylesBefore, MODERN)).toBe(
         modernOther + 20,
       );
+    });
+  });
+
+  describe('most used', () => {
+    const at = (minutes: number) => new Date(BASE + minutes * 60_000);
+    // Set in beforeAll: the templates exist only after the outer one ran
+    let p1: string, p2: string, p3: string, p4: string, p5: string;
+    let o1: string, x1: string;
+    // p4 and p5 tie on count and on the latest edit, so the id decides
+    let first45: string, second45: string;
+
+    /** The CVs of one user on one template: each entry is a status and an edit time. */
+    const cvs = (
+      auth0_user_id: string,
+      template_id: string,
+      list: [CvStatus, Date][],
+    ) =>
+      list.map(([status, updated_at]) => ({
+        auth0_user_id,
+        template_id,
+        status,
+        updated_at,
+      }));
+
+    beforeAll(async () => {
+      [p1, p2, p3, p4, p5] = publicRows()
+        .slice(0, 5)
+        .map((r) => r.id);
+      o1 = mine()[0].id;
+      x1 = others()[0].id;
+      [first45, second45] = [p4, p5].sort();
+      await prisma.cvMetadata.createMany({
+        data: [
+          // 3 CVs, one archived: first, and the archived one counts
+          ...cvs(ME, p1, [
+            [CvStatus.DRAFT, at(1)],
+            [CvStatus.FINALIZED, at(2)],
+            [CvStatus.ARCHIVED, at(3)],
+          ]),
+          // 2 CVs each: p2 was edited later than p3
+          ...cvs(ME, p2, [
+            [CvStatus.DRAFT, at(1)],
+            [CvStatus.PREVIEW_READY, at(10)],
+          ]),
+          ...cvs(ME, p3, [
+            [CvStatus.DRAFT, at(1)],
+            [CvStatus.DRAFT, at(5)],
+          ]),
+          // 1 CV each: o1 was edited before p4 and p5
+          ...cvs(ME, o1, [[CvStatus.DRAFT, at(20)]]),
+          ...cvs(ME, p4, [[CvStatus.DRAFT, at(30)]]),
+          ...cvs(ME, p5, [[CvStatus.DRAFT, at(30)]]),
+          // The private template of another user: the most CVs, never listed
+          ...cvs(
+            ME,
+            x1,
+            [1, 2, 3, 4, 5].map((m): [CvStatus, Date] => [
+              CvStatus.DRAFT,
+              at(40 + m),
+            ]),
+          ),
+          // Another user's CVs on p3 would put it first if they counted
+          ...cvs(
+            OTHER,
+            p3,
+            [1, 2, 3, 4].map((m): [CvStatus, Date] => [
+              CvStatus.DRAFT,
+              at(50 + m),
+            ]),
+          ),
+        ],
+      });
+    });
+
+    it('ranks by the number of CVs, then the latest edit, then the id, counting every status', async () => {
+      const used = await service.getMostUsedTemplates(ME, 24);
+      expect(used.map((t) => [t.id, t.cv_count])).toEqual([
+        [p1, 3],
+        [p2, 2],
+        [p3, 2],
+        [first45, 1],
+        [second45, 1],
+        [o1, 1],
+      ]);
+    });
+
+    it('counts only the CVs of the caller', async () => {
+      const forMe = await service.getMostUsedTemplates(ME, 24);
+      expect(forMe.find((t) => t.id === p3)?.cv_count).toBe(2);
+      const forOther = await service.getMostUsedTemplates(OTHER, 24);
+      expect(forOther.map((t) => [t.id, t.cv_count])).toEqual([[p3, 4]]);
+    });
+
+    it('never lists the private template of another user, even with the most CVs', async () => {
+      const used = await service.getMostUsedTemplates(ME, 24);
+      expect(idsOf(used)).not.toContain(x1);
+    });
+
+    it('takes the limit after the filter, so a hidden template does not shrink the list', async () => {
+      const one = await service.getMostUsedTemplates(ME, 1);
+      expect(idsOf(one)).toEqual([p1]);
+      const four = await service.getMostUsedTemplates(ME, 4);
+      expect(idsOf(four)).toEqual([p1, p2, p3, first45]);
+      // 6 are readable: a limit of 6 returns all of them
+      expect(await service.getMostUsedTemplates(ME, 6)).toHaveLength(6);
+    });
+
+    it('clamps the limit to 1 to 24', async () => {
+      expect(await service.getMostUsedTemplates(ME, 0)).toHaveLength(1);
+      expect(await service.getMostUsedTemplates(ME, -5)).toHaveLength(1);
+      expect(await service.getMostUsedTemplates(ME, 500)).toHaveLength(6);
+    });
+
+    it('answers a user with no CVs with an empty list', async () => {
+      expect(
+        await service.getMostUsedTemplates(`auth0|gallery-none-${RUN}`, 6),
+      ).toEqual([]);
+    });
+
+    it('maps each template like the list, with cv_count added', async () => {
+      const used = await service.getMostUsedTemplates(ME, 24);
+      const { items } = await listAll({ group: 'yours' });
+      const listed = items.find((i) => i.id === o1);
+      const own = used.find((t) => t.id === o1);
+      expect(own).toEqual({ ...listed, cv_count: 1 });
+      expect(own).not.toHaveProperty('style_variables');
     });
   });
 

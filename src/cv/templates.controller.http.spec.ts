@@ -36,6 +36,7 @@ describe('TemplatesController gallery list (HTTP)', () => {
   let service: Record<
     | 'getTemplatesForUser'
     | 'getStylesInUse'
+    | 'getMostUsedTemplates'
     | 'getTemplateById'
     | 'getTemplateRows',
     jest.Mock
@@ -47,6 +48,9 @@ describe('TemplatesController gallery list (HTTP)', () => {
       getStylesInUse: jest
         .fn()
         .mockResolvedValue([{ id: 'modern', name: 'Modern', count: 3 }]),
+      getMostUsedTemplates: jest
+        .fn()
+        .mockResolvedValue([{ id: 't1', cv_count: 2 }]),
       getTemplateById: jest.fn(),
       getTemplateRows: jest.fn().mockResolvedValue({
         rows: [],
@@ -89,6 +93,30 @@ describe('TemplatesController gallery list (HTTP)', () => {
     expect(response.body).toEqual([{ id: 'modern', name: 'Modern', count: 3 }]);
     expect(service.getStylesInUse).toHaveBeenCalledWith(USER);
     expect(service.getTemplateById).not.toHaveBeenCalled();
+  });
+
+  it('reads most-used as its own route, a plain array, with the default limit', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/templates/most-used')
+      .set(auth)
+      .expect(200);
+
+    expect(response.body).toEqual([{ id: 't1', cv_count: 2 }]);
+    expect(service.getMostUsedTemplates).toHaveBeenCalledWith(USER, 6);
+    expect(service.getTemplateById).not.toHaveBeenCalled();
+  });
+
+  it('passes the limit of most-used on', async () => {
+    await request(app.getHttpServer())
+      .get('/templates/most-used?limit=12')
+      .set(auth)
+      .expect(200);
+    expect(service.getMostUsedTemplates).toHaveBeenCalledWith(USER, 12);
+  });
+
+  it('asks for a login on most-used', async () => {
+    await request(app.getHttpServer()).get('/templates/most-used').expect(401);
+    expect(service.getMostUsedTemplates).not.toHaveBeenCalled();
   });
 
   it('asks for a login on styles-in-use', async () => {

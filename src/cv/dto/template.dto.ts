@@ -219,6 +219,12 @@ export class TemplateListItemDto extends OmitType(DetailedTemplateDto, [
   'style_variables',
 ] as const) {}
 
+/** A template of the most used list: the list item and how many of the user's CVs use it. */
+export class MostUsedTemplateDto extends TemplateListItemDto {
+  @ApiProperty({ example: 3, description: "The user's CVs that use it" })
+  cv_count: number;
+}
+
 /** One row of the gallery: a style (or with / without photo) and its first templates. */
 export class TemplateRowDto {
   @ApiProperty({
