@@ -1,0 +1,254 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Bartosz Wrona",
+      "target_job_title": "Strength and Conditioning Coach",
+      "email": "bartosz.wrona@email.com",
+      "phone": "+48 502 118 463",
+      "address": "Warsaw, Poland",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/bartosz-wrona-4c1a"
+        },
+        {
+          "key": "Instagram",
+          "value": "https://instagram.com/coachwrona"
+        }
+      ]
+    },
+    "summary": "Strength and conditioning coach with nine years in volleyball, football and gym coaching, currently running physical preparation for a professional volleyball club in Warsaw. I build simple, progressive programmes, track what athletes actually do, and care most about keeping players fit, fast and healthy through a full season.",
+    "experience": [
+      {
+        "id": "exp-1",
+        "job_title": "Head of Strength and Conditioning",
+        "company_name": "Stolica Volleyball Club",
+        "location": "Warsaw, Poland",
+        "start_date": "2022-07-01",
+        "end_date": "Present",
+        "description": "Lead physical preparation for a first-team and academy group of 32 players in the top Polish volleyball league.",
+        "highlights": [
+          "Cut non-contact injuries by 38% over two seasons with a load-monitoring system built on jump tests and wellness scores",
+          "Raised the first team's average vertical jump by 6 cm through a 12-week power block",
+          "Run daily gym and court sessions and supervise two assistant coaches and a physiotherapist",
+          "Plan off-season and return-from-injury programmes for every player in the squad"
+        ]
+      },
+      {
+        "id": "exp-2",
+        "job_title": "Strength and Conditioning Coach",
+        "company_name": "Mokotów Athletic Academy",
+        "location": "Warsaw, Poland",
+        "start_date": "2019-08-05",
+        "end_date": "2022-06-24",
+        "description": "Coached strength, speed and movement for 160 players aged 10 to 19 at a youth football academy.",
+        "highlights": [
+          "Designed an age-based athletic development curriculum now used by all 12 academy teams",
+          "Halved hamstring injuries in the under-17 squad with an eccentric strength programme",
+          "Ran a monthly testing day with sprint, jump and mobility screens for every player"
+        ]
+      },
+      {
+        "id": "exp-3",
+        "job_title": "Personal Trainer",
+        "company_name": "FormaLab Fitness Club",
+        "location": "Warsaw, Poland",
+        "start_date": "2017-09-04",
+        "end_date": "2019-07-31",
+        "description": "Trained regular one-to-one and small-group clients at a busy city-centre gym.",
+        "highlights": [
+          "Grew my client list from 8 to 30 within a year, almost entirely through referrals",
+          "Launched a Saturday strength class for beginners that averaged 18 members a session"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "id": "edu-1",
+        "institution_name": "Józef Piłsudski University of Physical Education in Warsaw",
+        "degree_name": "Master's Degree",
+        "field_of_study": "Sport Coaching",
+        "start_date": "2015-10-01",
+        "end_date": "2017-06-30",
+        "description": "Thesis on jump training and injury risk in youth volleyball players."
+      },
+      {
+        "id": "edu-2",
+        "institution_name": "Józef Piłsudski University of Physical Education in Warsaw",
+        "degree_name": "Bachelor's Degree",
+        "field_of_study": "Physical Education",
+        "start_date": "2012-10-01",
+        "end_date": "2015-06-26"
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-1",
+        "project_name": "Season Load Dashboard",
+        "role": "Creator",
+        "start_date": "2023-08-01",
+        "end_date": "2024-01-31",
+        "description": "A simple dashboard that combines jump tests, training load and wellness scores so staff can spot tired players before matches.",
+        "technologies_used": [
+          "Google Sheets",
+          "Looker Studio",
+          "Apps Script",
+          "Jump Mat Testing"
+        ],
+        "highlights": [
+          "Used by all coaches and the physiotherapist at every training session",
+          "Flagged 14 high-risk weeks that were adjusted in time, with no soft-tissue injuries in any of them"
+        ]
+      },
+      {
+        "id": "proj-2",
+        "project_name": "Summer Speed Camp",
+        "role": "Founder and Head Coach",
+        "start_date": "2021-07-05",
+        "end_date": "Present",
+        "description": "A five-day speed and agility camp for teenage athletes from local clubs, run every July.",
+        "technologies_used": [
+          "Sprint Mechanics",
+          "Agility Drills",
+          "Video Analysis",
+          "Parent Workshops"
+        ],
+        "highlights": [
+          "Grew from 18 athletes in 2021 to 90 in 2025, with a waiting list each year",
+          "Average 20 m sprint time improved by 0.12 seconds across the week"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Practical coach who turns testing data into simple, well-progressed training plans that players follow and enjoy.",
+      "categorized": [
+        {
+          "id": "skill-cat-1",
+          "category_name": "Programming",
+          "skill_list": [
+            "Strength Programming",
+            "Power and Speed Development",
+            "Periodisation",
+            "Return-to-Play",
+            "Injury Prevention"
+          ]
+        },
+        {
+          "id": "skill-cat-2",
+          "category_name": "Athlete Monitoring",
+          "skill_list": [
+            "Jump and Sprint Testing",
+            "GPS Load Tracking",
+            "Wellness Surveys",
+            "Movement Screening",
+            "Data Reporting"
+          ]
+        },
+        {
+          "id": "skill-cat-3",
+          "category_name": "Tools",
+          "skill_list": [
+            "Catapult",
+            "Hudl Technique",
+            "TeamBuildr",
+            "Google Sheets",
+            "Looker Studio"
+          ]
+        },
+        {
+          "id": "skill-cat-4",
+          "category_name": "Coaching",
+          "skill_list": [
+            "Team Sessions",
+            "One-to-One Coaching",
+            "Staff Leadership",
+            "Athlete Education"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "id": "cert-1",
+        "name": "Certified Strength and Conditioning Specialist (CSCS)",
+        "issuing_organization": "National Strength and Conditioning Association",
+        "date_obtained": "2018-03-14"
+      },
+      {
+        "id": "cert-2",
+        "name": "Functional Movement Screen, Level 2",
+        "issuing_organization": "Functional Movement Systems",
+        "date_obtained": "2020-10-02"
+      }
+    ],
+    "languages": [
+      {
+        "id": "lang-1",
+        "language_name": "Polish",
+        "proficiency": "Native"
+      },
+      {
+        "id": "lang-2",
+        "language_name": "English",
+        "proficiency": "Fluent (C1)"
+      },
+      {
+        "id": "lang-3",
+        "language_name": "German",
+        "proficiency": "Elementary (A2)"
+      }
+    ],
+    "publications": [
+      {
+        "id": "pub-1",
+        "title": "Monitoring Without the Gadgets: Simple Load Tracking for Club Coaches",
+        "publisher_or_conference": "Polish Strength and Conditioning Conference 2025",
+        "publication_date": "2025-04-12",
+        "description": "Talk on what a jump mat, a notebook and a five-question survey can tell a team about fatigue."
+      },
+      {
+        "id": "pub-2",
+        "title": "Why Youth Players Need Fewer Matches and More Strength",
+        "publisher_or_conference": "Trener Siatkówki Magazine",
+        "publication_date": "2023-10-05",
+        "description": "Article on balancing competition with strength work for players under 17."
+      }
+    ],
+    "awards": [
+      {
+        "id": "award-1",
+        "name": "Best Support Staff of the Season",
+        "awarding_body": "Stolica Volleyball Club",
+        "date_awarded": "2024-05-18",
+        "description": "Chosen by players and coaches after the season with the fewest missed matches through injury in club history."
+      },
+      {
+        "id": "award-2",
+        "name": "Academy Coach of the Year",
+        "awarding_body": "Warsaw Youth Football Awards",
+        "date_awarded": "2021-11-27",
+        "description": "Recognised for the athletic development curriculum across all academy age groups."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "id": "vol-1",
+        "organization_name": "Fundacja Ruch na Pradze",
+        "role": "Volunteer Youth Coach",
+        "cause": "Sport access for children",
+        "start_date": "2018-09-08",
+        "end_date": "Present",
+        "description": "Coach free weekly movement and athletics sessions for children at a community sports hall in Praga.",
+        "highlights": [
+          "Coach 45 children aged 8 to 14 across three weekly groups",
+          "Trained six teenage volunteers to lead warm-ups and run their own sessions"
+        ]
+      }
+    ]
+  },
+  "photo_source": {
+    "page": "https://unsplash.com/photos/man-with-arms-crossed-in-a-gym-V-gUIqzSXig",
+    "image": "https://images.unsplash.com/photo-1758875568932-0eefd3e60090?fm=jpg&q=80&w=3000&auto=format&fit=crop&ixlib=rb-4.1.0",
+    "photographer": "Vitaly Gariev"
+  }
+}

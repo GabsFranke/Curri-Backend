@@ -32,6 +32,12 @@ import {
   parseCostProblem,
 } from './template-safety';
 import { ThumbnailDebounceService } from './thumbnail-debounce.service';
+import {
+  checkPersonaPhoto,
+  parsePersonaFile,
+  toStoredPersona,
+  type PersonaFileValue,
+} from './sample-cv/template-persona';
 
 /** Namespace of the advisory lock that serializes writes to one template across instances. */
 export const TEMPLATE_WRITE_LOCK_NAMESPACE = 41_208;
@@ -83,6 +89,35 @@ function handlebarsErrors(source: string): string[] {
   }
 }
 
+/**
+ * persona.json as the file view; null for blank or `{}`, which clear it. Else
+ * a BadRequestException names every problem.
+ */
+function parsePersonaContent(content: string): PersonaFileValue | null {
+  if (content.trim() === '') return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(content);
+  } catch (error) {
+    throw new BadRequestException(
+      `persona.json must be valid JSON: ${getErrorMessage(error)}`,
+    );
+  }
+  if (isRecord(raw) && Object.keys(raw).length === 0) return null;
+  const parsed = parsePersonaFile(raw);
+  if ('problems' in parsed) {
+    throw new BadRequestException(
+      `Persona validation failed.
+
+Errors:
+${numbered(parsed.problems)}
+
+Fix these issues and try again.`,
+    );
+  }
+  return parsed.value;
+}
+
 /** The refusal of a write that takes a template over the size limit. */
 function tooLarge(size: number, file: string): BadRequestException {
   return new BadRequestException(
@@ -128,7 +163,7 @@ function withPageDefaults(layout: StyleVariableSection): StyleVariableSection {
 
 /**
  * The one place template content is written: layout.hbs, styles.css,
- * variables.json, sections/<key>.hbs|.css and scene.js. Checks the owner,
+ * variables.json, sections/<key>.hbs|.css, scene.js and persona.json. Checks the owner,
  * refuses unsafe or unparsable files, keeps the whole template under the size
  * limit, stores it, then schedules the thumbnail and the stored check. How the
  * markup is written is the author's choice: the binder adds the editing wiring
@@ -164,6 +199,11 @@ export class TemplateWriteService {
     file: string,
     content: string,
   ): Promise<WriteFileResult> {
+    if (file === 'persona.json') {
+      await this.storePersona(templateId, userId, this.personaOfFile(content));
+      return { warnings: [] };
+    }
+
     // A bake takes seconds, so it runs before the lock and the transaction
     if (file === 'scene.js') await this.checkScene(templateId, userId, content);
 
@@ -181,6 +221,95 @@ export class TemplateWriteService {
       { timeout: WRITE_TX_TIMEOUT_MS },
     );
 
+    this.scheduleThumbnails(templateId);
+    return result;
+  }
+
+  /**
+   * Stores a persona with its own photo (the form of persona.json with a
+   * photo_source), for the try script: agents cannot write one through
+   * writeFile. Same owner checks and lock as writeFile.
+   */
+  async writePersona(
+    templateId: string,
+    userId: string,
+    content: string,
+    photo: Buffer,
+  ): Promise<WriteFileResult> {
+    const parsed = parsePersonaContent(content);
+    if (!parsed || !('photo_source' in parsed)) {
+      throw new BadRequestException(
+        'writePersona stores a persona with a photo_source; the persona given has none.',
+      );
+    }
+    const problems = await checkPersonaPhoto(photo);
+    if (problems.length > 0) {
+      throw new BadRequestException(
+        `Persona photo check failed.
+
+Errors:
+${numbered(problems)}
+
+Fix these issues and try again.`,
+      );
+    }
+    await this.storePersona(
+      templateId,
+      userId,
+      toStoredPersona(parsed, photo) as unknown as Prisma.InputJsonValue,
+    );
+    return { warnings: [] };
+  }
+
+  /**
+   * persona.json from an agent: a built-in persona or a written one that
+   * borrows a portrait; blank or `{}` clears it. A persona with its own photo
+   * needs the photo bytes, which a file write cannot carry.
+   */
+  private personaOfFile(
+    content: string,
+  ): Prisma.InputJsonValue | typeof Prisma.DbNull {
+    const parsed = parsePersonaContent(content);
+    if (!parsed) return Prisma.DbNull;
+    if ('photo_source' in parsed) {
+      throw new BadRequestException(
+        'persona.json cannot carry a photo of its own here. Borrow the portrait of a built-in persona with "photo": "<id>" instead of photo_source (the ids are listed in /skills/template/references/personas.md).',
+      );
+    }
+    return toStoredPersona(parsed) as unknown as Prisma.InputJsonValue;
+  }
+
+  /**
+   * Sets or clears the template's sample persona. It has its own size cap, so
+   * it is outside MAX_TEMPLATE_BYTES, and the check ignores it, so the stored
+   * check stays. The images show a different person, so they are regenerated.
+   */
+  private async storePersona(
+    templateId: string,
+    userId: string,
+    stored: Prisma.InputJsonValue | typeof Prisma.DbNull,
+  ): Promise<void> {
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`
+          SELECT pg_advisory_xact_lock(${TEMPLATE_WRITE_LOCK_NAMESPACE}::int, hashtext(${templateId}))
+        `;
+        const template = await tx.template.findUnique({
+          where: { id: templateId },
+          select: { auth0_user_id: true, is_public: true },
+        });
+        this.assertCanWrite(template, templateId, userId);
+        await tx.template.update({
+          where: { id: templateId },
+          data: { sample_persona: stored },
+        });
+      },
+      { timeout: WRITE_TX_TIMEOUT_MS },
+    );
+    this.scheduleThumbnails(templateId);
+  }
+
+  private scheduleThumbnails(templateId: string): void {
     try {
       this.thumbnails.scheduleTemplateThumbnailGeneration(templateId, () =>
         this.check.checkAndStore(templateId),
@@ -190,7 +319,6 @@ export class TemplateWriteService {
         `Could not schedule a thumbnail for ${templateId}: ${getErrorMessage(error)}`,
       );
     }
-    return result;
   }
 
   private async writeLocked(
@@ -291,7 +419,7 @@ export class TemplateWriteService {
       }
     } else {
       throw new BadRequestException(
-        `Error: '${file}' is not a template file. Writable files: layout.hbs, styles.css, variables.json, scene.js, sections/<key>.hbs and sections/<key>.css, where <key> is one of ${CV_SECTION_KEYS.join(', ')}.`,
+        `Error: '${file}' is not a template file. Writable files: layout.hbs, styles.css, variables.json, scene.js, persona.json, sections/<key>.hbs and sections/<key>.css, where <key> is one of ${CV_SECTION_KEYS.join(', ')}.`,
       );
     }
 

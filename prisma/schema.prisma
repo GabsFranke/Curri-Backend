@@ -413,6 +413,9 @@ model Template {
   // Optional three.js scene file (scene.js) that the server bakes into pictures for the template
   scene_js String? @map("scene_js") @db.Text
 
+  // The sample persona its previews show (a built-in id, or a written CV with a borrowed or its own photo); null keeps the computed pick
+  sample_persona Json? @map("sample_persona")
+
   preview_image_url String?  @map("preview_image_url") @db.Text
   // Storage keys of the large preview's page images (a JSON array, the first two pages); null until generated
   preview_pages     Json?    @map("preview_pages")

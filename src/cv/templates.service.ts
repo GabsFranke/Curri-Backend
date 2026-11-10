@@ -58,14 +58,20 @@ import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 import {
   SAMPLE_PERSONAS,
   SAMPLE_SECTION_VISIBILITY,
+  avatarOfDataUri,
   buildSampleCv,
   findPersona,
   personaForId,
   samplePersonaSummaries,
   type SampleOptions,
-  type SamplePersona,
+  type SamplePerson,
   type SamplePersonaSummary,
 } from './sample-cv/sample-cv';
+import {
+  OWN_PERSONA_ID,
+  parseStoredPersona,
+  personOfStored,
+} from './sample-cv/template-persona';
 import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
 import {
   TemplateCompositionService,
@@ -1250,64 +1256,100 @@ export class TemplatesService {
   }
 
   /**
-   * The persona a template's sample shows unless another is asked for. A
-   * Curri template takes its place among Curri's templates (ties in the
-   * creation time broken by id), so the gallery's templates all show
-   * different people; removing one is followed by regenerating the images.
-   * A user's template takes one from its id: it never changes, whatever
-   * else the user creates or deletes, and says nothing about their other
-   * templates.
+   * The person a template's sample shows unless another is asked for: the
+   * persona written for the template, else (a user's template) the one its id
+   * gives, which never changes whatever else the user creates or deletes.
+   * A Curri template takes its place among the Curri templates without a
+   * persona of their own (ties in the creation time broken by id), into the
+   * built-in personas the others were not given, so the gallery's templates
+   * show different people; removing one is followed by regenerating the
+   * images.
    */
-  async defaultSamplePersona(templateId: string): Promise<SamplePersona> {
+  private async defaultSamplePerson(templateId: string): Promise<SamplePerson> {
     const template = await this.prisma.template.findUnique({
       where: { id: templateId },
-      select: { auth0_user_id: true, created_at: true },
+      select: { auth0_user_id: true, created_at: true, sample_persona: true },
     });
     if (!template) return SAMPLE_PERSONAS[0];
+    const stored = parseStoredPersona(template.sample_persona);
+    if (stored) return personOfStored(stored);
     if (template.auth0_user_id) return personaForId(templateId);
-    const before = await this.prisma.template.count({
-      where: {
-        auth0_user_id: null,
-        OR: [
-          { created_at: { lt: template.created_at } },
-          { created_at: template.created_at, id: { lt: templateId } },
-        ],
-      },
-    });
-    return SAMPLE_PERSONAS[before % SAMPLE_PERSONAS.length];
+    const [before, assigned] = await Promise.all([
+      this.prisma.template.count({
+        where: {
+          auth0_user_id: null,
+          sample_persona: { equals: Prisma.DbNull },
+          OR: [
+            { created_at: { lt: template.created_at } },
+            { created_at: template.created_at, id: { lt: templateId } },
+          ],
+        },
+      }),
+      this.assignedBuiltInPersonas(),
+    ]);
+    const free = SAMPLE_PERSONAS.filter((persona) => !assigned.has(persona.id));
+    const pool = free.length > 0 ? free : SAMPLE_PERSONAS;
+    return pool[before % pool.length];
   }
 
-  /** Every persona the template editor can show, and what this template's sample shows by default. */
+  /** The built-in personas Curri's templates were given (as `persona` or borrowed as `photo`); no photo data is read. */
+  private async assignedBuiltInPersonas(): Promise<Set<string>> {
+    const rows = await this.prisma.$queryRaw<
+      { persona: string | null; photo: string | null }[]
+    >`
+      SELECT sample_persona ->> 'persona' AS persona, sample_persona ->> 'photo' AS photo
+      FROM "user_content"."templates"
+      WHERE auth0_user_id IS NULL AND sample_persona IS NOT NULL
+    `;
+    return new Set(
+      rows.flatMap((row) => [row.persona, row.photo]).filter((id) => !!id),
+    ) as Set<string>;
+  }
+
+  /** Every persona the template editor can show (the template's own written one first), and what this template's sample shows by default. */
   async samplePersonas(templateId: string): Promise<{
     default_persona: string;
     default_section_visibility: Record<string, boolean>;
     personas: SamplePersonaSummary[];
   }> {
-    const [persona, personas] = await Promise.all([
-      this.defaultSamplePersona(templateId),
+    const [person, personas] = await Promise.all([
+      this.defaultSamplePerson(templateId),
       samplePersonaSummaries(),
     ]);
+    let listed = personas;
+    if (person.id === OWN_PERSONA_ID) {
+      listed = [
+        {
+          id: OWN_PERSONA_ID,
+          full_name: person.cv.about_me.full_name,
+          target_job_title: person.cv.about_me.target_job_title ?? '',
+          avatar: person.photo ? await avatarOfDataUri(person.photo) : null,
+        },
+        ...personas,
+      ];
+    }
     return {
-      default_persona: persona.id,
+      default_persona: person.id,
       default_section_visibility: { ...SAMPLE_SECTION_VISIBILITY },
-      personas,
+      personas: listed,
     };
   }
 
   /**
    * The sample CV a template's previews show: the asked persona (the
-   * template's own when none or an unknown one is asked), with the asked
-   * sections in the asked order (SAMPLE_SECTION_VISIBILITY by default).
+   * template's own when none or an unknown one is asked; `own` is its written
+   * persona), with the asked sections in the asked order
+   * (SAMPLE_SECTION_VISIBILITY by default).
    */
   async sampleCv(
     templateId: string,
     options?: SampleOptions | null,
   ): Promise<Record<string, unknown>> {
     const asked = options ?? {};
-    const persona =
+    const person =
       findPersona(asked.persona) ??
-      (await this.defaultSamplePersona(templateId));
-    return buildSampleCv(persona, asked);
+      (await this.defaultSamplePerson(templateId));
+    return buildSampleCv(person, asked);
   }
 
   /**

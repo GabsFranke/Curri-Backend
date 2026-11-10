@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { CvOperationQueueService } from '../../services/cv-operation-queue.service';
+import { SAMPLE_PERSONAS } from '../../../cv/sample-cv/sample-cv';
 import { TemplateBackend } from './template.backend';
 
 const USER = 'auth0|me';
@@ -16,6 +17,7 @@ function makeRow(overrides: Record<string, unknown> = {}) {
     section_css: { summary: '.s { margin: 0; }' },
     style_variables: { typography: {}, colors: {}, layout: {} },
     scene_js: null,
+    sample_persona: null,
     updated_at: new Date('2026-01-01T00:00:00Z'),
     ...overrides,
   };
@@ -877,6 +879,148 @@ describe('TemplateBackend', () => {
 
       const filtered = await backend.grep('margin', '/', '*.hbs');
       expect(filtered.matches).toEqual([]);
+    });
+  });
+
+  describe('persona.json', () => {
+    const [FIRST, SECOND] = SAMPLE_PERSONAS;
+    const BORROWED = { cv: FIRST.cv, photo: SECOND.id };
+    const OWN_PHOTO = {
+      cv: FIRST.cv,
+      photo_data: 'data:image/webp;base64,AAAA',
+      photo_source: {
+        page: 'https://unsplash.com/photos/a-b-Ab12',
+        image: 'https://images.unsplash.com/photo-1-a',
+        photographer: 'Jane Doe',
+      },
+    };
+    const read = async (row: Record<string, unknown>) =>
+      JSON.parse(
+        (await setup(row).backend.read(`/${ID}/persona.json`))
+          .content as string,
+      ) as unknown;
+
+    it('is listed, at the top level, only when the template has a persona', async () => {
+      const without = await setup().backend.ls(`/${ID}/`);
+      const withPersona = await setup(
+        makeRow({ sample_persona: { persona: FIRST.id } }),
+      ).backend.ls(`/${ID}/`);
+
+      expect(without.files?.map((f) => f.path)).not.toContain(
+        `/${ID}/persona.json`,
+      );
+      expect(withPersona.files?.map((f) => f.path)).toContain(
+        `/${ID}/persona.json`,
+      );
+    });
+
+    it('is not listed for a stored value that is malformed', async () => {
+      const result = await setup(
+        makeRow({ sample_persona: { persona: 'removed-persona' } }),
+      ).backend.ls(`/${ID}/`);
+
+      expect(result.files?.map((f) => f.path)).not.toContain(
+        `/${ID}/persona.json`,
+      );
+    });
+
+    it('reads a built-in persona and a borrowed portrait as stored, as pretty JSON', async () => {
+      const row = makeRow({ sample_persona: BORROWED });
+      const result = await setup(row).backend.read(`/${ID}/persona.json`);
+
+      expect(result.mimeType).toBe('application/json');
+      expect(result.content).toContain('"photo"');
+      expect(await read(row)).toEqual(BORROWED);
+      expect(
+        await read(makeRow({ sample_persona: { persona: FIRST.id } })),
+      ).toEqual({ persona: FIRST.id });
+    });
+
+    it('reads a persona with its own photo as {cv, photo_source}, never the photo', async () => {
+      const row = makeRow({ sample_persona: OWN_PHOTO });
+      const result = await setup(row).backend.read(`/${ID}/persona.json`);
+
+      expect(await read(row)).toEqual({
+        cv: FIRST.cv,
+        photo_source: OWN_PHOTO.photo_source,
+      });
+      expect(result.content).not.toContain('photo_data');
+      expect(result.content).not.toContain('base64');
+    });
+
+    it('does not find persona.json on a template without one', async () => {
+      const result = await setup().backend.read(`/${ID}/persona.json`);
+
+      expect(result.error).toContain('not found');
+    });
+
+    it('writes it through the write service, creating it when the template has none', async () => {
+      const { backend, deps, emitUiAction } = setup();
+      const result = await backend.write(
+        `/${ID}/persona.json`,
+        '{"persona":"x"}',
+      );
+
+      expect(result.error).toBeUndefined();
+      expect(deps.writer.writeFile).toHaveBeenCalledWith(
+        ID,
+        USER,
+        'persona.json',
+        '{"persona":"x"}',
+      );
+      expect(emitUiAction).toHaveBeenCalled();
+    });
+
+    it('clears it with {}', async () => {
+      const { backend, deps } = setup(
+        makeRow({ sample_persona: { persona: FIRST.id } }),
+      );
+      await backend.write(`/${ID}/persona.json`, '{}');
+
+      expect(deps.writer.writeFile).toHaveBeenCalledWith(
+        ID,
+        USER,
+        'persona.json',
+        '{}',
+      );
+    });
+
+    it('returns the text of a refused persona', async () => {
+      const { backend, deps, emitUiAction } = setup();
+      deps.writer.writeFile.mockRejectedValue(
+        new BadRequestException('Persona validation failed. Errors: 1. x'),
+      );
+      const result = await backend.write(`/${ID}/persona.json`, '{"cv":{}}');
+
+      expect(result.error).toContain('Persona validation failed.');
+      expect(emitUiAction).not.toHaveBeenCalled();
+    });
+
+    it('edits it by exact replacement and writes the whole file', async () => {
+      const { backend, deps } = setup(
+        makeRow({ sample_persona: { persona: FIRST.id } }),
+      );
+      const result = await backend.edit(
+        `/${ID}/persona.json`,
+        FIRST.id,
+        SECOND.id,
+      );
+
+      expect(result.error).toBeUndefined();
+      expect(deps.writer.writeFile).toHaveBeenCalledWith(
+        ID,
+        USER,
+        'persona.json',
+        JSON.stringify({ persona: SECOND.id }, null, 2),
+      );
+    });
+
+    it('refuses to write it on a public template', async () => {
+      const { backend, deps } = setup(makeRow({ is_public: true }));
+      const result = await backend.write(`/${ID}/persona.json`, '{}');
+
+      expect(result.error).toContain('read-only');
+      expect(deps.writer.writeFile).not.toHaveBeenCalled();
     });
   });
 });

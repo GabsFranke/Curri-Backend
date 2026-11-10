@@ -212,6 +212,61 @@ describe('planTemplate', () => {
     },
   );
 
+  describe('sample_persona', () => {
+    const persona = { persona: 'maya-chen' };
+
+    it('is written on create, and a seed without one writes DB null', () => {
+      expect(
+        planTemplate({ ...seed, sample_persona: persona }, undefined, known)
+          .create,
+      ).toMatchObject({ sample_persona: persona });
+      expect(planTemplate(seed, undefined, known).create).toMatchObject({
+        sample_persona: Prisma.DbNull,
+      });
+    });
+
+    it('leaves an unchanged persona alone, whatever its key order', () => {
+      const plan = planTemplate(
+        { ...seed, sample_persona: persona },
+        rowOf({ sample_persona: { persona: 'maya-chen' } }),
+        known,
+      );
+      expect(plan.action).toBe('unchanged');
+    });
+
+    it.each([
+      ['a new persona', persona, null],
+      ['another persona', { persona: 'kenji-watanabe' }, persona],
+    ])(
+      'treats %s as a design change that empties the images and the check',
+      (_n, wanted, held) => {
+        const plan = planTemplate(
+          { ...seed, sample_persona: wanted },
+          rowOf({ sample_persona: held }),
+          known,
+        );
+        expect(plan.designChanged).toBe(true);
+        expect(plan.changed).toEqual(['sample_persona']);
+        expect(plan.update).toMatchObject({
+          sample_persona: wanted,
+          preview_pages: Prisma.DbNull,
+          check_report: Prisma.DbNull,
+          checked_at: null,
+        });
+      },
+    );
+
+    it('removes a persona the seed no longer has by writing DB null', () => {
+      const plan = planTemplate(
+        seed,
+        rowOf({ sample_persona: persona }),
+        known,
+      );
+      expect(plan.designChanged).toBe(true);
+      expect(plan.update).toMatchObject({ sample_persona: Prisma.DbNull });
+    });
+  });
+
   it('treats a name or description change as a change, not a design change', () => {
     const plan = planTemplate(
       { ...seed, name: 'Facet 2', description: 'New words', is_public: false },

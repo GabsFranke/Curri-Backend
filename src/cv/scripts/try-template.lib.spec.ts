@@ -1,10 +1,15 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import sharp from 'sharp';
 import { PLACEHOLDER_PHOTO } from '../constants/placeholder-photo';
+import { SAMPLE_PERSONAS } from '../sample-cv/sample-cv';
+import { toStoredPersona } from '../sample-cv/template-persona';
+import { loadSeedFolder } from '../../../prisma/seed_data/load-seed-folder';
 import {
   clearPngs,
   formatTryResult,
+  hasPhotoSource,
   listSeedFolders,
   parseArgs,
   productionRefusal,
@@ -12,6 +17,7 @@ import {
   readTemplateFolder,
   validateTemplateJson,
   writePages,
+  writeSeedFolderFiles,
 } from './try-template.lib';
 
 const valid = {
@@ -199,6 +205,7 @@ describe('parseArgs', () => {
     ['a --cv with no name', [...base, '--cv', '=file.json']],
     ['a --cv name with a slash', [...base, '--cv', 'a/b=file.json']],
     ['the name sample', [...base, '--cv', 'sample=file.json']],
+    ['the name persona', [...base, '--cv', 'persona=file.json']],
     ['a --cv name twice', [...base, '--cv', 'a=1.json', '--cv', 'a=2.json']],
   ])('refuses %s', (_label, argv) => {
     expect(parseArgs(argv)).toHaveProperty('error');
@@ -298,6 +305,64 @@ describe('files', () => {
       expect(folder.files.map((f) => f.file)).toEqual(['styles.css']);
     });
 
+    describe('persona files', () => {
+      const writtenWithSource = JSON.stringify({
+        cv: {},
+        photo_source: { page: 'p', image: 'i', photographer: 'x' },
+      });
+
+      beforeEach(() => {
+        put('template.json', JSON.stringify(valid));
+        put('layout.hbs');
+        put('variables.json');
+      });
+
+      it('keeps persona.json and persona.webp out of the file list', () => {
+        put('persona.json', writtenWithSource);
+        fs.writeFileSync(path.join(dir, 'persona.webp'), Buffer.from([1, 2]));
+        const folder = readTemplateFolder(dir);
+        expect(folder.problems).toEqual([]);
+        expect(folder.personaJson).toBe(writtenWithSource);
+        expect(folder.personaPhoto).toEqual(Buffer.from([1, 2]));
+        expect(folder.files.map((f) => f.file)).toEqual([
+          'variables.json',
+          'layout.hbs',
+        ]);
+      });
+
+      it('reads a persona.json of a built-in persona with no photo', () => {
+        put('persona.json', '{"persona": "maya-chen"}');
+        const folder = readTemplateFolder(dir);
+        expect(folder.problems).toEqual([]);
+        expect(folder.personaJson).toBe('{"persona": "maya-chen"}');
+        expect(folder.personaPhoto).toBeUndefined();
+      });
+
+      it('has no persona fields without the files', () => {
+        const folder = readTemplateFolder(dir);
+        expect(folder.personaJson).toBeUndefined();
+        expect(folder.personaPhoto).toBeUndefined();
+      });
+
+      it('names a persona.webp that no photo_source goes with', () => {
+        fs.writeFileSync(path.join(dir, 'persona.webp'), Buffer.from([1]));
+        expect(readTemplateFolder(dir).problems).toEqual([
+          'persona.webp is only used with a persona.json that has a photo_source',
+        ]);
+        put('persona.json', '{"persona": "maya-chen"}');
+        expect(readTemplateFolder(dir).problems).toEqual([
+          'persona.webp is only used with a persona.json that has a photo_source',
+        ]);
+      });
+
+      it('names a photo_source whose persona.webp is missing', () => {
+        put('persona.json', writtenWithSource);
+        expect(readTemplateFolder(dir).problems).toEqual([
+          'persona.json has a photo_source, so persona.webp is missing',
+        ]);
+      });
+    });
+
     it('names a template.json that is not JSON', () => {
       put('template.json', '{ nope');
       put('layout.hbs');
@@ -305,6 +370,87 @@ describe('files', () => {
       expect(readTemplateFolder(dir).problems).toEqual([
         'template.json is not valid JSON',
       ]);
+    });
+  });
+
+  describe('hasPhotoSource', () => {
+    it('is true only for an object with a photo_source', () => {
+      expect(hasPhotoSource('{"cv": {}, "photo_source": {}}')).toBe(true);
+      expect(hasPhotoSource('{"cv": {}, "photo": "maya-chen"}')).toBe(false);
+      expect(hasPhotoSource('{"persona": "maya-chen"}')).toBe(false);
+      expect(hasPhotoSource('{}')).toBe(false);
+      expect(hasPhotoSource('[]')).toBe(false);
+      expect(hasPhotoSource('{ nope')).toBe(false);
+      expect(hasPhotoSource(undefined)).toBe(false);
+    });
+  });
+
+  describe('writeSeedFolderFiles and the sample persona', () => {
+    const seedInput = {
+      name: 'Persona Test',
+      description: 'd',
+      styleIds: ['modern'],
+      layoutHtml: '<div class="cv-container"></div>',
+      globalCss: '',
+      styleVariables: {},
+      sections: {},
+      sectionCss: {},
+    };
+    const written = SAMPLE_PERSONAS[0];
+
+    it('writes no persona files without a persona', () => {
+      const seed = path.join(dir, 'none');
+      writeSeedFolderFiles(seed, { ...seedInput, samplePersona: null });
+      expect(fs.existsSync(path.join(seed, 'persona.json'))).toBe(false);
+      expect(fs.existsSync(path.join(seed, 'persona.webp'))).toBe(false);
+    });
+
+    it('writes a built-in persona as persona.json only', () => {
+      const seed = path.join(dir, 'builtin');
+      writeSeedFolderFiles(seed, {
+        ...seedInput,
+        samplePersona: { persona: written.id },
+      });
+      expect(
+        JSON.parse(fs.readFileSync(path.join(seed, 'persona.json'), 'utf-8')),
+      ).toEqual({ persona: written.id });
+      expect(fs.existsSync(path.join(seed, 'persona.webp'))).toBe(false);
+      expect(loadSeedFolder(seed).sample_persona).toEqual({
+        persona: written.id,
+      });
+    });
+
+    it('writes a persona with its own photo as persona.json and persona.webp, and the loader reads it back', async () => {
+      const seed = path.join(dir, 'own');
+      const photo = await sharp({
+        create: {
+          width: 480,
+          height: 600,
+          channels: 3,
+          background: { r: 10, g: 80, b: 160 },
+        },
+      })
+        .webp()
+        .toBuffer();
+      const stored = toStoredPersona(
+        {
+          cv: written.cv,
+          photo_source: {
+            page: 'https://unsplash.com/photos/abc-123',
+            image: 'https://images.unsplash.com/photo-1-x',
+            photographer: 'Jane Doe',
+          },
+        },
+        photo,
+      );
+      writeSeedFolderFiles(seed, { ...seedInput, samplePersona: stored });
+
+      const file = JSON.parse(
+        fs.readFileSync(path.join(seed, 'persona.json'), 'utf-8'),
+      ) as Record<string, unknown>;
+      expect(Object.keys(file).sort()).toEqual(['cv', 'photo_source']);
+      expect(fs.readFileSync(path.join(seed, 'persona.webp'))).toEqual(photo);
+      expect(loadSeedFolder(seed).sample_persona).toEqual(stored);
     });
   });
 

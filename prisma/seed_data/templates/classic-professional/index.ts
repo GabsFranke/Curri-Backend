@@ -678,5 +678,7 @@ export const classic_professionalData = {
   section_css: sectionCss,
 
   style_variables: styleVariables,
+  // The persona its previews show: an academic or legal CV, so the attorney
+  sample_persona: { persona: 'olivia-thompson' },
   is_public: true,
 };

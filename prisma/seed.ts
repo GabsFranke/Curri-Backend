@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import { prismaAdapter } from '../src/database/prisma-adapter';
 import { hasPhotoSpot } from '../src/cv/template-binder';
+import { checkSeedPersona } from './seed_data/load-seed-folder';
 import {
   seedStyles,
   seedTemplates,
@@ -99,6 +100,10 @@ export function loadTemplateSeeds(): { seeds: TemplateSeed[]; failed: number } {
       const info = templateData[templateExportKey];
       const layoutHtml = info.layout_html || '';
       const sections = info.sections || {};
+      const samplePersona =
+        info.sample_persona == null
+          ? null
+          : checkSeedPersona(info.sample_persona, `Template "${templateKey}"`);
       seeds.push({
         seed_key: info.seed_key || templateKey,
         name: info.name || templateKey,
@@ -109,6 +114,7 @@ export function loadTemplateSeeds(): { seeds: TemplateSeed[]; failed: number } {
         section_css: info.section_css || {},
         style_variables: info.style_variables || {},
         scene_js: info.scene_js ?? null,
+        sample_persona: samplePersona,
         has_photo_spot: hasPhotoSpot(layoutHtml, sections),
         is_public: info.is_public !== undefined ? info.is_public : true,
         styleIds: info.styleIds || [],

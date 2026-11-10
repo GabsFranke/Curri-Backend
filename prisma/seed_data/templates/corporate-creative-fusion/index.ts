@@ -733,5 +733,7 @@ export const corporate_creative_fusionData = {
   section_css: sectionCss,
 
   style_variables: styleVariables,
+  // The persona its previews show: made for marketing, design and product people
+  sample_persona: { persona: 'sofia-martinez' },
   is_public: true,
 };
