@@ -80,8 +80,12 @@ export function checkSeedPersona(
   return toStoredPersona(parsed.value);
 }
 
-/** persona.json and persona.webp of a folder: the stored persona, or undefined without either. */
-function loadPersona(dir: string): TemplatePersona | undefined {
+/**
+ * persona.json and persona.webp of a folder: the stored persona, or undefined
+ * without either. A TS seed whose persona has its own photo calls it with
+ * `__dirname` for its `sample_persona`.
+ */
+export function loadSeedPersona(dir: string): TemplatePersona | undefined {
   const hasJson = fs.existsSync(path.join(dir, 'persona.json'));
   const hasPhoto = fs.existsSync(path.join(dir, 'persona.webp'));
   if (!hasJson) {
@@ -174,7 +178,7 @@ export function loadSeedFolder(dir: string): LoadedSeed {
   const sceneJs = fs.existsSync(path.join(dir, 'scene.js'))
     ? readText(dir, 'scene.js')
     : undefined;
-  const samplePersona = loadPersona(dir);
+  const samplePersona = loadSeedPersona(dir);
 
   return {
     seed_key: path.basename(path.resolve(dir)),

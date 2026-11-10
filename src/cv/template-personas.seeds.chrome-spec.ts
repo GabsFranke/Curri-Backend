@@ -7,6 +7,8 @@ import { BrowserPoolService } from './browser-pool.service';
 import { HandlebarsService } from './handlebars.service';
 import { PdfGenerationService } from './pdf-generation.service';
 import { buildSampleCv } from './sample-cv/sample-cv';
+import { SceneBakeService } from './scene-bake.service';
+import { injectScenes } from './scene-inject.util';
 import {
   parseStoredPersona,
   personOfStored,
@@ -43,7 +45,10 @@ const templatesDir = path.join(
   'templates',
 );
 
-type SeedWithPersona = TemplateParts & { sample_persona?: unknown };
+type SeedWithPersona = TemplateParts & {
+  sample_persona?: unknown;
+  scene_js?: string | null;
+};
 
 const loadSeed = (key: string): SeedWithPersona => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -73,9 +78,11 @@ describe('sample personas of the seeded templates', () => {
   let pdfs: PdfGenerationService;
   let composition: TemplateCompositionService;
   let handlebars: HandlebarsService;
+  let scenes: SceneBakeService;
 
   beforeAll(() => {
     pool = new BrowserPoolService(configService, logger);
+    scenes = new SceneBakeService(configService);
     handlebars = new HandlebarsService();
     const style = new StyleGenerationService();
     composition = new TemplateCompositionService(
@@ -88,6 +95,7 @@ describe('sample personas of the seeded templates', () => {
 
   afterAll(async () => {
     await pool.onModuleDestroy();
+    await scenes.onModuleDestroy();
   });
 
   it('finds the seeds that have a persona', () => {
@@ -100,11 +108,16 @@ describe('sample personas of the seeded templates', () => {
     if (!stored) throw new Error(`${key} has a sample_persona that is invalid`);
     const data = buildSampleCv(personOfStored(stored));
 
-    // The same compile and PDF the previews use (template-preview.service.ts)
-    const html = handlebars.compile(
-      composition.composeFromParts(seed.layout_html, seed.sections),
-      data,
-    );
+    // The same compile and PDF the previews use (template-preview.service.ts),
+    // with a 3D seed's scene pictures put in first, as composeTemplate does
+    let source = composition.composeFromParts(seed.layout_html, seed.sections);
+    if (seed.scene_js) {
+      source = injectScenes(
+        source,
+        await scenes.bake(seed.scene_js, seed.style_variables),
+      );
+    }
+    const html = handlebars.compile(source, data);
     const baseCss = [
       seed.global_css ?? '',
       ...Object.values(seed.section_css ?? {}),

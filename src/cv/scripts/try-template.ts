@@ -36,7 +36,8 @@ import { TryTemplateModule } from './try-template.module';
  *   npm run template:try -- <folder> --user <auth0 sub> --out <dir> --seed-out <dir> [--cv <name>=<file.json> ...]
  *
  * <folder> holds template.json, layout.hbs, styles.css, variables.json and
- * sections/<key>.hbs|.css, and may hold persona.json (the template's sample
+ * sections/<key>.hbs|.css, and may hold scene.js (a 3D template's three.js
+ * scene, saved through the same scene check as Curri's) and persona.json (the template's sample
  * persona) with persona.webp (its photo, for a persona.json with a
  * photo_source). With a persona.json a pass also renders the template's own
  * sample: persona-1.png, persona-2.png and on. The last line printed is
@@ -207,6 +208,7 @@ async function run(
       styleVariables: stored.style_variables,
       sections: stored.sections as Record<string, string>,
       sectionCss: stored.section_css as Record<string, string>,
+      sceneJs: stored.scene_js,
       samplePersona: parseStoredPersona(stored.sample_persona),
     });
     result.pages = pages;

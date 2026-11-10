@@ -700,5 +700,7 @@ export const classic_harmonyData = {
   section_css: sectionCss,
 
   style_variables: styleVariables,
+  // The persona its previews show: made for teaching, healthcare and non-profit roles
+  sample_persona: { persona: 'james-whitfield' },
   is_public: true,
 };

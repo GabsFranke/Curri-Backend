@@ -789,5 +789,7 @@ export const portrait_columnData = {
   section_css: sectionCss,
 
   style_variables: styleVariables,
+  // The persona its previews show: made for design, marketing, teaching and healthcare roles
+  sample_persona: { persona: 'grace-kim' },
   is_public: true,
 };

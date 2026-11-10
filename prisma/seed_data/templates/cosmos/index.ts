@@ -882,5 +882,7 @@ export const cosmosData = {
   scene_js: sceneJs,
 
   style_variables: styleVariables,
+  // The persona its previews show: made for science, engineering, game, data and creative technology roles
+  sample_persona: { persona: 'daniel-okafor' },
   is_public: true,
 };

@@ -229,9 +229,11 @@ function readIfThere(dir: string, file: string): string | undefined {
 
 /**
  * Reads a template folder. The files go in the order the write service needs:
- * variables first (the CSS is checked against them), then layout and section
- * markup, then the CSS. A file in sections/ that is no template file is kept
- * at the end, for the write service to refuse with its own message.
+ * variables first (the CSS is checked against them, and a 3D template's
+ * scene.js bakes with their scene group), then scene.js when there is one,
+ * then layout and section markup, then the CSS. A file in sections/ that is no
+ * template file is kept at the end, for the write service to refuse with its
+ * own message.
  */
 export function readTemplateFolder(folder: string): TemplateFolder {
   const problems: string[] = [];
@@ -289,10 +291,12 @@ export function readTemplateFolder(folder: string): TemplateFolder {
   }
 
   const styles = readIfThere(folder, 'styles.css');
+  const scene = readIfThere(folder, 'scene.js');
   result.files = [
     ...(variables === undefined
       ? []
       : [{ file: 'variables.json', content: variables }]),
+    ...(scene === undefined ? [] : [{ file: 'scene.js', content: scene }]),
     ...(layout === undefined ? [] : [{ file: 'layout.hbs', content: layout }]),
     ...read(hbs),
     ...(styles === undefined ? [] : [{ file: 'styles.css', content: styles }]),

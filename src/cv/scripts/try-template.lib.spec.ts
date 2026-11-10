@@ -294,6 +294,23 @@ describe('files', () => {
       ]);
     });
 
+    it('writes a 3D template scene.js right after variables.json, whose scene group it bakes with', () => {
+      put('template.json', JSON.stringify(valid));
+      for (const file of ['styles.css', 'layout.hbs', 'variables.json']) {
+        put(file);
+      }
+      put('scene.js', 'export default { spots: {} };');
+      const folder = readTemplateFolder(dir);
+      expect(folder.problems).toEqual([]);
+      expect(folder.files.map((f) => f.file)).toEqual([
+        'variables.json',
+        'scene.js',
+        'layout.hbs',
+        'styles.css',
+      ]);
+      expect(folder.files[1].content).toBe('export default { spots: {} };');
+    });
+
     it('names a missing layout.hbs, variables.json and template.json', () => {
       put('styles.css');
       const folder = readTemplateFolder(dir);
@@ -397,6 +414,20 @@ describe('files', () => {
       sectionCss: {},
     };
     const written = SAMPLE_PERSONAS[0];
+
+    it('writes a 3D template scene.js, which the seed loader reads back', () => {
+      const seed = path.join(dir, 'three-d');
+      const sceneJs = 'export default { spots: { cover: {} } };\n';
+      writeSeedFolderFiles(seed, {
+        ...seedInput,
+        sceneJs,
+        samplePersona: null,
+      });
+      expect(fs.readFileSync(path.join(seed, 'scene.js'), 'utf-8')).toBe(
+        sceneJs,
+      );
+      expect(loadSeedFolder(seed).scene_js).toBe(sceneJs);
+    });
 
     it('writes no persona files without a persona', () => {
       const seed = path.join(dir, 'none');
