@@ -625,5 +625,7 @@ export const sunrise_hillsData = {
   section_css: sectionCss,
 
   style_variables: styleVariables,
+  // The persona its previews show: a friendly, illustrated design that suits someone early in their career
+  sample_persona: { persona: 'chloe-dubois' },
   is_public: true,
 };

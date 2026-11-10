@@ -745,5 +745,7 @@ export const the_executiveData = {
   section_css: sectionCss,
 
   style_variables: styleVariables,
+  // The persona its previews show: corporate professionalism for senior leaders, so a chief financial officer
+  sample_persona: { persona: 'mei-lin-wong' },
   is_public: true,
 };
