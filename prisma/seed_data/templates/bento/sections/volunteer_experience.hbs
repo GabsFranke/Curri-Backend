@@ -1,0 +1,14 @@
+<section class="tile tile-wide">
+  <h2 class="tile-title">{{section_metadata.volunteer_experience.title}}</h2>
+  {{#each volunteer_experience as |vol|}}
+  <div class="volunteer-item entry">
+    <div class="entry-head">
+      <h3 class="entry-title">{{vol.role}}</h3>
+      <p class="entry-dates">{{#if vol.start_date}}<span>{{formatDate vol.start_date}}</span>{{/if}}{{#if vol.end_date}}<span>{{formatDate vol.end_date}}</span>{{/if}}</p>
+    </div>
+    <p class="entry-sub">{{#if vol.organization_name}}<span class="entry-org">{{vol.organization_name}}</span>{{/if}}{{#if vol.cause}}<span class="entry-place">{{vol.cause}}</span>{{/if}}</p>
+    {{#if vol.description}}<p class="entry-text">{{vol.description}}</p>{{/if}}
+    {{#if vol.highlights}}<ul class="entry-list">{{#each vol.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+  </div>
+  {{/each}}
+</section>

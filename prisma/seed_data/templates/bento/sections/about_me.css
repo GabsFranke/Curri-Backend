@@ -1,0 +1,66 @@
+.bento-header {
+  display: flex;
+  align-items: stretch;
+  gap: var(--layout-tile-gap);
+  margin-bottom: var(--layout-tile-gap);
+}
+
+.bento-photo {
+  flex: none;
+  width: var(--layout-photo-width);
+  height: var(--layout-photo-height);
+  object-fit: cover;
+  border-radius: var(--layout-tile-corner-radius);
+  display: block;
+}
+
+.bento-name-tile {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: var(--colors-background-ink-tile);
+  color: var(--colors-text-on-ink-subtle);
+  border-radius: var(--layout-tile-corner-radius);
+  padding: var(--layout-tile-padding-vertical) var(--layout-tile-padding-horizontal);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.bento-name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-name);
+  font-weight: var(--typography-font-weight-name);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-on-ink);
+}
+
+.bento-role {
+  margin-top: 4px;
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-role);
+  font-weight: var(--typography-font-weight-headings);
+  color: var(--colors-theme-accent-on-ink);
+}
+
+.bento-contact {
+  list-style: none;
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+  row-gap: var(--layout-spacing-contact-info-gap);
+  font-size: var(--typography-font-size-contact);
+  line-height: 1.4;
+}
+
+.bento-contact li {
+  overflow-wrap: anywhere;
+}
+
+.bento-link-key {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-on-ink);
+}

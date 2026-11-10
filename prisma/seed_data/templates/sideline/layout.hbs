@@ -1,0 +1,43 @@
+<div class="cv-container sideline">
+    <header class="masthead">
+        <div class="panel-wrap">
+            <div class="panel">
+                <h1 class="name">{{about_me.full_name}}</h1>
+                {{#if about_me.target_job_title}}<p class="role">{{about_me.target_job_title}}</p>{{/if}}
+            </div>
+            <span class="stripe" aria-hidden="true"></span>
+        </div>
+        {{#if (or about_me.email about_me.phone about_me.address about_me.links)}}
+        <div class="contact-wrap">
+        <ul class="contact-list">
+            {{#if about_me.email}}<li class="contact-item"><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></li>{{/if}}
+            {{#if about_me.phone}}<li class="contact-item">{{about_me.phone}}</li>{{/if}}
+            {{#if about_me.address}}<li class="contact-item">{{about_me.address}}</li>{{/if}}
+            {{#each about_me.links as |link|}}
+            <li class="contact-item contact-link">{{#if link.key}}<span class="link-key">{{link.key}}</span>{{/if}}<a class="link-value" href="{{link.value}}">{{link.value}}</a></li>
+            {{/each}}
+        </ul>
+        </div>
+        {{/if}}
+    </header>
+
+    <main class="main-run">
+        {{#> section "summary"}}{{/section}}
+        {{#> section "experience"}}{{/section}}
+        {{#> section "projects"}}{{/section}}
+        {{#> section "education"}}{{/section}}
+        {{#> section "volunteer_experience"}}{{/section}}
+        {{#> section "publications"}}{{/section}}
+    </main>
+
+    <div class="closing-columns">
+        <div class="closing-column">
+            {{#> section "skills"}}{{/section}}
+            {{#> section "languages"}}{{/section}}
+        </div>
+        <div class="closing-column">
+            {{#> section "certifications"}}{{/section}}
+            {{#> section "awards"}}{{/section}}
+        </div>
+    </div>
+</div>

@@ -1,0 +1,26 @@
+.language-list {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--layout-spacing-tape-gap);
+    row-gap: var(--layout-margins-language-item);
+}
+
+.language-item {
+    break-inside: avoid;
+}
+
+.language-name {
+    font-weight: var(--typography-font-weight-emphasis);
+    color: var(--colors-text-headings);
+}
+
+.language-level {
+    color: var(--colors-text-subtle);
+}
+
+.language-name + .language-level::before {
+    content: "/";
+    margin: 0 var(--layout-spacing-separator-gap);
+    color: var(--colors-theme-marker);
+}

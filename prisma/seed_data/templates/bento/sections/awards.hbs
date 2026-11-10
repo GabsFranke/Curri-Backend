@@ -1,0 +1,12 @@
+<section class="tile tile-half">
+  <h2 class="tile-title">{{section_metadata.awards.title}}</h2>
+  <div class="small-grid">
+  {{#each awards as |award|}}
+  <div class="award-item small-entry">
+    <h3 class="small-title">{{award.name}}</h3>
+    {{#if (or award.awarding_body award.date_awarded)}}<p class="small-sub">{{#if award.awarding_body}}<span>{{award.awarding_body}}</span>{{/if}}{{#if award.date_awarded}}<span class="small-date">{{formatDate award.date_awarded}}</span>{{/if}}</p>{{/if}}
+    {{#if award.description}}<p class="small-text">{{award.description}}</p>{{/if}}
+  </div>
+  {{/each}}
+  </div>
+</section>

@@ -1,0 +1,10 @@
+{
+  "name": "Manifest",
+  "description": "For logistics, supply chain and operations people: one clear column in which every section is labelled by a solid blue tape down its left side, its title set sideways like the label on a bin, so the page reads as tidy, well marked blocks.",
+  "styleIds": [
+    "modern",
+    "professional",
+    "bold",
+    "lines"
+  ]
+}

@@ -1,0 +1,247 @@
+:where(.cv-container) :where(h1, h2, h3, h4, p, ul, ol, li) {
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: var(--typography-font-family-body);
+    font-size: var(--typography-font-size-body);
+    font-weight: var(--typography-font-weight-body);
+    line-height: var(--typography-line-spacing-paragraph);
+    color: var(--colors-text-body);
+}
+
+.cv-container {
+    box-sizing: border-box;
+    background-color: var(--colors-background-page);
+    font-family: var(--typography-font-family-body);
+    font-size: var(--typography-font-size-body);
+    line-height: var(--typography-line-spacing-paragraph);
+    color: var(--colors-text-body);
+}
+
+.cv-container a {
+    color: inherit;
+    text-decoration: none;
+}
+
+/* Masthead: a big name over a heavy ink rule. */
+.masthead {
+    padding-bottom: var(--layout-margins-below-contacts);
+    margin-bottom: var(--layout-margins-below-header);
+    border-bottom: var(--layout-sizing-header-rule) solid var(--colors-theme-header-rule);
+}
+
+.name {
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-name);
+    font-weight: var(--typography-font-weight-name);
+    letter-spacing: var(--typography-letter-spacing-name);
+    line-height: var(--typography-line-spacing-headings);
+    color: var(--colors-text-headings);
+    margin-bottom: var(--layout-margins-below-name);
+}
+
+.role {
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-role);
+    font-weight: var(--typography-font-weight-role);
+    line-height: var(--typography-line-spacing-headings);
+    color: var(--colors-text-accent);
+    margin-bottom: var(--layout-margins-below-role);
+}
+
+.contact-list {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--layout-spacing-contact-gap);
+    row-gap: var(--layout-margins-below-item-title);
+    font-size: var(--typography-font-size-contact);
+    color: var(--colors-text-subtle);
+}
+
+.contact-item {
+    display: inline-flex;
+    align-items: center;
+}
+
+.contact-item::before {
+    content: "";
+    flex: none;
+    width: var(--layout-sizing-contact-marker);
+    height: var(--layout-sizing-contact-marker);
+    margin-right: var(--layout-spacing-contact-marker-gap);
+    background-color: var(--colors-theme-marker);
+}
+
+.link-key {
+    font-weight: var(--typography-font-weight-emphasis);
+    color: var(--colors-text-headings);
+    margin-right: var(--layout-spacing-separator-gap);
+}
+
+/* Every section is a labelled block: a solid tape down its left side holds the title.
+   The tape is the section's own left border, so it follows the section onto the next page. */
+.tape-section {
+    position: relative;
+    box-sizing: border-box;
+    min-height: calc(var(--layout-sizing-tape-title-max) + 2 * var(--layout-padding-tape-top));
+    padding-left: var(--layout-spacing-tape-gap);
+    border-left: var(--layout-sizing-tape-width) solid var(--colors-theme-tape);
+    margin-bottom: var(--layout-margins-between-sections);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.tape {
+    position: absolute;
+    top: 0;
+    left: calc(-1 * var(--layout-sizing-tape-width));
+    width: var(--layout-sizing-tape-width);
+    height: calc(var(--layout-sizing-tape-title-max) + 2 * var(--layout-padding-tape-top));
+}
+
+/* A horizontal box turned to read from the bottom up; its right end sits at the top of the tape. */
+.tape-title {
+    position: absolute;
+    left: 0;
+    top: calc(var(--layout-padding-tape-top) + var(--layout-sizing-tape-title-max));
+    box-sizing: border-box;
+    width: var(--layout-sizing-tape-title-max);
+    height: var(--layout-sizing-tape-width);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    text-align: right;
+    transform-origin: 0 0;
+    transform: rotate(-90deg);
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-tape-title);
+    font-weight: var(--typography-font-weight-tape-title);
+    letter-spacing: var(--typography-letter-spacing-tape-title);
+    text-transform: uppercase;
+    line-height: var(--typography-line-spacing-tape-title);
+    color: var(--colors-text-on-tape);
+}
+
+.tape-body {
+    min-width: 0;
+}
+
+/* Items: a hairline between neighbours, title left and dates right. */
+.item {
+    break-inside: avoid;
+}
+
+.item + .item {
+    margin-top: var(--layout-margins-between-items);
+    padding-top: var(--layout-margins-between-items);
+    border-top: var(--layout-sizing-item-divider) solid var(--colors-theme-divider);
+}
+
+.item-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    column-gap: var(--layout-spacing-tape-gap);
+    margin-bottom: var(--layout-margins-below-item-title);
+}
+
+.item-title {
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-item-title);
+    font-weight: var(--typography-font-weight-item-title);
+    line-height: var(--typography-line-spacing-headings);
+    color: var(--colors-text-headings);
+}
+
+.item-dates {
+    flex: none;
+    font-size: var(--typography-font-size-dates);
+    letter-spacing: var(--typography-letter-spacing-dates);
+    font-weight: var(--typography-font-weight-emphasis);
+    color: var(--colors-text-accent);
+    white-space: nowrap;
+}
+
+.date + .date::before {
+    content: "\2013";
+    margin: 0 var(--layout-spacing-separator-gap);
+}
+
+.item-subtitle {
+    font-size: var(--typography-font-size-item-subtitle);
+    color: var(--colors-text-subtle);
+}
+
+.item-org {
+    font-weight: var(--typography-font-weight-emphasis);
+    color: var(--colors-text-body);
+}
+
+.item-org + .item-place::before {
+    content: "/";
+    margin: 0 var(--layout-spacing-separator-gap);
+    color: var(--colors-theme-marker);
+}
+
+.item-meta,
+.item-links {
+    margin-top: var(--layout-margins-below-item-title);
+    font-size: var(--typography-font-size-small);
+    color: var(--colors-text-subtle);
+    overflow-wrap: anywhere;
+}
+
+.item-links a + a::before {
+    content: "/";
+    margin: 0 var(--layout-spacing-separator-gap);
+    color: var(--colors-theme-marker);
+}
+
+.item-description {
+    margin-top: var(--layout-margins-item-part-top);
+}
+
+.item-description p + p {
+    margin-top: var(--layout-margins-highlight-item);
+}
+
+.highlights-list {
+    list-style: none;
+    margin-top: var(--layout-margins-item-part-top);
+}
+
+.highlights-list li {
+    position: relative;
+    padding-left: var(--layout-padding-bullet-indent);
+}
+
+.highlights-list li + li {
+    margin-top: var(--layout-margins-highlight-item);
+}
+
+.highlights-list li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.6em;
+    width: var(--layout-sizing-bullet-marker);
+    height: var(--layout-sizing-bullet-marker);
+    background-color: var(--colors-theme-marker);
+}
+
+.tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    margin-top: var(--layout-margins-item-part-top);
+    font-size: var(--typography-font-size-small);
+    color: var(--colors-text-subtle);
+}
+
+.tag:not(:last-child)::after {
+    content: "/";
+    margin: 0 var(--layout-spacing-separator-gap);
+    color: var(--colors-theme-marker);
+}

@@ -1,0 +1,14 @@
+<section class="tile tile-half">
+  <h2 class="tile-title">{{section_metadata.certifications.title}}</h2>
+  <div class="small-grid">
+  {{#each certifications as |cert|}}
+  <div class="certification-item small-entry">
+    <h3 class="small-title">{{cert.name}}</h3>
+    {{#if cert.issuing_organization}}<p class="small-sub">{{cert.issuing_organization}}</p>{{/if}}
+    {{#if (or cert.date_obtained cert.expiration_date)}}<p class="small-meta">{{#if cert.date_obtained}}<span>{{formatDate cert.date_obtained}}</span>{{/if}}{{#if cert.expiration_date}}<span>{{formatDate cert.expiration_date}}</span>{{/if}}</p>{{/if}}
+    {{#if cert.credential_id}}<p class="small-meta">{{cert.credential_id}}</p>{{/if}}
+    {{#if cert.credential_url}}<p class="small-meta small-link"><a href="{{cert.credential_url}}">{{cert.credential_url}}</a></p>{{/if}}
+  </div>
+  {{/each}}
+  </div>
+</section>

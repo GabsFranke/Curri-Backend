@@ -1,0 +1,10 @@
+<section class="cv-section tape-section languages-section">
+    <h2 class="tape"><span class="tape-title">{{section_metadata.languages.title}}</span></h2>
+    <div class="tape-body">
+        <ul class="language-list">
+            {{#each languages as |lang|}}
+            <li class="language-item"><span class="language-name">{{lang.language_name}}</span>{{#if lang.proficiency}}<span class="language-level">{{lang.proficiency}}</span>{{/if}}</li>
+            {{/each}}
+        </ul>
+    </div>
+</section>
