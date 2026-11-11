@@ -198,11 +198,14 @@ export class BackgroundLeaseService {
   /**
    * Gives the lease up when this process holds it: it expires now, and
    * keeps the run key and first start for a retry of the same run.
+   * `expires_at` keeps milliseconds and Postgres rounds to them, so a plain
+   * `now()` could be stored up to 0.5 ms later, and an {@link acquire}
+   * right after would still find the lease live. Truncated, it never is.
    */
   async release(): Promise<void> {
     await this.prisma.$executeRaw`
       UPDATE "user_content"."background_leases"
-      SET expires_at = now(), updated_at = now() AT TIME ZONE 'UTC'
+      SET expires_at = date_trunc('milliseconds', now()), updated_at = now() AT TIME ZONE 'UTC'
       WHERE name = ${this.leaseName} AND holder = ${this.holder}
     `;
   }
