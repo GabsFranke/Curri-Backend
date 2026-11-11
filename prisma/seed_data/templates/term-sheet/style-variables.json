@@ -73,8 +73,8 @@
     },
     "letter_spacing": {
       "name": "0.02em",
-      "role": "0.12em",
-      "section_header": "0.14em"
+      "role": "0.08em",
+      "section_header": "0.08em"
     }
   }
 }

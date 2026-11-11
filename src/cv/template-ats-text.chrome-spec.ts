@@ -105,9 +105,10 @@ describe('ATS-friendly seeds as a parser reads them', () => {
   it.each(atsSeeds)('%s: every word comes out whole', async (key) => {
     const text = await textOf(loadSeed(key) as Seed);
 
-    expect(text).toMatch(/WORK\s+EXPERIENCE/);
-    expect(text).toContain('EDUCATION');
-    expect(text).toContain('SKILLS');
+    // In any case: a design may set its section titles in capitals or not.
+    expect(text).toMatch(/WORK\s+EXPERIENCE/i);
+    expect(text).toMatch(/EDUCATION/i);
+    expect(text).toMatch(/SKILLS/i);
     // Single letters in a row: "W O R K", or "I D" before the next word.
     expect(text.match(/(?<!\p{L})(?:\p{L} ){2,}/gu) ?? []).toEqual([]);
   });
