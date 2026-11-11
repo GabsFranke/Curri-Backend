@@ -10,6 +10,7 @@ import {
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { Public } from '../common/decorators/public.decorator';
+import { SkipThrottleForSsr } from '../common/guards/throttle.guard';
 import { PUBLIC_JOBS_THROTTLE } from '../jobs/public/public-throttle.util';
 import {
   PublicTemplateDto,
@@ -44,6 +45,7 @@ export class PublicTemplatesController {
 
   @Get()
   @Throttle(PUBLIC_JOBS_THROTTLE)
+  @SkipThrottleForSsr()
   @ApiOperation({
     summary: 'The newest public templates with their stable image paths',
   })
@@ -63,6 +65,7 @@ export class PublicTemplatesController {
 
   @Get(':key')
   @Throttle(PUBLIC_JOBS_THROTTLE)
+  @SkipThrottleForSsr()
   @ApiOperation({ summary: 'One public template by its seed key' })
   @ApiOkResponse({ type: PublicTemplateDto })
   @ApiNotFoundResponse({

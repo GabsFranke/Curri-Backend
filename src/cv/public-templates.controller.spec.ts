@@ -11,6 +11,7 @@ import request from 'supertest';
 import { JwksService } from '../auth/jwks.service';
 import { AllExceptionsFilter } from '../common/filters/all-exceptions.filter';
 import { CustomThrottlerGuard } from '../common/guards/throttle.guard';
+import { JOBS_SSR_KEY_HEADER } from '../jobs/public/public-throttle.util';
 import {
   PUBLIC_TEMPLATE_IMAGE_CACHE_CONTROL,
   PUBLIC_TEMPLATES_CACHE_CONTROL,
@@ -191,6 +192,69 @@ describe('PublicTemplatesController (HTTP)', () => {
           .get('/api/v1/public/templates/images/modern/card.webp')
           .expect(302);
       }
+    });
+  });
+
+  describe('rate limits', () => {
+    // `short` allows 2 requests, so a throttled route answers the third with 429.
+    const STRICT = [
+      { name: 'short', ttl: 60_000, limit: 2 },
+      { name: 'medium', ttl: 60_000, limit: 1_000 },
+      { name: 'long', ttl: 60_000, limit: 1_000 },
+    ];
+    const SSR_KEY = 'ssr-key-0123456789abcdef0123456789abcdef';
+
+    beforeEach(async () => {
+      await app.close();
+      service.findOne.mockResolvedValue({ key: 'modern' });
+      app = await createApp(service, STRICT);
+    });
+
+    afterEach(() => {
+      delete process.env.JOBS_SSR_SHARED_KEY;
+    });
+
+    /** Statuses of `times` GETs, with `x-curri-ssr-key: ssrKey` when given. */
+    const statuses = async (path: string, times: number, ssrKey?: string) => {
+      const result: number[] = [];
+      for (let i = 0; i < times; i++) {
+        const req = request(app.getHttpServer()).get(path);
+        if (ssrKey !== undefined) {
+          req.set(JOBS_SSR_KEY_HEADER, ssrKey);
+        }
+        result.push((await req).status);
+      }
+      return result;
+    };
+
+    it('throttles the list and one template for a visitor', async () => {
+      expect(await statuses('/api/v1/public/templates', 3)).toEqual([
+        200, 200, 429,
+      ]);
+      expect(await statuses('/api/v1/public/templates/modern', 3)).toEqual([
+        200, 200, 429,
+      ]);
+    });
+
+    // Every visitor's read reaches the backend from the one Next server, so
+    // a limit there would refuse the whole site at once.
+    it('never throttles them for the SSR server (a valid key)', async () => {
+      process.env.JOBS_SSR_SHARED_KEY = SSR_KEY;
+
+      expect(
+        await statuses('/api/v1/public/templates?offset=24', 6, SSR_KEY),
+      ).toEqual(Array(6).fill(200));
+      expect(
+        await statuses('/api/v1/public/templates/modern', 6, SSR_KEY),
+      ).toEqual(Array(6).fill(200));
+    });
+
+    it('throttles a wrong SSR key', async () => {
+      process.env.JOBS_SSR_SHARED_KEY = SSR_KEY;
+
+      expect(
+        await statuses('/api/v1/public/templates/modern', 3, 'wrong-key'),
+      ).toEqual([200, 200, 429]);
     });
   });
 });
