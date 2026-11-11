@@ -20,7 +20,7 @@ import { PublicTemplatesService } from './public-templates.service';
 
 /** Same pipeline as `main.ts` (pipe options, filter, prefix) plus the global throttler guard, and no JWT guard. */
 async function createApp(
-  service: { list: jest.Mock; imageLocation: jest.Mock },
+  service: { list: jest.Mock; findOne: jest.Mock; imageLocation: jest.Mock },
   throttlers: Parameters<typeof ThrottlerModule.forRoot>[0] = [
     { name: 'long', ttl: 60_000, limit: 200 },
   ],
@@ -53,11 +53,16 @@ async function createApp(
 
 describe('PublicTemplatesController (HTTP)', () => {
   let app: INestApplication;
-  let service: { list: jest.Mock; imageLocation: jest.Mock };
+  let service: {
+    list: jest.Mock;
+    findOne: jest.Mock;
+    imageLocation: jest.Mock;
+  };
 
   beforeEach(async () => {
     service = {
       list: jest.fn().mockResolvedValue({ data: [], total: 0 }),
+      findOne: jest.fn(),
       imageLocation: jest.fn(),
     };
     app = await createApp(service);
@@ -75,18 +80,31 @@ describe('PublicTemplatesController (HTTP)', () => {
 
       expect(res.body).toEqual({ data: [], total: 0 });
       expect(res.headers['cache-control']).toBe(PUBLIC_TEMPLATES_CACHE_CONTROL);
-      expect(service.list).toHaveBeenCalledWith(undefined);
+      expect(service.list).toHaveBeenCalledWith(undefined, undefined);
     });
 
     it('takes a limit of 1 to 24 and refuses the rest', async () => {
       await request(app.getHttpServer())
         .get('/api/v1/public/templates?limit=24')
         .expect(200);
-      expect(service.list).toHaveBeenLastCalledWith(24);
+      expect(service.list).toHaveBeenLastCalledWith(24, undefined);
 
       for (const limit of ['25', '0', '-1', 'x']) {
         await request(app.getHttpServer())
           .get(`/api/v1/public/templates?limit=${limit}`)
+          .expect(400);
+      }
+    });
+
+    it('takes an offset of 0 or more and refuses the rest', async () => {
+      await request(app.getHttpServer())
+        .get('/api/v1/public/templates?limit=24&offset=24')
+        .expect(200);
+      expect(service.list).toHaveBeenLastCalledWith(24, 24);
+
+      for (const offset of ['-1', '1.5', 'x']) {
+        await request(app.getHttpServer())
+          .get(`/api/v1/public/templates?offset=${offset}`)
           .expect(400);
       }
     });
@@ -103,6 +121,31 @@ describe('PublicTemplatesController (HTTP)', () => {
       const res = await request(app.getHttpServer())
         .get('/api/v1/public/templates')
         .expect(500);
+
+      expect(res.headers['cache-control']).toBeUndefined();
+    });
+  });
+
+  describe('GET /public/templates/:key', () => {
+    it('answers one template without a login, with the public Cache-Control', async () => {
+      const template = { id: 't1', key: 'modern', name: 'Modern' };
+      service.findOne.mockResolvedValue(template);
+
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/public/templates/modern')
+        .expect(200);
+
+      expect(res.body).toEqual(template);
+      expect(res.headers['cache-control']).toBe(PUBLIC_TEMPLATES_CACHE_CONTROL);
+      expect(service.findOne).toHaveBeenCalledWith('modern');
+    });
+
+    it('answers 404 with no Cache-Control for a template the service refuses', async () => {
+      service.findOne.mockRejectedValue(new NotFoundException());
+
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/public/templates/nope')
+        .expect(404);
 
       expect(res.headers['cache-control']).toBeUndefined();
     });

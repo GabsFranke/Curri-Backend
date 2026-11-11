@@ -12,12 +12,13 @@ import type { Response } from 'express';
 import { Public } from '../common/decorators/public.decorator';
 import { PUBLIC_JOBS_THROTTLE } from '../jobs/public/public-throttle.util';
 import {
+  PublicTemplateDto,
   PublicTemplatesQueryDto,
   PublicTemplatesResponseDto,
 } from './dto/public-template.dto';
 import { PublicTemplatesService } from './public-templates.service';
 
-/** Cache-Control of the list: it changes only when a template is seeded or regenerated. */
+/** Cache-Control of the list and of one template: it changes only when a template is seeded or regenerated. */
 export const PUBLIC_TEMPLATES_CACHE_CONTROL =
   'public, max-age=300, s-maxage=600, stale-while-revalidate=1800';
 
@@ -29,7 +30,8 @@ export const PUBLIC_TEMPLATES_CACHE_CONTROL =
 export const PUBLIC_TEMPLATE_IMAGE_CACHE_CONTROL = 'public, max-age=3000';
 
 /**
- * The public templates section of the features page. No guard is applied
+ * The public templates section of the features page and the public template
+ * pages (the list and one template by key). No guard is applied
  * (only controllers with `AuthGuard('jwt')` ask for a login), and `@Public()`
  * says so. Only Curri's public templates with a card image are shown, and
  * answers carry no HTML, CSS, style variables, owner or signed URL.
@@ -51,9 +53,29 @@ export class PublicTemplatesController {
     @Query() query: PublicTemplatesQueryDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<PublicTemplatesResponseDto> {
-    const templates = await this.publicTemplates.list(query.limit);
+    const templates = await this.publicTemplates.list(
+      query.limit,
+      query.offset,
+    );
     res.setHeader('Cache-Control', PUBLIC_TEMPLATES_CACHE_CONTROL);
     return templates;
+  }
+
+  @Get(':key')
+  @Throttle(PUBLIC_JOBS_THROTTLE)
+  @ApiOperation({ summary: 'One public template by its seed key' })
+  @ApiOkResponse({ type: PublicTemplateDto })
+  @ApiNotFoundResponse({
+    description: 'Not a public template with a seed key and a card image',
+  })
+  @ApiTooManyRequestsResponse({ description: 'More than 60 requests/min' })
+  async findOne(
+    @Param('key') key: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<PublicTemplateDto> {
+    const template = await this.publicTemplates.findOne(key);
+    res.setHeader('Cache-Control', PUBLIC_TEMPLATES_CACHE_CONTROL);
+    return template;
   }
 
   /**

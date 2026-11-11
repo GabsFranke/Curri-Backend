@@ -213,6 +213,30 @@ describe('Public templates on a real database (5899)', () => {
     expect(one.total).toBeGreaterThanOrEqual(2);
   });
 
+  it('skips the offset rows, keeping the total', async () => {
+    const first = await service.list(1);
+    const second = await service.list(1, 1);
+
+    expect(first.data[0].id).toBe(id.good);
+    expect(second.data[0].id).toBe(id.onePage);
+    expect(second.total).toBe(first.total);
+  });
+
+  it('answers one public seed by its key, and refuses the others', async () => {
+    const found = await service.findOne(key('good'));
+
+    expect(found.id).toBe(id.good);
+    expect(found.card).toBe(
+      `/features/professional-templates/images/${key('good')}/card.webp`,
+    );
+    for (const name of ['privateSeed', 'noCard', 'users'] as const) {
+      await expect(service.findOne(key(name))).rejects.toThrow(
+        NotFoundException,
+      );
+    }
+    await expect(service.findOne(id.users)).rejects.toThrow(NotFoundException);
+  });
+
   it('never returns more than 24', async () => {
     expect((await service.list(1000)).data.length).toBeLessThanOrEqual(24);
   });
