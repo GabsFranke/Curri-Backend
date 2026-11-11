@@ -162,28 +162,11 @@ export class TemplateCompositionService {
     // 3. Combine CSS layers
     const styleVariables =
       template.style_variables as unknown as StyleVariables;
-    const globalCss = template.global_css || '';
-    const sectionCss =
-      (template.section_css as unknown as Record<string, string>) || {};
-
-    const fontImports =
-      this.styleGenerationService.generateFontImports(styleVariables);
-    const cssVariables =
-      this.styleGenerationService.generateCssFromVariables(styleVariables);
-
-    // NOTE: A4 constraints are NOT included in composed CSS
-    // They are preview-specific and should be added by the frontend at render time
-    // This allows for dynamic page margin adjustments without re-composing the template
-
-    // Combine all CSS layers in order (without A4 constraints)
-    const cssLayers = [
-      fontImports,
-      cssVariables,
-      globalCss,
-      ...Object.values(sectionCss),
-    ];
-
-    const css = cssLayers.filter((layer) => layer.trim() !== '').join('\n\n');
+    const css = this.composeCss(
+      styleVariables,
+      template.global_css || '',
+      (template.section_css as unknown as Record<string, string>) || {},
+    );
 
     // 4. Validate composition
     const validation = this.validateComposition(html, css, styleVariables);
@@ -217,6 +200,33 @@ export class TemplateCompositionService {
       this.cache.set(templateId, { version, composed });
     }
     return composed;
+  }
+
+  /**
+   * The CSS a composed template carries: font imports, the style variables as
+   * CSS variables, the global CSS and every section's CSS, in that order.
+   * A4 constraints are NOT included: they are preview-specific and the
+   * frontend adds them at render time, so page margins can change without
+   * composing the template again.
+   */
+  composeCss(
+    styleVariables: StyleVariables,
+    globalCss: string,
+    sectionCss: Record<string, string>,
+  ): string {
+    const fontImports =
+      this.styleGenerationService.generateFontImports(styleVariables);
+    const cssVariables =
+      this.styleGenerationService.generateCssFromVariables(styleVariables);
+
+    const cssLayers = [
+      fontImports,
+      cssVariables,
+      globalCss,
+      ...Object.values(sectionCss),
+    ];
+
+    return cssLayers.filter((layer) => layer.trim() !== '').join('\n\n');
   }
 
   /**

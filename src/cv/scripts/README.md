@@ -304,3 +304,29 @@ To change a photo, change its entry in `portrait-sources.ts`, run the script wit
 ## Other Scripts
 
 (Add documentation for other scripts as they are created)
+
+## Home Page Sample Session (`landing:samples`)
+
+Renders the home page's sample session ahead of time, with no database and no
+running server:
+
+```bash
+npm run landing:samples
+npm run landing:samples -- --out=<dir>
+```
+
+The content is in `landing-samples/samples.ts`: three built-in personas, each
+tailored to a posting, with the template seed folders to show and the order
+Curri writes the CV in. For each persona it writes, into
+`frontend/public/landing-sample/` (or `--out`):
+
+- `<persona>.json`: the persona's name and photo (a data URI, written once),
+  the templates, and the chat rows (tool name, label and input of each write).
+- `<persona>/<slug>.json`: the template's CSS, its style variables and one
+  HTML frame for each step (frame 0 is the empty CV, frame k has the first k
+  writes). The photo is the token `__CURRI_SAMPLE_PHOTO__` in the frames.
+- `<persona>/<slug>.webp`: a 600 px thumbnail of page 1 of the finished CV.
+
+The home page reads only these files and never calls the backend. Output is
+deterministic, so a rerun with no change gives no diff. Rerun it after changing
+one of these templates, a persona or `samples.ts`, and commit the frontend files.
