@@ -1,0 +1,16 @@
+<section class="act">
+  <h2 class="act-title">{{section_metadata.publications.title}}</h2>
+  {{#each publications as |pub|}}
+  <div class="credit publication-item">
+    <h3 class="cell cell-first">{{pub.title}}</h3>
+    <div class="credit-body">
+    <p class="cell cell-wide">{{pub.publisher_or_conference}}</p>
+    <p class="cell cell-dates">{{#if pub.publication_date}}<span class="date">{{formatDate pub.publication_date}}</span>{{/if}}</p>
+    {{#if (or pub.description pub.url)}}<div class="notes">
+      {{#if pub.description}}<p class="notes-text">{{pub.description}}</p>{{/if}}
+      {{#if pub.url}}<p class="urls"><a class="url" href="{{pub.url}}">{{pub.url}}</a></p>{{/if}}
+    </div>{{/if}}
+    </div>
+  </div>
+  {{/each}}
+</section>

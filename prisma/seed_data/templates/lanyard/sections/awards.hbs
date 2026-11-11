@@ -1,0 +1,10 @@
+<section class="ly-side-section">
+  <h2 class="ly-side-title">{{section_metadata.awards.title}}</h2>
+  {{#each awards as |award|}}
+  <div class="award-item ly-side-item">
+    <h3 class="ly-side-name">{{award.name}}</h3>
+    {{#if (or award.awarding_body award.date_awarded)}}<p class="ly-side-org">{{#if award.awarding_body}}<span>{{award.awarding_body}}</span>{{/if}}{{#if award.date_awarded}}<span class="ly-side-date">{{formatDate award.date_awarded}}</span>{{/if}}</p>{{/if}}
+    {{#if award.description}}<p class="ly-side-text">{{award.description}}</p>{{/if}}
+  </div>
+  {{/each}}
+</section>

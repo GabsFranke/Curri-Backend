@@ -1,0 +1,231 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Natalie Brennan",
+      "target_job_title": "Vice President, Healthcare Investment Banking",
+      "email": "natalie.brennan@email.com",
+      "phone": "+1 (646) 555-0182",
+      "address": "New York, NY",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/natalie-brennan-cfa"
+        }
+      ]
+    },
+    "summary": "Healthcare investment banker with nine years of M&A and capital markets experience, including $14B of closed transactions across medtech, healthcare services and life science tools. I run day-to-day execution for sell-side and buy-side mandates, lead teams of four to six associates and analysts, and own the model and the client relationship from first pitch to close.",
+    "experience": [
+      {
+        "id": "exp-1",
+        "job_title": "Vice President, Healthcare Investment Banking",
+        "company_name": "Halverson Kline & Co.",
+        "location": "New York, NY",
+        "start_date": "2022-07",
+        "end_date": "present",
+        "description": "Execution lead on sell-side, buy-side and financing mandates for medtech and healthcare services clients with enterprise values of $300M to $4B.",
+        "highlights": [
+          "Led execution of the $2.1B sale of a sponsor-backed orthopedic device maker to a strategic buyer; ran a two-round auction with 14 bidders and achieved 17.5x EBITDA, 2.0 turns above the initial range",
+          "Advised a regional physician group on its $640M recapitalization with a growth equity fund; structured the rollover and earn-out and negotiated the term sheet alongside counsel",
+          "Built the group's add-on screening model for healthcare services sponsors, now used on all pitches and credited with three new mandates in 2024",
+          "Manage and review the work of two associates and four analysts; lead the group's analyst training on LBO and accretion/dilution modeling"
+        ]
+      },
+      {
+        "id": "exp-2",
+        "job_title": "Associate, Healthcare Investment Banking",
+        "company_name": "Halverson Kline & Co.",
+        "location": "New York, NY",
+        "start_date": "2019-07",
+        "end_date": "2022-06",
+        "description": "Associate on nine closed transactions totaling $8.4B, covering M&A, IPOs and leveraged finance.",
+        "highlights": [
+          "Ran the model and diligence process on the $3.2B take-private of a diagnostic imaging network; coordinated quality of earnings, legal and commercial diligence across five workstreams",
+          "Drafted the CIM, management presentation and buyer list for the $780M sale of a dental support organization, which signed in 11 weeks",
+          "Supported the $450M IPO of a surgical robotics company; built the valuation and comparables used in pricing and in the roadshow",
+          "Coordinated the $1.2B term loan B and revolver financing for a behavioral health platform acquisition with four lenders"
+        ]
+      },
+      {
+        "id": "exp-3",
+        "job_title": "Investment Banking Analyst, Mergers & Acquisitions",
+        "company_name": "Pemberton Hart Partners",
+        "location": "Boston, MA",
+        "start_date": "2016-07",
+        "end_date": "2019-06",
+        "description": "Generalist M&A analyst, then healthcare coverage from 2018.",
+        "highlights": [
+          "Built operating, DCF, LBO and merger models for 20+ pitches and six closed deals with a combined value of $3.6B",
+          "Prepared fairness opinion analyses for two public company boards, including a $900M stock-for-stock merger of two specialty pharmacy chains",
+          "Ranked first of 18 analysts in the 2018 class review; promoted to associate a year ahead of schedule"
+        ]
+      },
+      {
+        "id": "exp-4",
+        "job_title": "Summer Analyst, Corporate Finance",
+        "company_name": "Ardent Medical Systems",
+        "location": "Marlborough, MA",
+        "start_date": "2015-06",
+        "end_date": "2015-08",
+        "description": "Ten-week internship in the corporate development and FP&A team of a public medical device company.",
+        "highlights": [
+          "Modeled the revenue synergies of a $120M tuck-in acquisition of a catheter maker, presented to the CFO",
+          "Rebuilt the monthly capital expenditure tracker for 12 plants, cutting the close by two days"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "id": "edu-1",
+        "institution_name": "Columbia Business School",
+        "degree_name": "Master of Business Administration",
+        "field_of_study": "Finance",
+        "start_date": "2017-09",
+        "end_date": "2019-05",
+        "gpa": "3.8 / 4.0",
+        "description": "Dean's List; Healthcare Investment Club, Vice President."
+      },
+      {
+        "id": "edu-2",
+        "institution_name": "Boston College",
+        "degree_name": "Bachelor of Science",
+        "field_of_study": "Finance and Economics",
+        "start_date": "2012-09",
+        "end_date": "2016-05",
+        "gpa": "3.7 / 4.0",
+        "description": "Magna cum laude; Portfolio manager, student-run equity fund."
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-1",
+        "project_name": "Healthcare Services Sponsor Screening Model",
+        "role": "Creator and maintainer",
+        "start_date": "2023-02",
+        "end_date": "2024-01",
+        "description": "Excel and Python model that ranks add-on targets for sponsor portfolio companies by size, payer mix, geography and margin profile.",
+        "technologies_used": [
+          "Excel",
+          "Python",
+          "PitchBook API",
+          "Capital IQ"
+        ],
+        "highlights": [
+          "Adopted across the group; cut first-round pitch preparation from four days to one"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Healthcare M&A banker who owns the model, the process and the client conversation.",
+      "categorized": [
+        {
+          "id": "skill-cat-1",
+          "category_name": "Financial Modeling",
+          "skill_list": [
+            "LBO",
+            "DCF",
+            "Merger and accretion/dilution",
+            "Sum-of-the-parts",
+            "Comparable transactions"
+          ]
+        },
+        {
+          "id": "skill-cat-2",
+          "category_name": "Execution",
+          "skill_list": [
+            "Sell-side auctions",
+            "Buy-side diligence",
+            "Term sheet negotiation",
+            "Fairness opinions",
+            "IPO readiness"
+          ]
+        },
+        {
+          "id": "skill-cat-4",
+          "category_name": "Sectors",
+          "skill_list": [
+            "Medical devices",
+            "Physician practice management",
+            "Behavioral health",
+            "Diagnostics and imaging",
+            "Life science tools"
+          ]
+        },
+        {
+          "id": "skill-cat-3",
+          "category_name": "Tools",
+          "skill_list": [
+            "Excel",
+            "PowerPoint",
+            "FactSet",
+            "Capital IQ",
+            "PitchBook",
+            "Bloomberg",
+            "Python"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "id": "cert-1",
+        "name": "Chartered Financial Analyst (CFA)",
+        "issuing_organization": "CFA Institute",
+        "credential_id": "Charter 218734",
+        "date_obtained": "2021-08"
+      },
+      {
+        "id": "cert-2",
+        "name": "Series 79 and Series 63",
+        "issuing_organization": "FINRA",
+        "date_obtained": "2016-09"
+      }
+    ],
+    "awards": [
+      {
+        "id": "award-1",
+        "name": "Healthcare Deal of the Year, Mid-Market",
+        "awarding_body": "The M&A Advisor",
+        "date_awarded": "2024-11",
+        "description": "For the $2.1B sale of an orthopedic device maker."
+      }
+    ],
+    "publications": [
+      {
+        "id": "pub-1",
+        "title": "Physician Practice Management: Where the Next Wave of Consolidation Goes",
+        "publisher_or_conference": "Halverson Kline Healthcare Outlook",
+        "publication_date": "2024-03",
+        "description": "Co-author of the group's annual sector report sent to 1,200 clients."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "id": "vol-1",
+        "organization_name": "Girls Who Invest",
+        "role": "Mentor and Modeling Instructor",
+        "cause": "Women in finance",
+        "start_date": "2020-06",
+        "end_date": "present",
+        "description": "Teach financial modeling to undergraduate scholars during the summer intensive and mentor two scholars a year."
+      }
+    ],
+    "languages": [
+      {
+        "id": "lang-1",
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "id": "lang-2",
+        "language_name": "Spanish",
+        "proficiency": "Professional working"
+      },
+      {
+        "id": "lang-3",
+        "language_name": "Portuguese",
+        "proficiency": "Conversational"
+      }
+    ]
+  },
+  "photo": "olivia-thompson"
+}

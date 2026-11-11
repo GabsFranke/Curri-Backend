@@ -1,7 +1,5 @@
 import { createHash } from 'crypto';
 import { spawnSync } from 'child_process';
-import * as fs from 'fs';
-import * as path from 'path';
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as puppeteer from 'puppeteer';
@@ -13,6 +11,10 @@ import {
   parseSceneResult,
   resultTooLargeMessage,
 } from './scene-bake-result.util';
+import {
+  isSceneRuntimeFile,
+  sceneRuntimeFile,
+} from './scene-runtime/scene-runtime';
 
 export { type BakedScenes, MAX_BAKED_BYTES };
 
@@ -20,8 +22,8 @@ const ORIGIN = 'https://scene.invalid/';
 const CACHE_LIMIT = 50;
 // Both draw limits are counted from when a bake starts running, not while it
 // waits in the queue. A scene written for a user's template gets less time.
-const DRAW_LIMIT_MS = 15_000;
-export const UNTRUSTED_DRAW_LIMIT_MS = 8_000;
+const DRAW_LIMIT_MS = 30_000;
+export const UNTRUSTED_DRAW_LIMIT_MS = 20_000;
 const POLL_MS = 100;
 // One bake runs at a time, so a long backlog delays every 3D picture. Past
 // these, a bake is refused at once and the page shows without its picture.
@@ -34,8 +36,6 @@ const MEMORY_WATCH_MS = 250;
 const PAGE_CLOSE_LIMIT_MS = 5_000;
 // Chrome closes after this long with no bake running or queued
 const DEFAULT_IDLE_MS = 180_000;
-// three's entry file sits in its build folder, next to three.module.js
-const THREE_BUILD = path.dirname(require.resolve('three'));
 
 /**
  * The page that runs scene.js and draws each spot to a PNG or JPEG data URL.
@@ -60,40 +60,14 @@ const done = (r) => {
 try {
   const THREE = await import('three');
   const { default: spots } = await import('${ORIGIN}scene.js');
+  const { drawSpots } = await import('${ORIGIN}runner.js');
   const variables = ${variablesJson};
-  const colors = variables.colors ?? {};
   const scale = ${scale};
-  if (!spots || typeof spots !== 'object') throw new Error('scene.js must export default an object of spots');
-  const names = Object.keys(spots);
-  if (names.length === 0 || names.length > 4) throw new Error('scene.js must have 1 to 4 spots');
-  const images = {};
-  const spotInfo = {};
-  for (const name of names) {
-    if (!/^[a-z0-9-]+$/.test(name)) throw new Error('bad spot name ' + name);
-    const spot = spots[name];
-    const { draw, format = 'png', as = 'img' } = spot;
-    // A size can follow the settings, so a box a setting resizes keeps its picture's proportions
-    const sizeOf = (v) => (typeof v === 'function' ? v({ variables, colors }) : v);
-    const width = sizeOf(spot.width);
-    const height = sizeOf(spot.height);
-    for (const v of [width, height]) if (!Number.isInteger(v) || v < 16 || v > 2400) throw new Error(name + ': width and height must be whole numbers from 16 to 2400');
-    if (typeof draw !== 'function') throw new Error(name + ': draw must be a function');
-    if (format !== 'png' && format !== 'jpeg') throw new Error(name + ': format must be png or jpeg');
-    if (as !== 'img' && as !== 'background') throw new Error(name + ': as must be img or background');
-    const w = Math.max(16, Math.round(width * scale));
-    const h = Math.max(16, Math.round(height * scale));
-    const canvas = document.createElement('canvas');
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
-    renderer.setPixelRatio(1);
-    renderer.setSize(w, h, false);
-    const { scene, camera } = await draw({ THREE, renderer, colors, variables, width: w, height: h, scale });
-    renderer.render(scene, camera);
-    images[name] = format === 'jpeg' ? canvas.toDataURL('image/jpeg', 0.9) : canvas.toDataURL('image/png');
-    spotInfo[name] = { as, width: w, height: h };
-    renderer.dispose();
-    renderer.forceContextLoss();
-  }
-  done({ images, spots: spotInfo });
+  done(await drawSpots({
+    THREE, spots, variables, scale,
+    newCanvas: () => document.createElement('canvas'),
+    encode: (c, f) => f === 'jpeg' ? c.toDataURL('image/jpeg', 0.9) : c.toDataURL('image/png'),
+  }));
 } catch (e) { done({ error: String(e && e.message || e) }); }
 </script></body></html>`;
 }
@@ -240,7 +214,7 @@ export class SceneBakeService implements OnModuleDestroy {
         '--disable-dev-shm-usage',
       ],
       // A scene that never yields would otherwise hold a call for minutes
-      protocolTimeout: 30_000,
+      protocolTimeout: 60_000,
     };
     const sandboxed =
       this.configService.get<string>('SCENE_BAKE_NO_SANDBOX') !== 'true';
@@ -305,16 +279,12 @@ export class SceneBakeService implements OnModuleDestroy {
         let body: string | Buffer | null = null;
         if (url === `${ORIGIN}scene.js`) {
           body = sceneJs;
+        } else if (url === `${ORIGIN}runner.js`) {
+          body = sceneRuntimeFile('runner.js').plain;
         } else if (url.startsWith(`${ORIGIN}three/`)) {
-          const file = path.join(
-            THREE_BUILD,
-            url.slice(`${ORIGIN}three/`.length),
-          );
-          if (
-            /^three\.(module|core)\.js$/.test(path.basename(file)) &&
-            fs.existsSync(file)
-          ) {
-            body = fs.readFileSync(file);
+          const file = url.slice(`${ORIGIN}three/`.length);
+          if (file !== 'runner.js' && isSceneRuntimeFile(file)) {
+            body = sceneRuntimeFile(file).plain;
           }
         }
         if (body !== null) {

@@ -1,0 +1,10 @@
+<section class="cv-section skills-section">
+  <h2 class="ts-section-title">{{section_metadata.skills.title}}</h2>
+  {{#if skills.summary_text}}<p class="ts-skills-summary">{{skills.summary_text}}</p>{{/if}}
+  {{#each skills.categorized as |category|}}
+  <div class="skill-category ts-kv">
+    <h3 class="ts-kv-key">{{category.category_name}}</h3>
+    <p class="ts-kv-value">{{#each category.skill_list as |skill|}}<span class="ts-inline">{{skill}}</span>{{/each}}</p>
+  </div>
+  {{/each}}
+</section>

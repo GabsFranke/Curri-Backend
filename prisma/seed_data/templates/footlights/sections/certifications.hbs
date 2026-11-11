@@ -1,0 +1,14 @@
+<section class="act">
+  <h2 class="act-title">{{section_metadata.certifications.title}}</h2>
+  {{#each certifications as |cert|}}
+  <div class="credit certification-item">
+    <h3 class="cell cell-first">{{cert.name}}</h3>
+    <div class="credit-body">
+    <p class="cell cell-second">{{cert.issuing_organization}}</p>
+    <p class="cell cell-third">{{cert.credential_id}}</p>
+    <p class="cell cell-dates">{{#if cert.date_obtained}}<span class="date">{{formatDate cert.date_obtained}}</span>{{/if}}{{#if cert.expiration_date}}<span class="date date-end">{{formatDate cert.expiration_date}}</span>{{/if}}</p>
+    {{#if cert.credential_url}}<div class="notes"><p class="urls"><a class="url" href="{{cert.credential_url}}">{{cert.credential_url}}</a></p></div>{{/if}}
+    </div>
+  </div>
+  {{/each}}
+</section>

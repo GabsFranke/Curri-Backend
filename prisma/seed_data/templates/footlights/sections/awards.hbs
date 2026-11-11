@@ -1,0 +1,13 @@
+<section class="act">
+  <h2 class="act-title">{{section_metadata.awards.title}}</h2>
+  {{#each awards as |award|}}
+  <div class="credit award-item">
+    <h3 class="cell cell-first">{{award.name}}</h3>
+    <div class="credit-body">
+    <p class="cell cell-wide">{{award.awarding_body}}</p>
+    <p class="cell cell-dates">{{#if award.date_awarded}}<span class="date">{{formatDate award.date_awarded}}</span>{{/if}}</p>
+    {{#if award.description}}<div class="notes"><p class="notes-text">{{award.description}}</p></div>{{/if}}
+    </div>
+  </div>
+  {{/each}}
+</section>

@@ -1416,6 +1416,7 @@ export class TemplatesService {
     cvId?: string,
     sample?: SampleOptions | null,
     styleVariables?: StyleVariables,
+    scenes?: boolean,
   ): Promise<{ html: string }> {
     if (styleVariables !== undefined) {
       const size = Buffer.byteLength(JSON.stringify(styleVariables) ?? '');
@@ -1428,6 +1429,7 @@ export class TemplatesService {
     const composed = await this.composeTemplate(templateId, {
       variables: styleVariables,
       scale: VIEW_SCENE_SCALE,
+      scenes,
     });
     if (!data) {
       // Read before the compile: a failure here is not the template's fault

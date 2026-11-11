@@ -1,0 +1,11 @@
+<section class="level experience-section">
+    <h2 class="level-title">{{section_metadata.experience.title}}</h2>
+    {{#each experience as |job|}}
+    <div class="experience-item entry">
+        <h3 class="entry-title">{{job.job_title}}</h3>
+        <p class="entry-meta"><span class="entry-org">{{job.company_name}}</span>{{#if job.location}}<span class="entry-place">{{job.location}}</span>{{/if}}<span class="entry-dates"><span>{{formatDate job.start_date}}</span>{{#if job.end_date}}<span class="date-sep"></span><span>{{formatDate job.end_date}}</span>{{/if}}</span></p>
+        {{#if job.description}}<p class="entry-text">{{job.description}}</p>{{/if}}
+        {{#if job.highlights}}<ul class="entry-points">{{#each job.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+    </div>
+    {{/each}}
+</section>

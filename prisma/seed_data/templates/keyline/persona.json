@@ -1,0 +1,234 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Joaquin Dela Cruz, CPA",
+      "target_job_title": "Senior Accountant, Financial Reporting",
+      "email": "joaquin.delacruz@email.com",
+      "phone": "+1 403 555 0186",
+      "address": "Calgary, AB",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/joaquin-delacruz-cpa"
+        }
+      ]
+    },
+    "summary": "CPA with nine years in financial reporting and audit, three of them in Canada. Leads month-end close and IFRS reporting for a mid-size energy services group, and brings Big Four audit training from an overseas member firm. Known for shortening close cycles, cleaning up reconciliations and explaining the numbers plainly to operations managers.",
+    "experience": [
+      {
+        "job_title": "Senior Accountant, Financial Reporting",
+        "company_name": "Ridgeback Energy Services Ltd.",
+        "location": "Calgary, AB",
+        "start_date": "2023-04",
+        "end_date": "present",
+        "description": "Owns month-end close and quarterly IFRS reporting for four operating entities with combined revenue of $310M.",
+        "highlights": [
+          "Cut the month-end close from 9 to 6 business days by rebuilding the close calendar and automating 40 recurring journal entries",
+          "Prepared the consolidated financial statements and notes for the annual audit, closing with no adjustments for two years running",
+          "Led the IFRS 16 lease review across 120 equipment and property leases",
+          "Built the quarterly variance commentary that the CFO now presents to the board",
+          "Introduced balance sheet reconciliation reviews in BlackLine, raising on-time sign-off from 70% to 98%",
+          "Coaches two staff accountants through their CPA PEP modules"
+        ]
+      },
+      {
+        "job_title": "Staff Accountant",
+        "company_name": "Prairie Ag Cooperative",
+        "location": "Red Deer, AB",
+        "start_date": "2021-09",
+        "end_date": "2023-03",
+        "description": "First Canadian role: general ledger, reconciliations and GST filings for a farm supply cooperative.",
+        "highlights": [
+          "Cleared a backlog of 14 months of unreconciled intercompany balances worth $2.1M",
+          "Filed monthly GST/HST returns and supported the first CRA review with no reassessment",
+          "Built an Excel and Power Query inventory costing model adopted by all six branches",
+          "Prepared year-end working papers for the external auditors, cutting their requests by half",
+          "Trained branch managers on purchase order and expense coding rules"
+        ]
+      },
+      {
+        "job_title": "Audit Senior (equivalent to Senior Associate, Assurance)",
+        "company_name": "Overseas member firm of a Big Four network",
+        "location": "Manila, Philippines",
+        "start_date": "2019-01",
+        "end_date": "2021-06",
+        "description": "Statutory and group reporting audits under IFRS for manufacturing, retail and energy clients.",
+        "highlights": [
+          "Ran fieldwork for audit teams of up to six on clients with revenue up to $800M",
+          "Tested internal controls over revenue and inventory for two US-listed subsidiaries (SOX 404)",
+          "Led the first-year audit of a regional energy client, including the opening balance review",
+          "Drafted management letters that led three clients to redesign their inventory count procedures",
+          "Reviewed the work of associates and trained new hires on the firm's audit software"
+        ]
+      },
+      {
+        "job_title": "Audit Associate (equivalent to Staff Accountant, Assurance)",
+        "company_name": "Overseas member firm of a Big Four network",
+        "location": "Manila, Philippines",
+        "start_date": "2016-06",
+        "end_date": "2018-12",
+        "description": "Substantive testing and working papers for year-end audits of private and listed companies.",
+        "highlights": [
+          "Tested revenue, receivables and fixed assets for clients in consumer goods and utilities",
+          "Prepared bank, debt and receivables confirmations for up to 30 entities each busy season",
+          "Documented process walkthroughs for revenue and payroll cycles",
+          "Promoted to senior a year ahead of the usual track"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "CPA Western School of Business",
+        "degree_name": "Chartered Professional Accountant (CPA)",
+        "field_of_study": "Professional Education Program",
+        "start_date": "2021-09",
+        "end_date": "2023-11",
+        "gpa": "",
+        "description": "Core and elective modules in financial reporting and assurance, then the Common Final Examination. Admitted to CPA Alberta in 2024 after a credential assessment of overseas education and experience."
+      },
+      {
+        "institution_name": "Bow Valley College",
+        "degree_name": "Certificate",
+        "field_of_study": "Canadian Accounting and Payroll for Internationally Educated Professionals",
+        "start_date": "2021-01",
+        "end_date": "2021-08",
+        "gpa": "",
+        "description": "Bridging program covering Canadian tax, payroll, ASPE and workplace practice, with a ten-week placement in a public practice firm."
+      },
+      {
+        "institution_name": "University of Santo Tomas",
+        "degree_name": "Bachelor of Science",
+        "field_of_study": "Accountancy",
+        "start_date": "2011-06",
+        "end_date": "2015-04",
+        "gpa": "",
+        "description": "Assessed by World Education Services as equivalent to a Canadian four-year bachelor's degree."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Close automation in Excel and Power BI",
+        "role": "Project lead",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2024-01",
+        "end_date": "2024-06",
+        "description": "Replaced manual accrual and prepaid schedules with linked workbooks and a Power BI close dashboard.",
+        "technologies_used": [
+          "Excel",
+          "Power Query",
+          "Power BI",
+          "Sage Intacct"
+        ],
+        "highlights": [
+          "Saved about 30 hours of manual work each month"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Strong in IFRS reporting and close processes, with hands-on audit experience on both sides of the table.",
+      "categorized": [
+        {
+          "category_name": "Reporting and standards",
+          "skill_list": [
+            "IFRS",
+            "ASPE",
+            "Consolidations",
+            "Month-end close",
+            "Account reconciliations",
+            "Audit support"
+          ]
+        },
+        {
+          "category_name": "Tax and compliance",
+          "skill_list": [
+            "GST/HST returns",
+            "T2 support",
+            "Internal controls",
+            "SOX 404 testing"
+          ]
+        },
+        {
+          "category_name": "Systems",
+          "skill_list": [
+            "Sage Intacct",
+            "SAP S/4HANA",
+            "Excel (Power Query, XLOOKUP)",
+            "Power BI",
+            "CaseWare"
+          ]
+        },
+        {
+          "category_name": "Analysis",
+          "skill_list": [
+            "Variance analysis",
+            "Budget and forecast support",
+            "Cash flow modelling",
+            "Management reporting"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "Chartered Professional Accountant (CPA)",
+        "issuing_organization": "CPA Alberta",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2024-02",
+        "expiration_date": ""
+      },
+      {
+        "name": "Certified Public Accountant (Philippines)",
+        "issuing_organization": "Professional Regulation Commission",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2015-10",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "name": "Finance Team Award",
+        "awarding_body": "Ridgeback Energy Services Ltd.",
+        "date_awarded": "2024-12",
+        "description": "For the shorter close and a clean first audit."
+      }
+    ],
+    "publications": [
+      {
+        "title": "What newcomer accountants should know about their first Canadian close",
+        "publisher_or_conference": "CPA Alberta member blog",
+        "publication_date": "2025-03",
+        "url": "",
+        "description": ""
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Community Volunteer Income Tax Program",
+        "role": "Volunteer Tax Preparer",
+        "cause": "Financial literacy",
+        "start_date": "2022-02",
+        "end_date": "present",
+        "description": "Prepares free income tax returns for newcomer and low-income households each spring, about 40 returns a season.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Fluent"
+      },
+      {
+        "language_name": "Filipino (Tagalog)",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "French",
+        "proficiency": "Basic"
+      }
+    ]
+  },
+  "photo": "lucas-oliveira"
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Boarding Pass",
+  "description": "For cabin crew and airline customer service staff applying to carriers that ask for a photo: the header is a ticket with your photo on a perforated stub and your languages printed on the pass, and the rest reads in one clear column.",
+  "styleIds": [
+    "modern",
+    "photo",
+    "creative",
+    "professional"
+  ]
+}

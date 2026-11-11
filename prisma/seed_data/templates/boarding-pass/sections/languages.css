@@ -1,0 +1,30 @@
+.on-pass {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: var(--layout-sizes-tear-line) dashed var(--colors-theme-tear-line);
+}
+.pass-label {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-ticket-label);
+  font-weight: var(--typography-font-weight-emphasis);
+  letter-spacing: var(--typography-letter-spacing-labels);
+  text-transform: uppercase;
+  color: var(--colors-text-subtle);
+  margin-bottom: 5px;
+}
+.lang-row {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--layout-spacing-chip-gap);
+}
+.language-item {
+  border: 1px solid var(--colors-theme-ticket-border);
+  border-radius: 4px;
+  padding: var(--layout-padding-language-chip-vertical) var(--layout-padding-language-chip-horizontal);
+  font-size: var(--typography-font-size-contact);
+  line-height: 1.35;
+}
+.lang-name { font-weight: var(--typography-font-weight-emphasis); color: var(--colors-text-headings); }
+.lang-name + .lang-level::before { content: " \00B7  "; }
+.lang-level { color: var(--colors-text-subtle); }

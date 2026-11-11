@@ -1,0 +1,11 @@
+{
+  "name": "Term Sheet",
+  "description": "A conservative, ATS-safe resume for finance, banking and accounting roles in the US: a centered serif name over one rule, each role set on two lines with firm and location, title and dates pinned to opposite margins, and skills and languages closing as short labelled lines.",
+  "styleIds": [
+    "ats",
+    "classic",
+    "professional",
+    "black-and-white",
+    "simple"
+  ]
+}

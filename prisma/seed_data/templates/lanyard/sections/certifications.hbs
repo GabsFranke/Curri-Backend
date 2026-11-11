@@ -1,0 +1,12 @@
+<section class="ly-side-section">
+  <h2 class="ly-side-title">{{section_metadata.certifications.title}}</h2>
+  {{#each certifications as |cert|}}
+  <div class="certification-item ly-side-item">
+    <h3 class="ly-side-name">{{cert.name}}</h3>
+    {{#if cert.issuing_organization}}<p class="ly-side-org">{{cert.issuing_organization}}</p>{{/if}}
+    {{#if (or cert.date_obtained cert.expiration_date)}}<p class="ly-side-dates">{{#if cert.date_obtained}}<span>{{formatDate cert.date_obtained}}</span>{{/if}}{{#if cert.expiration_date}}<span>{{formatDate cert.expiration_date}}</span>{{/if}}</p>{{/if}}
+    {{#if cert.credential_id}}<p class="ly-side-meta">{{cert.credential_id}}</p>{{/if}}
+    {{#if cert.credential_url}}<p class="ly-side-meta"><a href="{{cert.credential_url}}">{{cert.credential_url}}</a></p>{{/if}}
+  </div>
+  {{/each}}
+</section>

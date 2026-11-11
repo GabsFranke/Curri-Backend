@@ -1,0 +1,246 @@
+:where(.cv-container) :where(h1, h2, h3, p, ul, li) {
+  margin: 0;
+  padding: 0;
+}
+
+.keyline {
+  background: var(--colors-background-page);
+  color: var(--colors-text-body);
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-height-body);
+  text-align: left;
+}
+
+.keyline a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Masthead: everything flush left */
+.masthead {
+  margin-bottom: var(--layout-spacing-below-header);
+}
+
+.name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-spacing-below-name);
+}
+
+.role {
+  font-size: var(--typography-font-size-role);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-accent);
+  margin-bottom: var(--layout-spacing-contact-gap);
+}
+
+.contact-line {
+  font-size: var(--typography-font-size-contact);
+  color: var(--colors-text-subtle);
+}
+
+.contact-line + .contact-line {
+  margin-top: var(--layout-spacing-contact-gap);
+}
+
+.contact-item:not(:last-child)::after {
+  content: " | ";
+  white-space: pre;
+  color: var(--colors-theme-divider);
+}
+
+.link-key {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-body);
+}
+
+.link-key::after {
+  content: " ";
+  white-space: pre;
+}
+
+/* Qualifications panel: summary and skills together, before the record */
+.qualifications {
+  background: var(--colors-background-panel);
+  border-left: var(--layout-border-panel-bar-width) solid var(--colors-theme-accent);
+  padding: var(--layout-spacing-panel-padding-vertical) var(--layout-spacing-panel-padding-horizontal);
+  margin-bottom: var(--layout-spacing-between-sections);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.qualifications:not(:has(section)) {
+  display: none;
+}
+
+.panel-part + .panel-part {
+  margin-top: var(--layout-spacing-between-panel-parts);
+}
+
+.panel-title {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-panel-title);
+  font-weight: var(--typography-font-weight-headings);
+  letter-spacing: var(--typography-letter-spacing-panel-title);
+  line-height: var(--typography-line-height-headings);
+  text-transform: uppercase;
+  color: var(--colors-text-accent);
+  margin-bottom: var(--layout-margins-item-description-top);
+}
+
+/* Record: one column of sections */
+.record > .cv-section + .cv-section {
+  margin-top: var(--layout-spacing-between-sections);
+}
+
+.section-title {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-headings);
+  border-bottom: var(--layout-border-hairline-width) solid var(--colors-theme-divider);
+  margin-bottom: var(--layout-margins-below-section-title);
+}
+
+.section-title .title-text {
+  display: inline-block;
+  padding-bottom: var(--layout-margins-item-description-top);
+  border-bottom: var(--layout-border-keyline-width) solid var(--colors-theme-accent);
+  margin-bottom: calc(-1 * var(--layout-border-hairline-width));
+}
+
+.item + .item {
+  margin-top: var(--layout-margins-between-items);
+}
+
+.item-title {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-margins-below-item-title);
+}
+
+.item-title .part + .part::before {
+  content: ", ";
+}
+
+.item-meta,
+.item-link {
+  font-size: var(--typography-font-size-item-meta);
+  color: var(--colors-text-subtle);
+}
+
+.item-meta .org {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-body);
+}
+
+.item-meta .org + .place::before {
+  content: ", ";
+}
+
+.item-meta > * + .dates::before,
+.item-meta > * + .extra::before {
+  content: " | ";
+  white-space: pre;
+  color: var(--colors-theme-divider);
+}
+
+.item-meta .dates {
+  color: var(--colors-text-accent);
+  font-weight: var(--typography-font-weight-emphasis);
+}
+
+.item-meta .date + .date::before {
+  content: " – ";
+  white-space: pre;
+}
+
+.item-link .link + .link::before {
+  content: " | ";
+  white-space: pre;
+  color: var(--colors-theme-divider);
+}
+
+.item-description {
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.item-description p + p {
+  margin-top: var(--layout-margins-highlight-item-bottom);
+}
+
+.highlights {
+  list-style: disc;
+  padding-left: var(--layout-padding-highlights-list-left);
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.highlights li + li {
+  margin-top: var(--layout-margins-highlight-item-bottom);
+}
+
+.highlights li::marker {
+  color: var(--colors-theme-accent);
+}
+
+.tech-line {
+  margin-top: var(--layout-margins-item-description-top);
+  font-size: var(--typography-font-size-item-meta);
+  color: var(--colors-text-subtle);
+}
+
+.tech + .tech::before {
+  content: ", ";
+}
+
+/* Skills: one plain line per category */
+.skills-summary {
+  margin-bottom: var(--layout-margins-skill-category-bottom);
+}
+
+.skill-category + .skill-category {
+  margin-top: var(--layout-margins-skill-category-bottom);
+}
+
+.category-name {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.category-name::after {
+  content: ": ";
+  white-space: pre;
+}
+
+.skill + .skill::before {
+  content: ", ";
+}
+
+/* Languages: one line */
+.language-item:not(:last-child)::after {
+  content: " | ";
+  white-space: pre;
+  color: var(--colors-theme-divider);
+}
+
+.language-name {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.language-name + .proficiency::before {
+  content: " (";
+}
+
+.language-name + .proficiency::after {
+  content: ")";
+}

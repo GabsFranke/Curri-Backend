@@ -1,0 +1,14 @@
+<header class="ts-header">
+  <h1 class="ts-name">{{about_me.full_name}}</h1>
+  {{#if about_me.target_job_title}}<p class="ts-role">{{about_me.target_job_title}}</p>{{/if}}
+  <ul class="ts-contact">
+    {{#if about_me.address}}<li class="ts-contact-item">{{about_me.address}}</li>{{/if}}
+    {{#if about_me.phone}}<li class="ts-contact-item">{{about_me.phone}}</li>{{/if}}
+    {{#if about_me.email}}<li class="ts-contact-item"><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></li>{{/if}}
+  </ul>
+  {{#if about_me.links}}
+  <ul class="ts-contact ts-contact-links">
+    {{#each about_me.links as |link|}}<li class="ts-contact-item">{{#if link.key}}<span class="ts-link-key">{{link.key}}</span> {{/if}}<a href="{{link.value}}">{{link.value}}</a></li>{{/each}}
+  </ul>
+  {{/if}}
+</header>

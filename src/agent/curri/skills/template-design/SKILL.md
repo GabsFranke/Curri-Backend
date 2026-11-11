@@ -72,6 +72,7 @@ Add a photo spot only when the user asks for a photo, or the design is clearly b
 - Standard section titles (Experience, Education, Skills). Real text everywhere. No text inside images, and no tables for layout.
 - Contact details as plain text in the body, not in icons alone.
 - Plain fonts, enough contrast, and no effects that change how text is read.
+- Letter-spacing at 0.08em or less on every line, capitals and the role line included. Wider tracking looks fine on the page but reads as a gap to a parser, so a title comes out of the PDF as "W O R K E X P E R I E N C E".
 
 ## Check the result
 

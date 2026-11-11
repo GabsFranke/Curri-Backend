@@ -1,0 +1,271 @@
+:where(.cv-container) :where(h1, h2, h3, h4, p, ul, ol, figure) {
+  margin: 0;
+  padding: 0;
+}
+
+.footlights {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-spacing-paragraph);
+  color: var(--colors-text-body);
+  background: var(--colors-background-page);
+}
+
+.footlights a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Masthead: the name sits on a heavy rule, the headshot stands at the right
+   like a production still. A thin second rule follows the heavy one. */
+.masthead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--layout-photo-width);
+  column-gap: var(--layout-spacing-photo-gap);
+  align-items: end;
+  padding-bottom: var(--layout-spacing-header-bottom);
+  border-bottom: var(--layout-borders-heavy-rule) solid var(--colors-theme-rule-heavy);
+  box-shadow: 0 var(--layout-borders-rule-gap) 0 0 var(--colors-background-page), 0 calc(var(--layout-borders-rule-gap) + var(--layout-borders-thin-rule)) 0 0 var(--colors-theme-rule-heavy);
+  margin-bottom: calc(var(--layout-borders-rule-gap) + var(--layout-borders-thin-rule) * 2);
+}
+
+.name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-name);
+  font-weight: var(--typography-font-weight-name);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-margins-below-name);
+}
+
+.role {
+  font-size: var(--typography-font-size-role);
+  font-weight: var(--typography-font-weight-emphasis);
+  letter-spacing: var(--typography-letter-spacing-role);
+  text-transform: uppercase;
+  color: var(--colors-text-role);
+  margin-bottom: var(--layout-margins-below-role);
+}
+
+.contact {
+  list-style: none;
+  font-size: var(--typography-font-size-contact);
+  color: var(--colors-text-subtle);
+}
+
+.contact-item + .contact-item {
+  margin-top: var(--layout-spacing-contact-gap);
+}
+
+.contact-link .link-key {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.headshot {
+  display: block;
+  width: var(--layout-photo-width);
+  height: var(--layout-photo-height);
+  object-fit: cover;
+  outline: var(--layout-photo-frame-width) solid var(--colors-theme-photo-frame);
+  outline-offset: var(--layout-photo-frame-offset);
+  margin-bottom: var(--layout-photo-frame-offset);
+}
+
+/* Sections: a serif title with a hairline running to the edge. */
+.act {
+  margin-top: var(--layout-spacing-between-sections);
+}
+
+.act-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--layout-columns-gap);
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-title);
+  font-weight: var(--typography-font-weight-section-title);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-theme-accent);
+  margin-bottom: var(--layout-margins-below-section-title);
+}
+
+.act-title::after {
+  content: "";
+  flex: 1;
+  border-bottom: var(--layout-borders-thin-rule) solid var(--colors-theme-rule-heavy);
+}
+
+.act-intro,
+.summary-text {
+  margin-bottom: var(--layout-margins-section-intro-bottom);
+}
+
+/* Credits: every item of every section is one row on the same four columns,
+   so the column edges line up down the whole CV. */
+.credit {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--layout-columns-gap);
+  padding: var(--layout-spacing-row-padding-vertical) 0;
+  border-top: var(--layout-borders-row-rule) solid var(--colors-theme-rule-light);
+  break-inside: avoid;
+}
+
+.act-title + .credit,
+.act-intro + .credit {
+  border-top: 0;
+}
+
+.credit-body {
+  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--layout-columns-third-width) var(--layout-columns-dates-width);
+  column-gap: var(--layout-columns-gap);
+  align-items: start;
+  min-width: 0;
+}
+
+.cell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The app keeps headings with what follows; here the title shares a row with
+   its item, so that rule would forbid every break between credits. */
+.footlights .cell-first {
+  break-after: auto;
+  page-break-after: auto;
+}
+
+.cell-first {
+  flex: 0 0 var(--layout-columns-first-width);
+  max-width: var(--layout-columns-first-width);
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-item-title);
+  line-height: var(--typography-line-spacing-paragraph);
+  color: var(--colors-text-headings);
+}
+
+.first-sub {
+  display: block;
+  font-weight: var(--typography-font-weight-body);
+  color: var(--colors-text-subtle);
+}
+
+.cell-second {
+  grid-column: 1;
+}
+
+.cell-third {
+  grid-column: 2;
+  color: var(--colors-text-subtle);
+}
+
+.cell-wide {
+  grid-column: 1 / 3;
+}
+
+.cell-rest {
+  flex: 1 1 0;
+}
+
+.cell-dates {
+  grid-column: 3;
+  text-align: right;
+  font-size: var(--typography-font-size-dates);
+  letter-spacing: var(--typography-letter-spacing-dates);
+  font-variant-numeric: tabular-nums;
+  color: var(--colors-text-subtle);
+  padding-top: calc((var(--typography-font-size-item-title) - var(--typography-font-size-dates)) / 2);
+}
+
+.date {
+  white-space: nowrap;
+}
+
+.date + .date-end::before {
+  content: "\2013\00a0";
+}
+
+.date + .date-end {
+  margin-left: 0.25em;
+}
+
+/* Notes hang under the second column, leaving the first column clear. */
+.notes {
+  grid-column: 1 / -1;
+  margin-top: var(--layout-margins-notes-top);
+  font-size: var(--typography-font-size-notes);
+}
+
+.notes > * + * {
+  margin-top: var(--layout-margins-notes-top);
+}
+
+.notes-list {
+  list-style: none;
+}
+
+.notes-list li {
+  position: relative;
+  padding-left: var(--layout-padding-highlights-list-left);
+  margin-bottom: var(--layout-margins-highlight-item-bottom);
+}
+
+.notes-list li:last-child {
+  margin-bottom: 0;
+}
+
+.notes-list li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: var(--layout-borders-bullet-length);
+  border-top: var(--layout-borders-bullet-thickness) solid var(--colors-theme-bullet);
+}
+
+.tag + .tag::before {
+  content: "\00a0\00b7\00a0";
+  color: var(--colors-theme-accent);
+}
+
+.notes .tags {
+  color: var(--colors-text-subtle);
+}
+
+.urls {
+  color: var(--colors-text-subtle);
+  overflow-wrap: anywhere;
+}
+
+.url {
+  display: block;
+}
+
+/* Languages: name over level, four to a line. */
+.language-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: var(--layout-columns-gap);
+  row-gap: var(--layout-spacing-language-gap);
+}
+
+.language-item {
+  padding-bottom: var(--layout-spacing-language-gap);
+  border-bottom: var(--layout-borders-row-rule) solid var(--colors-theme-rule-light);
+  break-inside: avoid;
+}
+
+.language-name {
+  display: block;
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.language-level {
+  display: block;
+  font-size: var(--typography-font-size-dates);
+  color: var(--colors-text-subtle);
+}

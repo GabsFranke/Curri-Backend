@@ -1,0 +1,92 @@
+{
+  "colors": {
+    "text": {
+      "body": "#2b2f36",
+      "subtle": "#5b6270",
+      "on_band": "#ffffff",
+      "headings": "#13294b"
+    },
+    "theme": {
+      "accent": "#c8473b",
+      "divider": "#dde2ea",
+      "tear_line": "#9aa3b2",
+      "ticket_band": "#13294b",
+      "ticket_tint": "#f3f5f9",
+      "ticket_border": "#13294b"
+    },
+    "background": {
+      "page": "#ffffff"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "14mm",
+      "margin_left": "16mm",
+      "margin_right": "16mm",
+      "margin_bottom": "14mm",
+      "allow_item_breaks": false,
+      "allow_section_breaks": true
+    },
+    "sizes": {
+      "notch": "18px",
+      "border": "1.5px",
+      "tear_line": "2px",
+      "stub_width": "50mm",
+      "photo_width": "32mm",
+      "photo_height": "40mm",
+      "ticket_radius": "10px",
+      "category_column": "36mm"
+    },
+    "margins": {
+      "between_items": "14px",
+      "below_item_title": "2px",
+      "below_section_title": "10px",
+      "item_description_top": "5px",
+      "highlight_item_bottom": "3px",
+      "skill_category_bottom": "6px"
+    },
+    "padding": {
+      "ticket_inner": "18px",
+      "ticket_band_height": "8mm",
+      "highlights_list_left": "16px",
+      "language_chip_vertical": "2px",
+      "language_chip_horizontal": "8px"
+    },
+    "spacing": {
+      "chip_gap": "6px",
+      "contact_gap": "6px",
+      "ticket_bottom": "22px",
+      "between_sections": "20px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body": "10.5pt",
+      "role": "9.5pt",
+      "dates": "9.5pt",
+      "contact": "9.5pt",
+      "item_title": "11.5pt",
+      "page_title": "26pt",
+      "ticket_label": "7.5pt",
+      "item_subtitle": "10.5pt",
+      "section_header": "11pt"
+    },
+    "font_family": {
+      "body": "'Source Sans Pro', sans-serif",
+      "headings": "'IBM Plex Sans', sans-serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "name": "700",
+      "emphasis": "600",
+      "headings": "700"
+    },
+    "line_spacing": {
+      "headings": "1.2",
+      "paragraph": "1.45"
+    },
+    "letter_spacing": {
+      "labels": "0.14em"
+    }
+  }
+}

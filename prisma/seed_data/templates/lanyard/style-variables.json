@@ -1,0 +1,109 @@
+{
+  "colors": {
+    "text": {
+      "body": "#2B3330",
+      "accent": "#1C6450",
+      "subtle": "#5B6662",
+      "headings": "#16312A"
+    },
+    "theme": {
+      "clip": "#8C969A",
+      "rule": "#C9D3CE",
+      "strap": "#E2A72E",
+      "bullet": "#1C6450"
+    },
+    "background": {
+      "page": "#FFFFFF",
+      "badge": "#FFFFFF",
+      "column": "#EDF2EF",
+      "badge_border": "#D3DCD7"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "0mm",
+      "margin_left": "0mm",
+      "margin_right": "0mm",
+      "margin_bottom": "0mm",
+      "allow_item_breaks": false,
+      "allow_section_breaks": true
+    },
+    "sizing": {
+      "rule": "1px",
+      "bullet": "4px",
+      "canvas_tile": "96px",
+      "photo_width": "34mm",
+      "strap_width": "2.2mm",
+      "badge_radius": "3mm",
+      "column_width": "66mm",
+      "photo_height": "42.5mm",
+      "strap_height": "16mm",
+      "page_min_height": "297mm",
+      "badge_slot_width": "11mm",
+      "badge_slot_height": "1.6mm"
+    },
+    "margins": {
+      "below_name": "4px",
+      "below_role": "0px",
+      "below_badge": "20px",
+      "between_items": "14px",
+      "below_masthead": "22px",
+      "below_item_title": "2px",
+      "below_side_title": "7px",
+      "between_sections": "20px",
+      "contact_line_gap": "3px",
+      "badge_photo_bottom": "10px",
+      "between_side_items": "7px",
+      "below_section_title": "10px",
+      "item_description_top": "5px",
+      "between_side_sections": "18px",
+      "highlight_item_bottom": "3px"
+    },
+    "padding": {
+      "badge": "3mm",
+      "main_top": "16mm",
+      "main_left": "17mm",
+      "column_top": "16mm",
+      "main_right": "9mm",
+      "column_side": "7mm",
+      "main_bottom": "14mm",
+      "column_bottom": "14mm",
+      "highlights_list_left": "13px"
+    },
+    "spacing": {
+      "chip_gap": "4px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body": "9.5pt",
+      "name": "25pt",
+      "role": "11.5pt",
+      "dates": "8.5pt",
+      "contact": "8pt",
+      "side_body": "9pt",
+      "item_title": "10.5pt",
+      "side_title": "8pt",
+      "item_subtitle": "9.5pt",
+      "section_title": "13pt"
+    },
+    "font_family": {
+      "body": "'Noto Sans', sans-serif",
+      "headings": "'Libre Baskerville', serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "role": "400",
+      "emphasis": "700",
+      "headings": "700"
+    },
+    "line_spacing": {
+      "side": "1.45",
+      "headings": "1.25",
+      "paragraph": "1.5"
+    },
+    "letter_spacing": {
+      "side_title": "0.14em"
+    }
+  }
+}

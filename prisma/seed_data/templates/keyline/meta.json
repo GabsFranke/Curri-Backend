@@ -1,0 +1,11 @@
+{
+  "name": "Keyline",
+  "description": "A plain, ATS-safe resume in the Canadian combination format, for accountants and other professionals applying through online portals: your summary and key skills sit in a tinted panel under your name, and every line of the page starts on one left edge.",
+  "styleIds": [
+    "ats",
+    "modern",
+    "professional",
+    "clean",
+    "corporate"
+  ]
+}

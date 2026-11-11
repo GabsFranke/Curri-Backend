@@ -7,6 +7,7 @@ import { TemplatesController } from './templates.controller';
 import { TemplateStylesController } from './template-styles.controller';
 import { PublicTemplatesController } from './public-templates.controller';
 import { PublicTemplatesService } from './public-templates.service';
+import { SceneRuntimeController } from './scene-runtime.controller';
 import { TemplateRepository } from './repositories/template.repository';
 import { PdfGenerationService } from './pdf-generation.service';
 import { BrowserPoolService } from './browser-pool.service';
@@ -57,6 +58,7 @@ import { LoggerModule } from 'src/logger/logger.module';
     TemplatesController,
     TemplateStylesController,
     PublicTemplatesController,
+    SceneRuntimeController,
     CvController,
     ApplicationsController,
     CvApplicationController,

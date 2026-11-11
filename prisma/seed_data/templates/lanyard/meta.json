@@ -1,0 +1,10 @@
+{
+  "name": "Lanyard",
+  "description": "For teachers applying to international schools: your photo and contact details sit on a staff badge hung from a lanyard at the top right, your teaching licence, skills and languages run down a tinted column beneath it, and your posts read first in a wide serif-titled column.",
+  "styleIds": [
+    "modern",
+    "professional",
+    "photo",
+    "clean"
+  ]
+}

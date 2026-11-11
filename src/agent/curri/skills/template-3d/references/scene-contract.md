@@ -191,10 +191,11 @@ The picture is 1680 by 480, the same 7 : 2 proportion as 210 by 60 mm, so `conta
 ## Limits
 
 - `scene.js` at most 64 KB.
-- The whole bake, every spot together, must finish in 8 seconds. Aim for under 2. A bigger picture and a heavier shader both cost time.
+- The whole bake, every spot together, must finish in 20 seconds. Aim for under 2. A bigger picture and a heavier shader both cost time.
 - 1 to 4 spots, each 16 to 2400 px wide and high.
 - All pictures together at most 700 KB at save. The CV prints without its 3D if a later settings change pushes it over 900 KB.
 - About 30 scene checks per hour per user. The scene is run with no network, so any import other than `three`, any `fetch` and any image or font load fails.
+- In the editor the user's browser draws `scene.js` inside a Web Worker on an `OffscreenCanvas`, so it must not use `document`, `window` or other DOM APIs. For a canvas texture use `new OffscreenCanvas(w, h)`, not `document.createElement('canvas')`. The seeds use neither.
 
 ## When the check fails
 
@@ -210,7 +211,7 @@ The write is refused with "Scene check failed." and a reason. Fix the cause and 
 | `<name>: format must be png or jpeg` / `as must be img or background` | Fix the value; note the spelling `'jpeg'`. |
 | `Cannot destructure property 'scene' of ... as it is undefined`, or "the scene returned a result the bake cannot use" | `draw` did not return `{ scene, camera }`. Check that every path returns it, and that an async `draw` is not missing an `await`. |
 | A JavaScript error such as `foo is not defined`, or a syntax error such as `Unexpected identifier 'height'` | The message names the problem. Fix that name or line. |
-| `The scene took longer than 8 seconds to draw` | An endless loop, a `draw` that never resolves, or too much work. Make the pictures smaller, use fewer meshes and fewer loop steps in shaders, and avoid heavy work at the top of the file. |
+| `The scene took longer than 20 seconds to draw` | An endless loop, a `draw` that never resolves, or too much work. Make the pictures smaller, use fewer meshes and fewer loop steps in shaders, and avoid heavy work at the top of the file. |
 | `The pictures add up to N KB, over the 700 KB limit for a saved scene` (with each spot's size), or `The scene's pictures are too large` | Use `format: 'jpeg'` for big spots, draw them smaller, remove grain or fine noise, or drop a spot. |
 | `The scene used too much memory` | Large arrays, huge geometries or many big render targets. Draw with fewer vertices and smaller pictures, and drop arrays once used. |
 | `The scene bake is busy` | Many pictures were waiting to be drawn. Wait a moment and write `scene.js` again, unchanged. |
@@ -218,4 +219,4 @@ The write is refused with "Scene check failed." and a reason. Fix the cause and 
 
 A GLSL error in a custom shader usually does not fail the check: three logs it and that mesh does not appear. If a part of the picture is missing from `preview.png`, check the shader code first.
 
-Seeds run with a longer time limit (15 seconds against 8), and so does a seed's scene copied unchanged. Once you edit a copied scene it has 8 seconds: if an edited Hologrid or Cosmos times out, lower the picture sizes or simplify its shaders.
+Seeds run with a longer time limit (30 seconds against 20), and so does a seed's scene copied unchanged. Once you edit a copied scene it has 20 seconds: if an edited Hologrid or Cosmos times out, lower the picture sizes or simplify its shaders.

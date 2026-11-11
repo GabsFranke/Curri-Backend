@@ -1,0 +1,10 @@
+<section class="level awards-section">
+    <h2 class="level-title">{{section_metadata.awards.title}}</h2>
+    {{#each awards as |award|}}
+    <div class="award-item entry compact">
+        <h3 class="entry-title">{{award.name}}</h3>
+        <p class="entry-meta">{{#if award.awarding_body}}<span class="entry-org">{{award.awarding_body}}</span>{{/if}}{{#if award.date_awarded}}<span class="entry-dates"><span>{{formatDate award.date_awarded}}</span></span>{{/if}}</p>
+        {{#if award.description}}<p class="entry-text">{{award.description}}</p>{{/if}}
+    </div>
+    {{/each}}
+</section>

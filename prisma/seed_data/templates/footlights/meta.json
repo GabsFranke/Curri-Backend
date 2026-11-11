@@ -1,0 +1,10 @@
+{
+  "name": "Footlights",
+  "description": "For actors and performers: a large serif name and a framed 4:5 headshot over a double rule, then every role, training course and skill set as a credits row on four aligned columns, the way casting directors expect to read a CV.",
+  "styleIds": [
+    "classic",
+    "elegant",
+    "photo",
+    "table"
+  ]
+}

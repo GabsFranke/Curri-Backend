@@ -78,7 +78,7 @@ describe('SceneBakeService untrusted scenes', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it('gives an untrusted bake 8 seconds and a trusted bake 15', async () => {
+  it('gives an untrusted bake 20 seconds and a trusted bake 30', async () => {
     const service = serviceWith({});
     const run = jest
       .spyOn(service as never, 'run' as never)
@@ -88,8 +88,8 @@ describe('SceneBakeService untrusted scenes', () => {
     await service.bake('b', {});
 
     const limits = run.mock.calls.map((call) => (call as unknown[])[3]);
-    expect(limits).toEqual([UNTRUSTED_DRAW_LIMIT_MS, 15_000]);
-    expect(UNTRUSTED_DRAW_LIMIT_MS).toBe(8_000);
+    expect(limits).toEqual([UNTRUSTED_DRAW_LIMIT_MS, 30_000]);
+    expect(UNTRUSTED_DRAW_LIMIT_MS).toBe(20_000);
   });
 
   it('serves an untrusted bake from the cache of a trusted one', async () => {
