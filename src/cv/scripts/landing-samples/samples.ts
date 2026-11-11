@@ -46,7 +46,7 @@ const pick = <T>(items: T[], order: number[]): T[] =>
 export const LANDING_SAMPLES: LandingSample[] = [
   {
     persona: 'arjun-mehta',
-    templates: ['spec-sheet', 'bento', 'keyline'],
+    templates: ['ats-corporate', 'bento', 'keyline'],
     tailor: (cv) => ({
       ...cv,
       about_me: {

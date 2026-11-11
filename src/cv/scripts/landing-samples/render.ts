@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as puppeteer from 'puppeteer';
 import sharp from 'sharp';
-import { loadSeedFolder } from '../../../../prisma/seed_data/load-seed-folder';
+import type { LoadedSeed } from '../../../../prisma/seed_data/load-seed-folder';
 import type { PrismaService } from '../../../database/prisma.service';
 import { HandlebarsService } from '../../handlebars.service';
 import { lockPage } from '../../lock-page.util';
@@ -67,6 +67,22 @@ const composition = new TemplateCompositionService(
   handlebars,
   styleGeneration,
 );
+
+/**
+ * A template seed as `npm run seed` stores it: the `<folder>Data` export of
+ * its index.ts (spec-sheet gives spec_sheetData). That covers both kinds of
+ * seed, plain-file folders and the older ones written in index.ts itself.
+ */
+function loadSeed(slug: string): LoadedSeed {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const seedModule = require(path.join(SEED_DIR, slug)) as Record<
+    string,
+    LoadedSeed | undefined
+  >;
+  const seed = seedModule[`${slug.replace(/[^a-zA-Z0-9_]/g, '_')}Data`];
+  if (!seed) throw new Error(`Template "${slug}" has no seed export`);
+  return seed;
+}
 
 /** Screenshots page 1 of a CV: an A4 page box with the template's own margins. */
 async function renderPage(
@@ -148,7 +164,7 @@ async function render(): Promise<void> {
 
       const templates: { slug: string; name: string }[] = [];
       for (const slug of sample.templates) {
-        const seed = loadSeedFolder(path.join(SEED_DIR, slug));
+        const seed = loadSeed(slug);
         if (seed.scene_js !== undefined) {
           throw new Error(
             `Template "${slug}" has a scene.js; the home page samples are 2D templates only`,
