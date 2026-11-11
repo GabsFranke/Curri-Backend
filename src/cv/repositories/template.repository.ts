@@ -406,6 +406,45 @@ export class TemplateRepository {
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }
 
+  /**
+   * The templates the caller's CVs use (any status), most used first: by the
+   * number of CVs, then by the latest edit of one of them, then by id. Only
+   * templates the caller may read count, so another user's private template
+   * never shows and never takes a place of the `limit`.
+   */
+  async findMostUsedTemplates(
+    auth0_user_id: string,
+    limit: number,
+  ): Promise<{ template: TemplateListRow; cv_count: number }[]> {
+    const groups = await this.prisma.cvMetadata.groupBy({
+      by: ['template_id'],
+      where: {
+        auth0_user_id,
+        template: { OR: [{ auth0_user_id }, { is_public: true }] },
+      },
+      _count: { _all: true },
+      _max: { updated_at: true },
+    });
+    const top = groups
+      .sort(
+        (a, b) =>
+          b._count._all - a._count._all ||
+          (b._max.updated_at?.getTime() ?? 0) -
+            (a._max.updated_at?.getTime() ?? 0) ||
+          (a.template_id < b.template_id ? -1 : 1),
+      )
+      .slice(0, limit);
+    const templates = await this.prisma.template.findMany({
+      where: { id: { in: top.map((g) => g.template_id) } },
+      select: TEMPLATE_LIST_SELECT,
+    });
+    const byId = new Map(templates.map((t) => [t.id, t]));
+    return top.flatMap((g) => {
+      const template = byId.get(g.template_id);
+      return template ? [{ template, cv_count: g._count._all }] : [];
+    });
+  }
+
   async updateTemplate(
     id: string,
     auth0_user_id: string,

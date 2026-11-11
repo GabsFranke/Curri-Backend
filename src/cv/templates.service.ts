@@ -17,6 +17,7 @@ import {
   TemplateListItemDto,
   TemplateRowsDto,
   TemplateStyleInUseDto,
+  MostUsedTemplateDto,
   TemplateStyleDto,
 } from './dto/template.dto';
 import { TemplateStyle, Prisma } from '@prisma/client';
@@ -557,6 +558,28 @@ export class TemplatesService {
       );
       throw new BadRequestException('Failed to fetch templates');
     }
+  }
+
+  /**
+   * The templates the user's CVs use, most used first, as list items with the
+   * number of CVs. Only templates the user may read. `limit` is clamped to 1 to 24.
+   */
+  async getMostUsedTemplates(
+    auth0_user_id: string,
+    limit: number = 6,
+  ): Promise<MostUsedTemplateDto[]> {
+    const take = Math.min(Math.max(Math.floor(limit) || 1, 1), 24);
+    const used = await this.templateRepository.findMostUsedTemplates(
+      auth0_user_id,
+      take,
+    );
+    return Promise.all(
+      used.map(async ({ template, cv_count }) => {
+        const dto = { ...this.mapListItem(template), cv_count };
+        await this.attachImageUrls(dto, template);
+        return dto;
+      }),
+    );
   }
 
   async updateTemplate(

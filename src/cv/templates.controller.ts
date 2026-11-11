@@ -25,6 +25,7 @@ import {
   PaginatedTemplatesDto,
   TemplateRowsDto,
   TemplateStyleInUseDto,
+  MostUsedTemplateDto,
   ComposedTemplateDto,
   RenderTemplateDto,
   RenderedTemplateDto,
@@ -191,6 +192,39 @@ export class TemplatesController {
     @Req() req: AuthenticatedRequest,
   ): Promise<TemplateStyleInUseDto[]> {
     return this.templatesService.getStylesInUse(req.user.auth0_user_id);
+  }
+
+  // Declared before ':templateId', which would take "most-used" for an id
+  @Get('most-used')
+  @ApiOperation({
+    summary:
+      'The templates your CVs use, the most used first, as list items with cv_count',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: 'Templates to return, 1 to 24 (default 6)',
+    example: 6,
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description:
+      'Returns the templates (a plain array), ranked by the number of your CVs that use them.',
+    type: [MostUsedTemplateDto],
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Authentication required.',
+  })
+  getMostUsedTemplates(
+    @Req() req: AuthenticatedRequest,
+    @Query('limit', new DefaultValuePipe(6), ParseIntPipe) limit: number,
+  ): Promise<MostUsedTemplateDto[]> {
+    return this.templatesService.getMostUsedTemplates(
+      req.user.auth0_user_id,
+      limit,
+    );
   }
 
   // Declared before ':templateId', which would take "rows" for an id

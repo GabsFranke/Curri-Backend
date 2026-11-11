@@ -24,7 +24,7 @@ Always do both. Rely more on your own reading when the confidence is low or the 
 - **Seniority and years** set the scale of the CV: how much detail, which sections lead, and how much leadership to show.
 - **Domain and role category** tell you which projects and experience are relevant.
 - **Tone.** Formal or relaxed, corporate or startup. The CV's language should sit close to it without copying it.
-- **Keywords.** Note the exact terms the posting uses for each skill, plus common variations (an acronym and its full name), because applicant tracking systems match on them.
+- **Keywords.** The CV workspace counts analyze_job's skill names (must-have and nice-to-have) that appear in the CV exactly as written, case aside, and marks them on the page: "REST API" does not count for "REST APIs". So analyze_job's names are the CV's keywords. Also note the posting's own spelling when it differs, and common variations such as an acronym and its full name, because applicant tracking systems match on them. An item with alternatives ("Kafka or RabbitMQ") is met by any one of them.
 - **Language.** Note the language of the posting. CV content for that job is written in it.
 
 ## Rules
