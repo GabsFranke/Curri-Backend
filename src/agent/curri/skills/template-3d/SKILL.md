@@ -59,10 +59,10 @@ The user sees the template live. The 3D re-renders when they change settings in 
 
 ## Budgets
 
-- `scene.js` at most 64 KB. The whole bake (every spot) must finish in 8 seconds; aim for under 2. A seed's scene copied unchanged keeps the seeds' longer limit; once you change it, it has 8 seconds, so an edited copy of a heavy seed (Hologrid) may need simplifying (smaller pictures, fewer loop steps in a shader, less noise).
+- `scene.js` at most 64 KB. The whole bake (every spot) must finish in 20 seconds; aim for under 2. A seed's scene copied unchanged keeps the seeds' longer limit (30 seconds); once you change it, it has 20 seconds, so an edited copy of a heavy seed (Hologrid) may need simplifying (smaller pictures, fewer loop steps in a shader, less noise).
 - All pictures together at most 700 KB at save. The CV prints without its 3D if a later settings change pushes the total over 900 KB.
 - Use `jpeg` for big or full-page pictures and `png` only for small ones that need transparency. Smooth gradients compress well; noise and grain do not.
-- Only `three` is available (the `THREE` passed to `draw`). No network, no image files, no fonts. The seeds draw only with geometry and shaders; do the same.
+- Only `three` is available (the `THREE` passed to `draw`). No network, no image files, no fonts. In the editor the user's browser draws `scene.js` inside a Web Worker, so it must not use `document`, `window` or other DOM APIs (for a canvas texture use `new OffscreenCanvas(w, h)`). The seeds draw only with geometry and shaders; do the same.
 - Memory is limited too: a scene that takes too much is stopped.
 - Keep geometry modest: software rendering is slow. The seeds put detail in a fragment shader on one or a few planes, or in meshes of some hundreds of triangles per layer.
 - Never use `Math.random`, `Date.now` or the clock. Use a seeded random (a small function from a fixed seed, as Horizon does), so the same settings always give the same picture and the editor view matches the PDF.

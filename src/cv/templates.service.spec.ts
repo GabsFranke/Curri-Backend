@@ -1241,6 +1241,24 @@ describe('TemplatesService composeTemplate options and the view render', () => {
     expect(html).toContain('class="cv-scene"');
   });
 
+  it('draws no pictures when the render asks for scenes: false', async () => {
+    const bake = bakeOk();
+    const { service } = build(bake);
+
+    const { html } = await service.renderTemplate(
+      't1',
+      'user',
+      { about_me: { full_name: 'Ann' } },
+      undefined,
+      undefined,
+      undefined,
+      false,
+    );
+
+    expect(bake).not.toHaveBeenCalled();
+    expect(html).not.toContain('class="cv-scene"');
+  });
+
   it('refuses style_variables over 64 KB with a 400', async () => {
     const bake = bakeOk();
     const { service } = build(bake);

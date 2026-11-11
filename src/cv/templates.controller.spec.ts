@@ -7,7 +7,8 @@ import {
 } from '@nestjs/common';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 import { TemplatesController } from './templates.controller';
-import { TemplatesService } from './templates.service';
+import { TemplatesService, VIEW_SCENE_SCALE } from './templates.service';
+import { sceneRuntimeVersion } from './scene-runtime/scene-runtime';
 import { TemplateRepository } from './repositories/template.repository';
 import { HandlebarsService } from './handlebars.service';
 import { RenderTemplateDto } from './dto/template.dto';
@@ -441,6 +442,18 @@ describe('TemplatesController POST :templateId/render', () => {
       type: 'body',
       metatype: RenderTemplateDto,
     }) as Promise<RenderTemplateDto>;
+
+  it('accepts scenes as a boolean and keeps false', async () => {
+    await expect(validated({ scenes: false })).resolves.toMatchObject({
+      scenes: false,
+    });
+    await expect(validated({ scenes: true })).resolves.toMatchObject({
+      scenes: true,
+    });
+    await expect(validated({})).resolves.toMatchObject({
+      scenes: undefined,
+    });
+  });
 
   const NAME_HTML = '<h1>{{about_me.full_name}}</h1>';
   /** The page NAME_HTML makes for a persona. */
@@ -1286,11 +1299,12 @@ describe('GET :templateId/compose and the 3D scenes', () => {
     );
     return {
       controller: new TemplatesController(service, logger as never),
+      service,
       bake,
     };
   };
 
-  it('says a template has scenes, draws none, and never sends the scene file', async () => {
+  it('says a template has scenes, draws none, and sends the scene file, scale and runtime version', async () => {
     const { controller, bake } = build('export default {}');
 
     const result = await controller.composeTemplate(TEMPLATE, requestOf(OTHER));
@@ -1298,8 +1312,10 @@ describe('GET :templateId/compose and the 3D scenes', () => {
     expect(result.has_scenes).toBe(true);
     expect(bake).not.toHaveBeenCalled();
     expect(result.html).toBe('<div data-scene="hero"></div>');
-    expect(JSON.stringify(result)).not.toContain('export default');
-    expect(result).not.toHaveProperty('scene_js');
+    expect(result.scene_js).toBe('export default {}');
+    expect(result.scene_scale).toBe(VIEW_SCENE_SCALE);
+    expect(result.scene_runtime_version).toBe(sceneRuntimeVersion());
+    expect(result.scene_runtime_version).toMatch(/^[0-9a-f]{16}$/);
   });
 
   it('says a template without a scene file has no scenes', async () => {
@@ -1308,5 +1324,34 @@ describe('GET :templateId/compose and the 3D scenes', () => {
     const result = await controller.composeTemplate(TEMPLATE, requestOf(OTHER));
 
     expect(result.has_scenes).toBe(false);
+    expect(result).not.toHaveProperty('scene_js');
+    expect(result).not.toHaveProperty('scene_scale');
+    expect(result).not.toHaveProperty('scene_runtime_version');
   });
+
+  it.each([
+    [{ scenes: false }, false],
+    [{ scenes: true }, true],
+    [{}, undefined],
+  ])(
+    'passes scenes from the render body %j to the service',
+    async (body, scenes) => {
+      const { controller, service } = build('export default {}');
+      const render = jest
+        .spyOn(service, 'renderTemplate')
+        .mockResolvedValue({ html: '' });
+
+      await controller.renderTemplate(TEMPLATE, body, requestOf(OTHER));
+
+      expect(render).toHaveBeenCalledWith(
+        TEMPLATE,
+        OTHER,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        scenes,
+      );
+    },
+  );
 });

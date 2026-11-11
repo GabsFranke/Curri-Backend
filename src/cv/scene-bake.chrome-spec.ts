@@ -229,16 +229,16 @@ describe('SceneBakeService (real Chrome)', () => {
     await expect(second).resolves.toBeDefined();
 
     // The second one waited for the first to time out and still drew
-    expect(afterFirst).toBeGreaterThan(14000);
-  }, 60000);
+    expect(afterFirst).toBeGreaterThan(29000);
+  }, 90000);
 
-  it('rejects a draw that never resolves, in about 15 seconds', async () => {
+  it('rejects a draw that never resolves, in about 30 seconds', async () => {
     const scene = `export default { hero: { width: 64, height: 64, draw: () => new Promise(() => {}) } };`;
     const started = Date.now();
 
     await expect(service.bake(scene, VARIABLES)).rejects.toThrow();
 
-    expect(Date.now() - started).toBeLessThan(18000);
+    expect(Date.now() - started).toBeLessThan(33000);
   });
 
   it('rejects a scene that imports from the network', async () => {
@@ -304,14 +304,14 @@ export default { hero: { width: 64, height: 64, draw: () => ({}) } };`;
     const started = Date.now();
 
     await expect(service.bake(scene, VARIABLES)).rejects.toThrow(
-      /longer than 15 seconds/,
+      /longer than 30 seconds/,
     );
 
-    expect(Date.now() - started).toBeLessThan(20000);
+    expect(Date.now() - started).toBeLessThan(35000);
     await expect(
       service.bake(SMOKE_SCENE, { colors: { accent: '#123456' } }),
     ).resolves.toBeDefined();
-  }, 60000);
+  }, 90000);
 
   it('rejects a top-level loop within the limit', async () => {
     const scene = `for (;;) {}
@@ -319,11 +319,11 @@ export default {};`;
     const started = Date.now();
 
     await expect(service.bake(scene, VARIABLES)).rejects.toThrow(
-      /longer than 15 seconds/,
+      /longer than 30 seconds/,
     );
 
-    expect(Date.now() - started).toBeLessThan(20000);
-  }, 60000);
+    expect(Date.now() - started).toBeLessThan(35000);
+  }, 90000);
 
   it('closes a page the scene opened', async () => {
     await service.bake(SMOKE_SCENE, { colors: { accent: '#abcdef' } });

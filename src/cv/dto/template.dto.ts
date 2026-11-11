@@ -382,6 +382,15 @@ export class RenderTemplateDto {
   @IsOptional()
   @IsUUID()
   cvId?: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      "False leaves the 3D pictures out (the page then shows without them), for a browser that draws them itself from the template's scene. True by default.",
+  })
+  @IsOptional()
+  @IsBoolean()
+  scenes?: boolean;
 }
 
 export class SamplePersonaDto {
@@ -471,4 +480,25 @@ export class ComposedTemplateDto {
       'True when the template draws 3D pictures (it has a scene.js). They are not in html here: POST /templates/:templateId/render returns them.',
   })
   has_scenes: boolean;
+
+  @ApiProperty({
+    required: false,
+    description:
+      "The template's scene.js (plain three.js), only when it has one. A browser draws the pictures from it with the scene runtime.",
+  })
+  scene_js?: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'How much of each spot size the view draws, only when the template has a scene. The same scale POST /templates/:templateId/render uses.',
+  })
+  scene_scale?: number;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Names the runner and three.js files at /public/scene-runtime/:version/:file, only when the template has a scene.',
+  })
+  scene_runtime_version?: string;
 }

@@ -17,7 +17,8 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { Throttle } from '@nestjs/throttler';
-import { TemplatesService } from './templates.service';
+import { sceneRuntimeVersion } from './scene-runtime/scene-runtime';
+import { TemplatesService, VIEW_SCENE_SCALE } from './templates.service';
 import {
   DetailedTemplateDto,
   CreateTemplateDto,
@@ -652,6 +653,7 @@ export class TemplatesController {
       body.cvId,
       body.sample,
       body.style_variables,
+      body.scenes,
     );
   }
 
@@ -743,6 +745,11 @@ export class TemplatesController {
       variables: composed.variables,
       metadata: composed.metadata,
       has_scenes: !!composed.scene_js,
+      ...(composed.scene_js && {
+        scene_js: composed.scene_js,
+        scene_scale: VIEW_SCENE_SCALE,
+        scene_runtime_version: sceneRuntimeVersion(),
+      }),
     };
   }
 }
