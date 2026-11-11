@@ -1,0 +1,11 @@
+{
+  "name": "Storey",
+  "description": "A one-column CV for BIM coordinators, digital construction and design technology staff. A small 3D exploded building model sits at the top right and the header wraps around its outline; every section title is a level line that starts with a 3D floor slab.",
+  "styleIds": [
+    "modern",
+    "3d",
+    "professional",
+    "clean",
+    "tech"
+  ]
+}

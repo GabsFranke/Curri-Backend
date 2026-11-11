@@ -1,0 +1,387 @@
+:where(.cv-container) :where(h1, h2, h3, p, ul, li) {
+  margin: 0;
+  padding: 0;
+}
+
+/* The tinted right column is painted twice: on the container for the
+   screen, and as a repeating tile on the page canvas for the PDF, so it
+   reaches the foot of every printed page. Page margins are 0; the columns
+   carry their own padding, repeated on later pages. */
+html:has(body > .cv-container) {
+  background-color: var(--colors-background-page);
+  background-size: 100% var(--layout-sizing-canvas-tile);
+  background-image: linear-gradient(to left, var(--colors-background-column) var(--layout-sizing-column-width), var(--colors-background-page) var(--layout-sizing-column-width));
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+html:has(body > .cv-container) .cv-container {
+  background: none;
+}
+
+.cv-container.lanyard {
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  min-height: var(--layout-sizing-page-min-height);
+  background-color: var(--colors-background-page);
+  background-image: linear-gradient(to left, var(--colors-background-column) var(--layout-sizing-column-width), var(--colors-background-page) var(--layout-sizing-column-width));
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  color: var(--colors-text-body);
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-spacing-paragraph);
+}
+
+.lanyard a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.ly-main {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--layout-padding-main-top) var(--layout-padding-main-right) var(--layout-padding-main-bottom) var(--layout-padding-main-left);
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.ly-side {
+  box-sizing: border-box;
+  flex: none;
+  width: var(--layout-sizing-column-width);
+  padding: var(--layout-padding-column-top) var(--layout-padding-column-side) var(--layout-padding-column-bottom);
+  font-size: var(--typography-font-size-side-body);
+  line-height: var(--typography-line-spacing-side);
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Masthead: the name, the subject taught, and a short strap-coloured bar */
+.ly-masthead {
+  margin-bottom: var(--layout-margins-below-masthead);
+}
+
+.ly-masthead::after {
+  content: "";
+  display: block;
+  width: var(--layout-sizing-strap-height);
+  height: var(--layout-sizing-strap-width);
+  margin-top: 12px;
+  background: var(--colors-theme-strap);
+}
+
+.ly-name {
+  margin-bottom: var(--layout-margins-below-name);
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-name);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+}
+
+.ly-role {
+  margin-bottom: var(--layout-margins-below-role);
+  font-size: var(--typography-font-size-role);
+  font-weight: var(--typography-font-weight-role);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-accent);
+}
+
+/* The staff badge: hung from a lanyard that runs up to the top edge */
+.ly-badge {
+  position: relative;
+  box-sizing: border-box;
+  margin-bottom: var(--layout-margins-below-badge);
+  padding: var(--layout-padding-badge);
+  background: var(--colors-background-badge);
+  border: var(--layout-sizing-rule) solid var(--colors-background-badge-border);
+  border-radius: var(--layout-sizing-badge-radius);
+  text-align: center;
+  break-inside: avoid;
+}
+
+.ly-badge::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(0mm - var(--layout-padding-column-top));
+  width: calc(var(--layout-sizing-strap-height) * 1.1);
+  height: calc(var(--layout-padding-column-top) - 1mm);
+  transform: translateX(-50%);
+  background: var(--colors-theme-strap);
+  clip-path: polygon(0 0, var(--layout-sizing-strap-width) 0, 50% calc(100% - var(--layout-sizing-strap-width) * 2.2), calc(100% - var(--layout-sizing-strap-width)) 0, 100% 0, calc(50% + var(--layout-sizing-strap-width) * 0.6) 100%, calc(50% - var(--layout-sizing-strap-width) * 0.6) 100%);
+  pointer-events: none;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.ly-badge::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -2.5mm;
+  width: 6mm;
+  height: 4.5mm;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  border: 1.2mm solid var(--colors-theme-clip);
+  border-radius: 1.2mm;
+  pointer-events: none;
+}
+
+.ly-slot {
+  display: block;
+  width: var(--layout-sizing-badge-slot-width);
+  height: var(--layout-sizing-badge-slot-height);
+  margin: 2mm auto 3mm;
+  border-radius: var(--layout-sizing-badge-slot-height);
+  background: var(--colors-background-column);
+  box-shadow: inset 0 0 0 var(--layout-sizing-rule) var(--colors-background-badge-border);
+}
+
+.ly-photo {
+  display: block;
+  width: var(--layout-sizing-photo-width);
+  height: var(--layout-sizing-photo-height);
+  margin: 0 auto var(--layout-margins-badge-photo-bottom);
+  object-fit: cover;
+  border-radius: 1.5mm;
+}
+
+.ly-contact {
+  list-style: none;
+  overflow-wrap: break-word;
+  word-break: normal;
+  font-size: var(--typography-font-size-contact);
+  line-height: var(--typography-line-spacing-side);
+  color: var(--colors-text-body);
+}
+
+.ly-contact li + li {
+  margin-top: var(--layout-margins-contact-line-gap);
+}
+
+.ly-link-key {
+  display: block;
+  font-size: 0.85em;
+  font-weight: var(--typography-font-weight-emphasis);
+  letter-spacing: var(--typography-letter-spacing-side-title);
+  text-transform: uppercase;
+  color: var(--colors-text-subtle);
+}
+
+/* Main column sections */
+.ly-section {
+  margin-bottom: var(--layout-margins-between-sections);
+}
+
+.ly-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: var(--layout-margins-below-section-title);
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-title);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+  break-after: avoid;
+}
+
+.ly-title::after {
+  content: "";
+  flex: 1 1 auto;
+  height: var(--layout-sizing-rule);
+  background: var(--colors-theme-rule);
+}
+
+.ly-item + .ly-item {
+  margin-top: var(--layout-margins-between-items);
+}
+
+.ly-item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: var(--layout-margins-below-item-title);
+}
+
+.ly-item-title {
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-emphasis);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+}
+
+.ly-field::before {
+  content: ", ";
+}
+
+.ly-item-title span:first-child::before {
+  content: none;
+}
+
+.ly-dates,
+.ly-side-dates {
+  flex: none;
+  font-size: var(--typography-font-size-dates);
+  color: var(--colors-text-subtle);
+  white-space: nowrap;
+}
+
+.ly-dates span + span::before,
+.ly-side-dates span + span::before {
+  content: " – ";
+}
+
+.ly-sub {
+  font-size: var(--typography-font-size-item-subtitle);
+  color: var(--colors-text-subtle);
+}
+
+.ly-sub > * + *::before {
+  content: " · ";
+  color: var(--colors-text-subtle);
+}
+
+.ly-org {
+  color: var(--colors-text-accent);
+  font-weight: var(--typography-font-weight-emphasis);
+}
+
+.ly-text {
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.ly-summary {
+  max-width: 100%;
+}
+
+.ly-list {
+  margin-top: var(--layout-margins-item-description-top);
+  padding-left: var(--layout-padding-highlights-list-left);
+  list-style: none;
+}
+
+.ly-list li {
+  position: relative;
+  margin-bottom: var(--layout-margins-highlight-item-bottom);
+}
+
+.ly-list li::before {
+  content: "";
+  position: absolute;
+  left: calc(0px - var(--layout-padding-highlights-list-left));
+  top: 0.62em;
+  width: var(--layout-sizing-bullet);
+  height: var(--layout-sizing-bullet);
+  border-radius: 50%;
+  background: var(--colors-theme-bullet);
+}
+
+.ly-tags {
+  margin-top: var(--layout-margins-item-description-top);
+  font-size: var(--typography-font-size-dates);
+  color: var(--colors-text-subtle);
+}
+
+.ly-tag + .ly-tag::before {
+  content: " · ";
+}
+
+/* Side column sections */
+.ly-side-section {
+  margin-bottom: var(--layout-margins-between-side-sections);
+}
+
+.ly-side-title {
+  margin-bottom: var(--layout-margins-below-side-title);
+  padding-bottom: 4px;
+  border-bottom: var(--layout-sizing-rule) solid var(--colors-theme-rule);
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-side-title);
+  font-weight: var(--typography-font-weight-emphasis);
+  letter-spacing: var(--typography-letter-spacing-side-title);
+  text-transform: uppercase;
+  color: var(--colors-text-accent);
+  break-after: avoid;
+}
+
+.ly-side-item + .ly-side-item {
+  margin-top: var(--layout-margins-between-side-items);
+}
+
+.ly-side-name {
+  font-size: var(--typography-font-size-side-body);
+  font-weight: var(--typography-font-weight-emphasis);
+  line-height: var(--typography-line-spacing-side);
+  color: var(--colors-text-headings);
+}
+
+.ly-side-org,
+.ly-side-meta {
+  color: var(--colors-text-subtle);
+}
+
+.ly-side-org span + span::before {
+  content: " · ";
+}
+
+.ly-side-dates {
+  white-space: normal;
+}
+
+.ly-side-text {
+  margin-bottom: var(--layout-margins-between-side-items);
+}
+
+.ly-side-item .ly-side-text {
+  margin: 2px 0 0;
+}
+
+.ly-skill + .ly-skill::before {
+  content: ", ";
+}
+
+.ly-lang {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.ly-lang + .ly-lang {
+  border-top: var(--layout-sizing-rule) dotted var(--colors-theme-rule);
+}
+
+.ly-lang-name {
+  flex: 0 1 auto;
+  overflow-wrap: normal;
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.ly-lang-level {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: right;
+  color: var(--colors-text-subtle);
+}
+
+/* Web addresses get their own line under the organisation, so a long one
+   never leaves a separator hanging at the end of a line */
+.ly-sub > a {
+  display: block;
+}
+
+.ly-sub > a::before {
+  content: none;
+}

@@ -1,0 +1,10 @@
+<section class="level certifications-section">
+    <h2 class="level-title">{{section_metadata.certifications.title}}</h2>
+    {{#each certifications as |cert|}}
+    <div class="certification-item entry compact">
+        <h3 class="entry-title">{{cert.name}}</h3>
+        <p class="entry-meta">{{#if cert.issuing_organization}}<span class="entry-org">{{cert.issuing_organization}}</span>{{/if}}{{#if cert.credential_id}}<span class="entry-place">{{cert.credential_id}}</span>{{/if}}{{#if cert.date_obtained}}<span class="entry-dates"><span>{{formatDate cert.date_obtained}}</span>{{#if cert.expiration_date}}<span class="date-sep"></span><span>{{formatDate cert.expiration_date}}</span>{{/if}}</span>{{/if}}</p>
+        {{#if cert.credential_url}}<p class="entry-links"><a class="entry-link" href="{{cert.credential_url}}">{{cert.credential_url}}</a></p>{{/if}}
+    </div>
+    {{/each}}
+</section>

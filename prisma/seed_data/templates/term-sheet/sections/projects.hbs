@@ -1,0 +1,24 @@
+<section class="cv-section projects-section">
+  <h2 class="ts-section-title">{{section_metadata.projects.title}}</h2>
+  {{#each projects as |proj|}}
+  <div class="project-item ts-item">
+    <div class="ts-row ts-row-main">
+      <h3 class="ts-org">{{proj.project_name}}</h3>
+      <span class="ts-right ts-dates">{{#if proj.start_date}}<span>{{formatDate proj.start_date}}</span>{{/if}}{{#if (and proj.start_date proj.end_date)}} – {{/if}}{{#if proj.end_date}}<span>{{formatDate proj.end_date}}</span>{{/if}}</span>
+    </div>
+    {{#if proj.role}}<div class="ts-row ts-row-sub"><span class="ts-position">{{proj.role}}</span></div>{{/if}}
+    {{#if proj.description}}<div class="ts-text">{{{proj.description}}}</div>{{/if}}
+    {{#if proj.highlights}}
+    <ul class="ts-bullets">
+      {{#each proj.highlights as |h|}}<li>{{h}}</li>{{/each}}
+    </ul>
+    {{/if}}
+    {{#if proj.technologies_used}}
+    <p class="ts-inline-list ts-small">{{#each proj.technologies_used as |tech|}}<span class="ts-inline">{{tech}}</span>{{/each}}</p>
+    {{/if}}
+    {{#if (or proj.project_url proj.repository_url)}}
+    <p class="ts-links ts-small">{{#if proj.project_url}}<a class="ts-inline" href="{{proj.project_url}}">{{proj.project_url}}</a>{{/if}}{{#if proj.repository_url}}<a class="ts-inline" href="{{proj.repository_url}}">{{proj.repository_url}}</a>{{/if}}</p>
+    {{/if}}
+  </div>
+  {{/each}}
+</section>

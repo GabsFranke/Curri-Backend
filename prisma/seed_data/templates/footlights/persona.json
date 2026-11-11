@@ -1,0 +1,324 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Rhys Llewellyn",
+      "target_job_title": "Actor",
+      "email": "rhys.llewellyn@email.com",
+      "phone": "+44 7700 900 418",
+      "address": "London, UK",
+      "links": [
+        {
+          "key": "Spotlight",
+          "value": "https://spotlight.com/0418-2271-6630"
+        },
+        {
+          "key": "Showreel",
+          "value": "https://vimeo.com/rhysllewellyn/reel"
+        }
+      ]
+    },
+    "summary": "Welsh actor based in London, trained at the Royal Welsh College of Music and Drama. Ten years of classical and new-writing theatre, recurring television roles and two independent features. Bilingual in English and Welsh, a confident baritone, and at ease with stage combat, live music and devised work.",
+    "experience": [
+      {
+        "id": "exp-1",
+        "job_title": "Edmund",
+        "company_name": "King Lear, Northgate Repertory Company",
+        "location": "Royal Exchange, Manchester",
+        "start_date": "2025",
+        "end_date": "2025",
+        "description": "Directed by Helen Varga. Eight-week run in the round, with a schools matinee programme.",
+        "highlights": [
+          "Led the fight sequences with the fight director and kept them safe across 64 performances",
+          "Ran post-show talks for 1,200 students on the play's family politics"
+        ]
+      },
+      {
+        "id": "exp-2",
+        "job_title": "Tom (lead)",
+        "company_name": "Low Tide, new play by Ceri Ashford",
+        "location": "Sherman Theatre, Cardiff",
+        "start_date": "2024",
+        "end_date": "2024",
+        "description": "Directed by Owain Pryce. Bilingual Welsh and English premiere, then a ten-venue tour of Wales.",
+        "highlights": [
+          "Played the role in both languages on alternate nights",
+          "Worked with the writer through two weeks of research and development before rehearsals"
+        ]
+      },
+      {
+        "id": "exp-3",
+        "job_title": "Benvolio",
+        "company_name": "Romeo and Juliet, Open Air Theatre",
+        "location": "Regent's Park, London",
+        "start_date": "2023",
+        "end_date": "2023",
+        "description": "Directed by Maria Lindqvist. Summer repertory season; also understudied Mercutio and went on for six performances."
+      },
+      {
+        "id": "exp-s1",
+        "job_title": "DC Gethin Rowe (recurring)",
+        "company_name": "Harbour Lights, series 2 and 3",
+        "location": "BBC One Wales",
+        "start_date": "2023",
+        "end_date": "2025",
+        "description": "Directed by Anna Pell. Police drama set in Milford Haven; fourteen episodes, shot back to back in English and Welsh.",
+        "highlights": [
+          "Carried the series 3 two-part finale storyline",
+          "Recorded Welsh-language ADR for the S4C version"
+        ]
+      },
+      {
+        "id": "exp-4",
+        "job_title": "Jack Worthing",
+        "company_name": "The Importance of Being Earnest, Theatr Clwyd",
+        "location": "Mold and UK tour",
+        "start_date": "2022",
+        "end_date": "2022",
+        "description": "Directed by Simon Hale. Twelve-week tour of mid-scale venues."
+      },
+      {
+        "id": "exp-s2",
+        "job_title": "Dafydd (supporting)",
+        "company_name": "The Quarryman, feature film",
+        "location": "Ffilm Glas",
+        "start_date": "2022",
+        "end_date": "2022",
+        "description": "Directed by Iwan Rees. Independent feature selected for the Cardiff and Galway film festivals."
+      },
+      {
+        "id": "exp-s3",
+        "job_title": "Liam Doyle (guest lead)",
+        "company_name": "Casualty",
+        "location": "BBC Studios",
+        "start_date": "2021",
+        "end_date": "2021",
+        "description": "Directed by Kate Moran. Two-part story; resus scenes worked through with the on-set medical adviser."
+      },
+      {
+        "id": "exp-s4",
+        "job_title": "Narrator",
+        "company_name": "The Long Way Home, Afternoon Drama",
+        "location": "BBC Radio 4",
+        "start_date": "2020",
+        "end_date": "2020",
+        "description": "Produced by Sian Evans. Ninety-minute drama recorded on location in Snowdonia."
+      },
+      {
+        "id": "exp-5",
+        "job_title": "Ensemble and Musician",
+        "company_name": "Under Milk Wood, Lantern Touring Company",
+        "location": "UK and Ireland tour",
+        "start_date": "2019",
+        "end_date": "2019",
+        "description": "Directed by Gwen Tudor. Actor-musician ensemble of six; played guitar and fiddle live in every performance."
+      }
+    ],
+    "education": [
+      {
+        "id": "edu-1",
+        "institution_name": "Royal Welsh College of Music and Drama",
+        "degree_name": "BA (Hons) Acting",
+        "field_of_study": "Three-year conservatoire course",
+        "start_date": "2015",
+        "end_date": "2018",
+        "gpa": "First Class",
+        "description": "Showcase roles: Konstantin (The Seagull), Angelo (Measure for Measure). Voice with the college's singing faculty; screen acting with BBC Wales directors."
+      },
+      {
+        "id": "edu-3",
+        "institution_name": "Shakespeare's Globe",
+        "degree_name": "Short course",
+        "field_of_study": "Verse, voice and the Globe stage",
+        "start_date": "2022",
+        "end_date": "2022",
+        "gpa": "",
+        "description": "Two-week practitioner course on verse speaking and playing an open-air thrust stage."
+      },
+      {
+        "id": "edu-2",
+        "institution_name": "National Youth Theatre of Wales",
+        "degree_name": "Summer company member",
+        "field_of_study": "Devised and classical work",
+        "start_date": "2013",
+        "end_date": "2014",
+        "gpa": ""
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-1",
+        "project_name": "Harbour Lights (series 2 and 3)",
+        "role": "DC Gethin Rowe, recurring; BBC One Wales, dir. Anna Pell",
+        "start_date": "2023",
+        "end_date": "2025",
+        "description": "Police drama set in Milford Haven. Fourteen episodes across two series.",
+        "technologies_used": [
+          "Television",
+          "Bilingual shoot"
+        ]
+      },
+      {
+        "id": "proj-2",
+        "project_name": "The Quarryman",
+        "role": "Dafydd, supporting; Ffilm Glas, dir. Iwan Rees",
+        "start_date": "2022",
+        "end_date": "2022",
+        "description": "Independent feature, selected for the Cardiff and Galway film festivals.",
+        "technologies_used": [
+          "Feature film"
+        ]
+      },
+      {
+        "id": "proj-3",
+        "project_name": "Casualty",
+        "role": "Liam Doyle, guest; BBC Studios, dir. Kate Moran",
+        "start_date": "2021",
+        "end_date": "2021",
+        "description": "Guest lead in a two-part story; scenes in the resus unit with a medical adviser on set.",
+        "technologies_used": [
+          "Television"
+        ]
+      },
+      {
+        "id": "proj-4",
+        "project_name": "The Long Way Home",
+        "role": "Narrator; BBC Radio 4 drama, prod. Sian Evans",
+        "start_date": "2020",
+        "end_date": "2020",
+        "description": "Ninety-minute Afternoon Drama recorded on location in Snowdonia.",
+        "technologies_used": [
+          "Radio"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "",
+      "categorized": [
+        {
+          "category_name": "Accents",
+          "skill_list": [
+            "Welsh (native: North and South)",
+            "RP",
+            "Standard American",
+            "Irish (Dublin)",
+            "Liverpool",
+            "West Country"
+          ]
+        },
+        {
+          "category_name": "Languages",
+          "skill_list": [
+            "Welsh (native)",
+            "French (conversational)"
+          ]
+        },
+        {
+          "category_name": "Music",
+          "skill_list": [
+            "Baritone, range A2 to G4",
+            "Guitar (performance standard)",
+            "Fiddle",
+            "Sight-reading"
+          ]
+        },
+        {
+          "category_name": "Movement",
+          "skill_list": [
+            "Stage combat (unarmed, rapier and dagger)",
+            "Horse riding",
+            "Contemporary dance",
+            "Rugby"
+          ]
+        },
+        {
+          "category_name": "Other",
+          "skill_list": [
+            "Full UK driving licence",
+            "Self-tape setup at home",
+            "Devising",
+            "Voice-over booth experience"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "id": "cert-1",
+        "name": "Stage Combat, Advanced Actor Combatant",
+        "issuing_organization": "British Academy of Dramatic Combat",
+        "credential_id": "BADC 21-0388",
+        "credential_url": "",
+        "date_obtained": "2021-06",
+        "expiration_date": ""
+      },
+      {
+        "id": "cert-2",
+        "name": "Equity, full member",
+        "issuing_organization": "Equity UK",
+        "credential_id": "M-418226",
+        "credential_url": "",
+        "date_obtained": "2018-09",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "id": "award-1",
+        "name": "Best Performance in a Play, nominated",
+        "awarding_body": "Wales Theatre Awards",
+        "date_awarded": "2025-02",
+        "description": "For Tom in Low Tide."
+      },
+      {
+        "id": "award-2",
+        "name": "Spotlight Prize, shortlist",
+        "awarding_body": "Graduate showcase panel",
+        "date_awarded": "2018-06",
+        "description": ""
+      }
+    ],
+    "publications": [
+      {
+        "id": "pub-1",
+        "title": "The Salt Road (audiobook, narrator)",
+        "publisher_or_conference": "Seren Audio",
+        "publication_date": "2024-10",
+        "url": "",
+        "description": "Unabridged reading of a Welsh coastal novel, eleven hours, bilingual passages."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "id": "vol-1",
+        "organization_name": "Valleys Youth Theatre",
+        "role": "Workshop leader",
+        "cause": "Arts and young people",
+        "start_date": "2019",
+        "end_date": "Present",
+        "description": "Run weekend acting and audition workshops for 14 to 18 year olds in the Rhondda.",
+        "highlights": [
+          "Coached 22 young people through drama school auditions; 9 offered places"
+        ]
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Welsh",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "French",
+        "proficiency": "Conversational"
+      }
+    ]
+  },
+  "photo_source": {
+    "page": "https://unsplash.com/photos/man-wearing-henley-top-portrait-7YVZYZeITc8",
+    "image": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e",
+    "photographer": "Jurica Koletić"
+  }
+}

@@ -1,0 +1,10 @@
+<section class="ly-side-section">
+  <h2 class="ly-side-title">{{section_metadata.skills.title}}</h2>
+  {{#if skills.summary_text}}<p class="ly-side-text">{{skills.summary_text}}</p>{{/if}}
+  {{#each skills.categorized as |category|}}
+  <div class="skill-category ly-side-item">
+    <h3 class="ly-side-name">{{category.category_name}}</h3>
+    <p class="ly-skill-list">{{#each category.skill_list as |skill|}}<span class="ly-skill">{{skill}}</span>{{/each}}</p>
+  </div>
+  {{/each}}
+</section>

@@ -1,0 +1,14 @@
+<section class="act">
+  <h2 class="act-title">{{section_metadata.education.title}}</h2>
+  {{#each education as |edu|}}
+  <div class="credit education-item">
+    <h3 class="cell cell-first">{{edu.degree_name}}{{#if edu.field_of_study}}<span class="first-sub">{{edu.field_of_study}}</span>{{/if}}</h3>
+    <div class="credit-body">
+    <p class="cell cell-second">{{edu.institution_name}}</p>
+    <p class="cell cell-third">{{edu.gpa}}</p>
+    <p class="cell cell-dates">{{#if edu.start_date}}<span class="date">{{formatDate edu.start_date}}</span>{{/if}}{{#if edu.end_date}}{{#unless (eq edu.start_date edu.end_date)}}<span class="date date-end">{{formatDate edu.end_date}}</span>{{/unless}}{{/if}}</p>
+    {{#if edu.description}}<div class="notes"><p class="notes-text">{{edu.description}}</p></div>{{/if}}
+    </div>
+  </div>
+  {{/each}}
+</section>

@@ -1,0 +1,269 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Anneke de Vries",
+      "target_job_title": "IB Chemistry Teacher and Head of Science",
+      "email": "anneke.devries@email.com",
+      "phone": "+60 12 555 0187",
+      "address": "Kuala Lumpur, Malaysia",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/annekedevries"
+        }
+      ]
+    },
+    "summary": "Chemistry teacher with 24 years in the classroom, the last 14 in IB World Schools in Doha and Kuala Lumpur, and six years leading a science faculty. I believe students learn chemistry best by doing it safely and often: practical work, honest feedback on Internal Assessments and clear routines in the lab. Looking for a Head of Science or senior DP Chemistry post in Southeast Asia from August 2027.",
+    "experience": [
+      {
+        "job_title": "Head of Science, DP Chemistry Teacher",
+        "company_name": "Bukit Damai International School",
+        "location": "Kuala Lumpur, Malaysia",
+        "start_date": "2020-08",
+        "end_date": "present",
+        "description": "Lead a faculty of 14 science teachers and 3 technicians across MYP and DP in an IB continuum school of 1,100 students; teach DP Chemistry HL and SL.",
+        "highlights": [
+          "Raised the DP Chemistry mean grade from 4.6 to 5.5 over four exam sessions",
+          "Rebuilt the MYP 1 to 5 science curriculum around the new IB criteria and shared practical skills",
+          "Introduced a lab safety induction and risk assessment log adopted school-wide",
+          "Coach new teachers through a two-term mentoring programme; 9 mentees to date"
+        ]
+      },
+      {
+        "job_title": "Head of Chemistry",
+        "company_name": "Al Waha British International School",
+        "location": "Doha, Qatar",
+        "start_date": "2016-08",
+        "end_date": "2020-06",
+        "description": "Led a chemistry team of five teachers and one technician through the school's first DP exam sessions while teaching DP Chemistry HL.",
+        "highlights": [
+          "Led the school's move from A Level to the IB Diploma in the sciences",
+          "Built a shared bank of 40 IA-style practicals and a moderation routine for the team",
+          "Trained as an IB DP Chemistry examiner and fed marking insight back to the department"
+        ]
+      },
+      {
+        "job_title": "DP and MYP Chemistry Teacher",
+        "company_name": "Al Waha British International School",
+        "location": "Doha, Qatar",
+        "start_date": "2012-08",
+        "end_date": "2016-07",
+        "description": "Taught IGCSE, MYP and DP Chemistry to classes of up to 22 students from more than 40 nationalities.",
+        "highlights": [
+          "Served as Extended Essay supervisor for chemistry and biology, supervising 30 essays",
+          "Ran the after-school Science Olympiad club, taking three teams to national finals",
+          "Taught IGCSE Chemistry with 92% of students at grades A* to B"
+        ]
+      },
+      {
+        "job_title": "Chemistry Teacher (Docent Scheikunde)",
+        "company_name": "Stedelijk Lyceum Amersfoort",
+        "location": "Amersfoort, Netherlands",
+        "start_date": "2002-08",
+        "end_date": "2012-07",
+        "description": "Taught chemistry and general science in a Dutch secondary school, HAVO and VWO, including bilingual (TTO) classes in English.",
+        "highlights": [
+          "Set up the school's bilingual chemistry stream and wrote its first English schemes of work",
+          "Mentor teacher for student teachers from Utrecht University",
+          "Organised the yearly chemistry exchange with a partner school in Lyon for 60 students"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "University of Bath",
+        "degree_name": "Postgraduate Certificate",
+        "field_of_study": "International Education",
+        "start_date": "2014-09",
+        "end_date": "2016-06",
+        "gpa": "",
+        "description": "Part-time distance study alongside teaching in Doha; final assignment on language support for EAL learners in science."
+      },
+      {
+        "institution_name": "Utrecht University",
+        "degree_name": "Master of Science in Education",
+        "field_of_study": "Chemistry (Eerstegraads lerarenopleiding)",
+        "start_date": "2000-09",
+        "end_date": "2002-06",
+        "gpa": "Cum laude",
+        "description": "Postgraduate teacher education qualifying to teach chemistry at all secondary levels; research project on misconceptions in chemical bonding."
+      },
+      {
+        "institution_name": "University of Groningen",
+        "degree_name": "Bachelor of Science",
+        "field_of_study": "Chemistry",
+        "start_date": "1996-09",
+        "end_date": "2000-06",
+        "gpa": "",
+        "description": "Major in physical and analytical chemistry; bachelor's thesis on spectroscopic analysis of drinking water samples from the province of Groningen."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Microscale Practical Programme",
+        "role": "Project lead",
+        "start_date": "2022-01",
+        "end_date": "2023-06",
+        "description": "Redesigned 24 core MYP and DP practicals at microscale to cut chemical use and waste while giving every student hands-on time.",
+        "technologies_used": [
+          "Microscale kits",
+          "Data loggers",
+          "Risk assessments",
+          "Google Sheets"
+        ],
+        "highlights": [
+          "Cut the department's chemical spend by 38% in the first year",
+          "Shared the programme with four schools in the Kuala Lumpur IB network"
+        ]
+      },
+      {
+        "project_name": "IA Moderation Workshops",
+        "role": "Organiser",
+        "start_date": "2021-09",
+        "end_date": "present",
+        "description": "Twice-yearly workshops where DP science teachers from local IB schools moderate Internal Assessment samples together.",
+        "technologies_used": [
+          "IB assessment criteria",
+          "Shared marking rubrics"
+        ],
+        "highlights": [
+          "Grown from 2 to 7 participating schools"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Experienced across the IB continuum and British curricula, with faculty leadership and lab management.",
+      "categorized": [
+        {
+          "category_name": "Curricula",
+          "skill_list": [
+            "IB Diploma Chemistry",
+            "IB MYP Sciences",
+            "Cambridge IGCSE",
+            "Dutch HAVO and VWO"
+          ]
+        },
+        {
+          "category_name": "Leadership",
+          "skill_list": [
+            "Faculty leadership",
+            "Teacher mentoring",
+            "Curriculum design",
+            "Budgeting"
+          ]
+        },
+        {
+          "category_name": "Classroom",
+          "skill_list": [
+            "Practical work",
+            "Differentiation",
+            "EAL support",
+            "Assessment for learning"
+          ]
+        },
+        {
+          "category_name": "Tools",
+          "skill_list": [
+            "ManageBac",
+            "Toddle",
+            "Kognity",
+            "Vernier data loggers"
+          ]
+        },
+        {
+          "category_name": "Pastoral",
+          "skill_list": [
+            "Form tutoring",
+            "Safeguarding",
+            "University guidance"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "Qualified teacher, Chemistry (eerstegraads bevoegdheid)",
+        "issuing_organization": "Ministry of Education, Netherlands",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2002-06",
+        "expiration_date": ""
+      },
+      {
+        "name": "IB Category 3 Workshop: Leading the Learning",
+        "issuing_organization": "International Baccalaureate",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2021-03",
+        "expiration_date": ""
+      },
+      {
+        "name": "IB DP Chemistry Examiner",
+        "issuing_organization": "International Baccalaureate",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2016-05",
+        "expiration_date": ""
+      },
+      {
+        "name": "Safeguarding Children, Designated Lead",
+        "issuing_organization": "Educare",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2024-08",
+        "expiration_date": "2026-08"
+      }
+    ],
+    "awards": [
+      {
+        "name": "Teacher of the Year",
+        "awarding_body": "Al Waha British International School",
+        "date_awarded": "2018-06",
+        "description": "Voted by staff and students for the IB science transition."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Microscale Practicals in the IB Diploma: Less Waste, More Hands",
+        "publisher_or_conference": "SEA IB Educators Conference, Kuala Lumpur",
+        "publication_date": "2023-10",
+        "url": "",
+        "description": "Workshop and paper on running DP practicals at microscale in a large department."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Bukit Damai CAS Programme",
+        "role": "Expedition Leader",
+        "cause": "Outdoor education",
+        "start_date": "2021-03",
+        "end_date": "present",
+        "description": "Lead annual student hiking and river clean-up expeditions in Pahang for the school's CAS programme.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "Dutch",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "English",
+        "proficiency": "Fluent (C2)"
+      },
+      {
+        "language_name": "German",
+        "proficiency": "Intermediate (B1)"
+      },
+      {
+        "language_name": "Bahasa Malaysia",
+        "proficiency": "Basic"
+      }
+    ]
+  },
+  "photo_source": {
+    "page": "https://unsplash.com/photos/4OXYH7b8PKk",
+    "image": "https://images.unsplash.com/photo-1758685847747-597ce085906e",
+    "photographer": "Vitaly Gariev"
+  }
+}

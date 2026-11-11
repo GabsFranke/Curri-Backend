@@ -1,0 +1,10 @@
+<section class="act">
+  <h2 class="act-title">{{section_metadata.skills.title}}</h2>
+  {{#if skills.summary_text}}<p class="act-intro">{{skills.summary_text}}</p>{{/if}}
+  {{#each skills.categorized as |category|}}
+  <div class="credit skill-category">
+    <h3 class="cell cell-first">{{category.category_name}}</h3>
+    <p class="cell cell-rest tags">{{#each category.skill_list as |skill|}}<span class="tag">{{skill}}</span>{{/each}}</p>
+  </div>
+  {{/each}}
+</section>

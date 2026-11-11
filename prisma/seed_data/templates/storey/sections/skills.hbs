@@ -1,0 +1,10 @@
+<section class="level skills-section">
+    <h2 class="level-title">{{section_metadata.skills.title}}</h2>
+    {{#if skills.summary_text}}<p class="skills-summary">{{skills.summary_text}}</p>{{/if}}
+    {{#each skills.categorized as |category|}}
+    <div class="skill-category">
+        <h3 class="category-label">{{category.category_name}}</h3>
+        <p class="skill-list">{{#each category.skill_list as |skill|}}<span class="skill-item">{{skill}}</span>{{/each}}</p>
+    </div>
+    {{/each}}
+</section>

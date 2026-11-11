@@ -1,0 +1,17 @@
+<section class="act">
+  <h2 class="act-title">{{section_metadata.experience.title}}</h2>
+  {{#each experience as |job|}}
+  <div class="credit experience-item">
+    <h3 class="cell cell-first">{{job.job_title}}</h3>
+    <div class="credit-body">
+    <p class="cell cell-second">{{job.company_name}}</p>
+    <p class="cell cell-third">{{job.location}}</p>
+    <p class="cell cell-dates">{{#if job.start_date}}<span class="date">{{formatDate job.start_date}}</span>{{/if}}{{#if job.end_date}}{{#unless (eq job.start_date job.end_date)}}<span class="date date-end">{{formatDate job.end_date}}</span>{{/unless}}{{/if}}</p>
+    {{#if (or job.description job.highlights)}}<div class="notes">
+      {{#if job.description}}<p class="notes-text">{{job.description}}</p>{{/if}}
+      {{#if job.highlights}}<ul class="notes-list">{{#each job.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+    </div>{{/if}}
+    </div>
+  </div>
+  {{/each}}
+</section>

@@ -1,0 +1,245 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Inês Carvalho",
+      "target_job_title": "Senior Cabin Crew Member",
+      "email": "ines.carvalho@email.com",
+      "phone": "+351 912 604 118",
+      "address": "Lisbon, Portugal",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/ines-carvalho-crew"
+        }
+      ]
+    },
+    "summary": "Senior cabin crew member with seven years on short and long-haul flights out of Lisbon, the last three as a cabin supervisor in premium cabins. Calm in disruption, careful with safety and warm with passengers in four languages. Looking to join a long-haul carrier based in the Gulf and keep growing towards purser.",
+    "experience": [
+      {
+        "id": "exp-1",
+        "job_title": "Senior Cabin Crew, Business Class",
+        "company_name": "Atlântica Airways",
+        "location": "Lisbon, Portugal",
+        "start_date": "2022-04",
+        "end_date": "Present",
+        "description": "Supervise the business cabin and a team of three crew on A330neo flights to Brazil, North America and Africa.",
+        "highlights": [
+          "Lead pre-flight briefings for the premium cabin and deliver a two-service menu to up to 34 business passengers",
+          "Raised the premium cabin's passenger satisfaction score from 82% to 91% across my regular rotations in 2024",
+          "Handled three in-flight medical events with the captain and ground doctors, including a diverted flight to Recife",
+          "Coach newly qualified crew on their first long-haul sectors as a line trainer",
+          "Run the cabin's safety and security checks and report defects to the purser and engineers"
+        ]
+      },
+      {
+        "id": "exp-2",
+        "job_title": "Cabin Crew Member",
+        "company_name": "Atlântica Airways",
+        "location": "Lisbon, Portugal",
+        "start_date": "2019-03",
+        "end_date": "2022-03",
+        "description": "Worked economy and premium economy cabins on A320 and A321 flights across Europe and North Africa.",
+        "highlights": [
+          "Flew up to four sectors a day with turnarounds of 35 minutes, keeping safety checks and boarding on time",
+          "Ran onboard retail on my sectors and reached 118% of the sales target in 2021",
+          "Chosen to support the cabin team during the repatriation flights of spring 2020"
+        ]
+      },
+      {
+        "id": "exp-4",
+        "job_title": "Passenger Services Agent",
+        "company_name": "Tejo Ground Handling",
+        "location": "Lisbon Airport, Portugal",
+        "start_date": "2017-11",
+        "end_date": "2019-02",
+        "description": "Check-in, gate and transfer desk for six partner airlines at Lisbon's main terminal.",
+        "highlights": [
+          "Boarded flights of up to 280 passengers to the airline's on-time standard",
+          "Rebooked passengers during disruption and looked after unaccompanied minors and passengers with reduced mobility",
+          "Earned the station's 'Above and Beyond' mention three times for complaint handling"
+        ]
+      },
+      {
+        "id": "exp-3",
+        "job_title": "Front Office Agent",
+        "company_name": "Hotel Miradouro Alfama",
+        "location": "Lisbon, Portugal",
+        "start_date": "2016-06",
+        "end_date": "2017-10",
+        "description": "Front desk of a 120-room four-star hotel with guests from over 60 countries.",
+        "highlights": [
+          "Checked in up to 90 guests a day and resolved complaints before they reached the duty manager",
+          "Trained four new agents on the property system and the hotel's service standards",
+          "Ran the hotel's airport transfer desk for late arrivals and missed connections"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "id": "edu-0",
+        "institution_name": "Atlântica Airways Training Centre",
+        "degree_name": "Cabin Crew Initial Training",
+        "field_of_study": "Cabin Safety and First Aid",
+        "start_date": "2019-01",
+        "end_date": "2019-02",
+        "description": "Seven-week course with written and practical exams: fire, smoke, ditching, evacuation, aviation medicine and A320 type training."
+      },
+      {
+        "id": "edu-1",
+        "institution_name": "Escola Superior de Hotelaria e Turismo do Estoril",
+        "degree_name": "Bachelor's degree",
+        "field_of_study": "Tourism Management",
+        "start_date": "2013-09",
+        "end_date": "2016-07",
+        "gpa": "15/20",
+        "description": "Final project on service recovery in airline and hotel customer journeys."
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-1",
+        "project_name": "Calm Flyers Programme",
+        "role": "Crew volunteer and co-designer",
+        "project_url": "https://calmflyers.pt",
+        "start_date": "2023-05",
+        "end_date": "2024-06",
+        "description": "Short pre-flight sessions at Lisbon airport for nervous flyers and families with autistic children.",
+        "technologies_used": [
+          "Passenger experience",
+          "Accessibility",
+          "Training"
+        ],
+        "highlights": [
+          "Wrote the crew script and visual boarding guide used on 40 flights",
+          "Hosted six sessions with a psychologist, for 70 passengers in total"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "",
+      "categorized": [
+        {
+          "category_name": "Safety",
+          "skill_list": [
+            "Emergency procedures",
+            "Evacuation and ditching drills",
+            "Fire fighting",
+            "Aviation security",
+            "Dangerous goods awareness"
+          ]
+        },
+        {
+          "category_name": "Service",
+          "skill_list": [
+            "Premium cabin service",
+            "Wine and food service",
+            "Service recovery",
+            "Onboard retail",
+            "Passengers with reduced mobility"
+          ]
+        },
+        {
+          "category_name": "Leadership",
+          "skill_list": [
+            "Cabin supervision",
+            "Briefings",
+            "Line training",
+            "Crew resource management"
+          ]
+        },
+        {
+          "category_name": "Systems",
+          "skill_list": [
+            "Onboard sales tablets",
+            "Crew rostering apps",
+            "Departure control systems",
+            "Microsoft Office"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "id": "cert-1",
+        "name": "Cabin Crew Attestation (EASA Part-CC)",
+        "issuing_organization": "ANAC Portugal",
+        "credential_id": "PT.CC.21907",
+        "credential_url": "",
+        "date_obtained": "2019-02",
+        "expiration_date": ""
+      },
+      {
+        "id": "cert-2",
+        "name": "Aviation First Aid, recurrent",
+        "issuing_organization": "Atlântica Airways Training Centre",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2025-10",
+        "expiration_date": "2026-10"
+      },
+      {
+        "id": "cert-3",
+        "name": "WSET Level 2 Award in Wines",
+        "issuing_organization": "Wine & Spirit Education Trust",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2023-03",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "id": "award-1",
+        "name": "Crew Member of the Year, Long Haul",
+        "awarding_body": "Atlântica Airways",
+        "date_awarded": "2024-12",
+        "description": "Voted by pursers and passengers for service on the São Paulo and Toronto routes."
+      }
+    ],
+    "publications": [
+      {
+        "id": "pub-1",
+        "title": "Ten minutes before boarding: helping nervous flyers",
+        "publisher_or_conference": "Crew Notes, Atlântica Airways staff magazine",
+        "publication_date": "2024-03",
+        "url": "",
+        "description": "A short guide for crew on spotting and calming anxious passengers at the door."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "id": "vol-1",
+        "organization_name": "Portuguese Red Cross",
+        "role": "First Aid Volunteer",
+        "cause": "Health",
+        "start_date": "2017-05",
+        "end_date": "Present",
+        "description": "First aid cover at concerts, marathons and city festivals in Lisbon, about ten events a year.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "Portuguese",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "English",
+        "proficiency": "Fluent (C1)"
+      },
+      {
+        "language_name": "Spanish",
+        "proficiency": "Advanced (B2)"
+      },
+      {
+        "language_name": "French",
+        "proficiency": "Intermediate (B1)"
+      }
+    ]
+  },
+  "photo_source": {
+    "page": "https://unsplash.com/photos/EV8PPQG6zxY",
+    "image": "https://images.unsplash.com/photo-1701096374092-bb70915fdc5c",
+    "photographer": "Troy Spoelma"
+  }
+}

@@ -1,0 +1,222 @@
+/* Storey: one reading column; an exploded 3D building model sits at the top right of
+   page 1 and the header and first sections wrap around its outline. Every section
+   title is a level line that starts with a small 3D floor slab. */
+
+:where(.cv-container) :where(h1, h2, h3, h4, p, ul, ol, li) {
+    margin: 0;
+    padding: 0;
+}
+
+.cv-container {
+    position: relative;
+    background-color: var(--colors-background-page);
+    color: var(--colors-text-body);
+    font-family: var(--typography-font-family-body);
+    font-size: var(--typography-font-size-body);
+    font-weight: var(--typography-font-weight-body);
+    line-height: var(--typography-line-spacing-paragraph);
+}
+
+.cv-container a {
+    color: inherit;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+/* The model: a float, so the text runs down its left side along the building's
+   hexagonal outline (top point, left edge, bottom point). */
+.model {
+    position: relative;
+    z-index: 0;
+    float: right;
+    width: var(--layout-grid-model-width);
+    height: var(--layout-grid-model-height);
+    margin-left: var(--layout-grid-model-gap);
+    margin-bottom: var(--layout-grid-model-gap);
+    shape-outside: polygon(50% 2.8%, 100% 0%, 100% 100%, 50% 97.2%, 2.9% 76.4%, 2.9% 23.7%) content-box;
+    shape-margin: var(--layout-grid-model-gap);
+    pointer-events: none;
+}
+
+/* Header */
+.masthead {
+    position: relative;
+    z-index: 1;
+    padding-top: var(--layout-spacing-header-bottom);
+    margin-bottom: var(--layout-spacing-between-sections);
+}
+
+.applicant-name {
+    color: var(--colors-text-name);
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-page-title);
+    font-weight: var(--typography-font-weight-page-title);
+    line-height: var(--typography-line-spacing-headings);
+    letter-spacing: -0.01em;
+}
+
+.applicant-role {
+    margin-top: var(--layout-spacing-name-to-job-title);
+    color: var(--colors-theme-accent);
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-job-title);
+    font-weight: var(--typography-font-weight-job-title);
+    line-height: var(--typography-line-spacing-headings);
+}
+
+.contact-list {
+    list-style: none;
+    margin-top: var(--layout-spacing-header-bottom);
+    color: var(--colors-text-subtle);
+    font-size: var(--typography-font-size-meta);
+}
+
+.contact-item + .contact-item {
+    margin-top: var(--layout-spacing-contact-gap);
+}
+
+.link-key {
+    color: var(--colors-theme-label);
+    font-weight: var(--typography-font-weight-emphasis);
+}
+
+/* The sections; the slab picture arrives as --scene on this wrapper and every title
+   inherits it. */
+.levels {
+    --scene: none;
+    position: relative;
+    z-index: 1;
+}
+
+.level {
+    margin-bottom: var(--layout-spacing-between-sections);
+}
+
+.level-title {
+    display: flex;
+    align-items: center;
+    gap: var(--layout-spacing-marker-gap);
+    margin-bottom: var(--layout-margins-below-section-title);
+    color: var(--colors-text-headings);
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-section-header);
+    font-weight: var(--typography-font-weight-headings);
+    line-height: var(--typography-line-spacing-headings);
+    letter-spacing: 0.01em;
+}
+
+.level-title::before {
+    content: "";
+    flex: none;
+    width: var(--layout-grid-marker-width);
+    height: var(--layout-grid-marker-height);
+    background-image: var(--scene);
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: contain;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.level-title::after {
+    content: "";
+    flex: 1 1 0;
+    min-width: var(--layout-spacing-line-gap);
+    margin-left: var(--layout-spacing-line-gap);
+    border-top: 1px solid var(--colors-theme-level-line);
+}
+
+/* Items */
+.entry + .entry {
+    margin-top: var(--layout-margins-between-items);
+}
+
+.entry-title {
+    color: var(--colors-text-headings);
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-item-title);
+    font-weight: var(--typography-font-weight-item-title);
+    line-height: var(--typography-line-spacing-headings);
+}
+
+.entry-meta {
+    margin-top: var(--layout-margins-below-item-title);
+    color: var(--colors-text-subtle);
+    font-size: var(--typography-font-size-meta);
+}
+
+.entry-meta > span + span::before {
+    content: "\00B7";
+    margin: 0 var(--layout-spacing-separator-gap);
+    color: var(--colors-text-subtle);
+}
+
+.entry-org {
+    color: var(--colors-text-body);
+    font-weight: var(--typography-font-weight-emphasis);
+}
+
+.entry-dates {
+    color: var(--colors-theme-dates);
+    font-weight: var(--typography-font-weight-emphasis);
+    white-space: nowrap;
+}
+
+.date-sep::before {
+    content: "\2013";
+    margin: 0 0.3em;
+}
+
+.entry-text {
+    margin-top: var(--layout-margins-item-description-top);
+}
+
+.entry-points {
+    margin-top: var(--layout-margins-item-description-top);
+    padding-left: var(--layout-padding-highlights-list-left);
+    list-style: none;
+}
+
+.entry-points li {
+    position: relative;
+    margin-bottom: var(--layout-margins-highlight-item-bottom);
+}
+
+.entry-points li::before {
+    content: "";
+    position: absolute;
+    left: calc(var(--layout-padding-highlights-list-left) * -0.75);
+    top: 0.62em;
+    width: 0.38em;
+    height: 0.38em;
+    background-color: var(--colors-theme-accent);
+    transform: rotate(45deg) scale(0.9, 0.9);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.entry-tags,
+.entry-links {
+    margin-top: var(--layout-margins-item-description-top);
+    color: var(--colors-text-subtle);
+    font-size: var(--typography-font-size-meta);
+}
+
+.tag + .tag::before,
+.entry-link + .entry-link::before {
+    content: "\00B7";
+    margin: 0 var(--layout-spacing-separator-gap);
+}
+
+.entry-link {
+    color: var(--colors-theme-accent);
+}
+
+.compact .entry-text {
+    margin-top: var(--layout-margins-below-item-title);
+}
+
+.degree + .field::before {
+    content: ",";
+    margin-right: 0.3em;
+}

@@ -1,0 +1,17 @@
+<section class="act">
+  <h2 class="act-title">{{section_metadata.volunteer_experience.title}}</h2>
+  {{#each volunteer_experience as |vol|}}
+  <div class="credit volunteer-item">
+    <h3 class="cell cell-first">{{vol.role}}</h3>
+    <div class="credit-body">
+    <p class="cell cell-second">{{vol.organization_name}}</p>
+    <p class="cell cell-third">{{vol.cause}}</p>
+    <p class="cell cell-dates">{{#if vol.start_date}}<span class="date">{{formatDate vol.start_date}}</span>{{/if}}{{#if vol.end_date}}{{#unless (eq vol.start_date vol.end_date)}}<span class="date date-end">{{formatDate vol.end_date}}</span>{{/unless}}{{/if}}</p>
+    {{#if (or vol.description vol.highlights)}}<div class="notes">
+      {{#if vol.description}}<p class="notes-text">{{vol.description}}</p>{{/if}}
+      {{#if vol.highlights}}<ul class="notes-list">{{#each vol.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+    </div>{{/if}}
+    </div>
+  </div>
+  {{/each}}
+</section>

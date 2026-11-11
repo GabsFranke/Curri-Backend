@@ -1,0 +1,100 @@
+{
+  "colors": {
+    "text": {
+      "body": "#26232A",
+      "role": "#8A1F2D",
+      "subtle": "#625D66",
+      "headings": "#16141A"
+    },
+    "theme": {
+      "accent": "#8A1F2D",
+      "bullet": "#8A1F2D",
+      "rule_heavy": "#16141A",
+      "rule_light": "#D6D1CC",
+      "photo_frame": "#16141A"
+    },
+    "background": {
+      "page": "#FFFFFF"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "16mm",
+      "margin_left": "16mm",
+      "margin_right": "16mm",
+      "margin_bottom": "16mm",
+      "allow_item_breaks": false,
+      "allow_section_breaks": true
+    },
+    "photo": {
+      "width": "38mm",
+      "height": "47.5mm",
+      "frame_width": "1px",
+      "frame_offset": "3px"
+    },
+    "borders": {
+      "row_rule": "1px",
+      "rule_gap": "2px",
+      "thin_rule": "1px",
+      "heavy_rule": "3px",
+      "bullet_length": "6px",
+      "bullet_thickness": "1.5px"
+    },
+    "columns": {
+      "gap": "4mm",
+      "dates_width": "27mm",
+      "first_width": "29%",
+      "third_width": "34mm"
+    },
+    "margins": {
+      "notes_top": "3px",
+      "below_name": "6px",
+      "below_role": "10px",
+      "below_section_title": "6px",
+      "section_intro_bottom": "6px",
+      "highlight_item_bottom": "2px"
+    },
+    "padding": {
+      "highlights_list_left": "12px"
+    },
+    "spacing": {
+      "photo_gap": "8mm",
+      "contact_gap": "3px",
+      "language_gap": "6px",
+      "header_bottom": "14px",
+      "between_sections": "20px",
+      "row_padding_vertical": "6px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body": "10pt",
+      "name": "36pt",
+      "role": "10pt",
+      "dates": "9pt",
+      "notes": "9.5pt",
+      "contact": "9.5pt",
+      "item_title": "10.5pt",
+      "section_title": "17pt"
+    },
+    "font_family": {
+      "body": "'Lato', sans-serif",
+      "headings": "'Cormorant Garamond', serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "name": "700",
+      "emphasis": "700",
+      "item_title": "700",
+      "section_title": "700"
+    },
+    "line_spacing": {
+      "headings": "1.1",
+      "paragraph": "1.45"
+    },
+    "letter_spacing": {
+      "role": "0.18em",
+      "dates": "0.02em"
+    }
+  }
+}

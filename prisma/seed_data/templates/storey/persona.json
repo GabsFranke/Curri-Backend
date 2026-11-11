@@ -1,0 +1,226 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Ciara Byrne",
+      "target_job_title": "Senior BIM Coordinator",
+      "email": "ciara.byrne@example.com",
+      "phone": "+44 7700 900418",
+      "address": "Manchester, UK",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "linkedin.com/in/ciarabyrne-bim"
+        },
+        {
+          "key": "Portfolio",
+          "value": "ciarabyrne.design"
+        }
+      ]
+    },
+    "summary": "BIM coordinator with seven years on UK healthcare, education and residential schemes, from RIBA Stage 3 to handover. I run federated model coordination for multidisciplinary teams, set up common data environments to ISO 19650, and write the BIM Execution Plans and information protocols that keep design teams and contractors working from the same data. Known for clear clash reports, practical training for site and design staff, and models that hold up at handover.",
+    "experience": [
+      {
+        "job_title": "Senior BIM Coordinator",
+        "company_name": "Halden Construction",
+        "location": "Manchester",
+        "start_date": "2022-03",
+        "end_date": "present",
+        "description": "Lead BIM coordinator for the North West region of a tier one contractor, working across four live projects worth £310m in total.",
+        "highlights": [
+          "Run weekly federated clash detection in Navisworks and Solibri for a £120m hospital, cutting open clashes from 2,400 to under 150 before MEP installation began",
+          "Wrote the post-contract BIM Execution Plan and Task Information Delivery Plans for three projects to ISO 19650-2",
+          "Set up the regional Autodesk Construction Cloud CDE, with naming, status codes and approval workflows used by 90 staff and 14 supply chain partners",
+          "Mentor two BIM technicians and run monthly Revit and Navisworks sessions for site engineers"
+        ]
+      },
+      {
+        "job_title": "BIM Coordinator",
+        "company_name": "Arkwright Associates",
+        "location": "Leeds",
+        "start_date": "2019-06",
+        "end_date": "2022-02",
+        "description": "Multidisciplinary engineering consultancy, structures and building services.",
+        "highlights": [
+          "Coordinated structural and MEP Revit models for schools and university buildings, issuing clash reports to architects and contractors every fortnight",
+          "Built Dynamo scripts that automated sheet set-up and COBie parameter checks, saving about six hours per issue",
+          "Prepared COBie and asset data deliverables for two Department for Education schemes at handover"
+        ]
+      },
+      {
+        "job_title": "BIM Technician",
+        "company_name": "Corrib Design Partnership",
+        "location": "Galway",
+        "start_date": "2017-09",
+        "end_date": "2019-05",
+        "description": "Architectural practice working on housing and community buildings in the west of Ireland.",
+        "highlights": [
+          "Modelled housing schemes in Revit from Stage 2 to construction issue and produced general arrangement drawings",
+          "Maintained the practice's Revit template and family library"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "University of Salford",
+        "degree_name": "MSc",
+        "field_of_study": "BIM and Digital Built Environments",
+        "start_date": "2019-09",
+        "end_date": "2021-06",
+        "gpa": "Distinction",
+        "description": "Part-time while working. Dissertation on information requirements for asset handover in NHS estates."
+      },
+      {
+        "institution_name": "Atlantic Technological University",
+        "degree_name": "BSc (Hons)",
+        "field_of_study": "Architectural Technology",
+        "start_date": "2013-09",
+        "end_date": "2017-06",
+        "gpa": "First Class Honours",
+        "description": ""
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Royal Pennine Hospital, new acute block",
+        "role": "Lead BIM Coordinator",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2022-05",
+        "end_date": "present",
+        "description": "Eight-storey, 220-bed acute block delivered under a two-stage design and build contract.",
+        "technologies_used": [
+          "Revit",
+          "Navisworks",
+          "Solibri",
+          "Autodesk Construction Cloud"
+        ],
+        "highlights": [
+          "Coordinated 11 discipline models and 6 MEP subcontractor models in one federated model",
+          "Linked model elements to the programme in Navisworks TimeLiner for 4D logistics reviews"
+        ]
+      },
+      {
+        "project_name": "Kirkstall Primary School",
+        "role": "BIM Coordinator",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2020-02",
+        "end_date": "2021-09",
+        "description": "Two-form-entry primary school on a DfE framework, delivered with full COBie handover data.",
+        "technologies_used": [
+          "Revit",
+          "Dynamo",
+          "COBie"
+        ],
+        "highlights": []
+      }
+    ],
+    "skills": {
+      "summary_text": "",
+      "categorized": [
+        {
+          "category_name": "Modelling",
+          "skill_list": [
+            "Revit (Architecture, Structure, MEP)",
+            "AutoCAD",
+            "Dynamo",
+            "Civil 3D basics"
+          ]
+        },
+        {
+          "category_name": "Coordination",
+          "skill_list": [
+            "Navisworks Manage",
+            "Solibri",
+            "BIMcollab",
+            "Clash detection and reporting",
+            "4D sequencing"
+          ]
+        },
+        {
+          "category_name": "Information management",
+          "skill_list": [
+            "ISO 19650-1 and -2",
+            "UK BIM Framework",
+            "BEP and TIDP",
+            "COBie",
+            "Uniclass 2015"
+          ]
+        },
+        {
+          "category_name": "Common data environments",
+          "skill_list": [
+            "Autodesk Construction Cloud",
+            "Viewpoint",
+            "Asite"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "BIM Professional, ISO 19650",
+        "issuing_organization": "BRE Academy",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2023-04",
+        "expiration_date": ""
+      },
+      {
+        "name": "Autodesk Certified Professional: Revit for Architectural Design",
+        "issuing_organization": "Autodesk",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2020-11",
+        "expiration_date": ""
+      },
+      {
+        "name": "CSCS Card, Academically Qualified Person",
+        "issuing_organization": "CSCS",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2022-03",
+        "expiration_date": "2027-03"
+      }
+    ],
+    "awards": [
+      {
+        "name": "Digital Construction Project of the Year, shortlist",
+        "awarding_body": "Constructing Excellence North West",
+        "date_awarded": "2024",
+        "description": "For the coordination approach on the Royal Pennine Hospital acute block."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Getting asset data right before handover",
+        "publisher_or_conference": "Digital Construction Week, London",
+        "publication_date": "2024-05",
+        "url": "",
+        "description": "Talk on writing asset information requirements that contractors can deliver."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Women into Construction",
+        "role": "Mentor",
+        "cause": "Diversity in construction",
+        "start_date": "2021-01",
+        "end_date": "present",
+        "description": "Mentor women moving into design technology and BIM roles, with CV reviews and Revit taster sessions.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Irish",
+        "proficiency": "Conversational"
+      }
+    ]
+  },
+  "photo": "zara-ahmed"
+}

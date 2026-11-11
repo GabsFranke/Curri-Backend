@@ -1,0 +1,14 @@
+<section class="ly-section">
+  <h2 class="ly-title">{{section_metadata.experience.title}}</h2>
+  {{#each experience as |job|}}
+  <div class="experience-item ly-item">
+    <div class="ly-item-head">
+      <h3 class="ly-item-title">{{job.job_title}}</h3>
+      <p class="ly-dates">{{#if job.start_date}}<span>{{formatDate job.start_date}}</span>{{/if}}{{#if job.end_date}}<span>{{formatDate job.end_date}}</span>{{/if}}</p>
+    </div>
+    <p class="ly-sub">{{#if job.company_name}}<span class="ly-org">{{job.company_name}}</span>{{/if}}{{#if job.location}}<span>{{job.location}}</span>{{/if}}</p>
+    {{#if job.description}}<p class="ly-text">{{job.description}}</p>{{/if}}
+    {{#if job.highlights}}<ul class="ly-list">{{#each job.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+  </div>
+  {{/each}}
+</section>
