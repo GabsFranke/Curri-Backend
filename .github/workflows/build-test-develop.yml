@@ -80,6 +80,7 @@ jobs:
           NODE_OPTIONS: --no-inspect
           BILLING_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
           BLOG_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
+          CHECKPOINTS_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
           CV_BULK_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
           JOBS_BOARD_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test
           JOBS_BOARDS_TEST_DATABASE_URL: postgresql://curri:curri@localhost:5899/curri_jobs_test

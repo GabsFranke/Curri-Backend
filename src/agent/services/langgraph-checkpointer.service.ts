@@ -10,6 +10,39 @@ import { LoggerService } from 'src/logger/logger.service';
 import { getErrorMessage } from '../../common/utils/error.utils';
 import { pgConnectionString } from '../../common/utils/pg-connection.utils';
 
+/** The schema the saver's tables live in (the saver's own default). */
+const CHECKPOINT_SCHEMA = 'public';
+
+/**
+ * Per (thread, namespace), the newest checkpoint is the one `getTuple` reads:
+ * the highest `checkpoint_id`. Each statement keeps it and removes the rest
+ * of its kind. The blobs go last, once only the kept checkpoints are left:
+ * a blob is one channel value at one version, which a checkpoint names in
+ * `channel_versions`.
+ */
+const PRUNE_SQL = [
+  `DELETE FROM "${CHECKPOINT_SCHEMA}".checkpoint_writes w
+   WHERE w.thread_id = $1
+     AND w.checkpoint_id < (
+       SELECT max(c.checkpoint_id) FROM "${CHECKPOINT_SCHEMA}".checkpoints c
+       WHERE c.thread_id = w.thread_id AND c.checkpoint_ns = w.checkpoint_ns)`,
+  `DELETE FROM "${CHECKPOINT_SCHEMA}".checkpoints c
+   WHERE c.thread_id = $1
+     AND c.checkpoint_id < (
+       SELECT max(k.checkpoint_id) FROM "${CHECKPOINT_SCHEMA}".checkpoints k
+       WHERE k.thread_id = c.thread_id AND k.checkpoint_ns = c.checkpoint_ns)`,
+  `DELETE FROM "${CHECKPOINT_SCHEMA}".checkpoint_blobs b
+   WHERE b.thread_id = $1
+     AND NOT EXISTS (
+       SELECT 1
+       FROM "${CHECKPOINT_SCHEMA}".checkpoints c,
+         jsonb_each_text(c.checkpoint -> 'channel_versions') v
+       WHERE c.thread_id = b.thread_id
+         AND c.checkpoint_ns = b.checkpoint_ns
+         AND v.key = b.channel
+         AND v.value = b.version)`,
+];
+
 /**
  * The LangGraph Postgres checkpointer (its own `pg` pool), set up on first
  * use. The pool ends in {@link onApplicationShutdown}, not
@@ -22,6 +55,7 @@ import { pgConnectionString } from '../../common/utils/pg-connection.utils';
 @Injectable()
 export class LangGraphCheckpointerService implements OnApplicationShutdown {
   private checkpointer: PostgresSaver | null = null;
+  private pool: Pool | null = null;
   private initializationPromise: Promise<void> | null = null;
 
   constructor(
@@ -52,12 +86,13 @@ export class LangGraphCheckpointerService implements OnApplicationShutdown {
 
       this.logger.log(`Initializing LangGraph PostgreSQL checkpointer...`);
       // fromConnString would take pg's default of 10 connections per instance
-      this.checkpointer = new PostgresSaver(
-        new Pool({
-          connectionString: pgConnectionString(databaseUrl),
-          max: 5,
-        }),
-      );
+      this.pool = new Pool({
+        connectionString: pgConnectionString(databaseUrl),
+        max: 5,
+      });
+      this.checkpointer = new PostgresSaver(this.pool, undefined, {
+        schema: CHECKPOINT_SCHEMA,
+      });
 
       // Setup the checkpointer tables if they don't exist
       await this.checkpointer.setup();
@@ -97,6 +132,32 @@ export class LangGraphCheckpointerService implements OnApplicationShutdown {
       );
     }
     return this.checkpointer;
+  }
+
+  /**
+   * Keeps the newest checkpoint of the thread, in each namespace, and deletes
+   * the older ones with their writes and the blobs no kept checkpoint names.
+   * The app reads only the latest state, and a run cut off mid-way resumes
+   * from it with its pending writes, which stay. Call it when a run on the
+   * thread has ended: every step saves the whole message history again, and
+   * nothing else removes the old copies.
+   */
+  async pruneThread(threadId: string): Promise<void> {
+    await this.getCheckpointer();
+    // Set with the checkpointer, which getCheckpointer just made sure of
+    const client = await (this.pool as Pool).connect();
+    try {
+      await client.query('BEGIN');
+      for (const sql of PRUNE_SQL) {
+        await client.query(sql, [threadId]);
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   /**

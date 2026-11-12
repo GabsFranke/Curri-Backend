@@ -9,6 +9,8 @@ import { TokenUsage } from 'src/billing/dto/token-usage.dto';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
 import { LoggerService } from 'src/logger/logger.service';
 import type { ModelGroup } from 'src/models-config/types';
+import { getErrorMessage } from 'src/common/utils/error.utils';
+import { LangGraphCheckpointerService } from '../../services/langgraph-checkpointer.service';
 import { extractTextContent } from '../../utils/tool-call-detection.util';
 import { AgentUsageBillingService } from '../billing/agent-usage-billing';
 import { BillingCallbackHandler } from '../billing/billing-callback-handler';
@@ -51,6 +53,7 @@ export class CurriRunService {
     private readonly usageBilling: AgentUsageBillingService,
     private readonly llmProxy: LlmProxyService,
     private readonly logger: LoggerService,
+    private readonly checkpointer: LangGraphCheckpointerService,
   ) {}
 
   async runCurri(options: RunCurriOptions): Promise<RunCurriResult> {
@@ -116,16 +119,27 @@ export class CurriRunService {
       context: { ...options.context, userId, sessionId: threadId },
     };
 
-    // A run cut off mid-way has pending work: continue it, do not start over
-    const saved = await agent.getState(config);
-    const resuming = (saved.next?.length ?? 0) > 0;
-    if (resuming) {
-      this.logger.log(`Resuming Curri run ${runId} from its checkpoint`);
+    let result: { messages?: BaseMessage[] };
+    try {
+      // A run cut off mid-way has pending work: continue it, do not start over
+      const saved = await agent.getState(config);
+      const resuming = (saved.next?.length ?? 0) > 0;
+      if (resuming) {
+        this.logger.log(`Resuming Curri run ${runId} from its checkpoint`);
+      }
+      result = await agent.invoke(
+        resuming ? null : { messages: [new HumanMessage(task)] },
+        config,
+      );
+    } finally {
+      // In the background: it never delays or fails the end of the run, and
+      // a resume needs only the latest checkpoint, which it keeps
+      this.checkpointer.pruneThread(threadId).catch((error: unknown) => {
+        this.logger.error(
+          `Could not prune the checkpoints of thread ${threadId}: ${getErrorMessage(error)}`,
+        );
+      });
     }
-    const result = await agent.invoke(
-      resuming ? null : { messages: [new HumanMessage(task)] },
-      config,
-    );
 
     const lastReply = [...(result.messages ?? [])]
       .reverse()

@@ -21,6 +21,7 @@ import type { Request } from 'express';
 import { InvokeAgentDto } from '../dto/invoke-agent.dto';
 import { InvokeAgentContextDto } from '../dto/invoke-agent-context.dto';
 import { sanitizeUserIdForStorage } from 'src/common/utils/path-sanitization.utils';
+import { getErrorMessage } from 'src/common/utils/error.utils';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { ChatService } from 'src/chat/chat.service';
 import { ChatRole, Prisma } from '@prisma/client';
@@ -442,6 +443,7 @@ export class AgentStreamingController {
     const { stream: subscriber, abortController } =
       this.taskManagementService.getTask(taskId);
     const { signal } = abortController;
+    let started = false;
 
     try {
       await this.taskManagementService.updateTaskStatus(taskId, 'running');
@@ -544,6 +546,7 @@ export class AgentStreamingController {
 
       const maxOutputTokens = modelMetadata?.maxOutputTokens;
 
+      started = true;
       await this.agentStreamingService.executeAndStream(
         subscriber,
         auth0UserId,
@@ -605,6 +608,21 @@ export class AgentStreamingController {
       }
     } finally {
       this.taskManagementService.deleteTask(taskId);
+      if (started) {
+        // Not awaited: the pruning never delays or fails the end of the run.
+        // A new run can start once the status above ended the task (a cancel
+        // ends it earlier). The pruning keeps the newest checkpoint, and a
+        // step saves its checkpoint with its blobs in one transaction, so it
+        // does not cut a new run's step in half.
+        const threadId = `curri:${dto.session_id}`;
+        this.langGraphCheckpointerService
+          .pruneThread(threadId)
+          .catch((error: unknown) => {
+            this.logger.error(
+              `Could not prune the checkpoints of thread ${threadId}: ${getErrorMessage(error)}`,
+            );
+          });
+      }
     }
   }
 

@@ -7,6 +7,9 @@ import { PrismaService } from '../../../database/prisma.service';
 import { ChatService } from '../../../chat/chat.service';
 import { TaskManagementService } from '../../../task-management/task-management.service';
 import { LangGraphCheckpointerService } from '../../services/langgraph-checkpointer.service';
+import { LlmProxyService } from '../../../llm-proxy/llm-proxy.service';
+import { ContentFactory } from '../../services/content-factory.service';
+import { AgentBillingService } from '../../services/agent-billing.service';
 
 describe('AgentStreamingController', () => {
   const CALLER = 'auth0|caller';
@@ -31,10 +34,24 @@ describe('AgentStreamingController', () => {
     // The agent run starts in the background; with no task it stops at once
     getTask: jest.fn(),
   };
-  const agentStreamingService = { handleChatAttachment: jest.fn() };
+  const agentStreamingService = {
+    handleChatAttachment: jest.fn(),
+    executeAndStream: jest.fn(),
+  };
+  const llmProxy = {
+    getChatModel: jest.fn(),
+    getModelMetadata: jest.fn(),
+    getProviderName: jest.fn(),
+  };
+  const contentFactory = { createContent: jest.fn() };
+  const agentBilling = {
+    estimateInvocationCost: jest.fn(),
+    checkBalanceBeforeInvocation: jest.fn(),
+  };
   const checkpointer = { getTuple: jest.fn() };
   const checkpointerService = {
     getCheckpointer: jest.fn().mockResolvedValue(checkpointer),
+    pruneThread: jest.fn(),
   };
   const logger = {
     log: jest.fn(),
@@ -69,6 +86,9 @@ describe('AgentStreamingController', () => {
           provide: LangGraphCheckpointerService,
           useValue: checkpointerService,
         },
+        { provide: LlmProxyService, useValue: llmProxy },
+        { provide: ContentFactory, useValue: contentFactory },
+        { provide: AgentBillingService, useValue: agentBilling },
       ],
     })
       .useMocker(() => ({}))
@@ -480,6 +500,125 @@ describe('AgentStreamingController', () => {
         expect(taskManagementService.createTask).not.toHaveBeenCalled();
       },
     );
+  });
+
+  describe('when a run ends', () => {
+    const THREAD = `curri:${SESSION_ID}`;
+    const subscriber = { next: jest.fn(), error: jest.fn() };
+    const run = () =>
+      (
+        controller as unknown as {
+          executeAgent: (
+            auth0UserId: string,
+            dto: typeof invoke,
+            taskId: string,
+          ) => Promise<void>;
+        }
+      ).executeAgent(CALLER, invoke, 'task-1');
+
+    beforeEach(() => {
+      taskManagementService.getTask.mockReturnValue({
+        stream: subscriber,
+        abortController: new AbortController(),
+      });
+      llmProxy.getChatModel.mockReturnValue({ modelName: 'model-1' });
+      llmProxy.getModelMetadata.mockReturnValue({ supportsMedia: true });
+      llmProxy.getProviderName.mockReturnValue('provider-1');
+      contentFactory.createContent.mockResolvedValue('Tailor my CV');
+      agentBilling.estimateInvocationCost.mockReturnValue({
+        toNumber: () => 1,
+      });
+      agentBilling.checkBalanceBeforeInvocation.mockResolvedValue(undefined);
+      agentStreamingService.executeAndStream.mockResolvedValue(undefined);
+      checkpointerService.pruneThread.mockReset();
+      checkpointerService.pruneThread.mockResolvedValue(undefined);
+      logger.error.mockClear();
+      taskManagementService.updateTaskStatus.mockClear();
+    });
+
+    it('prunes the thread of the chat once, after the end status', async () => {
+      await run();
+
+      expect(taskManagementService.updateTaskStatus).toHaveBeenLastCalledWith(
+        'task-1',
+        'completed',
+      );
+      expect(checkpointerService.pruneThread).toHaveBeenCalledTimes(1);
+      expect(checkpointerService.pruneThread).toHaveBeenCalledWith(THREAD);
+      expect(
+        taskManagementService.updateTaskStatus.mock.invocationCallOrder[1],
+      ).toBeLessThan(
+        checkpointerService.pruneThread.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('prunes the thread once when the run failed', async () => {
+      agentStreamingService.executeAndStream.mockRejectedValue(
+        new Error('stream broke'),
+      );
+
+      await run();
+
+      expect(taskManagementService.updateTaskStatus).toHaveBeenLastCalledWith(
+        'task-1',
+        'failed',
+      );
+      expect(checkpointerService.pruneThread).toHaveBeenCalledTimes(1);
+      expect(checkpointerService.pruneThread).toHaveBeenCalledWith(THREAD);
+    });
+
+    it('prunes the thread once when the run was stopped', async () => {
+      const abortController = new AbortController();
+      taskManagementService.getTask.mockReturnValue({
+        stream: subscriber,
+        abortController,
+      });
+      agentStreamingService.executeAndStream.mockImplementation(() => {
+        abortController.abort('USER_CANCELLED');
+        return Promise.resolve();
+      });
+
+      await run();
+
+      expect(checkpointerService.pruneThread).toHaveBeenCalledTimes(1);
+      expect(checkpointerService.pruneThread).toHaveBeenCalledWith(THREAD);
+    });
+
+    it('prunes nothing when the run never started', async () => {
+      contentFactory.createContent.mockRejectedValue(new Error('bad file'));
+
+      await run();
+
+      expect(agentStreamingService.executeAndStream).not.toHaveBeenCalled();
+      expect(checkpointerService.pruneThread).not.toHaveBeenCalled();
+    });
+
+    it('logs a pruning failure with the thread id, and the run still ends', async () => {
+      checkpointerService.pruneThread.mockRejectedValue(new Error('pool gone'));
+
+      await expect(run()).resolves.toBeUndefined();
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(taskManagementService.updateTaskStatus).toHaveBeenLastCalledWith(
+        'task-1',
+        'completed',
+      );
+      expect(taskManagementService.deleteTask).toHaveBeenCalledWith('task-1');
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining(THREAD),
+      );
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('pool gone'),
+      );
+    });
+
+    it('does not wait for the pruning to end the run', async () => {
+      checkpointerService.pruneThread.mockReturnValue(
+        new Promise(() => undefined),
+      );
+
+      await expect(run()).resolves.toBeUndefined();
+    });
   });
 
   describe('cancelTask and issueStreamTicket', () => {
