@@ -314,6 +314,22 @@ export class ProfileVersionService {
   }
 
   /**
+   * The next version number of a canonical id. It counts every row of the id,
+   * whatever its status or owner, because the unique key is the canonical id
+   * plus the version, and a draft or a superseded row holds a number too.
+   */
+  private async nextVersionFor(
+    tx: Prisma.TransactionClient,
+    canonicalId: string,
+  ): Promise<number> {
+    const { _max } = await tx.profileItemVersion.aggregate({
+      where: { canonical_id: canonicalId },
+      _max: { version: true },
+    });
+    return (_max.version ?? 0) + 1;
+  }
+
+  /**
    * Create a draft version
    * @param options - Creation options
    * @returns Created draft version
@@ -336,83 +352,82 @@ export class ProfileVersionService {
         ? this.generateCanonicalId(sectionType, userId)
         : canonicalId;
 
-    // Determine canonical_id
-    let finalCanonicalId = lookupId;
-    let parentVersion: PrismaProfileItemVersion | null = null;
-    let nextVersion = 1;
+    const newVersion = await this.prisma.$transaction(async (tx) => {
+      // Determine canonical_id
+      let finalCanonicalId = lookupId;
+      let parentVersion: PrismaProfileItemVersion | null = null;
 
-    if (lookupId) {
-      // ONE DRAFT RULE: Only one draft per item at a time
-      // If a draft already exists, replace it with the new one
-      const existingDraft = await this.prisma.profileItemVersion.findFirst({
-        where: {
-          canonical_id: lookupId,
-          auth0_user_id: userId,
-          status: ProfileItemStatus.DRAFT,
-        },
-        orderBy: { version: 'desc' },
-      });
-
-      if (existingDraft) {
-        this.logger.log(
-          `Replacing existing draft ${existingDraft.id} with new draft for canonical_id ${lookupId}`,
-        );
-
-        // Delete the old draft (whether user-edited or not)
-        await this.prisma.profileItemVersion.delete({
-          where: { id: existingDraft.id },
-        });
-      }
-
-      // Updating existing item - find current active version
-      parentVersion = await this.prisma.profileItemVersion.findFirst({
-        where: {
-          canonical_id: lookupId,
-          auth0_user_id: userId,
-          status: ProfileItemStatus.ACTIVE,
-        },
-        orderBy: { version: 'desc' },
-      });
-
-      if (!parentVersion) {
-        // No active version, find latest version
-        parentVersion = await this.prisma.profileItemVersion.findFirst({
-          where: { canonical_id: lookupId, auth0_user_id: userId },
+      if (lookupId) {
+        // ONE DRAFT RULE: Only one draft per item at a time
+        // If a draft already exists, replace it with the new one
+        const existingDraft = await tx.profileItemVersion.findFirst({
+          where: {
+            canonical_id: lookupId,
+            auth0_user_id: userId,
+            status: ProfileItemStatus.DRAFT,
+          },
           orderBy: { version: 'desc' },
         });
-      }
 
-      if (parentVersion) {
-        nextVersion = parentVersion.version + 1;
-      } else if (!existingDraft) {
-        // The caller has nothing under this id: it is unused or another
-        // user's. Both start a new item, so the id is never shared. A draft
-        // of the caller's own (an item staged but never accepted) keeps its id.
+        if (existingDraft) {
+          this.logger.log(
+            `Replacing existing draft ${existingDraft.id} with new draft for canonical_id ${lookupId}`,
+          );
+
+          // Delete the old draft (whether user-edited or not)
+          await tx.profileItemVersion.delete({
+            where: { id: existingDraft.id },
+          });
+        }
+
+        // Updating existing item - find current active version
+        parentVersion = await tx.profileItemVersion.findFirst({
+          where: {
+            canonical_id: lookupId,
+            auth0_user_id: userId,
+            status: ProfileItemStatus.ACTIVE,
+          },
+          orderBy: { version: 'desc' },
+        });
+
+        if (!parentVersion) {
+          // No active version, find latest version
+          parentVersion = await tx.profileItemVersion.findFirst({
+            where: { canonical_id: lookupId, auth0_user_id: userId },
+            orderBy: { version: 'desc' },
+          });
+        }
+
+        if (!parentVersion && !existingDraft) {
+          // The caller has nothing under this id: it is unused or another
+          // user's. Both start a new item, so the id is never shared. A draft
+          // of the caller's own (an item staged but never accepted) keeps its id.
+          finalCanonicalId = this.generateCanonicalId(sectionType, userId);
+        }
+      } else {
+        // Creating new item - generate canonical_id
         finalCanonicalId = this.generateCanonicalId(sectionType, userId);
       }
-    } else {
-      // Creating new item - generate canonical_id
-      finalCanonicalId = this.generateCanonicalId(sectionType, userId);
-    }
 
-    // Create the draft version
-    const newVersion = await this.prisma.profileItemVersion.create({
-      data: {
-        auth0_user_id: userId,
-        canonical_id: finalCanonicalId!,
-        section_type: sectionType,
-        version: nextVersion,
-        parent_id: parentVersion?.id || null,
-        status: ProfileItemStatus.DRAFT,
-        created_by: createdBy,
-        user_approved: false,
-        user_edited: false,
-        data: data as Prisma.InputJsonValue,
-      },
+      // Create the draft version
+      return tx.profileItemVersion.create({
+        data: {
+          auth0_user_id: userId,
+          canonical_id: finalCanonicalId!,
+          section_type: sectionType,
+          version: await this.nextVersionFor(tx, finalCanonicalId!),
+          parent_id: parentVersion?.id || null,
+          status: ProfileItemStatus.DRAFT,
+          created_by: createdBy,
+          user_approved: false,
+          user_edited: false,
+          data: data as Prisma.InputJsonValue,
+        },
+      });
     });
 
     this.logger.log(
-      `Created draft version ${newVersion.id} (v${nextVersion}) for canonical_id: ${finalCanonicalId}`,
+      `Created draft version ${newVersion.id} (v${newVersion.version}) for canonical_id: ${newVersion.canonical_id}`,
     );
 
     return this.mapPrismaToVersion(newVersion);
@@ -555,8 +570,6 @@ export class ProfileVersionService {
       orderBy: { version: 'desc' },
     });
 
-    const nextVersion = currentActive ? currentActive.version + 1 : 1;
-
     // Use transaction
     const result = await this.prisma.$transaction(async (tx) => {
       // Mark current active as superseded
@@ -573,7 +586,7 @@ export class ProfileVersionService {
           auth0_user_id: targetVersion.auth0_user_id,
           canonical_id: canonicalId,
           section_type: targetVersion.section_type,
-          version: nextVersion,
+          version: await this.nextVersionFor(tx, canonicalId),
           parent_id: versionId, // Link to the version we're reverting to
           status: ProfileItemStatus.ACTIVE,
           created_by: CreatorType.USER, // User initiated the revert
@@ -790,7 +803,6 @@ export class ProfileVersionService {
       orderBy: { version: 'desc' },
     });
 
-    const nextVersion = currentActive ? currentActive.version + 1 : 1;
     const isUserCreated = createdBy === CreatorType.USER;
 
     // Use transaction to ensure atomicity
@@ -804,13 +816,25 @@ export class ProfileVersionService {
         this.logger.log(`Marked version ${currentActive.id} as SUPERSEDED`);
       }
 
+      // One draft per item: an agent draft replaces the user's earlier one,
+      // as createDraftVersion does
+      if (!isUserCreated) {
+        await tx.profileItemVersion.deleteMany({
+          where: {
+            canonical_id: canonicalId,
+            auth0_user_id: userId,
+            status: ProfileItemStatus.DRAFT,
+          },
+        });
+      }
+
       // Create new version AFTER marking old one as superseded
       const newVersion = await tx.profileItemVersion.create({
         data: {
           auth0_user_id: userId,
           canonical_id: canonicalId,
           section_type: sectionType,
-          version: nextVersion,
+          version: await this.nextVersionFor(tx, canonicalId),
           parent_id: currentActive?.id || null,
           status: isUserCreated
             ? ProfileItemStatus.ACTIVE
@@ -831,7 +855,7 @@ export class ProfileVersionService {
     }
 
     this.logger.log(
-      `${isUserCreated ? 'Updated' : 'Created draft for'} single item section ${sectionType}, version ${result.id} (v${nextVersion})`,
+      `${isUserCreated ? 'Updated' : 'Created draft for'} single item section ${sectionType}, version ${result.id} (v${result.version})`,
     );
 
     // Generate embedding asynchronously if ACTIVE (fire-and-forget)
@@ -1017,7 +1041,6 @@ export class ProfileVersionService {
       options.data,
     );
 
-    const nextVersion = currentActive.version + 1;
     const isUserCreated = createdBy === CreatorType.USER;
 
     // Use transaction to ensure atomicity
@@ -1037,7 +1060,7 @@ export class ProfileVersionService {
           auth0_user_id: currentActive.auth0_user_id,
           canonical_id: canonicalId,
           section_type: currentActive.section_type,
-          version: nextVersion,
+          version: await this.nextVersionFor(tx, canonicalId),
           parent_id: currentActive.id,
           status: isUserCreated
             ? ProfileItemStatus.ACTIVE
@@ -1058,7 +1081,7 @@ export class ProfileVersionService {
     }
 
     this.logger.log(
-      `${isUserCreated ? 'Updated' : 'Created draft for'} list item ${canonicalId}, version ${result.id} (v${nextVersion})`,
+      `${isUserCreated ? 'Updated' : 'Created draft for'} list item ${canonicalId}, version ${result.id} (v${result.version})`,
     );
 
     // Generate embedding asynchronously if ACTIVE (fire-and-forget)
