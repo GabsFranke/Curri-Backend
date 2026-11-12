@@ -28,7 +28,6 @@ import { AgentStreamingModule } from './agent/agent-streaming/agent-streaming.mo
 import { ModelsConfigModule } from './models-config/models-config.module';
 import { UiActionQueueModule } from './agent/agent-streaming/services/ui-action-queue.module';
 import { TestingModule } from './agent/testing/testing.module';
-import { WaitlistModule } from './waitlist/waitlist.module';
 import { JobsModule } from './jobs/jobs.module';
 import { BlogModule } from './blog/blog.module';
 import { AgentReportsModule } from './agent-reports/agent-reports.module';
@@ -117,7 +116,6 @@ import { RequestContextInterceptor } from './common/request-context/request-cont
     AgentStreamingModule,
     ModelsConfigModule,
     TestingModule,
-    WaitlistModule,
     JobsModule,
     BlogModule,
     AgentReportsModule,

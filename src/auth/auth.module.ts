@@ -7,7 +7,6 @@ import { JwtStrategy } from './jwt.strategy';
 import { JwksService } from './jwks.service';
 import { LoggerModule } from 'src/logger/logger.module';
 import { DatabaseModule } from '../database/database.module';
-import { Auth0ManagementService } from './auth0-management.service';
 
 @Global()
 @Module({
@@ -19,7 +18,7 @@ import { Auth0ManagementService } from './auth0-management.service';
     LoggerModule,
     DatabaseModule,
   ],
-  providers: [JwtStrategy, JwksService, Auth0ManagementService],
-  exports: [PassportModule, JwtStrategy, JwksService, Auth0ManagementService],
+  providers: [JwtStrategy, JwksService],
+  exports: [PassportModule, JwtStrategy, JwksService],
 })
 export class AuthModule {}

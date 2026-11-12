@@ -243,8 +243,7 @@ Once the application is running, you can access the Swagger UI for API documenta
 │   ├── profile-data/ # User profile data management
 │   ├── storage/     # Abstracted file storage (local, GCS, Azure)
 │   ├── subscription/# Subscription status management
-│   ├── users/       # User management
-│   └── waitlist/    # Waitlist management for new users
+│   └── users/       # User management
 ├── test/        # End-to-end tests
 ...
 ```

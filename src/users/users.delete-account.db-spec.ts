@@ -42,10 +42,12 @@ describe('deleteUser (real database)', () => {
     getPathFromUrl: (url: string) => url,
   };
   const deleteThread = jest.fn();
+  const cancelSubscription = jest.fn().mockResolvedValue({});
   const service = new UsersService(
     client as unknown as PrismaService,
     logger,
     {} as never,
+    { cancelSubscription } as never,
     {} as never,
     { getCheckpointer: () => Promise.resolve({ deleteThread }) } as never,
     storage as never,
@@ -98,5 +100,44 @@ describe('deleteUser (real database)', () => {
       client.agentTaskEvent.count({ where: { task_id: task.id } }),
     ).resolves.toBe(0);
     expect(deleteThread).toHaveBeenCalledWith(`curri:${session.id}`);
+  });
+
+  it('deletes a paying user: cancels the subscription and keeps the transactions anonymized', async () => {
+    const userId = `delete-test|${randomUUID()}`;
+    const subscriptionId = `ls-${randomUUID()}`;
+    await client.appUser.create({
+      data: { auth0_user_id: userId, email: `${randomUUID()}@example.test` },
+    });
+    await client.subscription.create({
+      data: {
+        auth0_user_id: userId,
+        subscription_id: subscriptionId,
+        status: 'ACTIVE',
+        tier: 'BASIC',
+        current_period_start: new Date(),
+        current_period_end: new Date(Date.now() + 30 * 86_400_000),
+      },
+    });
+    const transaction = await client.transaction.create({
+      data: {
+        auth0_user_id: userId,
+        type: 'PROMOTIONAL_CREDIT',
+        amount_cents: 500,
+        balance_after_cents: 500,
+      },
+    });
+
+    await service.deleteUser(userId);
+
+    const where = { auth0_user_id: userId };
+    expect(cancelSubscription).toHaveBeenCalledWith(subscriptionId);
+    await expect(client.appUser.count({ where })).resolves.toBe(0);
+    await expect(client.subscription.count({ where })).resolves.toBe(0);
+    // Kept for the books, with no link to the deleted user
+    const kept = await client.transaction.findUnique({
+      where: { id: transaction.id },
+    });
+    expect(kept?.auth0_user_id).toMatch(/^deleted_\d+$/);
+    await client.transaction.delete({ where: { id: transaction.id } });
   });
 });

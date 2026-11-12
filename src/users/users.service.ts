@@ -8,6 +8,7 @@ import {
 } from './dto/tutorial-event.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import { BillingService } from '../billing/billing.service';
+import { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
 import { WelcomeBonusService } from './welcome-bonus.service';
 import { mergeWith } from 'lodash';
 import { MANUAL_POSTING_SOURCE } from '../jobs/shared/postings/posting.constants';
@@ -23,6 +24,7 @@ export class UsersService {
     private prisma: PrismaService,
     private readonly logger: LoggerService,
     private readonly billingService: BillingService,
+    private readonly lemonSqueezyService: LemonSqueezyService,
     private readonly welcomeBonusService: WelcomeBonusService,
     private readonly checkpointer: LangGraphCheckpointerService,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
@@ -593,6 +595,27 @@ export class UsersService {
   async deleteUser(auth0UserId: string): Promise<void> {
     this.logger.log(`Deleting account for Auth0 User ID: ${auth0UserId}`);
     try {
+      // Cancel the Lemon Squeezy subscriptions first: the rows below are the
+      // only link to them, so once they are gone the user would keep paying.
+      // A failed cancel throws here with everything still in place, and a
+      // retry cancels the rest (a cancelled one is marked, so it is skipped).
+      const subscriptions = await this.prisma.subscription.findMany({
+        where: {
+          auth0_user_id: auth0UserId,
+          status: { not: 'CANCELED' },
+          cancel_at_period_end: false,
+        },
+        select: { subscription_id: true },
+      });
+      for (const { subscription_id } of subscriptions) {
+        if (!subscription_id) continue;
+        await this.lemonSqueezyService.cancelSubscription(subscription_id);
+        await this.prisma.subscription.updateMany({
+          where: { subscription_id },
+          data: { cancel_at_period_end: true, canceled_at: new Date() },
+        });
+      }
+
       // Delete in order to respect foreign key constraints
 
       // The photo keys go first, on the user and on every CV: a later failure

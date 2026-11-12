@@ -12,8 +12,8 @@ import { LoggerService } from '../../logger/logger.service';
 /**
  * A guard class that lets a request through only with `Authorization: Bearer
  * <the key in config under keyName>`. Fails closed: with the key unset, every
- * request gets a 401. Unlike `ApiKeyGuard`, it ignores `@Public()`: the routes
- * it guards carry that mark too, and this key is their only protection.
+ * request gets a 401. It ignores `@Public()`: the routes it guards carry that
+ * mark too, and this key is their only protection.
  *
  * Extend the result to get a named provider (`class X extends
  * agentKeyGuard('X_KEY') {}`): the subclass inherits the constructor, so

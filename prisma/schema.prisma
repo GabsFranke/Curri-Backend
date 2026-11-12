@@ -176,16 +176,7 @@ enum TransactionType {
   REFUND // Refund
   SUBSCRIPTION_CREDIT // Monthly subscription credits
   ADJUSTMENT // Manual adjustment by admin
-  PROMOTIONAL_CREDIT // Promotional credit (e.g., waitlist bonus)
-
-  @@schema("identity_billing")
-}
-
-enum WaitlistStatus {
-  PENDING
-  APPROVED
-  SIGNED_UP
-  REJECTED
+  PROMOTIONAL_CREDIT // Promotional credit (e.g., welcome bonus)
 
   @@schema("identity_billing")
 }
@@ -209,7 +200,6 @@ model AppUser {
 
   subscriptions         Subscription[]
   usage_counters        UsageCounter[]
-  transactions          Transaction[]
   chat_history          ChatHistory[]
   cv_metadata           CvMetadata[]
   agent_tasks           AgentTask[]
@@ -285,7 +275,6 @@ model ProcessedLemonSqueezyEvent {
 model Transaction {
   id            String  @id @default(uuid())
   auth0_user_id String  @map("auth0_user_id")
-  app_user      AppUser @relation(fields: [auth0_user_id], references: [auth0_user_id], onDelete: Cascade)
 
   // Transaction details
   type                TransactionType
@@ -312,27 +301,6 @@ model Transaction {
   @@index([auth0_user_id])
   @@index([created_at])
   @@map("transactions")
-  @@schema("identity_billing")
-}
-
-model WaitlistEntry {
-  id                         String         @id @default(uuid())
-  email                      String         @unique
-  name                       String?
-  status                     WaitlistStatus @default(PENDING)
-  invite_token               String?        @unique @map("invite_token")
-  invited_at                 DateTime?      @map("invited_at")
-  signed_up_at               DateTime?      @map("signed_up_at")
-  auth0_user_id              String?        @unique @map("auth0_user_id")
-  promotional_credit_cents   Int            @default(500) @map("promotional_credit_cents") // Default $5.00 for early users
-  promotional_credit_granted Boolean        @default(false) @map("promotional_credit_granted")
-  metadata                   Json?
-  created_at                 DateTime       @default(now()) @map("created_at")
-  updated_at                 DateTime       @updatedAt @map("updated_at")
-
-  @@index([status])
-  @@index([email])
-  @@map("waitlist_entries")
   @@schema("identity_billing")
 }
 

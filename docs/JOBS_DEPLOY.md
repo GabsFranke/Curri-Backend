@@ -284,7 +284,7 @@ The board index job reads none of these: its readers have their own clients, one
 
 Fantastic.jobs is deprecated (`src/jobs/shared/providers/deprecated/README.md`): its provider is built, so it reads `FANTASTICJOBS_API_KEY`, `FANTASTIC_JOBS_API_BASE_URL` (default `https://data.fantastic.jobs`), `FANTASTIC_JOBS_LIMIT` (default `25`, 1 to 1000), `FANTASTIC_MIN_INTERVAL_MS` (default `500`) and `FANTASTIC_QUERY_TTL_MS` (default `21600000`), but it is never searched. The JSearch provider in the same folder is not provided by any module, so `JSEARCH_API_KEY`, `JSEARCH_API_HOST` and `JSEARCH_MIN_INTERVAL_MS` are never read.
 
-`src/main.ts` also reads `PORT`, `GLOBAL_PREFIX`, `CORS_ORIGIN` and the `LEMON_SQUEEZY_*` settings, and `src/common` reads `AUTH0_ACTION_API_KEY` and `PUPPETEER_EXECUTABLE_PATH`; none of them is specific to the jobs features.
+`src/main.ts` also reads `PORT`, `GLOBAL_PREFIX`, `CORS_ORIGIN` and the `LEMON_SQUEEZY_*` settings, and `src/common` reads `PUPPETEER_EXECUTABLE_PATH`; none of them is specific to the jobs features.
 
 ## 3. One secrets file for the service and the job
 

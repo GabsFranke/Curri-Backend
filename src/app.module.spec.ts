@@ -19,9 +19,6 @@ describe('AppModule', () => {
     process.env.LEMON_SQUEEZY_SUBSCRIPTION_VARIANTS ??= '2:basic:100:10:1:1';
     process.env.AUTH0_ISSUER_URL ??= 'https://unused.test/';
     process.env.AUTH0_AUDIENCE ??= 'https://api.unused.test';
-    process.env.AUTH0_M2M_DOMAIN ??= 'unused.test';
-    process.env.AUTH0_M2M_CLIENT_ID ??= 'unused';
-    process.env.AUTH0_M2M_CLIENT_SECRET ??= 'unused';
 
     const module = await Test.createTestingModule({
       imports: [AppModule],
