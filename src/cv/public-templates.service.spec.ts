@@ -122,6 +122,23 @@ describe('PublicTemplatesService', () => {
       );
     });
 
+    it.each([
+      [undefined, 0],
+      [0, 0],
+      [24, 24],
+      [-5, 0],
+    ])('offset %s skips %s rows', async (offset, skip) => {
+      const { service, prisma } = build();
+      prisma.template.findMany.mockResolvedValue([]);
+      prisma.template.count.mockResolvedValue(0);
+
+      await service.list(24, offset);
+
+      expect(prisma.template.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ skip, take: 24 }),
+      );
+    });
+
     it('lists no page paths for a template without page images', async () => {
       const { service, prisma } = build();
       prisma.template.findMany.mockResolvedValue([
@@ -147,6 +164,72 @@ describe('PublicTemplatesService', () => {
       expect(text).not.toContain('auth0');
       expect(text).not.toContain('thumbnails/');
     });
+  });
+
+  describe('findOne', () => {
+    it('answers the mapped template of a public seed', async () => {
+      const { service, prisma } = build();
+      prisma.template.findFirst.mockResolvedValue(row());
+
+      await expect(service.findOne('modern')).resolves.toEqual({
+        id: 't1',
+        key: 'modern',
+        name: 'Modern',
+        description: 'Clean',
+        styles: ['Modern', 'ATS'],
+        has_photo_spot: true,
+        card: `${PREFIX}/modern/card.webp`,
+        pages: [`${PREFIX}/modern/page-1.webp`, `${PREFIX}/modern/page-2.webp`],
+      });
+      expect(prisma.template.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            is_public: true,
+            seed_key: 'modern',
+            preview_image_url: { not: null },
+          },
+        }),
+      );
+    });
+
+    it('selects no HTML, CSS, variables or owner', async () => {
+      const { service, prisma } = build();
+      prisma.template.findFirst.mockResolvedValue(row());
+
+      await service.findOne('modern');
+
+      const args = prisma.template.findFirst.mock.calls[0][0] as {
+        select: Record<string, unknown>;
+      };
+      expect(Object.keys(args.select).sort()).toEqual(
+        [
+          'description',
+          'has_photo_spot',
+          'id',
+          'name',
+          'preview_pages',
+          'seed_key',
+          'styleRelations',
+        ].sort(),
+      );
+    });
+
+    it('throws NotFoundException for an unknown key', async () => {
+      const { service, prisma } = build();
+      prisma.template.findFirst.mockResolvedValue(null);
+
+      await expect(service.findOne('nope')).rejects.toThrow(NotFoundException);
+    });
+
+    it.each(['', 'Modern', 'a_b', 'a b', '../x', 'a/b', 'x'.repeat(81)])(
+      'throws NotFoundException for the key %j without reading the database',
+      async (key) => {
+        const { service, prisma } = build();
+
+        await expect(service.findOne(key)).rejects.toThrow(NotFoundException);
+        expect(prisma.template.findFirst).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('imageLocation', () => {

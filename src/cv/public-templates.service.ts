@@ -31,6 +31,50 @@ const PUBLIC_TEMPLATE_WHERE: Prisma.TemplateWhereInput = {
   preview_image_url: { not: null },
 };
 
+/** The shape of a seed key: what the seeds use, checked before the database is asked. */
+const SEED_KEY = /^[a-z0-9-]{1,80}$/;
+
+/** Only fields safe to show are selected. */
+const PUBLIC_TEMPLATE_SELECT = {
+  id: true,
+  seed_key: true,
+  name: true,
+  description: true,
+  has_photo_spot: true,
+  preview_pages: true,
+  styleRelations: {
+    select: { style: { select: { name: true } } },
+    orderBy: [{ style: { sort_order: 'asc' } }, { style: { name: 'asc' } }],
+  },
+} satisfies Prisma.TemplateSelect;
+
+type PublicTemplateRow = Prisma.TemplateGetPayload<{
+  select: typeof PUBLIC_TEMPLATE_SELECT;
+}>;
+
+/** A row as the DTO, or nothing for a row without a seed key. Images get stable paths. */
+function toPublicTemplate(row: PublicTemplateRow): PublicTemplateDto[] {
+  if (!row.seed_key) {
+    return [];
+  }
+  const path = (file: string) =>
+    `${PUBLIC_TEMPLATE_IMAGE_PREFIX}/${row.seed_key}/${file}`;
+  return [
+    {
+      id: row.id,
+      key: row.seed_key,
+      name: row.name,
+      description: row.description,
+      styles: row.styleRelations.map((r) => r.style.name),
+      has_photo_spot: row.has_photo_spot,
+      card: path(CARD_FILE),
+      pages: pageKeysOf(row.preview_pages)
+        .slice(0, TEMPLATE_PAGE_IMAGE_COUNT)
+        .map((_, index) => path(`page-${index + 1}.webp`)),
+    },
+  ];
+}
+
 /**
  * What the public templates section reads. Only fields safe to show are
  * selected, and images are reached through stable paths, never signed URLs.
@@ -44,8 +88,14 @@ export class PublicTemplatesService {
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
   ) {}
 
-  /** The newest public templates, `limit` of them (24 at most), and how many qualify. */
-  async list(limit?: number): Promise<PublicTemplatesResponseDto> {
+  /**
+   * The newest public templates, `limit` of them (24 at most) after skipping
+   * `offset`, and how many qualify in all. The order is total, so pages are stable.
+   */
+  async list(
+    limit?: number,
+    offset?: number,
+  ): Promise<PublicTemplatesResponseDto> {
     const take = Math.min(
       Math.max(limit ?? PUBLIC_TEMPLATES_MAX_LIMIT, 1),
       PUBLIC_TEMPLATES_MAX_LIMIT,
@@ -54,48 +104,34 @@ export class PublicTemplatesService {
       this.prisma.template.findMany({
         where: PUBLIC_TEMPLATE_WHERE,
         orderBy: [{ created_at: 'desc' }, { id: 'asc' }],
+        skip: Math.max(offset ?? 0, 0),
         take,
-        select: {
-          id: true,
-          seed_key: true,
-          name: true,
-          description: true,
-          has_photo_spot: true,
-          preview_pages: true,
-          styleRelations: {
-            select: { style: { select: { name: true } } },
-            orderBy: [
-              { style: { sort_order: 'asc' } },
-              { style: { name: 'asc' } },
-            ],
-          },
-        },
+        select: PUBLIC_TEMPLATE_SELECT,
       }),
       this.prisma.template.count({ where: PUBLIC_TEMPLATE_WHERE }),
     ]);
 
-    const data = rows.flatMap((row): PublicTemplateDto[] => {
-      if (!row.seed_key) {
-        return [];
-      }
-      const path = (file: string) =>
-        `${PUBLIC_TEMPLATE_IMAGE_PREFIX}/${row.seed_key}/${file}`;
-      return [
-        {
-          id: row.id,
-          key: row.seed_key,
-          name: row.name,
-          description: row.description,
-          styles: row.styleRelations.map((r) => r.style.name),
-          has_photo_spot: row.has_photo_spot,
-          card: path(CARD_FILE),
-          pages: pageKeysOf(row.preview_pages)
-            .slice(0, TEMPLATE_PAGE_IMAGE_COUNT)
-            .map((_, index) => path(`page-${index + 1}.webp`)),
-        },
-      ];
+    return { data: rows.flatMap(toPublicTemplate), total };
+  }
+
+  /**
+   * One public template by its seed key. Throws NotFoundException for a key
+   * of another shape (without reading the database) or a template that is
+   * not public with a seed key and a card image.
+   */
+  async findOne(key: string): Promise<PublicTemplateDto> {
+    if (!SEED_KEY.test(key)) {
+      throw new NotFoundException('No such template');
+    }
+    const row = await this.prisma.template.findFirst({
+      where: { ...PUBLIC_TEMPLATE_WHERE, seed_key: key },
+      select: PUBLIC_TEMPLATE_SELECT,
     });
-    return { data, total };
+    const [template] = row ? toPublicTemplate(row) : [];
+    if (!template) {
+      throw new NotFoundException('No such template');
+    }
+    return template;
   }
 
   /**

@@ -22,6 +22,17 @@ export class PublicTemplatesQueryDto {
   @Min(1)
   @Max(PUBLIC_TEMPLATES_MAX_LIMIT)
   limit?: number;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    default: 0,
+    description: 'Templates to skip, to read the next page',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
 }
 
 /** A template as a visitor sees it: no HTML, CSS, style variables, owner or signed URL. */

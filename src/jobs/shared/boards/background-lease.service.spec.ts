@@ -249,7 +249,10 @@ describe('BackgroundLeaseService', () => {
       const { prisma, lease } = setup();
       await lease.release();
       const { text, values } = sqlOf(prisma.$executeRaw.mock.calls[0]);
-      expect(text).toContain('SET expires_at = now()');
+      // Truncated: rounded to the column's milliseconds it could be stored after now()
+      expect(text).toContain(
+        "SET expires_at = date_trunc('milliseconds', now())",
+      );
       expect(text).toContain('WHERE name = $ AND holder = $');
       expect(text).not.toMatch(/DELETE|run_key|run_started_at/);
       expect(values).toEqual([BOARD_INDEX_LEASE, lease.holder]);
