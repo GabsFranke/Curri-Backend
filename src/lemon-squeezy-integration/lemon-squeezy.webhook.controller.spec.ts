@@ -1,7 +1,7 @@
 import { LemonSqueezyWebhookController } from './lemon-squeezy.webhook.controller';
 import type { LemonSqueezyService } from './lemon-squeezy.service';
 import type { BillingService } from '../billing/billing.service';
-import type { SubscriptionService } from '../subscription/subscription.service';
+import { SubscriptionService } from '../subscription/subscription.service';
 import type { PrismaService } from '../database/prisma.service';
 import type { ConfigService } from '@nestjs/config';
 import type { LemonSqueezyWebhookEvent } from './types/webhook-events';
@@ -102,6 +102,9 @@ function setup() {
         .fn()
         .mockResolvedValue(null as { amount_cents: Decimal } | null),
     },
+    appUser: {
+      findUnique: jest.fn().mockResolvedValue({ auth0_user_id: USER_ID }),
+    },
     subscription: {
       // The lookup of the user's other subscription (subscription_id: { not })
       // finds none by default
@@ -173,10 +176,15 @@ function setup() {
     unmarshalWebhook: jest.fn((rawBody: string) => JSON.parse(rawBody)),
   };
   const configService = { get: jest.fn().mockReturnValue(lemonSqueezyConfig) };
+  const subscriptionService = new SubscriptionService(
+    prisma as unknown as PrismaService,
+    configService as unknown as ConfigService,
+    billingService as unknown as BillingService,
+  );
   const controller = new LemonSqueezyWebhookController(
     lemonSqueezyService as unknown as LemonSqueezyService,
     billingService as unknown as BillingService,
-    {} as SubscriptionService,
+    subscriptionService,
     prisma as unknown as PrismaService,
     configService as unknown as ConfigService,
   );
@@ -188,7 +196,14 @@ function setup() {
   };
   const deliver = (body: object) =>
     controller.handleWebhook({ rawBody: JSON.stringify(body) } as never, 'sig');
-  return { prisma, billingService, handlers, deliver, processedEvents };
+  return {
+    prisma,
+    billingService,
+    subscriptionService,
+    handlers,
+    deliver,
+    processedEvents,
+  };
 }
 
 const event = (name: string, endsAt: string | null = ENDS_AT) =>
@@ -509,6 +524,69 @@ describe('LemonSqueezyWebhookController subscription_updated upgrade', () => {
       where: { subscription_id: SUBSCRIPTION_ID },
       data: expect.objectContaining({ tier: 'STANDARD' }),
     });
+  });
+});
+
+describe('LemonSqueezyWebhookController upgrade after an in-app plan change', () => {
+  it('grants nothing more when the in-app change already granted the same upgrade', async () => {
+    const { prisma, billingService, subscriptionService, deliver } = setup();
+    // The ledger keeps one grant per key, like the real addBalance
+    const granted = new Set<string>();
+    billingService.addBalance.mockImplementation(
+      (_userId: string, _cents: number, meta: { idempotencyKey: string }) => {
+        const created = !granted.has(meta.idempotencyKey);
+        granted.add(meta.idempotencyKey);
+        return Promise.resolve({ created });
+      },
+    );
+    // update-plan granted, then its local tier write failed: the row is BASIC
+    await subscriptionService.handleTierChange(
+      USER_ID,
+      SUBSCRIPTION_ID,
+      'BASIC',
+      'STANDARD',
+      UPGRADE_CREDITS,
+    );
+
+    await deliver(
+      subscriptionEvent('subscription_updated', {
+        variant_id: Number(UPGRADE_VARIANT),
+      }),
+    );
+
+    expect(billingService.addBalance).toHaveBeenCalledTimes(2);
+    expect(granted.size).toBe(1);
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+      where: { subscription_id: SUBSCRIPTION_ID },
+      data: expect.objectContaining({ tier: 'STANDARD' }),
+    });
+  });
+});
+
+describe('LemonSqueezyWebhookController subscription_updated for a deleted account', () => {
+  it('returns cleanly and creates nothing for an unknown subscription of a user who is gone', async () => {
+    const { prisma, billingService, deliver } = setup();
+    prisma.subscription.findFirst.mockResolvedValue(null);
+    prisma.appUser.findUnique.mockResolvedValue(null);
+
+    await deliver(subscriptionEvent('subscription_updated'));
+
+    expect(prisma.appUser.findUnique).toHaveBeenCalledWith({
+      where: { auth0_user_id: USER_ID },
+      select: { auth0_user_id: true },
+    });
+    expect(prisma.subscription.upsert).not.toHaveBeenCalled();
+    expect(prisma.subscription.updateMany).not.toHaveBeenCalled();
+    expect(billingService.addBalance).not.toHaveBeenCalled();
+  });
+
+  it('still creates the record for an unknown subscription of an existing user', async () => {
+    const { prisma, deliver } = setup();
+    prisma.subscription.findFirst.mockResolvedValue(null);
+
+    await deliver(subscriptionEvent('subscription_updated'));
+
+    expect(prisma.subscription.upsert).toHaveBeenCalledTimes(1);
   });
 });
 

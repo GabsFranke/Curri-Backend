@@ -689,6 +689,23 @@ export class LemonSqueezyWebhookController {
     });
 
     if (!existingSubscription) {
+      // Deleting an account cancels its subscription and removes the row, and
+      // Lemon Squeezy then sends this update. A row for the gone user would
+      // fail the foreign key and the event would be retried for good.
+      const eventUserId = event.meta.custom_data?.auth0_user_id;
+      if (eventUserId) {
+        const user = await this.prisma.appUser.findUnique({
+          where: { auth0_user_id: eventUserId },
+          select: { auth0_user_id: true },
+        });
+        if (!user) {
+          this.logger.warn(
+            `Subscription ${subscriptionId} not found and its user no longer exists, ignoring`,
+          );
+          return;
+        }
+      }
+
       this.logger.warn(
         `Subscription ${subscriptionId} not found, creating new record`,
       );
@@ -756,7 +773,7 @@ export class LemonSqueezyWebhookController {
     // tier is what tells a retry that the change was handled, and the grant
     // is keyed, so a retry after a failed grant must still find the old tier.
     if (newTier !== oldTier) {
-      await this.handleTierChange(
+      await this.subscriptionService.handleTierChange(
         existingSubscription.auth0_user_id,
         subscriptionId,
         oldTier,
@@ -774,71 +791,6 @@ export class LemonSqueezyWebhookController {
     this.logger.log(
       `Successfully updated subscription ${subscriptionId} from ${oldTier} to ${newTier}${isCanceledAtPeriodEnd ? ' (scheduled for cancellation)' : ''}`,
     );
-  }
-
-  /**
-   * Handle tier change (upgrade or downgrade)
-   */
-  private async handleTierChange(
-    auth0UserId: string,
-    subscriptionId: string,
-    oldTier: SubscriptionTier,
-    newTier: SubscriptionTier,
-    newCreditsCents: number,
-  ): Promise<void> {
-    const tierOrder = [
-      SubscriptionTier.FREE,
-      SubscriptionTier.BASIC,
-      SubscriptionTier.STANDARD,
-      SubscriptionTier.PREMIUM,
-      SubscriptionTier.PRO,
-    ];
-
-    const oldTierIndex = tierOrder.indexOf(oldTier);
-    const newTierIndex = tierOrder.indexOf(newTier);
-
-    if (newTierIndex > oldTierIndex) {
-      // Upgrade - add prorated credits immediately
-      if (newCreditsCents > 0) {
-        // Generate idempotency key for tier change
-        const idempotencyKey = IdempotencyHelper.forTierChange(
-          subscriptionId,
-          oldTier,
-          newTier,
-        );
-
-        this.logger.log(
-          `Adding ${newCreditsCents} cents for upgrade with idempotency key ${idempotencyKey}`,
-        );
-
-        // For simplicity, add full month's credits on upgrade
-        // In production, you might want to calculate prorated amount
-        const result = await this.billingService.addBalance(
-          auth0UserId,
-          newCreditsCents,
-          {
-            description: `Subscription upgrade to ${newTier} - Prorated credits`,
-            lemonSqueezySubscriptionId: subscriptionId,
-            idempotencyKey,
-          },
-        );
-
-        if (result.created) {
-          this.logger.log(
-            `Added ${newCreditsCents} cents for upgrade to ${newTier}`,
-          );
-        } else {
-          this.logger.log(
-            `Upgrade credits for ${oldTier} to ${newTier} already granted (idempotent)`,
-          );
-        }
-      }
-    } else if (newTierIndex < oldTierIndex) {
-      // Downgrade - don't remove existing balance
-      this.logger.log(
-        `Subscription downgraded to ${newTier}, user keeps existing balance`,
-      );
-    }
   }
 
   /**
@@ -956,7 +908,8 @@ export class LemonSqueezyWebhookController {
     );
 
     // The first invoice's credits are granted by subscription_created, and a plan
-    // change's by handleTierChange. Only a renewal starts a new period.
+    // change's by SubscriptionService.handleTierChange. Only a renewal starts a
+    // new period.
     if (billingReason === 'initial' || billingReason === 'updated') {
       this.logger.log(
         `Invoice for subscription ${invoiceSubscriptionId} is not a renewal (${billingReason}), credits are granted elsewhere`,
