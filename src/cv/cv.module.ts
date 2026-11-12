@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { StorageModule } from '../storage/storage.module';
+import { DatabaseModule } from '../database/database.module';
 
 import { TemplatesService } from './templates.service';
 import { TemplatesController } from './templates.controller';
@@ -21,7 +22,6 @@ import { CvController } from './cv.controller';
 import { ApplicationsService } from './applications.service';
 import { ApplicationsController } from './applications.controller';
 import { CvApplicationController } from './cv-application.controller';
-import { PrismaService } from '../database/prisma.service'; // Import PrismaService if not provided by DatabaseModule
 import { TemplatePreviewService } from './template-preview.service';
 import { HandlebarsService } from './handlebars.service';
 import { ThumbnailCleanupService } from './thumbnail-cleanup.service';
@@ -49,7 +49,7 @@ import { LoggerModule } from 'src/logger/logger.module';
   imports: [
     ConfigModule,
     StorageModule, // To access StorageService via its exported token
-    // DatabaseModule, // Only if PrismaService is scoped and exported by DatabaseModule
+    DatabaseModule,
     LoggerModule,
     BillingModule,
     LlmProxyModule,
@@ -92,7 +92,6 @@ import { LoggerModule } from 'src/logger/logger.module';
     TemplateWriteService,
     UserPhotoService,
     CvFacetBackfillService,
-    PrismaService, // Provide PrismaService directly if not using DatabaseModule for it here
   ],
   exports: [
     CvService,
