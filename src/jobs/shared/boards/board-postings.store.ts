@@ -282,7 +282,7 @@ export class BoardPostingsStore {
    * due again from when it was claimed.
    */
   async releaseClaim(
-    tx: Prisma.TransactionClient,
+    tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
     boardId: string,
   ): Promise<void> {
     await tx.$executeRaw`
@@ -292,6 +292,16 @@ export class BoardPostingsStore {
           updated_at = ${UTC_NOW}
       WHERE id = ${boardId}
     `;
+  }
+
+  /**
+   * {@link releaseClaim} on the pool, outside the lease guard: for a pass
+   * whose guarded writes can no longer run (the lease was lost, or a write
+   * failed for a reason that is not the board's). A new lease holder that
+   * claimed the board meanwhile may see it due again the same day.
+   */
+  releaseClaimOutsideLease(boardId: string): Promise<void> {
+    return this.releaseClaim(this.prisma, boardId);
   }
 
   /**

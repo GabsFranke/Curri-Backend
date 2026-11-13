@@ -25,7 +25,10 @@ import { PrismaClient } from '@prisma/client';
 import { prismaAdapter } from '../../../database/prisma-adapter';
 import type { PrismaService } from '../../../database/prisma.service';
 import { JobProviderError } from '../errors/job-errors';
-import { BackgroundLeaseService } from './background-lease.service';
+import {
+  BackgroundLeaseService,
+  BoardLeaseLostError,
+} from './background-lease.service';
 import { BoardPostingsStore } from './board-postings.store';
 import {
   BOARD_FAILED_RETRY_AFTER_MS,
@@ -475,6 +478,41 @@ describe('board refresher passes on a real database (5899)', () => {
         WHERE source = ${LV} AND external_id = ${gone}
       `;
       expect(posting.expires_at).not.toBeNull();
+    });
+  });
+
+  describe('a lost lease', () => {
+    const LOST = `${SITE_PREFIX}-ashby` as BoardSite;
+    const leaseName = `board-refresh-test-${RUN}`;
+
+    afterEach(async () => {
+      await prisma.$executeRaw`
+        UPDATE "user_content"."background_leases"
+        SET holder = ${lease.holder}, expires_at = now() + interval '1 hour'
+        WHERE name = ${leaseName}
+      `;
+    });
+
+    it('a lease lost between the claim and the write leaves the board unclaimed', async () => {
+      await addBoards(LOST, ['lost']);
+      const losing: BoardReader = {
+        site: LOST,
+        usage: { requests: 0, bytes: 0 },
+        readBoard: async () => {
+          await prisma.$executeRaw`
+            UPDATE "user_content"."background_leases"
+            SET holder = 'another-run'
+            WHERE name = ${leaseName}
+          `;
+          return { status: 'ok', listedIds: [], jobs: [] };
+        },
+      };
+      refresher.bySite.set(LOST, losing);
+
+      await expect(pass(LOST)).rejects.toBeInstanceOf(BoardLeaseLostError);
+
+      const [board] = await boards(LOST);
+      expect(board.unfinished_reads).toBe(0);
     });
   });
 

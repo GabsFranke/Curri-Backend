@@ -312,13 +312,9 @@ describe('BoardImportService', () => {
           },
         }),
       );
-      // The applied copy is the one locked and recorded; the insert skips
-      // it, as it is already in the inbox.
-      expect(tx.$queryRaw.mock.calls[0][1]).toEqual([
-        'p-1',
-        'jsearch-copy',
-        'p-3',
-      ]);
+      // The applied copy is the one recorded; it is already in the inbox,
+      // so it needs no lock and the insert skips it.
+      expect(tx.$queryRaw.mock.calls[0][1]).toEqual(['p-1', 'p-3']);
       expect(inserted().data.map((row) => row.posting_id)).toEqual([
         'p-1',
         'p-3',

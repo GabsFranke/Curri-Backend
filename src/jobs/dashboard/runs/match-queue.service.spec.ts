@@ -1061,6 +1061,53 @@ describe('MatchQueueService', () => {
       },
     );
 
+    it('queues a single-lane run for a posting the running run already scored, as the feed shows it scored', async () => {
+      const startedAt = new Date('2026-10-21T10:00:00.000Z');
+      runs = [
+        active({
+          id: 'holder',
+          status: 'running',
+          posting_ids: ['p', 'q'],
+          started_at: startedAt,
+        }),
+      ];
+      prisma.userJobState.findUnique.mockResolvedValue({
+        ...state('p'),
+        match_scored_at: new Date('2026-10-21T10:00:30.000Z'),
+      });
+
+      const card = await queue.scoreCard(USER, 'p');
+
+      expect(card.scoring).toBe('queued');
+      expect(tx.jobMatchRun.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          origin: 'card',
+          lane: 'single',
+          posting_ids: ['p'],
+        }),
+      });
+    });
+
+    it('still reports the running run for a posting scored before it started', async () => {
+      runs = [
+        active({
+          id: 'holder',
+          status: 'running',
+          posting_ids: ['p'],
+          started_at: new Date('2026-10-21T10:00:00.000Z'),
+        }),
+      ];
+      prisma.userJobState.findUnique.mockResolvedValue({
+        ...state('p'),
+        match_scored_at: new Date('2026-10-20T10:00:00.000Z'),
+      });
+
+      const card = await queue.scoreCard(USER, 'p');
+
+      expect(card).toMatchObject({ scoring: 'scoring', run: { id: 'holder' } });
+      expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
+    });
+
     it('answers 422 PROFILE_EMPTY for a profile with no filled section, before any lock', async () => {
       userState.countFilledSections.mockResolvedValue(0);
 

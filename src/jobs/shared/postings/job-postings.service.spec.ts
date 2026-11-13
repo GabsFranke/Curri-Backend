@@ -389,7 +389,11 @@ describe('JobPostingsService', () => {
                 },
               ],
             },
-            { source: 'manual', applications: { none: {} } },
+            {
+              source: 'manual',
+              applications: { none: {} },
+              last_seen_at: { lt: expect.any(Date) },
+            },
           ],
           board_listings: { none: {} },
           user_states: { none: {} },
@@ -397,21 +401,27 @@ describe('JobPostingsService', () => {
       });
     });
 
-    it('deletes a pasted posting no feed holds whenever it was seen, unless an application links to it', async () => {
-      const { service, prisma } = build();
-      prisma.jobPosting.deleteMany.mockResolvedValue({ count: 1 });
+    it('deletes a pasted posting no feed holds once it was last seen over an hour ago, unless an application links to it', async () => {
+      jest.useFakeTimers({ now: new Date('2026-07-10T03:15:00.000Z') });
+      try {
+        const { service, prisma } = build();
+        prisma.jobPosting.deleteMany.mockResolvedValue({ count: 1 });
 
-      await service.deleteUnusedSeenBefore(new Date('2026-07-10T03:15:00Z'));
+        await service.deleteUnusedSeenBefore(new Date('2026-07-10T03:15:00Z'));
 
-      const [{ where }] = prisma.jobPosting.deleteMany.mock.calls[0] as [
-        { where: { OR: unknown[]; user_states: unknown } },
-      ];
-      // The pasted branch carries no seen-date condition.
-      expect(where.OR).toContainEqual({
-        source: 'manual',
-        applications: { none: {} },
-      });
-      expect(where.user_states).toEqual({ none: {} });
+        const [{ where }] = prisma.jobPosting.deleteMany.mock.calls[0] as [
+          { where: { OR: unknown[]; user_states: unknown } },
+        ];
+        // A paste seen a minute ago may still be waiting for its state row.
+        expect(where.OR).toContainEqual({
+          source: 'manual',
+          applications: { none: {} },
+          last_seen_at: { lt: new Date('2026-07-10T02:15:00.000Z') },
+        });
+        expect(where.user_states).toEqual({ none: {} });
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 

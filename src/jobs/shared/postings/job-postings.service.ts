@@ -17,6 +17,9 @@ import {
 import { seenSinceWhere } from './posting-seen';
 import { MANUAL_POSTING_SOURCE } from './posting.constants';
 
+/** How long a pasted posting is left alone before the cleanup may delete it. */
+const MANUAL_GRACE_MS = 60 * 60 * 1000;
+
 /**
  * Shared, public posting data (`job_postings`, no user id).
  *
@@ -164,9 +167,11 @@ export class JobPostingsService {
    * lock-then-recheck, so a board batch reopening it never meets a delete.
    *
    * A posting the user pasted ({@link MANUAL_POSTING_SOURCE}) is deleted
-   * as soon as no user's feed holds it, however recently seen: only its
-   * user ever had a state row for it, so no one can reach it again. One
-   * an application still links to stays to the date rule.
+   * once no user's feed holds it and it was last seen over an hour ago:
+   * only its user ever had a state row for it, so no one can reach it
+   * again. The hour keeps a paste whose state row is not written yet (the
+   * posting is inserted first). One an application still links to stays to
+   * the date rule.
    */
   async deleteUnusedSeenBefore(date: Date): Promise<number> {
     const { count } = await this.prisma.jobPosting.deleteMany({
@@ -178,7 +183,11 @@ export class JobPostingsService {
               { source: { in: [...BOARD_SITES] }, expires_at: { not: null } },
             ],
           },
-          { source: MANUAL_POSTING_SOURCE, applications: { none: {} } },
+          {
+            source: MANUAL_POSTING_SOURCE,
+            applications: { none: {} },
+            last_seen_at: { lt: new Date(Date.now() - MANUAL_GRACE_MS) },
+          },
         ],
         board_listings: { none: {} },
         user_states: { none: {} },

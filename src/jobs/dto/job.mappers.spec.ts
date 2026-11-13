@@ -119,6 +119,15 @@ describe('toDescriptionSnippet', () => {
     expect(snippet.endsWith('…')).toBe(true);
   });
 
+  it('cuts a very long description the same as its first 2000 characters', () => {
+    const long = 'Build  things\n'.repeat(5000);
+
+    expect(toDescriptionSnippet(long)).toBe(
+      toDescriptionSnippet(long.slice(0, 2000)),
+    );
+    expect(toDescriptionSnippet(long).endsWith('…')).toBe(true);
+  });
+
   it('returns an empty string for a non-string', () => {
     expect(toDescriptionSnippet(undefined as unknown as string)).toBe('');
   });

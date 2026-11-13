@@ -26,6 +26,7 @@ import {
   type ActiveMatchRun,
   JobsUserStateService,
   pendingPostings,
+  scoredByRun,
 } from '../jobs-user-state.service';
 import {
   ACTIVE_RUN_STATUSES,
@@ -561,7 +562,8 @@ export class MatchQueueService {
    * The per-card Score button (single lane). Free while the user has free
    * scores left (it takes one), else paid. Under the lock:
    * - a posting the user's running run still has to score: that run,
-   *   `scoring` (nothing is created or charged);
+   *   `scoring` (nothing is created or charged). One that run already
+   *   scored is not held by it: the click queues a new score;
    * - a posting queued in a single-lane run or a free run: that run,
    *   `queued` (free work is never moved to a paid run);
    * - a posting queued in a paid bulk run: moved out of it, unless that run
@@ -590,7 +592,12 @@ export class MatchQueueService {
           posting_id: postingId,
         },
       },
-      select: { posting_id: true, custom_description: true, posting: true },
+      select: {
+        posting_id: true,
+        custom_description: true,
+        match_scored_at: true,
+        posting: true,
+      },
     });
     if (!state) {
       throw jobNotFoundError();
@@ -617,7 +624,13 @@ export class MatchQueueService {
       async (tx) => {
         const active = await this.userState.activeRuns(tx, userId);
         const pending = pendingPostings(active);
-        const holder = pending.get(postingId);
+        const listed = pending.get(postingId);
+        // A running run that already scored the posting holds nothing for
+        // it (the feed shows it as scored), so the click queues a new score.
+        const holder =
+          listed && !scoredByRun(listed, state.match_scored_at)
+            ? listed
+            : undefined;
         if (
           holder &&
           (holder.status === 'running' ||
@@ -637,7 +650,7 @@ export class MatchQueueService {
 
         const free = (await this.userState.freeScoresLeft(userId, tx)) > 0;
         const target = newestCoalescable(active, free);
-        const pendingAfterMove = holder ? pending.size - 1 : pending.size;
+        const pendingAfterMove = listed ? pending.size - 1 : pending.size;
         if (!queueHasRoom(active, pendingAfterMove, target ? 0 : 1, 1)) {
           throw matchQueueFull();
         }

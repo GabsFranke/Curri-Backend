@@ -161,7 +161,15 @@ describe('RunResultsWriter', () => {
     });
 
     describe('jobs merged from several providers', () => {
-      type Held = 'hidden' | 'applied' | 'saved' | 'tailored' | 'scored';
+      type Held =
+        | 'hidden'
+        | 'applied'
+        | 'saved'
+        | 'tailored'
+        | 'scored'
+        // Recorded under run-11 by an earlier call; every other row is
+        // from run-old.
+        | 'in-run-11';
       /** Feed rows the user has: posting id and what each one holds. */
       function userHas(rows: Array<[string, boolean | Held[]]>): void {
         tx.userJobState.findMany.mockImplementation(
@@ -193,6 +201,9 @@ describe('RunResultsWriter', () => {
                           ? 'cv-1'
                           : null,
                         match_scored_at: at('scored'),
+                        last_run_id: held.includes('in-run-11')
+                          ? 'run-11'
+                          : 'run-old',
                       }
                     : { posting_id: id };
                 }),
@@ -341,6 +352,46 @@ describe('RunResultsWriter', () => {
         expect(reset).toEqual([USER, 'run-10', ['aggregator']]);
       });
 
+      it('keeps the copy this run recorded on a tie, even after an older plain row of the other copy', async () => {
+        // The user opened the aggregator copy mid-run (plain row, recorded
+        // under this run); the other copy is a plain row of an older run.
+        userHas([
+          ['kept', []],
+          ['aggregator', ['in-run-11']],
+        ]);
+
+        await writer.recordSearchResults(
+          asTx(),
+          USER,
+          'run-11',
+          ['kept'],
+          foundAt,
+          { kept: ['aggregator'] },
+        );
+
+        const [, ...moved] = tx.$executeRaw.mock.calls[0] as unknown[];
+        expect(moved[2]).toEqual(['aggregator']);
+      });
+
+      it('still prefers a copy that holds more over the one this run recorded', async () => {
+        userHas([
+          ['kept', ['scored']],
+          ['aggregator', ['in-run-11']],
+        ]);
+
+        await writer.recordSearchResults(
+          asTx(),
+          USER,
+          'run-11',
+          ['kept'],
+          foundAt,
+          { kept: ['aggregator'] },
+        );
+
+        const [, ...moved] = tx.$executeRaw.mock.calls[0] as unknown[];
+        expect(moved[2]).toEqual(['kept']);
+      });
+
       it('records the kept posting when the user has none of the copies', async () => {
         userHas([]);
 
@@ -398,6 +449,39 @@ describe('RunResultsWriter', () => {
         'run-3',
         ['p1', 'p2'],
       ]);
+    });
+
+    it('locks only the postings new to the user: a known one needs no lock', async () => {
+      tx.userJobState.findMany.mockResolvedValue([{ posting_id: 'old' }]);
+
+      await writer.recordSearchResults(
+        asTx(),
+        USER,
+        'run-1',
+        ['old', 'new'],
+        foundAt,
+      );
+
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+      expect((tx.$queryRaw.mock.calls[0] as [string[], string[]])[1]).toEqual([
+        'new',
+      ]);
+      expect(tx.userJobState.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({ posting_id: 'new', relevance_rank: 1 }),
+        ],
+        skipDuplicates: true,
+      });
+      const [, ...moved] = tx.$executeRaw.mock.calls[0] as unknown[];
+      expect(moved[2]).toEqual(['old']);
+    });
+
+    it('takes no lock when every posting is known', async () => {
+      tx.userJobState.findMany.mockResolvedValue([{ posting_id: 'old' }]);
+
+      await writer.recordSearchResults(asTx(), USER, 'run-1', ['old'], foundAt);
+
+      expect(tx.$queryRaw).not.toHaveBeenCalled();
     });
 
     it('also resets when every chosen posting was deleted meanwhile', async () => {

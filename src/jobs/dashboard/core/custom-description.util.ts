@@ -10,6 +10,9 @@ import { postingToListing } from '../../shared/postings/posting.mapper';
 /** Shortest description a user may paste for a posting. */
 export const CUSTOM_DESCRIPTION_MIN_CHARS = 200;
 
+/** How much of a description {@link isScorable} reads (80 characters are needed). */
+const EXTRACTABLE_SCAN_CHARS = 2000;
+
 /** Longest description a user may paste (the stored description cap). */
 export const CUSTOM_DESCRIPTION_MAX_CHARS = 12000;
 
@@ -95,8 +98,12 @@ export function isScorable(state: {
   ) {
     return false;
   }
+  // The extractor's minimum is far below this, so the start is enough.
   return hasExtractableDescription({
-    description: state.custom_description ?? state.posting.description,
+    description: (state.custom_description ?? state.posting.description).slice(
+      0,
+      EXTRACTABLE_SCAN_CHARS,
+    ),
   });
 }
 

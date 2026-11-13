@@ -115,6 +115,7 @@ function setup(boards: DueBoard[] = [due('a'), due('b')]) {
     quarantinedBoards: jest.fn().mockResolvedValue([]),
     claim: jest.fn().mockResolvedValue(true),
     releaseClaim: jest.fn().mockResolvedValue(undefined),
+    releaseClaimOutsideLease: jest.fn().mockResolvedValue(undefined),
     storedJobs: jest.fn().mockResolvedValue(new Map()),
     writeBoardRead: jest.fn().mockResolvedValue(written('active')),
     writeBoardFailure: jest.fn().mockResolvedValue(undefined),
@@ -777,7 +778,7 @@ describe('BoardRefresher', () => {
       expect(mockWarn).not.toHaveBeenCalled();
     });
 
-    it('never tries a lost lease again', async () => {
+    it('never tries a lost lease again, and releases the claim outside the lease guard', async () => {
       const { store, refresher } = withQueue();
       store.writeBoardRead.mockRejectedValueOnce(new BoardLeaseLostError());
 
@@ -785,7 +786,31 @@ describe('BoardRefresher', () => {
         refresher.runSite('greenhouse', options()),
       ).rejects.toBeInstanceOf(BoardLeaseLostError);
       expect(store.writeBoardRead).toHaveBeenCalledTimes(1);
+      expect(store.releaseClaimOutsideLease).toHaveBeenCalledWith('id-a');
       expect(mockWarn).not.toHaveBeenCalled();
+    });
+
+    it('releases the claim outside the lease guard when the write fails for a reason that is not the board', async () => {
+      const { store, refresher } = withQueue();
+      const dropped = droppedConnectionError();
+      store.writeBoardRead.mockRejectedValueOnce(dropped);
+
+      await expect(refresher.runSite('greenhouse', options())).rejects.toBe(
+        dropped,
+      );
+      expect(store.releaseClaimOutsideLease).toHaveBeenCalledWith('id-a');
+    });
+
+    it('does not release a claim of a board whose write failed on its own data: that failure is recorded', async () => {
+      const { store, refresher } = setup([due('a')]);
+      store.writeBoardRead.mockRejectedValueOnce(
+        rawQueryError('22021', 'invalid byte sequence'),
+      );
+
+      await refresher.runSite('greenhouse', options());
+
+      expect(store.releaseClaimOutsideLease).not.toHaveBeenCalled();
+      expect(store.writeBoardFailure).toHaveBeenCalled();
     });
 
     it('tells a connection error before any statement from a dropped connection and an expired transaction', () => {
@@ -847,6 +872,25 @@ describe('BoardRefresher', () => {
     expect(summary.ended).toBe('stop time reached');
     expect(store.finishSite).toHaveBeenCalledTimes(1);
     expect(logged(mockLog).at(-1)).toMatch(/\(pass stop time reached\)$/);
+  });
+
+  it('releases the claim outside the lease guard when the guarded release finds the lease lost', async () => {
+    const { store, reader, refresher } = setup([due('a')]);
+    const controller = new AbortController();
+    reader.readBoard.mockImplementationOnce(() => {
+      controller.abort();
+      return Promise.reject(
+        new JobProviderError('greenhouse', 'timeout', 'aborted'),
+      );
+    });
+    store.releaseClaim.mockRejectedValueOnce(new BoardLeaseLostError());
+
+    await refresher.runSite(
+      'greenhouse',
+      options(20 * HOUR, controller.signal),
+    );
+
+    expect(store.releaseClaimOutsideLease).toHaveBeenCalledWith('id-a');
   });
 
   it('stops on abort: releases the board in flight and writes nothing more', async () => {

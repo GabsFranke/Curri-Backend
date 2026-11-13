@@ -64,10 +64,10 @@ export class RunResultsWriter {
    * change between runs) never brings a job back as new.
    *
    * A posting deleted since the search read it (a closed board posting
-   * the board index pruned) is skipped: the postings are first locked
-   * `FOR KEY SHARE` in id order, which keeps them from being deleted until
-   * the transaction ends, and the ids not found are dropped, so the rows
-   * insert without a foreign key error.
+   * the board index pruned) is skipped: the postings new to the user are
+   * first locked `FOR KEY SHARE` in id order, which keeps them from being
+   * deleted until the transaction ends, and the ids not found are dropped,
+   * so the rows insert without a foreign key error.
    *
    * A run may record several times as its sources answer, each call with
    * everything found so far. A job the run recorded under one copy keeps
@@ -97,29 +97,37 @@ export class RunResultsWriter {
       userId,
       [...new Set(postingIds)],
       copies,
+      runId,
     );
     if (chosen.length === 0) {
       await this.leaveRunExcept(tx, userId, runId, []);
       return 0;
     }
-    const stored = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM "user_content"."job_postings"
-      WHERE id = ANY(${chosen}::text[])
-      ORDER BY id
-      FOR KEY SHARE
-    `;
-    const present = new Set(stored.map((row) => row.id));
-    const ids = chosen.filter((id) => present.has(id));
+    // A posting the user already has a row for cannot fail a foreign key
+    // (deleting it deletes the row), so only the new ones are locked.
+    const existing = await tx.userJobState.findMany({
+      where: { auth0_user_id: userId, posting_id: { in: chosen } },
+      select: { posting_id: true },
+    });
+    const known = new Set(existing.map((row) => row.posting_id));
+    const unknown = chosen.filter((id) => !known.has(id));
+    const present = new Set<string>();
+    if (unknown.length > 0) {
+      const stored = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "user_content"."job_postings"
+        WHERE id = ANY(${unknown}::text[])
+        ORDER BY id
+        FOR KEY SHARE
+      `;
+      for (const row of stored) {
+        present.add(row.id);
+      }
+    }
+    const ids = chosen.filter((id) => known.has(id) || present.has(id));
     if (ids.length === 0) {
       await this.leaveRunExcept(tx, userId, runId, []);
       return 0;
     }
-
-    const existing = await tx.userJobState.findMany({
-      where: { auth0_user_id: userId, posting_id: { in: ids } },
-      select: { posting_id: true },
-    });
-    const known = new Set(existing.map((row) => row.posting_id));
 
     const created = await tx.userJobState.createMany({
       data: ids.flatMap((postingId, rank) =>
@@ -193,8 +201,9 @@ export class RunResultsWriter {
    * The posting to record for each found job. A job with merged copies is
    * recorded under the copy whose feed row holds the most (see
    * {@link stateValue}: applied, then saved, then a tailored CV, then a
-   * score, then a plain row; the first of the kept posting and its copies
-   * on a tie), else the kept posting, and skipped when any copy is hidden.
+   * score, then a plain row; on a tie the copy already recorded under
+   * `runId`, then the first of the kept posting and its copies), else the
+   * kept posting, and skipped when any copy is hidden.
    * Jobs without copies are kept as they are. Search runs
    * ({@link recordSearchResults}) and the board import
    * (`BoardImportService.importBoard`) both record through it, so a job
@@ -203,6 +212,7 @@ export class RunResultsWriter {
    *
    * @param ids - the kept postings, in order
    * @param copies - other postings merged into a kept one, by its id
+   * @param runId - the run recording, whose own rows win a tie
    * @returns the posting of each job not skipped, in the order of `ids`,
    *   each once
    */
@@ -211,6 +221,7 @@ export class RunResultsWriter {
     userId: string,
     ids: string[],
     copies: Record<string, string[]>,
+    runId: string,
   ): Promise<string[]> {
     const groups = new Map(
       ids.map((id) => [id, [id, ...(copies[id] ?? [])]] as const),
@@ -231,6 +242,7 @@ export class RunResultsWriter {
         saved_at: true,
         tailored_cv_id: true,
         match_scored_at: true,
+        last_run_id: true,
       },
     });
     const stateOf = new Map(states.map((state) => [state.posting_id, state]));
@@ -243,7 +255,9 @@ export class RunResultsWriter {
         let bestValue = -1;
         for (const copy of group) {
           const state = stateOf.get(copy);
-          const value = state ? stateValue(state) : -1;
+          const value = state
+            ? stateValue(state) * 2 + (state.last_run_id === runId ? 1 : 0)
+            : -1;
           if (value > bestValue) {
             best = copy;
             bestValue = value;
