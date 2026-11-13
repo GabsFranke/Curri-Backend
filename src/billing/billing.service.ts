@@ -80,7 +80,7 @@ export class BillingService {
     // Load billing configuration
     const billingConfig =
       this.configService.get<BillingConfiguration>('billing');
-    this.markupPercentage = billingConfig?.markupPercentage || 20;
+    this.markupPercentage = billingConfig?.markupPercentage ?? 20;
 
     this.logger.log(
       `BillingService initialized with markup: ${this.markupPercentage}%, fallback model: ${this.fallbackModelName}`,

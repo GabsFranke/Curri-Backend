@@ -4,7 +4,6 @@ import { ChatController } from './chat.controller';
 import { DatabaseModule } from '../database/database.module';
 import { AgentStreamingModule } from 'src/agent/agent-streaming/agent-streaming.module';
 import { LoggerModule } from 'src/logger/logger.module';
-import { LangGraphCheckpointerModule } from 'src/agent/services/langgraph-checkpointer.module';
 import { TaskManagementModule } from 'src/task-management/task-management.module';
 
 @Module({
@@ -12,7 +11,6 @@ import { TaskManagementModule } from 'src/task-management/task-management.module
     DatabaseModule,
     LoggerModule,
     forwardRef(() => AgentStreamingModule),
-    LangGraphCheckpointerModule,
     TaskManagementModule,
   ],
   controllers: [ChatController],

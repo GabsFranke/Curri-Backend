@@ -102,9 +102,12 @@ export class TokenUsageExtractorService {
       promptTokens = usage.input_tokens || 0;
       completionTokens = usage.output_tokens || 0;
 
-      // For Anthropic/Bedrock, model name is usually not in usage_metadata
-      // Use fallback which should come from the controller
-      modelName = fallbackModelName || 'unknown';
+      // A Bedrock reply names no model, except one the quota fallback model
+      // stamped. Otherwise the name comes from the caller.
+      modelName =
+        lastMessage.response_metadata?.model_name ||
+        fallbackModelName ||
+        'unknown';
 
       this.logger.debug(
         `Extracted token usage (usage_metadata): input=${promptTokens}, output=${completionTokens}, model=${modelName}`,

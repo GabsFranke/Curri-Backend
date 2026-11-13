@@ -25,3 +25,23 @@ describe('InvokeAgentDto model_group', () => {
     expect(await modelGroupErrors('premium')).toHaveLength(1);
   });
 });
+
+describe('InvokeAgentDto user_message', () => {
+  const errorsFor = async (userMessage: string) =>
+    (
+      await validate(
+        plainToInstance(InvokeAgentDto, {
+          session_id: 'session-1',
+          user_message: userMessage,
+        }),
+      )
+    ).filter((e) => e.property === 'user_message');
+
+  it('accepts a message of 100000 characters', async () => {
+    expect(await errorsFor('a'.repeat(100000))).toHaveLength(0);
+  });
+
+  it('rejects a longer message', async () => {
+    expect(await errorsFor('a'.repeat(100001))).toHaveLength(1);
+  });
+});

@@ -1,4 +1,10 @@
-import { IsNotEmpty, IsString, IsOptional, IsIn } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsString,
+  IsOptional,
+  IsIn,
+  MaxLength,
+} from 'class-validator';
 import { InvokeAgentContextDto } from 'src/agent/dto/invoke-agent-context.dto';
 import {
   THINKING_LEVELS,
@@ -18,6 +24,7 @@ export class InvokeAgentDto {
 
   @IsNotEmpty()
   @IsString()
+  @MaxLength(100000)
   user_message: string;
 
   @IsOptional()

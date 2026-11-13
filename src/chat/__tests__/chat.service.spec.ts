@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ChatService } from '../chat.service';
 import { PrismaService } from '../../database/prisma.service';
 import { LoggerService } from '../../logger/logger.service';
-import { LangGraphCheckpointerService } from '../../agent/services/langgraph-checkpointer.service';
+import { NotFoundException } from '@nestjs/common';
 import { SessionSummaryDto } from '../dto/session-summary.dto';
 
 describe('ChatService', () => {
@@ -37,10 +37,6 @@ describe('ChatService', () => {
             debug: jest.fn(),
           },
         },
-        {
-          provide: LangGraphCheckpointerService,
-          useValue: {},
-        },
       ],
     }).compile();
 
@@ -69,13 +65,11 @@ describe('ChatService', () => {
       (prismaService.chatHistory.groupBy as jest.Mock).mockResolvedValue([
         {
           session_id: 'root1',
-          _min: { timestamp: testDate, content: 'First message' },
           _max: { timestamp: testDate },
           _count: { id: 5 },
         },
         {
           session_id: 'root2',
-          _min: { timestamp: testDate, content: 'Another message' },
           _max: { timestamp: testDate },
           _count: { id: 3 },
         },
@@ -121,7 +115,6 @@ describe('ChatService', () => {
       (prismaService.chatHistory.groupBy as jest.Mock).mockResolvedValue([
         {
           session_id: 'foreign-session',
-          _min: { timestamp: testDate, content: 'hello' },
           _max: { timestamp: testDate },
           _count: { id: 1 },
         },
@@ -146,6 +139,110 @@ describe('ChatService', () => {
         select: { active_context: true, active_context_updated_at: true },
       });
       expect(result.success && result.data[0].activeContext).toBeUndefined();
+    });
+  });
+
+  describe('getSessionsForUser queries', () => {
+    it('reads no message content for the group, and only the column each lookup needs', async () => {
+      const testDate = new Date();
+      (prismaService.chatHistory.findMany as jest.Mock).mockResolvedValue([
+        { session_id: 'root1' },
+      ]);
+      (prismaService.chatSession.findMany as jest.Mock).mockResolvedValue([]);
+      (prismaService.chatHistory.groupBy as jest.Mock).mockResolvedValue([
+        {
+          session_id: 'root1',
+          _max: { timestamp: testDate },
+          _count: { id: 2 },
+        },
+      ]);
+      (prismaService.chatHistory.findFirst as jest.Mock)
+        .mockResolvedValueOnce({ content: 'First message' })
+        .mockResolvedValueOnce({ agent_type: 'curri' });
+      (prismaService.chatSession.findUnique as jest.Mock).mockResolvedValue(
+        null,
+      );
+
+      const result = await chatService.getSessionsForUser('test-user');
+
+      const groupArgs = (prismaService.chatHistory.groupBy as jest.Mock).mock
+        .calls[0][0] as Record<string, unknown>;
+      expect(groupArgs).not.toHaveProperty('_min');
+      const findFirst = prismaService.chatHistory.findFirst as jest.Mock;
+      expect(findFirst.mock.calls[0][0]).toMatchObject({
+        select: { content: true },
+      });
+      expect(findFirst.mock.calls[1][0]).toMatchObject({
+        select: { agent_type: true },
+      });
+      expect(result.success && result.data[0]).toMatchObject({
+        titlePreview: 'First message',
+        lastAgentType: 'curri',
+        messageCount: 2,
+      });
+    });
+  });
+
+  describe('getMessagesWithParent', () => {
+    const session = { id: 'session-1', parent_session_id: null };
+    const row = (n: number) => ({ id: `m${n}`, timestamp: new Date(n) });
+
+    beforeEach(() => {
+      (prismaService.chatSession.findUnique as jest.Mock).mockResolvedValue(
+        session,
+      );
+      (prismaService.chatSession.findMany as jest.Mock).mockResolvedValue([]);
+    });
+
+    it('is a 404 for a session the user does not have', async () => {
+      (prismaService.chatSession.findUnique as jest.Mock).mockResolvedValue(
+        null,
+      );
+
+      const result = await chatService.getMessagesWithParent('user', 'nope');
+
+      expect(!result.success && result.error).toBeInstanceOf(NotFoundException);
+    });
+
+    it('asks the database for the newest rows when a limit is given, and returns them oldest first', async () => {
+      (prismaService.chatHistory.findMany as jest.Mock).mockResolvedValue([
+        row(5),
+        row(4),
+      ]);
+
+      const result = await chatService.getMessagesWithParent(
+        'user',
+        'session-1',
+        2,
+      );
+
+      expect(prismaService.chatHistory.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: 'user', session_id: { in: ['session-1'] } },
+        orderBy: { timestamp: 'desc' },
+        take: 2,
+      });
+      expect(result.success && result.data.map((m) => m.id)).toEqual([
+        'm4',
+        'm5',
+      ]);
+    });
+
+    it('reads every row oldest first without a limit', async () => {
+      (prismaService.chatHistory.findMany as jest.Mock).mockResolvedValue([
+        row(1),
+        row(2),
+      ]);
+
+      const result = await chatService.getMessagesWithParent(
+        'user',
+        'session-1',
+      );
+
+      expect(prismaService.chatHistory.findMany).toHaveBeenCalledWith({
+        where: { auth0_user_id: 'user', session_id: { in: ['session-1'] } },
+        orderBy: { timestamp: 'asc' },
+      });
+      expect(result.success && result.data).toHaveLength(2);
     });
   });
 });

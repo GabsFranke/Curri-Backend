@@ -364,6 +364,9 @@ describe('shared chat event log (real database)', () => {
     await b.log.pollOnce();
 
     expect(dataOf(reader.received)).toEqual(sent);
+
+    advanceClock(4_000);
+    await b.log.pollOnce();
     expect(reader.state.done).toBe(true);
   });
 
@@ -396,7 +399,13 @@ describe('shared chat event log (real database)', () => {
     expect(reader.state.done).toBe(true);
   });
 
-  it('ends a reader of an interrupted task with no event of its own, and a reader of a task that does not exist', async () => {
+  /** Moves the clock the event log reads forward, for the grace after a stop. */
+  function advanceClock(ms: number) {
+    const base = Date.now();
+    jest.spyOn(Date, 'now').mockReturnValue(base + ms);
+  }
+
+  it('ends a reader of an interrupted task after the grace, and a reader of a task that does not exist at once', async () => {
     const a = instance();
     const b = instance();
     const task = await startTask(a);
@@ -412,11 +421,74 @@ describe('shared chat event log (real database)', () => {
     await b.log.pollOnce();
 
     expect(dataOf(reader.received)).toEqual(sent);
-    expect(reader.state.done).toBe(true);
-    expect(reader.state.error).toBeUndefined();
+    expect(reader.state.done).toBe(false);
     expect(missing.received).toHaveLength(0);
     expect(missing.state.done).toBe(true);
     expect(missing.state.error).toBeUndefined();
+
+    advanceClock(4_000);
+    await b.log.pollOnce();
+
+    expect(reader.state.done).toBe(true);
+    expect(reader.state.error).toBeUndefined();
+  });
+
+  it('gives a reader of a stopped run the events the run flushes after the stop, and ends it only after them', async () => {
+    const a = instance();
+    const c = instance();
+    const task = await startTask(a);
+    const before = emit(task, 'e', 2);
+    await a.log.flushOnce();
+    const reader = read(c, task.taskId);
+    await c.log.pollOnce();
+    expect(dataOf(reader.received)).toEqual(before);
+
+    // Another instance writes the stop with no flush of the run's events
+    await client.agentTask.update({
+      where: { id: task.taskId },
+      data: { status: 'cancelled' },
+    });
+    await c.log.pollOnce();
+    expect(reader.state.done).toBe(false);
+
+    // The run sees the stop, and emits its last events through its next flush
+    const after = emit(task, 'stopped', 2);
+    await a.log.flushOnce();
+    advanceClock(4_000);
+    await c.log.pollOnce();
+
+    expect(dataOf(reader.received)).toEqual([...before, ...after]);
+    expect(reader.state.done).toBe(false);
+
+    await c.log.pollOnce();
+    expect(reader.state.done).toBe(true);
+  });
+
+  it('ends a reader of a completed task at once', async () => {
+    const a = instance();
+    const b = instance();
+    const task = await startTask(a);
+    const sent = emit(task, 'e', 2);
+    const reader = read(b, task.taskId);
+
+    await a.service.updateTaskStatus(task.taskId, 'completed');
+    await b.log.pollOnce();
+
+    expect(dataOf(reader.received)).toEqual(sent);
+    expect(reader.state.done).toBe(true);
+  });
+
+  it('ends every reader of a task before the application shuts down', async () => {
+    const a = instance();
+    const b = instance();
+    const task = await startTask(a);
+    const reader = read(b, task.taskId);
+    const second = read(b, task.taskId);
+
+    b.log.beforeApplicationShutdown();
+
+    expect(reader.state.done).toBe(true);
+    expect(second.state.done).toBe(true);
   });
 
   it('inserts once per flush however many tasks have new events', async () => {

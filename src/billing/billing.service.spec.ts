@@ -1486,3 +1486,33 @@ describe('BillingService', () => {
     });
   });
 });
+
+describe('BillingService markup', () => {
+  const serviceWith = (markupPercentage?: number) =>
+    new BillingService(
+      {} as never,
+      {
+        get: (key: string) =>
+          key === 'billing' ? { markupPercentage } : undefined,
+      } as never,
+      { log: jest.fn(), debug: jest.fn(), warn: jest.fn() } as never,
+    );
+  const usage: TokenUsage = {
+    model: 'gpt-4o',
+    promptTokens: 200000,
+    completionTokens: 0,
+  };
+
+  it('prices at cost when the markup is configured as 0', async () => {
+    // The fallback price is 200000 prompt tokens per dollar: $1, 100 cents
+    const cost = await serviceWith(0).calculateCostInCents(usage);
+
+    expect(cost.toNumber()).toBe(100);
+  });
+
+  it('adds 20 percent when no markup is configured', async () => {
+    const cost = await serviceWith(undefined).calculateCostInCents(usage);
+
+    expect(cost.toNumber()).toBe(120);
+  });
+});

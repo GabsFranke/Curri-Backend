@@ -53,4 +53,16 @@ describe('TaskEventLogService timers', () => {
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
     expect(prisma.agentTask.findMany).not.toHaveBeenCalled();
   });
+
+  it('completes every reader on shutdown', () => {
+    const first = jest.fn();
+    const second = jest.fn();
+    service.tail('task-1', 0).subscribe({ complete: first });
+    service.tail('task-2', 0).subscribe({ complete: second });
+
+    service.beforeApplicationShutdown();
+
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+  });
 });

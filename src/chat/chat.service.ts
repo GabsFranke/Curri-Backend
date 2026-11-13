@@ -1,11 +1,12 @@
 import {
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
   HttpException,
 } from '@nestjs/common';
 import { Result, success, failure } from '../common/types/result.type';
 import { PrismaService } from '../database/prisma.service';
-import { ChatHistory, ChatRole, ChatSession, Prisma } from '@prisma/client';
+import { ChatHistory, ChatRole, Prisma } from '@prisma/client';
 import { AddChatMessageDto } from './dto/add-chat-message.dto';
 import { SessionSummaryDto } from './dto/session-summary.dto';
 import { ChatMessageDto } from './dto/chat-message.dto';
@@ -19,9 +20,6 @@ import {
   ToolMessage,
 } from '@langchain/core/messages';
 import { LoggerService } from 'src/logger/logger.service';
-import { LangGraphCheckpointerService } from 'src/agent/services/langgraph-checkpointer.service';
-import { randomUUID } from 'crypto';
-import { buildContextDescription } from 'src/agent/utils/context-description.util';
 
 interface ToolCallMetadata {
   tool_name: string;
@@ -68,7 +66,6 @@ export class ChatService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly logger: LoggerService,
-    private readonly checkpointerService: LangGraphCheckpointerService,
   ) {}
 
   async addMessage(
@@ -286,10 +283,6 @@ export class ChatService {
           auth0_user_id: auth0_user_id,
           session_id: { in: rootSessionIds },
         },
-        _min: {
-          timestamp: true,
-          content: true,
-        },
         _max: {
           timestamp: true,
         },
@@ -321,6 +314,7 @@ export class ChatService {
                   auth0_user_id: auth0_user_id,
                 },
                 orderBy: { timestamp: 'asc' },
+                select: { content: true },
               }),
               this.prisma.chatHistory.findFirst({
                 where: {
@@ -330,6 +324,7 @@ export class ChatService {
                   agent_type: { not: null },
                 },
                 orderBy: { timestamp: 'desc' },
+                select: { agent_type: true },
               }),
               this.prisma.chatSession.findUnique({
                 where: { id: session.session_id, auth0_user_id },
@@ -381,182 +376,6 @@ export class ChatService {
   }
 
   /**
-   * Create a child session linked to a parent session with a summary
-   * This is used for session summarization to maintain conversation continuity
-   * @param auth0UserId User ID
-   * @param parentSessionId Parent session ID to link to
-   * @param summary Summary text to store as first SYSTEM message
-   * @returns The created child session
-   */
-
-  async createChildSession(
-    auth0UserId: string,
-    parentSessionId: string,
-    summary: string,
-  ): Promise<Result<ChatSession, HttpException>> {
-    try {
-      // Wrap all database operations in a transaction for atomicity
-      const childSession = await this.prisma.$transaction(async (tx) => {
-        this.logger.log(
-          `Creating child session for parent ${parentSessionId}, user ${auth0UserId}`,
-        );
-
-        // Get parent session to copy active context
-        const parentSession = await tx.chatSession.findUnique({
-          where: {
-            id: parentSessionId,
-            auth0_user_id: auth0UserId,
-          },
-          select: {
-            active_context: true,
-          },
-        });
-
-        // Create new ChatSession with parent_session_id and inherit active context
-        const newChildSession = await tx.chatSession.create({
-          data: {
-            auth0_user_id: auth0UserId,
-            parent_session_id: parentSessionId,
-            active_context: parentSession?.active_context || Prisma.JsonNull,
-            active_context_updated_at: parentSession?.active_context
-              ? new Date()
-              : null,
-          },
-        });
-
-        this.logger.debug(
-          `Child session created with ID: ${newChildSession.id}, parent: ${parentSessionId}`,
-        );
-
-        // Add summary as first SYSTEM message in the child session
-        await tx.chatHistory.create({
-          data: {
-            auth0_user_id: auth0UserId,
-            session_id: newChildSession.id,
-            role: ChatRole.SYSTEM,
-            content: summary,
-            agent_type: 'summarizer',
-          },
-        });
-
-        this.logger.debug(
-          `Summary message added to child session ${newChildSession.id} (${summary.length} characters)`,
-        );
-
-        // Add active context as a system message if it exists
-        // This ensures context survives summarization
-        if (parentSession?.active_context) {
-          const contextObj = parentSession.active_context as Record<
-            string,
-            unknown
-          >;
-          const contextDescription = buildContextDescription(contextObj);
-
-          await tx.chatHistory.create({
-            data: {
-              auth0_user_id: auth0UserId,
-              session_id: newChildSession.id,
-              role: ChatRole.SYSTEM,
-              content: `[CURRENT CONTEXT] Working context:\n${contextDescription}`,
-              agent_type: null,
-              metadata: {
-                contextChangeEvent: true,
-                context: contextObj as unknown as Prisma.InputJsonValue,
-              },
-            },
-          });
-
-          this.logger.debug(
-            `Context message added to child session ${newChildSession.id}`,
-          );
-        }
-
-        // Mark parent session as summarized
-        const updatedParent = await tx.chatSession.update({
-          where: {
-            id: parentSessionId,
-            auth0_user_id: auth0UserId,
-          },
-          data: {
-            summarized_at: new Date(),
-          },
-        });
-
-        this.logger.log(
-          `Session hierarchy created successfully. Parent: ${parentSessionId} (summarized at ${updatedParent.summarized_at?.toISOString()}), Child: ${newChildSession.id}`,
-        );
-
-        return newChildSession;
-      });
-
-      // Seed the new session with the summary message and context
-      const checkpointer = await this.checkpointerService.getCheckpointer();
-      const summaryMessage = new SystemMessage({ content: summary });
-
-      // Build messages array for checkpoint
-      const checkpointMessages = [summaryMessage];
-
-      // Add context message if it exists
-      if (childSession.active_context) {
-        const contextObj = childSession.active_context as Record<
-          string,
-          unknown
-        >;
-        const contextDescription = buildContextDescription(contextObj);
-        const contextMessage = new SystemMessage({
-          content: `[CURRENT CONTEXT] Working context:\n${contextDescription}`,
-        });
-        checkpointMessages.push(contextMessage);
-      }
-
-      const checkpoint = {
-        v: 1,
-        id: randomUUID(),
-        ts: new Date().toISOString(),
-        channel_values: {
-          messages: checkpointMessages,
-        },
-        channel_versions: {
-          messages: 1,
-        },
-        versions_seen: {
-          messages: {},
-        },
-      };
-
-      await checkpointer.put(
-        {
-          configurable: {
-            thread_id: `curri:${childSession.id}`,
-          },
-        },
-        checkpoint,
-        {
-          source: 'input',
-          step: 0,
-          parents: {},
-        }, // metadata
-        checkpoint.channel_versions,
-      );
-
-      this.logger.log(
-        `Seeded new session ${childSession.id} with summary checkpoint`,
-      );
-
-      return success(childSession);
-    } catch (e: unknown) {
-      const error = e as Error;
-      this.logger.error(
-        `Failed to create child session for parent ${parentSessionId}: ${error.message}`,
-        error.stack,
-      );
-      return failure(
-        new InternalServerErrorException('Could not create child session.'),
-      );
-    }
-  }
-
-  /**
    * Get messages for a session, including all ancestor session messages
    * This provides a complete conversation view across summarization boundaries
    * Traverses the entire parent hierarchy up to the root session
@@ -578,7 +397,7 @@ export class ChatService {
       });
 
       if (!currentSession) {
-        return failure(new InternalServerErrorException('Session not found.'));
+        return failure(new NotFoundException('Session not found.'));
       }
 
       while (currentSession.parent_session_id) {
@@ -618,24 +437,26 @@ export class ChatService {
         `Full session hierarchy for root ${rootSessionId}: ${Array.from(allSessionIds).join(', ')}`,
       );
 
-      // 3. Fetch all messages from all sessions in the hierarchy
-      let allMessages = await this.prisma.chatHistory.findMany({
+      // 3. Fetch the messages of all sessions in the hierarchy. With a limit,
+      // the database returns only the newest rows, which are put back in order.
+      const messageQuery = {
         where: {
           auth0_user_id: auth0UserId,
           session_id: { in: Array.from(allSessionIds) },
         },
-        orderBy: {
-          timestamp: 'asc',
-        },
-      });
-
-      // 4. Apply limit if specified
-      if (limit && allMessages.length > limit) {
-        allMessages = allMessages.slice(-limit);
-        this.logger.debug(
-          `Applied limit of ${limit}, returning ${allMessages.length} messages`,
-        );
-      }
+      };
+      const allMessages = limit
+        ? (
+            await this.prisma.chatHistory.findMany({
+              ...messageQuery,
+              orderBy: { timestamp: 'desc' },
+              take: limit,
+            })
+          ).reverse()
+        : await this.prisma.chatHistory.findMany({
+            ...messageQuery,
+            orderBy: { timestamp: 'asc' },
+          });
 
       this.logger.debug(
         `Returning ${allMessages.length} total messages for session hierarchy starting at ${sessionId}`,

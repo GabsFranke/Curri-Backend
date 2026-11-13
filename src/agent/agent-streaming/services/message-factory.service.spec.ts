@@ -71,3 +71,22 @@ describe('MessageFactoryService extra metadata', () => {
     expect(plain.metadata).not.toHaveProperty('status');
   });
 });
+
+describe('MessageFactoryService tool call rows', () => {
+  it('stores the arguments once, as tool_input', () => {
+    const args = { path: '/a.html', content: 'x' };
+    const row = new MessageFactoryService().createToolCallMessage(
+      'u',
+      's',
+      'curri',
+      { id: 'c1', name: 'write_file', args },
+    );
+
+    expect(row.metadata).toMatchObject({
+      tool_name: 'write_file',
+      tool_input: args,
+      tool_call_id: 'c1',
+    });
+    expect(row.metadata).not.toHaveProperty('tool_call');
+  });
+});

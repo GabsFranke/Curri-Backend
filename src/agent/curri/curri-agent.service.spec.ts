@@ -698,6 +698,57 @@ describe('CurriAgentService', () => {
       expect(onModelFallback).toHaveBeenCalledWith('primary-id', 'fallback-id');
     });
 
+    it('stamps the name of the fallback model on the reply it streams', async () => {
+      const primary = fakeModel()
+        .respond(throttled())
+        .respond(throttled())
+        .respond(throttled())
+        .respond(throttled());
+      Object.assign(primary, { model: 'primary-id' });
+      const fallback = fakeModel().respond(new AIMessage('From fallback'));
+      // Like a Bedrock model, the tools are bound onto the model itself
+      Object.assign(fallback, {
+        model: 'fallback-id',
+        bindTools: () => fallback.withConfig({}),
+      });
+      const { service, llmProxyService } = build(primary);
+      llmProxyService.getFallbackChatModel.mockReturnValue(fallback);
+      llmProxyService.handleQuotaError.mockReturnValue({
+        shouldFallback: true,
+        fallbackProvider: 'gemini',
+      });
+      const agent = await service.createAgent(options);
+      const realSetTimeout = setTimeout;
+      jest.useFakeTimers();
+      const metas: unknown[] = [];
+      try {
+        const run = (await agent.streamEvents(
+          { messages: [new HumanMessage('hi')] },
+          { ...config, version: 'v3' },
+        )) as unknown as {
+          messages: AsyncIterable<{ output: PromiseLike<AIMessage> }>;
+          output: PromiseLike<unknown>;
+        };
+        let settled = false;
+        const reading = (async () => {
+          for await (const message of run.messages) {
+            const out = await message.output;
+            metas.push(out.response_metadata);
+          }
+        })().finally(() => (settled = true));
+        for (let i = 0; i < 300 && !settled; i++) {
+          await jest.advanceTimersByTimeAsync(5_000);
+          await new Promise((resolve) => realSetTimeout(resolve, 10));
+        }
+        await reading;
+      } finally {
+        jest.useRealTimers();
+      }
+      expect(metas).toEqual([
+        expect.objectContaining({ model_name: 'fallback-id' }),
+      ]);
+    });
+
     it('reports nothing when the primary model answers', async () => {
       const primary = fakeModel().respond(new AIMessage('Hello'));
       const fallback = fakeModel().respond(new AIMessage('Unused'));
