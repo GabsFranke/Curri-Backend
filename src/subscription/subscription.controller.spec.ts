@@ -53,7 +53,10 @@ function setup() {
   };
   const configService = { get: jest.fn().mockReturnValue(lemonSqueezyConfig) };
   const lemonSqueezyService = {
-    updateSubscriptionPlan: jest.fn().mockResolvedValue(undefined),
+    // Lemon Squeezy applies the variant it is asked for
+    updateSubscriptionPlan: jest.fn((_id: string, variantId: string) =>
+      Promise.resolve({ attributes: { variant_id: Number(variantId) } }),
+    ),
     createSubscriptionCheckout: jest
       .fn()
       .mockResolvedValue({ checkoutId: 'c1', checkoutUrl: 'https://pay' }),
@@ -149,6 +152,18 @@ describe('SubscriptionController update-plan', () => {
       BadRequestException,
     );
     expect(lemonSqueezyService.updateSubscriptionPlan).not.toHaveBeenCalled();
+    expect(prisma.subscription.update).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 and writes nothing when Lemon Squeezy returns another plan', async () => {
+    const { prisma, lemonSqueezyService, updatePlan } = setup();
+    lemonSqueezyService.updateSubscriptionPlan.mockResolvedValue({
+      attributes: { variant_id: Number(BASIC_VARIANT) },
+    });
+
+    await expect(updatePlan(STANDARD_VARIANT)).rejects.toThrow(
+      ConflictException,
+    );
     expect(prisma.subscription.update).not.toHaveBeenCalled();
   });
 

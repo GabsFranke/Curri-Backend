@@ -288,10 +288,15 @@ Action Required: Monitor for repeated failures`,
       currentInterval !== newTierConfig.billingIntervalMonths;
 
     // Update Lemon Squeezy (source of truth)
-    await this.lemonSqueezyService.updateSubscriptionPlan(
+    const updated = await this.lemonSqueezyService.updateSubscriptionPlan(
       subscription.subscription_id,
       dto.newVariantId,
     );
+    if (updated.attributes.variant_id.toString() !== dto.newVariantId) {
+      throw new ConflictException(
+        'Lemon Squeezy did not change the plan. Please try again.',
+      );
+    }
 
     // Update local DB immediately (don't wait for webhook). The credits arrive
     // with the payment webhook. The plan change also resumes a cancelled plan.

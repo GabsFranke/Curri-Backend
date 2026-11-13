@@ -6,6 +6,7 @@ import {
   getSubscription,
   updateSubscription,
   cancelSubscription as lsCancel,
+  type Subscription,
 } from '@lemonsqueezy/lemonsqueezy.js';
 import { LemonSqueezyConfiguration } from '../config/lemon-squeezy.config';
 import { LemonSqueezyWebhookEvent } from './types/webhook-events';
@@ -200,7 +201,7 @@ export class LemonSqueezyService {
   async updateSubscriptionPlan(
     subscriptionId: string,
     newVariantId: string,
-  ): Promise<unknown> {
+  ): Promise<Subscription['data']> {
     try {
       this.logger.log(
         `Updating subscription ${subscriptionId} to variant ${newVariantId}`,
@@ -226,6 +227,29 @@ export class LemonSqueezyService {
     } catch (error) {
       this.logger.error(
         `Failed to update subscription ${subscriptionId} plan`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Read a subscription as Lemon Squeezy has it now
+   */
+  async getSubscription(subscriptionId: string): Promise<Subscription['data']> {
+    try {
+      const response = await this.retryWithBackoff(async () => {
+        return await getSubscription(subscriptionId);
+      });
+
+      if (response.error || !response.data) {
+        throw response.error || new Error('Failed to get subscription details');
+      }
+
+      return response.data.data;
+    } catch (error) {
+      this.logger.error(
+        `Failed to get subscription ${subscriptionId}`,
         error instanceof Error ? error.stack : String(error),
       );
       throw error;

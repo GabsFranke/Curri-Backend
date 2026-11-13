@@ -620,7 +620,7 @@ export class LemonSqueezyWebhookController {
         plan_id: variantId,
         tier,
         status: mappedStatus,
-        current_period_start: new Date(),
+        current_period_start: new Date(createdAt),
         current_period_end: renewsAt ? new Date(renewsAt) : new Date(),
         cancel_at_period_end: false,
         current_period_credits_cents: new Decimal(0),
@@ -1030,13 +1030,17 @@ export class LemonSqueezyWebhookController {
     if (!config) {
       throw new Error('Lemon Squeezy configuration not found');
     }
+    // The plan Lemon Squeezy reports: our row can still hold the old plan when
+    // this payment is processed before the plan update (a change made in the
+    // customer portal, say)
+    const current =
+      await this.lemonSqueezyService.getSubscription(subscriptionId);
+    const variantId = current.attributes.variant_id.toString();
     const variantConfig = config.subscriptionVariants.find(
-      (v) => v.variantId === subscription.plan_id,
+      (v) => v.variantId === variantId,
     );
     if (!variantConfig) {
-      throw new Error(
-        `Unknown subscription variant ID: ${subscription.plan_id}`,
-      );
+      throw new Error(`Unknown subscription variant ID: ${variantId}`);
     }
 
     const credits = Math.round(
@@ -1106,6 +1110,15 @@ export class LemonSqueezyWebhookController {
     this.logger.error(
       `Processing subscription_payment_failed: Subscription ${invoiceSubscriptionId}`,
     );
+
+    // A failed upgrade charge leaves the plan the user already paid for as it
+    // was: their credits stay, and any status change comes from subscription_updated
+    if (event.data.attributes.billing_reason === 'updated') {
+      this.logger.log(
+        `Plan change payment failed for subscription ${invoiceSubscriptionId}, keeping the subscription credits`,
+      );
+      return;
+    }
 
     // Look up subscription to get auth0UserId
     const subscription = await this.prisma.subscription.findFirst({

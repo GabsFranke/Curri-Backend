@@ -16,7 +16,9 @@ describe('LemonSqueezyService updateSubscriptionPlan', () => {
 
   beforeEach(() => {
     updateMock.mockReset();
-    updateMock.mockResolvedValue({ data: { data: { id: '1' } } });
+    updateMock.mockResolvedValue({
+      data: { data: { id: '1', attributes: { variant_id: 2372445 } } },
+    });
     service = new LemonSqueezyService({
       get: () => ({ apiKey: 'key', storeId: '1' }),
     } as unknown as ConfigService);

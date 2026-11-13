@@ -195,6 +195,13 @@ function setup() {
   const lemonSqueezyService = {
     verifyWebhookSignature: jest.fn().mockReturnValue(true),
     unmarshalWebhook: jest.fn((rawBody: string) => JSON.parse(rawBody)),
+    // Lemon Squeezy agrees with our row unless a test says otherwise
+    getSubscription: jest.fn(async () => {
+      const row = (await prisma.subscription.findFirst({
+        where: { subscription_id: SUBSCRIPTION_ID },
+      })) as { plan_id: string };
+      return { attributes: { variant_id: Number(row.plan_id) } };
+    }),
   };
   const configService = { get: jest.fn().mockReturnValue(lemonSqueezyConfig) };
   const controller = new LemonSqueezyWebhookController(
@@ -214,6 +221,7 @@ function setup() {
   return {
     prisma,
     billingService,
+    lemonSqueezyService,
     handlers,
     deliver,
     processedEvents,
@@ -900,6 +908,22 @@ describe('LemonSqueezyWebhookController subscription credits', () => {
     });
   });
 
+  it('keeps the credits and the status when an upgrade charge fails', async () => {
+    const { prisma, billingService, deliver } = setup();
+    const body = paymentFailedEvent();
+
+    await deliver({
+      ...body,
+      data: {
+        ...body.data,
+        attributes: { ...body.data.attributes, billing_reason: 'updated' },
+      },
+    });
+
+    expect(billingService.clearSubscriptionCredits).not.toHaveBeenCalled();
+    expect(prisma.subscription.updateMany).not.toHaveBeenCalled();
+  });
+
   it('keeps the credits when a payment fails while the user has another live subscription', async () => {
     const { prisma, billingService, deliver } = setup();
     prisma.subscription.findFirst.mockImplementation(
@@ -1022,6 +1046,21 @@ describe('LemonSqueezyWebhookController plan change payments', () => {
     await deliver(planChange());
 
     expect(billingService.addBalance.mock.calls[0][1]).toBe(1000);
+  });
+
+  it('prices the credits from the plan Lemon Squeezy reports when our row is older', async () => {
+    const { billingService, lemonSqueezyService, deliver } = setup();
+    // The default row is still on BASIC; Lemon Squeezy has moved to PREMIUM
+    lemonSqueezyService.getSubscription.mockResolvedValue({
+      attributes: { variant_id: Number(PREMIUM_VARIANT) },
+    });
+
+    await deliver(planChange());
+
+    expect(lemonSqueezyService.getSubscription).toHaveBeenCalledWith(
+      SUBSCRIPTION_ID,
+    );
+    expect(billingService.addBalance.mock.calls[0][1]).toBe(1100);
   });
 
   it('grants nothing for a zero or negative amount', async () => {
@@ -1412,6 +1451,24 @@ describe('LemonSqueezyWebhookController refunds', () => {
 });
 
 describe('LemonSqueezyWebhookController subscription_created retry', () => {
+  it('starts the period at the time Lemon Squeezy created the subscription', async () => {
+    const { prisma, deliver } = setup();
+
+    await deliver(
+      subscriptionEvent('subscription_created', {
+        created_at: '2026-10-01T08:30:00.000Z',
+      }),
+    );
+
+    expect(prisma.subscription.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          current_period_start: new Date('2026-10-01T08:30:00.000Z'),
+        }),
+      }),
+    );
+  });
+
   it('does not fail when the subscription row already exists', async () => {
     const { prisma, billingService, deliver } = setup();
     const body = subscriptionEvent('subscription_created');
