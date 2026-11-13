@@ -227,28 +227,33 @@ async function bootstrap() {
     prefix: '/static/',
   });
 
-  // Swagger (OpenAPI) setup
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Curri API')
-    .setDescription('API documentation for the Curri application backend.')
-    .setVersion('1.0') // Corresponds to v1 in /api/v1
-    .addTag('api', 'Main API endpoints')
-    .addBearerAuth() // If you use Bearer token authentication
-    .build();
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup(`${globalPrefix}/docs`, app, document, {
-    jsonDocumentUrl: `${globalPrefix}/docs/json`,
-    yamlDocumentUrl: `${globalPrefix}/docs/yaml`,
-  });
+  // Swagger (OpenAPI) docs list every route: served outside production only
+  const serveDocs = process.env.NODE_ENV !== 'production';
+  if (serveDocs) {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle('Curri API')
+      .setDescription('API documentation for the Curri application backend.')
+      .setVersion('1.0') // Corresponds to v1 in /api/v1
+      .addTag('api', 'Main API endpoints')
+      .addBearerAuth() // If you use Bearer token authentication
+      .build();
+    const document = SwaggerModule.createDocument(app, swaggerConfig);
+    SwaggerModule.setup(`${globalPrefix}/docs`, app, document, {
+      jsonDocumentUrl: `${globalPrefix}/docs/json`,
+      yamlDocumentUrl: `${globalPrefix}/docs/yaml`,
+    });
+  }
 
   await app.listen(port);
   logger.setContext('Main');
   logger.log(
     `🚀 Application is running on: http://localhost:${port}/${globalPrefix}`,
   );
-  logger.log(
-    `📄 Swagger UI is available on: http://localhost:${port}/${globalPrefix}/docs`,
-  );
+  if (serveDocs) {
+    logger.log(
+      `📄 Swagger UI is available on: http://localhost:${port}/${globalPrefix}/docs`,
+    );
+  }
 }
 
 bootstrap().catch((error) => {

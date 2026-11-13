@@ -238,6 +238,18 @@ describe('Users Integration Tests', () => {
     });
   });
 
+  describe('Consent', () => {
+    it('answers accept-consent with a message and no success key', async () => {
+      jest.spyOn(service, 'recordConsent').mockResolvedValue(undefined);
+
+      const result = await controller.acceptConsent({
+        user: { auth0_user_id: auth0UserId },
+      });
+
+      expect(result).toEqual({ message: 'Consent recorded successfully' });
+    });
+  });
+
   describe('Tutorial Analytics Tracking', () => {
     it('should create a tutorial event', async () => {
       const eventDto: CreateTutorialEventDto = {

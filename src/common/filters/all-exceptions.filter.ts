@@ -47,11 +47,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
       exception instanceof Error ? exception.stack : JSON.stringify(exception);
 
     const requestUrl: string = httpAdapter.getRequestUrl(request) as string;
-    // Log the error (replace console.log with Winston logger)
-    this.logger.error(
-      `HTTP Status: ${httpStatus} Error Message: ${loggedMessage} Path: ${requestUrl}`,
-      errorDetails, // Include stack trace or full error object
-    );
+    // The same ids the client sees (X-Request-Id) and the account, so a
+    // reported failure finds its log line
+    const requestId = response.getHeader('X-Request-Id');
+    const logged = {
+      message: `HTTP Status: ${httpStatus} Error Message: ${loggedMessage} Path: ${requestUrl}`,
+      userId: request.user?.auth0_user_id,
+      requestId: typeof requestId === 'string' ? requestId : undefined,
+    };
+    // A refused request is the client's doing: a warning without a stack
+    if (httpStatus < 500) {
+      this.logger.warn(logged);
+    } else {
+      this.logger.error(logged, errorDetails);
+    }
 
     const responseBody = {
       statusCode: httpStatus,

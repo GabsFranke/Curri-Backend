@@ -28,6 +28,7 @@ interface JwtPayload {
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   private readonly emailClaimName: string;
+  private readonly emailVerifiedClaimName: string;
 
   constructor(
     private configService: ConfigService,
@@ -67,7 +68,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           const tokenParts = rawJwtToken.split('.');
           if (tokenParts.length < 2) {
             this.logger.error(
-              `Invalid JWT token format. Token: ${rawJwtToken}`,
+              `Invalid JWT token format (length ${rawJwtToken.length}).`,
             );
             const err = new UnauthorizedException('Invalid token format.');
             return done(err, undefined);
@@ -84,11 +85,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           kid = parsedHeader.kid;
         } catch (e) {
           this.logger.error(
-            'Failed to decode JWT header or parse it to get KID.',
+            `Failed to decode JWT header or parse it to get KID (token length ${rawJwtToken.length}).`,
             e instanceof Error ? e.stack : String(e),
-          );
-          this.logger.error(
-            `Problematic rawJwtToken for header decoding was: ${rawJwtToken}`,
           );
           const err = new UnauthorizedException(
             'Failed to decode JWT header or parse it.',
@@ -121,9 +119,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
               `Error retrieving signing key for KID ${kid}: ${errorMessage}`,
               errorStack,
             );
-            const passportError = new UnauthorizedException(
-              `Error retrieving signing key: ${errorMessage}`,
-            );
+            const passportError = new UnauthorizedException('Invalid token.');
             done(passportError, undefined);
           });
       },
@@ -136,6 +132,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // Set the email claim name based on the API namespace
     // Must be after super() call since we're accessing 'this'
     this.emailClaimName = `${apiNamespace}/email`;
+    this.emailVerifiedClaimName = `${apiNamespace}/email_verified`;
 
     this.logger.log('Initialized.');
     // this.logger.debug(`Configured Issuer URL: ${issuerUrl}`);
@@ -152,7 +149,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (typeof sub !== 'string' || !sub) {
       this.logger.error(
-        `'sub' (subject) claim is missing or not a string in the token. Payload: ${JSON.stringify(payload)}`,
+        `'sub' (subject) claim is missing or not a string in the token.`,
       );
       throw new UnauthorizedException(
         'Subject claim (sub) is missing or invalid in token.',
@@ -161,16 +158,21 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (typeof emailFromClaim !== 'string' || !emailFromClaim) {
       this.logger.error(
-        `Email custom claim ("${this.emailClaimName}") is missing, not a string, or undefined in the access token for sub: ${sub}. ` +
-          `Ensure Auth0 Action is configured correctly and deployed to the Login flow. ` +
-          `Payload received: ${JSON.stringify(payload)}`,
+        `Email custom claim ("${this.emailClaimName}") is missing or not a string in the access token for sub: ${sub}. ` +
+          `Ensure Auth0 Action is configured correctly and deployed to the Login flow.`,
       );
-      throw new UnauthorizedException(
-        `User email not found in token via claim "${this.emailClaimName}". Ensure your Auth0 Action for adding custom claims is working.`,
-      );
+      throw new UnauthorizedException('User email not found in token.');
     }
 
-    const user = await this.usersService.findOrCreate(sub, emailFromClaim);
+    // Only a claim that is exactly true counts: a missing claim, a string or
+    // anything else is "not verified"
+    const emailVerified = payload[this.emailVerifiedClaimName] === true;
+
+    const user = await this.usersService.findOrCreate(
+      sub,
+      emailFromClaim,
+      emailVerified,
+    );
 
     if (!user) {
       this.logger.warn(

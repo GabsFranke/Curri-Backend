@@ -59,17 +59,20 @@ export class IdempotencyHelper {
    * @param subscriptionId Lemon Squeezy subscription ID
    * @param fromTier Previous tier
    * @param toTier New tier
-   * @returns Idempotency key in format: subscription:{subscriptionId}:tier_change:{fromTier}:{toTier}
+   * @param periodStart Start of the billing period the change happens in
+   * @returns Idempotency key in format: subscription:{subscriptionId}:tier_change:{fromTier}:{toTier}:{periodStart}
    */
   static forTierChange(
     subscriptionId: string,
     fromTier: string,
     toTier: string,
+    periodStart: Date,
   ): string {
     return this.generateKey({
       eventType: 'subscription',
       resourceId: subscriptionId,
       operation: `tier_change:${fromTier}:${toTier}`,
+      timestamp: periodStart.toISOString(),
     });
   }
 }

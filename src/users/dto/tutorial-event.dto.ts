@@ -1,4 +1,10 @@
-import { IsString, IsEnum, IsOptional, IsObject } from 'class-validator';
+import {
+  IsString,
+  IsEnum,
+  IsOptional,
+  IsObject,
+  MaxLength,
+} from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export enum TutorialEventType {
@@ -23,6 +29,7 @@ export class CreateTutorialEventDto {
     example: 'needs_credits',
   })
   @IsString()
+  @MaxLength(100)
   step: string;
 
   @ApiProperty({

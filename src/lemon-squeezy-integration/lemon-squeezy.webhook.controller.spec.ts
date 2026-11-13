@@ -19,6 +19,7 @@ const ONE_TIME_VARIANT = '200';
 const UPGRADE_VARIANT = '101';
 const PLAN_CREDITS = 1000;
 const UPGRADE_CREDITS = 3000;
+const PERIOD_START = new Date('2026-11-01T00:00:00.000Z');
 
 const lemonSqueezyConfig = {
   subscriptionVariants: [
@@ -116,7 +117,12 @@ function setup() {
         }): Promise<Record<string, unknown> | null> =>
           Promise.resolve(
             typeof where.subscription_id === 'string'
-              ? { auth0_user_id: USER_ID, plan_id: SUB_VARIANT, tier: 'BASIC' }
+              ? {
+                  auth0_user_id: USER_ID,
+                  plan_id: SUB_VARIANT,
+                  tier: 'BASIC',
+                  current_period_start: PERIOD_START,
+                }
               : null,
           ),
       ),
@@ -305,6 +311,14 @@ const invoiceEvent = (billingReason: string, createdAt: string) => ({
       created_at: createdAt,
       updated_at: createdAt,
     },
+  },
+});
+
+const paymentFailedEvent = () => ({
+  ...invoiceEvent('renewal', '2026-12-01T00:00:00.000Z'),
+  meta: {
+    event_name: 'subscription_payment_failed',
+    custom_data: { auth0_user_id: USER_ID },
   },
 });
 
@@ -504,7 +518,7 @@ describe('LemonSqueezyWebhookController subscription_updated upgrade', () => {
       USER_ID,
       UPGRADE_CREDITS,
       expect.objectContaining({
-        idempotencyKey: `subscription:${SUBSCRIPTION_ID}:tier_change:BASIC:STANDARD`,
+        idempotencyKey: `subscription:${SUBSCRIPTION_ID}:tier_change:BASIC:STANDARD:${PERIOD_START.toISOString()}`,
       }),
     );
   });
@@ -546,6 +560,7 @@ describe('LemonSqueezyWebhookController upgrade after an in-app plan change', ()
       'BASIC',
       'STANDARD',
       UPGRADE_CREDITS,
+      PERIOD_START,
     );
 
     await deliver(
@@ -755,6 +770,83 @@ describe('LemonSqueezyWebhookController subscription credits', () => {
     });
   });
 
+  it('moves the period start forward on a renewal, never back', async () => {
+    const { prisma, deliver } = setup();
+
+    await deliver(invoiceEvent('renewal', '2026-12-01T00:00:00.000Z'));
+
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+      where: {
+        subscription_id: SUBSCRIPTION_ID,
+        current_period_start: { lt: new Date('2026-12-01T00:00:00.000Z') },
+      },
+      data: { current_period_start: new Date('2026-12-01T00:00:00.000Z') },
+    });
+  });
+
+  it('does not grant credits for a recovered payment that is not a renewal', async () => {
+    const { prisma, billingService, deliver } = setup();
+
+    await deliver({
+      ...invoiceEvent('updated', '2026-12-01T00:00:00.000Z'),
+      meta: {
+        event_name: 'subscription_payment_recovered',
+        custom_data: { auth0_user_id: USER_ID },
+      },
+    });
+
+    expect(billingService.renewSubscriptionCredits).not.toHaveBeenCalled();
+    // The subscription still returns to ACTIVE
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+      where: { subscription_id: SUBSCRIPTION_ID },
+      data: { status: 'ACTIVE' },
+    });
+  });
+
+  it('clears the subscription credits when the only subscription fails to pay', async () => {
+    const { prisma, billingService, deliver } = setup();
+
+    await deliver(paymentFailedEvent());
+
+    expect(billingService.clearSubscriptionCredits).toHaveBeenCalledWith(
+      USER_ID,
+      SUBSCRIPTION_ID,
+    );
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+      where: { subscription_id: SUBSCRIPTION_ID },
+      data: { status: 'PASTDUE' },
+    });
+  });
+
+  it('keeps the credits when a payment fails while the user has another live subscription', async () => {
+    const { prisma, billingService, deliver } = setup();
+    prisma.subscription.findFirst.mockImplementation(
+      ({ where }: { where: { subscription_id: unknown } }) =>
+        Promise.resolve(
+          typeof where.subscription_id === 'string'
+            ? { auth0_user_id: USER_ID }
+            : { subscription_id: 'sub-2' },
+        ),
+    );
+
+    await deliver(paymentFailedEvent());
+
+    expect(prisma.subscription.findFirst).toHaveBeenCalledWith({
+      where: {
+        auth0_user_id: USER_ID,
+        subscription_id: { not: SUBSCRIPTION_ID },
+        status: { in: ['ACTIVE', 'TRIALING', 'PASTDUE'] },
+      },
+      select: { subscription_id: true },
+    });
+    expect(billingService.clearSubscriptionCredits).not.toHaveBeenCalled();
+    // The failing subscription itself is still marked past due
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+      where: { subscription_id: SUBSCRIPTION_ID },
+      data: { status: 'PASTDUE' },
+    });
+  });
+
   it('grants the first period once, from subscription_created', async () => {
     const { billingService, deliver } = setup();
 
@@ -870,6 +962,41 @@ describe('LemonSqueezyWebhookController refunds', () => {
       },
       select: { amount_cents: true },
     });
+  });
+
+  it('refunds the first order of a subscription whose plan has changed since', async () => {
+    const { prisma, billingService, deliver } = setup();
+    // plan_id now holds the new plan, so the first order's variant matches
+    // nothing and the user's latest subscription is the one
+    prisma.subscription.findFirst.mockImplementation(
+      ({ where }: { where: Record<string, unknown> }) => {
+        if (where.subscription_id !== undefined) {
+          return Promise.resolve({
+            auth0_user_id: USER_ID,
+            plan_id: UPGRADE_VARIANT,
+          });
+        }
+        return Promise.resolve(
+          where.plan_id === undefined
+            ? { subscription_id: SUBSCRIPTION_ID }
+            : null,
+        );
+      },
+    );
+
+    await deliver(
+      orderEvent(
+        'order_refunded',
+        '2026-11-02T00:00:00.000Z',
+        500,
+        SUB_VARIANT,
+      ),
+    );
+
+    expect(billingService.refundBalance).toHaveBeenCalledTimes(1);
+    expect(
+      billingService.refundBalance.mock.calls[0][2].lemonSqueezySubscriptionId,
+    ).toBe(SUBSCRIPTION_ID);
   });
 
   it('finds the subscription of a refunded order by the user and variant', async () => {

@@ -326,23 +326,87 @@ describe('SubscriptionService', () => {
   });
 
   describe('handleTierChange', () => {
-    it('grants the new tier credits on an upgrade, keyed by subscription and tiers', async () => {
-      await service.handleTierChange('auth0|1', 'sub-1', 'BASIC', 'PRO', 2500);
+    const periodStart = new Date('2026-11-01T00:00:00.000Z');
+    const nextPeriodStart = new Date('2026-12-01T00:00:00.000Z');
+
+    it('grants the new tier credits on an upgrade, keyed by subscription, tiers and period', async () => {
+      await service.handleTierChange(
+        'auth0|1',
+        'sub-1',
+        'BASIC',
+        'PRO',
+        2500,
+        periodStart,
+      );
 
       expect(mockBillingService.addBalance).toHaveBeenCalledWith(
         'auth0|1',
         2500,
         expect.objectContaining({
-          description: 'Subscription upgrade to PRO - Prorated credits',
+          description:
+            'Subscription upgrade to PRO - Prorated credits - 2026-11-01T00:00:00.000Z',
           lemonSqueezySubscriptionId: 'sub-1',
-          idempotencyKey: 'subscription:sub-1:tier_change:BASIC:PRO',
+          idempotencyKey:
+            'subscription:sub-1:tier_change:BASIC:PRO:2026-11-01T00:00:00.000Z',
         }),
       );
     });
 
+    it('keys an upgrade to the same tier in a later period differently', async () => {
+      await service.handleTierChange(
+        'auth0|1',
+        'sub-1',
+        'BASIC',
+        'PRO',
+        2500,
+        periodStart,
+      );
+      await service.handleTierChange(
+        'auth0|1',
+        'sub-1',
+        'BASIC',
+        'PRO',
+        2500,
+        nextPeriodStart,
+      );
+      await service.handleTierChange(
+        'auth0|1',
+        'sub-1',
+        'BASIC',
+        'PRO',
+        2500,
+        periodStart,
+      );
+
+      const calls = mockBillingService.addBalance.mock.calls as [
+        string,
+        number,
+        { idempotencyKey: string; description: string },
+      ][];
+      expect(calls[0][2].idempotencyKey).not.toBe(calls[1][2].idempotencyKey);
+      expect(calls[0][2].description).not.toBe(calls[1][2].description);
+      // The same period gives the same key and description again
+      expect(calls[2][2].idempotencyKey).toBe(calls[0][2].idempotencyKey);
+      expect(calls[2][2].description).toBe(calls[0][2].description);
+    });
+
     it('grants nothing on a downgrade or an unchanged tier', async () => {
-      await service.handleTierChange('auth0|1', 'sub-1', 'PRO', 'BASIC', 300);
-      await service.handleTierChange('auth0|1', 'sub-1', 'BASIC', 'BASIC', 300);
+      await service.handleTierChange(
+        'auth0|1',
+        'sub-1',
+        'PRO',
+        'BASIC',
+        300,
+        periodStart,
+      );
+      await service.handleTierChange(
+        'auth0|1',
+        'sub-1',
+        'BASIC',
+        'BASIC',
+        300,
+        periodStart,
+      );
 
       expect(mockBillingService.addBalance).not.toHaveBeenCalled();
     });

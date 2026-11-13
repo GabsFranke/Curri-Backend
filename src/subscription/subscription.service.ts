@@ -204,9 +204,10 @@ export class SubscriptionService {
 
   /**
    * Handle a tier change (upgrade or downgrade). An upgrade grants the new
-   * tier's credits once: the key names the subscription and the two tiers, so
-   * the in-app plan change and the Lemon Squeezy webhook for it cannot both
-   * grant.
+   * tier's credits once per billing period: the key names the subscription,
+   * the two tiers and the period start, so the in-app plan change and the
+   * Lemon Squeezy webhook for it cannot both grant, while a later period's
+   * upgrade to the same tier does grant.
    */
   async handleTierChange(
     auth0UserId: string,
@@ -214,6 +215,7 @@ export class SubscriptionService {
     oldTier: SubscriptionTier,
     newTier: SubscriptionTier,
     newCreditsCents: number,
+    periodStart: Date,
   ): Promise<void> {
     const tierOrder: SubscriptionTier[] = [
       SubscriptionTier.FREE,
@@ -234,6 +236,7 @@ export class SubscriptionService {
           subscriptionId,
           oldTier,
           newTier,
+          periodStart,
         );
 
         this.logger.log(
@@ -246,7 +249,7 @@ export class SubscriptionService {
           auth0UserId,
           newCreditsCents,
           {
-            description: `Subscription upgrade to ${newTier} - Prorated credits`,
+            description: `Subscription upgrade to ${newTier} - Prorated credits - ${periodStart.toISOString()}`,
             lemonSqueezySubscriptionId: subscriptionId,
             idempotencyKey,
           },

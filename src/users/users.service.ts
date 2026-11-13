@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { AppUser, Prisma } from '@prisma/client';
 import { LoggerService } from '../logger/logger.service';
@@ -34,14 +39,21 @@ export class UsersService {
    * Finds a user by their Auth0 ID. If the user doesn't exist, it creates a new one.
    * This method is typically called during the JWT validation process after a user logs in via Auth0.
    * Handles race conditions where multiple requests try to create the same user simultaneously.
-   * Also handles the case where a user exists with the same email but different Auth0 ID (e.g., switching auth methods).
+   * Also handles the case where a user exists with the same email but different Auth0 ID (e.g., switching auth methods):
+   * that login takes over the existing account only when the token says the email is verified.
    * Also grants welcome bonus if user is newly created (via separate async call to prevent blocking).
    * @param auth0UserId The unique identifier for the user from Auth0.
    * @param email The email address of the user, typically obtained from Auth0 claims.
+   * @param emailVerified Whether the token says the user proved they own the email.
    * @returns The found or newly created AppUser.
+   * @throws UnauthorizedException if the email belongs to another account and is not verified.
    * @throws Error if Prisma operations fail.
    */
-  async findOrCreate(auth0UserId: string, email: string): Promise<AppUser> {
+  async findOrCreate(
+    auth0UserId: string,
+    email: string,
+    emailVerified: boolean,
+  ): Promise<AppUser> {
     this.logger.debug(
       `Attempting to find or create user for Auth0 ID: ${auth0UserId}, Email: ${email}`,
     );
@@ -116,6 +128,16 @@ export class UsersService {
         });
 
         if (user) {
+          // Anyone can sign up with someone else's address: without proof of
+          // ownership the account stays closed to this login.
+          if (!emailVerified) {
+            this.logger.warn(
+              `Refused Auth0 ID ${auth0UserId}: its email matches an existing account and is not verified`,
+            );
+            throw new UnauthorizedException(
+              'Verify your email address, then sign in again.',
+            );
+          }
           // Email already exists - user is trying to login with a different auth method
           this.logger.warn(
             `User with email ${email} already exists but with different Auth0 ID. ` +

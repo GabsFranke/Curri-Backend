@@ -240,7 +240,7 @@ describe('Security (e2e)', () => {
     it('should allow public endpoints without authentication', () => {
       // Test a public endpoint
       return request(app.getHttpServer())
-        .get('/api/v1/health')
+        .get('/api/v1')
         .expect((res: request.Response) => {
           // Should not be 401 or 403
           expect([401, 403]).not.toContain(res.status);

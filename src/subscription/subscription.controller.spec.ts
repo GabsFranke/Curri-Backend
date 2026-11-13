@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import { SubscriptionController } from './subscription.controller';
 import { SubscriptionService } from './subscription.service';
 import type { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
@@ -11,6 +12,7 @@ const SUBSCRIPTION_ID = '1';
 const BASIC_VARIANT = '100';
 const STANDARD_VARIANT = '101';
 const STANDARD_CREDITS = 3000;
+const PERIOD_START = new Date('2026-11-01T00:00:00.000Z');
 
 const lemonSqueezyConfig = {
   subscriptionVariants: [
@@ -37,6 +39,7 @@ function setup() {
     auth0_user_id: USER_ID,
     tier: 'BASIC',
     plan_id: BASIC_VARIANT,
+    current_period_start: PERIOD_START,
   };
   const prisma = {
     subscription: {
@@ -50,6 +53,9 @@ function setup() {
   const configService = { get: jest.fn().mockReturnValue(lemonSqueezyConfig) };
   const lemonSqueezyService = {
     updateSubscriptionPlan: jest.fn().mockResolvedValue(undefined),
+    createSubscriptionCheckout: jest
+      .fn()
+      .mockResolvedValue({ checkoutId: 'c1', checkoutUrl: 'https://pay' }),
   };
   const subscriptionService = new SubscriptionService(
     prisma as unknown as PrismaService,
@@ -65,7 +71,14 @@ function setup() {
       { user: { auth0_user_id: USER_ID } } as AuthenticatedRequest,
       { newVariantId },
     );
-  return { prisma, billingService, lemonSqueezyService, updatePlan };
+  const checkout = (variantId: string) =>
+    controller.createSubscriptionCheckout(
+      {
+        user: { auth0_user_id: USER_ID, email: 'a@example.com' },
+      } as AuthenticatedRequest,
+      { variantId },
+    );
+  return { prisma, billingService, lemonSqueezyService, updatePlan, checkout };
 }
 
 describe('SubscriptionController update-plan', () => {
@@ -93,7 +106,7 @@ describe('SubscriptionController update-plan', () => {
       USER_ID,
       STANDARD_CREDITS,
       expect.objectContaining({
-        idempotencyKey: `subscription:${SUBSCRIPTION_ID}:tier_change:BASIC:STANDARD`,
+        idempotencyKey: `subscription:${SUBSCRIPTION_ID}:tier_change:BASIC:STANDARD:${PERIOD_START.toISOString()}`,
         lemonSqueezySubscriptionId: SUBSCRIPTION_ID,
       }),
     );
@@ -138,5 +151,30 @@ describe('SubscriptionController update-plan', () => {
       where: { subscription_id: SUBSCRIPTION_ID },
       data: { tier: 'BASIC', plan_id: BASIC_VARIANT },
     });
+  });
+});
+
+describe('SubscriptionController checkout', () => {
+  it('answers 409 and creates no checkout for a user who already subscribes', async () => {
+    const { lemonSqueezyService, checkout } = setup();
+
+    await expect(checkout(STANDARD_VARIANT)).rejects.toThrow(ConflictException);
+    expect(
+      lemonSqueezyService.createSubscriptionCheckout,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('creates the checkout for a user with no active subscription', async () => {
+    const { prisma, lemonSqueezyService, checkout } = setup();
+    prisma.subscription.findFirst.mockResolvedValue(null);
+
+    const result = await checkout(STANDARD_VARIANT);
+
+    expect(result).toEqual({ checkoutId: 'c1', checkoutUrl: 'https://pay' });
+    expect(lemonSqueezyService.createSubscriptionCheckout).toHaveBeenCalledWith(
+      USER_ID,
+      'a@example.com',
+      STANDARD_VARIANT,
+    );
   });
 });

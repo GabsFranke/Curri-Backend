@@ -7,6 +7,7 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   Req,
 } from '@nestjs/common';
 import { SubscriptionService } from './subscription.service';
@@ -105,6 +106,12 @@ Action Required: Monitor for repeated failures`,
     const auth0UserId = req.user.auth0_user_id;
     const email = req.user.email;
     this.logger.log(`Creating subscription checkout with Lemon Squeezy`);
+
+    if (await this.subscriptionService.getActiveSubscription(auth0UserId)) {
+      throw new ConflictException(
+        'You already have a subscription. Change your plan instead.',
+      );
+    }
 
     return await this.lemonSqueezyService.createSubscriptionCheckout(
       auth0UserId,
@@ -281,6 +288,7 @@ Action Required: Monitor for repeated failures`,
         subscription.tier,
         newTierConfig.tier,
         newTierConfig.totalCreditsCents,
+        subscription.current_period_start,
       );
       await this.subscriptionService.updateSubscription(
         subscription.subscription_id,
@@ -340,69 +348,6 @@ Action Required: Monitor for repeated failures`,
     return {
       managementUrl,
     };
-  }
-
-  @Get('debug-details')
-  async getSubscriptionDebugDetails(@Req() req: AuthenticatedRequest) {
-    const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(
-      `Getting subscription debug details for user: ${auth0UserId}`,
-    );
-
-    const subscription =
-      await this.subscriptionService.getActiveSubscription(auth0UserId);
-
-    if (!subscription) {
-      throw new NotFoundException('No active subscription found');
-    }
-
-    // Handle Lemon Squeezy subscriptions
-    if (subscription.subscription_id) {
-      const lemonSqueezyDetails =
-        await this.lemonSqueezyService.getSubscriptionDetails(
-          subscription.subscription_id,
-        );
-
-      return {
-        localSubscription: subscription,
-        lemonSqueezySubscription: lemonSqueezyDetails,
-        provider: 'lemon_squeezy',
-      };
-    }
-
-    return {
-      localSubscription: subscription,
-      provider: 'unknown',
-      note: 'No external subscription ID found',
-    };
-  }
-
-  @Post('clear-scheduled-changes')
-  async clearScheduledChanges(@Req() req: AuthenticatedRequest) {
-    const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(`Clearing scheduled changes`);
-
-    const subscription =
-      await this.subscriptionService.getActiveSubscription(auth0UserId);
-
-    if (!subscription) {
-      throw new NotFoundException('No active subscription found');
-    }
-
-    // Handle Lemon Squeezy subscriptions
-    if (subscription.subscription_id) {
-      await this.lemonSqueezyService.clearScheduledChanges(
-        subscription.subscription_id,
-      );
-
-      return {
-        message: 'Scheduled changes cleared successfully',
-      };
-    }
-
-    throw new BadRequestException(
-      'This operation is not supported for this subscription type',
-    );
   }
 
   @Public()

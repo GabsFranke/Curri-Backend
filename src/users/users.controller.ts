@@ -145,7 +145,8 @@ export class UsersController {
 
     await this.usersService.recordConsent(auth0UserId);
 
-    return { success: true, message: 'Consent recorded successfully' };
+    // No `success` key: the global ResultInterceptor would unwrap it to nothing
+    return { message: 'Consent recorded successfully' };
   }
 
   @Get('consent-status')
