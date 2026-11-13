@@ -23,13 +23,13 @@ export class TestOrchestratorService {
   >;
 
   constructor(
-    private readonly level1Tester: ToolBindingTesterService,
+    level1Tester: ToolBindingTesterService,
     private readonly level1State: ToolBindingStateService,
-    private readonly level2Tester: ToolkitBindingTesterService,
+    level2Tester: ToolkitBindingTesterService,
     private readonly level2State: ToolkitBindingStateService,
-    private readonly level3Tester: StateGraphTesterService,
+    level3Tester: StateGraphTesterService,
     private readonly level3State: StateGraphStateService,
-    private readonly level4Tester: CheckpointerTesterService,
+    level4Tester: CheckpointerTesterService,
     private readonly level4State: CheckpointerStateService,
     private readonly logger: LoggerService,
   ) {
@@ -162,19 +162,5 @@ export class TestOrchestratorService {
     }
 
     return stats;
-  }
-
-  /**
-   * Get list of implemented levels
-   */
-  getImplementedLevels(): number[] {
-    return Array.from(this.testers.keys()).sort();
-  }
-
-  /**
-   * Check if a level is implemented
-   */
-  isLevelImplemented(level: number): boolean {
-    return this.testers.has(level);
   }
 }

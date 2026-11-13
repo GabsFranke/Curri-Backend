@@ -10,10 +10,6 @@ import { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.
 import { LangGraphCheckpointerService } from '../agent/services/langgraph-checkpointer.service';
 import { AppUser, Prisma } from '@prisma/client';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
-import {
-  CreateTutorialEventDto,
-  TutorialEventType,
-} from './dto/tutorial-event.dto';
 import { NotFoundException } from '@nestjs/common';
 
 // Mock PrismaService
@@ -21,10 +17,6 @@ const mockPrismaService = {
   appUser: {
     findUnique: jest.fn(),
     update: jest.fn(),
-  },
-  tutorialEvent: {
-    create: jest.fn(),
-    findMany: jest.fn(),
   },
 };
 
@@ -41,7 +33,6 @@ const mockBillingService = {
 // Mock WelcomeBonusService
 const mockWelcomeBonusService = {
   grantWelcomeBonusIfEligible: jest.fn().mockResolvedValue(false),
-  getConfiguration: jest.fn(),
 };
 
 // Mock LoggerService
@@ -250,222 +241,9 @@ describe('Users Integration Tests', () => {
     });
   });
 
-  describe('Tutorial Analytics Tracking', () => {
-    it('should create a tutorial event', async () => {
-      const eventDto: CreateTutorialEventDto = {
-        eventType: TutorialEventType.STEP_STARTED,
-        step: 'needs_credits',
-        metadata: { source: 'modal' },
-      };
-
-      const createdEvent = {
-        id: 'event-123',
-        auth0_user_id: auth0UserId,
-        event_type: TutorialEventType.STEP_STARTED,
-        step: 'needs_credits',
-        metadata: { source: 'modal' },
-        timestamp: new Date(),
-      };
-
-      prisma.tutorialEvent.create.mockResolvedValue(createdEvent);
-
-      const result = await service.createTutorialEvent(auth0UserId, eventDto);
-
-      expect(prisma.tutorialEvent.create).toHaveBeenCalledWith({
-        data: {
-          auth0_user_id: auth0UserId,
-          event_type: TutorialEventType.STEP_STARTED,
-          step: 'needs_credits',
-          metadata: { source: 'modal' },
-        },
-      });
-      expect(result).toEqual(createdEvent);
-    });
-
-    it('should track tutorial completion event', async () => {
-      const eventDto: CreateTutorialEventDto = {
-        eventType: TutorialEventType.TUTORIAL_COMPLETED,
-        step: 'dashboard_tour',
-        metadata: { duration: 300 },
-      };
-
-      const createdEvent = {
-        id: 'event-456',
-        auth0_user_id: auth0UserId,
-        event_type: TutorialEventType.TUTORIAL_COMPLETED,
-        step: 'dashboard_tour',
-        metadata: { duration: 300 },
-        timestamp: new Date(),
-      };
-
-      prisma.tutorialEvent.create.mockResolvedValue(createdEvent);
-
-      const result = await service.createTutorialEvent(auth0UserId, eventDto);
-
-      expect(result.event_type).toBe(TutorialEventType.TUTORIAL_COMPLETED);
-    });
-
-    it('should track tutorial skip event', async () => {
-      const eventDto: CreateTutorialEventDto = {
-        eventType: TutorialEventType.TUTORIAL_SKIPPED,
-        step: 'needs_import',
-        metadata: { reason: 'user_preference' },
-      };
-
-      const createdEvent = {
-        id: 'event-789',
-        auth0_user_id: auth0UserId,
-        event_type: TutorialEventType.TUTORIAL_SKIPPED,
-        step: 'needs_import',
-        metadata: { reason: 'user_preference' },
-        timestamp: new Date(),
-      };
-
-      prisma.tutorialEvent.create.mockResolvedValue(createdEvent);
-
-      const result = await service.createTutorialEvent(auth0UserId, eventDto);
-
-      expect(result.event_type).toBe(TutorialEventType.TUTORIAL_SKIPPED);
-    });
-
-    it('should get all tutorial events for a user', async () => {
-      const events = [
-        {
-          id: 'event-1',
-          auth0_user_id: auth0UserId,
-          event_type: TutorialEventType.STEP_STARTED,
-          step: 'needs_credits',
-          metadata: {},
-          timestamp: new Date('2024-01-01'),
-        },
-        {
-          id: 'event-2',
-          auth0_user_id: auth0UserId,
-          event_type: TutorialEventType.STEP_COMPLETED,
-          step: 'needs_credits',
-          metadata: {},
-          timestamp: new Date('2024-01-02'),
-        },
-      ];
-
-      prisma.tutorialEvent.findMany.mockResolvedValue(events);
-
-      const result = await service.getTutorialEvents(auth0UserId);
-
-      expect(prisma.tutorialEvent.findMany).toHaveBeenCalledWith({
-        where: {
-          auth0_user_id: auth0UserId,
-        },
-        orderBy: {
-          timestamp: 'desc',
-        },
-      });
-      expect(result).toEqual(events);
-      expect(result).toHaveLength(2);
-    });
-
-    it('should filter tutorial events by event type', async () => {
-      const events = [
-        {
-          id: 'event-1',
-          auth0_user_id: auth0UserId,
-          event_type: TutorialEventType.STEP_COMPLETED,
-          step: 'needs_credits',
-          metadata: {},
-          timestamp: new Date('2024-01-01'),
-        },
-      ];
-
-      prisma.tutorialEvent.findMany.mockResolvedValue(events);
-
-      const result = await service.getTutorialEvents(
-        auth0UserId,
-        TutorialEventType.STEP_COMPLETED,
-      );
-
-      expect(prisma.tutorialEvent.findMany).toHaveBeenCalledWith({
-        where: {
-          auth0_user_id: auth0UserId,
-          event_type: TutorialEventType.STEP_COMPLETED,
-        },
-        orderBy: {
-          timestamp: 'desc',
-        },
-      });
-      expect(result).toEqual(events);
-    });
-
-    it('should track tutorial event through controller', async () => {
-      const eventDto: CreateTutorialEventDto = {
-        eventType: TutorialEventType.STEP_STARTED,
-        step: 'profile_tour',
-        metadata: {},
-      };
-
-      const createdEvent = {
-        id: 'event-ctrl-1',
-        auth0_user_id: auth0UserId,
-        event_type: TutorialEventType.STEP_STARTED,
-        step: 'profile_tour',
-        metadata: {},
-        timestamp: new Date(),
-      };
-
-      prisma.tutorialEvent.create.mockResolvedValue(createdEvent);
-
-      const mockRequest = {
-        user: { auth0_user_id: auth0UserId },
-      };
-
-      const result = await controller.trackTutorialEvent(mockRequest, eventDto);
-
-      expect(result).toEqual(createdEvent);
-    });
-
-    it('should get tutorial events through controller', async () => {
-      const events = [
-        {
-          id: 'event-1',
-          auth0_user_id: auth0UserId,
-          event_type: TutorialEventType.STEP_STARTED,
-          step: 'needs_credits',
-          metadata: {},
-          timestamp: new Date(),
-        },
-      ];
-
-      prisma.tutorialEvent.findMany.mockResolvedValue(events);
-
-      const mockRequest = {
-        user: { auth0_user_id: auth0UserId },
-      };
-
-      const result = await controller.getTutorialEvents(mockRequest);
-
-      expect(result).toEqual(events);
-    });
-  });
-
   describe('End-to-End Tutorial Flow', () => {
-    it('should handle complete tutorial flow with preferences and events', async () => {
-      // Step 1: User starts tutorial
-      const startEvent = {
-        id: 'event-start',
-        auth0_user_id: auth0UserId,
-        event_type: TutorialEventType.STEP_STARTED,
-        step: 'needs_credits',
-        metadata: {},
-        timestamp: new Date(),
-      };
-
-      prisma.tutorialEvent.create.mockResolvedValueOnce(startEvent);
-
-      await service.createTutorialEvent(auth0UserId, {
-        eventType: TutorialEventType.STEP_STARTED,
-        step: 'needs_credits',
-      });
-
-      // Step 2: Update preferences to track progress
+    it('should handle a complete tutorial flow through preferences', async () => {
+      // Step 1: Update preferences to track progress
       const preferencesUpdate1 = {
         tutorial: {
           currentStep: 'needs_credits',
@@ -482,24 +260,7 @@ describe('Users Integration Tests', () => {
 
       await service.updatePreferences(auth0UserId, preferencesUpdate1);
 
-      // Step 3: Complete step and move to next
-      const completeEvent = {
-        id: 'event-complete',
-        auth0_user_id: auth0UserId,
-        event_type: TutorialEventType.STEP_COMPLETED,
-        step: 'needs_credits',
-        metadata: {},
-        timestamp: new Date(),
-      };
-
-      prisma.tutorialEvent.create.mockResolvedValueOnce(completeEvent);
-
-      await service.createTutorialEvent(auth0UserId, {
-        eventType: TutorialEventType.STEP_COMPLETED,
-        step: 'needs_credits',
-      });
-
-      // Step 4: Update preferences to next step
+      // Step 2: Update preferences to next step
       const preferencesUpdate2 = {
         tutorial: {
           currentStep: 'needs_import',
@@ -529,8 +290,6 @@ describe('Users Integration Tests', () => {
         'needs_import',
       );
 
-      // Verify all events were tracked
-      expect(prisma.tutorialEvent.create).toHaveBeenCalledTimes(2);
       expect(prisma.appUser.update).toHaveBeenCalledTimes(2);
     });
   });

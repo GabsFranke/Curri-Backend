@@ -4,7 +4,6 @@ import {
   CreateApplicationDto,
   UpdateApplicationDto,
 } from './applications.dto';
-import { UpdateCvApplicationDto } from './cv.dto';
 
 /** Fields a PATCH clears with null. */
 const OPTIONAL_FIELDS = [
@@ -153,12 +152,8 @@ describe('application DTOs', () => {
     await expect(update(body)).rejects.toThrow(BadRequestException);
   });
 
-  // The deprecated per-CV PATCH validates with UpdateCvApplicationDto, the
-  // base of UpdateApplicationDto.
-  describe.each([
-    ['PATCH /applications/:id', UpdateApplicationDto],
-    ['PATCH /cvs/:cvId/applications/:id', UpdateCvApplicationDto],
-  ])('%s', (_route, metatype) => {
+  describe('PATCH /applications/:id', () => {
+    const metatype = UpdateApplicationDto;
     const patch = (body: Record<string, unknown>) =>
       pipe.transform(body, { type: 'body', metatype });
 

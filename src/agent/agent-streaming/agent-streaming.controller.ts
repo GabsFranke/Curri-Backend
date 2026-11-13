@@ -39,7 +39,6 @@ import {
   mergeActiveContexts,
 } from 'src/chat/interfaces/active-context.interface';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
-import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
 import { AgentBillingService } from '../services/agent-billing.service';
 import { InsufficientFundsException } from 'src/billing/billing.service';
 import {
@@ -61,7 +60,6 @@ export class AgentStreamingController {
     private readonly prisma: PrismaService,
     private readonly contentFactory: ContentFactory,
     private readonly llmProxyService: LlmProxyService,
-    private readonly pdfProcessingService: PdfProcessingService,
     private readonly agentBillingService: AgentBillingService,
     private readonly configService: ConfigService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
@@ -695,12 +693,6 @@ export class AgentStreamingController {
       }
     }
     return undefined;
-  }
-
-  @Get('providers')
-  getAvailableProviders(): { providers: string[] } {
-    const providers = this.llmProxyService.getAvailableProviders();
-    return { providers };
   }
 
   /**

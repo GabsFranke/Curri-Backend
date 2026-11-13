@@ -7,8 +7,6 @@ import {
   BulkUpdateAboutMeMetadataTool,
   BulkUpdateSectionMetadataTool,
 } from './profile-builder/metadata';
-import { BulkAddSkillsSummaryMetadataTool } from './profile-builder/metadata/bulk-add-skills-summary-metadata.tool';
-import { BulkUpdateSkillsSummaryMetadataTool } from './profile-builder/metadata/bulk-update-skills-summary-metadata.tool';
 import { SearchProfileTool } from './profile-builder/search-profile.tool';
 import { SearchProfileForJobTool } from './profile-builder/search-profile-for-job.tool';
 
@@ -87,8 +85,6 @@ describe('tool schemas as bound to the model', () => {
       new BulkUpdateAboutMeMetadataTool(svc, 'u'),
       new BulkAddSectionMetadataTool(svc, 'u'),
       new BulkUpdateSectionMetadataTool(svc, 'u'),
-      new BulkAddSkillsSummaryMetadataTool(svc, 'u'),
-      new BulkUpdateSkillsSummaryMetadataTool(svc, 'u'),
     ];
     for (const tool of tools) {
       const meta = boundSchema(tool).properties.metadata;

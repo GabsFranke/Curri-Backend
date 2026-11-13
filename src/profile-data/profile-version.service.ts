@@ -24,7 +24,6 @@ import {
   ResolveConflictOptions,
   UpdateSingleItemSectionOptions,
   SingleItemSectionType,
-  ListSectionType,
   CreateListItemOptions,
   UpdateListItemOptions,
 } from './types/profile-version.types';
@@ -871,59 +870,6 @@ export class ProfileVersionService {
     }
 
     return this.mapPrismaToVersion(result);
-  }
-
-  /**
-   * Get list item section (Experience, Education, etc.)
-   * Returns all active items for the section
-   * @param userId - Auth0 user ID
-   * @param sectionType - Section type (any list section)
-   * @returns Array of profile item data
-   */
-  async getListItemSection(
-    userId: string,
-    sectionType: ListSectionType,
-  ): Promise<JsonValue[]> {
-    this.logger.log(`Getting list item section ${sectionType}`);
-
-    // Validate section type is not a single-item section (runtime check for safety)
-    const sectionTypeValue = sectionType as string;
-    if (
-      sectionTypeValue === 'ABOUT_ME' ||
-      sectionTypeValue === 'SKILLS_SUMMARY'
-    ) {
-      throw new BadRequestException(
-        `Section type ${sectionType} is not a list section`,
-      );
-    }
-
-    // Get all active versions for this section
-    const activeVersions = await this.prisma.profileItemVersion.findMany({
-      where: {
-        auth0_user_id: userId,
-        section_type: sectionType,
-        status: ProfileItemStatus.ACTIVE,
-      },
-      orderBy: { created_at: 'desc' },
-    });
-
-    this.logger.log(
-      `Found ${activeVersions.length} active items for ${sectionType}`,
-    );
-
-    return activeVersions.map((v) => {
-      const data = v.data;
-      const result = {
-        ...(typeof data === 'object' && data !== null
-          ? (data as Record<string, unknown>)
-          : {}),
-        canonical_id: v.canonical_id,
-        version: v.version,
-        created_at: v.created_at,
-        created_by: v.created_by,
-      };
-      return result as unknown as JsonValue;
-    });
   }
 
   /**

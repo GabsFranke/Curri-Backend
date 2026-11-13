@@ -16,7 +16,6 @@ import {
 } from '../countries/countries.util';
 import { JobProviderError } from '../errors/job-errors';
 import {
-  MAX_LISTING_DESCRIPTION_LENGTH,
   annualizeSalary,
   capDescription,
   firstKnownLabel,
@@ -73,9 +72,6 @@ export const HIMALAYAS_SOURCE = 'himalayas';
 
 /** Name the Himalayas terms require crediting next to its jobs. */
 export const HIMALAYAS_ATTRIBUTION_NAME = 'Himalayas';
-
-/** Full descriptions are kept, capped at this many characters. */
-export const HIMALAYAS_MAX_DESCRIPTION_LENGTH = MAX_LISTING_DESCRIPTION_LENGTH;
 
 /**
  * Query-log freshness when `HIMALAYAS_QUERY_TTL_MS` is unset or invalid.

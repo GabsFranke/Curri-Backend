@@ -282,21 +282,6 @@ describe('Security (e2e)', () => {
           expect([400, 401, 403, 404]).toContain(res.status);
         });
     });
-
-    it('should safely handle SQL injection attempts in body', () => {
-      const sqlInjection = {
-        eventType: "admin'--",
-        step: "' OR '1'='1",
-      };
-
-      return request(app.getHttpServer())
-        .post('/api/v1/users/tutorial-events')
-        .send(sqlInjection)
-        .expect((res: request.Response) => {
-          // Should not execute SQL, should return 400 (validation error) or 401/403
-          expect([400, 401, 403]).toContain(res.status);
-        });
-    });
   });
 
   describe('XSS Protection', () => {

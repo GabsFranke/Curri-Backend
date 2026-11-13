@@ -8,9 +8,9 @@ async function main() {
   const emailOrAuth0Id = process.argv[2];
   
   if (!emailOrAuth0Id) {
-    console.log('❌ Usage: npm run check-balance <email-or-auth0-id>');
-    console.log('   Example: npm run check-balance maya.demo@curri.demo');
-    console.log('   Example: npm run check-balance auth0|123456789');
+    console.log('❌ Usage: npx ts-node scripts/check-user-balance.ts <email-or-auth0-id>');
+    console.log('   Example: npx ts-node scripts/check-user-balance.ts maya.demo@curri.demo');
+    console.log('   Example: npx ts-node scripts/check-user-balance.ts auth0|123456789');
     return;
   }
   

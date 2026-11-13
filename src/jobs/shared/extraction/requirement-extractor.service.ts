@@ -333,11 +333,6 @@ export class RequirementExtractorService {
     this.logger.log('RequirementExtractorService initialized');
   }
 
-  /** Requirements for one job, without usage details. */
-  async extractRequirements(job: JobListing): Promise<CachedJobRequirements> {
-    return (await this.extractRequirementsWithUsage(job)).requirements;
-  }
-
   /**
    * Requirements for one job, plus what producing them cost.
    *

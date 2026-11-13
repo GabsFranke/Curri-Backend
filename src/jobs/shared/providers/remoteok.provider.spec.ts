@@ -7,13 +7,13 @@ import { JobProviderError } from '../errors/job-errors';
 import { DEFAULT_FEED_FAILURE_TTL_MS } from './feed-cache';
 import {
   DEFAULT_REMOTEOK_FEED_TTL_MS,
-  REMOTEOK_MAX_DESCRIPTION_LENGTH,
   REMOTEOK_QUERY_LOG_TTL_MS,
   RemoteOkProvider,
   fixMojibake,
   remoteOkPostedDate,
   remoteOkReach,
 } from './remoteok.provider';
+import { MAX_LISTING_DESCRIPTION_LENGTH } from '../postings/listing-normalizers';
 
 // Mock axios: the real RemoteOK API is never called.
 jest.mock('axios', () => ({
@@ -464,7 +464,7 @@ describe('RemoteOkProvider', () => {
         expect(listing.description).not.toMatch(/&(amp|nbsp|lt|gt|#\d+);/);
         expect(listing.description.length).toBeGreaterThan(100);
         expect(listing.description.length).toBeLessThanOrEqual(
-          REMOTEOK_MAX_DESCRIPTION_LENGTH,
+          MAX_LISTING_DESCRIPTION_LENGTH,
         );
       }
     });

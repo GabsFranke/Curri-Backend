@@ -7,10 +7,6 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { AppUser, Prisma } from '@prisma/client';
 import { LoggerService } from '../logger/logger.service';
-import {
-  CreateTutorialEventDto,
-  TutorialEventType,
-} from './dto/tutorial-event.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import { BillingService } from '../billing/billing.service';
 import { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
@@ -289,76 +285,6 @@ export class UsersService {
         error instanceof Error ? error.stack : undefined,
       );
       throw error; // Re-throw other Prisma errors or unexpected errors
-    }
-  }
-
-  /**
-   * Creates a tutorial event for analytics tracking.
-   * @param auth0UserId The Auth0 ID of the user.
-   * @param eventData The tutorial event data.
-   * @returns The created TutorialEvent.
-   */
-  async createTutorialEvent(
-    auth0UserId: string,
-    eventData: CreateTutorialEventDto,
-  ) {
-    this.logger.debug(
-      `Creating tutorial event for Auth0 User ID: ${auth0UserId}`,
-    );
-    try {
-      const tutorialEvent = await this.prisma.tutorialEvent.create({
-        data: {
-          auth0_user_id: auth0UserId,
-          event_type: eventData.eventType,
-          step: eventData.step,
-          metadata: (eventData.metadata || {}) as Prisma.InputJsonValue,
-        },
-      });
-
-      this.logger.log(
-        `Successfully created tutorial event ${eventData.eventType} for step ${eventData.step} (User: ${auth0UserId})`,
-      );
-      return tutorialEvent;
-    } catch (error) {
-      this.logger.error(
-        `Error creating tutorial event for Auth0 User ID ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      throw error;
-    }
-  }
-
-  /**
-   * Gets tutorial events for a user, optionally filtered by event type.
-   * @param auth0UserId The Auth0 ID of the user.
-   * @param eventType Optional event type filter.
-   * @returns Array of tutorial events.
-   */
-  async getTutorialEvents(auth0UserId: string, eventType?: TutorialEventType) {
-    this.logger.debug(
-      `Getting tutorial events for Auth0 User ID: ${auth0UserId}`,
-    );
-    try {
-      const events = await this.prisma.tutorialEvent.findMany({
-        where: {
-          auth0_user_id: auth0UserId,
-          ...(eventType && { event_type: eventType }),
-        },
-        orderBy: {
-          timestamp: 'desc',
-        },
-      });
-
-      this.logger.debug(
-        `Found ${events.length} tutorial events for Auth0 User ID: ${auth0UserId}`,
-      );
-      return events;
-    } catch (error) {
-      this.logger.error(
-        `Error getting tutorial events for Auth0 User ID ${auth0UserId}: ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      throw error;
     }
   }
 

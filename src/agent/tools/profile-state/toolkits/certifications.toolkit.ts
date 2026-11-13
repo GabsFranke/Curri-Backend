@@ -3,14 +3,6 @@ import { AddNewCertificationsDataTool } from '../add-new-certifications-data.too
 import { UpdateCertificationsDataTool } from '../update-certifications-data.tool';
 
 /**
- * Certifications toolkit containing all tools for managing certifications data
- */
-export const certificationsToolkit = [
-  AddNewCertificationsDataTool,
-  UpdateCertificationsDataTool,
-];
-
-/**
  * Create certifications toolkit instances
  */
 export function createCertificationsToolkit(

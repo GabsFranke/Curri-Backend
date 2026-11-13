@@ -6,16 +6,6 @@ import * as path from 'path';
 
 const prisma = new PrismaClient({ adapter: prismaAdapter() });
 
-interface UserExportData {
-  auth0_user_id: string;
-  email: string;
-  balance_usd_cents: string;
-  purchased_balance_usd_cents: string;
-  subscription_balance_usd_cents: string;
-  created_at: string;
-  updated_at: string;
-}
-
 async function showLatestActiveUsers() {
   try {
     console.log('\n🔥 Latest Active Users (by most recent activity):\n');

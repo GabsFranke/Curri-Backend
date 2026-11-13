@@ -159,11 +159,4 @@ export class LangGraphCheckpointerService implements OnApplicationShutdown {
       client.release();
     }
   }
-
-  /**
-   * Check if the checkpointer is ready for use
-   */
-  isReady(): boolean {
-    return this.checkpointer !== null;
-  }
 }

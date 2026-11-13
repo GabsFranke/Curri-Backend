@@ -60,6 +60,3 @@ export const profileImportSchema = z.object({
     .nullable()
     .describe('Volunteer experience entries'),
 });
-
-// Export the inferred type for use in DTOs and services.
-export type ProfileImportType = z.infer<typeof profileImportSchema>;

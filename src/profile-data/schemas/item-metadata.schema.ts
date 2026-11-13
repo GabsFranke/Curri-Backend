@@ -96,11 +96,6 @@ export const aboutMeMetadataSchema = itemMetadataSchema.extend({
     ),
 });
 
-export type HighlightEvidence = z.infer<typeof highlightEvidenceSchema>;
-export type ProfileDetail = z.infer<typeof profileDetailSchema>;
-export type ItemMetadata = z.infer<typeof itemMetadataSchema>;
-export type AboutMeMetadata = z.infer<typeof aboutMeMetadataSchema>;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

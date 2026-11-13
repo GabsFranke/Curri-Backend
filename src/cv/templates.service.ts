@@ -284,22 +284,6 @@ export class TemplatesService {
     await this.assertTemplateAccess(templateId, auth0_user_id, false);
   }
 
-  async assertOwnsTemplate(
-    templateId: string,
-    auth0_user_id: string,
-  ): Promise<void> {
-    const template = await this.prisma.template.findUnique({
-      where: { id: templateId },
-      select: { auth0_user_id: true },
-    });
-    if (!template) {
-      throw new NotFoundException(`Template with ID "${templateId}" not found`);
-    }
-    if (template.auth0_user_id !== auth0_user_id) {
-      throw new ForbiddenException('You can only change your own templates');
-    }
-  }
-
   private async assertTemplateAccess(
     templateId: string,
     auth0_user_id: string,
@@ -323,16 +307,6 @@ export class TemplatesService {
       if (cv) return;
     }
     throw new ForbiddenException('Template not found or access denied');
-  }
-
-  /** The user's own templates and the public ones. */
-  async getAvailableTemplates(
-    auth0_user_id: string,
-  ): Promise<DetailedTemplateDto[]> {
-    this.logger.log('Fetching available templates');
-    return this.findAllTemplates({
-      OR: [{ auth0_user_id }, { is_public: true }],
-    });
   }
 
   /**

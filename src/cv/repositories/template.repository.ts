@@ -128,50 +128,6 @@ export class TemplateRepository {
     });
   }
 
-  async findTemplateById(id: string): Promise<Template | null> {
-    return this.prisma.template.findUnique({
-      where: { id },
-      include: {
-        styleRelations: {
-          include: {
-            style: true,
-          },
-        },
-        user: {
-          select: {
-            auth0_user_id: true,
-            email: true,
-          },
-        },
-      },
-    });
-  }
-
-  async findTemplateByIdForUser(
-    id: string,
-    auth0_user_id: string,
-  ): Promise<Template | null> {
-    return this.prisma.template.findFirst({
-      where: {
-        id,
-        OR: [{ auth0_user_id }, { is_public: true }],
-      },
-      include: {
-        styleRelations: {
-          include: {
-            style: true,
-          },
-        },
-        user: {
-          select: {
-            auth0_user_id: true,
-            email: true,
-          },
-        },
-      },
-    });
-  }
-
   async findTemplatesForUser(
     auth0_user_id: string,
     page: number = 1,

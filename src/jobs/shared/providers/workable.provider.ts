@@ -16,7 +16,6 @@ import {
 } from '../countries/countries.util';
 import { JobProviderError } from '../errors/job-errors';
 import {
-  MAX_LISTING_DESCRIPTION_LENGTH,
   capDescription,
   firstKnownLabel,
   newestDate,
@@ -61,9 +60,6 @@ export const WORKABLE_SOURCE = 'workable';
 
 /** Name credited next to Workable's jobs. */
 export const WORKABLE_ATTRIBUTION_NAME = 'Workable';
-
-/** Full descriptions are kept, capped at this many characters. */
-export const WORKABLE_MAX_DESCRIPTION_LENGTH = MAX_LISTING_DESCRIPTION_LENGTH;
 
 /**
  * Paging of a search: 20 jobs a page (the API's page size), at most 3

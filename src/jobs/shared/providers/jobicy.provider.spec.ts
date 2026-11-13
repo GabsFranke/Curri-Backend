@@ -4,7 +4,6 @@ import { join } from 'path';
 import {
   DEFAULT_JOBICY_QUERY_TTL_MS,
   JOBICY_LOCATIONS,
-  JOBICY_MAX_DESCRIPTION_LENGTH,
   JOBICY_RESPONSE_REUSE_MS,
   JOBICY_SHARED_REQUEST_TIMEOUT_MS,
   JobicyProvider,
@@ -13,6 +12,7 @@ import {
   jobicyReach,
   jobicySeniority,
 } from './jobicy.provider';
+import { MAX_LISTING_DESCRIPTION_LENGTH } from '../postings/listing-normalizers';
 import { DeduplicationService } from './deduplication.service';
 import { HimalayasProvider } from './himalayas.provider';
 import { countryCodeFromName } from '../countries/countries.util';
@@ -418,7 +418,7 @@ describe('JobicyProvider', () => {
         expect(listing.description).not.toMatch(/&(amp|nbsp|lt|gt|#\d+);/);
         expect(listing.description.length).toBeGreaterThan(100);
         expect(listing.description.length).toBeLessThanOrEqual(
-          JOBICY_MAX_DESCRIPTION_LENGTH,
+          MAX_LISTING_DESCRIPTION_LENGTH,
         );
       }
       expect(listings[0].description).toMatch(/\n- /);
@@ -703,7 +703,7 @@ describe('JobicyProvider', () => {
         jobDescription: `<p>${'word '.repeat(5000)}</p>`,
       });
 
-      expect(listing.description).toHaveLength(JOBICY_MAX_DESCRIPTION_LENGTH);
+      expect(listing.description).toHaveLength(MAX_LISTING_DESCRIPTION_LENGTH);
       expect(listing.description.endsWith('…')).toBe(true);
     });
 

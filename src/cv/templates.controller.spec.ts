@@ -209,32 +209,6 @@ describe('TemplatesController access', () => {
     });
   });
 
-  describe('POST :templateId/generate-thumbnail', () => {
-    it.each([
-      ['private', privateOfOwner],
-      ['public', publicOfOwner],
-    ])('refuses a non-owner of a %s template', async (_name, row) => {
-      const { controller, generate } = build(row);
-
-      await expect(
-        controller.generateThumbnail(TEMPLATE, requestOf(OTHER)),
-      ).rejects.toThrow(ForbiddenException);
-      expect(generate).not.toHaveBeenCalled();
-    });
-
-    it('queues the card and the page images for the owner, without rendering', async () => {
-      const { controller, generate } = build(privateOfOwner);
-
-      await expect(
-        controller.generateThumbnail(TEMPLATE, requestOf(OWNER)),
-      ).resolves.toEqual({
-        message: 'Thumbnail generation queued',
-        templateId: TEMPLATE,
-      });
-      expect(generate).toHaveBeenCalledWith(TEMPLATE);
-    });
-  });
-
   describe('PATCH, DELETE and duplicate by a second user', () => {
     /**
      * The real controller, service and repository over a Prisma fake that

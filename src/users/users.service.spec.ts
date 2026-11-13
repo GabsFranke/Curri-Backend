@@ -109,7 +109,6 @@ const mockLemonSqueezyService = { cancelSubscription: jest.fn() };
 // Mock WelcomeBonusService
 const mockWelcomeBonusService = {
   grantWelcomeBonusIfEligible: jest.fn().mockResolvedValue(false),
-  getConfiguration: jest.fn(),
 };
 
 describe('UsersService', () => {

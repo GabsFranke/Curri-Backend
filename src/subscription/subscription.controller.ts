@@ -91,13 +91,6 @@ Action Required: Monitor for repeated failures`,
     };
   }
 
-  @Get('history')
-  async getSubscriptionHistory(@Req() req: AuthenticatedRequest) {
-    const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(`Fetching subscription history`);
-    return await this.subscriptionService.getUserSubscriptions(auth0UserId);
-  }
-
   @Post('checkout')
   async createSubscriptionCheckout(
     @Req() req: AuthenticatedRequest,

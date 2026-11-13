@@ -54,12 +54,3 @@ export interface CheckpointerTestResult extends BaseTestResult {
   checkpointRestored: boolean;
   threadId: string;
 }
-
-/**
- * Union type for all test results
- */
-export type TestResult =
-  | ToolTestResult
-  | ToolkitTestResult
-  | StateGraphTestResult
-  | CheckpointerTestResult;

@@ -41,13 +41,6 @@ export class LemonSqueezyService {
   }
 
   /**
-   * Get the Lemon Squeezy configuration
-   */
-  getConfig(): LemonSqueezyConfiguration {
-    return this.config;
-  }
-
-  /**
    * Create a checkout session for a one-time purchase
    */
   async createTransaction(

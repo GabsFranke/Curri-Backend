@@ -229,31 +229,6 @@ export class ToolkitCollectorService {
   }
 
   /**
-   * Get toolkits for a specific category
-   */
-  getToolkitsByCategory(
-    category: 'cv-writer' | 'profile-builder' | 'template-designer',
-  ): Toolkit[] {
-    const allToolkits = this.getAllToolkits();
-    return allToolkits.filter((t) => t.category === category);
-  }
-
-  /**
-   * Get a specific toolkit by name
-   */
-  getToolkitByName(name: string): Toolkit | undefined {
-    const allToolkits = this.getAllToolkits();
-    return allToolkits.find((t) => t.name === name);
-  }
-
-  /**
-   * Get total toolkit count
-   */
-  getTotalToolkitCount(): number {
-    return this.getAllToolkits().length;
-  }
-
-  /**
    * Get statistics about toolkits
    */
   getStatistics(): {

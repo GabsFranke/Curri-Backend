@@ -303,26 +303,4 @@ export class SubscriptionService {
         return 'INCOMPLETE';
     }
   }
-
-  /**
-   * Get subscription by provider-specific ID
-   * @param subscriptionId The subscription ID
-   * @param provider The payment provider
-   * @returns The subscription or null if not found
-   */
-  async getSubscriptionByProviderId(
-    subscriptionId: string,
-  ): Promise<Subscription | null> {
-    try {
-      return await this.prisma.subscription.findUnique({
-        where: { subscription_id: subscriptionId },
-      });
-    } catch (error) {
-      this.logger.error(
-        `Failed to fetch subscription ${subscriptionId}:`,
-        error,
-      );
-      throw error;
-    }
-  }
 }

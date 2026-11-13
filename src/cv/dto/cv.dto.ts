@@ -259,84 +259,6 @@ export const CV_TAG_MAX_LENGTH = 50;
 /** Most tags a CV may hold after a bulk `add_tags`. */
 export const CV_MAX_TAGS = 30;
 
-export class CreateCvDraftDto {
-  @ApiProperty({
-    example: 'My First CV',
-    description: 'A descriptive name for the new CV',
-  })
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(NAME_MAX)
-  cv_name: string;
-
-  @ApiProperty({
-    example: 't1p2l3t4-e5f6-7890-1234-567890template',
-    description: 'ID of the template to use',
-  })
-  @IsUUID()
-  @IsNotEmpty()
-  template_id: string;
-
-  @ApiProperty({
-    example: 'Software Engineer position at Tech Corp',
-    required: false,
-    description: 'Initial job description context if available',
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(JOB_DESCRIPTION_MAX)
-  job_description?: string;
-
-  @ApiProperty({
-    example: 'Senior Software Engineer',
-    required: false,
-    description: 'Job title for the role',
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(TITLE_MAX)
-  job_title?: string;
-
-  @ApiProperty({
-    example: 'Acme Corp',
-    required: false,
-    description: 'Company name for the role',
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(TITLE_MAX)
-  company_name?: string;
-
-  @ApiProperty({
-    example: 'https://example.com/jobs/123',
-    required: false,
-    description: 'Job posting URL',
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(URL_MAX)
-  job_post_url?: string;
-
-  @ApiProperty({
-    description: 'Optional initial JSON object for the CV content.',
-    type: Object,
-    required: false,
-  })
-  @IsOptional()
-  @IsObject()
-  initial_content?: Prisma.JsonValue;
-
-  @ApiProperty({
-    example: 'session_xyz789',
-    required: false,
-    description: 'The chat session ID if the CV is created within a chat',
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  chat_session_id?: string;
-}
-
 // For updating CV metadata (name, favorite status, etc., but not preview_content directly via this DTO)
 export class UpdateCvMetadataDto extends PartialType(
   OmitType(CvMetadataDto, [
@@ -631,24 +553,6 @@ export class UpdateCvCustomizationDto {
   @IsOptional()
   @IsISO8601()
   expected_updated_at?: string;
-}
-
-// DTO for merging template and CV styles
-export class MergedStylesDto {
-  @ApiProperty({ type: Object, description: 'Final merged style variables' })
-  @IsObject()
-  final_styles: Record<string, unknown>;
-
-  @ApiProperty({ example: 'body { font-family: var(--font-family); }' })
-  @IsString()
-  composed_css: string;
-
-  @ApiProperty({
-    type: Object,
-    description: 'Section visibility configuration',
-  })
-  @IsObject()
-  section_visibility: Record<string, boolean>;
 }
 
 // DTO for updating CV status

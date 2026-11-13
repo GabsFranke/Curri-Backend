@@ -3,7 +3,6 @@ import { ContentFactory } from './content-factory.service';
 describe('ContentFactory', () => {
   const pdfProcessingService = {
     pdfToText: jest.fn().mockResolvedValue('Jane Doe, engineer'),
-    pdfToImage: jest.fn(),
   };
   const logger = { log: jest.fn(), warn: jest.fn() };
   const factory = new ContentFactory(
@@ -104,6 +103,5 @@ describe('ContentFactory', () => {
       { type: 'text', text: 'Hi' },
       { type: 'text', text: 'PDF Content:\nJane Doe, engineer' },
     ]);
-    expect(pdfProcessingService.pdfToImage).not.toHaveBeenCalled();
   });
 });

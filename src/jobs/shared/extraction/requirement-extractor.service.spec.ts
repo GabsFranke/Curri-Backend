@@ -45,6 +45,13 @@ const createMockJob = (overrides?: Partial<JobListing>): JobListing => ({
   ...overrides,
 });
 
+/** The requirements of one job, without usage details. */
+const extractOf = async (
+  extractor: RequirementExtractorService,
+  job: JobListing,
+): Promise<CachedJobRequirements> =>
+  (await extractor.extractRequirementsWithUsage(job)).requirements;
+
 describe('RequirementExtractorService', () => {
   let service: RequirementExtractorService;
   let cacheService: JobCacheService;
@@ -216,8 +223,7 @@ describe('RequirementExtractorService', () => {
   describe('extractRequirements - keyword fallback', () => {
     it('should return CachedJobRequirements with valid structure', async () => {
       const job = createMockJob();
-      const result: CachedJobRequirements =
-        await service.extractRequirements(job);
+      const result: CachedJobRequirements = await extractOf(service, job);
 
       // A keyword fallback is never cached, so it has no cache row id.
       expect(result.id).toBe('');
@@ -242,7 +248,7 @@ describe('RequirementExtractorService', () => {
         description:
           'Must have 5 years of experience in software development with Agile.',
       });
-      const result = await service.extractRequirements(job);
+      const result = await extractOf(service, job);
       expect(result.requirements.minYearsExperience).toBe(5);
     });
 
@@ -251,7 +257,7 @@ describe('RequirementExtractorService', () => {
         description:
           'We need someone skilled in typescript, react, and node.js.',
       });
-      const result = await service.extractRequirements(job);
+      const result = await extractOf(service, job);
       const skills = result.requirements.mustHaveSkills;
       expect(skills).toContain('typescript');
       expect(skills).toContain('react');
@@ -264,7 +270,7 @@ describe('RequirementExtractorService', () => {
         description:
           'Experience with Kubernetes and GraphQL required. Must know AWS and docker.',
       });
-      const result = await service.extractRequirements(job);
+      const result = await extractOf(service, job);
 
       const allSkills = [
         ...result.requirements.mustHaveSkills,
@@ -279,7 +285,7 @@ describe('RequirementExtractorService', () => {
 
     it('should flag extraction as keyword fallback with confidence 0', async () => {
       const job = createMockJob();
-      const result = await service.extractRequirements(job);
+      const result = await extractOf(service, job);
       expect(result.requirements.confidence).toBe(0);
       expect(result.requirements.modelUsed).toBe('keyword-fallback');
     });
@@ -304,7 +310,8 @@ describe('RequirementExtractorService', () => {
         cacheService,
         mockLogger as unknown as LoggerService,
       );
-      const result = await extractor.extractRequirements(
+      const result = await extractOf(
+        extractor,
         createMockJob({ description: 'Too short to extract.' }),
       );
 
@@ -313,7 +320,7 @@ describe('RequirementExtractorService', () => {
 
     it('should handle empty description gracefully', async () => {
       const job = createMockJob({ title: 'Position', description: '' });
-      const result = await service.extractRequirements(job);
+      const result = await extractOf(service, job);
 
       // With empty description and a title with no tech-skill substrings,
       // only the empty mustHaveSkills should be returned
@@ -346,7 +353,7 @@ describe('RequirementExtractorService', () => {
       mockLlmProxy.getChatModel.mockReturnValue(mockChatModel);
 
       const job = createMockJob();
-      const result = await service.extractRequirements(job);
+      const result = await extractOf(service, job);
 
       expect(mockLlmProxy.getChatModel).toHaveBeenCalledWith('quality');
       expect(result.requirements.mustHaveSkills).toEqual([
@@ -415,7 +422,7 @@ describe('RequirementExtractorService', () => {
 
       mockLlmProxy.getChatModel.mockReturnValue(mockChatModel);
 
-      const result = await service.extractRequirements(createMockJob());
+      const result = await extractOf(service, createMockJob());
       expect(result.requirements.mustHaveSkills).toEqual(['Python']);
       expect(result.requirements.confidence).toBe(0.75);
     });
@@ -460,7 +467,7 @@ describe('RequirementExtractorService', () => {
       mockLlmProxy.getChatModel.mockReturnValue(mockChatModel);
 
       const job = createMockJob();
-      const result = await service.extractRequirements(job);
+      const result = await extractOf(service, job);
 
       // Should succeed with keyword fallback
       expect(result.jobHash).toBeDefined();
@@ -478,7 +485,7 @@ describe('RequirementExtractorService', () => {
       mockLlmProxy.getChatModel.mockReturnValue(mockChatModel);
 
       const job = createMockJob();
-      const result = await service.extractRequirements(job);
+      const result = await extractOf(service, job);
 
       expect(result.requirements.confidence).toBe(0); // keyword fallback
     });
@@ -496,7 +503,7 @@ describe('RequirementExtractorService', () => {
       mockLlmProxy.getChatModel.mockReturnValue(mockChatModel);
 
       const job = createMockJob();
-      const result = await service.extractRequirements(job);
+      const result = await extractOf(service, job);
 
       // Should fall back to keyword extraction
       expect(result.requirements.confidence).toBe(0);
@@ -547,7 +554,7 @@ describe('RequirementExtractorService', () => {
       mockLlmProxy.getChatModel.mockReturnValue(mockChatModel);
 
       const job = createMockJob();
-      await service.extractRequirements(job);
+      await extractOf(service, job);
 
       // Logger should have recorded the low confidence extraction
       expect(mockLogger.log).toHaveBeenCalledWith(
@@ -562,8 +569,8 @@ describe('RequirementExtractorService', () => {
       const job1 = createMockJob({ description: desc });
       const job2 = createMockJob({ description: desc });
 
-      const result1 = await service.extractRequirements(job1);
-      const result2 = await service.extractRequirements(job2);
+      const result1 = await extractOf(service, job1);
+      const result2 = await extractOf(service, job2);
 
       expect(result1.jobHash).toBe(result2.jobHash);
     });
@@ -576,8 +583,8 @@ describe('RequirementExtractorService', () => {
         description: 'React Native mobile developer',
       });
 
-      const result1 = await service.extractRequirements(job1);
-      const result2 = await service.extractRequirements(job2);
+      const result1 = await extractOf(service, job1);
+      const result2 = await extractOf(service, job2);
 
       expect(result1.jobHash).not.toBe(result2.jobHash);
     });

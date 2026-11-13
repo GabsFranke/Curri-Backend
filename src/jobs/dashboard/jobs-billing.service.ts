@@ -111,16 +111,6 @@ const UNSPACED_SCRIPT_LANGUAGES = new Set(['ja', 'ko', 'zh']);
 /** Completion token factor of {@link UNSPACED_SCRIPT_LANGUAGES}. */
 const UNSPACED_SCRIPT_TOKEN_FACTOR = 2;
 
-/** The jobs of a match as known before it runs. */
-export interface MatchJobsToPrice {
-  /** Listings whose requirements are cached: no extraction call. */
-  cached: JobListing[];
-  /** Listings whose requirements will be extracted. */
-  uncached: JobListing[];
-  /** Refs whose listing is not at hand; each needs an extraction. */
-  unresolved: number;
-}
-
 /** One job of a match run, in run order, as the estimate prices it. */
 export interface PricedJob {
   /** The listing as it will be scored; null when it is not at hand. */
@@ -194,27 +184,6 @@ export class JobsBillingService {
     private readonly llmProxyService: LlmProxyService,
     private readonly logger: LoggerService,
   ) {}
-
-  /**
-   * {@link estimateRunCostCents} of the cached listings, then the uncached
-   * ones, then the unresolved refs, in that order. Makes no LLM call.
-   */
-  estimateMatchCostCents(
-    jobs: MatchJobsToPrice,
-    options: RunPricingOptions,
-  ): number {
-    return this.estimateRunCostCents(
-      [
-        ...jobs.cached.map((listing) => ({ listing, cached: true })),
-        ...jobs.uncached.map((listing) => ({ listing, cached: false })),
-        ...Array.from({ length: jobs.unresolved }, () => ({
-          listing: null,
-          cached: false,
-        })),
-      ],
-      options,
-    );
-  }
 
   /**
    * Estimated cost of a paid match run over `jobs` in run order, as the

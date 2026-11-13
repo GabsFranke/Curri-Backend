@@ -1,10 +1,6 @@
 import type { JobPosting, Prisma } from '@prisma/client';
 import { REMOTE_SCOPES, SALARY_PERIODS } from '../../types/job.types';
-import type {
-  JobListing,
-  RemoteScope,
-  SalaryPeriod,
-} from '../../types/job.types';
+import type { JobListing, RemoteScope } from '../../types/job.types';
 import { SENIORITIES } from '../../types/job-search.types';
 import type { Seniority } from '../../types/job-search.types';
 import { isCountryCode } from '../countries/countries.util';
@@ -130,11 +126,6 @@ export function isPlausibleUsd(usd: number | null): boolean {
     usd === null ||
     (usd >= SALARY_MIN_PLAUSIBLE_USD && usd <= SALARY_MAX_PLAUSIBLE_USD)
   );
-}
-
-/** Whether `period` is a {@link SalaryPeriod}. */
-export function isSalaryPeriod(period: unknown): period is SalaryPeriod {
-  return SALARY_PERIODS.some((each) => each === period);
 }
 
 /** `(source, external_id)` of a posting, the key of its unique index. */

@@ -195,31 +195,6 @@ export class TodoRepository {
   }
 
   /**
-   * Delete all todos for a session
-   * @param sessionId Session ID
-   */
-  async deleteBySession(sessionId: string): Promise<void> {
-    this.logger.debug(`Deleting all todos for session: ${sessionId}`);
-    try {
-      const result = await this.prisma.todo.deleteMany({
-        where: {
-          session_id: sessionId,
-        },
-      });
-
-      this.logger.debug(
-        `Deleted ${result.count} todos for session: ${sessionId}`,
-      );
-    } catch (error) {
-      this.logger.error(
-        `Error deleting todos for session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      throw error;
-    }
-  }
-
-  /**
    * Delete specific todos by their todo IDs
    * @param sessionId Session ID
    * @param todoIds Array of hierarchical todo IDs to delete

@@ -31,7 +31,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   private readonly emailVerifiedClaimName: string;
 
   constructor(
-    private configService: ConfigService,
+    configService: ConfigService,
     private usersService: UsersService,
     private jwksService: JwksService,
     private readonly logger: LoggerService,

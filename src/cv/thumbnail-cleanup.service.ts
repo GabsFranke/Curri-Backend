@@ -142,34 +142,4 @@ export class ThumbnailCleanupService {
     );
     return result;
   }
-
-  /**
-   * Get statistics about thumbnail storage
-   */
-  async getThumbnailStats(): Promise<{
-    totalTemplates: number;
-    templatesWithThumbnails: number;
-    totalStorageFiles: number;
-    orphanedFiles: number;
-  }> {
-    const templates = await this.prisma.template.findMany({
-      select: {
-        preview_image_url: true,
-      },
-    });
-
-    const templatesWithThumbnails = templates.filter(
-      (t) => t.preview_image_url !== null,
-    ).length;
-
-    const allThumbnails = await this.storageService.listFiles('thumbnails/');
-    const orphanedThumbnails = await this.findOrphanedThumbnails();
-
-    return {
-      totalTemplates: templates.length,
-      templatesWithThumbnails,
-      totalStorageFiles: allThumbnails.length,
-      orphanedFiles: orphanedThumbnails.length,
-    };
-  }
 }
