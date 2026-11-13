@@ -10,21 +10,12 @@ import {
   ConflictException,
   Req,
 } from '@nestjs/common';
-import { SubscriptionService } from './subscription.service';
+import { SubscriptionService, TIER_ORDER } from './subscription.service';
 import { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
 import { IsString, IsNotEmpty } from 'class-validator';
-import { SubscriptionTier } from '@prisma/client';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 import { Public } from '../common/decorators/public.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-
-const TIER_ORDER: SubscriptionTier[] = [
-  SubscriptionTier.FREE,
-  SubscriptionTier.BASIC,
-  SubscriptionTier.STANDARD,
-  SubscriptionTier.PREMIUM,
-  SubscriptionTier.PRO,
-];
 
 class CreateSubscriptionCheckoutDto {
   @IsString()
@@ -273,11 +264,25 @@ Action Required: Monitor for repeated failures`,
       throw new BadRequestException('Invalid variant ID');
     }
 
+    // `tier` is the plan paid for this period and `plan_id` the variant the
+    // next renewal charges. A plan_id of a lower tier is a pending downgrade.
+    const targetRank = TIER_ORDER.indexOf(newTierConfig.tier);
+    const paidRank = TIER_ORDER.indexOf(subscription.tier);
+    const planIdTier = allTiers.find(
+      (t) => t.variantId === subscription.plan_id,
+    )?.tier;
+    const downgradePending =
+      planIdTier !== undefined && TIER_ORDER.indexOf(planIdTier) < paidRank;
+
+    if (targetRank === paidRank && !downgradePending) {
+      throw new BadRequestException('You are already on this plan');
+    }
+
     // An upgrade is charged now (prorated difference) and its credits arrive
-    // with the payment webhook. A downgrade charges and refunds nothing.
-    const isUpgrade =
-      TIER_ORDER.indexOf(newTierConfig.tier) >
-      TIER_ORDER.indexOf(subscription.tier);
+    // with the payment webhook, so tier and plan change together. A downgrade
+    // or keeping the paid plan charges and refunds nothing and writes only
+    // plan_id: the tier drops at renewal.
+    const isUpgrade = targetRank > paidRank;
 
     // Update Lemon Squeezy (source of truth)
     await this.lemonSqueezyService.updateSubscriptionPlan(
@@ -290,10 +295,9 @@ Action Required: Monitor for repeated failures`,
     try {
       await this.subscriptionService.updateSubscription(
         subscription.subscription_id,
-        {
-          tier: newTierConfig.tier,
-          plan_id: dto.newVariantId,
-        },
+        isUpgrade
+          ? { tier: newTierConfig.tier, plan_id: dto.newVariantId }
+          : { plan_id: dto.newVariantId },
       );
     } catch (dbError) {
       // Critical: Lemon Squeezy succeeded but the DB update failed

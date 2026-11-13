@@ -525,6 +525,46 @@ describe('LemonSqueezyWebhookController subscription_updated plan change', () =>
     expect(billingService.addBalance).not.toHaveBeenCalled();
     expect(billingService.renewSubscriptionCredits).not.toHaveBeenCalled();
   });
+
+  it.each(['subscription_updated', 'subscription_plan_changed'])(
+    'raises the tier from %s when the variant is higher',
+    async (name) => {
+      const { prisma, deliver } = setup();
+
+      await deliver(
+        subscriptionEvent(name, { variant_id: Number(UPGRADE_VARIANT) }),
+      );
+
+      expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+        where: { subscription_id: SUBSCRIPTION_ID },
+        data: expect.objectContaining({
+          tier: 'STANDARD',
+          plan_id: UPGRADE_VARIANT,
+        }),
+      });
+    },
+  );
+
+  it.each(['subscription_updated', 'subscription_plan_changed'])(
+    'writes plan_id and leaves the tier from %s when the variant is lower',
+    async (name) => {
+      const { prisma, billingService, deliver } = setup();
+      // STANDARD was paid for, the event moves the plan to BASIC
+      prisma.subscription.findFirst.mockResolvedValue({
+        auth0_user_id: USER_ID,
+        plan_id: UPGRADE_VARIANT,
+        tier: 'STANDARD',
+      });
+
+      await deliver(subscriptionEvent(name));
+
+      const data = prisma.subscription.updateMany.mock.calls[0][0].data;
+      expect(data.plan_id).toBe(SUB_VARIANT);
+      expect(data).not.toHaveProperty('tier');
+      expect(billingService.addBalance).not.toHaveBeenCalled();
+      expect(billingService.renewSubscriptionCredits).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('LemonSqueezyWebhookController subscription_updated for a deleted account', () => {
@@ -729,7 +769,71 @@ describe('LemonSqueezyWebhookController subscription credits', () => {
         subscription_id: SUBSCRIPTION_ID,
         current_period_start: { lt: new Date('2026-12-01T00:00:00.000Z') },
       },
-      data: { current_period_start: new Date('2026-12-01T00:00:00.000Z') },
+      data: {
+        current_period_start: new Date('2026-12-01T00:00:00.000Z'),
+        tier: 'BASIC',
+      },
+    });
+  });
+
+  it('moves the tier to the plan of plan_id on a renewal and resets the credits to that plan', async () => {
+    const { prisma, billingService, deliver } = setup();
+    // STANDARD was paid for, a downgrade to BASIC is pending
+    prisma.subscription.findFirst.mockResolvedValue({
+      auth0_user_id: USER_ID,
+      plan_id: SUB_VARIANT,
+      tier: 'STANDARD',
+    });
+
+    await deliver(invoiceEvent('renewal', '2026-12-01T00:00:00.000Z'));
+
+    expect(billingService.renewSubscriptionCredits).toHaveBeenCalledWith(
+      USER_ID,
+      PLAN_CREDITS,
+      expect.objectContaining({ lemonSqueezySubscriptionId: SUBSCRIPTION_ID }),
+    );
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+      where: {
+        subscription_id: SUBSCRIPTION_ID,
+        current_period_start: { lt: new Date('2026-12-01T00:00:00.000Z') },
+      },
+      data: {
+        current_period_start: new Date('2026-12-01T00:00:00.000Z'),
+        tier: 'BASIC',
+      },
+    });
+  });
+
+  it('moves the tier the same way when a renewal payment is recovered', async () => {
+    const { prisma, billingService, deliver } = setup();
+    prisma.subscription.findFirst.mockResolvedValue({
+      auth0_user_id: USER_ID,
+      plan_id: SUB_VARIANT,
+      tier: 'STANDARD',
+    });
+
+    await deliver({
+      ...invoiceEvent('renewal', '2026-12-01T00:00:00.000Z'),
+      meta: {
+        event_name: 'subscription_payment_recovered',
+        custom_data: { auth0_user_id: USER_ID },
+      },
+    });
+
+    expect(billingService.renewSubscriptionCredits).toHaveBeenCalledWith(
+      USER_ID,
+      PLAN_CREDITS,
+      expect.objectContaining({ lemonSqueezySubscriptionId: SUBSCRIPTION_ID }),
+    );
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+      where: {
+        subscription_id: SUBSCRIPTION_ID,
+        current_period_start: { lt: new Date('2026-12-01T00:00:00.000Z') },
+      },
+      data: {
+        current_period_start: new Date('2026-12-01T00:00:00.000Z'),
+        tier: 'BASIC',
+      },
     });
   });
 

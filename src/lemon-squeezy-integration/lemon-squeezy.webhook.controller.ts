@@ -38,6 +38,7 @@ import { normalizeTierName } from '../config/lemon-squeezy.config';
 import { SubscriptionTier } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/client';
 import { IdempotencyHelper } from '../common/utils/idempotency.helper';
+import { TIER_ORDER } from '../subscription/subscription.service';
 
 // A PENDING event older than this is a run that crashed, and may be retried.
 // Lemon Squeezy redelivers a non-200 answer up to three times, backing off
@@ -737,6 +738,10 @@ export class LemonSqueezyWebhookController {
 
     const newTier = normalizeTierName(variantConfig.tier);
     const oldTier = existingSubscription.tier;
+    // A lower variant is a downgrade pending until renewal: the plan paid for
+    // this period keeps its tier, and the renewal moves it.
+    const tierIsLowered =
+      TIER_ORDER.indexOf(newTier) < TIER_ORDER.indexOf(oldTier);
     const mappedStatus = this.mapLemonSqueezyStatus(status);
 
     // Check if subscription is scheduled for cancellation. An expired one has
@@ -746,14 +751,14 @@ export class LemonSqueezyWebhookController {
 
     // Prepare update data
     const updateData: {
-      tier: SubscriptionTier;
+      tier?: SubscriptionTier;
       status: 'ACTIVE' | 'CANCELED' | 'TRIALING' | 'PASTDUE' | 'INCOMPLETE';
       plan_id: string;
       current_period_end?: Date;
       cancel_at_period_end: boolean;
       canceled_at?: Date | null;
     } = {
-      tier: newTier,
+      ...(tierIsLowered ? {} : { tier: newTier }),
       status: mappedStatus,
       plan_id: variantId,
       // A cancelled subscription has no renewal, it runs until ends_at
@@ -781,7 +786,7 @@ export class LemonSqueezyWebhookController {
     });
 
     this.logger.log(
-      `Successfully updated subscription ${subscriptionId} from ${oldTier} to ${newTier}${isCanceledAtPeriodEnd ? ' (scheduled for cancellation)' : ''}`,
+      `Successfully updated subscription ${subscriptionId} from ${oldTier} to ${tierIsLowered ? `${oldTier} (${newTier} from renewal)` : newTier}${isCanceledAtPeriodEnd ? ' (scheduled for cancellation)' : ''}`,
     );
   }
 
@@ -972,7 +977,11 @@ export class LemonSqueezyWebhookController {
       },
     );
 
-    await this.recordPeriodStart(invoiceSubscriptionId, periodStart);
+    await this.recordPeriodStart(
+      invoiceSubscriptionId,
+      periodStart,
+      normalizeTierName(variantConfig.tier),
+    );
 
     if (result.created) {
       this.logger.log(
@@ -1058,19 +1067,21 @@ export class LemonSqueezyWebhookController {
   }
 
   /**
-   * A renewal opens a new billing period. An older invoice delivered late
-   * never moves the start back.
+   * A renewal opens a new billing period and the tier becomes the one of the
+   * plan the renewal charged, which ends a pending downgrade. An older invoice
+   * delivered late changes neither.
    */
   private async recordPeriodStart(
     subscriptionId: string,
     periodStart: Date,
+    tier: SubscriptionTier,
   ): Promise<void> {
     await this.prisma.subscription.updateMany({
       where: {
         subscription_id: subscriptionId,
         current_period_start: { lt: periodStart },
       },
-      data: { current_period_start: periodStart },
+      data: { current_period_start: periodStart, tier },
     });
   }
 
@@ -1368,7 +1379,11 @@ export class LemonSqueezyWebhookController {
       },
     );
 
-    await this.recordPeriodStart(invoiceSubscriptionId, periodStart);
+    await this.recordPeriodStart(
+      invoiceSubscriptionId,
+      periodStart,
+      normalizeTierName(variantConfig.tier),
+    );
 
     if (result.created) {
       this.logger.log(

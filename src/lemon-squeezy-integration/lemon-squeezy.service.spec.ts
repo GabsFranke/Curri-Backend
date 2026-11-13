@@ -31,7 +31,7 @@ describe('LemonSqueezyService updateSubscriptionPlan', () => {
     });
   });
 
-  it('disables prorations on a downgrade', async () => {
+  it('disables prorations when nothing is charged now', async () => {
     await service.updateSubscriptionPlan('1', '1347043', false);
 
     expect(updateMock).toHaveBeenCalledWith('1', {

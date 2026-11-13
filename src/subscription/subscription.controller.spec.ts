@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { SubscriptionController } from './subscription.controller';
 import { SubscriptionService } from './subscription.service';
 import type { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
@@ -94,7 +94,7 @@ describe('SubscriptionController update-plan', () => {
     });
   });
 
-  it('charges and refunds nothing on a downgrade and writes the tier and plan', async () => {
+  it('schedules a downgrade: nothing charged now, plan_id written, tier kept', async () => {
     const { prisma, lemonSqueezyService, updatePlan } = setup();
     prisma.subscription.findFirst.mockResolvedValue({
       subscription_id: SUBSCRIPTION_ID,
@@ -103,7 +103,7 @@ describe('SubscriptionController update-plan', () => {
       plan_id: STANDARD_VARIANT,
     });
 
-    await updatePlan(BASIC_VARIANT);
+    const result = await updatePlan(BASIC_VARIANT);
 
     expect(lemonSqueezyService.updateSubscriptionPlan).toHaveBeenCalledWith(
       SUBSCRIPTION_ID,
@@ -112,8 +112,41 @@ describe('SubscriptionController update-plan', () => {
     );
     expect(prisma.subscription.update).toHaveBeenCalledWith({
       where: { subscription_id: SUBSCRIPTION_ID },
-      data: { tier: 'BASIC', plan_id: BASIC_VARIANT },
+      data: { plan_id: BASIC_VARIANT },
     });
+    expect(result).toEqual(expect.objectContaining({ newTier: 'BASIC' }));
+  });
+
+  it('cancels a pending downgrade when the paid plan is chosen again, without a charge', async () => {
+    const { prisma, lemonSqueezyService, updatePlan } = setup();
+    prisma.subscription.findFirst.mockResolvedValue({
+      subscription_id: SUBSCRIPTION_ID,
+      auth0_user_id: USER_ID,
+      tier: 'STANDARD',
+      plan_id: BASIC_VARIANT,
+    });
+
+    await updatePlan(STANDARD_VARIANT);
+
+    expect(lemonSqueezyService.updateSubscriptionPlan).toHaveBeenCalledWith(
+      SUBSCRIPTION_ID,
+      STANDARD_VARIANT,
+      false,
+    );
+    expect(prisma.subscription.update).toHaveBeenCalledWith({
+      where: { subscription_id: SUBSCRIPTION_ID },
+      data: { plan_id: STANDARD_VARIANT },
+    });
+  });
+
+  it('answers 400 and calls nothing when the plan is the current one and nothing is pending', async () => {
+    const { prisma, lemonSqueezyService, updatePlan } = setup();
+
+    await expect(updatePlan(BASIC_VARIANT)).rejects.toThrow(
+      BadRequestException,
+    );
+    expect(lemonSqueezyService.updateSubscriptionPlan).not.toHaveBeenCalled();
+    expect(prisma.subscription.update).not.toHaveBeenCalled();
   });
 
   it('answers with a warning when only the local write fails', async () => {

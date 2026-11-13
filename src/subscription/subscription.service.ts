@@ -8,6 +8,15 @@ import {
   normalizeTierName,
 } from '../config/lemon-squeezy.config';
 
+// Lowest to highest, the order a plan change is judged by
+export const TIER_ORDER: SubscriptionTier[] = [
+  SubscriptionTier.FREE,
+  SubscriptionTier.BASIC,
+  SubscriptionTier.STANDARD,
+  SubscriptionTier.PREMIUM,
+  SubscriptionTier.PRO,
+];
+
 @Injectable()
 export class SubscriptionService {
   private readonly logger = new Logger(SubscriptionService.name);
