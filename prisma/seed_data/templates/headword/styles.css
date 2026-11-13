@@ -1,0 +1,237 @@
+:where(.cv-container) :where(h1, h2, h3, h4, p, ul, li) { margin: 0; padding: 0; }
+
+.cv-container.headword {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-height-body);
+  color: var(--colors-text-body);
+  background: var(--colors-background-page);
+}
+.headword a { color: inherit; text-decoration: none; }
+
+/* Masthead: the name set as a headword, the role run in after it */
+.masthead {
+  padding-bottom: var(--layout-spacing-below-masthead);
+  border-bottom: var(--layout-border-masthead-rule) double var(--colors-theme-rule);
+}
+.headword-line {
+  font-family: var(--typography-font-family-headings);
+  line-height: var(--typography-line-height-headings);
+  margin-bottom: var(--layout-spacing-below-name);
+}
+.headword-line .name {
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-headings);
+  color: var(--colors-text-headings);
+  margin-right: 0.45em;
+}
+.headword-line .role {
+  display: inline-block;
+  font-size: var(--typography-font-size-role);
+  font-weight: var(--typography-font-weight-body);
+  color: var(--colors-text-accent);
+}
+.contact, .language-list, .item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(2 * var(--layout-spacing-contact-gap));
+  overflow: hidden;
+}
+.item-meta { column-gap: calc(2 * var(--layout-spacing-inline-separator-gap)); }
+.contact {
+  font-family: var(--typography-font-family-labels);
+  font-size: var(--typography-font-size-contact);
+  color: var(--colors-text-subtle);
+}
+.contact-item, .language-item { position: relative; }
+/* Each point sits in the gap before its item; one that would start a line falls outside the box and is clipped */
+.contact-item + .contact-item::before,
+.language-item + .language-item::before {
+  content: "\00B7";
+  position: absolute;
+  left: calc(-1 * var(--layout-spacing-contact-gap));
+  transform: translateX(-50%);
+  color: var(--colors-theme-accent);
+}
+.link-key { color: var(--colors-text-body); font-weight: var(--typography-font-weight-labels); margin-right: 0.35em; }
+
+/* Language pairs band, straight under the headword */
+.languages-section {
+  margin-top: var(--layout-spacing-below-pairs);
+  padding: var(--layout-spacing-pairs-padding-vertical) var(--layout-spacing-pairs-padding-horizontal);
+  background: var(--colors-background-pairs);
+  border-left: var(--layout-border-masthead-rule) solid var(--colors-theme-accent);
+  display: flex;
+  align-items: baseline;
+  gap: var(--layout-spacing-contact-gap);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.band-title {
+  flex: none;
+  font-family: var(--typography-font-family-labels);
+  font-size: var(--typography-font-size-item-meta);
+  font-weight: var(--typography-font-weight-labels);
+  letter-spacing: var(--typography-letter-spacing-labels);
+  text-transform: uppercase;
+  color: var(--colors-text-accent);
+}
+.language-list { font-size: var(--typography-font-size-pairs); }
+.language-name { font-weight: var(--typography-font-weight-emphasis); color: var(--colors-text-headings); }
+.proficiency { color: var(--colors-text-subtle); margin-left: 0.35em; }
+.proficiency::before { content: "("; }
+.proficiency::after { content: ")"; }
+
+/* The definition: summary with its title run in */
+.summary-section { margin-top: var(--layout-spacing-below-pairs); }
+.run-in-title {
+  display: inline;
+  font-family: var(--typography-font-family-labels);
+  font-size: var(--typography-font-size-item-meta);
+  font-weight: var(--typography-font-weight-labels);
+  letter-spacing: var(--typography-letter-spacing-labels);
+  text-transform: uppercase;
+  color: var(--colors-text-accent);
+  margin-right: 0.6em;
+}
+.summary-text { display: inline; font-size: var(--typography-font-size-summary); }
+
+/* The entry: everything else flows in two ruled columns, like a dictionary page */
+.entry {
+  margin-top: var(--layout-spacing-below-summary);
+  column-count: 2;
+  column-gap: var(--layout-columns-gap);
+  column-rule: var(--layout-columns-rule-width) solid var(--colors-theme-divider);
+  column-fill: balance;
+}
+.entry .cv-section { margin-bottom: var(--layout-spacing-between-sections); counter-reset: sense; }
+.entry .cv-section:last-child { margin-bottom: 0; }
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-margins-below-section-title);
+  break-after: avoid;
+}
+.section-title::before {
+  content: "";
+  flex: none;
+  width: 0.42em;
+  height: 0.42em;
+  background: var(--colors-theme-accent);
+  transform: rotate(45deg);
+}
+.section-title::after {
+  content: "";
+  flex: 1;
+  border-top: var(--layout-border-hairline) solid var(--colors-theme-divider);
+}
+
+/* Items: numbered like the senses of a word */
+.item { margin-bottom: var(--layout-margins-between-items); }
+.item:last-child { margin-bottom: 0; }
+/* Markers inside the columns stay in the flow: an absolutely positioned one stops Chrome balancing the last page's columns */
+.item.numbered { padding-left: var(--layout-spacing-number-indent); counter-increment: sense; }
+.item.numbered > .item-title::before {
+  content: counter(sense);
+  display: inline-block;
+  width: var(--layout-spacing-number-indent);
+  margin-left: calc(-1 * var(--layout-spacing-number-indent));
+  font-family: var(--typography-font-family-labels);
+  font-size: var(--typography-font-size-item-number);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-accent);
+}
+.item-title, .item-meta { break-after: avoid; }
+.item-meta { break-inside: avoid; }
+.item-title {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-margins-below-item-title);
+}
+.item-title .field { font-weight: var(--typography-font-weight-body); }
+.item-title .field::before { content: ", "; }
+.item-meta {
+  font-family: var(--typography-font-family-labels);
+  font-size: var(--typography-font-size-item-meta);
+  color: var(--colors-text-subtle);
+}
+/* The point sits in the flex gap, pulled left by a negative margin; one that would start a line falls outside the box and is clipped */
+.item-meta > span + span { margin-left: calc(-2 * var(--layout-spacing-inline-separator-gap)); }
+.item-meta > span + span::before {
+  content: "\00B7";
+  display: inline-block;
+  width: calc(2 * var(--layout-spacing-inline-separator-gap));
+  text-align: center;
+  color: var(--colors-theme-accent);
+}
+.item-meta .org { color: var(--colors-text-body); font-weight: var(--typography-font-weight-labels); }
+.dates { white-space: nowrap; }
+.date + .date::before { content: "\2013"; margin: 0 0.3em; }
+
+.item-description { margin-top: var(--layout-margins-item-description-top); }
+.item-description p { margin: 0; }
+.highlights {
+  list-style: none;
+  margin-top: var(--layout-margins-item-description-top);
+}
+.highlights li {
+  break-inside: avoid;
+  padding-left: var(--layout-padding-highlights-list-left);
+  margin-bottom: var(--layout-margins-highlight-item-bottom);
+}
+.highlights li:last-child { margin-bottom: 0; }
+.highlights li::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 6px;
+  height: 2px;
+  margin-left: calc(2px - var(--layout-padding-highlights-list-left));
+  margin-right: calc(var(--layout-padding-highlights-list-left) - 8px);
+  background: var(--colors-theme-accent);
+}
+
+.tags, .item-links {
+  margin-top: var(--layout-margins-item-description-top);
+  font-family: var(--typography-font-family-labels);
+  font-size: var(--typography-font-size-item-meta);
+  color: var(--colors-text-subtle);
+}
+.url + .url::before {
+  content: "\00B7";
+  color: var(--colors-theme-accent);
+  margin: 0 var(--layout-spacing-inline-separator-gap);
+}
+.url { overflow-wrap: anywhere; }
+
+/* Skills: category run in, values split by points */
+.skills-summary { margin-bottom: var(--layout-margins-skill-category-bottom); }
+.skill-category { margin-bottom: var(--layout-margins-skill-category-bottom); }
+.skill-category:last-child { margin-bottom: 0; }
+.category-title {
+  display: inline;
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+  margin-right: 0.4em;
+}
+.skill-list { display: inline; }
+.skill, .tag { display: inline-block; }
+.skill:not(:last-child)::after, .tag:not(:last-child)::after {
+  content: "\00B7";
+  color: var(--colors-theme-accent);
+  margin: 0 var(--layout-spacing-inline-separator-gap);
+}
+.languages-section .language-list { flex: 1; min-width: 0; }

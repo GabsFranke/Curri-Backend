@@ -1,0 +1,10 @@
+{
+  "name": "Tenure",
+  "description": "For directors, C-suite and board candidates: a calm serif CV whose first page sets your profile and core skills beside a tinted index of every role you have held, so a reader sees your whole career at a glance before the detail.",
+  "styleIds": [
+    "classic",
+    "professional",
+    "elegant",
+    "corporate"
+  ]
+}

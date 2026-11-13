@@ -16,6 +16,7 @@ describe('ProfileVersionService', () => {
       findMany: jest.fn(),
       findFirst: jest.fn(),
       findUnique: jest.fn(),
+      aggregate: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
@@ -64,6 +65,14 @@ describe('ProfileVersionService', () => {
 
     // Reset mocks
     jest.clearAllMocks();
+
+    // A transaction runs on the same client, over no stored versions
+    mockPrismaService.$transaction.mockImplementation(
+      async (callback: (tx: unknown) => unknown) => callback(mockPrismaService),
+    );
+    mockPrismaService.profileItemVersion.aggregate.mockResolvedValue({
+      _max: { version: null },
+    });
 
     // Setup default mock for generateChunkedEmbeddingsAsync to return resolved promise
     mockEmbeddingService.generateChunkedEmbeddingsAsync.mockResolvedValue(
@@ -697,6 +706,8 @@ describe('ProfileVersionService', () => {
       mockPrismaService.$transaction.mockImplementation(async (callback) => {
         return callback({
           profileItemVersion: {
+            aggregate: jest.fn().mockResolvedValue({ _max: { version: 1 } }),
+            deleteMany: jest.fn(),
             create: jest.fn().mockResolvedValue(newVersion),
             update: mockUpdate,
           },
@@ -757,6 +768,8 @@ describe('ProfileVersionService', () => {
       mockPrismaService.$transaction.mockImplementation(async (callback) => {
         return callback({
           profileItemVersion: {
+            aggregate: jest.fn().mockResolvedValue({ _max: { version: 1 } }),
+            deleteMany: jest.fn(),
             create: jest.fn().mockResolvedValue(newVersion),
             update: jest.fn(),
           },
@@ -846,6 +859,8 @@ describe('ProfileVersionService', () => {
       );
       const tx = {
         profileItemVersion: {
+          aggregate: jest.fn().mockResolvedValue({ _max: { version: 1 } }),
+          deleteMany: jest.fn(),
           updateMany: jest.fn().mockResolvedValue({ count: 2 }),
         },
         profileItemChunk: {
@@ -931,6 +946,8 @@ describe('ProfileVersionService', () => {
       mockPrismaService.$transaction.mockImplementation(async (callback) => {
         return callback({
           profileItemVersion: {
+            aggregate: jest.fn().mockResolvedValue({ _max: { version: null } }),
+            deleteMany: jest.fn(),
             create: jest.fn().mockResolvedValue(newVersion),
             update: jest.fn(),
           },
@@ -985,6 +1002,8 @@ describe('ProfileVersionService', () => {
       mockPrismaService.$transaction.mockImplementation(async (callback) => {
         return callback({
           profileItemVersion: {
+            aggregate: jest.fn().mockResolvedValue({ _max: { version: 1 } }),
+            deleteMany: jest.fn(),
             create: jest.fn().mockResolvedValue(newVersion),
             update: mockUpdate,
           },
@@ -1041,6 +1060,8 @@ describe('ProfileVersionService', () => {
       mockPrismaService.$transaction.mockImplementation(async (callback) => {
         return callback({
           profileItemVersion: {
+            aggregate: jest.fn().mockResolvedValue({ _max: { version: 1 } }),
+            deleteMany: jest.fn(),
             create: jest.fn().mockResolvedValue(newVersion),
             update: jest.fn(),
           },
@@ -1143,6 +1164,9 @@ describe('ProfileVersionService', () => {
               async (callback) => {
                 return callback({
                   profileItemVersion: {
+                    aggregate: jest
+                      .fn()
+                      .mockResolvedValue({ _max: { version: 1 } }),
                     findFirst: jest.fn().mockResolvedValue(null),
                     update: jest.fn().mockResolvedValue(promotedVersion),
                     deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -1265,6 +1289,10 @@ describe('ProfileVersionService', () => {
               async (callback) => {
                 return callback({
                   profileItemVersion: {
+                    aggregate: jest
+                      .fn()
+                      .mockResolvedValue({ _max: { version: 1 } }),
+                    deleteMany: jest.fn(),
                     update: jest.fn().mockResolvedValue({
                       ...existingVersion,
                       status: ProfileItemStatus.SUPERSEDED,
@@ -1340,6 +1368,10 @@ describe('ProfileVersionService', () => {
               async (callback) => {
                 return callback({
                   profileItemVersion: {
+                    aggregate: jest
+                      .fn()
+                      .mockResolvedValue({ _max: { version: 1 } }),
+                    deleteMany: jest.fn(),
                     update: jest.fn().mockResolvedValue({
                       ...existingVersion,
                       status: ProfileItemStatus.SUPERSEDED,
@@ -1444,6 +1476,8 @@ describe('ProfileVersionService', () => {
         async (callback: (tx: unknown) => unknown) =>
           callback({
             profileItemVersion: {
+              aggregate: jest.fn().mockResolvedValue({ _max: { version: 1 } }),
+              deleteMany: jest.fn(),
               update: jest.fn().mockResolvedValue({}),
               create: jest.fn().mockResolvedValue(created),
             },
@@ -1789,6 +1823,8 @@ describe('ProfileVersionService', () => {
         create: jest.fn(),
         updateMany: jest.fn(),
         deleteMany: jest.fn(),
+        delete: jest.fn(),
+        aggregate: jest.fn(),
       },
       profileItemChunk: { deleteMany: jest.fn() },
       profileItemVersionArchive: { create: jest.fn() },
@@ -1821,6 +1857,28 @@ describe('ProfileVersionService', () => {
       tx.profileItemVersion.create.mockImplementation(created);
       tx.profileItemVersion.updateMany.mockResolvedValue({ count: 2 });
       tx.profileItemVersion.deleteMany.mockResolvedValue({ count: 0 });
+      // Deleting a row removes it from the stored rows
+      tx.profileItemVersion.delete.mockImplementation(
+        ({ where }: { where: { id: string } }) => {
+          rows.splice(
+            rows.findIndex((stored) => stored.id === where.id),
+            1,
+          );
+          return Promise.resolve({});
+        },
+      );
+      // The highest version of the id over every stored row, whoever owns it
+      tx.profileItemVersion.aggregate.mockImplementation(
+        (args: { where: Record<string, unknown> }) =>
+          Promise.resolve({
+            _max: {
+              version: matching(args).reduce<number | null>(
+                (max, stored) => Math.max(max ?? 0, stored.version as number),
+                null,
+              ),
+            },
+          }),
+      );
       tx.profileItemChunk.deleteMany.mockResolvedValue({ count: 0 });
       tx.profileItemVersionArchive.create.mockResolvedValue({});
       mockPrismaService.$transaction.mockImplementation(
@@ -1885,10 +1943,11 @@ describe('ProfileVersionService', () => {
           createdBy: CreatorType.USER,
         });
 
+        // The agent's draft holds version 2, so the user's edit takes 3
         expect(result).toMatchObject({
           auth0_user_id: OWNER,
           canonical_id: CANONICAL_ID,
-          version: 2,
+          version: 3,
           parent_id: 'v1',
           status: ProfileItemStatus.ACTIVE,
         });
@@ -1953,9 +2012,7 @@ describe('ProfileVersionService', () => {
         expect(result.canonical_id).not.toBe(CANONICAL_ID);
         expect(result.version).toBe(1);
         expect(result.parent_id).toBeNull();
-        expect(
-          mockPrismaService.profileItemVersion.delete,
-        ).not.toHaveBeenCalled();
+        expect(tx.profileItemVersion.delete).not.toHaveBeenCalled();
       });
 
       it("replaces the owner's draft on the owner's item", async () => {
@@ -1973,9 +2030,9 @@ describe('ProfileVersionService', () => {
           parent_id: 'v1',
           status: ProfileItemStatus.DRAFT,
         });
-        expect(
-          mockPrismaService.profileItemVersion.delete,
-        ).toHaveBeenCalledWith({ where: { id: 'v2' } });
+        expect(tx.profileItemVersion.delete).toHaveBeenCalledWith({
+          where: { id: 'v2' },
+        });
       });
     });
 
@@ -1993,16 +2050,6 @@ describe('ProfileVersionService', () => {
 
       beforeEach(() => {
         rows.push(stagedRow);
-        // Deleting the draft removes it from the stored rows
-        mockPrismaService.profileItemVersion.delete.mockImplementation(
-          ({ where }: { where: { id: string } }) => {
-            rows.splice(
-              rows.findIndex((stored) => stored.id === where.id),
-              1,
-            );
-            return Promise.resolve({});
-          },
-        );
       });
 
       it("keeps the owner's id when the draft is replaced", async () => {
@@ -2020,9 +2067,9 @@ describe('ProfileVersionService', () => {
           parent_id: null,
           status: ProfileItemStatus.DRAFT,
         });
-        expect(
-          mockPrismaService.profileItemVersion.delete,
-        ).toHaveBeenCalledWith({ where: { id: 'd1' } });
+        expect(tx.profileItemVersion.delete).toHaveBeenCalledWith({
+          where: { id: 'd1' },
+        });
       });
 
       it("still starts a new item for another user's draft-only id", async () => {
@@ -2036,9 +2083,135 @@ describe('ProfileVersionService', () => {
 
         expect(result.auth0_user_id).toBe(INTRUDER);
         expect(result.canonical_id).not.toBe(DRAFT_ONLY_ID);
-        expect(
-          mockPrismaService.profileItemVersion.delete,
-        ).not.toHaveBeenCalled();
+        expect(tx.profileItemVersion.delete).not.toHaveBeenCalled();
+      });
+    });
+
+    /**
+     * A draft holds a version number of its own, and the unique key is the
+     * canonical id plus the version. This store rejects a repeated pair the
+     * way the database does, so a write that reuses a number fails here too.
+     */
+    describe('version numbers on an item that has a draft', () => {
+      const ABOUT_ME_ID = `about_me-${OWNER}`;
+      const aboutMeRow = <T extends { id: string }>(fields: T) =>
+        row({
+          canonical_id: ABOUT_ME_ID,
+          section_type: SectionType.ABOUT_ME,
+          data: { name: 'Owner' },
+          ...fields,
+        });
+
+      beforeEach(() => {
+        rows.splice(
+          0,
+          rows.length,
+          aboutMeRow({
+            id: 'a1',
+            version: 1,
+            status: ProfileItemStatus.ACTIVE,
+          }),
+          aboutMeRow({
+            id: 'a2',
+            version: 2,
+            parent_id: 'a1',
+            status: ProfileItemStatus.DRAFT,
+            created_by: CreatorType.AGENT,
+            user_approved: false,
+            user_edited: false,
+          }),
+          active,
+          draft,
+        );
+        tx.profileItemVersion.create.mockImplementation(
+          ({ data }: { data: Record<string, unknown> }) => {
+            if (
+              rows.some(
+                (stored) =>
+                  stored.canonical_id === data.canonical_id &&
+                  stored.version === data.version,
+              )
+            ) {
+              return Promise.reject(new Error('Unique constraint failed'));
+            }
+            const stored = {
+              id: `new-${rows.length}`,
+              created_at: new Date('2026-01-02T00:00:00Z'),
+              ...data,
+            } as unknown as (typeof rows)[number];
+            rows.push(stored);
+            return Promise.resolve(stored);
+          },
+        );
+        // The delete of a user's drafts takes them out of the store
+        tx.profileItemVersion.deleteMany.mockImplementation(
+          (args: { where: Record<string, unknown> }) => {
+            const doomed = matching(args);
+            doomed.forEach((stored) =>
+              rows.splice(
+                rows.findIndex((other) => other.id === stored.id),
+                1,
+              ),
+            );
+            return Promise.resolve({ count: doomed.length });
+          },
+        );
+      });
+
+      const draftsOf = (canonicalId: string) =>
+        rows.filter(
+          (stored) =>
+            stored.canonical_id === canonicalId &&
+            stored.status === ProfileItemStatus.DRAFT,
+        );
+
+      it('lets an agent stage About Me again and leaves one draft', async () => {
+        const result = await service.updateSingleItemSection({
+          userId: OWNER,
+          sectionType: SectionType.ABOUT_ME,
+          data: { name: 'Owner', lastName: 'Second draft' },
+          createdBy: CreatorType.AGENT,
+        });
+
+        expect(result).toMatchObject({
+          canonical_id: ABOUT_ME_ID,
+          status: ProfileItemStatus.DRAFT,
+          version: 2,
+        });
+        expect(draftsOf(ABOUT_ME_ID).map((stored) => stored.id)).toEqual([
+          result.id,
+        ]);
+      });
+
+      it('lets the user edit About Me while a draft exists, above the draft number', async () => {
+        const result = await service.updateSingleItemSection({
+          userId: OWNER,
+          sectionType: SectionType.ABOUT_ME,
+          data: { name: 'Owner', lastName: 'Edited' },
+          createdBy: CreatorType.USER,
+        });
+
+        expect(result).toMatchObject({
+          status: ProfileItemStatus.ACTIVE,
+          version: 3,
+        });
+        expect(draftsOf(ABOUT_ME_ID).map((stored) => stored.id)).toEqual([
+          'a2',
+        ]);
+      });
+
+      it('lets the user revert an item while a draft exists', async () => {
+        const result = await service.revertToVersion({
+          userId: OWNER,
+          canonicalId: CANONICAL_ID,
+          versionId: 'v1',
+        });
+
+        expect(result).toMatchObject({
+          canonical_id: CANONICAL_ID,
+          status: ProfileItemStatus.ACTIVE,
+          version: 3,
+        });
       });
     });
 
@@ -2093,12 +2266,10 @@ describe('ProfileVersionService', () => {
           parent_id: 'a1',
           status: ProfileItemStatus.DRAFT,
         });
-        expect(
-          mockPrismaService.profileItemVersion.delete,
-        ).toHaveBeenCalledTimes(1);
-        expect(
-          mockPrismaService.profileItemVersion.delete,
-        ).toHaveBeenCalledWith({ where: { id: 'a2' } });
+        expect(tx.profileItemVersion.delete).toHaveBeenCalledTimes(1);
+        expect(tx.profileItemVersion.delete).toHaveBeenCalledWith({
+          where: { id: 'a2' },
+        });
       });
     });
 
@@ -2220,6 +2391,7 @@ describe('ProfileVersionService', () => {
           mockPrismaService.profileItemVersion.deleteMany,
           tx.profileItemVersion.update,
           tx.profileItemVersion.updateMany,
+          tx.profileItemVersion.delete,
           tx.profileItemVersion.deleteMany,
         ]
           .flatMap((write) => write.mock.calls.map(([args]) => args))

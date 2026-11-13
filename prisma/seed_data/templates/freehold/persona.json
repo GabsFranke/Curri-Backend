@@ -1,0 +1,251 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Leila Haddad",
+      "target_job_title": "Senior Property Consultant, Secondary Sales",
+      "email": "leila.haddad@email.com",
+      "phone": "+971 50 555 0142",
+      "address": "Dubai Marina, Dubai, UAE",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/leilahaddad"
+        },
+        {
+          "key": "DLD broker register",
+          "value": "https://dubailand.gov.ae/en/brokers"
+        }
+      ]
+    },
+    "summary": "RERA-licensed property consultant with nine years in Dubai residential sales, the last six in waterfront and villa communities. I closed AED 412 million in secondary sales over the past five years, mostly for repeat clients and referrals from Europe, the GCC and the Levant. Known for honest pricing advice, fast paperwork through Trakheesi and Oqood, and clients who come back. Looking for a senior or team lead role with a prime brokerage from early 2027.",
+    "experience": [
+      {
+        "job_title": "Senior Property Consultant",
+        "company_name": "Marsa Crest Real Estate",
+        "location": "Dubai Marina, Dubai",
+        "start_date": "2021-03",
+        "end_date": "present",
+        "description": "Secondary sales of apartments and penthouses in Dubai Marina, JBR and Bluewaters for a brokerage of 85 agents; average ticket AED 3.8 million.",
+        "highlights": [
+          "Closed 96 transactions worth AED 298 million since 2021, top three agent in the brokerage for four years running",
+          "Built a buyer database of 1,400 qualified contacts; 62% of 2025 deals came from repeat clients or referrals",
+          "Listed and sold 14 penthouses above AED 10 million, including a record AED 31 million sale in Bluewaters",
+          "Mentor four junior agents through their first year and the RERA exam"
+        ]
+      },
+      {
+        "job_title": "Property Consultant",
+        "company_name": "Palmgate Properties",
+        "location": "Palm Jumeirah, Dubai",
+        "start_date": "2018-01",
+        "end_date": "2021-02",
+        "description": "Sales and leasing of villas and apartments on Palm Jumeirah and Emirates Hills for local and overseas owners.",
+        "highlights": [
+          "Closed AED 114 million in sales and 70 annual leases over three years",
+          "Ran the brokerage's French- and Arabic-speaking client desk during Expo 2020 preparations",
+          "Kept a 98% on-time rate for Form F and NOC paperwork across all deals"
+        ]
+      },
+      {
+        "job_title": "Leasing Agent",
+        "company_name": "Corniche Homes Real Estate",
+        "location": "Business Bay, Dubai",
+        "start_date": "2016-09",
+        "end_date": "2017-12",
+        "description": "Residential leasing in Business Bay and Downtown Dubai, from viewing to Ejari registration.",
+        "highlights": [
+          "Leased 140 units in 16 months, agent of the quarter three times",
+          "Wrote the brokerage's tenant move-in checklist, still in use",
+          "Cut average days-to-let from 34 to 19 by pricing with live portal data",
+          "Handled 300+ viewings a year for landlords living abroad, by video when needed"
+        ]
+      },
+      {
+        "job_title": "Client Relations Officer",
+        "company_name": "Banque Libano-Gulf",
+        "location": "Beirut, Lebanon",
+        "start_date": "2014-07",
+        "end_date": "2016-07",
+        "description": "Private banking client service for a portfolio of 220 high-net-worth customers, in Arabic, French and English.",
+        "highlights": [
+          "Kept a client satisfaction score above 94% for two years",
+          "Moved 40 clients from branch to private banking, adding USD 18 million in deposits",
+          "Trained in KYC and anti-money laundering checks, now used on every property sale"
+        ]
+      },
+      {
+        "job_title": "Sales Intern",
+        "company_name": "Cedar Coast Developments",
+        "location": "Beirut, Lebanon",
+        "start_date": "2013-06",
+        "end_date": "2013-09",
+        "description": "Supported the sales office of a 120-unit seafront residential launch: show-flat tours, buyer files and weekly reports.",
+        "highlights": [
+          "Prepared 200 buyer files and payment plans for the launch weekend"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "Saint Joseph University of Beirut",
+        "degree_name": "Bachelor of Business Administration",
+        "field_of_study": "Marketing",
+        "start_date": "2010-09",
+        "end_date": "2014-06",
+        "gpa": "Graduated with distinction",
+        "description": "Final project on how Gulf buyers choose off-plan property in Beirut."
+      },
+      {
+        "institution_name": "Dubai Real Estate Institute",
+        "degree_name": "Certificate in Real Estate Brokerage",
+        "field_of_study": "Dubai property law and practice",
+        "start_date": "2016-06",
+        "end_date": "2016-07",
+        "gpa": "",
+        "description": "Course on Dubai property law, brokerage contracts, escrow and the DLD transaction process, before the broker exam."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Bluewaters Resale Price Index",
+        "role": "Creator and editor",
+        "project_url": "https://leilahaddad.ae/bluewaters-index",
+        "start_date": "2023-01",
+        "end_date": "present",
+        "description": "A quarterly one-page index of resale prices per square foot in Bluewaters and JBR, built from DLD transaction data and sent to 900 owners and investors.",
+        "technologies_used": [
+          "DLD open data",
+          "Excel",
+          "Canva"
+        ]
+      },
+      {
+        "project_name": "Marina Penthouse Launch Event",
+        "role": "Lead agent",
+        "start_date": "2024-10",
+        "end_date": "2024-11",
+        "description": "Planned a private viewing weekend for eight resale penthouses with the developer's team, which sold five of them within six weeks.",
+        "technologies_used": [
+          "Property Finder",
+          "Bayut",
+          "Matterport tours"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "",
+      "categorized": [
+        {
+          "category_name": "Sales",
+          "skill_list": [
+            "Secondary and off-plan sales",
+            "Pricing and valuation advice",
+            "Negotiation",
+            "Luxury and penthouse listings"
+          ]
+        },
+        {
+          "category_name": "Transactions",
+          "skill_list": [
+            "Form A, B, F and NOC",
+            "Trakheesi permits",
+            "Oqood and Ejari",
+            "Mortgage coordination"
+          ]
+        },
+        {
+          "category_name": "Markets",
+          "skill_list": [
+            "Dubai Marina and JBR",
+            "Bluewaters",
+            "Palm Jumeirah",
+            "Emirates Hills",
+            "Business Bay"
+          ]
+        },
+        {
+          "category_name": "Tools",
+          "skill_list": [
+            "Salesforce",
+            "Property Finder Pro",
+            "Bayut Pro",
+            "DLD and REST apps"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "RERA Broker Card",
+        "issuing_organization": "Dubai Land Department",
+        "credential_id": "BRN 48213",
+        "date_obtained": "2016-08",
+        "expiration_date": "2027-08"
+      },
+      {
+        "name": "Certified Training for Real Estate Brokerage",
+        "issuing_organization": "Dubai Real Estate Institute",
+        "date_obtained": "2016-07"
+      },
+      {
+        "name": "Certified International Property Specialist",
+        "issuing_organization": "National Association of Realtors",
+        "date_obtained": "2022-04"
+      }
+    ],
+    "awards": [
+      {
+        "name": "Top Secondary Sales Agent, Marina",
+        "awarding_body": "Marsa Crest Real Estate",
+        "date_awarded": "2025-01",
+        "description": "Highest secondary sales value in the brokerage, 2024."
+      },
+      {
+        "name": "Quality Listing Award",
+        "awarding_body": "Property listing portal",
+        "date_awarded": "2023-06"
+      }
+    ],
+    "publications": [
+      {
+        "title": "What Bluewaters Owners Should Know Before Reselling",
+        "publisher_or_conference": "Gulf Property Review",
+        "publication_date": "2024-03",
+        "description": "A short guide to service charges, NOCs and pricing for first-time sellers."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Dubai Marina Community Clean-up",
+        "role": "Volunteer coordinator",
+        "cause": "Environment",
+        "start_date": "2022-02",
+        "end_date": "present",
+        "description": "Organise two beach and marina walk clean-ups a year with 60 to 80 residents and agents."
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "Arabic",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "English",
+        "proficiency": "Fluent"
+      },
+      {
+        "language_name": "French",
+        "proficiency": "Fluent"
+      },
+      {
+        "language_name": "Russian",
+        "proficiency": "Conversational"
+      }
+    ]
+  },
+  "photo_source": {
+    "page": "https://unsplash.com/photos/professional-woman-smiling-and-presenting-a-set-of-keys-r4sK15Da7LA",
+    "image": "https://images.unsplash.com/photo-1780733064206-4f200e41daa8?fm=jpg&q=60&w=3000&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D",
+    "photographer": "Md Ishak Rahman"
+  }
+}

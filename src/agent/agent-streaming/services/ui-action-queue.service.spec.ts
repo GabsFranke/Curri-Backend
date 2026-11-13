@@ -196,17 +196,17 @@ describe('UiActionQueueService', () => {
     });
 
     it('should enforce 100ms delay BEFORE each emission', async () => {
+      // Fake timers: the schedule is checked exactly, not against the
+      // clock of a busy machine (a CI runner drifted past the old bounds)
+      jest.useFakeTimers();
       const subscriber = new ReplaySubject<string>();
       const sessionId = 'test-session';
-      const emittedActions: unknown[] = [];
-      const emissionTimestamps: number[] = [];
-
-      subscriber.subscribe((data) => {
-        emittedActions.push(JSON.parse(data));
-        emissionTimestamps.push(Date.now());
-      });
-
+      const emissionTimes: number[] = [];
       const startTime = Date.now();
+
+      subscriber.subscribe(() => {
+        emissionTimes.push(Date.now() - startTime);
+      });
 
       // Queue 3 actions synchronously (simulating parallel tool calls)
       for (let i = 1; i <= 3; i++) {
@@ -218,27 +218,13 @@ describe('UiActionQueueService', () => {
         service.queueAction(sessionId, action, subscriber);
       }
 
-      // Queueing should be instant
-      const queueTime = Date.now() - startTime;
-      expect(queueTime).toBeLessThan(10);
+      // Nothing is emitted before the first 100ms delay ends
+      await jest.advanceTimersByTimeAsync(99);
+      expect(emissionTimes).toHaveLength(0);
 
-      // Wait for queue processing (3 actions * 100ms delay = 300ms + buffer)
-      await new Promise((resolve) => setTimeout(resolve, 450));
-
-      // Should emit all 3 actions
-      expect(emittedActions).toHaveLength(3);
-
-      // First emission should happen AFTER 100ms delay
-      const firstEmissionDelay = emissionTimestamps[0] - startTime;
-      expect(firstEmissionDelay).toBeGreaterThanOrEqual(90);
-      expect(firstEmissionDelay).toBeLessThan(200); // Increased tolerance for CI/slow systems
-
-      // Verify spacing between emissions (should be ~100ms apart)
-      for (let i = 1; i < emissionTimestamps.length; i++) {
-        const gap = emissionTimestamps[i] - emissionTimestamps[i - 1];
-        expect(gap).toBeGreaterThanOrEqual(90); // Allow 10ms margin
-        expect(gap).toBeLessThan(200); // Increased tolerance for CI/slow systems
-      }
+      // Then one action every 100ms
+      await jest.advanceTimersByTimeAsync(301);
+      expect(emissionTimes).toEqual([100, 200, 300]);
     });
 
     it('should cleanup queue on cleanup', async () => {
@@ -273,19 +259,21 @@ describe('UiActionQueueService', () => {
     });
 
     it('should handle rapid synchronous queueing (parallel tool calls scenario)', async () => {
+      // Fake timers, as in the delay test above
+      jest.useFakeTimers();
       const subscriber = new ReplaySubject<string>();
       const sessionId = 'test-session';
-      const emittedActions: unknown[] = [];
-      const emissionTimestamps: number[] = [];
-
-      subscriber.subscribe((data) => {
-        emittedActions.push(JSON.parse(data));
-        emissionTimestamps.push(Date.now());
-      });
-
+      const emittedIds: string[] = [];
+      const emissionTimes: number[] = [];
       const startTime = Date.now();
 
-      // Simulate 5 parallel tool calls (reduced for test stability with 100ms delay)
+      subscriber.subscribe((data) => {
+        const parsed = JSON.parse(data) as { data: { id: string } };
+        emittedIds.push(parsed.data.id);
+        emissionTimes.push(Date.now() - startTime);
+      });
+
+      // Simulate 5 parallel tool calls
       for (let i = 1; i <= 5; i++) {
         const action: UiActionDto = {
           id: `action-${i}`,
@@ -295,34 +283,20 @@ describe('UiActionQueueService', () => {
         service.queueAction(sessionId, action, subscriber);
       }
 
-      // All queueing should complete instantly (< 10ms)
-      const queueTime = Date.now() - startTime;
-      expect(queueTime).toBeLessThan(10);
+      // Queueing emits nothing by itself
+      expect(emittedIds).toHaveLength(0);
 
-      // No emissions should have happened yet
-      expect(emittedActions).toHaveLength(0);
+      await jest.advanceTimersByTimeAsync(500);
 
-      // Wait for all emissions (5 actions * 100ms = 500ms + buffer)
-      await new Promise((resolve) => setTimeout(resolve, 700));
-
-      // All 5 actions should be emitted
-      expect(emittedActions).toHaveLength(5);
-
-      // First emission should happen after 100ms delay
-      const firstEmissionDelay = emissionTimestamps[0] - startTime;
-      expect(firstEmissionDelay).toBeGreaterThanOrEqual(90);
-
-      // Each subsequent emission should be ~100ms apart
-      for (let i = 1; i < emissionTimestamps.length; i++) {
-        const gap = emissionTimestamps[i] - emissionTimestamps[i - 1];
-        expect(gap).toBeGreaterThanOrEqual(80); // More lenient for CI
-        expect(gap).toBeLessThan(150);
-      }
-
-      // Total time should be ~500ms (5 * 100ms)
-      const totalTime = emissionTimestamps[4] - startTime;
-      expect(totalTime).toBeGreaterThanOrEqual(450);
-      expect(totalTime).toBeLessThan(750);
+      // All 5, in order, one every 100ms
+      expect(emittedIds).toEqual([
+        'action-1',
+        'action-2',
+        'action-3',
+        'action-4',
+        'action-5',
+      ]);
+      expect(emissionTimes).toEqual([100, 200, 300, 400, 500]);
     });
   });
 });

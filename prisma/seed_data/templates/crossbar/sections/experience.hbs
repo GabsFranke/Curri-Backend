@@ -1,0 +1,21 @@
+<section class="cv-section experience-section">
+  <h2 class="section-title">{{section_metadata.experience.title}}</h2>
+  <div class="section-body">
+    {{#each experience as |job|}}
+    <div class="experience-item item">
+      <div class="head-line">
+        <h3 class="item-title">{{job.job_title}}</h3>
+        {{#if (or job.start_date job.end_date)}}<p class="dates">{{#if job.start_date}}<span class="date">{{formatDate job.start_date}}</span>{{/if}}{{#if job.end_date}}<span class="date">{{formatDate job.end_date}}</span>{{/if}}</p>{{/if}}
+      </div>
+      {{#if (or job.company_name job.location)}}
+      <div class="meta-line">
+        {{#if job.company_name}}<p class="org">{{job.company_name}}</p>{{/if}}
+        {{#if job.location}}<p class="aside">{{job.location}}</p>{{/if}}
+      </div>
+      {{/if}}
+      {{#if job.description}}<div class="item-description">{{{job.description}}}</div>{{/if}}
+      {{#if job.highlights}}<ul class="highlights">{{#each job.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+    </div>
+    {{/each}}
+  </div>
+</section>

@@ -1,0 +1,9 @@
+<header class="bs-band">
+  {{#with about_me}}
+  <h1 class="bs-name">{{full_name}}</h1>
+  {{#if target_job_title}}<p class="bs-role">{{target_job_title}}</p>{{/if}}
+  {{#if (or email phone address links)}}
+  <p class="bs-contact">{{#if phone}}<span class="bs-contact-item">{{phone}}</span>{{/if}}{{#if email}}<a class="bs-contact-item" href="mailto:{{email}}">{{email}}</a>{{/if}}{{#if address}}<span class="bs-contact-item">{{address}}</span>{{/if}}{{#each links as |link|}}<span class="bs-contact-item">{{#if link.key}}<span class="bs-link-key">{{link.key}}</span> {{/if}}<a href="{{link.value}}">{{link.value}}</a></span>{{/each}}</p>
+  {{/if}}
+  {{/with}}
+</header>

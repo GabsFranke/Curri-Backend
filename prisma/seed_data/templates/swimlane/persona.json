@@ -1,0 +1,253 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Meera Raghavan",
+      "target_job_title": "Senior Project Manager, Transport Infrastructure",
+      "email": "meera.raghavan@email.com",
+      "phone": "0412 555 386",
+      "address": "Brisbane, QLD",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/meera-raghavan-cppm"
+        }
+      ]
+    },
+    "summary": "Certified Practising Project Manager (AIPM) with 13 years delivering road, rail and civil works for Queensland and New South Wales clients. Currently leads a $240M busway upgrade for a tier-one contractor, accountable for cost, program, safety and stakeholder outcomes. Known for bringing troubled packages back to baseline, building trust with councils and community groups, and running clear, honest reporting to client boards.",
+    "experience": [
+      {
+        "job_title": "Senior Project Manager",
+        "company_name": "Bayline Civil Group",
+        "location": "Brisbane, QLD",
+        "start_date": "2021-03",
+        "end_date": "present",
+        "description": "Lead delivery of a $240M busway extension and station upgrade under an alliance contract with the state transport department; team of 38 engineers, planners and site leads.",
+        "highlights": [
+          "Recovered a 14-week schedule slip to 3 weeks within nine months by resequencing night possessions and splitting the structures package.",
+          "Held forecast cost within 1.8% of the approved budget across 22 variations worth $31M.",
+          "Introduced a weekly integrated risk and program review adopted across three other company projects.",
+          "Managed engagement with two councils, a rail operator and 600 affected residents, with zero formal complaints escalated to the client in 2024.",
+          "Chair the monthly project control group with the client's program director, reporting cost, program, risk and safety against baseline.",
+          "Led procurement of $85M in subcontract packages, including a first local Indigenous business participation target of 4%, now at 5.2%."
+        ]
+      },
+      {
+        "job_title": "Project Manager",
+        "company_name": "Harbourside Infrastructure",
+        "location": "Sydney, NSW",
+        "start_date": "2017-06",
+        "end_date": "2021-02",
+        "description": "Managed motorway interchange and local road packages from $25M to $90M under design and construct contracts.",
+        "highlights": [
+          "Delivered the $90M Kingsgrove interchange upgrade two months early and $2.4M under budget.",
+          "Negotiated a shared-risk approach to latent ground conditions that avoided a $6M claim.",
+          "Mentored four project engineers, two of whom now run their own packages.",
+          "Ran monthly cost and program reporting to the client's project control group for five concurrent packages.",
+          "Achieved zero lost-time injuries across 410,000 hours worked on the interchange package."
+        ]
+      },
+      {
+        "job_title": "Project Engineer",
+        "company_name": "Harbourside Infrastructure",
+        "location": "Sydney, NSW",
+        "start_date": "2014-01",
+        "end_date": "2017-05",
+        "description": "Site and contract engineering for bridge and drainage works on a regional highway upgrade.",
+        "highlights": [
+          "Owned the subcontract register and progress claims for 12 subcontractors.",
+          "Wrote the quality plan and inspection and test plans for three bridge structures.",
+          "Coordinated traffic staging and road occupancy licences with Transport for NSW for 60 night shifts.",
+          "Prepared the cost-to-complete and forecast reports used in monthly commercial reviews."
+        ]
+      },
+      {
+        "job_title": "Graduate Civil Engineer",
+        "company_name": "Meridian Consulting Engineers",
+        "location": "Brisbane, QLD",
+        "start_date": "2012-02",
+        "end_date": "2013-12",
+        "description": "Rotations in road design, stormwater and construction support.",
+        "highlights": [
+          "Produced drainage designs for two council subdivisions using 12d Model.",
+          "Supported site teams with setout checks, quantities and as-built records on a $40M road duplication."
+        ]
+      },
+      {
+        "job_title": "Vacation Student, Civil Engineering",
+        "company_name": "Brisbane City Council",
+        "location": "Brisbane, QLD",
+        "start_date": "2010-11",
+        "end_date": "2011-02",
+        "description": "Summer placement in the transport planning and delivery team.",
+        "highlights": [
+          "Collected traffic counts and prepared intersection reports for three upgrade proposals."
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "Queensland University of Technology",
+        "degree_name": "Master of Project Management",
+        "field_of_study": "Infrastructure Delivery",
+        "start_date": "2016",
+        "end_date": "2018",
+        "gpa": "GPA 6.4 / 7",
+        "description": "Capstone on early contractor involvement in Australian transport alliances."
+      },
+      {
+        "institution_name": "TAFE Queensland",
+        "degree_name": "Diploma of Work Health and Safety",
+        "field_of_study": "",
+        "start_date": "",
+        "end_date": "2015",
+        "gpa": "",
+        "description": "Completed part time while working as a project engineer."
+      },
+      {
+        "institution_name": "The University of Queensland",
+        "degree_name": "Bachelor of Engineering (Honours)",
+        "field_of_study": "Civil Engineering",
+        "start_date": "2008",
+        "end_date": "2011",
+        "gpa": "Second Class Honours, Division A",
+        "description": "Thesis on pavement rehabilitation planning for regional councils; final-year design project on a rural bridge replacement."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Digital progress reporting rollout",
+        "role": "Sponsor and product owner",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2023-02",
+        "end_date": "2023-11",
+        "description": "Replaced spreadsheet-based monthly reports with a Power BI dashboard fed from the cost and program systems.",
+        "technologies_used": [
+          "Power BI",
+          "Primavera P6",
+          "Aconex"
+        ],
+        "highlights": [
+          "Cut monthly reporting effort from four days to one across the project team."
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Delivery leader for major transport and civil projects, at home in alliance, ECI and design and construct models.",
+      "categorized": [
+        {
+          "category_name": "Delivery",
+          "skill_list": [
+            "Project lifecycle",
+            "Cost and schedule control",
+            "Risk management",
+            "Contract administration (AS 4000, AS 4902)",
+            "Alliance and ECI contracting"
+          ]
+        },
+        {
+          "category_name": "Leadership",
+          "skill_list": [
+            "Stakeholder management",
+            "Community engagement",
+            "Team leadership",
+            "Client reporting"
+          ]
+        },
+        {
+          "category_name": "Commercial",
+          "skill_list": [
+            "Budget management",
+            "Variations and claims",
+            "Earned value",
+            "Subcontract procurement",
+            "Forecasting"
+          ]
+        },
+        {
+          "category_name": "Tools",
+          "skill_list": [
+            "Primavera P6",
+            "MS Project",
+            "Aconex",
+            "Power BI",
+            "SAP"
+          ]
+        },
+        {
+          "category_name": "Safety and quality",
+          "skill_list": [
+            "WHS management plans",
+            "ISO 9001 quality systems",
+            "Traffic management"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "Certified Practising Project Manager (CPPM)",
+        "issuing_organization": "Australian Institute of Project Management",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2019-08",
+        "expiration_date": ""
+      },
+      {
+        "name": "PRINCE2 Practitioner",
+        "issuing_organization": "PeopleCert",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2016-04",
+        "expiration_date": ""
+      },
+      {
+        "name": "Construction Induction (White Card)",
+        "issuing_organization": "WorkSafe Queensland",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2012-02",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "name": "Project Manager of the Year, Queensland",
+        "awarding_body": "Australian Institute of Project Management",
+        "date_awarded": "2024-10",
+        "description": "For the recovery of the busway extension program."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Bringing a late program back: lessons from a busway alliance",
+        "publisher_or_conference": "AIPM National Conference",
+        "publication_date": "2024-09",
+        "url": "",
+        "description": ""
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Engineers Australia Women in Engineering",
+        "role": "Mentor",
+        "cause": "Diversity in engineering",
+        "start_date": "2019",
+        "end_date": "present",
+        "description": "Mentor two early-career civil engineers each year.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Tamil",
+        "proficiency": "Conversational"
+      }
+    ]
+  },
+  "photo": "priya-nair"
+}

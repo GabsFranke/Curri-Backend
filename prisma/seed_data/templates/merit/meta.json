@@ -1,0 +1,11 @@
+{
+  "name": "Merit",
+  "description": "A plain, ATS-safe two-page resume for US federal and government contractor jobs, especially IT and cybersecurity: one column, a serif name over a navy rule, and every job opening on a line with its month and year dates, the way HR specialists check experience.",
+  "styleIds": [
+    "ats",
+    "classic",
+    "professional",
+    "clean",
+    "corporate"
+  ]
+}

@@ -1,0 +1,15 @@
+<section class="cv-section education-section">
+  <h2 class="section-title">{{section_metadata.education.title}}</h2>
+  {{#each education as |edu|}}
+  <div class="education-item item lane-item">
+    <div class="lane">
+      <div class="lane-main">
+        <h3 class="item-title">{{#if edu.degree_name}}<span class="part">{{edu.degree_name}}</span>{{/if}}{{#if edu.field_of_study}}<span class="part">{{edu.field_of_study}}</span>{{/if}}</h3>
+        {{#if (or edu.institution_name edu.gpa)}}<p class="item-meta">{{#if edu.institution_name}}<span class="org">{{edu.institution_name}}</span>{{/if}}{{#if edu.gpa}}<span class="extra">{{edu.gpa}}</span>{{/if}}</p>{{/if}}
+      </div>
+      {{#if (or edu.start_date edu.end_date)}}<p class="dates">{{#if edu.start_date}}<span class="date">{{formatDate edu.start_date}}</span>{{/if}}{{#if edu.end_date}}<span class="date">{{formatDate edu.end_date}}</span>{{/if}}</p>{{/if}}
+    </div>
+    {{#if edu.description}}<div class="lane-body"><div class="item-description">{{{edu.description}}}</div></div>{{/if}}
+  </div>
+  {{/each}}
+</section>

@@ -9,7 +9,7 @@ export interface TransactionMetadata {
   modelName?: string;
   promptTokens?: number;
   completionTokens?: number;
-  isPromotional?: boolean; // Flag for promotional credits (e.g., waitlist bonus)
+  isPromotional?: boolean; // Flag for promotional credits (e.g., welcome bonus)
   idempotencyKey?: string; // Deterministic key for idempotent operations
   /**
    * Feature-specific fields merged into the DEDUCTION transaction's

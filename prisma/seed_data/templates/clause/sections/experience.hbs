@@ -1,0 +1,18 @@
+<section class="cv-section cl-clause experience-section">
+  <h2 class="cl-title">{{section_metadata.experience.title}}</h2>
+  {{#each experience as |job|}}
+  <div class="experience-item cl-item">
+    <div class="cl-head">
+      <h3 class="cl-item-title">{{job.job_title}}</h3>
+      <span class="cl-dates">{{#if job.start_date}}<span>{{formatDate job.start_date}}</span>{{/if}}{{#if (and job.start_date job.end_date)}} – {{/if}}{{#if job.end_date}}<span>{{formatDate job.end_date}}</span>{{/if}}</span>
+    </div>
+    <p class="cl-sub"><span class="cl-org">{{job.company_name}}</span>{{#if job.location}}<span class="cl-sep">{{job.location}}</span>{{/if}}</p>
+    {{#if job.description}}<div class="cl-text cl-desc">{{{job.description}}}</div>{{/if}}
+    {{#if job.highlights}}
+    <ul class="cl-paras">
+      {{#each job.highlights as |h|}}<li>{{h}}</li>{{/each}}
+    </ul>
+    {{/if}}
+  </div>
+  {{/each}}
+</section>

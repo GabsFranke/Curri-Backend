@@ -1,0 +1,236 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Daniel Reyes, BSN, RN, CEN",
+      "target_job_title": "Emergency Department Charge Nurse",
+      "email": "daniel.reyes.rn@email.com",
+      "phone": "(602) 555-0187",
+      "address": "Phoenix, AZ",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/danielreyes-rn"
+        }
+      ]
+    },
+    "summary": "Emergency nurse with nine years in Level I and community emergency departments, the last four as a charge nurse in a 64-bed adult and pediatric ED seeing 95,000 visits a year. Certified Emergency Nurse with trauma, stroke and sepsis experience, comfortable running triage, resuscitation and patient flow on the busiest shifts. Bilingual in English and Spanish, and known for calm handoffs, fair assignments and coaching new staff through their first trauma activations.",
+    "experience": [
+      {
+        "job_title": "Charge Nurse, Emergency Department",
+        "company_name": "Desert Valley Regional Medical Center",
+        "location": "Phoenix, AZ",
+        "start_date": "2022-01",
+        "end_date": "present",
+        "description": "Charge nurse for a 64-bed adult and pediatric ED at a Level I trauma center, leading teams of up to 22 RNs, techs and unit clerks per shift.",
+        "highlights": [
+          "Coordinate bed placement, ambulance diversion decisions and staffing for 250 to 300 patients per day",
+          "Cut median door-to-provider time from 34 to 19 minutes by launching a provider-in-triage model with the ED medical director",
+          "Lead nurse for trauma and stroke activations; door-to-CT under 20 minutes for 92% of stroke alerts in 2024",
+          "Precepted 18 new graduate and transfer nurses through the ED residency, with a 94% one-year retention rate",
+          "Chair the unit workplace violence committee; introduced de-escalation huddles and a behavioral emergency response team"
+        ]
+      },
+      {
+        "job_title": "Staff Nurse, Emergency Department",
+        "company_name": "Desert Valley Regional Medical Center",
+        "location": "Phoenix, AZ",
+        "start_date": "2019-04",
+        "end_date": "2021-12",
+        "description": "Bedside nurse across triage, resuscitation, fast track and pediatric zones, caring for four to five patients per shift.",
+        "highlights": [
+          "Triaged up to 60 patients per shift using the Emergency Severity Index (ESI)",
+          "Joined the COVID-19 surge team in 2020, managing high-flow oxygen, proning and rapid sequence intubation support",
+          "Became an Epic ASAP super-user and trained 40 colleagues on the new sepsis best practice alert"
+        ]
+      },
+      {
+        "job_title": "Registered Nurse, Emergency Department",
+        "company_name": "Saguaro Community Hospital",
+        "location": "Mesa, AZ",
+        "start_date": "2017-06",
+        "end_date": "2019-03",
+        "description": "Nurse in a 28-bed community ED with an attached observation unit, seeing 38,000 visits a year.",
+        "highlights": [
+          "Managed STEMI, sepsis and overdose patients from arrival through transfer to tertiary care",
+          "Helped raise SEP-1 bundle compliance from 61% to 84% by redesigning the triage lactate protocol",
+          "Served as Spanish-language resource nurse for discharge teaching and family updates"
+        ]
+      },
+      {
+        "job_title": "Registered Nurse, Medical-Surgical Unit",
+        "company_name": "Saguaro Community Hospital",
+        "location": "Mesa, AZ",
+        "start_date": "2016-07",
+        "end_date": "2017-05",
+        "description": "New graduate nurse on a 30-bed adult medical-surgical floor, caring for five to six post-operative and medical patients per shift.",
+        "highlights": [
+          "Completed a 12-month nurse residency program and the hospital's rapid response course",
+          "Recognized with a DAISY Award nomination for patient and family communication"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "Arizona State University, Edson College of Nursing",
+        "degree_name": "Bachelor of Science in Nursing (BSN)",
+        "field_of_study": "Nursing",
+        "start_date": "2012-08",
+        "end_date": "2016-05",
+        "gpa": "GPA 3.6",
+        "description": "Clinical practicum in the emergency department at a Phoenix Level I trauma center; passed the NCLEX-RN on the first attempt in June 2016."
+      },
+      {
+        "institution_name": "Phoenix College",
+        "degree_name": "Associate of Arts",
+        "field_of_study": "General Studies",
+        "start_date": "2010-08",
+        "end_date": "2012-05",
+        "gpa": "",
+        "description": "Prerequisites in anatomy, physiology, microbiology and statistics while working as a patient care technician."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Provider-in-Triage Pilot",
+        "role": "Nursing Lead",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2023-02",
+        "end_date": "2023-11",
+        "description": "A front-end redesign that placed a provider and an RN together at triage during peak hours.",
+        "technologies_used": [
+          "Lean process mapping",
+          "Epic ASAP",
+          "Tableau"
+        ],
+        "highlights": [
+          "Left-without-being-seen rate fell from 4.8% to 1.9%",
+          "Model adopted by two sister hospitals in 2024"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Emergency and trauma nursing with charge, triage and quality improvement experience across adult and pediatric patients.",
+      "categorized": [
+        {
+          "category_name": "Emergency & Trauma",
+          "skill_list": [
+            "ESI triage",
+            "Trauma resuscitation",
+            "Stroke and STEMI alerts",
+            "Sepsis bundles",
+            "Rapid sequence intubation support",
+            "Pediatric emergencies",
+            "Conscious sedation"
+          ]
+        },
+        {
+          "category_name": "Clinical Procedures",
+          "skill_list": [
+            "IV and IO access",
+            "Ultrasound-guided IV",
+            "Arterial blood gases",
+            "Cardiac monitoring and 12-lead ECG",
+            "Blood product administration",
+            "Splinting"
+          ]
+        },
+        {
+          "category_name": "Leadership",
+          "skill_list": [
+            "Charge nursing",
+            "Patient flow and throughput",
+            "Precepting",
+            "De-escalation",
+            "Disaster and mass casualty drills"
+          ]
+        },
+        {
+          "category_name": "Systems",
+          "skill_list": [
+            "Epic ASAP",
+            "Pyxis MedStation",
+            "Alaris infusion pumps",
+            "Vocera",
+            "Tableau"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "Registered Nurse License (Multistate, NLC)",
+        "issuing_organization": "Arizona State Board of Nursing",
+        "credential_id": "RN-284716",
+        "credential_url": "",
+        "date_obtained": "2016-07",
+        "expiration_date": "2028-07"
+      },
+      {
+        "name": "Certified Emergency Nurse (CEN)",
+        "issuing_organization": "Board of Certification for Emergency Nursing",
+        "credential_id": "CEN-0519732",
+        "credential_url": "",
+        "date_obtained": "2020-03",
+        "expiration_date": "2028-03"
+      },
+      {
+        "name": "Advanced Cardiovascular Life Support (ACLS)",
+        "issuing_organization": "American Heart Association",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2025-02",
+        "expiration_date": "2027-02"
+      },
+      {
+        "name": "Trauma Nursing Core Course (TNCC)",
+        "issuing_organization": "Emergency Nurses Association",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2024-09",
+        "expiration_date": "2028-09"
+      }
+    ],
+    "awards": [
+      {
+        "name": "DAISY Award for Extraordinary Nurses",
+        "awarding_body": "Desert Valley Regional Medical Center",
+        "date_awarded": "2023-05",
+        "description": "Nominated by a patient's family for care during a pediatric trauma activation."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Putting a Provider at Triage: One Emergency Department's Throughput Results",
+        "publisher_or_conference": "Arizona Emergency Nurses Association Annual Conference",
+        "publication_date": "2024-04",
+        "url": "",
+        "description": "Poster presentation on the provider-in-triage pilot and its effect on left-without-being-seen rates."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Phoenix Community Health Fair",
+        "role": "Volunteer Nurse",
+        "cause": "Community health",
+        "start_date": "2018-01",
+        "end_date": "present",
+        "description": "Blood pressure and glucose screening, with Spanish-language health teaching, at quarterly free health fairs.",
+        "highlights": [
+          "Screened more than 1,200 adults and referred 140 to follow-up care"
+        ]
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Spanish",
+        "proficiency": "Fluent (medical Spanish)"
+      }
+    ]
+  },
+  "photo": "diego-hernandez"
+}

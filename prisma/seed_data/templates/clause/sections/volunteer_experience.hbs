@@ -1,0 +1,18 @@
+<section class="cv-section cl-clause volunteer-section">
+  <h2 class="cl-title">{{section_metadata.volunteer_experience.title}}</h2>
+  {{#each volunteer_experience as |vol|}}
+  <div class="volunteer-item cl-item">
+    <div class="cl-head">
+      <h3 class="cl-item-title">{{vol.role}}</h3>
+      <span class="cl-dates">{{#if vol.start_date}}<span>{{formatDate vol.start_date}}</span>{{/if}}{{#if (and vol.start_date vol.end_date)}} – {{/if}}{{#if vol.end_date}}<span>{{formatDate vol.end_date}}</span>{{/if}}</span>
+    </div>
+    <p class="cl-sub"><span class="cl-org">{{vol.organization_name}}</span>{{#if vol.cause}}<span class="cl-sep">{{vol.cause}}</span>{{/if}}</p>
+    {{#if vol.description}}<div class="cl-text cl-desc">{{{vol.description}}}</div>{{/if}}
+    {{#if vol.highlights}}
+    <ul class="cl-paras">
+      {{#each vol.highlights as |h|}}<li>{{h}}</li>{{/each}}
+    </ul>
+    {{/if}}
+  </div>
+  {{/each}}
+</section>

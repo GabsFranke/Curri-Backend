@@ -1,0 +1,11 @@
+{
+  "name": "Crossbar",
+  "description": "A plain, ATS-safe resume for software engineers in India applying through job portals and campus placements: each section opens on a full-width shaded bar, and your scores and dates sit flush right where a recruiter looks for them.",
+  "styleIds": [
+    "ats",
+    "classic",
+    "professional",
+    "simple",
+    "corporate"
+  ]
+}

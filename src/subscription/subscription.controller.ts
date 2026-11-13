@@ -270,8 +270,18 @@ Action Required: Monitor for repeated failures`,
       dto.newVariantId,
     );
 
-    // Update local DB immediately (don't wait for webhook)
+    // Update local DB immediately (don't wait for webhook). The upgrade credits
+    // are granted first and the tier is written only after the grant succeeded.
+    // If the grant fails the stored tier stays, so the webhook still sees the
+    // change and grants it then; the key stops a double grant.
     try {
+      await this.subscriptionService.handleTierChange(
+        auth0UserId,
+        subscription.subscription_id,
+        subscription.tier,
+        newTierConfig.tier,
+        newTierConfig.totalCreditsCents,
+      );
       await this.subscriptionService.updateSubscription(
         subscription.subscription_id,
         {
@@ -280,7 +290,7 @@ Action Required: Monitor for repeated failures`,
         },
       );
     } catch (dbError) {
-      // Critical: Lemon Squeezy succeeded but DB update failed
+      // Critical: Lemon Squeezy succeeded but the grant or the DB update failed
       this.logCriticalSyncFailure(
         'update_plan',
         subscription.subscription_id,

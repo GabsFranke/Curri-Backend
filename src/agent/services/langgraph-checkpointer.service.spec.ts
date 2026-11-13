@@ -102,6 +102,62 @@ describe('LangGraphCheckpointerService', () => {
     expect(saver.end).not.toHaveBeenCalled();
   });
 
+  describe('pruneThread', () => {
+    let client: { query: jest.Mock; release: jest.Mock };
+
+    const prune = async (threadId: string) => {
+      const service = (await compile()).get(LangGraphCheckpointerService);
+      await service.getCheckpointer();
+      jest
+        .spyOn(built.pool as unknown as { connect: () => unknown }, 'connect')
+        .mockResolvedValue(client as never);
+      return service.pruneThread(threadId);
+    };
+
+    beforeEach(() => {
+      client = { query: jest.fn().mockResolvedValue({}), release: jest.fn() };
+    });
+
+    it('runs its deletes for the thread in one transaction on its own pool', async () => {
+      await prune('curri:session-1');
+
+      const statements = client.query.mock.calls.map(([sql]: [string]) =>
+        sql.trim().split(/\s+/).slice(0, 3).join(' '),
+      );
+      expect(statements).toEqual([
+        'BEGIN',
+        'DELETE FROM "public".checkpoint_writes',
+        'DELETE FROM "public".checkpoints',
+        'DELETE FROM "public".checkpoint_blobs',
+        'COMMIT',
+      ]);
+      for (const [, params] of client.query.mock.calls.slice(1, 4) as [
+        string,
+        string[],
+      ][]) {
+        expect(params).toEqual(['curri:session-1']);
+      }
+      expect(client.release).toHaveBeenCalledTimes(1);
+    });
+
+    it('rolls back, releases the connection and throws when a delete fails', async () => {
+      client.query.mockImplementation((sql: string) =>
+        sql.startsWith('DELETE FROM "public".checkpoints')
+          ? Promise.reject(new Error('deadlock detected'))
+          : Promise.resolve({}),
+      );
+
+      await expect(prune('curri:session-1')).rejects.toThrow(
+        'deadlock detected',
+      );
+
+      const sent = client.query.mock.calls.map(([sql]: [string]) => sql);
+      expect(sent[sent.length - 1]).toBe('ROLLBACK');
+      expect(sent).not.toContain('COMMIT');
+      expect(client.release).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('logs a pool that fails to end, and still resolves', async () => {
     saver.end.mockRejectedValue(new Error('pool gone'));
     const service = (await compile()).get(LangGraphCheckpointerService);

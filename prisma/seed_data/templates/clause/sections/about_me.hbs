@@ -1,0 +1,10 @@
+<header class="cl-header">
+  <h1 class="cl-name">{{about_me.full_name}}</h1>
+  {{#if about_me.target_job_title}}<p class="cl-role">{{about_me.target_job_title}}</p>{{/if}}
+  <ul class="cl-contact">
+    {{#if about_me.address}}<li class="cl-contact-item">{{about_me.address}}</li>{{/if}}
+    {{#if about_me.phone}}<li class="cl-contact-item">{{about_me.phone}}</li>{{/if}}
+    {{#if about_me.email}}<li class="cl-contact-item"><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></li>{{/if}}
+    {{#each about_me.links as |link|}}<li class="cl-contact-item">{{#if link.key}}<span class="cl-link-key">{{link.key}}</span> {{/if}}<a href="{{link.value}}">{{link.value}}</a></li>{{/each}}
+  </ul>
+</header>

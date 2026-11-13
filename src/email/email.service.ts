@@ -2,23 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LoggerService } from '../logger/logger.service';
 import * as nodemailer from 'nodemailer';
-import * as fs from 'fs/promises';
-import * as path from 'path';
-import * as Handlebars from 'handlebars';
-
-export interface EmailTemplateData {
-  email: string;
-  name?: string;
-  inviteLink?: string;
-  token?: string;
-}
 
 @Injectable()
 export class EmailService {
   private transporter: nodemailer.Transporter;
   private fromEmail: string;
   private fromName: string;
-  private frontendUrl: string;
 
   constructor(
     private configService: ConfigService,
@@ -29,10 +18,6 @@ export class EmailService {
       'noreply@curri.com',
     );
     this.fromName = this.configService.get<string>('EMAIL_FROM_NAME', 'Curri');
-    this.frontendUrl = this.configService.get<string>(
-      'FRONTEND_URL',
-      'http://localhost:3000',
-    );
 
     // Initialize transporter based on environment
     const emailService = this.configService.get<string>('EMAIL_SERVICE');
@@ -42,7 +27,8 @@ export class EmailService {
       this.transporter = nodemailer.createTransport({
         host: this.configService.get<string>('SMTP_HOST'),
         port: this.configService.get<number>('SMTP_PORT', 587),
-        secure: this.configService.get<boolean>('SMTP_SECURE', false),
+        secure:
+          this.configService.get<string>('SMTP_SECURE', 'false') === 'true',
         auth: {
           user: this.configService.get<string>('SMTP_USER'),
           pass: this.configService.get<string>('SMTP_PASS'),
@@ -86,147 +72,6 @@ export class EmailService {
       this.logger.error(
         `Failed to create test email account: ${error instanceof Error ? error.message : String(error)}`,
       );
-    }
-  }
-
-  /**
-   * Load and compile an email template
-   * @param templateName - Name of the template file (without extension)
-   * @param format - 'html' or 'txt'
-   * @returns Compiled Handlebars template
-   */
-  private async loadTemplate(
-    templateName: string,
-    format: 'html' | 'txt',
-  ): Promise<HandlebarsTemplateDelegate> {
-    try {
-      const templatePath = path.join(
-        __dirname,
-        'templates',
-        `${templateName}.${format}`,
-      );
-      const templateContent = await fs.readFile(templatePath, 'utf-8');
-      return Handlebars.compile(templateContent);
-    } catch (error) {
-      this.logger.error(
-        `Failed to load template ${templateName}.${format}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      throw error;
-    }
-  }
-
-  /**
-   * Send invitation email with invite token
-   * @param email - Recipient email address
-   * @param token - Unique invite token
-   * @param name - Optional recipient name
-   */
-  async sendInvitationEmail(
-    email: string,
-    token: string,
-    name?: string,
-  ): Promise<void> {
-    this.logger.debug(`Sending invitation email to ${email}`);
-
-    try {
-      const inviteLink = `${this.frontendUrl}/invite/${token}`;
-      const data: EmailTemplateData = { email, name, inviteLink, token };
-
-      // Load and compile templates
-      const htmlTemplate = await this.loadTemplate('invitation-email', 'html');
-      const textTemplate = await this.loadTemplate('invitation-email', 'txt');
-
-      const htmlContent = htmlTemplate(data);
-      const textContent = textTemplate(data);
-
-      // Send email
-
-      const info: nodemailer.SentMessageInfo = await this.transporter.sendMail({
-        from: `"${this.fromName}" <${this.fromEmail}>`,
-        to: email,
-        subject: 'Your Curri invite is ready! 🚀',
-        text: textContent,
-        html: htmlContent,
-      });
-
-      this.logger.log(
-        `Invitation email sent to ${email}. Message ID: ${String(info.messageId)}`,
-      );
-
-      // Log preview URL for development
-      if (process.env.NODE_ENV === 'development') {
-        const previewUrl = nodemailer.getTestMessageUrl(info);
-        if (previewUrl) {
-          this.logger.log(`Preview URL: ${String(previewUrl)}`);
-        }
-      }
-    } catch (error) {
-      this.logger.error(
-        `Failed to send invitation email to ${email}: ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      // Re-throw for invitation emails since they're critical
-      throw error;
-    }
-  }
-
-  /**
-   * Send password setup email with Auth0 ticket URL
-   * @param email - Recipient email address
-   * @param passwordSetupLink - Auth0 password reset ticket URL
-   * @param name - Optional recipient name
-   */
-  async sendPasswordSetupEmail(
-    email: string,
-    passwordSetupLink: string,
-    name?: string,
-  ): Promise<void> {
-    this.logger.debug(`Sending password setup email to ${email}`);
-
-    try {
-      const data = { email, name, passwordSetupLink };
-
-      // Load and compile templates
-      const htmlTemplate = await this.loadTemplate(
-        'password-setup-email',
-        'html',
-      );
-      const textTemplate = await this.loadTemplate(
-        'password-setup-email',
-        'txt',
-      );
-
-      const htmlContent = htmlTemplate(data);
-      const textContent = textTemplate(data);
-
-      // Send email
-
-      const info: nodemailer.SentMessageInfo = await this.transporter.sendMail({
-        from: `"${this.fromName}" <${this.fromEmail}>`,
-        to: email,
-        subject: 'Set Your Password - Curri',
-        text: textContent,
-        html: htmlContent,
-      });
-
-      this.logger.log(
-        `Password setup email sent to ${email}. Message ID: ${String(info.messageId)}`,
-      );
-
-      // Log preview URL for development
-      if (process.env.NODE_ENV === 'development') {
-        const previewUrl = nodemailer.getTestMessageUrl(info);
-        if (previewUrl) {
-          this.logger.log(`Preview URL: ${String(previewUrl)}`);
-        }
-      }
-    } catch (error) {
-      this.logger.error(
-        `Failed to send password setup email to ${email}: ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      // Re-throw since this is critical
-      throw error;
     }
   }
 

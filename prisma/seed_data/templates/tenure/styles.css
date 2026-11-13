@@ -1,0 +1,354 @@
+:where(.cv-container) :where(h1, h2, h3, p, ul, li) {
+  margin: 0;
+  padding: 0;
+}
+
+.tenure {
+  background: var(--colors-background-page);
+  color: var(--colors-text-body);
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-height-body);
+}
+
+.tenure a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Masthead: serif name left, contacts stacked right, one heavy rule */
+.masthead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--layout-spacing-opening-gap);
+  padding-bottom: var(--layout-margins-below-section-title);
+  border-bottom: var(--layout-sizes-header-rule) solid var(--colors-theme-rule);
+  margin-bottom: var(--layout-spacing-below-header);
+}
+
+.masthead-id {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-spacing-below-name);
+}
+
+.role {
+  font-size: var(--typography-font-size-role);
+  font-weight: var(--typography-font-weight-emphasis);
+  letter-spacing: var(--typography-letter-spacing-role);
+  color: var(--colors-text-accent);
+}
+
+.contact {
+  list-style: none;
+  flex: 0 1 auto;
+  max-width: 56%;
+  text-align: right;
+  font-size: var(--typography-font-size-contact);
+  color: var(--colors-text-subtle);
+}
+
+.contact-item + .contact-item {
+  margin-top: var(--layout-spacing-contact-gap);
+}
+
+.contact-item {
+  overflow-wrap: anywhere;
+}
+
+.link-key {
+  font-weight: var(--typography-font-weight-strong);
+  color: var(--colors-text-body);
+}
+
+.link-key::after {
+  content: " ";
+  white-space: pre;
+}
+
+/* Opening: profile and core skills beside the index of every role */
+.opening {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--layout-spacing-opening-gap);
+}
+
+.opening:not(:has(section)):not(:has(.tenure-index)) {
+  display: none;
+}
+
+.opening-main {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.opening-main:not(:has(section)) {
+  display: none;
+}
+
+.tenure-index {
+  flex: 0 0 var(--layout-sizes-index-width);
+  box-sizing: border-box;
+  background: var(--colors-background-index);
+  border-top: var(--layout-sizes-index-bar) solid var(--colors-theme-accent);
+  padding: var(--layout-spacing-index-padding-vertical) var(--layout-spacing-index-padding-horizontal);
+  margin-bottom: var(--layout-spacing-between-sections);
+  line-height: var(--typography-line-height-index);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+/* One role needs no index: the career history says it all */
+.tenure-index:has(.index-row:only-child) {
+  display: none;
+}
+
+/* With no profile or skills, the index runs full width in two columns */
+.opening:not(:has(.opening-main section)) .tenure-index {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: var(--layout-spacing-opening-gap);
+}
+
+.index-row {
+  break-inside: avoid;
+  padding-bottom: var(--layout-spacing-index-row-gap);
+}
+
+.index-row + .index-row {
+  padding-top: var(--layout-spacing-index-row-gap);
+  border-top: var(--layout-sizes-title-rule) solid var(--colors-theme-index-divider);
+}
+
+.opening:not(:has(.opening-main section)) .index-row:nth-child(2) {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.index-row:last-child {
+  padding-bottom: 0;
+}
+
+.index-dates {
+  font-size: var(--typography-font-size-index-detail);
+  letter-spacing: var(--typography-letter-spacing-dates);
+  color: var(--colors-text-accent);
+  font-weight: var(--typography-font-weight-emphasis);
+  font-variant-numeric: tabular-nums;
+}
+
+.index-title {
+  font-size: var(--typography-font-size-index-title);
+  font-weight: var(--typography-font-weight-strong);
+  color: var(--colors-text-headings);
+}
+
+.index-org {
+  font-size: var(--typography-font-size-index-detail);
+  color: var(--colors-text-subtle);
+}
+
+/* Section titles: serif, a hairline running to the margin */
+.cv-section {
+  margin-bottom: var(--layout-spacing-between-sections);
+}
+
+.section-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--layout-spacing-separator-gap);
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-margins-below-section-title);
+}
+
+.section-title::after {
+  content: "";
+  flex: 1 1 auto;
+  border-bottom: var(--layout-sizes-title-rule) solid var(--colors-theme-divider);
+}
+
+/* Items */
+.item + .item {
+  margin-top: var(--layout-margins-between-items);
+}
+
+.item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--layout-spacing-opening-gap);
+}
+
+.item-title {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-margins-below-item-title);
+}
+
+.degree + .field::before,
+.light-title .light-org::before {
+  content: ", ";
+}
+
+.item-dates {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: var(--typography-font-size-small);
+  letter-spacing: var(--typography-letter-spacing-dates);
+  color: var(--colors-text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.date + .date::before {
+  content: "\2013";
+  padding: 0 var(--layout-spacing-separator-gap);
+}
+
+.item-meta {
+  font-size: var(--typography-font-size-item-subtitle);
+  color: var(--colors-text-subtle);
+}
+
+.item-meta .org {
+  font-weight: var(--typography-font-weight-strong);
+  color: var(--colors-text-accent);
+}
+
+.item-meta > span + span::before,
+.light-detail > .detail-part + .detail-part::before,
+.item-links > .link + .link::before {
+  content: "\00B7";
+  padding: 0 var(--layout-spacing-separator-gap);
+  color: var(--colors-text-subtle);
+}
+
+.item-description {
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.item-description p {
+  margin: 0;
+}
+
+.highlights {
+  list-style: none;
+  margin-top: var(--layout-margins-item-description-top);
+  padding-left: var(--layout-padding-highlights-list-left);
+}
+
+.highlights li {
+  position: relative;
+  margin-bottom: var(--layout-margins-highlight-item-bottom);
+}
+
+.highlights li::before {
+  content: "";
+  position: absolute;
+  left: calc(0px - var(--layout-padding-highlights-list-left));
+  top: 0.6em;
+  width: var(--layout-sizes-bullet);
+  height: var(--layout-sizes-bullet);
+  background: var(--colors-theme-accent);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.item-tags,
+.item-links,
+.light-detail {
+  margin-top: var(--layout-margins-item-description-top);
+  font-size: var(--typography-font-size-small);
+  color: var(--colors-text-subtle);
+}
+
+.item-tags .tag + .tag::before {
+  content: ", ";
+}
+
+.link {
+  overflow-wrap: anywhere;
+}
+
+/* Light items: one line of title and source */
+.light-title {
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-strong);
+  color: var(--colors-text-headings);
+}
+
+.light-org {
+  font-weight: var(--typography-font-weight-body);
+  color: var(--colors-text-subtle);
+}
+
+.light-item + .light-item {
+  margin-top: var(--layout-margins-skill-category-bottom);
+}
+
+.light-item .item-description,
+.light-item .light-detail {
+  margin-top: var(--layout-margins-below-item-title);
+}
+
+/* Skills: category label, then the skills on one line */
+.skills-summary {
+  margin-bottom: var(--layout-margins-skill-category-bottom);
+}
+
+.skill-category + .skill-category {
+  margin-top: var(--layout-margins-skill-category-bottom);
+}
+
+.category-title {
+  white-space: nowrap;
+  margin-right: var(--layout-spacing-separator-gap);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-strong);
+  color: var(--colors-text-headings);
+}
+
+.skill-item + .skill-item::before {
+  content: "\00B7";
+  padding: 0 var(--layout-spacing-separator-gap);
+  color: var(--colors-theme-accent);
+}
+
+/* Languages: one row of name and level */
+.language-list {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--layout-spacing-opening-gap);
+  row-gap: var(--layout-margins-skill-category-bottom);
+}
+
+.language-name {
+  font-weight: var(--typography-font-weight-strong);
+  color: var(--colors-text-headings);
+}
+
+.language-level {
+  color: var(--colors-text-subtle);
+}
+
+.language-level::before {
+  content: "\00B7";
+  padding: 0 var(--layout-spacing-separator-gap);
+}

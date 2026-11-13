@@ -4,6 +4,7 @@ import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { BillingService } from '../billing/billing.service';
 import { WelcomeBonusService } from './welcome-bonus.service';
+import { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
 import { LangGraphCheckpointerService } from '../agent/services/langgraph-checkpointer.service';
 import { AppUser, Prisma } from '@prisma/client';
 import { STORAGE_SERVICE } from '../storage/storage.service.interface';
@@ -17,10 +18,6 @@ const mockPrismaService = {
     upsert: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
-  },
-  waitlistEntry: {
-    findUnique: jest.fn(),
-    update: jest.fn(),
   },
   ...userDataModelMocks(),
 };
@@ -105,6 +102,9 @@ const mockStorage = {
   read: jest.fn(),
 };
 
+// Mock LemonSqueezyService: account deletion cancels the user's subscriptions
+const mockLemonSqueezyService = { cancelSubscription: jest.fn() };
+
 // Mock WelcomeBonusService
 const mockWelcomeBonusService = {
   grantWelcomeBonusIfEligible: jest.fn().mockResolvedValue(false),
@@ -126,6 +126,10 @@ describe('UsersService', () => {
         {
           provide: BillingService,
           useValue: mockBillingService,
+        },
+        {
+          provide: LemonSqueezyService,
+          useValue: mockLemonSqueezyService,
         },
         {
           provide: WelcomeBonusService,
@@ -162,6 +166,8 @@ describe('UsersService', () => {
     mockStorage.delete.mockResolvedValue(undefined);
     prisma.appUser.update.mockResolvedValue({});
     prisma.$executeRaw.mockResolvedValue(0);
+    prisma.subscription.findMany.mockResolvedValue([]);
+    mockLemonSqueezyService.cancelSubscription.mockResolvedValue({});
   });
 
   it('should be defined', () => {
@@ -765,6 +771,68 @@ describe('UsersService', () => {
       prisma.userJobState.deleteMany.mockRejectedValue(new Error('db down'));
 
       await expect(service.deleteUser(auth0UserId)).rejects.toThrow('db down');
+      expect(prisma.appUser.delete).not.toHaveBeenCalled();
+    });
+
+    it('deleteUser cancels each live Lemon Squeezy subscription of the user before it deletes anything', async () => {
+      prisma.subscription.findMany.mockResolvedValue([
+        { subscription_id: 'ls-1' },
+        { subscription_id: 'ls-2' },
+      ]);
+
+      await service.deleteUser(auth0UserId);
+
+      expect(prisma.subscription.findMany).toHaveBeenCalledWith({
+        where: {
+          auth0_user_id: auth0UserId,
+          status: { not: 'CANCELED' },
+          cancel_at_period_end: false,
+        },
+        select: { subscription_id: true },
+      });
+      expect(mockLemonSqueezyService.cancelSubscription.mock.calls).toEqual([
+        ['ls-1'],
+        ['ls-2'],
+      ]);
+      for (const mock of [
+        prisma.appUser.update,
+        mockStorage.listFiles,
+        prisma.appUser.delete,
+      ]) {
+        expect(
+          mockLemonSqueezyService.cancelSubscription.mock
+            .invocationCallOrder[1],
+        ).toBeLessThan(mock.mock.invocationCallOrder[0]);
+      }
+    });
+
+    it('deleteUser marks a cancelled subscription, so a retry does not cancel it again', async () => {
+      prisma.subscription.findMany.mockResolvedValue([
+        { subscription_id: 'ls-1' },
+      ]);
+
+      await service.deleteUser(auth0UserId);
+
+      expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+        where: { subscription_id: 'ls-1' },
+        data: { cancel_at_period_end: true, canceled_at: expect.any(Date) },
+      });
+    });
+
+    it('deleteUser deletes nothing when a subscription cannot be cancelled', async () => {
+      prisma.subscription.findMany.mockResolvedValue([
+        { subscription_id: 'ls-1' },
+      ]);
+      mockLemonSqueezyService.cancelSubscription.mockRejectedValue(
+        new Error('lemon squeezy down'),
+      );
+
+      await expect(service.deleteUser(auth0UserId)).rejects.toThrow(
+        'lemon squeezy down',
+      );
+      expect(prisma.appUser.update).not.toHaveBeenCalled();
+      expect(mockStorage.listFiles).not.toHaveBeenCalled();
+      expect(prisma.subscription.deleteMany).not.toHaveBeenCalled();
       expect(prisma.appUser.delete).not.toHaveBeenCalled();
     });
 

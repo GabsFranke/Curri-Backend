@@ -1,0 +1,232 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Harriet Ashworth",
+      "target_job_title": "Senior Associate, Commercial Litigation (10 PQE)",
+      "email": "harriet.ashworth@email.com",
+      "phone": "+44 7700 900418",
+      "address": "London, UK",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/harriet-ashworth"
+        }
+      ]
+    },
+    "summary": "Solicitor of England and Wales (admitted 2016) specialising in high-value commercial and banking disputes in the High Court and in LCIA and ICC arbitration. I run cases day to day from pre-action to trial, manage teams of up to six associates and trainees, and act as the first point of contact for financial institution and corporate clients.",
+    "experience": [
+      {
+        "id": "exp-1",
+        "job_title": "Senior Associate, Commercial Litigation",
+        "company_name": "Fenwick Hale LLP",
+        "location": "London",
+        "start_date": "2021-09",
+        "end_date": "present",
+        "description": "Commercial disputes team of 40 lawyers in a UK top 30 firm, acting mainly for banks, insurers and listed companies.",
+        "highlights": [
+          "Ran a £120m Commercial Court claim for a lender against a former borrower's guarantors through disclosure, expert evidence and a six-week trial; judgment in full for the client, upheld on appeal",
+          "Led the defence of an LCIA arbitration over a £45m share purchase earn-out, settled after the evidentiary hearing at under a third of the sum claimed",
+          "Advised a retail bank on its exposure to a group of 300 mis-selling claims and designed the triage process now used across the portfolio",
+          "Supervise three associates and two trainees; run the team's disclosure and e-disclosure training for new joiners"
+        ]
+      },
+      {
+        "id": "exp-2",
+        "job_title": "Associate, Dispute Resolution",
+        "company_name": "Pemberton Clarke",
+        "location": "Manchester",
+        "start_date": "2016-09",
+        "end_date": "2021-08",
+        "description": "Litigation associate in a national firm, handling contract, professional negligence and fraud claims from £1m to £30m.",
+        "highlights": [
+          "Obtained a worldwide freezing order and search order within 48 hours for a manufacturing client defrauded of £6.2m by a former director",
+          "Managed 25 professional negligence claims against valuers and accountants for a professional indemnity insurer",
+          "Drafted pleadings, witness statements and skeleton arguments for hearings in the Business and Property Courts"
+        ]
+      },
+      {
+        "id": "exp-3",
+        "job_title": "Trainee Solicitor",
+        "company_name": "Pemberton Clarke",
+        "location": "Manchester",
+        "start_date": "2014-09",
+        "end_date": "2016-08",
+        "description": "Seats in commercial litigation, banking and finance, real estate and employment, including a three-month client secondment to a regional building society.",
+        "highlights": [
+          "Commercial litigation seat: prepared trial bundles and attended a ten-day Technology and Construction Court trial",
+          "Banking seat: reviewed facility and security documents for a £40m refinancing",
+          "Employment seat: ran two Employment Tribunal claims to final hearing under supervision"
+        ]
+      },
+      {
+        "id": "exp-4",
+        "job_title": "Litigation Paralegal",
+        "company_name": "Bracewell Stone Solicitors",
+        "location": "Leeds",
+        "start_date": "2013-06",
+        "end_date": "2014-08",
+        "description": "Paralegal in a six-lawyer commercial disputes team, working alongside the Legal Practice Course.",
+        "highlights": [
+          "Managed disclosure for a £3m shareholder dispute, reviewing and coding 18,000 documents",
+          "Drafted first versions of letters before claim, chronologies and lists of documents"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "id": "edu-1",
+        "institution_name": "The University of Law, Manchester",
+        "degree_name": "Legal Practice Course",
+        "field_of_study": "",
+        "start_date": "2013-09",
+        "end_date": "2014-06",
+        "gpa": "Distinction",
+        "description": "Electives in advanced commercial litigation, banking and private acquisitions."
+      },
+      {
+        "id": "edu-2",
+        "institution_name": "University of Leeds",
+        "degree_name": "LLB",
+        "field_of_study": "Law",
+        "start_date": "2010-09",
+        "end_date": "2013-06",
+        "gpa": "First Class Honours",
+        "description": "Dissertation on the remedies for breach of fiduciary duty by company directors. Mooting society captain."
+      },
+      {
+        "id": "edu-3",
+        "institution_name": "King Edward VII School, Sheffield",
+        "degree_name": "A-levels",
+        "field_of_study": "History, English Literature, Economics",
+        "start_date": "2008-09",
+        "end_date": "2010-06",
+        "gpa": "A*, A, A",
+        "description": ""
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-1",
+        "project_name": "Litigation Funding Pilot",
+        "role": "Associate lead",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2023-03",
+        "end_date": "2024-02",
+        "description": "Set up the firm's first panel of third-party litigation funders and a standard process for assessing which client claims could be funded.",
+        "technologies_used": [
+          "Relativity",
+          "Practical Law",
+          "Lexis+"
+        ],
+        "highlights": [
+          "Negotiated framework terms with four funders",
+          "Three funded claims issued in the first year"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Contentious practice across the Business and Property Courts and international arbitration, with a focus on lender, insurer and listed-company clients.",
+      "categorized": [
+        {
+          "category_name": "Practice areas",
+          "skill_list": [
+            "Commercial Court and Chancery litigation",
+            "Banking and finance disputes",
+            "International arbitration (LCIA, ICC)",
+            "Civil fraud and asset recovery"
+          ]
+        },
+        {
+          "category_name": "Procedure",
+          "skill_list": [
+            "Interim injunctions",
+            "Disclosure and e-disclosure",
+            "Expert evidence",
+            "Costs budgeting"
+          ]
+        },
+        {
+          "category_name": "Client and team",
+          "skill_list": [
+            "Key client relationship management",
+            "Budgeting and fee estimates",
+            "Supervising associates and trainees",
+            "Business development"
+          ]
+        },
+        {
+          "category_name": "Systems",
+          "skill_list": [
+            "Relativity",
+            "iManage",
+            "Practical Law",
+            "Westlaw UK"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "id": "cert-1",
+        "name": "Admitted as a Solicitor of England and Wales",
+        "issuing_organization": "Solicitors Regulation Authority",
+        "credential_id": "SRA 612487",
+        "credential_url": "",
+        "date_obtained": "2016-09",
+        "expiration_date": ""
+      },
+      {
+        "id": "cert-2",
+        "name": "Higher Rights of Audience (Civil Proceedings)",
+        "issuing_organization": "Solicitors Regulation Authority",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2020-05",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "id": "award-1",
+        "name": "Rising Star, Commercial Litigation",
+        "awarding_body": "The Legal 500 UK",
+        "date_awarded": "2024-10",
+        "description": "Named for banking litigation work in London."
+      }
+    ],
+    "publications": [
+      {
+        "id": "pub-1",
+        "title": "Freezing orders after the latest Court of Appeal guidance",
+        "publisher_or_conference": "New Law Journal",
+        "publication_date": "2023-06",
+        "url": "",
+        "description": "Practice note on the cross-undertaking in damages and full and frank disclosure."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "id": "vol-1",
+        "organization_name": "Islington Law Centre",
+        "role": "Volunteer Adviser",
+        "cause": "Access to justice",
+        "start_date": "2019-01",
+        "end_date": "present",
+        "description": "Monthly evening clinic giving free advice on housing and consumer debt claims.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "French",
+        "proficiency": "Professional working"
+      }
+    ]
+  },
+  "photo": "olivia-thompson"
+}

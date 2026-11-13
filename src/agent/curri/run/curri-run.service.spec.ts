@@ -13,7 +13,8 @@ describe('CurriRunService', () => {
   const agent = { getState: jest.fn(), invoke: jest.fn() };
   const curriAgent = { createAgent: jest.fn() };
   const llmProxy = { getChatModel: jest.fn() };
-  const logger = { log: jest.fn() };
+  const logger = { log: jest.fn(), error: jest.fn() };
+  const checkpointer = { pruneThread: jest.fn() };
   const usageBilling = {
     billMessage: jest.fn(),
     billUsage: jest.fn(),
@@ -24,6 +25,7 @@ describe('CurriRunService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     curriAgent.createAgent.mockResolvedValue(agent);
+    checkpointer.pruneThread.mockResolvedValue(undefined);
     llmProxy.getChatModel.mockReturnValue({ modelName: 'claude-x' });
     agent.getState.mockResolvedValue({ next: [] });
     usageBilling.extractUsage.mockImplementation(
@@ -56,6 +58,7 @@ describe('CurriRunService', () => {
       usageBilling as never,
       llmProxy as never,
       logger as never,
+      checkpointer as never,
     );
   });
 
@@ -210,5 +213,60 @@ describe('CurriRunService', () => {
       }),
     );
     expect(result.usage).toEqual([analysis]);
+  });
+
+  describe('pruning the thread when the run ends', () => {
+    it('prunes the thread once after a run that finished', async () => {
+      agent.invoke.mockResolvedValue({ messages: [new AIMessage('done')] });
+
+      await service.runCurri({ userId: 'user-1', task: 't', runId: 'run-1' });
+
+      expect(checkpointer.pruneThread).toHaveBeenCalledTimes(1);
+      expect(checkpointer.pruneThread).toHaveBeenCalledWith('run:run-1');
+    });
+
+    it('prunes the thread once after a run that failed or was stopped, and still throws its error', async () => {
+      agent.invoke.mockRejectedValue('USER_CANCELLED');
+
+      await expect(
+        service.runCurri({ userId: 'user-1', task: 't', runId: 'run-1' }),
+      ).rejects.toBe('USER_CANCELLED');
+
+      expect(checkpointer.pruneThread).toHaveBeenCalledTimes(1);
+      expect(checkpointer.pruneThread).toHaveBeenCalledWith('run:run-1');
+    });
+
+    it('logs a pruning failure with the thread id and returns the result', async () => {
+      agent.invoke.mockResolvedValue({ messages: [new AIMessage('done')] });
+      checkpointer.pruneThread.mockRejectedValue(new Error('pool gone'));
+
+      const result = await service.runCurri({
+        userId: 'user-1',
+        task: 't',
+        runId: 'run-1',
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(result.output).toBe('done');
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('run:run-1'),
+      );
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('pool gone'),
+      );
+    });
+
+    it('does not wait for the pruning to end the run', async () => {
+      agent.invoke.mockResolvedValue({ messages: [new AIMessage('done')] });
+      checkpointer.pruneThread.mockReturnValue(new Promise(() => undefined));
+
+      const result = await service.runCurri({
+        userId: 'user-1',
+        task: 't',
+        runId: 'run-1',
+      });
+
+      expect(result.output).toBe('done');
+    });
   });
 });

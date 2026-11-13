@@ -1,0 +1,287 @@
+:where(.cv-container) :where(h1, h2, h3, h4, p, ul, li) {
+  margin: 0;
+  padding: 0;
+}
+
+.clause-doc {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-height-body);
+  color: var(--colors-text-body);
+  background: var(--colors-background-page);
+}
+
+.clause-doc a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Header: name over a thick and a thin rule, like an engrossed deed */
+.cl-header {
+  margin-bottom: var(--layout-spacing-below-header);
+  padding-bottom: calc(var(--layout-borders-header-rule-gap) + var(--layout-borders-header-rule-thin) + 8px);
+  border-bottom: var(--layout-borders-header-rule-thick) solid var(--colors-theme-rule);
+  position: relative;
+}
+
+.cl-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--layout-borders-header-rule-gap);
+  border-bottom: var(--layout-borders-header-rule-thin) solid var(--colors-theme-rule);
+  pointer-events: none;
+}
+
+.cl-name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  letter-spacing: var(--typography-letter-spacing-name);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-spacing-below-name);
+}
+
+.cl-role {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-role);
+  color: var(--colors-theme-accent);
+  margin-bottom: var(--layout-spacing-below-role);
+}
+
+.cl-contact {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--layout-spacing-contact-gap);
+  row-gap: 2px;
+  font-size: var(--typography-font-size-contact);
+  color: var(--colors-text-subtle);
+}
+
+.cl-contact-item {
+  position: relative;
+}
+
+.cl-contact-item + .cl-contact-item::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--layout-spacing-contact-gap) / -2 - 1.5px);
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin-top: -1.5px;
+  background: var(--colors-theme-accent);
+}
+
+.cl-link-key {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-body);
+}
+
+/* The clause body: numbers hang in a gutter to the left of the text */
+.clause-body {
+  counter-reset: clause;
+  padding-left: var(--layout-gutter-clause-number-width);
+}
+
+.cl-clause {
+  counter-increment: clause;
+  counter-reset: sub;
+  margin-bottom: var(--layout-spacing-between-sections);
+}
+
+.cl-title {
+  position: relative;
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  letter-spacing: var(--typography-letter-spacing-section-header);
+  text-transform: uppercase;
+  color: var(--colors-text-headings);
+  padding-bottom: var(--layout-padding-section-title-bottom);
+  border-bottom: var(--layout-borders-section-rule) solid var(--colors-theme-hairline);
+  margin-bottom: var(--layout-margins-below-section-title);
+}
+
+.cl-title::before {
+  content: counter(clause) ".";
+  position: absolute;
+  left: calc(-1 * var(--layout-gutter-clause-number-width));
+  top: 0;
+  color: var(--colors-theme-accent);
+  letter-spacing: 0;
+}
+
+.cl-item {
+  counter-increment: sub;
+  position: relative;
+  margin-bottom: var(--layout-margins-between-items);
+}
+
+.cl-item:last-child {
+  margin-bottom: 0;
+}
+
+.cl-item::before {
+  content: counter(clause) "." counter(sub);
+  position: absolute;
+  left: calc(-1 * var(--layout-gutter-clause-number-width));
+  top: 0;
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-clause-number);
+  line-height: calc(var(--typography-font-size-item-title) * var(--typography-line-height-body));
+  color: var(--colors-text-subtle);
+}
+
+.cl-item-compact {
+  margin-bottom: var(--layout-margins-between-compact-items);
+}
+
+.cl-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: var(--layout-margins-below-item-title);
+}
+
+.cl-item-title {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-emphasis);
+  line-height: var(--typography-line-height-body);
+  color: var(--colors-text-headings);
+}
+
+.cl-field {
+  font-weight: var(--typography-font-weight-body);
+}
+
+.cl-dates {
+  flex: none;
+  font-size: var(--typography-font-size-small);
+  color: var(--colors-text-subtle);
+  white-space: nowrap;
+}
+
+.cl-sub {
+  font-size: var(--typography-font-size-body);
+  color: var(--colors-text-subtle);
+}
+
+.cl-org {
+  color: var(--colors-theme-accent);
+}
+
+.cl-sub > * + *::before,
+.cl-item-title > .cl-sep::before {
+  content: ", ";
+  color: var(--colors-text-subtle);
+}
+
+.cl-desc {
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.cl-text p + p {
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+/* Highlights as lettered paragraphs: (a), (b), (c) */
+.cl-paras {
+  list-style: none;
+  counter-reset: para;
+  padding-left: var(--layout-padding-highlights-list-left);
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.cl-paras li {
+  counter-increment: para;
+  position: relative;
+  margin-bottom: var(--layout-margins-highlight-item-bottom);
+}
+
+.cl-paras li:last-child {
+  margin-bottom: 0;
+}
+
+.cl-paras li::before {
+  content: "(" counter(para, lower-alpha) ")";
+  position: absolute;
+  left: calc(-1 * var(--layout-padding-highlights-list-left));
+  color: var(--colors-text-subtle);
+}
+
+/* Inline lists are separated by semicolons, as in a schedule */
+.cl-inline + .cl-inline::before {
+  content: "; ";
+}
+
+.cl-tech {
+  margin-top: var(--layout-margins-item-description-top);
+  font-size: var(--typography-font-size-small);
+  color: var(--colors-text-subtle);
+}
+
+.cl-skills-summary {
+  margin-bottom: var(--layout-margins-below-section-title);
+}
+
+.cl-kv {
+  display: flex;
+  gap: 10px;
+  margin-bottom: var(--layout-margins-skill-category-bottom);
+}
+
+.cl-kv-key {
+  flex: 0 0 36mm;
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-emphasis);
+  line-height: var(--typography-line-height-body);
+  color: var(--colors-text-headings);
+}
+
+.cl-kv::before {
+  line-height: calc(var(--typography-font-size-body) * var(--typography-line-height-body));
+}
+
+.cl-kv-value {
+  flex: 1;
+}
+
+/* Languages: two columns, numbers set inline so they never collide */
+.cl-lang-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 24px;
+  row-gap: var(--layout-margins-between-compact-items);
+}
+
+.cl-lang {
+  margin-bottom: 0;
+  padding-left: 10mm;
+}
+
+.cl-lang::before {
+  left: 0;
+  line-height: inherit;
+}
+
+.cl-lang-name {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.cl-lang-level {
+  color: var(--colors-text-subtle);
+}
+
+.cl-lang-level::before {
+  content: ", ";
+}
