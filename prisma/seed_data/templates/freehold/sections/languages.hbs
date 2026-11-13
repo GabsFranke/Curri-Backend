@@ -1,0 +1,9 @@
+<section class="cv-section languages-section">
+  <h3 class="facts-title">{{section_metadata.languages.title}}</h3>
+  {{#each languages as |lang|}}
+    <div class="language-item fact-cell">
+      <span class="language-name">{{lang.language_name}}</span>
+      {{#if lang.proficiency}}<span class="language-level">{{lang.proficiency}}</span>{{/if}}
+    </div>
+  {{/each}}
+</section>

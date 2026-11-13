@@ -1,0 +1,17 @@
+<section class="cv-section projects-section">
+  <h2 class="section-title">{{section_metadata.projects.title}}</h2>
+  <div class="section-body">
+    {{#each projects as |project|}}
+    <div class="project-item item">
+      <div class="head-line">
+        <h3 class="item-title"><span class="part">{{project.project_name}}</span>{{#if project.role}}<span class="part role-part">{{project.role}}</span>{{/if}}</h3>
+        {{#if (or project.start_date project.end_date)}}<p class="dates">{{#if project.start_date}}<span class="date">{{formatDate project.start_date}}</span>{{/if}}{{#if project.end_date}}<span class="date">{{formatDate project.end_date}}</span>{{/if}}</p>{{/if}}
+      </div>
+      {{#if project.technologies_used}}<p class="tech-line">{{#each project.technologies_used}}<span class="tech">{{this}}</span>{{/each}}</p>{{/if}}
+      {{#if (or project.project_url project.repository_url)}}<p class="link-line">{{#if project.project_url}}<a class="url" href="{{project.project_url}}">{{project.project_url}}</a>{{/if}}{{#if project.repository_url}}<a class="url" href="{{project.repository_url}}">{{project.repository_url}}</a>{{/if}}</p>{{/if}}
+      {{#if project.description}}<div class="item-description">{{{project.description}}}</div>{{/if}}
+      {{#if project.highlights}}<ul class="highlights">{{#each project.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+    </div>
+    {{/each}}
+  </div>
+</section>

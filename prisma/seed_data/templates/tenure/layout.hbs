@@ -1,0 +1,30 @@
+<div class="cv-container tenure">
+  {{#> section "about_me"}}{{/section}}
+  <div class="opening">
+    <div class="opening-main">
+      {{#> section "summary"}}{{/section}}
+      {{#> section "skills"}}{{/section}}
+    </div>
+    {{#if experience}}
+    <aside class="tenure-index">
+      {{#each experience as |job|}}
+      <div class="index-row">
+        <p class="index-dates">{{#if job.start_date}}<span class="date">{{formatDate job.start_date}}</span>{{/if}}{{#if job.end_date}}<span class="date">{{formatDate job.end_date}}</span>{{/if}}</p>
+        <p class="index-title">{{job.job_title}}</p>
+        {{#if job.company_name}}<p class="index-org">{{job.company_name}}</p>{{/if}}
+      </div>
+      {{/each}}
+    </aside>
+    {{/if}}
+  </div>
+  <div class="record">
+    {{#> section "experience"}}{{/section}}
+    {{#> section "education"}}{{/section}}
+    {{#> section "projects"}}{{/section}}
+    {{#> section "certifications"}}{{/section}}
+    {{#> section "awards"}}{{/section}}
+    {{#> section "publications"}}{{/section}}
+    {{#> section "volunteer_experience"}}{{/section}}
+    {{#> section "languages"}}{{/section}}
+  </div>
+</div>

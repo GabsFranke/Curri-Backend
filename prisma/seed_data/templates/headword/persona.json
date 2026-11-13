@@ -1,0 +1,280 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Laura Brennan",
+      "target_job_title": "German and French to English Legal Translator",
+      "email": "laura.brennan@email.com",
+      "phone": "+44 7700 900461",
+      "address": "Edinburgh, UK",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/laura-brennan-translates"
+        },
+        {
+          "key": "ProZ",
+          "value": "https://proz.com/profile/lbrennan"
+        }
+      ]
+    },
+    "summary": "Chartered linguist translating German and French legal and financial texts into English, my native language, for nine years. I work on contracts, court judgments, corporate filings and fund documentation for law firms and agencies across Europe, at around 2,800 words a day with a second-linguist review on every job. Trados and memoQ user, careful with terminology and confidentiality.",
+    "experience": [
+      {
+        "job_title": "Freelance Legal and Financial Translator",
+        "company_name": "Brennan Language Services",
+        "location": "Edinburgh, UK",
+        "start_date": "2020-03",
+        "end_date": "present",
+        "description": "Translates and revises legal and financial documents from German and French into English for six regular agency clients and three law firms.",
+        "highlights": [
+          "Translated over 1.9 million words since 2020, mostly share purchase agreements, court judgments and fund prospectuses",
+          "Preferred linguist for a Frankfurt agency's banking account, handling 40% of its DE>EN legal volume",
+          "Built and maintains a 14,000-entry German-English legal termbase shared with two revising partners",
+          "Delivered a 120,000-word arbitration bundle in four weeks with a two-person team and zero client queries",
+          "Certified translations of German and French court documents accepted by the Court of Session and HM Courts and Tribunals Service"
+        ]
+      },
+      {
+        "job_title": "In-house Translator and Reviser",
+        "company_name": "Lexicon Partners Translation",
+        "location": "London, UK",
+        "start_date": "2016-09",
+        "end_date": "2020-02",
+        "description": "Translated and revised German and French legal content for City law firms in a team of eight linguists.",
+        "highlights": [
+          "Revised the work of eleven freelancers, giving written feedback that cut repeat errors by a third",
+          "Set up the team's memoQ QA profiles and style rules for UK and US English",
+          "Trained two graduate translators through their first year",
+          "Translated the English versions of two German annual reports and their audited notes under a ten-day deadline"
+        ]
+      },
+      {
+        "job_title": "Legal Translator (contract)",
+        "company_name": "European Court of Auditors",
+        "location": "Luxembourg",
+        "start_date": "2014-09",
+        "end_date": "2014-12",
+        "description": "Four-month contract in the English translation unit, translating audit reports and correspondence from German and French.",
+        "highlights": [
+          "Translated 70,000 words of special reports to the institution's style guide",
+          "Built a team glossary of 600 German public finance terms",
+          "Checked 40 legacy translations against the new terminology database and logged corrections for the unit"
+        ]
+      },
+      {
+        "job_title": "Translation Project Coordinator",
+        "company_name": "Rhein Sprachdienst GmbH",
+        "location": "Cologne, Germany",
+        "start_date": "2015-01",
+        "end_date": "2016-08",
+        "description": "Coordinated translation projects for manufacturing and legal clients and translated short German texts into English.",
+        "highlights": [
+          "Managed 30 to 40 live projects a week across 12 language pairs",
+          "Translated 250,000 words of product documentation and terms of business",
+          "Recruited and vetted 25 new freelance linguists, introducing a paid test translation for every legal pair",
+          "Wrote the agency's first client glossary template, now used on all repeat accounts"
+        ]
+      },
+      {
+        "job_title": "Freelance Community Interpreter",
+        "company_name": "Lothian Interpreting Service",
+        "location": "Edinburgh, UK",
+        "start_date": "2013-09",
+        "end_date": "2014-08",
+        "description": "Consecutive and liaison interpreting in German and French for health, housing and police appointments while studying.",
+        "highlights": [
+          "Interpreted at over 150 appointments under the service's code of conduct",
+          "Sight-translated tenancy, benefit and medical letters for clients during appointments"
+        ]
+      },
+      {
+        "job_title": "English Language Assistant",
+        "company_name": "British Council, Lycée Ampère",
+        "location": "Lyon, France",
+        "start_date": "2010-09",
+        "end_date": "2011-06",
+        "description": "Year-abroad placement teaching English conversation to secondary school and preparatory class students.",
+        "highlights": [
+          "Ran weekly conversation classes for 120 students aged 15 to 19",
+          "Prepared students for the oral part of the English baccalauréat exam"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "Heriot-Watt University",
+        "degree_name": "MSc",
+        "field_of_study": "Translating (German and French to English)",
+        "start_date": "2013-09",
+        "end_date": "2014-08",
+        "gpa": "Distinction",
+        "description": "Dissertation on rendering German limitation-of-liability clauses for English common law readers."
+      },
+      {
+        "institution_name": "Universität Heidelberg",
+        "degree_name": "Erasmus exchange",
+        "field_of_study": "Law and German Studies",
+        "start_date": "2011-09",
+        "end_date": "2012-06",
+        "gpa": "",
+        "description": "Courses in German civil and commercial law taken alongside native law students, with written exams in German."
+      },
+      {
+        "institution_name": "University of Edinburgh",
+        "degree_name": "MA (Hons)",
+        "field_of_study": "German and French",
+        "start_date": "2008-09",
+        "end_date": "2013-06",
+        "gpa": "First Class",
+        "description": "Final-year dissertation on English translations of the German Civil Code. Year abroad split between Lyon and Heidelberg."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Bilingual Glossary of German Insolvency Terms",
+        "role": "Author",
+        "project_url": "https://insolvenzglossar.example.com",
+        "repository_url": "https://github.com/lbrennan/insolvency-glossary",
+        "start_date": "2022-01",
+        "end_date": "2023-06",
+        "description": "Free online glossary of 900 German insolvency terms with English equivalents and usage notes, used by ITI's legal network.",
+        "technologies_used": [
+          "Trados MultiTerm",
+          "IATE",
+          "Legal research"
+        ],
+        "highlights": [
+          "Reviewed by two English insolvency solicitors before release"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Translation, revision and machine translation post-editing of legal, financial and corporate texts, with terminology work and certified translations for courts and public bodies.",
+      "categorized": [
+        {
+          "category_name": "Specialisms",
+          "skill_list": [
+            "Contracts and M&A",
+            "Litigation and arbitration",
+            "Corporate filings",
+            "Investment funds",
+            "Banking regulation"
+          ]
+        },
+        {
+          "category_name": "CAT and QA tools",
+          "skill_list": [
+            "Trados Studio 2024",
+            "memoQ",
+            "Phrase TMS",
+            "Xbench",
+            "Verifika"
+          ]
+        },
+        {
+          "category_name": "Document types",
+          "skill_list": [
+            "Share purchase agreements",
+            "Judgments and pleadings",
+            "Articles of association",
+            "Prospectuses and KIDs",
+            "Annual reports"
+          ]
+        },
+        {
+          "category_name": "Services",
+          "skill_list": [
+            "Translation",
+            "Revision",
+            "Machine translation post-editing",
+            "Terminology management",
+            "Certified translations"
+          ]
+        },
+        {
+          "category_name": "Interpreting",
+          "skill_list": [
+            "Consecutive",
+            "Liaison",
+            "Sight translation"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "Diploma in Translation (German to English, Law)",
+        "issuing_organization": "Chartered Institute of Linguists",
+        "credential_id": "DipTrans 2017-4419",
+        "credential_url": "https://ciol.org.uk/verify/4419",
+        "date_obtained": "2017-07",
+        "expiration_date": ""
+      },
+      {
+        "name": "Qualified Member (MITI)",
+        "issuing_organization": "Institute of Translation and Interpreting",
+        "credential_id": "MITI 20817",
+        "credential_url": "",
+        "date_obtained": "2019-03",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "name": "Translator of the Year shortlist",
+        "awarding_body": "ITI Scottish Network",
+        "date_awarded": "2023-11",
+        "description": "Shortlisted for mentoring and the insolvency glossary."
+      }
+    ],
+    "publications": [
+      {
+        "title": "False Friends in German Company Law",
+        "publisher_or_conference": "ITI Bulletin",
+        "publication_date": "2022-05",
+        "url": "https://iti.org.uk/bulletin",
+        "description": "Article on 'Geschäftsführer', 'Prokura' and other terms that trip up English drafting."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Translators without Borders",
+        "role": "Volunteer Translator",
+        "cause": "Humanitarian aid",
+        "start_date": "2018-01",
+        "end_date": "present",
+        "description": "Translates French refugee information and health leaflets into English.",
+        "highlights": [
+          "Over 60,000 words translated for field teams"
+        ]
+      },
+      {
+        "organization_name": "ITI Mentoring Scheme",
+        "role": "Mentor",
+        "cause": "Professional development",
+        "start_date": "2021-09",
+        "end_date": "present",
+        "description": "Mentors newly qualified translators through their first year of freelancing."
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native, target language"
+      },
+      {
+        "language_name": "German",
+        "proficiency": "C2, source"
+      },
+      {
+        "language_name": "French",
+        "proficiency": "C2, source"
+      },
+      {
+        "language_name": "Italian",
+        "proficiency": "B2"
+      }
+    ]
+  },
+  "photo": "emily-johansson"
+}

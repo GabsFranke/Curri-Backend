@@ -1,0 +1,112 @@
+{
+  "colors": {
+    "text": {
+      "body": "#2a3236",
+      "accent": "#86601e",
+      "subtle": "#5b666b",
+      "on_dark": "#ffffff",
+      "headings": "#10262f",
+      "on_dark_subtle": "#c9d3d6"
+    },
+    "theme": {
+      "ink": "#10262f",
+      "gold": "#c0954a",
+      "panel": "#f5f1ea",
+      "divider": "#d9d4ca"
+    },
+    "background": {
+      "page": "#ffffff"
+    }
+  },
+  "layout": {
+    "hero": {
+      "photo_width": "50mm",
+      "photo_height": "62.5mm",
+      "photo_frame_gap": "4px",
+      "gap_beside_photo": "8mm",
+      "contact_columns_gap": "6mm"
+    },
+    "page": {
+      "margin_top": "14mm",
+      "margin_left": "15mm",
+      "margin_right": "15mm",
+      "margin_bottom": "14mm",
+      "allow_item_breaks": false,
+      "allow_section_breaks": true
+    },
+    "facts": {
+      "top_bar": "3px",
+      "cell_min_width": "30mm",
+      "cell_padding_vertical": "9px",
+      "cell_padding_horizontal": "12px"
+    },
+    "panel": {
+      "width": "34%",
+      "top_bar": "3px",
+      "gap_beside_panel": "7mm",
+      "padding_vertical": "14px",
+      "padding_horizontal": "14px"
+    },
+    "borders": {
+      "hairline": "1px",
+      "title_bar_width": "28px",
+      "title_bar_height": "3px"
+    },
+    "margins": {
+      "below_name": "6px",
+      "below_role": "12px",
+      "between_items": "14px",
+      "contact_row_gap": "5px",
+      "below_item_title": "2px",
+      "below_section_title": "10px",
+      "between_panel_items": "9px",
+      "item_description_top": "5px",
+      "category_title_bottom": "3px",
+      "highlight_item_bottom": "3px"
+    },
+    "padding": {
+      "contact_row_top": "5px",
+      "highlights_list_left": "14px"
+    },
+    "spacing": {
+      "below_hero": "16px",
+      "between_sections": "20px",
+      "between_panel_sections": "16px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body": "9.5pt",
+      "dates": "8.5pt",
+      "contact": "9pt",
+      "item_title": "11.5pt",
+      "page_title": "30pt",
+      "panel_body": "9pt",
+      "panel_header": "8.5pt",
+      "target_title": "10pt",
+      "contact_label": "7.5pt",
+      "item_subtitle": "9.5pt",
+      "language_name": "13pt",
+      "language_level": "8pt",
+      "section_header": "15pt"
+    },
+    "font_family": {
+      "body": "'Inter', sans-serif",
+      "headings": "'Playfair Display', serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "name": "700",
+      "emphasis": "600",
+      "headings": "700",
+      "item_title": "700"
+    },
+    "line_spacing": {
+      "headings": "1.15",
+      "paragraph": "1.5"
+    },
+    "letter_spacing": {
+      "caps": "0.06em"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+<section class="cv-section cl-clause awards-section">
+  <h2 class="cl-title">{{section_metadata.awards.title}}</h2>
+  {{#each awards as |award|}}
+  <div class="award-item cl-item cl-item-compact">
+    <div class="cl-head">
+      <h3 class="cl-item-title">{{award.name}}</h3>
+      {{#if award.date_awarded}}<span class="cl-dates">{{formatDate award.date_awarded}}</span>{{/if}}
+    </div>
+    {{#if award.awarding_body}}<p class="cl-sub"><span class="cl-org">{{award.awarding_body}}</span></p>{{/if}}
+    {{#if award.description}}<div class="cl-text cl-desc">{{{award.description}}}</div>{{/if}}
+  </div>
+  {{/each}}
+</section>

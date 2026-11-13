@@ -1,0 +1,83 @@
+{
+  "colors": {
+    "text": {
+      "body": "#1F2933",
+      "accent": "#23395B",
+      "subtle": "#4A5563",
+      "headings": "#111827"
+    },
+    "theme": {
+      "lane": "#ECF0F5",
+      "accent": "#23395B",
+      "divider": "#B8C2CF"
+    },
+    "background": {
+      "page": "#FFFFFF"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "15mm",
+      "margin_left": "17mm",
+      "margin_right": "17mm",
+      "margin_bottom": "15mm",
+      "allow_item_breaks": false,
+      "allow_section_breaks": true
+    },
+    "borders": {
+      "lane_edge": "4px",
+      "header_rule": "3px",
+      "section_rule": "1.5px"
+    },
+    "margins": {
+      "between_items": "14px",
+      "below_item_title": "1px",
+      "below_section_title": "10px",
+      "between_light_items": "6px",
+      "item_description_top": "6px",
+      "highlight_item_bottom": "3px",
+      "skill_category_bottom": "5px"
+    },
+    "padding": {
+      "body_left": "14px",
+      "lane_vertical": "5px",
+      "lane_horizontal": "10px",
+      "highlights_list_left": "16px",
+      "section_title_bottom": "4px"
+    },
+    "spacing": {
+      "below_name": "2px",
+      "below_role": "6px",
+      "contact_gap": "3px",
+      "below_header": "18px",
+      "between_sections": "20px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body": "10.5pt",
+      "role": "13pt",
+      "contact": "10pt",
+      "item_meta": "10pt",
+      "item_title": "11.5pt",
+      "page_title": "26pt",
+      "section_header": "12.5pt"
+    },
+    "font_family": {
+      "body": "'Source Sans Pro', sans-serif",
+      "headings": "'Source Sans Pro', sans-serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "emphasis": "600",
+      "headings": "700"
+    },
+    "line_height": {
+      "body": "1.45",
+      "headings": "1.2"
+    },
+    "letter_spacing": {
+      "section_header": "0.05em"
+    }
+  }
+}

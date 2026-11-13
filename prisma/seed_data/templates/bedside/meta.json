@@ -1,0 +1,11 @@
+{
+  "name": "Bedside",
+  "description": "An ATS-safe, one-column resume for registered nurses and other licensed clinicians in the US: your name sits in a solid header band, and your licenses and certifications are pinned in a strip right under it, so a recruiter or portal finds them before anything else.",
+  "styleIds": [
+    "ats",
+    "modern",
+    "professional",
+    "clean",
+    "corporate"
+  ]
+}

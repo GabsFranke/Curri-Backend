@@ -1,0 +1,19 @@
+<section class="cv-section cl-clause projects-section">
+  <h2 class="cl-title">{{section_metadata.projects.title}}</h2>
+  {{#each projects as |project|}}
+  <div class="project-item cl-item">
+    <div class="cl-head">
+      <h3 class="cl-item-title">{{project.project_name}}</h3>
+      <span class="cl-dates">{{#if project.start_date}}<span>{{formatDate project.start_date}}</span>{{/if}}{{#if (and project.start_date project.end_date)}} – {{/if}}{{#if project.end_date}}<span>{{formatDate project.end_date}}</span>{{/if}}</span>
+    </div>
+    {{#if (or project.role project.project_url project.repository_url)}}<p class="cl-sub">{{#if project.role}}<span class="cl-org">{{project.role}}</span>{{/if}}{{#if project.project_url}}<span class="cl-sep"><a href="{{project.project_url}}">{{project.project_url}}</a></span>{{/if}}{{#if project.repository_url}}<span class="cl-sep"><a href="{{project.repository_url}}">{{project.repository_url}}</a></span>{{/if}}</p>{{/if}}
+    {{#if project.description}}<div class="cl-text cl-desc">{{{project.description}}}</div>{{/if}}
+    {{#if project.highlights}}
+    <ul class="cl-paras">
+      {{#each project.highlights as |h|}}<li>{{h}}</li>{{/each}}
+    </ul>
+    {{/if}}
+    {{#if project.technologies_used}}<p class="cl-tech">{{#each project.technologies_used as |tech|}}<span class="cl-inline">{{tech}}</span>{{/each}}</p>{{/if}}
+  </div>
+  {{/each}}
+</section>

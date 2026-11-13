@@ -1,0 +1,291 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Rohan Kulkarni",
+      "target_job_title": "Software Engineer II, Data Platform",
+      "email": "rohan.kulkarni@email.com",
+      "phone": "+91 99086 42173",
+      "address": "Hyderabad, Telangana",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/rohan-kulkarni-dp"
+        },
+        {
+          "key": "GitHub",
+          "value": "https://github.com/rohank-dev"
+        }
+      ]
+    },
+    "summary": "Software engineer with six years of experience building data pipelines and backend services in Java, Scala and Python. At a Hyderabad global capability centre I own the streaming ingestion layer that feeds 40 analytics teams. Comfortable from schema design to on-call, and looking for a senior role on a data infrastructure team.",
+    "experience": [
+      {
+        "job_title": "Software Engineer II, Data Platform",
+        "company_name": "Northbridge Retail Technology Centre",
+        "location": "Hyderabad, Telangana",
+        "start_date": "2022-06",
+        "end_date": "present",
+        "description": "Own the streaming ingestion layer of the group's data platform, used by analytics teams in India, the UK and the US.",
+        "highlights": [
+          "Moved 120 nightly batch feeds to Kafka and Flink streams, bringing store sales data from 18 hours old to under 5 minutes",
+          "Built a schema registry workflow that stopped breaking changes reaching production; data incidents fell by 60%",
+          "Cut Spark cluster cost by 35% (about Rs 1.2 crore a year) by tuning partitioning and moving jobs to spot nodes",
+          "Mentor three engineers and run the team's weekly design review",
+          "Wrote the on-call runbooks and led 9 incident reviews; mean time to recover fell from 70 to 25 minutes"
+        ]
+      },
+      {
+        "job_title": "Software Engineer, Data Platform",
+        "company_name": "Northbridge Retail Technology Centre",
+        "location": "Hyderabad, Telangana",
+        "start_date": "2021-08",
+        "end_date": "2022-05",
+        "description": "Joined the centre's first data platform team of six engineers.",
+        "highlights": [
+          "Set up the Kafka Connect cluster that now carries 2 billion events a day from 3,000 stores",
+          "Built CI/CD for 80 Spark jobs on Jenkins and Kubernetes; release time fell from a day to 30 minutes",
+          "Wrote the team's coding standards for Scala and the onboarding guide used by 25 new joiners"
+        ]
+      },
+      {
+        "job_title": "Software Engineer",
+        "company_name": "Finlytics Solutions",
+        "location": "Pune, Maharashtra",
+        "start_date": "2020-01",
+        "end_date": "2021-07",
+        "description": "Backend and data services for a lending analytics product used by 25 NBFCs.",
+        "highlights": [
+          "Wrote the Spark jobs that score 4 million loan applications a month for credit risk",
+          "Built REST APIs in Spring Boot for the underwriting dashboard, p95 latency under 150 ms",
+          "Introduced Airflow to replace cron scripts, with alerting and retries for 70 daily jobs",
+          "Moved the scoring pipeline from on-premise Hadoop to AWS EMR with no missed daily runs"
+        ]
+      },
+      {
+        "job_title": "Associate Software Engineer",
+        "company_name": "Infocrest Technologies",
+        "location": "Bengaluru, Karnataka",
+        "start_date": "2018-07",
+        "end_date": "2019-12",
+        "description": "Java developer on a claims processing system for an insurance client.",
+        "highlights": [
+          "Delivered 14 change requests on time across two release trains",
+          "Raised unit test coverage of the claims module from 40% to 78%",
+          "Automated the monthly regression suite with Selenium, saving 3 tester days per release"
+        ]
+      },
+      {
+        "job_title": "Summer Intern, Software Development",
+        "company_name": "Persistent Labs",
+        "location": "Pune, Maharashtra",
+        "start_date": "2017-05",
+        "end_date": "2017-07",
+        "description": "Eight-week internship in the analytics tools group.",
+        "highlights": [
+          "Built a log search prototype on Elasticsearch that the group adopted for support tickets",
+          "Received a pre-placement offer at the end of the internship"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "College of Engineering Pune (COEP)",
+        "degree_name": "Bachelor of Technology",
+        "field_of_study": "Computer Science and Engineering",
+        "start_date": "2014-08",
+        "end_date": "2018-05",
+        "gpa": "8.42/10 CGPA",
+        "description": "Final year project on distributed log analysis with Hadoop, graded A."
+      },
+      {
+        "institution_name": "Fergusson College, Pune",
+        "degree_name": "Class XII (HSC)",
+        "field_of_study": "Science",
+        "start_date": "2012-06",
+        "end_date": "2014-03",
+        "gpa": "91.2%",
+        "description": "Physics, Chemistry, Mathematics and Computer Science."
+      },
+      {
+        "institution_name": "Jnana Prabodhini Prashala, Pune",
+        "degree_name": "Class X (SSC)",
+        "start_date": "2011-06",
+        "end_date": "2012-03",
+        "gpa": "94.6%"
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Streamcheck",
+        "role": "Creator",
+        "repository_url": "https://github.com/rohank-dev/streamcheck",
+        "start_date": "2023-03",
+        "end_date": "present",
+        "description": "Open-source library that runs data quality rules on Kafka topics before records reach the lake.",
+        "technologies_used": [
+          "Scala",
+          "Kafka Streams",
+          "Docker"
+        ],
+        "highlights": [
+          "600+ GitHub stars, used by two Indian fintechs in production"
+        ]
+      },
+      {
+        "project_name": "Store Footfall Forecasting",
+        "role": "Data Engineer",
+        "start_date": "2021-04",
+        "end_date": "2021-10",
+        "description": "Internal hackathon project turned product: hourly footfall forecasts for 300 stores.",
+        "technologies_used": [
+          "Python",
+          "PySpark",
+          "Prophet",
+          "Azure Data Factory"
+        ],
+        "highlights": [
+          "Won first place among 48 teams; now used for staff rostering"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Data platform and backend engineering for high-volume, near real-time systems.",
+      "categorized": [
+        {
+          "category_name": "Languages",
+          "skill_list": [
+            "Java",
+            "Scala",
+            "Python",
+            "SQL",
+            "Bash"
+          ]
+        },
+        {
+          "category_name": "Data",
+          "skill_list": [
+            "Apache Spark",
+            "Kafka",
+            "Flink",
+            "Airflow",
+            "Delta Lake",
+            "Snowflake",
+            "PostgreSQL"
+          ]
+        },
+        {
+          "category_name": "Cloud & DevOps",
+          "skill_list": [
+            "Azure",
+            "AWS",
+            "Kubernetes",
+            "Docker",
+            "Terraform",
+            "Jenkins"
+          ]
+        },
+        {
+          "category_name": "Backend",
+          "skill_list": [
+            "Spring Boot",
+            "REST",
+            "gRPC",
+            "Redis",
+            "Microservices"
+          ]
+        },
+        {
+          "category_name": "Practices",
+          "skill_list": [
+            "Data Modelling",
+            "Stream Processing",
+            "System Design",
+            "Code Review",
+            "Agile Scrum"
+          ]
+        },
+        {
+          "category_name": "Tools",
+          "skill_list": [
+            "Git",
+            "JIRA",
+            "Grafana",
+            "Prometheus",
+            "Great Expectations",
+            "dbt"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "Databricks Certified Data Engineer Professional",
+        "issuing_organization": "Databricks",
+        "credential_id": "DB-77341920",
+        "credential_url": "https://credentials.databricks.com/77341920",
+        "date_obtained": "2024-08",
+        "expiration_date": "2026-08"
+      },
+      {
+        "name": "Microsoft Certified: Azure Data Engineer Associate",
+        "issuing_organization": "Microsoft",
+        "credential_id": "DP203-5F21C9",
+        "date_obtained": "2023-02"
+      }
+    ],
+    "awards": [
+      {
+        "name": "Engineering Excellence Award",
+        "awarding_body": "Northbridge Retail Technology Centre",
+        "date_awarded": "2024-03",
+        "description": "Given to five engineers a year across the centre, for the streaming migration."
+      },
+      {
+        "name": "GATE Computer Science, All India Rank 612",
+        "awarding_body": "IIT Bombay",
+        "date_awarded": "2018-03"
+      }
+    ],
+    "publications": [
+      {
+        "title": "Schema Evolution Without Tears: Lessons from 120 Kafka Topics",
+        "publisher_or_conference": "Fifth Elephant 2024, Bengaluru",
+        "publication_date": "2024-07",
+        "url": "https://hasgeek.com/fifthelephant/2024/schema-evolution",
+        "description": "Conference talk on contract testing for streaming data."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Code for Hyderabad",
+        "role": "Coding Mentor",
+        "cause": "Education",
+        "start_date": "2022-09",
+        "end_date": "present",
+        "description": "Weekend Python and SQL sessions for students from government engineering colleges.",
+        "highlights": [
+          "Mentored 40 students; 11 placed in software roles in 2025"
+        ]
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Full Professional"
+      },
+      {
+        "language_name": "Marathi",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Hindi",
+        "proficiency": "Fluent"
+      },
+      {
+        "language_name": "Telugu",
+        "proficiency": "Basic"
+      }
+    ]
+  },
+  "photo": "arjun-mehta"
+}

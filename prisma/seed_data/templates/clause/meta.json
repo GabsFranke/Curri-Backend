@@ -1,0 +1,11 @@
+{
+  "name": "Clause",
+  "description": "For solicitors, barristers and legal professionals in the UK: a traditional serif CV set like a legal agreement, with every section a numbered clause, every role a sub-clause and achievements as lettered paragraphs.",
+  "styleIds": [
+    "classic",
+    "ats",
+    "professional",
+    "elegant",
+    "simple"
+  ]
+}

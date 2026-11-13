@@ -1,0 +1,10 @@
+{
+  "name": "Scorecard",
+  "description": "For sales people (account executives, business development and account managers, sales leaders) who are judged on numbers. Each job splits in two: what you were hired to do on the left, a tinted results column of your achievements on the right.",
+  "styleIds": [
+    "modern",
+    "professional",
+    "corporate",
+    "ats"
+  ]
+}

@@ -1,0 +1,236 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Daniel Kowalski",
+      "target_job_title": "IT Specialist (INFOSEC), GS-2210-13",
+      "email": "daniel.kowalski@email.com",
+      "phone": "(571) 555-0147",
+      "address": "Arlington, VA 22204",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/daniel-kowalski-cyber"
+        }
+      ]
+    },
+    "summary": "Information security specialist with twelve years in federal IT and cyber operations: five as a GS-2210 civilian and seven in the U.S. Army. Leads continuous monitoring, incident response and RMF authorization for mission systems. Active Top Secret/SCI clearance; U.S. citizen; veterans' preference eligible.",
+    "experience": [
+      {
+        "id": "exp-1",
+        "job_title": "IT Specialist (INFOSEC), GS-2210-12",
+        "company_name": "Defense Information Systems Agency",
+        "location": "Fort Meade, MD",
+        "start_date": "2022-06",
+        "end_date": "present",
+        "description": "40 hours per week. Security control assessor and incident lead for a 14,000-endpoint enclave supporting joint mission partners.",
+        "highlights": [
+          "Led 31 incident responses from detection to closure in 2025, cutting mean time to contain from 19 to 6 hours",
+          "Authored the enclave's continuous monitoring strategy under NIST SP 800-137; kept the ATO current through two reauthorizations",
+          "Built Splunk correlation searches mapped to MITRE ATT&CK that raised true-positive alerts from 22% to 61%",
+          "Coached four GS-9 and GS-11 analysts through Security+ and CySA+ to DoD 8140 compliance",
+          "Briefed the enclave's authorizing official monthly on risk posture, open POA&Ms and residual risk"
+        ]
+      },
+      {
+        "id": "exp-2",
+        "job_title": "IT Specialist (SYSADMIN/INFOSEC), GS-2210-11",
+        "company_name": "U.S. Department of Veterans Affairs, Office of Information and Technology",
+        "location": "Washington, DC",
+        "start_date": "2020-03",
+        "end_date": "2022-05",
+        "description": "40 hours per week. Vulnerability management and hardening for regional medical center systems.",
+        "highlights": [
+          "Ran weekly Tenable scans across 9,000 assets and drove critical findings from 1,400 to under 120 in 11 months",
+          "Applied DISA STIGs to 600 Windows Server and RHEL hosts using Ansible baselines",
+          "Wrote eMASS packages, POA&Ms and system security plans for three FISMA moderate systems",
+          "Cut the patch cycle for internet-facing systems from 45 to 14 days by moving approvals into a weekly change board"
+        ]
+      },
+      {
+        "id": "exp-3",
+        "job_title": "Cyber Operations Specialist (17C), Staff Sergeant",
+        "company_name": "U.S. Army, 780th Military Intelligence Brigade",
+        "location": "Fort Meade, MD",
+        "start_date": "2016-01",
+        "end_date": "2020-02",
+        "description": "40+ hours per week, active duty. Defensive cyber operations team member, then team lead of six.",
+        "highlights": [
+          "Hunted adversary activity on deployed networks in 12 mission rotations; documented findings in 40 after-action reports",
+          "Stood up a packet capture and Zeek sensor kit now used as the brigade standard",
+          "Trained 30 soldiers on host forensics and log analysis as the battalion's cyber course instructor"
+        ]
+      },
+      {
+        "id": "exp-4",
+        "job_title": "Information Technology Specialist (25B), Sergeant",
+        "company_name": "U.S. Army, 1st Signal Brigade",
+        "location": "Camp Humphreys, Republic of Korea",
+        "start_date": "2013-01",
+        "end_date": "2015-12",
+        "description": "40+ hours per week, active duty. Network and systems administrator for a brigade headquarters of 1,200 users.",
+        "highlights": [
+          "Administered Active Directory, Exchange and SharePoint on classified and unclassified networks with 99.8% availability",
+          "Led the brigade's transition to Windows 10 Secure Host Baseline, imaging 900 workstations in six weeks",
+          "Earned Security+ and the IAT Level II designation within the first year of service"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "id": "edu-1",
+        "institution_name": "University of Maryland Global Campus",
+        "degree_name": "Master of Science",
+        "field_of_study": "Cybersecurity Management and Policy",
+        "start_date": "2019-08",
+        "end_date": "2021-12",
+        "gpa": "GPA 3.9",
+        "description": "Capstone: zero trust migration roadmap for a federal civilian agency."
+      },
+      {
+        "id": "edu-2",
+        "institution_name": "University of Maryland Global Campus",
+        "degree_name": "Bachelor of Science",
+        "field_of_study": "Computer Networks and Cybersecurity",
+        "start_date": "2016-09",
+        "end_date": "2019-05",
+        "gpa": "GPA 3.7",
+        "description": "Completed while on active duty, using tuition assistance."
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-1",
+        "project_name": "Zero Trust Pilot",
+        "role": "Technical lead",
+        "start_date": "2024-02",
+        "end_date": "2025-01",
+        "description": "Pilot of identity-based access for 800 users, following the DoD Zero Trust Reference Architecture.",
+        "technologies_used": [
+          "Zscaler Private Access",
+          "Okta",
+          "Microsoft Intune",
+          "Splunk"
+        ],
+        "highlights": [
+          "Retired two legacy VPN concentrators; the pattern was adopted for the enclave's next phase"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "",
+      "categorized": [
+        {
+          "id": "s-1",
+          "category_name": "Security operations",
+          "skill_list": [
+            "Incident response",
+            "Threat hunting",
+            "SIEM engineering",
+            "Digital forensics",
+            "MITRE ATT&CK"
+          ]
+        },
+        {
+          "id": "s-2",
+          "category_name": "Risk and compliance",
+          "skill_list": [
+            "RMF",
+            "NIST SP 800-53",
+            "FISMA",
+            "DISA STIGs",
+            "eMASS",
+            "POA&M management"
+          ]
+        },
+        {
+          "id": "s-3",
+          "category_name": "Tools",
+          "skill_list": [
+            "Splunk",
+            "Tenable",
+            "CrowdStrike Falcon",
+            "Zeek",
+            "Wireshark",
+            "Ansible"
+          ]
+        },
+        {
+          "id": "s-4",
+          "category_name": "Platforms",
+          "skill_list": [
+            "Windows Server",
+            "RHEL",
+            "AWS GovCloud",
+            "Active Directory"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "id": "c-1",
+        "name": "Certified Information Systems Security Professional (CISSP)",
+        "issuing_organization": "ISC2",
+        "credential_id": "ID 784512",
+        "date_obtained": "2021-09",
+        "expiration_date": "2027-09"
+      },
+      {
+        "id": "c-2",
+        "name": "CompTIA Cybersecurity Analyst (CySA+)",
+        "issuing_organization": "CompTIA",
+        "credential_id": "COMP001021845",
+        "date_obtained": "2019-04",
+        "expiration_date": "2028-04"
+      },
+      {
+        "id": "c-3",
+        "name": "Top Secret/SCI security clearance, active",
+        "issuing_organization": "Department of Defense",
+        "date_obtained": "2016-05"
+      }
+    ],
+    "awards": [
+      {
+        "id": "a-1",
+        "name": "DISA Team Excellence Award",
+        "awarding_body": "Defense Information Systems Agency",
+        "date_awarded": "2024-10",
+        "description": "Incident response team of the year."
+      }
+    ],
+    "publications": [
+      {
+        "id": "p-1",
+        "title": "Tuning a SIEM for a Small Federal SOC",
+        "publisher_or_conference": "AFCEA TechNet Cyber",
+        "publication_date": "2025-05",
+        "url": "https://example.org/technet-siem-tuning"
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "id": "v-1",
+        "organization_name": "CyberPatriot",
+        "role": "Technical Mentor",
+        "cause": "STEM education",
+        "start_date": "2021-09",
+        "end_date": "present",
+        "description": "Coaches a high school team in Arlington on Windows and Linux hardening; the team reached the national semifinals in 2024."
+      }
+    ],
+    "languages": [
+      {
+        "id": "l-1",
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "id": "l-2",
+        "language_name": "Polish",
+        "proficiency": "Professional working"
+      }
+    ]
+  },
+  "photo": "ethan-brooks"
+}

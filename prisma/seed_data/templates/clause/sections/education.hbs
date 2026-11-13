@@ -1,0 +1,13 @@
+<section class="cv-section cl-clause education-section">
+  <h2 class="cl-title">{{section_metadata.education.title}}</h2>
+  {{#each education as |edu|}}
+  <div class="education-item cl-item">
+    <div class="cl-head">
+      <h3 class="cl-item-title">{{edu.degree_name}}{{#if edu.field_of_study}}<span class="cl-sep cl-field">{{edu.field_of_study}}</span>{{/if}}</h3>
+      <span class="cl-dates">{{#if edu.start_date}}<span>{{formatDate edu.start_date}}</span>{{/if}}{{#if (and edu.start_date edu.end_date)}} – {{/if}}{{#if edu.end_date}}<span>{{formatDate edu.end_date}}</span>{{/if}}</span>
+    </div>
+    <p class="cl-sub"><span class="cl-org">{{edu.institution_name}}</span>{{#if edu.gpa}}<span class="cl-sep">{{edu.gpa}}</span>{{/if}}</p>
+    {{#if edu.description}}<div class="cl-text cl-desc">{{{edu.description}}}</div>{{/if}}
+  </div>
+  {{/each}}
+</section>

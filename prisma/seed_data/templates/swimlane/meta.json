@@ -1,0 +1,11 @@
+{
+  "name": "Swimlane",
+  "description": "A plain, ATS-safe resume for project and program managers applying in Australia: one column in Source Sans Pro, where the title, employer and dates of every role sit on a tinted strip, so a recruiter can scan your whole career down the page in seconds.",
+  "styleIds": [
+    "ats",
+    "modern",
+    "professional",
+    "corporate",
+    "neat"
+  ]
+}

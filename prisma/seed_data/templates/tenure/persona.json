@@ -1,0 +1,232 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Helen Marsh",
+      "target_job_title": "Chief Operating Officer",
+      "email": "helen.marsh@email.com",
+      "phone": "+44 7700 900418",
+      "address": "Manchester, United Kingdom",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/helen-marsh-coo"
+        }
+      ]
+    },
+    "summary": "Chief operating officer with 24 years in transport and utilities, currently running operations for a FTSE 250 regional rail and bus group with 6,800 staff. I have led two turnarounds, one merger integration and a £410m fleet renewal, and I sit on the board of a housing association. Known for plain numbers, steady teams and boards that are never surprised.",
+    "experience": [
+      {
+        "id": "exp-1",
+        "job_title": "Chief Operating Officer",
+        "company_name": "Northway Transport Group plc",
+        "location": "Manchester",
+        "start_date": "2020-03-02",
+        "end_date": "Present",
+        "description": "FTSE 250 rail and bus operator, £1.3bn revenue, 6,800 staff across the North West and Yorkshire. Reporting to the CEO; member of the executive committee.",
+        "highlights": [
+          "Lifted punctuality from 84% to 91% in three years by rebuilding timetables and depot rostering",
+          "Led the £410m electric bus fleet renewal on time and £18m under budget",
+          "Cut lost working days from sickness by a third with a new occupational health service",
+          "Present the operations and safety report to the board and its safety committee every quarter"
+        ]
+      },
+      {
+        "id": "exp-2",
+        "job_title": "Managing Director, Bus Division",
+        "company_name": "Northway Transport Group plc",
+        "location": "Leeds",
+        "start_date": "2016-01-04",
+        "end_date": "2020-02-28",
+        "description": "Division of £520m revenue and 3,900 staff, run as its own profit centre.",
+        "highlights": [
+          "Returned the division to profit within 18 months, from a £14m loss to a £22m operating profit",
+          "Integrated two acquired operators, closing four depots without a single day of strike action",
+          "Opened the group's first apprenticeship academy, now training 120 drivers and engineers a year",
+          "Renegotiated eleven local authority tendered contracts, adding £9m a year in margin"
+        ]
+      },
+      {
+        "id": "exp-3",
+        "job_title": "Operations Director",
+        "company_name": "Pennine Water Services",
+        "location": "Bradford",
+        "start_date": "2010-06-01",
+        "end_date": "2015-12-18",
+        "description": "Regional water and wastewater company serving 1.9 million customers.",
+        "highlights": [
+          "Ran field operations, 1,200 staff and a £160m annual budget",
+          "Brought leakage to its lowest level on record and met every Ofwat target for five years",
+          "Moved 400 field staff onto mobile job scheduling, raising jobs per shift by 22%",
+          "Chaired the incident response team through the 2014 Calder floods, keeping supply to every hospital",
+          "Took customer complaints from the sector's worst quartile to its best in four years"
+        ]
+      },
+      {
+        "id": "exp-4",
+        "job_title": "Head of Network Performance",
+        "company_name": "Pennine Water Services",
+        "location": "Bradford",
+        "start_date": "2005-09-05",
+        "end_date": "2010-05-28",
+        "description": "Network operations for 7,000 km of mains across West Yorkshire.",
+        "highlights": [
+          "Set up the company's first network control room, cutting response times to bursts by 40%",
+          "Introduced pressure management across 60 zones, saving 18 million litres a day",
+          "Built the leakage team from 12 to 45 people and trained its first network analysts"
+        ]
+      },
+      {
+        "id": "exp-5",
+        "job_title": "Engineering Graduate to Area Manager",
+        "company_name": "Midland Power Networks",
+        "location": "Nottingham",
+        "start_date": "2001-09-03",
+        "end_date": "2005-08-26",
+        "description": "Regional electricity distribution network, graduate scheme.",
+        "highlights": [
+          "Rose from graduate engineer to area manager for 240,000 customers in four years",
+          "Delivered a £12m substation upgrade programme as project engineer",
+          "Led the area's response to the 2004 winter storms, restoring 30,000 homes within 48 hours"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "id": "edu-1",
+        "institution_name": "Manchester Business School",
+        "degree_name": "Executive MBA",
+        "field_of_study": "Strategy and Leadership",
+        "start_date": "2012-09-01",
+        "end_date": "2014-07-01",
+        "gpa": "Distinction",
+        "description": "Dissertation on running safety-critical services through organisational change."
+      },
+      {
+        "id": "edu-2",
+        "institution_name": "University of Sheffield",
+        "degree_name": "MEng",
+        "field_of_study": "Civil Engineering",
+        "start_date": "1997-09-01",
+        "end_date": "2001-06-01",
+        "gpa": "First Class Honours",
+        "description": "Year in industry with a regional water company; prize for the best final-year design project."
+      },
+      {
+        "id": "edu-3",
+        "institution_name": "Institute of Directors",
+        "degree_name": "Diploma in Company Direction",
+        "field_of_study": "Board Governance",
+        "start_date": "2021-01-11",
+        "end_date": "2022-06-30",
+        "description": "Board strategy, finance for directors and the role of the chair; led to Chartered Director status."
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-1",
+        "project_name": "Zero Emission Fleet Programme",
+        "role": "Executive Sponsor",
+        "start_date": "2021-01-04",
+        "end_date": "2024-06-28",
+        "description": "Replacement of 640 diesel buses with electric vehicles and the conversion of nine depots, part funded by the Department for Transport.",
+        "technologies_used": [
+          "Battery electric buses",
+          "Depot charging",
+          "Grid connection"
+        ],
+        "highlights": [
+          "Secured £96m of government funding with the combined authority"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Operations and transformation leader for regulated, asset-heavy businesses.",
+      "categorized": [
+        {
+          "id": "skill-cat-1",
+          "category_name": "Leadership",
+          "skill_list": [
+            "P&L ownership",
+            "Turnaround",
+            "M&A integration",
+            "Union relations"
+          ]
+        },
+        {
+          "id": "skill-cat-2",
+          "category_name": "Governance",
+          "skill_list": [
+            "Board reporting",
+            "Safety assurance",
+            "Regulatory relations",
+            "Risk"
+          ]
+        },
+        {
+          "id": "skill-cat-3",
+          "category_name": "Operations",
+          "skill_list": [
+            "Capital programmes",
+            "Fleet and assets",
+            "Workforce planning"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "id": "cert-1",
+        "name": "Chartered Director",
+        "issuing_organization": "Institute of Directors",
+        "credential_id": "CDir 20417",
+        "date_obtained": "2022-11-15"
+      },
+      {
+        "id": "cert-2",
+        "name": "Chartered Engineer (CEng)",
+        "issuing_organization": "Institution of Civil Engineers",
+        "date_obtained": "2006-04-10"
+      }
+    ],
+    "awards": [
+      {
+        "id": "award-1",
+        "name": "Transport Leader of the Year",
+        "awarding_body": "UK Bus Awards",
+        "date_awarded": "2023-11-21"
+      }
+    ],
+    "publications": [
+      {
+        "id": "pub-1",
+        "title": "What boards should ask about safety culture",
+        "publisher_or_conference": "Director magazine",
+        "publication_date": "2024-03-01"
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "id": "vol-1",
+        "organization_name": "Irwell Valley Homes",
+        "role": "Non-Executive Director and Chair, Audit and Risk Committee",
+        "cause": "Social housing",
+        "start_date": "2021-07-01",
+        "end_date": "Present",
+        "description": "Board of a housing association with 9,000 homes; chair of the audit and risk committee since 2023."
+      }
+    ],
+    "languages": [
+      {
+        "id": "lang-1",
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "id": "lang-2",
+        "language_name": "French",
+        "proficiency": "Professional working"
+      }
+    ]
+  },
+  "photo": "rachel-goldberg"
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Headword",
+  "description": "For translators and interpreters: the name set like a dictionary headword with the role run in beside it, your language pairs in a band right below, then the CV flows in two ruled columns with numbered entries, like a page of a good dictionary.",
+  "styleIds": [
+    "classic",
+    "elegant",
+    "lines",
+    "professional"
+  ]
+}

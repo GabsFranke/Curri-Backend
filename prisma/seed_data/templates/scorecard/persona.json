@@ -1,0 +1,207 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Tobi Adeyemi",
+      "target_job_title": "Enterprise Account Director",
+      "email": "tobi.adeyemi@email.com",
+      "phone": "+44 7700 900418",
+      "address": "London, UK",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/tobi-adeyemi-sales"
+        }
+      ]
+    },
+    "summary": "Enterprise account director with eleven years in B2B software sales, from cold calling as a BDR to closing seven-figure deals with FTSE 250 finance and HR teams. Over 100% of target in nine of the last ten years, with a habit of turning stalled accounts into multi-year renewals. Looking for a new-business role where the deals are big and the sales cycle rewards patience.",
+    "experience": [
+      {
+        "job_title": "Enterprise Account Director",
+        "company_name": "Ledgerwise",
+        "location": "London",
+        "start_date": "2022-04",
+        "end_date": "present",
+        "description": "Own new business and expansion across 30 named FTSE 250 and private equity backed accounts for a spend management platform sold to CFOs and finance operations.",
+        "highlights": [
+          "Closed £4.1M of new ARR in FY2024, 138% of a £3M target, ranked first of 18 in EMEA",
+          "Won the company's largest UK deal, a £1.2M three-year contract with a national retailer",
+          "Built £11M of qualified pipeline through executive events and partner co-selling",
+          "Cut average sales cycle from 9 to 6 months with mutual action plans signed at stage two",
+          "Renewed and expanded two at-risk accounts worth £640K a year, both on three-year terms"
+        ]
+      },
+      {
+        "job_title": "Senior Account Executive",
+        "company_name": "Peoplecraft",
+        "location": "London",
+        "start_date": "2019-01",
+        "end_date": "2022-03",
+        "description": "Sold HR and payroll software to UK companies with 500 to 5,000 employees, running full cycle from first meeting to contract.",
+        "highlights": [
+          "124% of target in 2021 and 117% in 2020, both years at President's Club",
+          "Opened 14 new logos in the public and housing sector, a market the company had not sold to",
+          "Mentored four new account executives, three of whom hit target in their first full year",
+          "Grew the partner referral motion with two payroll bureaus into 20% of personal bookings"
+        ]
+      },
+      {
+        "job_title": "Account Executive, Mid-Market",
+        "company_name": "Fieldbase",
+        "location": "Manchester",
+        "start_date": "2016-06",
+        "end_date": "2018-12",
+        "description": "Closed field-service management software deals with facilities and construction firms across the North of England.",
+        "highlights": [
+          "Averaged 112% of quota over ten quarters, never below 95%",
+          "Average deal size grew from £28K to £46K by selling multi-site rollouts",
+          "Wrote the discovery call guide adopted by the whole UK mid-market team",
+          "Promoted to senior account executive after the strongest first full year in the UK team"
+        ]
+      },
+      {
+        "job_title": "Business Development Representative",
+        "company_name": "Fieldbase",
+        "location": "Manchester",
+        "start_date": "2015-02",
+        "end_date": "2016-05",
+        "description": "Prospected outbound into facilities directors by phone, email and LinkedIn for two account executives.",
+        "highlights": [
+          "Booked 168% of the meetings target over five quarters",
+          "Sourced £1.9M of pipeline, the highest of a team of nine",
+          "Promoted to account executive after 15 months, ahead of the usual two years"
+        ]
+      },
+      {
+        "job_title": "Sales Assistant",
+        "company_name": "Currys",
+        "location": "Leeds",
+        "start_date": "2012-09",
+        "end_date": "2015-01",
+        "description": "Sold computing and home technology on the shop floor alongside a business studies degree.",
+        "highlights": [
+          "Top seller of extended warranties in the store for six consecutive months",
+          "Trained new starters on the till system and the store's business accounts desk"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "University of Leeds",
+        "degree_name": "BA (Hons)",
+        "field_of_study": "Business Management",
+        "start_date": "2011-09",
+        "end_date": "2014-06",
+        "gpa": "Upper Second Class (2:1)",
+        "description": "Dissertation on how B2B buyers use peer reviews in software purchasing decisions."
+      },
+      {
+        "institution_name": "Leeds City College",
+        "degree_name": "A levels",
+        "field_of_study": "Business Studies (A), Economics (B), Mathematics (B)",
+        "start_date": "2009-09",
+        "end_date": "2011-06"
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "EMEA Partner Co-selling Programme",
+        "role": "Sales lead",
+        "start_date": "2023-02",
+        "end_date": "2023-11",
+        "description": "Set up joint account planning with three accounting consultancies to reach finance teams before a tender.",
+        "technologies_used": [
+          "Salesforce",
+          "Crossbeam",
+          "Joint account plans"
+        ],
+        "highlights": [
+          "Partner-sourced pipeline reached £3.4M in the first nine months"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Full-cycle enterprise seller, strongest at multi-stakeholder deals with finance and HR buyers.",
+      "categorized": [
+        {
+          "category_name": "Selling",
+          "skill_list": [
+            "MEDDPICC",
+            "Value selling",
+            "Negotiation",
+            "Executive presentations",
+            "Account planning",
+            "Forecasting"
+          ]
+        },
+        {
+          "category_name": "Tools",
+          "skill_list": [
+            "Salesforce",
+            "Gong",
+            "Outreach",
+            "LinkedIn Sales Navigator",
+            "Clari",
+            "HubSpot"
+          ]
+        },
+        {
+          "category_name": "Markets",
+          "skill_list": [
+            "Finance and CFO office",
+            "HR and payroll",
+            "Retail",
+            "Housing and public sector",
+            "Facilities management"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "MEDDPICC Masterclass",
+        "issuing_organization": "MEDDICC Academy",
+        "date_obtained": "2023-05"
+      }
+    ],
+    "awards": [
+      {
+        "name": "President's Club",
+        "awarding_body": "Peoplecraft",
+        "date_awarded": "2021-12",
+        "description": "Top 10% of the global sales team by attainment."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Mutual Action Plans That Buyers Actually Sign",
+        "publisher_or_conference": "Sales Confidence UK blog",
+        "publication_date": "2024-03",
+        "description": "Short guide to agreeing a close plan with the buyer early in the cycle."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Young Enterprise",
+        "role": "Business Adviser",
+        "cause": "Education",
+        "start_date": "2019-09",
+        "end_date": "present",
+        "description": "Coach a sixth-form company team through the year-long Company Programme.",
+        "highlights": [
+          "Team reached the London regional final in 2023"
+        ]
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Yoruba",
+        "proficiency": "Conversational"
+      }
+    ]
+  },
+  "photo": "daniel-okafor"
+}
