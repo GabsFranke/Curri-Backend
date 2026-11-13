@@ -28,18 +28,21 @@ const lemonSqueezyConfig = {
       tier: 'BASIC',
       creditsCents: PLAN_CREDITS,
       price: 10,
+      billingIntervalMonths: 1,
     },
     {
       variantId: UPGRADE_VARIANT,
       tier: 'STANDARD',
       creditsCents: UPGRADE_CREDITS,
       price: 30,
+      billingIntervalMonths: 1,
     },
     {
       variantId: PREMIUM_VARIANT,
       tier: 'PREMIUM',
       creditsCents: 3300,
       price: 30,
+      billingIntervalMonths: 12,
     },
   ],
   oneTimeVariants: [{ variantId: ONE_TIME_VARIANT, amountCents: 500 }],
@@ -546,10 +549,9 @@ describe('LemonSqueezyWebhookController subscription_updated plan change', () =>
   );
 
   it.each(['subscription_updated', 'subscription_plan_changed'])(
-    'writes plan_id and leaves the tier from %s when the variant is lower',
+    'writes the lower tier from %s when the variant is lower',
     async (name) => {
       const { prisma, billingService, deliver } = setup();
-      // STANDARD was paid for, the event moves the plan to BASIC
       prisma.subscription.findFirst.mockResolvedValue({
         auth0_user_id: USER_ID,
         plan_id: UPGRADE_VARIANT,
@@ -560,11 +562,65 @@ describe('LemonSqueezyWebhookController subscription_updated plan change', () =>
 
       const data = prisma.subscription.updateMany.mock.calls[0][0].data;
       expect(data.plan_id).toBe(SUB_VARIANT);
-      expect(data).not.toHaveProperty('tier');
+      expect(data.tier).toBe('BASIC');
       expect(billingService.addBalance).not.toHaveBeenCalled();
       expect(billingService.renewSubscriptionCredits).not.toHaveBeenCalled();
     },
   );
+
+  it.each(['subscription_updated', 'subscription_plan_changed'])(
+    'starts a new period from %s when a portal change moves to another billing interval',
+    async (name) => {
+      const { prisma, deliver } = setup();
+
+      await deliver(
+        subscriptionEvent(name, {
+          variant_id: Number(PREMIUM_VARIANT),
+          updated_at: '2026-11-13T23:10:45.000Z',
+        }),
+      );
+
+      expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+        where: { subscription_id: SUBSCRIPTION_ID },
+        data: expect.objectContaining({
+          plan_id: PREMIUM_VARIANT,
+          current_period_start: new Date('2026-11-13T23:10:45.000Z'),
+        }),
+      });
+    },
+  );
+
+  it('keeps the period start when the new plan has the same billing interval', async () => {
+    const { prisma, deliver } = setup();
+
+    await deliver(
+      subscriptionEvent('subscription_updated', {
+        variant_id: Number(UPGRADE_VARIANT),
+      }),
+    );
+
+    const data = prisma.subscription.updateMany.mock.calls[0][0].data;
+    expect(data).not.toHaveProperty('current_period_start');
+  });
+
+  it('keeps the period start when plan_id is already the event variant', async () => {
+    const { prisma, deliver } = setup();
+    // The app's own change wrote plan_id first, across intervals
+    prisma.subscription.findFirst.mockResolvedValue({
+      auth0_user_id: USER_ID,
+      plan_id: PREMIUM_VARIANT,
+      tier: 'PREMIUM',
+    });
+
+    await deliver(
+      subscriptionEvent('subscription_updated', {
+        variant_id: Number(PREMIUM_VARIANT),
+      }),
+    );
+
+    const data = prisma.subscription.updateMany.mock.calls[0][0].data;
+    expect(data).not.toHaveProperty('current_period_start');
+  });
 });
 
 describe('LemonSqueezyWebhookController subscription_updated for a deleted account', () => {
@@ -769,21 +825,12 @@ describe('LemonSqueezyWebhookController subscription credits', () => {
         subscription_id: SUBSCRIPTION_ID,
         current_period_start: { lt: new Date('2026-12-01T00:00:00.000Z') },
       },
-      data: {
-        current_period_start: new Date('2026-12-01T00:00:00.000Z'),
-        tier: 'BASIC',
-      },
+      data: { current_period_start: new Date('2026-12-01T00:00:00.000Z') },
     });
   });
 
-  it('moves the tier to the plan of plan_id on a renewal and resets the credits to that plan', async () => {
-    const { prisma, billingService, deliver } = setup();
-    // STANDARD was paid for, a downgrade to BASIC is pending
-    prisma.subscription.findFirst.mockResolvedValue({
-      auth0_user_id: USER_ID,
-      plan_id: SUB_VARIANT,
-      tier: 'STANDARD',
-    });
+  it('resets the credits to the plan of plan_id on a renewal', async () => {
+    const { billingService, deliver } = setup();
 
     await deliver(invoiceEvent('renewal', '2026-12-01T00:00:00.000Z'));
 
@@ -792,25 +839,10 @@ describe('LemonSqueezyWebhookController subscription credits', () => {
       PLAN_CREDITS,
       expect.objectContaining({ lemonSqueezySubscriptionId: SUBSCRIPTION_ID }),
     );
-    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
-      where: {
-        subscription_id: SUBSCRIPTION_ID,
-        current_period_start: { lt: new Date('2026-12-01T00:00:00.000Z') },
-      },
-      data: {
-        current_period_start: new Date('2026-12-01T00:00:00.000Z'),
-        tier: 'BASIC',
-      },
-    });
   });
 
-  it('moves the tier the same way when a renewal payment is recovered', async () => {
+  it('moves the period start the same way when a renewal payment is recovered', async () => {
     const { prisma, billingService, deliver } = setup();
-    prisma.subscription.findFirst.mockResolvedValue({
-      auth0_user_id: USER_ID,
-      plan_id: SUB_VARIANT,
-      tier: 'STANDARD',
-    });
 
     await deliver({
       ...invoiceEvent('renewal', '2026-12-01T00:00:00.000Z'),
@@ -830,10 +862,7 @@ describe('LemonSqueezyWebhookController subscription credits', () => {
         subscription_id: SUBSCRIPTION_ID,
         current_period_start: { lt: new Date('2026-12-01T00:00:00.000Z') },
       },
-      data: {
-        current_period_start: new Date('2026-12-01T00:00:00.000Z'),
-        tier: 'BASIC',
-      },
+      data: { current_period_start: new Date('2026-12-01T00:00:00.000Z') },
     });
   });
 

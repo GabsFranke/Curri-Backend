@@ -22,21 +22,13 @@ describe('LemonSqueezyService updateSubscriptionPlan', () => {
     } as unknown as ConfigService);
   });
 
-  it('invoices the prorated difference immediately on an upgrade', async () => {
-    await service.updateSubscriptionPlan('1', '2372445', true);
+  it('invoices the prorated difference immediately and resumes a cancelled subscription', async () => {
+    await service.updateSubscriptionPlan('1', '2372445');
 
     expect(updateMock).toHaveBeenCalledWith('1', {
       variantId: 2372445,
+      cancelled: false,
       invoiceImmediately: true,
-    });
-  });
-
-  it('disables prorations when nothing is charged now', async () => {
-    await service.updateSubscriptionPlan('1', '1347043', false);
-
-    expect(updateMock).toHaveBeenCalledWith('1', {
-      variantId: 1347043,
-      disableProrations: true,
     });
   });
 });

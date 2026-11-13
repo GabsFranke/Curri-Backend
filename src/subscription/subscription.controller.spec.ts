@@ -10,6 +10,7 @@ const USER_ID = 'auth0|user-1';
 const SUBSCRIPTION_ID = '1';
 const BASIC_VARIANT = '100';
 const STANDARD_VARIANT = '101';
+const YEARLY_VARIANT = '102';
 
 const lemonSqueezyConfig = {
   subscriptionVariants: [
@@ -26,6 +27,13 @@ const lemonSqueezyConfig = {
       creditsCents: 3000,
       price: 30,
       billingIntervalMonths: 1,
+    },
+    {
+      variantId: YEARLY_VARIANT,
+      tier: 'PREMIUM',
+      creditsCents: 12000,
+      price: 100,
+      billingIntervalMonths: 12,
     },
   ],
 };
@@ -82,11 +90,15 @@ describe('SubscriptionController update-plan', () => {
     expect(lemonSqueezyService.updateSubscriptionPlan).toHaveBeenCalledWith(
       SUBSCRIPTION_ID,
       STANDARD_VARIANT,
-      true,
     );
     expect(prisma.subscription.update).toHaveBeenCalledWith({
       where: { subscription_id: SUBSCRIPTION_ID },
-      data: { tier: 'STANDARD', plan_id: STANDARD_VARIANT },
+      data: {
+        tier: 'STANDARD',
+        plan_id: STANDARD_VARIANT,
+        cancel_at_period_end: false,
+        canceled_at: null,
+      },
     });
     expect(result).toEqual({
       message: 'Subscription plan has been updated',
@@ -94,7 +106,27 @@ describe('SubscriptionController update-plan', () => {
     });
   });
 
-  it('schedules a downgrade: nothing charged now, plan_id written, tier kept', async () => {
+  it('starts a new period now when the upgrade changes the billing interval', async () => {
+    const { prisma, lemonSqueezyService, updatePlan } = setup();
+
+    await updatePlan(YEARLY_VARIANT);
+
+    expect(lemonSqueezyService.updateSubscriptionPlan).toHaveBeenCalledWith(
+      SUBSCRIPTION_ID,
+      YEARLY_VARIANT,
+    );
+    const data = prisma.subscription.update.mock.calls[0][0].data;
+    expect(data).toEqual({
+      tier: 'PREMIUM',
+      plan_id: YEARLY_VARIANT,
+      cancel_at_period_end: false,
+      canceled_at: null,
+      current_period_start: expect.any(Date),
+    });
+    expect(data).not.toHaveProperty('current_period_end');
+  });
+
+  it('answers 400 and calls nothing for a lower plan', async () => {
     const { prisma, lemonSqueezyService, updatePlan } = setup();
     prisma.subscription.findFirst.mockResolvedValue({
       subscription_id: SUBSCRIPTION_ID,
@@ -103,43 +135,14 @@ describe('SubscriptionController update-plan', () => {
       plan_id: STANDARD_VARIANT,
     });
 
-    const result = await updatePlan(BASIC_VARIANT);
-
-    expect(lemonSqueezyService.updateSubscriptionPlan).toHaveBeenCalledWith(
-      SUBSCRIPTION_ID,
-      BASIC_VARIANT,
-      false,
+    await expect(updatePlan(BASIC_VARIANT)).rejects.toThrow(
+      /cancel your current plan/,
     );
-    expect(prisma.subscription.update).toHaveBeenCalledWith({
-      where: { subscription_id: SUBSCRIPTION_ID },
-      data: { plan_id: BASIC_VARIANT },
-    });
-    expect(result).toEqual(expect.objectContaining({ newTier: 'BASIC' }));
+    expect(lemonSqueezyService.updateSubscriptionPlan).not.toHaveBeenCalled();
+    expect(prisma.subscription.update).not.toHaveBeenCalled();
   });
 
-  it('cancels a pending downgrade when the paid plan is chosen again, without a charge', async () => {
-    const { prisma, lemonSqueezyService, updatePlan } = setup();
-    prisma.subscription.findFirst.mockResolvedValue({
-      subscription_id: SUBSCRIPTION_ID,
-      auth0_user_id: USER_ID,
-      tier: 'STANDARD',
-      plan_id: BASIC_VARIANT,
-    });
-
-    await updatePlan(STANDARD_VARIANT);
-
-    expect(lemonSqueezyService.updateSubscriptionPlan).toHaveBeenCalledWith(
-      SUBSCRIPTION_ID,
-      STANDARD_VARIANT,
-      false,
-    );
-    expect(prisma.subscription.update).toHaveBeenCalledWith({
-      where: { subscription_id: SUBSCRIPTION_ID },
-      data: { plan_id: STANDARD_VARIANT },
-    });
-  });
-
-  it('answers 400 and calls nothing when the plan is the current one and nothing is pending', async () => {
+  it('answers 400 and calls nothing when the plan is the current one', async () => {
     const { prisma, lemonSqueezyService, updatePlan } = setup();
 
     await expect(updatePlan(BASIC_VARIANT)).rejects.toThrow(

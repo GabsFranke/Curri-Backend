@@ -194,15 +194,12 @@ export class LemonSqueezyService {
   }
 
   /**
-   * Update subscription plan. With chargeNow (an upgrade) the prorated
-   * difference is invoiced at once; without it nothing is charged or refunded
-   * and the new price starts at renewal (a scheduled downgrade, or keeping the
-   * paid plan).
+   * Change the plan to a higher one. Lemon Squeezy invoices the prorated
+   * difference at once; on a cancelled subscription this also resumes it.
    */
   async updateSubscriptionPlan(
     subscriptionId: string,
     newVariantId: string,
-    chargeNow: boolean,
   ): Promise<unknown> {
     try {
       this.logger.log(
@@ -212,9 +209,9 @@ export class LemonSqueezyService {
       const response = await this.retryWithBackoff(async () => {
         return await updateSubscription(subscriptionId, {
           variantId: parseInt(newVariantId, 10),
-          ...(chargeNow
-            ? { invoiceImmediately: true }
-            : { disableProrations: true }),
+          // Without cancelled: false a plan change on a cancelled subscription is ignored
+          cancelled: false,
+          invoiceImmediately: true,
         });
       });
 

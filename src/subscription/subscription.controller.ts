@@ -264,40 +264,47 @@ Action Required: Monitor for repeated failures`,
       throw new BadRequestException('Invalid variant ID');
     }
 
-    // `tier` is the plan paid for this period and `plan_id` the variant the
-    // next renewal charges. A plan_id of a lower tier is a pending downgrade.
+    // Only a higher plan is accepted: a lower one is reached by cancelling and
+    // subscribing again once the period ends.
     const targetRank = TIER_ORDER.indexOf(newTierConfig.tier);
-    const paidRank = TIER_ORDER.indexOf(subscription.tier);
-    const planIdTier = allTiers.find(
-      (t) => t.variantId === subscription.plan_id,
-    )?.tier;
-    const downgradePending =
-      planIdTier !== undefined && TIER_ORDER.indexOf(planIdTier) < paidRank;
+    const currentRank = TIER_ORDER.indexOf(subscription.tier);
 
-    if (targetRank === paidRank && !downgradePending) {
+    if (targetRank === currentRank) {
       throw new BadRequestException('You are already on this plan');
     }
+    if (targetRank < currentRank) {
+      throw new BadRequestException(
+        'To move to a lower plan, cancel your current plan. It stays active until the end of the period; then subscribe to the new plan.',
+      );
+    }
 
-    // An upgrade is charged now (prorated difference) and its credits arrive
-    // with the payment webhook, so tier and plan change together. A downgrade
-    // or keeping the paid plan charges and refunds nothing and writes only
-    // plan_id: the tier drops at renewal.
-    const isUpgrade = targetRank > paidRank;
+    // A change of billing interval starts a new period now; the webhook then
+    // writes the renewal date Lemon Squeezy sets a few seconds later.
+    const currentInterval = allTiers.find(
+      (t) => t.variantId === subscription.plan_id,
+    )?.billingIntervalMonths;
+    const intervalChanged =
+      currentInterval !== undefined &&
+      currentInterval !== newTierConfig.billingIntervalMonths;
 
     // Update Lemon Squeezy (source of truth)
     await this.lemonSqueezyService.updateSubscriptionPlan(
       subscription.subscription_id,
       dto.newVariantId,
-      isUpgrade,
     );
 
-    // Update local DB immediately (don't wait for webhook)
+    // Update local DB immediately (don't wait for webhook). The credits arrive
+    // with the payment webhook. The plan change also resumes a cancelled plan.
     try {
       await this.subscriptionService.updateSubscription(
         subscription.subscription_id,
-        isUpgrade
-          ? { tier: newTierConfig.tier, plan_id: dto.newVariantId }
-          : { plan_id: dto.newVariantId },
+        {
+          tier: newTierConfig.tier,
+          plan_id: dto.newVariantId,
+          cancel_at_period_end: false,
+          canceled_at: null,
+          ...(intervalChanged ? { current_period_start: new Date() } : {}),
+        },
       );
     } catch (dbError) {
       // Critical: Lemon Squeezy succeeded but the DB update failed
