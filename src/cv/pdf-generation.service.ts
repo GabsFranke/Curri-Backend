@@ -153,9 +153,21 @@ export class PdfGenerationService {
         </html>
       `;
         // Puppeteer 25 dropped networkidle0 from setContent: wait for load,
-        // then for the fonts and images still loading, as networkidle0 did.
+        // then for the fonts. The page is offline (see lockPage), so there is
+        // no network to wait for: waitForNetworkIdle would always sit out its
+        // fixed 500 ms. JavaScript is off too, so the limit is a Node timer.
         await page.setContent(fullHtml, { waitUntil: 'load' });
-        await page.waitForNetworkIdle();
+        let fontsTimer: NodeJS.Timeout | undefined;
+        try {
+          await Promise.race([
+            page.evaluate(() => document.fonts.ready.then(() => undefined)),
+            new Promise((resolve) => {
+              fontsTimer = setTimeout(resolve, 2000);
+            }),
+          ]);
+        } finally {
+          clearTimeout(fontsTimer);
+        }
         await page.emulateMediaType('screen');
 
         // Save HTML to file for debugging (development only)
@@ -224,8 +236,9 @@ export class PdfGenerationService {
         errorStack = error.stack;
       }
       this.logger.error(errorMessage, errorStack);
+      // The browser's message stays in the log above, not in the response
       throw new InternalServerErrorException(
-        `Could not generate PDF: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        'Could not generate the PDF. Try again.',
       );
     }
   }

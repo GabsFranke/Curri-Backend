@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { LoggerService } from '../logger/logger.service';
 import * as fs from 'fs';
 import * as path from 'path';
 import { AVAILABLE_FONTS } from '../common/config/fonts';
@@ -63,6 +64,9 @@ function pageFlag(value: unknown, fallback: boolean): boolean {
 
 @Injectable()
 export class StyleGenerationService {
+  // Not injected: many callers build the service with `new`
+  private readonly logger = new LoggerService(StyleGenerationService.name);
+
   /**
    * Converts a dynamic JSON object into a CSS string with custom properties.
    * Uses kebab-case naming convention for CSS variable names.
@@ -72,7 +76,7 @@ export class StyleGenerationService {
    */
   generateCssFromVariables(styleVariables: StyleVariables): string {
     if (!styleVariables || typeof styleVariables !== 'object') {
-      console.warn(
+      this.logger.warn(
         'Style variables are not a valid object. Returning empty CSS.',
       );
       return '';
@@ -85,7 +89,7 @@ export class StyleGenerationService {
       // Bad values may already be stored, so skip them instead of emitting them
       const unsafe = findUnsafeStyleValues({ [key]: value });
       if (unsafe.length > 0) {
-        console.warn(`Skipping unsafe style variable: ${unsafe[0]}`);
+        this.logger.warn(`Skipping unsafe style variable: ${unsafe[0]}`);
         continue;
       }
       const cssValue = this.toCssValue(value);
@@ -114,7 +118,9 @@ export class StyleGenerationService {
     for (const [key, value] of Object.entries(obj)) {
       // Stored data may hold keys that were never allowed, so they are skipped here too
       if (hasForbiddenKeySegment(key)) {
-        console.warn(`Skipping style variable with a forbidden key: ${key}`);
+        this.logger.warn(
+          `Skipping style variable with a forbidden key: ${key}`,
+        );
         continue;
       }
       const kebabKey = this.toKebabCase(key);
@@ -191,7 +197,9 @@ export class StyleGenerationService {
     const result: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(variables)) {
       if (hasForbiddenKeySegment(key)) {
-        console.warn(`Skipping style variable with a forbidden key: ${key}`);
+        this.logger.warn(
+          `Skipping style variable with a forbidden key: ${key}`,
+        );
         continue;
       }
       result[key] =
@@ -218,7 +226,9 @@ export class StyleGenerationService {
     for (const [key, value] of Object.entries(section)) {
       // Never walk or assign through __proto__, prototype or constructor
       if (hasForbiddenKeySegment(key)) {
-        console.warn(`Skipping style variable with a forbidden key: ${key}`);
+        this.logger.warn(
+          `Skipping style variable with a forbidden key: ${key}`,
+        );
         continue;
       }
       if (key.includes('.')) {

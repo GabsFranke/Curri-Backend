@@ -640,10 +640,13 @@ export class ApplicationsService {
     cvId: string,
     delta: 1 | -1,
   ): Promise<void> {
-    const { count } = await tx.cvMetadata.updateMany({
-      where: { id: cvId, auth0_user_id: auth0UserId },
-      data: { application_count: { increment: delta } },
-    });
+    // Raw SQL, because a Prisma update would bump the CV's `updated_at` and
+    // lock an open editor into "Changed elsewhere" on its next autosave.
+    const count = await tx.$executeRaw`
+      UPDATE "user_content"."cv_metadata"
+      SET application_count = application_count + ${delta}::int
+      WHERE "id" = ${cvId} AND "auth0_user_id" = ${auth0UserId}
+    `;
     if (count === 0 && delta > 0) {
       throw this.cvNotFound(cvId);
     }

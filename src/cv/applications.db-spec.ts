@@ -450,6 +450,30 @@ describe('Applications tracker on a real database (5899)', () => {
     expect(await events(id)).toEqual([]);
   });
 
+  it("keeps the CV's updated_at through create, a CV change and delete, so an open editor does not lock", async () => {
+    const cvA = await createCv();
+    const cvB = await createCv();
+    const stamp = async (cvId: string) =>
+      (
+        await prisma.cvMetadata.findUniqueOrThrow({
+          where: { id: cvId },
+          select: { updated_at: true },
+        })
+      ).updated_at.getTime();
+    const before = [await stamp(cvA), await stamp(cvB)];
+
+    const { id } = await add({ cv_id: cvA });
+    await service.updateApplication(USER, id, { cv_id: cvB });
+    await service.updateApplication(USER, id, { cv_id: null });
+    await service.updateApplication(USER, id, { cv_id: cvA });
+    await service.deleteApplication(USER, id);
+
+    expect([await stamp(cvA), await stamp(cvB)]).toEqual(before);
+    expect([await applicationCount(cvA), await applicationCount(cvB)]).toEqual([
+      0, 0,
+    ]);
+  });
+
   it('clears every optional field a PATCH body gives as null, and keeps the rest', async () => {
     // The app's global pipe (main.ts), as the PATCH body goes through it.
     const pipe = new ValidationPipe({

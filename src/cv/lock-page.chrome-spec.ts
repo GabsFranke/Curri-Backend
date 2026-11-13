@@ -205,7 +205,6 @@ describe('lockPage with real Chrome', () => {
       const html = `<style>${style.generatePdfCSS(styleVariables, css)}</style>${text}`;
       const faces = await pool.withPage(async (page) => {
         await page.setContent(html, { waitUntil: 'load' });
-        await page.waitForNetworkIdle();
         return page.evaluate(async () => {
           await document.fonts.ready;
           return Array.from(document.fonts).map((face) => ({

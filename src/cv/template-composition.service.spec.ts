@@ -245,6 +245,83 @@ describe('TemplateCompositionService', () => {
     });
   });
 
+  describe('the cache', () => {
+    const at = (time: number) => ({
+      ...mockTemplate,
+      updated_at: new Date(time),
+    });
+    /** Answers the revision read with only updated_at, the full read with the row. */
+    const serve = (row: ReturnType<typeof at>) =>
+      jest
+        .spyOn(prismaService.template, 'findUnique')
+        .mockImplementation(((args: { select?: { updated_at?: boolean } }) =>
+          Promise.resolve(
+            args.select?.updated_at ? { updated_at: row.updated_at } : row,
+          )) as never);
+
+    it('reads only updated_at on a hit, and the whole row on a miss', async () => {
+      const find = serve(at(1000));
+      await service.composeTemplate('cached-1');
+      expect(find).toHaveBeenCalledTimes(2);
+      find.mockClear();
+
+      const again = await service.composeTemplate('cached-1');
+
+      expect(find).toHaveBeenCalledTimes(1);
+      expect(find).toHaveBeenCalledWith({
+        where: { id: 'cached-1' },
+        select: { updated_at: true },
+      });
+      expect(again.html).toContain('{{#render_section "about_me"}}');
+    });
+
+    it('composes again once the template was saved', async () => {
+      serve(at(1000));
+      const first = await service.composeTemplate('cached-2');
+      serve({
+        ...at(2000),
+        layout_html: '<main>{{#> section "summary"}}{{/section}}</main>',
+      });
+
+      const second = await service.composeTemplate('cached-2');
+
+      expect(second.html).not.toBe(first.html);
+      expect(second.html).toContain('<main>');
+    });
+
+    it('answers 404 when the template is gone', async () => {
+      jest.spyOn(prismaService.template, 'findUnique').mockResolvedValue(null);
+
+      await expect(service.composeTemplate('cached-3')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('carries the stored has_photo_spot', async () => {
+      serve({ ...at(1000), has_photo_spot: true } as never);
+
+      expect((await service.composeTemplate('cached-4')).has_photo_spot).toBe(
+        true,
+      );
+    });
+
+    it('gives the same base CSS from the cache as from the row', async () => {
+      const find = serve(at(1000));
+      const fromRow = await service.getBaseCss('cached-5');
+      await service.composeTemplate('cached-5');
+      find.mockClear();
+
+      const fromCache = await service.getBaseCss('cached-5');
+
+      expect(fromCache).toBe(fromRow);
+      expect(find).toHaveBeenCalledTimes(1);
+      expect(find).toHaveBeenCalledWith({
+        where: { id: 'cached-5' },
+        select: { updated_at: true },
+      });
+    });
+  });
+
   describe('scene trust', () => {
     const compose = (extra: Record<string, unknown>) => {
       jest

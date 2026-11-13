@@ -319,6 +319,20 @@ describe('ThumbnailGenerationService', () => {
       );
     });
 
+    it("keeps the browser's error text out of the response", async () => {
+      (puppeteer.launch as jest.Mock).mockRejectedValue(
+        new Error('Puppeteer launch failed at /usr/bin/chrome'),
+      );
+
+      await expect(
+        service.generateThumbnail(
+          mockHtmlContent,
+          mockStyleVariables,
+          mockBaseCss,
+        ),
+      ).rejects.toThrow('Could not generate the thumbnail. Try again.');
+    });
+
     it('should throw InternalServerErrorException on sharp error', async () => {
       mockSharpInstance.toBuffer.mockRejectedValue(
         new Error('Sharp processing failed'),

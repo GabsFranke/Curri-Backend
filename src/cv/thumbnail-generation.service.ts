@@ -114,8 +114,9 @@ export class ThumbnailGenerationService {
         errorStack = error.stack;
       }
       this.logger.error(errorMessage, errorStack);
+      // The browser's message stays in the log above, not in the response
       throw new InternalServerErrorException(
-        `Could not generate thumbnail: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        'Could not generate the thumbnail. Try again.',
       );
     }
   }

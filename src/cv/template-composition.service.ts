@@ -72,6 +72,11 @@ export interface ComposedTemplate {
   scene_js?: string | null;
   /** True for a seed template's scene (shipped with the app); a user's scene is not trusted. */
   scene_trusted?: boolean;
+  /**
+   * The stored `has_photo_spot` of the template. It tells a render to read the
+   * photo first; the rendered output still decides whether a photo is shown.
+   */
+  has_photo_spot?: boolean;
   metadata: {
     emptySections: string[];
     undefinedVariables: string[];
@@ -88,11 +93,11 @@ export interface ValidationResult {
 export class TemplateCompositionService {
   private readonly logger = new LoggerService();
 
-  // Keyed by template id and the row's updated_at. The row is read on every
+  // Keyed by template id and the row's updated_at. updated_at is read on every
   // call, so a saved template is never served from here stale, on any instance.
   private readonly cache = new Map<
     string,
-    { version: number; composed: ComposedTemplate }
+    { version: number; composed: ComposedTemplate; baseCss: string }
   >();
 
   constructor(
@@ -125,25 +130,30 @@ export class TemplateCompositionService {
   async composeTemplate(templateId: string): Promise<ComposedTemplate> {
     this.logger.log(`Composing template: ${templateId}`);
 
-    // 1. Load template with all components
-    const template = await this.prisma.template.findUnique({
+    // 1. The revision first: a hit is served without reading the whole row
+    const revision = await this.prisma.template.findUnique({
       where: { id: templateId },
+      select: { updated_at: true },
     });
-
-    if (!template) {
+    if (!revision) {
       throw new NotFoundException(`Template with ID ${templateId} not found`);
     }
-
-    const version =
-      template.updated_at instanceof Date
-        ? template.updated_at.getTime()
-        : null;
     const cached = this.cache.get(templateId);
-    if (cached && version !== null && cached.version === version) {
+    if (cached && cached.version === this.versionOf(revision)) {
       this.cache.delete(templateId);
       this.cache.set(templateId, cached);
       return cached.composed;
     }
+
+    // Load template with all components. The version is the row's own, so a
+    // save between the two reads is cached under the content it has.
+    const template = await this.prisma.template.findUnique({
+      where: { id: templateId },
+    });
+    if (!template) {
+      throw new NotFoundException(`Template with ID ${templateId} not found`);
+    }
+    const version = this.versionOf(template);
 
     // 2. Replace section placeholders with wrapped content
     const sections = (template.sections as Record<string, string>) || {};
@@ -177,6 +187,7 @@ export class TemplateCompositionService {
       css,
       variables: styleVariables,
       scene_js: template.scene_js ?? null,
+      has_photo_spot: template.has_photo_spot,
       ...(template.scene_js
         ? { scene_trusted: await this.isShippedScene(template) }
         : {}),
@@ -197,9 +208,29 @@ export class TemplateCompositionService {
       if (this.cache.size >= MAX_CACHED) {
         this.cache.delete(this.cache.keys().next().value as string);
       }
-      this.cache.set(templateId, { version, composed });
+      this.cache.set(templateId, {
+        version,
+        composed,
+        baseCss: this.baseCssOf(template),
+      });
     }
     return composed;
+  }
+
+  /** The row's updated_at in ms, or null when it has none to key the cache by. */
+  private versionOf(row: { updated_at?: unknown }): number | null {
+    return row.updated_at instanceof Date ? row.updated_at.getTime() : null;
+  }
+
+  /** Global CSS and section CSS only: no font imports, CSS variables or A4 constraints. */
+  private baseCssOf(template: {
+    global_css: string | null;
+    section_css: unknown;
+  }): string {
+    const sectionCss = (template.section_css as Record<string, string>) || {};
+    return [template.global_css || '', ...Object.values(sectionCss)]
+      .filter((layer) => layer.trim() !== '')
+      .join('\n\n');
   }
 
   /**
@@ -385,22 +416,25 @@ export class TemplateCompositionService {
   async getBaseCss(templateId: string): Promise<string> {
     this.logger.log(`Getting base CSS for template: ${templateId}`);
 
+    const revision = await this.prisma.template.findUnique({
+      where: { id: templateId },
+      select: { updated_at: true },
+    });
+    if (!revision) {
+      throw new NotFoundException(`Template with ID ${templateId} not found`);
+    }
+    const cached = this.cache.get(templateId);
+    if (cached && cached.version === this.versionOf(revision)) {
+      return cached.baseCss;
+    }
+
     const template = await this.prisma.template.findUnique({
       where: { id: templateId },
+      select: { global_css: true, section_css: true },
     });
-
     if (!template) {
       throw new NotFoundException(`Template with ID ${templateId} not found`);
     }
-
-    const globalCss = template.global_css || '';
-    const sectionCss =
-      (template.section_css as unknown as Record<string, string>) || {};
-
-    // Only include global CSS and section CSS
-    // NO font imports, NO CSS variables, NO A4 constraints
-    const cssLayers = [globalCss, ...Object.values(sectionCss)];
-
-    return cssLayers.filter((layer) => layer.trim() !== '').join('\n\n');
+    return this.baseCssOf(template);
   }
 }

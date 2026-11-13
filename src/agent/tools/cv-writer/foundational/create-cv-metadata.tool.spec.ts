@@ -13,7 +13,7 @@ const emptyContent = {
 describe('CreateCvMetadataTool', () => {
   const cvService = {
     getCvMetadataById: jest.fn(),
-    updateCvMetadata: jest.fn(),
+    patchCvMetadata: jest.fn(),
     patchCvContent: jest.fn(),
     createCvDraft: jest.fn(),
     jobFieldsForPosting: jest.fn(),
@@ -32,7 +32,7 @@ describe('CreateCvMetadataTool', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    cvService.updateCvMetadata.mockResolvedValue({ success: true });
+    cvService.patchCvMetadata.mockResolvedValue({ success: true });
     cvService.createCvDraft.mockResolvedValue({
       success: true,
       data: { id: 'new-cv', cv_name: 'Backend CV' },
@@ -49,7 +49,7 @@ describe('CreateCvMetadataTool', () => {
       shared_artifacts: { cvId: string };
     };
 
-    expect(cvService.updateCvMetadata).toHaveBeenCalledWith(
+    expect(cvService.patchCvMetadata).toHaveBeenCalledWith(
       'user-1',
       CONTEXT_CV,
       expect.objectContaining({ cv_name: 'Backend CV' }),
@@ -66,7 +66,7 @@ describe('CreateCvMetadataTool', () => {
 
     await run({}, { cvId: CONTEXT_CV });
 
-    expect(cvService.updateCvMetadata).not.toHaveBeenCalled();
+    expect(cvService.patchCvMetadata).not.toHaveBeenCalled();
     expect(cvService.createCvDraft).toHaveBeenCalled();
   });
 
@@ -76,7 +76,7 @@ describe('CreateCvMetadataTool', () => {
     };
 
     expect(cvService.getCvMetadataById).not.toHaveBeenCalled();
-    expect(cvService.updateCvMetadata).not.toHaveBeenCalled();
+    expect(cvService.patchCvMetadata).not.toHaveBeenCalled();
     expect(result.shared_artifacts.cvId).toBe('new-cv');
   });
 
@@ -114,13 +114,36 @@ describe('CreateCvMetadataTool', () => {
     ) as { shared_artifacts: { cvId: string } };
 
     expect(cvService.getCvMetadataById).not.toHaveBeenCalled();
-    expect(cvService.updateCvMetadata).toHaveBeenCalledWith(
+    expect(cvService.patchCvMetadata).toHaveBeenCalledWith(
       'user-1',
       LAST_MADE_CV,
       expect.objectContaining({ cv_name: 'AI Engineer at AirTM' }),
     );
     expect(cvService.createCvDraft).not.toHaveBeenCalled();
     expect(result.shared_artifacts.cvId).toBe(LAST_MADE_CV);
+  });
+
+  it('writes the job fields when it updates a CV', async () => {
+    await run({
+      cv_id: LAST_MADE_CV,
+      job_title: 'Data Engineer',
+      company_name: 'Marvik',
+      job_description: 'Pipelines.',
+      job_post_url: 'https://jobs.example/marvik',
+    });
+
+    expect(cvService.patchCvMetadata).toHaveBeenCalledWith(
+      'user-1',
+      LAST_MADE_CV,
+      {
+        cv_name: 'Backend CV',
+        template_id: 'tpl-1',
+        job_title: 'Data Engineer',
+        company_name: 'Marvik',
+        job_description: 'Pipelines.',
+        job_post_url: 'https://jobs.example/marvik',
+      },
+    );
   });
 
   it("attaches a posting's own job fields, not text the model copied", async () => {
@@ -168,7 +191,7 @@ describe('CreateCvMetadataTool', () => {
     expect(await run({ cv_id: 'my cv' })).toBe(
       'Error: "my cv" is not a CV id.',
     );
-    expect(cvService.updateCvMetadata).not.toHaveBeenCalled();
+    expect(cvService.patchCvMetadata).not.toHaveBeenCalled();
     expect(cvService.createCvDraft).not.toHaveBeenCalled();
   });
 });

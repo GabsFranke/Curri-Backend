@@ -31,6 +31,7 @@ import {
   RenderTemplateDto,
   RenderedTemplateDto,
   SamplePersonasDto,
+  DuplicateTemplateDto,
 } from './dto/template.dto';
 import {
   ApiTags,
@@ -448,18 +449,7 @@ export class TemplatesController {
     description: 'Unique identifier of the template to duplicate (UUID)',
     type: 'string',
   })
-  @ApiBody({
-    required: false,
-    schema: {
-      type: 'object',
-      properties: {
-        name: {
-          type: 'string',
-          description: 'New name for duplicated template',
-        },
-      },
-    },
-  })
+  @ApiBody({ type: DuplicateTemplateDto, required: false })
   @ApiResponse({
     status: HttpStatus.CREATED,
     description: 'Template duplicated successfully.',
@@ -479,17 +469,15 @@ export class TemplatesController {
   })
   async duplicateTemplate(
     @Param('templateId', ParseUUIDPipe) templateId: string,
-    @Body() body: Record<string, unknown>,
+    @Body() body: DuplicateTemplateDto,
     @Req() req: AuthenticatedRequest,
   ): Promise<DetailedTemplateDto> {
     const auth0UserId = req.user.auth0_user_id;
     this.logger.log(`Request to duplicate template ${templateId}`);
-    const newName =
-      body && typeof body.name === 'string' ? body.name : undefined;
     return this.templatesService.duplicateTemplate(
       templateId,
       auth0UserId,
-      newName,
+      body?.name,
     );
   }
 

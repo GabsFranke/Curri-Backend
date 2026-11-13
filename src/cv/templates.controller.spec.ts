@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  InternalServerErrorException,
   ForbiddenException,
   NotFoundException,
   UnprocessableEntityException,
@@ -520,12 +521,12 @@ describe('TemplatesController POST :templateId/render', () => {
       ).rejects.toThrow(NotFoundException);
     });
 
-    it('keeps a composition failure as a 400', async () => {
+    it('answers a composition failure as a 500', async () => {
       const { controller } = build(NAME_HTML, row, new Error('bad layout'));
 
       await expect(
         controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toThrow(InternalServerErrorException);
     });
   });
 

@@ -1,11 +1,4 @@
-import {
-  Controller,
-  Get,
-  Param,
-  ParseUUIDPipe,
-  UseGuards,
-  HttpStatus,
-} from '@nestjs/common';
+import { Controller, Get, Param, UseGuards, HttpStatus } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { TemplatesService } from './templates.service';
 import { TemplateStyleDto } from './dto/template.dto';
@@ -48,7 +41,7 @@ export class TemplateStylesController {
   @ApiOperation({ summary: 'Get a single template style by ID' })
   @ApiParam({
     name: 'styleId',
-    description: 'Unique identifier of the style (UUID)',
+    description: 'Key of the style, such as "ats"',
     type: 'string',
   })
   @ApiResponse({
@@ -65,7 +58,7 @@ export class TemplateStylesController {
     description: 'Authentication required.',
   })
   async getTemplateStyleById(
-    @Param('styleId', ParseUUIDPipe) styleId: string,
+    @Param('styleId') styleId: string,
   ): Promise<TemplateStyleDto> {
     this.logger.log(`Request to get template style by ID: ${styleId}`);
     return this.templatesService.getTemplateStyleById(styleId);

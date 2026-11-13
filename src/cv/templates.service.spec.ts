@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ForbiddenException,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { HandlebarsService } from './handlebars.service';
@@ -549,6 +550,26 @@ describe('TemplatesService previews', () => {
       expect(createdData(prisma.template.create).preview_image_url).toBeNull();
       expect(storage.copy).not.toHaveBeenCalled();
       expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 for a template that does not exist', async () => {
+      const { service, prisma } = build();
+      prisma.template.findUnique.mockResolvedValue(null);
+
+      await expect(service.duplicateTemplate('gone', USER)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('answers 500, not 400, when the database fails', async () => {
+      const { service, prisma } = build();
+      prisma.template.findUnique.mockRejectedValue(
+        new Error('connection lost'),
+      );
+
+      await expect(service.duplicateTemplate('t1', USER)).rejects.toThrow(
+        InternalServerErrorException,
+      );
     });
   });
 

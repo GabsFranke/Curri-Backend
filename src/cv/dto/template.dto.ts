@@ -103,21 +103,31 @@ export class DetailedTemplateDto {
   check: TemplateCheckSummary | null;
 }
 
+const TEMPLATE_NAME_MAX = 120;
+const TEMPLATE_DESCRIPTION_MAX = 2000;
+const TEMPLATE_STYLES_MAX = 20;
+/** The longest style id, as `template-groups.ts` allows. */
+const STYLE_ID_MAX = 100;
+
 export class CreateTemplateDto {
   @ApiProperty({ example: 'My Custom Template' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(TEMPLATE_NAME_MAX)
   name: string;
 
   @ApiProperty({ example: 'A custom template for my CVs', required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(TEMPLATE_DESCRIPTION_MAX)
   description?: string;
 
   @ApiProperty({ example: ['ats', 'modern'], required: false })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(TEMPLATE_STYLES_MAX)
   @IsString({ each: true })
+  @MaxLength(STYLE_ID_MAX, { each: true })
   styleIds?: string[];
 
   @ApiProperty({
@@ -154,17 +164,21 @@ export class UpdateTemplateDto {
   @IsOptional()
   @IsString()
   @IsNotEmpty()
+  @MaxLength(TEMPLATE_NAME_MAX)
   name?: string;
 
   @ApiProperty({ example: 'Updated description', required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(TEMPLATE_DESCRIPTION_MAX)
   description?: string;
 
   @ApiProperty({ example: ['ats', 'modern'], required: false })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(TEMPLATE_STYLES_MAX)
   @IsString({ each: true })
+  @MaxLength(STYLE_ID_MAX, { each: true })
   styleIds?: string[];
 
   @ApiProperty({
@@ -184,6 +198,19 @@ export class UpdateTemplateDto {
   @IsOptional()
   @IsString()
   preview_image_url?: string;
+}
+
+/** The optional body of `POST /templates/:id/duplicate`. */
+export class DuplicateTemplateDto {
+  @ApiProperty({
+    example: 'My copy',
+    required: false,
+    description: 'New name for the duplicated template',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(TEMPLATE_NAME_MAX)
+  name?: string;
 }
 
 export class TemplateStyleDto {

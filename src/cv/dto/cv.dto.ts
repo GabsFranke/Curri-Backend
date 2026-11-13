@@ -22,6 +22,7 @@ import {
   ArrayUnique,
   IsDefined,
   Length,
+  MaxLength,
   ValidateBy,
   ValidateIf,
 } from 'class-validator';
@@ -239,6 +240,25 @@ export class CvMetadataDto {
   updated_at: Date;
 }
 
+/**
+ * Length bounds of the free-text fields of a CV and its applications. They
+ * are well above what a person writes and far below the 10 MB body limit.
+ */
+const NAME_MAX = 120;
+export const TITLE_MAX = 200;
+const URL_MAX = 2048;
+const NOTES_MAX = 2000;
+const JOB_DESCRIPTION_MAX = 20_000;
+
+/** Most tags one bulk tag request may name. */
+export const CV_BULK_MAX_TAGS = 20;
+
+/** Longest tag a bulk tag request may name, after trimming. */
+export const CV_TAG_MAX_LENGTH = 50;
+
+/** Most tags a CV may hold after a bulk `add_tags`. */
+export const CV_MAX_TAGS = 30;
+
 export class CreateCvDraftDto {
   @ApiProperty({
     example: 'My First CV',
@@ -246,6 +266,7 @@ export class CreateCvDraftDto {
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(NAME_MAX)
   cv_name: string;
 
   @ApiProperty({
@@ -263,6 +284,7 @@ export class CreateCvDraftDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(JOB_DESCRIPTION_MAX)
   job_description?: string;
 
   @ApiProperty({
@@ -272,6 +294,7 @@ export class CreateCvDraftDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(TITLE_MAX)
   job_title?: string;
 
   @ApiProperty({
@@ -281,6 +304,7 @@ export class CreateCvDraftDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(TITLE_MAX)
   company_name?: string;
 
   @ApiProperty({
@@ -290,6 +314,7 @@ export class CreateCvDraftDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(URL_MAX)
   job_post_url?: string;
 
   @ApiProperty({
@@ -308,6 +333,7 @@ export class CreateCvDraftDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   chat_session_id?: string;
 }
 
@@ -334,6 +360,7 @@ export class UpdateCvMetadataDto extends PartialType(
   @IsOptional()
   @IsString()
   @IsNotEmpty()
+  @MaxLength(NAME_MAX)
   cv_name?: string;
 
   @ApiProperty({ example: true, required: false })
@@ -358,7 +385,9 @@ export class UpdateCvMetadataDto extends PartialType(
   })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(CV_MAX_TAGS)
   @IsString({ each: true })
+  @MaxLength(CV_TAG_MAX_LENGTH, { each: true })
   tags?: string[];
 
   @ApiProperty({
@@ -377,6 +406,7 @@ export class UpdateCvMetadataDto extends PartialType(
   })
   @IsOptional()
   @IsString()
+  @MaxLength(JOB_DESCRIPTION_MAX)
   job_description?: string;
 
   @ApiProperty({
@@ -386,6 +416,7 @@ export class UpdateCvMetadataDto extends PartialType(
   })
   @IsOptional()
   @IsString()
+  @MaxLength(TITLE_MAX)
   job_title?: string;
 
   @ApiProperty({
@@ -395,6 +426,7 @@ export class UpdateCvMetadataDto extends PartialType(
   })
   @IsOptional()
   @IsString()
+  @MaxLength(TITLE_MAX)
   company_name?: string;
 
   @ApiProperty({
@@ -404,6 +436,7 @@ export class UpdateCvMetadataDto extends PartialType(
   })
   @IsOptional()
   @IsString()
+  @MaxLength(URL_MAX)
   job_post_url?: string;
 
   @ApiProperty({
@@ -413,6 +446,7 @@ export class UpdateCvMetadataDto extends PartialType(
   })
   @IsOptional()
   @IsString()
+  @MaxLength(50)
   version?: string;
 
   @ApiProperty({
@@ -422,6 +456,7 @@ export class UpdateCvMetadataDto extends PartialType(
   })
   @IsOptional()
   @IsString()
+  @MaxLength(NOTES_MAX)
   notes?: string;
 
   @ApiPropertyOptional({
@@ -635,6 +670,7 @@ export class CreateCvApplicationDto {
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(TITLE_MAX)
   company_name: string;
 
   @ApiProperty({
@@ -644,6 +680,7 @@ export class CreateCvApplicationDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(TITLE_MAX)
   job_title?: string;
 
   @ApiProperty({
@@ -671,6 +708,7 @@ export class CreateCvApplicationDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(NOTES_MAX)
   notes?: string;
 
   @ApiProperty({
@@ -680,6 +718,7 @@ export class CreateCvApplicationDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(URL_MAX)
   application_url?: string;
 
   @ApiProperty({
@@ -689,6 +728,7 @@ export class CreateCvApplicationDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(TITLE_MAX)
   contact_person?: string;
 
   @ApiProperty({
@@ -717,6 +757,7 @@ export class CreateCvApplicationDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   source?: string;
 }
 
@@ -742,6 +783,7 @@ export class UpdateCvApplicationDto extends PartialType(
   @ValidateIf(isGiven)
   @IsString()
   @IsNotEmpty()
+  @MaxLength(TITLE_MAX)
   company_name?: string;
 
   @ApiPropertyOptional({
@@ -776,15 +818,6 @@ export type CvBulkAction = (typeof CV_BULK_ACTIONS)[number];
 
 /** Most CVs one bulk request may name. */
 export const CV_BULK_MAX_IDS = 100;
-
-/** Most tags one bulk tag request may name. */
-export const CV_BULK_MAX_TAGS = 20;
-
-/** Longest tag a bulk tag request may name, after trimming. */
-export const CV_TAG_MAX_LENGTH = 50;
-
-/** Most tags a CV may hold after a bulk `add_tags`. */
-export const CV_MAX_TAGS = 30;
 
 /** Whether `action` takes `tags`. */
 export function isCvTagAction(action: unknown): boolean {

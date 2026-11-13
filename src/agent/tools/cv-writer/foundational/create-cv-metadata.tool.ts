@@ -194,12 +194,15 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
             );
 
             // Update basic metadata (name, template, job context)
-            const updateResult = await this.cvService.updateCvMetadata(
+            // patchCvMetadata, because updateCvMetadata writes only the name,
+            // favorite and template and would drop the job fields. It writes
+            // an empty string where update skipped it, hence the `||`.
+            const updateResult = await this.cvService.patchCvMetadata(
               this.auth0UserId,
               existingCvId,
               {
-                cv_name: args.cv_name,
-                template_id: args.template_id,
+                cv_name: args.cv_name || undefined,
+                template_id: args.template_id || undefined,
                 job_description: jobDescription,
                 job_title: jobTitle,
                 company_name: companyName,

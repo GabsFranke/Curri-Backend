@@ -348,7 +348,10 @@ export class CvController {
     @Req() req: AuthenticatedRequest,
   ): Promise<void> {
     const auth0UserId = req.user.auth0_user_id;
-    await this.cvService.deleteCv(auth0UserId, id);
+    const result = await this.cvService.deleteCv(auth0UserId, id);
+    if (!result.success) {
+      throw result.error;
+    }
   }
 
   @Post(':id/finalize-pdf')

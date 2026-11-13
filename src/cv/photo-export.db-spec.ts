@@ -408,6 +408,48 @@ describe('A PDF export that overlaps a photo change, on a real database (5899)',
     expect(row.status).toBe(CvStatus.FINALIZED);
     expect(row.photo_storage_key).toBe(photo_storage_key);
     expect(files.has(row.pdf_storage_location_key as string)).toBe(true);
+    // An export is not an edit: the revision an open editor saves against stays
+    expect(row.updated_at).toEqual(UPDATED_AT);
+  });
+
+  it('removes the PDF of an export that lost to a photo removal, when an earlier export of the month has the same name', async () => {
+    const own = (await photos.uploadForCv(USER, await createCv(), jpegA))
+      .photo_storage_key;
+    const cvId = (
+      await prisma.cvMetadata.findFirstOrThrow({
+        where: { auth0_user_id: USER, photo_storage_key: own },
+      })
+    ).id;
+    expect((await exportPdf(cvId)).success).toBe(true);
+    expect(pdfFiles()).toHaveLength(1);
+    duringRender = async () => {
+      await photos.removeForCv(USER, cvId);
+    };
+
+    conflictOf(await exportPdf(cvId));
+
+    const row = await read(cvId);
+    expect(row.pdf_storage_location_key).toBeNull();
+    expect(pdfFiles()).toEqual([]);
+  });
+
+  describe('two profile photo uploads at once', () => {
+    const photoFiles = () =>
+      [...files.keys()].filter((key) => key.includes('/photos/'));
+
+    it('leave one photo file, the one the profile holds', async () => {
+      for (let round = 0; round < 10; round++) {
+        await photos.upload(USER, jpegA);
+
+        await Promise.all([
+          photos.upload(USER, jpegA),
+          photos.upload(USER, jpegB),
+        ]);
+
+        expect(photoFiles()).toEqual([await profileKey()]);
+        files.clear();
+      }
+    });
   });
 
   describe('photo changes on the real database', () => {

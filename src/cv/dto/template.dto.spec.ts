@@ -2,7 +2,11 @@ import 'reflect-metadata';
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { CreateTemplateDto, UpdateTemplateDto } from './template.dto';
+import {
+  CreateTemplateDto,
+  DuplicateTemplateDto,
+  UpdateTemplateDto,
+} from './template.dto';
 
 describe('template DTOs', () => {
   describe('UpdateTemplateDto', () => {
@@ -24,6 +28,34 @@ describe('template DTOs', () => {
       const dto = plainToInstance(UpdateTemplateDto, { styleIds: [1] });
       const errors = await validate(dto);
       expect(errors.map((e) => e.property)).toContain('styleIds');
+    });
+  });
+
+  describe('bounds', () => {
+    it.each([
+      ['a name over 120 characters', { name: 'x'.repeat(121) }],
+      ['a description over 2000 characters', { description: 'x'.repeat(2001) }],
+      [
+        'more than 20 styleIds',
+        { styleIds: Array.from({ length: 21 }, (_, i) => `s${i}`) },
+      ],
+      ['a styleId over 100 characters', { styleIds: ['x'.repeat(101)] }],
+    ])('refuses %s', async (_case, body) => {
+      const errors = await validate(plainToInstance(UpdateTemplateDto, body));
+      expect(errors).not.toHaveLength(0);
+    });
+
+    it('refuses a duplicate name over 120 characters', async () => {
+      const errors = await validate(
+        plainToInstance(DuplicateTemplateDto, { name: 'x'.repeat(121) }),
+      );
+      expect(errors.map((e) => e.property)).toEqual(['name']);
+    });
+
+    it('takes a duplicate body with no name', async () => {
+      expect(
+        await validate(plainToInstance(DuplicateTemplateDto, {})),
+      ).toHaveLength(0);
     });
   });
 

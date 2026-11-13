@@ -34,6 +34,26 @@ describe('application DTOs', () => {
   const update = (body: Record<string, unknown>) =>
     pipe.transform(body, { type: 'body', metatype: UpdateApplicationDto });
 
+  it.each([
+    ['company_name', 201],
+    ['job_title', 201],
+    ['notes', 2001],
+    ['application_url', 2049],
+    ['contact_person', 201],
+    ['source', 101],
+  ])(
+    'refuses %s over its length bound (%i characters)',
+    async (field, length) => {
+      await expect(
+        create({
+          company_name: 'Acme',
+          application_date: '2026-10-01T00:00:00Z',
+          [field]: 'x'.repeat(length),
+        }),
+      ).rejects.toThrow(BadRequestException);
+    },
+  );
+
   it('creates with or without a CV', async () => {
     const fields = {
       company_name: 'Acme',

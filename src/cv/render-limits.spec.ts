@@ -355,14 +355,19 @@ describe('composed template cache', () => {
     return { service, prisma, composeFromParts };
   };
 
-  it('answers a repeat from the cache, but still reads the row', async () => {
+  it('answers a repeat from the cache, reading only the revision of the row', async () => {
     const { service, prisma, composeFromParts } = build(() => row());
     const first = await service.composeTemplate('t1');
     const second = await service.composeTemplate('t1');
 
     expect(second).toBe(first);
     expect(composeFromParts).toHaveBeenCalledTimes(1);
-    expect(prisma.template.findUnique).toHaveBeenCalledTimes(2);
+    // The revision and the whole row for the first, the revision for the repeat
+    expect(prisma.template.findUnique).toHaveBeenCalledTimes(3);
+    expect(prisma.template.findUnique).toHaveBeenLastCalledWith({
+      where: { id: 't1' },
+      select: { updated_at: true },
+    });
   });
 
   it('composes again when updated_at changes, so a save is never served stale', async () => {
