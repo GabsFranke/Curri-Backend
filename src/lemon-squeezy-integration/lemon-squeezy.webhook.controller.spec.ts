@@ -1,7 +1,6 @@
 import { LemonSqueezyWebhookController } from './lemon-squeezy.webhook.controller';
 import type { LemonSqueezyService } from './lemon-squeezy.service';
 import type { BillingService } from '../billing/billing.service';
-import { SubscriptionService } from '../subscription/subscription.service';
 import type { PrismaService } from '../database/prisma.service';
 import type { ConfigService } from '@nestjs/config';
 import type { LemonSqueezyWebhookEvent } from './types/webhook-events';
@@ -17,17 +16,30 @@ const ENDS_AT = '2026-11-28T00:00:00.000Z';
 const SUB_VARIANT = '100';
 const ONE_TIME_VARIANT = '200';
 const UPGRADE_VARIANT = '101';
+const PREMIUM_VARIANT = '102';
 const PLAN_CREDITS = 1000;
 const UPGRADE_CREDITS = 3000;
 const PERIOD_START = new Date('2026-11-01T00:00:00.000Z');
 
 const lemonSqueezyConfig = {
   subscriptionVariants: [
-    { variantId: SUB_VARIANT, tier: 'BASIC', creditsCents: PLAN_CREDITS },
+    {
+      variantId: SUB_VARIANT,
+      tier: 'BASIC',
+      creditsCents: PLAN_CREDITS,
+      price: 10,
+    },
     {
       variantId: UPGRADE_VARIANT,
       tier: 'STANDARD',
       creditsCents: UPGRADE_CREDITS,
+      price: 30,
+    },
+    {
+      variantId: PREMIUM_VARIANT,
+      tier: 'PREMIUM',
+      creditsCents: 3300,
+      price: 30,
     },
   ],
   oneTimeVariants: [{ variantId: ONE_TIME_VARIANT, amountCents: 500 }],
@@ -182,15 +194,9 @@ function setup() {
     unmarshalWebhook: jest.fn((rawBody: string) => JSON.parse(rawBody)),
   };
   const configService = { get: jest.fn().mockReturnValue(lemonSqueezyConfig) };
-  const subscriptionService = new SubscriptionService(
-    prisma as unknown as PrismaService,
-    configService as unknown as ConfigService,
-    billingService as unknown as BillingService,
-  );
   const controller = new LemonSqueezyWebhookController(
     lemonSqueezyService as unknown as LemonSqueezyService,
     billingService as unknown as BillingService,
-    subscriptionService,
     prisma as unknown as PrismaService,
     configService as unknown as ConfigService,
   );
@@ -205,7 +211,6 @@ function setup() {
   return {
     prisma,
     billingService,
-    subscriptionService,
     handlers,
     deliver,
     processedEvents,
@@ -297,7 +302,14 @@ const invoiceRefundEvent = (
   },
 });
 
-const invoiceEvent = (billingReason: string, createdAt: string) => ({
+const invoiceEvent = (
+  billingReason: string,
+  createdAt: string,
+  amounts: { total_usd: number; tax_usd: number } = {
+    total_usd: 1000,
+    tax_usd: 0,
+  },
+) => ({
   meta: {
     event_name: 'subscription_payment_success',
     custom_data: { auth0_user_id: USER_ID },
@@ -310,6 +322,7 @@ const invoiceEvent = (billingReason: string, createdAt: string) => ({
       billing_reason: billingReason,
       created_at: createdAt,
       updated_at: createdAt,
+      ...amounts,
     },
   },
 });
@@ -492,76 +505,9 @@ describe('LemonSqueezyWebhookController webhook idempotency', () => {
   });
 });
 
-describe('LemonSqueezyWebhookController subscription_updated upgrade', () => {
-  const upgrade = (updatedAt: string) =>
-    subscriptionEvent('subscription_updated', {
-      variant_id: Number(UPGRADE_VARIANT),
-      updated_at: updatedAt,
-    });
-
-  it('grants the upgrade credits before it writes the new tier', async () => {
+describe('LemonSqueezyWebhookController subscription_updated plan change', () => {
+  it('writes the new tier and plan and grants no credits', async () => {
     const { prisma, billingService, deliver } = setup();
-    const order: string[] = [];
-    billingService.addBalance.mockImplementation(() => {
-      order.push('grant');
-      return Promise.resolve({ created: true });
-    });
-    prisma.subscription.updateMany.mockImplementation(() => {
-      order.push('tier');
-      return Promise.resolve({ count: 1 });
-    });
-
-    await deliver(upgrade('2026-11-05T00:00:00.000Z'));
-
-    expect(order).toEqual(['grant', 'tier']);
-    expect(billingService.addBalance).toHaveBeenCalledWith(
-      USER_ID,
-      UPGRADE_CREDITS,
-      expect.objectContaining({
-        idempotencyKey: `subscription:${SUBSCRIPTION_ID}:tier_change:BASIC:STANDARD:${PERIOD_START.toISOString()}`,
-      }),
-    );
-  });
-
-  it('leaves the old tier in place when the grant fails, so the redelivery grants again', async () => {
-    const { prisma, billingService, deliver } = setup();
-    billingService.addBalance.mockRejectedValueOnce(new Error('db down'));
-    const body = upgrade('2026-11-05T00:00:00.000Z');
-
-    await expect(deliver(body)).rejects.toThrow(InternalServerErrorException);
-    expect(prisma.subscription.updateMany).not.toHaveBeenCalled();
-
-    await deliver(body);
-
-    expect(billingService.addBalance).toHaveBeenCalledTimes(2);
-    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
-      where: { subscription_id: SUBSCRIPTION_ID },
-      data: expect.objectContaining({ tier: 'STANDARD' }),
-    });
-  });
-});
-
-describe('LemonSqueezyWebhookController upgrade after an in-app plan change', () => {
-  it('grants nothing more when the in-app change already granted the same upgrade', async () => {
-    const { prisma, billingService, subscriptionService, deliver } = setup();
-    // The ledger keeps one grant per key, like the real addBalance
-    const granted = new Set<string>();
-    billingService.addBalance.mockImplementation(
-      (_userId: string, _cents: number, meta: { idempotencyKey: string }) => {
-        const created = !granted.has(meta.idempotencyKey);
-        granted.add(meta.idempotencyKey);
-        return Promise.resolve({ created });
-      },
-    );
-    // update-plan granted, then its local tier write failed: the row is BASIC
-    await subscriptionService.handleTierChange(
-      USER_ID,
-      SUBSCRIPTION_ID,
-      'BASIC',
-      'STANDARD',
-      UPGRADE_CREDITS,
-      PERIOD_START,
-    );
 
     await deliver(
       subscriptionEvent('subscription_updated', {
@@ -569,12 +515,15 @@ describe('LemonSqueezyWebhookController upgrade after an in-app plan change', ()
       }),
     );
 
-    expect(billingService.addBalance).toHaveBeenCalledTimes(2);
-    expect(granted.size).toBe(1);
     expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
       where: { subscription_id: SUBSCRIPTION_ID },
-      data: expect.objectContaining({ tier: 'STANDARD' }),
+      data: expect.objectContaining({
+        tier: 'STANDARD',
+        plan_id: UPGRADE_VARIANT,
+      }),
     });
+    expect(billingService.addBalance).not.toHaveBeenCalled();
+    expect(billingService.renewSubscriptionCredits).not.toHaveBeenCalled();
   });
 });
 
@@ -784,19 +733,19 @@ describe('LemonSqueezyWebhookController subscription credits', () => {
     });
   });
 
-  it('does not grant credits for a recovered payment that is not a renewal', async () => {
+  it('grants nothing for the first invoice', async () => {
     const { prisma, billingService, deliver } = setup();
+    const initial = invoiceEvent('initial', '2026-11-01T00:00:00.000Z');
 
+    await deliver(initial);
     await deliver({
-      ...invoiceEvent('updated', '2026-12-01T00:00:00.000Z'),
-      meta: {
-        event_name: 'subscription_payment_recovered',
-        custom_data: { auth0_user_id: USER_ID },
-      },
+      ...initial,
+      meta: { ...initial.meta, event_name: 'subscription_payment_recovered' },
     });
 
+    expect(billingService.addBalance).not.toHaveBeenCalled();
     expect(billingService.renewSubscriptionCredits).not.toHaveBeenCalled();
-    // The subscription still returns to ACTIVE
+    // A recovered payment still returns the subscription to ACTIVE
     expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
       where: { subscription_id: SUBSCRIPTION_ID },
       data: { status: 'ACTIVE' },
@@ -860,6 +809,209 @@ describe('LemonSqueezyWebhookController subscription credits', () => {
       expect.objectContaining({ lemonSqueezySubscriptionId: SUBSCRIPTION_ID }),
     );
     expect(billingService.renewSubscriptionCredits).not.toHaveBeenCalled();
+  });
+});
+
+describe('LemonSqueezyWebhookController plan change payments', () => {
+  const CREATED_AT = '2026-11-13T10:00:00.000Z';
+  type Amounts = { total_usd: number; tax_usd: number };
+  const planChange = (
+    amounts?: Amounts,
+    name = 'subscription_payment_success',
+    createdAt = CREATED_AT,
+    updatedAt = createdAt,
+  ) => {
+    const base = invoiceEvent('updated', createdAt, amounts);
+    return {
+      ...base,
+      meta: { ...base.meta, event_name: name },
+      data: {
+        ...base.data,
+        attributes: { ...base.data.attributes, updated_at: updatedAt },
+      },
+    };
+  };
+  const onPremium = (prisma: ReturnType<typeof setup>['prisma']) =>
+    prisma.subscription.findFirst.mockResolvedValue({
+      subscription_id: SUBSCRIPTION_ID,
+      auth0_user_id: USER_ID,
+      plan_id: PREMIUM_VARIANT,
+      tier: 'PREMIUM',
+    });
+  // The ledger keeps one grant per key, like the real addBalance
+  const keepLedger = (
+    billingService: ReturnType<typeof setup>['billingService'],
+  ) => {
+    const granted = new Map<string, number>();
+    billingService.addBalance.mockImplementation(
+      (_userId: string, cents: number, meta: { idempotencyKey: string }) => {
+        const created = !granted.has(meta.idempotencyKey);
+        if (created) granted.set(meta.idempotencyKey, cents);
+        return Promise.resolve({ created });
+      },
+    );
+    return granted;
+  };
+
+  it('adds the credits that 1000 cents buy on PREMIUM, without resetting the balance', async () => {
+    const { prisma, billingService, deliver } = setup();
+    onPremium(prisma);
+
+    await deliver(planChange());
+
+    expect(billingService.addBalance).toHaveBeenCalledTimes(1);
+    expect(billingService.addBalance).toHaveBeenCalledWith(
+      USER_ID,
+      1100,
+      expect.objectContaining({
+        lemonSqueezySubscriptionId: SUBSCRIPTION_ID,
+        idempotencyKey: `subscription:${SUBSCRIPTION_ID}:monthly:${CREATED_AT}`,
+      }),
+    );
+    expect(billingService.renewSubscriptionCredits).not.toHaveBeenCalled();
+    // Only a renewal moves the period start
+    expect(prisma.subscription.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('leaves the tax out of what the credits are computed from', async () => {
+    const { prisma, billingService, deliver } = setup();
+    onPremium(prisma);
+
+    await deliver(planChange({ total_usd: 1210, tax_usd: 210 }));
+
+    expect(billingService.addBalance.mock.calls[0][1]).toBe(1100);
+  });
+
+  it('uses the plan the subscription is on now', async () => {
+    const { billingService, deliver } = setup();
+
+    // The default row is on BASIC: 1000 cents buy 1000 of its 1000 credits
+    await deliver(planChange());
+
+    expect(billingService.addBalance.mock.calls[0][1]).toBe(1000);
+  });
+
+  it('grants nothing for a zero or negative amount', async () => {
+    const { prisma, billingService, deliver } = setup();
+    onPremium(prisma);
+
+    await deliver(planChange({ total_usd: 0, tax_usd: 0 }));
+    await deliver(
+      planChange(
+        { total_usd: 100, tax_usd: 200 },
+        'subscription_payment_success',
+        '2026-11-14T10:00:00.000Z',
+      ),
+    );
+
+    expect(billingService.addBalance).not.toHaveBeenCalled();
+  });
+
+  it('grants one invoice once when it is delivered again', async () => {
+    const { prisma, billingService, deliver } = setup();
+    onPremium(prisma);
+    const granted = keepLedger(billingService);
+
+    // Two events for the same invoice (updated_at differs, so both run)
+    await deliver(planChange());
+    await deliver(
+      planChange(
+        undefined,
+        'subscription_payment_success',
+        CREATED_AT,
+        '2026-11-13T10:05:00.000Z',
+      ),
+    );
+
+    expect(billingService.addBalance).toHaveBeenCalledTimes(2);
+    expect(granted.size).toBe(1);
+  });
+
+  it('grants a second plan change in the same period separately', async () => {
+    const { prisma, billingService, deliver } = setup();
+    onPremium(prisma);
+    const granted = keepLedger(billingService);
+
+    await deliver(planChange());
+    await deliver(
+      planChange(
+        undefined,
+        'subscription_payment_success',
+        '2026-11-20T10:00:00.000Z',
+      ),
+    );
+
+    expect(granted.size).toBe(2);
+  });
+
+  it('grants the credits when a failed plan change payment is recovered', async () => {
+    const { prisma, billingService, deliver } = setup();
+    onPremium(prisma);
+
+    await deliver(planChange(undefined, 'subscription_payment_recovered'));
+
+    expect(billingService.addBalance).toHaveBeenCalledWith(
+      USER_ID,
+      1100,
+      expect.objectContaining({
+        idempotencyKey: `subscription:${SUBSCRIPTION_ID}:monthly:${CREATED_AT}`,
+      }),
+    );
+    expect(billingService.renewSubscriptionCredits).not.toHaveBeenCalled();
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+      where: { subscription_id: SUBSCRIPTION_ID },
+      data: { status: 'ACTIVE' },
+    });
+  });
+
+  it('grants a recovered plan change once when its payment succeeded before', async () => {
+    const { prisma, billingService, deliver } = setup();
+    onPremium(prisma);
+    const granted = keepLedger(billingService);
+
+    await deliver(planChange());
+    await deliver(planChange(undefined, 'subscription_payment_recovered'));
+
+    expect(granted.size).toBe(1);
+  });
+
+  it('takes back exactly the credits the invoice granted when it is refunded', async () => {
+    const { prisma, billingService, deliver } = setup();
+    onPremium(prisma);
+    const granted = keepLedger(billingService);
+    // The row a refund looks up by type, subscription and key
+    prisma.transaction.findFirst.mockImplementation(
+      ({
+        where,
+      }: {
+        where: {
+          type: string;
+          subscription_id: string;
+          idempotency_key: string;
+        };
+      }) => {
+        const cents = granted.get(where.idempotency_key);
+        return Promise.resolve(
+          where.type === 'SUBSCRIPTION_CREDIT' &&
+            where.subscription_id === SUBSCRIPTION_ID &&
+            cents !== undefined
+            ? { amount_cents: new Decimal(cents) }
+            : null,
+        );
+      },
+    );
+
+    await deliver(planChange());
+    await deliver(
+      invoiceRefundEvent(1000, '2026-11-13T12:00:00.000Z', {
+        billing_reason: 'updated',
+        created_at: CREATED_AT,
+        total: 1000,
+      }),
+    );
+
+    const refund = billingService.refundBalance.mock.calls[0][1];
+    expect(refund.targetCents.toString()).toBe('1100');
   });
 });
 

@@ -18,7 +18,6 @@ import {
   BillingService,
   type CumulativeRefund,
 } from '../billing/billing.service';
-import { SubscriptionService } from '../subscription/subscription.service';
 import { PrismaService } from '../database/prisma.service';
 import type {
   LemonSqueezyWebhookEvent,
@@ -55,7 +54,6 @@ export class LemonSqueezyWebhookController {
   constructor(
     private readonly lemonSqueezyService: LemonSqueezyService,
     private readonly billingService: BillingService,
-    private readonly subscriptionService: SubscriptionService,
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
   ) {}
@@ -673,8 +671,8 @@ export class LemonSqueezyWebhookController {
 
   /**
    * Handle subscription_updated webhook event
-   * Updates subscription record with new status, plan, or renewal dates
-   * Handles tier changes with prorated credits
+   * Updates subscription record with new status, plan, or renewal dates.
+   * A plan change grants no credits here: the payment of its invoice does.
    */
   private async handleSubscriptionUpdated(
     event: SubscriptionUpdatedEvent,
@@ -774,20 +772,6 @@ export class LemonSqueezyWebhookController {
     } else if (!cancelled && existingSubscription.cancel_at_period_end) {
       // A scheduled cancellation has been removed (reactivation)
       updateData.canceled_at = null;
-    }
-
-    // Grant the upgrade credits before the new tier is written: the stored
-    // tier is what tells a retry that the change was handled, and the grant
-    // is keyed, so a retry after a failed grant must still find the old tier.
-    if (newTier !== oldTier) {
-      await this.subscriptionService.handleTierChange(
-        existingSubscription.auth0_user_id,
-        subscriptionId,
-        oldTier,
-        newTier,
-        variantConfig.creditsCents,
-        existingSubscription.current_period_start,
-      );
     }
 
     // Update subscription record
@@ -915,13 +899,16 @@ export class LemonSqueezyWebhookController {
       `Processing subscription_payment_success: Subscription ${invoiceSubscriptionId}`,
     );
 
-    // The first invoice's credits are granted by subscription_created, and a plan
-    // change's by SubscriptionService.handleTierChange. Only a renewal starts a
-    // new period.
-    if (billingReason === 'initial' || billingReason === 'updated') {
+    // The first invoice's credits are granted by subscription_created. A plan
+    // change's invoice adds credits for what was paid and starts no period.
+    if (billingReason === 'initial') {
       this.logger.log(
-        `Invoice for subscription ${invoiceSubscriptionId} is not a renewal (${billingReason}), credits are granted elsewhere`,
+        `Invoice for subscription ${invoiceSubscriptionId} is the first one, its credits are granted by subscription_created`,
       );
+      return;
+    }
+    if (billingReason === 'updated') {
+      await this.grantPlanChangeCredits(event);
       return;
     }
 
@@ -999,9 +986,80 @@ export class LemonSqueezyWebhookController {
   }
 
   /**
-   * A renewal opens a new billing period. Its start is part of the key of an
-   * upgrade grant, so an upgrade in a later period is granted again. An older
-   * invoice delivered late never moves the start back.
+   * Credits for the invoice of a plan change (an upgrade charged at once): the
+   * share of the plan's credits that the amount paid, tax excluded, buys. They
+   * are added on top of the balance, a renewal's reset is not repeated. The
+   * grant is keyed by the invoice the way a renewal's is, which is the key a
+   * refund of this invoice reads to find what to take back.
+   */
+  private async grantPlanChangeCredits(
+    event: SubscriptionPaymentSuccessEvent,
+  ): Promise<void> {
+    const { subscription_id, created_at, total_usd, tax_usd } =
+      event.data.attributes;
+    const subscriptionId = subscription_id.toString();
+
+    const subscription = await this.prisma.subscription.findFirst({
+      where: { subscription_id: subscriptionId },
+    });
+    if (!subscription) {
+      throw new Error(`Subscription ${subscriptionId} not found in database`);
+    }
+
+    const config =
+      this.configService.get<LemonSqueezyConfiguration>('lemonSqueezy');
+    if (!config) {
+      throw new Error('Lemon Squeezy configuration not found');
+    }
+    const variantConfig = config.subscriptionVariants.find(
+      (v) => v.variantId === subscription.plan_id,
+    );
+    if (!variantConfig) {
+      throw new Error(
+        `Unknown subscription variant ID: ${subscription.plan_id}`,
+      );
+    }
+
+    const credits = Math.round(
+      ((total_usd - tax_usd) * variantConfig.creditsCents) /
+        (variantConfig.price * 100),
+    );
+    if (!(credits > 0)) {
+      this.logger.log(
+        `Plan change invoice for subscription ${subscriptionId} grants no credits (paid ${total_usd - tax_usd} cents)`,
+      );
+      return;
+    }
+
+    const invoiceCreatedAt = new Date(created_at);
+    const result = await this.billingService.addBalance(
+      subscription.auth0_user_id,
+      credits,
+      {
+        description: `Plan change payment - ${variantConfig.tier} - ${invoiceCreatedAt.toISOString()}`,
+        lemonSqueezySubscriptionId: subscriptionId,
+        idempotencyKey: IdempotencyHelper.forSubscription(
+          subscriptionId,
+          'monthly',
+          invoiceCreatedAt,
+        ),
+      },
+    );
+
+    if (result.created) {
+      this.logger.log(
+        `Added ${credits} cents for the plan change payment of subscription ${subscriptionId}`,
+      );
+    } else {
+      this.logger.log(
+        `Plan change credits for ${invoiceCreatedAt.toISOString()} already granted (idempotent)`,
+      );
+    }
+  }
+
+  /**
+   * A renewal opens a new billing period. An older invoice delivered late
+   * never moves the start back.
    */
   private async recordPeriodStart(
     subscriptionId: string,
@@ -1249,11 +1307,16 @@ export class LemonSqueezyWebhookController {
       },
     });
 
-    // Same as payment_success: only a renewal starts a new period
-    if (billingReason === 'initial' || billingReason === 'updated') {
+    // Same as payment_success: only a renewal starts a new period, and a plan
+    // change's invoice adds credits for what was paid
+    if (billingReason === 'initial') {
       this.logger.log(
-        `Recovered invoice for subscription ${invoiceSubscriptionId} is not a renewal (${billingReason}), credits are granted elsewhere`,
+        `Recovered invoice for subscription ${invoiceSubscriptionId} is the first one, its credits are granted by subscription_created`,
       );
+      return;
+    }
+    if (billingReason === 'updated') {
+      await this.grantPlanChangeCredits(event);
       return;
     }
 

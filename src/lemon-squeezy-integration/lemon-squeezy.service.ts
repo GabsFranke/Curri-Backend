@@ -194,11 +194,13 @@ export class LemonSqueezyService {
   }
 
   /**
-   * Update subscription plan (upgrade/downgrade)
+   * Update subscription plan. An upgrade charges the prorated difference now;
+   * a downgrade charges and refunds nothing, the new price starts at renewal.
    */
   async updateSubscriptionPlan(
     subscriptionId: string,
     newVariantId: string,
+    isUpgrade: boolean,
   ): Promise<unknown> {
     try {
       this.logger.log(
@@ -208,6 +210,9 @@ export class LemonSqueezyService {
       const response = await this.retryWithBackoff(async () => {
         return await updateSubscription(subscriptionId, {
           variantId: parseInt(newVariantId, 10),
+          ...(isUpgrade
+            ? { invoiceImmediately: true }
+            : { disableProrations: true }),
         });
       });
 

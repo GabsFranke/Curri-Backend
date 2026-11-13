@@ -2,7 +2,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { SubscriptionService } from './subscription.service';
 import { PrismaService } from '../database/prisma.service';
-import { BillingService } from '../billing/billing.service';
 import { SubscriptionTier } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/client';
 
@@ -104,10 +103,6 @@ describe('SubscriptionService', () => {
     },
   };
 
-  const mockBillingService = {
-    addBalance: jest.fn().mockResolvedValue({ created: true }),
-  };
-
   const mockConfigService = {
     get: jest.fn((key: string) => {
       if (key === 'subscription') {
@@ -133,10 +128,6 @@ describe('SubscriptionService', () => {
         {
           provide: ConfigService,
           useValue: mockConfigService,
-        },
-        {
-          provide: BillingService,
-          useValue: mockBillingService,
         },
       ],
     }).compile();
@@ -322,93 +313,6 @@ describe('SubscriptionService', () => {
       const result = await service.getUserSubscriptions('auth0|123456');
 
       expect(result).toEqual([]);
-    });
-  });
-
-  describe('handleTierChange', () => {
-    const periodStart = new Date('2026-11-01T00:00:00.000Z');
-    const nextPeriodStart = new Date('2026-12-01T00:00:00.000Z');
-
-    it('grants the new tier credits on an upgrade, keyed by subscription, tiers and period', async () => {
-      await service.handleTierChange(
-        'auth0|1',
-        'sub-1',
-        'BASIC',
-        'PRO',
-        2500,
-        periodStart,
-      );
-
-      expect(mockBillingService.addBalance).toHaveBeenCalledWith(
-        'auth0|1',
-        2500,
-        expect.objectContaining({
-          description:
-            'Subscription upgrade to PRO - Prorated credits - 2026-11-01T00:00:00.000Z',
-          lemonSqueezySubscriptionId: 'sub-1',
-          idempotencyKey:
-            'subscription:sub-1:tier_change:BASIC:PRO:2026-11-01T00:00:00.000Z',
-        }),
-      );
-    });
-
-    it('keys an upgrade to the same tier in a later period differently', async () => {
-      await service.handleTierChange(
-        'auth0|1',
-        'sub-1',
-        'BASIC',
-        'PRO',
-        2500,
-        periodStart,
-      );
-      await service.handleTierChange(
-        'auth0|1',
-        'sub-1',
-        'BASIC',
-        'PRO',
-        2500,
-        nextPeriodStart,
-      );
-      await service.handleTierChange(
-        'auth0|1',
-        'sub-1',
-        'BASIC',
-        'PRO',
-        2500,
-        periodStart,
-      );
-
-      const calls = mockBillingService.addBalance.mock.calls as [
-        string,
-        number,
-        { idempotencyKey: string; description: string },
-      ][];
-      expect(calls[0][2].idempotencyKey).not.toBe(calls[1][2].idempotencyKey);
-      expect(calls[0][2].description).not.toBe(calls[1][2].description);
-      // The same period gives the same key and description again
-      expect(calls[2][2].idempotencyKey).toBe(calls[0][2].idempotencyKey);
-      expect(calls[2][2].description).toBe(calls[0][2].description);
-    });
-
-    it('grants nothing on a downgrade or an unchanged tier', async () => {
-      await service.handleTierChange(
-        'auth0|1',
-        'sub-1',
-        'PRO',
-        'BASIC',
-        300,
-        periodStart,
-      );
-      await service.handleTierChange(
-        'auth0|1',
-        'sub-1',
-        'BASIC',
-        'BASIC',
-        300,
-        periodStart,
-      );
-
-      expect(mockBillingService.addBalance).not.toHaveBeenCalled();
     });
   });
 });

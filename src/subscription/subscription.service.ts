@@ -1,8 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
-import { BillingService } from '../billing/billing.service';
-import { IdempotencyHelper } from '../common/utils/idempotency.helper';
 import { Subscription, SubscriptionTier } from '@prisma/client';
 import {
   LemonSqueezyConfiguration,
@@ -17,7 +15,6 @@ export class SubscriptionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
-    private readonly billingService: BillingService,
   ) {}
 
   /**
@@ -199,77 +196,6 @@ export class SubscriptionService {
         error,
       );
       throw error;
-    }
-  }
-
-  /**
-   * Handle a tier change (upgrade or downgrade). An upgrade grants the new
-   * tier's credits once per billing period: the key names the subscription,
-   * the two tiers and the period start, so the in-app plan change and the
-   * Lemon Squeezy webhook for it cannot both grant, while a later period's
-   * upgrade to the same tier does grant.
-   */
-  async handleTierChange(
-    auth0UserId: string,
-    subscriptionId: string,
-    oldTier: SubscriptionTier,
-    newTier: SubscriptionTier,
-    newCreditsCents: number,
-    periodStart: Date,
-  ): Promise<void> {
-    const tierOrder: SubscriptionTier[] = [
-      SubscriptionTier.FREE,
-      SubscriptionTier.BASIC,
-      SubscriptionTier.STANDARD,
-      SubscriptionTier.PREMIUM,
-      SubscriptionTier.PRO,
-    ];
-
-    const oldTierIndex = tierOrder.indexOf(oldTier);
-    const newTierIndex = tierOrder.indexOf(newTier);
-
-    if (newTierIndex > oldTierIndex) {
-      // Upgrade - add prorated credits immediately
-      if (newCreditsCents > 0) {
-        // Generate idempotency key for tier change
-        const idempotencyKey = IdempotencyHelper.forTierChange(
-          subscriptionId,
-          oldTier,
-          newTier,
-          periodStart,
-        );
-
-        this.logger.log(
-          `Adding ${newCreditsCents} cents for upgrade with idempotency key ${idempotencyKey}`,
-        );
-
-        // For simplicity, add full month's credits on upgrade
-        // In production, you might want to calculate prorated amount
-        const result = await this.billingService.addBalance(
-          auth0UserId,
-          newCreditsCents,
-          {
-            description: `Subscription upgrade to ${newTier} - Prorated credits - ${periodStart.toISOString()}`,
-            lemonSqueezySubscriptionId: subscriptionId,
-            idempotencyKey,
-          },
-        );
-
-        if (result.created) {
-          this.logger.log(
-            `Added ${newCreditsCents} cents for upgrade to ${newTier}`,
-          );
-        } else {
-          this.logger.log(
-            `Upgrade credits for ${oldTier} to ${newTier} already granted (idempotent)`,
-          );
-        }
-      }
-    } else if (newTierIndex < oldTierIndex) {
-      // Downgrade - don't remove existing balance
-      this.logger.log(
-        `Subscription downgraded to ${newTier}, user keeps existing balance`,
-      );
     }
   }
 

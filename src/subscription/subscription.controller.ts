@@ -13,9 +13,18 @@ import {
 import { SubscriptionService } from './subscription.service';
 import { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
 import { IsString, IsNotEmpty } from 'class-validator';
+import { SubscriptionTier } from '@prisma/client';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
 import { Public } from '../common/decorators/public.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+
+const TIER_ORDER: SubscriptionTier[] = [
+  SubscriptionTier.FREE,
+  SubscriptionTier.BASIC,
+  SubscriptionTier.STANDARD,
+  SubscriptionTier.PREMIUM,
+  SubscriptionTier.PRO,
+];
 
 class CreateSubscriptionCheckoutDto {
   @IsString()
@@ -264,25 +273,21 @@ Action Required: Monitor for repeated failures`,
       throw new BadRequestException('Invalid variant ID');
     }
 
+    // An upgrade is charged now (prorated difference) and its credits arrive
+    // with the payment webhook. A downgrade charges and refunds nothing.
+    const isUpgrade =
+      TIER_ORDER.indexOf(newTierConfig.tier) >
+      TIER_ORDER.indexOf(subscription.tier);
+
     // Update Lemon Squeezy (source of truth)
     await this.lemonSqueezyService.updateSubscriptionPlan(
       subscription.subscription_id,
       dto.newVariantId,
+      isUpgrade,
     );
 
-    // Update local DB immediately (don't wait for webhook). The upgrade credits
-    // are granted first and the tier is written only after the grant succeeded.
-    // If the grant fails the stored tier stays, so the webhook still sees the
-    // change and grants it then; the key stops a double grant.
+    // Update local DB immediately (don't wait for webhook)
     try {
-      await this.subscriptionService.handleTierChange(
-        auth0UserId,
-        subscription.subscription_id,
-        subscription.tier,
-        newTierConfig.tier,
-        newTierConfig.totalCreditsCents,
-        subscription.current_period_start,
-      );
       await this.subscriptionService.updateSubscription(
         subscription.subscription_id,
         {
@@ -291,7 +296,7 @@ Action Required: Monitor for repeated failures`,
         },
       );
     } catch (dbError) {
-      // Critical: Lemon Squeezy succeeded but the grant or the DB update failed
+      // Critical: Lemon Squeezy succeeded but the DB update failed
       this.logCriticalSyncFailure(
         'update_plan',
         subscription.subscription_id,
