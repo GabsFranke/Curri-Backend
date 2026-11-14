@@ -3,6 +3,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaService } from '../../database/prisma.service';
 import { parseStoredPersona } from '../sample-cv/template-persona';
+import {
+  loadSeedTranslations,
+  type SeedTranslations,
+} from '../../../prisma/seed_data/load-seed-folder';
 import { TemplateCheckService } from '../template-check.service';
 import { formatCheckReport } from '../template-check.util';
 import { TemplatePreviewService } from '../template-preview.service';
@@ -39,7 +43,9 @@ import { TryTemplateModule } from './try-template.module';
  * sections/<key>.hbs|.css, and may hold scene.js (a 3D template's three.js
  * scene, saved through the same scene check as Curri's) and persona.json (the template's sample
  * persona) with persona.webp (its photo, for a persona.json with a
- * photo_source). With a persona.json a pass also renders the template's own
+ * photo_source), and i18n/<lang>.json (the description and a written persona's
+ * cv in another site language, checked as the seed reads them and written to the
+ * seed folder). With a persona.json a pass also renders the template's own
  * sample: persona-1.png, persona-2.png and on. The last line printed is
  * TRY_RESULT {json}. Exit 0 on a pass, 1 on a failure or refusal, 2 on a usage
  * error.
@@ -151,6 +157,22 @@ async function run(
         return;
       }
     }
+    // The translations are checked against the persona as stored, the way the seed reads them
+    let translations: SeedTranslations;
+    try {
+      const { sample_persona } = await prisma.template.findUniqueOrThrow({
+        where: { id: row.id },
+        select: { sample_persona: true },
+      });
+      translations = loadSeedTranslations(
+        args.folder,
+        parseStoredPersona(sample_persona),
+      );
+    } catch (error) {
+      console.error(`i18n was refused:\n${errorText(error)}`);
+      await prisma.template.delete({ where: { id: row.id } });
+      return;
+    }
     result.id = row.id;
 
     await prisma.templateStyleRelation.createMany({
@@ -210,6 +232,7 @@ async function run(
       sectionCss: stored.section_css as Record<string, string>,
       sceneJs: stored.scene_js,
       samplePersona: parseStoredPersona(stored.sample_persona),
+      translations,
     });
     result.pages = pages;
     result.passed = true;
