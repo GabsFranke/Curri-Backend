@@ -135,7 +135,9 @@ describe('TemplatePreviewService', () => {
         expect.objectContaining({ desiredWidth: 1200, partial: [1, 2] }),
       );
       expect(pdfGenerationService.generatePdf).toHaveBeenCalledTimes(1);
-      expect(templatesService.sampleCv).toHaveBeenCalledWith('tpl');
+      expect(templatesService.sampleCv).toHaveBeenCalledWith('tpl', {
+        locale: undefined,
+      });
       expect(handlebarsService.compile.mock.calls[0][1]).toBe(SAMPLE_CV);
       const [id, images, previous] =
         templatesService.storePageImages.mock.calls[0];

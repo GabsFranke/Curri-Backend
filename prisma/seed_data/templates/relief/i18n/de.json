@@ -1,0 +1,3 @@
+{
+  "description": "Ein schlichter, ATS-freundlicher Lebenslauf. Weiße Seite, fast schwarzer Text, eine einzige Spalte in der Reihenfolge, in der ein Parser sie liest: Name, Kontaktdaten, Zusammenfassung, Berufserfahrung, Ausbildung, Skills, dann der Rest. Keine Bilder, keine Linien, keine Trenner, keine Icons: Daten stehen als Wörter, ein Ort folgt nach einem Komma auf sein Unternehmen, und die Listen nutzen einfache Aufzählungspunkte. Passt zu jeder Rolle, in der der Lebenslauf einen Parser passieren muss."
+}

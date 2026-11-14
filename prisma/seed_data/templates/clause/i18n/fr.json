@@ -1,0 +1,234 @@
+{
+  "description": "Pour les solicitors, barristers et juristes du Royaume-Uni : un CV serif traditionnel composé comme un contrat, où chaque section est une clause numérotée, chaque poste une sous-clause et les réalisations des paragraphes lettrés.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Harriet Ashworth",
+        "target_job_title": "Collaboratrice senior en contentieux commercial (10 ans de qualification)",
+        "email": "harriet.ashworth@email.com",
+        "phone": "+44 7700 900418",
+        "address": "London, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/harriet-ashworth"
+          }
+        ]
+      },
+      "summary": "Solicitor d'Angleterre et du pays de Galles (admise en 2016), spécialisée dans les litiges commerciaux et bancaires de forte valeur devant la High Court et en arbitrage LCIA et CCI. Je conduis les dossiers au quotidien, de la phase précontentieuse jusqu'au procès, j'encadre des équipes pouvant compter jusqu'à six collaborateurs et stagiaires, et je suis l'interlocutrice de premier niveau des établissements financiers et des entreprises clientes.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Collaboratrice senior, contentieux commercial",
+          "company_name": "Fenwick Hale LLP",
+          "location": "London",
+          "start_date": "2021-09",
+          "end_date": "present",
+          "description": "Équipe de contentieux commercial de 40 juristes dans un cabinet du top 30 britannique, qui intervient surtout pour des banques, des assureurs et des sociétés cotées.",
+          "highlights": [
+            "Conduite d'une action de 120 M£ devant la Commercial Court pour un prêteur contre les garants d'un ancien emprunteur, de la communication des pièces à un procès de six semaines en passant par l'expertise ; jugement entièrement favorable au client, confirmé en appel",
+            "Direction de la défense dans un arbitrage LCIA portant sur un complément de prix de 45 M£ lié à une cession d'actions, réglé à l'amiable après l'audience probatoire pour moins d'un tiers de la somme réclamée",
+            "Conseil à une banque de détail sur son exposition à un groupe de 300 réclamations pour vente abusive et conception du processus de tri désormais utilisé sur l'ensemble du portefeuille",
+            "Encadrement de trois collaborateurs et de deux stagiaires ; animation de la formation de l'équipe à la communication des pièces et à l'e-disclosure pour les nouveaux arrivants"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Collaboratrice, règlement des différends",
+          "company_name": "Pemberton Clarke",
+          "location": "Manchester",
+          "start_date": "2016-09",
+          "end_date": "2021-08",
+          "description": "Collaboratrice en contentieux dans un cabinet national, en charge de litiges contractuels, de responsabilité professionnelle et de fraude de 1 à 30 M£.",
+          "highlights": [
+            "Obtention en 48 heures d'une ordonnance de gel mondial des avoirs et d'une ordonnance de perquisition pour un client industriel victime d'une fraude de 6,2 M£ commise par un ancien dirigeant",
+            "Gestion de 25 dossiers de responsabilité professionnelle contre des experts évaluateurs et des comptables pour un assureur de responsabilité civile professionnelle",
+            "Rédaction d'assignations, de témoignages écrits et de skeleton arguments pour les audiences devant les Business and Property Courts"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Avocate stagiaire",
+          "company_name": "Pemberton Clarke",
+          "location": "Manchester",
+          "start_date": "2014-09",
+          "end_date": "2016-08",
+          "description": "Postes en contentieux commercial, banque et finance, immobilier et droit du travail, dont un détachement de trois mois chez un client, une société de crédit immobilier régionale.",
+          "highlights": [
+            "Poste en contentieux commercial : préparation des dossiers de plaidoirie et présence à un procès de dix jours devant la Technology and Construction Court",
+            "Poste en banque : relecture des documents de crédit et de sûreté d'un refinancement de 40 M£",
+            "Poste en droit du travail : conduite de deux procédures devant le tribunal du travail jusqu'à l'audience finale, sous supervision"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Juriste assistante en contentieux",
+          "company_name": "Bracewell Stone Solicitors",
+          "location": "Leeds",
+          "start_date": "2013-06",
+          "end_date": "2014-08",
+          "description": "Juriste assistante dans une équipe de six juristes en contentieux commercial, en parallèle de la Legal Practice Course.",
+          "highlights": [
+            "Gestion de la communication des pièces d'un litige entre actionnaires de 3 M£, avec revue et codage de 18 000 documents",
+            "Rédaction des premières versions de lettres préalables à l'action, de chronologies et de listes de pièces"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "The University of Law, Manchester",
+          "degree_name": "Legal Practice Course",
+          "field_of_study": "",
+          "start_date": "2013-09",
+          "end_date": "2014-06",
+          "gpa": "Distinction",
+          "description": "Options en contentieux commercial avancé, en banque et en acquisitions privées."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "University of Leeds",
+          "degree_name": "LLB",
+          "field_of_study": "Droit",
+          "start_date": "2010-09",
+          "end_date": "2013-06",
+          "gpa": "First Class Honours",
+          "description": "Mémoire sur les recours en cas de manquement des dirigeants de société à leur devoir fiduciaire. Capitaine de l'association de plaidoirie fictive."
+        },
+        {
+          "id": "edu-3",
+          "institution_name": "King Edward VII School, Sheffield",
+          "degree_name": "A levels (baccalauréat britannique)",
+          "field_of_study": "Histoire, littérature anglaise, économie",
+          "start_date": "2008-09",
+          "end_date": "2010-06",
+          "gpa": "A*, A, A",
+          "description": ""
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Projet pilote de financement de contentieux",
+          "role": "Responsable côté collaborateurs",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-03",
+          "end_date": "2024-02",
+          "description": "Mise en place du premier panel de financeurs tiers de contentieux du cabinet et d'un processus standard pour évaluer quelles réclamations de clients pouvaient être financées.",
+          "technologies_used": [
+            "Relativity",
+            "Practical Law",
+            "Lexis+"
+          ],
+          "highlights": [
+            "Négociation des conditions-cadres avec quatre financeurs",
+            "Trois actions financées engagées dès la première année"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Pratique contentieuse devant les Business and Property Courts et en arbitrage international, avec une spécialité pour les clients prêteurs, assureurs et sociétés cotées.",
+        "categorized": [
+          {
+            "category_name": "Domaines de pratique",
+            "skill_list": [
+              "Contentieux devant la Commercial Court et la Chancery",
+              "Litiges bancaires et financiers",
+              "Arbitrage international (LCIA, CCI)",
+              "Fraude civile et recouvrement d'actifs"
+            ]
+          },
+          {
+            "category_name": "Procédure",
+            "skill_list": [
+              "Injonctions provisoires",
+              "Communication des pièces et e-disclosure",
+              "Preuve par expertise",
+              "Budgétisation des frais de procédure"
+            ]
+          },
+          {
+            "category_name": "Clients et équipe",
+            "skill_list": [
+              "Gestion de la relation avec les clients clés",
+              "Budgets et estimations d'honoraires",
+              "Encadrement de collaborateurs et de stagiaires",
+              "Développement commercial"
+            ]
+          },
+          {
+            "category_name": "Systèmes",
+            "skill_list": [
+              "Relativity",
+              "iManage",
+              "Practical Law",
+              "Westlaw UK"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Admise comme Solicitor d'Angleterre et du pays de Galles",
+          "issuing_organization": "Solicitors Regulation Authority",
+          "credential_id": "SRA 612487",
+          "credential_url": "",
+          "date_obtained": "2016-09",
+          "expiration_date": ""
+        },
+        {
+          "id": "cert-2",
+          "name": "Higher Rights of Audience (procédure civile)",
+          "issuing_organization": "Solicitors Regulation Authority",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2020-05",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Rising Star, contentieux commercial",
+          "awarding_body": "The Legal 500 UK",
+          "date_awarded": "2024-10",
+          "description": "Distinguée pour son travail en contentieux bancaire à Londres."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Les ordonnances de gel des avoirs après les dernières orientations de la Court of Appeal",
+          "publisher_or_conference": "New Law Journal",
+          "publication_date": "2023-06",
+          "url": "",
+          "description": "Note pratique sur l'engagement de réparation du préjudice et sur l'obligation de divulgation complète et franche."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Islington Law Centre",
+          "role": "Conseillère bénévole",
+          "cause": "Accès à la justice",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Permanence mensuelle en soirée offrant des conseils gratuits sur le logement et les dettes de consommation.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Anglais",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Français",
+          "proficiency": "Maîtrise professionnelle"
+        }
+      ]
+    }
+  }
+}

@@ -274,8 +274,8 @@ model ProcessedLemonSqueezyEvent {
 }
 
 model Transaction {
-  id            String  @id @default(uuid())
-  auth0_user_id String  @map("auth0_user_id")
+  id            String @id @default(uuid())
+  auth0_user_id String @map("auth0_user_id")
 
   // Transaction details
   type                TransactionType
@@ -383,14 +383,19 @@ model Template {
   scene_js String? @map("scene_js") @db.Text
 
   // The sample persona its previews show (a built-in id, or a written CV with a borrowed or its own photo); null keeps the computed pick
-  sample_persona Json? @map("sample_persona")
+  sample_persona              Json? @map("sample_persona")
+  // The description and the sample persona in other site locales, keyed by locale ({ "es": ... }): seeded templates have them; a missing locale shows the English
+  description_translations    Json? @map("description_translations")
+  sample_persona_translations Json? @map("sample_persona_translations")
 
-  preview_image_url String?  @map("preview_image_url") @db.Text
+  preview_image_url  String?  @map("preview_image_url") @db.Text
   // Storage keys of the large preview's page images (a JSON array, the first two pages); null until generated
-  preview_pages     Json?    @map("preview_pages")
-  is_public         Boolean  @default(false) @map("is_public")
-  created_at        DateTime @default(now()) @map("created_at")
-  updated_at        DateTime @updatedAt @map("updated_at")
+  preview_pages      Json?    @map("preview_pages")
+  // The card image and page images of other locales, keyed by locale ({ "es": { "card": key, "pages": [keys] } }); a missing locale shows the English ones
+  localized_previews Json?    @map("localized_previews")
+  is_public          Boolean  @default(false) @map("is_public")
+  created_at         DateTime @default(now()) @map("created_at")
+  updated_at         DateTime @updatedAt @map("updated_at")
 
   // Last template check (does it show and edit every CV field), stored apart from updated_at
   check_report   Json?     @map("check_report")
@@ -1066,22 +1071,28 @@ model BackgroundLease {
 
 /// A public blog post, published through the key-protected blog API.
 model BlogPost {
-  id               String    @id @default(uuid())
-  slug             String    @unique
+  id               String     @id @default(uuid())
+  slug             String // shared by a post and its translations; unique with the language
+  language         String     @default("en") // a site locale (en, es, pt, fr, de, it)
+  original_id      String?    @map("original_id") // the English post this one translates; null for an original
+  original         BlogPost?  @relation("BlogTranslations", fields: [original_id], references: [id], onDelete: Cascade)
+  translations     BlogPost[] @relation("BlogTranslations")
   title            String
   description      String // meta description
-  excerpt          String    @db.Text
-  body_markdown    String    @map("body_markdown") @db.Text // image references point at /blog/images/<slug>/<file>
-  cover_image_file String?   @map("cover_image_file") // file_name of one of its images; null = no cover
-  report_markdown  String?   @map("report_markdown") @db.Text // the agent's report on it (POST .../report), read back by GET /blog/reports
-  reported_at      DateTime? @map("reported_at")
-  published_at     DateTime  @default(now()) @map("published_at")
-  created_at       DateTime  @default(now()) @map("created_at")
-  updated_at       DateTime  @updatedAt @map("updated_at")
+  excerpt          String     @db.Text
+  body_markdown    String     @map("body_markdown") @db.Text // image references point at /blog/images/<slug>/<file>
+  cover_image_file String?    @map("cover_image_file") // file_name of one of its images; null = no cover
+  report_markdown  String?    @map("report_markdown") @db.Text // the agent's report on it (POST .../report), read back by GET /blog/reports
+  reported_at      DateTime?  @map("reported_at")
+  published_at     DateTime   @default(now()) @map("published_at")
+  created_at       DateTime   @default(now()) @map("created_at")
+  updated_at       DateTime   @updatedAt @map("updated_at")
 
   images BlogImage[]
 
+  @@unique([slug, language])
   @@index([published_at(sort: Desc)])
+  @@index([language, published_at(sort: Desc)])
   @@map("blog_posts")
   @@schema("user_content")
 }

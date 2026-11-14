@@ -1,0 +1,238 @@
+{
+  "description": "Un currículum de una columna, compatible con ATS, para enfermeros y enfermeras titulados y otros profesionales sanitarios con licencia en EE. UU.: tu nombre va en una banda de cabecera sólida y tus licencias y certificaciones quedan fijadas en una franja justo debajo, para que un reclutador o un portal las encuentre antes que nada.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Daniel Reyes, BSN, RN, CEN",
+        "target_job_title": "Enfermero Coordinador de Turno, Servicio de Urgencias",
+        "email": "daniel.reyes.rn@email.com",
+        "phone": "(602) 555-0187",
+        "address": "Phoenix, AZ",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/danielreyes-rn"
+          }
+        ]
+      },
+      "summary": "Enfermero de urgencias con nueve años de experiencia en servicios de urgencias de Nivel I y comunitarios, los últimos cuatro como coordinador de turno en un servicio de urgencias de adultos y pediatría de 64 camas que atiende 95.000 visitas al año. Enfermero de Urgencias Certificado con experiencia en trauma, ictus y sepsis, con soltura para dirigir el triaje, la reanimación y el flujo de pacientes en los turnos más exigentes. Bilingüe en inglés y español, y conocido por traspasos de turno serenos, asignaciones equitativas y por acompañar al personal nuevo en sus primeras activaciones de trauma.",
+      "experience": [
+        {
+          "job_title": "Enfermero Coordinador de Turno, Servicio de Urgencias",
+          "company_name": "Desert Valley Regional Medical Center",
+          "location": "Phoenix, AZ",
+          "start_date": "2022-01",
+          "end_date": "present",
+          "description": "Coordinador de turno de un servicio de urgencias de adultos y pediatría de 64 camas en un centro de trauma de Nivel I, al frente de equipos de hasta 22 enfermeros, técnicos y administrativos por turno.",
+          "highlights": [
+            "Coordino la asignación de camas, las decisiones de desvío de ambulancias y la dotación de personal para entre 250 y 300 pacientes al día",
+            "Reduje la mediana del tiempo de puerta a médico de 34 a 19 minutos al poner en marcha, con el director médico de urgencias, un modelo de médico en el triaje",
+            "Enfermero responsable de las activaciones de trauma e ictus; puerta-TC en menos de 20 minutos en el 92% de las alertas de ictus de 2024",
+            "Tutoricé a 18 enfermeros recién graduados y trasladados durante la residencia de urgencias, con una retención del 94% al cabo de un año",
+            "Presido el comité de violencia en el lugar de trabajo; introduje reuniones breves de desescalada y un equipo de respuesta a emergencias conductuales"
+          ]
+        },
+        {
+          "job_title": "Enfermero Asistencial, Servicio de Urgencias",
+          "company_name": "Desert Valley Regional Medical Center",
+          "location": "Phoenix, AZ",
+          "start_date": "2019-04",
+          "end_date": "2021-12",
+          "description": "Enfermero de cabecera en las zonas de triaje, reanimación, vía rápida y pediatría, a cargo de cuatro o cinco pacientes por turno.",
+          "highlights": [
+            "Realicé el triaje de hasta 60 pacientes por turno con el Índice de Gravedad de Urgencias (ESI)",
+            "Me incorporé al equipo de refuerzo por la COVID-19 en 2020, con oxigenoterapia de alto flujo, posición prona y apoyo a la intubación de secuencia rápida",
+            "Me convertí en superusuario de Epic ASAP y formé a 40 compañeros en la nueva alerta de buenas prácticas para la sepsis"
+          ]
+        },
+        {
+          "job_title": "Enfermero Titulado, Servicio de Urgencias",
+          "company_name": "Saguaro Community Hospital",
+          "location": "Mesa, AZ",
+          "start_date": "2017-06",
+          "end_date": "2019-03",
+          "description": "Enfermero en un servicio de urgencias comunitario de 28 camas con una unidad de observación anexa, que atiende 38.000 visitas al año.",
+          "highlights": [
+            "Atendí a pacientes con IAMCEST, sepsis y sobredosis desde su llegada hasta el traslado a un hospital de tercer nivel",
+            "Contribuí a elevar el cumplimiento del paquete SEP-1 del 61% al 84% al rediseñar el protocolo de lactato en el triaje",
+            "Fui el enfermero de referencia en español para la educación al alta y la información a las familias"
+          ]
+        },
+        {
+          "job_title": "Enfermero Titulado, Unidad de Medicina y Cirugía",
+          "company_name": "Saguaro Community Hospital",
+          "location": "Mesa, AZ",
+          "start_date": "2016-07",
+          "end_date": "2017-05",
+          "description": "Enfermero recién graduado en una planta de medicina y cirugía de adultos de 30 camas, a cargo de cinco o seis pacientes posoperatorios y médicos por turno.",
+          "highlights": [
+            "Completé un programa de residencia de enfermería de 12 meses y el curso de respuesta rápida del hospital",
+            "Recibí una nominación al Premio DAISY por la comunicación con pacientes y familias"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Arizona State University, Edson College of Nursing",
+          "degree_name": "Grado en Enfermería (BSN)",
+          "field_of_study": "Enfermería",
+          "start_date": "2012-08",
+          "end_date": "2016-05",
+          "gpa": "GPA 3.6",
+          "description": "Prácticas clínicas en el servicio de urgencias de un centro de trauma de Nivel I en Phoenix; aprobé el NCLEX-RN a la primera en junio de 2016."
+        },
+        {
+          "institution_name": "Phoenix College",
+          "degree_name": "Grado Asociado",
+          "field_of_study": "Estudios Generales",
+          "start_date": "2010-08",
+          "end_date": "2012-05",
+          "gpa": "",
+          "description": "Asignaturas previas de anatomía, fisiología, microbiología y estadística mientras trabajaba como técnico de atención al paciente."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Piloto de Médico en el Triaje",
+          "role": "Líder de Enfermería",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Un rediseño del primer contacto que situó a un médico y a un enfermero juntos en el triaje durante las horas punta.",
+          "technologies_used": [
+            "Mapeo de procesos Lean",
+            "Epic ASAP",
+            "Tableau"
+          ],
+          "highlights": [
+            "La tasa de pacientes que se marchaban sin ser atendidos bajó del 4,8% al 1,9%",
+            "Modelo adoptado por dos hospitales hermanos en 2024"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Enfermería de urgencias y trauma con experiencia en coordinación de turno, triaje y mejora de la calidad en pacientes adultos y pediátricos.",
+        "categorized": [
+          {
+            "category_name": "Urgencias y trauma",
+            "skill_list": [
+              "Triaje ESI",
+              "Reanimación en trauma",
+              "Alertas de ictus e IAMCEST",
+              "Paquetes de sepsis",
+              "Apoyo a la intubación de secuencia rápida",
+              "Urgencias pediátricas",
+              "Sedación consciente"
+            ]
+          },
+          {
+            "category_name": "Procedimientos clínicos",
+            "skill_list": [
+              "Acceso IV e intraóseo",
+              "Acceso IV guiado por ecografía",
+              "Gasometrías arteriales",
+              "Monitorización cardíaca y ECG de 12 derivaciones",
+              "Administración de hemoderivados",
+              "Inmovilización con férulas"
+            ]
+          },
+          {
+            "category_name": "Liderazgo",
+            "skill_list": [
+              "Coordinación de turno",
+              "Flujo y rendimiento de pacientes",
+              "Tutoría de personal nuevo",
+              "Desescalada",
+              "Simulacros de catástrofes y víctimas múltiples"
+            ]
+          },
+          {
+            "category_name": "Sistemas",
+            "skill_list": [
+              "Epic ASAP",
+              "Pyxis MedStation",
+              "Alaris infusion pumps",
+              "Vocera",
+              "Tableau"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Licencia de Enfermero Titulado (Multiestatal, NLC)",
+          "issuing_organization": "Arizona State Board of Nursing",
+          "credential_id": "RN-284716",
+          "credential_url": "",
+          "date_obtained": "2016-07",
+          "expiration_date": "2028-07"
+        },
+        {
+          "name": "Enfermero de Urgencias Certificado (CEN)",
+          "issuing_organization": "Board of Certification for Emergency Nursing",
+          "credential_id": "CEN-0519732",
+          "credential_url": "",
+          "date_obtained": "2020-03",
+          "expiration_date": "2028-03"
+        },
+        {
+          "name": "Soporte Vital Cardiovascular Avanzado (ACLS)",
+          "issuing_organization": "American Heart Association",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2025-02",
+          "expiration_date": "2027-02"
+        },
+        {
+          "name": "Curso Básico de Enfermería en Trauma (TNCC)",
+          "issuing_organization": "Emergency Nurses Association",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-09",
+          "expiration_date": "2028-09"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Premio DAISY para Enfermeros Extraordinarios",
+          "awarding_body": "Desert Valley Regional Medical Center",
+          "date_awarded": "2023-05",
+          "description": "Nominado por la familia de un paciente por su atención durante una activación de trauma pediátrico."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Un médico en el triaje: resultados de rendimiento de un servicio de urgencias",
+          "publisher_or_conference": "Congreso Anual de la Asociación de Enfermeros de Urgencias de Arizona",
+          "publication_date": "2024-04",
+          "url": "",
+          "description": "Presentación de póster sobre el piloto de médico en el triaje y su efecto en la tasa de pacientes que se marchan sin ser atendidos."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Phoenix Community Health Fair",
+          "role": "Enfermero Voluntario",
+          "cause": "Salud comunitaria",
+          "start_date": "2018-01",
+          "end_date": "present",
+          "description": "Cribado de presión arterial y glucosa, con educación sanitaria en español, en ferias de salud gratuitas trimestrales.",
+          "highlights": [
+            "Realicé cribado a más de 1200 adultos y derivé a 140 para seguimiento"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglés",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Español",
+          "proficiency": "Fluido (español médico)"
+        }
+      ]
+    }
+  }
+}

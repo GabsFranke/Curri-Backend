@@ -1,0 +1,233 @@
+{
+  "description": "Ein konservativer, ATS-sicherer Lebenslauf für Finanz-, Bank- und Rechnungswesenrollen in den USA: ein zentrierter Serifenname über einer Linie, jede Stelle in zwei Zeilen mit Firma und Ort sowie Titel und Daten an gegenüberliegenden Rändern, und Skills und Sprachen schließen als kurze beschriftete Zeilen ab.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Natalie Brennan",
+        "target_job_title": "Vice President, Healthcare Investment Banking",
+        "email": "natalie.brennan@email.com",
+        "phone": "+1 (646) 555-0182",
+        "address": "New York, NY",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/natalie-brennan-cfa"
+          }
+        ]
+      },
+      "summary": "Investmentbankerin im Gesundheitssektor mit neun Jahren Erfahrung in M&A und Kapitalmärkten, darunter abgeschlossene Transaktionen im Wert von 14 Mrd. $ in Medizintechnik, Gesundheitsdienstleistungen und Life-Science-Tools. Ich führe die laufende Abwicklung von Verkaufs- und Kaufmandaten, leite Teams aus vier bis sechs Associates und Analysten und verantworte das Modell und die Kundenbeziehung vom ersten Pitch bis zum Abschluss.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Vice President, Healthcare Investment Banking",
+          "company_name": "Halverson Kline & Co.",
+          "location": "New York, NY",
+          "start_date": "2022-07",
+          "end_date": "present",
+          "description": "Leitung der Abwicklung von Verkaufs-, Kauf- und Finanzierungsmandaten für Kunden aus Medizintechnik und Gesundheitsdienstleistungen mit Unternehmenswerten von 300 Mio. $ bis 4 Mrd. $.",
+          "highlights": [
+            "Die Abwicklung des Verkaufs eines Orthopädie-Geräteherstellers im Besitz eines Finanzinvestors über 2,1 Mrd. $ an einen strategischen Käufer geleitet; ein zweistufiges Bieterverfahren mit 14 Bietern geführt und das 17,5-Fache des EBITDA erzielt, 2,0 Turns über der ursprünglichen Spanne",
+            "Eine regionale Ärztegruppe bei ihrer Rekapitalisierung über 640 Mio. $ mit einem Wachstumskapitalfonds beraten; Rollover und Earn-out strukturiert und das Term Sheet gemeinsam mit den Anwälten verhandelt",
+            "Das Screening-Modell für Add-on-Akquisitionen der Gruppe für Investoren im Bereich Gesundheitsdienstleistungen gebaut, das heute in allen Pitches genutzt wird und 2024 drei neue Mandate brachte",
+            "Leite und prüfe die Arbeit von zwei Associates und vier Analysten; leite die Analystenschulung der Gruppe zu LBO- und Accretion/Dilution-Modellen"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Associate, Healthcare Investment Banking",
+          "company_name": "Halverson Kline & Co.",
+          "location": "New York, NY",
+          "start_date": "2019-07",
+          "end_date": "2022-06",
+          "description": "Associate bei neun abgeschlossenen Transaktionen mit einem Gesamtwert von 8,4 Mrd. $ in M&A, Börsengängen und Leveraged Finance.",
+          "highlights": [
+            "Das Modell und den Due-Diligence-Prozess beim Take-Private eines Netzwerks für bildgebende Diagnostik über 3,2 Mrd. $ geführt; Quality-of-Earnings-, Rechts- und Commercial-Due-Diligence über fünf Arbeitsstränge koordiniert",
+            "Das Informationsmemorandum, die Managementpräsentation und die Käuferliste für den Verkauf einer Zahnarzt-Serviceorganisation über 780 Mio. $ verfasst, der in 11 Wochen unterzeichnet wurde",
+            "Den Börsengang eines Chirurgie-Roboterunternehmens über 450 Mio. $ unterstützt; die Bewertung und die Vergleichsunternehmen für Preisfindung und Roadshow erstellt",
+            "Die Finanzierung mit Term Loan B und Revolver über 1,2 Mrd. $ für die Übernahme einer Plattform für Verhaltensmedizin mit vier Kreditgebern koordiniert"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Investment Banking Analyst, Mergers & Acquisitions",
+          "company_name": "Pemberton Hart Partners",
+          "location": "Boston, MA",
+          "start_date": "2016-07",
+          "end_date": "2019-06",
+          "description": "Generalist als M&A-Analyst, ab 2018 dann Abdeckung des Gesundheitssektors.",
+          "highlights": [
+            "Operative Modelle, DCF-, LBO- und Merger-Modelle für über 20 Pitches und sechs abgeschlossene Deals mit einem Gesamtwert von 3,6 Mrd. $ gebaut",
+            "Analysen für Fairness Opinions für die Vorstände zweier börsennotierter Unternehmen erstellt, darunter eine Fusion zweier Fachapothekenketten über 900 Mio. $ im Aktientausch",
+            "Im Jahrgangsreview 2018 Platz 1 von 18 Analysten belegt; ein Jahr früher als geplant zum Associate befördert"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Summer Analyst, Corporate Finance",
+          "company_name": "Ardent Medical Systems",
+          "location": "Marlborough, MA",
+          "start_date": "2015-06",
+          "end_date": "2015-08",
+          "description": "Zehnwöchiges Praktikum im Team für Unternehmensentwicklung und FP&A eines börsennotierten Medizintechnikunternehmens.",
+          "highlights": [
+            "Die Umsatzsynergien einer Tuck-in-Akquisition über 120 Mio. $ bei einem Katheterhersteller modelliert und dem CFO präsentiert",
+            "Den monatlichen Tracker für Investitionsausgaben für 12 Werke neu aufgebaut und den Abschluss um zwei Tage verkürzt"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Columbia Business School",
+          "degree_name": "Master of Business Administration",
+          "field_of_study": "Finanzwesen",
+          "start_date": "2017-09",
+          "end_date": "2019-05",
+          "gpa": "3.8 / 4.0",
+          "description": "Dean's List; Healthcare Investment Club, Vice President."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Boston College",
+          "degree_name": "Bachelor of Science",
+          "field_of_study": "Finanzwesen und Volkswirtschaftslehre",
+          "start_date": "2012-09",
+          "end_date": "2016-05",
+          "gpa": "3.7 / 4.0",
+          "description": "Magna cum laude; Portfoliomanagerin im studentisch geführten Aktienfonds."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Screening-Modell für Investoren im Bereich Gesundheitsdienstleistungen",
+          "role": "Entwicklerin und Betreuerin",
+          "start_date": "2023-02",
+          "end_date": "2024-01",
+          "description": "Ein Modell in Excel und Python, das Add-on-Ziele für Portfoliounternehmen von Investoren nach Größe, Zahlerstruktur, Region und Margenprofil bewertet.",
+          "technologies_used": [
+            "Excel",
+            "Python",
+            "PitchBook API",
+            "Capital IQ"
+          ],
+          "highlights": [
+            "In der gesamten Gruppe übernommen; die Vorbereitung des ersten Pitches von vier Tagen auf einen Tag gesenkt"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Investmentbankerin für M&A im Gesundheitssektor, die Modell, Prozess und Kundengespräch verantwortet.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Finanzmodellierung",
+            "skill_list": [
+              "LBO",
+              "DCF",
+              "Merger und Accretion/Dilution",
+              "Sum-of-the-Parts",
+              "Vergleichbare Transaktionen"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Abwicklung",
+            "skill_list": [
+              "Auktionen auf der Verkaufsseite",
+              "Due Diligence auf der Kaufseite",
+              "Verhandlung von Term Sheets",
+              "Fairness Opinions",
+              "Börsenreife"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Branchen",
+            "skill_list": [
+              "Medizinprodukte",
+              "Management von Arztpraxen",
+              "Verhaltensmedizin",
+              "Diagnostik und Bildgebung",
+              "Life-Science-Tools"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Tools",
+            "skill_list": [
+              "Excel",
+              "PowerPoint",
+              "FactSet",
+              "Capital IQ",
+              "PitchBook",
+              "Bloomberg",
+              "Python"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Chartered Financial Analyst (CFA)",
+          "issuing_organization": "CFA Institute",
+          "credential_id": "Charter 218734",
+          "date_obtained": "2021-08"
+        },
+        {
+          "id": "cert-2",
+          "name": "Series 79 und Series 63",
+          "issuing_organization": "FINRA",
+          "date_obtained": "2016-09"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Healthcare-Deal des Jahres, Mid-Market",
+          "awarding_body": "The M&A Advisor",
+          "date_awarded": "2024-11",
+          "description": "Für den Verkauf eines Orthopädie-Geräteherstellers über 2,1 Mrd. $."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Management von Arztpraxen: wohin die nächste Konsolidierungswelle läuft",
+          "publisher_or_conference": "Halverson Kline Healthcare Outlook",
+          "publication_date": "2024-03",
+          "description": "Mitautorin des jährlichen Branchenberichts der Gruppe, der an 1.200 Kunden verschickt wird."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Girls Who Invest",
+          "role": "Mentorin und Dozentin für Modellierung",
+          "cause": "Frauen im Finanzwesen",
+          "start_date": "2020-06",
+          "end_date": "present",
+          "description": "Unterrichte Stipendiatinnen im Bachelorstudium im Sommerintensivkurs in Finanzmodellierung und betreue jedes Jahr zwei Stipendiatinnen."
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Spanisch",
+          "proficiency": "Verhandlungssicher im Beruf"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Portugiesisch",
+          "proficiency": "Gesprächskenntnisse"
+        }
+      ]
+    }
+  }
+}

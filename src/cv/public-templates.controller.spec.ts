@@ -81,14 +81,18 @@ describe('PublicTemplatesController (HTTP)', () => {
 
       expect(res.body).toEqual({ data: [], total: 0 });
       expect(res.headers['cache-control']).toBe(PUBLIC_TEMPLATES_CACHE_CONTROL);
-      expect(service.list).toHaveBeenCalledWith(undefined, undefined);
+      expect(service.list).toHaveBeenCalledWith(
+        undefined,
+        undefined,
+        undefined,
+      );
     });
 
     it('takes a limit of 1 to 24 and refuses the rest', async () => {
       await request(app.getHttpServer())
         .get('/api/v1/public/templates?limit=24')
         .expect(200);
-      expect(service.list).toHaveBeenLastCalledWith(24, undefined);
+      expect(service.list).toHaveBeenLastCalledWith(24, undefined, undefined);
 
       for (const limit of ['25', '0', '-1', 'x']) {
         await request(app.getHttpServer())
@@ -97,11 +101,18 @@ describe('PublicTemplatesController (HTTP)', () => {
       }
     });
 
+    it('passes the locale on', async () => {
+      await request(app.getHttpServer())
+        .get('/api/v1/public/templates?locale=es')
+        .expect(200);
+      expect(service.list).toHaveBeenLastCalledWith(undefined, undefined, 'es');
+    });
+
     it('takes an offset of 0 or more and refuses the rest', async () => {
       await request(app.getHttpServer())
         .get('/api/v1/public/templates?limit=24&offset=24')
         .expect(200);
-      expect(service.list).toHaveBeenLastCalledWith(24, 24);
+      expect(service.list).toHaveBeenLastCalledWith(24, 24, undefined);
 
       for (const offset of ['-1', '1.5', 'x']) {
         await request(app.getHttpServer())
@@ -138,7 +149,17 @@ describe('PublicTemplatesController (HTTP)', () => {
 
       expect(res.body).toEqual(template);
       expect(res.headers['cache-control']).toBe(PUBLIC_TEMPLATES_CACHE_CONTROL);
-      expect(service.findOne).toHaveBeenCalledWith('modern');
+      expect(service.findOne).toHaveBeenCalledWith('modern', undefined);
+    });
+
+    it('passes the locale on', async () => {
+      service.findOne.mockResolvedValue({ id: 't1' });
+
+      await request(app.getHttpServer())
+        .get('/api/v1/public/templates/modern?locale=pt')
+        .expect(200);
+
+      expect(service.findOne).toHaveBeenCalledWith('modern', 'pt');
     });
 
     it('answers 404 with no Cache-Control for a template the service refuses', async () => {

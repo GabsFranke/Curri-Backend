@@ -47,11 +47,15 @@ import {
   TEMPLATE_IMAGE_QUEUE,
   type TemplateImageQueue,
   isTemplateImageSuffix,
+  localizedPreviewOf,
   pageKeysOf,
+  saveLocalizedCardKey,
+  saveLocalizedPageKeys,
   saveTemplateCardKey,
   saveTemplatePageKeys,
   templateImagePath,
 } from './template-thumbnail.store';
+import { siteLocale, translationOf, withLocale } from './template-locale';
 import { StyleGenerationService } from './style-generation.service';
 import type { StyleVariables } from 'src/cv/style-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
@@ -80,6 +84,7 @@ import {
   parseStoredPersona,
   personOfStored,
 } from './sample-cv/template-persona';
+import { localizedPerson } from './sample-cv/persona-i18n';
 import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
 import {
   TemplateCompositionService,
@@ -131,6 +136,12 @@ type TemplateWithRelations = Prisma.TemplateGetPayload<{
 // Define a base template type that can be extended
 type BaseTemplate = Prisma.TemplateGetPayload<null>;
 
+/** The locale of a localized image: a site language other than English; undefined for English or anything else. */
+function otherLocale(locale?: string): string | undefined {
+  const language = siteLocale(locale);
+  return language === 'en' ? undefined : language;
+}
+
 /** The templates a Curri tool lists at once; the rest is reached by narrowing. */
 export const AGENT_TEMPLATE_LIST_LIMIT = 30;
 /** A description in a tool's list is cut here, so 30 entries stay short. */
@@ -181,7 +192,11 @@ export class TemplatesService {
     @Optional() private readonly sceneBake?: SceneBakeService,
   ) {}
 
-  async getTemplateById(templateId: string): Promise<DetailedTemplateDto> {
+  /** One template; with a site `locale` its description and images in that language (English where it has none). */
+  async getTemplateById(
+    templateId: string,
+    locale?: string,
+  ): Promise<DetailedTemplateDto> {
     this.logger.log(`Fetching template with ID: ${templateId}`);
     const template: TemplateWithRelations | null =
       await this.prisma.template.findUnique({
@@ -201,8 +216,9 @@ export class TemplatesService {
     }
 
     this.logger.log(`Found template: ${template.name}`);
-    const dto = this.mapTemplateToDto(template);
-    await this.attachImageUrls(dto, template);
+    const view = withLocale(template, locale);
+    const dto = this.mapTemplateToDto(view);
+    await this.attachImageUrls(dto, view);
     return dto;
   }
 
@@ -225,6 +241,7 @@ export class TemplatesService {
       sort?: string;
       photo?: boolean;
       styleIds?: string[];
+      locale?: string;
     } = {},
   ): Promise<TemplateRowsDto> {
     if (by !== 'style' && by !== 'photo') {
@@ -256,8 +273,9 @@ export class TemplatesService {
 
     const items = await Promise.all(
       templates.map(async (template) => {
-        const dto = this.mapListItem(template);
-        await this.attachImageUrls(dto, template);
+        const view = withLocale(template, options.locale);
+        const dto = this.mapListItem(view);
+        await this.attachImageUrls(dto, view);
         return dto;
       }),
     );
@@ -501,7 +519,7 @@ export class TemplatesService {
     styleIds?: string[],
     group?: string,
     q?: string,
-    options: { sort?: string; photo?: boolean } = {},
+    options: { sort?: string; photo?: boolean; locale?: string } = {},
   ): Promise<PaginatedTemplatesDto> {
     if (group !== undefined && !isTemplateGroup(group)) {
       throw new BadRequestException(`Unknown template group "${group}"`);
@@ -536,8 +554,9 @@ export class TemplatesService {
       // Generate image URLs for all templates in parallel
       const data = await Promise.all(
         templates.map(async (template) => {
-          const dto = this.mapListItem(template);
-          await this.attachImageUrls(dto, template);
+          const view = withLocale(template, options.locale);
+          const dto = this.mapListItem(view);
+          await this.attachImageUrls(dto, view);
           return dto;
         }),
       );
@@ -565,6 +584,7 @@ export class TemplatesService {
   async getMostUsedTemplates(
     auth0_user_id: string,
     limit: number = 6,
+    locale?: string,
   ): Promise<MostUsedTemplateDto[]> {
     const take = Math.min(Math.max(Math.floor(limit) || 1, 1), 24);
     const used = await this.templateRepository.findMostUsedTemplates(
@@ -573,8 +593,9 @@ export class TemplatesService {
     );
     return Promise.all(
       used.map(async ({ template, cv_count }) => {
-        const dto = { ...this.mapListItem(template), cv_count };
-        await this.attachImageUrls(dto, template);
+        const view = withLocale(template, locale);
+        const dto = { ...this.mapListItem(view), cv_count };
+        await this.attachImageUrls(dto, view);
         return dto;
       }),
     );
@@ -1141,14 +1162,25 @@ export class TemplatesService {
     }
   }
 
-  /** The page image keys saved on a template (the ones a new set replaces); null when it has none. */
-  async readPageImageKeys(templateId: string): Promise<string[] | null> {
+  /**
+   * The page image keys saved on a template (the ones a new set replaces);
+   * null when it has none. With a non-English `locale`, that locale's.
+   */
+  async readPageImageKeys(
+    templateId: string,
+    locale?: string,
+  ): Promise<string[] | null> {
     const template = await this.prisma.template.findUnique({
       where: { id: templateId },
-      select: { preview_pages: true },
+      select: { preview_pages: true, localized_previews: true },
     });
     if (!template) {
       throw templateNotFound(templateId);
+    }
+    const other = otherLocale(locale);
+    if (other) {
+      const { pages } = localizedPreviewOf(template.localized_previews, other);
+      return pages.length > 0 ? pages : null;
     }
     return template.preview_pages === null
       ? null
@@ -1159,13 +1191,17 @@ export class TemplatesService {
    * Uploads a template's page images at new paths and saves their keys over
    * `previousKeys`, the ones read when the render started (when two renders
    * overlap, the first to save wins and the other's files are dropped). The
-   * previous files are deleted once the new keys are saved.
+   * previous files are deleted once the new keys are saved. With a
+   * non-English `locale` they are that locale's page images
+   * (`localized_previews`).
    */
   async storePageImages(
     templateId: string,
     images: Buffer[],
     previousKeys: string[] | null,
+    locale?: string,
   ): Promise<void> {
+    const other = otherLocale(locale);
     const template = await this.prisma.template.findUnique({
       where: { id: templateId },
       select: { id: true, auth0_user_id: true },
@@ -1183,7 +1219,11 @@ export class TemplatesService {
       for (const [index, image] of images.entries()) {
         const result = await this.storageService.upload(
           image,
-          templateImagePath(folderUser, templateId, { now, page: index + 1 }),
+          templateImagePath(folderUser, templateId, {
+            now,
+            page: index + 1,
+            locale: other,
+          }),
           TEMPLATE_IMAGE_CONTENT_TYPE,
           { cacheControl: TEMPLATE_IMAGE_CACHE_CONTROL },
         );
@@ -1194,12 +1234,20 @@ export class TemplatesService {
       throw error;
     }
 
-    const saved = await saveTemplatePageKeys(
-      this.prisma,
-      templateId,
-      uploaded,
-      previousKeys,
-    );
+    const saved = other
+      ? await saveLocalizedPageKeys(
+          this.prisma,
+          templateId,
+          other,
+          uploaded,
+          previousKeys,
+        )
+      : await saveTemplatePageKeys(
+          this.prisma,
+          templateId,
+          uploaded,
+          previousKeys,
+        );
     if (saved !== 'saved') {
       // Deleted meanwhile, or another render saved first: drop this set
       for (const key of uploaded) await this.deleteImageFile(template, key);
@@ -1306,17 +1354,37 @@ export class TemplatesService {
    * persona of their own (ties in the creation time broken by id), into the
    * built-in personas the others were not given, so the gallery's templates
    * show different people; removing one is followed by regenerating the
-   * images.
+   * images. In a locale other than English the person's cv is the translated
+   * one when there is one (the template's `sample_persona_translations`, or
+   * the built-in persona's translation), else the English.
    */
-  private async defaultSamplePerson(templateId: string): Promise<SamplePerson> {
+  private async defaultSamplePerson(
+    templateId: string,
+    locale: string = 'en',
+  ): Promise<SamplePerson> {
     const template = await this.prisma.template.findUnique({
       where: { id: templateId },
-      select: { auth0_user_id: true, created_at: true, sample_persona: true },
+      select: {
+        auth0_user_id: true,
+        created_at: true,
+        sample_persona: true,
+        sample_persona_translations: true,
+      },
     });
-    if (!template) return SAMPLE_PERSONAS[0];
+    if (!template) return localizedPerson(SAMPLE_PERSONAS[0], locale);
     const stored = parseStoredPersona(template.sample_persona);
-    if (stored) return personOfStored(stored);
-    if (template.auth0_user_id) return personaForId(templateId);
+    if (stored) {
+      const translated =
+        locale !== 'en' && 'cv' in stored
+          ? parseStoredPersona(
+              translationOf(template.sample_persona_translations, locale),
+            )
+          : null;
+      return localizedPerson(personOfStored(translated ?? stored), locale);
+    }
+    if (template.auth0_user_id) {
+      return localizedPerson(personaForId(templateId), locale);
+    }
     const [before, assigned] = await Promise.all([
       this.prisma.template.count({
         where: {
@@ -1332,7 +1400,7 @@ export class TemplatesService {
     ]);
     const free = SAMPLE_PERSONAS.filter((persona) => !assigned.has(persona.id));
     const pool = free.length > 0 ? free : SAMPLE_PERSONAS;
-    return pool[before % pool.length];
+    return localizedPerson(pool[before % pool.length], locale);
   }
 
   /** The built-in personas Curri's templates were given (as `persona` or borrowed as `photo`); no photo data is read. */
@@ -1382,17 +1450,20 @@ export class TemplatesService {
    * The sample CV a template's previews show: the asked persona (the
    * template's own when none or an unknown one is asked; `own` is its written
    * persona), with the asked sections in the asked order
-   * (SAMPLE_SECTION_VISIBILITY by default).
+   * (SAMPLE_SECTION_VISIBILITY by default), in the asked site `locale`
+   * (English by default or for any other value).
    */
   async sampleCv(
     templateId: string,
     options?: SampleOptions | null,
   ): Promise<Record<string, unknown>> {
     const asked = options ?? {};
-    const person =
-      findPersona(asked.persona) ??
-      (await this.defaultSamplePerson(templateId));
-    return buildSampleCv(person, asked);
+    const locale = siteLocale(asked.locale);
+    const builtIn = findPersona(asked.persona);
+    const person = builtIn
+      ? localizedPerson(builtIn, locale)
+      : await this.defaultSamplePerson(templateId, locale);
+    return buildSampleCv(person, { ...asked, locale });
   }
 
   /**
@@ -1564,8 +1635,19 @@ export class TemplatesService {
     }
   }
 
-  async generateAndUploadThumbnail(templateId: string): Promise<void> {
-    this.logger.log(`Generating thumbnail for template ${templateId}`);
+  /**
+   * Draws and stores the card image of a template; with a non-English site
+   * `locale`, the card of its sample in that language, kept in
+   * `localized_previews`.
+   */
+  async generateAndUploadThumbnail(
+    templateId: string,
+    locale?: string,
+  ): Promise<void> {
+    const other = otherLocale(locale);
+    this.logger.log(
+      `Generating thumbnail for template ${templateId}${other ? ` (${other})` : ''}`,
+    );
 
     try {
       // Fetch the template
@@ -1577,7 +1659,9 @@ export class TemplatesService {
         throw templateNotFound(templateId);
       }
 
-      const previousKey = template.preview_image_url;
+      const previousKey = other
+        ? localizedPreviewOf(template.localized_previews, other).card
+        : template.preview_image_url;
 
       // Determine which HTML and CSS to use based on template structure
       // Use composition for new structure
@@ -1592,7 +1676,7 @@ export class TemplatesService {
       // Compile the template HTML with the template's sample CV
       const compiledHtml = this.handlebarsService.compile(
         templateHtml,
-        await this.sampleCv(templateId),
+        await this.sampleCv(templateId, { locale: other }),
       );
 
       this.logger.log(`Compiled template HTML for ${templateId}`);
@@ -1628,6 +1712,7 @@ export class TemplatesService {
           ? sanitizeUserIdForStorage(template.auth0_user_id)
           : null,
         template.id,
+        { locale: other },
       );
 
       // Upload to storage
@@ -1643,12 +1728,20 @@ export class TemplatesService {
       );
 
       // Only over the key read above, so two renders cannot overwrite each other
-      const saved = await saveTemplateCardKey(
-        this.prisma,
-        templateId,
-        uploadResult.url,
-        previousKey,
-      );
+      const saved = other
+        ? await saveLocalizedCardKey(
+            this.prisma,
+            templateId,
+            other,
+            uploadResult.url,
+            previousKey,
+          )
+        : await saveTemplateCardKey(
+            this.prisma,
+            templateId,
+            uploadResult.url,
+            previousKey,
+          );
       if (saved !== 'saved') {
         // Deleted meanwhile, or another render saved first: drop this file
         await this.deleteImageFile(template, uploadResult.url);

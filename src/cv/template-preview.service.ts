@@ -60,13 +60,20 @@ export class TemplatePreviewService {
    * sections) as WebP files 1200 wide, through the same PDF path as above.
    * The files and their keys are stored by
    * {@link TemplatesService.storePageImages}, which also deletes the
-   * previous ones.
+   * previous ones. With a non-English site `locale` the sample is in that
+   * language and the images are kept for it (`localized_previews`).
    */
-  async generateAndStorePageImages(templateId: string): Promise<void> {
-    const before = await this.templatesService.readPageImageKeys(templateId);
+  async generateAndStorePageImages(
+    templateId: string,
+    locale?: string,
+  ): Promise<void> {
+    const before = await this.templatesService.readPageImageKeys(
+      templateId,
+      locale,
+    );
     const pages = await this.renderPages(
       templateId,
-      await this.templatesService.sampleCv(templateId),
+      await this.templatesService.sampleCv(templateId, { locale }),
       TEMPLATE_PAGE_IMAGE_WIDTH,
       Array.from({ length: TEMPLATE_PAGE_IMAGE_COUNT }, (_, i) => i + 1),
     );
@@ -79,7 +86,12 @@ export class TemplatePreviewService {
             .toBuffer(),
         ),
     );
-    await this.templatesService.storePageImages(templateId, images, before);
+    await this.templatesService.storePageImages(
+      templateId,
+      images,
+      before,
+      locale,
+    );
   }
 
   private async renderPages(

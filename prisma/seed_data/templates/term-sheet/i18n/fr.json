@@ -1,0 +1,233 @@
+{
+  "description": "Un CV classique et compatible ATS pour les métiers de la finance, de la banque et de la comptabilité aux États-Unis : un nom serif centré au-dessus d'un filet, chaque poste composé sur deux lignes avec l'entreprise et le lieu, l'intitulé et les dates calés sur les marges opposées, et les compétences et les langues en courtes lignes à étiquette pour finir.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Natalie Brennan",
+        "target_job_title": "Vice-présidente, banque d'investissement santé",
+        "email": "natalie.brennan@email.com",
+        "phone": "+1 (646) 555-0182",
+        "address": "New York, NY",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/natalie-brennan-cfa"
+          }
+        ]
+      },
+      "summary": "Banquière d'investissement dans la santé avec neuf ans d'expérience en fusions-acquisitions et en marchés de capitaux, dont 14 Md$ d'opérations conclues dans les dispositifs médicaux, les services de santé et les outils des sciences de la vie. Je pilote l'exécution quotidienne de mandats à la vente et à l'achat, je dirige des équipes de quatre à six associés et analystes, et je suis responsable du modèle et de la relation client, du premier pitch jusqu'au closing.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Vice-présidente, banque d'investissement santé",
+          "company_name": "Halverson Kline & Co.",
+          "location": "New York, NY",
+          "start_date": "2022-07",
+          "end_date": "present",
+          "description": "Responsable de l'exécution de mandats de vente, d'achat et de financement pour des clients des dispositifs médicaux et des services de santé, avec des valeurs d'entreprise de 300 M$ à 4 Md$.",
+          "highlights": [
+            "Direction de l'exécution de la vente à 2,1 Md$ d'un fabricant de dispositifs orthopédiques détenu par un fonds, à un acquéreur stratégique ; enchères en deux tours avec 14 candidats et 17,5x l'EBITDA, soit 2,0 points de multiple au-dessus de la fourchette initiale",
+            "Conseil d'un groupe régional de médecins pour sa recapitalisation de 640 M$ avec un fonds de capital croissance ; structuration du réinvestissement et du complément de prix et négociation de la term sheet avec les avocats",
+            "Création du modèle de présélection des cibles de croissance externe pour les fonds actifs dans les services de santé, désormais utilisé dans tous les pitchs et à l'origine de trois nouveaux mandats en 2024",
+            "Encadrement et revue du travail de deux associés et de quatre analystes ; animation de la formation des analystes du groupe à la modélisation LBO et de relution/dilution"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Associée, banque d'investissement santé",
+          "company_name": "Halverson Kline & Co.",
+          "location": "New York, NY",
+          "start_date": "2019-07",
+          "end_date": "2022-06",
+          "description": "Associée sur neuf transactions conclues pour 8,4 Md$ au total, en fusions-acquisitions, introductions en bourse et financement à effet de levier.",
+          "highlights": [
+            "Pilotage du modèle et du processus de due diligence du retrait de la cote, à 3,2 Md$, d'un réseau d'imagerie diagnostique ; coordination de la qualité des résultats et des audits juridique et commercial sur cinq chantiers",
+            "Rédaction du mémorandum d'information, de la présentation du management et de la liste d'acquéreurs pour la vente à 780 M$ d'une organisation de soutien dentaire, signée en 11 semaines",
+            "Appui à l'introduction en bourse à 450 M$ d'une société de robotique chirurgicale ; construction de la valorisation et des comparables utilisés pour la fixation du prix et le roadshow",
+            "Coordination du financement par term loan B de 1,2 Md$ et ligne revolver pour l'acquisition d'une plateforme de santé comportementale, avec quatre prêteurs"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Analyste en banque d'investissement, fusions-acquisitions",
+          "company_name": "Pemberton Hart Partners",
+          "location": "Boston, MA",
+          "start_date": "2016-07",
+          "end_date": "2019-06",
+          "description": "Analyste généraliste en fusions-acquisitions, puis en couverture santé à partir de 2018.",
+          "highlights": [
+            "Construction de modèles d'exploitation, DCF, LBO et de fusion pour plus de 20 pitchs et six opérations conclues d'une valeur cumulée de 3,6 Md$",
+            "Préparation d'analyses pour des opinions d'équité auprès de deux conseils d'administration de sociétés cotées, dont une fusion par échange d'actions de 900 M$ entre deux chaînes de pharmacies spécialisées",
+            "Classée première sur 18 analystes lors de la revue de la promotion 2018 ; promue associée un an avant le calendrier prévu"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Analyste d'été, finance d'entreprise",
+          "company_name": "Ardent Medical Systems",
+          "location": "Marlborough, MA",
+          "start_date": "2015-06",
+          "end_date": "2015-08",
+          "description": "Stage de dix semaines dans l'équipe de développement d'entreprise et de FP&A d'une société cotée de dispositifs médicaux.",
+          "highlights": [
+            "Modélisation des synergies de chiffre d'affaires d'une acquisition complémentaire de 120 M$ d'un fabricant de cathéters, présentée au directeur financier",
+            "Refonte du suivi mensuel des investissements de 12 usines, avec une clôture raccourcie de deux jours"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Columbia Business School",
+          "degree_name": "Master of Business Administration",
+          "field_of_study": "Finance",
+          "start_date": "2017-09",
+          "end_date": "2019-05",
+          "gpa": "3.8 / 4.0",
+          "description": "Liste d'honneur du doyen ; vice-présidente du Healthcare Investment Club."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Boston College",
+          "degree_name": "Bachelor of Science",
+          "field_of_study": "Finance et économie",
+          "start_date": "2012-09",
+          "end_date": "2016-05",
+          "gpa": "3.7 / 4.0",
+          "description": "Magna cum laude ; gérante de portefeuille du fonds d'actions géré par les étudiants."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Modèle de présélection des sponsors des services de santé",
+          "role": "Créatrice et responsable de la maintenance",
+          "start_date": "2023-02",
+          "end_date": "2024-01",
+          "description": "Modèle Excel et Python qui classe les cibles de croissance externe des sociétés en portefeuille de fonds selon la taille, le mix de payeurs, la géographie et le profil de marge.",
+          "technologies_used": [
+            "Excel",
+            "Python",
+            "PitchBook API",
+            "Capital IQ"
+          ],
+          "highlights": [
+            "Adopté dans tout le groupe ; préparation des pitchs du premier tour ramenée de quatre jours à un"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Banquière M&A dans la santé qui maîtrise le modèle, le processus et la conversation avec le client.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Modélisation financière",
+            "skill_list": [
+              "LBO",
+              "DCF",
+              "Fusion et relution/dilution",
+              "Somme des parties",
+              "Transactions comparables"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Exécution",
+            "skill_list": [
+              "Enchères à la vente",
+              "Due diligence à l'achat",
+              "Négociation de la term sheet",
+              "Opinions d'équité",
+              "Préparation à l'introduction en bourse"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Secteurs",
+            "skill_list": [
+              "Dispositifs médicaux",
+              "Gestion de cabinets médicaux",
+              "Santé comportementale",
+              "Diagnostic et imagerie",
+              "Outils des sciences de la vie"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Outils",
+            "skill_list": [
+              "Excel",
+              "PowerPoint",
+              "FactSet",
+              "Capital IQ",
+              "PitchBook",
+              "Bloomberg",
+              "Python"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Chartered Financial Analyst (CFA)",
+          "issuing_organization": "CFA Institute",
+          "credential_id": "Charter 218734",
+          "date_obtained": "2021-08"
+        },
+        {
+          "id": "cert-2",
+          "name": "Series 79 et Series 63",
+          "issuing_organization": "FINRA",
+          "date_obtained": "2016-09"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Opération santé de l'année, mid-market",
+          "awarding_body": "The M&A Advisor",
+          "date_awarded": "2024-11",
+          "description": "Pour la vente à 2,1 Md$ d'un fabricant de dispositifs orthopédiques."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Gestion de cabinets médicaux : où ira la prochaine vague de consolidation",
+          "publisher_or_conference": "Halverson Kline Healthcare Outlook",
+          "publication_date": "2024-03",
+          "description": "Co-autrice du rapport sectoriel annuel du groupe, envoyé à 1 200 clients."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Girls Who Invest",
+          "role": "Mentore et formatrice en modélisation",
+          "cause": "Femmes en finance",
+          "start_date": "2020-06",
+          "end_date": "present",
+          "description": "Enseignement de la modélisation financière à des étudiantes de premier cycle lors de l'intensif d'été et mentorat de deux étudiantes par an."
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Anglais",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Espagnol",
+          "proficiency": "Maîtrise professionnelle"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Portugais",
+          "proficiency": "Conversation courante"
+        }
+      ]
+    }
+  }
+}

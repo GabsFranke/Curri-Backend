@@ -1,0 +1,322 @@
+{
+  "description": "Per attori e performer: un grande nome serif e una foto in primo piano 4:5 incorniciata sopra un doppio filetto, poi ogni ruolo, corso di formazione e insieme di abilità come riga di crediti su quattro colonne allineate, come i direttori di casting si aspettano di leggere un CV.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Rhys Llewellyn",
+        "target_job_title": "Attore",
+        "email": "rhys.llewellyn@email.com",
+        "phone": "+44 7700 900 418",
+        "address": "London, UK",
+        "links": [
+          {
+            "key": "Spotlight",
+            "value": "https://spotlight.com/0418-2271-6630"
+          },
+          {
+            "key": "Showreel",
+            "value": "https://vimeo.com/rhysllewellyn/reel"
+          }
+        ]
+      },
+      "summary": "Attore gallese con base a Londra, formato al Royal Welsh College of Music and Drama. Dieci anni di teatro classico e di nuova drammaturgia, ruoli ricorrenti in televisione e due film indipendenti. Bilingue in inglese e gallese, baritono sicuro, a proprio agio con combattimento scenico, musica dal vivo e lavoro ideato in gruppo.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Edmund",
+          "company_name": "King Lear, Northgate Repertory Company",
+          "location": "Royal Exchange, Manchester",
+          "start_date": "2025",
+          "end_date": "2025",
+          "description": "Regia di Helen Varga. Otto settimane in scena in forma circolare, con un programma di matinée per le scuole.",
+          "highlights": [
+            "Ho guidato le sequenze di combattimento con il maestro d'armi, mantenendole sicure in 64 repliche",
+            "Ho condotto incontri dopo lo spettacolo per 1.200 studenti sulle dinamiche familiari della commedia"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Tom (protagonista)",
+          "company_name": "Low Tide, new play by Ceri Ashford",
+          "location": "Sherman Theatre, Cardiff",
+          "start_date": "2024",
+          "end_date": "2024",
+          "description": "Regia di Owain Pryce. Prima bilingue in gallese e inglese, poi una tournée in dieci sedi del Galles.",
+          "highlights": [
+            "Ho interpretato il ruolo in entrambe le lingue a sere alterne",
+            "Ho lavorato con l'autore per due settimane di ricerca e sviluppo prima delle prove"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Benvolio",
+          "company_name": "Romeo and Juliet, Open Air Theatre",
+          "location": "Regent's Park, London",
+          "start_date": "2023",
+          "end_date": "2023",
+          "description": "Regia di Maria Lindqvist. Stagione estiva di repertorio; ero anche sostituto di Mercuzio e sono salito in scena per sei repliche."
+        },
+        {
+          "id": "exp-s1",
+          "job_title": "DC Gethin Rowe (ricorrente)",
+          "company_name": "Harbour Lights, series 2 and 3",
+          "location": "BBC One Wales",
+          "start_date": "2023",
+          "end_date": "2025",
+          "description": "Regia di Anna Pell. Serie poliziesca ambientata a Milford Haven; quattordici episodi, girati in sequenza in inglese e in gallese.",
+          "highlights": [
+            "Ho portato la storyline del doppio episodio finale della serie 3",
+            "Ho registrato il doppiaggio ADR in gallese per la versione S4C"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Jack Worthing",
+          "company_name": "The Importance of Being Earnest, Theatr Clwyd",
+          "location": "Mold and UK tour",
+          "start_date": "2022",
+          "end_date": "2022",
+          "description": "Regia di Simon Hale. Tournée di dodici settimane in teatri di medie dimensioni."
+        },
+        {
+          "id": "exp-s2",
+          "job_title": "Dafydd (ruolo di supporto)",
+          "company_name": "The Quarryman, feature film",
+          "location": "Ffilm Glas",
+          "start_date": "2022",
+          "end_date": "2022",
+          "description": "Regia di Iwan Rees. Film indipendente selezionato per i festival del cinema di Cardiff e Galway."
+        },
+        {
+          "id": "exp-s3",
+          "job_title": "Liam Doyle (protagonista ospite)",
+          "company_name": "Casualty",
+          "location": "BBC Studios",
+          "start_date": "2021",
+          "end_date": "2021",
+          "description": "Regia di Kate Moran. Storia in due parti; le scene di rianimazione sono state preparate con il consulente medico sul set."
+        },
+        {
+          "id": "exp-s4",
+          "job_title": "Voce narrante",
+          "company_name": "The Long Way Home, Afternoon Drama",
+          "location": "BBC Radio 4",
+          "start_date": "2020",
+          "end_date": "2020",
+          "description": "Produzione di Sian Evans. Dramma di novanta minuti registrato in esterni sullo Snowdonia."
+        },
+        {
+          "id": "exp-5",
+          "job_title": "Ensemble e musicista",
+          "company_name": "Under Milk Wood, Lantern Touring Company",
+          "location": "UK and Ireland tour",
+          "start_date": "2019",
+          "end_date": "2019",
+          "description": "Regia di Gwen Tudor. Ensemble di sei attori-musicisti; ho suonato chitarra e violino popolare dal vivo a ogni replica."
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Royal Welsh College of Music and Drama",
+          "degree_name": "Laurea Triennale (BA Hons) in Recitazione",
+          "field_of_study": "Corso triennale di conservatorio",
+          "start_date": "2015",
+          "end_date": "2018",
+          "gpa": "First Class",
+          "description": "Ruoli per il saggio finale: Konstantin (Il gabbiano), Angelo (Misura per misura). Voce con il corpo docente di canto del college; recitazione per lo schermo con registi di BBC Wales."
+        },
+        {
+          "id": "edu-3",
+          "institution_name": "Shakespeare's Globe",
+          "degree_name": "Corso breve",
+          "field_of_study": "Versi, voce e palcoscenico del Globe",
+          "start_date": "2022",
+          "end_date": "2022",
+          "gpa": "",
+          "description": "Corso di due settimane per professionisti sulla dizione dei versi e sul recitare su un palcoscenico aperto a pianta sporgente."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "National Youth Theatre of Wales",
+          "degree_name": "Membro della compagnia estiva",
+          "field_of_study": "Lavoro ideato in gruppo e classico",
+          "start_date": "2013",
+          "end_date": "2014",
+          "gpa": ""
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Harbour Lights (serie 2 e 3)",
+          "role": "DC Gethin Rowe, ricorrente; BBC One Wales, regia di Anna Pell",
+          "start_date": "2023",
+          "end_date": "2025",
+          "description": "Serie poliziesca ambientata a Milford Haven. Quattordici episodi in due serie.",
+          "technologies_used": [
+            "Televisione",
+            "Riprese bilingue"
+          ]
+        },
+        {
+          "id": "proj-2",
+          "project_name": "The Quarryman",
+          "role": "Dafydd, ruolo di supporto; Ffilm Glas, regia di Iwan Rees",
+          "start_date": "2022",
+          "end_date": "2022",
+          "description": "Film indipendente, selezionato per i festival del cinema di Cardiff e Galway.",
+          "technologies_used": [
+            "Lungometraggio"
+          ]
+        },
+        {
+          "id": "proj-3",
+          "project_name": "Casualty",
+          "role": "Liam Doyle, ospite; BBC Studios, regia di Kate Moran",
+          "start_date": "2021",
+          "end_date": "2021",
+          "description": "Protagonista ospite in una storia in due parti; scene nell'unità di rianimazione con un consulente medico sul set.",
+          "technologies_used": [
+            "Televisione"
+          ]
+        },
+        {
+          "id": "proj-4",
+          "project_name": "The Long Way Home",
+          "role": "Voce narrante; dramma di BBC Radio 4, prod. Sian Evans",
+          "start_date": "2020",
+          "end_date": "2020",
+          "description": "Afternoon Drama di novanta minuti registrato in esterni sullo Snowdonia.",
+          "technologies_used": [
+            "Radio"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Accenti",
+            "skill_list": [
+              "Gallese (madrelingua: nord e sud)",
+              "RP",
+              "Americano standard",
+              "Irlandese (Dublino)",
+              "Liverpool",
+              "West Country"
+            ]
+          },
+          {
+            "category_name": "Lingue",
+            "skill_list": [
+              "Gallese (madrelingua)",
+              "Francese (conversazionale)"
+            ]
+          },
+          {
+            "category_name": "Musica",
+            "skill_list": [
+              "Baritono, estensione da A2 a G4",
+              "Chitarra (livello da esibizione)",
+              "Violino popolare",
+              "Lettura a prima vista"
+            ]
+          },
+          {
+            "category_name": "Movimento",
+            "skill_list": [
+              "Combattimento scenico (a mani nude, spada e pugnale)",
+              "Equitazione",
+              "Danza contemporanea",
+              "Rugby"
+            ]
+          },
+          {
+            "category_name": "Altro",
+            "skill_list": [
+              "Patente di guida britannica completa",
+              "Postazione per self-tape a casa",
+              "Lavoro ideato in gruppo (devising)",
+              "Esperienza in cabina di doppiaggio e voice-over"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Combattimento scenico, Advanced Actor Combatant",
+          "issuing_organization": "British Academy of Dramatic Combat",
+          "credential_id": "BADC 21-0388",
+          "credential_url": "",
+          "date_obtained": "2021-06",
+          "expiration_date": ""
+        },
+        {
+          "id": "cert-2",
+          "name": "Equity, membro effettivo",
+          "issuing_organization": "Equity UK",
+          "credential_id": "M-418226",
+          "credential_url": "",
+          "date_obtained": "2018-09",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Miglior interpretazione in uno spettacolo teatrale, candidatura",
+          "awarding_body": "Wales Theatre Awards",
+          "date_awarded": "2025-02",
+          "description": "Per Tom in Low Tide."
+        },
+        {
+          "id": "award-2",
+          "name": "Premio Spotlight, selezione finale",
+          "awarding_body": "Graduate showcase panel",
+          "date_awarded": "2018-06",
+          "description": ""
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "The Salt Road (audiolibro, voce narrante)",
+          "publisher_or_conference": "Seren Audio",
+          "publication_date": "2024-10",
+          "url": "",
+          "description": "Lettura integrale di un romanzo costiero gallese, undici ore, con passaggi bilingue."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Valleys Youth Theatre",
+          "role": "Conduttore di workshop",
+          "cause": "Arte e giovani",
+          "start_date": "2019",
+          "end_date": "Present",
+          "description": "Conduco workshop di recitazione e audizioni nel fine settimana per ragazzi dai 14 ai 18 anni nella Rhondda.",
+          "highlights": [
+            "Ho preparato 22 giovani alle audizioni per le scuole di teatro; in 9 hanno ottenuto un posto"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglese",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "language_name": "Gallese",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "language_name": "Francese",
+          "proficiency": "Conversazionale"
+        }
+      ]
+    }
+  }
+}

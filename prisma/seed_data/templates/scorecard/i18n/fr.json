@@ -1,0 +1,209 @@
+{
+  "description": "Pour les commerciaux (account executives, business developers et account managers, directeurs des ventes) que l'on juge sur les chiffres. Chaque poste se divise en deux : ce pour quoi vous avez été recruté à gauche, une colonne de résultats teintée avec vos réalisations à droite.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Tobi Adeyemi",
+        "target_job_title": "Directeur de comptes grands comptes",
+        "email": "tobi.adeyemi@email.com",
+        "phone": "+44 7700 900418",
+        "address": "London, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/tobi-adeyemi-sales"
+          }
+        ]
+      },
+      "summary": "Directeur de comptes grands comptes avec onze ans d'expérience dans la vente de logiciels B2B, de la prospection téléphonique en tant que BDR à la conclusion de contrats à sept chiffres avec les équipes finance et RH d'entreprises du FTSE 250. Plus de 100 % de l'objectif atteint neuf des dix dernières années, avec l'habitude de transformer des comptes à l'arrêt en renouvellements pluriannuels. Je cherche un poste de conquête où les contrats sont importants et où le cycle de vente récompense la patience.",
+      "experience": [
+        {
+          "job_title": "Directeur de comptes grands comptes",
+          "company_name": "Ledgerwise",
+          "location": "London",
+          "start_date": "2022-04",
+          "end_date": "present",
+          "description": "Responsable de la conquête et du développement de 30 comptes nommés du FTSE 250 et d'entreprises détenues par des fonds de capital-investissement, pour une plateforme de gestion des dépenses vendue aux directeurs financiers et aux opérations financières.",
+          "highlights": [
+            "4,1 M£ d'ARR nouveau conclus sur l'exercice 2024, soit 138 % d'un objectif de 3 M£, classé premier sur 18 en EMEA",
+            "Conclusion du plus gros contrat britannique de l'entreprise : 1,2 M£ sur trois ans avec une enseigne nationale de distribution",
+            "Constitution de 11 M£ de pipeline qualifié grâce à des événements pour dirigeants et à la vente conjointe avec des partenaires",
+            "Cycle de vente moyen ramené de 9 à 6 mois avec des plans d'action communs signés dès la deuxième étape",
+            "Renouvellement et développement de deux comptes à risque d'une valeur de 640 k£ par an, tous deux sur trois ans"
+          ]
+        },
+        {
+          "job_title": "Account executive senior",
+          "company_name": "Peoplecraft",
+          "location": "London",
+          "start_date": "2019-01",
+          "end_date": "2022-03",
+          "description": "Vente de logiciels RH et de paie à des entreprises britanniques de 500 à 5 000 salariés, avec la conduite du cycle complet, du premier rendez-vous au contrat.",
+          "highlights": [
+            "124 % de l'objectif en 2021 et 117 % en 2020, deux années au President's Club",
+            "Ouverture de 14 nouveaux clients dans le secteur public et du logement, un marché où l'entreprise ne vendait pas encore",
+            "Mentorat de quatre nouveaux account executives, dont trois ont atteint l'objectif dès leur première année complète",
+            "Développement de la recommandation par des partenaires avec deux bureaux de paie, qui représente 20 % de mes ventes personnelles"
+          ]
+        },
+        {
+          "job_title": "Account executive, mid-market",
+          "company_name": "Fieldbase",
+          "location": "Manchester",
+          "start_date": "2016-06",
+          "end_date": "2018-12",
+          "description": "Conclusion de contrats de logiciels de gestion de services sur le terrain avec des sociétés de facility management et de construction dans le nord de l'Angleterre.",
+          "highlights": [
+            "112 % de quota en moyenne sur dix trimestres, jamais en dessous de 95 %",
+            "Taille moyenne des contrats passée de 28 k£ à 46 k£ en vendant des déploiements multisites",
+            "Rédaction du guide d'appel de découverte adopté par toute l'équipe mid-market britannique",
+            "Promu account executive senior après la meilleure première année complète de l'équipe britannique"
+          ]
+        },
+        {
+          "job_title": "Business development representative",
+          "company_name": "Fieldbase",
+          "location": "Manchester",
+          "start_date": "2015-02",
+          "end_date": "2016-05",
+          "description": "Prospection sortante auprès de directeurs des services généraux par téléphone, e-mail et LinkedIn pour deux account executives.",
+          "highlights": [
+            "168 % de l'objectif de rendez-vous atteint sur cinq trimestres",
+            "1,9 M£ de pipeline généré, le meilleur d'une équipe de neuf",
+            "Promu account executive après 15 mois, en avance sur les deux ans habituels"
+          ]
+        },
+        {
+          "job_title": "Vendeur",
+          "company_name": "Currys",
+          "location": "Leeds",
+          "start_date": "2012-09",
+          "end_date": "2015-01",
+          "description": "Vente de matériel informatique et de technologies pour la maison en magasin, en parallèle d'un diplôme en gestion d'entreprise.",
+          "highlights": [
+            "Meilleur vendeur de garanties étendues du magasin six mois de suite",
+            "Formation des nouveaux arrivants au système de caisse et au comptoir des comptes professionnels du magasin"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Leeds",
+          "degree_name": "BA (Hons)",
+          "field_of_study": "Gestion d'entreprise",
+          "start_date": "2011-09",
+          "end_date": "2014-06",
+          "gpa": "Upper Second Class (2:1)",
+          "description": "Mémoire sur la façon dont les acheteurs B2B utilisent les avis de leurs pairs dans leurs décisions d'achat de logiciels."
+        },
+        {
+          "institution_name": "Leeds City College",
+          "degree_name": "A levels (baccalauréat britannique)",
+          "field_of_study": "Économie d'entreprise (A), économie (B), mathématiques (B)",
+          "start_date": "2009-09",
+          "end_date": "2011-06"
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Programme de vente conjointe avec des partenaires EMEA",
+          "role": "Responsable commercial",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Mise en place d'une planification de comptes conjointe avec trois cabinets de conseil en comptabilité pour atteindre les équipes finance avant un appel d'offres.",
+          "technologies_used": [
+            "Salesforce",
+            "Crossbeam",
+            "Plans de compte conjoints"
+          ],
+          "highlights": [
+            "Pipeline issu de partenaires de 3,4 M£ atteint dès les neuf premiers mois"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Vendeur grands comptes sur cycle complet, plus à l'aise sur les contrats impliquant plusieurs décideurs côté finance et RH.",
+        "categorized": [
+          {
+            "category_name": "Vente",
+            "skill_list": [
+              "MEDDPICC",
+              "Vente par la valeur",
+              "Négociation",
+              "Présentations aux dirigeants",
+              "Planification de comptes",
+              "Prévisions de ventes"
+            ]
+          },
+          {
+            "category_name": "Outils",
+            "skill_list": [
+              "Salesforce",
+              "Gong",
+              "Outreach",
+              "LinkedIn Sales Navigator",
+              "Clari",
+              "HubSpot"
+            ]
+          },
+          {
+            "category_name": "Marchés",
+            "skill_list": [
+              "Finance et direction financière",
+              "RH et paie",
+              "Distribution",
+              "Logement et secteur public",
+              "Facility management"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "MEDDPICC Masterclass",
+          "issuing_organization": "MEDDICC Academy",
+          "date_obtained": "2023-05"
+        }
+      ],
+      "awards": [
+        {
+          "name": "President's Club",
+          "awarding_body": "Peoplecraft",
+          "date_awarded": "2021-12",
+          "description": "Dans les 10 % meilleurs de l'équipe commerciale mondiale selon l'atteinte des objectifs."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Des plans d'action communs que les acheteurs signent vraiment",
+          "publisher_or_conference": "Sales Confidence UK blog",
+          "publication_date": "2024-03",
+          "description": "Court guide pour convenir tôt dans le cycle d'un plan de conclusion avec l'acheteur."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Young Enterprise",
+          "role": "Conseiller en entreprise",
+          "cause": "Éducation",
+          "start_date": "2019-09",
+          "end_date": "present",
+          "description": "Accompagnement d'une équipe de lycéens dans le Company Programme, qui dure toute l'année.",
+          "highlights": [
+            "Équipe qualifiée pour la finale régionale de Londres en 2023"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Anglais",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Yoruba",
+          "proficiency": "Conversation courante"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,266 @@
+{
+  "description": "Per ingegneri elettronici e hardware: un'unica colonna chiara con un piccolo chip 3D accanto al tuo nome, e ogni titolo di sezione che parte da un proprio componente 3D a montaggio superficiale su piazzole di rame, per poi correre lungo una pista di rame fino a un via.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Tunde Adeyemi",
+        "target_job_title": "Ingegnere elettronico hardware senior",
+        "email": "tunde.adeyemi@example.com",
+        "phone": "+44 7700 900627",
+        "address": "Bristol, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "linkedin.com/in/tundeadeyemi-hw"
+          },
+          {
+            "key": "GitHub",
+            "value": "github.com/tadeyemi"
+          }
+        ]
+      },
+      "summary": "Ingegnere elettronico hardware con nove anni di progettazione di schede a segnale misto e di potenza per sensori industriali e dispositivi medici, dallo schema al rilascio in produzione. Mi occupo dei progetti dall'inizio alla fine: requisiti, scelta dei componenti, schema e layout in Altium, bring-up, verifica del progetto e passaggio ai produttori a contratto. Noto per schede che superano l'EMC al primo tentativo, design review chiare e mentoring paziente dei giovani ingegneri. In percorso verso la CEng con l'IET.",
+      "experience": [
+        {
+          "job_title": "Ingegnere elettronico hardware senior",
+          "company_name": "Halcyon Medical Devices",
+          "location": "Bristol",
+          "start_date": "2021-04",
+          "end_date": "present",
+          "description": "Responsabile hardware di un monitor paziente indossabile di Classe IIa, in un team di sei ingegneri hardware e firmware.",
+          "highlights": [
+            "Ho progettato la scheda principale a 8 strati (nRF52840, front end ECG e SpO2, ricarica wireless) dal concetto al rilascio in produzione di 12.000 unità l'anno",
+            "Ho ridotto del 18% il costo della scheda con una revisione dei componenti con seconda fonte e il passaggio da 10 a 8 strati senza perdere margine di integrità del segnale",
+            "Ho guidato i test di pre-conformità che hanno portato il dispositivo a superare l'EMC IEC 60601-1-2 al primo tentativo formale",
+            "Ho scritto il design history file dell'hardware e i contributi all'analisi dei rischi per l'audit dell'organismo notificato",
+            "Ho introdotto checklist di peer review per schemi e layout, oggi usate su ogni scheda del team hardware",
+            "Seguo come mentore due giovani ingegneri nel loro Initial Professional Development con l'IET"
+          ]
+        },
+        {
+          "job_title": "Ingegnere progettista elettronico",
+          "company_name": "Severn Instruments",
+          "location": "Gloucester",
+          "start_date": "2018-02",
+          "end_date": "2021-03",
+          "description": "Prodotti industriali per la misura di gas e pressione per aziende del petrolio, del gas e dell'acqua.",
+          "highlights": [
+            "Ho progettato un'interfaccia sensore a 24 bit e una scheda trasmettitore 4-20 mA alimentato dal loop per una gamma di pressione in aree pericolose",
+            "Ho costruito un banco di test in Python e PyVISA che ha ridotto il tempo di test a fine linea da 14 a 4 minuti",
+            "Ho supportato la produzione presso due produttori a contratto, risolvendo problemi di resa con modifiche DFM a footprint e stencil",
+            "Ho portato una scheda analogica obsoleta attraverso una riprogettazione per obsolescenza dei componenti senza ricertificazione",
+            "Ho scritto con il team di conformità le sezioni hardware dei fascicoli di certificazione ATEX e IECEx",
+            "Ho specificato e qualificato una nuova famiglia di ADC in temperatura, dimezzando la deriva di calibrazione"
+          ]
+        },
+        {
+          "job_title": "Ingegnere elettronico neolaureato",
+          "company_name": "Westbrook Defence Systems",
+          "location": "Bristol",
+          "start_date": "2016-09",
+          "end_date": "2018-01",
+          "description": "Graduate scheme biennale tra ingegneria di potenza, RF e collaudo.",
+          "highlights": [
+            "Ho progettato una scheda di alimentazione da 28 V a 5 V e 3,3 V per un display di bordo, qualificata secondo DEF STAN 61-5",
+            "Ho scritto test di accettazione automatici per moduli RF su un sistema National Instruments PXI",
+            "Ho ruotato nel laboratorio RF, caratterizzando filtri e amplificatori con un analizzatore di reti vettoriale",
+            "Ho esaminato i primi articoli dei fornitori e scritto i rapporti di ispezione per il team qualità"
+          ]
+        },
+        {
+          "job_title": "Ingegnere in tirocinio industriale",
+          "company_name": "Avonside Power Electronics",
+          "location": "Bath",
+          "start_date": "2014-07",
+          "end_date": "2015-08",
+          "description": "Anno in azienda presso un produttore di azionamenti per motori e inverter.",
+          "highlights": [
+            "Ho progettato e costruito un'attrezzatura di test per i gate driver usata sulla linea di produzione",
+            "Ho condotto test termici sui prototipi di inverter e scritto i rapporti di prova",
+            "Ho aggiornato schemi e distinte base per tre avvisi di modifica tecnica"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Southampton",
+          "degree_name": "Laurea Magistrale (MEng)",
+          "field_of_study": "Ingegneria elettronica",
+          "start_date": "2012-09",
+          "end_date": "2016-06",
+          "gpa": "First Class Honours",
+          "description": "Corso accreditato dall'IET. Moduli di elettronica analogica e di potenza, elaborazione digitale dei segnali e progettazione RF. Progetto dell'ultimo anno: un nodo sensore wireless a basso consumo con energy harvesting, premiato come miglior progetto di gruppo della coorte."
+        },
+        {
+          "institution_name": "Clifton Sixth Form College",
+          "degree_name": "A levels",
+          "field_of_study": "Matematica, Matematica avanzata, Fisica",
+          "start_date": "2010-09",
+          "end_date": "2012-06",
+          "gpa": "A*, A, A",
+          "description": "Extended Project sulla costruzione e il collaudo di un amplificatore audio in classe D."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Alimentatore da laboratorio open a basso rumore",
+          "role": "Progetto personale",
+          "project_url": "",
+          "repository_url": "github.com/tadeyemi/lnps",
+          "start_date": "2023-01",
+          "end_date": "2023-09",
+          "description": "Alimentatore da banco lineare a doppio canale con pre-regolatore switching e controllo USB, pubblicato come hardware aperto.",
+          "technologies_used": [
+            "KiCad",
+            "LTspice",
+            "STM32",
+            "Python"
+          ],
+          "highlights": [
+            "Rumore in uscita sotto i 50 uV RMS, misurato e documentato con tutti i dati di test",
+            "Costruito e usato da oltre 200 persone a partire dai file KiCad pubblicati"
+          ]
+        },
+        {
+          "project_name": "Gestione della batteria per una cargo bike elettrica",
+          "role": "Responsabile hardware volontario",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2020-03",
+          "end_date": "2020-11",
+          "description": "Ho progettato una scheda BMS a 13 celle con bilanciamento e comunicazione CAN per un progetto comunitario di cargo bike a Bristol.",
+          "technologies_used": [
+            "Altium Designer",
+            "BQ76952",
+            "CAN"
+          ],
+          "highlights": []
+        }
+      ],
+      "skills": {
+        "summary_text": "Progettazione a livello di scheda dai requisiti alla produzione, con la maggior parte del lavoro in analogica a basso rumore, conversione di potenza e prodotti medicali regolamentati.",
+        "categorized": [
+          {
+            "category_name": "Strumenti di progettazione",
+            "skill_list": [
+              "Altium Designer",
+              "KiCad",
+              "LTspice",
+              "Ansys SIwave",
+              "Altium 365",
+              "Jira"
+            ]
+          },
+          {
+            "category_name": "Progettazione di circuiti",
+            "skill_list": [
+              "Front end a segnale misto",
+              "Alimentatori switching",
+              "Gestione della batteria",
+              "Layout DDR e USB ad alta velocità",
+              "Progettazione a basso consumo"
+            ]
+          },
+          {
+            "category_name": "Embedded e test",
+            "skill_list": [
+              "Bring-up di STM32 e nRF52",
+              "C",
+              "Automazione dei test in Python",
+              "JTAG and SWD"
+            ]
+          },
+          {
+            "category_name": "Laboratorio e misure",
+            "skill_list": [
+              "Oscilloscopi",
+              "Analizzatori di spettro e di rete",
+              "Sonde EMC per il campo vicino",
+              "Termografia",
+              "Analizzatori di potenza"
+            ]
+          },
+          {
+            "category_name": "Norme",
+            "skill_list": [
+              "IEC 60601-1",
+              "IEC 61010-1",
+              "EN 61326 EMC",
+              "IPC-2221 e IPC-A-610",
+              "Controlli di progettazione ISO 13485"
+            ]
+          },
+          {
+            "category_name": "Produzione",
+            "skill_list": [
+              "Revisioni DFM e DFT",
+              "Passaggio al produttore a contratto",
+              "Ispezione del primo articolo",
+              "Analisi delle cause radice (8D)"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "IPC-A-610 Certified IPC Specialist",
+          "issuing_organization": "IPC",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-05",
+          "expiration_date": "2026-05"
+        },
+        {
+          "name": "Membro dell'IET (MIET)",
+          "issuing_organization": "Institution of Engineering and Technology",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-03",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Premio per l'eccellenza ingegneristica",
+          "awarding_body": "Halcyon Medical Devices",
+          "date_awarded": "2023-12",
+          "description": "Per il superamento dell'EMC al primo tentativo del monitor indossabile."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Progettare per la conformità EMC al primo tentativo nei dispositivi medicali indossabili a batteria",
+          "publisher_or_conference": "IET Electronics Letters",
+          "publication_date": "2024-06",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "UK Electronics Skills Foundation",
+          "role": "Ambasciatore STEM",
+          "cause": "Istruzione",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Conduco workshop di saldatura e circuiti per le scuole secondarie del sud-ovest dell'Inghilterra, circa sei l'anno.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglese",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "language_name": "Yoruba",
+          "proficiency": "Fluente"
+        },
+        {
+          "language_name": "Francese",
+          "proficiency": "Intermedio (B1)"
+        }
+      ]
+    }
+  }
+}

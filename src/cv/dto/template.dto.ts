@@ -9,10 +9,12 @@ import {
   IsNotEmpty,
   IsNumber,
   ArrayMaxSize,
+  IsIn,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { SITE_LANGUAGES } from '../../users/site-languages';
 import type { StyleVariables } from '../style-generation.service';
 import type { TemplateCheckSummary } from '../template-check.util';
 
@@ -365,6 +367,17 @@ export class SampleOptionsDto {
   @ArrayMaxSize(20)
   @IsString({ each: true })
   section_order?: string[];
+
+  @ApiProperty({
+    required: false,
+    enum: SITE_LANGUAGES,
+    example: 'es',
+    description:
+      "The language of the sample: the persona's translated CV (English where it has none), the section titles, dates and words in it. Omitted: English.",
+  })
+  @IsOptional()
+  @IsIn(SITE_LANGUAGES)
+  locale?: string;
 }
 
 export class RenderTemplateDto {

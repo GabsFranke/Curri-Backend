@@ -1,0 +1,255 @@
+{
+  "description": "Un curriculum semplice e sicuro per gli ATS per project e program manager che si candidano in Australia: una colonna in Source Sans Pro in cui titolo, datore di lavoro e date di ogni ruolo stanno su una striscia tinta, così chi seleziona può scorrere tutta la tua carriera lungo la pagina in pochi secondi.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Meera Raghavan",
+        "target_job_title": "Senior Project Manager, infrastrutture di trasporto",
+        "email": "meera.raghavan@email.com",
+        "phone": "0412 555 386",
+        "address": "Brisbane, QLD",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/meera-raghavan-cppm"
+          }
+        ]
+      },
+      "summary": "Certified Practising Project Manager (AIPM) con 13 anni di realizzazione di opere stradali, ferroviarie e civili per clienti del Queensland e del Nuovo Galles del Sud. Attualmente guida l'ampliamento di una corsia riservata agli autobus da 240 milioni di $ per un'impresa di primo livello, responsabile di costi, programma lavori, sicurezza e risultati con gli stakeholder. Nota per aver riportato pacchetti in difficoltà alla baseline, per costruire fiducia con comuni e gruppi della comunità e per una rendicontazione chiara e onesta ai consigli di amministrazione dei clienti.",
+      "experience": [
+        {
+          "job_title": "Senior Project Manager",
+          "company_name": "Bayline Civil Group",
+          "location": "Brisbane, QLD",
+          "start_date": "2021-03",
+          "end_date": "present",
+          "description": "Guido la realizzazione di un'estensione di corsia riservata e di un ammodernamento di stazioni da 240 milioni di $ con un contratto di alleanza con il dipartimento statale dei trasporti; team di 38 tra ingegneri, pianificatori e responsabili di cantiere.",
+          "highlights": [
+            "Ho recuperato un ritardo di 14 settimane portandolo a 3 in nove mesi, rimodulando le chiusure notturne e dividendo il pacchetto delle strutture.",
+            "Ho mantenuto il costo previsto entro l'1,8% del budget approvato su 22 varianti per 31 milioni di $.",
+            "Ho introdotto una revisione settimanale integrata di rischi e programma lavori, adottata in altri tre progetti dell'azienda.",
+            "Ho gestito il rapporto con due comuni, un operatore ferroviario e 600 residenti coinvolti, senza alcun reclamo formale segnalato al cliente nel 2024.",
+            "Presiedo il gruppo mensile di controllo del progetto con il direttore del programma del cliente, riferendo su costi, programma, rischi e sicurezza rispetto alla baseline.",
+            "Ho guidato l'approvvigionamento di 85 milioni di $ in pacchetti di subappalto, con un primo obiettivo di partecipazione di imprese indigene locali del 4%, oggi al 5,2%."
+          ]
+        },
+        {
+          "job_title": "Project Manager",
+          "company_name": "Harbourside Infrastructure",
+          "location": "Sydney, NSW",
+          "start_date": "2017-06",
+          "end_date": "2021-02",
+          "description": "Ho gestito pacchetti di svincoli autostradali e strade locali da 25 a 90 milioni di $ con contratti di progettazione e costruzione.",
+          "highlights": [
+            "Ho consegnato l'ammodernamento dello svincolo di Kingsgrove da 90 milioni di $ con due mesi di anticipo e 2,4 milioni di $ sotto budget.",
+            "Ho negoziato un approccio a rischio condiviso sulle condizioni latenti del terreno che ha evitato una richiesta di 6 milioni di $.",
+            "Ho seguito come mentore quattro ingegneri di progetto, due dei quali oggi gestiscono pacchetti propri.",
+            "Ho condotto ogni mese la rendicontazione di costi e programma al gruppo di controllo del progetto del cliente per cinque pacchetti in parallelo.",
+            "Ho raggiunto zero infortuni con perdita di tempo su 410.000 ore lavorate nel pacchetto dello svincolo."
+          ]
+        },
+        {
+          "job_title": "Project Engineer",
+          "company_name": "Harbourside Infrastructure",
+          "location": "Sydney, NSW",
+          "start_date": "2014-01",
+          "end_date": "2017-05",
+          "description": "Ingegneria di cantiere e di contratto per opere di ponti e drenaggio in un ammodernamento autostradale regionale.",
+          "highlights": [
+            "Ho gestito il registro dei subappalti e gli stati di avanzamento di 12 subappaltatori.",
+            "Ho scritto il piano della qualità e i piani di ispezione e prova per tre strutture di ponti.",
+            "Ho coordinato le fasi di traffico e le licenze di occupazione stradale con Transport for NSW per 60 turni notturni.",
+            "Ho preparato i rapporti di costo a finire e di previsione usati nelle revisioni commerciali mensili."
+          ]
+        },
+        {
+          "job_title": "Ingegnere civile neolaureata",
+          "company_name": "Meridian Consulting Engineers",
+          "location": "Brisbane, QLD",
+          "start_date": "2012-02",
+          "end_date": "2013-12",
+          "description": "Rotazioni in progettazione stradale, acque meteoriche e supporto al cantiere.",
+          "highlights": [
+            "Ho prodotto progetti di drenaggio per due lottizzazioni comunali con 12d Model.",
+            "Ho supportato le squadre di cantiere con controlli di tracciamento, computi e registri as-built in un raddoppio stradale da 40 milioni di $."
+          ]
+        },
+        {
+          "job_title": "Tirocinante estiva, ingegneria civile",
+          "company_name": "Brisbane City Council",
+          "location": "Brisbane, QLD",
+          "start_date": "2010-11",
+          "end_date": "2011-02",
+          "description": "Tirocinio estivo nel team di pianificazione e realizzazione dei trasporti.",
+          "highlights": [
+            "Ho raccolto conteggi di traffico e preparato rapporti sulle intersezioni per tre proposte di ammodernamento."
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Queensland University of Technology",
+          "degree_name": "Laurea Magistrale in Gestione dei progetti",
+          "field_of_study": "Realizzazione delle infrastrutture",
+          "start_date": "2016",
+          "end_date": "2018",
+          "gpa": "GPA 6.4 / 7",
+          "description": "Tesi finale sul coinvolgimento anticipato dell'appaltatore nelle alleanze australiane per i trasporti."
+        },
+        {
+          "institution_name": "TAFE Queensland",
+          "degree_name": "Diploma in Salute e sicurezza sul lavoro",
+          "field_of_study": "",
+          "start_date": "",
+          "end_date": "2015",
+          "gpa": "",
+          "description": "Conseguito part time mentre lavoravo come project engineer."
+        },
+        {
+          "institution_name": "The University of Queensland",
+          "degree_name": "Laurea in Ingegneria (Honours)",
+          "field_of_study": "Ingegneria civile",
+          "start_date": "2008",
+          "end_date": "2011",
+          "gpa": "Second Class Honours, Division A",
+          "description": "Tesi sulla pianificazione del ripristino delle pavimentazioni per i comuni regionali; progetto di progettazione dell'ultimo anno sulla sostituzione di un ponte rurale."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Introduzione della rendicontazione digitale dell'avanzamento",
+          "role": "Sponsor e product owner",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Ho sostituito i report mensili basati su fogli di calcolo con una dashboard Power BI alimentata dai sistemi di costi e programma.",
+          "technologies_used": [
+            "Power BI",
+            "Primavera P6",
+            "Aconex"
+          ],
+          "highlights": [
+            "Ho ridotto da quattro giorni a uno l'impegno mensile di rendicontazione per tutto il team di progetto."
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Responsabile della realizzazione di grandi progetti di trasporto e civili, a proprio agio con i modelli di alleanza, ECI e progettazione e costruzione.",
+        "categorized": [
+          {
+            "category_name": "Realizzazione",
+            "skill_list": [
+              "Ciclo di vita del progetto",
+              "Controllo di costi e tempi",
+              "Gestione del rischio",
+              "Amministrazione dei contratti (AS 4000, AS 4902)",
+              "Contratti di alleanza ed ECI"
+            ]
+          },
+          {
+            "category_name": "Leadership",
+            "skill_list": [
+              "Gestione degli stakeholder",
+              "Coinvolgimento della comunità",
+              "Guida del team",
+              "Rendicontazione al cliente"
+            ]
+          },
+          {
+            "category_name": "Aspetti commerciali",
+            "skill_list": [
+              "Gestione del budget",
+              "Varianti e richieste",
+              "Earned value",
+              "Approvvigionamento dei subappalti",
+              "Previsioni"
+            ]
+          },
+          {
+            "category_name": "Strumenti",
+            "skill_list": [
+              "Primavera P6",
+              "MS Project",
+              "Aconex",
+              "Power BI",
+              "SAP"
+            ]
+          },
+          {
+            "category_name": "Sicurezza e qualità",
+            "skill_list": [
+              "Piani di gestione WHS",
+              "Sistemi qualità ISO 9001",
+              "Gestione del traffico"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Certified Practising Project Manager (CPPM)",
+          "issuing_organization": "Australian Institute of Project Management",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-08",
+          "expiration_date": ""
+        },
+        {
+          "name": "PRINCE2 Practitioner",
+          "issuing_organization": "PeopleCert",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2016-04",
+          "expiration_date": ""
+        },
+        {
+          "name": "Construction Induction (White Card)",
+          "issuing_organization": "WorkSafe Queensland",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2012-02",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Project Manager dell'anno, Queensland",
+          "awarding_body": "Australian Institute of Project Management",
+          "date_awarded": "2024-10",
+          "description": "Per il recupero del programma dell'estensione della corsia riservata."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Riportare in tempo un programma in ritardo: lezioni da un'alleanza per una corsia riservata",
+          "publisher_or_conference": "Conferenza nazionale AIPM",
+          "publication_date": "2024-09",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Engineers Australia Women in Engineering",
+          "role": "Mentore",
+          "cause": "Diversità nell'ingegneria",
+          "start_date": "2019",
+          "end_date": "present",
+          "description": "Seguo come mentore ogni anno due ingegneri civili a inizio carriera.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglese",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "language_name": "Tamil",
+          "proficiency": "Conversazionale"
+        }
+      ]
+    }
+  }
+}

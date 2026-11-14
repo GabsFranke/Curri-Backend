@@ -1,6 +1,14 @@
 import type { SamplePersonaCv } from '../../sample-cv/sample-persona';
 import { buildSampleCv, findPersona } from '../../sample-cv/sample-cv';
-import type { LandingPart, LandingSample } from './samples';
+import { builtInPersonaCv } from '../../sample-cv/persona-i18n';
+import { LANDING_LOCALE_TEXT } from './locales';
+import {
+  tailorCv,
+  type LandingPart,
+  type LandingSample,
+  type LandingText,
+  type LandingWrite,
+} from './samples';
 
 /** Stands for the portrait's data URI in the frames; the page puts the photo back. */
 export const PHOTO_TOKEN = '__CURRI_SAMPLE_PHOTO__';
@@ -35,13 +43,46 @@ const TOOLS: Record<LandingPart['section'], LandingTool> = {
   skills: 'add_skill_category',
 };
 
-/** The CV the session ends with: the persona tailored, as the app renders a sample. */
-export function landingFinalCv(sample: LandingSample): FinalCv {
+/** The texts of the sample in the locale; throws when the locale has none for the persona. */
+function landingText(sample: LandingSample, locale: string): LandingText {
+  if (locale === 'en') return sample.text;
+  const text = LANDING_LOCALE_TEXT[locale]?.[sample.persona];
+  if (!text) {
+    throw new Error(`No "${locale}" text for persona "${sample.persona}"`);
+  }
+  return text;
+}
+
+/** The writes with the chat rows' text in the locale. */
+export function landingWrites(
+  sample: LandingSample,
+  locale = 'en',
+): LandingWrite[] {
+  if (locale === 'en') return sample.writes;
+  const { labels } = LANDING_LOCALE_TEXT[locale]?.[sample.persona] ?? {};
+  if (labels?.length !== sample.writes.length) {
+    throw new Error(
+      `"${locale}" has ${labels?.length ?? 0} labels for ${sample.writes.length} writes of "${sample.persona}"`,
+    );
+  }
+  return sample.writes.map((write, index) => ({
+    ...write,
+    label: labels[index],
+  }));
+}
+
+/** The CV the session ends with: the persona (in the locale) tailored, as the app renders a sample. */
+export function landingFinalCv(sample: LandingSample, locale = 'en'): FinalCv {
   const persona = findPersona(sample.persona);
   if (!persona) throw new Error(`Unknown persona "${sample.persona}"`);
+  const cv =
+    locale === 'en' ? persona.cv : builtInPersonaCv(persona.id, locale);
+  if (!cv) {
+    throw new Error(`Persona "${persona.id}" has no "${locale}" translation`);
+  }
   return buildSampleCv(
-    { id: persona.id, cv: sample.tailor(persona.cv) },
-    { section_visibility: sample.section_visibility },
+    { id: persona.id, cv: tailorCv(sample, cv, landingText(sample, locale)) },
+    { section_visibility: sample.section_visibility, locale },
   ) as unknown as FinalCv;
 }
 
@@ -138,8 +179,9 @@ function applyPart(
  */
 export function landingFrames(
   sample: LandingSample,
+  locale = 'en',
 ): Record<string, unknown>[] {
-  const final = landingFinalCv(sample);
+  const final = landingFinalCv(sample, locale);
   const frames = [emptyFrame(final)];
   for (const write of sample.writes) {
     frames.push(applyPart(frames[frames.length - 1], final, write.part));
@@ -155,9 +197,12 @@ function withoutId<T extends { id?: string }>(item: T): Omit<T, 'id'> {
 }
 
 /** The chat rows, one for each write: the tool call as Curri makes it. */
-export function landingChatRows(sample: LandingSample): LandingChatRow[] {
-  const final = landingFinalCv(sample);
-  return sample.writes.map(({ label, part }) => {
+export function landingChatRows(
+  sample: LandingSample,
+  locale = 'en',
+): LandingChatRow[] {
+  const final = landingFinalCv(sample, locale);
+  return landingWrites(sample, locale).map(({ label, part }) => {
     const tool = TOOLS[part.section];
     let input: Record<string, unknown>;
     switch (part.section) {

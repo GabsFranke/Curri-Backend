@@ -32,6 +32,10 @@ export interface TemplateSeed {
   scene_js?: string | null;
   /** The template's own sample persona; none (null) writes DB null. */
   sample_persona?: TemplatePersona | null;
+  /** The description per site locale (`{ es: "..." }`); none (null) writes DB null. */
+  description_translations?: Record<string, string> | null;
+  /** The written persona per site locale (the stored persona with the translated cv); none (null) writes DB null. */
+  sample_persona_translations?: Record<string, TemplatePersona> | null;
   has_photo_spot: boolean;
   is_public: boolean;
   styleIds: string[];
@@ -49,6 +53,8 @@ export interface ExistingTemplate {
   style_variables: unknown;
   scene_js?: string | null;
   sample_persona?: unknown;
+  description_translations?: unknown;
+  sample_persona_translations?: unknown;
   has_photo_spot: boolean;
   is_public: boolean;
   styleRelations: Array<{ style_id: string }>;
@@ -70,9 +76,23 @@ const jsonOrDbNull = (value: unknown) => value ?? Prisma.DbNull;
 const OTHER_FIELDS = [
   'name',
   'description',
+  'description_translations',
   'is_public',
   'has_photo_spot',
 ] as const;
+
+/**
+ * The translated personas change the sample of their locale only: the images
+ * of the other locales (`localized_previews`) are emptied, not the English ones.
+ */
+const TRANSLATION_FIELDS = ['sample_persona_translations'] as const;
+
+/** The JSON columns written as DB null when the seed has none. */
+const JSON_FIELDS: readonly string[] = [
+  'sample_persona',
+  'description_translations',
+  'sample_persona_translations',
+];
 
 /**
  * The value in a form that compares by content: object keys sorted (jsonb
@@ -163,6 +183,10 @@ export function planTemplate(
       ...seed,
       scene_js: seed.scene_js ?? null,
       sample_persona: jsonOrDbNull(seed.sample_persona),
+      description_translations: jsonOrDbNull(seed.description_translations),
+      sample_persona_translations: jsonOrDbNull(
+        seed.sample_persona_translations,
+      ),
     };
     delete row.styleIds;
     return {
@@ -180,21 +204,26 @@ export function planTemplate(
   const designChanged = DESIGN_FIELDS.some(
     (field) => !sameValue(existing[field], seed[field]),
   );
-  const changed = [...DESIGN_FIELDS, ...OTHER_FIELDS].filter(
-    (field) => !sameValue(existing[field], seed[field]),
-  );
+  const changed = [
+    ...DESIGN_FIELDS,
+    ...TRANSLATION_FIELDS,
+    ...OTHER_FIELDS,
+  ].filter((field) => !sameValue(existing[field], seed[field]));
 
   const update: Record<string, unknown> = {};
   for (const field of changed) {
-    update[field] =
-      field === 'sample_persona'
-        ? jsonOrDbNull(seed[field])
-        : (seed[field] ?? null);
+    update[field] = JSON_FIELDS.includes(field)
+      ? jsonOrDbNull(seed[field])
+      : (seed[field] ?? null);
   }
   if (designChanged) {
     update.preview_pages = Prisma.DbNull;
     update.check_report = Prisma.DbNull;
     update.checked_at = null;
+  }
+  if (designChanged || changed.includes('sample_persona_translations')) {
+    // The other locales' images show the old design or the old text
+    update.localized_previews = Prisma.DbNull;
   }
 
   return {
@@ -313,6 +342,8 @@ export async function seedTemplates(
       style_variables: true,
       scene_js: true,
       sample_persona: true,
+      description_translations: true,
+      sample_persona_translations: true,
       has_photo_spot: true,
       is_public: true,
       styleRelations: { select: { style_id: true } },

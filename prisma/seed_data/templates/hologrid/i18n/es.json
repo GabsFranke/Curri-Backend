@@ -1,0 +1,252 @@
+{
+  "description": "Una página 3D al estilo de una interfaz de videojuego futurista, dibujada con shaders. La primera página es una sola imagen renderizada: un suelo de cuadrícula luminosa en perspectiva que se aleja tras tres paneles holográficos achaflanados, cuyos bordes biselados brillan con un halo cromático; una tarjeta de jugador para el nombre, el puesto y los datos de contacto, un panel ancho para las secciones de trayectoria y uno estrecho para habilidades, idiomas, certificaciones y premios. El texto es texto real sobre el interior oscuro de los paneles. A partir de la página 2, haces de luz recorren los márgenes y ambos paneles continúan como columnas rectas, que terminan con sus bordes inferiores y esquinas con corchetes al final de la última página. La sección 3D de la pestaña Diseño ajusta el brillo, el halo cromático, la cuadrícula, el tono y la opacidad de los paneles, el patrón hexagonal y las líneas de escaneo. Encaja con puestos de tecnología, videojuegos, ingeniería y creativos.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Rohan Kapadia",
+        "target_job_title": "Programador de Gameplay Sénior",
+        "email": "rohan.kapadia@email.com",
+        "phone": "+1 604 555 0173",
+        "address": "Vancouver, Canada",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/rohan-kapadia-3f8c"
+          },
+          {
+            "key": "GitHub",
+            "value": "https://github.com/rkapadia-dev"
+          }
+        ]
+      },
+      "summary": "Programador de gameplay sénior con diez años de experiencia en C++ y Unreal, que actualmente lidera el código de combate y movimiento de un juego de acción cooperativo en Vancouver. Construyo sistemas reactivos que los diseñadores pueden ajustar sin necesidad de un ingeniero, y lo que más me importa son los juegos que se sienten bien desde el primer minuto y mantienen 60 fps en consola.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Programador de Gameplay Sénior",
+          "company_name": "Northlight Studios",
+          "location": "Vancouver, Canada",
+          "start_date": "2021-04-05",
+          "end_date": "Present",
+          "description": "Dirijo a cinco programadores de gameplay en Ember Run, un juego de acción cooperativo de cuatro jugadores para PC y consolas.",
+          "highlights": [
+            "Reconstruí el sistema de combate y movimiento en C++ y reduje la latencia de entrada de 96 ms a 52 ms en consola",
+            "Creé una herramienta de habilidades para Unreal basada en datos que permite a los diseñadores publicar habilidades sin ingenieros",
+            "Corregí los picos de fotogramas en los combates contra jefes y subí la build de consola de 38 a unos 60 fps estables",
+            "Mentorizo a tres programadores júnior y dirijo la revisión semanal de código de gameplay"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Programador de Gameplay",
+          "company_name": "Brightwater Interactive",
+          "location": "Montreal, Canada",
+          "start_date": "2018-06-04",
+          "end_date": "2021-03-26",
+          "description": "Escribí código de gameplay e IA para dos títulos publicados en PC y consola en un estudio de 60 personas.",
+          "highlights": [
+            "Publiqué la IA enemiga de Tidecallers, con árboles de comportamiento que los diseñadores ajustaban en directo en el editor",
+            "Añadí un bot de pruebas de jugabilidad que detectó unos 40 errores de progresión antes de que QA viera cada build",
+            "Reduje un 45% los tiempos de carga de niveles cargando los recursos en segundo plano"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Programador Júnior",
+          "company_name": "Kettle Lane Games",
+          "location": "Vancouver, Canada",
+          "start_date": "2016-09-06",
+          "end_date": "2018-05-25",
+          "description": "Creé herramientas y funciones de gameplay para los juegos de puzles de un estudio móvil de diez personas.",
+          "highlights": [
+            "Escribí el editor de niveles con el que tres diseñadores crearon más de 150 puzles",
+            "Porté el primer juego del estudio de iOS a Android en diez semanas, con 400.000 instalaciones"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Simon Fraser University",
+          "degree_name": "Grado",
+          "field_of_study": "Ciencias de la Computación",
+          "start_date": "2012-09-05",
+          "end_date": "2016-04-22",
+          "description": "Proyecto final: un motor de juegos en C++ con un solucionador de física propio; ayudante docente de gráficos por computador."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Langara College",
+          "degree_name": "Grado Asociado",
+          "field_of_study": "Informática",
+          "start_date": "2010-09-07",
+          "end_date": "2012-04-27"
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Kit de Habilidades de Ember Run",
+          "role": "Programador Principal",
+          "start_date": "2022-02-07",
+          "end_date": "2023-06-30",
+          "description": "Una herramienta del editor de Unreal con la que los diseñadores crean habilidades a partir de efectos, tiempos y reglas de selección de objetivos reutilizables, sin código.",
+          "technologies_used": [
+            "Unreal Engine 5",
+            "C++",
+            "Gameplay Ability System",
+            "Editor Utility Widgets"
+          ],
+          "highlights": [
+            "Se usó para crear 120 de las 140 habilidades del juego, la mayoría solo por diseñadores",
+            "Reduje el tiempo para añadir una habilidad nueva de tres días a menos de medio día"
+          ]
+        },
+        {
+          "id": "proj-2",
+          "project_name": "Tideline Replay",
+          "role": "Creador",
+          "start_date": "2024-01-08",
+          "end_date": "Present",
+          "description": "Un plugin de código abierto para Unity que graba las entradas del jugador y las reproduce, para reproducir errores y probar el equilibrio.",
+          "technologies_used": [
+            "Unity",
+            "C#",
+            "Simulación determinista",
+            "GitHub Actions"
+          ],
+          "highlights": [
+            "Adoptado por 30 equipos independientes, con 1100 estrellas en GitHub",
+            "Integré contribuciones de 14 desarrolladores externos"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Ingeniero de gameplay que hace que los juegos respondan con rapidez, funcionen con fluidez en consola y sean fáciles de ajustar.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Programación",
+            "skill_list": [
+              "C++",
+              "C#",
+              "Python",
+              "Lua",
+              "HLSL"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Motores y herramientas",
+            "skill_list": [
+              "Unreal Engine 5",
+              "Unity",
+              "Perforce",
+              "RenderDoc",
+              "Unreal Insights"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Sistemas de juego",
+            "skill_list": [
+              "Combate y movimiento",
+              "Árboles de comportamiento",
+              "Netcode",
+              "Perfilado de rendimiento",
+              "Programación de herramientas"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Liderazgo",
+            "skill_list": [
+              "Revisión de código",
+              "Mentoría",
+              "Diseño técnico",
+              "Planificación entre equipos"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Certified ScrumMaster",
+          "issuing_organization": "Scrum Alliance",
+          "date_obtained": "2020-05-14"
+        },
+        {
+          "id": "cert-2",
+          "name": "AWS Certified Cloud Practitioner",
+          "issuing_organization": "Amazon Web Services",
+          "date_obtained": "2022-09-23"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Premio a la Excelencia en Ingeniería",
+          "awarding_body": "Northlight Studios",
+          "date_awarded": "2024-12-06",
+          "description": "Elegido por todo el estudio por la reconstrucción del combate y el kit de habilidades de Ember Run."
+        },
+        {
+          "id": "award-2",
+          "name": "Mejor Logro Técnico",
+          "awarding_body": "Montreal Game Jam",
+          "date_awarded": "2019-11-10",
+          "description": "Ganado con un equipo de tres personas que creó un juego de puzles de física en 48 horas."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Cómo lograr que el combate se sienta rápido: reducir la latencia de entrada en consola",
+          "publisher_or_conference": "Pacific Game Developers Conference 2025",
+          "publication_date": "2025-03-20",
+          "description": "Charla sobre cómo medir el retardo entre el botón y la pantalla, encontrar adónde se van los fotogramas y recuperar 44 ms."
+        },
+        {
+          "id": "pub-2",
+          "title": "Que los diseñadores ajusten el salto",
+          "publisher_or_conference": "Northlight Engineering Blog",
+          "publication_date": "2023-08-15",
+          "description": "Artículo sobre cómo exponer los valores de movimiento como datos, con límites seguros, para que los diseñadores iteren por su cuenta."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Pixel Pathways Vancouver",
+          "role": "Mentor Voluntario",
+          "cause": "Creación de videojuegos para adolescentes",
+          "start_date": "2019-09-14",
+          "end_date": "Present",
+          "description": "Enseño programación básica de videojuegos a adolescentes en un taller de los sábados en el este de Vancouver.",
+          "highlights": [
+            "Mentoricé a 35 adolescentes a lo largo de seis trimestres, 9 de los cuales siguieron estudios de informática",
+            "Escribí un curso introductorio de Unity de diez semanas que hoy usan todos los mentores del taller"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Inglés",
+          "proficiency": "Nativo"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Francés",
+          "proficiency": "Intermedio (B1)"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Japonés",
+          "proficiency": "Elemental (A2)"
+        }
+      ]
+    }
+  }
+}

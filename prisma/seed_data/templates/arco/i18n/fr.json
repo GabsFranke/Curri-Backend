@@ -1,0 +1,269 @@
+{
+  "description": "Pour les kinésithérapeutes et les cliniciens de la rééducation en Espagne, où la photo est d'usage. Un portrait en quart de cercle occupe le coin supérieur, dans une échelle de goniomètre, et le nom, les coordonnées et le profil épousent son arc avant une colonne claire d'expérience et de formations.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Lucía Navarro Gil",
+        "target_job_title": "Kinésithérapeute, rééducation musculosquelettique et sportive",
+        "email": "lucia.navarro.fisio@email.com",
+        "phone": "+34 662 481 309",
+        "address": "Valencia, Spain",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/lucia-navarro-fisio"
+          }
+        ]
+      },
+      "summary": "Kinésithérapeute diplômée avec neuf ans d'expérience en rééducation musculosquelettique et sportive à Valence, aujourd'hui responsable du programme genou et épaule dans une clinique privée. J'associe thérapie manuelle et dry needling à un exercice progressif, je mesure les progrès de chaque patient et j'aime transmettre mon savoir aux étudiants et aux collègues plus récents. Je recherche un poste clinique senior dans une équipe pluridisciplinaire de médecine du sport.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Kinésithérapeute senior, programme genou et épaule",
+          "company_name": "Clínica Turia Fisioterapia y Deporte",
+          "location": "Valencia",
+          "start_date": "2021-02-01",
+          "end_date": "Present",
+          "description": "Direction d'une équipe de quatre kinésithérapeutes dans une clinique privée qui suit environ 1 400 patients par an, surtout après chirurgie ou pour des blessures sportives.",
+          "highlights": [
+            "Création d'un parcours de retour au sport de 12 semaines après reconstruction du ligament croisé antérieur, avec des tests de force et de saut à des étapes fixes",
+            "Durée moyenne de traitement de la capsulite rétractile ramenée de 22 à 15 séances grâce à des exercices progressifs et des programmes à domicile",
+            "Encadrement d'étudiants de dernière année de l'Universitat de València en stage clinique, huit à dix par an",
+            "Mise en place de scores de résultats (KOOS, QuickDASH) pour chaque nouveau patient, aujourd'hui revus lors d'une réunion d'équipe mensuelle"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Kinésithérapeute",
+          "company_name": "Mutua Levante Salud Laboral",
+          "location": "Valencia",
+          "start_date": "2017-09-04",
+          "end_date": "2021-01-29",
+          "description": "Prise en charge de blessures liées au travail pour un assureur de santé au travail, de la lombalgie aiguë à la rééducation après chirurgie de la main et du poignet.",
+          "highlights": [
+            "Animation d'une école du dos en groupe pour 300 salariés par an, avec une reprise du travail 18 % plus rapide qu'avec un traitement individuel",
+            "Travail avec les médecins du travail et les gestionnaires de dossiers pour planifier une reprise progressive de l'activité",
+            "Rédaction du protocole de rééducation après libération du canal carpien de la clinique, adopté dans trois autres centres"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Kinésithérapeute de club (temps partiel)",
+          "company_name": "Club Atletisme Ciutat de València",
+          "location": "Valencia",
+          "start_date": "2016-01-11",
+          "end_date": "2019-06-28",
+          "description": "Suivi des entraînements et des compétitions de 120 athlètes d'athlétisme, des juniors au niveau national.",
+          "highlights": [
+            "Bilan de chaque athlète avant la saison et rédaction de plans individuels de prévention des blessures"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Kinésithérapeute (contrats temporaires)",
+          "company_name": "Hospital Universitari i Politècnic La Fe",
+          "location": "Valencia",
+          "start_date": "2015-09-01",
+          "end_date": "2017-08-31",
+          "description": "Remplacements en rééducation, en hospitalisation et en consultation, sur la liste du personnel temporaire du service public de santé (bolsa de trabajo).",
+          "highlights": [
+            "Prise en charge de patients après prothèse de hanche et de genou dans les services d'orthopédie, du premier jour après l'opération jusqu'à la sortie",
+            "Animation de séances de kinésithérapie respiratoire dans les services de médecine pendant deux hivers",
+            "Participation aux réunions pluridisciplinaires hebdomadaires avec chirurgiens, infirmiers et ergothérapeutes"
+          ]
+        },
+        {
+          "id": "exp-5",
+          "job_title": "Masseuse sportive (temps partiel)",
+          "company_name": "Centre Esportiu Benimaclet",
+          "location": "Valencia",
+          "start_date": "2013-10-01",
+          "end_date": "2015-06-30",
+          "description": "Massages sportifs avant et après les épreuves dans un centre sportif de quartier, pendant mes études de kinésithérapie.",
+          "highlights": [
+            "Constitution d'une clientèle régulière de 40 coureurs et cyclistes de club, pour la plupart suivis chaque semaine",
+            "Aide à l'organisation de la journée gratuite de dépistage des blessures du centre pour les équipes scolaires de la ville"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-3",
+          "institution_name": "Universidad Europea de Valencia",
+          "degree_name": "Diplôme d'expert de troisième cycle",
+          "field_of_study": "Kinésithérapie du sport",
+          "start_date": "2019-10-04",
+          "end_date": "2020-06-20",
+          "description": "Programme de week-end sur la prévention des blessures, les soins sur le terrain et le retour au jeu, avec un stage dans un club de basket professionnel."
+        },
+        {
+          "id": "edu-1",
+          "institution_name": "Universitat de València",
+          "degree_name": "Master",
+          "field_of_study": "Kinésithérapie avancée dans le traitement de la douleur musculosquelettique",
+          "start_date": "2015-10-01",
+          "end_date": "2016-07-15",
+          "gpa": "8.7 / 10",
+          "description": "Mémoire sur l'exercice excentrique pour la tendinopathie rotulienne chez les athlètes de saut."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Universidad CEU Cardenal Herrera",
+          "degree_name": "Licence",
+          "field_of_study": "Kinésithérapie",
+          "start_date": "2011-09-12",
+          "end_date": "2015-06-26",
+          "gpa": "8.1 / 10",
+          "description": "Stages de dernière année en rééducation neurologique et en kinésithérapie du sport ; mémoire sur la prévention des lésions des ischio-jambiers au football."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Clinique de reprise de la course à pied",
+          "role": "Fondatrice et responsable",
+          "start_date": "2023-03-01",
+          "end_date": "Present",
+          "description": "Une clinique du samedi pour les coureurs qui reviennent de blessure, avec analyse de la foulée et un plan progressif à suivre à domicile.",
+          "technologies_used": [
+            "Analyse vidéo de la foulée",
+            "Plateformes de force",
+            "Suivi de la charge"
+          ],
+          "highlights": [
+            "210 coureurs reçus en deux ans, dont 85 % de retour à leur distance habituelle en trois mois"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Clinicienne de terrain qui mesure les progrès et les explique clairement aux patients.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Clinique",
+            "skill_list": [
+              "Thérapie manuelle",
+              "Dry needling",
+              "Exercice thérapeutique",
+              "Rééducation postopératoire",
+              "Strapping sportif",
+              "Échographie diagnostique"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Évaluation",
+            "skill_list": [
+              "Tests isocinétiques",
+              "Tests de saut",
+              "KOOS",
+              "QuickDASH",
+              "Analyse de la marche"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Prise en charge des patients",
+            "skill_list": [
+              "Éducation du patient",
+              "Programmes d'exercices à domicile",
+              "Cours collectifs",
+              "Supervision clinique"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Outils",
+            "skill_list": [
+              "Physitrack",
+              "Clinic Cloud",
+              "Kinovea",
+              "Microsoft 365"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Kinésithérapeute diplômée",
+          "issuing_organization": "Il·lustre Col·legi Oficial de Fisioterapeutes de la Comunitat Valenciana",
+          "credential_id": "Reg. no. 4127",
+          "date_obtained": "2015-07-20"
+        },
+        {
+          "id": "cert-2",
+          "name": "Dry needling pour la douleur myofasciale (60 heures)",
+          "issuing_organization": "Seminarios Travell & Simons Valencia",
+          "date_obtained": "2016-11-26"
+        },
+        {
+          "id": "cert-3",
+          "name": "Thérapie manuelle orthopédique, cours d'expert (300 heures)",
+          "issuing_organization": "Universitat de València",
+          "date_obtained": "2018-06-15"
+        },
+        {
+          "id": "cert-4",
+          "name": "Échographie musculosquelettique pour kinésithérapeutes (40 heures)",
+          "issuing_organization": "Sociedad Española de Ecografía en Fisioterapia",
+          "date_obtained": "2022-04-09"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Meilleur poster clinique",
+          "awarding_body": "Valencian Physiotherapy Congress 2023",
+          "date_awarded": "2023-10-21",
+          "description": "Pour les résultats de retour au sport de la clinique après reconstruction du ligament croisé antérieur."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Charge excentrique dans la tendinopathie rotulienne chez les jeunes sauteurs : série de cas",
+          "publisher_or_conference": "Fisioterapia (Elsevier)",
+          "publication_date": "2019-03-01",
+          "description": "Programme de douze semaines chez 14 athlètes, avec scores de douleur et VISA-P au suivi."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Maratón Valencia",
+          "role": "Kinésithérapeute bénévole",
+          "cause": "Sport pour tous",
+          "start_date": "2016-12-04",
+          "end_date": "Present",
+          "description": "Présence dans la zone de récupération de la ligne d'arrivée chaque décembre, avec une soixantaine d'autres kinésithérapeutes.",
+          "highlights": [
+            "Coordination d'une équipe de 12 bénévoles à la tente de récupération depuis 2022"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Espagnol",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Valencien",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Anglais",
+          "proficiency": "Avancé (C1)"
+        },
+        {
+          "id": "lang-4",
+          "language_name": "Italien",
+          "proficiency": "Intermédiaire (B1)"
+        }
+      ]
+    }
+  }
+}

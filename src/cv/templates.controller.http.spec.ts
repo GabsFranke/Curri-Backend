@@ -102,8 +102,20 @@ describe('TemplatesController gallery list (HTTP)', () => {
       .expect(200);
 
     expect(response.body).toEqual([{ id: 't1', cv_count: 2 }]);
-    expect(service.getMostUsedTemplates).toHaveBeenCalledWith(USER, 6);
+    expect(service.getMostUsedTemplates).toHaveBeenCalledWith(
+      USER,
+      6,
+      undefined,
+    );
     expect(service.getTemplateById).not.toHaveBeenCalled();
+  });
+
+  it('passes the locale of most-used on', async () => {
+    await request(app.getHttpServer())
+      .get('/templates/most-used?locale=es')
+      .set(auth)
+      .expect(200);
+    expect(service.getMostUsedTemplates).toHaveBeenCalledWith(USER, 6, 'es');
   });
 
   it('passes the limit of most-used on', async () => {
@@ -111,7 +123,11 @@ describe('TemplatesController gallery list (HTTP)', () => {
       .get('/templates/most-used?limit=12')
       .set(auth)
       .expect(200);
-    expect(service.getMostUsedTemplates).toHaveBeenCalledWith(USER, 12);
+    expect(service.getMostUsedTemplates).toHaveBeenCalledWith(
+      USER,
+      12,
+      undefined,
+    );
   });
 
   it('asks for a login on most-used', async () => {

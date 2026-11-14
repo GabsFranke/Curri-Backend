@@ -1,0 +1,209 @@
+{
+  "description": "Für Menschen im Vertrieb (Account Executives, Business Development, Account Manager, Vertriebsleitungen), die an Zahlen gemessen werden. Jede Stelle teilt sich in zwei: links, wofür du eingestellt wurdest, rechts eine getönte Ergebnisspalte mit deinen Erfolgen.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Tobi Adeyemi",
+        "target_job_title": "Enterprise Account Director",
+        "email": "tobi.adeyemi@email.com",
+        "phone": "+44 7700 900418",
+        "address": "London, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/tobi-adeyemi-sales"
+          }
+        ]
+      },
+      "summary": "Enterprise Account Director mit elf Jahren Erfahrung im B2B-Softwarevertrieb, von der Kaltakquise als BDR bis zum Abschluss siebenstelliger Deals mit Finanz- und HR-Teams von FTSE-250-Unternehmen. In neun der letzten zehn Jahre über 100 % des Ziels, mit dem Talent, ins Stocken geratene Accounts in mehrjährige Verlängerungen zu verwandeln. Ich suche eine Neukundenrolle, in der die Deals groß sind und der Vertriebszyklus Geduld belohnt.",
+      "experience": [
+        {
+          "job_title": "Enterprise Account Director",
+          "company_name": "Ledgerwise",
+          "location": "London",
+          "start_date": "2022-04",
+          "end_date": "present",
+          "description": "Verantwortlich für Neugeschäft und Ausbau in 30 namentlich benannten Accounts aus FTSE 250 und Private-Equity-Beteiligungen für eine Spend-Management-Plattform, die an CFOs und Finanzbetrieb verkauft wird.",
+          "highlights": [
+            "Im Geschäftsjahr 2024 4,1 Mio. £ neuen ARR abgeschlossen, 138 % eines Ziels von 3 Mio. £, Platz 1 von 18 in EMEA",
+            "Den größten britischen Abschluss des Unternehmens gewonnen: einen Dreijahresvertrag über 1,2 Mio. £ mit einem landesweiten Einzelhändler",
+            "Über Executive-Events und gemeinsamen Vertrieb mit Partnern qualifizierte Pipeline im Wert von 11 Mio. £ aufgebaut",
+            "Den durchschnittlichen Vertriebszyklus von 9 auf 6 Monate verkürzt, mit Mutual Action Plans, die in Phase zwei unterschrieben wurden",
+            "Zwei gefährdete Accounts im Wert von 640.000 £ pro Jahr verlängert und ausgebaut, beide mit Laufzeiten von drei Jahren"
+          ]
+        },
+        {
+          "job_title": "Senior Account Executive",
+          "company_name": "Peoplecraft",
+          "location": "London",
+          "start_date": "2019-01",
+          "end_date": "2022-03",
+          "description": "Verkaufte HR- und Lohnabrechnungssoftware an britische Unternehmen mit 500 bis 5.000 Beschäftigten, im gesamten Zyklus vom ersten Gespräch bis zum Vertrag.",
+          "highlights": [
+            "124 % des Ziels 2021 und 117 % 2020, in beiden Jahren im President's Club",
+            "14 neue Kunden im öffentlichen Sektor und in der Wohnungswirtschaft gewonnen, einem Markt, den das Unternehmen bisher nicht bedient hatte",
+            "Vier neue Account Executives betreut, von denen drei in ihrem ersten vollen Jahr das Ziel erreichten",
+            "Die Empfehlungen über Partner mit zwei Lohnabrechnungsdienstleistern auf 20 % meiner persönlichen Abschlüsse ausgebaut"
+          ]
+        },
+        {
+          "job_title": "Account Executive, Mittelstand",
+          "company_name": "Fieldbase",
+          "location": "Manchester",
+          "start_date": "2016-06",
+          "end_date": "2018-12",
+          "description": "Schloss Deals für Software zur Einsatzsteuerung im Außendienst mit Unternehmen aus Facility Management und Bau in Nordengland ab.",
+          "highlights": [
+            "Über zehn Quartale durchschnittlich 112 % der Quote erreicht, nie unter 95 %",
+            "Die durchschnittliche Dealgröße stieg von 28.000 £ auf 46.000 £ durch den Verkauf von Rollouts an mehreren Standorten",
+            "Den Leitfaden für Discovery Calls geschrieben, den das gesamte britische Mittelstandsteam übernommen hat",
+            "Nach dem stärksten ersten vollen Jahr im britischen Team zum Senior Account Executive befördert"
+          ]
+        },
+        {
+          "job_title": "Business Development Representative",
+          "company_name": "Fieldbase",
+          "location": "Manchester",
+          "start_date": "2015-02",
+          "end_date": "2016-05",
+          "description": "Akquirierte für zwei Account Executives per Telefon, E-Mail und LinkedIn Facility-Leiter.",
+          "highlights": [
+            "Über fünf Quartale 168 % des Terminziels erreicht",
+            "Pipeline im Wert von 1,9 Mio. £ erschlossen, der höchste Wert in einem Team von neun Personen",
+            "Nach 15 Monaten zum Account Executive befördert, früher als die üblichen zwei Jahre"
+          ]
+        },
+        {
+          "job_title": "Verkaufsberater",
+          "company_name": "Currys",
+          "location": "Leeds",
+          "start_date": "2012-09",
+          "end_date": "2015-01",
+          "description": "Verkaufte auf der Verkaufsfläche Computer und Haustechnik neben einem Studium der Betriebswirtschaft.",
+          "highlights": [
+            "Sechs Monate in Folge bester Verkäufer von Garantieverlängerungen im Geschäft",
+            "Neue Kolleginnen und Kollegen am Kassensystem und am Firmenkundenschalter des Geschäfts eingearbeitet"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Leeds",
+          "degree_name": "BA (Hons)",
+          "field_of_study": "Betriebswirtschaft",
+          "start_date": "2011-09",
+          "end_date": "2014-06",
+          "gpa": "Upper Second Class (2:1)",
+          "description": "Abschlussarbeit dazu, wie B2B-Käufer Bewertungen von Gleichgestellten bei Kaufentscheidungen für Software nutzen."
+        },
+        {
+          "institution_name": "Leeds City College",
+          "degree_name": "A-Levels",
+          "field_of_study": "Business Studies (A), Wirtschaft (B), Mathematik (B)",
+          "start_date": "2009-09",
+          "end_date": "2011-06"
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "EMEA-Programm für gemeinsamen Vertrieb mit Partnern",
+          "role": "Vertriebsleiter",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Gemeinsame Account-Planung mit drei Steuer- und Wirtschaftsberatungen aufgesetzt, um Finanzteams vor einer Ausschreibung zu erreichen.",
+          "technologies_used": [
+            "Salesforce",
+            "Crossbeam",
+            "Gemeinsame Account-Pläne"
+          ],
+          "highlights": [
+            "Über Partner gewonnene Pipeline erreichte in den ersten neun Monaten 3,4 Mio. £"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Vertriebsprofi für den gesamten Enterprise-Zyklus, am stärksten bei Deals mit mehreren Entscheidern aus Finanzen und HR.",
+        "categorized": [
+          {
+            "category_name": "Vertrieb",
+            "skill_list": [
+              "MEDDPICC",
+              "Value Selling",
+              "Verhandlung",
+              "Präsentationen vor der Führungsebene",
+              "Account-Planung",
+              "Forecasting"
+            ]
+          },
+          {
+            "category_name": "Tools",
+            "skill_list": [
+              "Salesforce",
+              "Gong",
+              "Outreach",
+              "LinkedIn Sales Navigator",
+              "Clari",
+              "HubSpot"
+            ]
+          },
+          {
+            "category_name": "Märkte",
+            "skill_list": [
+              "Finanzen und CFO-Bereich",
+              "HR und Lohnabrechnung",
+              "Einzelhandel",
+              "Wohnungswirtschaft und öffentlicher Sektor",
+              "Facility Management"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "MEDDPICC Masterclass",
+          "issuing_organization": "MEDDICC Academy",
+          "date_obtained": "2023-05"
+        }
+      ],
+      "awards": [
+        {
+          "name": "President's Club",
+          "awarding_body": "Peoplecraft",
+          "date_awarded": "2021-12",
+          "description": "Die besten 10 % des globalen Vertriebsteams nach Zielerreichung."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Mutual Action Plans, die Käufer wirklich unterschreiben",
+          "publisher_or_conference": "Blog von Sales Confidence UK",
+          "publication_date": "2024-03",
+          "description": "Kurzer Leitfaden, früh im Zyklus gemeinsam mit dem Käufer einen Abschlussplan zu vereinbaren."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Young Enterprise",
+          "role": "Business Adviser",
+          "cause": "Bildung",
+          "start_date": "2019-09",
+          "end_date": "present",
+          "description": "Betreue ein Schülerteam der Oberstufe durch das einjährige Company Programme.",
+          "highlights": [
+            "Das Team erreichte 2023 das Regionalfinale in London"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Yoruba",
+          "proficiency": "Gesprächskenntnisse"
+        }
+      ]
+    }
+  }
+}

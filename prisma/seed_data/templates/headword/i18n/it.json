@@ -1,0 +1,282 @@
+{
+  "description": "Per traduttori e interpreti: il nome composto come un lemma di dizionario con il ruolo affiancato, le tue coppie di lingue in una fascia subito sotto, poi il CV scorre in due colonne con filetti e voci numerate, come in una pagina di un buon dizionario.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Laura Brennan",
+        "target_job_title": "Traduttrice legale dal tedesco e dal francese all'inglese",
+        "email": "laura.brennan@email.com",
+        "phone": "+44 7700 900461",
+        "address": "Edinburgh, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/laura-brennan-translates"
+          },
+          {
+            "key": "ProZ",
+            "value": "https://proz.com/profile/lbrennan"
+          }
+        ]
+      },
+      "summary": "Linguista abilitata (Chartered Linguist) che da nove anni traduce testi legali e finanziari dal tedesco e dal francese all'inglese, la mia lingua madre. Lavoro su contratti, sentenze, documenti societari e documentazione di fondi per studi legali e agenzie in tutta Europa, circa 2.800 parole al giorno con la revisione di un secondo linguista su ogni lavoro. Utente di Trados e memoQ, attenta alla terminologia e alla riservatezza.",
+      "experience": [
+        {
+          "job_title": "Traduttrice freelance di testi legali e finanziari",
+          "company_name": "Brennan Language Services",
+          "location": "Edinburgh, UK",
+          "start_date": "2020-03",
+          "end_date": "present",
+          "description": "Traduce e revisiona documenti legali e finanziari dal tedesco e dal francese all'inglese per sei agenzie clienti abituali e tre studi legali.",
+          "highlights": [
+            "Ho tradotto oltre 1,9 milioni di parole dal 2020, soprattutto contratti di acquisto di quote, sentenze e prospetti di fondi",
+            "Linguista di fiducia per il conto bancario di un'agenzia di Francoforte, con il 40% del suo volume legale DE>EN",
+            "Ho costruito e mantengo un termbase legale tedesco-inglese di 14.000 voci condiviso con due partner di revisione",
+            "Ho consegnato in quattro settimane un fascicolo arbitrale di 120.000 parole con un team di due persone e zero domande del cliente",
+            "Traduzioni giurate di atti giudiziari tedeschi e francesi accettate dalla Court of Session e dall'HM Courts and Tribunals Service"
+          ]
+        },
+        {
+          "job_title": "Traduttrice e revisora interna",
+          "company_name": "Lexicon Partners Translation",
+          "location": "London, UK",
+          "start_date": "2016-09",
+          "end_date": "2020-02",
+          "description": "Ho tradotto e revisionato contenuti legali tedeschi e francesi per studi legali della City in un team di otto linguisti.",
+          "highlights": [
+            "Ho revisionato il lavoro di undici freelance, dando feedback scritti che hanno ridotto di un terzo gli errori ripetuti",
+            "Ho impostato i profili QA di memoQ e le regole di stile del team per l'inglese britannico e americano",
+            "Ho seguito due traduttori neolaureati durante il primo anno",
+            "Ho tradotto in inglese due bilanci annuali tedeschi con le relative note certificate, con una scadenza di dieci giorni"
+          ]
+        },
+        {
+          "job_title": "Traduttrice legale (a contratto)",
+          "company_name": "European Court of Auditors",
+          "location": "Luxembourg",
+          "start_date": "2014-09",
+          "end_date": "2014-12",
+          "description": "Contratto di quattro mesi nell'unità di traduzione in inglese, per tradurre relazioni di revisione e corrispondenza dal tedesco e dal francese.",
+          "highlights": [
+            "Ho tradotto 70.000 parole di relazioni speciali secondo la guida di stile dell'istituzione",
+            "Ho costruito un glossario di team di 600 termini tedeschi di finanza pubblica",
+            "Ho controllato 40 traduzioni storiche con il nuovo database terminologico e registrato le correzioni per l'unità"
+          ]
+        },
+        {
+          "job_title": "Coordinatrice di progetti di traduzione",
+          "company_name": "Rhein Sprachdienst GmbH",
+          "location": "Cologne, Germany",
+          "start_date": "2015-01",
+          "end_date": "2016-08",
+          "description": "Ho coordinato progetti di traduzione per clienti del settore manifatturiero e legale e tradotto brevi testi dal tedesco all'inglese.",
+          "highlights": [
+            "Ho gestito da 30 a 40 progetti attivi a settimana su 12 coppie di lingue",
+            "Ho tradotto 250.000 parole di documentazione di prodotto e condizioni commerciali",
+            "Ho selezionato e valutato 25 nuovi linguisti freelance, introducendo una traduzione di prova a pagamento per ogni coppia legale",
+            "Ho scritto il primo modello di glossario cliente dell'agenzia, oggi usato su tutti i clienti abituali"
+          ]
+        },
+        {
+          "job_title": "Interprete freelance di comunità",
+          "company_name": "Lothian Interpreting Service",
+          "location": "Edinburgh, UK",
+          "start_date": "2013-09",
+          "end_date": "2014-08",
+          "description": "Interpretariato consecutivo e di trattativa in tedesco e francese per appuntamenti sanitari, abitativi e di polizia durante gli studi.",
+          "highlights": [
+            "Ho interpretato in più di 150 appuntamenti nel rispetto del codice di condotta del servizio",
+            "Ho tradotto a vista per i clienti, durante gli appuntamenti, lettere su affitti, sussidi e questioni mediche"
+          ]
+        },
+        {
+          "job_title": "Assistente di lingua inglese",
+          "company_name": "British Council, Lycée Ampère",
+          "location": "Lyon, France",
+          "start_date": "2010-09",
+          "end_date": "2011-06",
+          "description": "Esperienza durante l'anno all'estero, con conversazione in inglese per studenti di scuola secondaria e di classi preparatorie.",
+          "highlights": [
+            "Ho tenuto ogni settimana lezioni di conversazione per 120 studenti dai 15 ai 19 anni",
+            "Ho preparato gli studenti alla parte orale dell'esame di inglese del baccalauréat"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Heriot-Watt University",
+          "degree_name": "Laurea Magistrale (MSc)",
+          "field_of_study": "Traduzione (dal tedesco e dal francese all'inglese)",
+          "start_date": "2013-09",
+          "end_date": "2014-08",
+          "gpa": "Distinction",
+          "description": "Tesi sulla resa delle clausole tedesche di limitazione di responsabilità per i lettori di common law inglese."
+        },
+        {
+          "institution_name": "Universität Heidelberg",
+          "degree_name": "Scambio Erasmus",
+          "field_of_study": "Diritto e studi germanistici",
+          "start_date": "2011-09",
+          "end_date": "2012-06",
+          "gpa": "",
+          "description": "Corsi di diritto civile e commerciale tedesco seguiti insieme a studenti di giurisprudenza madrelingua, con esami scritti in tedesco."
+        },
+        {
+          "institution_name": "University of Edinburgh",
+          "degree_name": "Laurea Triennale (MA Hons)",
+          "field_of_study": "Tedesco e francese",
+          "start_date": "2008-09",
+          "end_date": "2013-06",
+          "gpa": "First Class",
+          "description": "Tesi dell'ultimo anno sulle traduzioni inglesi del codice civile tedesco. Anno all'estero diviso tra Lione e Heidelberg."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Glossario bilingue dei termini tedeschi di insolvenza",
+          "role": "Autrice",
+          "project_url": "https://insolvenzglossar.example.com",
+          "repository_url": "https://github.com/lbrennan/insolvency-glossary",
+          "start_date": "2022-01",
+          "end_date": "2023-06",
+          "description": "Glossario online gratuito di 900 termini tedeschi di insolvenza con equivalenti inglesi e note d'uso, usato dalla rete legale dell'ITI.",
+          "technologies_used": [
+            "Trados MultiTerm",
+            "IATE",
+            "Ricerca giuridica"
+          ],
+          "highlights": [
+            "Rivisto da due solicitor inglesi esperti di insolvenza prima della pubblicazione"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Traduzione, revisione e post-editing di traduzione automatica di testi legali, finanziari e societari, con lavoro terminologico e traduzioni giurate per tribunali ed enti pubblici.",
+        "categorized": [
+          {
+            "category_name": "Specializzazioni",
+            "skill_list": [
+              "Contratti e M&A",
+              "Contenzioso e arbitrato",
+              "Documenti societari",
+              "Fondi di investimento",
+              "Normativa bancaria"
+            ]
+          },
+          {
+            "category_name": "Strumenti CAT e QA",
+            "skill_list": [
+              "Trados Studio 2024",
+              "memoQ",
+              "Phrase TMS",
+              "Xbench",
+              "Verifika"
+            ]
+          },
+          {
+            "category_name": "Tipi di documento",
+            "skill_list": [
+              "Contratti di acquisto di quote",
+              "Sentenze e atti di causa",
+              "Statuti",
+              "Prospetti e KID",
+              "Bilanci annuali"
+            ]
+          },
+          {
+            "category_name": "Servizi",
+            "skill_list": [
+              "Traduzione",
+              "Revisione",
+              "Post-editing di traduzione automatica",
+              "Gestione terminologica",
+              "Traduzioni giurate"
+            ]
+          },
+          {
+            "category_name": "Interpretariato",
+            "skill_list": [
+              "Consecutivo",
+              "Di trattativa",
+              "Traduzione a vista"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Diploma in traduzione (dal tedesco all'inglese, diritto)",
+          "issuing_organization": "Chartered Institute of Linguists",
+          "credential_id": "DipTrans 2017-4419",
+          "credential_url": "https://ciol.org.uk/verify/4419",
+          "date_obtained": "2017-07",
+          "expiration_date": ""
+        },
+        {
+          "name": "Membro qualificato (MITI)",
+          "issuing_organization": "Institute of Translation and Interpreting",
+          "credential_id": "MITI 20817",
+          "credential_url": "",
+          "date_obtained": "2019-03",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Finalista di Translator of the Year",
+          "awarding_body": "ITI Scottish Network",
+          "date_awarded": "2023-11",
+          "description": "Finalista per il mentoring e il glossario sull'insolvenza."
+        }
+      ],
+      "publications": [
+        {
+          "title": "False friends nel diritto societario tedesco",
+          "publisher_or_conference": "ITI Bulletin",
+          "publication_date": "2022-05",
+          "url": "https://iti.org.uk/bulletin",
+          "description": "Articolo su 'Geschäftsführer', 'Prokura' e altri termini che mettono in difficoltà la redazione in inglese."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Translators without Borders",
+          "role": "Traduttrice volontaria",
+          "cause": "Aiuti umanitari",
+          "start_date": "2018-01",
+          "end_date": "present",
+          "description": "Traduce in inglese informative per rifugiati e opuscoli sanitari in francese.",
+          "highlights": [
+            "Oltre 60.000 parole tradotte per i team sul campo"
+          ]
+        },
+        {
+          "organization_name": "ITI Mentoring Scheme",
+          "role": "Mentore",
+          "cause": "Sviluppo professionale",
+          "start_date": "2021-09",
+          "end_date": "present",
+          "description": "Segue come mentore traduttori appena qualificati durante il primo anno da freelance."
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglese",
+          "proficiency": "Madrelingua, lingua di arrivo"
+        },
+        {
+          "language_name": "Tedesco",
+          "proficiency": "C2, lingua di partenza"
+        },
+        {
+          "language_name": "Francese",
+          "proficiency": "C2, lingua di partenza"
+        },
+        {
+          "language_name": "Italiano",
+          "proficiency": "B2"
+        }
+      ]
+    }
+  }
+}

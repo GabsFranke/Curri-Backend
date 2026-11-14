@@ -1,0 +1,260 @@
+{
+  "description": "Um CV de página escura para desenvolvedores, artistas e designers de jogos: seu nome em uma faixa de cabeçalho profunda, com os links do portfólio e do showreel acesos logo abaixo, seus trabalhos e jogos lançados em uma coluna larga e suas engines, ferramentas e linguagens em uma coluna mais clara à direita.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Rhiannon Price",
+        "target_job_title": "Programadora de Gameplay Sênior",
+        "email": "rhiannon.price@email.com",
+        "phone": "+44 7700 900418",
+        "address": "Leamington Spa, UK",
+        "links": [
+          {
+            "key": "Portfólio",
+            "value": "https://rhiannonprice.dev"
+          },
+          {
+            "key": "GitHub",
+            "value": "https://github.com/rhiprice"
+          },
+          {
+            "key": "itch.io",
+            "value": "https://rhiprice.itch.io"
+          }
+        ]
+      },
+      "summary": "Programadora de gameplay com oito anos de desenvolvimento para consoles e PC e três títulos lançados, o mais recente um jogo de ação em terceira pessoa para PlayStation 5, Xbox Series X|S e PC. Construo sistemas voltados ao jogador (combate, travessia, comportamento de IA) em C++ e Unreal Engine e gosto de trabalhar lado a lado com designers e animadores até uma mecânica ficar no ponto. Aberta a vagas sêniores de gameplay nas Midlands ou remotas dentro do Reino Unido.",
+      "experience": [
+        {
+          "job_title": "Programadora de Gameplay Sênior",
+          "company_name": "Hollowbrook Studios",
+          "location": "Leamington Spa, UK",
+          "start_date": "2021-04",
+          "end_date": "present",
+          "description": "Líder de gameplay do combate corpo a corpo e da IA dos inimigos em uma equipe de 120 pessoas que lança um jogo de ação em terceira pessoa na Unreal Engine 5.",
+          "highlights": [
+            "Fui responsável pelo sistema de combate corpo a corpo do protótipo ao lançamento: detecção de acertos, grafos de combos e root motion guiado por animação",
+            "Reconstruí a IA dos inimigos com Behavior Trees e EQS, reduzindo o custo de quadro da IA no PS5 de 3,1 ms para 1,4 ms",
+            "Orientei quatro programadores e conduzi o rodízio de revisão de código de gameplay",
+            "Trabalhei com o QA em um processo de triagem de falhas que levou a build final a 99,6% de sessões sem crash"
+          ]
+        },
+        {
+          "job_title": "Programadora de Gameplay",
+          "company_name": "Saltmarsh Games",
+          "location": "Guildford, UK",
+          "start_date": "2018-02",
+          "end_date": "2021-03",
+          "description": "Programadora de gameplay e de ferramentas em um jogo de corrida cooperativo para PC, PlayStation 4 e Nintendo Switch, feito em Unity.",
+          "highlights": [
+            "Escrevi o modelo de dirigibilidade dos veículos e as ferramentas de ajuste para os designers",
+            "Portei o modo de tela dividida para o Nintendo Switch a 30 fps estáveis",
+            "Criei uma ferramenta de replay dentro do editor que os designers usaram para revisar mais de 400 sessões de playtest"
+          ]
+        },
+        {
+          "job_title": "Programadora Júnior",
+          "company_name": "Pebbledash Interactive",
+          "location": "Brighton, UK",
+          "start_date": "2016-07",
+          "end_date": "2018-01",
+          "description": "Primeiro cargo depois da faculdade, em uma equipe pequena que fazia jogos de quebra-cabeça para celular em Unity e C#.",
+          "highlights": [
+            "Implementei scripts de fases e fluxos de compra no app em dois lançamentos para iOS e Android",
+            "Automatizei as builds noturnas com Jenkins, economizando cerca de quatro horas por semana para a equipe"
+          ]
+        },
+        {
+          "job_title": "Técnica de QA (estágio de verão)",
+          "company_name": "Ironbridge Interactive",
+          "location": "Dundee, UK",
+          "start_date": "2015-06",
+          "end_date": "2015-09",
+          "description": "Testes funcionais e de conformidade em um jogo de mundo aberto para PlayStation 4 e Xbox One nos meses finais antes do lançamento.",
+          "highlights": [
+            "Registrei mais de 600 bugs no Jira com passos claros de reprodução, 40 deles crashes de classe A",
+            "Escrevi um script em Python que analisava crash dumps e agrupava duplicatas para os líderes de QA"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Abertay Dundee",
+          "degree_name": "Bacharelado com Honras (BSc Hons)",
+          "field_of_study": "Tecnologia em Jogos de Computador",
+          "start_date": "2012-09",
+          "end_date": "2016-06",
+          "gpa": "First Class",
+          "description": "Projeto do último ano: um gerador de navigation mesh para ambientes destrutíveis, escrito em C++ com DirectX 11."
+        },
+        {
+          "institution_name": "Coleg Gwent Sixth Form",
+          "degree_name": "A-Levels",
+          "field_of_study": "Matemática (A*), Física (A), Ciência da Computação (A)",
+          "start_date": "2010-09",
+          "end_date": "2012-06",
+          "gpa": "",
+          "description": "Criei um pequeno jogo de plataforma 2D em C# e XNA para o projeto da disciplina de Ciência da Computação."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Lanternfall",
+          "role": "Desenvolvedora solo",
+          "project_url": "https://rhiprice.itch.io/lanternfall",
+          "repository_url": "",
+          "start_date": "2023-10",
+          "end_date": "2024-03",
+          "description": "Um curto jogo atmosférico de quebra-cabeça e plataforma, feito à noite e nos fins de semana e lançado de graça no itch.io.",
+          "technologies_used": [
+            "Godot 4",
+            "GDScript",
+            "Aseprite"
+          ],
+          "highlights": [
+            "Baixado 18.000 vezes e destaque na página inicial do itch.io",
+            "Selecionado para a Leftfield Collection da EGX 2024"
+          ]
+        },
+        {
+          "project_name": "Global Game Jam 2025: Undertow",
+          "role": "Programadora, equipe de quatro",
+          "project_url": "https://globalgamejam.org/games/2025/undertow",
+          "repository_url": "https://github.com/rhiprice/undertow",
+          "start_date": "2025-01",
+          "end_date": "2025-01",
+          "description": "Um jogo para dois jogadores em que se puxa a maré, feito em 48 horas; programei a água baseada em física e o controle cooperativo local.",
+          "technologies_used": [
+            "Unity",
+            "C#"
+          ],
+          "highlights": []
+        }
+      ],
+      "skills": {
+        "summary_text": "Programação de gameplay, IA e ferramentas para consoles e PC, do primeiro protótipo à certificação.",
+        "categorized": [
+          {
+            "category_name": "Linguagens",
+            "skill_list": [
+              "C++",
+              "C#",
+              "Python",
+              "HLSL",
+              "Lua"
+            ]
+          },
+          {
+            "category_name": "Engines",
+            "skill_list": [
+              "Unreal Engine 5",
+              "Unity",
+              "Godot"
+            ]
+          },
+          {
+            "category_name": "Gameplay",
+            "skill_list": [
+              "Sistemas de combate",
+              "Behavior trees de IA",
+              "Sistemas de animação",
+              "Movimentação de personagem",
+              "Noções de rede"
+            ]
+          },
+          {
+            "category_name": "Ferramentas",
+            "skill_list": [
+              "Perforce",
+              "Git",
+              "Visual Studio",
+              "Rider",
+              "Unreal Insights",
+              "PIX",
+              "Jira"
+            ]
+          },
+          {
+            "category_name": "Plataformas",
+            "skill_list": [
+              "PlayStation 5",
+              "Xbox Series X|S",
+              "Nintendo Switch",
+              "PC"
+            ]
+          },
+          {
+            "category_name": "Modos de trabalho",
+            "skill_list": [
+              "Agile e Scrum",
+              "Revisão de código",
+              "Mentoria",
+              "Profiling e otimização",
+              "Conformidade com certificação e TRC"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Unreal Engine 5 C++ Developer",
+          "issuing_organization": "Epic Games (Unreal Online Learning)",
+          "credential_id": "UE5-CPP-48211",
+          "credential_url": "",
+          "date_obtained": "2022-05",
+          "expiration_date": ""
+        },
+        {
+          "name": "Unity Certified Professional: Programmer",
+          "issuing_organization": "Unity Technologies",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-09",
+          "expiration_date": "2022-09"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Melhor Gameplay (prêmio da equipe)",
+          "awarding_body": "TIGA Games Industry Awards",
+          "date_awarded": "2020-11",
+          "description": "Pelo jogo de corrida cooperativo lançado na Saltmarsh Games."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Inimigos Baratos: IA com Orçamento de 1,5 ms",
+          "publisher_or_conference": "Develop:Brighton",
+          "publication_date": "2024-07",
+          "url": "",
+          "description": "Palestra sobre profiling e redução do custo de behavior trees nos consoles atuais."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Into Games",
+          "role": "Mentora do Setor",
+          "cause": "Acesso à indústria de jogos",
+          "start_date": "2022-01",
+          "end_date": "present",
+          "description": "Oriento estudantes e pessoas em transição de carreira de origens sub-representadas por meio de revisões de portfólio e simulações de entrevistas técnicas.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglês",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Galês",
+          "proficiency": "Fluente"
+        },
+        {
+          "language_name": "Japonês",
+          "proficiency": "Básico (JLPT N4)"
+        }
+      ]
+    }
+  }
+}

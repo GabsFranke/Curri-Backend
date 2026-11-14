@@ -94,8 +94,10 @@ describe('PublicTemplatesService', () => {
       expect(Object.keys(args.select).sort()).toEqual(
         [
           'description',
+          'description_translations',
           'has_photo_spot',
           'id',
+          'localized_previews',
           'name',
           'preview_pages',
           'seed_key',
@@ -204,8 +206,10 @@ describe('PublicTemplatesService', () => {
       expect(Object.keys(args.select).sort()).toEqual(
         [
           'description',
+          'description_translations',
           'has_photo_spot',
           'id',
+          'localized_previews',
           'name',
           'preview_pages',
           'seed_key',
@@ -326,6 +330,126 @@ describe('PublicTemplatesService', () => {
 
       await expect(service.imageLocation('modern', 'card.webp')).resolves.toBe(
         'https://api.test/static/card.webp',
+      );
+    });
+  });
+  describe('locales', () => {
+    const ES_CARD = `${BUCKET}thumbnails/public/templates/template-t1-abcd1234-es.webp`;
+    const ES_PAGE_1 = `${BUCKET}thumbnails/public/templates/template-t1-abcd1234-es-p1.webp`;
+    const translated = (extra: Record<string, unknown> = {}) =>
+      row({
+        description_translations: { es: 'Limpio', fr: '   ' },
+        localized_previews: { es: { card: ES_CARD, pages: [ES_PAGE_1] } },
+        ...extra,
+      });
+
+    it('answers the description and the image paths of the locale', async () => {
+      const { service, prisma } = build();
+      prisma.template.findFirst.mockResolvedValue(translated());
+
+      const template = await service.findOne('modern', 'es');
+
+      expect(template.description).toBe('Limpio');
+      expect(template.card).toBe(`${PREFIX}/modern/card.es.webp`);
+      expect(template.pages).toEqual([`${PREFIX}/modern/page-1.es.webp`]);
+    });
+
+    it('answers English for English, no locale and a language the site is not in', async () => {
+      for (const locale of [undefined, 'en', 'xx', 'ES', '__proto__']) {
+        const { service, prisma } = build();
+        prisma.template.findFirst.mockResolvedValue(translated());
+
+        const template = await service.findOne('modern', locale);
+
+        expect(template.description).toBe('Clean');
+        expect(template.card).toBe(`${PREFIX}/modern/card.webp`);
+        expect(template.pages).toHaveLength(2);
+      }
+    });
+
+    it('falls back to the English description and images the locale has none of', async () => {
+      const { service, prisma } = build();
+      prisma.template.findFirst.mockResolvedValue(translated());
+
+      // fr: a blank description, no images
+      const template = await service.findOne('modern', 'fr');
+
+      expect(template.description).toBe('Clean');
+      expect(template.card).toBe(`${PREFIX}/modern/card.webp`);
+      expect(template.pages).toEqual([
+        `${PREFIX}/modern/page-1.webp`,
+        `${PREFIX}/modern/page-2.webp`,
+      ]);
+    });
+
+    it('takes the English pages when the locale has a card only, and the other way round', async () => {
+      const { service, prisma } = build();
+      prisma.template.findFirst.mockResolvedValue(
+        translated({ localized_previews: { es: { card: ES_CARD } } }),
+      );
+      const cardOnly = await service.findOne('modern', 'es');
+      expect(cardOnly.card).toBe(`${PREFIX}/modern/card.es.webp`);
+      expect(cardOnly.pages[0]).toBe(`${PREFIX}/modern/page-1.webp`);
+
+      prisma.template.findFirst.mockResolvedValue(
+        translated({ localized_previews: { es: { pages: [ES_PAGE_1] } } }),
+      );
+      const pagesOnly = await service.findOne('modern', 'es');
+      expect(pagesOnly.card).toBe(`${PREFIX}/modern/card.webp`);
+      expect(pagesOnly.pages).toEqual([`${PREFIX}/modern/page-1.es.webp`]);
+    });
+
+    it('lists in the locale too', async () => {
+      const { service, prisma } = build();
+      prisma.template.findMany.mockResolvedValue([translated()]);
+      prisma.template.count.mockResolvedValue(1);
+
+      const { data } = await service.list(undefined, undefined, 'es');
+
+      expect(data[0].description).toBe('Limpio');
+      expect(data[0].card).toBe(`${PREFIX}/modern/card.es.webp`);
+    });
+
+    it('redirects to the locale image', async () => {
+      const { service, prisma } = build();
+      prisma.template.findFirst.mockResolvedValue({
+        id: 't1',
+        auth0_user_id: null,
+        preview_image_url: CARD,
+        preview_pages: [PAGE_1],
+        localized_previews: { es: { card: ES_CARD, pages: [ES_PAGE_1] } },
+      });
+
+      await expect(
+        service.imageLocation('modern', 'card.es.webp'),
+      ).resolves.toBe(`url:${ES_CARD}`);
+      await expect(
+        service.imageLocation('modern', 'page-1.es.webp'),
+      ).resolves.toBe(`url:${ES_PAGE_1}`);
+      await expect(service.imageLocation('modern', 'card.webp')).resolves.toBe(
+        `url:${CARD}`,
+      );
+    });
+
+    it.each([
+      'page-2.es.webp', // the locale has one page only
+      'card.fr.webp', // no French images
+      'card.en.webp', // English is the plain name
+      'card.xx.webp', // not a site language
+      'card.es.png',
+      'page-3.es.webp',
+    ])('throws NotFoundException for %s', async (file) => {
+      const { service, prisma } = build();
+      prisma.template.findFirst.mockResolvedValue({
+        id: 't1',
+        auth0_user_id: null,
+        preview_image_url: CARD,
+        preview_pages: [PAGE_1, PAGE_2],
+        localized_previews: { es: { card: ES_CARD, pages: [ES_PAGE_1] } },
+      });
+
+      await expect(service.imageLocation('modern', file)).rejects.toThrow(
+        NotFoundException,
       );
     });
   });

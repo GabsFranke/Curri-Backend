@@ -12,6 +12,8 @@ import { TEMPLATE_IMAGE_QUEUE } from '../template-thumbnail.store';
 import { TemplatesService } from '../templates.service';
 import { ThumbnailDebounceService } from '../thumbnail-debounce.service';
 import {
+  localesToRender,
+  parseLocalesArg,
   runThumbnailScript,
   ThumbnailScriptModule,
 } from './generate-all-thumbnails';
@@ -223,5 +225,77 @@ describe('runThumbnailScript', () => {
     expect(console.warn).toHaveBeenCalledWith(
       expect.stringContaining('seed key "typo"'),
     );
+  });
+});
+
+describe('parseLocalesArg', () => {
+  it('is none without the flag', () => {
+    expect(parseLocalesArg(['--force'])).toEqual([]);
+  });
+
+  it('reads the comma separated site languages, once each', () => {
+    expect(parseLocalesArg(['--locales', 'es,pt, fr,es'])).toEqual([
+      'es',
+      'pt',
+      'fr',
+    ]);
+    expect(parseLocalesArg(['--force', '--locales', 'it'])).toEqual(['it']);
+  });
+
+  it.each([
+    [['--locales']],
+    [['--locales', '--force']],
+    [['--locales', 'en']],
+    [['--locales', 'es,xx']],
+    [['--locales', 'ES']],
+    [['--locales', '']],
+  ])('throws on %j, so a typo is not "no languages"', (argv) => {
+    expect(() => parseLocalesArg(argv)).toThrow(/--locales/);
+  });
+});
+
+describe('localesToRender', () => {
+  const template = (over: Record<string, unknown> = {}) => ({
+    description_translations: { es: 'Limpio' },
+    sample_persona_translations: { fr: { cv: {} } },
+    localized_previews: null,
+    ...over,
+  });
+
+  it('asks only for the locales the template has a translation in', () => {
+    expect(localesToRender(template(), ['es', 'fr', 'de'], false)).toEqual([
+      'es',
+      'fr',
+    ]);
+    expect(
+      localesToRender(
+        template({
+          description_translations: null,
+          sample_persona_translations: null,
+        }),
+        ['es'],
+        true,
+      ),
+    ).toEqual([]);
+  });
+
+  it('skips a locale that has its card and pages, unless forcing', () => {
+    const done = template({
+      localized_previews: { es: { card: 'c', pages: ['p1', 'p2'] } },
+    });
+    expect(localesToRender(done, ['es', 'fr'], false)).toEqual(['fr']);
+    expect(localesToRender(done, ['es', 'fr'], true)).toEqual(['es', 'fr']);
+  });
+
+  it('draws a locale that has a card but no pages, and the other way round', () => {
+    for (const previews of [{ es: { card: 'c' } }, { es: { pages: ['p'] } }]) {
+      expect(
+        localesToRender(
+          template({ localized_previews: previews }),
+          ['es'],
+          false,
+        ),
+      ).toEqual(['es']);
+    }
   });
 });

@@ -1,0 +1,322 @@
+{
+  "description": "Pour les comédiens et les artistes de scène : un grand nom en serif et un portrait cadré en 4:5 sur un double filet, puis chaque rôle, formation et ensemble de compétences en ligne de générique sur quatre colonnes alignées, comme les directeurs de casting s'attendent à lire un CV.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Rhys Llewellyn",
+        "target_job_title": "Comédien",
+        "email": "rhys.llewellyn@email.com",
+        "phone": "+44 7700 900 418",
+        "address": "London, UK",
+        "links": [
+          {
+            "key": "Spotlight",
+            "value": "https://spotlight.com/0418-2271-6630"
+          },
+          {
+            "key": "Showreel",
+            "value": "https://vimeo.com/rhysllewellyn/reel"
+          }
+        ]
+      },
+      "summary": "Comédien gallois installé à Londres, formé au Royal Welsh College of Music and Drama. Dix ans de théâtre classique et de textes nouveaux, de rôles récurrents à la télévision et de deux longs métrages indépendants. Bilingue anglais-gallois, baryton assuré, à l'aise avec le combat scénique, la musique en direct et le travail de création collective.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Edmund",
+          "company_name": "King Lear, Northgate Repertory Company",
+          "location": "Royal Exchange, Manchester",
+          "start_date": "2025",
+          "end_date": "2025",
+          "description": "Mise en scène de Helen Varga. Huit semaines de représentations en bi-frontal, avec un programme de matinées scolaires.",
+          "highlights": [
+            "Direction des séquences de combat avec le maître d'armes, en toute sécurité sur 64 représentations",
+            "Animation de rencontres après le spectacle pour 1 200 élèves sur la politique familiale de la pièce"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Tom (rôle principal)",
+          "company_name": "Low Tide, new play by Ceri Ashford",
+          "location": "Sherman Theatre, Cardiff",
+          "start_date": "2024",
+          "end_date": "2024",
+          "description": "Mise en scène d'Owain Pryce. Création bilingue en gallois et en anglais, puis tournée dans dix salles du pays de Galles.",
+          "highlights": [
+            "Rôle joué dans les deux langues en alternance chaque soir",
+            "Travail avec l'auteur pendant deux semaines de recherche et de développement avant les répétitions"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Benvolio",
+          "company_name": "Romeo and Juliet, Open Air Theatre",
+          "location": "Regent's Park, London",
+          "start_date": "2023",
+          "end_date": "2023",
+          "description": "Mise en scène de Maria Lindqvist. Saison estivale en répertoire ; également doublure de Mercutio, avec six représentations jouées."
+        },
+        {
+          "id": "exp-s1",
+          "job_title": "DC Gethin Rowe (rôle récurrent)",
+          "company_name": "Harbour Lights, series 2 and 3",
+          "location": "BBC One Wales",
+          "start_date": "2023",
+          "end_date": "2025",
+          "description": "Mise en scène d'Anna Pell. Série policière située à Milford Haven ; quatorze épisodes, tournés d'affilée en anglais et en gallois.",
+          "highlights": [
+            "Intrigue du double épisode final de la saison 3 portée par le personnage",
+            "Enregistrement du doublage en gallois pour la version S4C"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Jack Worthing",
+          "company_name": "The Importance of Being Earnest, Theatr Clwyd",
+          "location": "Mold and UK tour",
+          "start_date": "2022",
+          "end_date": "2022",
+          "description": "Mise en scène de Simon Hale. Tournée de douze semaines dans des salles de taille moyenne."
+        },
+        {
+          "id": "exp-s2",
+          "job_title": "Dafydd (second rôle)",
+          "company_name": "The Quarryman, feature film",
+          "location": "Ffilm Glas",
+          "start_date": "2022",
+          "end_date": "2022",
+          "description": "Réalisation d'Iwan Rees. Long métrage indépendant sélectionné aux festivals du film de Cardiff et de Galway."
+        },
+        {
+          "id": "exp-s3",
+          "job_title": "Liam Doyle (invité principal)",
+          "company_name": "Casualty",
+          "location": "BBC Studios",
+          "start_date": "2021",
+          "end_date": "2021",
+          "description": "Réalisation de Kate Moran. Histoire en deux parties ; scènes de réanimation travaillées avec le conseiller médical sur le plateau."
+        },
+        {
+          "id": "exp-s4",
+          "job_title": "Narrateur",
+          "company_name": "The Long Way Home, Afternoon Drama",
+          "location": "BBC Radio 4",
+          "start_date": "2020",
+          "end_date": "2020",
+          "description": "Production de Sian Evans. Fiction de quatre-vingt-dix minutes enregistrée en décor naturel dans le Snowdonia."
+        },
+        {
+          "id": "exp-5",
+          "job_title": "Ensemble et musicien",
+          "company_name": "Under Milk Wood, Lantern Touring Company",
+          "location": "UK and Ireland tour",
+          "start_date": "2019",
+          "end_date": "2019",
+          "description": "Mise en scène de Gwen Tudor. Ensemble de six comédiens-musiciens ; guitare et violon joués en direct à chaque représentation."
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Royal Welsh College of Music and Drama",
+          "degree_name": "BA (Hons) Acting",
+          "field_of_study": "Formation de conservatoire de trois ans",
+          "start_date": "2015",
+          "end_date": "2018",
+          "gpa": "First Class",
+          "description": "Rôles de présentation : Konstantin (La Mouette), Angelo (Mesure pour mesure). Travail de la voix avec le département de chant de l'école ; jeu à l'écran avec des réalisateurs de BBC Wales."
+        },
+        {
+          "id": "edu-3",
+          "institution_name": "Shakespeare's Globe",
+          "degree_name": "Stage court",
+          "field_of_study": "Vers, voix et scène du Globe",
+          "start_date": "2022",
+          "end_date": "2022",
+          "gpa": "",
+          "description": "Stage de deux semaines avec des praticiens sur la diction du vers et le jeu sur une scène en plein air avancée dans le public."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "National Youth Theatre of Wales",
+          "degree_name": "Membre de la troupe d'été",
+          "field_of_study": "Travail collectif et classique",
+          "start_date": "2013",
+          "end_date": "2014",
+          "gpa": ""
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Harbour Lights (series 2 and 3)",
+          "role": "DC Gethin Rowe, rôle récurrent ; BBC One Wales, réal. Anna Pell",
+          "start_date": "2023",
+          "end_date": "2025",
+          "description": "Série policière située à Milford Haven. Quatorze épisodes sur deux saisons.",
+          "technologies_used": [
+            "Télévision",
+            "Tournage bilingue"
+          ]
+        },
+        {
+          "id": "proj-2",
+          "project_name": "The Quarryman",
+          "role": "Dafydd, second rôle ; Ffilm Glas, réal. Iwan Rees",
+          "start_date": "2022",
+          "end_date": "2022",
+          "description": "Long métrage indépendant, sélectionné aux festivals du film de Cardiff et de Galway.",
+          "technologies_used": [
+            "Long métrage"
+          ]
+        },
+        {
+          "id": "proj-3",
+          "project_name": "Casualty",
+          "role": "Liam Doyle, invité ; BBC Studios, réal. Kate Moran",
+          "start_date": "2021",
+          "end_date": "2021",
+          "description": "Rôle d'invité principal dans une histoire en deux parties ; scènes dans l'unité de réanimation avec un conseiller médical sur le plateau.",
+          "technologies_used": [
+            "Télévision"
+          ]
+        },
+        {
+          "id": "proj-4",
+          "project_name": "The Long Way Home",
+          "role": "Narrateur ; fiction de BBC Radio 4, prod. Sian Evans",
+          "start_date": "2020",
+          "end_date": "2020",
+          "description": "Fiction de quatre-vingt-dix minutes de l'Afternoon Drama, enregistrée en décor naturel dans le Snowdonia.",
+          "technologies_used": [
+            "Radio"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Accents",
+            "skill_list": [
+              "Gallois (langue maternelle : nord et sud)",
+              "RP",
+              "Américain standard",
+              "Irlandais (Dublin)",
+              "Liverpool",
+              "Accent du West Country"
+            ]
+          },
+          {
+            "category_name": "Langues",
+            "skill_list": [
+              "Gallois (langue maternelle)",
+              "Français (conversation)"
+            ]
+          },
+          {
+            "category_name": "Musique",
+            "skill_list": [
+              "Baryton, tessiture de la 2 à sol 4",
+              "Guitare (niveau concert)",
+              "Violon",
+              "Lecture à vue"
+            ]
+          },
+          {
+            "category_name": "Mouvement",
+            "skill_list": [
+              "Combat scénique (à mains nues, rapière et dague)",
+              "Équitation",
+              "Danse contemporaine",
+              "Rugby"
+            ]
+          },
+          {
+            "category_name": "Autres",
+            "skill_list": [
+              "Permis de conduire britannique complet",
+              "Installation d'auto-tape à domicile",
+              "Création collective",
+              "Expérience de cabine de voix off"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Combat scénique, Advanced Actor Combatant",
+          "issuing_organization": "British Academy of Dramatic Combat",
+          "credential_id": "BADC 21-0388",
+          "credential_url": "",
+          "date_obtained": "2021-06",
+          "expiration_date": ""
+        },
+        {
+          "id": "cert-2",
+          "name": "Equity, membre à part entière",
+          "issuing_organization": "Equity UK",
+          "credential_id": "M-418226",
+          "credential_url": "",
+          "date_obtained": "2018-09",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Meilleure interprétation dans une pièce, nommé",
+          "awarding_body": "Wales Theatre Awards",
+          "date_awarded": "2025-02",
+          "description": "Pour Tom dans Low Tide."
+        },
+        {
+          "id": "award-2",
+          "name": "Prix Spotlight, présélectionné",
+          "awarding_body": "Graduate showcase panel",
+          "date_awarded": "2018-06",
+          "description": ""
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "The Salt Road (audiobook, narrator)",
+          "publisher_or_conference": "Seren Audio",
+          "publication_date": "2024-10",
+          "url": "",
+          "description": "Lecture intégrale d'un roman côtier gallois, onze heures, avec des passages bilingues."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Valleys Youth Theatre",
+          "role": "Animateur d'ateliers",
+          "cause": "Arts et jeunesse",
+          "start_date": "2019",
+          "end_date": "Present",
+          "description": "Animation d'ateliers de théâtre et d'auditions le week-end pour des 14-18 ans dans la vallée de la Rhondda.",
+          "highlights": [
+            "22 jeunes préparés aux auditions des écoles d'art dramatique ; 9 ont obtenu une place"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Anglais",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Gallois",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Français",
+          "proficiency": "Conversation courante"
+        }
+      ]
+    }
+  }
+}

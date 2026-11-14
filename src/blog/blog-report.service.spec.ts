@@ -51,11 +51,11 @@ describe('BlogReportService', () => {
     });
 
     expect(prisma.blogPost.findUnique).toHaveBeenCalledWith({
-      where: { slug: 'tailor-a-cv' },
+      where: { slug_language: { slug: 'tailor-a-cv', language: 'en' } },
       select: { title: true },
     });
     expect(prisma.blogPost.update).toHaveBeenCalledWith({
-      where: { slug: 'tailor-a-cv' },
+      where: { slug_language: { slug: 'tailor-a-cv', language: 'en' } },
       data: { report_markdown: REPORT, reported_at: expect.any(Date) as Date },
     });
     expect(email.sendGenericEmail).toHaveBeenCalledTimes(1);
@@ -146,7 +146,7 @@ describe('BlogReportService', () => {
       ],
     });
     expect(prisma.blogPost.findMany).toHaveBeenCalledWith({
-      where: { report_markdown: { not: null } },
+      where: { language: 'en', report_markdown: { not: null } },
       orderBy: { reported_at: 'desc' },
       take: 20,
       select: {

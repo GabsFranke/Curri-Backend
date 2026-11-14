@@ -1,0 +1,255 @@
+{
+  "description": "Ein schlichter, ATS-sicherer Lebenslauf für Projekt- und Programmmanagerinnen und -manager, die sich in Australien bewerben: eine Spalte in Source Sans Pro, in der Titel, Arbeitgeber und Daten jeder Stelle auf einem getönten Streifen stehen, sodass Recruiter deinen gesamten Werdegang in Sekunden die Seite hinab überblicken können.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Meera Raghavan",
+        "target_job_title": "Senior Projektleiterin, Verkehrsinfrastruktur",
+        "email": "meera.raghavan@email.com",
+        "phone": "0412 555 386",
+        "address": "Brisbane, QLD",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/meera-raghavan-cppm"
+          }
+        ]
+      },
+      "summary": "Certified Practising Project Manager (AIPM) mit 13 Jahren Erfahrung in der Umsetzung von Straßen-, Schienen- und Tiefbauprojekten für Auftraggeber in Queensland und New South Wales. Leitet derzeit für einen Generalunternehmer der obersten Kategorie den Ausbau einer Busspur-Trasse über 240 Mio. $ und verantwortet Kosten, Terminplan, Sicherheit und Stakeholder-Ergebnisse. Bekannt dafür, in Schieflage geratene Pakete zurück auf die Baseline zu bringen, Vertrauen bei Gemeinden und Bürgerinitiativen aufzubauen und den Vorständen der Auftraggeber klar und ehrlich zu berichten.",
+      "experience": [
+        {
+          "job_title": "Senior Projektleiterin",
+          "company_name": "Bayline Civil Group",
+          "location": "Brisbane, QLD",
+          "start_date": "2021-03",
+          "end_date": "present",
+          "description": "Leite die Umsetzung einer Busspur-Verlängerung mit Stationsausbau über 240 Mio. $ im Allianzvertrag mit dem Verkehrsministerium des Bundesstaates; Team aus 38 Ingenieuren, Planerinnen und Bauleitern.",
+          "highlights": [
+            "Einen Terminverzug von 14 Wochen innerhalb von neun Monaten auf 3 Wochen zurückgeholt, indem ich die Gleissperrungen bei Nacht neu geordnet und das Paket für die Kunstbauten aufgeteilt habe.",
+            "Die prognostizierten Kosten bei 22 Nachträgen im Wert von 31 Mio. $ innerhalb von 1,8 % des genehmigten Budgets gehalten.",
+            "Eine wöchentliche integrierte Überprüfung von Risiken und Terminplan eingeführt, die drei weitere Projekte des Unternehmens übernommen haben.",
+            "Die Zusammenarbeit mit zwei Gemeinden, einem Bahnbetreiber und 600 betroffenen Anwohnerinnen und Anwohnern gesteuert; 2024 wurde keine einzige formale Beschwerde an den Auftraggeber eskaliert.",
+            "Leite monatlich die Projektsteuerungsgruppe mit dem Programmdirektor des Auftraggebers und berichte Kosten, Termine, Risiken und Sicherheit gegenüber der Baseline.",
+            "Die Vergabe von Nachunternehmerpaketen über 85 Mio. $ geleitet, einschließlich eines ersten Ziels von 4 % für die Beteiligung lokaler indigener Unternehmen, das heute bei 5,2 % liegt."
+          ]
+        },
+        {
+          "job_title": "Projektleiterin",
+          "company_name": "Harbourside Infrastructure",
+          "location": "Sydney, NSW",
+          "start_date": "2017-06",
+          "end_date": "2021-02",
+          "description": "Leitete Pakete für Autobahnkreuze und Straßen vor Ort von 25 bis 90 Mio. $ im Design-and-Construct-Vertrag.",
+          "highlights": [
+            "Den Ausbau des Kreuzes Kingsgrove über 90 Mio. $ zwei Monate früher und 2,4 Mio. $ unter Budget fertiggestellt.",
+            "Einen Ansatz mit geteiltem Risiko bei verdeckten Baugrundbedingungen verhandelt, der eine Forderung über 6 Mio. $ abwendete.",
+            "Vier Projektingenieure betreut, von denen zwei heute eigene Pakete leiten.",
+            "Monatliche Kosten- und Terminberichte für fünf parallele Pakete an die Projektsteuerungsgruppe des Auftraggebers geliefert.",
+            "Bei 410.000 geleisteten Arbeitsstunden im Paket Kreuz keinen einzigen Unfall mit Ausfallzeit erreicht."
+          ]
+        },
+        {
+          "job_title": "Projektingenieurin",
+          "company_name": "Harbourside Infrastructure",
+          "location": "Sydney, NSW",
+          "start_date": "2014-01",
+          "end_date": "2017-05",
+          "description": "Baustellen- und Vertragsingenieurwesen für Brücken- und Entwässerungsarbeiten bei einem Ausbau einer regionalen Landstraße.",
+          "highlights": [
+            "Das Nachunternehmerregister und die Abschlagsrechnungen für 12 Nachunternehmer verantwortet.",
+            "Den Qualitätsplan und die Prüf- und Testpläne für drei Brückenbauwerke geschrieben.",
+            "Verkehrsführung in Phasen und Straßensperrgenehmigungen mit Transport for NSW für 60 Nachtschichten koordiniert.",
+            "Die Berichte zu Restkosten und Prognosen für die monatlichen kaufmännischen Reviews erstellt."
+          ]
+        },
+        {
+          "job_title": "Bauingenieurin im Trainee-Programm",
+          "company_name": "Meridian Consulting Engineers",
+          "location": "Brisbane, QLD",
+          "start_date": "2012-02",
+          "end_date": "2013-12",
+          "description": "Rotationen in Straßenplanung, Regenwasser und Bauunterstützung.",
+          "highlights": [
+            "Entwässerungsplanungen für zwei kommunale Wohngebiete mit 12d Model erstellt.",
+            "Baustellenteams mit Absteckkontrollen, Mengen und Bestandsunterlagen bei einem vierspurigen Straßenausbau über 40 Mio. $ unterstützt."
+          ]
+        },
+        {
+          "job_title": "Werkstudentin Bauingenieurwesen",
+          "company_name": "Brisbane City Council",
+          "location": "Brisbane, QLD",
+          "start_date": "2010-11",
+          "end_date": "2011-02",
+          "description": "Sommerpraktikum im Team für Verkehrsplanung und Umsetzung.",
+          "highlights": [
+            "Verkehrszählungen durchgeführt und Knotenpunktberichte für drei Ausbauvorschläge erstellt."
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Queensland University of Technology",
+          "degree_name": "Master of Project Management",
+          "field_of_study": "Infrastrukturabwicklung",
+          "start_date": "2016",
+          "end_date": "2018",
+          "gpa": "GPA 6.4 / 7",
+          "description": "Abschlussprojekt zur frühen Einbindung des Auftragnehmers in australischen Verkehrsallianzen."
+        },
+        {
+          "institution_name": "TAFE Queensland",
+          "degree_name": "Diploma of Work Health and Safety",
+          "field_of_study": "",
+          "start_date": "",
+          "end_date": "2015",
+          "gpa": "",
+          "description": "Berufsbegleitend in Teilzeit als Projektingenieurin abgeschlossen."
+        },
+        {
+          "institution_name": "The University of Queensland",
+          "degree_name": "Bachelor of Engineering (Honours)",
+          "field_of_study": "Bauingenieurwesen",
+          "start_date": "2008",
+          "end_date": "2011",
+          "gpa": "Second Class Honours, Division A",
+          "description": "Abschlussarbeit zur Planung der Fahrbahnerneuerung für regionale Gemeinden; Entwurfsprojekt im letzten Jahr zum Ersatz einer Brücke im ländlichen Raum."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Einführung der digitalen Fortschrittsberichte",
+          "role": "Sponsorin und Product Ownerin",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Tabellenbasierte Monatsberichte durch ein Power-BI-Dashboard ersetzt, das aus den Kosten- und Terminsystemen gespeist wird.",
+          "technologies_used": [
+            "Power BI",
+            "Primavera P6",
+            "Aconex"
+          ],
+          "highlights": [
+            "Den monatlichen Berichtsaufwand im Projektteam von vier Tagen auf einen Tag gesenkt."
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Führungskraft für die Umsetzung großer Verkehrs- und Tiefbauprojekte, sicher in Allianz-, ECI- und Design-and-Construct-Modellen.",
+        "categorized": [
+          {
+            "category_name": "Abwicklung",
+            "skill_list": [
+              "Projektlebenszyklus",
+              "Kosten- und Terminsteuerung",
+              "Risikomanagement",
+              "Vertragsverwaltung (AS 4000, AS 4902)",
+              "Allianz- und ECI-Verträge"
+            ]
+          },
+          {
+            "category_name": "Führung",
+            "skill_list": [
+              "Stakeholder-Management",
+              "Bürgerbeteiligung",
+              "Teamführung",
+              "Berichterstattung an Auftraggeber"
+            ]
+          },
+          {
+            "category_name": "Kaufmännisches",
+            "skill_list": [
+              "Budgetverwaltung",
+              "Nachträge und Forderungen",
+              "Earned Value",
+              "Vergabe an Nachunternehmer",
+              "Forecasting"
+            ]
+          },
+          {
+            "category_name": "Tools",
+            "skill_list": [
+              "Primavera P6",
+              "MS Project",
+              "Aconex",
+              "Power BI",
+              "SAP"
+            ]
+          },
+          {
+            "category_name": "Sicherheit und Qualität",
+            "skill_list": [
+              "Arbeitsschutzpläne (WHS)",
+              "Qualitätssysteme nach ISO 9001",
+              "Verkehrsmanagement"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Certified Practising Project Manager (CPPM)",
+          "issuing_organization": "Australian Institute of Project Management",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-08",
+          "expiration_date": ""
+        },
+        {
+          "name": "PRINCE2 Practitioner",
+          "issuing_organization": "PeopleCert",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2016-04",
+          "expiration_date": ""
+        },
+        {
+          "name": "Baustelleneinweisung (White Card)",
+          "issuing_organization": "WorkSafe Queensland",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2012-02",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Projektmanagerin des Jahres, Queensland",
+          "awarding_body": "Australian Institute of Project Management",
+          "date_awarded": "2024-10",
+          "description": "Für die Wiederherstellung des Terminplans der Busspur-Verlängerung."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Ein verspätetes Programm zurückholen: Erkenntnisse aus einer Busspur-Allianz",
+          "publisher_or_conference": "Nationale Konferenz des AIPM",
+          "publication_date": "2024-09",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Engineers Australia Women in Engineering",
+          "role": "Mentorin",
+          "cause": "Vielfalt im Ingenieurwesen",
+          "start_date": "2019",
+          "end_date": "present",
+          "description": "Betreue jedes Jahr zwei Bauingenieurinnen oder Bauingenieure am Karrierebeginn.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Tamil",
+          "proficiency": "Gesprächskenntnisse"
+        }
+      ]
+    }
+  }
+}

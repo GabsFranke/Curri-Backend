@@ -35,7 +35,7 @@ export class BlogReportService {
     }
 
     const post = await this.prisma.blogPost.findUnique({
-      where: { slug },
+      where: { slug_language: { slug, language: 'en' } },
       select: { title: true },
     });
     if (!post) {
@@ -45,7 +45,7 @@ export class BlogReportService {
     // Kept before the email goes out, so a failed send still leaves it on
     // record; a report sent again replaces the earlier one.
     await this.prisma.blogPost.update({
-      where: { slug },
+      where: { slug_language: { slug, language: 'en' } },
       data: { report_markdown: markdown, reported_at: new Date() },
     });
 
@@ -72,7 +72,7 @@ export class BlogReportService {
   /** The latest `limit` kept reports, newest first. */
   async list(limit: number): Promise<BlogReportList> {
     const posts = await this.prisma.blogPost.findMany({
-      where: { report_markdown: { not: null } },
+      where: { language: 'en', report_markdown: { not: null } },
       orderBy: { reported_at: 'desc' },
       take: limit,
       select: {

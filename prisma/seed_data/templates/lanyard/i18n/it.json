@@ -1,0 +1,267 @@
+{
+  "description": "Per insegnanti che si candidano a scuole internazionali: la tua foto e i tuoi contatti stanno su un badge del personale appeso a un cordino in alto a destra, abilitazione all'insegnamento, competenze e lingue scorrono in una colonna tinta sotto di esso, e i tuoi incarichi si leggono per primi in un'ampia colonna con titoli serif.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Anneke de Vries",
+        "target_job_title": "Docente di Chimica IB e Head of Science",
+        "email": "anneke.devries@email.com",
+        "phone": "+60 12 555 0187",
+        "address": "Kuala Lumpur, Malaysia",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/annekedevries"
+          }
+        ]
+      },
+      "summary": "Docente di chimica con 24 anni in classe, gli ultimi 14 in IB World School a Doha e Kuala Lumpur, e sei anni alla guida di un dipartimento di scienze. Credo che gli studenti imparino meglio la chimica facendola, in sicurezza e spesso: lavoro pratico, feedback onesti sugli Internal Assessment e routine chiare in laboratorio. Cerco un incarico di Head of Science o di docente senior di Chimica DP nel Sud-Est asiatico da agosto 2027.",
+      "experience": [
+        {
+          "job_title": "Head of Science, docente di Chimica DP",
+          "company_name": "Bukit Damai International School",
+          "location": "Kuala Lumpur, Malaysia",
+          "start_date": "2020-08",
+          "end_date": "present",
+          "description": "Guido un dipartimento di 14 docenti di scienze e 3 tecnici tra MYP e DP in una scuola IB continuum di 1.100 studenti; insegno Chimica DP HL e SL.",
+          "highlights": [
+            "Ho portato il voto medio di Chimica DP da 4,6 a 5,5 in quattro sessioni d'esame",
+            "Ho ricostruito il curricolo di scienze MYP dalla 1 alla 5 intorno ai nuovi criteri IB e alle competenze pratiche condivise",
+            "Ho introdotto una formazione sulla sicurezza di laboratorio e un registro di valutazione dei rischi adottati in tutta la scuola",
+            "Seguo i nuovi docenti in un programma di mentoring di due trimestri; finora 9 mentee"
+          ]
+        },
+        {
+          "job_title": "Responsabile di Chimica",
+          "company_name": "Al Waha British International School",
+          "location": "Doha, Qatar",
+          "start_date": "2016-08",
+          "end_date": "2020-06",
+          "description": "Ho guidato un team di chimica di cinque docenti e un tecnico durante le prime sessioni d'esame DP della scuola, insegnando Chimica DP HL.",
+          "highlights": [
+            "Ho guidato il passaggio della scuola dagli A Level al Diploma IB nelle scienze",
+            "Ho costruito una raccolta condivisa di 40 attività pratiche in stile IA e una routine di moderazione per il team",
+            "Mi sono formata come esaminatrice di Chimica IB DP e ho riportato al dipartimento ciò che emerge dalla correzione"
+          ]
+        },
+        {
+          "job_title": "Docente di Chimica DP e MYP",
+          "company_name": "Al Waha British International School",
+          "location": "Doha, Qatar",
+          "start_date": "2012-08",
+          "end_date": "2016-07",
+          "description": "Ho insegnato Chimica IGCSE, MYP e DP in classi fino a 22 studenti di più di 40 nazionalità.",
+          "highlights": [
+            "Sono stata supervisore di Extended Essay in chimica e biologia, seguendo 30 elaborati",
+            "Ho condotto il club doposcuola delle Olimpiadi della Scienza, portando tre squadre alle finali nazionali",
+            "Ho insegnato Chimica IGCSE con il 92% degli studenti con voti da A* a B"
+          ]
+        },
+        {
+          "job_title": "Docente di chimica (Docent Scheikunde)",
+          "company_name": "Stedelijk Lyceum Amersfoort",
+          "location": "Amersfoort, Netherlands",
+          "start_date": "2002-08",
+          "end_date": "2012-07",
+          "description": "Ho insegnato chimica e scienze generali in una scuola secondaria olandese, HAVO e VWO, comprese le classi bilingue (TTO) in inglese.",
+          "highlights": [
+            "Ho avviato il percorso di chimica bilingue della scuola e scritto i suoi primi piani di lavoro in inglese",
+            "Docente tutor per i tirocinanti dell'Università di Utrecht",
+            "Ho organizzato ogni anno lo scambio di chimica con una scuola partner di Lione per 60 studenti"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Bath",
+          "degree_name": "Diploma post-laurea",
+          "field_of_study": "Istruzione internazionale",
+          "start_date": "2014-09",
+          "end_date": "2016-06",
+          "gpa": "",
+          "description": "Studio a distanza part time insieme all'insegnamento a Doha; elaborato finale sul supporto linguistico per gli studenti EAL nelle scienze."
+        },
+        {
+          "institution_name": "Utrecht University",
+          "degree_name": "Laurea Magistrale in Educazione",
+          "field_of_study": "Chimica (Eerstegraads lerarenopleiding)",
+          "start_date": "2000-09",
+          "end_date": "2002-06",
+          "gpa": "Cum laude",
+          "description": "Formazione post-laurea per insegnanti che abilita all'insegnamento della chimica in tutti i livelli della scuola secondaria; progetto di ricerca sulle misconcezioni nel legame chimico."
+        },
+        {
+          "institution_name": "University of Groningen",
+          "degree_name": "Laurea Triennale",
+          "field_of_study": "Chimica",
+          "start_date": "1996-09",
+          "end_date": "2000-06",
+          "gpa": "",
+          "description": "Indirizzo in chimica fisica e analitica; tesi di laurea sull'analisi spettroscopica di campioni di acqua potabile della provincia di Groningen."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Programma di attività pratiche in microscala",
+          "role": "Responsabile di progetto",
+          "start_date": "2022-01",
+          "end_date": "2023-06",
+          "description": "Ho riprogettato in microscala 24 attività pratiche fondamentali di MYP e DP per ridurre l'uso di sostanze chimiche e i rifiuti, garantendo a ogni studente tempo pratico.",
+          "technologies_used": [
+            "Kit in microscala",
+            "Data logger",
+            "Valutazioni dei rischi",
+            "Google Sheets"
+          ],
+          "highlights": [
+            "Ho ridotto del 38% la spesa in sostanze chimiche del dipartimento nel primo anno",
+            "Ho condiviso il programma con quattro scuole della rete IB di Kuala Lumpur"
+          ]
+        },
+        {
+          "project_name": "Workshop di moderazione degli IA",
+          "role": "Organizzatrice",
+          "start_date": "2021-09",
+          "end_date": "present",
+          "description": "Workshop semestrali in cui i docenti di scienze DP delle scuole IB locali moderano insieme campioni di Internal Assessment.",
+          "technologies_used": [
+            "Criteri di valutazione IB",
+            "Rubriche di correzione condivise"
+          ],
+          "highlights": [
+            "Passate da 2 a 7 scuole partecipanti"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Esperta dell'intero continuum IB e dei curricoli britannici, con leadership di dipartimento e gestione del laboratorio.",
+        "categorized": [
+          {
+            "category_name": "Curricoli",
+            "skill_list": [
+              "Chimica del Diploma IB",
+              "Scienze IB MYP",
+              "Cambridge IGCSE",
+              "HAVO e VWO olandesi"
+            ]
+          },
+          {
+            "category_name": "Leadership",
+            "skill_list": [
+              "Guida di un dipartimento",
+              "Mentoring dei docenti",
+              "Progettazione curricolare",
+              "Gestione del budget"
+            ]
+          },
+          {
+            "category_name": "In classe",
+            "skill_list": [
+              "Lavoro pratico",
+              "Differenziazione",
+              "Supporto EAL",
+              "Valutazione per l'apprendimento"
+            ]
+          },
+          {
+            "category_name": "Strumenti",
+            "skill_list": [
+              "ManageBac",
+              "Toddle",
+              "Kognity",
+              "Data logger Vernier"
+            ]
+          },
+          {
+            "category_name": "Cura pastorale",
+            "skill_list": [
+              "Tutoraggio di classe",
+              "Tutela dei minori",
+              "Orientamento universitario"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Docente abilitata, Chimica (eerstegraads bevoegdheid)",
+          "issuing_organization": "Ministry of Education, Netherlands",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2002-06",
+          "expiration_date": ""
+        },
+        {
+          "name": "IB Category 3 Workshop: Leading the Learning",
+          "issuing_organization": "International Baccalaureate",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2021-03",
+          "expiration_date": ""
+        },
+        {
+          "name": "Esaminatrice di Chimica IB DP",
+          "issuing_organization": "International Baccalaureate",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2016-05",
+          "expiration_date": ""
+        },
+        {
+          "name": "Tutela dei minori, responsabile designata",
+          "issuing_organization": "Educare",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-08",
+          "expiration_date": "2026-08"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Docente dell'anno",
+          "awarding_body": "Al Waha British International School",
+          "date_awarded": "2018-06",
+          "description": "Votata da docenti e studenti per la transizione IB nelle scienze."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Attività pratiche in microscala nel Diploma IB: meno rifiuti, più manualità",
+          "publisher_or_conference": "Conferenza SEA IB Educators, Kuala Lumpur",
+          "publication_date": "2023-10",
+          "url": "",
+          "description": "Workshop e articolo su come svolgere le attività pratiche DP in microscala in un grande dipartimento."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Bukit Damai CAS Programme",
+          "role": "Responsabile di spedizioni",
+          "cause": "Educazione all'aperto",
+          "start_date": "2021-03",
+          "end_date": "present",
+          "description": "Guido ogni anno spedizioni studentesche di escursionismo e pulizia dei fiumi nel Pahang per il programma CAS della scuola.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Olandese",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "language_name": "Inglese",
+          "proficiency": "Fluente (C2)"
+        },
+        {
+          "language_name": "Tedesco",
+          "proficiency": "Intermedio (B1)"
+        },
+        {
+          "language_name": "Malese (Bahasa Malaysia)",
+          "proficiency": "Base"
+        }
+      ]
+    }
+  }
+}

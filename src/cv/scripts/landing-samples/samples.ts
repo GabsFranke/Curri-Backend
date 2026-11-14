@@ -6,7 +6,9 @@ import type { SamplePersonaCv } from '../../sample-cv/sample-persona';
  * `npm run landing:samples` renders them into `frontend/public/landing-sample/`.
  *
  * A tailored CV only reorders and rewords what the persona's own CV already
- * says: no new employers, numbers, skills or certificates.
+ * says: no new employers, numbers, skills or certificates. What changes is
+ * the order of highlights, skills and categories (the same in every language,
+ * applied to the persona's cv in that language) and the texts of `LandingText`.
  */
 
 /** A part of the CV one of Curri's tools writes. */
@@ -26,6 +28,19 @@ export interface LandingWrite {
   part: LandingPart;
 }
 
+/** The words of a sample in one language: the ones the tailoring writes, which the persona's own cv does not have. */
+export interface LandingText {
+  target_job_title: string;
+  summary: string;
+  /** A role's highlights (by role index) written out, instead of reordered. */
+  highlights?: Record<number, string[]>;
+}
+
+/** What a language other than English adds: `labels` is the text of each write's chat row, in the order of `writes`. */
+export interface LandingLocaleText extends LandingText {
+  labels: string[];
+}
+
 export interface LandingSample {
   /** A built-in persona id (`SAMPLE_PERSONAS`). */
   persona: string;
@@ -33,9 +48,15 @@ export interface LandingSample {
   templates: string[];
   /** Sections shown over `SAMPLE_SECTION_VISIBILITY`. */
   section_visibility?: Record<string, boolean>;
-  /** The persona's CV, tailored to the posting. */
-  tailor: (cv: SamplePersonaCv) => SamplePersonaCv;
-  /** Every part of the tailored CV the session writes, in the order Curri writes them. */
+  /** Highlight order by role index: indexes into the persona's own highlights. */
+  highlight_orders?: Record<number, number[]>;
+  /** Skill list order by category index (in the persona's own order): indexes into its list. */
+  skill_orders?: Record<number, number[]>;
+  /** The skill categories in the order written: indexes into the persona's own. */
+  category_order?: number[];
+  /** The English text of the tailoring. */
+  text: LandingText;
+  /** Every part of the tailored CV the session writes, in the order Curri writes them, with the English chat row text. */
   writes: LandingWrite[];
 }
 
@@ -43,57 +64,57 @@ export interface LandingSample {
 const pick = <T>(items: T[], order: number[]): T[] =>
   order.map((index) => items[index]);
 
+/** The persona's CV tailored to the posting: the persona's cv (in the language of `text`) reordered, with the text written in. */
+export function tailorCv(
+  sample: LandingSample,
+  cv: SamplePersonaCv,
+  text: LandingText,
+): SamplePersonaCv {
+  const categories = (cv.skills.categorized ?? []).map((category, index) => {
+    const order = sample.skill_orders?.[index];
+    return order
+      ? { ...category, skill_list: pick(category.skill_list, order) }
+      : category;
+  });
+  return {
+    ...cv,
+    about_me: { ...cv.about_me, target_job_title: text.target_job_title },
+    summary: text.summary,
+    experience: cv.experience.map((role, index) => {
+      const order = sample.highlight_orders?.[index];
+      const highlights =
+        text.highlights?.[index] ??
+        (order ? pick(role.highlights ?? [], order) : undefined);
+      return highlights ? { ...role, highlights } : role;
+    }),
+    skills: {
+      ...cv.skills,
+      categorized: sample.category_order
+        ? pick(categories, sample.category_order)
+        : categories,
+    },
+  };
+}
+
 export const LANDING_SAMPLES: LandingSample[] = [
   {
     persona: 'arjun-mehta',
     templates: ['ats-corporate', 'bento', 'keyline'],
-    tailor: (cv) => ({
-      ...cv,
-      about_me: {
-        ...cv.about_me,
-        target_job_title: 'Senior Backend Engineer, Payments',
-      },
+    highlight_orders: { 1: [1, 0, 2] },
+    skill_orders: { 2: [1, 0, 3, 2, 4, 5] },
+    text: {
+      target_job_title: 'Senior Backend Engineer, Payments',
       summary:
         'Senior backend engineer with ten years on payment, ordering and logistics systems. On the payments core at Paysetu I build Go services on PostgreSQL and Kafka that handle nine million transactions a day, with idempotency designed in from the start. I run them on Kubernetes in AWS and care about boring, correct systems and clear runbooks.',
-      experience: cv.experience.map((role, index) => {
-        if (index === 0) {
-          return {
-            ...role,
-            highlights: [
-              'Designed idempotency keys and retry handling that ended duplicate debits during bank-side timeouts',
-              'Led the move from a shared PostgreSQL instance to per-service databases with zero downtime',
-              'Brought p99 latency of the payment-authorisation API down from 840 ms to 210 ms',
-              'Interview for the platform team and mentor four engineers on the SDE-2 promotion track',
-            ],
-          };
-        }
-        if (index === 1) {
-          return {
-            ...role,
-            highlights: pick(role.highlights ?? [], [1, 0, 2]),
-          };
-        }
-        return role;
-      }),
-      skills: {
-        ...cv.skills,
-        categorized: (cv.skills.categorized ?? []).map((category) =>
-          category.category_name === 'Infrastructure'
-            ? {
-                ...category,
-                skill_list: [
-                  'Kubernetes',
-                  'AWS',
-                  'Docker',
-                  'Terraform',
-                  'Prometheus',
-                  'Grafana',
-                ],
-              }
-            : category,
-        ),
+      highlights: {
+        0: [
+          'Designed idempotency keys and retry handling that ended duplicate debits during bank-side timeouts',
+          'Led the move from a shared PostgreSQL instance to per-service databases with zero downtime',
+          'Brought p99 latency of the payment-authorisation API down from 840 ms to 210 ms',
+          'Interview for the platform team and mentor four engineers on the SDE-2 promotion track',
+        ],
       },
-    }),
+    },
     writes: [
       {
         label: 'Updating your personal details',
@@ -135,54 +156,14 @@ export const LANDING_SAMPLES: LandingSample[] = [
     persona: 'amara-nwosu',
     templates: ['rotation', 'register', 'sidenote'],
     section_visibility: { certifications: true },
-    tailor: (cv) => ({
-      ...cv,
-      about_me: {
-        ...cv.about_me,
-        target_job_title: 'Charge Nurse, Cardiovascular ICU',
-      },
+    highlight_orders: { 0: [1, 2, 0, 3] },
+    skill_orders: { 0: [5, 0, 1, 2, 3, 4], 1: [2, 3, 1, 0, 4] },
+    category_order: [0, 1, 3, 2],
+    text: {
+      target_job_title: 'Charge Nurse, Cardiovascular ICU',
       summary:
         'CCRN-certified critical care nurse with ten years at the bedside, the last eight in cardiovascular and medical ICUs. In the CVICU at Gulf Coast Heart Institute I recovered open-heart patients with chest tubes, pacing wires and IABPs. Today I run a 36-bed medical ICU as relief charge nurse and precept new nurses, and I turn quality data into practical changes at the bedside.',
-      experience: cv.experience.map((role, index) =>
-        index === 0
-          ? { ...role, highlights: pick(role.highlights ?? [], [1, 2, 0, 3]) }
-          : role,
-      ),
-      skills: {
-        ...cv.skills,
-        categorized: pick(
-          (cv.skills.categorized ?? []).map((category) => {
-            if (category.category_name === 'Critical Care') {
-              return {
-                ...category,
-                skill_list: [
-                  'Post-cardiac surgery care',
-                  'Mechanical ventilation',
-                  'Vasoactive titration',
-                  'CRRT',
-                  'ECMO',
-                  'Sepsis management',
-                ],
-              };
-            }
-            if (category.category_name === 'Monitoring & Devices') {
-              return {
-                ...category,
-                skill_list: [
-                  'IABP',
-                  'Impella',
-                  'Pulmonary artery catheters',
-                  'Arterial and central lines',
-                  'Cardiac rhythm interpretation',
-                ],
-              };
-            }
-            return category;
-          }),
-          [0, 1, 3, 2],
-        ),
-      },
-    }),
+    },
     writes: [
       {
         label: 'Updating your personal details',
@@ -232,63 +213,14 @@ export const LANDING_SAMPLES: LandingSample[] = [
     persona: 'kenji-watanabe',
     templates: ['carte', 'index-tab', 'keyline'],
     section_visibility: { certifications: true },
-    tailor: (cv) => ({
-      ...cv,
-      about_me: {
-        ...cv.about_me,
-        target_job_title: 'Executive Chef, Restaurant & Banquets',
-      },
+    highlight_orders: { 0: [1, 0, 3, 2], 1: [1, 0, 2] },
+    skill_orders: { 0: [4, 0, 1, 2, 3], 1: [3, 0, 1, 2, 4] },
+    category_order: [1, 0, 2, 3],
+    text: {
+      target_job_title: 'Executive Chef, Restaurant & Banquets',
       summary:
         'Executive chef with more than 20 years in professional kitchens, trained in Vancouver and Osaka. I have run hotel banquets for up to 400 guests and a kitchen team of 32 on a $2.4M food budget, and at Kaigan I brought food cost down to 28%. I build menus around what local fishers and farmers bring in each week, and I run kitchens that are calm, organized and profitable.',
-      experience: cv.experience.map((role, index) => {
-        if (index === 0) {
-          return {
-            ...role,
-            highlights: pick(role.highlights ?? [], [1, 0, 3, 2]),
-          };
-        }
-        if (index === 1) {
-          return {
-            ...role,
-            highlights: pick(role.highlights ?? [], [1, 0, 2]),
-          };
-        }
-        return role;
-      }),
-      skills: {
-        ...cv.skills,
-        categorized: pick(
-          (cv.skills.categorized ?? []).map((category) => {
-            if (category.category_name === 'Kitchen Operations') {
-              return {
-                ...category,
-                skill_list: [
-                  'Banquet production',
-                  'Food and labour costing',
-                  'Inventory and ordering',
-                  'Supplier relationships',
-                  'Kitchen design',
-                ],
-              };
-            }
-            if (category.category_name === 'Culinary') {
-              return {
-                ...category,
-                skill_list: [
-                  'Seasonal menu development',
-                  'Japanese cuisine and kaiseki',
-                  'Whole-fish butchery',
-                  'Fermentation',
-                  'Dry-aging and curing',
-                ],
-              };
-            }
-            return category;
-          }),
-          [1, 0, 2, 3],
-        ),
-      },
-    }),
+    },
     writes: [
       {
         label: 'Updating your personal details',

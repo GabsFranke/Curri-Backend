@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import {
   checkSeedPersona,
   loadSeedFolder,
+  loadSeedTranslations,
 } from '../../../prisma/seed_data/load-seed-folder';
 import { SAMPLE_PERSONAS } from '../sample-cv/sample-cv';
 import { writeSeedFolderFiles } from './try-template.lib';
@@ -340,5 +341,115 @@ describe('a seed folder next to the written index.ts', () => {
     expect(key).toBe('round_trip_testData');
     expect(data[key as string].name).toBe(input.name);
     expect(data[key as string].styleIds).toEqual(input.styleIds);
+  });
+});
+
+describe('loadSeedTranslations', () => {
+  const [MAYA, SECOND] = SAMPLE_PERSONAS;
+  const written = { cv: MAYA.cv, photo: SECOND.id };
+  const translatedCv = { ...MAYA.cv, summary: 'Resumen traducido' };
+  let root: string;
+
+  const put = (file: string, value: unknown) => {
+    fs.mkdirSync(path.join(root, 'i18n'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'i18n', file), JSON.stringify(value));
+  };
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'seed-i18n-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('is empty without an i18n folder, or an empty one', () => {
+    const none = {
+      description_translations: null,
+      sample_persona_translations: null,
+    };
+    expect(loadSeedTranslations(root, written)).toEqual(none);
+    fs.mkdirSync(path.join(root, 'i18n'));
+    expect(loadSeedTranslations(root, written)).toEqual(none);
+  });
+
+  it('collects the descriptions by locale, and a file without a description adds none', () => {
+    put('es.json', { description: 'Limpio' });
+    put('fr.json', { description: 'Propre' });
+    put('de.json', {});
+
+    expect(loadSeedTranslations(root, null)).toEqual({
+      description_translations: { es: 'Limpio', fr: 'Propre' },
+      sample_persona_translations: null,
+    });
+  });
+
+  it('stores a translated persona as the stored persona with the translated cv, photo as in the English', () => {
+    put('es.json', { description: 'Limpio', persona: { cv: translatedCv } });
+
+    const { sample_persona_translations } = loadSeedTranslations(root, written);
+
+    expect(sample_persona_translations).toEqual({
+      es: { cv: translatedCv, photo: SECOND.id },
+    });
+  });
+
+  it('keeps the photo data of a persona with its own photo', () => {
+    const stored = {
+      cv: MAYA.cv,
+      photo_data: 'data:image/webp;base64,AAAA',
+      photo_source: {
+        page: 'https://unsplash.com/photos/a-woman-smiling-Ab12_x',
+        image: 'https://images.unsplash.com/photo-1234-abcd?w=600',
+        photographer: 'Jane Doe',
+      },
+    };
+    put('pt.json', { persona: { cv: translatedCv } });
+
+    expect(
+      loadSeedTranslations(root, stored).sample_persona_translations,
+    ).toEqual({ pt: { ...stored, cv: translatedCv } });
+  });
+
+  it('refuses a persona for a template without a written persona', () => {
+    put('es.json', { persona: { cv: translatedCv } });
+
+    expect(() => loadSeedTranslations(root, null)).toThrow(
+      /only for a template with a written persona/,
+    );
+    expect(() => loadSeedTranslations(root, { persona: MAYA.id })).toThrow(
+      /only for a template with a written persona/,
+    );
+  });
+
+  it('names the problems of a persona that is not a full persona cv', () => {
+    const { skills: _skills, ...incomplete } = translatedCv;
+    put('es.json', { persona: { cv: incomplete } });
+
+    expect(() => loadSeedTranslations(root, written)).toThrow(
+      /i18n\/es\.json: persona is not valid[\s\S]*skills/,
+    );
+  });
+
+  it.each([
+    ['a file that is no site language', 'xx.json', {}],
+    ['English', 'en.json', { description: 'x' }],
+    ['a file that is no language at all', 'notes.txt', {}],
+    ['a key it does not use', 'es.json', { descripcion: 'x' }],
+    ['a blank description', 'es.json', { description: '  ' }],
+    ['a description that is no text', 'es.json', { description: 4 }],
+    ['a persona without a cv', 'es.json', { persona: { summary: 'x' } }],
+    ['a file that is no object', 'es.json', ['x']],
+  ])('throws on %s', (_name, file, value) => {
+    put(file, value);
+
+    expect(() => loadSeedTranslations(root, written)).toThrow(/i18n/);
+  });
+
+  it('throws on a file that is not JSON', () => {
+    fs.mkdirSync(path.join(root, 'i18n'));
+    fs.writeFileSync(path.join(root, 'i18n', 'es.json'), '{ nope');
+
+    expect(() => loadSeedTranslations(root, null)).toThrow(/not valid JSON/);
   });
 });

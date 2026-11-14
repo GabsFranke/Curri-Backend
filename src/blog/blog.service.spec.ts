@@ -158,6 +158,7 @@ function row(slug: string, overrides: Record<string, unknown> = {}) {
       { file_name: 'cover.webp', alt: 'Cover', width: 1440, height: 900 },
       { file_name: 'shot.png', alt: 'Shot', width: 800, height: 600 },
     ],
+    original: null,
     ...overrides,
   };
 }
@@ -181,6 +182,8 @@ describe('BlogService', () => {
       findFirst: jest.Mock;
       create: jest.Mock;
       delete: jest.Mock;
+      upsert: jest.Mock;
+      deleteMany: jest.Mock;
     };
     blogImage: { findFirst: jest.Mock };
   };
@@ -214,6 +217,8 @@ describe('BlogService', () => {
         findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({}),
         delete: jest.fn().mockResolvedValue({}),
+        upsert: jest.fn().mockResolvedValue({}),
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       blogImage: { findFirst: jest.fn().mockResolvedValue(null) },
     };
@@ -446,7 +451,7 @@ describe('BlogService', () => {
       });
 
       expect(prisma.blogPost.findUnique).toHaveBeenCalledWith({
-        where: { slug: 'tailor-a-cv' },
+        where: { slug_language: { slug: 'tailor-a-cv', language: 'en' } },
         select: { id: true },
       });
       const paths = uploadedPaths();
@@ -636,20 +641,42 @@ describe('BlogService', () => {
 
   describe('list', () => {
     it('reads one page, newest first, with the total', async () => {
-      prisma.blogPost.findMany.mockResolvedValue([row('b'), row('a')]);
+      prisma.blogPost.findMany
+        .mockResolvedValueOnce([row('b'), row('a')])
+        .mockResolvedValueOnce([
+          { language: 'es' },
+          { language: 'en' },
+          { language: 'it' },
+        ])
+        .mockResolvedValueOnce([
+          { slug: 'b', language: 'es' },
+          { slug: 'b', language: 'en' },
+          { slug: 'a', language: 'en' },
+        ]);
       prisma.blogPost.count.mockResolvedValue(30);
 
       const result = await service.list(3, 12);
 
-      expect(prisma.blogPost.findMany).toHaveBeenCalledWith(
+      expect(prisma.blogPost.findMany).toHaveBeenNthCalledWith(
+        1,
         expect.objectContaining({
-          where: {},
+          where: { language: 'en' },
           orderBy: [{ published_at: 'desc' }, { id: 'desc' }],
           skip: 24,
           take: 12,
         }),
       );
-      expect(prisma.blogPost.count).toHaveBeenCalledWith({ where: {} });
+      expect(prisma.blogPost.count).toHaveBeenCalledWith({
+        where: { language: 'en' },
+      });
+      expect(prisma.blogPost.findMany).toHaveBeenNthCalledWith(2, {
+        select: { language: true },
+        distinct: ['language'],
+      });
+      expect(prisma.blogPost.findMany).toHaveBeenNthCalledWith(3, {
+        where: { slug: { in: ['b', 'a'] } },
+        select: { slug: true, language: true },
+      });
       expect(result).toEqual({
         items: [
           {
@@ -661,12 +688,14 @@ describe('BlogService', () => {
             coverImageAlt: 'Cover',
             publishedAt: '2026-10-20T10:00:00.000Z',
             updatedAt: '2026-10-21T10:00:00.000Z',
+            languages: ['en', 'es'],
           },
-          expect.objectContaining({ slug: 'a' }),
+          expect.objectContaining({ slug: 'a', languages: ['en'] }),
         ],
         page: 3,
         pageSize: 12,
         total: 30,
+        languagesWithPosts: ['en', 'es', 'it'],
       });
     });
 
@@ -683,12 +712,55 @@ describe('BlogService', () => {
           { body_markdown: { contains: word, mode: 'insensitive' } },
         ],
       });
-      const where = { AND: [anyField('Resume'), anyField('ats')] };
+      const where = {
+        language: 'en',
+        AND: [anyField('Resume'), anyField('ats')],
+      };
       expect(prisma.blogPost.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where, skip: 12, take: 12 }),
       );
       expect(prisma.blogPost.count).toHaveBeenCalledWith({ where });
       expect(result).toMatchObject({ page: 2, pageSize: 12, total: 3 });
+    });
+
+    it("lists the posts of a language, each showing its original's cover", async () => {
+      prisma.blogPost.findMany
+        .mockResolvedValueOnce([
+          row('a', {
+            title: 'Titulo a',
+            cover_image_file: null,
+            images: [],
+            original: {
+              cover_image_file: 'cover.webp',
+              images: [{ file_name: 'cover.webp', alt: 'Cover' }],
+            },
+          }),
+        ])
+        .mockResolvedValueOnce([{ language: 'en' }, { language: 'es' }])
+        .mockResolvedValueOnce([
+          { slug: 'a', language: 'es' },
+          { slug: 'a', language: 'en' },
+        ]);
+      prisma.blogPost.count.mockResolvedValue(1);
+
+      const result = await service.list(1, 12, [], 'es');
+
+      expect(prisma.blogPost.findMany).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ where: { language: 'es' } }),
+      );
+      expect(prisma.blogPost.count).toHaveBeenCalledWith({
+        where: { language: 'es' },
+      });
+      expect(result.items).toEqual([
+        expect.objectContaining({
+          title: 'Titulo a',
+          coverImageUrl: '/blog/images/a/cover.webp',
+          coverImageAlt: 'Cover',
+          languages: ['en', 'es'],
+        }),
+      ]);
+      expect(result.languagesWithPosts).toEqual(['en', 'es']);
     });
 
     it('gives null cover fields to a post without a cover', async () => {
@@ -725,6 +797,7 @@ describe('BlogService', () => {
         coverImageAlt: 'Cover',
         publishedAt: '2026-10-20T10:00:00.000Z',
         updatedAt: '2026-10-21T10:00:00.000Z',
+        languages: ['en'],
         bodyMarkdown: '![Cover](/blog/images/a/cover.webp)',
         images: [
           {
@@ -744,7 +817,56 @@ describe('BlogService', () => {
         next: { slug: 'newer', title: 'Newer' },
       });
       expect(prisma.blogPost.findUnique).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { slug: 'a' } }),
+        expect.objectContaining({
+          where: { slug_language: { slug: 'a', language: 'en' } },
+        }),
+      );
+    });
+
+    it("returns the version in a language with its original's images and the languages of the slug", async () => {
+      const original = {
+        cover_image_file: 'cover.webp',
+        images: [
+          { file_name: 'cover.webp', alt: 'Cover', width: 1440, height: 900 },
+        ],
+      };
+      prisma.blogPost.findUnique.mockResolvedValue({
+        ...row('a', { cover_image_file: null, images: [], original }),
+        id: 'id-es',
+        body_markdown: 'Texto',
+      });
+      prisma.blogPost.findMany.mockResolvedValue([
+        { slug: 'a', language: 'fr' },
+        { slug: 'a', language: 'es' },
+        { slug: 'a', language: 'en' },
+      ]);
+
+      const post = await service.get('a', 'es');
+
+      expect(prisma.blogPost.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { slug_language: { slug: 'a', language: 'es' } },
+        }),
+      );
+      expect(post).toMatchObject({
+        coverImageUrl: '/blog/images/a/cover.webp',
+        coverImageAlt: 'Cover',
+        languages: ['en', 'es', 'fr'],
+        bodyMarkdown: 'Texto',
+        images: [
+          {
+            url: '/blog/images/a/cover.webp',
+            alt: 'Cover',
+            width: 1440,
+            height: 900,
+          },
+        ],
+      });
+      expect(prisma.blogPost.findFirst).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          where: expect.objectContaining({ language: 'es' }) as unknown,
+        }),
       );
     });
 
@@ -761,6 +883,7 @@ describe('BlogService', () => {
       const select = { slug: true, title: true };
       expect(prisma.blogPost.findFirst).toHaveBeenNthCalledWith(1, {
         where: {
+          language: 'en',
           OR: [
             { published_at: { lt: at } },
             { published_at: at, id: { lt: 'id-a' } },
@@ -771,6 +894,7 @@ describe('BlogService', () => {
       });
       expect(prisma.blogPost.findFirst).toHaveBeenNthCalledWith(2, {
         where: {
+          language: 'en',
           OR: [
             { published_at: { gt: at } },
             { published_at: at, id: { gt: 'id-a' } },
@@ -814,7 +938,10 @@ describe('BlogService', () => {
       await service.imageLocation('a', 'cover.webp');
 
       expect(prisma.blogImage.findFirst).toHaveBeenCalledWith({
-        where: { file_name: 'cover.webp', post: { slug: 'a' } },
+        where: {
+          file_name: 'cover.webp',
+          post: { slug: 'a', language: 'en' },
+        },
         select: { storage_key: true },
       });
       expect(storage.getCacheableUrl).toHaveBeenCalledWith(KEY);
@@ -909,6 +1036,183 @@ describe('BlogService', () => {
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('blog post a'),
       );
+    });
+  });
+
+  describe('putTranslation', () => {
+    const ORIGINAL = {
+      id: 'original-1',
+      published_at: new Date('2026-10-20T10:00:00.000Z'),
+      images: [{ file_name: 'cover.webp' }, { file_name: 'shot.png' }],
+    };
+    const translation = (body_markdown: string) => ({
+      title: 'Como adaptar un CV',
+      description: 'Adapta un CV a una oferta.',
+      excerpt: 'Una guia corta.',
+      body_markdown,
+    });
+
+    beforeEach(() => {
+      prisma.blogPost.findUnique.mockResolvedValue(ORIGINAL);
+    });
+
+    it('creates or replaces the version, linked to the original, with its publish date', async () => {
+      const body =
+        'Texto\n\n![Captura](images/shot.png)\n\n![Portada](/blog/images/a/cover.webp)';
+
+      await expect(
+        service.putTranslation('a', 'es', translation(body)),
+      ).resolves.toEqual({
+        slug: 'a',
+        language: 'es',
+        url: 'https://curri-ai.com/es/blog/a',
+      });
+
+      expect(prisma.blogPost.findUnique).toHaveBeenCalledWith({
+        where: { slug_language: { slug: 'a', language: 'en' } },
+        select: {
+          id: true,
+          published_at: true,
+          images: { select: { file_name: true } },
+        },
+      });
+      const fields = {
+        title: 'Como adaptar un CV',
+        description: 'Adapta un CV a una oferta.',
+        excerpt: 'Una guia corta.',
+        body_markdown:
+          'Texto\n\n![Captura](/blog/images/a/shot.png)\n\n![Portada](/blog/images/a/cover.webp)',
+      };
+      expect(prisma.blogPost.upsert).toHaveBeenCalledWith({
+        where: { slug_language: { slug: 'a', language: 'es' } },
+        create: {
+          ...fields,
+          slug: 'a',
+          language: 'es',
+          original_id: 'original-1',
+          published_at: ORIGINAL.published_at,
+        },
+        update: fields,
+      });
+      expect(storage.upload).not.toHaveBeenCalled();
+    });
+
+    it('refuses English and anything but a site language, before reading', async () => {
+      for (const language of ['en', 'xx', 'ES', '']) {
+        await expect(
+          service.putTranslation('a', language, translation('Texto')),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      }
+      expect(prisma.blogPost.findUnique).not.toHaveBeenCalled();
+      expect(prisma.blogPost.upsert).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 without the English original, or when it is deleted meanwhile', async () => {
+      prisma.blogPost.findUnique.mockResolvedValue(null);
+      await expect(
+        service.putTranslation('a', 'es', translation('Texto')),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      prisma.blogPost.findUnique.mockResolvedValue(ORIGINAL);
+      prisma.blogPost.upsert.mockRejectedValue(prismaError('P2003'));
+      await expect(
+        service.putTranslation('a', 'es', translation('Texto')),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it.each([
+      ['an image not in the original', '![x](images/other.png)', 'a/other.png'],
+      [
+        'a served image of the original that does not exist',
+        '![x](/blog/images/a/other.png)',
+        'a/other.png',
+      ],
+      [
+        'a served image of another post',
+        '![x](/blog/images/b/shot.png)',
+        'b/shot.png',
+      ],
+      [
+        'a reference definition',
+        '[shot]: </blog/images/a/gone.png>',
+        'a/gone.png',
+      ],
+    ])('answers 400 for %s', async (_name, body, listed) => {
+      const error = (await service
+        .putTranslation('a', 'es', translation(body))
+        .catch((e: unknown) => e)) as BadRequestException;
+
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect(error.message).toContain(listed);
+      expect(prisma.blogPost.upsert).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 for an image link it cannot serve', async () => {
+      const error = (await service
+        .putTranslation('a', 'es', translation('![x](./images/shot.png)'))
+        .catch((e: unknown) => e)) as BadRequestException;
+
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect(error.message).toContain('cannot serve: ./images/shot.png');
+    });
+
+    it('leaves code and text that only mention an image path as written', async () => {
+      const body =
+        'Usa `![x](/blog/images/zz/none.png)`\n\n```\n![x](/blog/images/zz/none.png)\n```';
+
+      await service.putTranslation('a', 'es', translation(body));
+
+      expect(prisma.blogPost.upsert).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('removeTranslation', () => {
+    it('deletes the version of that language, never the original', async () => {
+      await expect(
+        service.removeTranslation('a', 'es'),
+      ).resolves.toBeUndefined();
+
+      expect(prisma.blogPost.deleteMany).toHaveBeenCalledWith({
+        where: { slug: 'a', language: 'es' },
+      });
+    });
+
+    it('answers 404 when there is none, and 400 for en or an unknown language', async () => {
+      prisma.blogPost.deleteMany.mockResolvedValue({ count: 0 });
+      await expect(service.removeTranslation('a', 'es')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+
+      prisma.blogPost.deleteMany.mockClear();
+      for (const language of ['en', 'xx']) {
+        await expect(
+          service.removeTranslation('a', language),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      }
+      expect(prisma.blogPost.deleteMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('missingTranslations', () => {
+    it('lists the English posts missing a language, newest first, leaving out the complete ones', async () => {
+      const all = ['es', 'pt', 'fr', 'de', 'it'].map((language) => ({
+        language,
+      }));
+      prisma.blogPost.findMany.mockResolvedValue([
+        { slug: 'new', translations: [{ language: 'fr' }, { language: 'es' }] },
+        { slug: 'done', translations: all },
+        { slug: 'old', translations: [] },
+      ]);
+
+      await expect(service.missingTranslations()).resolves.toEqual([
+        { slug: 'new', missing: ['pt', 'de', 'it'] },
+        { slug: 'old', missing: ['es', 'pt', 'fr', 'de', 'it'] },
+      ]);
+      expect(prisma.blogPost.findMany).toHaveBeenCalledWith({
+        where: { language: 'en' },
+        orderBy: [{ published_at: 'desc' }, { id: 'desc' }],
+        select: { slug: true, translations: { select: { language: true } } },
+      });
     });
   });
 });

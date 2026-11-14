@@ -1,0 +1,260 @@
+{
+  "description": "Un CV su pagina scura per sviluppatori, artisti e designer di videogiochi: il tuo nome su una fascia scura in testata con i link a portfolio e showreel in evidenza subito sotto, lavori e titoli pubblicati in una colonna ampia, e engine, strumenti e linguaggi in una colonna più chiara a destra.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Rhiannon Price",
+        "target_job_title": "Senior Gameplay Programmer",
+        "email": "rhiannon.price@email.com",
+        "phone": "+44 7700 900418",
+        "address": "Leamington Spa, UK",
+        "links": [
+          {
+            "key": "Portfolio",
+            "value": "https://rhiannonprice.dev"
+          },
+          {
+            "key": "GitHub",
+            "value": "https://github.com/rhiprice"
+          },
+          {
+            "key": "itch.io",
+            "value": "https://rhiprice.itch.io"
+          }
+        ]
+      },
+      "summary": "Gameplay programmer con otto anni di sviluppo per console e PC e tre titoli pubblicati, da ultimo un gioco d'azione in terza persona per PlayStation 5, Xbox Series X|S e PC. Costruisco sistemi rivolti al giocatore (combattimento, spostamento, comportamento dell'IA) in C++ e Unreal Engine, e mi piace lavorare fianco a fianco con designer e animatori finché una meccanica non funziona come deve. Aperta a ruoli senior di gameplay nelle Midlands o da remoto nel Regno Unito.",
+      "experience": [
+        {
+          "job_title": "Senior Gameplay Programmer",
+          "company_name": "Hollowbrook Studios",
+          "location": "Leamington Spa, UK",
+          "start_date": "2021-04",
+          "end_date": "present",
+          "description": "Responsabile del gameplay per il combattimento corpo a corpo e l'IA dei nemici in un team di 120 persone che pubblica un titolo d'azione in terza persona su Unreal Engine 5.",
+          "highlights": [
+            "Mi sono occupata del sistema di combattimento corpo a corpo dal prototipo al lancio: rilevamento dei colpi, grafi di combo e root motion guidato dalle animazioni",
+            "Ho ricostruito l'IA dei nemici con Behavior Tree ed EQS, riducendo il costo per frame dell'IA su PS5 da 3,1 ms a 1,4 ms",
+            "Ho fatto da mentore a quattro programmatori e gestito il turno di code review del gameplay",
+            "Ho lavorato con il QA a un processo di triage dei crash che ha portato la build di lancio al 99,6% di sessioni senza crash"
+          ]
+        },
+        {
+          "job_title": "Gameplay Programmer",
+          "company_name": "Saltmarsh Games",
+          "location": "Guildford, UK",
+          "start_date": "2018-02",
+          "end_date": "2021-03",
+          "description": "Programmatrice di gameplay e strumenti su un gioco di corse cooperativo per PC, PlayStation 4 e Nintendo Switch, sviluppato in Unity.",
+          "highlights": [
+            "Ho scritto il modello di guida dei veicoli e i relativi strumenti di regolazione per i designer",
+            "Ho portato la modalità schermo diviso su Nintendo Switch a 30 fps stabili",
+            "Ho costruito uno strumento di replay nell'editor che i designer hanno usato per rivedere più di 400 sessioni di playtest"
+          ]
+        },
+        {
+          "job_title": "Programmatrice junior",
+          "company_name": "Pebbledash Interactive",
+          "location": "Brighton, UK",
+          "start_date": "2016-07",
+          "end_date": "2018-01",
+          "description": "Primo ruolo dopo l'università in un piccolo team che realizzava puzzle game per mobile in Unity e C#.",
+          "highlights": [
+            "Ho implementato lo scripting dei livelli e i flussi di acquisto in-app per due rilasci su iOS e Android",
+            "Ho automatizzato le build notturne con Jenkins, facendo risparmiare al team circa quattro ore a settimana"
+          ]
+        },
+        {
+          "job_title": "Tecnica QA (tirocinio estivo)",
+          "company_name": "Ironbridge Interactive",
+          "location": "Dundee, UK",
+          "start_date": "2015-06",
+          "end_date": "2015-09",
+          "description": "Test funzionali e di conformità su un titolo open world per PlayStation 4 e Xbox One negli ultimi mesi prima dell'uscita.",
+          "highlights": [
+            "Ho registrato più di 600 bug in Jira con passaggi di riproduzione chiari, 40 dei quali crash di classe A",
+            "Ho scritto uno script Python che analizzava i crash dump e raggruppava i duplicati per i responsabili QA"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Abertay Dundee",
+          "degree_name": "Laurea Triennale (BSc Hons)",
+          "field_of_study": "Tecnologia dei videogiochi",
+          "start_date": "2012-09",
+          "end_date": "2016-06",
+          "gpa": "First Class",
+          "description": "Progetto dell'ultimo anno: un generatore di navigation mesh per ambienti distruttibili, scritto in C++ con DirectX 11."
+        },
+        {
+          "institution_name": "Coleg Gwent Sixth Form",
+          "degree_name": "A levels",
+          "field_of_study": "Matematica (A*), Fisica (A), Informatica (A)",
+          "start_date": "2010-09",
+          "end_date": "2012-06",
+          "gpa": "",
+          "description": "Ho realizzato un piccolo platform 2D in C# e XNA per il progetto del corso di Informatica."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Lanternfall",
+          "role": "Sviluppatrice in solitaria",
+          "project_url": "https://rhiprice.itch.io/lanternfall",
+          "repository_url": "",
+          "start_date": "2023-10",
+          "end_date": "2024-03",
+          "description": "Un breve puzzle-platform d'atmosfera realizzato la sera e nei fine settimana, pubblicato gratis su itch.io.",
+          "technologies_used": [
+            "Godot 4",
+            "GDScript",
+            "Aseprite"
+          ],
+          "highlights": [
+            "Scaricato 18.000 volte e in evidenza nella home di itch.io",
+            "Selezionato per la Leftfield Collection dell'EGX 2024"
+          ]
+        },
+        {
+          "project_name": "Global Game Jam 2025: Undertow",
+          "role": "Programmatrice, team di quattro",
+          "project_url": "https://globalgamejam.org/games/2025/undertow",
+          "repository_url": "https://github.com/rhiprice/undertow",
+          "start_date": "2025-01",
+          "end_date": "2025-01",
+          "description": "Un gioco per due giocatori in cui si tira la marea, realizzato in 48 ore; ho programmato l'acqua guidata dalla fisica e l'input cooperativo in locale.",
+          "technologies_used": [
+            "Unity",
+            "C#"
+          ],
+          "highlights": []
+        }
+      ],
+      "skills": {
+        "summary_text": "Programmazione di gameplay, IA e strumenti per console e PC, dal primo prototipo alla certificazione.",
+        "categorized": [
+          {
+            "category_name": "Linguaggi",
+            "skill_list": [
+              "C++",
+              "C#",
+              "Python",
+              "HLSL",
+              "Lua"
+            ]
+          },
+          {
+            "category_name": "Engine",
+            "skill_list": [
+              "Unreal Engine 5",
+              "Unity",
+              "Godot"
+            ]
+          },
+          {
+            "category_name": "Gameplay",
+            "skill_list": [
+              "Sistemi di combattimento",
+              "Behavior tree dell'IA",
+              "Sistemi di animazione",
+              "Movimento del personaggio",
+              "Basi del networking"
+            ]
+          },
+          {
+            "category_name": "Strumenti",
+            "skill_list": [
+              "Perforce",
+              "Git",
+              "Visual Studio",
+              "Rider",
+              "Unreal Insights",
+              "PIX",
+              "Jira"
+            ]
+          },
+          {
+            "category_name": "Piattaforme",
+            "skill_list": [
+              "PlayStation 5",
+              "Xbox Series X|S",
+              "Nintendo Switch",
+              "PC"
+            ]
+          },
+          {
+            "category_name": "Modi di lavorare",
+            "skill_list": [
+              "Agile e Scrum",
+              "Code review",
+              "Mentoring",
+              "Profilazione e ottimizzazione",
+              "Conformità a Cert e TRC"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Sviluppatore Unreal Engine 5 C++",
+          "issuing_organization": "Epic Games (Unreal Online Learning)",
+          "credential_id": "UE5-CPP-48211",
+          "credential_url": "",
+          "date_obtained": "2022-05",
+          "expiration_date": ""
+        },
+        {
+          "name": "Unity Certified Professional: Programmer",
+          "issuing_organization": "Unity Technologies",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-09",
+          "expiration_date": "2022-09"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Miglior gameplay (premio di squadra)",
+          "awarding_body": "TIGA Games Industry Awards",
+          "date_awarded": "2020-11",
+          "description": "Per il gioco di corse cooperativo pubblicato da Saltmarsh Games."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Nemici a basso costo: l'IA con un budget di 1,5 ms",
+          "publisher_or_conference": "Develop:Brighton",
+          "publication_date": "2024-07",
+          "url": "",
+          "description": "Intervento sulla profilazione e sulla riduzione dei costi dei behavior tree sulle console attuali."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Into Games",
+          "role": "Mentore di settore",
+          "cause": "Accesso all'industria dei videogiochi",
+          "start_date": "2022-01",
+          "end_date": "present",
+          "description": "Seguo come mentore studenti e persone che cambiano carriera provenienti da contesti sottorappresentati, con revisioni di portfolio e colloqui tecnici simulati.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglese",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "language_name": "Gallese",
+          "proficiency": "Fluente"
+        },
+        {
+          "language_name": "Giapponese",
+          "proficiency": "Base (JLPT N4)"
+        }
+      ]
+    }
+  }
+}

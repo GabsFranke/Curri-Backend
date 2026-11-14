@@ -1,0 +1,269 @@
+{
+  "description": "Für Physiotherapeutinnen, Physiotherapeuten und Reha-Fachkräfte in Spanien, wo ein Foto üblich ist. Ein Viertelkreis-Porträt füllt die obere Ecke innerhalb einer Goniometer-Skala, und Name, Kontaktdaten und Profil schmiegen sich an seinen Bogen, bevor eine klare Spalte mit Berufserfahrung und Fortbildungen folgt.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Lucía Navarro Gil",
+        "target_job_title": "Physiotherapeutin, muskuloskelettale Rehabilitation und Sportrehabilitation",
+        "email": "lucia.navarro.fisio@email.com",
+        "phone": "+34 662 481 309",
+        "address": "Valencia, Spain",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/lucia-navarro-fisio"
+          }
+        ]
+      },
+      "summary": "Staatlich anerkannte Physiotherapeutin mit neun Jahren Erfahrung in muskuloskelettaler Rehabilitation und Sportrehabilitation in Valencia, die heute in einer Privatklinik das Knie- und Schulterprogramm leitet. Ich verbinde manuelle Therapie und Dry Needling mit progressivem Training, messe die Fortschritte jedes Patienten und gebe mein Wissen gern an Studierende und neue Kolleginnen und Kollegen weiter. Ich suche eine leitende klinische Position in einem multidisziplinären Team der Sportmedizin.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Leitende Physiotherapeutin, Knie- und Schulterprogramm",
+          "company_name": "Clínica Turia Fisioterapia y Deporte",
+          "location": "Valencia",
+          "start_date": "2021-02-01",
+          "end_date": "Present",
+          "description": "Leite ein Team von vier Physiotherapeutinnen und Physiotherapeuten in einer Privatklinik mit rund 1.400 Patientinnen und Patienten im Jahr, überwiegend nach Operationen und mit Sportverletzungen.",
+          "highlights": [
+            "Einen zwölfwöchigen Return-to-Sport-Pfad nach Kreuzbandrekonstruktion aufgebaut, mit Kraft- und Sprungtests zu festen Meilensteinen",
+            "Die durchschnittliche Behandlungsdauer bei der Frozen Shoulder von 22 auf 15 Sitzungen gesenkt, durch abgestuftes Training und Heimprogramme",
+            "Betreue Studierende im Abschlussjahr der Universitat de València im klinischen Praktikum, acht bis zehn pro Jahr",
+            "Ergebnisscores (KOOS, QuickDASH) für jeden neuen Patienten eingeführt, die heute in einer monatlichen Teambesprechung ausgewertet werden"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Physiotherapeutin",
+          "company_name": "Mutua Levante Salud Laboral",
+          "location": "Valencia",
+          "start_date": "2017-09-04",
+          "end_date": "2021-01-29",
+          "description": "Behandelte für eine Berufsgenossenschaft Arbeitsverletzungen, vom akuten Kreuzschmerz bis zur Rehabilitation nach Hand- und Handgelenksoperationen.",
+          "highlights": [
+            "Ein Rückenschulprogramm in Gruppen für 300 Beschäftigte im Jahr geleitet, mit einer um 18 % schnelleren Rückkehr an den Arbeitsplatz als bei Einzelbehandlung",
+            "Gemeinsam mit Betriebsärztinnen, Betriebsärzten und Fallmanagern die stufenweise Wiedereingliederung geplant",
+            "Das Protokoll der Klinik für die Rehabilitation nach Karpaltunnel-Operationen geschrieben, das drei weitere Zentren übernommen haben"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Vereinsphysiotherapeutin (Teilzeit)",
+          "company_name": "Club Atletisme Ciutat de València",
+          "location": "Valencia",
+          "start_date": "2016-01-11",
+          "end_date": "2019-06-28",
+          "description": "Betreute Training und Wettkämpfe von 120 Leichtathletinnen und Leichtathleten, von den Junioren bis zur nationalen Spitze.",
+          "highlights": [
+            "Alle Athletinnen und Athleten vor der Saison untersucht und individuelle Verletzungspräventionspläne geschrieben"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Physiotherapeutin (befristete Verträge)",
+          "company_name": "Hospital Universitari i Politècnic La Fe",
+          "location": "Valencia",
+          "start_date": "2015-09-01",
+          "end_date": "2017-08-31",
+          "description": "Übernahm Vertretungen in der stationären und ambulanten Rehabilitation über die befristete Personalliste des öffentlichen Gesundheitsdienstes (bolsa de trabajo).",
+          "highlights": [
+            "Patientinnen und Patienten nach Hüft- und Knieersatz auf den orthopädischen Stationen behandelt, vom ersten Tag nach der Operation bis zur Entlassung",
+            "In zwei Wintersaisons Atemphysiotherapie auf den internistischen Stationen durchgeführt",
+            "An den wöchentlichen multidisziplinären Besprechungen mit Chirurginnen, Chirurgen, Pflegekräften und Ergotherapeutinnen teilgenommen"
+          ]
+        },
+        {
+          "id": "exp-5",
+          "job_title": "Sportmasseurin (Teilzeit)",
+          "company_name": "Centre Esportiu Benimaclet",
+          "location": "Valencia",
+          "start_date": "2013-10-01",
+          "end_date": "2015-06-30",
+          "description": "Gab in einem Sportzentrum der Gemeinde Sportmassagen vor und nach Wettkämpfen, während ich Physiotherapie studierte.",
+          "highlights": [
+            "Einen festen Kundenstamm von 40 Läuferinnen, Läufern und Radfahrenden aus den Vereinen aufgebaut, die meisten davon wöchentlich betreut",
+            "Den kostenlosen Verletzungs-Check-Tag des Zentrums für Schulmannschaften aus der Umgebung mitorganisiert"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-3",
+          "institution_name": "Universidad Europea de Valencia",
+          "degree_name": "Postgraduales Expertendiplom",
+          "field_of_study": "Sportphysiotherapie",
+          "start_date": "2019-10-04",
+          "end_date": "2020-06-20",
+          "description": "Wochenendprogramm zu Verletzungsprävention, Versorgung am Spielfeldrand und Rückkehr ins Spiel, mit einem Praktikum bei einem Profi-Basketballverein."
+        },
+        {
+          "id": "edu-1",
+          "institution_name": "Universitat de València",
+          "degree_name": "Master",
+          "field_of_study": "Fortgeschrittene Physiotherapie in der Behandlung muskuloskelettaler Schmerzen",
+          "start_date": "2015-10-01",
+          "end_date": "2016-07-15",
+          "gpa": "8.7 / 10",
+          "description": "Abschlussarbeit über exzentrisches Training bei Patellasehnentendinopathie von Sprungsportlern."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Universidad CEU Cardenal Herrera",
+          "degree_name": "Bachelor",
+          "field_of_study": "Physiotherapie",
+          "start_date": "2011-09-12",
+          "end_date": "2015-06-26",
+          "gpa": "8.1 / 10",
+          "description": "Praktika im Abschlussjahr in neurologischer Rehabilitation und Sportphysiotherapie; Abschlussarbeit zur Prävention von Oberschenkelmuskelverletzungen im Fußball."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Return-to-Running-Sprechstunde",
+          "role": "Gründerin und Leiterin",
+          "start_date": "2023-03-01",
+          "end_date": "Present",
+          "description": "Eine Samstagssprechstunde für Läuferinnen und Läufer nach einer Verletzung, mit Ganganalyse und einem abgestuften Plan, den sie zu Hause umsetzen können.",
+          "technologies_used": [
+            "Videogestützte Ganganalyse",
+            "Kraftmessplatten",
+            "Belastungsmonitoring"
+          ],
+          "highlights": [
+            "210 Läuferinnen und Läufer in den ersten zwei Jahren betreut, 85 % davon innerhalb von drei Monaten wieder bei ihrer gewohnten Distanz"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Praktische Klinikerin, die Fortschritte misst und Patientinnen und Patienten verständlich erklärt.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Klinik",
+            "skill_list": [
+              "Manuelle Therapie",
+              "Dry Needling",
+              "Therapeutisches Training",
+              "Rehabilitation nach Operationen",
+              "Sport-Tapen",
+              "Diagnostischer Ultraschall"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Assessment",
+            "skill_list": [
+              "Isokinetische Tests",
+              "Sprungtests",
+              "KOOS",
+              "QuickDASH",
+              "Ganganalyse"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Patientenbetreuung",
+            "skill_list": [
+              "Patientenedukation",
+              "Heimtrainingsprogramme",
+              "Gruppenkurse",
+              "Klinische Supervision"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Tools",
+            "skill_list": [
+              "Physitrack",
+              "Clinic Cloud",
+              "Kinovea",
+              "Microsoft 365"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Staatlich anerkannte Physiotherapeutin",
+          "issuing_organization": "Il·lustre Col·legi Oficial de Fisioterapeutes de la Comunitat Valenciana",
+          "credential_id": "Reg. no. 4127",
+          "date_obtained": "2015-07-20"
+        },
+        {
+          "id": "cert-2",
+          "name": "Dry Needling bei myofaszialen Schmerzen (60 Stunden)",
+          "issuing_organization": "Seminarios Travell & Simons Valencia",
+          "date_obtained": "2016-11-26"
+        },
+        {
+          "id": "cert-3",
+          "name": "Orthopädische Manuelle Therapie, Expertenkurs (300 Stunden)",
+          "issuing_organization": "Universitat de València",
+          "date_obtained": "2018-06-15"
+        },
+        {
+          "id": "cert-4",
+          "name": "Muskuloskelettaler Ultraschall für Physiotherapeutinnen und Physiotherapeuten (40 Stunden)",
+          "issuing_organization": "Sociedad Española de Ecografía en Fisioterapia",
+          "date_obtained": "2022-04-09"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Bestes klinisches Poster",
+          "awarding_body": "Valencian Physiotherapy Congress 2023",
+          "date_awarded": "2023-10-21",
+          "description": "Für die Return-to-Sport-Ergebnisse der Klinik nach Kreuzbandrekonstruktion."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Exzentrisches Training bei Patellasehnentendinopathie junger Sprungsportler: eine Fallserie",
+          "publisher_or_conference": "Fisioterapia (Elsevier)",
+          "publication_date": "2019-03-01",
+          "description": "Zwölfwöchiges Programm bei 14 Athletinnen und Athleten, mit Schmerz- und VISA-P-Werten bei der Nachuntersuchung."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Maratón Valencia",
+          "role": "Ehrenamtliche Physiotherapeutin",
+          "cause": "Breitensport",
+          "start_date": "2016-12-04",
+          "end_date": "Present",
+          "description": "Arbeite jedes Jahr im Dezember im Erholungsbereich im Zielbereich, gemeinsam mit rund 60 weiteren Physiotherapeutinnen und Physiotherapeuten.",
+          "highlights": [
+            "Koordiniere seit 2022 ein Team von 12 Freiwilligen im Erholungszelt"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Spanisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Valencianisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Englisch",
+          "proficiency": "Fließend (C1)"
+        },
+        {
+          "id": "lang-4",
+          "language_name": "Italienisch",
+          "proficiency": "Mittelstufe (B1)"
+        }
+      ]
+    }
+  }
+}

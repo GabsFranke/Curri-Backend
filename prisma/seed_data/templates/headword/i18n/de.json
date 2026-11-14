@@ -1,0 +1,282 @@
+{
+  "description": "Für Übersetzerinnen, Übersetzer, Dolmetscherinnen und Dolmetscher: der Name gesetzt wie ein Stichwort im Wörterbuch, mit der Rolle gleich daneben, deine Sprachpaare in einem Band direkt darunter, dann fließt der Lebenslauf in zwei Spalten mit Linien und nummerierten Einträgen, wie auf der Seite eines guten Wörterbuchs.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Laura Brennan",
+        "target_job_title": "Juristische Übersetzerin Deutsch und Französisch ins Englische",
+        "email": "laura.brennan@email.com",
+        "phone": "+44 7700 900461",
+        "address": "Edinburgh, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/laura-brennan-translates"
+          },
+          {
+            "key": "ProZ",
+            "value": "https://proz.com/profile/lbrennan"
+          }
+        ]
+      },
+      "summary": "Chartered Linguist, die seit neun Jahren juristische und finanzielle Texte aus dem Deutschen und Französischen ins Englische übersetzt, meine Muttersprache. Ich arbeite an Verträgen, Gerichtsurteilen, Unternehmensmeldungen und Fondsdokumentation für Kanzleien und Agenturen in ganz Europa, mit rund 2.800 Wörtern am Tag und einer Zweitprüfung durch eine zweite Linguistin oder einen zweiten Linguisten bei jedem Auftrag. Nutzerin von Trados und memoQ, sorgfältig bei Terminologie und Vertraulichkeit.",
+      "experience": [
+        {
+          "job_title": "Freiberufliche Übersetzerin für Recht und Finanzen",
+          "company_name": "Brennan Language Services",
+          "location": "Edinburgh, UK",
+          "start_date": "2020-03",
+          "end_date": "present",
+          "description": "Übersetzt und revidiert juristische und finanzielle Dokumente aus dem Deutschen und Französischen ins Englische für sechs regelmäßige Agenturkunden und drei Kanzleien.",
+          "highlights": [
+            "Seit 2020 über 1,9 Millionen Wörter übersetzt, überwiegend Unternehmenskaufverträge, Gerichtsurteile und Fondsprospekte",
+            "Bevorzugte Linguistin für das Bankenkonto einer Frankfurter Agentur und dort für 40 % des juristischen Volumens DE>EN zuständig",
+            "Eine Terminologiedatenbank mit 14.000 Einträgen für deutsch-englische Rechtsbegriffe aufgebaut und gepflegt, die ich mit zwei revidierenden Partnern teile",
+            "Ein Schiedsverfahrenspaket mit 120.000 Wörtern in vier Wochen mit einem Zweierteam und ohne eine einzige Rückfrage des Kunden geliefert",
+            "Beglaubigte Übersetzungen deutscher und französischer Gerichtsdokumente, die vom Court of Session und vom HM Courts and Tribunals Service akzeptiert wurden"
+          ]
+        },
+        {
+          "job_title": "Angestellte Übersetzerin und Revisorin",
+          "company_name": "Lexicon Partners Translation",
+          "location": "London, UK",
+          "start_date": "2016-09",
+          "end_date": "2020-02",
+          "description": "Übersetzte und revidierte deutsche und französische juristische Inhalte für Londoner Kanzleien in einem Team aus acht Linguistinnen und Linguisten.",
+          "highlights": [
+            "Die Arbeit von elf freiberuflichen Übersetzerinnen und Übersetzern revidiert und schriftliches Feedback gegeben, das wiederkehrende Fehler um ein Drittel senkte",
+            "Die memoQ-QA-Profile und Stilregeln des Teams für britisches und amerikanisches Englisch eingerichtet",
+            "Zwei Berufseinsteigerinnen durch ihr erstes Jahr begleitet",
+            "Die englischen Fassungen zweier deutscher Geschäftsberichte samt geprüften Anhängen innerhalb von zehn Tagen übersetzt"
+          ]
+        },
+        {
+          "job_title": "Juristische Übersetzerin (befristeter Vertrag)",
+          "company_name": "European Court of Auditors",
+          "location": "Luxembourg",
+          "start_date": "2014-09",
+          "end_date": "2014-12",
+          "description": "Viermonatiger Vertrag in der englischen Übersetzungseinheit, mit der Übersetzung von Prüfberichten und Korrespondenz aus dem Deutschen und Französischen.",
+          "highlights": [
+            "70.000 Wörter Sonderberichte nach dem Styleguide der Institution übersetzt",
+            "Ein Teamglossar mit 600 deutschen Begriffen der öffentlichen Finanzen aufgebaut",
+            "40 ältere Übersetzungen mit der neuen Terminologiedatenbank abgeglichen und Korrekturen für die Einheit dokumentiert"
+          ]
+        },
+        {
+          "job_title": "Projektkoordinatorin für Übersetzungen",
+          "company_name": "Rhein Sprachdienst GmbH",
+          "location": "Cologne, Germany",
+          "start_date": "2015-01",
+          "end_date": "2016-08",
+          "description": "Koordinierte Übersetzungsprojekte für Kunden aus Industrie und Recht und übersetzte kurze deutsche Texte ins Englische.",
+          "highlights": [
+            "30 bis 40 laufende Projekte pro Woche in 12 Sprachpaaren betreut",
+            "250.000 Wörter Produktdokumentation und Geschäftsbedingungen übersetzt",
+            "25 neue freiberufliche Linguistinnen und Linguisten gewonnen und geprüft und für jedes juristische Sprachpaar eine bezahlte Testübersetzung eingeführt",
+            "Die erste Vorlage der Agentur für Kundenglossare geschrieben, die heute bei allen Stammkunden genutzt wird"
+          ]
+        },
+        {
+          "job_title": "Freiberufliche Gemeindedolmetscherin",
+          "company_name": "Lothian Interpreting Service",
+          "location": "Edinburgh, UK",
+          "start_date": "2013-09",
+          "end_date": "2014-08",
+          "description": "Konsekutiv- und Verhandlungsdolmetschen auf Deutsch und Französisch bei Terminen im Gesundheits-, Wohnungs- und Polizeibereich, neben dem Studium.",
+          "highlights": [
+            "Bei über 150 Terminen nach dem Verhaltenskodex des Dienstes gedolmetscht",
+            "Mietverträge, Leistungsbescheide und ärztliche Schreiben während der Termine für die Klientinnen und Klienten vom Blatt übersetzt"
+          ]
+        },
+        {
+          "job_title": "Englischlehrassistentin",
+          "company_name": "British Council, Lycée Ampère",
+          "location": "Lyon, France",
+          "start_date": "2010-09",
+          "end_date": "2011-06",
+          "description": "Auslandsaufenthalt als Assistenzkraft, die Schülerinnen und Schülern der Sekundarstufe und der Vorbereitungsklassen Englisch in Konversation beibrachte.",
+          "highlights": [
+            "Wöchentliche Konversationskurse für 120 Schülerinnen und Schüler im Alter von 15 bis 19 Jahren geleitet",
+            "Schülerinnen und Schüler auf den mündlichen Teil der Abiturprüfung in Englisch vorbereitet"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Heriot-Watt University",
+          "degree_name": "MSc",
+          "field_of_study": "Übersetzen (Deutsch und Französisch ins Englische)",
+          "start_date": "2013-09",
+          "end_date": "2014-08",
+          "gpa": "Distinction",
+          "description": "Abschlussarbeit über die Wiedergabe deutscher Haftungsbeschränkungsklauseln für Leser des englischen Common Law."
+        },
+        {
+          "institution_name": "Universität Heidelberg",
+          "degree_name": "Erasmus-Austausch",
+          "field_of_study": "Rechtswissenschaft und Germanistik",
+          "start_date": "2011-09",
+          "end_date": "2012-06",
+          "gpa": "",
+          "description": "Kurse im deutschen Zivil- und Handelsrecht zusammen mit deutschen Jurastudierenden, mit schriftlichen Prüfungen auf Deutsch."
+        },
+        {
+          "institution_name": "University of Edinburgh",
+          "degree_name": "MA (Hons)",
+          "field_of_study": "Deutsch und Französisch",
+          "start_date": "2008-09",
+          "end_date": "2013-06",
+          "gpa": "First Class",
+          "description": "Abschlussarbeit im letzten Jahr über englische Übersetzungen des Bürgerlichen Gesetzbuchs. Auslandsjahr aufgeteilt zwischen Lyon und Heidelberg."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Zweisprachiges Glossar deutscher Insolvenzbegriffe",
+          "role": "Autorin",
+          "project_url": "https://insolvenzglossar.example.com",
+          "repository_url": "https://github.com/lbrennan/insolvency-glossary",
+          "start_date": "2022-01",
+          "end_date": "2023-06",
+          "description": "Kostenloses Online-Glossar mit 900 deutschen Insolvenzbegriffen, englischen Entsprechungen und Verwendungshinweisen, genutzt vom Rechtsnetzwerk des ITI.",
+          "technologies_used": [
+            "Trados MultiTerm",
+            "IATE",
+            "Rechtsrecherche"
+          ],
+          "highlights": [
+            "Vor der Veröffentlichung von zwei englischen Insolvenz-Solicitors geprüft"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Übersetzung, Revision und Post-Editing maschineller Übersetzung juristischer, finanzieller und unternehmensbezogener Texte, mit Terminologiearbeit und beglaubigten Übersetzungen für Gerichte und Behörden.",
+        "categorized": [
+          {
+            "category_name": "Fachgebiete",
+            "skill_list": [
+              "Verträge und M&A",
+              "Prozessführung und Schiedsverfahren",
+              "Unternehmensmeldungen",
+              "Investmentfonds",
+              "Bankenregulierung"
+            ]
+          },
+          {
+            "category_name": "CAT- und QA-Tools",
+            "skill_list": [
+              "Trados Studio 2024",
+              "memoQ",
+              "Phrase TMS",
+              "Xbench",
+              "Verifika"
+            ]
+          },
+          {
+            "category_name": "Dokumentarten",
+            "skill_list": [
+              "Unternehmenskaufverträge",
+              "Urteile und Schriftsätze",
+              "Satzungen",
+              "Prospekte und Basisinformationsblätter",
+              "Geschäftsberichte"
+            ]
+          },
+          {
+            "category_name": "Leistungen",
+            "skill_list": [
+              "Übersetzung",
+              "Revision",
+              "Post-Editing maschineller Übersetzung",
+              "Terminologiemanagement",
+              "Beglaubigte Übersetzungen"
+            ]
+          },
+          {
+            "category_name": "Dolmetschen",
+            "skill_list": [
+              "Konsekutiv",
+              "Verhandlungsdolmetschen",
+              "Vom-Blatt-Übersetzen"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Diploma in Translation (Deutsch ins Englische, Recht)",
+          "issuing_organization": "Chartered Institute of Linguists",
+          "credential_id": "DipTrans 2017-4419",
+          "credential_url": "https://ciol.org.uk/verify/4419",
+          "date_obtained": "2017-07",
+          "expiration_date": ""
+        },
+        {
+          "name": "Qualified Member (MITI)",
+          "issuing_organization": "Institute of Translation and Interpreting",
+          "credential_id": "MITI 20817",
+          "credential_url": "",
+          "date_obtained": "2019-03",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Shortlist Translator of the Year",
+          "awarding_body": "ITI Scottish Network",
+          "date_awarded": "2023-11",
+          "description": "Nominiert für Mentoring und das Insolvenzglossar."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Falsche Freunde im deutschen Gesellschaftsrecht",
+          "publisher_or_conference": "ITI Bulletin",
+          "publication_date": "2022-05",
+          "url": "https://iti.org.uk/bulletin",
+          "description": "Artikel über Begriffe wie Geschäftsführer und Prokura, an denen englische Entwürfe leicht scheitern."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Translators without Borders",
+          "role": "Ehrenamtliche Übersetzerin",
+          "cause": "Humanitäre Hilfe",
+          "start_date": "2018-01",
+          "end_date": "present",
+          "description": "Übersetzt französische Informationen und Gesundheitsmerkblätter für Geflüchtete ins Englische.",
+          "highlights": [
+            "Über 60.000 Wörter für Einsatzteams übersetzt"
+          ]
+        },
+        {
+          "organization_name": "ITI Mentoring Scheme",
+          "role": "Mentorin",
+          "cause": "Berufliche Entwicklung",
+          "start_date": "2021-09",
+          "end_date": "present",
+          "description": "Begleitet frisch qualifizierte Übersetzerinnen und Übersetzer durch ihr erstes Jahr als Freiberufler."
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache, Zielsprache"
+        },
+        {
+          "language_name": "Deutsch",
+          "proficiency": "C2, Ausgangssprache"
+        },
+        {
+          "language_name": "Französisch",
+          "proficiency": "C2, Ausgangssprache"
+        },
+        {
+          "language_name": "Italienisch",
+          "proficiency": "B2"
+        }
+      ]
+    }
+  }
+}

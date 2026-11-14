@@ -1,0 +1,234 @@
+{
+  "description": "Für Solicitors, Barristers und Juristinnen und Juristen im Vereinigten Königreich: ein traditioneller Serifen-Lebenslauf, gesetzt wie ein Vertrag, mit jedem Abschnitt als nummerierte Klausel, jeder Station als Unterklausel und Erfolgen als Absätze mit Buchstaben.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Harriet Ashworth",
+        "target_job_title": "Senior Associate, Handelsstreitigkeiten (10 Jahre Berufserfahrung nach der Zulassung)",
+        "email": "harriet.ashworth@email.com",
+        "phone": "+44 7700 900418",
+        "address": "London, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/harriet-ashworth"
+          }
+        ]
+      },
+      "summary": "Solicitor in England und Wales (zugelassen 2016), spezialisiert auf hochwertige Handels- und Bankstreitigkeiten vor dem High Court sowie in Schiedsverfahren nach LCIA- und ICC-Regeln. Ich führe Verfahren im Tagesgeschäft von der vorgerichtlichen Phase bis zur Hauptverhandlung, leite Teams von bis zu sechs Associates und Trainees und bin erste Ansprechpartnerin für Finanzinstitute und Unternehmen.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Senior Associate, Handelsstreitigkeiten",
+          "company_name": "Fenwick Hale LLP",
+          "location": "London",
+          "start_date": "2021-09",
+          "end_date": "present",
+          "description": "Team für Handelsstreitigkeiten mit 40 Juristinnen und Juristen in einer der 30 größten Kanzleien des Vereinigten Königreichs, vorwiegend für Banken, Versicherer und börsennotierte Unternehmen.",
+          "highlights": [
+            "Eine Klage vor dem Commercial Court über 120 Mio. £ für eine Bank gegen die Bürgen eines früheren Kreditnehmers geführt, durch Disclosure, Sachverständigenbeweis und eine sechswöchige Hauptverhandlung; Urteil in vollem Umfang zugunsten der Mandantin, in der Berufung bestätigt",
+            "Die Verteidigung in einem LCIA-Schiedsverfahren um einen Earn-out aus einem Anteilskauf über 45 Mio. £ geleitet, nach der Beweisaufnahme verglichen für weniger als ein Drittel der geforderten Summe",
+            "Eine Privatkundenbank zu ihrem Risiko aus einer Gruppe von 300 Klagen wegen Falschberatung beraten und den Triage-Prozess entworfen, der heute im gesamten Portfolio genutzt wird",
+            "Betreue drei Associates und zwei Trainees; leite die Schulungen des Teams zu Disclosure und E-Disclosure für neue Kolleginnen und Kollegen"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Associate, Streitbeilegung",
+          "company_name": "Pemberton Clarke",
+          "location": "Manchester",
+          "start_date": "2016-09",
+          "end_date": "2021-08",
+          "description": "Associate für Prozessführung in einer landesweit tätigen Kanzlei, zuständig für Vertrags-, Berufshaftungs- und Betrugsklagen mit Streitwerten von 1 bis 30 Mio. £.",
+          "highlights": [
+            "Innerhalb von 48 Stunden einen weltweiten Vermögensarrest und eine Durchsuchungsanordnung für eine Industriemandantin erwirkt, die ein früherer Direktor um 6,2 Mio. £ betrogen hatte",
+            "25 Berufshaftungsklagen gegen Gutachter und Wirtschaftsprüfer für einen Berufshaftpflichtversicherer betreut",
+            "Klageschriften, Zeugenaussagen und Skeleton Arguments für Verhandlungen vor den Business and Property Courts verfasst"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Trainee Solicitor",
+          "company_name": "Pemberton Clarke",
+          "location": "Manchester",
+          "start_date": "2014-09",
+          "end_date": "2016-08",
+          "description": "Stationen in Handelsstreitigkeiten, Bank- und Finanzrecht, Immobilienrecht und Arbeitsrecht, darunter eine dreimonatige Entsendung zu einer regionalen Bausparkasse.",
+          "highlights": [
+            "Station Handelsstreitigkeiten: Verfahrensunterlagen für die Hauptverhandlung vorbereitet und an einer zehntägigen Verhandlung vor dem Technology and Construction Court teilgenommen",
+            "Station Bankrecht: Kredit- und Sicherheitenunterlagen für eine Refinanzierung über 40 Mio. £ geprüft",
+            "Station Arbeitsrecht: unter Aufsicht zwei Verfahren vor dem Employment Tribunal bis zur Schlussverhandlung geführt"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Paralegal für Prozessführung",
+          "company_name": "Bracewell Stone Solicitors",
+          "location": "Leeds",
+          "start_date": "2013-06",
+          "end_date": "2014-08",
+          "description": "Paralegal in einem Team für Handelsstreitigkeiten mit sechs Juristinnen und Juristen, neben dem Legal Practice Course.",
+          "highlights": [
+            "Disclosure für einen Gesellschafterstreit über 3 Mio. £ verantwortet und 18.000 Dokumente gesichtet und codiert",
+            "Erste Entwürfe von Schreiben vor Klageerhebung, Chronologien und Dokumentenlisten verfasst"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "The University of Law, Manchester",
+          "degree_name": "Legal Practice Course",
+          "field_of_study": "",
+          "start_date": "2013-09",
+          "end_date": "2014-06",
+          "gpa": "Distinction",
+          "description": "Wahlfächer in fortgeschrittener Handelsprozessführung, Bankrecht und Unternehmenskäufen im privaten Bereich."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "University of Leeds",
+          "degree_name": "LLB",
+          "field_of_study": "Rechtswissenschaft",
+          "start_date": "2010-09",
+          "end_date": "2013-06",
+          "gpa": "First Class Honours",
+          "description": "Abschlussarbeit über die Rechtsfolgen von Pflichtverletzungen von Unternehmensdirektoren. Kapitänin der Moot-Court-Gesellschaft."
+        },
+        {
+          "id": "edu-3",
+          "institution_name": "King Edward VII School, Sheffield",
+          "degree_name": "A-Levels",
+          "field_of_study": "Geschichte, Englische Literatur, Wirtschaft",
+          "start_date": "2008-09",
+          "end_date": "2010-06",
+          "gpa": "A*, A, A",
+          "description": ""
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Pilotprojekt Prozessfinanzierung",
+          "role": "Leitende Associate",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-03",
+          "end_date": "2024-02",
+          "description": "Das erste Panel der Kanzlei mit Prozessfinanzierern aufgebaut und einen Standardprozess entwickelt, um zu beurteilen, welche Mandantenklagen finanziert werden können.",
+          "technologies_used": [
+            "Relativity",
+            "Practical Law",
+            "Lexis+"
+          ],
+          "highlights": [
+            "Rahmenbedingungen mit vier Finanzierern verhandelt",
+            "Im ersten Jahr drei finanzierte Klagen eingereicht"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Streitige Praxis vor den Business and Property Courts und in der internationalen Schiedsgerichtsbarkeit, mit Schwerpunkt auf Mandanten aus dem Bank-, Versicherungs- und börsennotierten Bereich.",
+        "categorized": [
+          {
+            "category_name": "Tätigkeitsgebiete",
+            "skill_list": [
+              "Verfahren vor dem Commercial Court und der Chancery Division",
+              "Bank- und Finanzstreitigkeiten",
+              "Internationale Schiedsgerichtsbarkeit (LCIA, ICC)",
+              "Zivilrechtlicher Betrug und Vermögensrückführung"
+            ]
+          },
+          {
+            "category_name": "Verfahren",
+            "skill_list": [
+              "Einstweilige Verfügungen",
+              "Disclosure und E-Disclosure",
+              "Sachverständigenbeweis",
+              "Kostenbudgetierung"
+            ]
+          },
+          {
+            "category_name": "Mandanten und Team",
+            "skill_list": [
+              "Betreuung von Schlüsselmandanten",
+              "Budgetierung und Honorarschätzungen",
+              "Betreuung von Associates und Trainees",
+              "Mandantengewinnung"
+            ]
+          },
+          {
+            "category_name": "Systeme",
+            "skill_list": [
+              "Relativity",
+              "iManage",
+              "Practical Law",
+              "Westlaw UK"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Zulassung als Solicitor in England und Wales",
+          "issuing_organization": "Solicitors Regulation Authority",
+          "credential_id": "SRA 612487",
+          "credential_url": "",
+          "date_obtained": "2016-09",
+          "expiration_date": ""
+        },
+        {
+          "id": "cert-2",
+          "name": "Higher Rights of Audience (Zivilverfahren)",
+          "issuing_organization": "Solicitors Regulation Authority",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2020-05",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Rising Star, Handelsstreitigkeiten",
+          "awarding_body": "The Legal 500 UK",
+          "date_awarded": "2024-10",
+          "description": "Ausgezeichnet für Arbeiten in Bankstreitigkeiten in London."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Vermögensarreste nach der jüngsten Leitlinie des Court of Appeal",
+          "publisher_or_conference": "New Law Journal",
+          "publication_date": "2023-06",
+          "url": "",
+          "description": "Praxishinweis zur Cross-Undertaking in Damages und zur vollständigen und offenen Offenlegung."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Islington Law Centre",
+          "role": "Ehrenamtliche Beraterin",
+          "cause": "Zugang zur Justiz",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Monatliche Abendsprechstunde mit kostenloser Beratung zu Wohnungs- und Verbraucherschuldenklagen.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Französisch",
+          "proficiency": "Verhandlungssicher im Beruf"
+        }
+      ]
+    }
+  }
+}

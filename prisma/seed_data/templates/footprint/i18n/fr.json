@@ -1,0 +1,266 @@
+{
+  "description": "Pour les ingénieurs en électronique et en matériel : une seule colonne claire avec une petite puce 3D à côté de votre nom, et chaque titre de section précédé de son propre composant 3D monté en surface sur des pastilles de cuivre, puis prolongé par une piste de cuivre jusqu'à un via.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Tunde Adeyemi",
+        "target_job_title": "Ingénieur matériel électronique senior",
+        "email": "tunde.adeyemi@example.com",
+        "phone": "+44 7700 900627",
+        "address": "Bristol, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "linkedin.com/in/tundeadeyemi-hw"
+          },
+          {
+            "key": "GitHub",
+            "value": "github.com/tadeyemi"
+          }
+        ]
+      },
+      "summary": "Ingénieur matériel électronique avec neuf ans d'expérience dans la conception de cartes mixtes et de puissance pour la mesure industrielle et les dispositifs médicaux, du schéma à la mise en production. Je prends en charge les conceptions de bout en bout : exigences, choix des composants, schéma et routage sous Altium, mise en route, vérification de la conception et passage de relais aux sous-traitants. Réputé pour des cartes qui passent la CEM du premier coup, des revues de conception claires et un accompagnement patient des jeunes ingénieurs. En route vers le titre de CEng auprès de l'IET.",
+      "experience": [
+        {
+          "job_title": "Ingénieur matériel électronique senior",
+          "company_name": "Halcyon Medical Devices",
+          "location": "Bristol",
+          "start_date": "2021-04",
+          "end_date": "present",
+          "description": "Responsable matériel d'un moniteur patient portable de classe IIa, dans une équipe de six ingénieurs matériel et firmware.",
+          "highlights": [
+            "Conception de la carte principale 8 couches (nRF52840, étages d'entrée ECG et SpO2, charge sans fil), du concept à la mise en production de 12 000 unités par an",
+            "Coût de la carte réduit de 18 % grâce à une revue des composants en seconde source et au passage de 10 à 8 couches sans perte de marge d'intégrité du signal",
+            "Direction des tests de pré-conformité qui ont fait passer l'appareil à la CEM IEC 60601-1-2 dès la première tentative formelle",
+            "Rédaction du dossier d'historique de conception du matériel et des éléments d'analyse de risques pour l'audit de l'organisme notifié",
+            "Introduction de listes de contrôle de relecture par les pairs des schémas et du routage, désormais utilisées sur chaque carte de l'équipe matériel",
+            "Accompagnement de deux jeunes ingénieurs dans leur Initial Professional Development auprès de l'IET"
+          ]
+        },
+        {
+          "job_title": "Ingénieur de conception électronique",
+          "company_name": "Severn Instruments",
+          "location": "Gloucester",
+          "start_date": "2018-02",
+          "end_date": "2021-03",
+          "description": "Produits de mesure de gaz et de pression industriels pour les opérateurs du pétrole, du gaz et de l'eau.",
+          "highlights": [
+            "Conception d'une interface capteur 24 bits et d'une carte d'émetteur 4-20 mA alimenté par la boucle pour une gamme de pression en zone dangereuse",
+            "Création d'un banc de test en Python et PyVISA qui a ramené le test de fin de ligne de 14 à 4 minutes",
+            "Appui à la production chez deux sous-traitants, avec résolution de problèmes de rendement par des modifications DFM des empreintes et des pochoirs",
+            "Refonte d'une carte analogique ancienne pour obsolescence de composants sans nouvelle certification",
+            "Rédaction des sections matériel des dossiers de certification ATEX et IECEx avec l'équipe conformité",
+            "Spécification et qualification d'une nouvelle famille de CAN en température, qui a divisé par deux la dérive d'étalonnage"
+          ]
+        },
+        {
+          "job_title": "Ingénieur électronique junior",
+          "company_name": "Westbrook Defence Systems",
+          "location": "Bristol",
+          "start_date": "2016-09",
+          "end_date": "2018-01",
+          "description": "Programme de deux ans pour jeunes diplômés couvrant la puissance, la RF et les tests.",
+          "highlights": [
+            "Conception d'une carte d'alimentation 28 V vers 5 V et 3,3 V pour un afficheur de véhicule, qualifiée selon DEF STAN 61-5",
+            "Écriture de tests d'acceptation automatisés pour des modules RF sur un système National Instruments PXI",
+            "Rotation au laboratoire RF, avec caractérisation de filtres et d'amplificateurs à l'analyseur de réseau vectoriel",
+            "Revue des premiers articles fournisseurs et rédaction des rapports d'inspection pour l'équipe qualité"
+          ]
+        },
+        {
+          "job_title": "Ingénieur en stage industriel",
+          "company_name": "Avonside Power Electronics",
+          "location": "Bath",
+          "start_date": "2014-07",
+          "end_date": "2015-08",
+          "description": "Année en entreprise chez un fabricant de variateurs et d'onduleurs pour moteurs.",
+          "highlights": [
+            "Conception et réalisation d'un banc de test de drivers de grille utilisé sur la ligne de production",
+            "Réalisation d'essais thermiques sur des prototypes d'onduleurs et rédaction des rapports de test",
+            "Mise à jour des schémas et des nomenclatures pour trois avis de modification technique"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Southampton",
+          "degree_name": "MEng",
+          "field_of_study": "Génie électronique",
+          "start_date": "2012-09",
+          "end_date": "2016-06",
+          "gpa": "First Class Honours",
+          "description": "Formation accréditée par l'IET. Modules d'électronique analogique et de puissance, de traitement numérique du signal et de conception RF. Projet de dernière année : un nœud de capteur sans fil à faible consommation avec récupération d'énergie, désigné meilleur projet collectif de la promotion."
+        },
+        {
+          "institution_name": "Clifton Sixth Form College",
+          "degree_name": "A levels (baccalauréat britannique)",
+          "field_of_study": "Mathématiques, mathématiques approfondies, physique",
+          "start_date": "2010-09",
+          "end_date": "2012-06",
+          "gpa": "A*, A, A",
+          "description": "Extended Project sur la construction et le test d'un amplificateur audio de classe D."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Alimentation de laboratoire ouverte à faible bruit",
+          "role": "Projet personnel",
+          "project_url": "",
+          "repository_url": "github.com/tadeyemi/lnps",
+          "start_date": "2023-01",
+          "end_date": "2023-09",
+          "description": "Alimentation de paillasse linéaire à deux voies avec pré-régulateur à découpage et commande USB, publiée en matériel libre.",
+          "technologies_used": [
+            "KiCad",
+            "LTspice",
+            "STM32",
+            "Python"
+          ],
+          "highlights": [
+            "Moins de 50 uV RMS de bruit en sortie, mesuré et documenté avec toutes les données de test",
+            "Construite et utilisée par plus de 200 personnes à partir des fichiers KiCad publiés"
+          ]
+        },
+        {
+          "project_name": "Gestion de batterie pour un vélo cargo électrique",
+          "role": "Responsable matériel bénévole",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2020-03",
+          "end_date": "2020-11",
+          "description": "Conception d'une carte BMS 13 cellules avec équilibrage des cellules et remontée CAN pour un service communautaire de vélos cargo à Bristol.",
+          "technologies_used": [
+            "Altium Designer",
+            "BQ76952",
+            "CAN"
+          ],
+          "highlights": []
+        }
+      ],
+      "skills": {
+        "summary_text": "Conception de cartes, des exigences jusqu'à la production, avec l'essentiel de mon travail en analogique à faible bruit, en conversion de puissance et sur des produits médicaux réglementés.",
+        "categorized": [
+          {
+            "category_name": "Outils de conception",
+            "skill_list": [
+              "Altium Designer",
+              "KiCad",
+              "LTspice",
+              "Ansys SIwave",
+              "Altium 365",
+              "Jira"
+            ]
+          },
+          {
+            "category_name": "Conception de circuits",
+            "skill_list": [
+              "Étages d'entrée mixtes",
+              "Alimentations à découpage",
+              "Gestion de batterie",
+              "Routage haute vitesse DDR et USB",
+              "Conception basse consommation"
+            ]
+          },
+          {
+            "category_name": "Embarqué et test",
+            "skill_list": [
+              "Mise en route STM32 et nRF52",
+              "C",
+              "Automatisation de tests en Python",
+              "JTAG and SWD"
+            ]
+          },
+          {
+            "category_name": "Laboratoire et mesure",
+            "skill_list": [
+              "Oscilloscopes",
+              "Analyseurs de spectre et de réseau",
+              "Sondes CEM en champ proche",
+              "Imagerie thermique",
+              "Analyseurs de puissance"
+            ]
+          },
+          {
+            "category_name": "Normes",
+            "skill_list": [
+              "IEC 60601-1",
+              "IEC 61010-1",
+              "CEM EN 61326",
+              "IPC-2221 et IPC-A-610",
+              "Contrôles de conception ISO 13485"
+            ]
+          },
+          {
+            "category_name": "Fabrication",
+            "skill_list": [
+              "Revues DFM et DFT",
+              "Passage de relais au sous-traitant",
+              "Inspection du premier article",
+              "Analyse des causes racines (8D)"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "IPC-A-610 Certified IPC Specialist",
+          "issuing_organization": "IPC",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-05",
+          "expiration_date": "2026-05"
+        },
+        {
+          "name": "Membre de l'IET (MIET)",
+          "issuing_organization": "Institution of Engineering and Technology",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-03",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Prix d'excellence en ingénierie",
+          "awarding_body": "Halcyon Medical Devices",
+          "date_awarded": "2023-12",
+          "description": "Pour la réussite du premier passage de la CEM du moniteur portable."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Concevoir pour la conformité CEM dès le premier essai dans les dispositifs médicaux portables sur batterie",
+          "publisher_or_conference": "IET Electronics Letters",
+          "publication_date": "2024-06",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "UK Electronics Skills Foundation",
+          "role": "Ambassadeur STEM",
+          "cause": "Éducation",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Animation d'ateliers de soudure et de circuits pour des collèges et lycées du sud-ouest de l'Angleterre, environ six par an.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Anglais",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Yoruba",
+          "proficiency": "Courant"
+        },
+        {
+          "language_name": "Français",
+          "proficiency": "Intermédiaire (B1)"
+        }
+      ]
+    }
+  }
+}

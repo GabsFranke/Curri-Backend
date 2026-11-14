@@ -1,0 +1,255 @@
+{
+  "description": "Un CV simple et compatible ATS pour les chefs de projet et de programme qui postulent en Australie : une seule colonne en Source Sans Pro, où l'intitulé, l'employeur et les dates de chaque poste se placent sur une bande teintée, pour qu'un recruteur parcoure toute votre carrière en quelques secondes.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Meera Raghavan",
+        "target_job_title": "Cheffe de projet senior, infrastructures de transport",
+        "email": "meera.raghavan@email.com",
+        "phone": "0412 555 386",
+        "address": "Brisbane, QLD",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/meera-raghavan-cppm"
+          }
+        ]
+      },
+      "summary": "Cheffe de projet certifiée (Certified Practising Project Manager, AIPM) avec 13 ans d'expérience dans la réalisation de travaux routiers, ferroviaires et de génie civil pour des clients du Queensland et de la Nouvelle-Galles du Sud. Dirige actuellement une extension de 240 M$ d'un couloir de bus pour une entreprise générale de premier rang, responsable des coûts, du planning, de la sécurité et des résultats auprès des parties prenantes. Reconnue pour avoir remis sur la bonne voie des lots en difficulté, bâti la confiance avec les communes et les associations, et produit un reporting clair et honnête pour les conseils d'administration des clients.",
+      "experience": [
+        {
+          "job_title": "Cheffe de projet senior",
+          "company_name": "Bayline Civil Group",
+          "location": "Brisbane, QLD",
+          "start_date": "2021-03",
+          "end_date": "present",
+          "description": "Direction de la réalisation d'une extension de 240 M$ d'un couloir de bus et de la mise à niveau de ses stations, dans le cadre d'un contrat d'alliance avec le département des transports de l'État ; équipe de 38 ingénieurs, planificateurs et responsables de chantier.",
+          "highlights": [
+            "Retard de planning de 14 semaines ramené à 3 semaines en neuf mois en réorganisant les interruptions de nuit et en scindant le lot des ouvrages d'art.",
+            "Coût prévisionnel maintenu à 1,8 % du budget approuvé sur 22 avenants d'une valeur de 31 M$.",
+            "Mise en place d'une revue hebdomadaire intégrée des risques et du planning, adoptée sur trois autres projets de l'entreprise.",
+            "Gestion des relations avec deux communes, un exploitant ferroviaire et 600 riverains concernés, sans aucune réclamation formelle remontée au client en 2024.",
+            "Présidence du comité mensuel de pilotage du projet avec le directeur de programme du client, pour rendre compte du coût, du planning, des risques et de la sécurité par rapport à la référence.",
+            "Direction des achats de 85 M$ de lots de sous-traitance, dont un premier objectif de participation d'entreprises autochtones locales de 4 %, aujourd'hui à 5,2 %."
+          ]
+        },
+        {
+          "job_title": "Cheffe de projet",
+          "company_name": "Harbourside Infrastructure",
+          "location": "Sydney, NSW",
+          "start_date": "2017-06",
+          "end_date": "2021-02",
+          "description": "Gestion de lots d'échangeur autoroutier et de routes locales de 25 à 90 M$ dans le cadre de contrats de conception-construction.",
+          "highlights": [
+            "Livraison de la mise à niveau de l'échangeur de Kingsgrove, de 90 M$, avec deux mois d'avance et 2,4 M$ sous le budget.",
+            "Négociation d'une approche de partage des risques sur les conditions de sol latentes, qui a évité une réclamation de 6 M$.",
+            "Mentorat de quatre ingénieurs de projet, dont deux dirigent aujourd'hui leurs propres lots.",
+            "Reporting mensuel des coûts et du planning au comité de pilotage du client pour cinq lots menés de front.",
+            "Zéro accident avec arrêt de travail sur 410 000 heures travaillées sur le lot de l'échangeur."
+          ]
+        },
+        {
+          "job_title": "Ingénieure de projet",
+          "company_name": "Harbourside Infrastructure",
+          "location": "Sydney, NSW",
+          "start_date": "2014-01",
+          "end_date": "2017-05",
+          "description": "Ingénierie de chantier et de contrats pour des ouvrages d'art et de drainage dans le cadre de la mise à niveau d'une route régionale.",
+          "highlights": [
+            "Responsabilité du registre de sous-traitance et des situations de travaux de 12 sous-traitants.",
+            "Rédaction du plan qualité et des plans d'inspection et d'essais de trois ouvrages d'art.",
+            "Coordination des phases de circulation et des licences d'occupation de la voirie avec Transport for NSW pour 60 postes de nuit.",
+            "Préparation des rapports de coût à terminaison et de prévisions utilisés lors des revues commerciales mensuelles."
+          ]
+        },
+        {
+          "job_title": "Ingénieure civile junior",
+          "company_name": "Meridian Consulting Engineers",
+          "location": "Brisbane, QLD",
+          "start_date": "2012-02",
+          "end_date": "2013-12",
+          "description": "Rotations en conception routière, eaux pluviales et appui aux travaux.",
+          "highlights": [
+            "Réalisation de plans de drainage pour deux lotissements communaux avec 12d Model.",
+            "Appui aux équipes de chantier pour les contrôles d'implantation, les métrés et les dossiers de récolement d'un doublement de route de 40 M$."
+          ]
+        },
+        {
+          "job_title": "Étudiante en stage d'été, génie civil",
+          "company_name": "Brisbane City Council",
+          "location": "Brisbane, QLD",
+          "start_date": "2010-11",
+          "end_date": "2011-02",
+          "description": "Stage d'été dans l'équipe de planification et de réalisation des transports.",
+          "highlights": [
+            "Relevés de comptage du trafic et préparation de rapports de carrefours pour trois projets d'aménagement."
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Queensland University of Technology",
+          "degree_name": "Master en gestion de projet",
+          "field_of_study": "Réalisation d'infrastructures",
+          "start_date": "2016",
+          "end_date": "2018",
+          "gpa": "GPA 6.4 / 7",
+          "description": "Travail de synthèse sur l'implication précoce de l'entreprise dans les alliances de transport australiennes."
+        },
+        {
+          "institution_name": "TAFE Queensland",
+          "degree_name": "Diploma of Work Health and Safety",
+          "field_of_study": "",
+          "start_date": "",
+          "end_date": "2015",
+          "gpa": "",
+          "description": "Suivi à temps partiel en parallèle d'un poste d'ingénieure de projet."
+        },
+        {
+          "institution_name": "The University of Queensland",
+          "degree_name": "Bachelor of Engineering (Honours)",
+          "field_of_study": "Génie civil",
+          "start_date": "2008",
+          "end_date": "2011",
+          "gpa": "Second Class Honours, Division A",
+          "description": "Mémoire sur la planification de la réhabilitation des chaussées pour les communes rurales ; projet de conception de dernière année sur le remplacement d'un pont rural."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Déploiement du reporting d'avancement numérique",
+          "role": "Sponsor et responsable produit",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Remplacement des rapports mensuels sous tableur par un tableau de bord Power BI alimenté par les systèmes de coûts et de planning.",
+          "technologies_used": [
+            "Power BI",
+            "Primavera P6",
+            "Aconex"
+          ],
+          "highlights": [
+            "Temps de reporting mensuel de l'équipe projet ramené de quatre jours à un"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Cheffe de réalisation de grands projets de transport et de génie civil, à l'aise dans les modèles d'alliance, d'ECI et de conception-construction.",
+        "categorized": [
+          {
+            "category_name": "Réalisation",
+            "skill_list": [
+              "Cycle de vie du projet",
+              "Maîtrise des coûts et des délais",
+              "Gestion des risques",
+              "Administration des contrats (AS 4000, AS 4902)",
+              "Contrats d'alliance et d'ECI"
+            ]
+          },
+          {
+            "category_name": "Leadership",
+            "skill_list": [
+              "Gestion des parties prenantes",
+              "Concertation avec les riverains",
+              "Direction d'équipe",
+              "Reporting client"
+            ]
+          },
+          {
+            "category_name": "Aspects commerciaux",
+            "skill_list": [
+              "Gestion budgétaire",
+              "Avenants et réclamations",
+              "Valeur acquise",
+              "Achats de sous-traitance",
+              "Prévisions"
+            ]
+          },
+          {
+            "category_name": "Outils",
+            "skill_list": [
+              "Primavera P6",
+              "MS Project",
+              "Aconex",
+              "Power BI",
+              "SAP"
+            ]
+          },
+          {
+            "category_name": "Sécurité et qualité",
+            "skill_list": [
+              "Plans de gestion de la santé et de la sécurité au travail",
+              "Systèmes qualité ISO 9001",
+              "Gestion de la circulation"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Certified Practising Project Manager (CPPM)",
+          "issuing_organization": "Australian Institute of Project Management",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-08",
+          "expiration_date": ""
+        },
+        {
+          "name": "PRINCE2 Practitioner",
+          "issuing_organization": "PeopleCert",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2016-04",
+          "expiration_date": ""
+        },
+        {
+          "name": "Formation d'accueil sur chantier (White Card)",
+          "issuing_organization": "WorkSafe Queensland",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2012-02",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Cheffe de projet de l'année, Queensland",
+          "awarding_body": "Australian Institute of Project Management",
+          "date_awarded": "2024-10",
+          "description": "Pour le redressement du programme d'extension du couloir de bus."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Remettre un programme en retard sur les rails : leçons d'une alliance de couloir de bus",
+          "publisher_or_conference": "AIPM National Conference",
+          "publication_date": "2024-09",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Engineers Australia Women in Engineering",
+          "role": "Mentore",
+          "cause": "Diversité en ingénierie",
+          "start_date": "2019",
+          "end_date": "present",
+          "description": "Accompagnement de deux jeunes ingénieures civiles chaque année.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Anglais",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Tamoul",
+          "proficiency": "Conversation courante"
+        }
+      ]
+    }
+  }
+}

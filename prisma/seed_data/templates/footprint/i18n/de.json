@@ -1,0 +1,266 @@
+{
+  "description": "Für Elektronik- und Hardwareentwicklerinnen und -entwickler: eine klare Spalte mit einem kleinen 3D-Chip neben deinem Namen, und jeder Abschnittstitel beginnt mit einem eigenen 3D-SMD-Bauteil auf Kupferpads, das dann über eine Kupferleiterbahn bis zu einer Durchkontaktierung ausläuft.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Tunde Adeyemi",
+        "target_job_title": "Senior Hardwareentwickler Elektronik",
+        "email": "tunde.adeyemi@example.com",
+        "phone": "+44 7700 900627",
+        "address": "Bristol, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "linkedin.com/in/tundeadeyemi-hw"
+          },
+          {
+            "key": "GitHub",
+            "value": "github.com/tadeyemi"
+          }
+        ]
+      },
+      "summary": "Hardwareentwickler für Elektronik mit neun Jahren Erfahrung im Entwurf von Mixed-Signal- und Leistungsplatinen für industrielle Sensorik und Medizinprodukte, vom Schaltplan bis zur Serienfreigabe. Ich verantworte Entwicklungen durchgängig: Anforderungen, Bauteilauswahl, Schaltplan und Layout in Altium, Inbetriebnahme, Designverifikation und die Übergabe an Auftragsfertiger. Bekannt für Platinen, die die EMV-Prüfung im ersten Anlauf bestehen, klare Design Reviews und geduldige Betreuung von Berufseinsteigern. Auf dem Weg zum CEng beim IET.",
+      "experience": [
+        {
+          "job_title": "Senior Hardwareentwickler Elektronik",
+          "company_name": "Halcyon Medical Devices",
+          "location": "Bristol",
+          "start_date": "2021-04",
+          "end_date": "present",
+          "description": "Hardware-Leitung für einen tragbaren Patientenmonitor der Klasse IIa, in einem Team aus sechs Hardware- und Firmware-Entwicklern.",
+          "highlights": [
+            "Die 8-Lagen-Hauptplatine (nRF52840, EKG- und SpO2-Frontends, kabelloses Laden) vom Konzept bis zur Serienfreigabe mit 12.000 Stück im Jahr entwickelt",
+            "Die Platinenkosten um 18 % gesenkt, durch eine Prüfung von Zweitquellen für Bauteile und den Wechsel von 10 auf 8 Lagen, ohne Reserven bei der Signalintegrität zu verlieren",
+            "Die Pre-Compliance-Tests geleitet, mit denen das Gerät die EMV-Prüfung nach IEC 60601-1-2 im ersten formalen Anlauf bestand",
+            "Die Design-History-Datei der Hardware und die Zuarbeit zur Risikoanalyse für das Audit der Benannten Stelle geschrieben",
+            "Checklisten für Peer Reviews von Schaltplan und Layout eingeführt, die heute für jede Platine im Hardware-Team gelten",
+            "Betreue zwei Berufseinsteiger bei ihrer Initial Professional Development beim IET"
+          ]
+        },
+        {
+          "job_title": "Entwicklungsingenieur Elektronik",
+          "company_name": "Severn Instruments",
+          "location": "Gloucester",
+          "start_date": "2018-02",
+          "end_date": "2021-03",
+          "description": "Industrielle Gas- und Drucksensorik für Versorger in den Bereichen Öl, Gas und Wasser.",
+          "highlights": [
+            "Eine 24-Bit-Sensorschnittstelle und eine schleifengespeiste 4-20-mA-Transmitterplatine für eine Druckbaureihe für explosionsgefährdete Bereiche entwickelt",
+            "Einen Prüfstand mit Python und PyVISA gebaut, der die Prüfzeit am Bandende von 14 auf 4 Minuten senkte",
+            "Die Produktion bei zwei Auftragsfertigern begleitet und Ausbeuteprobleme durch DFM-Änderungen an Footprints und Schablonen gelöst",
+            "Eine ältere Analogplatine bei einem Redesign wegen Bauteilabkündigungen ohne erneute Zertifizierung umgestellt",
+            "Gemeinsam mit dem Compliance-Team die Hardware-Abschnitte der ATEX- und IECEx-Zertifizierungsunterlagen geschrieben",
+            "Eine neue ADC-Familie über den Temperaturbereich spezifiziert und qualifiziert und damit die Kalibrierdrift halbiert"
+          ]
+        },
+        {
+          "job_title": "Absolvent Elektronikentwicklung (Trainee)",
+          "company_name": "Westbrook Defence Systems",
+          "location": "Bristol",
+          "start_date": "2016-09",
+          "end_date": "2018-01",
+          "description": "Zweijähriges Trainee-Programm in Leistungselektronik, HF- und Prüftechnik.",
+          "highlights": [
+            "Eine Stromversorgungskarte von 28 V auf 5 V und 3,3 V für ein Fahrzeugdisplay entwickelt, qualifiziert nach DEF STAN 61-5",
+            "Automatisierte Abnahmetests für HF-Module auf einem PXI-System von National Instruments geschrieben",
+            "Im HF-Labor rotiert und Filter und Verstärker mit einem Vektornetzwerkanalysator charakterisiert",
+            "Erstmuster von Lieferanten geprüft und die Prüfberichte für das Qualitätsteam geschrieben"
+          ]
+        },
+        {
+          "job_title": "Ingenieur im Industriepraktikum",
+          "company_name": "Avonside Power Electronics",
+          "location": "Bath",
+          "start_date": "2014-07",
+          "end_date": "2015-08",
+          "description": "Ein Jahr in der Industrie bei einem Hersteller von Motorantrieben und Wechselrichtern.",
+          "highlights": [
+            "Einen Prüfadapter für Gate-Treiber entworfen und gebaut, der an der Fertigungslinie eingesetzt wurde",
+            "Thermische Tests an Wechselrichter-Prototypen durchgeführt und die Testberichte geschrieben",
+            "Schaltpläne und Stücklisten für drei Engineering Change Notices aktualisiert"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Southampton",
+          "degree_name": "Master of Engineering (MEng)",
+          "field_of_study": "Elektronik",
+          "start_date": "2012-09",
+          "end_date": "2016-06",
+          "gpa": "First Class Honours",
+          "description": "Vom IET akkreditiert. Module in Analog- und Leistungselektronik, digitaler Signalverarbeitung und HF-Entwurf. Abschlussprojekt: ein energieautarker Funksensorknoten mit geringer Leistungsaufnahme, ausgezeichnet als bestes Gruppenprojekt des Jahrgangs."
+        },
+        {
+          "institution_name": "Clifton Sixth Form College",
+          "degree_name": "A-Levels",
+          "field_of_study": "Mathematik, Weiterführende Mathematik, Physik",
+          "start_date": "2010-09",
+          "end_date": "2012-06",
+          "gpa": "A*, A, A",
+          "description": "Extended Project zum Bau und Test eines Klasse-D-Audioverstärkers."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Offenes rauscharmes Labornetzgerät",
+          "role": "Privates Projekt",
+          "project_url": "",
+          "repository_url": "github.com/tadeyemi/lnps",
+          "start_date": "2023-01",
+          "end_date": "2023-09",
+          "description": "Zweikanaliges lineares Labornetzgerät mit schaltendem Vorregler und USB-Steuerung, als Open Hardware veröffentlicht.",
+          "technologies_used": [
+            "KiCad",
+            "LTspice",
+            "STM32",
+            "Python"
+          ],
+          "highlights": [
+            "Unter 50 uV RMS Ausgangsrauschen, gemessen und mit vollständigen Testdaten dokumentiert",
+            "Von über 200 Personen nach den veröffentlichten KiCad-Dateien nachgebaut und genutzt"
+          ]
+        },
+        {
+          "project_name": "Batteriemanagement für ein elektrisches Lastenrad",
+          "role": "Ehrenamtlicher Hardware-Leiter",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2020-03",
+          "end_date": "2020-11",
+          "description": "Eine BMS-Platine für 13 Zellen mit Zellbalancing und CAN-Meldung für ein Lastenrad-Gemeinschaftsprojekt in Bristol entwickelt.",
+          "technologies_used": [
+            "Altium Designer",
+            "BQ76952",
+            "CAN"
+          ],
+          "highlights": []
+        }
+      ],
+      "skills": {
+        "summary_text": "Platinenentwicklung von den Anforderungen bis zur Serie, mit Schwerpunkt auf rauscharmer Analogtechnik, Leistungswandlung und regulierten Medizinprodukten.",
+        "categorized": [
+          {
+            "category_name": "Design-Tools",
+            "skill_list": [
+              "Altium Designer",
+              "KiCad",
+              "LTspice",
+              "Ansys SIwave",
+              "Altium 365",
+              "Jira"
+            ]
+          },
+          {
+            "category_name": "Schaltungsentwurf",
+            "skill_list": [
+              "Mixed-Signal-Frontends",
+              "Schaltnetzteile",
+              "Batteriemanagement",
+              "Hochgeschwindiges DDR- und USB-Layout",
+              "Low-Power-Design"
+            ]
+          },
+          {
+            "category_name": "Embedded und Test",
+            "skill_list": [
+              "Inbetriebnahme von STM32 und nRF52",
+              "C",
+              "Python-Testautomatisierung",
+              "JTAG and SWD"
+            ]
+          },
+          {
+            "category_name": "Labor und Messtechnik",
+            "skill_list": [
+              "Oszilloskope",
+              "Spektrum- und Netzwerkanalysatoren",
+              "Nahfeld-EMV-Sonden",
+              "Wärmebildkamera",
+              "Leistungsanalysatoren"
+            ]
+          },
+          {
+            "category_name": "Normen",
+            "skill_list": [
+              "IEC 60601-1",
+              "IEC 61010-1",
+              "EN 61326 (EMV)",
+              "IPC-2221 und IPC-A-610",
+              "Design Controls nach ISO 13485"
+            ]
+          },
+          {
+            "category_name": "Fertigung",
+            "skill_list": [
+              "DFM- und DFT-Reviews",
+              "Übergabe an Auftragsfertiger",
+              "Erstmusterprüfung",
+              "Ursachenanalyse (8D)"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "IPC-A-610 Certified IPC Specialist",
+          "issuing_organization": "IPC",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-05",
+          "expiration_date": "2026-05"
+        },
+        {
+          "name": "Mitglied des IET (MIET)",
+          "issuing_organization": "Institution of Engineering and Technology",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-03",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Auszeichnung für herausragende Entwicklung",
+          "awarding_body": "Halcyon Medical Devices",
+          "date_awarded": "2023-12",
+          "description": "Für das Bestehen der EMV-Prüfung des tragbaren Monitors im ersten Anlauf."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Entwicklung für das Bestehen der EMV-Prüfung im ersten Anlauf bei batteriebetriebenen medizinischen Wearables",
+          "publisher_or_conference": "IET Electronics Letters",
+          "publication_date": "2024-06",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "UK Electronics Skills Foundation",
+          "role": "STEM Ambassador",
+          "cause": "Bildung",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Leite Workshops zu Löten und Schaltungen für weiterführende Schulen im Südwesten, etwa sechs pro Jahr.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Yoruba",
+          "proficiency": "Fließend"
+        },
+        {
+          "language_name": "Französisch",
+          "proficiency": "Mittelstufe (B1)"
+        }
+      ]
+    }
+  }
+}

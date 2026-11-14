@@ -1,0 +1,3 @@
+{
+  "description": "Un CV semplice e adatto agli ATS. Pagina bianca, testo quasi nero, una sola colonna nell'ordine in cui lo legge un parser: nome, contatti, riepilogo, esperienze, formazione, competenze, poi il resto. Nessuna immagine, nessun filetto, nessun separatore, nessuna icona: le date si leggono come parole, il luogo segue l'azienda dopo una virgola e gli elenchi usano semplici punti elenco. Adatto a qualsiasi ruolo in cui il CV deve superare un parser."
+}

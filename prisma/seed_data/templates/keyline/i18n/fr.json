@@ -1,0 +1,236 @@
+{
+  "description": "Un CV simple et compatible ATS au format combiné canadien, pour les comptables et autres professionnels qui postulent via des portails en ligne : votre résumé et vos compétences clés figurent dans un panneau teinté sous votre nom, et chaque ligne de la page part d'un même bord gauche.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Joaquin Dela Cruz, CPA",
+        "target_job_title": "Comptable senior, information financière",
+        "email": "joaquin.delacruz@email.com",
+        "phone": "+1 403 555 0186",
+        "address": "Calgary, AB",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/joaquin-delacruz-cpa"
+          }
+        ]
+      },
+      "summary": "CPA avec neuf ans d'expérience en information financière et en audit, dont trois au Canada. Dirige la clôture mensuelle et l'information financière IFRS d'un groupe de services énergétiques de taille moyenne, et apporte une formation d'audit des Big Four acquise dans un cabinet membre à l'étranger. Reconnu pour avoir raccourci les cycles de clôture, assaini les rapprochements et expliqué clairement les chiffres aux responsables opérationnels.",
+      "experience": [
+        {
+          "job_title": "Comptable senior, information financière",
+          "company_name": "Ridgeback Energy Services Ltd.",
+          "location": "Calgary, AB",
+          "start_date": "2023-04",
+          "end_date": "present",
+          "description": "Responsable de la clôture mensuelle et de l'information financière IFRS trimestrielle de quatre entités opérationnelles, pour un chiffre d'affaires cumulé de 310 M$.",
+          "highlights": [
+            "Clôture mensuelle ramenée de 9 à 6 jours ouvrables grâce à la refonte du calendrier de clôture et à l'automatisation de 40 écritures récurrentes",
+            "Préparation des états financiers consolidés et des notes pour l'audit annuel, clos sans aucun ajustement deux années de suite",
+            "Direction de la revue IFRS 16 de 120 contrats de location d'équipements et de biens immobiliers",
+            "Création du commentaire trimestriel des écarts que le directeur financier présente désormais au conseil d'administration",
+            "Mise en place de revues de rapprochement du bilan dans BlackLine, qui ont fait passer la validation dans les délais de 70 % à 98 %",
+            "Accompagnement de deux comptables dans leurs modules du CPA PEP"
+          ]
+        },
+        {
+          "job_title": "Comptable",
+          "company_name": "Prairie Ag Cooperative",
+          "location": "Red Deer, AB",
+          "start_date": "2021-09",
+          "end_date": "2023-03",
+          "description": "Premier poste au Canada : grand livre, rapprochements et déclarations de TPS pour une coopérative d'approvisionnement agricole.",
+          "highlights": [
+            "Résorption d'un arriéré de 14 mois de soldes intersociétés non rapprochés, d'une valeur de 2,1 M$",
+            "Dépôt des déclarations mensuelles de TPS/TVH et appui au premier contrôle de l'ARC, sans nouvelle cotisation",
+            "Création d'un modèle de coût des stocks sous Excel et Power Query, adopté par les six succursales",
+            "Préparation des dossiers de travail de fin d'exercice pour les auditeurs externes, dont les demandes ont diminué de moitié",
+            "Formation des directeurs de succursale aux règles de codification des bons de commande et des dépenses"
+          ]
+        },
+        {
+          "job_title": "Auditeur senior (équivalent de Senior Associate, Assurance)",
+          "company_name": "Overseas member firm of a Big Four network",
+          "location": "Manila, Philippines",
+          "start_date": "2019-01",
+          "end_date": "2021-06",
+          "description": "Audits légaux et de reporting de groupe selon les IFRS pour des clients de l'industrie, du commerce de détail et de l'énergie.",
+          "highlights": [
+            "Direction des travaux sur le terrain pour des équipes d'audit pouvant compter jusqu'à six personnes, chez des clients au chiffre d'affaires allant jusqu'à 800 M$",
+            "Tests des contrôles internes sur le chiffre d'affaires et les stocks de deux filiales cotées aux États-Unis (SOX 404)",
+            "Direction de l'audit de première année d'un client régional du secteur de l'énergie, y compris la revue du bilan d'ouverture",
+            "Rédaction de lettres de recommandations qui ont conduit trois clients à revoir leurs procédures d'inventaire",
+            "Relecture du travail des collaborateurs et formation des nouvelles recrues au logiciel d'audit du cabinet"
+          ]
+        },
+        {
+          "job_title": "Auditeur junior (équivalent de Staff Accountant, Assurance)",
+          "company_name": "Overseas member firm of a Big Four network",
+          "location": "Manila, Philippines",
+          "start_date": "2016-06",
+          "end_date": "2018-12",
+          "description": "Tests de corroboration et dossiers de travail pour les audits de fin d'exercice de sociétés privées et cotées.",
+          "highlights": [
+            "Tests sur le chiffre d'affaires, les créances et les immobilisations pour des clients des biens de consommation et des services publics",
+            "Préparation des confirmations bancaires, de dettes et de créances pour jusqu'à 30 entités à chaque période de pointe",
+            "Documentation des parcours de processus des cycles de ventes et de paie",
+            "Promu senior un an avant le parcours habituel"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "CPA Western School of Business",
+          "degree_name": "Chartered Professional Accountant (CPA)",
+          "field_of_study": "Programme de formation professionnelle (PEP)",
+          "start_date": "2021-09",
+          "end_date": "2023-11",
+          "gpa": "",
+          "description": "Modules obligatoires et optionnels en information financière et en assurance, puis Examen final commun. Admis au CPA Alberta en 2024 après une évaluation des titres de formation et de l'expérience acquis à l'étranger."
+        },
+        {
+          "institution_name": "Bow Valley College",
+          "degree_name": "Certificat",
+          "field_of_study": "Comptabilité et paie canadiennes pour les professionnels formés à l'étranger",
+          "start_date": "2021-01",
+          "end_date": "2021-08",
+          "gpa": "",
+          "description": "Programme de transition couvrant la fiscalité canadienne, la paie, les ASPE et les pratiques en entreprise, avec un stage de dix semaines dans un cabinet d'expertise comptable."
+        },
+        {
+          "institution_name": "University of Santo Tomas",
+          "degree_name": "Bachelor of Science",
+          "field_of_study": "Comptabilité",
+          "start_date": "2011-06",
+          "end_date": "2015-04",
+          "gpa": "",
+          "description": "Reconnu par World Education Services comme équivalent à un baccalauréat canadien de quatre ans."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Automatisation de la clôture sous Excel et Power BI",
+          "role": "Responsable de projet",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2024-01",
+          "end_date": "2024-06",
+          "description": "Remplacement des tableaux manuels de charges à payer et de charges payées d'avance par des classeurs liés et un tableau de bord de clôture sous Power BI.",
+          "technologies_used": [
+            "Excel",
+            "Power Query",
+            "Power BI",
+            "Sage Intacct"
+          ],
+          "highlights": [
+            "Environ 30 heures de travail manuel économisées chaque mois"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Solide en information financière IFRS et en processus de clôture, avec une expérience concrète de l'audit des deux côtés de la table.",
+        "categorized": [
+          {
+            "category_name": "Information financière et normes",
+            "skill_list": [
+              "IFRS",
+              "ASPE",
+              "Consolidations",
+              "Clôture mensuelle",
+              "Rapprochements de comptes",
+              "Appui à l'audit"
+            ]
+          },
+          {
+            "category_name": "Fiscalité et conformité",
+            "skill_list": [
+              "Déclarations TPS/TVH",
+              "Appui aux déclarations T2",
+              "Contrôles internes",
+              "Tests SOX 404"
+            ]
+          },
+          {
+            "category_name": "Systèmes",
+            "skill_list": [
+              "Sage Intacct",
+              "SAP S/4HANA",
+              "Excel (Power Query, XLOOKUP)",
+              "Power BI",
+              "CaseWare"
+            ]
+          },
+          {
+            "category_name": "Analyse",
+            "skill_list": [
+              "Analyse des écarts",
+              "Appui au budget et aux prévisions",
+              "Modélisation des flux de trésorerie",
+              "Reporting de gestion"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Chartered Professional Accountant (CPA)",
+          "issuing_organization": "CPA Alberta",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-02",
+          "expiration_date": ""
+        },
+        {
+          "name": "Certified Public Accountant (Philippines)",
+          "issuing_organization": "Professional Regulation Commission",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2015-10",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Prix de l'équipe finance",
+          "awarding_body": "Ridgeback Energy Services Ltd.",
+          "date_awarded": "2024-12",
+          "description": "Pour la clôture raccourcie et un premier audit sans réserve."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Ce que les comptables nouvellement arrivés doivent savoir sur leur première clôture au Canada",
+          "publisher_or_conference": "Blog des membres de CPA Alberta",
+          "publication_date": "2025-03",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Community Volunteer Income Tax Program",
+          "role": "Préparateur de déclarations de revenus bénévole",
+          "cause": "Éducation financière",
+          "start_date": "2022-02",
+          "end_date": "present",
+          "description": "Préparation gratuite de déclarations de revenus pour des ménages nouvellement arrivés ou à faible revenu chaque printemps, environ 40 déclarations par saison.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Anglais",
+          "proficiency": "Courant"
+        },
+        {
+          "language_name": "Filipino (tagalog)",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Français",
+          "proficiency": "Notions"
+        }
+      ]
+    }
+  }
+}

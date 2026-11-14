@@ -1,0 +1,248 @@
+{
+  "description": "Para office managers, assistentes executivos e coordenadores na Espanha, França, Itália e América Latina. Uma coluna clara com foto de retrato, e cada título de seção é uma aba divisória cor de ameixa que corre até a borda direita da página, como uma pasta bem organizada.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Marta Beltrán Ríos",
+        "target_job_title": "Assistente Executiva do CEO",
+        "email": "marta.beltran@email.com",
+        "phone": "+34 655 018 342",
+        "address": "Madrid, Spain",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/marta-beltran-rios-7d2a"
+          }
+        ]
+      },
+      "summary": "Assistente executiva e gerente de escritório com 14 anos apoiando líderes seniores de engenharia, direito e hotelaria em Madri. Atualmente braço direito do CEO de um grupo de engenharia com 1.100 funcionários. Mantenho agendas, viagens e documentos de conselho funcionando em silêncio, trabalho com naturalidade em espanhol, inglês e francês e gosto de resolver pequenos processos antes que virem problemas.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Assistente Executiva do CEO",
+          "company_name": "Grupo Cimbra",
+          "location": "Madrid, Spain",
+          "start_date": "2021-03-01",
+          "end_date": "Present",
+          "description": "Apoio o CEO e o comitê executivo de cinco pessoas de um grupo de engenharia com 1.100 funcionários em Madri, Lisboa e Bogotá.",
+          "highlights": [
+            "Gerencio a agenda e as viagens do CEO em três fusos horários, organizando cerca de 90 viagens por ano",
+            "Preparo o pacote mensal do conselho e as reuniões trimestrais, com os documentos agora enviados cinco dias antes, e não dois",
+            "Levei contratos, despesas e aprovações da diretoria para um único controle compartilhado, economizando seis horas por semana",
+            "Coordenei a mudança da sede para 220 funcionários, concluída no prazo e 8% abaixo do orçamento"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Gerente de Escritório",
+          "company_name": "Bufete Álvarez & Roca",
+          "location": "Madrid, Spain",
+          "start_date": "2016-09-05",
+          "end_date": "2021-02-26",
+          "description": "Conduzi a operação do dia a dia e apoiei os três sócios administradores de um escritório de direito empresarial com 35 pessoas.",
+          "highlights": [
+            "Renegociei os contratos de limpeza, TI e papelaria, economizando 42.000 € por ano",
+            "Substituí 600 pastas físicas de clientes por um sistema de arquivo digital, reduzindo a busca a minutos",
+            "Montei o trabalho remoto de todo o escritório em nove dias no início do confinamento de 2020"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Assistente Pessoal da Diretora Regional",
+          "company_name": "Mediterránea Hoteles",
+          "location": "Madrid, Spain",
+          "start_date": "2012-09-03",
+          "end_date": "2016-08-31",
+          "description": "Assisti a diretora regional de uma rede hoteleira com 14 hotéis na Espanha e na França.",
+          "highlights": [
+            "Escrevi relatórios e correspondência bilíngues em espanhol e francês para os proprietários franceses da rede",
+            "Organizei duas vezes a convenção anual de gerentes para 120 pessoas em Sevilha"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Universidad Complutense de Madrid",
+          "degree_name": "Bacharelado",
+          "field_of_study": "Tradução e Interpretação (inglês e francês)",
+          "start_date": "2008-09-22",
+          "end_date": "2012-06-22",
+          "description": "Ano de Erasmus na Université Paul-Valéry, em Montpellier; trabalho de conclusão sobre tradução jurídica."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "ESIC Business & Marketing School",
+          "degree_name": "Diploma de Pós-Graduação",
+          "field_of_study": "Assessoria Executiva e Gestão de Escritório",
+          "start_date": "2013-10-07",
+          "end_date": "2014-06-27"
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Mudança da Sede",
+          "role": "Líder do Projeto",
+          "start_date": "2023-01-09",
+          "end_date": "2023-10-27",
+          "description": "Planejei a transferência de 220 funcionários de dois andares antigos em Chamartín para um único andar aberto e moderno, sem perder um dia de trabalho.",
+          "technologies_used": [
+            "Microsoft Planner",
+            "Planejamento de Layout",
+            "Concorrência de Fornecedores",
+            "Checklists de Mudança"
+          ],
+          "highlights": [
+            "Conduzi a concorrência entre três fornecedores de mudança e adequação e escolhi o que veio 11% abaixo do orçamento",
+            "Mudei todas as equipes em dois fins de semana, com todas as mesas e sistemas prontos na segunda-feira de manhã"
+          ]
+        },
+        {
+          "id": "proj-2",
+          "project_name": "Despesas e Aprovações sem Papel",
+          "role": "Responsável",
+          "start_date": "2022-04-04",
+          "end_date": "2022-11-18",
+          "description": "Troquei cadeias de e-mail e formulários impressos por um único fluxo de aprovações para despesas e contratos da diretoria.",
+          "technologies_used": [
+            "Microsoft Power Automate",
+            "SharePoint",
+            "Excel",
+            "Concur"
+          ],
+          "highlights": [
+            "Reduzi de seis dias para menos de dois o tempo médio de aprovação",
+            "Adotado pelas equipes financeira e jurídica sem nenhuma mudança em seus próprios sistemas"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Assistente calma e organizada que mantém líderes seniores preparados e escritórios funcionando bem, em três idiomas.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Apoio Executivo",
+            "skill_list": [
+              "Gestão de Agenda",
+              "Planejamento de Viagens Complexas",
+              "Preparação de Reuniões de Conselho",
+              "Elaboração de Atas",
+              "Correspondência Confidencial"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Operações de Escritório",
+            "skill_list": [
+              "Negociação com Fornecedores",
+              "Controle Orçamentário",
+              "Planejamento de Eventos",
+              "Gestão de Instalações",
+              "Integração de Funcionários"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Ferramentas",
+            "skill_list": [
+              "Microsoft 365",
+              "Outlook",
+              "SharePoint",
+              "Power Automate",
+              "Concur"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Comunicação",
+            "skill_list": [
+              "Correspondência Bilíngue",
+              "Interpretação",
+              "Relacionamento com Stakeholders",
+              "Discrição"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "C1 Advanced (CAE)",
+          "issuing_organization": "Cambridge Assessment English",
+          "date_obtained": "2015-12-09"
+        },
+        {
+          "id": "cert-2",
+          "name": "DELF B2",
+          "issuing_organization": "France Éducation international",
+          "date_obtained": "2012-06-15"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Funcionária do Ano",
+          "awarding_body": "Grupo Cimbra",
+          "date_awarded": "2023-12-12",
+          "description": "Eleita pelos colegas de Madri, Lisboa e Bogotá por manter o andar da diretoria funcionando durante a mudança."
+        },
+        {
+          "id": "award-2",
+          "name": "Assistente do Ano, Finalista",
+          "awarding_body": "Madrid Executive Assistants Network",
+          "date_awarded": "2024-05-16",
+          "description": "Selecionada entre 140 indicações em Madri."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "A Agenda Tranquila: Protegendo o Tempo de um CEO",
+          "publisher_or_conference": "Madrid Office Professionals Forum 2024",
+          "publication_date": "2024-03-14",
+          "description": "Palestra sobre como dizer não com educação, reservar tempo para pensar e manter a agenda de um executivo honesta."
+        },
+        {
+          "id": "pub-2",
+          "title": "Como Administrar um Escritório Executivo sem Papel",
+          "publisher_or_conference": "Revista Gestión de Oficina",
+          "publication_date": "2023-02-20",
+          "description": "Artigo sobre levar aprovações e reservas de viagem para o meio online sem perder o toque pessoal."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Fundación Lengua Viva",
+          "role": "Professora Voluntária de Idiomas",
+          "cause": "Acesso ao idioma para recém-chegados",
+          "start_date": "2018-02-03",
+          "end_date": "Present",
+          "description": "Ensino espanhol e francês básico a famílias recém-chegadas em um centro comunitário de Lavapiés.",
+          "highlights": [
+            "Ensinei 40 adultos em pequenos grupos nos fins de semana, 12 deles aprovados no exame DELE A2",
+            "Criei um guia de frases compartilhado para consultas escolares e médicas, hoje usado por todos os tutores"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Espanhol",
+          "proficiency": "Nativo"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Inglês",
+          "proficiency": "Fluente (C1)"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Francês",
+          "proficiency": "Intermediário-avançado (B2)"
+        }
+      ]
+    }
+  }
+}

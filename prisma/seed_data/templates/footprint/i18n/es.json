@@ -1,0 +1,266 @@
+{
+  "description": "Para ingenieros de electrónica y hardware: una columna clara con un pequeño chip 3D junto a tu nombre, y cada título de sección empieza con su propio componente 3D de montaje superficial sobre pads de cobre y sigue después por una pista de cobre hasta una vía.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Tunde Adeyemi",
+        "target_job_title": "Ingeniero de Hardware Electrónico Sénior",
+        "email": "tunde.adeyemi@example.com",
+        "phone": "+44 7700 900627",
+        "address": "Bristol, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "linkedin.com/in/tundeadeyemi-hw"
+          },
+          {
+            "key": "GitHub",
+            "value": "github.com/tadeyemi"
+          }
+        ]
+      },
+      "summary": "Ingeniero de hardware electrónico con nueve años diseñando placas de señal mixta y de potencia para sensores industriales y dispositivos médicos, desde el esquemático hasta la liberación a producción. Soy responsable de los diseños de principio a fin: requisitos, selección de componentes, esquemático y layout en Altium, puesta en marcha, verificación del diseño y traspaso a los fabricantes por contrato. Conocido por placas que superan la EMC a la primera, revisiones de diseño claras y una mentoría paciente de ingenieros recién graduados. Trabajando hacia la acreditación CEng del IET.",
+      "experience": [
+        {
+          "job_title": "Ingeniero de Hardware Electrónico Sénior",
+          "company_name": "Halcyon Medical Devices",
+          "location": "Bristol",
+          "start_date": "2021-04",
+          "end_date": "present",
+          "description": "Responsable de hardware de un monitor de paciente portátil de Clase IIa, en un equipo de seis ingenieros de hardware y firmware.",
+          "highlights": [
+            "Diseñé la placa principal de 8 capas (nRF52840, etapas de entrada de ECG y SpO2, carga inalámbrica) desde el concepto hasta la liberación a producción de 12.000 unidades al año",
+            "Reduje el coste de la placa un 18% con una revisión de componentes de segunda fuente y el paso de 10 a 8 capas sin perder margen de integridad de señal",
+            "Dirigí las pruebas de precumplimiento que llevaron el dispositivo a superar la EMC según IEC 60601-1-2 en el primer intento formal",
+            "Redacté el archivo de historial de diseño de hardware y los datos de entrada del análisis de riesgos para la auditoría del organismo notificado",
+            "Introduje listas de comprobación de revisión por pares de esquemáticos y layouts que hoy se usan en todas las placas del equipo de hardware",
+            "Mentorizo a dos ingenieros recién graduados en su Desarrollo Profesional Inicial del IET"
+          ]
+        },
+        {
+          "job_title": "Ingeniero de Diseño Electrónico",
+          "company_name": "Severn Instruments",
+          "location": "Gloucester",
+          "start_date": "2018-02",
+          "end_date": "2021-03",
+          "description": "Productos de medición de gas y presión industriales para empresas de petróleo, gas y agua.",
+          "highlights": [
+            "Diseñé una interfaz de sensor de 24 bits y una placa transmisora de lazo de 4-20 mA para una gama de presión en zonas peligrosas",
+            "Creé un banco de pruebas en Python y PyVISA que redujo el tiempo de prueba de final de línea de 14 a 4 minutos",
+            "Apoyé la producción en dos fabricantes por contrato y resolví problemas de rendimiento con cambios de DFM en las huellas y las plantillas de pasta",
+            "Llevé una placa analógica heredada por un rediseño por obsolescencia de componentes sin necesidad de recertificación",
+            "Redacté con el equipo de cumplimiento las secciones de hardware de los expedientes de certificación ATEX e IECEx",
+            "Especifiqué y cualifiqué una nueva familia de ADC en todo el rango de temperatura, con lo que la deriva de calibración se redujo a la mitad"
+          ]
+        },
+        {
+          "job_title": "Ingeniero Electrónico en Programa para Graduados",
+          "company_name": "Westbrook Defence Systems",
+          "location": "Bristol",
+          "start_date": "2016-09",
+          "end_date": "2018-01",
+          "description": "Programa para graduados de dos años en ingeniería de potencia, RF y pruebas.",
+          "highlights": [
+            "Diseñé una tarjeta de alimentación de 28 V a 5 V y 3,3 V para una unidad de pantalla de vehículo, cualificada según DEF STAN 61-5",
+            "Escribí pruebas de aceptación automatizadas para módulos de RF en un sistema PXI de National Instruments",
+            "Roté por el laboratorio de RF, caracterizando filtros y amplificadores con un analizador de redes vectorial",
+            "Revisé las primeras muestras de proveedores y redacté los informes de inspección para el equipo de calidad"
+          ]
+        },
+        {
+          "job_title": "Ingeniero en Prácticas Industriales",
+          "company_name": "Avonside Power Electronics",
+          "location": "Bath",
+          "start_date": "2014-07",
+          "end_date": "2015-08",
+          "description": "Un año en la industria con un fabricante de accionamientos de motor e inversores.",
+          "highlights": [
+            "Diseñé y construí un útil de pruebas de drivers de puerta que se usó en la línea de producción",
+            "Realicé pruebas térmicas en prototipos de inversores y redacté los informes de ensayo",
+            "Actualicé esquemáticos y listas de materiales para tres notificaciones de cambio de ingeniería"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Southampton",
+          "degree_name": "Máster de Ingeniería (MEng)",
+          "field_of_study": "Ingeniería Electrónica",
+          "start_date": "2012-09",
+          "end_date": "2016-06",
+          "gpa": "First Class Honours",
+          "description": "Acreditado por el IET. Asignaturas de electrónica analógica y de potencia, procesamiento digital de señales y diseño de RF. Proyecto final: un nodo sensor inalámbrico de bajo consumo con captación de energía, premiado como mejor proyecto de grupo de la promoción."
+        },
+        {
+          "institution_name": "Clifton Sixth Form College",
+          "degree_name": "A levels",
+          "field_of_study": "Matemáticas, Matemáticas Avanzadas, Física",
+          "start_date": "2010-09",
+          "end_date": "2012-06",
+          "gpa": "A*, A, A",
+          "description": "Proyecto ampliado sobre la construcción y prueba de un amplificador de audio de clase D."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Fuente de alimentación de laboratorio abierta de bajo ruido",
+          "role": "Proyecto personal",
+          "project_url": "",
+          "repository_url": "github.com/tadeyemi/lnps",
+          "start_date": "2023-01",
+          "end_date": "2023-09",
+          "description": "Fuente de sobremesa lineal de doble canal con preregulador conmutado y control por USB, publicada como hardware abierto.",
+          "technologies_used": [
+            "KiCad",
+            "LTspice",
+            "STM32",
+            "Python"
+          ],
+          "highlights": [
+            "Ruido de salida inferior a 50 uV RMS, medido y documentado con todos los datos de prueba",
+            "Construida y usada por más de 200 personas a partir de los archivos KiCad publicados"
+          ]
+        },
+        {
+          "project_name": "Gestión de baterías para una bicicleta de carga eléctrica",
+          "role": "Responsable voluntario de hardware",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2020-03",
+          "end_date": "2020-11",
+          "description": "Diseñé una placa BMS de 13 celdas con equilibrado de celdas y comunicación por CAN para un programa comunitario de bicicletas de carga en Bristol.",
+          "technologies_used": [
+            "Altium Designer",
+            "BQ76952",
+            "CAN"
+          ],
+          "highlights": []
+        }
+      ],
+      "skills": {
+        "summary_text": "Diseño a nivel de placa desde los requisitos hasta la producción, con la mayor parte de mi trabajo en analógica de bajo ruido, conversión de potencia y productos médicos regulados.",
+        "categorized": [
+          {
+            "category_name": "Herramientas de diseño",
+            "skill_list": [
+              "Altium Designer",
+              "KiCad",
+              "LTspice",
+              "Ansys SIwave",
+              "Altium 365",
+              "Jira"
+            ]
+          },
+          {
+            "category_name": "Diseño de circuitos",
+            "skill_list": [
+              "Etapas de entrada de señal mixta",
+              "Fuentes de alimentación conmutadas",
+              "Gestión de baterías",
+              "Layout de alta velocidad DDR y USB",
+              "Diseño de bajo consumo"
+            ]
+          },
+          {
+            "category_name": "Embebido y pruebas",
+            "skill_list": [
+              "Puesta en marcha de STM32 y nRF52",
+              "C",
+              "Automatización de pruebas en Python",
+              "JTAG and SWD"
+            ]
+          },
+          {
+            "category_name": "Laboratorio y medición",
+            "skill_list": [
+              "Osciloscopios",
+              "Analizadores de espectro y de redes",
+              "Sondas de campo cercano para EMC",
+              "Termografía",
+              "Analizadores de potencia"
+            ]
+          },
+          {
+            "category_name": "Normas",
+            "skill_list": [
+              "IEC 60601-1",
+              "IEC 61010-1",
+              "EN 61326 EMC",
+              "IPC-2221 and IPC-A-610",
+              "Controles de diseño ISO 13485"
+            ]
+          },
+          {
+            "category_name": "Fabricación",
+            "skill_list": [
+              "Revisiones de DFM y DFT",
+              "Traspaso a fabricantes por contrato",
+              "Inspección de primera muestra",
+              "Análisis de causa raíz (8D)"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Especialista IPC Certificado en IPC-A-610",
+          "issuing_organization": "IPC",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-05",
+          "expiration_date": "2026-05"
+        },
+        {
+          "name": "Miembro del IET (MIET)",
+          "issuing_organization": "Institution of Engineering and Technology",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-03",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Premio a la Excelencia en Ingeniería",
+          "awarding_body": "Halcyon Medical Devices",
+          "date_awarded": "2023-12",
+          "description": "Por superar la EMC a la primera con el monitor portátil."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Diseño para el cumplimiento de EMC a la primera en dispositivos médicos portátiles con batería",
+          "publisher_or_conference": "IET Electronics Letters",
+          "publication_date": "2024-06",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "UK Electronics Skills Foundation",
+          "role": "Embajador STEM",
+          "cause": "Educación",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Dirijo talleres de soldadura y circuitos para institutos del suroeste de Inglaterra, unos seis al año.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglés",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Yoruba",
+          "proficiency": "Fluido"
+        },
+        {
+          "language_name": "Francés",
+          "proficiency": "Intermedio (B1)"
+        }
+      ]
+    }
+  }
+}

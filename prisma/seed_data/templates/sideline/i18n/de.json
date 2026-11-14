@@ -1,0 +1,252 @@
+{
+  "description": "Ein energiegeladener einspaltiger Lebenslauf für Trainerinnen, Trainer, Personal Trainer und Fitness- und Sportpersonal: Der Name sitzt in einem dunklen, schräg gestellten Feld, jeder Abschnittstitel ist ein schräger orangefarbener Tag, und Daten stehen in schrägen Chips neben jeder Stelle.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Bartosz Wrona",
+        "target_job_title": "Kraft- und Konditionstrainer",
+        "email": "bartosz.wrona@email.com",
+        "phone": "+48 502 118 463",
+        "address": "Warsaw, Poland",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/bartosz-wrona-4c1a"
+          },
+          {
+            "key": "Instagram",
+            "value": "https://instagram.com/coachwrona"
+          }
+        ]
+      },
+      "summary": "Kraft- und Konditionstrainer mit neun Jahren Erfahrung im Volleyball, Fußball und Fitnessstudio, der derzeit die körperliche Vorbereitung eines Profi-Volleyballvereins in Warschau leitet. Ich baue einfache, progressive Programme, erfasse, was die Athletinnen und Athleten tatsächlich tun, und mir liegt vor allem daran, Spielerinnen und Spieler über eine ganze Saison fit, schnell und gesund zu halten.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Leiter Kraft und Kondition",
+          "company_name": "Stolica Volleyball Club",
+          "location": "Warsaw, Poland",
+          "start_date": "2022-07-01",
+          "end_date": "Present",
+          "description": "Leite die körperliche Vorbereitung für eine Gruppe aus Erster Mannschaft und Akademie mit 32 Spielern in der höchsten polnischen Volleyballliga.",
+          "highlights": [
+            "Verletzungen ohne Fremdeinwirkung über zwei Saisons um 38 % gesenkt, mit einem Belastungsmonitoring auf Basis von Sprungtests und Wellness-Werten",
+            "Die durchschnittliche Sprunghöhe der Ersten Mannschaft durch einen zwölfwöchigen Kraftblock um 6 cm gesteigert",
+            "Leite tägliche Einheiten im Kraftraum und in der Halle und beaufsichtige zwei Assistenztrainer und einen Physiotherapeuten",
+            "Plane Programme für die Saisonpause und die Rückkehr nach Verletzungen für jede Spielerin und jeden Spieler des Kaders"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Kraft- und Konditionstrainer",
+          "company_name": "Mokotów Athletic Academy",
+          "location": "Warsaw, Poland",
+          "start_date": "2019-08-05",
+          "end_date": "2022-06-24",
+          "description": "Trainierte Kraft, Schnelligkeit und Bewegung von 160 Spielern im Alter von 10 bis 19 Jahren an einer Fußballakademie für den Nachwuchs.",
+          "highlights": [
+            "Ein altersbasiertes Curriculum zur athletischen Entwicklung entworfen, das heute alle 12 Teams der Akademie nutzen",
+            "Die Oberschenkelverletzungen im U17-Team mit einem exzentrischen Kraftprogramm halbiert",
+            "Jeden Monat einen Testtag mit Sprint-, Sprung- und Beweglichkeitstests für jeden Spieler durchgeführt"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Personal Trainer",
+          "company_name": "FormaLab Fitness Club",
+          "location": "Warsaw, Poland",
+          "start_date": "2017-09-04",
+          "end_date": "2019-07-31",
+          "description": "Trainierte regelmäßige Einzel- und Kleingruppenkunden in einem gut besuchten Fitnessstudio in der Innenstadt.",
+          "highlights": [
+            "Meinen Kundenstamm innerhalb eines Jahres von 8 auf 30 ausgebaut, fast ausschließlich durch Empfehlungen",
+            "Einen Krafttrainingskurs für Einsteiger am Samstag gestartet, mit durchschnittlich 18 Teilnehmenden pro Einheit"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Józef Piłsudski University of Physical Education in Warsaw",
+          "degree_name": "Master",
+          "field_of_study": "Sporttraining",
+          "start_date": "2015-10-01",
+          "end_date": "2017-06-30",
+          "description": "Abschlussarbeit über Sprungtraining und Verletzungsrisiko bei jugendlichen Volleyballspielerinnen und -spielern."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Józef Piłsudski University of Physical Education in Warsaw",
+          "degree_name": "Bachelor",
+          "field_of_study": "Sportpädagogik",
+          "start_date": "2012-10-01",
+          "end_date": "2015-06-26"
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Season Load Dashboard",
+          "role": "Entwickler",
+          "start_date": "2023-08-01",
+          "end_date": "2024-01-31",
+          "description": "Ein einfaches Dashboard, das Sprungtests, Trainingsbelastung und Wellness-Werte zusammenführt, damit das Trainerteam müde Spielerinnen und Spieler vor Spielen erkennt.",
+          "technologies_used": [
+            "Google Sheets",
+            "Looker Studio",
+            "Apps Script",
+            "Sprungmatten-Tests"
+          ],
+          "highlights": [
+            "Von allen Trainern und dem Physiotherapeuten in jeder Trainingseinheit genutzt",
+            "14 Wochen mit hohem Risiko markiert, die rechtzeitig angepasst wurden, ohne eine Weichteilverletzung in einer davon"
+          ]
+        },
+        {
+          "id": "proj-2",
+          "project_name": "Summer Speed Camp",
+          "role": "Gründer und Cheftrainer",
+          "start_date": "2021-07-05",
+          "end_date": "Present",
+          "description": "Ein fünftägiges Camp für Schnelligkeit und Agilität für jugendliche Athletinnen und Athleten aus Vereinen der Umgebung, jedes Jahr im Juli.",
+          "technologies_used": [
+            "Sprintmechanik",
+            "Agilitätsübungen",
+            "Videoanalyse",
+            "Elternworkshops"
+          ],
+          "highlights": [
+            "Von 18 Athletinnen und Athleten 2021 auf 90 im Jahr 2025 gewachsen, jedes Jahr mit Warteliste",
+            "Die durchschnittliche Sprintzeit über 20 m verbesserte sich im Lauf der Woche um 0,12 Sekunden"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Praktischer Trainer, der Testdaten in einfache, gut aufgebaute Trainingspläne übersetzt, die Spielerinnen und Spieler gern befolgen.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Programmierung",
+            "skill_list": [
+              "Krafttrainingsplanung",
+              "Entwicklung von Kraft und Schnelligkeit",
+              "Periodisierung",
+              "Return-to-Play",
+              "Verletzungsprävention"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Athletenmonitoring",
+            "skill_list": [
+              "Spring- und Sprinttests",
+              "GPS-Belastungserfassung",
+              "Wellness-Umfragen",
+              "Bewegungsscreening",
+              "Datenreporting"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Tools",
+            "skill_list": [
+              "Catapult",
+              "Hudl Technique",
+              "TeamBuildr",
+              "Google Sheets",
+              "Looker Studio"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Training",
+            "skill_list": [
+              "Mannschaftseinheiten",
+              "Einzeltraining",
+              "Teamführung",
+              "Aufklärung der Athleten"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Certified Strength and Conditioning Specialist (CSCS)",
+          "issuing_organization": "National Strength and Conditioning Association",
+          "date_obtained": "2018-03-14"
+        },
+        {
+          "id": "cert-2",
+          "name": "Functional Movement Screen, Level 2",
+          "issuing_organization": "Functional Movement Systems",
+          "date_obtained": "2020-10-02"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Bestes Betreuerteam der Saison",
+          "awarding_body": "Stolica Volleyball Club",
+          "date_awarded": "2024-05-18",
+          "description": "Von Spielerinnen, Spielern und Trainern gewählt nach der Saison mit den wenigsten verletzungsbedingt verpassten Spielen der Vereinsgeschichte."
+        },
+        {
+          "id": "award-2",
+          "name": "Akademietrainer des Jahres",
+          "awarding_body": "Warsaw Youth Football Awards",
+          "date_awarded": "2021-11-27",
+          "description": "Ausgezeichnet für das Curriculum zur athletischen Entwicklung über alle Altersgruppen der Akademie."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Monitoring ohne Gadgets: einfache Belastungserfassung für Vereinstrainer",
+          "publisher_or_conference": "Polnische Konferenz für Kraft und Kondition 2025",
+          "publication_date": "2025-04-12",
+          "description": "Vortrag darüber, was eine Sprungmatte, ein Notizbuch und eine Umfrage mit fünf Fragen einer Mannschaft über Ermüdung verraten."
+        },
+        {
+          "id": "pub-2",
+          "title": "Warum junge Spielerinnen und Spieler weniger Spiele und mehr Kraft brauchen",
+          "publisher_or_conference": "Trener Siatkówki Magazine",
+          "publication_date": "2023-10-05",
+          "description": "Artikel über das Gleichgewicht zwischen Wettkampf und Krafttraining bei Spielerinnen und Spielern unter 17."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Fundacja Ruch na Pradze",
+          "role": "Ehrenamtlicher Jugendtrainer",
+          "cause": "Sport für alle Kinder",
+          "start_date": "2018-09-08",
+          "end_date": "Present",
+          "description": "Leite kostenlose wöchentliche Bewegungs- und Leichtathletikeinheiten für Kinder in einer Sporthalle der Gemeinde in Praga.",
+          "highlights": [
+            "Trainiere 45 Kinder im Alter von 8 bis 14 Jahren in drei wöchentlichen Gruppen",
+            "Sechs jugendliche Freiwillige darin geschult, das Aufwärmen zu leiten und eigene Einheiten zu halten"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Polnisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Englisch",
+          "proficiency": "Fließend (C1)"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Deutsch",
+          "proficiency": "Grundkenntnisse (A2)"
+        }
+      ]
+    }
+  }
+}

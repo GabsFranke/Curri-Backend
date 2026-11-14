@@ -1,0 +1,220 @@
+{
+  "description": "Para conservadores y personal de colecciones y exposiciones en museos, galerías y patrimonio. Cada página está enmarcada por un passe-partout color piedra con una fina línea de bisel, y cada puesto se lee como la cartela de una sala de exposición, en una sola columna tranquila.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Nadia Rahman",
+        "target_job_title": "Responsable de Colecciones y Exposiciones",
+        "email": "nadia.rahman@email.co.uk",
+        "phone": "07700 900 418",
+        "address": "London, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/nadia-rahman-heritage"
+          }
+        ]
+      },
+      "summary": "Responsable de colecciones y exposiciones con seis años de experiencia en museos municipales e independientes. Gestiono préstamos de entrada y salida, planifico y monto exposiciones temporales y mantengo precisos y consultables los registros de las colecciones. Disfruto trabajando con colectivos de la comunidad para devolver a la vista objetos almacenados, y busco un puesto de Conservadora Adjunta en una colección de historia social o artes decorativas.",
+      "experience": [
+        {
+          "job_title": "Responsable de Colecciones y Exposiciones",
+          "company_name": "Thameside Museum and Archive",
+          "location": "London",
+          "start_date": "2022-04",
+          "end_date": "present",
+          "description": "Responsable de préstamos, logística de exposiciones y documentación de colecciones de un museo de distrito con 38.000 objetos.",
+          "highlights": [
+            "Gestioné 46 préstamos de entrada y salida, dos de ellos a museos nacionales, con informes de estado, correos de transporte y documentación de indemnización",
+            "Entregué tres exposiciones temporales al año, desde la lista de objetos hasta el montaje, con presupuestos de hasta 35.000 libras",
+            "Reduje el atraso de documentación en 4200 registros del sistema de gestión de colecciones con un programa de catalogación con voluntarios",
+            "Comisarié junto con otros «Made on the River», una exposición comunitaria sobre los oficios de la ribera que recibió 21.000 visitantes",
+            "Redacté la primera política de préstamos del museo y la guía para prestadores, adoptadas por el patronato en 2023"
+          ]
+        },
+        {
+          "job_title": "Registradora Adjunta",
+          "company_name": "Holloway House Gallery",
+          "location": "London",
+          "start_date": "2020-01",
+          "end_date": "2022-03",
+          "description": "Apoyé a la registradora de una galería independiente con un intenso programa de exposiciones contemporáneas.",
+          "highlights": [
+            "Coordiné los calendarios de embalaje, transporte y montaje de 12 exposiciones con manipuladores de arte y prestadores",
+            "Mantuve los registros de control ambiental y de control de plagas de dos salas y del almacén",
+            "Preparé los formularios de entrada y salida de objetos conforme a los procedimientos Spectrum",
+            "Actualicé con el equipo de instalaciones el plan de emergencia y la lista de prioridades de rescate"
+          ]
+        },
+        {
+          "job_title": "Auxiliar de Colecciones (contrato temporal)",
+          "company_name": "Ashcombe Heritage Trust",
+          "location": "Kent",
+          "start_date": "2018-09",
+          "end_date": "2019-12",
+          "description": "Me incorporé a un proyecto de 18 meses para reubicar la colección de textil e indumentaria en un nuevo almacén.",
+          "highlights": [
+            "Embalé y trasladé más de 1100 textiles con restauradores, incluido el enrollado acolchado de textiles planos",
+            "Fotografié y registré cada objeto y añadí 900 imágenes al catálogo en línea"
+          ]
+        },
+        {
+          "job_title": "Auxiliar de Atención al Visitante y Educación",
+          "company_name": "Riverside Mill Museum",
+          "location": "Gravesend",
+          "start_date": "2017-06",
+          "end_date": "2018-08",
+          "description": "Puesto a tiempo parcial en atención al público y programas escolares compaginado con mi máster.",
+          "highlights": [
+            "Dirigí sesiones de manipulación de objetos para unos 40 grupos escolares por trimestre, vinculadas al currículo de historia de Key Stage 2",
+            "Hice visitas guiadas al público por la planta del molino y formé a seis nuevos guías voluntarios",
+            "Atendí la caja de la tienda y las admisiones con Gift Aid en los turnos de fin de semana"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Leicester",
+          "degree_name": "Máster",
+          "field_of_study": "Museología",
+          "start_date": "2017-09",
+          "end_date": "2018-09",
+          "gpa": "Distinction",
+          "description": "Trabajo final sobre la coproducción con colectivos comunitarios en museos municipales. Prácticas en el equipo de documentación de un servicio de museos del condado."
+        },
+        {
+          "institution_name": "University of York",
+          "degree_name": "Grado con honores",
+          "field_of_study": "Historia del Arte",
+          "start_date": "2014-09",
+          "end_date": "2017-06",
+          "gpa": "First Class",
+          "description": "Trabajo final sobre las plateras del York del siglo XVIII, a partir de la colección con punzones del Yorkshire Museum."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Made on the River",
+          "role": "Comisaria",
+          "project_url": "https://thamesidemuseum.org.uk/made-on-the-river",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-10",
+          "description": "Exposición comunitaria realizada con antiguos estibadores, constructores de barcos y sus familias, a partir de la colección sobre vida laboral del museo y de préstamos de vecinos.",
+          "technologies_used": [
+            "Historia oral",
+            "Coproducción",
+            "Interpretación",
+            "Accesibilidad"
+          ],
+          "highlights": [
+            "Dirigí ocho sesiones de manipulación de objetos e historia oral que dieron forma a las cartelas y los temas",
+            "Redacté la interpretación y una guía en letra grande con el panel de accesibilidad"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Colecciones",
+            "skill_list": [
+              "Spectrum 5.1",
+              "Préstamos e indemnización",
+              "Informes de estado de conservación",
+              "Manipulación de objetos",
+              "Conservación preventiva"
+            ]
+          },
+          {
+            "category_name": "Sistemas",
+            "skill_list": [
+              "Axiell Collections",
+              "Modes",
+              "eMuseum",
+              "Registradores Hanwell"
+            ]
+          },
+          {
+            "category_name": "Exposiciones",
+            "skill_list": [
+              "Planificación de proyectos",
+              "Presupuestos",
+              "Redacción de cartelas",
+              "Montaje y desmontaje"
+            ]
+          },
+          {
+            "category_name": "Participación",
+            "skill_list": [
+              "Coproducción",
+              "Historia oral",
+              "Sesiones escolares",
+              "Gestión de voluntariado"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Associateship de la Museums Association (AMA)",
+          "issuing_organization": "Museums Association",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-03",
+          "expiration_date": ""
+        },
+        {
+          "name": "Formación de Correo de Transporte para Préstamos de Museos",
+          "issuing_organization": "UK Registrars Group",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2021-05",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Premio a la Participación Comunitaria, preseleccionada",
+          "awarding_body": "London Museum Development",
+          "date_awarded": "2023-11",
+          "description": "Por «Made on the River», reconocida por su trabajo con antiguos trabajadores de la ribera."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Prestar a los vecinos: museos pequeños y préstamos comunitarios",
+          "publisher_or_conference": "Museum Practice",
+          "publication_date": "2024-06",
+          "url": "",
+          "description": "Artículo breve sobre acuerdos de préstamo simplificados para prestadores de la comunidad."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Brick Lane Oral History Project",
+          "role": "Entrevistadora Voluntaria",
+          "cause": "Patrimonio comunitario",
+          "start_date": "2019-03",
+          "end_date": "2021-12",
+          "description": "Grabé y resumí 30 entrevistas de historias de vida con personas mayores bengalíes para un archivo comunitario.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglés",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Bengalí",
+          "proficiency": "Fluido"
+        },
+        {
+          "language_name": "Francés",
+          "proficiency": "Intermedio"
+        }
+      ]
+    }
+  }
+}

@@ -136,7 +136,8 @@ function withoutPhoto(cv: unknown): unknown {
   return { ...cv, about_me: about };
 }
 
-function parseCv(
+/** A persona's CV checked as a persona's: the value, or the problems naming where. */
+export function parseCv(
   cv: unknown,
 ): { value: SamplePersonaCv } | { problems: string[] } {
   if (!isRecord(cv)) return { problems: ['cv must be an object.'] };

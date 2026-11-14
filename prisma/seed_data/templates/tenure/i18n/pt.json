@@ -1,0 +1,234 @@
+{
+  "description": "Para diretores, executivos de nível C e candidatos a conselhos: um CV serifado e calmo, cuja primeira página traz seu perfil e suas competências centrais ao lado de um índice colorido de todos os cargos que você ocupou, para que o leitor veja toda a sua carreira de relance antes dos detalhes.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Helen Marsh",
+        "target_job_title": "Diretora de Operações (COO)",
+        "email": "helen.marsh@email.com",
+        "phone": "+44 7700 900418",
+        "address": "Manchester, United Kingdom",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/helen-marsh-coo"
+          }
+        ]
+      },
+      "summary": "Diretora de operações com 24 anos em transporte e serviços públicos, atualmente à frente das operações de um grupo regional de trens e ônibus do FTSE 250 com 6.800 funcionários. Liderei duas reestruturações, uma integração pós-fusão e uma renovação de frota de £410 milhões, e integro o conselho de uma associação de habitação. Conhecida por números claros, equipes estáveis e conselhos que nunca são pegos de surpresa.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Diretora de Operações (COO)",
+          "company_name": "Northway Transport Group plc",
+          "location": "Manchester",
+          "start_date": "2020-03-02",
+          "end_date": "Present",
+          "description": "Operadora de trens e ônibus do FTSE 250, receita de £1,3 bilhão, 6.800 funcionários no Noroeste e em Yorkshire. Reporto ao CEO; integro o comitê executivo.",
+          "highlights": [
+            "Elevei a pontualidade de 84% para 91% em três anos, reconstruindo horários e escalas das garagens",
+            "Liderei a renovação da frota de ônibus elétricos, de £410 milhões, no prazo e £18 milhões abaixo do orçamento",
+            "Reduzi em um terço os dias de trabalho perdidos por doença com um novo serviço de saúde ocupacional",
+            "Apresento o relatório de operações e segurança ao conselho e ao seu comitê de segurança a cada trimestre"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Diretora-Geral, Divisão de Ônibus",
+          "company_name": "Northway Transport Group plc",
+          "location": "Leeds",
+          "start_date": "2016-01-04",
+          "end_date": "2020-02-28",
+          "description": "Divisão com receita de £520 milhões e 3.900 funcionários, gerida como centro de lucro próprio.",
+          "highlights": [
+            "Devolvi a divisão ao lucro em 18 meses, de um prejuízo de £14 milhões a um lucro operacional de £22 milhões",
+            "Integrei duas operadoras adquiridas, fechando quatro garagens sem um único dia de greve",
+            "Abri a primeira academia de aprendizes do grupo, que hoje forma 120 motoristas e engenheiros por ano",
+            "Renegociei onze contratos licitados por autoridades locais, acrescentando £9 milhões por ano em margem"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Diretora de Operações",
+          "company_name": "Pennine Water Services",
+          "location": "Bradford",
+          "start_date": "2010-06-01",
+          "end_date": "2015-12-18",
+          "description": "Companhia regional de água e esgoto que atende 1,9 milhão de clientes.",
+          "highlights": [
+            "Conduzi as operações de campo, 1.200 funcionários e um orçamento anual de £160 milhões",
+            "Levei o vazamento ao menor nível já registrado e cumpri todas as metas da Ofwat por cinco anos",
+            "Passei 400 funcionários de campo para agendamento móvel de serviços, elevando em 22% os serviços por turno",
+            "Presidi a equipe de resposta a incidentes durante as enchentes do Calder em 2014, mantendo o abastecimento de todos os hospitais",
+            "Levei as reclamações de clientes do pior quartil do setor ao melhor em quatro anos"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Chefe de Desempenho da Rede",
+          "company_name": "Pennine Water Services",
+          "location": "Bradford",
+          "start_date": "2005-09-05",
+          "end_date": "2010-05-28",
+          "description": "Operações de rede para 7.000 km de adutoras em West Yorkshire.",
+          "highlights": [
+            "Montei a primeira sala de controle de rede da empresa, reduzindo em 40% o tempo de resposta a rompimentos",
+            "Introduzi o gerenciamento de pressão em 60 zonas, economizando 18 milhões de litros por dia",
+            "Ampliei a equipe de vazamentos de 12 para 45 pessoas e formei seus primeiros analistas de rede"
+          ]
+        },
+        {
+          "id": "exp-5",
+          "job_title": "De Engenheira Trainee a Gerente de Área",
+          "company_name": "Midland Power Networks",
+          "location": "Nottingham",
+          "start_date": "2001-09-03",
+          "end_date": "2005-08-26",
+          "description": "Rede regional de distribuição de energia elétrica, programa de trainees.",
+          "highlights": [
+            "Passei de engenheira trainee a gerente de área para 240.000 clientes em quatro anos",
+            "Entreguei um programa de modernização de subestações de £12 milhões como engenheira de projeto",
+            "Liderei a resposta da área às tempestades de inverno de 2004, restabelecendo o fornecimento a 30.000 residências em 48 horas"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Manchester Business School",
+          "degree_name": "MBA Executivo",
+          "field_of_study": "Estratégia e Liderança",
+          "start_date": "2012-09-01",
+          "end_date": "2014-07-01",
+          "gpa": "Distinction",
+          "description": "Dissertação sobre como conduzir serviços críticos para a segurança em meio a mudanças organizacionais."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "University of Sheffield",
+          "degree_name": "Mestrado Integrado (MEng)",
+          "field_of_study": "Engenharia Civil",
+          "start_date": "1997-09-01",
+          "end_date": "2001-06-01",
+          "gpa": "First Class Honours",
+          "description": "Ano na indústria em uma companhia regional de água; prêmio de melhor projeto de design do último ano."
+        },
+        {
+          "id": "edu-3",
+          "institution_name": "Institute of Directors",
+          "degree_name": "Diploma em Direção de Empresas",
+          "field_of_study": "Governança de Conselhos",
+          "start_date": "2021-01-11",
+          "end_date": "2022-06-30",
+          "description": "Estratégia de conselho, finanças para diretores e o papel do presidente; levou ao status de Chartered Director."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Programa de Frota Zero Emissão",
+          "role": "Patrocinadora Executiva",
+          "start_date": "2021-01-04",
+          "end_date": "2024-06-28",
+          "description": "Substituição de 640 ônibus a diesel por veículos elétricos e conversão de nove garagens, com financiamento parcial do Department for Transport.",
+          "technologies_used": [
+            "Ônibus elétricos a bateria",
+            "Recarga nas garagens",
+            "Conexão à rede"
+          ],
+          "highlights": [
+            "Obtive £96 milhões em financiamento do governo junto à autoridade combinada"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Líder de operações e transformação em negócios regulados e intensivos em ativos.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Liderança",
+            "skill_list": [
+              "Responsabilidade por resultados (P&L)",
+              "Reestruturação",
+              "Integração pós-fusão",
+              "Relações com sindicatos"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Governança",
+            "skill_list": [
+              "Relatórios ao conselho",
+              "Garantia de segurança",
+              "Relações regulatórias",
+              "Risco"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Operações",
+            "skill_list": [
+              "Programas de capital",
+              "Frota e ativos",
+              "Planejamento da força de trabalho"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Chartered Director",
+          "issuing_organization": "Institute of Directors",
+          "credential_id": "CDir 20417",
+          "date_obtained": "2022-11-15"
+        },
+        {
+          "id": "cert-2",
+          "name": "Chartered Engineer (CEng)",
+          "issuing_organization": "Institution of Civil Engineers",
+          "date_obtained": "2006-04-10"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Líder de Transportes do Ano",
+          "awarding_body": "UK Bus Awards",
+          "date_awarded": "2023-11-21"
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "O que os conselhos devem perguntar sobre a cultura de segurança",
+          "publisher_or_conference": "Revista Director",
+          "publication_date": "2024-03-01"
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Irwell Valley Homes",
+          "role": "Conselheira Não Executiva e Presidente do Comitê de Auditoria e Risco",
+          "cause": "Habitação social",
+          "start_date": "2021-07-01",
+          "end_date": "Present",
+          "description": "Conselho de uma associação de habitação com 9.000 moradias; presidente do comitê de auditoria e risco desde 2023."
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Inglês",
+          "proficiency": "Nativo"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Francês",
+          "proficiency": "Proficiência Profissional"
+        }
+      ]
+    }
+  }
+}

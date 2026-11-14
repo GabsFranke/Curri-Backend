@@ -14,10 +14,13 @@ import {
   STORAGE_SERVICE,
   type StorageService,
 } from '../storage/storage.service.interface';
+import { SITE_LANGUAGES, type SiteLanguage } from '../users/site-languages';
 import {
   blogImageUrl,
   blogPostUrl,
+  blogTranslationUrl,
   rewriteBlogImageRefs,
+  servedBlogImageRefs,
 } from './blog-markdown.util';
 import {
   BLOG_IMAGE_CONTENT_TYPES,
@@ -28,7 +31,10 @@ import {
   type BlogPostList,
   type BlogPostSummary,
   type CreateBlogPostDto,
+  type MissingBlogTranslations,
   type PublishedBlogPost,
+  type PublishedBlogTranslation,
+  type PutBlogTranslationDto,
 } from './dto/blog.dto';
 
 /**
@@ -37,7 +43,13 @@ import {
  */
 export const BLOG_IMAGE_CACHE_CONTROL = 'public, max-age=3600';
 
-/** The columns of a post the list and the post's head need. */
+/** The language posts are published in; the others translate them. */
+const ORIGINAL_LANGUAGE: SiteLanguage = 'en';
+
+/**
+ * The columns of a post the list and the post's head need. A translation
+ * has no images and no cover of its own: it shows its original's.
+ */
 const SUMMARY_SELECT = {
   slug: true,
   title: true,
@@ -47,6 +59,12 @@ const SUMMARY_SELECT = {
   published_at: true,
   updated_at: true,
   images: { select: { file_name: true, alt: true } },
+  original: {
+    select: {
+      cover_image_file: true,
+      images: { select: { file_name: true, alt: true } },
+    },
+  },
 } as const satisfies Prisma.BlogPostSelect;
 
 type SummaryRow = Prisma.BlogPostGetPayload<{ select: typeof SUMMARY_SELECT }>;
@@ -132,14 +150,22 @@ export class BlogService {
     private readonly logger: LoggerService,
   ) {}
 
-  /** One page of the posts, or of those matching every search word. */
+  /**
+   * One page of the posts in `language`, or of those matching every search
+   * word, with the languages each slug exists in and the languages that
+   * have posts.
+   */
   async list(
     page: number,
     pageSize: number,
     words: string[] = [],
+    language: SiteLanguage = ORIGINAL_LANGUAGE,
   ): Promise<BlogPostList> {
-    const where = words.length > 0 ? searchWhere(words) : {};
-    const [posts, total] = await Promise.all([
+    const where = {
+      language,
+      ...(words.length > 0 ? searchWhere(words) : {}),
+    };
+    const [posts, total, languagesWithPosts] = await Promise.all([
       this.prisma.blogPost.findMany({
         where,
         select: SUMMARY_SELECT,
@@ -148,13 +174,34 @@ export class BlogService {
         take: pageSize,
       }),
       this.prisma.blogPost.count({ where }),
+      this.prisma.blogPost.findMany({
+        select: { language: true },
+        distinct: ['language'],
+      }),
     ]);
-    return { items: posts.map(toSummary), page, pageSize, total };
+    const languagesBySlug = await this.languagesBySlug(
+      posts.map((post) => post.slug),
+    );
+    return {
+      items: posts.map((post) =>
+        toSummary(post, languagesBySlug.get(post.slug) ?? [language]),
+      ),
+      page,
+      pageSize,
+      total,
+      languagesWithPosts: sortLanguages(
+        languagesWithPosts.map((row) => row.language),
+      ),
+    };
   }
 
-  async get(slug: string): Promise<BlogPostDetail> {
+  /** The `language` version of a post, 404 when it does not exist. */
+  async get(
+    slug: string,
+    language: SiteLanguage = ORIGINAL_LANGUAGE,
+  ): Promise<BlogPostDetail> {
     const post = await this.prisma.blogPost.findUnique({
-      where: { slug },
+      where: { slug_language: { slug, language } },
       select: {
         ...SUMMARY_SELECT,
         id: true,
@@ -163,15 +210,30 @@ export class BlogService {
           select: { file_name: true, alt: true, width: true, height: true },
           orderBy: { file_name: 'asc' },
         },
+        original: {
+          select: {
+            cover_image_file: true,
+            images: {
+              select: {
+                file_name: true,
+                alt: true,
+                width: true,
+                height: true,
+              },
+              orderBy: { file_name: 'asc' },
+            },
+          },
+        },
       },
     });
     if (!post) {
       throw postNotFound(slug);
     }
     const at = post.published_at;
-    const [previous, next] = await Promise.all([
+    const [previous, next, languagesBySlug] = await Promise.all([
       this.prisma.blogPost.findFirst({
         where: {
+          language,
           OR: [
             { published_at: { lt: at } },
             { published_at: at, id: { lt: post.id } },
@@ -182,6 +244,7 @@ export class BlogService {
       }),
       this.prisma.blogPost.findFirst({
         where: {
+          language,
           OR: [
             { published_at: { gt: at } },
             { published_at: at, id: { gt: post.id } },
@@ -190,11 +253,13 @@ export class BlogService {
         orderBy: [{ published_at: 'asc' }, { id: 'asc' }],
         select: { slug: true, title: true },
       }),
+      this.languagesBySlug([slug]),
     ]);
+    const images = (post.original ?? post).images;
     return {
-      ...toSummary(post),
+      ...toSummary(post, languagesBySlug.get(slug) ?? [language]),
       bodyMarkdown: post.body_markdown,
-      images: post.images.map((image) => ({
+      images: images.map((image) => ({
         url: blogImageUrl(post.slug, image.file_name),
         alt: image.alt,
         width: image.width,
@@ -205,6 +270,23 @@ export class BlogService {
     };
   }
 
+  /** For each slug, the languages it exists in, `en` first. */
+  private async languagesBySlug(
+    slugs: string[],
+  ): Promise<Map<string, SiteLanguage[]>> {
+    const rows = await this.prisma.blogPost.findMany({
+      where: { slug: { in: slugs } },
+      select: { slug: true, language: true },
+    });
+    const bySlug = new Map<string, string[]>();
+    for (const { slug, language } of rows) {
+      bySlug.set(slug, [...(bySlug.get(slug) ?? []), language]);
+    }
+    return new Map(
+      [...bySlug].map(([slug, languages]) => [slug, sortLanguages(languages)]),
+    );
+  }
+
   /**
    * The absolute URL an image redirects to. Local storage gives a relative
    * `/static/...` URL, which is put under `BACKEND_URL`; signed cloud URLs
@@ -212,7 +294,7 @@ export class BlogService {
    */
   async imageLocation(slug: string, file: string): Promise<string> {
     const image = await this.prisma.blogImage.findFirst({
-      where: { file_name: file, post: { slug } },
+      where: { file_name: file, post: { slug, language: ORIGINAL_LANGUAGE } },
       select: { storage_key: true },
     });
     if (!image) {
@@ -243,7 +325,9 @@ export class BlogService {
     const { images, markdown } = this.checkPost(post, files);
 
     const existing = await this.prisma.blogPost.findUnique({
-      where: { slug: post.slug },
+      where: {
+        slug_language: { slug: post.slug, language: ORIGINAL_LANGUAGE },
+      },
       select: { id: true },
     });
     if (existing) {
@@ -312,7 +396,7 @@ export class BlogService {
     const { images, markdown } = this.checkPost(post, files);
 
     const existing = await this.prisma.blogPost.findUnique({
-      where: { slug },
+      where: { slug_language: { slug, language: ORIGINAL_LANGUAGE } },
       select: { id: true },
     });
     if (!existing) {
@@ -359,10 +443,13 @@ export class BlogService {
     return { slug, url: blogPostUrl(slug) };
   }
 
-  /** Deletes a post, its image rows (cascade) and then its stored files. */
+  /**
+   * Deletes a post, its translations and image rows (cascade) and then its
+   * stored files.
+   */
   async remove(slug: string): Promise<void> {
     const post = await this.prisma.blogPost.findUnique({
-      where: { slug },
+      where: { slug_language: { slug, language: ORIGINAL_LANGUAGE } },
       select: { id: true, images: { select: { storage_key: true } } },
     });
     if (!post) {
@@ -381,6 +468,108 @@ export class BlogService {
       slug,
     );
     this.logger.log(`Deleted blog post ${slug}`);
+  }
+
+  /**
+   * Creates or replaces the `language` version of the English post `slug`.
+   * It has no images: its body links to the original's, checked as an
+   * original's body is against its images, and it shows the original's cover
+   * and `published_at`. The original is not touched.
+   */
+  async putTranslation(
+    slug: string,
+    language: string,
+    translation: PutBlogTranslationDto,
+  ): Promise<PublishedBlogTranslation> {
+    const target = translationLanguage(language);
+    const original = await this.prisma.blogPost.findUnique({
+      where: { slug_language: { slug, language: ORIGINAL_LANGUAGE } },
+      select: {
+        id: true,
+        published_at: true,
+        images: { select: { file_name: true } },
+      },
+    });
+    if (!original) {
+      throw postNotFound(slug);
+    }
+
+    const body = rewriteBlogImageRefs(translation.body_markdown, slug);
+    if (body.unresolved.length > 0) {
+      throw new BadRequestException(
+        `body_markdown links to images it cannot serve: ${body.unresolved.join(', ')}. Reference each image as images/<file> or /blog/images/${slug}/<file>, with <file> one of the original's images`,
+      );
+    }
+    const served = new Set(original.images.map((image) => image.file_name));
+    const unlisted = servedBlogImageRefs(body.markdown)
+      .filter((ref) => ref.slug !== slug || !served.has(ref.file))
+      .map((ref) => `${ref.slug}/${ref.file}`);
+    if (unlisted.length > 0) {
+      throw new BadRequestException(
+        `body_markdown references images not in the original's images: ${unlisted.join(', ')}`,
+      );
+    }
+
+    const fields = {
+      title: translation.title,
+      description: translation.description,
+      excerpt: translation.excerpt,
+      body_markdown: body.markdown,
+    };
+    try {
+      await this.prisma.blogPost.upsert({
+        where: { slug_language: { slug, language: target } },
+        create: {
+          ...fields,
+          slug,
+          language: target,
+          original_id: original.id,
+          published_at: original.published_at,
+        },
+        update: fields,
+      });
+    } catch (error) {
+      // The foreign key to the original fails when it was deleted meanwhile.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2003'
+      ) {
+        throw postNotFound(slug);
+      }
+      throw error;
+    }
+    this.logger.log(`Published the ${target} translation of blog post ${slug}`);
+    return { slug, language: target, url: blogTranslationUrl(slug, target) };
+  }
+
+  /** Deletes the `language` version of a post; the original stays. */
+  async removeTranslation(slug: string, language: string): Promise<void> {
+    const target = translationLanguage(language);
+    const { count } = await this.prisma.blogPost.deleteMany({
+      where: { slug, language: target },
+    });
+    if (count === 0) {
+      throw new NotFoundException(
+        `Blog post ${slug} has no ${target} translation`,
+      );
+    }
+    this.logger.log(`Deleted the ${target} translation of blog post ${slug}`);
+  }
+
+  /** Every English post missing a translation, newest first, with those languages. */
+  async missingTranslations(): Promise<MissingBlogTranslations[]> {
+    const originals = await this.prisma.blogPost.findMany({
+      where: { language: ORIGINAL_LANGUAGE },
+      orderBy: NEWEST_FIRST,
+      select: { slug: true, translations: { select: { language: true } } },
+    });
+    return originals.flatMap(({ slug, translations }) => {
+      const have = new Set(translations.map((row) => row.language));
+      const missing = SITE_LANGUAGES.filter(
+        (language) => language !== ORIGINAL_LANGUAGE && !have.has(language),
+      );
+      return missing.length > 0 ? [{ slug, missing }] : [];
+    });
   }
 
   /**
@@ -525,8 +714,29 @@ export class BlogService {
 const duplicateSlug = (slug: string) =>
   new ConflictException(`A blog post with slug ${slug} already exists`);
 
-function toSummary(post: SummaryRow): BlogPostSummary {
-  const cover = post.cover_image_file;
+/** The site languages in `languages`, in SITE_LANGUAGES order (`en` first). */
+function sortLanguages(languages: string[]): SiteLanguage[] {
+  return SITE_LANGUAGES.filter((language) => languages.includes(language));
+}
+
+/** A language a post can be translated into: a site language but English. */
+function translationLanguage(language: string): SiteLanguage {
+  const found = SITE_LANGUAGES.find((site) => site === language);
+  if (found === undefined || found === ORIGINAL_LANGUAGE) {
+    throw new BadRequestException(
+      `language must be one of ${SITE_LANGUAGES.filter((site) => site !== ORIGINAL_LANGUAGE).join(', ')}`,
+    );
+  }
+  return found;
+}
+
+function toSummary(
+  post: SummaryRow,
+  languages: SiteLanguage[],
+): BlogPostSummary {
+  // A translation shows its original's cover.
+  const source = post.original ?? post;
+  const cover = source.cover_image_file;
   return {
     slug: post.slug,
     title: post.title,
@@ -534,8 +744,9 @@ function toSummary(post: SummaryRow): BlogPostSummary {
     excerpt: post.excerpt,
     coverImageUrl: cover ? blogImageUrl(post.slug, cover) : null,
     coverImageAlt:
-      post.images.find((image) => image.file_name === cover)?.alt ?? null,
+      source.images.find((image) => image.file_name === cover)?.alt ?? null,
     publishedAt: post.published_at.toISOString(),
     updatedAt: post.updated_at.toISOString(),
+    languages,
   };
 }

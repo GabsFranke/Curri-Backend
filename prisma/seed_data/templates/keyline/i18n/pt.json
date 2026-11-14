@@ -1,0 +1,236 @@
+{
+  "description": "Um currículo simples, seguro para ATS, no formato combinado canadense, para contadores e outros profissionais que se candidatam por portais online: seu resumo e suas principais habilidades ficam em um painel colorido sob o nome, e cada linha da página parte da mesma borda esquerda.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Joaquin Dela Cruz, CPA",
+        "target_job_title": "Contador Sênior, Relatórios Financeiros",
+        "email": "joaquin.delacruz@email.com",
+        "phone": "+1 403 555 0186",
+        "address": "Calgary, AB",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/joaquin-delacruz-cpa"
+          }
+        ]
+      },
+      "summary": "CPA com nove anos em relatórios financeiros e auditoria, três deles no Canadá. Lidera o fechamento mensal e os relatórios IFRS de um grupo de serviços de energia de médio porte e traz formação em auditoria Big Four de uma firma-membro no exterior. Conhecido por encurtar ciclos de fechamento, organizar conciliações e explicar os números de forma simples para gerentes de operações.",
+      "experience": [
+        {
+          "job_title": "Contador Sênior, Relatórios Financeiros",
+          "company_name": "Ridgeback Energy Services Ltd.",
+          "location": "Calgary, AB",
+          "start_date": "2023-04",
+          "end_date": "present",
+          "description": "Responsável pelo fechamento mensal e pelos relatórios IFRS trimestrais de quatro entidades operacionais com receita combinada de $310 milhões.",
+          "highlights": [
+            "Reduzi o fechamento mensal de 9 para 6 dias úteis ao reconstruir o calendário de fechamento e automatizar 40 lançamentos contábeis recorrentes",
+            "Preparei as demonstrações financeiras consolidadas e as notas para a auditoria anual, encerrando sem ajustes por dois anos seguidos",
+            "Liderei a revisão do IFRS 16 em 120 contratos de arrendamento de equipamentos e imóveis",
+            "Criei os comentários trimestrais de variação que o CFO hoje apresenta ao conselho",
+            "Introduzi revisões das conciliações do balanço no BlackLine, elevando a aprovação no prazo de 70% para 98%",
+            "Oriento dois contadores assistentes nos módulos do CPA PEP"
+          ]
+        },
+        {
+          "job_title": "Contador Assistente",
+          "company_name": "Prairie Ag Cooperative",
+          "location": "Red Deer, AB",
+          "start_date": "2021-09",
+          "end_date": "2023-03",
+          "description": "Primeiro cargo no Canadá: razão geral, conciliações e declarações de GST para uma cooperativa de insumos agrícolas.",
+          "highlights": [
+            "Zerei um acúmulo de 14 meses de saldos intercompany não conciliados no valor de $2,1 milhões",
+            "Entreguei as declarações mensais de GST/HST e apoiei a primeira revisão da CRA sem nenhuma reavaliação",
+            "Criei um modelo de custeio de estoques em Excel e Power Query adotado pelas seis filiais",
+            "Preparei os papéis de trabalho de fim de ano para os auditores externos, reduzindo à metade os pedidos deles",
+            "Treinei gerentes de filiais nas regras de classificação de pedidos de compra e despesas"
+          ]
+        },
+        {
+          "job_title": "Auditor Sênior (equivalente a Senior Associate, Assurance)",
+          "company_name": "Overseas member firm of a Big Four network",
+          "location": "Manila, Philippines",
+          "start_date": "2019-01",
+          "end_date": "2021-06",
+          "description": "Auditorias de relatórios societários e de grupo sob IFRS para clientes de manufatura, varejo e energia.",
+          "highlights": [
+            "Conduzi o trabalho de campo de equipes de auditoria de até seis pessoas em clientes com receita de até $800 milhões",
+            "Testei controles internos sobre receita e estoques de duas subsidiárias listadas nos EUA (SOX 404)",
+            "Liderei a auditoria do primeiro ano de um cliente regional de energia, incluindo a revisão dos saldos de abertura",
+            "Redigi cartas de recomendação à administração que levaram três clientes a redesenhar seus procedimentos de contagem de estoque",
+            "Revisei o trabalho dos assistentes e treinei novos contratados no software de auditoria da firma"
+          ]
+        },
+        {
+          "job_title": "Auditor Assistente (equivalente a Staff Accountant, Assurance)",
+          "company_name": "Overseas member firm of a Big Four network",
+          "location": "Manila, Philippines",
+          "start_date": "2016-06",
+          "end_date": "2018-12",
+          "description": "Testes substantivos e papéis de trabalho em auditorias de fim de ano de empresas fechadas e abertas.",
+          "highlights": [
+            "Testei receita, contas a receber e ativo imobilizado de clientes de bens de consumo e de utilities",
+            "Preparei confirmações de bancos, dívidas e recebíveis de até 30 entidades em cada temporada de pico",
+            "Documentei walkthroughs de processos dos ciclos de receita e folha de pagamento",
+            "Promovido a sênior um ano antes do caminho habitual"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "CPA Western School of Business",
+          "degree_name": "Contador Público Profissional (CPA)",
+          "field_of_study": "Professional Education Program",
+          "start_date": "2021-09",
+          "end_date": "2023-11",
+          "gpa": "",
+          "description": "Módulos obrigatórios e optativos de relatórios financeiros e asseguração, seguidos do Common Final Examination. Admitido no CPA Alberta em 2024 após a avaliação de credenciais da formação e da experiência no exterior."
+        },
+        {
+          "institution_name": "Bow Valley College",
+          "degree_name": "Certificado",
+          "field_of_study": "Contabilidade e Folha de Pagamento no Canadá para Profissionais Formados no Exterior",
+          "start_date": "2021-01",
+          "end_date": "2021-08",
+          "gpa": "",
+          "description": "Programa de transição que cobre tributação canadense, folha de pagamento, ASPE e práticas de trabalho, com um estágio de dez semanas em uma firma de auditoria independente."
+        },
+        {
+          "institution_name": "University of Santo Tomas",
+          "degree_name": "Bacharelado em Ciências",
+          "field_of_study": "Contabilidade",
+          "start_date": "2011-06",
+          "end_date": "2015-04",
+          "gpa": "",
+          "description": "Avaliado pela World Education Services como equivalente a um bacharelado canadense de quatro anos."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Automação do fechamento em Excel e Power BI",
+          "role": "Líder do projeto",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2024-01",
+          "end_date": "2024-06",
+          "description": "Substituí cronogramas manuais de provisões e despesas antecipadas por planilhas vinculadas e um painel de fechamento em Power BI.",
+          "technologies_used": [
+            "Excel",
+            "Power Query",
+            "Power BI",
+            "Sage Intacct"
+          ],
+          "highlights": [
+            "Economizou cerca de 30 horas de trabalho manual por mês"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Forte em relatórios IFRS e processos de fechamento, com experiência prática em auditoria dos dois lados da mesa.",
+        "categorized": [
+          {
+            "category_name": "Relatórios e normas",
+            "skill_list": [
+              "IFRS",
+              "ASPE",
+              "Consolidações",
+              "Fechamento mensal",
+              "Conciliações contábeis",
+              "Apoio à auditoria"
+            ]
+          },
+          {
+            "category_name": "Tributos e conformidade",
+            "skill_list": [
+              "Declarações GST/HST",
+              "Apoio ao T2",
+              "Controles internos",
+              "Testes SOX 404"
+            ]
+          },
+          {
+            "category_name": "Sistemas",
+            "skill_list": [
+              "Sage Intacct",
+              "SAP S/4HANA",
+              "Excel (Power Query, XLOOKUP)",
+              "Power BI",
+              "CaseWare"
+            ]
+          },
+          {
+            "category_name": "Análise",
+            "skill_list": [
+              "Análise de variações",
+              "Apoio a orçamento e projeções",
+              "Modelagem de fluxo de caixa",
+              "Relatórios gerenciais"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Chartered Professional Accountant (CPA)",
+          "issuing_organization": "CPA Alberta",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-02",
+          "expiration_date": ""
+        },
+        {
+          "name": "Certified Public Accountant (Philippines)",
+          "issuing_organization": "Professional Regulation Commission",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2015-10",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Prêmio da Equipe de Finanças",
+          "awarding_body": "Ridgeback Energy Services Ltd.",
+          "date_awarded": "2024-12",
+          "description": "Pelo fechamento mais curto e uma primeira auditoria sem ressalvas."
+        }
+      ],
+      "publications": [
+        {
+          "title": "O que contadores recém-chegados devem saber sobre o primeiro fechamento no Canadá",
+          "publisher_or_conference": "Blog dos membros do CPA Alberta",
+          "publication_date": "2025-03",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Community Volunteer Income Tax Program",
+          "role": "Voluntário na Declaração de Imposto de Renda",
+          "cause": "Educação financeira",
+          "start_date": "2022-02",
+          "end_date": "present",
+          "description": "Preparo declarações de imposto de renda gratuitas para famílias recém-chegadas e de baixa renda a cada primavera, cerca de 40 por temporada.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglês",
+          "proficiency": "Fluente"
+        },
+        {
+          "language_name": "Filipino (tagalo)",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Francês",
+          "proficiency": "Básico"
+        }
+      ]
+    }
+  }
+}

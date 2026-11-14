@@ -1,0 +1,269 @@
+{
+  "description": "Para fisioterapeutas e profissionais de reabilitação na Espanha, onde a foto é costume. Um retrato em quarto de círculo ocupa o canto superior dentro de uma escala de goniômetro, e o nome, os contatos e o perfil acompanham a curva do arco antes de uma única coluna clara de experiência e cursos.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Lucía Navarro Gil",
+        "target_job_title": "Fisioterapeuta, Reabilitação Musculoesquelética e Esportiva",
+        "email": "lucia.navarro.fisio@email.com",
+        "phone": "+34 662 481 309",
+        "address": "Valencia, Spain",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/lucia-navarro-fisio"
+          }
+        ]
+      },
+      "summary": "Fisioterapeuta registrada com nove anos de reabilitação musculoesquelética e esportiva em Valência, hoje à frente do programa de joelho e ombro em uma clínica particular. Combino terapia manual e agulhamento seco com exercício progressivo, meço a evolução de cada paciente e gosto de ensinar estudantes e colegas mais novos. Busco uma posição clínica sênior em uma equipe multidisciplinar de medicina esportiva.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Fisioterapeuta Sênior, Programa de Joelho e Ombro",
+          "company_name": "Clínica Turia Fisioterapia y Deporte",
+          "location": "Valencia",
+          "start_date": "2021-02-01",
+          "end_date": "Present",
+          "description": "Lidero uma equipe de quatro fisioterapeutas em uma clínica particular que atende cerca de 1.400 pacientes por ano, a maioria em pós-operatório e com lesões esportivas.",
+          "highlights": [
+            "Criei um protocolo de 12 semanas de retorno ao esporte após reconstrução do LCA, com testes de força e de salto em marcos fixos",
+            "Reduzi a duração média do tratamento da capsulite adesiva de 22 para 15 sessões, passando a usar exercício graduado e programas domiciliares",
+            "Oriento de oito a dez estudantes por ano do último ano da Universitat de València em estágio clínico",
+            "Introduzi escalas de resultado (KOOS, QuickDASH) para todo paciente novo, hoje revisadas em uma reunião mensal da equipe"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Fisioterapeuta",
+          "company_name": "Mutua Levante Salud Laboral",
+          "location": "Valencia",
+          "start_date": "2017-09-04",
+          "end_date": "2021-01-29",
+          "description": "Tratei lesões de trabalho para uma seguradora de saúde ocupacional, de lombalgia aguda à reabilitação após cirurgias de mão e punho.",
+          "highlights": [
+            "Conduzi um programa em grupo de escola de postura para 300 trabalhadores por ano, com retorno ao trabalho 18% mais rápido do que no tratamento individual",
+            "Trabalhei com médicos do trabalho e gestores de casos para planejar o retorno gradual às atividades",
+            "Escrevi o protocolo da clínica para reabilitação após liberação do túnel do carpo, adotado em outros três centros"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Fisioterapeuta de Clube (meio período)",
+          "company_name": "Club Atletisme Ciutat de València",
+          "location": "Valencia",
+          "start_date": "2016-01-11",
+          "end_date": "2019-06-28",
+          "description": "Cobri treinos e competições de 120 atletas de atletismo, de juniores ao nível nacional.",
+          "highlights": [
+            "Avaliei todos os atletas antes da temporada e elaborei planos individuais de prevenção de lesões"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Fisioterapeuta (contratos temporários)",
+          "company_name": "Hospital Universitari i Politècnic La Fe",
+          "location": "Valencia",
+          "start_date": "2015-09-01",
+          "end_date": "2017-08-31",
+          "description": "Atuei na reabilitação de internados e ambulatorial pela lista de pessoal temporário do sistema público de saúde (bolsa de trabajo).",
+          "highlights": [
+            "Tratei pacientes após prótese de quadril e de joelho nas enfermarias de ortopedia, do primeiro dia após a cirurgia até a alta",
+            "Conduzi sessões de fisioterapia respiratória nas enfermarias clínicas durante duas temporadas de inverno",
+            "Participei das reuniões multidisciplinares semanais com cirurgiões, enfermeiros e terapeutas ocupacionais"
+          ]
+        },
+        {
+          "id": "exp-5",
+          "job_title": "Massoterapeuta Esportiva (meio período)",
+          "company_name": "Centre Esportiu Benimaclet",
+          "location": "Valencia",
+          "start_date": "2013-10-01",
+          "end_date": "2015-06-30",
+          "description": "Fiz massagem esportiva pré e pós-evento em um centro esportivo comunitário enquanto cursava Fisioterapia.",
+          "highlights": [
+            "Formei uma carteira regular de 40 corredores e ciclistas de clubes, a maioria atendida semanalmente",
+            "Ajudei a organizar o dia gratuito de avaliação de lesões do centro para equipes escolares da região"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-3",
+          "institution_name": "Universidad Europea de Valencia",
+          "degree_name": "Diploma de Especialista de Pós-Graduação",
+          "field_of_study": "Fisioterapia Esportiva",
+          "start_date": "2019-10-04",
+          "end_date": "2020-06-20",
+          "description": "Programa de fim de semana sobre prevenção de lesões, atendimento em campo e retorno ao jogo, com estágio em um clube profissional de basquete."
+        },
+        {
+          "id": "edu-1",
+          "institution_name": "Universitat de València",
+          "degree_name": "Mestrado",
+          "field_of_study": "Fisioterapia Avançada no Tratamento da Dor Musculoesquelética",
+          "start_date": "2015-10-01",
+          "end_date": "2016-07-15",
+          "gpa": "8.7 / 10",
+          "description": "Dissertação sobre exercício excêntrico na tendinopatia patelar em atletas de salto."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Universidad CEU Cardenal Herrera",
+          "degree_name": "Bacharelado",
+          "field_of_study": "Fisioterapia",
+          "start_date": "2011-09-12",
+          "end_date": "2015-06-26",
+          "gpa": "8.1 / 10",
+          "description": "Estágios do último ano em reabilitação neurológica e fisioterapia esportiva; trabalho de conclusão sobre prevenção de lesões de isquiotibiais no futebol."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Clínica de Retorno à Corrida",
+          "role": "Fundadora e Responsável",
+          "start_date": "2023-03-01",
+          "end_date": "Present",
+          "description": "Uma clínica aos sábados para corredores que voltam de uma lesão, com análise da marcha e um plano graduado que podem seguir em casa.",
+          "technologies_used": [
+            "Análise de Marcha por Vídeo",
+            "Plataformas de Força",
+            "Monitoramento de Carga"
+          ],
+          "highlights": [
+            "Atendi 210 corredores nos dois primeiros anos, 85% de volta à distância habitual em até três meses"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Clínica de mão na massa, que mede a evolução e a explica com clareza aos pacientes.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Clínica",
+            "skill_list": [
+              "Terapia Manual",
+              "Agulhamento Seco",
+              "Exercício Terapêutico",
+              "Reabilitação Pós-Cirúrgica",
+              "Bandagem Esportiva",
+              "Ultrassonografia Diagnóstica"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Avaliação",
+            "skill_list": [
+              "Testes Isocinéticos",
+              "Testes de Salto",
+              "KOOS",
+              "QuickDASH",
+              "Análise da Marcha"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Cuidado ao Paciente",
+            "skill_list": [
+              "Educação do Paciente",
+              "Programas de Exercícios Domiciliares",
+              "Aulas em Grupo",
+              "Supervisão Clínica"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Ferramentas",
+            "skill_list": [
+              "Physitrack",
+              "Clinic Cloud",
+              "Kinovea",
+              "Microsoft 365"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Fisioterapeuta Registrada",
+          "issuing_organization": "Il·lustre Col·legi Oficial de Fisioterapeutes de la Comunitat Valenciana",
+          "credential_id": "Reg. no. 4127",
+          "date_obtained": "2015-07-20"
+        },
+        {
+          "id": "cert-2",
+          "name": "Agulhamento Seco para Dor Miofascial (60 horas)",
+          "issuing_organization": "Seminarios Travell & Simons Valencia",
+          "date_obtained": "2016-11-26"
+        },
+        {
+          "id": "cert-3",
+          "name": "Terapia Manual Ortopédica, Curso de Especialista (300 horas)",
+          "issuing_organization": "Universitat de València",
+          "date_obtained": "2018-06-15"
+        },
+        {
+          "id": "cert-4",
+          "name": "Ultrassonografia Musculoesquelética para Fisioterapeutas (40 horas)",
+          "issuing_organization": "Sociedad Española de Ecografía en Fisioterapia",
+          "date_obtained": "2022-04-09"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Melhor Pôster Clínico",
+          "awarding_body": "Valencian Physiotherapy Congress 2023",
+          "date_awarded": "2023-10-21",
+          "description": "Pelos resultados de retorno ao esporte da clínica após reconstrução do LCA."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Carga Excêntrica na Tendinopatia Patelar em Jovens Atletas de Salto: uma Série de Casos",
+          "publisher_or_conference": "Fisioterapia (Elsevier)",
+          "publication_date": "2019-03-01",
+          "description": "Programa de doze semanas com 14 atletas, com escores de dor e VISA-P no acompanhamento."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Maratón Valencia",
+          "role": "Fisioterapeuta Voluntária",
+          "cause": "Esporte comunitário",
+          "start_date": "2016-12-04",
+          "end_date": "Present",
+          "description": "Atuo na área de recuperação da linha de chegada todo mês de dezembro, com cerca de 60 outros fisioterapeutas.",
+          "highlights": [
+            "Coordeno uma equipe de 12 voluntários na tenda de recuperação desde 2022"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Espanhol",
+          "proficiency": "Nativo"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Valenciano",
+          "proficiency": "Nativo"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Inglês",
+          "proficiency": "Avançado (C1)"
+        },
+        {
+          "id": "lang-4",
+          "language_name": "Italiano",
+          "proficiency": "Intermediário (B1)"
+        }
+      ]
+    }
+  }
+}

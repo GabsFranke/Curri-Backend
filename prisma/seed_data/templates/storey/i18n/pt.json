@@ -1,0 +1,228 @@
+{
+  "description": "Um CV de coluna única para coordenadores BIM e profissionais de construção digital e tecnologia de projeto. Um pequeno modelo 3D explodido de um edifício fica no canto superior direito e o cabeçalho contorna a silhueta dele; cada título de seção é uma linha de nível que começa com uma laje de piso em 3D.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Ciara Byrne",
+        "target_job_title": "Coordenadora BIM Sênior",
+        "email": "ciara.byrne@example.com",
+        "phone": "+44 7700 900418",
+        "address": "Manchester, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "linkedin.com/in/ciarabyrne-bim"
+          },
+          {
+            "key": "Portfólio",
+            "value": "ciarabyrne.design"
+          }
+        ]
+      },
+      "summary": "Coordenadora BIM com sete anos em obras de saúde, educação e residenciais no Reino Unido, do RIBA Stage 3 à entrega. Conduzo a coordenação de modelos federados de equipes multidisciplinares, estruturo ambientes comuns de dados (CDE) conforme a ISO 19650 e escrevo os Planos de Execução BIM e os protocolos de informação que mantêm projetistas e construtoras trabalhando com os mesmos dados. Conhecida por relatórios de interferências claros, treinamentos práticos para equipes de obra e de projeto e modelos que se sustentam na entrega.",
+      "experience": [
+        {
+          "job_title": "Coordenadora BIM Sênior",
+          "company_name": "Halden Construction",
+          "location": "Manchester",
+          "start_date": "2022-03",
+          "end_date": "present",
+          "description": "Coordenadora BIM líder da região Noroeste de uma construtora de primeira linha (tier one), atuando em quatro projetos em andamento que somam £310 milhões.",
+          "highlights": [
+            "Conduzo a detecção semanal de interferências do modelo federado no Navisworks e no Solibri para um hospital de £120 milhões, reduzindo as interferências em aberto de 2.400 para menos de 150 antes do início da instalação de MEP",
+            "Escrevi o Plano de Execução BIM pós-contrato e os Task Information Delivery Plans de três projetos conforme a ISO 19650-2",
+            "Montei o CDE regional no Autodesk Construction Cloud, com nomenclatura, códigos de status e fluxos de aprovação usados por 90 funcionários e 14 parceiros da cadeia de fornecedores",
+            "Oriento dois técnicos BIM e conduzo sessões mensais de Revit e Navisworks para engenheiros de obra"
+          ]
+        },
+        {
+          "job_title": "Coordenadora BIM",
+          "company_name": "Arkwright Associates",
+          "location": "Leeds",
+          "start_date": "2019-06",
+          "end_date": "2022-02",
+          "description": "Consultoria de engenharia multidisciplinar, estruturas e instalações prediais.",
+          "highlights": [
+            "Coordenei modelos estruturais e de MEP em Revit de escolas e edifícios universitários, emitindo relatórios de interferências para arquitetos e construtoras a cada quinzena",
+            "Criei scripts em Dynamo que automatizaram a montagem de pranchas e a verificação de parâmetros COBie, economizando cerca de seis horas por emissão",
+            "Preparei as entregas de COBie e de dados de ativos de duas obras do Department for Education na entrega"
+          ]
+        },
+        {
+          "job_title": "Técnica BIM",
+          "company_name": "Corrib Design Partnership",
+          "location": "Galway",
+          "start_date": "2017-09",
+          "end_date": "2019-05",
+          "description": "Escritório de arquitetura com projetos de habitação e edifícios comunitários no oeste da Irlanda.",
+          "highlights": [
+            "Modelei conjuntos habitacionais em Revit do Stage 2 à emissão para obra e produzi os desenhos de arranjo geral",
+            "Mantive o template de Revit e a biblioteca de famílias do escritório"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Salford",
+          "degree_name": "Mestrado em Ciências (MSc)",
+          "field_of_study": "BIM e Ambiente Construído Digital",
+          "start_date": "2019-09",
+          "end_date": "2021-06",
+          "gpa": "Distinction",
+          "description": "Em meio período, trabalhando. Dissertação sobre requisitos de informação para a entrega de ativos em instalações do NHS."
+        },
+        {
+          "institution_name": "Atlantic Technological University",
+          "degree_name": "Bacharelado com Honras (BSc Hons)",
+          "field_of_study": "Tecnologia da Arquitetura",
+          "start_date": "2013-09",
+          "end_date": "2017-06",
+          "gpa": "First Class Honours",
+          "description": ""
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Royal Pennine Hospital, novo bloco de atendimento agudo",
+          "role": "Coordenadora BIM líder",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2022-05",
+          "end_date": "present",
+          "description": "Bloco de atendimento agudo de oito andares e 220 leitos, entregue em um contrato de projeto e construção em duas etapas.",
+          "technologies_used": [
+            "Revit",
+            "Navisworks",
+            "Solibri",
+            "Autodesk Construction Cloud"
+          ],
+          "highlights": [
+            "Coordenei 11 modelos de disciplinas e 6 modelos de subempreiteiros de MEP em um único modelo federado",
+            "Vinculei elementos do modelo ao cronograma no Navisworks TimeLiner para revisões de logística em 4D"
+          ]
+        },
+        {
+          "project_name": "Kirkstall Primary School",
+          "role": "Coordenadora BIM",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2020-02",
+          "end_date": "2021-09",
+          "description": "Escola primária de duas turmas por ano, em um acordo-quadro do DfE, entregue com dados completos de COBie.",
+          "technologies_used": [
+            "Revit",
+            "Dynamo",
+            "COBie"
+          ],
+          "highlights": []
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Modelagem",
+            "skill_list": [
+              "Revit (Arquitetura, Estrutura, MEP)",
+              "AutoCAD",
+              "Dynamo",
+              "Noções de Civil 3D"
+            ]
+          },
+          {
+            "category_name": "Coordenação",
+            "skill_list": [
+              "Navisworks Manage",
+              "Solibri",
+              "BIMcollab",
+              "Detecção e relatório de interferências",
+              "Sequenciamento 4D"
+            ]
+          },
+          {
+            "category_name": "Gestão da informação",
+            "skill_list": [
+              "ISO 19650-1 e -2",
+              "UK BIM Framework",
+              "BEP e TIDP",
+              "COBie",
+              "Uniclass 2015"
+            ]
+          },
+          {
+            "category_name": "Ambientes comuns de dados",
+            "skill_list": [
+              "Autodesk Construction Cloud",
+              "Viewpoint",
+              "Asite"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "BIM Professional, ISO 19650",
+          "issuing_organization": "BRE Academy",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2023-04",
+          "expiration_date": ""
+        },
+        {
+          "name": "Autodesk Certified Professional: Revit for Architectural Design",
+          "issuing_organization": "Autodesk",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2020-11",
+          "expiration_date": ""
+        },
+        {
+          "name": "Cartão CSCS, Academically Qualified Person",
+          "issuing_organization": "CSCS",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-03",
+          "expiration_date": "2027-03"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Projeto de Construção Digital do Ano, finalista",
+          "awarding_body": "Constructing Excellence North West",
+          "date_awarded": "2024",
+          "description": "Pela abordagem de coordenação do bloco de atendimento agudo do Royal Pennine Hospital."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Acertar os dados dos ativos antes da entrega",
+          "publisher_or_conference": "Digital Construction Week, Londres",
+          "publication_date": "2024-05",
+          "url": "",
+          "description": "Palestra sobre como escrever requisitos de informação de ativos que as construtoras consigam entregar."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Women into Construction",
+          "role": "Mentora",
+          "cause": "Diversidade na construção",
+          "start_date": "2021-01",
+          "end_date": "present",
+          "description": "Oriento mulheres em transição para funções de tecnologia de projeto e BIM, com revisões de CV e sessões introdutórias de Revit.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglês",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Irlandês",
+          "proficiency": "Conversação"
+        }
+      ]
+    }
+  }
+}

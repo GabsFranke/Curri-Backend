@@ -1,0 +1,233 @@
+{
+  "description": "Un currículum conservador y compatible con ATS para puestos de finanzas, banca y contabilidad en EE. UU.: un nombre centrado en serif sobre un filete, cada puesto compuesto en dos líneas con la empresa y el lugar, el cargo y las fechas fijados en márgenes opuestos, y las habilidades y los idiomas cerrando como líneas cortas con etiqueta.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Natalie Brennan",
+        "target_job_title": "Vicepresidenta, Banca de Inversión en Sanidad",
+        "email": "natalie.brennan@email.com",
+        "phone": "+1 (646) 555-0182",
+        "address": "New York, NY",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/natalie-brennan-cfa"
+          }
+        ]
+      },
+      "summary": "Banquera de inversión en sanidad con nueve años de experiencia en fusiones y adquisiciones y en mercados de capitales, con 14.000 millones de dólares en operaciones cerradas en tecnología médica, servicios sanitarios y herramientas de ciencias de la vida. Dirijo la ejecución diaria de mandatos de venta y de compra, lidero equipos de entre cuatro y seis asociados y analistas, y me responsabilizo del modelo y de la relación con el cliente desde la primera presentación hasta el cierre.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Vicepresidenta, Banca de Inversión en Sanidad",
+          "company_name": "Halverson Kline & Co.",
+          "location": "New York, NY",
+          "start_date": "2022-07",
+          "end_date": "present",
+          "description": "Responsable de ejecución de mandatos de venta, compra y financiación para clientes de tecnología médica y servicios sanitarios con valores empresariales de entre 300 millones y 4000 millones de dólares.",
+          "highlights": [
+            "Dirigí la ejecución de la venta, por 2100 millones de dólares, de un fabricante de dispositivos ortopédicos participado por un fondo a un comprador estratégico; llevé una subasta de dos rondas con 14 ofertantes y conseguí 17,5x EBITDA, 2,0 veces por encima del rango inicial",
+            "Asesoré a un grupo médico regional en su recapitalización de 640 millones de dólares con un fondo de capital de crecimiento; estructuré la reinversión y el earn-out y negocié el term sheet junto con los abogados",
+            "Creé el modelo de selección de compras complementarias del grupo para fondos del sector de servicios sanitarios, que hoy se usa en todas las presentaciones y al que se atribuyen tres mandatos nuevos en 2024",
+            "Dirijo y reviso el trabajo de dos asociados y cuatro analistas; imparto la formación de analistas del grupo en modelización de LBO y de accretion/dilution"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Asociada, Banca de Inversión en Sanidad",
+          "company_name": "Halverson Kline & Co.",
+          "location": "New York, NY",
+          "start_date": "2019-07",
+          "end_date": "2022-06",
+          "description": "Asociada en nueve operaciones cerradas por un total de 8400 millones de dólares, de fusiones y adquisiciones, salidas a bolsa y financiación apalancada.",
+          "highlights": [
+            "Dirigí el modelo y el proceso de due diligence de la exclusión de bolsa, por 3200 millones de dólares, de una red de diagnóstico por imagen; coordiné la calidad de los beneficios y la due diligence legal y comercial en cinco líneas de trabajo",
+            "Redacté el CIM, la presentación a la dirección y la lista de compradores de la venta, por 780 millones de dólares, de una organización de apoyo odontológico, que se firmó en 11 semanas",
+            "Apoyé la salida a bolsa, por 450 millones de dólares, de una empresa de robótica quirúrgica; elaboré la valoración y los comparables usados en la fijación del precio y en el roadshow",
+            "Coordiné con cuatro prestamistas la financiación con term loan B y línea revolvente, por 1200 millones de dólares, para la adquisición de una plataforma de salud mental"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Analista de Banca de Inversión, Fusiones y Adquisiciones",
+          "company_name": "Pemberton Hart Partners",
+          "location": "Boston, MA",
+          "start_date": "2016-07",
+          "end_date": "2019-06",
+          "description": "Analista generalista de fusiones y adquisiciones y, desde 2018, cobertura del sector sanitario.",
+          "highlights": [
+            "Elaboré modelos operativos, de DCF, de LBO y de fusión para más de 20 presentaciones y seis operaciones cerradas por un valor conjunto de 3600 millones de dólares",
+            "Preparé análisis para opiniones de equidad (fairness opinions) para los consejos de dos empresas cotizadas, entre ellos una fusión por intercambio de acciones de 900 millones de dólares de dos cadenas de farmacias especializadas",
+            "Primera de 18 analistas en la evaluación de la promoción de 2018; ascendida a asociada un año antes de lo previsto"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Analista de Verano, Finanzas Corporativas",
+          "company_name": "Ardent Medical Systems",
+          "location": "Marlborough, MA",
+          "start_date": "2015-06",
+          "end_date": "2015-08",
+          "description": "Prácticas de diez semanas en el equipo de desarrollo corporativo y FP&A de una empresa cotizada de dispositivos médicos.",
+          "highlights": [
+            "Modelé las sinergias de ingresos de la adquisición complementaria, por 120 millones de dólares, de un fabricante de catéteres, y las presenté al director financiero",
+            "Reconstruí el seguimiento mensual de inversiones de capital de 12 plantas y reduje el cierre en dos días"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Columbia Business School",
+          "degree_name": "Máster en Administración de Empresas (MBA)",
+          "field_of_study": "Finanzas",
+          "start_date": "2017-09",
+          "end_date": "2019-05",
+          "gpa": "3.8 / 4.0",
+          "description": "Cuadro de honor del decano; Vicepresidenta del Healthcare Investment Club."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Boston College",
+          "degree_name": "Grado",
+          "field_of_study": "Finanzas y Economía",
+          "start_date": "2012-09",
+          "end_date": "2016-05",
+          "gpa": "3.7 / 4.0",
+          "description": "Magna cum laude; gestora de cartera del fondo de renta variable gestionado por estudiantes."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Modelo de Selección de Fondos del Sector de Servicios Sanitarios",
+          "role": "Creadora y responsable de mantenimiento",
+          "start_date": "2023-02",
+          "end_date": "2024-01",
+          "description": "Modelo en Excel y Python que clasifica los objetivos de compras complementarias para las empresas en cartera de los fondos según su tamaño, mezcla de pagadores, geografía y perfil de margen.",
+          "technologies_used": [
+            "Excel",
+            "Python",
+            "PitchBook API",
+            "Capital IQ"
+          ],
+          "highlights": [
+            "Adoptado en todo el grupo; redujo la preparación de las presentaciones de primera ronda de cuatro días a uno"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Banquera de fusiones y adquisiciones en sanidad que se ocupa del modelo, del proceso y de la conversación con el cliente.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Modelización financiera",
+            "skill_list": [
+              "LBO",
+              "DCF",
+              "Fusiones y accretion/dilution",
+              "Suma de las partes",
+              "Transacciones comparables"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Ejecución",
+            "skill_list": [
+              "Subastas de venta",
+              "Due diligence de compra",
+              "Negociación de term sheets",
+              "Opiniones de equidad (fairness opinions)",
+              "Preparación para salidas a bolsa"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Sectores",
+            "skill_list": [
+              "Dispositivos médicos",
+              "Gestión de consultas médicas",
+              "Salud mental",
+              "Diagnóstico y diagnóstico por imagen",
+              "Herramientas de ciencias de la vida"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Herramientas",
+            "skill_list": [
+              "Excel",
+              "PowerPoint",
+              "FactSet",
+              "Capital IQ",
+              "PitchBook",
+              "Bloomberg",
+              "Python"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Chartered Financial Analyst (CFA)",
+          "issuing_organization": "CFA Institute",
+          "credential_id": "Charter 218734",
+          "date_obtained": "2021-08"
+        },
+        {
+          "id": "cert-2",
+          "name": "Series 79 y Series 63",
+          "issuing_organization": "FINRA",
+          "date_obtained": "2016-09"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Operación Sanitaria del Año, Mid-Market",
+          "awarding_body": "The M&A Advisor",
+          "date_awarded": "2024-11",
+          "description": "Por la venta, por 2100 millones de dólares, de un fabricante de dispositivos ortopédicos."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Gestión de consultas médicas: hacia dónde va la próxima ola de consolidación",
+          "publisher_or_conference": "Halverson Kline Healthcare Outlook",
+          "publication_date": "2024-03",
+          "description": "Coautora del informe sectorial anual del grupo, enviado a 1200 clientes."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Girls Who Invest",
+          "role": "Mentora e Instructora de Modelización",
+          "cause": "Mujeres en las finanzas",
+          "start_date": "2020-06",
+          "end_date": "present",
+          "description": "Imparto modelización financiera a becarias de grado durante el curso intensivo de verano y mentorizo a dos becarias al año."
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Inglés",
+          "proficiency": "Nativo"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Español",
+          "proficiency": "Competencia profesional de trabajo"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Portugués",
+          "proficiency": "Conversacional"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,234 @@
+{
+  "description": "Para abogados y profesionales del derecho en Reino Unido: un CV tradicional en serif, maquetado como un contrato, en el que cada sección es una cláusula numerada, cada puesto una subcláusula y los logros párrafos con letras.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Harriet Ashworth",
+        "target_job_title": "Asociada Sénior, Litigación Mercantil (10 años PQE)",
+        "email": "harriet.ashworth@email.com",
+        "phone": "+44 7700 900418",
+        "address": "London, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/harriet-ashworth"
+          }
+        ]
+      },
+      "summary": "Abogada (solicitor) de Inglaterra y Gales (habilitada en 2016) especializada en litigios mercantiles y bancarios de alta cuantía ante la High Court y en arbitrajes de la LCIA y la ICC. Llevo los casos día a día desde la fase previa a la demanda hasta el juicio, dirijo equipos de hasta seis asociados y becarios y soy el primer punto de contacto de entidades financieras y clientes corporativos.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Asociada Sénior, Litigación Mercantil",
+          "company_name": "Fenwick Hale LLP",
+          "location": "London",
+          "start_date": "2021-09",
+          "end_date": "present",
+          "description": "Equipo de controversias mercantiles de 40 abogados en un despacho británico entre los 30 primeros, que actúa sobre todo para bancos, aseguradoras y empresas cotizadas.",
+          "highlights": [
+            "Llevé una reclamación de 120 millones de libras ante la Commercial Court para un prestamista contra los avalistas de un antiguo prestatario, con exhibición de documentos, prueba pericial y un juicio de seis semanas; sentencia íntegramente favorable al cliente, confirmada en apelación",
+            "Dirigí la defensa en un arbitraje de la LCIA sobre un earn-out de compra de acciones de 45 millones de libras, resuelto tras la vista probatoria por menos de un tercio de la suma reclamada",
+            "Asesoré a un banco minorista sobre su exposición a un grupo de 300 reclamaciones por venta abusiva y diseñé el proceso de triaje que hoy se usa en toda la cartera",
+            "Superviso a tres asociados y dos becarios; imparto la formación sobre exhibición de documentos y e-disclosure a los recién incorporados del equipo"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Asociada, Resolución de Controversias",
+          "company_name": "Pemberton Clarke",
+          "location": "Manchester",
+          "start_date": "2016-09",
+          "end_date": "2021-08",
+          "description": "Asociada de litigación en un despacho nacional, a cargo de reclamaciones contractuales, por negligencia profesional y por fraude de entre 1 y 30 millones de libras.",
+          "highlights": [
+            "Obtuve una orden de congelación mundial de activos y una orden de registro en 48 horas para un cliente industrial defraudado en 6,2 millones de libras por un antiguo director",
+            "Gestioné 25 reclamaciones por negligencia profesional contra tasadores y contables para una aseguradora de responsabilidad civil profesional",
+            "Redacté escritos de alegaciones, declaraciones de testigos y escritos de argumentos para vistas en los Business and Property Courts"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Abogada en Prácticas (Trainee Solicitor)",
+          "company_name": "Pemberton Clarke",
+          "location": "Manchester",
+          "start_date": "2014-09",
+          "end_date": "2016-08",
+          "description": "Rotaciones en litigación mercantil, banca y finanzas, inmobiliario y laboral, con una comisión de servicios de tres meses en una sociedad de crédito hipotecario regional.",
+          "highlights": [
+            "Rotación de litigación mercantil: preparé los dosieres de juicio y asistí a un juicio de diez días en el Technology and Construction Court",
+            "Rotación de banca: revisé documentos de financiación y garantías para una refinanciación de 40 millones de libras",
+            "Rotación laboral: llevé dos reclamaciones ante el Employment Tribunal hasta la vista final, bajo supervisión"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Paralegal de Litigación",
+          "company_name": "Bracewell Stone Solicitors",
+          "location": "Leeds",
+          "start_date": "2013-06",
+          "end_date": "2014-08",
+          "description": "Paralegal en un equipo de controversias mercantiles de seis abogados, mientras cursaba el Legal Practice Course.",
+          "highlights": [
+            "Gestioné la exhibición de documentos de una disputa entre accionistas de 3 millones de libras, revisando y codificando 18.000 documentos",
+            "Redacté los primeros borradores de cartas previas a la demanda, cronologías y listas de documentos"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "The University of Law, Manchester",
+          "degree_name": "Legal Practice Course (formación profesional para abogados)",
+          "field_of_study": "",
+          "start_date": "2013-09",
+          "end_date": "2014-06",
+          "gpa": "Distinction",
+          "description": "Optativas en litigación mercantil avanzada, banca y adquisiciones privadas."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "University of Leeds",
+          "degree_name": "Grado (LLB)",
+          "field_of_study": "Derecho",
+          "start_date": "2010-09",
+          "end_date": "2013-06",
+          "gpa": "First Class Honours",
+          "description": "Trabajo final sobre los remedios por incumplimiento del deber fiduciario de los administradores de sociedades. Capitana de la sociedad de debate judicial simulado."
+        },
+        {
+          "id": "edu-3",
+          "institution_name": "King Edward VII School, Sheffield",
+          "degree_name": "A levels",
+          "field_of_study": "Historia, Literatura Inglesa, Economía",
+          "start_date": "2008-09",
+          "end_date": "2010-06",
+          "gpa": "A*, A, A",
+          "description": ""
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Piloto de Financiación de Litigios",
+          "role": "Asociada responsable",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-03",
+          "end_date": "2024-02",
+          "description": "Creé el primer panel de financiadores de litigios de terceros del despacho y un proceso estándar para evaluar qué reclamaciones de clientes podían financiarse.",
+          "technologies_used": [
+            "Relativity",
+            "Practical Law",
+            "Lexis+"
+          ],
+          "highlights": [
+            "Negocié condiciones marco con cuatro financiadores",
+            "Tres reclamaciones financiadas presentadas en el primer año"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Práctica contenciosa ante los Business and Property Courts y en arbitraje internacional, centrada en clientes prestamistas, aseguradoras y empresas cotizadas.",
+        "categorized": [
+          {
+            "category_name": "Áreas de práctica",
+            "skill_list": [
+              "Litigación ante la Commercial Court y la Chancery",
+              "Controversias bancarias y financieras",
+              "Arbitraje internacional (LCIA, ICC)",
+              "Fraude civil y recuperación de activos"
+            ]
+          },
+          {
+            "category_name": "Procedimiento",
+            "skill_list": [
+              "Medidas cautelares provisionales",
+              "Exhibición de documentos y e-disclosure",
+              "Prueba pericial",
+              "Presupuestación de costas"
+            ]
+          },
+          {
+            "category_name": "Cliente y equipo",
+            "skill_list": [
+              "Gestión de relaciones con clientes clave",
+              "Presupuestos y estimaciones de honorarios",
+              "Supervisión de asociados y becarios",
+              "Desarrollo de negocio"
+            ]
+          },
+          {
+            "category_name": "Sistemas",
+            "skill_list": [
+              "Relativity",
+              "iManage",
+              "Practical Law",
+              "Westlaw UK"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Habilitada como Solicitor de Inglaterra y Gales",
+          "issuing_organization": "Solicitors Regulation Authority",
+          "credential_id": "SRA 612487",
+          "credential_url": "",
+          "date_obtained": "2016-09",
+          "expiration_date": ""
+        },
+        {
+          "id": "cert-2",
+          "name": "Derechos Superiores de Audiencia (Procedimientos Civiles)",
+          "issuing_organization": "Solicitors Regulation Authority",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2020-05",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Rising Star, Litigación Mercantil",
+          "awarding_body": "The Legal 500 UK",
+          "date_awarded": "2024-10",
+          "description": "Reconocida por su trabajo en litigación bancaria en Londres."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Órdenes de congelación tras la última guía del Court of Appeal",
+          "publisher_or_conference": "New Law Journal",
+          "publication_date": "2023-06",
+          "url": "",
+          "description": "Nota práctica sobre el compromiso de indemnizar daños y perjuicios y el deber de plena y franca divulgación."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Islington Law Centre",
+          "role": "Asesora Voluntaria",
+          "cause": "Acceso a la justicia",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Clínica mensual por la tarde que ofrece asesoramiento gratuito sobre vivienda y reclamaciones por deudas de consumo.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglés",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Francés",
+          "proficiency": "Competencia profesional de trabajo"
+        }
+      ]
+    }
+  }
+}

@@ -1,7 +1,9 @@
 import {
   blogImageUrl,
   blogPostUrl,
+  blogTranslationUrl,
   rewriteBlogImageRefs,
+  servedBlogImageRefs,
 } from './blog-markdown.util';
 
 describe('blog URLs', () => {
@@ -10,6 +12,9 @@ describe('blog URLs', () => {
       '/blog/images/my-post/cover.webp',
     );
     expect(blogPostUrl('my-post')).toBe('/blog/my-post');
+    expect(blogTranslationUrl('my-post', 'es')).toBe(
+      'https://curri-ai.com/es/blog/my-post',
+    );
   });
 });
 
@@ -98,5 +103,34 @@ describe('rewriteBlogImageRefs', () => {
     expect(result.markdown).toBe(
       markdown.replace('images/served.png', '/blog/images/my-post/served.png'),
     );
+  });
+});
+
+describe('servedBlogImageRefs', () => {
+  it('lists the served image targets of links, images and definitions, not those in code', () => {
+    const refs = servedBlogImageRefs(
+      [
+        '![A](/blog/images/my-post/a.png)',
+        '[B](</blog/images/other/b.webp> "t")',
+        '[c]: /blog/images/my-post/c.jpg',
+        'Plain /blog/images/my-post/text.png in text',
+        '`![x](/blog/images/my-post/code.png)`',
+        '```',
+        '![x](/blog/images/my-post/fenced.png)',
+        '```',
+      ].join('\n'),
+    );
+
+    expect(refs).toEqual([
+      { slug: 'my-post', file: 'a.png' },
+      { slug: 'other', file: 'b.webp' },
+      { slug: 'my-post', file: 'c.jpg' },
+    ]);
+  });
+
+  it('keeps a query or fragment on the file, so it can be refused', () => {
+    expect(servedBlogImageRefs('![A](/blog/images/p/a.png?v=1)')).toEqual([
+      { slug: 'p', file: 'a.png?v=1' },
+    ]);
   });
 });

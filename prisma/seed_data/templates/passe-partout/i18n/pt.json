@@ -1,0 +1,220 @@
+{
+  "description": "Para curadores e equipes de acervo e exposições em museus, galerias e patrimônio. Cada página é emoldurada por um passe-partout cor de pedra com uma fina linha de bisel, e cada cargo se lê como uma legenda de parede de galeria em uma coluna calma.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Nadia Rahman",
+        "target_job_title": "Oficial de Acervo e Exposições",
+        "email": "nadia.rahman@email.co.uk",
+        "phone": "07700 900 418",
+        "address": "London, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/nadia-rahman-heritage"
+          }
+        ]
+      },
+      "summary": "Oficial de acervo e exposições com seis anos em museus municipais e independentes. Gerencio empréstimos de entrada e saída, planejo e monto exposições temporárias e mantenho os registros do acervo precisos e pesquisáveis. Gosto de trabalhar com parceiros da comunidade para trazer de volta à vista objetos guardados na reserva técnica e busco uma vaga de Curadora Assistente em um acervo de história social ou de artes decorativas.",
+      "experience": [
+        {
+          "job_title": "Oficial de Acervo e Exposições",
+          "company_name": "Thameside Museum and Archive",
+          "location": "London",
+          "start_date": "2022-04",
+          "end_date": "present",
+          "description": "Responsável por empréstimos, logística de exposições e documentação do acervo de um museu municipal com 38.000 objetos.",
+          "highlights": [
+            "Gerenciei 46 empréstimos de entrada e saída, incluindo dois para museus nacionais, com laudos de conservação, acompanhantes (couriers) e documentação de indenização",
+            "Entreguei três exposições temporárias por ano, da lista de objetos à montagem, com orçamentos de até £35.000",
+            "Reduzi em 4.200 registros o atraso de documentação no sistema de gestão de acervo, por meio de um programa de catalogação voluntária",
+            "Fui cocuradora de \"Feito no Rio\", uma exposição comunitária sobre os ofícios ribeirinhos que atraiu 21.000 visitantes",
+            "Escrevi a primeira política de empréstimos e o guia do emprestador do museu, adotados pelo conselho em 2023"
+          ]
+        },
+        {
+          "job_title": "Assistente de Registro",
+          "company_name": "Holloway House Gallery",
+          "location": "London",
+          "start_date": "2020-01",
+          "end_date": "2022-03",
+          "description": "Apoiei a responsável pelo registro de uma galeria independente com um intenso programa de exposições contemporâneas.",
+          "highlights": [
+            "Coordenei os cronogramas de embalagem, transporte e montagem de 12 exposições com manuseadores de obras e emprestadores",
+            "Mantive os registros de monitoramento ambiental e de controle de pragas de duas galerias e da reserva técnica",
+            "Preparei formulários de entrada e saída de objetos conforme os procedimentos do Spectrum",
+            "Atualizei o plano de emergência e a lista de prioridades de salvamento com a equipe de instalações"
+          ]
+        },
+        {
+          "job_title": "Assistente de Acervo (prazo determinado)",
+          "company_name": "Ashcombe Heritage Trust",
+          "location": "Kent",
+          "start_date": "2018-09",
+          "end_date": "2019-12",
+          "description": "Entrei em um projeto de 18 meses para reacomodar o acervo de têxteis e indumentária em uma nova reserva técnica.",
+          "highlights": [
+            "Embalei e transportei mais de 1.100 têxteis com conservadores, incluindo o enrolamento acolchoado de têxteis planos",
+            "Fotografei e registrei cada objeto, acrescentando 900 imagens ao catálogo online"
+          ]
+        },
+        {
+          "job_title": "Assistente de Atendimento ao Visitante e Educativo",
+          "company_name": "Riverside Mill Museum",
+          "location": "Gravesend",
+          "start_date": "2017-06",
+          "end_date": "2018-08",
+          "description": "Função em meio período na recepção e com escolas, durante o mestrado.",
+          "highlights": [
+            "Conduzi sessões de manuseio de objetos para cerca de 40 grupos escolares por trimestre, ligadas ao currículo de história do Key Stage 2",
+            "Fiz visitas guiadas públicas ao piso do moinho e treinei seis novos guias voluntários",
+            "Operei o caixa da loja e as adesões ao Gift Aid nos plantões de fim de semana"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Leicester",
+          "degree_name": "Mestrado",
+          "field_of_study": "Museologia",
+          "start_date": "2017-09",
+          "end_date": "2018-09",
+          "gpa": "Distinction",
+          "description": "Dissertação sobre coprodução com grupos comunitários em museus municipais. Estágio na equipe de documentação de um serviço de museus do condado."
+        },
+        {
+          "institution_name": "University of York",
+          "degree_name": "Bacharelado com Honras (BA Hons)",
+          "field_of_study": "História da Arte",
+          "start_date": "2014-09",
+          "end_date": "2017-06",
+          "gpa": "First Class",
+          "description": "Dissertação sobre ourives mulheres em York no século XVIII, com base no acervo marcado do Yorkshire Museum."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Feito no Rio",
+          "role": "Cocuradora",
+          "project_url": "https://thamesidemuseum.org.uk/made-on-the-river",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-10",
+          "description": "Exposição comunitária feita com ex-estivadores, construtores de barcos e suas famílias, a partir do acervo sobre a vida de trabalho do museu e de empréstimos de moradores.",
+          "technologies_used": [
+            "História oral",
+            "Coprodução",
+            "Interpretação",
+            "Acessibilidade"
+          ],
+          "highlights": [
+            "Conduzi oito sessões de manuseio de objetos e de história oral que moldaram os textos e os temas",
+            "Escrevi a interpretação e um guia em letra grande com o painel de acessibilidade"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Acervo",
+            "skill_list": [
+              "Spectrum 5.1",
+              "Empréstimos e indenização",
+              "Laudos de conservação",
+              "Manuseio de objetos",
+              "Conservação preventiva"
+            ]
+          },
+          {
+            "category_name": "Sistemas",
+            "skill_list": [
+              "Axiell Collections",
+              "Modes",
+              "eMuseum",
+              "Hanwell loggers"
+            ]
+          },
+          {
+            "category_name": "Exposições",
+            "skill_list": [
+              "Planejamento de projetos",
+              "Orçamentos",
+              "Redação de legendas",
+              "Montagem e desmontagem"
+            ]
+          },
+          {
+            "category_name": "Engajamento",
+            "skill_list": [
+              "Coprodução",
+              "História oral",
+              "Sessões com escolas",
+              "Gestão de voluntários"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Associateship of the Museums Association (AMA)",
+          "issuing_organization": "Museums Association",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-03",
+          "expiration_date": ""
+        },
+        {
+          "name": "Treinamento de Courier para Empréstimos de Museus",
+          "issuing_organization": "UK Registrars Group",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2021-05",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Prêmio de Engajamento Comunitário, finalista",
+          "awarding_body": "London Museum Development",
+          "date_awarded": "2023-11",
+          "description": "Por \"Feito no Rio\", reconhecida pelo trabalho com ex-trabalhadores ribeirinhos."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Emprestar aos vizinhos: pequenos museus e empréstimos comunitários",
+          "publisher_or_conference": "Museum Practice",
+          "publication_date": "2024-06",
+          "url": "",
+          "description": "Artigo curto sobre contratos de empréstimo simplificados para emprestadores da comunidade."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Brick Lane Oral History Project",
+          "role": "Entrevistadora Voluntária",
+          "cause": "Patrimônio comunitário",
+          "start_date": "2019-03",
+          "end_date": "2021-12",
+          "description": "Gravei e resumi 30 entrevistas de histórias de vida com idosos falantes de bengali para um arquivo comunitário.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglês",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Bengali",
+          "proficiency": "Fluente"
+        },
+        {
+          "language_name": "Francês",
+          "proficiency": "Intermediário"
+        }
+      ]
+    }
+  }
+}

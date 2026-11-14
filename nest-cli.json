@@ -23,6 +23,11 @@
         "watchAssets": true
       },
       {
+        "include": "cv/sample-cv/personas/i18n/*.json",
+        "outDir": "dist",
+        "watchAssets": true
+      },
+      {
         "include": "agent/curri/**/*.md",
         "outDir": "dist"
       },

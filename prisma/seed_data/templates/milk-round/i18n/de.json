@@ -1,0 +1,251 @@
+{
+  "description": "Ein schlichter, ATS-sicherer Lebenslauf für Studierende und Absolventinnen und Absolventen im Vereinigten Königreich, die sich auf Graduate-Programme und Praktika bewerben: Eine Zeile unter deinem Namen nennt Studiengang, Universität, Note und Jahr, und jeder Abschnitt beginnt unter einer kräftigen Linie.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Megan Clarke",
+        "target_job_title": "Graduate Data Analystin",
+        "email": "megan.clarke@email.co.uk",
+        "phone": "07700 900418",
+        "address": "Leeds, West Yorkshire",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/megan-clarke-data"
+          },
+          {
+            "key": "GitHub",
+            "value": "https://github.com/meganclarke"
+          }
+        ]
+      },
+      "summary": "Volkswirtin mit Abschluss der University of Leeds mit First (Bestnote) und einem einjährigen Praxisjahr in der Pricing-Analytik. Ich verwandle unordentliche Daten mit SQL, Python und Power BI in klare Antworten und bin es gewohnt, Ergebnisse Menschen zu erklären, die nicht in Tabellen leben. Ich suche ein Graduate-Programm als Analystin im Finanzsektor oder im öffentlichen Dienst, Start 2027.",
+      "experience": [
+        {
+          "job_title": "Pricing Analystin (Praxisjahr)",
+          "company_name": "Northgate Mutual Insurance",
+          "location": "Leeds",
+          "start_date": "2024-07",
+          "end_date": "2025-06",
+          "description": "Zwölfmonatiges Industriepraktikum im Team für die Preisgestaltung von Hausratversicherungen, mit Arbeit an Verlängerungspreisen und den Pricing-Practices-Regeln der FCA.",
+          "highlights": [
+            "Einen wöchentlichen Bericht zur Überwachung der Verlängerungen in SQL und Power BI neu aufgebaut und die Vorbereitungszeit von einem Tag auf unter eine Stunde gesenkt",
+            "1,2 Millionen Angebote ausgewertet, um zu prüfen, ob Neukunden- und Verlängerungspreise im Gleichgewicht blieben, und die Ergebnisse der Leiterin des Pricings präsentiert",
+            "Python-Skripte geschrieben, die Schadendaten auf Postleitzahlenebene bereinigen und vor der Modellaktualisierung 40.000 doppelte Datensätze entfernten",
+            "Die Mittagspausen-Sessions zu SQL-Grundlagen des Teams für sechs Kolleginnen und Kollegen aus dem Betrieb geleitet"
+          ]
+        },
+        {
+          "job_title": "Wissenschaftliche Hilfskraft (Sommerpraktikum)",
+          "company_name": "Leeds Business School",
+          "location": "Leeds",
+          "start_date": "2025-07",
+          "end_date": "2025-09",
+          "description": "Gefördertes Sommerpraktikum zur Unterstützung eines Projekts zur regionalen Produktivität in Nordengland.",
+          "highlights": [
+            "ONS- und Companies-House-Daten für 9.000 Unternehmen in R zu einem Paneldatensatz zusammengeführt",
+            "Den Datenanhang für ein Working Paper verfasst und dessen Grafiken erstellt"
+          ]
+        },
+        {
+          "job_title": "Studentische Botschafterin",
+          "company_name": "University of Leeds",
+          "location": "Leeds",
+          "start_date": "2023-09",
+          "end_date": "2026-06",
+          "description": "Bezahlte Tätigkeit zur Vertretung der School of Economics bei Tagen der offenen Tür, Besuchstagen für Bewerbende und in der Schulkooperation.",
+          "highlights": [
+            "Campusführungen und Frage-und-Antwort-Runden für Gruppen mit bis zu 40 Studieninteressierten und Eltern geleitet",
+            "Gemeinsam einen Workshop Was ist Volkswirtschaft? für Schülerinnen und Schüler der Year 12 an sechs staatlichen Schulen in West Yorkshire gehalten",
+            "Im Live-Chat der Universität während des Clearings 2024 Fragen von Bewerbenden beantwortet"
+          ]
+        },
+        {
+          "job_title": "Kundenberaterin (Teilzeit)",
+          "company_name": "Morrisons",
+          "location": "Headingley, Leeds",
+          "start_date": "2022-10",
+          "end_date": "2024-06",
+          "description": "Zwölf Stunden pro Woche an Kasse und Kundenservice neben dem Vollzeitstudium.",
+          "highlights": [
+            "Rückerstattungen und Beschwerden am Servicepunkt bearbeitet, sonntagabends oft als einzige Mitarbeiterin",
+            "Fünf neue Kolleginnen und Kollegen in Kassenabläufen und im Verkauf altersbeschränkter Waren geschult"
+          ]
+        },
+        {
+          "job_title": "Spring Insight Programme",
+          "company_name": "Pennine Building Society",
+          "location": "Bradford",
+          "start_date": "2024-04",
+          "end_date": "2024-04",
+          "description": "Wettbewerbsprogramm über eine Woche für Studierende im ersten und zweiten Jahr in den Teams für Risiko, Daten und Kundschaft.",
+          "highlights": [
+            "In einem Team von fünf Personen eine Fallstudie zu Hypothekenrückständen bearbeitet und dem Chief Risk Officer präsentiert",
+            "Ein Fast-Track-Interview für das Praxisjahr 2024 angeboten bekommen"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Leeds",
+          "degree_name": "BSc (Hons)",
+          "field_of_study": "Volkswirtschaftslehre",
+          "start_date": "2022-09",
+          "end_date": "2026-07",
+          "gpa": "First Class Honours",
+          "description": "Vierjähriger Studiengang mit einem Industriepraxisjahr. Abschlussarbeit (78 %): Die Auswirkung der Energiepreisobergrenze 2022 auf die Haushaltsausgaben in Yorkshire, mit Mikrodaten des ONS Living Costs and Food Survey. Relevante Module: Ökonometrie (82 %), Angewandte Datenanalyse in R (80 %), Finanzwissenschaft, Verhaltensökonomik."
+        },
+        {
+          "institution_name": "Prince Henry's Grammar School, Otley",
+          "degree_name": "A-Levels",
+          "field_of_study": "Mathematik A*, Wirtschaft A, Geografie A",
+          "start_date": "2020-09",
+          "end_date": "2022-07",
+          "gpa": "",
+          "description": "GCSEs: 10 Fächer mit den Noten 9 bis 7, darunter Mathematik und Englisch."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Leeds Rent Tracker",
+          "role": "Privates Projekt",
+          "project_url": "https://meganclarke.github.io/rent-tracker",
+          "repository_url": "https://github.com/meganclarke/rent-tracker",
+          "start_date": "2025-10",
+          "end_date": "2026-03",
+          "description": "Ein kleines Dashboard, das die Angebotsmieten in Leeds nach Postleitzahlen aus öffentlichen Inseratsdaten verfolgt.",
+          "technologies_used": [
+            "Python",
+            "pandas",
+            "SQLite",
+            "Plotly",
+            "GitHub Actions"
+          ],
+          "highlights": [
+            "Einen wöchentlichen Python-Job geplant, der etwa 3.000 Inserate sammelt, bereinigt und in SQLite speichert",
+            "Vom Wohnungsteam der Leeds University Union in seinem Leitfaden zur Studierendenmiete 2026 genutzt"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Stark in SQL und Python zum Bereinigen und Analysieren großer Datensätze und darin, die Ergebnisse in kurze Berichte und Dashboards zu übersetzen.",
+        "categorized": [
+          {
+            "category_name": "Daten und Analyse",
+            "skill_list": [
+              "SQL",
+              "Python (pandas, scikit-learn)",
+              "R",
+              "Excel (Power Query, Pivot-Tabellen)",
+              "Stata"
+            ]
+          },
+          {
+            "category_name": "Reporting",
+            "skill_list": [
+              "Power BI",
+              "Tableau",
+              "Plotly",
+              "Klare schriftliche Berichte für nicht technische Leserinnen und Leser"
+            ]
+          },
+          {
+            "category_name": "Arbeitsweise",
+            "skill_list": [
+              "Git und GitHub",
+              "Agile Sprints",
+              "Präsentationen für Stakeholder",
+              "Lehren unter Gleichaltrigen"
+            ]
+          },
+          {
+            "category_name": "Sprachen",
+            "skill_list": [
+              "Englisch (Muttersprache)",
+              "Spanisch (B1)",
+              "Britische Gebärdensprache (Level 1)"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Microsoft Certified: Power BI Data Analyst Associate (PL-300)",
+          "issuing_organization": "Microsoft",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2025-03",
+          "expiration_date": "2027-03"
+        },
+        {
+          "name": "Google Data Analytics Professional Certificate",
+          "issuing_organization": "Google via Coursera",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-01",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Dissertation Prize der School of Economics",
+          "awarding_body": "University of Leeds",
+          "date_awarded": "2026-07",
+          "description": "Verliehen für die am besten bewertete Abschlussarbeit des Jahrgangs 2026."
+        },
+        {
+          "name": "Praxisjahr-Studentin des Jahres (Zweitplatzierte)",
+          "awarding_body": "Leeds University Business School",
+          "date_awarded": "2025-11",
+          "description": ""
+        }
+      ],
+      "publications": [
+        {
+          "title": "Wer zahlt, wenn die Obergrenze sich verschiebt? Energierechnungen und Haushaltsausgaben in Yorkshire",
+          "publisher_or_conference": "Leeds Student Economics Review, Ausgabe 9",
+          "publication_date": "2026-05",
+          "url": "https://lser.example.org/issue-9/clarke",
+          "description": "Eine gekürzte Fassung der Abschlussarbeit, geschrieben für studentische Leserinnen und Leser."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Leeds University Union Economics Society",
+          "role": "Schatzmeisterin",
+          "cause": "Studentische Vereinigung",
+          "start_date": "2025-09",
+          "end_date": "2026-06",
+          "description": "Verwaltete ein Budget von 14.000 £ für einen Verein mit 400 Mitgliedern.",
+          "highlights": [
+            "Von zwei Arbeitgebern für Absolventen 3.500 £ Sponsoring für die Karrierewoche eingeworben",
+            "Die Buchhaltung des Vereins von Papierbelegen auf eine gemeinsame Tabelle umgestellt, die jedes Semester geprüft wird"
+          ]
+        },
+        {
+          "organization_name": "Leeds Food Aid Network",
+          "role": "Ehrenamtliche, Daten und Logistik",
+          "cause": "Lebensmittelarmut",
+          "start_date": "2023-01",
+          "end_date": "2024-06",
+          "description": "Führte die Bestandslisten einer wöchentlichen Lebensmitteltafel und half bei der Planung der Abholrouten.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Spanisch",
+          "proficiency": "Mittelstufe (B1)"
+        },
+        {
+          "language_name": "Britische Gebärdensprache",
+          "proficiency": "Level 1"
+        }
+      ]
+    }
+  }
+}

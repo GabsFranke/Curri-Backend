@@ -1,0 +1,238 @@
+{
+  "description": "Um currículo de coluna única, seguro para ATS, para enfermeiros registrados e outros profissionais de saúde licenciados nos EUA: seu nome fica em uma faixa de cabeçalho sólida, e suas licenças e certificações ficam fixadas em uma tira logo abaixo, para que o recrutador ou o portal as encontre antes de qualquer outra coisa.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Daniel Reyes, BSN, RN, CEN",
+        "target_job_title": "Enfermeiro Líder de Plantão no Pronto-Socorro",
+        "email": "daniel.reyes.rn@email.com",
+        "phone": "(602) 555-0187",
+        "address": "Phoenix, AZ",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/danielreyes-rn"
+          }
+        ]
+      },
+      "summary": "Enfermeiro de emergência com nove anos em pronto-socorros de nível I e comunitários, os últimos quatro como líder de plantão em um PS adulto e pediátrico de 64 leitos, com 95.000 atendimentos por ano. Certificado como Enfermeiro de Emergência (CEN), com experiência em trauma, AVC e sepse, à vontade para conduzir triagem, ressuscitação e fluxo de pacientes nos plantões mais movimentados. Bilíngue em inglês e espanhol, conhecido por passagens de plantão tranquilas, escalas justas e por orientar novos profissionais em seus primeiros acionamentos de trauma.",
+      "experience": [
+        {
+          "job_title": "Enfermeiro Líder de Plantão, Pronto-Socorro",
+          "company_name": "Desert Valley Regional Medical Center",
+          "location": "Phoenix, AZ",
+          "start_date": "2022-01",
+          "end_date": "present",
+          "description": "Líder de plantão de um PS adulto e pediátrico de 64 leitos em um centro de trauma nível I, conduzindo equipes de até 22 enfermeiros, técnicos e auxiliares administrativos por turno.",
+          "highlights": [
+            "Coordeno a alocação de leitos, as decisões de desvio de ambulâncias e a escala para 250 a 300 pacientes por dia",
+            "Reduzi de 34 para 19 minutos o tempo mediano da chegada ao atendimento médico, ao lançar com o diretor médico do PS um modelo de médico na triagem",
+            "Enfermeiro responsável pelos acionamentos de trauma e AVC; porta-tomografia abaixo de 20 minutos em 92% dos alertas de AVC em 2024",
+            "Fui preceptor de 18 enfermeiros recém-formados e transferidos na residência do PS, com 94% de retenção em um ano",
+            "Presido o comitê de violência no trabalho da unidade; introduzi reuniões rápidas de desescalada e uma equipe de resposta a emergências comportamentais"
+          ]
+        },
+        {
+          "job_title": "Enfermeiro Assistencial, Pronto-Socorro",
+          "company_name": "Desert Valley Regional Medical Center",
+          "location": "Phoenix, AZ",
+          "start_date": "2019-04",
+          "end_date": "2021-12",
+          "description": "Enfermeiro à beira do leito na triagem, na sala de emergência, no fast track e nas áreas pediátricas, cuidando de quatro a cinco pacientes por turno.",
+          "highlights": [
+            "Fiz a triagem de até 60 pacientes por turno com o Emergency Severity Index (ESI)",
+            "Entrei na equipe de reforço da COVID-19 em 2020, conduzindo oxigênio de alto fluxo, posição prona e apoio à intubação em sequência rápida",
+            "Tornei-me superusuário do Epic ASAP e treinei 40 colegas no novo alerta de boas práticas para sepse"
+          ]
+        },
+        {
+          "job_title": "Enfermeiro, Pronto-Socorro",
+          "company_name": "Saguaro Community Hospital",
+          "location": "Mesa, AZ",
+          "start_date": "2017-06",
+          "end_date": "2019-03",
+          "description": "Enfermeiro em um PS comunitário de 28 leitos com unidade de observação anexa, com 38.000 atendimentos por ano.",
+          "highlights": [
+            "Conduzi pacientes com IAMCSST, sepse e overdose da chegada até a transferência para o hospital terciário",
+            "Ajudei a elevar de 61% para 84% a adesão ao pacote SEP-1 ao redesenhar o protocolo de lactato na triagem",
+            "Atuei como enfermeiro de referência em espanhol para orientações de alta e atualizações às famílias"
+          ]
+        },
+        {
+          "job_title": "Enfermeiro, Unidade Médico-Cirúrgica",
+          "company_name": "Saguaro Community Hospital",
+          "location": "Mesa, AZ",
+          "start_date": "2016-07",
+          "end_date": "2017-05",
+          "description": "Enfermeiro recém-formado em uma enfermaria médico-cirúrgica adulta de 30 leitos, cuidando de cinco a seis pacientes pós-operatórios e clínicos por turno.",
+          "highlights": [
+            "Concluí um programa de residência de enfermagem de 12 meses e o curso de resposta rápida do hospital",
+            "Indicado ao DAISY Award pela comunicação com pacientes e famílias"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Arizona State University, Edson College of Nursing",
+          "degree_name": "Bacharelado em Enfermagem (BSN)",
+          "field_of_study": "Enfermagem",
+          "start_date": "2012-08",
+          "end_date": "2016-05",
+          "gpa": "GPA 3.6",
+          "description": "Estágio clínico no pronto-socorro de um centro de trauma nível I em Phoenix; aprovado de primeira no NCLEX-RN em junho de 2016."
+        },
+        {
+          "institution_name": "Phoenix College",
+          "degree_name": "Associate of Arts",
+          "field_of_study": "Estudos Gerais",
+          "start_date": "2010-08",
+          "end_date": "2012-05",
+          "gpa": "",
+          "description": "Pré-requisitos em anatomia, fisiologia, microbiologia e estatística, enquanto trabalhava como técnico de cuidados ao paciente."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Piloto de Médico na Triagem",
+          "role": "Líder de Enfermagem",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Um redesenho da porta de entrada que colocou um médico e um enfermeiro juntos na triagem nos horários de pico.",
+          "technologies_used": [
+            "Mapeamento de processos Lean",
+            "Epic ASAP",
+            "Tableau"
+          ],
+          "highlights": [
+            "A taxa de desistência antes do atendimento caiu de 4,8% para 1,9%",
+            "Modelo adotado por dois hospitais irmãos em 2024"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Enfermagem de emergência e trauma com experiência em liderança de plantão, triagem e melhoria da qualidade, com pacientes adultos e pediátricos.",
+        "categorized": [
+          {
+            "category_name": "Emergência e Trauma",
+            "skill_list": [
+              "Triagem ESI",
+              "Ressuscitação em trauma",
+              "Alertas de AVC e IAMCSST",
+              "Pacotes de sepse",
+              "Apoio à intubação em sequência rápida",
+              "Emergências pediátricas",
+              "Sedação consciente"
+            ]
+          },
+          {
+            "category_name": "Procedimentos Clínicos",
+            "skill_list": [
+              "Acesso IV e intraósseo",
+              "Acesso IV guiado por ultrassom",
+              "Gasometria arterial",
+              "Monitoramento cardíaco e ECG de 12 derivações",
+              "Administração de hemocomponentes",
+              "Imobilização com talas"
+            ]
+          },
+          {
+            "category_name": "Liderança",
+            "skill_list": [
+              "Liderança de plantão",
+              "Fluxo e giro de pacientes",
+              "Preceptoria",
+              "Desescalada",
+              "Simulados de desastre e vítimas em massa"
+            ]
+          },
+          {
+            "category_name": "Sistemas",
+            "skill_list": [
+              "Epic ASAP",
+              "Pyxis MedStation",
+              "Bombas de infusão Alaris",
+              "Vocera",
+              "Tableau"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Licença de Enfermeiro Registrado (Multiestadual, NLC)",
+          "issuing_organization": "Arizona State Board of Nursing",
+          "credential_id": "RN-284716",
+          "credential_url": "",
+          "date_obtained": "2016-07",
+          "expiration_date": "2028-07"
+        },
+        {
+          "name": "Enfermeiro de Emergência Certificado (CEN)",
+          "issuing_organization": "Board of Certification for Emergency Nursing",
+          "credential_id": "CEN-0519732",
+          "credential_url": "",
+          "date_obtained": "2020-03",
+          "expiration_date": "2028-03"
+        },
+        {
+          "name": "Suporte Avançado de Vida em Cardiologia (ACLS)",
+          "issuing_organization": "American Heart Association",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2025-02",
+          "expiration_date": "2027-02"
+        },
+        {
+          "name": "Curso Básico de Enfermagem em Trauma (TNCC)",
+          "issuing_organization": "Emergency Nurses Association",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-09",
+          "expiration_date": "2028-09"
+        }
+      ],
+      "awards": [
+        {
+          "name": "DAISY Award for Extraordinary Nurses",
+          "awarding_body": "Desert Valley Regional Medical Center",
+          "date_awarded": "2023-05",
+          "description": "Indicado pela família de um paciente pelo cuidado durante um acionamento de trauma pediátrico."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Colocando um Médico na Triagem: os Resultados de Fluxo de um Pronto-Socorro",
+          "publisher_or_conference": "Conferência Anual da Associação de Enfermeiros de Emergência do Arizona",
+          "publication_date": "2024-04",
+          "url": "",
+          "description": "Apresentação de pôster sobre o piloto de médico na triagem e seu efeito nas taxas de desistência antes do atendimento."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Phoenix Community Health Fair",
+          "role": "Enfermeiro Voluntário",
+          "cause": "Saúde comunitária",
+          "start_date": "2018-01",
+          "end_date": "present",
+          "description": "Aferição de pressão arterial e glicemia, com orientação de saúde em espanhol, em feiras de saúde gratuitas trimestrais.",
+          "highlights": [
+            "Examinei mais de 1.200 adultos e encaminhei 140 para acompanhamento"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglês",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Espanhol",
+          "proficiency": "Fluente (espanhol médico)"
+        }
+      ]
+    }
+  }
+}
