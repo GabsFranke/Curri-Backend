@@ -497,6 +497,7 @@ model CvMetadata {
   role_category                  String?                     @map("role_category") // a ROLE_CATEGORIES value from the cached extraction of the posting Tailor CV wrote; null = none
   photo_storage_key              String?                     @map("photo_storage_key") // the CV's own photo file in storage; null follows the profile photo
   photo_focus                    Json?                       @map("photo_focus") // { x, y, zoom } framing of that photo; null means the default
+  language                       String?                     @map("language") // two-letter ISO 639-1 code the CV is written in; null means English
 
   chat_session ChatSession?    @relation(fields: [chat_session_id], references: [id])
   applications CvApplication[]

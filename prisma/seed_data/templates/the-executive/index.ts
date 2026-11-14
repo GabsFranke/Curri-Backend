@@ -27,7 +27,7 @@ const layoutHtml = `<!DOCTYPE html>
             </header>
 
             <section class="cv-section contact-info">
-                <h3 class="sidebar-title">Contact</h3>
+                <h3 class="sidebar-title">{{cvText "contact"}}</h3>
                 <ul class="contact-list">
                     {{#if email}}
                     <li class="contact-item">

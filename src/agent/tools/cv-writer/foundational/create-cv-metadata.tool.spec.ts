@@ -25,10 +25,13 @@ describe('CreateCvMetadataTool', () => {
     context: Record<string, unknown> = {},
     shared: Record<string, unknown> = {},
   ) =>
-    tool().invoke({ template_id: 'tpl-1', cv_name: 'Backend CV', ...args }, {
-      context,
-      state: { messages: [], shared_artifacts: shared },
-    } as never) as Promise<string>;
+    tool().invoke(
+      { template_id: 'tpl-1', cv_name: 'Backend CV', language: 'en', ...args },
+      {
+        context,
+        state: { messages: [], shared_artifacts: shared },
+      } as never,
+    ) as Promise<string>;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -102,6 +105,8 @@ describe('CreateCvMetadataTool', () => {
       'session-1',
       undefined,
       undefined,
+      undefined,
+      'en',
     );
   });
 
@@ -142,8 +147,44 @@ describe('CreateCvMetadataTool', () => {
         company_name: 'Marvik',
         job_description: 'Pipelines.',
         job_post_url: 'https://jobs.example/marvik',
+        language: 'en',
       },
     );
+  });
+
+  it('creates the CV in the language Curri names', async () => {
+    await run({ language: 'es' });
+
+    expect(cvService.createCvDraft).toHaveBeenCalledWith(
+      'user-1',
+      'tpl-1',
+      'Backend CV',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'session-1',
+      undefined,
+      undefined,
+      undefined,
+      'es',
+    );
+  });
+
+  it('switches the CV named by cv_id to another language', async () => {
+    await run({ cv_id: LAST_MADE_CV, language: 'de' });
+
+    expect(cvService.patchCvMetadata).toHaveBeenCalledWith(
+      'user-1',
+      LAST_MADE_CV,
+      expect.objectContaining({ language: 'de' }),
+    );
+  });
+
+  it('refuses a language that is not a two-letter code', async () => {
+    await expect(run({ language: 'Spanish' })).rejects.toThrow();
+    expect(cvService.createCvDraft).not.toHaveBeenCalled();
   });
 
   it("attaches a posting's own job fields, not text the model copied", async () => {
@@ -175,6 +216,8 @@ describe('CreateCvMetadataTool', () => {
       'session-1',
       undefined,
       undefined,
+      undefined,
+      'en',
     );
   });
 

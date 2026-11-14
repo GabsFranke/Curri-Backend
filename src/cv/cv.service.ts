@@ -51,6 +51,7 @@ import {
 } from './cv-thumbnail.store';
 import type { RoleCategory } from '../jobs/shared/types/job-requirements.types';
 import { cvSeniority } from './cv-seniority.util';
+import { defaultSectionTitles } from './cv-language';
 import { MANUAL_POSTING_SOURCE } from '../jobs/shared/postings/posting.constants';
 
 /**
@@ -233,6 +234,7 @@ export class CvService {
     sections_to_include?: string[],
     section_metadata?: Record<string, SectionMetadataType>,
     role_category?: RoleCategory | null, // only Tailor CV knows the role
+    language?: string, // what the CV is written in; absent means English
   ): Promise<Result<CvMetadata, HttpException>> {
     this.logger.log(
       `Creating new CV draft for user ${auth0_user_id} with template ${template_id}`,
@@ -268,20 +270,8 @@ export class CvService {
 
       const finalContent = merge(defaultContent, initial_content);
 
-      // Merge default section metadata with provided section_metadata if any
-      const defaultSectionMetadata: SectionMetadataRecord = {
-        about_me: { title: 'About Me' },
-        summary: { title: 'Summary' },
-        experience: { title: 'Experience' },
-        education: { title: 'Education' },
-        projects: { title: 'Projects' },
-        skills: { title: 'Skills' },
-        certifications: { title: 'Certifications' },
-        awards: { title: 'Awards' },
-        publications: { title: 'Publications' },
-        volunteer_experience: { title: 'Volunteer Experience' },
-        languages: { title: 'Languages' },
-      };
+      // Merge default section metadata, in the CV's language, with provided section_metadata if any
+      const defaultSectionMetadata = defaultSectionTitles(language);
       const finalSectionMetadata = merge(
         {},
         defaultSectionMetadata,
@@ -328,6 +318,7 @@ export class CvService {
               job_title: job_title,
               seniority: cvSeniority(job_title),
               role_category: role_category ?? null,
+              language: language ?? null,
               company_name: company_name,
               job_post_url: job_post_url,
               is_favorite: false,
@@ -1245,6 +1236,7 @@ export class CvService {
           section_visibility: cvMetadata.section_visibility,
           section_order: cvMetadata.section_order,
           section_metadata: cvMetadata.section_metadata,
+          cv_language: cvMetadata.language,
         },
         composed.has_photo_spot,
       );
@@ -1719,6 +1711,27 @@ export class CvService {
           updateDto.section_visibility as Prisma.JsonObject;
         dataToUpdate.status = 'DRAFT'; // Reset to DRAFT when section visibility changes
       }
+      // A new language moves the titles still at the old default to the new
+      // one; a title someone changed stays
+      if (
+        updateDto.language !== undefined &&
+        (updateDto.language ?? 'en') !== (existingCv.language ?? 'en')
+      ) {
+        const from = defaultSectionTitles(existingCv.language);
+        const to = defaultSectionTitles(updateDto.language);
+        const titles = {
+          ...(existingCv.section_metadata as SectionMetadataRecord),
+        };
+        for (const key of Object.keys(to) as (keyof SectionMetadataRecord)[]) {
+          const next = to[key];
+          if (next && titles[key]?.title === from[key]?.title) {
+            titles[key] = next;
+          }
+        }
+        dataToUpdate.language = updateDto.language;
+        dataToUpdate.section_metadata = titles;
+        dataToUpdate.status = 'DRAFT';
+      }
       if (updateDto.last_downloaded_at !== undefined) {
         dataToUpdate.last_downloaded_at =
           typeof updateDto.last_downloaded_at === 'string'
@@ -2117,6 +2130,7 @@ export class CvService {
               job_title: originalCv.job_title,
               seniority: originalCv.seniority,
               role_category: originalCv.role_category,
+              language: originalCv.language,
               company_name: originalCv.company_name,
               job_post_url: originalCv.job_post_url,
               is_favorite: false, // Duplicates are not favorited by default
@@ -2295,6 +2309,7 @@ export class CvService {
           section_visibility: cvWithTemplate.section_visibility,
           section_order: cvWithTemplate.section_order,
           section_metadata: cvWithTemplate.section_metadata,
+          cv_language: cvWithTemplate.language,
         },
         composed.has_photo_spot,
       );

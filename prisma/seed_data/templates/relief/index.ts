@@ -94,7 +94,7 @@ const sections = {
         <div class="item-head">
             <h3 class="item-title">{{job.job_title}}</h3>
             {{#if (or job.start_date job.end_date)}}
-            <p class="item-dates">{{#if job.start_date}}<span>{{formatDate job.start_date}}</span>{{/if}}{{#if job.start_date}}{{#if job.end_date}}<span class="date-to">to</span>{{/if}}{{/if}}{{#if job.end_date}}<span>{{formatDate job.end_date}}</span>{{/if}}</p>
+            <p class="item-dates">{{#if job.start_date}}<span>{{formatDate job.start_date}}</span>{{/if}}{{#if job.start_date}}{{#if job.end_date}}<span class="date-to">{{cvText "to"}}</span>{{/if}}{{/if}}{{#if job.end_date}}<span>{{formatDate job.end_date}}</span>{{/if}}</p>
             {{/if}}
         </div>
         {{#if (or job.company_name job.location)}}
@@ -125,7 +125,7 @@ const sections = {
         <div class="item-head">
             <h3 class="item-title">{{edu.institution_name}}</h3>
             {{#if (or edu.start_date edu.end_date)}}
-            <p class="item-dates">{{#if edu.start_date}}<span>{{formatDate edu.start_date}}</span>{{/if}}{{#if edu.start_date}}{{#if edu.end_date}}<span class="date-to">to</span>{{/if}}{{/if}}{{#if edu.end_date}}<span>{{formatDate edu.end_date}}</span>{{/if}}</p>
+            <p class="item-dates">{{#if edu.start_date}}<span>{{formatDate edu.start_date}}</span>{{/if}}{{#if edu.start_date}}{{#if edu.end_date}}<span class="date-to">{{cvText "to"}}</span>{{/if}}{{/if}}{{#if edu.end_date}}<span>{{formatDate edu.end_date}}</span>{{/if}}</p>
             {{/if}}
         </div>
         {{#if (or edu.degree_name edu.field_of_study)}}
@@ -167,7 +167,7 @@ const sections = {
         <div class="item-head">
             <h3 class="item-title">{{proj.project_name}}</h3>
             {{#if (or proj.start_date proj.end_date)}}
-            <p class="item-dates">{{#if proj.start_date}}<span>{{formatDate proj.start_date}}</span>{{/if}}{{#if proj.start_date}}{{#if proj.end_date}}<span class="date-to">to</span>{{/if}}{{/if}}{{#if proj.end_date}}<span>{{formatDate proj.end_date}}</span>{{/if}}</p>
+            <p class="item-dates">{{#if proj.start_date}}<span>{{formatDate proj.start_date}}</span>{{/if}}{{#if proj.start_date}}{{#if proj.end_date}}<span class="date-to">{{cvText "to"}}</span>{{/if}}{{/if}}{{#if proj.end_date}}<span>{{formatDate proj.end_date}}</span>{{/if}}</p>
             {{/if}}
         </div>
         {{#if proj.role}}
@@ -205,7 +205,7 @@ const sections = {
         <div class="item-head">
             <h3 class="item-title">{{cert.name}}</h3>
             {{#if (or cert.date_obtained cert.expiration_date)}}
-            <p class="item-dates">{{#if cert.date_obtained}}<span>{{formatDate cert.date_obtained}}</span>{{/if}}{{#if cert.date_obtained}}{{#if cert.expiration_date}}<span class="date-to">to</span>{{/if}}{{/if}}{{#if cert.expiration_date}}<span>{{formatDate cert.expiration_date}}</span>{{/if}}</p>
+            <p class="item-dates">{{#if cert.date_obtained}}<span>{{formatDate cert.date_obtained}}</span>{{/if}}{{#if cert.date_obtained}}{{#if cert.expiration_date}}<span class="date-to">{{cvText "to"}}</span>{{/if}}{{/if}}{{#if cert.expiration_date}}<span>{{formatDate cert.expiration_date}}</span>{{/if}}</p>
             {{/if}}
         </div>
         {{#if cert.issuing_organization}}
@@ -277,7 +277,7 @@ const sections = {
         <div class="item-head">
             <h3 class="item-title">{{vol.organization_name}}</h3>
             {{#if (or vol.start_date vol.end_date)}}
-            <p class="item-dates">{{#if vol.start_date}}<span>{{formatDate vol.start_date}}</span>{{/if}}{{#if vol.start_date}}{{#if vol.end_date}}<span class="date-to">to</span>{{/if}}{{/if}}{{#if vol.end_date}}<span>{{formatDate vol.end_date}}</span>{{/if}}</p>
+            <p class="item-dates">{{#if vol.start_date}}<span>{{formatDate vol.start_date}}</span>{{/if}}{{#if vol.start_date}}{{#if vol.end_date}}<span class="date-to">{{cvText "to"}}</span>{{/if}}{{/if}}{{#if vol.end_date}}<span>{{formatDate vol.end_date}}</span>{{/if}}</p>
             {{/if}}
         </div>
         {{#if (or vol.role vol.cause)}}

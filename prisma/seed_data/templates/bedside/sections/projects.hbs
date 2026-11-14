@@ -4,7 +4,7 @@
   <div class="project-item bs-item">
     <div class="bs-head">
       <h3 class="bs-item-title">{{proj.project_name}}</h3>
-      {{#if (or proj.start_date proj.end_date)}}<span class="bs-dates">{{#if proj.start_date}}<span>{{formatDate proj.start_date}}</span>{{/if}}{{#if (and proj.start_date proj.end_date)}} to {{/if}}{{#if proj.end_date}}<span>{{formatDate proj.end_date}}</span>{{/if}}</span>{{/if}}
+      {{#if (or proj.start_date proj.end_date)}}<span class="bs-dates">{{#if proj.start_date}}<span>{{formatDate proj.start_date}}</span>{{/if}}{{#if (and proj.start_date proj.end_date)}} {{cvText "to"}} {{/if}}{{#if proj.end_date}}<span>{{formatDate proj.end_date}}</span>{{/if}}</span>{{/if}}
     </div>
     {{#if proj.role}}<p class="bs-sub"><span class="bs-org">{{proj.role}}</span></p>{{/if}}
     {{#if proj.description}}<div class="bs-text bs-desc">{{{proj.description}}}</div>{{/if}}

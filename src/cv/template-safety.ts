@@ -243,6 +243,7 @@ export const ALLOWED_HELPERS: readonly string[] = [
   'unless',
   'with',
   'formatDate',
+  'cvText',
   'eq',
   'or',
   'not',

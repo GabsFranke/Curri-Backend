@@ -3,6 +3,7 @@ import * as Handlebars from 'handlebars';
 import { LoggerService } from '../logger/logger.service';
 import { CvPreviewContentType } from '../agent/schemas/cv-preview-content.schema';
 import { sanitizeRenderedHtml } from './template-safety';
+import { cvDateLocale, cvWord, isCvWordKey } from './cv-language';
 
 interface SkillCategory {
   category_name: string;
@@ -34,6 +35,14 @@ export class RenderLimitError extends Error {
 
 // The built-in is kept once, so a second HandlebarsService never wraps our own.
 const builtinEach = Handlebars.helpers.each;
+
+// The language of the CV being rendered, from the root of its data
+function cvLanguageOf(options?: Handlebars.HelperOptions): string | null {
+  const data = options?.data as
+    { root?: { cv_language?: unknown } } | undefined;
+  const language = data?.root?.cv_language;
+  return typeof language === 'string' ? language : null;
+}
 
 // Set only while compile() runs, which is synchronous, so one render can not
 // see another's count. Other users of Handlebars (emails) get the plain built-in.
@@ -100,13 +109,20 @@ export class HandlebarsService {
   private registerHandlebarsHelpers() {
     // One date: "2023" gives "2023", "2023-06" gives "June 2023", "present"
     // gives "Present". Two dates give a range, "January 2020 - Present". The
-    // zone is UTC so a date never shifts with the server's timezone.
-    const formatDatePart = (dateString: string): string => {
+    // zone is UTC so a date never shifts with the server's timezone. The
+    // language is the CV's (cv_language in the data): "2023-06" in Spanish
+    // gives "junio de 2023" and "present" gives "Actualidad". No language, or
+    // English, keeps the en-US format.
+    const formatDatePart = (
+      dateString: string,
+      language: string | null,
+    ): string => {
       try {
         // Handle special cases first
         if (dateString.toLowerCase() === 'present') {
-          return 'Present';
+          return cvWord(language, 'present');
         }
+        const locale = cvDateLocale(language) ?? 'en-US';
 
         // Handle year-only strings (e.g., "2023")
         if (/^\d{4}$/.test(dateString)) {
@@ -114,7 +130,7 @@ export class HandlebarsService {
           if (isNaN(yearDateObj.getTime())) {
             return dateString; // Return original if it's not a valid year
           }
-          return yearDateObj.toLocaleDateString('en-US', {
+          return yearDateObj.toLocaleDateString(locale, {
             year: 'numeric',
             timeZone: 'UTC',
           });
@@ -126,7 +142,7 @@ export class HandlebarsService {
           return dateString; // Return original if it's not a valid date
         }
 
-        return dateObj.toLocaleDateString('en-US', {
+        return dateObj.toLocaleDateString(locale, {
           month: 'long',
           year: 'numeric',
           timeZone: 'UTC',
@@ -141,19 +157,29 @@ export class HandlebarsService {
       }
     };
 
-    // Handlebars passes the options object last, so a second argument that
-    // is not a string means there was no end date.
+    // Handlebars passes the options object last: what comes before it is the
+    // start date and, when there is one, the end date.
+    Handlebars.registerHelper('formatDate', (...args: unknown[]) => {
+      const options = args.pop() as Handlebars.HelperOptions | undefined;
+      const [dateString, endDateString] = args;
+      if (typeof dateString !== 'string' || !dateString) {
+        return '';
+      }
+      const language = cvLanguageOf(options);
+      const start = formatDatePart(dateString, language);
+      if (typeof endDateString === 'string' && endDateString) {
+        return `${start} - ${formatDatePart(endDateString, language)}`;
+      }
+      return start;
+    });
+
+    // One word a template prints, in the CV's language: {{cvText "to"}}. A key
+    // it does not have prints nothing.
     Handlebars.registerHelper(
-      'formatDate',
-      (dateString: unknown, endDateString: unknown) => {
-        if (typeof dateString !== 'string' || !dateString) {
-          return '';
-        }
-        const start = formatDatePart(dateString);
-        if (typeof endDateString === 'string' && endDateString) {
-          return `${start} - ${formatDatePart(endDateString)}`;
-        }
-        return start;
+      'cvText',
+      (key: unknown, options?: Handlebars.HelperOptions) => {
+        if (!isCvWordKey(key)) return '';
+        return cvWord(cvLanguageOf(options), key);
       },
     );
 

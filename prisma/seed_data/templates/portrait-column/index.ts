@@ -50,7 +50,7 @@ const layoutHtml = `<!DOCTYPE html>
 
             {{#if (or about_me.email about_me.phone about_me.address about_me.links)}}
             <section class="cv-section contact-section">
-                <h2 class="side-title">Contact</h2>
+                <h2 class="side-title">{{cvText "contact"}}</h2>
                 <ul class="contact-list">
                     {{#if about_me.email}}
                     <li class="contact-item">
@@ -109,7 +109,7 @@ const sections = {
         <div class="item-head">
             <h3 class="item-title">{{job.job_title}}</h3>
             {{#if (or job.start_date job.end_date)}}
-            <span class="item-dates">{{#if job.start_date}}{{formatDate job.start_date}}{{/if}}{{#if job.start_date}}{{#if job.end_date}} to {{/if}}{{/if}}{{#if job.end_date}}{{formatDate job.end_date}}{{/if}}</span>
+            <span class="item-dates">{{#if job.start_date}}{{formatDate job.start_date}}{{/if}}{{#if job.start_date}}{{#if job.end_date}} {{cvText "to"}} {{/if}}{{/if}}{{#if job.end_date}}{{formatDate job.end_date}}{{/if}}</span>
             {{/if}}
         </div>
         {{#if (or job.company_name job.location)}}
@@ -136,7 +136,7 @@ const sections = {
         <div class="item-head">
             <h3 class="item-title">{{edu.institution_name}}</h3>
             {{#if (or edu.start_date edu.end_date)}}
-            <span class="item-dates">{{#if edu.start_date}}{{formatDate edu.start_date}}{{/if}}{{#if edu.start_date}}{{#if edu.end_date}} to {{/if}}{{/if}}{{#if edu.end_date}}{{formatDate edu.end_date}}{{/if}}</span>
+            <span class="item-dates">{{#if edu.start_date}}{{formatDate edu.start_date}}{{/if}}{{#if edu.start_date}}{{#if edu.end_date}} {{cvText "to"}} {{/if}}{{/if}}{{#if edu.end_date}}{{formatDate edu.end_date}}{{/if}}</span>
             {{/if}}
         </div>
         {{#if (or edu.degree_name edu.field_of_study)}}
@@ -161,7 +161,7 @@ const sections = {
         <div class="item-head">
             <h3 class="item-title">{{project.project_name}}</h3>
             {{#if (or project.start_date project.end_date)}}
-            <span class="item-dates">{{#if project.start_date}}{{formatDate project.start_date}}{{/if}}{{#if project.start_date}}{{#if project.end_date}} to {{/if}}{{/if}}{{#if project.end_date}}{{formatDate project.end_date}}{{/if}}</span>
+            <span class="item-dates">{{#if project.start_date}}{{formatDate project.start_date}}{{/if}}{{#if project.start_date}}{{#if project.end_date}} {{cvText "to"}} {{/if}}{{/if}}{{#if project.end_date}}{{formatDate project.end_date}}{{/if}}</span>
             {{/if}}
         </div>
         {{#if project.role}}
@@ -203,7 +203,7 @@ const sections = {
         <div class="item-head">
             <h3 class="item-title">{{vol.organization_name}}</h3>
             {{#if (or vol.start_date vol.end_date)}}
-            <span class="item-dates">{{#if vol.start_date}}{{formatDate vol.start_date}}{{/if}}{{#if vol.start_date}}{{#if vol.end_date}} to {{/if}}{{/if}}{{#if vol.end_date}}{{formatDate vol.end_date}}{{/if}}</span>
+            <span class="item-dates">{{#if vol.start_date}}{{formatDate vol.start_date}}{{/if}}{{#if vol.start_date}}{{#if vol.end_date}} {{cvText "to"}} {{/if}}{{/if}}{{#if vol.end_date}}{{formatDate vol.end_date}}{{/if}}</span>
             {{/if}}
         </div>
         {{#if vol.role}}
