@@ -6,7 +6,9 @@ import {
   getSubscription,
   updateSubscription,
   cancelSubscription as lsCancel,
+  listSubscriptionInvoices as lsListInvoices,
   type Subscription,
+  type SubscriptionInvoice,
 } from '@lemonsqueezy/lemonsqueezy.js';
 import { LemonSqueezyConfiguration } from '../config/lemon-squeezy.config';
 import { LemonSqueezyWebhookEvent } from './types/webhook-events';
@@ -250,6 +252,36 @@ export class LemonSqueezyService {
     } catch (error) {
       this.logger.error(
         `Failed to get subscription ${subscriptionId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Every payment (invoice) of a subscription, as Lemon Squeezy has them now
+   */
+  async listSubscriptionInvoices(
+    subscriptionId: string,
+  ): Promise<SubscriptionInvoice['data'][]> {
+    try {
+      const response = await this.retryWithBackoff(async () => {
+        return await lsListInvoices({
+          filter: { subscriptionId },
+          page: { size: 100 },
+        });
+      });
+
+      if (response.error || !response.data) {
+        throw (
+          response.error || new Error('Failed to list subscription invoices')
+        );
+      }
+
+      return response.data.data;
+    } catch (error) {
+      this.logger.error(
+        `Failed to list the invoices of subscription ${subscriptionId}`,
         error instanceof Error ? error.stack : String(error),
       );
       throw error;

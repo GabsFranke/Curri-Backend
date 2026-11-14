@@ -212,6 +212,13 @@ function setup() {
       };
     }),
     cancelSubscription: jest.fn().mockResolvedValue({}),
+    // Another payment of the subscription stays paid unless a test says otherwise
+    listSubscriptionInvoices: jest.fn().mockResolvedValue([
+      {
+        id: 'invoice-0',
+        attributes: { status: 'paid', total: 1000, refunded_amount: 0 },
+      },
+    ]),
   };
   const configService = { get: jest.fn().mockReturnValue(lemonSqueezyConfig) };
   const controller = new LemonSqueezyWebhookController(
@@ -1587,13 +1594,56 @@ describe('LemonSqueezyWebhookController a full refund ends the plan', () => {
     expect(prisma.subscription.updateMany).not.toHaveBeenCalled();
   });
 
-  it('ends nothing when a plan change invoice is refunded in full', async () => {
+  it('ends nothing when a plan change invoice is refunded in full while an earlier payment stays paid', async () => {
     const { prisma, lemonSqueezyService, deliver } = setup();
 
     await deliver(firstPayment(FULL, 'updated'));
 
     expect(lemonSqueezyService.cancelSubscription).not.toHaveBeenCalled();
     expect(prisma.subscription.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('ends the plan when a refund leaves no payment of the subscription paid', async () => {
+    // A plan change across intervals opened the current period, so no first
+    // payment or renewal did; every payment is now refunded
+    const { prisma, lemonSqueezyService, deliver } = setup();
+    lemonSqueezyService.listSubscriptionInvoices.mockResolvedValue([
+      {
+        id: 'invoice-1',
+        attributes: { status: 'refunded', total: 2000, refunded_amount: 2000 },
+      },
+      {
+        id: 'invoice-0',
+        attributes: { status: 'refunded', total: 1000, refunded_amount: 1000 },
+      },
+    ]);
+
+    await deliver(firstPayment(FULL, 'updated'));
+
+    expect(lemonSqueezyService.cancelSubscription).toHaveBeenCalledWith(
+      SUBSCRIPTION_ID,
+    );
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+      where: { subscription_id: SUBSCRIPTION_ID },
+      data: expect.objectContaining({ refunded_at: expect.any(Date) }),
+    });
+  });
+
+  it('counts the invoice being refunded as refunded while Lemon Squeezy still lists it as paid', async () => {
+    const { prisma, deliver, lemonSqueezyService } = setup();
+    lemonSqueezyService.listSubscriptionInvoices.mockResolvedValue([
+      {
+        id: 'invoice-1',
+        attributes: { status: 'paid', total: 2000, refunded_amount: 0 },
+      },
+    ]);
+
+    await deliver(firstPayment(FULL, 'updated'));
+
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+      where: { subscription_id: SUBSCRIPTION_ID },
+      data: expect.objectContaining({ refunded_at: expect.any(Date) }),
+    });
   });
 
   it('ends the plan when the current renewal is refunded in full', async () => {

@@ -1537,12 +1537,14 @@ export class LemonSqueezyWebhookController {
   }
 
   /**
-   * A full refund of the payment that opened the current billing period ends
-   * the plan at once: it is cancelled in Lemon Squeezy so it never renews, and
-   * refunded_at marks it ended (Lemon Squeezy keeps reporting it as running
-   * until ends_at). Partial refunds, plan change charges and older payments
-   * leave the plan alone. Running twice changes nothing: the same first-payment
-   * refund can arrive as order_refunded and as subscription_payment_refunded.
+   * A full refund ends the plan at once when it refunds the payment that
+   * opened the current billing period, or when it leaves no payment of the
+   * subscription paid: the plan is cancelled in Lemon Squeezy so it never
+   * renews, and refunded_at marks it ended (Lemon Squeezy keeps reporting it
+   * as running until ends_at). A partial refund, or a refunded plan change
+   * charge or older payment while other payments stay paid, leaves the plan
+   * alone. Running twice changes nothing: the same first-payment refund can
+   * arrive as order_refunded and as subscription_payment_refunded.
    */
   private async endPlanOnFullRefund(
     subscription: {
@@ -1554,17 +1556,14 @@ export class LemonSqueezyWebhookController {
       subscriptionId: string;
       initialPayment: boolean;
       renewal: boolean;
+      invoiceId?: string;
       invoiceCreatedAt?: string;
       refundedAmount: number;
       total: number;
     },
   ): Promise<void> {
     const { subscriptionId, refundedAmount, total } = payment;
-    if (
-      refundedAmount < total ||
-      subscription.refunded_at ||
-      !(payment.initialPayment || payment.renewal)
-    ) {
+    if (refundedAmount < total || subscription.refunded_at) {
       return;
     }
 
@@ -1577,9 +1576,10 @@ export class LemonSqueezyWebhookController {
     const opensCurrentPeriod = payment.initialPayment
       ? subscription.current_period_start <=
         new Date(lsSubscription.attributes.created_at)
-      : payment.invoiceCreatedAt !== undefined &&
+      : payment.renewal &&
+        payment.invoiceCreatedAt !== undefined &&
         new Date(payment.invoiceCreatedAt) >= subscription.current_period_start;
-    if (!opensCurrentPeriod) {
+    if (!opensCurrentPeriod && (await this.anyPaymentKept(payment))) {
       return;
     }
 
@@ -1595,7 +1595,26 @@ export class LemonSqueezyWebhookController {
       },
     });
     this.logger.log(
-      `Subscription ${subscriptionId} ended: the payment that opened its current period was refunded in full`,
+      `Subscription ${subscriptionId} ended: ${opensCurrentPeriod ? 'the payment that opened its current period' : 'every payment'} was refunded in full`,
+    );
+  }
+
+  /**
+   * Whether any payment of the subscription still holds money. The invoice
+   * being refunded counts as refunded even while Lemon Squeezy's list lags.
+   */
+  private async anyPaymentKept(payment: {
+    subscriptionId: string;
+    invoiceId?: string;
+  }): Promise<boolean> {
+    const invoices = await this.lemonSqueezyService.listSubscriptionInvoices(
+      payment.subscriptionId,
+    );
+    return invoices.some(
+      (invoice) =>
+        invoice.id !== payment.invoiceId &&
+        ['paid', 'partial_refund'].includes(invoice.attributes.status) &&
+        invoice.attributes.total > invoice.attributes.refunded_amount,
     );
   }
 
