@@ -51,6 +51,7 @@ import {
 } from './cv-thumbnail.store';
 import type { RoleCategory } from '../jobs/shared/types/job-requirements.types';
 import { cvSeniority } from './cv-seniority.util';
+import { cvNotFound } from './cv-errors';
 import { defaultSectionTitles } from './cv-language';
 import { MANUAL_POSTING_SOURCE } from '../jobs/shared/postings/posting.constants';
 
@@ -61,7 +62,10 @@ import { MANUAL_POSTING_SOURCE } from '../jobs/shared/postings/posting.constants
  */
 class CvChangedElsewhereException extends ConflictException {
   constructor() {
-    super('This CV changed elsewhere.');
+    super({
+      message: 'This CV changed elsewhere.',
+      code: 'CV_CHANGED_ELSEWHERE',
+    });
   }
 }
 
@@ -199,11 +203,7 @@ export class CvService {
       });
 
       if (!cvMetadata) {
-        return failure(
-          new NotFoundException(
-            `CV with ID "${cvId}" not found for this user.`,
-          ),
-        );
+        return failure(cvNotFound(cvId));
       }
       return success(cvMetadata.preview_content);
     } catch (error) {
@@ -391,9 +391,7 @@ export class CvService {
           });
 
           if (!existingCv) {
-            throw new NotFoundException(
-              `CV with ID "${cvId}" not found for this user.`,
-            );
+            throw cvNotFound(cvId);
           }
 
           if (
@@ -435,9 +433,10 @@ export class CvService {
           });
 
           if (updatedResult.count === 0) {
-            throw new ConflictException(
-              'CV was modified by another operation. Please retry.',
-            );
+            throw new ConflictException({
+              message: 'CV was modified by another operation. Please retry.',
+              code: 'CV_MODIFIED_RETRY',
+            });
           }
 
           return await tx.cvMetadata.findUnique({ where: { id: cvId } });
@@ -520,9 +519,7 @@ export class CvService {
           });
 
           if (!existingCv) {
-            throw new NotFoundException(
-              `CV with ID "${cvId}" not found for this user.`,
-            );
+            throw cvNotFound(cvId);
           }
 
           const dataToUpdate: Prisma.CvMetadataUpdateInput = {};
@@ -564,9 +561,10 @@ export class CvService {
           });
 
           if (updatedResult.count === 0) {
-            throw new ConflictException(
-              'CV was modified by another operation. Please retry.',
-            );
+            throw new ConflictException({
+              message: 'CV was modified by another operation. Please retry.',
+              code: 'CV_MODIFIED_RETRY',
+            });
           }
 
           return await tx.cvMetadata.findUnique({ where: { id: cvId } });
@@ -1003,9 +1001,7 @@ export class CvService {
         where: { id: cvId, auth0_user_id },
       });
       if (!cvMetadata) {
-        return failure(
-          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
-        );
+        return failure(cvNotFound(cvId));
       }
       return success(cvMetadata);
     } catch (error) {
@@ -1069,11 +1065,7 @@ export class CvService {
       });
 
       if (!cvWithTemplate) {
-        return failure(
-          new NotFoundException(
-            `CV with ID "${cvId}" not found for this user.`,
-          ),
-        );
+        return failure(cvNotFound(cvId));
       }
 
       const posting_id = await this.postingIdForCv(auth0_user_id, cvId).catch(
@@ -1201,9 +1193,11 @@ export class CvService {
           `CV Metadata, preview_content, or template_id missing for CV ${cvId}`,
         );
         return failure(
-          new NotFoundException(
-            `CV data incomplete for PDF generation for CV ID ${cvId}.`,
-          ),
+          new NotFoundException({
+            message: `CV data incomplete for PDF generation for CV ID ${cvId}.`,
+            code: 'CV_DATA_INCOMPLETE',
+            params: { cvId },
+          }),
         );
       }
 
@@ -1469,7 +1463,11 @@ export class CvService {
         cvMetadata.thumbnail_storage_location_key,
       )
     ) {
-      throw new NotFoundException(`CV ${cvId} does not have a thumbnail`);
+      throw new NotFoundException({
+        message: `CV ${cvId} does not have a thumbnail`,
+        code: 'CV_THUMBNAIL_MISSING',
+        params: { cvId },
+      });
     }
 
     // The same URL all hour, so the browser caches the image
@@ -1497,9 +1495,11 @@ export class CvService {
 
       if (!cvMetadata.pdf_storage_location_key) {
         return failure(
-          new NotFoundException(
-            `PDF not found for CV with ID ${cvId} for this user. Please generate the PDF first.`,
-          ),
+          new NotFoundException({
+            message: `PDF not found for CV with ID ${cvId} for this user. Please generate the PDF first.`,
+            code: 'CV_PDF_NOT_FOUND',
+            params: { cvId },
+          }),
         );
       }
       // Assuming storageService.getDownloadUrl can throw, or returns a promise that can reject
@@ -1571,9 +1571,7 @@ export class CvService {
         where: { id: cvId, auth0_user_id },
       });
       if (!existingCv) {
-        return failure(
-          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
-        );
+        return failure(cvNotFound(cvId));
       }
 
       // The template the CV already has is not checked again
@@ -1646,9 +1644,7 @@ export class CvService {
         where: { id: cvId, auth0_user_id },
       });
       if (!existingCv) {
-        return failure(
-          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
-        );
+        return failure(cvNotFound(cvId));
       }
 
       // The template the CV already has is not checked again
@@ -1781,9 +1777,7 @@ export class CvService {
         WHERE "id" = ${cvId} AND "auth0_user_id" = ${auth0_user_id}
       `;
       if (updated === 0) {
-        return failure(
-          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
-        );
+        return failure(cvNotFound(cvId));
       }
 
       this.logger.log(`Successfully tracked download for CV ID: ${cvId}`);
@@ -1815,9 +1809,7 @@ export class CvService {
       });
 
       if (!cvMetadata) {
-        return failure(
-          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
-        );
+        return failure(cvNotFound(cvId));
       }
 
       // Delete PDF from storage if it exists
@@ -1884,9 +1876,7 @@ export class CvService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2025' // Deleted by another request meanwhile
       ) {
-        return failure(
-          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
-        );
+        return failure(cvNotFound(cvId));
       }
       this.logger.error(
         `Error deleting CV ${cvId}: ${(error as Error).message}`,
@@ -1925,9 +1915,7 @@ export class CvService {
       });
 
       if (!existingCv) {
-        return failure(
-          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
-        );
+        return failure(cvNotFound(cvId));
       }
 
       // The frontend always sends the whole style_overrides object, so it
@@ -2018,11 +2006,7 @@ export class CvService {
         });
 
         if (!existingCv) {
-          return failure(
-            new NotFoundException(
-              `CV with ID ${cvId} not found for this user.`,
-            ),
-          );
+          return failure(cvNotFound(cvId));
         }
 
         // An archive keeps the status it replaces, for restore to put back;
@@ -2061,11 +2045,7 @@ export class CvService {
             where: { id: cvId },
           });
           if (!updatedCv) {
-            return failure(
-              new NotFoundException(
-                `CV with ID ${cvId} not found for this user.`,
-              ),
-            );
+            return failure(cvNotFound(cvId));
           }
           return success(updatedCv);
         }
@@ -2074,9 +2054,10 @@ export class CvService {
         );
       }
       return failure(
-        new ConflictException(
-          'The CV status changed during the update. Please retry.',
-        ),
+        new ConflictException({
+          message: 'The CV status changed during the update. Please retry.',
+          code: 'CV_STATUS_CHANGED',
+        }),
       );
     } catch (error) {
       this.logger.error(
@@ -2102,9 +2083,7 @@ export class CvService {
       });
 
       if (!originalCv) {
-        return failure(
-          new NotFoundException(`CV with ID ${cvId} not found for this user.`),
-        );
+        return failure(cvNotFound(cvId));
       }
 
       // The photo is read again under the user's photo lock, so a key dropped

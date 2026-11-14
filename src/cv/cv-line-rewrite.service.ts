@@ -2,7 +2,6 @@ import {
   BadGatewayException,
   ConflictException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
 import type { Throttle } from '@nestjs/throttler';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
@@ -28,6 +27,7 @@ import {
 import { LlmProxyService } from '../llm-proxy/llm-proxy.service';
 import { LoggerService } from '../logger/logger.service';
 import { CvService } from './cv.service';
+import { cvNotFound } from './cv-errors';
 import {
   REWRITE_QUICK_INSTRUCTIONS,
   RewriteLineDto,
@@ -192,7 +192,7 @@ export class CvLineRewriteService {
       },
     });
     if (!cv) {
-      throw new NotFoundException(`CV with ID "${cvId}" not found.`);
+      throw cvNotFound(cvId);
     }
 
     const current = valueAtPath(cv.preview_content, dto.path);
@@ -244,7 +244,10 @@ export class CvLineRewriteService {
         `Line rewrite failed for CV ${cvId} with ${modelName}: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
-      throw new BadGatewayException('Curri could not rewrite the line.');
+      throw new BadGatewayException({
+        message: 'Curri could not rewrite the line.',
+        code: 'LINE_REWRITE_FAILED',
+      });
     }
 
     const raw = readResponseText(response.content);
@@ -253,7 +256,10 @@ export class CvLineRewriteService {
       this.logger.warn(
         `Line rewrite for CV ${cvId} with ${modelName} returned no text; not charged`,
       );
-      throw new BadGatewayException('Curri returned no text for the line.');
+      throw new BadGatewayException({
+        message: 'Curri returned no text for the line.',
+        code: 'LINE_REWRITE_EMPTY',
+      });
     }
     await this.charge(userId, cvId, response, modelName, system + user, raw);
     return { text };

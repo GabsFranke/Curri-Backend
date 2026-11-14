@@ -33,6 +33,7 @@ export class InsufficientFundsException extends HttpException {
       {
         statusCode: HttpStatus.PAYMENT_REQUIRED,
         message: 'Insufficient funds',
+        code: 'INSUFFICIENT_FUNDS',
         error: 'InsufficientFunds',
         details: {
           requiredCents,

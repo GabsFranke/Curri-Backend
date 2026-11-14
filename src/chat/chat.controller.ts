@@ -239,7 +239,10 @@ export class ChatController {
       select: { id: true },
     });
     if (!session) {
-      throw new HttpException('Session not found', HttpStatus.NOT_FOUND);
+      throw new HttpException(
+        { message: 'Session not found', code: 'SESSION_NOT_FOUND' },
+        HttpStatus.NOT_FOUND,
+      );
     }
 
     try {

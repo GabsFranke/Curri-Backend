@@ -95,6 +95,8 @@ export class SearchRunsService {
         'DRAFT_EMPTY',
         HttpStatus.BAD_REQUEST,
         'Add at least one search query before searching.',
+        undefined,
+        { variant: 'search' },
       );
     }
     const locations = toCountryList(

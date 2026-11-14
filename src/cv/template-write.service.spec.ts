@@ -108,7 +108,7 @@ describe('TemplateWriteService', () => {
       await expect(
         service.writeFile(ID, USER, 'styles.css', 'a{}'),
       ).rejects.toThrow(
-        new NotFoundException(`Template with ID "${ID}" not found`),
+        new NotFoundException(`Template with ID ${ID} not found`),
       );
       expect(prisma.template.update).not.toHaveBeenCalled();
     });

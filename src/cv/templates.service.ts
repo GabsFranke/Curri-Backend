@@ -12,6 +12,11 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import {
+  publicTemplateReadOnly,
+  templateAccessDenied,
+  templateNotFound,
+} from './cv-errors';
+import {
   DetailedTemplateDto,
   CreateTemplateInput,
   UpdateTemplateDto,
@@ -86,9 +91,14 @@ import { MAX_TEMPLATE_BYTES } from './template-safety';
 function assertStyleVariablesSize(styleVariables: unknown): void {
   const size = Buffer.byteLength(JSON.stringify(styleVariables) ?? '');
   if (size > MAX_TEMPLATE_BYTES) {
-    throw new BadRequestException(
-      `The style variables are ${Math.ceil(size / 1024)} KB, over the ${MAX_TEMPLATE_BYTES / 1024} KB limit. Remove variables you do not use.`,
-    );
+    throw new BadRequestException({
+      message: `The style variables are ${Math.ceil(size / 1024)} KB, over the ${MAX_TEMPLATE_BYTES / 1024} KB limit. Remove variables you do not use.`,
+      code: 'STYLE_VARIABLES_TOO_LARGE',
+      params: {
+        sizeKb: Math.ceil(size / 1024),
+        limitKb: MAX_TEMPLATE_BYTES / 1024,
+      },
+    });
   }
 }
 
@@ -187,7 +197,7 @@ export class TemplatesService {
 
     if (!template) {
       this.logger.warn(`Template with ID "${templateId}" not found`);
-      throw new NotFoundException(`Template with ID "${templateId}" not found`);
+      throw templateNotFound(templateId);
     }
 
     this.logger.log(`Found template: ${template.name}`);
@@ -294,7 +304,7 @@ export class TemplatesService {
       select: { auth0_user_id: true, is_public: true },
     });
     if (!template) {
-      throw new NotFoundException(`Template with ID "${templateId}" not found`);
+      throw templateNotFound(templateId);
     }
     if (template.is_public || template.auth0_user_id === auth0_user_id) {
       return;
@@ -306,7 +316,7 @@ export class TemplatesService {
       });
       if (cv) return;
     }
-    throw new ForbiddenException('Template not found or access denied');
+    throw templateAccessDenied();
   }
 
   /**
@@ -429,7 +439,10 @@ export class TemplatesService {
         createTemplateDto.style_variables,
       )
     ) {
-      throw new BadRequestException('Invalid style variables structure');
+      throw new BadRequestException({
+        message: 'Invalid style variables structure',
+        code: 'INVALID_STYLE_VARIABLES',
+      });
     }
 
     // Check if template name is unique for this user
@@ -441,7 +454,10 @@ export class TemplatesService {
     });
 
     if (existingTemplate) {
-      throw new BadRequestException('Template name must be unique');
+      throw new BadRequestException({
+        message: 'Template name must be unique',
+        code: 'TEMPLATE_NAME_NOT_UNIQUE',
+      });
     }
 
     // Validate styles if provided
@@ -450,7 +466,11 @@ export class TemplatesService {
         const style =
           await this.templateRepository.findTemplateStyleById(styleId);
         if (!style) {
-          throw new NotFoundException(`Style with ID ${styleId} not found`);
+          throw new NotFoundException({
+            message: `Style with ID ${styleId} not found`,
+            code: 'STYLE_ID_NOT_FOUND',
+            params: { styleId },
+          });
         }
       }
     }
@@ -587,7 +607,10 @@ export class TemplatesService {
         this.logger.error(
           `Invalid structure: ${JSON.stringify(updateTemplateDto.style_variables, null, 2)}`,
         );
-        throw new BadRequestException('Invalid style variables structure');
+        throw new BadRequestException({
+          message: 'Invalid style variables structure',
+          code: 'INVALID_STYLE_VARIABLES',
+        });
       }
 
       this.logger.debug(
@@ -606,7 +629,10 @@ export class TemplatesService {
       });
 
       if (existingTemplate) {
-        throw new BadRequestException('Template name must be unique');
+        throw new BadRequestException({
+          message: 'Template name must be unique',
+          code: 'TEMPLATE_NAME_NOT_UNIQUE',
+        });
       }
     }
 
@@ -616,7 +642,11 @@ export class TemplatesService {
         const style =
           await this.templateRepository.findTemplateStyleById(styleId);
         if (!style) {
-          throw new NotFoundException(`Style with ID ${styleId} not found`);
+          throw new NotFoundException({
+            message: `Style with ID ${styleId} not found`,
+            code: 'STYLE_ID_NOT_FOUND',
+            params: { styleId },
+          });
         }
       }
     }
@@ -637,7 +667,10 @@ export class TemplatesService {
       return this.mapTemplateToDto(template);
     } catch (error) {
       if (error instanceof Error && error.message.includes('access denied')) {
-        throw new ForbiddenException('You can only update your own templates');
+        throw new ForbiddenException({
+          message: 'You can only update your own templates',
+          code: 'TEMPLATE_UPDATE_FORBIDDEN',
+        });
       }
       if (error instanceof HttpException) throw error;
       this.logger.error(`Error updating template: ${(error as Error).message}`);
@@ -680,15 +713,19 @@ export class TemplatesService {
       }
     } catch (error) {
       if (error instanceof Error && error.message.includes('access denied')) {
-        throw new ForbiddenException('You can only delete your own templates');
+        throw new ForbiddenException({
+          message: 'You can only delete your own templates',
+          code: 'TEMPLATE_DELETE_FORBIDDEN',
+        });
       }
       if (
         error instanceof Error &&
         error.message.includes('being used by CVs')
       ) {
-        throw new BadRequestException(
-          'Cannot delete template that is being used by CVs',
-        );
+        throw new BadRequestException({
+          message: 'Cannot delete template that is being used by CVs',
+          code: 'TEMPLATE_IN_USE',
+        });
       }
       if (error instanceof HttpException) throw error;
       this.logger.error(`Error deleting template: ${(error as Error).message}`);
@@ -712,7 +749,7 @@ export class TemplatesService {
       });
 
       if (!originalTemplate) {
-        throw new NotFoundException(`Template with ID ${templateId} not found`);
+        throw templateNotFound(templateId);
       }
 
       // Check for access rights before proceeding
@@ -721,7 +758,7 @@ export class TemplatesService {
       const isPublic = originalTemplate.is_public;
 
       if (!isOwner && !isPublic) {
-        throw new ForbiddenException('Template not found or access denied');
+        throw templateAccessDenied();
       }
 
       const newTemplate = await this.templateRepository.duplicateTemplate(
@@ -783,7 +820,7 @@ export class TemplatesService {
     } catch (error) {
       if (error instanceof HttpException) throw error;
       if (error instanceof Error && error.message.includes('access denied')) {
-        throw new ForbiddenException('Template not found or access denied');
+        throw templateAccessDenied();
       }
       this.logger.error(
         `Error duplicating template: ${(error as Error).message}`,
@@ -866,20 +903,19 @@ export class TemplatesService {
       });
 
       if (!template) {
-        throw new NotFoundException(`Template with ID ${templateId} not found`);
+        throw templateNotFound(templateId);
       }
 
       if (template.auth0_user_id !== auth0_user_id) {
-        throw new ForbiddenException(
-          'You can only modify styles for your own templates',
-        );
+        throw new ForbiddenException({
+          message: 'You can only modify styles for your own templates',
+          code: 'TEMPLATE_STYLES_FORBIDDEN',
+        });
       }
 
       // Prevent editing public templates
       if (template.is_public) {
-        throw new ForbiddenException(
-          'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
-        );
+        throw publicTemplateReadOnly();
       }
 
       if (!styleNames || styleNames.length === 0) {
@@ -905,9 +941,11 @@ export class TemplatesService {
         const foundNames = styles.map((s) => s.name);
         const missingNames = styleNames.filter((n) => !foundNames.includes(n));
         this.logger.warn(`Some styles not found: ${missingNames.join(', ')}`);
-        throw new NotFoundException(
-          `The following styles were not found: ${missingNames.join(', ')}`,
-        );
+        throw new NotFoundException({
+          message: `The following styles were not found: ${missingNames.join(', ')}`,
+          code: 'STYLES_NOT_FOUND',
+          params: { names: missingNames.join(', ') },
+        });
       }
 
       // Delete existing style relations for this template
@@ -942,7 +980,11 @@ export class TemplatesService {
       const style =
         await this.templateRepository.findTemplateStyleById(styleId);
       if (!style) {
-        throw new NotFoundException(`Style with ID ${styleId} not found`);
+        throw new NotFoundException({
+          message: `Style with ID ${styleId} not found`,
+          code: 'STYLE_ID_NOT_FOUND',
+          params: { styleId },
+        });
       }
       return this.mapStyleToDto(style);
     } catch (error) {
@@ -961,22 +1003,26 @@ export class TemplatesService {
     });
 
     if (!template) {
-      throw new NotFoundException(`Template with ID ${templateId} not found`);
+      throw templateNotFound(templateId);
     }
 
     if (!template.preview_image_url) {
-      throw new NotFoundException(
-        `Template ${templateId} does not have a thumbnail`,
-      );
+      throw new NotFoundException({
+        message: `Template ${templateId} does not have a thumbnail`,
+        code: 'TEMPLATE_THUMBNAIL_MISSING',
+        params: { templateId },
+      });
     }
 
     if (!this.isOwnThumbnailKey(template, template.preview_image_url)) {
       this.logger.warn(
         `Not signing the preview of template ${templateId}: not one of its thumbnail files`,
       );
-      throw new NotFoundException(
-        `Template ${templateId} does not have a thumbnail`,
-      );
+      throw new NotFoundException({
+        message: `Template ${templateId} does not have a thumbnail`,
+        code: 'TEMPLATE_THUMBNAIL_MISSING',
+        params: { templateId },
+      });
     }
 
     // The same URL all hour, so the browser keeps the image
@@ -1102,7 +1148,7 @@ export class TemplatesService {
       select: { preview_pages: true },
     });
     if (!template) {
-      throw new NotFoundException(`Template with ID ${templateId} not found`);
+      throw templateNotFound(templateId);
     }
     return template.preview_pages === null
       ? null
@@ -1125,7 +1171,7 @@ export class TemplatesService {
       select: { id: true, auth0_user_id: true },
     });
     if (!template) {
-      throw new NotFoundException(`Template with ID ${templateId} not found`);
+      throw templateNotFound(templateId);
     }
     const folderUser = template.auth0_user_id
       ? sanitizeUserIdForStorage(template.auth0_user_id)
@@ -1395,9 +1441,14 @@ export class TemplatesService {
     if (styleVariables !== undefined) {
       const size = Buffer.byteLength(JSON.stringify(styleVariables) ?? '');
       if (size > VIEW_STYLE_VARIABLES_MAX_BYTES) {
-        throw new BadRequestException(
-          `style_variables is ${Math.ceil(size / 1024)} KB, over the ${VIEW_STYLE_VARIABLES_MAX_BYTES / 1024} KB limit.`,
-        );
+        throw new BadRequestException({
+          message: `style_variables is ${Math.ceil(size / 1024)} KB, over the ${VIEW_STYLE_VARIABLES_MAX_BYTES / 1024} KB limit.`,
+          code: 'VIEW_STYLE_VARIABLES_TOO_LARGE',
+          params: {
+            sizeKb: Math.ceil(size / 1024),
+            limitKb: VIEW_STYLE_VARIABLES_MAX_BYTES / 1024,
+          },
+        });
       }
     }
     const composed = await this.composeTemplate(templateId, {
@@ -1523,7 +1574,7 @@ export class TemplatesService {
       });
 
       if (!template) {
-        throw new NotFoundException(`Template with ID ${templateId} not found`);
+        throw templateNotFound(templateId);
       }
 
       const previousKey = template.preview_image_url;

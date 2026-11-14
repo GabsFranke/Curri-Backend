@@ -30,4 +30,24 @@ describe('UpdatePreferencesDto', () => {
   ])('rejects %s', async (_name, tutorial) => {
     expect(await errorsFor({ tutorial })).not.toHaveLength(0);
   });
+
+  it.each(['en', 'es', 'pt', 'fr', 'de', 'it'])(
+    'accepts the language %s',
+    async (language) => {
+      expect(await errorsFor({ language })).toHaveLength(0);
+    },
+  );
+
+  it('accepts a body with no language', async () => {
+    expect(await errorsFor({})).toHaveLength(0);
+  });
+
+  it.each([
+    ['a language the site does not have', 'ja'],
+    ['an upper-case code', 'ES'],
+    ['a regional code', 'pt-BR'],
+    ['a value that is not a string', 5],
+  ])('rejects %s', async (_name, language) => {
+    expect(await errorsFor({ language })).not.toHaveLength(0);
+  });
 });

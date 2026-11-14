@@ -106,7 +106,10 @@ export class UserPhotoController {
     @UploadedFile() file: Express.Multer.File | undefined,
   ): Promise<{ photo_storage_key: string }> {
     if (!file) {
-      throw new BadRequestException('Send the photo in the "photo" field');
+      throw new BadRequestException({
+        message: 'Send the photo in the "photo" field',
+        code: 'PHOTO_FIELD_MISSING',
+      });
     }
     return this.userPhotoService.upload(req.user.auth0_user_id, file.buffer);
   }
@@ -212,7 +215,10 @@ export class CvPhotoController {
     @UploadedFile() file: Express.Multer.File | undefined,
   ): Promise<{ photo_storage_key: string }> {
     if (!file) {
-      throw new BadRequestException('Send the photo in the "photo" field');
+      throw new BadRequestException({
+        message: 'Send the photo in the "photo" field',
+        code: 'PHOTO_FIELD_MISSING',
+      });
     }
     return this.userPhotoService.uploadForCv(
       req.user.auth0_user_id,

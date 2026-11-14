@@ -377,6 +377,7 @@ describe('MatchQueueService', () => {
         message:
           'None of these jobs can be scored: their descriptions are too short.',
         details: { alreadyQueued: 0, unscorable: 3 },
+        params: { variant: 'tooShort' },
       });
       expect(tx.jobMatchRun.create).not.toHaveBeenCalled();
     });
@@ -397,6 +398,7 @@ describe('MatchQueueService', () => {
           'All of these jobs are already scored or waiting to be scored.',
       });
       expect(empty.details).toEqual({ alreadyQueued: 0 });
+      expect(empty).toMatchObject({ params: { variant: 'queued' } });
 
       // Some left out as not scorable, the rest pending.
       const mixed = await failure(
@@ -409,6 +411,7 @@ describe('MatchQueueService', () => {
         message:
           'All of these jobs are already scored or waiting to be scored.',
         details: { alreadyQueued: 2, unscorable: 1 },
+        params: { variant: 'queued' },
       });
     });
 

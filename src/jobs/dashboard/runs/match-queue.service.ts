@@ -1115,6 +1115,7 @@ function nothingToScore(
       ...(runId ? { runId } : {}),
       ...(unscorable > 0 ? { unscorable } : {}),
     },
+    { variant: unscorable > 0 && alreadyQueued === 0 ? 'tooShort' : 'queued' },
   );
 }
 

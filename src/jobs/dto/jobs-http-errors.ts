@@ -90,6 +90,8 @@ export interface JobsErrorBody {
   code: JobsErrorCode;
   message: string;
   details?: Record<string, unknown>;
+  /** The values a translated text needs: `details` and the `params` given on top (a text `variant`). */
+  params?: Record<string, unknown>;
 }
 
 /**
@@ -103,6 +105,7 @@ export function jobsHttpError(
   status: HttpStatus,
   message: string,
   details?: Record<string, unknown>,
+  params?: Record<string, unknown>,
 ): HttpException {
   const body: JobsErrorBody = {
     statusCode: status,
@@ -112,6 +115,9 @@ export function jobsHttpError(
   };
   if (details) {
     body.details = details;
+  }
+  if (details || params) {
+    body.params = { ...details, ...params };
   }
   return new HttpException(body, status);
 }
@@ -144,6 +150,8 @@ export function profileEmptyError(): HttpException {
     'PROFILE_EMPTY',
     HttpStatus.UNPROCESSABLE_ENTITY,
     'Add your profile first: a score compares the job with it.',
+    undefined,
+    { variant: 'score' },
   );
 }
 
@@ -205,6 +213,8 @@ export function mapJobsError(error: unknown): unknown {
       'UNKNOWN_SOURCE',
       HttpStatus.BAD_REQUEST,
       `Unknown job source: ${error.source}`,
+      undefined,
+      { source: error.source },
     );
   }
   if (error instanceof JobProviderError) {

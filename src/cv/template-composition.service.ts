@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import Handlebars from 'handlebars';
 import { PrismaService } from '../database/prisma.service';
 import { HandlebarsService } from './handlebars.service';
@@ -10,6 +6,7 @@ import type { StyleVariables } from './style-generation.service';
 import { StyleGenerationService } from './style-generation.service';
 import { LoggerService } from '../logger/logger.service';
 import { CV_SECTION_KEYS } from './cv-fields';
+import { templateNotFound } from './cv-errors';
 import { bindTemplateSource } from './template-binder';
 
 /** Every section a layout can place, in the order of the default outline. */
@@ -136,7 +133,7 @@ export class TemplateCompositionService {
       select: { updated_at: true },
     });
     if (!revision) {
-      throw new NotFoundException(`Template with ID ${templateId} not found`);
+      throw templateNotFound(templateId);
     }
     const cached = this.cache.get(templateId);
     if (cached && cached.version === this.versionOf(revision)) {
@@ -151,7 +148,7 @@ export class TemplateCompositionService {
       where: { id: templateId },
     });
     if (!template) {
-      throw new NotFoundException(`Template with ID ${templateId} not found`);
+      throw templateNotFound(templateId);
     }
     const version = this.versionOf(template);
 
@@ -421,7 +418,7 @@ export class TemplateCompositionService {
       select: { updated_at: true },
     });
     if (!revision) {
-      throw new NotFoundException(`Template with ID ${templateId} not found`);
+      throw templateNotFound(templateId);
     }
     const cached = this.cache.get(templateId);
     if (cached && cached.version === this.versionOf(revision)) {
@@ -433,7 +430,7 @@ export class TemplateCompositionService {
       select: { global_css: true, section_css: true },
     });
     if (!template) {
-      throw new NotFoundException(`Template with ID ${templateId} not found`);
+      throw templateNotFound(templateId);
     }
     return this.baseCssOf(template);
   }

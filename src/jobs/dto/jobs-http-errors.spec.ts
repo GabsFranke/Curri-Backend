@@ -31,7 +31,36 @@ describe('jobsHttpError', () => {
       code: 'MATCH_LIMIT_EXCEEDED',
       message: 'Too many jobs',
       details: { maxJobs: 25 },
+      params: { maxJobs: 25 },
     });
+  });
+
+  it('sends the params a translated text needs next to the details', () => {
+    const error = jobsHttpError(
+      'NOTHING_TO_SCORE',
+      HttpStatus.CONFLICT,
+      'msg',
+      { alreadyQueued: 2 },
+      { variant: 'queued' },
+    );
+
+    expect(error.getResponse()).toMatchObject({
+      details: { alreadyQueued: 2 },
+      params: { alreadyQueued: 2, variant: 'queued' },
+    });
+  });
+
+  it('sends params without details when only params are given', () => {
+    const body = jobsHttpError(
+      'DRAFT_EMPTY',
+      HttpStatus.BAD_REQUEST,
+      'msg',
+      undefined,
+      { variant: 'save' },
+    ).getResponse();
+
+    expect(body).not.toHaveProperty('details');
+    expect(body).toMatchObject({ params: { variant: 'save' } });
   });
 
   it('omits details when none are given', () => {
@@ -68,7 +97,7 @@ describe('jobsHttpError', () => {
         error: reason,
         code,
         message: 'msg',
-        ...(details ? { details } : {}),
+        ...(details ? { details, params: details } : {}),
       });
     },
   );
@@ -131,6 +160,7 @@ describe('mapJobsError', () => {
       error: 'Bad Request',
       code: 'UNKNOWN_SOURCE',
       message: 'Unknown job source: nope',
+      params: { source: 'nope' },
     });
   });
 

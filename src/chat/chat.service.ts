@@ -397,7 +397,12 @@ export class ChatService {
       });
 
       if (!currentSession) {
-        return failure(new NotFoundException('Session not found.'));
+        return failure(
+          new NotFoundException({
+            message: 'Session not found',
+            code: 'SESSION_NOT_FOUND',
+          }),
+        );
       }
 
       while (currentSession.parent_session_id) {

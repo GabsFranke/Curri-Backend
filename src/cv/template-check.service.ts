@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { BrowserPoolService } from './browser-pool.service';
 import { HandlebarsService } from './handlebars.service';
@@ -24,6 +24,7 @@ import type {
   PhotoStatus,
 } from './template-check.util';
 import { CV_LEAF_FIELDS, CV_PHOTO_FIELD } from './cv-fields';
+import { templateNotFound } from './cv-errors';
 import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 
 export interface TemplateParts {
@@ -119,7 +120,7 @@ export class TemplateCheckService {
       },
     });
     if (!row) {
-      throw new NotFoundException(`Template with ID ${templateId} not found`);
+      throw templateNotFound(templateId);
     }
     return this.checkParts({
       layout_html: row.layout_html ?? '',

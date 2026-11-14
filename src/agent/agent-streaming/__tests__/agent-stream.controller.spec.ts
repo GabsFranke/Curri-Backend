@@ -67,7 +67,7 @@ describe('GET agent/tasks/:taskId/stream/:ticket', () => {
     );
 
     expect(response.status).toBe(404);
-    expect(response.body).toMatchObject({ statusCode: 404 });
+    expect(response.body).toMatchObject({ code: 'TASK_NOT_FOUND' });
     expect(taskManagement.acceptsStreamTicket).toHaveBeenCalledWith(
       'task-1',
       'wrong',

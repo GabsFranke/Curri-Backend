@@ -62,6 +62,8 @@ export class SavedSearchesService {
         'DRAFT_EMPTY',
         HttpStatus.BAD_REQUEST,
         'Add at least one search query before saving the search.',
+        undefined,
+        { variant: 'save' },
       );
     }
 

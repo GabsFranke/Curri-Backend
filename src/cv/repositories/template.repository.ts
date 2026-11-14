@@ -1,8 +1,4 @@
-import {
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-} from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { Template, TemplateStyle, Prisma } from '@prisma/client';
 import {
@@ -11,6 +7,7 @@ import {
   UpdateTemplateDto,
 } from '../dto/template.dto';
 import { CV_SECTION_KEYS } from '../cv-fields';
+import { templateAccessDenied } from '../cv-errors';
 import { hasPhotoSpot } from '../template-binder';
 import {
   WITHOUT_PHOTO_GROUP,
@@ -415,7 +412,7 @@ export class TemplateRepository {
     });
 
     if (!existingTemplate) {
-      throw new ForbiddenException('Template not found or access denied');
+      throw templateAccessDenied();
     }
 
     const updateData: Prisma.TemplateUpdateInput = {};
@@ -476,7 +473,7 @@ export class TemplateRepository {
     });
 
     if (!existingTemplate) {
-      throw new ForbiddenException('Template not found or access denied');
+      throw templateAccessDenied();
     }
 
     // Check if template is being used by any CVs
@@ -485,9 +482,10 @@ export class TemplateRepository {
     });
 
     if (cvCount > 0) {
-      throw new ConflictException(
-        'Cannot delete template that is being used by CVs',
-      );
+      throw new ConflictException({
+        message: 'Cannot delete template that is being used by CVs',
+        code: 'TEMPLATE_IN_USE',
+      });
     }
 
     await this.prisma.template.delete({
@@ -515,7 +513,7 @@ export class TemplateRepository {
     });
 
     if (!originalTemplate) {
-      throw new ForbiddenException('Template not found or access denied');
+      throw templateAccessDenied();
     }
 
     const duplicateData: Prisma.TemplateCreateInput = {
