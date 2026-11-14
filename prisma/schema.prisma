@@ -236,6 +236,7 @@ model Subscription {
   cancel_at_period_end         Boolean            @default(false) @map("cancel_at_period_end")
   canceled_at                  DateTime?          @map("canceled_at") // When the cancellation was actioned
   trial_ends_at                DateTime?          @map("trial_ends_at")
+  refunded_at                  DateTime?          @map("refunded_at") // The payment that opened the current period was refunded in full, so the plan ended then; a renewal clears it
   current_period_credits_cents Decimal            @default(0) @map("current_period_credits_cents") @db.Decimal(10, 4) // Credits allocated for current period
   created_at                   DateTime           @default(now()) @map("created_at")
   updated_at                   DateTime           @updatedAt @map("updated_at")

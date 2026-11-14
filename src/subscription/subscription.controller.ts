@@ -185,6 +185,7 @@ Action Required: Monitor for repeated failures`,
       (sub) =>
         sub.cancel_at_period_end &&
         sub.status === 'ACTIVE' &&
+        sub.refunded_at === null &&
         sub.subscription_id !== null,
     );
 

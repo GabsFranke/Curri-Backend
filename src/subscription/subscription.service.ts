@@ -27,7 +27,8 @@ export class SubscriptionService {
   ) {}
 
   /**
-   * Get the active subscription for a user
+   * Get the active subscription for a user. A plan ended by a full refund of
+   * its payment does not count, even while Lemon Squeezy still reports it.
    * @param auth0UserId The Auth0 user ID
    * @returns The active subscription or null if none exists
    */
@@ -41,6 +42,7 @@ export class SubscriptionService {
           status: {
             in: ['ACTIVE', 'TRIALING', 'PASTDUE'],
           },
+          refunded_at: null,
         },
         orderBy: {
           created_at: 'desc',

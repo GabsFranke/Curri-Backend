@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { SubscriptionController } from './subscription.controller';
 import { SubscriptionService } from './subscription.service';
 import type { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
@@ -204,5 +208,55 @@ describe('SubscriptionController checkout', () => {
       'a@example.com',
       STANDARD_VARIANT,
     );
+  });
+});
+
+describe('SubscriptionController reactivate', () => {
+  const reactivateSetup = (refundedAt: Date | null) => {
+    const row = {
+      subscription_id: SUBSCRIPTION_ID,
+      auth0_user_id: USER_ID,
+      status: 'ACTIVE',
+      cancel_at_period_end: true,
+      refunded_at: refundedAt,
+    };
+    const prisma = {
+      subscription: {
+        findMany: jest.fn().mockResolvedValue([row]),
+        update: jest.fn().mockResolvedValue(row),
+      },
+    };
+    const lemonSqueezyService = {
+      reactivateSubscription: jest.fn().mockResolvedValue({}),
+    };
+    const controller = new SubscriptionController(
+      new SubscriptionService(
+        prisma as unknown as PrismaService,
+        { get: jest.fn() } as unknown as ConfigService,
+      ),
+      lemonSqueezyService as unknown as LemonSqueezyService,
+    );
+    const reactivate = () =>
+      controller.reactivateSubscription({
+        user: { auth0_user_id: USER_ID },
+      } as AuthenticatedRequest);
+    return { lemonSqueezyService, reactivate };
+  };
+
+  it('resumes a subscription scheduled for cancellation', async () => {
+    const { lemonSqueezyService, reactivate } = reactivateSetup(null);
+
+    await reactivate();
+
+    expect(lemonSqueezyService.reactivateSubscription).toHaveBeenCalledWith(
+      SUBSCRIPTION_ID,
+    );
+  });
+
+  it('refuses a subscription that a refund ended', async () => {
+    const { lemonSqueezyService, reactivate } = reactivateSetup(new Date());
+
+    await expect(reactivate()).rejects.toThrow(NotFoundException);
+    expect(lemonSqueezyService.reactivateSubscription).not.toHaveBeenCalled();
   });
 });

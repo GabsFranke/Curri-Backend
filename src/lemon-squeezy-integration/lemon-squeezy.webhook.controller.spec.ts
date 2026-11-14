@@ -137,6 +137,8 @@ function setup() {
                   plan_id: SUB_VARIANT,
                   tier: 'BASIC',
                   current_period_start: PERIOD_START,
+                  canceled_at: null,
+                  refunded_at: null,
                 }
               : null,
           ),
@@ -195,13 +197,21 @@ function setup() {
   const lemonSqueezyService = {
     verifyWebhookSignature: jest.fn().mockReturnValue(true),
     unmarshalWebhook: jest.fn((rawBody: string) => JSON.parse(rawBody)),
-    // Lemon Squeezy agrees with our row unless a test says otherwise
+    // Lemon Squeezy agrees with our row unless a test says otherwise: created
+    // when the first period started, still running
     getSubscription: jest.fn(async () => {
       const row = (await prisma.subscription.findFirst({
         where: { subscription_id: SUBSCRIPTION_ID },
       })) as { plan_id: string };
-      return { attributes: { variant_id: Number(row.plan_id) } };
+      return {
+        attributes: {
+          variant_id: Number(row.plan_id),
+          created_at: PERIOD_START.toISOString(),
+          cancelled: false,
+        },
+      };
     }),
+    cancelSubscription: jest.fn().mockResolvedValue({}),
   };
   const configService = { get: jest.fn().mockReturnValue(lemonSqueezyConfig) };
   const controller = new LemonSqueezyWebhookController(
@@ -770,6 +780,7 @@ describe('LemonSqueezyWebhookController subscription credits', () => {
         auth0_user_id: USER_ID,
         subscription_id: { not: SUBSCRIPTION_ID },
         status: { in: ['ACTIVE', 'TRIALING', 'PASTDUE'] },
+        refunded_at: null,
       },
       select: { subscription_id: true },
     });
@@ -823,7 +834,7 @@ describe('LemonSqueezyWebhookController subscription credits', () => {
     });
   });
 
-  it('moves the period start forward on a renewal, never back', async () => {
+  it('moves the period start forward on a renewal, never back, and clears a refund mark', async () => {
     const { prisma, deliver } = setup();
 
     await deliver(invoiceEvent('renewal', '2026-12-01T00:00:00.000Z'));
@@ -833,7 +844,10 @@ describe('LemonSqueezyWebhookController subscription credits', () => {
         subscription_id: SUBSCRIPTION_ID,
         current_period_start: { lt: new Date('2026-12-01T00:00:00.000Z') },
       },
-      data: { current_period_start: new Date('2026-12-01T00:00:00.000Z') },
+      data: {
+        current_period_start: new Date('2026-12-01T00:00:00.000Z'),
+        refunded_at: null,
+      },
     });
   });
 
@@ -870,7 +884,10 @@ describe('LemonSqueezyWebhookController subscription credits', () => {
         subscription_id: SUBSCRIPTION_ID,
         current_period_start: { lt: new Date('2026-12-01T00:00:00.000Z') },
       },
-      data: { current_period_start: new Date('2026-12-01T00:00:00.000Z') },
+      data: {
+        current_period_start: new Date('2026-12-01T00:00:00.000Z'),
+        refunded_at: null,
+      },
     });
   });
 
@@ -942,6 +959,7 @@ describe('LemonSqueezyWebhookController subscription credits', () => {
         auth0_user_id: USER_ID,
         subscription_id: { not: SUBSCRIPTION_ID },
         status: { in: ['ACTIVE', 'TRIALING', 'PASTDUE'] },
+        refunded_at: null,
       },
       select: { subscription_id: true },
     });
@@ -1052,7 +1070,11 @@ describe('LemonSqueezyWebhookController plan change payments', () => {
     const { billingService, lemonSqueezyService, deliver } = setup();
     // The default row is still on BASIC; Lemon Squeezy has moved to PREMIUM
     lemonSqueezyService.getSubscription.mockResolvedValue({
-      attributes: { variant_id: Number(PREMIUM_VARIANT) },
+      attributes: {
+        variant_id: Number(PREMIUM_VARIANT),
+        created_at: PERIOD_START.toISOString(),
+        cancelled: false,
+      },
     });
 
     await deliver(planChange());
@@ -1447,6 +1469,169 @@ describe('LemonSqueezyWebhookController refunds', () => {
     expect(
       billingService.refundBalance.mock.calls[0][1].targetCents.toString(),
     ).toBe('150');
+  });
+});
+
+describe('LemonSqueezyWebhookController a full refund ends the plan', () => {
+  const FIRST_PERIOD = '2026-11-01T00:00:00.000Z';
+  const RENEWED = new Date('2026-12-01T00:00:00.000Z');
+  const FULL = 2000;
+
+  /** The row as stored, with whatever a test changes about it. */
+  const storedRow = (
+    prisma: ReturnType<typeof setup>['prisma'],
+    row: () => Record<string, unknown> = () => ({}),
+  ) =>
+    prisma.subscription.findFirst.mockImplementation(
+      ({ where }: { where: { subscription_id?: unknown } }) =>
+        Promise.resolve(
+          where.subscription_id === undefined
+            ? { subscription_id: SUBSCRIPTION_ID }
+            : {
+                auth0_user_id: USER_ID,
+                plan_id: SUB_VARIANT,
+                current_period_start: PERIOD_START,
+                canceled_at: null,
+                refunded_at: null,
+                ...row(),
+              },
+        ),
+    );
+
+  const firstPayment = (refunded = FULL, reason = 'initial') =>
+    invoiceRefundEvent(refunded, '2026-11-02T00:00:00.000Z', {
+      billing_reason: reason,
+      created_at: FIRST_PERIOD,
+    });
+
+  const renewalPayment = (createdAt: string) =>
+    invoiceRefundEvent(FULL, '2026-12-02T00:00:00.000Z', {
+      billing_reason: 'renewal',
+      created_at: createdAt,
+    });
+
+  it('cancels in Lemon Squeezy and marks the row when the first payment is refunded in full', async () => {
+    const { prisma, lemonSqueezyService, deliver } = setup();
+
+    await deliver(firstPayment());
+
+    expect(lemonSqueezyService.cancelSubscription).toHaveBeenCalledWith(
+      SUBSCRIPTION_ID,
+    );
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+      where: { subscription_id: SUBSCRIPTION_ID },
+      data: {
+        refunded_at: expect.any(Date),
+        cancel_at_period_end: true,
+        canceled_at: expect.any(Date),
+      },
+    });
+  });
+
+  it('marks the row without cancelling again when Lemon Squeezy has it cancelled already', async () => {
+    const { prisma, lemonSqueezyService, deliver } = setup();
+    const canceledAt = new Date('2026-11-05T00:00:00.000Z');
+    storedRow(prisma, () => ({ canceled_at: canceledAt }));
+    lemonSqueezyService.getSubscription.mockResolvedValue({
+      attributes: {
+        variant_id: Number(SUB_VARIANT),
+        created_at: FIRST_PERIOD,
+        cancelled: true,
+      },
+    });
+
+    await deliver(firstPayment());
+
+    expect(lemonSqueezyService.cancelSubscription).not.toHaveBeenCalled();
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+      where: { subscription_id: SUBSCRIPTION_ID },
+      data: {
+        refunded_at: expect.any(Date),
+        cancel_at_period_end: true,
+        canceled_at: canceledAt,
+      },
+    });
+  });
+
+  it('ends the plan once when the first-payment refund arrives as both events', async () => {
+    const { prisma, lemonSqueezyService, deliver } = setup();
+    let refundedAt: Date | null = null;
+    storedRow(prisma, () => ({ refunded_at: refundedAt }));
+    prisma.subscription.updateMany.mockImplementation(
+      ({ data }: { data: { refunded_at: Date } }) => {
+        refundedAt = data.refunded_at;
+        return Promise.resolve({ count: 1 });
+      },
+    );
+
+    await deliver(
+      orderEvent(
+        'order_refunded',
+        '2026-11-02T00:00:00.000Z',
+        500,
+        SUB_VARIANT,
+      ),
+    );
+    await deliver(firstPayment());
+
+    expect(lemonSqueezyService.cancelSubscription).toHaveBeenCalledTimes(1);
+    expect(prisma.subscription.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends nothing for a partial refund', async () => {
+    const { prisma, lemonSqueezyService, deliver } = setup();
+
+    await deliver(firstPayment(500));
+
+    expect(lemonSqueezyService.cancelSubscription).not.toHaveBeenCalled();
+    expect(prisma.subscription.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('ends nothing when a plan change invoice is refunded in full', async () => {
+    const { prisma, lemonSqueezyService, deliver } = setup();
+
+    await deliver(firstPayment(FULL, 'updated'));
+
+    expect(lemonSqueezyService.cancelSubscription).not.toHaveBeenCalled();
+    expect(prisma.subscription.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('ends the plan when the current renewal is refunded in full', async () => {
+    const { prisma, lemonSqueezyService, deliver } = setup();
+    storedRow(prisma, () => ({ current_period_start: RENEWED }));
+
+    await deliver(renewalPayment('2026-12-01T00:00:00.000Z'));
+
+    expect(lemonSqueezyService.cancelSubscription).toHaveBeenCalledWith(
+      SUBSCRIPTION_ID,
+    );
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
+      where: { subscription_id: SUBSCRIPTION_ID },
+      data: expect.objectContaining({
+        refunded_at: expect.any(Date),
+        cancel_at_period_end: true,
+      }),
+    });
+  });
+
+  it('ends nothing when an older renewal is refunded in full', async () => {
+    const { prisma, lemonSqueezyService, deliver } = setup();
+    storedRow(prisma, () => ({ current_period_start: RENEWED }));
+
+    await deliver(renewalPayment('2026-11-15T00:00:00.000Z'));
+
+    expect(lemonSqueezyService.cancelSubscription).not.toHaveBeenCalled();
+    expect(prisma.subscription.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('ends nothing when the first payment is refunded after the period moved', async () => {
+    const { prisma, lemonSqueezyService, deliver } = setup();
+    storedRow(prisma, () => ({ current_period_start: RENEWED }));
+
+    await deliver(firstPayment());
+
+    expect(lemonSqueezyService.cancelSubscription).not.toHaveBeenCalled();
+    expect(prisma.subscription.updateMany).not.toHaveBeenCalled();
   });
 });
 

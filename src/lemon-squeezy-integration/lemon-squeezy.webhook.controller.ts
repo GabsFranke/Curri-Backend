@@ -523,6 +523,7 @@ export class LemonSqueezyWebhookController {
       await this.refundSubscriptionPayment({
         subscriptionId,
         initialPayment: true,
+        renewal: false,
         refundedAmount,
         total,
         description: `Refund for order ${orderId}`,
@@ -1082,7 +1083,9 @@ export class LemonSqueezyWebhookController {
 
   /**
    * A renewal opens a new billing period. An older invoice delivered late
-   * does not move the period start back.
+   * does not move the period start back. A renewal is also a new paid period,
+   * so a plan that a refund ended comes back (resumed in Lemon Squeezy's
+   * portal and paid again).
    */
   private async recordPeriodStart(
     subscriptionId: string,
@@ -1093,7 +1096,7 @@ export class LemonSqueezyWebhookController {
         subscription_id: subscriptionId,
         current_period_start: { lt: periodStart },
       },
-      data: { current_period_start: periodStart },
+      data: { current_period_start: periodStart, refunded_at: null },
     });
   }
 
@@ -1140,6 +1143,7 @@ export class LemonSqueezyWebhookController {
         auth0_user_id: subscription.auth0_user_id,
         subscription_id: { not: invoiceSubscriptionId },
         status: { in: ['ACTIVE', 'TRIALING', 'PASTDUE'] },
+        refunded_at: null,
       },
       select: { subscription_id: true },
     });
@@ -1239,6 +1243,7 @@ export class LemonSqueezyWebhookController {
         auth0_user_id: subscription.auth0_user_id,
         subscription_id: { not: subscriptionId },
         status: { in: ['ACTIVE', 'TRIALING', 'PASTDUE'] },
+        refunded_at: null,
       },
       select: { subscription_id: true },
     });
@@ -1430,6 +1435,7 @@ export class LemonSqueezyWebhookController {
     await this.refundSubscriptionPayment({
       subscriptionId: invoiceSubscriptionId,
       initialPayment: event.data.attributes.billing_reason === 'initial',
+      renewal: event.data.attributes.billing_reason === 'renewal',
       invoiceId,
       invoiceCreatedAt: event.data.attributes.created_at,
       refundedAmount,
@@ -1444,11 +1450,13 @@ export class LemonSqueezyWebhookController {
    * order_refunded or as subscription_payment_refunded, so the two events
    * share their idempotency keys: whichever arrives first takes the credits
    * and the other finds the key taken. Any other payment is named by its
-   * invoice.
+   * invoice. A full refund of the payment that opened the current period
+   * also ends the plan.
    */
   private async refundSubscriptionPayment(payment: {
     subscriptionId: string;
     initialPayment: boolean;
+    renewal: boolean;
     invoiceId?: string;
     invoiceCreatedAt?: string;
     refundedAmount: number;
@@ -1524,6 +1532,71 @@ export class LemonSqueezyWebhookController {
         `Subscription payment refund already processed (idempotent)`,
       );
     }
+
+    await this.endPlanOnFullRefund(subscription, payment);
+  }
+
+  /**
+   * A full refund of the payment that opened the current billing period ends
+   * the plan at once: it is cancelled in Lemon Squeezy so it never renews, and
+   * refunded_at marks it ended (Lemon Squeezy keeps reporting it as running
+   * until ends_at). Partial refunds, plan change charges and older payments
+   * leave the plan alone. Running twice changes nothing: the same first-payment
+   * refund can arrive as order_refunded and as subscription_payment_refunded.
+   */
+  private async endPlanOnFullRefund(
+    subscription: {
+      current_period_start: Date;
+      canceled_at: Date | null;
+      refunded_at: Date | null;
+    },
+    payment: {
+      subscriptionId: string;
+      initialPayment: boolean;
+      renewal: boolean;
+      invoiceCreatedAt?: string;
+      refundedAmount: number;
+      total: number;
+    },
+  ): Promise<void> {
+    const { subscriptionId, refundedAmount, total } = payment;
+    if (
+      refundedAmount < total ||
+      subscription.refunded_at ||
+      !(payment.initialPayment || payment.renewal)
+    ) {
+      return;
+    }
+
+    const lsSubscription =
+      await this.lemonSqueezyService.getSubscription(subscriptionId);
+    // The first payment opened the current period while the period has not
+    // moved since the subscription was created (a renewal or an interval
+    // change moves it later). A renewal opened it when its invoice is the
+    // current period's.
+    const opensCurrentPeriod = payment.initialPayment
+      ? subscription.current_period_start <=
+        new Date(lsSubscription.attributes.created_at)
+      : payment.invoiceCreatedAt !== undefined &&
+        new Date(payment.invoiceCreatedAt) >= subscription.current_period_start;
+    if (!opensCurrentPeriod) {
+      return;
+    }
+
+    if (!lsSubscription.attributes.cancelled) {
+      await this.lemonSqueezyService.cancelSubscription(subscriptionId);
+    }
+    await this.prisma.subscription.updateMany({
+      where: { subscription_id: subscriptionId },
+      data: {
+        refunded_at: new Date(),
+        cancel_at_period_end: true,
+        canceled_at: subscription.canceled_at ?? new Date(),
+      },
+    });
+    this.logger.log(
+      `Subscription ${subscriptionId} ended: the payment that opened its current period was refunded in full`,
+    );
   }
 
   /**
