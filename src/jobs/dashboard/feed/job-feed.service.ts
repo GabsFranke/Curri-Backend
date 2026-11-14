@@ -33,6 +33,7 @@ import {
   type ActiveMatchRun,
   JobsUserStateService,
   pendingPostings,
+  scoredByRun,
 } from '../jobs-user-state.service';
 import {
   FeedFacetsResponseDto,
@@ -129,11 +130,7 @@ export function feedScoring(
     }
     if (run.status === 'queued') {
       scoring.set(row.posting_id, { scoring: 'queued', runId: run.id });
-    } else if (
-      row.match_scored_at === null ||
-      run.started_at === null ||
-      row.match_scored_at.getTime() < run.started_at.getTime()
-    ) {
+    } else if (!scoredByRun(run, row.match_scored_at)) {
       scoring.set(row.posting_id, { scoring: 'scoring', runId: run.id });
     }
   }

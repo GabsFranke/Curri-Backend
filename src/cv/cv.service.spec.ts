@@ -19,6 +19,7 @@ import {
 import { CvStatus, Prisma } from '@prisma/client';
 import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 import { HandlebarsService as RealHandlebarsService } from './handlebars.service';
+import { MANUAL_POSTING_SOURCE } from '../jobs/shared/postings/posting.constants';
 
 describe('CvService - Advanced CV Management', () => {
   let service: CvService;
@@ -40,7 +41,9 @@ describe('CvService - Advanced CV Management', () => {
     },
     userJobState: {
       findFirst: jest.fn(),
+      findUnique: jest.fn(),
     },
+    jobPosting: { findUnique: jest.fn() },
     cvApplication: {
       findMany: jest.fn(),
     },
@@ -220,8 +223,11 @@ describe('CvService - Advanced CV Management', () => {
 
       const result = await service.listCvsForUser(auth0UserId, page, limit);
 
+      // The content is read to decide on a thumbnail and not sent
+      const listed: Partial<(typeof mockCvs)[0]> = { ...mockCvs[0] };
+      delete listed.preview_content;
       expect(result).toEqual({
-        data: mockCvs,
+        data: [listed],
         total: 1,
         limit: 10,
         page: 1,
@@ -245,6 +251,26 @@ describe('CvService - Advanced CV Management', () => {
       expect(result.total).toBe(12);
       expect(result.totalPages).toBe(3);
     });
+
+    it.each([
+      [0, 0, 1, 1, 0, 1],
+      [-3, 100000, 1, 100, 0, 100],
+      [3, 25, 3, 25, 50, 25],
+    ])(
+      'reads page %i with limit %i as page %i with limit %i',
+      async (page, limit, safePage, safeLimit, skip, take) => {
+        mockPrismaService.$transaction.mockResolvedValue([[], 0]);
+
+        const result = await service.listCvsForUser('user123', page, limit);
+
+        expect(result.page).toBe(safePage);
+        expect(result.limit).toBe(safeLimit);
+        expect(Number.isFinite(result.totalPages)).toBe(true);
+        expect(mockPrismaService.cvMetadata.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({ skip, take }),
+        );
+      },
+    );
 
     it("signs the CV's own thumbnails for the hour, and repairs missing, old or foreign ones that have content", async () => {
       const own = `${BUCKET}thumbnails/user123/cvs`;
@@ -308,6 +334,7 @@ describe('CvService - Advanced CV Management', () => {
       ]);
       // A key that is not the CV's own is not passed on (the client would ask to sign it).
       expect(result.data[3].thumbnail_storage_location_key).toBeNull();
+      expect(result.data.some((cv) => 'preview_content' in cv)).toBe(false);
     });
 
     it('repairs a WebP thumbnail generated more than 5 minutes before the CV was last updated, and keeps a newer one', async () => {
@@ -955,13 +982,14 @@ describe('CvService - Advanced CV Management', () => {
       template: { id: 't1', style_variables: {} },
     };
 
-    const useTemplate = (html: string) => {
+    const useTemplate = (html: string, hasPhotoSpot?: boolean) => {
       mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cvRow);
       mockPrismaService.cvMetadata.updateMany.mockResolvedValue({ count: 1 });
       mockTemplatesService.composeTemplate.mockResolvedValue({
         html,
         css: '',
         variables: {},
+        has_photo_spot: hasPhotoSpot,
       });
       (mockTemplatesService as Record<string, jest.Mock>).getBaseCss = jest
         .fn()
@@ -1065,6 +1093,63 @@ describe('CvService - Advanced CV Management', () => {
       expect(html).not.toContain(PLACEHOLDER_PHOTO);
     });
 
+    describe('a template stored with a photo spot', () => {
+      const columns = {
+        photo_storage_key: 'users/user123/photos/p.jpg',
+        photo_focus: null,
+      };
+      /** The spot sits in a section the CV hides, so the photo is never printed. */
+      const HIDDEN_SPOT =
+        '{{#if never}}<img src="{{about_me.photo}}">{{/if}}<p>{{about_me.full_name}}</p>';
+
+      it('reads the photo first and compiles once, printing it, and pins the profile photo', async () => {
+        useTemplate(WITH_SPOT, true);
+        mockUserPhotoService.dataUriFor.mockResolvedValue(UPLOAD);
+        mockUserPhotoService.profileColumns.mockResolvedValue(columns);
+
+        const result = await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(result.success).toBe(true);
+        expect(mockHandlebarsService.compile).toHaveBeenCalledTimes(1);
+        const html = (
+          mockPdfGenerationService.generatePdf.mock.calls[0] as [string]
+        )[0];
+        expect(html).toContain(`src="${UPLOAD}"`);
+        // The pin, then the final write
+        expect(mockPrismaService.cvMetadata.updateMany).toHaveBeenCalledTimes(
+          2,
+        );
+      });
+
+      it('compiles once with the placeholder and refuses the export when the user has no photo', async () => {
+        useTemplate(WITH_SPOT, true);
+        mockUserPhotoService.dataUriFor.mockResolvedValue(null);
+
+        const result = await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(result.success).toBe(false);
+        if (result.success) return;
+        expect(result.error.getResponse()).toMatchObject({
+          code: 'PHOTO_REQUIRED',
+        });
+        expect(mockHandlebarsService.compile).toHaveBeenCalledTimes(1);
+      });
+
+      it('pins no photo when the spot is hidden, because the page did not print it', async () => {
+        useTemplate(HIDDEN_SPOT, true);
+        mockUserPhotoService.dataUriFor.mockResolvedValue(UPLOAD);
+        mockUserPhotoService.profileColumns.mockResolvedValue(columns);
+
+        const result = await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(result.success).toBe(true);
+        // Only the final write: no pin
+        expect(mockPrismaService.cvMetadata.updateMany).toHaveBeenCalledTimes(
+          1,
+        );
+      });
+    });
+
     describe('pinning the profile photo to an exported CV', () => {
       const columns = {
         photo_storage_key: 'users/user123/photos/p.jpg',
@@ -1118,6 +1203,7 @@ describe('CvService - Advanced CV Management', () => {
         expect(data).toEqual({
           pdf_storage_location_key: expect.stringContaining('users/user123/'),
           status: 'FINALIZED',
+          updated_at: cvRow.updated_at,
         });
       });
 
@@ -1226,6 +1312,29 @@ describe('CvService - Advanced CV Management', () => {
 
         expect(result.success).toBe(false);
         expect(mockStorageService.delete).not.toHaveBeenCalled();
+      });
+
+      it('removes a same-name upload when the row no longer points to it, as after a photo removal', async () => {
+        useTemplate(NO_SPOT);
+        missOnFinalWrite();
+        await service.generateAndStorePdf('user123', 'cv1');
+        const uploaded = (
+          mockStorageService.upload.mock.calls[0] as [Buffer, string]
+        )[1];
+        mockStorageService.delete.mockClear();
+        // The export started from a row pointing at the file; the photo
+        // removal then nulled the key and deleted the file
+        mockPrismaService.cvMetadata.findUnique.mockImplementation(
+          (args: { select?: unknown }) =>
+            Promise.resolve({
+              ...cvRow,
+              pdf_storage_location_key: args.select ? null : uploaded,
+            }),
+        );
+
+        await service.generateAndStorePdf('user123', 'cv1');
+
+        expect(mockStorageService.delete).toHaveBeenCalledWith(uploaded);
       });
 
       it('does not delete the previous PDF', async () => {
@@ -1764,11 +1873,13 @@ describe('CvService - Advanced CV Management', () => {
   describe('updateCvStatus', () => {
     const auth0UserId = 'user123';
     const cvId = 'cv123';
+    const revision = new Date('2026-11-01T10:00:00.000Z');
 
     const updateFrom = async (current: CvStatus, next: CvStatus) => {
       mockPrismaService.cvMetadata.findFirst.mockResolvedValue({
         id: cvId,
         status: current,
+        updated_at: revision,
       });
       mockPrismaService.cvMetadata.updateMany.mockResolvedValue({ count: 1 });
       mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
@@ -1780,8 +1891,14 @@ describe('CvService - Advanced CV Management', () => {
 
     /** The write, conditional on the status that was read. */
     const writeOf = (current: CvStatus, data: Record<string, unknown>) => ({
-      where: { id: cvId, auth0_user_id: auth0UserId, status: current },
-      data,
+      where: {
+        id: cvId,
+        auth0_user_id: auth0UserId,
+        status: current,
+        updated_at: revision,
+      },
+      // updated_at stays, so an archive does not lock an open editor
+      data: { ...data, updated_at: revision },
     });
 
     it('keeps the status an archive replaces, and returns the fresh row', async () => {
@@ -1831,8 +1948,16 @@ describe('CvService - Advanced CV Management', () => {
 
     it('reads again when the status changed between the read and the write', async () => {
       mockPrismaService.cvMetadata.findFirst
-        .mockResolvedValueOnce({ id: cvId, status: CvStatus.DRAFT })
-        .mockResolvedValueOnce({ id: cvId, status: CvStatus.FINALIZED });
+        .mockResolvedValueOnce({
+          id: cvId,
+          status: CvStatus.DRAFT,
+          updated_at: revision,
+        })
+        .mockResolvedValueOnce({
+          id: cvId,
+          status: CvStatus.FINALIZED,
+          updated_at: revision,
+        });
       mockPrismaService.cvMetadata.updateMany
         .mockResolvedValueOnce({ count: 0 })
         .mockResolvedValueOnce({ count: 1 });
@@ -1897,6 +2022,52 @@ describe('CvService - Advanced CV Management', () => {
       expect(mockPrismaService.cvMetadata.updateMany).not.toHaveBeenCalled();
     });
   });
+  describe('jobFieldsForPosting', () => {
+    const posting = {
+      title: 'Engineer',
+      company: 'Globex',
+      description: 'Build things.',
+      url: 'https://jobs.example/1',
+      source: 'adzuna',
+    };
+
+    it("returns a provider posting's fields", async () => {
+      mockPrismaService.jobPosting.findUnique.mockResolvedValue(posting);
+      mockPrismaService.userJobState.findUnique.mockResolvedValue(null);
+
+      expect(await service.jobFieldsForPosting('user123', 'p1')).toEqual({
+        job_title: 'Engineer',
+        company_name: 'Globex',
+        job_description: 'Build things.',
+        job_post_url: 'https://jobs.example/1',
+      });
+    });
+
+    it("answers null for a posting another user pasted, which has no state row of the caller's", async () => {
+      mockPrismaService.jobPosting.findUnique.mockResolvedValue({
+        ...posting,
+        source: MANUAL_POSTING_SOURCE,
+      });
+      mockPrismaService.userJobState.findUnique.mockResolvedValue(null);
+
+      expect(await service.jobFieldsForPosting('user123', 'p1')).toBeNull();
+    });
+
+    it('returns a pasted posting to the user who has a state row for it', async () => {
+      mockPrismaService.jobPosting.findUnique.mockResolvedValue({
+        ...posting,
+        source: MANUAL_POSTING_SOURCE,
+      });
+      mockPrismaService.userJobState.findUnique.mockResolvedValue({
+        custom_description: ' My edit ',
+      });
+
+      expect(
+        (await service.jobFieldsForPosting('user123', 'p1'))?.job_description,
+      ).toBe('My edit');
+    });
+  });
+
   describe('getCvWithTemplate', () => {
     const CV = { id: 'cv-1', cv_name: 'Frontend CV', template: { id: 't-1' } };
 
@@ -2286,5 +2457,34 @@ describe('CvService - Advanced CV Management', () => {
         });
       },
     );
+
+    describe('updateCvMetadata with a favorite toggle alone', () => {
+      const cv = { id: 'cv-1', cv_name: 'Old', updated_at: REVISION };
+
+      it('keeps updated_at, and writes only while the revision it read stands', async () => {
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+        mockPrismaService.cvMetadata.update.mockResolvedValue(SAVED);
+
+        await service.updateCvMetadata('user-1', 'cv-1', { is_favorite: true });
+
+        expect(mockPrismaService.cvMetadata.update).toHaveBeenCalledWith({
+          where: { id: 'cv-1', auth0_user_id: 'user-1', updated_at: REVISION },
+          data: { is_favorite: true, updated_at: REVISION },
+        });
+      });
+
+      it('bumps updated_at when the body also renames the CV', async () => {
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue(cv);
+        mockPrismaService.cvMetadata.update.mockResolvedValue(SAVED);
+
+        await service.updateCvMetadata('user-1', 'cv-1', {
+          is_favorite: true,
+          cv_name: 'New',
+        });
+
+        const [{ data }] = mockPrismaService.cvMetadata.update.mock.calls[0];
+        expect(data).not.toHaveProperty('updated_at');
+      });
+    });
   });
 });

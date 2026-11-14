@@ -31,6 +31,7 @@ import {
   RenderTemplateDto,
   RenderedTemplateDto,
   SamplePersonasDto,
+  DuplicateTemplateDto,
 } from './dto/template.dto';
 import {
   ApiTags,
@@ -448,18 +449,7 @@ export class TemplatesController {
     description: 'Unique identifier of the template to duplicate (UUID)',
     type: 'string',
   })
-  @ApiBody({
-    required: false,
-    schema: {
-      type: 'object',
-      properties: {
-        name: {
-          type: 'string',
-          description: 'New name for duplicated template',
-        },
-      },
-    },
-  })
+  @ApiBody({ type: DuplicateTemplateDto, required: false })
   @ApiResponse({
     status: HttpStatus.CREATED,
     description: 'Template duplicated successfully.',
@@ -479,17 +469,15 @@ export class TemplatesController {
   })
   async duplicateTemplate(
     @Param('templateId', ParseUUIDPipe) templateId: string,
-    @Body() body: Record<string, unknown>,
+    @Body() body: DuplicateTemplateDto,
     @Req() req: AuthenticatedRequest,
   ): Promise<DetailedTemplateDto> {
     const auth0UserId = req.user.auth0_user_id;
     this.logger.log(`Request to duplicate template ${templateId}`);
-    const newName =
-      body && typeof body.name === 'string' ? body.name : undefined;
     return this.templatesService.duplicateTemplate(
       templateId,
       auth0UserId,
-      newName,
+      body?.name,
     );
   }
 
@@ -533,61 +521,6 @@ export class TemplatesController {
     );
     const url = await this.templatesService.getThumbnailSignedUrl(templateId);
     return { url };
-  }
-
-  @Post(':templateId/generate-thumbnail')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: 'Generate thumbnail for a template',
-    description:
-      'Queues the card and the page images of one of your own templates and returns at once; they are made one at a time in the background. This is useful for regenerating them after template updates.',
-  })
-  @ApiParam({
-    name: 'templateId',
-    description: 'Unique identifier of the template (UUID)',
-    type: 'string',
-  })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'Image generation queued.',
-    schema: {
-      type: 'object',
-      properties: {
-        message: { type: 'string' },
-        templateId: { type: 'string' },
-      },
-    },
-  })
-  @ApiResponse({
-    status: HttpStatus.FORBIDDEN,
-    description: 'Only the owner can generate a thumbnail.',
-  })
-  @ApiResponse({
-    status: HttpStatus.NOT_FOUND,
-    description: 'Template not found.',
-  })
-  @ApiResponse({
-    status: HttpStatus.BAD_REQUEST,
-    description: 'Failed to generate thumbnail.',
-  })
-  @ApiResponse({
-    status: HttpStatus.UNAUTHORIZED,
-    description: 'Authentication required.',
-  })
-  async generateThumbnail(
-    @Param('templateId', ParseUUIDPipe) templateId: string,
-    @Req() req: AuthenticatedRequest,
-  ): Promise<{ message: string; templateId: string }> {
-    this.logger.log(`Request to generate thumbnail for template ${templateId}`);
-    await this.templatesService.assertOwnsTemplate(
-      templateId,
-      req.user.auth0_user_id,
-    );
-    this.templatesService.queueImageGeneration(templateId);
-    return {
-      message: 'Thumbnail generation queued',
-      templateId,
-    };
   }
 
   @Post(':templateId/render')

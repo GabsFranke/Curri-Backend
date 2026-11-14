@@ -1,4 +1,9 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  BeforeApplicationShutdown,
+  Injectable,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { Observable, Subscriber } from 'rxjs';
 import { PrismaService } from 'src/database/prisma.service';
 import { LoggerService } from 'src/logger/logger.service';
@@ -13,6 +18,11 @@ const RETENTION_MS = 60_000;
 const GIVE_UP_MS = 5 * 60_000;
 const FINISHED_KEEP_MS = 10 * 60_000;
 const ANY_KEEP_MS = 2 * 60 * 60_000;
+// A stop or an interruption writes the status without flushing the run's last
+// events: the run's own instance sees it within 2 s and then flushes. Readers
+// of such a task wait this long after first seeing the status, and until a poll
+// brings no new rows.
+const STOP_GRACE_MS = 3_000;
 
 interface Tracked {
   stream: TaskEventStream;
@@ -40,10 +50,14 @@ interface EventRow {
  * instance running a task serves its own streams from memory, not from here.
  */
 @Injectable()
-export class TaskEventLogService implements OnModuleInit, OnModuleDestroy {
+export class TaskEventLogService
+  implements OnModuleInit, OnModuleDestroy, BeforeApplicationShutdown
+{
   private readonly tracked = new Map<string, Tracked>();
   private readonly readers = new Map<string, Set<Reader>>();
   private readonly failing = new Set<string>();
+  /** When each task whose status was stopped or interrupted was first seen so. */
+  private readonly stoppedSeenAt = new Map<string, number>();
   private timers: NodeJS.Timeout[] = [];
   private flushChain: Promise<boolean> = Promise.resolve(true);
   private flushQueued = 0;
@@ -79,6 +93,19 @@ export class TaskEventLogService implements OnModuleInit, OnModuleDestroy {
       clearInterval(timer);
     }
     this.timers = [];
+  }
+
+  /**
+   * Ends the streams of readers here. Their clients reconnect to a live
+   * instance. Without this, the server would wait for them to close and run
+   * until it is killed.
+   */
+  beforeApplicationShutdown() {
+    for (const readers of [...this.readers.values()]) {
+      for (const reader of [...readers]) {
+        reader.subscriber.complete();
+      }
+    }
   }
 
   /** Starts copying the events of a task running here. */
@@ -203,7 +230,8 @@ export class TaskEventLogService implements OnModuleInit, OnModuleDestroy {
 
     try {
       // Status first: if it is already terminal, the rows read after it are
-      // complete, because the final flush comes before the status is written
+      // complete, because the final flush comes before the status is written.
+      // A stop writes its status without that flush: see STOP_GRACE_MS.
       const tasks = await this.prisma.agentTask.findMany({
         where: { id: { in: ids } },
         select: { id: true, status: true },
@@ -229,11 +257,27 @@ export class TaskEventLogService implements OnModuleInit, OnModuleDestroy {
       }
 
       const status = new Map(tasks.map((task) => [task.id, task.status]));
+      const gotRows = new Set(rows.map((row) => row.task_id));
+      const now = Date.now();
+      for (const taskId of this.stoppedSeenAt.keys()) {
+        if (!snapshot.has(taskId)) {
+          this.stoppedSeenAt.delete(taskId);
+        }
+      }
       for (const [taskId, readers] of snapshot) {
         const current = status.get(taskId);
         if (current === 'pending' || current === 'running') {
+          this.stoppedSeenAt.delete(taskId);
           continue;
         }
+        if (current === 'cancelled' || current === 'interrupted') {
+          const seenAt = this.stoppedSeenAt.get(taskId) ?? now;
+          this.stoppedSeenAt.set(taskId, seenAt);
+          if (now - seenAt < STOP_GRACE_MS || gotRows.has(taskId)) {
+            continue;
+          }
+        }
+        this.stoppedSeenAt.delete(taskId);
         for (const reader of readers) {
           reader.subscriber.complete();
         }
@@ -255,10 +299,11 @@ export class TaskEventLogService implements OnModuleInit, OnModuleDestroy {
       await this.prisma.$executeRaw`
         DELETE FROM user_content.agent_task_events
         WHERE created_at < ${anyBefore}
-          OR task_id IN (
-            SELECT id FROM user_content.agent_tasks
-            WHERE status NOT IN ('pending', 'running')
-              AND "updatedAt" < ${finishedBefore})`;
+          OR EXISTS (
+            SELECT 1 FROM user_content.agent_tasks t
+            WHERE t.id = agent_task_events.task_id
+              AND t.status NOT IN ('pending', 'running')
+              AND t."updatedAt" < ${finishedBefore})`;
       this.reportSuccess('Task event retention');
     } catch (error) {
       this.reportFailure('Task event retention', error);

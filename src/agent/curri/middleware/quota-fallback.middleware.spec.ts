@@ -1,8 +1,14 @@
-import { AIMessage } from '@langchain/core/messages';
+import {
+  BaseChatModel,
+  type BaseChatModelParams,
+} from '@langchain/core/language_models/chat_models';
+import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
+import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
 import { quotaEventEmitter } from '../../utils/quota-event-emitter';
 import {
   createQuotaFallbackMiddleware,
   isQuotaError,
+  stampModelName,
 } from './quota-fallback.middleware';
 
 describe('quota-fallback.middleware', () => {
@@ -183,5 +189,80 @@ describe('quota-fallback.middleware', () => {
     it('ignores other errors', () => {
       expect(isQuotaError(new Error('boom'))).toBe(false);
     });
+  });
+});
+
+describe('stampModelName', () => {
+  class WholeModel extends BaseChatModel {
+    constructor(params: BaseChatModelParams = {}) {
+      super(params);
+    }
+    _llmType() {
+      return 'whole';
+    }
+    _generate(): Promise<ChatResult> {
+      return Promise.resolve({
+        generations: [{ text: 'hi', message: new AIMessage('hi') }],
+      });
+    }
+  }
+  class StreamingModel extends WholeModel {
+    async *_streamResponseChunks() {
+      for (const text of ['a', 'b']) {
+        yield new ChatGenerationChunk({
+          text,
+          message: new AIMessageChunk({ content: text }),
+        });
+      }
+      await Promise.resolve();
+    }
+  }
+
+  it('names the model on a reply read whole', async () => {
+    const model = new WholeModel();
+    stampModelName(model, 'zai.glm-5');
+
+    const reply = await model.invoke('hi');
+
+    expect(reply.response_metadata.model_name).toBe('zai.glm-5');
+  });
+
+  it('names the model once on a reply read in chunks', async () => {
+    const model = new StreamingModel();
+    stampModelName(model, 'zai.glm-5');
+
+    let merged: AIMessageChunk | undefined;
+    for await (const chunk of await model.stream('hi')) {
+      merged = merged ? merged.concat(chunk) : chunk;
+    }
+
+    expect(merged?.response_metadata.model_name).toBe('zai.glm-5');
+  });
+
+  it('names the model on the finish of a reply read as stream events', async () => {
+    const model = new StreamingModel();
+    stampModelName(model, 'zai.glm-5');
+
+    const reply = await model.streamEvents('hi');
+
+    expect(reply.response_metadata.model_name).toBe('zai.glm-5');
+  });
+
+  it('leaves a model that cannot stream without a stream method', () => {
+    const model = new WholeModel();
+    stampModelName(model, 'zai.glm-5');
+
+    expect(model._streamResponseChunks).toBe(
+      BaseChatModel.prototype._streamResponseChunks,
+    );
+  });
+
+  it('does nothing without a name', async () => {
+    const model = new WholeModel();
+    stampModelName(model, undefined);
+
+    const reply = await model.invoke('hi');
+
+    expect(reply.response_metadata.model_name).toBeUndefined();
   });
 });

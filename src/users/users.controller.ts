@@ -6,7 +6,6 @@ import {
   Delete,
   Body,
   UseGuards,
-  Query,
   HttpCode,
   HttpStatus,
   Request,
@@ -17,14 +16,9 @@ import {
   ApiBearerAuth,
   ApiOperation,
   ApiResponse,
-  ApiQuery,
 } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
-import {
-  CreateTutorialEventDto,
-  TutorialEventType,
-} from './dto/tutorial-event.dto';
 import { LoggerService } from '../logger/logger.service';
 
 interface AuthenticatedRequest {
@@ -81,57 +75,6 @@ export class UsersController {
     return updatedUser;
   }
 
-  @Post('tutorial-events')
-  @ApiOperation({ summary: 'Track a tutorial event' })
-  @ApiResponse({
-    status: 201,
-    description: 'Tutorial event tracked successfully',
-  })
-  @ApiResponse({ status: 400, description: 'Invalid event data' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async trackTutorialEvent(
-    @Request() req: AuthenticatedRequest,
-    @Body() createTutorialEventDto: CreateTutorialEventDto,
-  ) {
-    const auth0UserId = req.user.auth0_user_id;
-    this.logger.debug(`Tracking tutorial event for Auth0 ID: ${auth0UserId}`);
-
-    const event = await this.usersService.createTutorialEvent(
-      auth0UserId,
-      createTutorialEventDto,
-    );
-
-    return event;
-  }
-
-  @Get('tutorial-events')
-  @ApiOperation({ summary: 'Get tutorial events for current user' })
-  @ApiQuery({
-    name: 'eventType',
-    required: false,
-    enum: TutorialEventType,
-    description: 'Filter by event type',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Returns tutorial events',
-  })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async getTutorialEvents(
-    @Request() req: AuthenticatedRequest,
-    @Query('eventType') eventType?: TutorialEventType,
-  ) {
-    const auth0UserId = req.user.auth0_user_id;
-    this.logger.debug(`Getting tutorial events for Auth0 ID: ${auth0UserId}`);
-
-    const events = await this.usersService.getTutorialEvents(
-      auth0UserId,
-      eventType,
-    );
-
-    return events;
-  }
-
   @Post('accept-consent')
   @ApiOperation({ summary: 'Record user consent to Terms and Privacy Policy' })
   @ApiResponse({
@@ -145,7 +88,8 @@ export class UsersController {
 
     await this.usersService.recordConsent(auth0UserId);
 
-    return { success: true, message: 'Consent recorded successfully' };
+    // No `success` key: the global ResultInterceptor would unwrap it to nothing
+    return { message: 'Consent recorded successfully' };
   }
 
   @Get('consent-status')

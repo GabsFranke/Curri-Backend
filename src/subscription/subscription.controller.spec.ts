@@ -1,7 +1,7 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { SubscriptionController } from './subscription.controller';
 import { SubscriptionService } from './subscription.service';
 import type { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
-import type { BillingService } from '../billing/billing.service';
 import type { PrismaService } from '../database/prisma.service';
 import type { ConfigService } from '@nestjs/config';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
@@ -10,7 +10,7 @@ const USER_ID = 'auth0|user-1';
 const SUBSCRIPTION_ID = '1';
 const BASIC_VARIANT = '100';
 const STANDARD_VARIANT = '101';
-const STANDARD_CREDITS = 3000;
+const YEARLY_VARIANT = '102';
 
 const lemonSqueezyConfig = {
   subscriptionVariants: [
@@ -24,9 +24,16 @@ const lemonSqueezyConfig = {
     {
       variantId: STANDARD_VARIANT,
       tier: 'STANDARD',
-      creditsCents: STANDARD_CREDITS,
+      creditsCents: 3000,
       price: 30,
       billingIntervalMonths: 1,
+    },
+    {
+      variantId: YEARLY_VARIANT,
+      tier: 'PREMIUM',
+      creditsCents: 12000,
+      price: 100,
+      billingIntervalMonths: 12,
     },
   ],
 };
@@ -44,17 +51,19 @@ function setup() {
       update: jest.fn().mockResolvedValue(row),
     },
   };
-  const billingService = {
-    addBalance: jest.fn().mockResolvedValue({ created: true }),
-  };
   const configService = { get: jest.fn().mockReturnValue(lemonSqueezyConfig) };
   const lemonSqueezyService = {
-    updateSubscriptionPlan: jest.fn().mockResolvedValue(undefined),
+    // Lemon Squeezy applies the variant it is asked for
+    updateSubscriptionPlan: jest.fn((_id: string, variantId: string) =>
+      Promise.resolve({ attributes: { variant_id: Number(variantId) } }),
+    ),
+    createSubscriptionCheckout: jest
+      .fn()
+      .mockResolvedValue({ checkoutId: 'c1', checkoutUrl: 'https://pay' }),
   };
   const subscriptionService = new SubscriptionService(
     prisma as unknown as PrismaService,
     configService as unknown as ConfigService,
-    billingService as unknown as BillingService,
   );
   const controller = new SubscriptionController(
     subscriptionService,
@@ -65,41 +74,34 @@ function setup() {
       { user: { auth0_user_id: USER_ID } } as AuthenticatedRequest,
       { newVariantId },
     );
-  return { prisma, billingService, lemonSqueezyService, updatePlan };
+  const checkout = (variantId: string) =>
+    controller.createSubscriptionCheckout(
+      {
+        user: { auth0_user_id: USER_ID, email: 'a@example.com' },
+      } as AuthenticatedRequest,
+      { variantId },
+    );
+  return { prisma, lemonSqueezyService, updatePlan, checkout };
 }
 
 describe('SubscriptionController update-plan', () => {
-  it('grants the new tier credits once, then writes the tier and plan', async () => {
-    const { prisma, billingService, lemonSqueezyService, updatePlan } = setup();
-    const order: string[] = [];
-    lemonSqueezyService.updateSubscriptionPlan.mockImplementation(() => {
-      order.push('lemon');
-      return Promise.resolve();
-    });
-    billingService.addBalance.mockImplementation(() => {
-      order.push('grant');
-      return Promise.resolve({ created: true });
-    });
-    prisma.subscription.update.mockImplementation(() => {
-      order.push('tier');
-      return Promise.resolve({});
-    });
+  it('charges the prorated difference now on an upgrade and writes the tier and plan', async () => {
+    const { prisma, lemonSqueezyService, updatePlan } = setup();
 
     const result = await updatePlan(STANDARD_VARIANT);
 
-    expect(order).toEqual(['lemon', 'grant', 'tier']);
-    expect(billingService.addBalance).toHaveBeenCalledTimes(1);
-    expect(billingService.addBalance).toHaveBeenCalledWith(
-      USER_ID,
-      STANDARD_CREDITS,
-      expect.objectContaining({
-        idempotencyKey: `subscription:${SUBSCRIPTION_ID}:tier_change:BASIC:STANDARD`,
-        lemonSqueezySubscriptionId: SUBSCRIPTION_ID,
-      }),
+    expect(lemonSqueezyService.updateSubscriptionPlan).toHaveBeenCalledWith(
+      SUBSCRIPTION_ID,
+      STANDARD_VARIANT,
     );
     expect(prisma.subscription.update).toHaveBeenCalledWith({
       where: { subscription_id: SUBSCRIPTION_ID },
-      data: { tier: 'STANDARD', plan_id: STANDARD_VARIANT },
+      data: {
+        tier: 'STANDARD',
+        plan_id: STANDARD_VARIANT,
+        cancel_at_period_end: false,
+        canceled_at: null,
+      },
     });
     expect(result).toEqual({
       message: 'Subscription plan has been updated',
@@ -107,23 +109,28 @@ describe('SubscriptionController update-plan', () => {
     });
   });
 
-  it('leaves the stored tier unchanged when the grant fails', async () => {
-    const { prisma, billingService, updatePlan } = setup();
-    billingService.addBalance.mockRejectedValueOnce(new Error('db down'));
+  it('starts a new period now when the upgrade changes the billing interval', async () => {
+    const { prisma, lemonSqueezyService, updatePlan } = setup();
 
-    const result = await updatePlan(STANDARD_VARIANT);
+    await updatePlan(YEARLY_VARIANT);
 
-    expect(prisma.subscription.update).not.toHaveBeenCalled();
-    expect(result).toEqual(
-      expect.objectContaining({
-        newTier: 'STANDARD',
-        warning: expect.any(String),
-      }),
+    expect(lemonSqueezyService.updateSubscriptionPlan).toHaveBeenCalledWith(
+      SUBSCRIPTION_ID,
+      YEARLY_VARIANT,
     );
+    const data = prisma.subscription.update.mock.calls[0][0].data;
+    expect(data).toEqual({
+      tier: 'PREMIUM',
+      plan_id: YEARLY_VARIANT,
+      cancel_at_period_end: false,
+      canceled_at: null,
+      current_period_start: expect.any(Date),
+    });
+    expect(data).not.toHaveProperty('current_period_end');
   });
 
-  it('grants nothing for a downgrade', async () => {
-    const { prisma, billingService, updatePlan } = setup();
+  it('answers 400 and calls nothing for a lower plan', async () => {
+    const { prisma, lemonSqueezyService, updatePlan } = setup();
     prisma.subscription.findFirst.mockResolvedValue({
       subscription_id: SUBSCRIPTION_ID,
       auth0_user_id: USER_ID,
@@ -131,12 +138,71 @@ describe('SubscriptionController update-plan', () => {
       plan_id: STANDARD_VARIANT,
     });
 
-    await updatePlan(BASIC_VARIANT);
+    await expect(updatePlan(BASIC_VARIANT)).rejects.toThrow(
+      /cancel your current plan/,
+    );
+    expect(lemonSqueezyService.updateSubscriptionPlan).not.toHaveBeenCalled();
+    expect(prisma.subscription.update).not.toHaveBeenCalled();
+  });
 
-    expect(billingService.addBalance).not.toHaveBeenCalled();
-    expect(prisma.subscription.update).toHaveBeenCalledWith({
-      where: { subscription_id: SUBSCRIPTION_ID },
-      data: { tier: 'BASIC', plan_id: BASIC_VARIANT },
+  it('answers 400 and calls nothing when the plan is the current one', async () => {
+    const { prisma, lemonSqueezyService, updatePlan } = setup();
+
+    await expect(updatePlan(BASIC_VARIANT)).rejects.toThrow(
+      BadRequestException,
+    );
+    expect(lemonSqueezyService.updateSubscriptionPlan).not.toHaveBeenCalled();
+    expect(prisma.subscription.update).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 and writes nothing when Lemon Squeezy returns another plan', async () => {
+    const { prisma, lemonSqueezyService, updatePlan } = setup();
+    lemonSqueezyService.updateSubscriptionPlan.mockResolvedValue({
+      attributes: { variant_id: Number(BASIC_VARIANT) },
     });
+
+    await expect(updatePlan(STANDARD_VARIANT)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(prisma.subscription.update).not.toHaveBeenCalled();
+  });
+
+  it('answers with a warning when only the local write fails', async () => {
+    const { prisma, updatePlan } = setup();
+    prisma.subscription.update.mockRejectedValueOnce(new Error('db down'));
+
+    const result = await updatePlan(STANDARD_VARIANT);
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        newTier: 'STANDARD',
+        warning: expect.any(String),
+      }),
+    );
+  });
+});
+
+describe('SubscriptionController checkout', () => {
+  it('answers 409 and creates no checkout for a user who already subscribes', async () => {
+    const { lemonSqueezyService, checkout } = setup();
+
+    await expect(checkout(STANDARD_VARIANT)).rejects.toThrow(ConflictException);
+    expect(
+      lemonSqueezyService.createSubscriptionCheckout,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('creates the checkout for a user with no active subscription', async () => {
+    const { prisma, lemonSqueezyService, checkout } = setup();
+    prisma.subscription.findFirst.mockResolvedValue(null);
+
+    const result = await checkout(STANDARD_VARIANT);
+
+    expect(result).toEqual({ checkoutId: 'c1', checkoutUrl: 'https://pay' });
+    expect(lemonSqueezyService.createSubscriptionCheckout).toHaveBeenCalledWith(
+      USER_ID,
+      'a@example.com',
+      STANDARD_VARIANT,
+    );
   });
 });

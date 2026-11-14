@@ -33,7 +33,6 @@ import type { PrismaService } from '../database/prisma.service';
 import type { LoggerService } from '../logger/logger.service';
 import type { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
 import { LemonSqueezyWebhookController } from '../lemon-squeezy-integration/lemon-squeezy.webhook.controller';
-import type { SubscriptionService } from '../subscription/subscription.service';
 import { AgentUsageBillingService } from '../agent/curri/billing/agent-usage-billing';
 import { TokenUsageExtractorService } from '../agent/agent-streaming/services/token-usage-extractor.service';
 import { AgentBillingService } from '../agent/services/agent-billing.service';
@@ -67,7 +66,6 @@ describe('billing (real database)', () => {
   const controller = new LemonSqueezyWebhookController(
     {} as unknown as LemonSqueezyService,
     billingService,
-    {} as unknown as SubscriptionService,
     prisma,
     { get: () => undefined } as unknown as ConfigService,
   );

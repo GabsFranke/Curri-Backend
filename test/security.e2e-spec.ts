@@ -240,7 +240,7 @@ describe('Security (e2e)', () => {
     it('should allow public endpoints without authentication', () => {
       // Test a public endpoint
       return request(app.getHttpServer())
-        .get('/api/v1/health')
+        .get('/api/v1')
         .expect((res: request.Response) => {
           // Should not be 401 or 403
           expect([401, 403]).not.toContain(res.status);
@@ -280,21 +280,6 @@ describe('Security (e2e)', () => {
         .expect((res: request.Response) => {
           // Should not execute SQL, should return 400, 401, 403, or 404
           expect([400, 401, 403, 404]).toContain(res.status);
-        });
-    });
-
-    it('should safely handle SQL injection attempts in body', () => {
-      const sqlInjection = {
-        eventType: "admin'--",
-        step: "' OR '1'='1",
-      };
-
-      return request(app.getHttpServer())
-        .post('/api/v1/users/tutorial-events')
-        .send(sqlInjection)
-        .expect((res: request.Response) => {
-          // Should not execute SQL, should return 400 (validation error) or 401/403
-          expect([400, 401, 403]).toContain(res.status);
         });
     });
   });

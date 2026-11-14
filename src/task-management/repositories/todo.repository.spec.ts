@@ -255,21 +255,6 @@ describe('TodoRepository', () => {
     });
   });
 
-  describe('deleteBySession', () => {
-    it('should delete all todos for a session', async () => {
-      const sessionId = 'session-123';
-      mockPrismaService.todo.deleteMany.mockResolvedValue({ count: 5 });
-
-      await repository.deleteBySession(sessionId);
-
-      expect(mockPrismaService.todo.deleteMany).toHaveBeenCalledWith({
-        where: {
-          session_id: sessionId,
-        },
-      });
-    });
-  });
-
   describe('deleteMany', () => {
     it('should delete specific todos by their IDs', async () => {
       const sessionId = 'session-123';

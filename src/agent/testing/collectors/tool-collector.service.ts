@@ -159,24 +159,4 @@ export class ToolCollectorService {
 
     return categories;
   }
-
-  /**
-   * Get tools for a specific category
-   */
-  getToolsByCategory(
-    category:
-      'cv-writer' | 'profile-builder' | 'template-designer' | 'profile-state',
-  ): StructuredTool[] {
-    const allTools = this.getAllTools();
-    const categoryTools = allTools.find((c) => c.category === category);
-    return categoryTools?.tools ?? [];
-  }
-
-  /**
-   * Get total tool count
-   */
-  getTotalToolCount(): number {
-    const allTools = this.getAllTools();
-    return allTools.reduce((sum, cat) => sum + cat.tools.length, 0);
-  }
 }

@@ -83,7 +83,6 @@ export const TERMINAL_MATCH_RUN_STATUSES = [
  * per user and lane is `running` (`job_match_runs_one_running_per_lane`).
  */
 export const ACTIVE_RUN_STATUSES = ['queued', 'running'] as const;
-export type ActiveRunStatus = (typeof ACTIVE_RUN_STATUSES)[number];
 
 /**
  * What queued a match run: the Score dialog (`manual`, an `outdated`

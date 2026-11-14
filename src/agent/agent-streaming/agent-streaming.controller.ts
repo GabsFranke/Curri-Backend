@@ -7,7 +7,6 @@ import {
   UseGuards,
   HttpException,
   HttpStatus,
-  InternalServerErrorException,
   UseInterceptors,
   UploadedFiles,
   Query,
@@ -40,13 +39,12 @@ import {
   mergeActiveContexts,
 } from 'src/chat/interfaces/active-context.interface';
 import { LlmProxyService } from 'src/llm-proxy/llm-proxy.service';
-import { PdfProcessingService } from 'src/common/services/pdf-processing.service';
 import { AgentBillingService } from '../services/agent-billing.service';
 import { InsufficientFundsException } from 'src/billing/billing.service';
-import { SummarizationAgentService } from '../summarization/summarization-agent.service';
-import { SummarizeSessionDto } from './dto/summarize-session.dto';
 import {
   CHAT_ATTACHMENTS_PREFIX,
+  CHAT_FIELD_MAX_BYTES,
+  CHAT_FILE_MAX_BYTES,
   MAX_FILES_PER_MESSAGE,
 } from './agent-streaming.constants';
 import { LangGraphCheckpointerService } from '../services/langgraph-checkpointer.service';
@@ -62,19 +60,26 @@ export class AgentStreamingController {
     private readonly prisma: PrismaService,
     private readonly contentFactory: ContentFactory,
     private readonly llmProxyService: LlmProxyService,
-    private readonly pdfProcessingService: PdfProcessingService,
     private readonly agentBillingService: AgentBillingService,
     private readonly configService: ConfigService,
-    private readonly summarizationAgentService: SummarizationAgentService,
     private readonly langGraphCheckpointerService: LangGraphCheckpointerService,
   ) {}
 
   @Post()
   @UseInterceptors(
-    FileFieldsInterceptor([
-      { name: 'file', maxCount: 1 },
-      { name: 'files', maxCount: MAX_FILES_PER_MESSAGE },
-    ]),
+    FileFieldsInterceptor(
+      [
+        { name: 'file', maxCount: 1 },
+        { name: 'files', maxCount: MAX_FILES_PER_MESSAGE },
+      ],
+      {
+        limits: {
+          fileSize: CHAT_FILE_MAX_BYTES,
+          files: MAX_FILES_PER_MESSAGE,
+          fieldSize: CHAT_FIELD_MAX_BYTES,
+        },
+      },
+    ),
   )
   async createTask(
     @Req() req: AuthenticatedRequest & Request,
@@ -89,24 +94,6 @@ export class AgentStreamingController {
         HttpStatus.UNAUTHORIZED,
       );
     }
-
-    // DEBUG: Log the raw body to see what's being sent
-    const requestBody = req.body as Record<string, unknown>;
-    this.logger.debug(
-      `Raw request body keys: ${Object.keys(requestBody).join(', ')}`,
-    );
-    if (requestBody.context) {
-      this.logger.debug(
-        `Raw context value: ${JSON.stringify(requestBody.context)}`,
-      );
-      this.logger.debug(`Raw context type: ${typeof requestBody.context}`);
-    }
-
-    // DEBUG: Log what we're receiving after validation
-    this.logger.debug(`Received invokeDto: ${JSON.stringify(invokeDto)}`);
-    this.logger.debug(
-      `Context type: ${typeof invokeDto.context}, value: ${JSON.stringify(invokeDto.context)}`,
-    );
 
     // Manual file validation
     const files = [...(uploaded?.file ?? []), ...(uploaded?.files ?? [])];
@@ -123,7 +110,7 @@ export class AgentStreamingController {
       );
 
       // Validate file size
-      if (file.size > 1024 * 1024 * 5) {
+      if (file.size > CHAT_FILE_MAX_BYTES) {
         throw new HttpException(
           'File size exceeds 5MB limit',
           HttpStatus.BAD_REQUEST,
@@ -162,9 +149,6 @@ export class AgentStreamingController {
         const contextDto = new InvokeAgentContextDto();
         Object.assign(contextDto, parsedContext);
         invokeDto.context = contextDto;
-        this.logger.log(
-          `Parsed context from string: ${JSON.stringify(invokeDto.context)}`,
-        );
       } catch (e) {
         throw new HttpException(
           `Invalid context format, ${e}`,
@@ -191,10 +175,6 @@ export class AgentStreamingController {
         ? (context as unknown as Record<string, unknown>)
         : undefined;
     }
-
-    this.logger.log(
-      `Context in DTO before session handling: ${JSON.stringify(invokeDto.context)}`,
-    );
 
     // Ensure a ChatSession exists for this session_id and handle context
     const existingSession = await this.prisma.chatSession.findUnique({
@@ -244,7 +224,7 @@ export class AgentStreamingController {
 
       // New session - create with active context
       this.logger.log(
-        `Creating new session with context: ${JSON.stringify(invokeDto.context)}`,
+        `Creating new session ${invokeDto.session_id}, with context: ${!!invokeDto.context}`,
       );
       await this.prisma.chatSession.create({
         data: {
@@ -261,7 +241,7 @@ export class AgentStreamingController {
       contextChanged = !!invokeDto.context;
       activeContext = (invokeDto.context as unknown as ActiveContext) || null;
       this.logger.log(
-        `New session created. contextChanged: ${contextChanged}, activeContext: ${JSON.stringify(activeContext)}`,
+        `New session created. contextChanged: ${contextChanged}, has active context: ${!!activeContext}`,
       );
     } else {
       // Existing session - check if context changed
@@ -280,17 +260,20 @@ export class AgentStreamingController {
 
       // Check if context was already added in a previous message in this session
       // This prevents showing "Context Changed" on every message when context hasn't changed
+      // Only these roles carry the flag. The role test is written first so
+      // the rows of the other roles are not parsed for their metadata.
       const existingContextMessage = await this.prisma.chatHistory.findFirst({
         where: {
           session_id: invokeDto.session_id,
+          role: {
+            in: [ChatRole.AGENT, ChatRole.TOOL_CALL, ChatRole.SYSTEM],
+          },
           metadata: {
             path: ['contextChangeEvent'],
             equals: true,
           },
         },
-        orderBy: {
-          timestamp: 'desc',
-        },
+        select: { id: true },
       });
 
       if (existingContextMessage) {
@@ -459,9 +442,6 @@ export class AgentStreamingController {
       // This ensures context persists across multiple turns in the conversation
       const context = activeContext || dto.context;
 
-      // The content shape is the same for every chat
-      const route = 'supervisor';
-
       // Get the model information first (needed for both content creation and billing)
       const qualityModel = this.llmProxyService.getChatModel(
         modelGroup || 'quality',
@@ -475,7 +455,6 @@ export class AgentStreamingController {
 
       const content = await this.contentFactory.createContent(
         provider,
-        route,
         user_message,
         files,
         supportsMedia,
@@ -499,7 +478,7 @@ export class AgentStreamingController {
       };
 
       this.logger.log(
-        `Processing message for session ${session_id}: "${user_message}"`,
+        `Processing message for session ${session_id}: ${user_message.length} characters`,
       );
 
       // Check balance before agent invocation
@@ -567,6 +546,10 @@ export class AgentStreamingController {
 
       if (!signal.aborted) {
         await this.taskManagementService.updateTaskStatus(taskId, 'completed');
+      } else if (signal.reason === 'INSUFFICIENT_FUNDS') {
+        // The run stopped itself: end the row now instead of leaving it
+        // "running" until its lease lapses, which blocks the chat's next message
+        await this.taskManagementService.updateTaskStatus(taskId, 'failed');
       }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
@@ -712,421 +695,6 @@ export class AgentStreamingController {
     return undefined;
   }
 
-  @Get('providers')
-  getAvailableProviders(): { providers: string[] } {
-    const providers = this.llmProxyService.getAvailableProviders();
-    return { providers };
-  }
-
-  /**
-   * Summarize a chat session and create a new child session
-   *
-   * This endpoint triggers the summarization of a long conversation, creating a condensed
-   * summary and a new child session linked to the original. The summary is stored as the
-   * first SYSTEM message in the child session, allowing conversation continuity while
-   * reducing context usage.
-   *
-   * **Process:**
-   * 1. Validates user owns the session
-   * 2. Checks session has sufficient messages (minimum 5)
-   * 3. Estimates cost and verifies user balance
-   * 4. Invokes summarization agent (uses Gemini's fast model)
-   * 5. Creates child session with summary as first message
-   * 6. Marks parent session as summarized
-   * 7. Processes billing for token usage
-   *
-   * **Context Warning Integration:**
-   * This endpoint is typically called when users click "Summarize" on a context warning
-   * message displayed at 50%, 65%, or 80% context usage thresholds.
-   *
-   * @param req Authenticated request with user information
-   * @param dto Request body containing session_id to summarize
-   * @returns Object with newSessionId for the created child session
-   *
-   * @throws {HttpException} 401 - User not authenticated
-   * @throws {HttpException} 404 - Session not found or doesn't belong to user
-   * @throws {HttpException} 400 - Session has too few messages (< 5)
-   * @throws {HttpException} 402 - Insufficient funds to perform summarization
-   * @throws {HttpException} 500 - Summarization failed or internal error
-   */
-  @Post('summarize')
-  async summarizeSession(
-    @Req() req: AuthenticatedRequest,
-    @Body() dto: SummarizeSessionDto,
-  ): Promise<{ newSessionId: string }> {
-    const auth0UserId = req.user?.auth0_user_id;
-    if (!auth0UserId) {
-      throw new HttpException(
-        'User not authenticated',
-        HttpStatus.UNAUTHORIZED,
-      );
-    }
-
-    const { session_id, active_model_id } = dto;
-
-    this.logger.log(
-      `Summarization request for session ${session_id} by user ${auth0UserId}`,
-    );
-
-    try {
-      // 1. Validate session and get messages
-      const messages = await this._validateSessionForSummarization(
-        auth0UserId,
-        session_id,
-      );
-
-      // 2. Estimate cost and check balance
-      const estimatedOriginalTokens = await this._estimateAndCheckBalance(
-        auth0UserId,
-        session_id,
-        messages,
-      );
-
-      // 3. Invoke summarization
-      const { summary, tokenUsage, modelName } =
-        await this._invokeSummarization(
-          auth0UserId,
-          session_id,
-          estimatedOriginalTokens,
-          active_model_id,
-        );
-
-      // 4. Verify balance for actual cost before billing
-      await this._verifyBalanceForActualCost(
-        auth0UserId,
-        session_id,
-        tokenUsage,
-        modelName,
-      );
-
-      // 5. Create child session and process billing
-      const newSessionId = await this._createChildSessionAndBill(
-        auth0UserId,
-        session_id,
-        summary,
-        tokenUsage,
-        modelName,
-      );
-
-      return { newSessionId };
-    } catch (error) {
-      // Re-throw HttpExceptions as-is
-      if (error instanceof HttpException) {
-        throw error;
-      }
-
-      // Log and wrap unexpected errors
-      this.logger.error(
-        `Unexpected error during summarization of session ${session_id}: ${error instanceof Error ? error.message : String(error)}`,
-        error instanceof Error ? error.stack : undefined,
-      );
-      throw new HttpException(
-        'An unexpected error occurred during summarization',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
-  }
-
-  /**
-   * Validate that the session exists, belongs to the user, and has sufficient messages
-   */
-  private async _validateSessionForSummarization(
-    auth0UserId: string,
-    session_id: string,
-  ) {
-    // Verify user owns the session
-    const session = await this.prisma.chatSession.findUnique({
-      where: {
-        id: session_id,
-        auth0_user_id: auth0UserId,
-      },
-    });
-
-    if (!session) {
-      this.logger.warn(
-        `Session ${session_id} not found or does not belong to user ${auth0UserId}`,
-      );
-      throw new HttpException('Session not found', HttpStatus.NOT_FOUND);
-    }
-
-    // Get messages
-    const messagesResult = await this.chatService.getMessages(
-      auth0UserId,
-      session_id,
-    );
-
-    if (!messagesResult.success) {
-      this.logger.error(
-        `Failed to fetch messages for session ${session_id}: ${messagesResult.error.message}`,
-      );
-      throw new HttpException(
-        'Failed to fetch session messages',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
-
-    const messages = messagesResult.data;
-
-    // Check if session has sufficient messages to summarize
-    if (messages.length < 5) {
-      this.logger.warn(
-        `Session ${session_id} has insufficient messages (${messages.length}) for summarization`,
-      );
-      throw new HttpException(
-        'Session has too few messages to summarize (minimum 5 required)',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-
-    return messages;
-  }
-
-  /**
-   * Estimate summarization cost based on message content and check user balance
-   * Returns the estimated original token count for use in summarization
-   */
-  private async _estimateAndCheckBalance(
-    auth0UserId: string,
-    session_id: string,
-    messages: Array<{ content: string }>,
-  ): Promise<number> {
-    // Safety check: ensure messages is defined and is an array
-    if (!messages || !Array.isArray(messages)) {
-      this.logger.error(
-        `Invalid messages parameter in _estimateAndCheckBalance: ${typeof messages}`,
-      );
-      throw new InternalServerErrorException(
-        'Invalid messages parameter for balance estimation',
-      );
-    }
-
-    // Calculate token count from message content (character-based estimation)
-    const totalCharacters = messages.reduce(
-      (sum, msg) => sum + (msg?.content?.length || 0),
-      0,
-    );
-    const estimatedInputTokens = Math.ceil(totalCharacters / 4); // 1 token ≈ 4 characters
-    const estimatedOutputTokens = Math.ceil(estimatedInputTokens * 0.15); // 15% compression
-    const estimatedTotalTokens = estimatedInputTokens + estimatedOutputTokens;
-
-    // Get the fast model from Gemini for summarization
-    const fastModel = this.llmProxyService.getChatModel(
-      'fast',
-      this.llmProxyService.resolvePreferredProvider('gemini'),
-    );
-    const modelName = this.extractModelName(fastModel);
-
-    const estimatedCost = this.agentBillingService.estimateInvocationCost(
-      modelName,
-      estimatedTotalTokens,
-    );
-
-    this.logger.debug(
-      `Estimated cost for summarization using ${modelName}: ${estimatedCost.toString()} cents (${estimatedTotalTokens} tokens from ${totalCharacters} characters)`,
-    );
-
-    // Check user balance
-    try {
-      await this.agentBillingService.checkBalanceBeforeInvocation(
-        auth0UserId,
-        estimatedCost,
-      );
-    } catch (balanceError) {
-      if (balanceError instanceof InsufficientFundsException) {
-        this.logger.warn(
-          `Insufficient funds for user ${auth0UserId} to summarize session ${session_id}`,
-        );
-        throw new HttpException(
-          {
-            error: 'InsufficientFunds',
-            message:
-              'Insufficient funds to summarize conversation. Please add funds to your account.',
-            details: this.extractErrorDetails(balanceError),
-          },
-          HttpStatus.PAYMENT_REQUIRED,
-        );
-      }
-      throw balanceError;
-    }
-
-    return estimatedInputTokens;
-  }
-
-  /**
-   * Invoke the summarization agent service
-   */
-  private async _invokeSummarization(
-    auth0UserId: string,
-    session_id: string,
-    estimatedOriginalTokens: number,
-    active_model_id?: string,
-  ): Promise<{
-    summary: string;
-    tokenUsage: { promptTokens: number; completionTokens: number };
-    modelName: string;
-  }> {
-    try {
-      const result = await this.summarizationAgentService.summarizeSession(
-        auth0UserId,
-        session_id,
-        estimatedOriginalTokens,
-        active_model_id,
-      );
-
-      this.logger.log(
-        `Summarization completed for session ${session_id}. Token usage: ${result.tokenUsage.promptTokens + result.tokenUsage.completionTokens}`,
-      );
-
-      // Get the model name for billing verification
-      const fastModel = this.llmProxyService.getChatModel(
-        'fast',
-        this.llmProxyService.resolvePreferredProvider('gemini'),
-      );
-      const modelName = this.extractModelName(fastModel);
-
-      return {
-        ...result,
-        modelName,
-      };
-    } catch (summarizationError) {
-      this.logger.error(
-        `Summarization failed for session ${session_id}: ${summarizationError instanceof Error ? summarizationError.message : String(summarizationError)}`,
-        summarizationError instanceof Error
-          ? summarizationError.stack
-          : undefined,
-      );
-      throw new HttpException(
-        {
-          error: 'SummarizationFailed',
-          message: 'Failed to summarize conversation. Please try again.',
-        },
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
-  }
-
-  /**
-   * Verify user has sufficient balance for actual summarization cost
-   */
-  private async _verifyBalanceForActualCost(
-    auth0UserId: string,
-    session_id: string,
-    tokenUsage: { promptTokens: number; completionTokens: number },
-    modelName: string,
-  ): Promise<void> {
-    // Calculate actual cost based on real token usage
-    const actualCost = this.agentBillingService[
-      'billingService'
-    ].calculateCostInCents({
-      model: modelName,
-      promptTokens: tokenUsage.promptTokens,
-      completionTokens: tokenUsage.completionTokens,
-    });
-
-    this.logger.debug(
-      `Verifying balance for actual summarization cost: ${actualCost.toString()} cents (${tokenUsage.promptTokens} prompt + ${tokenUsage.completionTokens} completion tokens)`,
-    );
-
-    // Check if user has sufficient balance for actual cost
-    try {
-      await this.agentBillingService.checkBalanceBeforeInvocation(
-        auth0UserId,
-        actualCost,
-      );
-    } catch (balanceError) {
-      if (balanceError instanceof InsufficientFundsException) {
-        this.logger.warn(
-          `Insufficient funds for actual summarization cost for session ${session_id}. Estimated cost was lower than actual.`,
-        );
-        throw new HttpException(
-          {
-            error: 'InsufficientFunds',
-            message:
-              'Insufficient funds for summarization. The actual cost exceeded the estimate. Please add funds to your account.',
-            details: this.extractErrorDetails(balanceError),
-          },
-          HttpStatus.PAYMENT_REQUIRED,
-        );
-      }
-      throw balanceError;
-    }
-  }
-
-  /**
-   * Create child session with summary and process billing
-   */
-  private async _createChildSessionAndBill(
-    auth0UserId: string,
-    session_id: string,
-    summary: string,
-    tokenUsage: { promptTokens: number; completionTokens: number },
-    modelName: string,
-  ): Promise<string> {
-    // Process billing before creating the child session
-    try {
-      await this.agentBillingService.processUsageBilling(
-        auth0UserId,
-        {
-          model: modelName,
-          promptTokens: tokenUsage.promptTokens,
-          completionTokens: tokenUsage.completionTokens,
-        },
-        {
-          sessionId: session_id,
-          agentType: 'summarizer',
-        },
-      );
-
-      this.logger.log(
-        `Successfully billed user ${auth0UserId} for summarization of session ${session_id} using ${modelName}`,
-      );
-    } catch (billingError) {
-      // If billing fails, log the error and re-throw an HttpException
-      this.logger.error(
-        `Failed to process billing for summarization of session ${session_id}: ${billingError instanceof Error ? billingError.message : String(billingError)}`,
-        billingError instanceof Error ? billingError.stack : undefined,
-      );
-      // Re-throw as HttpException to ensure the client gets a proper error response
-      if (billingError instanceof InsufficientFundsException) {
-        throw new HttpException(
-          'Insufficient funds for summarization.',
-          HttpStatus.PAYMENT_REQUIRED,
-        );
-      }
-      throw new HttpException(
-        'Billing failed for summarization.',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
-
-    // If billing was successful, create the child session
-    const childSessionResult = await this.chatService.createChildSession(
-      auth0UserId,
-      session_id,
-      summary,
-    );
-
-    if (!childSessionResult.success) {
-      this.logger.error(
-        `Failed to create child session for parent ${session_id}: ${childSessionResult.error.message}`,
-      );
-      // Note: At this point, the user has been billed. This indicates a different kind of problem.
-      // A compensation logic might be needed here in a real-world scenario.
-      throw new HttpException(
-        'Failed to create new session after billing.',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
-
-    const childSession = childSessionResult.data;
-
-    this.logger.log(
-      `Created child session ${childSession.id} for parent ${session_id}`,
-    );
-
-    return childSession.id;
-  }
-
   /**
    * Get a signed download URL for a chat attachment
    *
@@ -1153,6 +721,10 @@ export class AgentStreamingController {
         'User not authenticated',
         HttpStatus.UNAUTHORIZED,
       );
+    }
+
+    if (typeof storageKey !== 'string' || !storageKey) {
+      throw new HttpException('key is required', HttpStatus.BAD_REQUEST);
     }
 
     // Normalize path separators (handle both Windows \ and Unix /)

@@ -65,7 +65,6 @@ const mockPdfGenerationService: PdfGenerationService = {
 
 const mockTemplatesService: TemplatesService = {
   getTemplateById: jest.fn(),
-  getAvailableTemplates: jest.fn(),
   prisma: mockPrismaService, // Provide the mock prisma service
   logger: mockLoggerService, // Provide the mock logger
 } as unknown as TemplatesService;
@@ -149,7 +148,6 @@ describe('CV Concurrency Integration Tests', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    cvOperationQueue.clearAllQueues();
   });
 
   describe('Queue Service', () => {
@@ -243,32 +241,6 @@ describe('CV Concurrency Integration Tests', () => {
       expect(executionTimes['cv2-op2']).toBeGreaterThan(
         executionTimes['cv2-op1'],
       );
-    });
-
-    it('should handle queue status correctly', () => {
-      const cvId = 'test-cv-status';
-
-      // Initially empty
-      const initialStatus = cvOperationQueue.getQueueStatus(cvId);
-      expect(initialStatus.queueLength).toBe(0);
-      expect(initialStatus.isProcessing).toBe(false);
-      expect(initialStatus.operations).toEqual([]);
-
-      // Queue an operation
-      const promise = cvOperationQueue.queueOperation(
-        cvId,
-        'test-op',
-        async () => {
-          await new Promise((resolve) => setTimeout(resolve, 100));
-          return 'done';
-        },
-      );
-
-      // Check service status
-      const serviceStatus = cvOperationQueue.getServiceStatus();
-      expect(serviceStatus.totalQueues).toBeGreaterThan(0);
-
-      return promise;
     });
 
     it('should handle operation errors correctly', async () => {

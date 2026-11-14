@@ -111,7 +111,6 @@ export class MessageFactoryService {
         tool_name: toolCall.name,
         tool_input: toolCall.args,
         tool_call_id: toolCall.id,
-        tool_call: toolCall,
         user_facing_msg: userFacingMsg, // Include for frontend
         ...(hierarchicalMetadata && {
           tier: hierarchicalMetadata.tier,

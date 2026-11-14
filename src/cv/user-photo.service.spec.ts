@@ -803,6 +803,19 @@ describe('UserPhotoService', () => {
       ).toBeLessThan(storage.delete.mock.invocationCallOrder[0]);
     });
 
+    it('reads the previous key and saves the new one under the photo lock', async () => {
+      const { service, prisma } = setup(`${KEY_PREFIX}old.jpg`, []);
+
+      await service.upload(USER, jpeg);
+
+      expect(prisma.$transaction.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.appUser.findUnique.mock.invocationCallOrder[0],
+      );
+      expect(
+        prisma.appUser.findUnique.mock.invocationCallOrder[0],
+      ).toBeLessThan(prisma.appUser.update.mock.invocationCallOrder[0]);
+    });
+
     it('survives a failed delete of the previous file with a warning', async () => {
       const { service, storage, logger } = setup(`${KEY_PREFIX}old.jpg`, []);
       storage.delete.mockRejectedValue(new Error('gone'));

@@ -213,11 +213,28 @@ describe('CV bulk actions on a real database (5899)', () => {
       CvStatus.ARCHIVED,
     );
     expect(archived.success).toBe(true);
+    // The single route keeps updated_at as the bulk one does, so an open
+    // editor is not locked out by an archive
+    expect((await read(id)).updated_at).toEqual(UPDATED_AT);
     await apply({ action: 'restore', ids: [id] });
 
     expect(await read(id)).toMatchObject({
       status: CvStatus.FINALIZED,
       status_before_archive: null,
+    });
+  });
+
+  it('keeps updated_at when PUT /cvs/:id changes only the favorite flag', async () => {
+    const id = await createCv();
+
+    const result = await cvService.updateCvMetadata(USER, id, {
+      is_favorite: true,
+    });
+
+    expect(result.success).toBe(true);
+    expect(await read(id)).toMatchObject({
+      is_favorite: true,
+      updated_at: UPDATED_AT,
     });
   });
 

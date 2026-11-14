@@ -245,10 +245,19 @@ export class UserPhotoService {
     buffer: Buffer,
   ): Promise<{ photo_storage_key: string }> {
     const key = await this.storeFile(userId, buffer);
-    const previous = await this.currentKey(userId);
-    await this.prisma.appUser.update({
-      where: { auth0_user_id: userId },
-      data: { photo_storage_key: key, photo_focus: Prisma.DbNull },
+    // Read and replaced under the photo lock: two uploads at once would
+    // otherwise both read the same previous key, and each release only that
+    // one, leaving the key the first of them set with no row.
+    const previous = await this.withPhotoLock(userId, async (tx) => {
+      const user = await tx.appUser.findUnique({
+        where: { auth0_user_id: userId },
+        select: { photo_storage_key: true },
+      });
+      await tx.appUser.update({
+        where: { auth0_user_id: userId },
+        data: { photo_storage_key: key, photo_focus: Prisma.DbNull },
+      });
+      return user?.photo_storage_key ?? null;
     });
     try {
       await this.clearRenders(userId, { followersOnly: true });

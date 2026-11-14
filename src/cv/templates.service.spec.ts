@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ForbiddenException,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { HandlebarsService } from './handlebars.service';
@@ -442,19 +443,6 @@ describe('TemplatesService previews', () => {
       expect(dto.check).toBeNull();
     });
 
-    it('the available templates carry both fields', async () => {
-      const { service, prisma } = build();
-      prisma.template.findMany.mockResolvedValue([
-        template({ has_photo_spot: true, check_report: checked }),
-      ]);
-
-      const [dto] = await service.getAvailableTemplates(USER);
-
-      expect(dto.has_photo_spot).toBe(true);
-      expect(dto.check).toEqual(expectedSummary);
-      expect(dto).not.toHaveProperty('check_report');
-    });
-
     it('the list route adds thumbnailUrl and passes both fields through', async () => {
       const { service, repository } = build();
       repository.findTemplatesForUser.mockResolvedValue({
@@ -549,6 +537,26 @@ describe('TemplatesService previews', () => {
       expect(createdData(prisma.template.create).preview_image_url).toBeNull();
       expect(storage.copy).not.toHaveBeenCalled();
       expect(prisma.template.update).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 for a template that does not exist', async () => {
+      const { service, prisma } = build();
+      prisma.template.findUnique.mockResolvedValue(null);
+
+      await expect(service.duplicateTemplate('gone', USER)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('answers 500, not 400, when the database fails', async () => {
+      const { service, prisma } = build();
+      prisma.template.findUnique.mockRejectedValue(
+        new Error('connection lost'),
+      );
+
+      await expect(service.duplicateTemplate('t1', USER)).rejects.toThrow(
+        InternalServerErrorException,
+      );
     });
   });
 
@@ -719,42 +727,6 @@ describe('TemplatesService previews', () => {
         ).resolves.toBeUndefined();
       });
     });
-
-    describe('assertOwnsTemplate', () => {
-      it('lets the owner through, even for a public template', async () => {
-        const { service, prisma } = build();
-        prisma.template.findUnique.mockResolvedValue(
-          row({ auth0_user_id: USER, is_public: true }),
-        );
-
-        await expect(
-          service.assertOwnsTemplate('t1', USER),
-        ).resolves.toBeUndefined();
-      });
-
-      it.each([
-        ['private', false],
-        ['public', true],
-      ])('refuses a %s template of someone else', async (_name, isPublic) => {
-        const { service, prisma } = build();
-        prisma.template.findUnique.mockResolvedValue(
-          row({ is_public: isPublic }),
-        );
-
-        await expect(service.assertOwnsTemplate('t1', USER)).rejects.toThrow(
-          ForbiddenException,
-        );
-      });
-
-      it('is a not found for a template that does not exist', async () => {
-        const { service, prisma } = build();
-        prisma.template.findUnique.mockResolvedValue(null);
-
-        await expect(service.assertOwnsTemplate('t1', USER)).rejects.toThrow(
-          NotFoundException,
-        );
-      });
-    });
   });
 
   describe('listing templates', () => {
@@ -768,29 +740,6 @@ describe('TemplatesService previews', () => {
       }),
       template({ id: 'theirs', name: 'Theirs', auth0_user_id: 'auth0|user-2' }),
     ];
-
-    it('lists only the own and the public templates for a user', async () => {
-      const { service, prisma } = build();
-      type Condition = { auth0_user_id?: string; is_public?: boolean };
-      prisma.template.findMany.mockImplementation(
-        ({ where }: { where: { OR?: Condition[] } }) =>
-          Promise.resolve(
-            rows.filter(
-              (r) =>
-                !where.OR ||
-                where.OR.some(
-                  (c) =>
-                    c.auth0_user_id === r.auth0_user_id ||
-                    c.is_public === r.is_public,
-                ),
-            ),
-          ),
-      );
-
-      const result = await service.getAvailableTemplates(USER);
-
-      expect(result.map((t) => t.id)).toEqual(['own', 'pub']);
-    });
 
     it('lists every template for a script', async () => {
       const { service, prisma } = build();

@@ -2,7 +2,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { SubscriptionService } from './subscription.service';
 import { PrismaService } from '../database/prisma.service';
-import { BillingService } from '../billing/billing.service';
 import { SubscriptionTier } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/client';
 
@@ -104,10 +103,6 @@ describe('SubscriptionService', () => {
     },
   };
 
-  const mockBillingService = {
-    addBalance: jest.fn().mockResolvedValue({ created: true }),
-  };
-
   const mockConfigService = {
     get: jest.fn((key: string) => {
       if (key === 'subscription') {
@@ -133,10 +128,6 @@ describe('SubscriptionService', () => {
         {
           provide: ConfigService,
           useValue: mockConfigService,
-        },
-        {
-          provide: BillingService,
-          useValue: mockBillingService,
         },
       ],
     }).compile();
@@ -322,29 +313,6 @@ describe('SubscriptionService', () => {
       const result = await service.getUserSubscriptions('auth0|123456');
 
       expect(result).toEqual([]);
-    });
-  });
-
-  describe('handleTierChange', () => {
-    it('grants the new tier credits on an upgrade, keyed by subscription and tiers', async () => {
-      await service.handleTierChange('auth0|1', 'sub-1', 'BASIC', 'PRO', 2500);
-
-      expect(mockBillingService.addBalance).toHaveBeenCalledWith(
-        'auth0|1',
-        2500,
-        expect.objectContaining({
-          description: 'Subscription upgrade to PRO - Prorated credits',
-          lemonSqueezySubscriptionId: 'sub-1',
-          idempotencyKey: 'subscription:sub-1:tier_change:BASIC:PRO',
-        }),
-      );
-    });
-
-    it('grants nothing on a downgrade or an unchanged tier', async () => {
-      await service.handleTierChange('auth0|1', 'sub-1', 'PRO', 'BASIC', 300);
-      await service.handleTierChange('auth0|1', 'sub-1', 'BASIC', 'BASIC', 300);
-
-      expect(mockBillingService.addBalance).not.toHaveBeenCalled();
     });
   });
 });

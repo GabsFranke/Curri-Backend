@@ -298,7 +298,7 @@ model Transaction {
 
   created_at DateTime @default(now()) @map("created_at")
 
-  @@index([auth0_user_id])
+  @@index([auth0_user_id, created_at(sort: Desc)])
   @@index([created_at])
   @@map("transactions")
   @@schema("identity_billing")
@@ -323,7 +323,7 @@ model ChatHistory {
   created_at        DateTime                    @default(now()) @map("created_at") // Redundant with timestamp? Keep for consistency.
 
   @@index([auth0_user_id])
-  @@index([session_id])
+  @@index([session_id, timestamp])
   @@map("chat_history")
   @@schema("user_content")
 }
@@ -500,7 +500,7 @@ model CvMetadata {
   chat_session ChatSession?    @relation(fields: [chat_session_id], references: [id])
   applications CvApplication[]
 
-  @@index([auth0_user_id])
+  @@index([auth0_user_id, updated_at(sort: Desc)])
   @@index([template_id])
   @@index([chat_session_id])
   @@index([last_downloaded_at])

@@ -12,7 +12,6 @@ describe('TodoWriteTool', () => {
     mockTodoService = {
       writeTodos: jest.fn(),
       getTodos: jest.fn(),
-      getTodosForAgent: jest.fn(),
     } as any;
 
     // Create tool instance

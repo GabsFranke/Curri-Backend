@@ -1,14 +1,21 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
-import { BillingService } from '../billing/billing.service';
-import { IdempotencyHelper } from '../common/utils/idempotency.helper';
 import { Subscription, SubscriptionTier } from '@prisma/client';
 import {
   LemonSqueezyConfiguration,
   SubscriptionVariantConfig,
   normalizeTierName,
 } from '../config/lemon-squeezy.config';
+
+// Lowest to highest, the order a plan change is judged by
+export const TIER_ORDER: SubscriptionTier[] = [
+  SubscriptionTier.FREE,
+  SubscriptionTier.BASIC,
+  SubscriptionTier.STANDARD,
+  SubscriptionTier.PREMIUM,
+  SubscriptionTier.PRO,
+];
 
 @Injectable()
 export class SubscriptionService {
@@ -17,7 +24,6 @@ export class SubscriptionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
-    private readonly billingService: BillingService,
   ) {}
 
   /**
@@ -203,74 +209,6 @@ export class SubscriptionService {
   }
 
   /**
-   * Handle a tier change (upgrade or downgrade). An upgrade grants the new
-   * tier's credits once: the key names the subscription and the two tiers, so
-   * the in-app plan change and the Lemon Squeezy webhook for it cannot both
-   * grant.
-   */
-  async handleTierChange(
-    auth0UserId: string,
-    subscriptionId: string,
-    oldTier: SubscriptionTier,
-    newTier: SubscriptionTier,
-    newCreditsCents: number,
-  ): Promise<void> {
-    const tierOrder: SubscriptionTier[] = [
-      SubscriptionTier.FREE,
-      SubscriptionTier.BASIC,
-      SubscriptionTier.STANDARD,
-      SubscriptionTier.PREMIUM,
-      SubscriptionTier.PRO,
-    ];
-
-    const oldTierIndex = tierOrder.indexOf(oldTier);
-    const newTierIndex = tierOrder.indexOf(newTier);
-
-    if (newTierIndex > oldTierIndex) {
-      // Upgrade - add prorated credits immediately
-      if (newCreditsCents > 0) {
-        // Generate idempotency key for tier change
-        const idempotencyKey = IdempotencyHelper.forTierChange(
-          subscriptionId,
-          oldTier,
-          newTier,
-        );
-
-        this.logger.log(
-          `Adding ${newCreditsCents} cents for upgrade with idempotency key ${idempotencyKey}`,
-        );
-
-        // For simplicity, add full month's credits on upgrade
-        // In production, you might want to calculate prorated amount
-        const result = await this.billingService.addBalance(
-          auth0UserId,
-          newCreditsCents,
-          {
-            description: `Subscription upgrade to ${newTier} - Prorated credits`,
-            lemonSqueezySubscriptionId: subscriptionId,
-            idempotencyKey,
-          },
-        );
-
-        if (result.created) {
-          this.logger.log(
-            `Added ${newCreditsCents} cents for upgrade to ${newTier}`,
-          );
-        } else {
-          this.logger.log(
-            `Upgrade credits for ${oldTier} to ${newTier} already granted (idempotent)`,
-          );
-        }
-      }
-    } else if (newTierIndex < oldTierIndex) {
-      // Downgrade - don't remove existing balance
-      this.logger.log(
-        `Subscription downgraded to ${newTier}, user keeps existing balance`,
-      );
-    }
-  }
-
-  /**
    * Map Lemon Squeezy subscription status to our SubscriptionStatus enum
    * @param lemonSqueezyStatus The status string from Lemon Squeezy
    * @returns The corresponding SubscriptionStatus enum value
@@ -298,28 +236,6 @@ export class SubscriptionService {
           `Unknown Lemon Squeezy status: ${lemonSqueezyStatus}, defaulting to INCOMPLETE`,
         );
         return 'INCOMPLETE';
-    }
-  }
-
-  /**
-   * Get subscription by provider-specific ID
-   * @param subscriptionId The subscription ID
-   * @param provider The payment provider
-   * @returns The subscription or null if not found
-   */
-  async getSubscriptionByProviderId(
-    subscriptionId: string,
-  ): Promise<Subscription | null> {
-    try {
-      return await this.prisma.subscription.findUnique({
-        where: { subscription_id: subscriptionId },
-      });
-    } catch (error) {
-      this.logger.error(
-        `Failed to fetch subscription ${subscriptionId}:`,
-        error,
-      );
-      throw error;
     }
   }
 }

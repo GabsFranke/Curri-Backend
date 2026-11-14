@@ -246,19 +246,4 @@ export class UsageStatsService {
       timestamp: now,
     };
   }
-
-  /**
-   * Format usage stats for display
-   */
-  formatUsageStats(stats: UsageStats): string {
-    return `
-Period: ${stats.periodStart.toISOString()} to ${stats.periodEnd.toISOString()}
-Duration: ${stats.durationMinutes.toFixed(0)} minutes
-Requests: ${stats.totalRequests} (${stats.requestsPerMinute.toFixed(2)} RPM)
-Tokens: ${stats.totalTokens.toLocaleString()} (${stats.tokensPerMinute.toFixed(0)} TPM)
-  - Input: ${stats.totalInputTokens.toLocaleString()} (avg ${stats.avgInputTokensPerRequest.toFixed(0)}/request)
-  - Output: ${stats.totalOutputTokens.toLocaleString()} (avg ${stats.avgOutputTokensPerRequest.toFixed(0)}/request)
-Active Users: ${stats.activeUsers}
-    `.trim();
-  }
 }

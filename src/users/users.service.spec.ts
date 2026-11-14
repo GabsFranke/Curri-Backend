@@ -1,3 +1,4 @@
+import { UnauthorizedException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { UsersService } from './users.service';
 import { PrismaService } from '../database/prisma.service';
@@ -108,7 +109,6 @@ const mockLemonSqueezyService = { cancelSubscription: jest.fn() };
 // Mock WelcomeBonusService
 const mockWelcomeBonusService = {
   grantWelcomeBonusIfEligible: jest.fn().mockResolvedValue(false),
-  getConfiguration: jest.fn(),
 };
 
 describe('UsersService', () => {
@@ -197,7 +197,7 @@ describe('UsersService', () => {
       prisma.appUser.findUnique.mockResolvedValue(null);
       prisma.appUser.create.mockResolvedValue(userMock);
 
-      const result = await service.findOrCreate(auth0UserId, email);
+      const result = await service.findOrCreate(auth0UserId, email, true);
 
       expect(prisma.appUser.findUnique).toHaveBeenCalledWith({
         where: { auth0_user_id: auth0UserId },
@@ -211,10 +211,19 @@ describe('UsersService', () => {
       expect(result).toEqual(userMock);
     });
 
+    it('creates a new user whose email is not verified when no account has that email', async () => {
+      prisma.appUser.findUnique.mockResolvedValue(null);
+      prisma.appUser.create.mockResolvedValue(userMock);
+
+      const result = await service.findOrCreate(auth0UserId, email, false);
+
+      expect(result).toEqual(userMock);
+    });
+
     it('should return an existing user if one is found', async () => {
       prisma.appUser.findUnique.mockResolvedValue(userMock);
 
-      const result = await service.findOrCreate(auth0UserId, email);
+      const result = await service.findOrCreate(auth0UserId, email, true);
 
       expect(prisma.appUser.findUnique).toHaveBeenCalledWith({
         where: { auth0_user_id: auth0UserId },
@@ -227,9 +236,9 @@ describe('UsersService', () => {
       const errorMessage = 'Database error on findUnique';
       prisma.appUser.findUnique.mockRejectedValue(new Error(errorMessage));
 
-      await expect(service.findOrCreate(auth0UserId, email)).rejects.toThrow(
-        errorMessage,
-      );
+      await expect(
+        service.findOrCreate(auth0UserId, email, true),
+      ).rejects.toThrow(errorMessage);
     });
 
     it('should throw an error if prisma.appUser.create fails', async () => {
@@ -237,9 +246,9 @@ describe('UsersService', () => {
       prisma.appUser.findUnique.mockResolvedValue(null);
       prisma.appUser.create.mockRejectedValue(new Error(errorMessage));
 
-      await expect(service.findOrCreate(auth0UserId, email)).rejects.toThrow(
-        errorMessage,
-      );
+      await expect(
+        service.findOrCreate(auth0UserId, email, true),
+      ).rejects.toThrow(errorMessage);
     });
 
     describe('unique violation on create (Prisma 7 adapter-pg error shape)', () => {
@@ -272,12 +281,33 @@ describe('UsersService', () => {
           .mockResolvedValueOnce(existing); // by email
         prisma.appUser.create.mockRejectedValue(uniqueViolation());
 
-        const result = await service.findOrCreate(auth0UserId, email);
+        const result = await service.findOrCreate(auth0UserId, email, true);
 
         expect(result).toBe(existing);
         expect(prisma.appUser.findUnique).toHaveBeenLastCalledWith({
           where: { email },
         });
+      });
+
+      it('refuses the account holding the email when the token does not say it is verified', async () => {
+        const existing = { ...userMock, auth0_user_id: 'google-oauth2|other' };
+        prisma.appUser.findUnique
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(existing);
+        prisma.appUser.create.mockRejectedValue(uniqueViolation());
+
+        await expect(
+          service.findOrCreate(auth0UserId, email, false),
+        ).rejects.toThrow(UnauthorizedException);
+      });
+
+      it('lets a user whose Auth0 id already has a row in without a verified email', async () => {
+        prisma.appUser.findUnique.mockResolvedValue(userMock);
+
+        await expect(
+          service.findOrCreate(auth0UserId, email, false),
+        ).resolves.toBe(userMock);
       });
 
       it('returns the row a concurrent request created for the same Auth0 id', async () => {
@@ -286,7 +316,7 @@ describe('UsersService', () => {
           .mockResolvedValueOnce(userMock); // after the conflict, by Auth0 id
         prisma.appUser.create.mockRejectedValue(uniqueViolation());
 
-        const result = await service.findOrCreate(auth0UserId, email);
+        const result = await service.findOrCreate(auth0UserId, email, true);
 
         expect(result).toBe(userMock);
         expect(prisma.appUser.findUnique).toHaveBeenCalledTimes(2);
@@ -297,9 +327,9 @@ describe('UsersService', () => {
         prisma.appUser.findUnique.mockResolvedValue(null);
         prisma.appUser.create.mockRejectedValue(error);
 
-        await expect(service.findOrCreate(auth0UserId, email)).rejects.toBe(
-          error,
-        );
+        await expect(
+          service.findOrCreate(auth0UserId, email, true),
+        ).rejects.toBe(error);
       });
     });
   });

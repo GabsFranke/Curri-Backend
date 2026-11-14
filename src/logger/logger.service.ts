@@ -143,7 +143,6 @@ export class LoggerService implements NestLoggerService {
         format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
         format.errors({ stack: true }),
         format.splat(),
-        format.json(),
       ),
       transports: loggerTransports,
     });
@@ -157,6 +156,9 @@ export class LoggerService implements NestLoggerService {
     context?: string,
     trace?: string,
   ) {
+    // A suppressed level costs nothing: no object is built or formatted
+    if (!this.getLogger().isLevelEnabled(level)) return;
+
     const loggerContext =
       (typeof context === 'string' ? context : null) || this.context;
 

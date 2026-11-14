@@ -11,6 +11,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
   ValidateBy,
   ValidateIf,
 } from 'class-validator';
@@ -20,7 +21,11 @@ import {
   type CvApplicationEvent,
 } from '@prisma/client';
 import type { MatchTier } from '../../jobs/types/job-search.types';
-import { CreateCvApplicationDto, UpdateCvApplicationDto } from './cv.dto';
+import {
+  CreateCvApplicationDto,
+  TITLE_MAX,
+  UpdateCvApplicationDto,
+} from './cv.dto';
 
 /** `source` of an application made from a Jobs For You posting, unless given. */
 export const JOBS_FOR_YOU_SOURCE = 'jobs-for-you';
@@ -45,6 +50,7 @@ export class CreateApplicationDto extends OmitType(CreateCvApplicationDto, [
   )
   @IsString()
   @IsNotEmpty()
+  @MaxLength(TITLE_MAX)
   company_name?: string;
 
   @ApiPropertyOptional({

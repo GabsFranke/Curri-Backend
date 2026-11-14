@@ -36,7 +36,6 @@ describe('TodoService', () => {
       update: jest.fn(),
       findBySession: jest.fn(),
       findBySessionAndTodoId: jest.fn(),
-      deleteBySession: jest.fn(),
       deleteMany: jest.fn(),
     };
 
@@ -475,82 +474,6 @@ describe('TodoService', () => {
         '2',
         '2.1',
       ]);
-    });
-  });
-
-  describe('getTodosForAgent', () => {
-    it('should return only top-level todos for supervisor', async () => {
-      const todos = [
-        mockTodo('1'),
-        mockTodo('1.1'),
-        mockTodo('1.2'),
-        mockTodo('2'),
-      ];
-
-      repository.findBySession.mockResolvedValue(todos);
-
-      const result = await service.getTodosForAgent(
-        'session-123',
-        'supervisor',
-        'supervisor',
-      );
-
-      expect(result).toHaveLength(2);
-      expect(result.map((t) => t.todo_id)).toEqual(['1', '2']);
-    });
-
-    it('should return parent and children for coordinator', async () => {
-      const todos = [
-        mockTodo('1', TodoStatus.PENDING, 'profiling_coordinator'),
-        mockTodo('1.1', TodoStatus.PENDING, 'specialist_1'),
-        mockTodo('1.2', TodoStatus.PENDING, 'specialist_2'),
-        mockTodo('2', TodoStatus.PENDING, 'application_coordinator'),
-        mockTodo('2.1', TodoStatus.PENDING, 'specialist_3'),
-      ];
-
-      repository.findBySession.mockResolvedValue(todos);
-
-      const result = await service.getTodosForAgent(
-        'session-123',
-        'profiling_coordinator',
-        'coordinator',
-      );
-
-      expect(result).toHaveLength(3);
-      expect(result.map((t) => t.todo_id)).toEqual(['1', '1.1', '1.2']);
-    });
-
-    it('should return only assigned todo for specialist', async () => {
-      const todos = [
-        mockTodo('1', TodoStatus.PENDING, 'coordinator'),
-        mockTodo('1.1', TodoStatus.PENDING, 'specialist_1'),
-        mockTodo('1.2', TodoStatus.PENDING, 'specialist_2'),
-      ];
-
-      repository.findBySession.mockResolvedValue(todos);
-
-      const result = await service.getTodosForAgent(
-        'session-123',
-        'specialist_1',
-        'specialist',
-      );
-
-      expect(result).toHaveLength(1);
-      expect(result[0].todo_id).toBe('1.1');
-    });
-
-    it('should return empty array if coordinator has no assigned parent', async () => {
-      const todos = [mockTodo('1', TodoStatus.PENDING, 'other_coordinator')];
-
-      repository.findBySession.mockResolvedValue(todos);
-
-      const result = await service.getTodosForAgent(
-        'session-123',
-        'profiling_coordinator',
-        'coordinator',
-      );
-
-      expect(result).toHaveLength(0);
     });
   });
 

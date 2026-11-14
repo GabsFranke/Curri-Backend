@@ -34,25 +34,3 @@ export interface TestSummary {
   failedSubjects: string[];
   failedProviders: string[];
 }
-
-/**
- * Comparison report across multiple levels
- */
-export interface ComparisonReport {
-  timestamp: string;
-  levels: number[];
-  totalTests: number;
-  overallSuccessRate: string;
-  levelReports: TestReport[];
-  providerComparison: Record<string, LevelProviderStats>;
-  insights: string[];
-}
-
-/**
- * Provider stats across levels
- */
-export interface LevelProviderStats {
-  provider: string;
-  levelResults: Record<number, ProviderStats>;
-  overallSuccessRate: string;
-}

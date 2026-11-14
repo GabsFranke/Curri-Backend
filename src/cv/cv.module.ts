@@ -21,7 +21,6 @@ import { CvService } from './cv.service';
 import { CvController } from './cv.controller';
 import { ApplicationsService } from './applications.service';
 import { ApplicationsController } from './applications.controller';
-import { CvApplicationController } from './cv-application.controller';
 import { TemplatePreviewService } from './template-preview.service';
 import { HandlebarsService } from './handlebars.service';
 import { ThumbnailCleanupService } from './thumbnail-cleanup.service';
@@ -31,7 +30,6 @@ import { CssValidationService } from './css-validation.service';
 import { TemplateCompositionService } from './template-composition.service';
 import { TemplateCheckService } from './template-check.service';
 import { TemplateWriteService } from './template-write.service';
-import { ThumbnailController } from './thumbnail.controller';
 import {
   CvPhotoController,
   UserPhotoController,
@@ -61,8 +59,6 @@ import { LoggerModule } from 'src/logger/logger.module';
     SceneRuntimeController,
     CvController,
     ApplicationsController,
-    CvApplicationController,
-    ThumbnailController,
     UserPhotoController,
     CvPhotoController,
   ],

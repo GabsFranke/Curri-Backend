@@ -100,6 +100,26 @@ describe('CreateTemplateTool', () => {
     expect(result.template_id).toBe(OPEN_TEMPLATE);
   });
 
+  it('sets the styles it found on a rename, and leaves out a style name that does not exist', async () => {
+    const { tool, templatesService } = build();
+    templatesService.getStylesByNames.mockResolvedValue([
+      { id: 'modern', name: 'modern' },
+    ]);
+
+    const result = (await tool.invoke({
+      ...input,
+      template_id: OPEN_TEMPLATE,
+      style_names: ['modern', 'no-such-style'],
+    })) as string;
+
+    expect(result).not.toContain('Error');
+    expect(templatesService.setTemplateStyles).toHaveBeenCalledWith(
+      OPEN_TEMPLATE,
+      'user-1',
+      ['modern'],
+    );
+  });
+
   it('says what the refusal was when the given id is not the user own template', async () => {
     const { tool, templatesService } = build();
     templatesService.updateTemplate.mockRejectedValue(

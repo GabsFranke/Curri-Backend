@@ -1,4 +1,12 @@
-import { IsOptional, IsObject, ValidateNested } from 'class-validator';
+import {
+  IsBoolean,
+  IsDateString,
+  IsObject,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -9,6 +17,8 @@ export class TutorialPreferencesDto {
     required: false,
   })
   @IsOptional()
+  @IsString()
+  @MaxLength(100)
   currentStep?: string;
 
   @ApiProperty({
@@ -17,7 +27,8 @@ export class TutorialPreferencesDto {
     required: false,
   })
   @IsOptional()
-  completedAt?: Date | null;
+  @IsDateString()
+  completedAt?: string | null;
 
   @ApiProperty({
     description: 'Timestamp when tutorial was skipped',
@@ -25,7 +36,8 @@ export class TutorialPreferencesDto {
     required: false,
   })
   @IsOptional()
-  skippedAt?: Date | null;
+  @IsDateString()
+  skippedAt?: string | null;
 
   @ApiProperty({
     description: 'Whether profile tour was completed',
@@ -33,6 +45,7 @@ export class TutorialPreferencesDto {
     required: false,
   })
   @IsOptional()
+  @IsBoolean()
   profileTourCompleted?: boolean;
 
   @ApiProperty({
@@ -41,6 +54,7 @@ export class TutorialPreferencesDto {
     required: false,
   })
   @IsOptional()
+  @IsBoolean()
   dashboardTourCompleted?: boolean;
 }
 

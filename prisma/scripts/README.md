@@ -4,13 +4,6 @@ This directory contains utility scripts for database management and migrations.
 
 ## Available Scripts
 
-### Template Migration
-
-**migrate-templates-to-sections.ts**
-- Migrates templates from monolithic format to section-based architecture
-- Usage: `npm run migrate:templates [--dry-run]`
-- See [MIGRATION_GUIDE.md](./MIGRATION_GUIDE.md) for detailed instructions
-
 ### Database Backup
 
 **backup-database.ts**
@@ -55,27 +48,3 @@ This directory contains utility scripts for database management and migrations.
 **delete-user.ts**
 - Deletes a specific user by email
 - Usage: `npm run delete:user <email>`
-
-## Migration Workflow
-
-1. **Backup Database**
-   ```bash
-   npm run backup:db
-   ```
-
-2. **Test Migration (Dry Run)**
-   ```bash
-   npm run migrate:templates -- --dry-run
-   ```
-
-3. **Run Migration**
-   ```bash
-   npm run migrate:templates
-   ```
-
-4. **Verify Results**
-   - Test template composition endpoint
-   - Generate test PDFs
-   - Check frontend preview
-
-See [MIGRATION_GUIDE.md](./MIGRATION_GUIDE.md) for complete migration instructions.

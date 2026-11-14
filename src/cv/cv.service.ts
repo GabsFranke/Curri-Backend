@@ -51,6 +51,7 @@ import {
 } from './cv-thumbnail.store';
 import type { RoleCategory } from '../jobs/shared/types/job-requirements.types';
 import { cvSeniority } from './cv-seniority.util';
+import { MANUAL_POSTING_SOURCE } from '../jobs/shared/postings/posting.constants';
 
 /**
  * A client's `expected_updated_at` is no longer the CV's revision: another tab
@@ -133,8 +134,10 @@ export class CvService {
   }
 
   /**
-   * Compiles with the CV's photo (its own, else the profile's), read only when
-   * the page shows a photo spot (a first compile with the placeholder tells).
+   * Compiles with the CV's photo (its own, else the profile's). A template
+   * stored with a photo spot reads the photo first and compiles once. For any
+   * other the photo is read only when a first compile with the placeholder
+   * shows a photo spot, and the page is compiled again: the output decides.
    * A CV without a photo gets the placeholder result. `usesPhoto` says a
    * photo was printed.
    * @throws when the photo file cannot be read; callers decide what that means.
@@ -144,7 +147,20 @@ export class CvService {
     cvId: string,
     templateHtml: string,
     data: Record<string, unknown>,
+    hasPhotoSpot?: boolean,
   ): Promise<Result<{ html: string; usesPhoto: boolean }, HttpException>> {
+    if (hasPhotoSpot) {
+      const photo = await this.userPhotoService.dataUriFor(auth0_user_id, cvId);
+      const compiled = this.compileHtmlWithData(
+        templateHtml,
+        withPhoto(data, photo),
+      );
+      if (!compiled.success) return compiled;
+      return success({
+        html: compiled.data,
+        usesPhoto: photo !== null && compiled.data.includes(photo),
+      });
+    }
     const placeholder = this.compileHtmlWithData(
       templateHtml,
       withPhoto(data, null),
@@ -811,111 +827,6 @@ export class CvService {
   }
 
   /**
-   * Get merged styles for a CV (template base + CV overrides)
-   */
-  async getMergedStylesForCv(
-    auth0_user_id: string,
-    cvId: string,
-  ): Promise<
-    Result<
-      {
-        mergedStyles: StyleVariables;
-        composedCss: string;
-        sectionVisibility: Record<string, boolean>;
-      },
-      HttpException
-    >
-  > {
-    this.logger.log(
-      `Getting merged styles for CV ID: ${cvId} for user ${auth0_user_id}`,
-    );
-
-    try {
-      const cvWithTemplate = await this.prisma.cvMetadata.findUnique({
-        where: { id: cvId, auth0_user_id },
-        include: {
-          template: {
-            select: {
-              id: true,
-              style_variables: true,
-            },
-          },
-        },
-      });
-
-      if (!cvWithTemplate) {
-        return failure(
-          new NotFoundException(
-            `CV with ID "${cvId}" not found for this user.`,
-          ),
-        );
-      }
-
-      // Get base styles from template
-      const baseStyles =
-        (cvWithTemplate.template
-          ?.style_variables as unknown as StyleVariables) ||
-        ({} as StyleVariables);
-
-      // Get style overrides from CV
-      const styleOverrides =
-        (cvWithTemplate.style_overrides as unknown as StyleVariables) ||
-        ({} as StyleVariables);
-
-      // Merge base template styles with CV-specific overrides
-      const mergedStyles = merge({}, baseStyles, styleOverrides);
-
-      // Get composed CSS from template (includes all layers); the CSS needs
-      // no scene pictures
-      const composed = await this.templatesService.composeTemplate(
-        cvWithTemplate.template.id,
-        { scenes: false },
-      );
-
-      // Get section visibility (default to all visible if not set)
-      const defaultSectionVisibility = {
-        experience: true,
-        education: true,
-        skills: true,
-        projects: true,
-        certifications: true,
-        awards: true,
-        publications: true,
-        volunteer_experience: true,
-        languages: true,
-      };
-
-      const sectionVisibility = merge(
-        {},
-        defaultSectionVisibility,
-        (cvWithTemplate.section_visibility as Record<string, boolean>) || {},
-      ) as Record<string, boolean>;
-
-      return success({
-        mergedStyles,
-        composedCss: composed.css,
-        sectionVisibility,
-      });
-    } catch (error) {
-      // A template over the size limit says so (422)
-      if (error instanceof UnprocessableEntityException) {
-        return failure(error);
-      }
-      this.logger.error(
-        `Error getting merged styles for CV ID ${cvId}: ${
-          (error as Error).message
-        }`,
-        (error as Error).stack,
-      );
-      return failure(
-        new InternalServerErrorException(
-          `An unexpected error occurred while getting merged styles for CV ID ${cvId}.`,
-        ),
-      );
-    }
-  }
-
-  /**
    * The template composed for one CV. Its scene pictures are drawn from the
    * template's variables with the CV's style_overrides merged on top, as the
    * PDF's CSS is, so the picture matches the CV's colors.
@@ -942,6 +853,10 @@ export class CvService {
     page: number,
     limit: number,
   ): Promise<PaginatedCvMetadataListDto> {
+    // As GET /templates does: a page below 1 would be a negative skip and a
+    // limit of 0 an infinite page count
+    page = Math.max(page, 1);
+    limit = Math.min(Math.max(limit, 1), 100);
     this.logger.log(`Listing CVs, page ${page}, limit ${limit}`);
 
     const skip = (page - 1) * limit;
@@ -1022,8 +937,13 @@ export class CvService {
           }
         }
 
+        // The content was read only for the check above: no list consumer
+        // uses it, and it is most of the response
+        const listed: Omit<typeof cv, 'preview_content'> &
+          Partial<Pick<typeof cv, 'preview_content'>> = { ...cv };
+        delete listed.preview_content;
         return {
-          ...cv,
+          ...listed,
           // A key that is not the CV's own file is not shown (the client would ask to sign it)
           thumbnail_storage_location_key: ownKey,
           thumbnailUrl,
@@ -1215,7 +1135,13 @@ export class CvService {
   } | null> {
     const posting = await this.prisma.jobPosting.findUnique({
       where: { id: postingId },
-      select: { title: true, company: true, description: true, url: true },
+      select: {
+        title: true,
+        company: true,
+        description: true,
+        url: true,
+        source: true,
+      },
     });
     if (!posting) return null;
     const state = await this.prisma.userJobState.findUnique({
@@ -1224,6 +1150,8 @@ export class CvService {
       },
       select: { custom_description: true },
     });
+    // A posting another user pasted is private to them: not found here either
+    if (posting.source === MANUAL_POSTING_SOURCE && !state) return null;
     return {
       job_title: posting.title,
       company_name: posting.company,
@@ -1318,6 +1246,7 @@ export class CvService {
           section_order: cvMetadata.section_order,
           section_metadata: cvMetadata.section_metadata,
         },
+        composed.has_photo_spot,
       );
       if (!compileResult.success) {
         return failure(compileResult.error);
@@ -1468,12 +1397,21 @@ export class CvService {
         data: {
           pdf_storage_location_key: uploadResult.path,
           status: 'FINALIZED',
+          // The export is not the user's own edit: the open editor keeps
+          // saving against the revision it has.
+          updated_at: cvMetadata.updated_at,
         },
       });
       if (finalized.count === 0) {
         // Changed during the render: this PDF may show a photo the CV no
-        // longer has. A same-name file is the one the row already points to.
-        if (uploadResult.path !== previousPdf) {
+        // longer has. It stays only while the row points to this very file;
+        // a removed photo nulls the key and deletes the file, and this upload
+        // has written the same name again.
+        const current = await this.prisma.cvMetadata.findUnique({
+          where: { id: cvId },
+          select: { pdf_storage_location_key: true },
+        });
+        if (current?.pdf_storage_location_key !== uploadResult.path) {
           try {
             await this.storageService.delete(uploadResult.path);
           } catch (deleteError) {
@@ -1657,17 +1595,26 @@ export class CvService {
         );
       }
 
+      // A favorite toggle alone is not an edit of the CV: it keeps updated_at,
+      // so an open editor does not lock and the CV does not jump up the
+      // gallery. The write is then guarded by the revision it read.
+      const favoriteOnly =
+        updateDto.is_favorite !== undefined &&
+        !updateDto.cv_name &&
+        !updateDto.template_id;
       const updatedCv = await this.updateGuardedByRevision(
         auth0_user_id,
         cvId,
         existingCv.updated_at,
-        updateDto.expected_updated_at,
+        updateDto.expected_updated_at ??
+          (favoriteOnly ? existingCv.updated_at.toISOString() : undefined),
         {
           ...(updateDto.cv_name && { cv_name: updateDto.cv_name }),
           ...(updateDto.is_favorite !== undefined && {
             is_favorite: updateDto.is_favorite,
           }),
           ...(updateDto.template_id && { template_id: updateDto.template_id }),
+          ...(favoriteOnly && { updated_at: existingCv.updated_at }),
         },
       );
       return success(updatedCv);
@@ -2067,7 +2014,12 @@ export class CvService {
 
         // An archive keeps the status it replaces, for restore to put back;
         // leaving ARCHIVED clears it.
-        const data: Prisma.CvMetadataUpdateManyMutationInput = { status };
+        // updated_at stays: an archive is not the user's own edit, and a
+        // bumped value would lock the open editor on its next autosave.
+        const data: Prisma.CvMetadataUpdateManyMutationInput = {
+          status,
+          updated_at: existingCv.updated_at,
+        };
         if (
           status === CvStatus.ARCHIVED &&
           existingCv.status !== CvStatus.ARCHIVED
@@ -2083,7 +2035,12 @@ export class CvService {
         // Written only while the status is still the one read, so a
         // concurrent change cannot leave a wrong status_before_archive.
         const { count } = await this.prisma.cvMetadata.updateMany({
-          where: { id: cvId, auth0_user_id, status: existingCv.status },
+          where: {
+            id: cvId,
+            auth0_user_id,
+            status: existingCv.status,
+            updated_at: existingCv.updated_at,
+          },
           data,
         });
         if (count === 1) {
@@ -2339,6 +2296,7 @@ export class CvService {
           section_order: cvWithTemplate.section_order,
           section_metadata: cvWithTemplate.section_metadata,
         },
+        composed.has_photo_spot,
       );
 
       if (!compileResult.success) {

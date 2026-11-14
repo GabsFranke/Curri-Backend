@@ -114,21 +114,6 @@ export interface JobListing {
 }
 
 /**
- * Enriched job listing with source metadata and deduplication key.
- * Used for cross-provider result aggregation.
- */
-export interface JobSearchResult {
-  /** The normalized job listing */
-  listing: JobListing;
-  /** Source provider identifier */
-  source: string;
-  /** Deduplication key (e.g., normalized URL or title+company hash) */
-  dedupKey: string;
-  /** Optional relevance score from the provider (0-1) */
-  relevanceScore?: number;
-}
-
-/**
  * Filters for narrowing job search results.
  */
 export interface JobSearchFilters {

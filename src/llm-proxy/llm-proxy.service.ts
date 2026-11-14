@@ -578,13 +578,6 @@ export class LlmProxyService {
     return llmConfig?.availableProviders || [];
   }
 
-  /**
-   * Check if a specific provider is available
-   */
-  isProviderAvailable(provider: string): boolean {
-    return this.getAvailableProviders().includes(provider);
-  }
-
   getModelMetadata(modelId: string): ModelMetadata | undefined {
     for (const provider in DEFAULT_LLM_SETTINGS) {
       const settings =

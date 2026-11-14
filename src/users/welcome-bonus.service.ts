@@ -136,16 +136,4 @@ export class WelcomeBonusService {
       return false;
     }
   }
-
-  /**
-   * Get welcome bonus configuration (for admin/debugging purposes)
-   */
-  getConfiguration() {
-    return {
-      firstLoginBonus: {
-        enabled: this.firstLoginBonusEnabled,
-        amountCents: this.firstLoginBonusCents,
-      },
-    };
-  }
 }

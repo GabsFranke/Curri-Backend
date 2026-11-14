@@ -20,12 +20,6 @@ export const SectionVisibilitySchema = z.object({
 });
 
 /**
- * A type representing the keys of the SectionVisibilitySchema.
- * Useful for iterating over keys in a type-safe manner.
- */
-export type SectionKey = keyof z.infer<typeof SectionVisibilitySchema>;
-
-/**
  * A tuple of all valid section keys as string literals.
  * This is used for Zod enum validation.
  */

@@ -247,40 +247,6 @@ export abstract class BaseStateService<TResult extends BaseTestResult> {
   }
 
   /**
-   * Get all failed entries
-   */
-  getFailedEntries(): StateEntry<TResult>[] {
-    return Object.values(this.state.entries).filter(
-      (entry) => entry.status === 'failed',
-    );
-  }
-
-  /**
-   * Reset state
-   */
-  resetState(): void {
-    this.logger.warn(`Resetting Level ${this.config.testLevel} state`);
-    this.state = this.initializeState();
-    this.saveState();
-  }
-
-  /**
-   * Reset failures only
-   */
-  resetFailures(): void {
-    this.logger.log(
-      `Resetting failed entries for Level ${this.config.testLevel}`,
-    );
-    const passedEntries = Object.entries(this.state.entries).filter(
-      ([, entry]) => entry.status === 'passed',
-    );
-
-    this.state.entries = Object.fromEntries(passedEntries);
-    this.state.totalFailed = 0;
-    this.saveState();
-  }
-
-  /**
    * Get current state
    */
   getState(): TestState<TResult> {

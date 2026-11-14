@@ -7,9 +7,10 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   Req,
 } from '@nestjs/common';
-import { SubscriptionService } from './subscription.service';
+import { SubscriptionService, TIER_ORDER } from './subscription.service';
 import { LemonSqueezyService } from '../lemon-squeezy-integration/lemon-squeezy.service';
 import { IsString, IsNotEmpty } from 'class-validator';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.interface';
@@ -90,13 +91,6 @@ Action Required: Monitor for repeated failures`,
     };
   }
 
-  @Get('history')
-  async getSubscriptionHistory(@Req() req: AuthenticatedRequest) {
-    const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(`Fetching subscription history`);
-    return await this.subscriptionService.getUserSubscriptions(auth0UserId);
-  }
-
   @Post('checkout')
   async createSubscriptionCheckout(
     @Req() req: AuthenticatedRequest,
@@ -105,6 +99,12 @@ Action Required: Monitor for repeated failures`,
     const auth0UserId = req.user.auth0_user_id;
     const email = req.user.email;
     this.logger.log(`Creating subscription checkout with Lemon Squeezy`);
+
+    if (await this.subscriptionService.getActiveSubscription(auth0UserId)) {
+      throw new ConflictException(
+        'You already have a subscription. Change your plan instead.',
+      );
+    }
 
     return await this.lemonSqueezyService.createSubscriptionCheckout(
       auth0UserId,
@@ -264,33 +264,55 @@ Action Required: Monitor for repeated failures`,
       throw new BadRequestException('Invalid variant ID');
     }
 
+    // Only a higher plan is accepted: a lower one is reached by cancelling and
+    // subscribing again once the period ends.
+    const targetRank = TIER_ORDER.indexOf(newTierConfig.tier);
+    const currentRank = TIER_ORDER.indexOf(subscription.tier);
+
+    if (targetRank === currentRank) {
+      throw new BadRequestException('You are already on this plan');
+    }
+    if (targetRank < currentRank) {
+      throw new BadRequestException(
+        'To move to a lower plan, cancel your current plan. It stays active until the end of the period; then subscribe to the new plan.',
+      );
+    }
+
+    // A change of billing interval starts a new period now; the webhook then
+    // writes the renewal date Lemon Squeezy sets a few seconds later.
+    const currentInterval = allTiers.find(
+      (t) => t.variantId === subscription.plan_id,
+    )?.billingIntervalMonths;
+    const intervalChanged =
+      currentInterval !== undefined &&
+      currentInterval !== newTierConfig.billingIntervalMonths;
+
     // Update Lemon Squeezy (source of truth)
-    await this.lemonSqueezyService.updateSubscriptionPlan(
+    const updated = await this.lemonSqueezyService.updateSubscriptionPlan(
       subscription.subscription_id,
       dto.newVariantId,
     );
-
-    // Update local DB immediately (don't wait for webhook). The upgrade credits
-    // are granted first and the tier is written only after the grant succeeded.
-    // If the grant fails the stored tier stays, so the webhook still sees the
-    // change and grants it then; the key stops a double grant.
-    try {
-      await this.subscriptionService.handleTierChange(
-        auth0UserId,
-        subscription.subscription_id,
-        subscription.tier,
-        newTierConfig.tier,
-        newTierConfig.totalCreditsCents,
+    if (updated.attributes.variant_id.toString() !== dto.newVariantId) {
+      throw new ConflictException(
+        'Lemon Squeezy did not change the plan. Please try again.',
       );
+    }
+
+    // Update local DB immediately (don't wait for webhook). The credits arrive
+    // with the payment webhook. The plan change also resumes a cancelled plan.
+    try {
       await this.subscriptionService.updateSubscription(
         subscription.subscription_id,
         {
           tier: newTierConfig.tier,
           plan_id: dto.newVariantId,
+          cancel_at_period_end: false,
+          canceled_at: null,
+          ...(intervalChanged ? { current_period_start: new Date() } : {}),
         },
       );
     } catch (dbError) {
-      // Critical: Lemon Squeezy succeeded but the grant or the DB update failed
+      // Critical: Lemon Squeezy succeeded but the DB update failed
       this.logCriticalSyncFailure(
         'update_plan',
         subscription.subscription_id,
@@ -340,69 +362,6 @@ Action Required: Monitor for repeated failures`,
     return {
       managementUrl,
     };
-  }
-
-  @Get('debug-details')
-  async getSubscriptionDebugDetails(@Req() req: AuthenticatedRequest) {
-    const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(
-      `Getting subscription debug details for user: ${auth0UserId}`,
-    );
-
-    const subscription =
-      await this.subscriptionService.getActiveSubscription(auth0UserId);
-
-    if (!subscription) {
-      throw new NotFoundException('No active subscription found');
-    }
-
-    // Handle Lemon Squeezy subscriptions
-    if (subscription.subscription_id) {
-      const lemonSqueezyDetails =
-        await this.lemonSqueezyService.getSubscriptionDetails(
-          subscription.subscription_id,
-        );
-
-      return {
-        localSubscription: subscription,
-        lemonSqueezySubscription: lemonSqueezyDetails,
-        provider: 'lemon_squeezy',
-      };
-    }
-
-    return {
-      localSubscription: subscription,
-      provider: 'unknown',
-      note: 'No external subscription ID found',
-    };
-  }
-
-  @Post('clear-scheduled-changes')
-  async clearScheduledChanges(@Req() req: AuthenticatedRequest) {
-    const auth0UserId = req.user.auth0_user_id;
-    this.logger.log(`Clearing scheduled changes`);
-
-    const subscription =
-      await this.subscriptionService.getActiveSubscription(auth0UserId);
-
-    if (!subscription) {
-      throw new NotFoundException('No active subscription found');
-    }
-
-    // Handle Lemon Squeezy subscriptions
-    if (subscription.subscription_id) {
-      await this.lemonSqueezyService.clearScheduledChanges(
-        subscription.subscription_id,
-      );
-
-      return {
-        message: 'Scheduled changes cleared successfully',
-      };
-    }
-
-    throw new BadRequestException(
-      'This operation is not supported for this subscription type',
-    );
   }
 
   @Public()

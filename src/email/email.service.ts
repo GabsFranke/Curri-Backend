@@ -76,23 +76,6 @@ export class EmailService {
   }
 
   /**
-   * Verify email service connection
-   * @returns true if connection is successful
-   */
-  async verifyConnection(): Promise<boolean> {
-    try {
-      await this.transporter.verify();
-      this.logger.log('Email service connection verified');
-      return true;
-    } catch (error) {
-      this.logger.error(
-        `Email service connection failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      return false;
-    }
-  }
-
-  /**
    * Send a generic email (for system notifications, alerts, etc.)
    * @param to - Recipient email address
    * @param subject - Email subject

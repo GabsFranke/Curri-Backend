@@ -587,6 +587,7 @@ export class BoardRefresher {
       return outcome;
     } catch (error) {
       if (!failedOnItsOwn(error) && !isLockConflictError(error)) {
+        await this.releaseOutsideLease(board);
         throw error;
       }
       this.logger.warn(
@@ -621,8 +622,18 @@ export class BoardRefresher {
   private async stopped(pass: Pass, board: BoardRef): Promise<BoardOutcome> {
     await this.queue
       .run((tx) => this.store.releaseClaim(tx, board.id), pass.options.signal)
-      .catch(() => undefined);
+      .catch(() => this.releaseOutsideLease(board));
     return { kind: 'stopped', reason: stoppedBecause(pass.options) };
+  }
+
+  /**
+   * Releases the claim of `board` without the lease guard (best effort),
+   * for when the guarded write cannot run: a lost lease would otherwise
+   * keep the claim as an unfinished read, which costs the board its day
+   * and, twice in a row, quarantines it.
+   */
+  private async releaseOutsideLease(board: BoardRef): Promise<void> {
+    await this.store.releaseClaimOutsideLease(board.id).catch(() => undefined);
   }
 
   /**

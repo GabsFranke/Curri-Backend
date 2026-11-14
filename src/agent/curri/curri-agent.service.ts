@@ -55,6 +55,7 @@ import { createProviderCompatMiddleware } from './middleware/provider-compat.mid
 import {
   createQuotaFallbackMiddleware,
   isQuotaError,
+  stampModelName,
 } from './middleware/quota-fallback.middleware';
 import { createQuotaRetryMiddleware } from './middleware/quota-retry.middleware';
 import { createSharedArtifactsMiddleware } from './middleware/shared-artifacts.middleware';
@@ -188,6 +189,10 @@ export class CurriAgentService {
         streaming: true,
         maxTokens: fallbackMaxTokens,
       });
+    }
+
+    if (fallbackModel) {
+      stampModelName(fallbackModel, modelIdOf(fallbackModel));
     }
 
     const alwaysOnTools = this.buildAlwaysOnTools(userId, sessionId);

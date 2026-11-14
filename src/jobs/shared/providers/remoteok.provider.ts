@@ -13,7 +13,6 @@ import { georgiaIsCountry, namesGeorgia } from '../countries/georgia.util';
 import { regionCountryCodes } from '../countries/regions';
 import { JobProviderError } from '../errors/job-errors';
 import {
-  MAX_LISTING_DESCRIPTION_LENGTH,
   capDescription,
   numericJobId,
   remoteLocationText,
@@ -64,9 +63,6 @@ export const REMOTEOK_SOURCE = 'remoteok';
 
 /** Name the RemoteOK terms require crediting next to its jobs. */
 export const REMOTEOK_ATTRIBUTION_NAME = 'Remote OK';
-
-/** Full descriptions are kept, capped at this many characters. */
-export const REMOTEOK_MAX_DESCRIPTION_LENGTH = MAX_LISTING_DESCRIPTION_LENGTH;
 
 /**
  * How long the feed stays fresh when `REMOTEOK_FEED_TTL_MS` is unset or

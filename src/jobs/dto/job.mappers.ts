@@ -77,6 +77,9 @@ import {
 /** Longest description snippet on list endpoints. */
 export const DESCRIPTION_SNIPPET_LENGTH = 500;
 
+/** How much of a description a snippet reads (the cut is at 500). */
+const SNIPPET_SCAN_CHARS = 2000;
+
 /** Longest full description on the detail endpoint and in snapshots. */
 export const FULL_DESCRIPTION_LENGTH = 12000;
 
@@ -161,7 +164,10 @@ export function toDescriptionSnippet(
   text: string,
   maxLength = DESCRIPTION_SNIPPET_LENGTH,
 ): string {
+  // Only the start of a long description is read: a snippet never needs the
+  // rest, and collapsing all of it costs a pass over every row of a page.
   const collapsed = (typeof text === 'string' ? text : '')
+    .slice(0, SNIPPET_SCAN_CHARS)
     .replace(/\s+/g, ' ')
     .trim();
   if (collapsed.length <= maxLength) {

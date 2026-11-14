@@ -21,7 +21,7 @@ curl -X GET https://curri-ai.com/api/v1/users/me \
 
 ### Test 3: Access Public Endpoint
 ```bash
-curl -X GET https://curri-ai.com/api/v1/health
+curl -X GET https://curri-ai.com/api/v1
 
 # Expected: 200 OK
 ```
@@ -34,7 +34,7 @@ curl -X GET https://curri-ai.com/api/v1/health
 ```bash
 # Send 20 rapid requests
 for i in {1..20}; do
-  curl -X GET https://curri-ai.com/api/v1/health
+  curl -X GET https://curri-ai.com/api/v1
   echo "Request $i"
 done
 
@@ -43,7 +43,7 @@ done
 
 ### Test 5: Check Rate Limit Headers
 ```bash
-curl -I https://curri-ai.com/api/v1/health
+curl -I https://curri-ai.com/api/v1
 
 # Expected headers:
 # X-RateLimit-Limit: 100
@@ -57,7 +57,7 @@ curl -I https://curri-ai.com/api/v1/health
 
 ### Test 6: Check Security Headers
 ```bash
-curl -I https://curri-ai.com/api/v1/health
+curl -I https://curri-ai.com/api/v1
 
 # Expected headers:
 # X-Content-Type-Options: nosniff
@@ -158,7 +158,7 @@ curl -X GET https://curri-ai.com/api/v1/users/profile
 
 ### Test 15: CORS Preflight
 ```bash
-curl -X OPTIONS https://curri-ai.com/api/v1/health \
+curl -X OPTIONS https://curri-ai.com/api/v1 \
   -H "Origin: http://localhost:3000" \
   -H "Access-Control-Request-Method: GET"
 
@@ -169,7 +169,7 @@ curl -X OPTIONS https://curri-ai.com/api/v1/health \
 
 ### Test 16: CORS from Unauthorized Origin
 ```bash
-curl -X GET https://curri-ai.com/api/v1/health \
+curl -X GET https://curri-ai.com/api/v1 \
   -H "Origin: https://evil-site.com"
 
 # Expected: No Access-Control-Allow-Origin header

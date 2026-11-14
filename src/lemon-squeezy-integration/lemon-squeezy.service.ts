@@ -3,11 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import {
   lemonSqueezySetup,
   createCheckout,
-  listCustomers,
-  createCustomer,
   getSubscription,
   updateSubscription,
   cancelSubscription as lsCancel,
+  type Subscription,
 } from '@lemonsqueezy/lemonsqueezy.js';
 import { LemonSqueezyConfiguration } from '../config/lemon-squeezy.config';
 import { LemonSqueezyWebhookEvent } from './types/webhook-events';
@@ -18,22 +17,13 @@ export interface CheckoutResult {
   checkoutUrl: string;
 }
 
-export interface SubscriptionSyncData {
-  isCanceledAtPeriodEnd: boolean;
-  status: string;
-  variantId: string;
-  currentPeriodStart: string;
-  currentPeriodEnd: string;
-}
-
 /**
  * Service for interacting with Lemon Squeezy API
- * Handles customer management, checkout creation, subscription management, and webhook verification
+ * Handles checkout creation, subscription management, and webhook verification
  */
 @Injectable()
 export class LemonSqueezyService {
   private readonly logger = new Logger(LemonSqueezyService.name);
-  private readonly customerCache: Map<string, string> = new Map();
   private readonly config: LemonSqueezyConfiguration;
 
   constructor(private readonly configService: ConfigService) {
@@ -48,73 +38,6 @@ export class LemonSqueezyService {
     } else {
       this.logger.error('Lemon Squeezy API key not configured');
       throw new Error('LEMON_SQUEEZY_API_KEY is required');
-    }
-  }
-
-  /**
-   * Get the Lemon Squeezy configuration
-   */
-  getConfig(): LemonSqueezyConfiguration {
-    return this.config;
-  }
-
-  /**
-   * Create or retrieve a customer ID for a given user
-   * Uses in-memory cache to avoid redundant API calls
-   */
-  async createOrGetCustomer(
-    auth0UserId: string,
-    email: string,
-  ): Promise<string> {
-    // Check cache first
-    const cachedCustomerId = this.customerCache.get(auth0UserId);
-    if (cachedCustomerId) {
-      this.logger.debug(`Customer ID retrieved from cache`);
-      return cachedCustomerId;
-    }
-
-    try {
-      // Search for existing customer by email
-      const response = await this.retryWithBackoff(async () => {
-        return await listCustomers({
-          filter: { email, storeId: this.config.storeId },
-        });
-      });
-
-      if (response.error) {
-        throw response.error;
-      }
-
-      const customers = response.data?.data;
-      if (customers && customers.length > 0) {
-        const customerId = customers[0].id;
-        this.customerCache.set(auth0UserId, customerId);
-        this.logger.log(`Existing customer found: ${customerId}`);
-        return customerId;
-      }
-
-      // Create new customer if not found
-      const createResponse = await this.retryWithBackoff(async () => {
-        return await createCustomer(this.config.storeId, {
-          email,
-          name: auth0UserId, // Use auth0UserId as name for now
-        });
-      });
-
-      if (createResponse.error || !createResponse.data) {
-        throw createResponse.error || new Error('Failed to create customer');
-      }
-
-      const customerId = createResponse.data.data.id;
-      this.customerCache.set(auth0UserId, customerId);
-      this.logger.log(`New customer created: ${customerId}`);
-      return customerId;
-    } catch (error) {
-      this.logger.error(
-        `Failed to create or get customer`,
-        error instanceof Error ? error.stack : String(error),
-      );
-      throw error;
     }
   }
 
@@ -272,12 +195,13 @@ export class LemonSqueezyService {
   }
 
   /**
-   * Update subscription plan (upgrade/downgrade)
+   * Change the plan to a higher one. Lemon Squeezy invoices the prorated
+   * difference at once; on a cancelled subscription this also resumes it.
    */
   async updateSubscriptionPlan(
     subscriptionId: string,
     newVariantId: string,
-  ): Promise<unknown> {
+  ): Promise<Subscription['data']> {
     try {
       this.logger.log(
         `Updating subscription ${subscriptionId} to variant ${newVariantId}`,
@@ -286,6 +210,9 @@ export class LemonSqueezyService {
       const response = await this.retryWithBackoff(async () => {
         return await updateSubscription(subscriptionId, {
           variantId: parseInt(newVariantId, 10),
+          // Without cancelled: false a plan change on a cancelled subscription is ignored
+          cancelled: false,
+          invoiceImmediately: true,
         });
       });
 
@@ -300,6 +227,29 @@ export class LemonSqueezyService {
     } catch (error) {
       this.logger.error(
         `Failed to update subscription ${subscriptionId} plan`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Read a subscription as Lemon Squeezy has it now
+   */
+  async getSubscription(subscriptionId: string): Promise<Subscription['data']> {
+    try {
+      const response = await this.retryWithBackoff(async () => {
+        return await getSubscription(subscriptionId);
+      });
+
+      if (response.error || !response.data) {
+        throw response.error || new Error('Failed to get subscription details');
+      }
+
+      return response.data.data;
+    } catch (error) {
+      this.logger.error(
+        `Failed to get subscription ${subscriptionId}`,
         error instanceof Error ? error.stack : String(error),
       );
       throw error;
@@ -332,112 +282,6 @@ export class LemonSqueezyService {
     } catch (error) {
       this.logger.error(
         `Failed to get management URL for subscription ${subscriptionId}`,
-        error instanceof Error ? error.stack : String(error),
-      );
-      throw error;
-    }
-  }
-
-  /**
-   * Get subscription details
-   */
-  async getSubscriptionDetails(subscriptionId: string): Promise<unknown> {
-    try {
-      this.logger.log(`Getting details for subscription ${subscriptionId}`);
-
-      const response = await this.retryWithBackoff(async () => {
-        return await getSubscription(subscriptionId);
-      });
-
-      if (response.error || !response.data) {
-        throw response.error || new Error('Failed to get subscription details');
-      }
-
-      this.logger.log(`Subscription details retrieved for ${subscriptionId}`);
-      return response.data.data;
-    } catch (error) {
-      this.logger.error(
-        `Failed to get subscription details for ${subscriptionId}`,
-        error instanceof Error ? error.stack : String(error),
-      );
-      throw error;
-    }
-  }
-
-  /**
-   * Get subscription sync data for database synchronization
-   */
-  async getSubscriptionSyncData(
-    subscriptionId: string,
-  ): Promise<SubscriptionSyncData> {
-    try {
-      this.logger.log(`Getting sync data for subscription ${subscriptionId}`);
-
-      const subscription = (await this.getSubscriptionDetails(
-        subscriptionId,
-      )) as {
-        attributes: {
-          cancelled: boolean;
-          ends_at: string | null;
-          status: string;
-          variant_id: number;
-          created_at: string;
-          renews_at: string;
-        };
-      };
-      const attrs = subscription.attributes;
-
-      const syncData: SubscriptionSyncData = {
-        isCanceledAtPeriodEnd: attrs.cancelled && !!attrs.ends_at,
-        status: this.mapLemonSqueezyStatus(attrs.status),
-        variantId: String(attrs.variant_id),
-        currentPeriodStart: attrs.created_at,
-        currentPeriodEnd: attrs.renews_at,
-      };
-
-      this.logger.log(`Sync data retrieved for subscription ${subscriptionId}`);
-      return syncData;
-    } catch (error) {
-      this.logger.error(
-        `Failed to get sync data for subscription ${subscriptionId}`,
-        error instanceof Error ? error.stack : String(error),
-      );
-      throw error;
-    }
-  }
-
-  /**
-   * Clear scheduled changes on a subscription
-   */
-  async clearScheduledChanges(subscriptionId: string): Promise<unknown> {
-    try {
-      this.logger.log(
-        `Clearing scheduled changes for subscription ${subscriptionId}`,
-      );
-
-      // Get current subscription to check for scheduled changes
-      await this.getSubscriptionDetails(subscriptionId);
-
-      // If subscription has scheduled changes, update to clear them
-      // This is typically done by updating the subscription without changes
-      const response = await this.retryWithBackoff(async () => {
-        return await updateSubscription(subscriptionId, {
-          // Reset any pending changes
-          pause: null,
-        });
-      });
-
-      if (response.error || !response.data) {
-        throw response.error || new Error('Failed to clear scheduled changes');
-      }
-
-      this.logger.log(
-        `Scheduled changes cleared for subscription ${subscriptionId}`,
-      );
-      return response.data.data;
-    } catch (error) {
-      this.logger.error(
-        `Failed to clear scheduled changes for subscription ${subscriptionId}`,
         error instanceof Error ? error.stack : String(error),
       );
       throw error;
@@ -504,23 +348,6 @@ export class LemonSqueezyService {
       );
       throw error;
     }
-  }
-
-  /**
-   * Map Lemon Squeezy subscription status to internal format
-   */
-  private mapLemonSqueezyStatus(lsStatus: string): string {
-    const statusMap: Record<string, string> = {
-      on_trial: 'TRIALING',
-      active: 'ACTIVE',
-      paused: 'PAUSED',
-      past_due: 'PAST_DUE',
-      unpaid: 'UNPAID',
-      cancelled: 'CANCELLED',
-      expired: 'EXPIRED',
-    };
-
-    return statusMap[lsStatus] || lsStatus.toUpperCase();
   }
 
   /**

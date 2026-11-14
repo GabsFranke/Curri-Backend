@@ -348,7 +348,10 @@ export class CvController {
     @Req() req: AuthenticatedRequest,
   ): Promise<void> {
     const auth0UserId = req.user.auth0_user_id;
-    await this.cvService.deleteCv(auth0UserId, id);
+    const result = await this.cvService.deleteCv(auth0UserId, id);
+    if (!result.success) {
+      throw result.error;
+    }
   }
 
   @Post(':id/finalize-pdf')
@@ -386,26 +389,6 @@ export class CvController {
       auth0UserId,
       id,
     ) as unknown as Promise<{ downloadUrl: string; pdfFileName: string }>;
-  }
-  @Post(':id/finalize')
-  @ApiOperation({ summary: 'Finalize a CV (sets status to FINALIZED)' })
-  @ApiResponse({
-    status: HttpStatus.OK,
-    description: 'The CV has been successfully finalized.',
-    type: CvMetadataDto,
-  })
-  async finalize(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Req() req: AuthenticatedRequest,
-  ): Promise<CvMetadataDto> {
-    const auth0UserId = req.user.auth0_user_id;
-    // Note: In a real app, this might also trigger PDF generation if not already done.
-    // For now, it just updates the status.
-    return this.cvService.updateCvStatus(
-      auth0UserId,
-      id,
-      CvStatus.FINALIZED,
-    ) as unknown as Promise<CvMetadataDto>;
   }
 
   @Post(':id/archive')

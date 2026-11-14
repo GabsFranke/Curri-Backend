@@ -69,7 +69,6 @@ function checkSeedFiles(): { total: number; migrated: number; needsMigration: nu
     .filter((dirent) => dirent.isDirectory());
 
   let migrated = 0;
-  let needsMigration = 0;
 
   for (const dir of templateDirs) {
     const indexPath = path.join(templatesDir, dir.name, 'index.ts');

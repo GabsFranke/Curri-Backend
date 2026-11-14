@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  InternalServerErrorException,
   ForbiddenException,
   NotFoundException,
   UnprocessableEntityException,
@@ -205,32 +206,6 @@ describe('TemplatesController access', () => {
       await expect(
         controller.getThumbnailUrl(TEMPLATE, requestOf(OTHER)),
       ).resolves.toEqual({ url: expect.stringContaining('signed') });
-    });
-  });
-
-  describe('POST :templateId/generate-thumbnail', () => {
-    it.each([
-      ['private', privateOfOwner],
-      ['public', publicOfOwner],
-    ])('refuses a non-owner of a %s template', async (_name, row) => {
-      const { controller, generate } = build(row);
-
-      await expect(
-        controller.generateThumbnail(TEMPLATE, requestOf(OTHER)),
-      ).rejects.toThrow(ForbiddenException);
-      expect(generate).not.toHaveBeenCalled();
-    });
-
-    it('queues the card and the page images for the owner, without rendering', async () => {
-      const { controller, generate } = build(privateOfOwner);
-
-      await expect(
-        controller.generateThumbnail(TEMPLATE, requestOf(OWNER)),
-      ).resolves.toEqual({
-        message: 'Thumbnail generation queued',
-        templateId: TEMPLATE,
-      });
-      expect(generate).toHaveBeenCalledWith(TEMPLATE);
     });
   });
 
@@ -520,12 +495,12 @@ describe('TemplatesController POST :templateId/render', () => {
       ).rejects.toThrow(NotFoundException);
     });
 
-    it('keeps a composition failure as a 400', async () => {
+    it('answers a composition failure as a 500', async () => {
       const { controller } = build(NAME_HTML, row, new Error('bad layout'));
 
       await expect(
         controller.renderTemplate(TEMPLATE, {}, requestOf(OWNER)),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toThrow(InternalServerErrorException);
     });
   });
 

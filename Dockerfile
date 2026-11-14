@@ -135,7 +135,7 @@ EXPOSE 8080
 
 # Health check with error handling
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s \
-  CMD node -e "require('http').get('http://localhost:' + process.env.PORT + '/api/v1/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)}).on('error', () => process.exit(1))"
+  CMD node -e "require('http').get('http://localhost:' + process.env.PORT + '/api/v1', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)}).on('error', () => process.exit(1))"
 
 # Start the application. dumb-init is PID 1 and reaps what Chrome leaves behind:
 # Node does not, so every Chrome that closed left zombie processes.

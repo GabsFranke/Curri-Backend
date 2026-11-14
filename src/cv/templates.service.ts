@@ -2,6 +2,8 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  HttpException,
+  InternalServerErrorException,
   UnprocessableEntityException,
   ForbiddenException,
   Inject,
@@ -282,22 +284,6 @@ export class TemplatesService {
     await this.assertTemplateAccess(templateId, auth0_user_id, false);
   }
 
-  async assertOwnsTemplate(
-    templateId: string,
-    auth0_user_id: string,
-  ): Promise<void> {
-    const template = await this.prisma.template.findUnique({
-      where: { id: templateId },
-      select: { auth0_user_id: true },
-    });
-    if (!template) {
-      throw new NotFoundException(`Template with ID "${templateId}" not found`);
-    }
-    if (template.auth0_user_id !== auth0_user_id) {
-      throw new ForbiddenException('You can only change your own templates');
-    }
-  }
-
   private async assertTemplateAccess(
     templateId: string,
     auth0_user_id: string,
@@ -321,16 +307,6 @@ export class TemplatesService {
       if (cv) return;
     }
     throw new ForbiddenException('Template not found or access denied');
-  }
-
-  /** The user's own templates and the public ones. */
-  async getAvailableTemplates(
-    auth0_user_id: string,
-  ): Promise<DetailedTemplateDto[]> {
-    this.logger.log('Fetching available templates');
-    return this.findAllTemplates({
-      OR: [{ auth0_user_id }, { is_public: true }],
-    });
   }
 
   /**
@@ -491,8 +467,9 @@ export class TemplatesService {
 
       return this.mapTemplateToDto(template);
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       this.logger.error(`Error creating template: ${(error as Error).message}`);
-      throw new BadRequestException('Failed to create template');
+      throw new InternalServerErrorException('Failed to create template');
     }
   }
 
@@ -553,10 +530,11 @@ export class TemplatesService {
         totalPages: Math.ceil(total / take),
       };
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       this.logger.error(
         `Error fetching templates: ${(error as Error).message}`,
       );
-      throw new BadRequestException('Failed to fetch templates');
+      throw new InternalServerErrorException('Failed to fetch templates');
     }
   }
 
@@ -661,8 +639,9 @@ export class TemplatesService {
       if (error instanceof Error && error.message.includes('access denied')) {
         throw new ForbiddenException('You can only update your own templates');
       }
+      if (error instanceof HttpException) throw error;
       this.logger.error(`Error updating template: ${(error as Error).message}`);
-      throw new BadRequestException('Failed to update template');
+      throw new InternalServerErrorException('Failed to update template');
     }
   }
 
@@ -711,8 +690,9 @@ export class TemplatesService {
           'Cannot delete template that is being used by CVs',
         );
       }
+      if (error instanceof HttpException) throw error;
       this.logger.error(`Error deleting template: ${(error as Error).message}`);
-      throw new BadRequestException('Failed to delete template');
+      throw new InternalServerErrorException('Failed to delete template');
     }
   }
 
@@ -801,13 +781,14 @@ export class TemplatesService {
 
       return this.mapTemplateToDto(newTemplate);
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       if (error instanceof Error && error.message.includes('access denied')) {
         throw new ForbiddenException('Template not found or access denied');
       }
       this.logger.error(
         `Error duplicating template: ${(error as Error).message}`,
       );
-      throw new BadRequestException('Failed to duplicate template');
+      throw new InternalServerErrorException('Failed to duplicate template');
     }
   }
 
@@ -819,8 +800,9 @@ export class TemplatesService {
       const styles = await this.templateRepository.findAllTemplateStyles();
       return styles.map((style) => this.mapStyleToDto(style));
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       this.logger.error(`Error fetching styles: ${(error as Error).message}`);
-      throw new BadRequestException('Failed to fetch template styles');
+      throw new InternalServerErrorException('Failed to fetch template styles');
     }
   }
 
@@ -842,10 +824,11 @@ export class TemplatesService {
       });
       return styles.map((style) => this.mapStyleToDto(style));
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       this.logger.error(
         `Error fetching styles by names: ${(error as Error).message}`,
       );
-      throw new BadRequestException('Failed to fetch styles by names');
+      throw new InternalServerErrorException('Failed to fetch styles by names');
     }
   }
 
@@ -856,10 +839,13 @@ export class TemplatesService {
       const styles = await this.templateRepository.findTopTemplateStyles(limit);
       return styles.map((style) => this.mapStyleToDto(style));
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       this.logger.error(
         `Error fetching top styles: ${(error as Error).message}`,
       );
-      throw new BadRequestException('Failed to fetch top template styles');
+      throw new InternalServerErrorException(
+        'Failed to fetch top template styles',
+      );
     }
   }
 
@@ -941,16 +927,11 @@ export class TemplatesService {
       this.logger.log(`Successfully set styles for template ${templateId}`);
       return styles.map((style) => this.mapStyleToDto(style));
     } catch (error) {
-      if (
-        error instanceof NotFoundException ||
-        error instanceof ForbiddenException
-      ) {
-        throw error;
-      }
+      if (error instanceof HttpException) throw error;
       this.logger.error(
         `Error setting template styles: ${(error as Error).message}`,
       );
-      throw new BadRequestException('Failed to set template styles');
+      throw new InternalServerErrorException('Failed to set template styles');
     }
   }
 
@@ -965,11 +946,9 @@ export class TemplatesService {
       }
       return this.mapStyleToDto(style);
     } catch (error) {
-      if (error instanceof NotFoundException) {
-        throw error;
-      }
+      if (error instanceof HttpException) throw error;
       this.logger.error(`Error fetching style: ${(error as Error).message}`);
-      throw new BadRequestException('Failed to fetch template style');
+      throw new InternalServerErrorException('Failed to fetch template style');
     }
   }
 
@@ -1265,16 +1244,11 @@ export class TemplatesService {
         ? composed
         : await this.withScenes(composed, options);
     } catch (error) {
-      if (
-        error instanceof NotFoundException ||
-        error instanceof UnprocessableEntityException
-      ) {
-        throw error;
-      }
+      if (error instanceof HttpException) throw error;
       this.logger.error(
         `Error composing template: ${(error as Error).message}`,
       );
-      throw new BadRequestException('Failed to compose template');
+      throw new InternalServerErrorException('Failed to compose template');
     }
   }
 
@@ -1443,19 +1417,24 @@ export class TemplatesService {
       }
     }
     try {
+      // A template stored with a photo spot reads the photo first and renders
+      // once. Any other renders with the placeholder, and again with the photo
+      // if the output shows the placeholder anyway: the output decides.
+      if (composed.has_photo_spot) {
+        const photo = await this.photoOrNull(userId, cvId);
+        return {
+          html: this.handlebarsService.compile(
+            composed.html,
+            withPhoto(data, photo),
+          ),
+        };
+      }
       const html = this.handlebarsService.compile(
         composed.html,
         withPhoto(data, null),
       );
       if (!html.includes(PLACEHOLDER_PHOTO)) return { html };
-      let photo: string | null = null;
-      try {
-        photo = await this.userPhotoService.dataUriFor(userId, cvId);
-      } catch (error) {
-        this.logger.error(
-          `Could not read the photo of user ${userId}: ${(error as Error).message}`,
-        );
-      }
+      const photo = await this.photoOrNull(userId, cvId);
       if (!photo) return { html };
       return {
         html: this.handlebarsService.compile(
@@ -1465,6 +1444,21 @@ export class TemplatesService {
       };
     } catch (error) {
       throw this.renderFailure(templateId, error);
+    }
+  }
+
+  /** The user's photo for a render, or null when they have none or it cannot be read. */
+  private async photoOrNull(
+    userId: string,
+    cvId?: string,
+  ): Promise<string | null> {
+    try {
+      return await this.userPhotoService.dataUriFor(userId, cvId);
+    } catch (error) {
+      this.logger.error(
+        `Could not read the photo of user ${userId}: ${(error as Error).message}`,
+      );
+      return null;
     }
   }
 
@@ -1498,11 +1492,9 @@ export class TemplatesService {
       );
       return baseCss;
     } catch (error) {
-      if (error instanceof NotFoundException) {
-        throw error;
-      }
+      if (error instanceof HttpException) throw error;
       this.logger.error(`Error getting base CSS: ${(error as Error).message}`);
-      throw new BadRequestException('Failed to get base CSS');
+      throw new InternalServerErrorException('Failed to get base CSS');
     }
   }
 

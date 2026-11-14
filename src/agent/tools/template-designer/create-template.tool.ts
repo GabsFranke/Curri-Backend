@@ -54,11 +54,14 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
     const existingTemplateId = args.template_id;
 
     let styleIds: string[] = [];
+    // The names found: setTemplateStyles refuses a name it does not know
+    let foundStyleNames: string[] = [];
     if (args.style_names && args.style_names.length > 0) {
       const styles = await this.templatesService.getStylesByNames(
         args.style_names,
       );
       styleIds = styles.map((style) => style.id);
+      foundStyleNames = styles.map((style) => style.name);
       if (styleIds.length !== args.style_names.length) {
         const foundNames = styles.map((s) => s.name);
         const missingNames = args.style_names.filter(
@@ -97,7 +100,7 @@ export class CreateTemplateTool extends BaseTemplateDesignerTool {
         await this.templatesService.setTemplateStyles(
           existingTemplateId,
           this.auth0UserId,
-          args.style_names || [],
+          foundStyleNames,
         );
       }
 

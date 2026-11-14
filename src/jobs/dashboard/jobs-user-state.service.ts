@@ -369,7 +369,31 @@ export function pendingPostingIds(
   return run.posting_ids.filter((id) => !skipped.has(id));
 }
 
-/** Every pending posting of `runs`, mapped to the run that holds it. */
+/**
+ * Whether a running run has already scored a posting: its score is not
+ * older than the run's `started_at` (scores are written job by job). Such a
+ * posting is still in the run's `posting_ids` and not skipped, so
+ * {@link pendingPostingIds} lists it, but the run has nothing left to do
+ * for it.
+ */
+export function scoredByRun(
+  run: Pick<ActiveMatchRun, 'status' | 'started_at'>,
+  matchScoredAt: Date | null,
+): boolean {
+  return (
+    run.status === 'running' &&
+    run.started_at !== null &&
+    matchScoredAt !== null &&
+    matchScoredAt.getTime() >= run.started_at.getTime()
+  );
+}
+
+/**
+ * Every pending posting of `runs`, mapped to the run that holds it. A
+ * posting two runs list (one a running run already scored, then queued
+ * again on its own) maps to the later run: `activeRuns` orders by lane,
+ * then queue position.
+ */
 export function pendingPostings<
   T extends Pick<ActiveMatchRun, 'status' | 'posting_ids' | 'skipped'>,
 >(runs: readonly T[]): Map<string, T> {

@@ -59,6 +59,18 @@ describe('AgentUsageBillingService', () => {
       });
     });
 
+    it('prices a Bedrock reply by the model name the fallback model stamped on it', () => {
+      const message = bedrockMessage();
+      message.response_metadata = {
+        ...message.response_metadata,
+        model_name: 'zai.glm-5',
+      };
+
+      expect(service.extractUsage(message, 'claude-x')?.model).toBe(
+        'zai.glm-5',
+      );
+    });
+
     it('bills the whole input as prompt for other providers', () => {
       const message = new AIMessage({
         id: 'g-1',

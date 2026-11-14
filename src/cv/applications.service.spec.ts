@@ -56,9 +56,6 @@ describe('ApplicationsService', () => {
       update: jest.fn(),
       delete: jest.fn(),
     },
-    cvMetadata: {
-      updateMany: jest.fn(),
-    },
     cvApplicationEvent: {
       findFirst: jest.fn(),
     },
@@ -90,6 +87,12 @@ describe('ApplicationsService', () => {
     warn: jest.fn(),
   };
 
+  /** The application_count writes so far. They are raw SQL, so the CV's updated_at stays. */
+  const countWrites = () =>
+    (tx.$executeRaw.mock.calls as [TemplateStringsArray, ...unknown[]][])
+      .filter(([sql]) => sql.join('?').includes('application_count'))
+      .map(([, delta, id, user]) => ({ id, user, delta }));
+
   /** The application the update and delete lock and read. */
   const locked = (
     current: Pick<CvApplication, 'status' | 'stage' | 'cv_metadata_id'> &
@@ -111,7 +114,7 @@ describe('ApplicationsService', () => {
     mockPrismaService.$transaction.mockImplementation(
       (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
     );
-    tx.cvMetadata.updateMany.mockResolvedValue({ count: 1 });
+    tx.$executeRaw.mockResolvedValue(1);
   });
 
   describe('listApplications', () => {
@@ -302,7 +305,7 @@ describe('ApplicationsService', () => {
       );
 
       expect(created).toBe(true);
-      expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
+      expect(countWrites()).toEqual([]);
       expect(tx.$queryRaw).not.toHaveBeenCalled();
       expect(tx.$executeRaw).not.toHaveBeenCalled();
       expect(tx.cvApplication.create).toHaveBeenCalledWith({
@@ -360,9 +363,10 @@ describe('ApplicationsService', () => {
         cv_id: CV_A,
       });
 
-      expect(tx.cvMetadata.updateMany).toHaveBeenCalledWith({
-        where: { id: CV_A, auth0_user_id: USER },
-        data: { application_count: { increment: 1 } },
+      expect(countWrites()).toContainEqual({
+        id: CV_A,
+        user: USER,
+        delta: 1,
       });
       expect(tx.cvApplication.create.mock.calls[0][0].data.cv_metadata_id).toBe(
         CV_A,
@@ -371,7 +375,7 @@ describe('ApplicationsService', () => {
     });
 
     it("answers 404 for another user's CV and creates nothing", async () => {
-      tx.cvMetadata.updateMany.mockResolvedValue({ count: 0 });
+      tx.$executeRaw.mockResolvedValue(0);
 
       await expect(
         service.createApplication(USER, { ...dto, cv_id: CV_B }),
@@ -492,7 +496,7 @@ describe('ApplicationsService', () => {
         await expect(
           service.createApplication(USER, { ...fromPosting, cv_id: CV_A }),
         ).rejects.toThrow(NotFoundException);
-        expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
+        expect(countWrites()).toEqual([]);
         expect(tx.cvApplication.create).not.toHaveBeenCalled();
         expect(tx.$executeRaw).not.toHaveBeenCalled();
       });
@@ -682,7 +686,7 @@ describe('ApplicationsService', () => {
       expect(data()).not.toHaveProperty('events');
       expect(data()).not.toHaveProperty('stage');
       expect(tx.cvApplicationEvent.findFirst).not.toHaveBeenCalled();
-      expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
+      expect(countWrites()).toEqual([]);
     });
 
     it("moves the application to another of the caller's CVs and its count", async () => {
@@ -694,13 +698,15 @@ describe('ApplicationsService', () => {
 
       await service.updateApplication(USER, APP_ID, { cv_id: CV_B });
 
-      expect(tx.cvMetadata.updateMany).toHaveBeenCalledWith({
-        where: { id: CV_B, auth0_user_id: USER },
-        data: { application_count: { increment: 1 } },
+      expect(countWrites()).toContainEqual({
+        id: CV_B,
+        user: USER,
+        delta: 1,
       });
-      expect(tx.cvMetadata.updateMany).toHaveBeenCalledWith({
-        where: { id: CV_A, auth0_user_id: USER },
-        data: { application_count: { increment: -1 } },
+      expect(countWrites()).toContainEqual({
+        id: CV_A,
+        user: USER,
+        delta: -1,
       });
       expect(data().cv_metadata_id).toBe(CV_B);
       expect(data()).not.toHaveProperty('cv_id');
@@ -720,11 +726,7 @@ describe('ApplicationsService', () => {
 
         await service.updateApplication(USER, APP_ID, { cv_id: to });
 
-        expect(
-          tx.cvMetadata.updateMany.mock.calls.map(
-            ([args]: [{ where: { id: string } }]) => args.where.id,
-          ),
-        ).toEqual([CV_A, CV_B]);
+        expect(countWrites().map((write) => write.id)).toEqual([CV_A, CV_B]);
       },
     );
 
@@ -737,10 +739,11 @@ describe('ApplicationsService', () => {
 
       await service.updateApplication(USER, APP_ID, { cv_id: null });
 
-      expect(tx.cvMetadata.updateMany).toHaveBeenCalledTimes(1);
-      expect(tx.cvMetadata.updateMany).toHaveBeenCalledWith({
-        where: { id: CV_A, auth0_user_id: USER },
-        data: { application_count: { increment: -1 } },
+      expect(countWrites()).toHaveLength(1);
+      expect(countWrites()).toContainEqual({
+        id: CV_A,
+        user: USER,
+        delta: -1,
       });
       expect(data().cv_metadata_id).toBeNull();
     });
@@ -754,10 +757,11 @@ describe('ApplicationsService', () => {
 
       await service.updateApplication(USER, APP_ID, { cv_id: CV_A });
 
-      expect(tx.cvMetadata.updateMany).toHaveBeenCalledTimes(1);
-      expect(tx.cvMetadata.updateMany).toHaveBeenCalledWith({
-        where: { id: CV_A, auth0_user_id: USER },
-        data: { application_count: { increment: 1 } },
+      expect(countWrites()).toHaveLength(1);
+      expect(countWrites()).toContainEqual({
+        id: CV_A,
+        user: USER,
+        delta: 1,
       });
     });
 
@@ -770,7 +774,7 @@ describe('ApplicationsService', () => {
 
       await service.updateApplication(USER, APP_ID, { cv_id: CV_A });
 
-      expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
+      expect(countWrites()).toEqual([]);
       expect(data()).not.toHaveProperty('cv_metadata_id');
     });
 
@@ -780,7 +784,7 @@ describe('ApplicationsService', () => {
         stage: CvApplicationStage.APPLIED,
         cv_metadata_id: CV_A,
       });
-      tx.cvMetadata.updateMany.mockResolvedValue({ count: 0 });
+      tx.$executeRaw.mockResolvedValue(0);
 
       await expect(
         service.updateApplication(USER, APP_ID, { cv_id: CV_B }),
@@ -938,9 +942,10 @@ describe('ApplicationsService', () => {
       expect(tx.cvApplication.delete).toHaveBeenCalledWith({
         where: { id: APP_ID },
       });
-      expect(tx.cvMetadata.updateMany).toHaveBeenCalledWith({
-        where: { id: CV_A, auth0_user_id: USER },
-        data: { application_count: { increment: -1 } },
+      expect(countWrites()).toContainEqual({
+        id: CV_A,
+        user: USER,
+        delta: -1,
       });
     });
 
@@ -954,7 +959,7 @@ describe('ApplicationsService', () => {
       await service.deleteApplication(USER, APP_ID);
 
       expect(tx.cvApplication.delete).toHaveBeenCalled();
-      expect(tx.cvMetadata.updateMany).not.toHaveBeenCalled();
+      expect(countWrites()).toEqual([]);
       expect(tx.userJobState.updateMany).not.toHaveBeenCalled();
     });
 

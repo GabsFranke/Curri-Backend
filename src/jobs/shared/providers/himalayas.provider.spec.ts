@@ -3,13 +3,13 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import {
   DEFAULT_HIMALAYAS_QUERY_TTL_MS,
-  HIMALAYAS_MAX_DESCRIPTION_LENGTH,
   HIMALAYAS_PAGING,
   HimalayasProvider,
   himalayasJobId,
   himalayasLocationText,
   mostJuniorSeniority,
 } from './himalayas.provider';
+import { MAX_LISTING_DESCRIPTION_LENGTH } from '../postings/listing-normalizers';
 import { JobProviderError } from '../errors/job-errors';
 
 // Mock axios: the real Himalayas API is never called.
@@ -389,7 +389,7 @@ describe('HimalayasProvider', () => {
         expect(listing.description).not.toMatch(/&(amp|nbsp|lt|gt|#\d+);/);
         expect(listing.description.length).toBeGreaterThan(100);
         expect(listing.description.length).toBeLessThanOrEqual(
-          HIMALAYAS_MAX_DESCRIPTION_LENGTH,
+          MAX_LISTING_DESCRIPTION_LENGTH,
         );
       }
       expect(listings[0].description).toMatch(/\n- /);
@@ -541,9 +541,7 @@ describe('HimalayasProvider', () => {
         description: `<p>${'word '.repeat(5000)}</p>`,
       });
 
-      expect(listing.description).toHaveLength(
-        HIMALAYAS_MAX_DESCRIPTION_LENGTH,
-      );
+      expect(listing.description).toHaveLength(MAX_LISTING_DESCRIPTION_LENGTH);
       expect(listing.description.endsWith('…')).toBe(true);
     });
 

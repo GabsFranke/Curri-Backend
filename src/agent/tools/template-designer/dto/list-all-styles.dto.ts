@@ -10,5 +10,3 @@ export const ListAllStylesDtoSchema = z.object({
         'Example: "Retrieving available template styles"',
     ),
 });
-
-export type ListAllStylesDto = z.infer<typeof ListAllStylesDtoSchema>;

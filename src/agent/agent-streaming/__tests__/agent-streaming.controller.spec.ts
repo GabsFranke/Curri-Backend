@@ -500,6 +500,54 @@ describe('AgentStreamingController', () => {
         expect(taskManagementService.createTask).not.toHaveBeenCalled();
       },
     );
+
+    it('looks for the context flag only among the rows that can carry it, and reads their id alone', async () => {
+      prisma.chatSession.findUnique.mockResolvedValue({
+        id: SESSION_ID,
+        auth0_user_id: CALLER,
+        active_context: null,
+        active_context_updated_at: null,
+      });
+      prisma.chatHistory.findFirst.mockResolvedValue({ id: 'row-1' });
+
+      await controller.createTask(request(CALLER), { ...invoke });
+
+      expect(prisma.chatHistory.findFirst).toHaveBeenCalledWith({
+        where: {
+          session_id: SESSION_ID,
+          role: { in: ['AGENT', 'TOOL_CALL', 'SYSTEM'] },
+          metadata: { path: ['contextChangeEvent'], equals: true },
+        },
+        select: { id: true },
+      });
+    });
+
+    it('does not log the text of the message or the context', async () => {
+      prisma.chatSession.findUnique.mockResolvedValue(null);
+
+      await controller.createTask(request(CALLER), {
+        ...invoke,
+        user_message: 'my secret words',
+        context: JSON.stringify({ cvId: 'cv-secret-name' }),
+      });
+
+      const logged = [logger.log, logger.debug]
+        .flatMap((fn) => fn.mock.calls.map((call) => String(call[0])))
+        .join(' ');
+      expect(logged).not.toContain('my secret words');
+      expect(logged).not.toContain('cv-secret-name');
+    });
+  });
+
+  describe('getAttachmentUrl', () => {
+    it('is a 400 when the key is missing', async () => {
+      const error = await controller
+        .getAttachmentUrl(request(CALLER), undefined as unknown as string)
+        .catch((thrown: unknown) => thrown);
+
+      expect(error).toBeInstanceOf(HttpException);
+      expect((error as HttpException).getStatus()).toBe(HttpStatus.BAD_REQUEST);
+    });
   });
 
   describe('when a run ends', () => {
@@ -582,6 +630,45 @@ describe('AgentStreamingController', () => {
 
       expect(checkpointerService.pruneThread).toHaveBeenCalledTimes(1);
       expect(checkpointerService.pruneThread).toHaveBeenCalledWith(THREAD);
+    });
+
+    it('ends the row as failed when the run stopped itself for lack of funds', async () => {
+      const abortController = new AbortController();
+      taskManagementService.getTask.mockReturnValue({
+        stream: subscriber,
+        abortController,
+      });
+      agentStreamingService.executeAndStream.mockImplementation(() => {
+        abortController.abort('INSUFFICIENT_FUNDS');
+        return Promise.resolve();
+      });
+
+      await run();
+
+      expect(taskManagementService.updateTaskStatus).toHaveBeenLastCalledWith(
+        'task-1',
+        'failed',
+      );
+    });
+
+    it('writes no end status of its own when the user stopped the run', async () => {
+      const abortController = new AbortController();
+      taskManagementService.getTask.mockReturnValue({
+        stream: subscriber,
+        abortController,
+      });
+      agentStreamingService.executeAndStream.mockImplementation(() => {
+        abortController.abort('USER_CANCELLED');
+        return Promise.resolve();
+      });
+
+      await run();
+
+      expect(taskManagementService.updateTaskStatus).toHaveBeenCalledTimes(1);
+      expect(taskManagementService.updateTaskStatus).toHaveBeenCalledWith(
+        'task-1',
+        'running',
+      );
     });
 
     it('prunes nothing when the run never started', async () => {

@@ -16,7 +16,6 @@ import { isOpenToCountry } from '../countries/eligibility.util';
 import { RegionId, regionCountryCodes, regionOf } from '../countries/regions';
 import { JobProviderError } from '../errors/job-errors';
 import {
-  MAX_LISTING_DESCRIPTION_LENGTH,
   annualizeSalary,
   capDescription,
   firstKnownLabel,
@@ -77,9 +76,6 @@ export const JOBICY_SOURCE = 'jobicy';
 
 /** Name the Jobicy terms require crediting next to its jobs. */
 export const JOBICY_ATTRIBUTION_NAME = 'Jobicy';
-
-/** Full descriptions are kept, capped at this many characters. */
-export const JOBICY_MAX_DESCRIPTION_LENGTH = MAX_LISTING_DESCRIPTION_LENGTH;
 
 /**
  * Jobs asked for in the one request of a search. Jobicy has no paging; 100

@@ -3,6 +3,7 @@ import {
   type StyleVariables,
 } from './style-generation.service';
 import { findUnsafeStyleValues } from './template-safety';
+import { LoggerService } from '../logger/logger.service';
 
 describe('StyleGenerationService safety', () => {
   const service = new StyleGenerationService();
@@ -26,7 +27,7 @@ describe('StyleGenerationService safety', () => {
 
   it('skips unsafe values when generating CSS and warns', () => {
     const warn = jest
-      .spyOn(console, 'warn')
+      .spyOn(LoggerService.prototype, 'warn')
       .mockImplementation(() => undefined);
     const css = service.generateCssFromVariables(
       base({ text: '#333333', bad: 'red; background: url(https://x.test)' }),
@@ -55,7 +56,9 @@ describe('StyleGenerationService safety', () => {
     let warn: jest.SpyInstance;
 
     beforeEach(() => {
-      warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      warn = jest
+        .spyOn(LoggerService.prototype, 'warn')
+        .mockImplementation(() => undefined);
     });
     afterEach(() => {
       warn.mockRestore();
@@ -180,7 +183,7 @@ describe('StyleGenerationService safety', () => {
 
     it('skips __proto__ inside it, also at the top', () => {
       const warn = jest
-        .spyOn(console, 'warn')
+        .spyOn(LoggerService.prototype, 'warn')
         .mockImplementation(() => undefined);
       const vars = JSON.parse(
         '{"typography":{},"colors":{},"layout":{},"__proto__":{"polluted":"yes"},"scene":{"__proto__":{"polluted":"yes"},"ok":1}}',

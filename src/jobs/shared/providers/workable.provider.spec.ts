@@ -3,12 +3,12 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { JobProviderError } from '../errors/job-errors';
 import {
-  WORKABLE_MAX_DESCRIPTION_LENGTH,
   WORKABLE_PAGE_TOKEN_TTL_MS,
   WORKABLE_PAGING,
   WorkableProvider,
   workableCountryCodes,
 } from './workable.provider';
+import { MAX_LISTING_DESCRIPTION_LENGTH } from '../postings/listing-normalizers';
 
 // Mock axios: the real Workable API is never called.
 jest.mock('axios', () => ({
@@ -487,7 +487,7 @@ describe('WorkableProvider', () => {
         expect(listing.description).not.toMatch(/&(amp|nbsp|lt|gt|#\d+);/);
         expect(listing.description.length).toBeGreaterThan(100);
         expect(listing.description.length).toBeLessThanOrEqual(
-          WORKABLE_MAX_DESCRIPTION_LENGTH,
+          MAX_LISTING_DESCRIPTION_LENGTH,
         );
       }
     });

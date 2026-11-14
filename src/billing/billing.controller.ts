@@ -73,7 +73,6 @@ export class BillingController {
   /**
    * Get transaction history for the authenticated user
    * @param req The authenticated request
-   * @param req The authenticated request
    * @param query DTO for pagination and filtering
    * @returns Array of transactions with category
    */

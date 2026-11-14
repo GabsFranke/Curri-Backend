@@ -19,13 +19,12 @@ export class ContentFactory {
 
   async createContent(
     provider: string,
-    agent: string,
     user_message: string,
     files?: Express.Multer.File | Express.Multer.File[],
     supportsMedia = true,
   ): Promise<ContentPart[]> {
     this.logger.log(
-      `Creating content for provider: ${provider}, agent: ${agent}, supportsMedia: ${supportsMedia}`,
+      `Creating content for provider: ${provider}, supportsMedia: ${supportsMedia}`,
     );
     const content: ContentPart[] = [{ type: 'text', text: user_message }];
 
@@ -37,7 +36,7 @@ export class ContentFactory {
     }
 
     for (const file of fileList) {
-      await this.appendFile(content, file, provider, agent, supportsMedia);
+      await this.appendFile(content, file, provider, supportsMedia);
     }
 
     this.logger.log('Finished creating content.');
@@ -48,41 +47,13 @@ export class ContentFactory {
     content: ContentPart[],
     file: Express.Multer.File,
     provider: string,
-    agent: string,
     supportsMedia: boolean,
   ): Promise<void> {
     this.logger.log(`Processing file of type: ${file.mimetype}`);
 
-    // PDF handling strategy:
-    // - LEGACY template-designer agent: Convert to image (for visual design analysis)
-    // - All other agents (including supervisor/hierarchical): Convert to text (for content extraction)
-    //
-    // Note: The new hierarchical architecture uses template-composition-specialist which is
-    // invoked as a tool by the application-coordinator. At this point, we only know the top-level
-    // agent is "supervisor", so we default to text extraction. The specialist can access the
-    // text content from the conversation context.
     if (file.mimetype === 'application/pdf') {
-      // Only the LEGACY template-designer agent needs visual representation
-      if (agent === 'template-designer' && supportsMedia) {
-        this.logger.log(
-          'LEGACY template-designer agent with PDF: converting to image for visual analysis',
-        );
-        const base64Image = await this.pdfProcessingService.pdfToImage(
-          file.buffer,
-        );
-        content.push({
-          type: 'image_url',
-          image_url: {
-            url: `data:image/png;base64,${base64Image}`,
-          },
-        });
-        return;
-      }
-
-      // All other agents (supervisor, profile-importer, cv-writer, etc.) get text
-      this.logger.log(
-        `Agent ${agent} with PDF: converting to text (works with all models)`,
-      );
+      // A PDF always goes in as text, which works with every model.
+      this.logger.log('PDF: converting to text');
       const text = await this.pdfProcessingService.pdfToText(file.buffer);
       this.logger.log(
         `Extracted ${text.length} characters from PDF. First 200 chars: ${text.substring(0, 200)}`,
@@ -96,9 +67,7 @@ export class ContentFactory {
 
     // For non-PDF files, check media support
     if (!supportsMedia) {
-      this.logger.warn(
-        `Model does not support media. File will be ignored for agent ${agent}.`,
-      );
+      this.logger.warn('Model does not support media. File will be ignored.');
       return;
     }
 
@@ -114,6 +83,7 @@ export class ContentFactory {
       } else if (
         provider === 'openai' ||
         provider === 'anthropic' ||
+        provider === 'bedrock' ||
         provider === 'chutes'
       ) {
         this.logger.log(`Using ${provider} provider, attaching image.`);

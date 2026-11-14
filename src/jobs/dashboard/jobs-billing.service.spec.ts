@@ -93,6 +93,27 @@ describe('JobsBillingService', () => {
     /** ceil(chars / 4) tokens plus 25% headroom. */
     const tokensOf = (chars: number) => Math.ceil(Math.ceil(chars / 4) * 1.25);
 
+    /** The estimate of a match whose jobs are grouped by how they are known. */
+    const estimateMatch = (
+      jobs: {
+        cached: JobListing[];
+        uncached: JobListing[];
+        unresolved: number;
+      },
+      options: { profileChars: number },
+    ): number =>
+      service.estimateRunCostCents(
+        [
+          ...jobs.cached.map((listing) => ({ listing, cached: true })),
+          ...jobs.uncached.map((listing) => ({ listing, cached: false })),
+          ...Array.from({ length: jobs.unresolved }, () => ({
+            listing: null,
+            cached: false,
+          })),
+        ],
+        options,
+      );
+
     /** The usages priced on `model`, in call order. */
     const pricedOn = (model: string): TokenUsage[] =>
       billing.calculateCostInCents.mock.calls
@@ -113,7 +134,7 @@ describe('JobsBillingService', () => {
         '</job_posting>',
       ].join('\n');
 
-      service.estimateMatchCostCents(
+      estimateMatch(
         {
           cached: [],
           uncached: [job],
@@ -135,7 +156,7 @@ describe('JobsBillingService', () => {
     });
 
     it('prices a long description above a short one by its extra characters', () => {
-      service.estimateMatchCostCents(
+      estimateMatch(
         {
           cached: [],
           uncached: [posting(800), posting(6000)],
@@ -155,7 +176,7 @@ describe('JobsBillingService', () => {
     });
 
     it('prices an unresolved ref like a posting with every field over its cap', () => {
-      service.estimateMatchCostCents(
+      estimateMatch(
         {
           cached: [],
           uncached: [
@@ -176,7 +197,7 @@ describe('JobsBillingService', () => {
     });
 
     it('covers the smoke-test extraction of an 800-char posting (1050 prompt, 160 completion tokens) within 2x', () => {
-      service.estimateMatchCostCents(
+      estimateMatch(
         {
           cached: [],
           uncached: [posting(800)],
@@ -208,7 +229,7 @@ describe('JobsBillingService', () => {
     it('prices one fast-model judge call per cached job, sized from the rubric, the profile and the job', () => {
       const job = posting(800);
 
-      const cents = service.estimateMatchCostCents(
+      const cents = estimateMatch(
         { cached: [job], uncached: [], unresolved: 0 },
         OPTIONS,
       );
@@ -226,7 +247,7 @@ describe('JobsBillingService', () => {
 
     it('prices a bigger profile higher by its extra characters', () => {
       for (const profileChars of [2_000, 10_000]) {
-        service.estimateMatchCostCents(
+        estimateMatch(
           { cached: [posting(800)], uncached: [], unresolved: 0 },
           { profileChars },
         );
@@ -243,7 +264,7 @@ describe('JobsBillingService', () => {
     });
 
     it('prices the judge call of a job not at hand at its field caps', () => {
-      service.estimateMatchCostCents(
+      estimateMatch(
         { cached: [posting(800)], uncached: [], unresolved: 1 },
         OPTIONS,
       );
@@ -256,7 +277,7 @@ describe('JobsBillingService', () => {
     });
 
     it('sums one extraction per uncached job and unresolved ref, and one judge call per job', () => {
-      const cents = service.estimateMatchCostCents(
+      const cents = estimateMatch(
         {
           cached: [posting(800)],
           uncached: [posting(800), posting(6000)],
@@ -286,7 +307,7 @@ describe('JobsBillingService', () => {
       });
 
       expect(
-        service.estimateMatchCostCents(
+        estimateMatch(
           { cached: [posting(79)], uncached: [placeholder], unresolved: 0 },
           OPTIONS,
         ),
@@ -297,7 +318,7 @@ describe('JobsBillingService', () => {
     it('leaves skipped postings out of the extractions and the judge calls', () => {
       const extracted = posting(80);
 
-      service.estimateMatchCostCents(
+      estimateMatch(
         {
           cached: [posting(79)],
           uncached: [extracted, posting(40)],
@@ -320,10 +341,7 @@ describe('JobsBillingService', () => {
 
     it('is 0 for no jobs', () => {
       expect(
-        service.estimateMatchCostCents(
-          { cached: [], uncached: [], unresolved: 0 },
-          OPTIONS,
-        ),
+        estimateMatch({ cached: [], uncached: [], unresolved: 0 }, OPTIONS),
       ).toBe(0);
       expect(billing.calculateCostInCents).not.toHaveBeenCalled();
     });
@@ -341,27 +359,6 @@ describe('JobsBillingService', () => {
 
         expect(pricedOn('quality-model')).toHaveLength(120);
         expect(pricedOn('fast-model')).toHaveLength(120);
-      });
-
-      it('matches the unordered estimate for one chunk', () => {
-        const cached = posting(900);
-        const uncached = posting(1200);
-
-        expect(
-          service.estimateRunCostCents(
-            [
-              { listing: cached, cached: true },
-              { listing: uncached, cached: false },
-              { listing: null, cached: false },
-            ],
-            OPTIONS,
-          ),
-        ).toBe(
-          service.estimateMatchCostCents(
-            { cached: [cached], uncached: [uncached], unresolved: 1 },
-            OPTIONS,
-          ),
-        );
       });
 
       it.each([{ profileChars: 0 }, OPTIONS])(

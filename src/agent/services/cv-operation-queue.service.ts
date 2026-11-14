@@ -98,49 +98,4 @@ export class CvOperationQueueService {
       this.processing.delete(cvId);
     }
   }
-
-  /**
-   * Get queue status for debugging
-   */
-  getQueueStatus(cvId: string): {
-    queueLength: number;
-    isProcessing: boolean;
-    operations: Array<{ id: string; timestamp: number }>;
-  } {
-    const queue = this.queues.get(cvId) || [];
-    return {
-      queueLength: queue.length,
-      isProcessing: this.processing.has(cvId),
-      operations: queue.map((op) => ({ id: op.id, timestamp: op.timestamp })),
-    };
-  }
-
-  /**
-   * Clear all queues (for testing purposes)
-   */
-  clearAllQueues(): void {
-    this.queues.clear();
-    this.processing.clear();
-    this.logger.debug('Cleared all CV operation queues');
-  }
-
-  /**
-   * Get overall service status
-   */
-  getServiceStatus(): {
-    totalQueues: number;
-    totalOperations: number;
-    processingQueues: number;
-  } {
-    const totalOperations = Array.from(this.queues.values()).reduce(
-      (sum, queue) => sum + queue.length,
-      0,
-    );
-
-    return {
-      totalQueues: this.queues.size,
-      totalOperations,
-      processingQueues: this.processing.size,
-    };
-  }
 }
