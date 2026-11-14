@@ -1,0 +1,218 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Nadia Rahman",
+      "target_job_title": "Collections and Exhibitions Officer",
+      "email": "nadia.rahman@email.co.uk",
+      "phone": "07700 900 418",
+      "address": "London, UK",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/nadia-rahman-heritage"
+        }
+      ]
+    },
+    "summary": "Collections and exhibitions officer with six years in local authority and independent museums. I manage loans in and out, plan and install temporary exhibitions, and keep collections records accurate and searchable. I enjoy working with community partners to bring stored objects back into view, and I am looking for an Assistant Curator post in a social history or decorative arts collection.",
+    "experience": [
+      {
+        "job_title": "Collections and Exhibitions Officer",
+        "company_name": "Thameside Museum and Archive",
+        "location": "London",
+        "start_date": "2022-04",
+        "end_date": "present",
+        "description": "Lead on loans, exhibition logistics and collections documentation for a borough museum of 38,000 objects.",
+        "highlights": [
+          "Managed 46 incoming and outgoing loans, including two to national museums, with condition reports, couriers and indemnity paperwork",
+          "Delivered three temporary exhibitions a year from object list to install, working to budgets of up to £35,000",
+          "Cut the documentation backlog by 4,200 records on the collections management system through a volunteer cataloguing programme",
+          "Co-curated 'Made on the River', a community exhibition on riverside trades that drew 21,000 visitors",
+          "Wrote the museum's first loans policy and lender's guide, adopted by the trustees in 2023"
+        ]
+      },
+      {
+        "job_title": "Assistant Registrar",
+        "company_name": "Holloway House Gallery",
+        "location": "London",
+        "start_date": "2020-01",
+        "end_date": "2022-03",
+        "description": "Supported the registrar of an independent gallery with a busy contemporary exhibition programme.",
+        "highlights": [
+          "Coordinated packing, transport and installation schedules for 12 exhibitions with art handlers and lenders",
+          "Kept environmental monitoring and pest management records for two galleries and the store",
+          "Prepared object entry and exit forms in line with Spectrum procedures",
+          "Updated the emergency plan and salvage priorities list with the facilities team"
+        ]
+      },
+      {
+        "job_title": "Collections Assistant (fixed term)",
+        "company_name": "Ashcombe Heritage Trust",
+        "location": "Kent",
+        "start_date": "2018-09",
+        "end_date": "2019-12",
+        "description": "Joined an 18-month project to rehouse the textile and dress collection into a new store.",
+        "highlights": [
+          "Packed and moved over 1,100 textiles with conservators, including padded rolling of flat textiles",
+          "Photographed and recorded each object, adding 900 images to the online catalogue"
+        ]
+      },
+      {
+        "job_title": "Visitor Services and Learning Assistant",
+        "company_name": "Riverside Mill Museum",
+        "location": "Gravesend",
+        "start_date": "2017-06",
+        "end_date": "2018-08",
+        "description": "Part-time front-of-house and schools role alongside my MA.",
+        "highlights": [
+          "Led object-handling sessions for around 40 school groups a term, linked to the Key Stage 2 history curriculum",
+          "Gave public tours of the mill floor and trained six new volunteer guides",
+          "Ran the gift shop till and Gift Aid admissions on weekend shifts"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "University of Leicester",
+        "degree_name": "MA",
+        "field_of_study": "Museum Studies",
+        "start_date": "2017-09",
+        "end_date": "2018-09",
+        "gpa": "Distinction",
+        "description": "Dissertation on co-production with community groups in local authority museums. Placement in the documentation team at a county museum service."
+      },
+      {
+        "institution_name": "University of York",
+        "degree_name": "BA (Hons)",
+        "field_of_study": "History of Art",
+        "start_date": "2014-09",
+        "end_date": "2017-06",
+        "gpa": "First Class",
+        "description": "Dissertation on women silversmiths in eighteenth-century York, using the Yorkshire Museum's hallmarked collection."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Made on the River",
+        "role": "Co-curator",
+        "project_url": "https://thamesidemuseum.org.uk/made-on-the-river",
+        "repository_url": "",
+        "start_date": "2023-02",
+        "end_date": "2023-10",
+        "description": "Community exhibition made with former dockworkers, boatbuilders and their families, drawn from the museum's working life collection and loans from residents.",
+        "technologies_used": [
+          "Oral history",
+          "Co-production",
+          "Interpretation",
+          "Access"
+        ],
+        "highlights": [
+          "Ran eight object-handling and oral history sessions that shaped the labels and themes",
+          "Wrote the interpretation and a large-print guide with the access panel"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "",
+      "categorized": [
+        {
+          "category_name": "Collections",
+          "skill_list": [
+            "Spectrum 5.1",
+            "Loans and indemnity",
+            "Condition reporting",
+            "Object handling",
+            "Preventive conservation"
+          ]
+        },
+        {
+          "category_name": "Systems",
+          "skill_list": [
+            "Axiell Collections",
+            "Modes",
+            "eMuseum",
+            "Hanwell loggers"
+          ]
+        },
+        {
+          "category_name": "Exhibitions",
+          "skill_list": [
+            "Project planning",
+            "Budgets",
+            "Label writing",
+            "Install and de-install"
+          ]
+        },
+        {
+          "category_name": "Engagement",
+          "skill_list": [
+            "Co-production",
+            "Oral history",
+            "Schools sessions",
+            "Volunteer management"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "Associateship of the Museums Association (AMA)",
+        "issuing_organization": "Museums Association",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2024-03",
+        "expiration_date": ""
+      },
+      {
+        "name": "Courier Training for Museum Loans",
+        "issuing_organization": "UK Registrars Group",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2021-05",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "name": "Community Engagement Award, shortlist",
+        "awarding_body": "London Museum Development",
+        "date_awarded": "2023-11",
+        "description": "For 'Made on the River', recognised for its work with former riverside workers."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Lending to the neighbours: small museums and community loans",
+        "publisher_or_conference": "Museum Practice",
+        "publication_date": "2024-06",
+        "url": "",
+        "description": "Short article on simplified loan agreements for community lenders."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Brick Lane Oral History Project",
+        "role": "Volunteer Interviewer",
+        "cause": "Community heritage",
+        "start_date": "2019-03",
+        "end_date": "2021-12",
+        "description": "Recorded and summarised 30 life-story interviews with Bengali-speaking elders for a community archive.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Bengali",
+        "proficiency": "Fluent"
+      },
+      {
+        "language_name": "French",
+        "proficiency": "Intermediate"
+      }
+    ]
+  },
+  "photo": "zara-ahmed"
+}

@@ -1,0 +1,249 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Megan Clarke",
+      "target_job_title": "Graduate Data Analyst",
+      "email": "megan.clarke@email.co.uk",
+      "phone": "07700 900418",
+      "address": "Leeds, West Yorkshire",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/megan-clarke-data"
+        },
+        {
+          "key": "GitHub",
+          "value": "https://github.com/meganclarke"
+        }
+      ]
+    },
+    "summary": "Economics graduate with a First from the University of Leeds and a year-long placement in pricing analytics. Comfortable turning messy data into clear answers with SQL, Python and Power BI, and used to explaining results to people who do not live in spreadsheets. Looking for a graduate analyst scheme in financial services or the public sector, starting in 2027.",
+    "experience": [
+      {
+        "job_title": "Pricing Analyst (Placement Year)",
+        "company_name": "Northgate Mutual Insurance",
+        "location": "Leeds",
+        "start_date": "2024-07",
+        "end_date": "2025-06",
+        "description": "Twelve-month industrial placement in the home insurance pricing team, working on renewal pricing and the FCA pricing practices rules.",
+        "highlights": [
+          "Rebuilt a weekly renewal monitoring report in SQL and Power BI, cutting preparation time from a day to under an hour",
+          "Analysed 1.2 million quotes to test whether new-customer and renewal prices stayed aligned, and presented the findings to the head of pricing",
+          "Wrote Python scripts to clean postcode-level claims data, removing 40,000 duplicate records before model refresh",
+          "Ran the team's lunchtime 'SQL basics' sessions for six colleagues from operations"
+        ]
+      },
+      {
+        "job_title": "Research Assistant (Summer Internship)",
+        "company_name": "Leeds Business School",
+        "location": "Leeds",
+        "start_date": "2025-07",
+        "end_date": "2025-09",
+        "description": "Funded summer internship supporting a project on regional productivity in the North of England.",
+        "highlights": [
+          "Merged ONS and Companies House data for 9,000 firms into one panel dataset in R",
+          "Drafted the data appendix for a working paper and produced its charts"
+        ]
+      },
+      {
+        "job_title": "Student Ambassador",
+        "company_name": "University of Leeds",
+        "location": "Leeds",
+        "start_date": "2023-09",
+        "end_date": "2026-06",
+        "description": "Paid role representing the School of Economics at open days, applicant visit days and schools outreach.",
+        "highlights": [
+          "Led campus tours and Q&A panels for groups of up to 40 prospective students and parents",
+          "Co-delivered a 'What is economics?' workshop to Year 12 students at six West Yorkshire state schools",
+          "Answered applicant questions on the university's live chat during Clearing 2024"
+        ]
+      },
+      {
+        "job_title": "Customer Assistant (Part-time)",
+        "company_name": "Morrisons",
+        "location": "Headingley, Leeds",
+        "start_date": "2022-10",
+        "end_date": "2024-06",
+        "description": "Twelve hours a week on tills and the customer service desk alongside full-time study.",
+        "highlights": [
+          "Handled refunds and complaints on the service desk, often as the only member of staff on Sunday evenings",
+          "Trained five new starters on till procedures and age-restricted sales"
+        ]
+      },
+      {
+        "job_title": "Spring Insight Programme",
+        "company_name": "Pennine Building Society",
+        "location": "Bradford",
+        "start_date": "2024-04",
+        "end_date": "2024-04",
+        "description": "Selective one-week programme for first and second-year students across risk, data and customer teams.",
+        "highlights": [
+          "Worked in a team of five on a case study about mortgage arrears and presented it to the chief risk officer",
+          "Offered a fast-track interview for the 2024 placement year"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "University of Leeds",
+        "degree_name": "BSc (Hons)",
+        "field_of_study": "Economics",
+        "start_date": "2022-09",
+        "end_date": "2026-07",
+        "gpa": "First Class Honours",
+        "description": "Four-year degree with an industrial placement year. Dissertation (78%): The effect of the 2022 energy price cap on household spending in Yorkshire, using ONS Living Costs and Food Survey microdata. Relevant modules: Econometrics (82%), Applied Data Analysis in R (80%), Public Economics, Behavioural Economics."
+      },
+      {
+        "institution_name": "Prince Henry's Grammar School, Otley",
+        "degree_name": "A levels",
+        "field_of_study": "Mathematics A*, Economics A, Geography A",
+        "start_date": "2020-09",
+        "end_date": "2022-07",
+        "gpa": "",
+        "description": "GCSEs: 10 at grades 9 to 7, including Mathematics and English Language."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Leeds Rent Tracker",
+        "role": "Personal project",
+        "project_url": "https://meganclarke.github.io/rent-tracker",
+        "repository_url": "https://github.com/meganclarke/rent-tracker",
+        "start_date": "2025-10",
+        "end_date": "2026-03",
+        "description": "A small dashboard that tracks asking rents in Leeds postcodes from public listings data.",
+        "technologies_used": [
+          "Python",
+          "pandas",
+          "SQLite",
+          "Plotly",
+          "GitHub Actions"
+        ],
+        "highlights": [
+          "Scheduled a weekly Python job that collects, cleans and stores about 3,000 listings in SQLite",
+          "Used by the Leeds University Union housing team in its 2026 student renting guide"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Strongest in SQL and Python for cleaning and analysing large datasets, and in turning the results into short reports and dashboards.",
+      "categorized": [
+        {
+          "category_name": "Data and analysis",
+          "skill_list": [
+            "SQL",
+            "Python (pandas, scikit-learn)",
+            "R",
+            "Excel (Power Query, pivot tables)",
+            "Stata"
+          ]
+        },
+        {
+          "category_name": "Reporting",
+          "skill_list": [
+            "Power BI",
+            "Tableau",
+            "Plotly",
+            "Clear written reports for non-technical readers"
+          ]
+        },
+        {
+          "category_name": "Ways of working",
+          "skill_list": [
+            "Git and GitHub",
+            "Agile sprints",
+            "Stakeholder presentations",
+            "Peer teaching"
+          ]
+        },
+        {
+          "category_name": "Languages",
+          "skill_list": [
+            "English (native)",
+            "Spanish (B1)",
+            "British Sign Language (Level 1)"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "Microsoft Certified: Power BI Data Analyst Associate (PL-300)",
+        "issuing_organization": "Microsoft",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2025-03",
+        "expiration_date": "2027-03"
+      },
+      {
+        "name": "Google Data Analytics Professional Certificate",
+        "issuing_organization": "Google via Coursera",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2024-01",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "name": "School of Economics Dissertation Prize",
+        "awarding_body": "University of Leeds",
+        "date_awarded": "2026-07",
+        "description": "Awarded for the highest-marked dissertation in the 2026 cohort."
+      },
+      {
+        "name": "Placement Student of the Year (runner-up)",
+        "awarding_body": "Leeds University Business School",
+        "date_awarded": "2025-11",
+        "description": ""
+      }
+    ],
+    "publications": [
+      {
+        "title": "Who pays when the cap moves? Energy bills and household spending in Yorkshire",
+        "publisher_or_conference": "Leeds Student Economics Review, Issue 9",
+        "publication_date": "2026-05",
+        "url": "https://lser.example.org/issue-9/clarke",
+        "description": "A shortened version of the dissertation, written for a student readership."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Leeds University Union Economics Society",
+        "role": "Treasurer",
+        "cause": "Student society",
+        "start_date": "2025-09",
+        "end_date": "2026-06",
+        "description": "Managed a £14,000 budget for a society of 400 members.",
+        "highlights": [
+          "Secured £3,500 in sponsorship from two graduate employers for the careers week",
+          "Moved the society's accounts from paper receipts to a shared spreadsheet audited each term"
+        ]
+      },
+      {
+        "organization_name": "Leeds Food Aid Network",
+        "role": "Volunteer, Data and Logistics",
+        "cause": "Food poverty",
+        "start_date": "2023-01",
+        "end_date": "2024-06",
+        "description": "Kept stock records for a weekly food bank and helped plan collection routes.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Spanish",
+        "proficiency": "Intermediate (B1)"
+      },
+      {
+        "language_name": "British Sign Language",
+        "proficiency": "Level 1"
+      }
+    ]
+  },
+  "photo": "chloe-dubois"
+}

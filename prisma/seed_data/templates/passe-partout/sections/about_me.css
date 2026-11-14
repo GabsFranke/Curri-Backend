@@ -1,0 +1,37 @@
+.masthead {
+  padding-bottom: var(--layout-padding-header-rule-gap);
+  margin-bottom: var(--layout-margins-below-header);
+  border-bottom: var(--layout-borders-rule-width) solid var(--colors-text-headings);
+}
+.masthead + .cv-section {
+  margin-top: 0;
+}
+.masthead .name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-page-title);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+}
+.masthead .role {
+  margin-top: var(--layout-margins-below-name);
+  font-size: var(--typography-font-size-role);
+  font-weight: var(--typography-font-weight-emphasis);
+  letter-spacing: var(--typography-letter-spacing-role);
+  text-transform: uppercase;
+  color: var(--colors-theme-accent);
+}
+.masthead .contacts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--layout-spacing-contact-info-gap);
+  row-gap: 2px;
+  margin-top: var(--layout-margins-below-name);
+  font-size: var(--typography-font-size-contact);
+  color: var(--colors-text-subtle);
+}
+.masthead .link-key {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+  margin-right: var(--layout-spacing-inline-gap);
+}

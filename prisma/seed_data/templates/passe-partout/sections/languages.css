@@ -1,0 +1,20 @@
+.lang-line {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--layout-sizing-language-column), 1fr));
+  column-gap: var(--layout-spacing-contact-info-gap);
+  row-gap: var(--layout-margins-skill-category-bottom);
+}
+.language-item {
+  display: flex;
+  flex-direction: column;
+  padding-left: var(--layout-spacing-inline-gap);
+  border-left: var(--layout-borders-rule-width) solid var(--colors-theme-accent);
+}
+.lang-name {
+  font-weight: var(--typography-font-weight-item-title);
+  color: var(--colors-text-headings);
+}
+.lang-level {
+  font-size: var(--typography-font-size-item-subtitle);
+  color: var(--colors-text-subtle);
+}

@@ -1,0 +1,13 @@
+<section class="part part-education">
+    <h2 class="part-title"><span class="part-name">{{section_metadata.education.title}}</span><span class="via"></span></h2>
+    {{#each education as |edu|}}
+    <div class="education-item entry">
+        <div class="entry-head">
+            <h3 class="entry-title">{{edu.degree_name}}{{#if edu.field_of_study}}<span class="entry-field">{{edu.field_of_study}}</span>{{/if}}</h3>
+            <p class="entry-dates">{{#if edu.start_date}}<span>{{formatDate edu.start_date}}</span>{{/if}}{{#if edu.end_date}}<span class="date-sep"></span><span>{{formatDate edu.end_date}}</span>{{/if}}</p>
+        </div>
+        <p class="entry-meta"><span class="entry-org">{{edu.institution_name}}</span>{{#if edu.gpa}}<span class="entry-grade">{{edu.gpa}}</span>{{/if}}</p>
+        {{#if edu.description}}<p class="entry-text">{{edu.description}}</p>{{/if}}
+    </div>
+    {{/each}}
+</section>

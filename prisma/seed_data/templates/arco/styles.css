@@ -1,0 +1,158 @@
+.arco {
+  --arc-size: calc(var(--layout-photo-radius) * 1.2);
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-spacing-paragraph);
+  color: var(--colors-text-body);
+  background: var(--colors-background-page);
+}
+
+html:has(body > .cv-container) {
+  background-color: var(--colors-background-page);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+:where(.cv-container) :where(h1, h2, h3, h4, p, ul, ol) { margin: 0; padding: 0; }
+
+.arco a { color: inherit; text-decoration: none; }
+
+.arco .sheet {
+  padding: var(--layout-sheet-padding-top) var(--layout-sheet-padding-right) var(--layout-sheet-padding-bottom) var(--layout-sheet-padding-left);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* The corner: a quarter-circle portrait in the page corner, ringed by a goniometer scale.
+   The float's circular shape lets the name, contacts and summary follow the arc. */
+.arco .arc-corner {
+  float: left;
+  position: relative;
+  width: var(--arc-size);
+  height: var(--arc-size);
+  margin-top: calc(-1 * var(--layout-sheet-padding-top));
+  margin-left: calc(-1 * var(--layout-sheet-padding-left));
+  shape-outside: circle(var(--arc-size) at 0 0) border-box;
+  shape-margin: var(--layout-photo-text-clearance);
+}
+.arco .arc-photo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: var(--layout-photo-radius);
+  height: var(--layout-photo-radius);
+  object-fit: cover;
+  object-position: 50% 30%;
+  border-bottom-right-radius: 100%;
+}
+.arco .arc-scale {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--arc-size);
+  height: var(--arc-size);
+  overflow: visible;
+  pointer-events: none;
+}
+.arco .arc-ring { fill: none; stroke: var(--colors-theme-arc); stroke-width: 0.9; }
+.arco .arc-ticks { fill: none; stroke: var(--colors-theme-arc-ticks); stroke-width: 0.7; stroke-linecap: round; }
+
+/* Sections */
+.arco .cv-section,
+.arco section {
+  margin-bottom: var(--layout-spacing-between-sections);
+}
+/* Every section starts below the corner; only the header follows the arc. */
+.arco section { clear: left; }
+
+.arco .sec-title {
+  margin-bottom: var(--layout-margins-below-section-title);
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-spacing-headings);
+  letter-spacing: var(--typography-letter-spacing-section-header);
+  text-transform: uppercase;
+  color: var(--colors-theme-accent);
+}
+/* A small quarter-circle marker, the corner's arc in miniature. */
+.arco .sec-title::before {
+  content: "";
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: var(--layout-spacing-marker-gap);
+  border-bottom-right-radius: 100%;
+  background: var(--colors-theme-marker);
+  vertical-align: -0.05em;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+/* Entries */
+.arco .entry {
+  margin-bottom: var(--layout-margins-between-items);
+}
+.arco .entry:last-child { margin-bottom: 0; }
+
+.arco .entry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: var(--layout-margins-below-item-title);
+}
+.arco .entry-title {
+  min-width: 0;
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+}
+.arco .entry-title > span + span::before { content: ", "; }
+
+.arco .entry-when {
+  flex: 0 0 auto;
+  font-size: var(--typography-font-size-item-meta);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-theme-accent);
+  white-space: nowrap;
+}
+.arco .entry-when .from + .until::before { content: "\00a0\2013\00a0"; }
+
+.arco .entry-sub {
+  font-size: var(--typography-font-size-item-meta);
+  color: var(--colors-text-subtle);
+  overflow-wrap: anywhere;
+}
+.arco .entry-sub .org { font-weight: var(--typography-font-weight-emphasis); color: var(--colors-text-body); }
+.arco .entry-sub > span + span::before { content: "\00a0\00b7\00a0"; color: var(--colors-text-subtle); font-weight: var(--typography-font-weight-body); }
+
+.arco .entry-links {
+  font-size: var(--typography-font-size-item-meta);
+  color: var(--colors-theme-accent);
+  overflow-wrap: anywhere;
+}
+.arco .entry-links a + a::before { content: "\00a0\00b7\00a0"; color: var(--colors-text-subtle); }
+
+.arco .entry-text { margin-top: var(--layout-margins-item-description-top); }
+
+.arco .entry-list {
+  margin-top: var(--layout-margins-item-description-top);
+  padding-left: var(--layout-padding-highlights-list-left);
+}
+.arco .entry-list li { margin-bottom: var(--layout-margins-highlight-item-bottom); }
+.arco .entry-list li:last-child { margin-bottom: 0; }
+.arco .entry-list li::marker { color: var(--colors-theme-accent); }
+
+.arco .entry-tags {
+  margin-top: var(--layout-margins-item-description-top);
+  font-size: var(--typography-font-size-item-meta);
+  color: var(--colors-text-subtle);
+}
+.arco .entry-tags .tag + .tag::before { content: "\00a0\00b7\00a0"; }
+
+.arco .compact .entry-text { margin-top: var(--layout-margins-below-item-title); }

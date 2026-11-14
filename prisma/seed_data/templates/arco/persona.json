@@ -1,0 +1,271 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Lucía Navarro Gil",
+      "target_job_title": "Physiotherapist, Musculoskeletal and Sports Rehabilitation",
+      "email": "lucia.navarro.fisio@email.com",
+      "phone": "+34 662 481 309",
+      "address": "Valencia, Spain",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/lucia-navarro-fisio"
+        }
+      ]
+    },
+    "summary": "Registered physiotherapist with nine years of musculoskeletal and sports rehabilitation in Valencia, now leading the knee and shoulder programme at a private clinic. I combine manual therapy and dry needling with progressive exercise, measure every patient's progress, and enjoy teaching students and newer colleagues. Looking for a senior clinical role in a multidisciplinary sports medicine team.",
+    "experience": [
+      {
+        "id": "exp-1",
+        "job_title": "Senior Physiotherapist, Knee and Shoulder Programme",
+        "company_name": "Clínica Turia Fisioterapia y Deporte",
+        "location": "Valencia",
+        "start_date": "2021-02-01",
+        "end_date": "Present",
+        "description": "Lead a team of four physiotherapists at a private clinic seeing about 1,400 patients a year, most of them post-surgical and sports injuries.",
+        "highlights": [
+          "Built a 12-week return-to-sport pathway after ACL reconstruction, with strength and hop tests at fixed milestones",
+          "Cut average treatment length for frozen shoulder from 22 to 15 sessions by moving to graded exercise and home programmes",
+          "Mentor final-year students from the Universitat de València on clinical placement, eight to ten a year",
+          "Introduced outcome scores (KOOS, QuickDASH) for every new patient, now reviewed in a monthly team meeting"
+        ]
+      },
+      {
+        "id": "exp-2",
+        "job_title": "Physiotherapist",
+        "company_name": "Mutua Levante Salud Laboral",
+        "location": "Valencia",
+        "start_date": "2017-09-04",
+        "end_date": "2021-01-29",
+        "description": "Treated workplace injuries for an occupational health insurer, from acute low back pain to rehabilitation after hand and wrist surgery.",
+        "highlights": [
+          "Ran a back school group programme for 300 workers a year, with return to work 18% faster than individual treatment",
+          "Worked with occupational doctors and case managers to plan graded return to duty",
+          "Wrote the clinic's protocol for carpal tunnel release rehabilitation, adopted at three other centres"
+        ]
+      },
+      {
+        "id": "exp-3",
+        "job_title": "Club Physiotherapist (part time)",
+        "company_name": "Club Atletisme Ciutat de València",
+        "location": "Valencia",
+        "start_date": "2016-01-11",
+        "end_date": "2019-06-28",
+        "description": "Covered training and competitions for 120 track and field athletes, from juniors to national level.",
+        "highlights": [
+          "Screened every athlete before the season and wrote individual injury prevention plans"
+        ]
+      },
+      {
+        "id": "exp-4",
+        "job_title": "Physiotherapist (temporary contracts)",
+        "company_name": "Hospital Universitari i Politècnic La Fe",
+        "location": "Valencia",
+        "start_date": "2015-09-01",
+        "end_date": "2017-08-31",
+        "description": "Covered inpatient and outpatient rehabilitation on the public health service's temporary staff list (bolsa de trabajo).",
+        "highlights": [
+          "Treated patients after hip and knee replacement on the orthopaedic wards, from day one after surgery to discharge",
+          "Ran respiratory physiotherapy sessions on the medical wards during two winter seasons",
+          "Joined weekly multidisciplinary meetings with surgeons, nurses and occupational therapists"
+        ]
+      },
+      {
+        "id": "exp-5",
+        "job_title": "Sports Massage Therapist (part time)",
+        "company_name": "Centre Esportiu Benimaclet",
+        "location": "Valencia",
+        "start_date": "2013-10-01",
+        "end_date": "2015-06-30",
+        "description": "Gave pre- and post-event sports massage at a community sports centre while studying for my physiotherapy degree.",
+        "highlights": [
+          "Built a regular list of 40 club runners and cyclists, most of them followed up weekly",
+          "Helped organise the centre's free injury check day for local school teams"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "id": "edu-3",
+        "institution_name": "Universidad Europea de Valencia",
+        "degree_name": "Postgraduate Expert Diploma",
+        "field_of_study": "Sports Physiotherapy",
+        "start_date": "2019-10-04",
+        "end_date": "2020-06-20",
+        "description": "Weekend programme on injury prevention, on-field care and return to play, with a placement at a professional basketball club."
+      },
+      {
+        "id": "edu-1",
+        "institution_name": "Universitat de València",
+        "degree_name": "Master's Degree",
+        "field_of_study": "Advanced Physiotherapy in the Treatment of Musculoskeletal Pain",
+        "start_date": "2015-10-01",
+        "end_date": "2016-07-15",
+        "gpa": "8.7 / 10",
+        "description": "Thesis on eccentric exercise for patellar tendinopathy in jumping athletes."
+      },
+      {
+        "id": "edu-2",
+        "institution_name": "Universidad CEU Cardenal Herrera",
+        "degree_name": "Bachelor's Degree",
+        "field_of_study": "Physiotherapy",
+        "start_date": "2011-09-12",
+        "end_date": "2015-06-26",
+        "gpa": "8.1 / 10",
+        "description": "Final-year placements in neurological rehabilitation and sports physiotherapy; dissertation on hamstring injury prevention in football."
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-1",
+        "project_name": "Return to Running Clinic",
+        "role": "Founder and Lead",
+        "start_date": "2023-03-01",
+        "end_date": "Present",
+        "description": "A Saturday clinic for runners coming back from injury, with gait analysis and a graded plan they can follow at home.",
+        "technologies_used": [
+          "Video Gait Analysis",
+          "Force Plates",
+          "Load Monitoring"
+        ],
+        "highlights": [
+          "Saw 210 runners in the first two years, 85% back to their usual distance within three months"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Hands-on clinician who measures progress and explains it clearly to patients.",
+      "categorized": [
+        {
+          "id": "skill-cat-1",
+          "category_name": "Clinical",
+          "skill_list": [
+            "Manual Therapy",
+            "Dry Needling",
+            "Therapeutic Exercise",
+            "Post-surgical Rehabilitation",
+            "Sports Taping",
+            "Diagnostic Ultrasound"
+          ]
+        },
+        {
+          "id": "skill-cat-2",
+          "category_name": "Assessment",
+          "skill_list": [
+            "Isokinetic Testing",
+            "Hop Tests",
+            "KOOS",
+            "QuickDASH",
+            "Gait Analysis"
+          ]
+        },
+        {
+          "id": "skill-cat-4",
+          "category_name": "Patient Care",
+          "skill_list": [
+            "Patient Education",
+            "Home Exercise Programmes",
+            "Group Classes",
+            "Clinical Supervision"
+          ]
+        },
+        {
+          "id": "skill-cat-3",
+          "category_name": "Tools",
+          "skill_list": [
+            "Physitrack",
+            "Clinic Cloud",
+            "Kinovea",
+            "Microsoft 365"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "id": "cert-1",
+        "name": "Registered Physiotherapist",
+        "issuing_organization": "Il·lustre Col·legi Oficial de Fisioterapeutes de la Comunitat Valenciana",
+        "credential_id": "Reg. no. 4127",
+        "date_obtained": "2015-07-20"
+      },
+      {
+        "id": "cert-2",
+        "name": "Dry Needling for Myofascial Pain (60 hours)",
+        "issuing_organization": "Seminarios Travell & Simons Valencia",
+        "date_obtained": "2016-11-26"
+      },
+      {
+        "id": "cert-3",
+        "name": "Orthopaedic Manual Therapy, Expert Course (300 hours)",
+        "issuing_organization": "Universitat de València",
+        "date_obtained": "2018-06-15"
+      },
+      {
+        "id": "cert-4",
+        "name": "Musculoskeletal Ultrasound for Physiotherapists (40 hours)",
+        "issuing_organization": "Sociedad Española de Ecografía en Fisioterapia",
+        "date_obtained": "2022-04-09"
+      }
+    ],
+    "awards": [
+      {
+        "id": "award-1",
+        "name": "Best Clinical Poster",
+        "awarding_body": "Valencian Physiotherapy Congress 2023",
+        "date_awarded": "2023-10-21",
+        "description": "For the clinic's return-to-sport results after ACL reconstruction."
+      }
+    ],
+    "publications": [
+      {
+        "id": "pub-1",
+        "title": "Eccentric Loading for Patellar Tendinopathy in Young Jumpers: a Case Series",
+        "publisher_or_conference": "Fisioterapia (Elsevier)",
+        "publication_date": "2019-03-01",
+        "description": "Twelve-week programme in 14 athletes, with pain and VISA-P scores at follow-up."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "id": "vol-1",
+        "organization_name": "Maratón Valencia",
+        "role": "Volunteer Physiotherapist",
+        "cause": "Community sport",
+        "start_date": "2016-12-04",
+        "end_date": "Present",
+        "description": "Work in the finish-line recovery area every December with about 60 other physiotherapists.",
+        "highlights": [
+          "Coordinate a team of 12 volunteers at the recovery tent since 2022"
+        ]
+      }
+    ],
+    "languages": [
+      {
+        "id": "lang-1",
+        "language_name": "Spanish",
+        "proficiency": "Native"
+      },
+      {
+        "id": "lang-2",
+        "language_name": "Valencian",
+        "proficiency": "Native"
+      },
+      {
+        "id": "lang-3",
+        "language_name": "English",
+        "proficiency": "Advanced (C1)"
+      },
+      {
+        "id": "lang-4",
+        "language_name": "Italian",
+        "proficiency": "Intermediate (B1)"
+      }
+    ]
+  },
+  "photo_source": {
+    "page": "https://unsplash.com/photos/Al7MrS572G0",
+    "image": "https://images.unsplash.com/photo-1756699197333-b938d9332352",
+    "photographer": "SoyBreno"
+  }
+}

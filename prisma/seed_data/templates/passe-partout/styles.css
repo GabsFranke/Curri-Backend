@@ -1,0 +1,143 @@
+/* Passe-partout: every page is a mounted print. A stone mat frames the page edge
+   with a fine bevel line, and the CV sits in the white window, one column, each
+   item set like a museum wall label. */
+.cv-container {
+  box-sizing: border-box;
+  /* the mat: a border round the page with a bevel line inside it, repeated on
+     every page; the PDF stretches the container to the foot of its last page */
+  border: var(--layout-mount-width) solid var(--colors-theme-mount);
+  box-shadow: inset 0 0 0 var(--layout-mount-bevel-width) var(--colors-theme-bevel);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  --cv-fill-last-page: 1;
+  background-color: var(--colors-background-page);
+  color: var(--colors-text-body);
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-spacing-paragraph);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* The white window: its padding is repeated at the top and foot of every page. */
+.window {
+  padding: var(--layout-window-padding-top) var(--layout-window-padding-right) var(--layout-window-padding-bottom) var(--layout-window-padding-left);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+:where(.cv-container) :where(h1, h2, h3, h4, p, ul, ol) {
+  margin: 0;
+  padding: 0;
+}
+.cv-container a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* sections and titles */
+.cv-section + .cv-section {
+  margin-top: var(--layout-spacing-between-sections);
+}
+.sec-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--layout-padding-header-rule-gap);
+  margin-bottom: var(--layout-margins-below-section-title);
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+}
+.sec-title::after {
+  content: "";
+  flex: 1;
+  border-bottom: var(--layout-borders-rule-width) solid var(--colors-theme-rule);
+  transform: translateY(-0.3em);
+}
+
+/* items: wall labels */
+.label + .label {
+  margin-top: var(--layout-margins-between-items);
+}
+.label-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--layout-spacing-contact-info-gap);
+}
+.label-title {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-item-title);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+}
+.dates {
+  flex: none;
+  font-size: var(--typography-font-size-dates);
+  font-weight: var(--typography-font-weight-emphasis);
+  letter-spacing: var(--typography-letter-spacing-dates);
+  color: var(--colors-theme-accent);
+  white-space: nowrap;
+}
+.dates .from + .until::before {
+  content: "\2013";
+  padding: 0 0.35em;
+}
+.tombstone {
+  margin-top: var(--layout-margins-below-item-title);
+  font-size: var(--typography-font-size-item-subtitle);
+  color: var(--colors-text-subtle);
+}
+.tombstone .org {
+  font-weight: var(--typography-font-weight-emphasis);
+}
+.tombstone > span + span::before,
+.label-title > span + span::before {
+  content: ", ";
+  font-weight: var(--typography-font-weight-body);
+}
+.label-text,
+.label-list,
+.medium,
+.urls {
+  margin-top: var(--layout-margins-item-description-top);
+}
+.label-text p { margin: 0; }
+.label-text p + p { margin-top: var(--layout-margins-highlight-item-bottom); }
+.label-list {
+  padding-left: var(--layout-padding-highlights-list-left);
+  list-style: none;
+}
+.label-list li {
+  position: relative;
+}
+.label-list li::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--layout-padding-highlights-list-left));
+  top: 0.68em;
+  width: 0.5em;
+  border-top: var(--layout-borders-rule-width) solid var(--colors-theme-accent);
+}
+.label-list li + li {
+  margin-top: var(--layout-margins-highlight-item-bottom);
+}
+.medium {
+  font-size: var(--typography-font-size-item-subtitle);
+  color: var(--colors-text-subtle);
+}
+.medium-item + .medium-item::before,
+.urls .url + .url::before {
+  content: "\00B7";
+  margin: 0 var(--layout-spacing-inline-gap);
+}
+.urls {
+  font-size: var(--typography-font-size-item-subtitle);
+  color: var(--colors-text-subtle);
+  overflow-wrap: anywhere;
+}
+.compact .urls { margin-top: var(--layout-margins-below-item-title); }

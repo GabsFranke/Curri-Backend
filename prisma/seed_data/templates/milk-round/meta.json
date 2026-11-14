@@ -1,0 +1,11 @@
+{
+  "name": "Milk Round",
+  "description": "A plain, ATS-safe CV for UK students and graduates applying to graduate schemes and internships: a line under your name gives your degree, university, classification and year, and every section opens under a heavy rule.",
+  "styleIds": [
+    "ats",
+    "modern",
+    "simple",
+    "clean",
+    "professional"
+  ]
+}
