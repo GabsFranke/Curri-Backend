@@ -1,0 +1,251 @@
+{
+  "description": "Un CV sencillo y compatible con ATS para estudiantes y recién graduados del Reino Unido que se presentan a programas para graduados y prácticas: una línea bajo tu nombre indica tu titulación, universidad, calificación y año, y cada sección se abre bajo un filete grueso.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Megan Clarke",
+        "target_job_title": "Analista de Datos Recién Graduada",
+        "email": "megan.clarke@email.co.uk",
+        "phone": "07700 900418",
+        "address": "Leeds, West Yorkshire",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/megan-clarke-data"
+          },
+          {
+            "key": "GitHub",
+            "value": "https://github.com/meganclarke"
+          }
+        ]
+      },
+      "summary": "Graduada en Economía con la máxima calificación (First) por la University of Leeds y un año de prácticas en analítica de precios. Se me da bien convertir datos desordenados en respuestas claras con SQL, Python y Power BI, y estoy acostumbrada a explicar resultados a personas que no viven entre hojas de cálculo. Busco un programa para analistas graduados en servicios financieros o en el sector público, con inicio en 2027.",
+      "experience": [
+        {
+          "job_title": "Analista de Precios (Año de Prácticas)",
+          "company_name": "Northgate Mutual Insurance",
+          "location": "Leeds",
+          "start_date": "2024-07",
+          "end_date": "2025-06",
+          "description": "Prácticas industriales de doce meses en el equipo de precios de seguros de hogar, trabajando en la fijación de precios de renovación y en las normas de prácticas de precios de la FCA.",
+          "highlights": [
+            "Reconstruí un informe semanal de seguimiento de renovaciones en SQL y Power BI y reduje el tiempo de preparación de un día a menos de una hora",
+            "Analicé 1,2 millones de presupuestos para comprobar si los precios de clientes nuevos y de renovaciones seguían alineados y presenté las conclusiones al responsable de precios",
+            "Escribí scripts de Python para limpiar datos de siniestros a nivel de código postal y eliminé 40.000 registros duplicados antes de actualizar el modelo",
+            "Dirigí las sesiones de «SQL básico» a la hora de comer para seis compañeros de operaciones"
+          ]
+        },
+        {
+          "job_title": "Auxiliar de Investigación (Prácticas de Verano)",
+          "company_name": "Leeds Business School",
+          "location": "Leeds",
+          "start_date": "2025-07",
+          "end_date": "2025-09",
+          "description": "Prácticas de verano remuneradas en apoyo de un proyecto sobre productividad regional en el norte de Inglaterra.",
+          "highlights": [
+            "Fusioné en R datos de la ONS y de Companies House de 9000 empresas en un único conjunto de datos de panel",
+            "Redacté el apéndice de datos de un documento de trabajo y elaboré sus gráficos"
+          ]
+        },
+        {
+          "job_title": "Embajadora Estudiantil",
+          "company_name": "University of Leeds",
+          "location": "Leeds",
+          "start_date": "2023-09",
+          "end_date": "2026-06",
+          "description": "Puesto remunerado en representación de la Facultad de Economía en jornadas de puertas abiertas, visitas de candidatos y actividades de divulgación en colegios.",
+          "highlights": [
+            "Dirigí visitas al campus y paneles de preguntas y respuestas para grupos de hasta 40 futuros estudiantes y familias",
+            "Impartí junto con otros compañeros un taller de «¿Qué es la economía?» a estudiantes de Year 12 en seis colegios públicos de West Yorkshire",
+            "Respondí a las preguntas de los candidatos en el chat en directo de la universidad durante el Clearing de 2024"
+          ]
+        },
+        {
+          "job_title": "Dependienta (Media Jornada)",
+          "company_name": "Morrisons",
+          "location": "Headingley, Leeds",
+          "start_date": "2022-10",
+          "end_date": "2024-06",
+          "description": "Doce horas semanales en caja y en el mostrador de atención al cliente, compaginadas con los estudios a tiempo completo.",
+          "highlights": [
+            "Gestioné devoluciones y reclamaciones en el mostrador de atención, a menudo como única empleada los domingos por la tarde",
+            "Formé a cinco nuevas incorporaciones en los procedimientos de caja y la venta de productos con restricción de edad"
+          ]
+        },
+        {
+          "job_title": "Programa Spring Insight",
+          "company_name": "Pennine Building Society",
+          "location": "Bradford",
+          "start_date": "2024-04",
+          "end_date": "2024-04",
+          "description": "Programa selectivo de una semana para estudiantes de primer y segundo curso en los equipos de riesgos, datos y atención al cliente.",
+          "highlights": [
+            "Trabajé en un equipo de cinco en un caso práctico sobre impagos hipotecarios y lo presenté al director de riesgos",
+            "Recibí una oferta de entrevista acelerada para el año de prácticas de 2024"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Leeds",
+          "degree_name": "Grado con honores (BSc)",
+          "field_of_study": "Economía",
+          "start_date": "2022-09",
+          "end_date": "2026-07",
+          "gpa": "First Class Honours",
+          "description": "Grado de cuatro años con un año de prácticas industriales. Trabajo final (78%): El efecto del tope de precios de la energía de 2022 en el gasto de los hogares de Yorkshire, con microdatos de la Encuesta de Gastos y Alimentación (LCF) de la ONS. Asignaturas destacadas: Econometría (82%), Análisis Aplicado de Datos en R (80%), Economía Pública, Economía del Comportamiento."
+        },
+        {
+          "institution_name": "Prince Henry's Grammar School, Otley",
+          "degree_name": "A levels",
+          "field_of_study": "Matemáticas A*, Economía A, Geografía A",
+          "start_date": "2020-09",
+          "end_date": "2022-07",
+          "gpa": "",
+          "description": "GCSE: 10 con notas de 9 a 7, entre ellas Matemáticas y Lengua Inglesa."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Rastreador de Alquileres de Leeds",
+          "role": "Proyecto personal",
+          "project_url": "https://meganclarke.github.io/rent-tracker",
+          "repository_url": "https://github.com/meganclarke/rent-tracker",
+          "start_date": "2025-10",
+          "end_date": "2026-03",
+          "description": "Un pequeño panel que sigue los precios de alquiler solicitados en los códigos postales de Leeds a partir de datos públicos de anuncios.",
+          "technologies_used": [
+            "Python",
+            "pandas",
+            "SQLite",
+            "Plotly",
+            "GitHub Actions"
+          ],
+          "highlights": [
+            "Programé una tarea semanal en Python que recopila, limpia y almacena unos 3000 anuncios en SQLite",
+            "Utilizado por el equipo de vivienda del sindicato de estudiantes de la Universidad de Leeds en su guía de alquiler estudiantil de 2026"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Muy sólida en SQL y Python para limpiar y analizar grandes conjuntos de datos, y en convertir los resultados en informes breves y paneles.",
+        "categorized": [
+          {
+            "category_name": "Datos y análisis",
+            "skill_list": [
+              "SQL",
+              "Python (pandas, scikit-learn)",
+              "R",
+              "Excel (Power Query, pivot tables)",
+              "Stata"
+            ]
+          },
+          {
+            "category_name": "Informes",
+            "skill_list": [
+              "Power BI",
+              "Tableau",
+              "Plotly",
+              "Informes escritos claros para lectores no técnicos"
+            ]
+          },
+          {
+            "category_name": "Formas de trabajo",
+            "skill_list": [
+              "Git y GitHub",
+              "Sprints ágiles",
+              "Presentaciones a partes interesadas",
+              "Enseñanza entre iguales"
+            ]
+          },
+          {
+            "category_name": "Idiomas",
+            "skill_list": [
+              "Inglés (nativo)",
+              "Español (B1)",
+              "Lengua de signos británica (nivel 1)"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Microsoft Certified: Power BI Data Analyst Associate (PL-300)",
+          "issuing_organization": "Microsoft",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2025-03",
+          "expiration_date": "2027-03"
+        },
+        {
+          "name": "Certificado Profesional de Análisis de Datos de Google",
+          "issuing_organization": "Google via Coursera",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-01",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Premio al Mejor Trabajo Final de la Facultad de Economía",
+          "awarding_body": "University of Leeds",
+          "date_awarded": "2026-07",
+          "description": "Concedido al trabajo final con la nota más alta de la promoción de 2026."
+        },
+        {
+          "name": "Estudiante en Prácticas del Año (subcampeona)",
+          "awarding_body": "Leeds University Business School",
+          "date_awarded": "2025-11",
+          "description": ""
+        }
+      ],
+      "publications": [
+        {
+          "title": "¿Quién paga cuando se mueve el tope? Facturas de energía y gasto de los hogares en Yorkshire",
+          "publisher_or_conference": "Leeds Student Economics Review, número 9",
+          "publication_date": "2026-05",
+          "url": "https://lser.example.org/issue-9/clarke",
+          "description": "Una versión abreviada del trabajo final, escrita para un público estudiantil."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Leeds University Union Economics Society",
+          "role": "Tesorera",
+          "cause": "Asociación estudiantil",
+          "start_date": "2025-09",
+          "end_date": "2026-06",
+          "description": "Gestioné un presupuesto de 14.000 libras para una asociación de 400 miembros.",
+          "highlights": [
+            "Conseguí 3500 libras de patrocinio de dos empleadores de graduados para la semana de empleo",
+            "Pasé la contabilidad de la asociación de recibos en papel a una hoja de cálculo compartida que se audita cada trimestre"
+          ]
+        },
+        {
+          "organization_name": "Leeds Food Aid Network",
+          "role": "Voluntaria, Datos y Logística",
+          "cause": "Pobreza alimentaria",
+          "start_date": "2023-01",
+          "end_date": "2024-06",
+          "description": "Llevé el registro de existencias de un banco de alimentos semanal y ayudé a planificar las rutas de recogida.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglés",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Español",
+          "proficiency": "Intermedio (B1)"
+        },
+        {
+          "language_name": "Lengua de signos británica",
+          "proficiency": "Nivel 1"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,255 @@
+{
+  "description": "Un currículum sencillo y compatible con ATS para directores de proyectos y programas que se presentan en Australia: una columna en Source Sans Pro, donde el título, la empresa y las fechas de cada puesto van sobre una franja tintada, para que un reclutador pueda recorrer toda tu carrera de arriba abajo en segundos.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Meera Raghavan",
+        "target_job_title": "Directora de Proyectos Sénior, Infraestructura de Transporte",
+        "email": "meera.raghavan@email.com",
+        "phone": "0412 555 386",
+        "address": "Brisbane, QLD",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/meera-raghavan-cppm"
+          }
+        ]
+      },
+      "summary": "Directora de Proyectos con Certified Practising Project Manager (AIPM) y 13 años de experiencia ejecutando obras viales, ferroviarias y civiles para clientes de Queensland y Nueva Gales del Sur. Actualmente dirige la mejora de una vía de autobuses de 240 millones de dólares para un contratista de primer nivel, y responde de los resultados en costes, plazos, seguridad y grupos de interés. Conocida por devolver a la línea base paquetes con problemas, generar confianza con ayuntamientos y grupos comunitarios y presentar informes claros y honestos a los consejos de los clientes.",
+      "experience": [
+        {
+          "job_title": "Directora de Proyectos Sénior",
+          "company_name": "Bayline Civil Group",
+          "location": "Brisbane, QLD",
+          "start_date": "2021-03",
+          "end_date": "present",
+          "description": "Dirijo la ejecución de la ampliación de una vía de autobuses y la mejora de sus estaciones, de 240 millones de dólares, bajo un contrato de alianza con el departamento estatal de transporte; equipo de 38 ingenieros, planificadores y responsables de obra.",
+          "highlights": [
+            "Recuperé un retraso de 14 semanas en el calendario hasta dejarlo en 3 semanas en nueve meses, al reordenar las ocupaciones nocturnas y dividir el paquete de estructuras.",
+            "Mantuve el coste previsto a menos de un 1,8% del presupuesto aprobado en 22 modificaciones por valor de 31 millones de dólares.",
+            "Introduje una revisión semanal integrada de riesgos y programa que se adoptó en otros tres proyectos de la empresa.",
+            "Gestioné la relación con dos ayuntamientos, un operador ferroviario y 600 residentes afectados, sin ninguna queja formal elevada al cliente en 2024.",
+            "Presido el grupo mensual de control del proyecto con el director de programa del cliente, informando de costes, plazos, riesgos y seguridad frente a la línea base.",
+            "Dirigí la contratación de paquetes de subcontratación por 85 millones de dólares, con un primer objetivo de participación de empresas indígenas locales del 4%, que ya está en el 5,2%."
+          ]
+        },
+        {
+          "job_title": "Directora de Proyectos",
+          "company_name": "Harbourside Infrastructure",
+          "location": "Sydney, NSW",
+          "start_date": "2017-06",
+          "end_date": "2021-02",
+          "description": "Gestioné paquetes de enlaces de autopista y carreteras locales de entre 25 y 90 millones de dólares bajo contratos de diseño y construcción.",
+          "highlights": [
+            "Entregué la mejora del enlace de Kingsgrove, de 90 millones de dólares, dos meses antes de lo previsto y 2,4 millones por debajo del presupuesto.",
+            "Negocié un enfoque de riesgo compartido ante condiciones latentes del terreno que evitó una reclamación de 6 millones de dólares.",
+            "Mentoricé a cuatro ingenieros de proyecto, dos de los cuales ya dirigen sus propios paquetes.",
+            "Presenté cada mes informes de costes y plazos al grupo de control del proyecto del cliente para cinco paquetes simultáneos.",
+            "Logré cero accidentes con baja en 410.000 horas trabajadas en el paquete del enlace."
+          ]
+        },
+        {
+          "job_title": "Ingeniera de Proyecto",
+          "company_name": "Harbourside Infrastructure",
+          "location": "Sydney, NSW",
+          "start_date": "2014-01",
+          "end_date": "2017-05",
+          "description": "Ingeniería de obra y de contratos para obras de puentes y drenaje en la mejora de una autovía regional.",
+          "highlights": [
+            "Fui responsable del registro de subcontratos y de las certificaciones de avance de 12 subcontratistas.",
+            "Redacté el plan de calidad y los planes de inspección y ensayo de tres estructuras de puentes.",
+            "Coordiné las fases de tráfico y las licencias de ocupación de vía con Transport for NSW durante 60 turnos de noche.",
+            "Preparé los informes de coste final y de previsión que se usaban en las revisiones comerciales mensuales."
+          ]
+        },
+        {
+          "job_title": "Ingeniera Civil en Programa para Graduados",
+          "company_name": "Meridian Consulting Engineers",
+          "location": "Brisbane, QLD",
+          "start_date": "2012-02",
+          "end_date": "2013-12",
+          "description": "Rotaciones en diseño de carreteras, aguas pluviales y apoyo a la construcción.",
+          "highlights": [
+            "Elaboré diseños de drenaje para dos urbanizaciones municipales con 12d Model.",
+            "Apoyé a los equipos de obra con comprobaciones de replanteo, mediciones y registros de obra terminada en una duplicación de carretera de 40 millones de dólares."
+          ]
+        },
+        {
+          "job_title": "Estudiante en Prácticas de Verano, Ingeniería Civil",
+          "company_name": "Brisbane City Council",
+          "location": "Brisbane, QLD",
+          "start_date": "2010-11",
+          "end_date": "2011-02",
+          "description": "Prácticas de verano en el equipo de planificación y ejecución de transporte.",
+          "highlights": [
+            "Recopilé aforos de tráfico y preparé informes de intersecciones para tres propuestas de mejora."
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Queensland University of Technology",
+          "degree_name": "Máster en Gestión de Proyectos",
+          "field_of_study": "Ejecución de Infraestructuras",
+          "start_date": "2016",
+          "end_date": "2018",
+          "gpa": "GPA 6.4 / 7",
+          "description": "Proyecto final sobre la participación temprana del contratista en las alianzas de transporte australianas."
+        },
+        {
+          "institution_name": "TAFE Queensland",
+          "degree_name": "Diploma en Seguridad y Salud en el Trabajo",
+          "field_of_study": "",
+          "start_date": "",
+          "end_date": "2015",
+          "gpa": "",
+          "description": "Cursado a tiempo parcial mientras trabajaba como ingeniera de proyecto."
+        },
+        {
+          "institution_name": "The University of Queensland",
+          "degree_name": "Grado en Ingeniería con honores",
+          "field_of_study": "Ingeniería Civil",
+          "start_date": "2008",
+          "end_date": "2011",
+          "gpa": "Second Class Honours, Division A",
+          "description": "Tesis sobre la planificación de la rehabilitación de firmes para ayuntamientos regionales; proyecto de diseño de último curso sobre la sustitución de un puente rural."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Despliegue de Informes de Avance Digitales",
+          "role": "Patrocinadora y responsable de producto",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Sustituí los informes mensuales basados en hojas de cálculo por un panel de Power BI alimentado por los sistemas de costes y de programa.",
+          "technologies_used": [
+            "Power BI",
+            "Primavera P6",
+            "Aconex"
+          ],
+          "highlights": [
+            "Reduje el esfuerzo de los informes mensuales de cuatro días a uno en todo el equipo del proyecto."
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Líder de ejecución de grandes proyectos de transporte y obra civil, con soltura en los modelos de alianza, ECI y diseño y construcción.",
+        "categorized": [
+          {
+            "category_name": "Ejecución",
+            "skill_list": [
+              "Ciclo de vida del proyecto",
+              "Control de costes y plazos",
+              "Gestión de riesgos",
+              "Administración de contratos (AS 4000, AS 4902)",
+              "Contratación por alianza y ECI"
+            ]
+          },
+          {
+            "category_name": "Liderazgo",
+            "skill_list": [
+              "Gestión de grupos de interés",
+              "Relación con la comunidad",
+              "Liderazgo de equipos",
+              "Informes al cliente"
+            ]
+          },
+          {
+            "category_name": "Gestión comercial",
+            "skill_list": [
+              "Gestión presupuestaria",
+              "Modificaciones y reclamaciones",
+              "Valor ganado",
+              "Contratación de subcontratos",
+              "Previsión"
+            ]
+          },
+          {
+            "category_name": "Herramientas",
+            "skill_list": [
+              "Primavera P6",
+              "MS Project",
+              "Aconex",
+              "Power BI",
+              "SAP"
+            ]
+          },
+          {
+            "category_name": "Seguridad y calidad",
+            "skill_list": [
+              "Planes de gestión de seguridad y salud",
+              "Sistemas de calidad ISO 9001",
+              "Gestión del tráfico"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Certified Practising Project Manager (CPPM)",
+          "issuing_organization": "Australian Institute of Project Management",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-08",
+          "expiration_date": ""
+        },
+        {
+          "name": "PRINCE2 Practitioner",
+          "issuing_organization": "PeopleCert",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2016-04",
+          "expiration_date": ""
+        },
+        {
+          "name": "Inducción de Construcción (White Card)",
+          "issuing_organization": "WorkSafe Queensland",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2012-02",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Directora de Proyectos del Año, Queensland",
+          "awarding_body": "Australian Institute of Project Management",
+          "date_awarded": "2024-10",
+          "description": "Por la recuperación del programa de ampliación de la vía de autobuses."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Recuperar un programa atrasado: lecciones de una alianza de vías de autobuses",
+          "publisher_or_conference": "Congreso Nacional del AIPM",
+          "publication_date": "2024-09",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Engineers Australia Women in Engineering",
+          "role": "Mentora",
+          "cause": "Diversidad en la ingeniería",
+          "start_date": "2019",
+          "end_date": "present",
+          "description": "Mentorizo cada año a dos ingenieras civiles al inicio de su carrera.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglés",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Tamil",
+          "proficiency": "Conversacional"
+        }
+      ]
+    }
+  }
+}

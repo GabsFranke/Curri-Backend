@@ -1,0 +1,15 @@
+<header class="cv-section entete">
+  <div class="entete-top">
+    <div class="ident">
+      <h1 class="nom">{{about_me.full_name}}</h1>
+      <ul class="coord">
+        {{#if about_me.phone}}<li class="coord-item">{{about_me.phone}}</li>{{/if}}
+        {{#if about_me.email}}<li class="coord-item"><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></li>{{/if}}
+        {{#if about_me.address}}<li class="coord-item">{{about_me.address}}</li>{{/if}}
+        {{#each about_me.links as |link|}}<li class="coord-item"><span class="coord-key">{{link.key}}</span><a href="{{link.value}}">{{link.value}}</a></li>{{/each}}
+      </ul>
+    </div>
+    <img class="portrait" src="{{about_me.photo}}" alt="">
+  </div>
+  {{#if about_me.target_job_title}}<p class="titre-poste">{{about_me.target_job_title}}</p>{{/if}}
+</header>

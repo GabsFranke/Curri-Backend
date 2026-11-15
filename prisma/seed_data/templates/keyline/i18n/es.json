@@ -1,0 +1,236 @@
+{
+  "description": "Un currículum sencillo y compatible con ATS en el formato combinado canadiense, para contables y otros profesionales que se presentan a través de portales en línea: tu resumen y tus habilidades clave van en un panel tintado bajo tu nombre, y cada línea de la página arranca en el mismo borde izquierdo.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Joaquin Dela Cruz, CPA",
+        "target_job_title": "Contador Sénior, Informes Financieros",
+        "email": "joaquin.delacruz@email.com",
+        "phone": "+1 403 555 0186",
+        "address": "Calgary, AB",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/joaquin-delacruz-cpa"
+          }
+        ]
+      },
+      "summary": "Contador público certificado (CPA) con nueve años de experiencia en informes financieros y auditoría, tres de ellos en Canadá. Dirige el cierre mensual y la elaboración de informes NIIF de un grupo mediano de servicios energéticos, y aporta formación en auditoría de una de las Big Four en una firma miembro en el extranjero. Conocido por acortar los ciclos de cierre, depurar las conciliaciones y explicar las cifras con claridad a los responsables de operaciones.",
+      "experience": [
+        {
+          "job_title": "Contador Sénior, Informes Financieros",
+          "company_name": "Ridgeback Energy Services Ltd.",
+          "location": "Calgary, AB",
+          "start_date": "2023-04",
+          "end_date": "present",
+          "description": "Responsable del cierre mensual y de los informes trimestrales NIIF de cuatro entidades operativas con unos ingresos combinados de 310 millones de dólares.",
+          "highlights": [
+            "Reduje el cierre mensual de 9 a 6 días hábiles al reconstruir el calendario de cierre y automatizar 40 asientos recurrentes",
+            "Preparé los estados financieros consolidados y las notas para la auditoría anual, que se cerró sin ajustes dos años seguidos",
+            "Dirigí la revisión de la NIIF 16 de 120 arrendamientos de equipos e inmuebles",
+            "Creé los comentarios trimestrales de variaciones que hoy presenta el director financiero al consejo",
+            "Introduje revisiones de conciliaciones del balance en BlackLine, con lo que la firma a tiempo pasó del 70% al 98%",
+            "Acompaño a dos contadores de plantilla en sus módulos del CPA PEP"
+          ]
+        },
+        {
+          "job_title": "Contador de Plantilla",
+          "company_name": "Prairie Ag Cooperative",
+          "location": "Red Deer, AB",
+          "start_date": "2021-09",
+          "end_date": "2023-03",
+          "description": "Primer puesto en Canadá: contabilidad general, conciliaciones y declaraciones del GST para una cooperativa de suministros agrícolas.",
+          "highlights": [
+            "Regularicé un atraso de 14 meses de saldos intercompañía sin conciliar por valor de 2,1 millones de dólares",
+            "Presenté las declaraciones mensuales de GST/HST y apoyé la primera revisión de la CRA sin ninguna reliquidación",
+            "Creé un modelo de costes de inventario en Excel y Power Query que adoptaron las seis sucursales",
+            "Preparé los papeles de trabajo de cierre de ejercicio para los auditores externos, con lo que redujeron sus peticiones a la mitad",
+            "Formé a los responsables de sucursal en las normas de codificación de órdenes de compra y gastos"
+          ]
+        },
+        {
+          "job_title": "Auditor Sénior (equivalente a Asociado Sénior, Aseguramiento)",
+          "company_name": "Overseas member firm of a Big Four network",
+          "location": "Manila, Philippines",
+          "start_date": "2019-01",
+          "end_date": "2021-06",
+          "description": "Auditorías legales y de informes de grupo bajo NIIF para clientes industriales, minoristas y energéticos.",
+          "highlights": [
+            "Dirigí el trabajo de campo de equipos de auditoría de hasta seis personas en clientes con ingresos de hasta 800 millones de dólares",
+            "Probé los controles internos sobre ingresos e inventario de dos filiales cotizadas en EE. UU. (SOX 404)",
+            "Dirigí la auditoría del primer año de un cliente energético regional, incluida la revisión de los saldos de apertura",
+            "Redacté cartas de recomendaciones a la dirección que llevaron a tres clientes a rediseñar sus procedimientos de recuento de inventario",
+            "Revisé el trabajo de los asociados y formé a los nuevos empleados en el software de auditoría de la firma"
+          ]
+        },
+        {
+          "job_title": "Auditor Asociado (equivalente a Contador de Plantilla, Aseguramiento)",
+          "company_name": "Overseas member firm of a Big Four network",
+          "location": "Manila, Philippines",
+          "start_date": "2016-06",
+          "end_date": "2018-12",
+          "description": "Pruebas sustantivas y papeles de trabajo de auditorías de cierre de ejercicio de empresas privadas y cotizadas.",
+          "highlights": [
+            "Probé ingresos, cuentas por cobrar e inmovilizado de clientes de bienes de consumo y servicios públicos",
+            "Preparé confirmaciones de bancos, deuda y cuentas por cobrar de hasta 30 entidades en cada temporada alta",
+            "Documenté recorridos de proceso de los ciclos de ingresos y nóminas",
+            "Ascendido a sénior un año antes de lo habitual"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "CPA Western School of Business",
+          "degree_name": "Contador Profesional Certificado (CPA)",
+          "field_of_study": "Programa de Formación Profesional",
+          "start_date": "2021-09",
+          "end_date": "2023-11",
+          "gpa": "",
+          "description": "Módulos básicos y optativos de información financiera y aseguramiento, y después el Common Final Examination. Admitido en CPA Alberta en 2024 tras una evaluación de credenciales de la formación y la experiencia en el extranjero."
+        },
+        {
+          "institution_name": "Bow Valley College",
+          "degree_name": "Certificado",
+          "field_of_study": "Contabilidad y Nóminas Canadienses para Profesionales Formados en el Extranjero",
+          "start_date": "2021-01",
+          "end_date": "2021-08",
+          "gpa": "",
+          "description": "Programa puente sobre fiscalidad canadiense, nóminas, ASPE y práctica laboral, con unas prácticas de diez semanas en una firma de práctica pública."
+        },
+        {
+          "institution_name": "University of Santo Tomas",
+          "degree_name": "Grado",
+          "field_of_study": "Contabilidad",
+          "start_date": "2011-06",
+          "end_date": "2015-04",
+          "gpa": "",
+          "description": "Evaluado por World Education Services como equivalente a un grado canadiense de cuatro años."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Automatización del cierre con Excel y Power BI",
+          "role": "Responsable del proyecto",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2024-01",
+          "end_date": "2024-06",
+          "description": "Sustituí los calendarios manuales de devengos y gastos anticipados por libros de Excel vinculados y un panel de cierre en Power BI.",
+          "technologies_used": [
+            "Excel",
+            "Power Query",
+            "Power BI",
+            "Sage Intacct"
+          ],
+          "highlights": [
+            "Ahorro de unas 30 horas mensuales de trabajo manual"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Con gran dominio de los informes NIIF y de los procesos de cierre, y con experiencia práctica en auditoría desde ambos lados de la mesa.",
+        "categorized": [
+          {
+            "category_name": "Informes y normas",
+            "skill_list": [
+              "IFRS",
+              "ASPE",
+              "Consolidación",
+              "Cierre mensual",
+              "Conciliaciones de cuentas",
+              "Apoyo a auditoría"
+            ]
+          },
+          {
+            "category_name": "Impuestos y cumplimiento",
+            "skill_list": [
+              "Declaraciones GST/HST",
+              "Apoyo al T2",
+              "Controles internos",
+              "Pruebas SOX 404"
+            ]
+          },
+          {
+            "category_name": "Sistemas",
+            "skill_list": [
+              "Sage Intacct",
+              "SAP S/4HANA",
+              "Excel (Power Query, XLOOKUP)",
+              "Power BI",
+              "CaseWare"
+            ]
+          },
+          {
+            "category_name": "Análisis",
+            "skill_list": [
+              "Análisis de variaciones",
+              "Apoyo a presupuestos y previsiones",
+              "Modelización de flujos de caja",
+              "Informes de gestión"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Contador Profesional Certificado (CPA)",
+          "issuing_organization": "CPA Alberta",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-02",
+          "expiration_date": ""
+        },
+        {
+          "name": "Contador Público Certificado (Filipinas)",
+          "issuing_organization": "Professional Regulation Commission",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2015-10",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Premio al Equipo de Finanzas",
+          "awarding_body": "Ridgeback Energy Services Ltd.",
+          "date_awarded": "2024-12",
+          "description": "Por el cierre más corto y una primera auditoría limpia."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Lo que deben saber los contadores recién llegados sobre su primer cierre canadiense",
+          "publisher_or_conference": "Blog para miembros de CPA Alberta",
+          "publication_date": "2025-03",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Community Volunteer Income Tax Program",
+          "role": "Preparador de Impuestos Voluntario",
+          "cause": "Educación financiera",
+          "start_date": "2022-02",
+          "end_date": "present",
+          "description": "Prepara declaraciones de la renta gratuitas para hogares recién llegados y de bajos ingresos cada primavera, unas 40 por temporada.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglés",
+          "proficiency": "Fluido"
+        },
+        {
+          "language_name": "Filipino (tagalo)",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Francés",
+          "proficiency": "Básico"
+        }
+      ]
+    }
+  }
+}

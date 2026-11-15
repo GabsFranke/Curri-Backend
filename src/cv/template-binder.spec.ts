@@ -202,6 +202,18 @@ describe('bindTemplateSource', () => {
       expect(bindTemplateSource(join)).toBe(join);
     });
 
+    it('leaves cvText as plain text, with no path and no wrapper', () => {
+      const word = '<h2>{{cvText "contact"}}</h2>';
+      expect(bindTemplateSource(word)).toBe(word);
+      expect(
+        bindTemplateSource(
+          '<i>{{formatDate a}} {{cvText "to"}} {{formatDate b}}</i>',
+        ),
+      ).toBe(
+        '<i><span data-editable data-path="a">{{formatDate a}}</span> {{cvText "to"}} <span data-editable data-path="b">{{formatDate b}}</span></i>',
+      );
+    });
+
     it('works out paths through nested loops without block params', () => {
       expect(
         bindTemplateSource(

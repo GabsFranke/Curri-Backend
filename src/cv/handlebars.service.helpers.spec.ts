@@ -147,3 +147,94 @@ describe('HandlebarsService - formatDate and ifHasTechnicalSkills helpers', () =
     });
   });
 });
+
+describe('HandlebarsService - the CV language', () => {
+  const service = new HandlebarsService();
+  const withLanguage = (
+    template: string,
+    language: unknown,
+    data: Record<string, unknown> = {},
+  ) => service.compile(template, { ...data, cv_language: language });
+  const dates = (language: unknown, start: string, end?: string) =>
+    withLanguage('{{formatDate start end}}', language, { start, end });
+
+  describe('formatDate', () => {
+    it.each([[null], [undefined], ['en'], ['xx'], [42]])(
+      'keeps the English output for the language %p',
+      (language) => {
+        expect(dates(language, '2023-06')).toBe('June 2023');
+        expect(dates(language, '2023')).toBe('2023');
+        expect(dates(language, '2020-01', 'present')).toBe(
+          'January 2020 - Present',
+        );
+      },
+    );
+
+    it.each([
+      ['es', 'junio de 2023'],
+      ['de', 'Juni 2023'],
+      ['fr', 'juin 2023'],
+      ['pt', 'junho de 2023'],
+      ['it', 'giugno 2023'],
+    ])('prints a month in %s', (language, expected) => {
+      expect(dates(language, '2023-06')).toBe(expected);
+    });
+
+    it('prints a year alone as the year', () => {
+      expect(dates('es', '2023')).toBe('2023');
+    });
+
+    it('leaves an unparseable string as it is', () => {
+      expect(dates('es', 'not a date')).toBe('not a date');
+    });
+
+    it.each([
+      ['es', 'Actualidad'],
+      ['pt', 'Atual'],
+      ['fr', "Aujourd'hui"],
+      ['de', 'Heute'],
+      ['it', 'Oggi'],
+      ['en', 'Present'],
+    ])('prints present in %s as %s, whatever its case', (language, word) => {
+      expect(dates(language, 'present')).toBe(word);
+      expect(dates(language, 'PRESENT')).toBe(word);
+    });
+
+    it('prints a range in the language with a plain hyphen', () => {
+      expect(dates('es', '2020-01', 'present')).toBe(
+        'enero de 2020 - Actualidad',
+      );
+      expect(dates('de', '2020-01', '2021-03')).toBe('Januar 2020 - März 2021');
+    });
+
+    it('reads the language inside a loop, from the root of the data', () => {
+      expect(
+        withLanguage('{{#each jobs}}{{formatDate start}}{{/each}}', 'es', {
+          jobs: [{ start: '2023-06' }],
+        }),
+      ).toBe('junio de 2023');
+    });
+  });
+
+  describe('cvText', () => {
+    it.each([
+      ['es', 'a', 'Actualidad', 'Contacto'],
+      ['pt', 'a', 'Atual', 'Contato'],
+      ['fr', 'à', "Aujourd'hui", 'Contact'],
+      ['de', 'bis', 'Heute', 'Kontakt'],
+      ['it', 'a', 'Oggi', 'Contatti'],
+      ['en', 'to', 'Present', 'Contact'],
+      [null, 'to', 'Present', 'Contact'],
+      ['xx', 'to', 'Present', 'Contact'],
+    ])('prints the words in %p', (language, to, present, contact) => {
+      expect(withLanguage('{{cvText "to"}}', language)).toBe(to);
+      expect(withLanguage('{{cvText "present"}}', language)).toBe(present);
+      expect(withLanguage('{{cvText "contact"}}', language)).toBe(contact);
+    });
+
+    it('prints nothing for a key it does not have', () => {
+      expect(withLanguage('[{{cvText "nope"}}]', 'es')).toBe('[]');
+      expect(withLanguage('[{{cvText "constructor"}}]', 'es')).toBe('[]');
+    });
+  });
+});

@@ -1,0 +1,234 @@
+{
+  "description": "Per dirigenti, C-suite e candidati a consigli di amministrazione: un CV serif sobrio la cui prima pagina presenta profilo e competenze chiave accanto a un indice tinto di ogni ruolo ricoperto, così chi legge vede tutta la carriera a colpo d'occhio prima dei dettagli.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Helen Marsh",
+        "target_job_title": "Chief Operating Officer",
+        "email": "helen.marsh@email.com",
+        "phone": "+44 7700 900418",
+        "address": "Manchester, United Kingdom",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/helen-marsh-coo"
+          }
+        ]
+      },
+      "summary": "Chief operating officer con 24 anni nei trasporti e nei servizi di pubblica utilità, oggi alla guida delle operations di un gruppo regionale di treni e autobus del FTSE 250 con 6.800 dipendenti. Ho guidato due risanamenti, un'integrazione dopo una fusione e un rinnovo della flotta da 410 milioni di £, e siedo nel consiglio di un'associazione per l'edilizia abitativa. Nota per numeri chiari, team solidi e consigli di amministrazione mai colti di sorpresa.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Chief Operating Officer",
+          "company_name": "Northway Transport Group plc",
+          "location": "Manchester",
+          "start_date": "2020-03-02",
+          "end_date": "Present",
+          "description": "Operatore di treni e autobus del FTSE 250, ricavi di 1,3 miliardi di £, 6.800 dipendenti nel North West e nello Yorkshire. Riporta all'amministratore delegato; membro del comitato esecutivo.",
+          "highlights": [
+            "Ho portato la puntualità dall'84% al 91% in tre anni ricostruendo orari e turni dei depositi",
+            "Ho guidato il rinnovo della flotta di autobus elettrici da 410 milioni di £ in tempo e con 18 milioni di £ sotto budget",
+            "Ho ridotto di un terzo i giorni di lavoro persi per malattia con un nuovo servizio di medicina del lavoro",
+            "Presento ogni trimestre al consiglio e al suo comitato per la sicurezza la relazione su operations e sicurezza"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Amministratore delegato, divisione autobus",
+          "company_name": "Northway Transport Group plc",
+          "location": "Leeds",
+          "start_date": "2016-01-04",
+          "end_date": "2020-02-28",
+          "description": "Divisione da 520 milioni di £ di ricavi e 3.900 dipendenti, gestita come centro di profitto autonomo.",
+          "highlights": [
+            "Ho riportato la divisione in utile in 18 mesi, da una perdita di 14 milioni di £ a un utile operativo di 22 milioni di £",
+            "Ho integrato due operatori acquisiti, chiudendo quattro depositi senza un solo giorno di sciopero",
+            "Ho aperto la prima accademia di apprendistato del gruppo, che oggi forma 120 conducenti e tecnici l'anno",
+            "Ho rinegoziato undici contratti in gara con enti locali, aggiungendo 9 milioni di £ l'anno di margine"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Direttore delle operations",
+          "company_name": "Pennine Water Services",
+          "location": "Bradford",
+          "start_date": "2010-06-01",
+          "end_date": "2015-12-18",
+          "description": "Società regionale di acqua e acque reflue che serve 1,9 milioni di clienti.",
+          "highlights": [
+            "Ho guidato le operazioni sul campo, 1.200 dipendenti e un budget annuo di 160 milioni di £",
+            "Ho portato le perdite al livello più basso mai registrato e raggiunto ogni obiettivo Ofwat per cinque anni",
+            "Ho portato 400 addetti sul campo alla pianificazione mobile degli interventi, aumentando del 22% gli interventi per turno",
+            "Ho presieduto il team di risposta agli incidenti durante le inondazioni del Calder del 2014, garantendo l'erogazione a ogni ospedale",
+            "Ho portato i reclami dei clienti dal peggior quartile del settore al migliore in quattro anni"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Responsabile delle prestazioni di rete",
+          "company_name": "Pennine Water Services",
+          "location": "Bradford",
+          "start_date": "2005-09-05",
+          "end_date": "2010-05-28",
+          "description": "Operations di rete per 7.000 km di condotte nel West Yorkshire.",
+          "highlights": [
+            "Ho creato la prima sala di controllo della rete dell'azienda, riducendo del 40% i tempi di risposta alle rotture",
+            "Ho introdotto la gestione della pressione in 60 zone, risparmiando 18 milioni di litri al giorno",
+            "Ho portato il team perdite da 12 a 45 persone e formato i suoi primi analisti di rete"
+          ]
+        },
+        {
+          "id": "exp-5",
+          "job_title": "Da ingegnere neolaureata ad Area Manager",
+          "company_name": "Midland Power Networks",
+          "location": "Nottingham",
+          "start_date": "2001-09-03",
+          "end_date": "2005-08-26",
+          "description": "Rete regionale di distribuzione elettrica, graduate scheme.",
+          "highlights": [
+            "Sono passata da ingegnere neolaureata ad area manager per 240.000 clienti in quattro anni",
+            "Ho realizzato come project engineer un programma di ammodernamento di sottostazioni da 12 milioni di £",
+            "Ho guidato la risposta dell'area alle tempeste invernali del 2004, riattivando la corrente a 30.000 abitazioni in 48 ore"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Manchester Business School",
+          "degree_name": "Executive MBA",
+          "field_of_study": "Strategia e leadership",
+          "start_date": "2012-09-01",
+          "end_date": "2014-07-01",
+          "gpa": "Distinction",
+          "description": "Tesi sulla gestione di servizi critici per la sicurezza durante i cambiamenti organizzativi."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "University of Sheffield",
+          "degree_name": "Laurea Magistrale (MEng)",
+          "field_of_study": "Ingegneria civile",
+          "start_date": "1997-09-01",
+          "end_date": "2001-06-01",
+          "gpa": "First Class Honours",
+          "description": "Anno in azienda presso una società idrica regionale; premio per il miglior progetto di progettazione dell'ultimo anno."
+        },
+        {
+          "id": "edu-3",
+          "institution_name": "Institute of Directors",
+          "degree_name": "Diploma in Direzione aziendale",
+          "field_of_study": "Governance del consiglio di amministrazione",
+          "start_date": "2021-01-11",
+          "end_date": "2022-06-30",
+          "description": "Strategia del consiglio, finanza per i dirigenti e ruolo del presidente; ha portato alla qualifica di Chartered Director."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Programma flotta a zero emissioni",
+          "role": "Sponsor esecutiva",
+          "start_date": "2021-01-04",
+          "end_date": "2024-06-28",
+          "description": "Sostituzione di 640 autobus diesel con veicoli elettrici e conversione di nove depositi, in parte finanziata dal Department for Transport.",
+          "technologies_used": [
+            "Autobus elettrici a batteria",
+            "Ricarica nei depositi",
+            "Connessione alla rete"
+          ],
+          "highlights": [
+            "Ho ottenuto 96 milioni di £ di finanziamenti pubblici con l'autorità combinata"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Responsabile di operations e trasformazione per aziende regolamentate e ricche di asset.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Leadership",
+            "skill_list": [
+              "Responsabilità del conto economico",
+              "Risanamento",
+              "Integrazione post M&A",
+              "Relazioni sindacali"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Governance",
+            "skill_list": [
+              "Reporting al consiglio",
+              "Garanzia della sicurezza",
+              "Rapporti con le autorità di regolazione",
+              "Rischio"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Operations",
+            "skill_list": [
+              "Programmi di investimento",
+              "Flotta e asset",
+              "Pianificazione della forza lavoro"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Chartered Director",
+          "issuing_organization": "Institute of Directors",
+          "credential_id": "CDir 20417",
+          "date_obtained": "2022-11-15"
+        },
+        {
+          "id": "cert-2",
+          "name": "Chartered Engineer (CEng)",
+          "issuing_organization": "Institution of Civil Engineers",
+          "date_obtained": "2006-04-10"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Leader dei trasporti dell'anno",
+          "awarding_body": "UK Bus Awards",
+          "date_awarded": "2023-11-21"
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Cosa dovrebbero chiedere i consigli di amministrazione sulla cultura della sicurezza",
+          "publisher_or_conference": "Director magazine",
+          "publication_date": "2024-03-01"
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Irwell Valley Homes",
+          "role": "Consigliere non esecutivo e presidente del comitato audit e rischi",
+          "cause": "Edilizia sociale",
+          "start_date": "2021-07-01",
+          "end_date": "Present",
+          "description": "Consiglio di un'associazione per l'edilizia abitativa con 9.000 alloggi; presidente del comitato audit e rischi dal 2023."
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Inglese",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Francese",
+          "proficiency": "Competenza professionale"
+        }
+      ]
+    }
+  }
+}

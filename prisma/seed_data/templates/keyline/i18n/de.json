@@ -1,0 +1,236 @@
+{
+  "description": "Ein schlichter, ATS-sicherer Lebenslauf im kanadischen Kombinationsformat, für Buchhalterinnen, Buchhalter und andere Fachleute, die sich über Online-Portale bewerben: Zusammenfassung und Kernkompetenzen stehen in einem getönten Feld unter deinem Namen, und jede Zeile der Seite beginnt an derselben linken Kante.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Joaquin Dela Cruz, CPA",
+        "target_job_title": "Senior Accountant, Finanzberichterstattung",
+        "email": "joaquin.delacruz@email.com",
+        "phone": "+1 403 555 0186",
+        "address": "Calgary, AB",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/joaquin-delacruz-cpa"
+          }
+        ]
+      },
+      "summary": "CPA mit neun Jahren Erfahrung in Finanzberichterstattung und Wirtschaftsprüfung, drei davon in Kanada. Leitet den Monatsabschluss und die IFRS-Berichterstattung einer mittelgroßen Gruppe für Energiedienstleistungen und bringt die Prüfungsausbildung einer Big-Four-Gesellschaft aus einem überseeischen Mitgliedsunternehmen mit. Bekannt dafür, Abschlusszyklen zu verkürzen, Abstimmungen aufzuräumen und Betriebsleitern die Zahlen verständlich zu erklären.",
+      "experience": [
+        {
+          "job_title": "Senior Accountant, Finanzberichterstattung",
+          "company_name": "Ridgeback Energy Services Ltd.",
+          "location": "Calgary, AB",
+          "start_date": "2023-04",
+          "end_date": "present",
+          "description": "Verantwortet den Monatsabschluss und die quartalsweise IFRS-Berichterstattung für vier operative Gesellschaften mit einem Gesamtumsatz von 310 Mio. $.",
+          "highlights": [
+            "Den Monatsabschluss von 9 auf 6 Arbeitstage verkürzt, indem ich den Abschlusskalender neu aufgebaut und 40 wiederkehrende Buchungen automatisiert habe",
+            "Den Konzernabschluss und den Anhang für die Jahresprüfung erstellt, zwei Jahre in Folge ohne Korrekturen abgeschlossen",
+            "Die Prüfung der Leasingverhältnisse nach IFRS 16 für 120 Geräte- und Immobilienleasingverträge geleitet",
+            "Den Kommentar zu den Quartalsabweichungen aufgebaut, den der CFO heute dem Vorstand vorträgt",
+            "Reviews der Bilanzabstimmungen in BlackLine eingeführt und die termingerechte Freigabe von 70 % auf 98 % gesteigert",
+            "Betreue zwei Buchhalter bei ihren CPA-PEP-Modulen"
+          ]
+        },
+        {
+          "job_title": "Buchhalter (Staff Accountant)",
+          "company_name": "Prairie Ag Cooperative",
+          "location": "Red Deer, AB",
+          "start_date": "2021-09",
+          "end_date": "2023-03",
+          "description": "Erste Stelle in Kanada: Hauptbuch, Kontenabstimmungen und GST-Meldungen für eine Genossenschaft für Landwirtschaftsbedarf.",
+          "highlights": [
+            "Einen Rückstau von 14 Monaten nicht abgestimmter Konzernverrechnungssalden im Wert von 2,1 Mio. $ abgearbeitet",
+            "Monatliche GST/HST-Meldungen eingereicht und die erste Prüfung durch die CRA ohne Neuveranlagung begleitet",
+            "Ein Kalkulationsmodell für Lagerbestände in Excel und Power Query gebaut, das alle sechs Filialen übernommen haben",
+            "Arbeitspapiere zum Jahresabschluss für die externen Prüfer erstellt und deren Anfragen halbiert",
+            "Filialleiter in den Regeln zur Kontierung von Bestellungen und Spesen geschult"
+          ]
+        },
+        {
+          "job_title": "Prüfungsleiter (entspricht Senior Associate, Assurance)",
+          "company_name": "Overseas member firm of a Big Four network",
+          "location": "Manila, Philippines",
+          "start_date": "2019-01",
+          "end_date": "2021-06",
+          "description": "Prüfungen von Jahres- und Konzernabschlüssen nach IFRS für Kunden aus Industrie, Handel und Energie.",
+          "highlights": [
+            "Die Prüfungsarbeiten vor Ort für Prüfungsteams mit bis zu sechs Personen bei Kunden mit Umsätzen bis zu 800 Mio. $ geleitet",
+            "Interne Kontrollen über Umsatz und Vorräte bei zwei US-börsennotierten Tochtergesellschaften geprüft (SOX 404)",
+            "Die Erstprüfung eines regionalen Energiekunden geleitet, einschließlich der Prüfung der Eröffnungsbilanz",
+            "Management Letters verfasst, aufgrund derer drei Kunden ihre Inventurverfahren neu gestaltet haben",
+            "Die Arbeit von Associates geprüft und neue Kolleginnen und Kollegen auf die Prüfungssoftware der Gesellschaft geschult"
+          ]
+        },
+        {
+          "job_title": "Prüfungsassistent (entspricht Staff Accountant, Assurance)",
+          "company_name": "Overseas member firm of a Big Four network",
+          "location": "Manila, Philippines",
+          "start_date": "2016-06",
+          "end_date": "2018-12",
+          "description": "Aussagebezogene Prüfungshandlungen und Arbeitspapiere für Jahresabschlussprüfungen privater und börsennotierter Unternehmen.",
+          "highlights": [
+            "Umsatz, Forderungen und Anlagevermögen bei Kunden aus Konsumgütern und Versorgung geprüft",
+            "In jeder Hochsaison Bank-, Kredit- und Forderungsbestätigungen für bis zu 30 Gesellschaften vorbereitet",
+            "Prozessbeschreibungen für die Umsatz- und Lohnabrechnungszyklen dokumentiert",
+            "Ein Jahr früher als üblich zum Senior befördert"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "CPA Western School of Business",
+          "degree_name": "Chartered Professional Accountant (CPA)",
+          "field_of_study": "Professional Education Program",
+          "start_date": "2021-09",
+          "end_date": "2023-11",
+          "gpa": "",
+          "description": "Pflicht- und Wahlmodule in Finanzberichterstattung und Assurance, danach die Common Final Examination. 2024 bei CPA Alberta zugelassen, nach einer Anerkennung der Ausbildung und Berufserfahrung aus dem Ausland."
+        },
+        {
+          "institution_name": "Bow Valley College",
+          "degree_name": "Zertifikat",
+          "field_of_study": "Kanadische Buchhaltung und Lohnabrechnung für Fachkräfte mit ausländischer Ausbildung",
+          "start_date": "2021-01",
+          "end_date": "2021-08",
+          "gpa": "",
+          "description": "Brückenprogramm zu kanadischem Steuerrecht, Lohnabrechnung, ASPE und Arbeitspraxis, mit einem zehnwöchigen Praktikum in einer Prüfungs- und Beratungsgesellschaft."
+        },
+        {
+          "institution_name": "University of Santo Tomas",
+          "degree_name": "Bachelor of Science",
+          "field_of_study": "Rechnungswesen",
+          "start_date": "2011-06",
+          "end_date": "2015-04",
+          "gpa": "",
+          "description": "Von World Education Services als gleichwertig mit einem kanadischen vierjährigen Bachelor-Abschluss bewertet."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Abschlussautomatisierung in Excel und Power BI",
+          "role": "Projektleiter",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2024-01",
+          "end_date": "2024-06",
+          "description": "Manuelle Abgrenzungs- und Rechnungsabgrenzungspläne durch verknüpfte Arbeitsmappen und ein Power-BI-Dashboard für den Abschluss ersetzt.",
+          "technologies_used": [
+            "Excel",
+            "Power Query",
+            "Power BI",
+            "Sage Intacct"
+          ],
+          "highlights": [
+            "Etwa 30 Stunden manuelle Arbeit pro Monat gespart"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Stark in IFRS-Berichterstattung und Abschlussprozessen, mit praktischer Prüfungserfahrung auf beiden Seiten des Tisches.",
+        "categorized": [
+          {
+            "category_name": "Berichterstattung und Standards",
+            "skill_list": [
+              "IFRS",
+              "ASPE",
+              "Konsolidierung",
+              "Monatsabschluss",
+              "Kontenabstimmungen",
+              "Prüfungsunterstützung"
+            ]
+          },
+          {
+            "category_name": "Steuern und Compliance",
+            "skill_list": [
+              "GST/HST-Meldungen",
+              "Unterstützung bei der T2",
+              "Interne Kontrollen",
+              "SOX-404-Tests"
+            ]
+          },
+          {
+            "category_name": "Systeme",
+            "skill_list": [
+              "Sage Intacct",
+              "SAP S/4HANA",
+              "Excel (Power Query, XLOOKUP)",
+              "Power BI",
+              "CaseWare"
+            ]
+          },
+          {
+            "category_name": "Analyse",
+            "skill_list": [
+              "Abweichungsanalyse",
+              "Unterstützung bei Budget und Forecast",
+              "Cashflow-Modellierung",
+              "Management-Reporting"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Chartered Professional Accountant (CPA)",
+          "issuing_organization": "CPA Alberta",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-02",
+          "expiration_date": ""
+        },
+        {
+          "name": "Certified Public Accountant (Philippinen)",
+          "issuing_organization": "Professional Regulation Commission",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2015-10",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Auszeichnung für das Finanzteam",
+          "awarding_body": "Ridgeback Energy Services Ltd.",
+          "date_awarded": "2024-12",
+          "description": "Für den kürzeren Abschluss und eine fehlerfreie erste Prüfung."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Was zugewanderte Buchhalterinnen und Buchhalter über ihren ersten kanadischen Abschluss wissen sollten",
+          "publisher_or_conference": "Mitgliederblog von CPA Alberta",
+          "publication_date": "2025-03",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Community Volunteer Income Tax Program",
+          "role": "Ehrenamtlicher Steuerhelfer",
+          "cause": "Finanzbildung",
+          "start_date": "2022-02",
+          "end_date": "present",
+          "description": "Erstellt jedes Frühjahr kostenlose Einkommensteuererklärungen für Haushalte von Neuzugewanderten und mit geringem Einkommen, etwa 40 Erklärungen pro Saison.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Englisch",
+          "proficiency": "Fließend"
+        },
+        {
+          "language_name": "Filipino (Tagalog)",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Französisch",
+          "proficiency": "Grundkenntnisse"
+        }
+      ]
+    }
+  }
+}

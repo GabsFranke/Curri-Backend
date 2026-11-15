@@ -5,6 +5,7 @@ import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 import { LoggerService } from '../logger/logger.service';
 import { cvThumbnailGeneratedAt } from './cv-thumbnail.store';
 import {
+  localizedKeysOf,
   pageKeysOf,
   templateImageGeneratedAt,
 } from './template-thumbnail.store';
@@ -40,13 +41,18 @@ export class ThumbnailCleanupService {
       select: {
         preview_image_url: true,
         preview_pages: true,
+        localized_previews: true,
       },
     });
 
-    // The card images and the page images of the large preview
+    // The card images and the page images of the large preview, in every locale
     const validThumbnailUrls = new Set(
       templates
-        .flatMap((t) => [t.preview_image_url, ...pageKeysOf(t.preview_pages)])
+        .flatMap((t) => [
+          t.preview_image_url,
+          ...pageKeysOf(t.preview_pages),
+          ...localizedKeysOf(t.localized_previews),
+        ])
         .filter((url): url is string => url !== null),
     );
 

@@ -829,6 +829,7 @@ describe('SearchDraftService', () => {
           code: 'MATCH_IN_PROGRESS',
           message:
             'A query suggestion is already running for this account. Wait for it to finish.',
+          params: { variant: 'suggest' },
         }),
       );
       expect(body).not.toHaveProperty('details');

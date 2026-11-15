@@ -1,0 +1,234 @@
+{
+  "description": "Para advogados (solicitors e barristers) e profissionais do direito no Reino Unido: um CV serifado tradicional, composto como um contrato, com cada seção como uma cláusula numerada, cada cargo como uma subcláusula e as conquistas como parágrafos com letras.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Harriet Ashworth",
+        "target_job_title": "Advogada Sênior, Contencioso Empresarial (10 anos de qualificação)",
+        "email": "harriet.ashworth@email.com",
+        "phone": "+44 7700 900418",
+        "address": "London, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/harriet-ashworth"
+          }
+        ]
+      },
+      "summary": "Solicitor da Inglaterra e do País de Gales (admitida em 2016), especializada em disputas empresariais e bancárias de alto valor na High Court e em arbitragens LCIA e ICC. Conduzo casos no dia a dia, da fase pré-processual ao julgamento, gerencio equipes de até seis associados e trainees e sou o primeiro ponto de contato de instituições financeiras e clientes corporativos.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Advogada Sênior, Contencioso Empresarial",
+          "company_name": "Fenwick Hale LLP",
+          "location": "London",
+          "start_date": "2021-09",
+          "end_date": "present",
+          "description": "Equipe de disputas empresariais com 40 advogados em um escritório entre os 30 maiores do Reino Unido, atuando principalmente para bancos, seguradoras e companhias abertas.",
+          "highlights": [
+            "Conduzi uma ação de £120 milhões na Commercial Court em nome de um credor contra os garantidores de um ex-devedor, passando por produção de documentos, prova pericial e um julgamento de seis semanas; sentença integralmente favorável ao cliente, mantida em apelação",
+            "Liderei a defesa em uma arbitragem LCIA sobre um earn-out de £45 milhões na compra de participação societária, encerrada em acordo após a audiência de instrução por menos de um terço do valor pedido",
+            "Assessorei um banco de varejo sobre sua exposição a um grupo de 300 reclamações por venda indevida e desenhei o processo de triagem hoje usado em toda a carteira",
+            "Superviso três advogadas associadas e dois trainees; conduzo o treinamento da equipe sobre disclosure e e-disclosure para novos integrantes"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Advogada Associada, Resolução de Disputas",
+          "company_name": "Pemberton Clarke",
+          "location": "Manchester",
+          "start_date": "2016-09",
+          "end_date": "2021-08",
+          "description": "Advogada de contencioso em um escritório nacional, tratando de ações contratuais, de negligência profissional e de fraude de £1 milhão a £30 milhões.",
+          "highlights": [
+            "Obtive uma ordem de congelamento mundial de bens e uma ordem de busca em 48 horas para um cliente do setor industrial fraudado em £6,2 milhões por um ex-diretor",
+            "Gerenciei 25 ações de negligência profissional contra avaliadores e contadores para uma seguradora de responsabilidade profissional",
+            "Redigi petições, declarações de testemunhas e skeleton arguments para audiências nas Business and Property Courts"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Solicitor em Formação (Trainee)",
+          "company_name": "Pemberton Clarke",
+          "location": "Manchester",
+          "start_date": "2014-09",
+          "end_date": "2016-08",
+          "description": "Rodízios em contencioso empresarial, bancário e financeiro, imobiliário e trabalhista, incluindo três meses cedida a um cliente, uma sociedade de crédito imobiliário regional.",
+          "highlights": [
+            "Rodízio em contencioso empresarial: preparei os autos de julgamento e acompanhei um julgamento de dez dias na Technology and Construction Court",
+            "Rodízio bancário: revisei documentos de crédito e de garantia de um refinanciamento de £40 milhões",
+            "Rodízio trabalhista: conduzi, sob supervisão, duas ações no Employment Tribunal até a audiência final"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Paralegal de Contencioso",
+          "company_name": "Bracewell Stone Solicitors",
+          "location": "Leeds",
+          "start_date": "2013-06",
+          "end_date": "2014-08",
+          "description": "Paralegal em uma equipe de seis advogados de disputas empresariais, enquanto cursava o Legal Practice Course.",
+          "highlights": [
+            "Gerenciei o disclosure de uma disputa societária de £3 milhões, revisando e classificando 18.000 documentos",
+            "Redigi as primeiras versões de cartas pré-processuais, cronologias e listas de documentos"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "The University of Law, Manchester",
+          "degree_name": "Legal Practice Course",
+          "field_of_study": "",
+          "start_date": "2013-09",
+          "end_date": "2014-06",
+          "gpa": "Distinction",
+          "description": "Optativas em contencioso empresarial avançado, direito bancário e aquisições privadas."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "University of Leeds",
+          "degree_name": "LLB",
+          "field_of_study": "Direito",
+          "start_date": "2010-09",
+          "end_date": "2013-06",
+          "gpa": "First Class Honours",
+          "description": "Dissertação sobre os remédios jurídicos para violação do dever fiduciário por administradores de empresas. Capitã da sociedade de simulação de tribunal."
+        },
+        {
+          "id": "edu-3",
+          "institution_name": "King Edward VII School, Sheffield",
+          "degree_name": "A-Levels",
+          "field_of_study": "História, Literatura Inglesa, Economia",
+          "start_date": "2008-09",
+          "end_date": "2010-06",
+          "gpa": "A*, A, A",
+          "description": ""
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Piloto de Financiamento de Litígios",
+          "role": "Advogada associada responsável",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-03",
+          "end_date": "2024-02",
+          "description": "Montei o primeiro painel de financiadores externos de litígios do escritório e um processo padrão para avaliar quais ações de clientes poderiam ser financiadas.",
+          "technologies_used": [
+            "Relativity",
+            "Practical Law",
+            "Lexis+"
+          ],
+          "highlights": [
+            "Negociei termos-quadro com quatro financiadores",
+            "Três ações financiadas ajuizadas no primeiro ano"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Atuação contenciosa nas Business and Property Courts e em arbitragem internacional, com foco em clientes credores, seguradoras e companhias abertas.",
+        "categorized": [
+          {
+            "category_name": "Áreas de atuação",
+            "skill_list": [
+              "Contencioso na Commercial Court e na Chancery",
+              "Disputas bancárias e financeiras",
+              "Arbitragem internacional (LCIA, ICC)",
+              "Fraude civil e recuperação de ativos"
+            ]
+          },
+          {
+            "category_name": "Processo",
+            "skill_list": [
+              "Liminares provisórias",
+              "Disclosure e e-disclosure",
+              "Prova pericial",
+              "Orçamento de custas"
+            ]
+          },
+          {
+            "category_name": "Cliente e equipe",
+            "skill_list": [
+              "Gestão do relacionamento com clientes-chave",
+              "Orçamentos e estimativas de honorários",
+              "Supervisão de associados e trainees",
+              "Desenvolvimento de negócios"
+            ]
+          },
+          {
+            "category_name": "Sistemas",
+            "skill_list": [
+              "Relativity",
+              "iManage",
+              "Practical Law",
+              "Westlaw UK"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Admitida como Solicitor da Inglaterra e do País de Gales",
+          "issuing_organization": "Solicitors Regulation Authority",
+          "credential_id": "SRA 612487",
+          "credential_url": "",
+          "date_obtained": "2016-09",
+          "expiration_date": ""
+        },
+        {
+          "id": "cert-2",
+          "name": "Higher Rights of Audience (Processo Civil)",
+          "issuing_organization": "Solicitors Regulation Authority",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2020-05",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Rising Star, Contencioso Empresarial",
+          "awarding_body": "The Legal 500 UK",
+          "date_awarded": "2024-10",
+          "description": "Reconhecida pelo trabalho em contencioso bancário em Londres."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Ordens de congelamento após a mais recente orientação da Court of Appeal",
+          "publisher_or_conference": "New Law Journal",
+          "publication_date": "2023-06",
+          "url": "",
+          "description": "Nota prática sobre o compromisso cruzado em perdas e danos e o dever de divulgação plena e franca."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Islington Law Centre",
+          "role": "Advogada Voluntária",
+          "cause": "Acesso à justiça",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Plantão mensal à noite com orientação gratuita sobre ações de moradia e de dívidas de consumo.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglês",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Francês",
+          "proficiency": "Proficiência Profissional"
+        }
+      ]
+    }
+  }
+}

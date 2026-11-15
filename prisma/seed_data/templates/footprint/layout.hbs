@@ -1,0 +1,27 @@
+<div class="cv-container footprint">
+    <header class="masthead">
+        <div class="chip" data-scene="chip"></div>
+        <div class="masthead-text">
+            <h1 class="applicant-name">{{about_me.full_name}}</h1>
+            {{#if about_me.target_job_title}}<p class="applicant-role">{{about_me.target_job_title}}</p>{{/if}}
+            <ul class="contact-list">
+                {{#if about_me.email}}<li class="contact-item"><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></li>{{/if}}
+                {{#if about_me.phone}}<li class="contact-item">{{about_me.phone}}</li>{{/if}}
+                {{#if about_me.address}}<li class="contact-item">{{about_me.address}}</li>{{/if}}
+                {{#each about_me.links}}<li class="contact-item"><span class="link-key">{{key}}</span> <a href="{{value}}">{{value}}</a></li>{{/each}}
+            </ul>
+        </div>
+    </header>
+    <div class="board" data-scene="parts">
+        {{#> section "summary"}}{{/section}}
+        {{#> section "skills"}}{{/section}}
+        {{#> section "experience"}}{{/section}}
+        {{#> section "projects"}}{{/section}}
+        {{#> section "education"}}{{/section}}
+        {{#> section "certifications"}}{{/section}}
+        {{#> section "awards"}}{{/section}}
+        {{#> section "publications"}}{{/section}}
+        {{#> section "volunteer_experience"}}{{/section}}
+        {{#> section "languages"}}{{/section}}
+    </div>
+</div>

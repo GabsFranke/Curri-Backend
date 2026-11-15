@@ -1,0 +1,238 @@
+{
+  "description": "Um currículo simples, seguro para ATS, de duas páginas para vagas federais e de empresas contratadas pelo governo dos EUA, sobretudo em TI e cibersegurança: uma coluna, um nome serifado sobre um filete azul-marinho e cada cargo abrindo em uma linha com as datas de mês e ano, do jeito que os especialistas de RH conferem a experiência.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Daniel Kowalski",
+        "target_job_title": "Especialista de TI (INFOSEC), GS-2210-13",
+        "email": "daniel.kowalski@email.com",
+        "phone": "(571) 555-0147",
+        "address": "Arlington, VA 22204",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/daniel-kowalski-cyber"
+          }
+        ]
+      },
+      "summary": "Especialista em segurança da informação com doze anos em TI federal e operações cibernéticas: cinco como civil GS-2210 e sete no Exército dos EUA. Lidera monitoramento contínuo, resposta a incidentes e autorização RMF de sistemas de missão. Credencial de segurança Top Secret/SCI ativa; cidadão americano; elegível à preferência de veteranos.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Especialista de TI (INFOSEC), GS-2210-12",
+          "company_name": "Defense Information Systems Agency",
+          "location": "Fort Meade, MD",
+          "start_date": "2022-06",
+          "end_date": "present",
+          "description": "40 horas semanais. Avaliador de controles de segurança e líder de incidentes de um enclave de 14.000 endpoints que apoia parceiros de missões conjuntas.",
+          "highlights": [
+            "Liderei 31 respostas a incidentes da detecção ao encerramento em 2025, reduzindo o tempo médio de contenção de 19 para 6 horas",
+            "Redigi a estratégia de monitoramento contínuo do enclave conforme a NIST SP 800-137; mantive o ATO em dia ao longo de duas reautorizações",
+            "Criei buscas de correlação no Splunk mapeadas ao MITRE ATT&CK que elevaram os alertas verdadeiros positivos de 22% para 61%",
+            "Orientei quatro analistas GS-9 e GS-11 no Security+ e no CySA+ até a conformidade com o DoD 8140",
+            "Apresentei mensalmente ao responsável pela autorização do enclave a postura de risco, os POA&Ms em aberto e o risco residual"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Especialista de TI (SYSADMIN/INFOSEC), GS-2210-11",
+          "company_name": "U.S. Department of Veterans Affairs, Office of Information and Technology",
+          "location": "Washington, DC",
+          "start_date": "2020-03",
+          "end_date": "2022-05",
+          "description": "40 horas semanais. Gestão de vulnerabilidades e hardening de sistemas de um centro médico regional.",
+          "highlights": [
+            "Executei varreduras semanais do Tenable em 9.000 ativos e reduzi as falhas críticas de 1.400 para menos de 120 em 11 meses",
+            "Apliquei os DISA STIGs em 600 hosts Windows Server e RHEL com baselines em Ansible",
+            "Escrevi pacotes eMASS, POA&Ms e planos de segurança de sistema para três sistemas FISMA de nível moderado",
+            "Reduzi de 45 para 14 dias o ciclo de patches dos sistemas expostos à internet, passando as aprovações para um comitê semanal de mudanças"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Especialista em Operações Cibernéticas (17C), Staff Sergeant",
+          "company_name": "U.S. Army, 780th Military Intelligence Brigade",
+          "location": "Fort Meade, MD",
+          "start_date": "2016-01",
+          "end_date": "2020-02",
+          "description": "Mais de 40 horas semanais, serviço ativo. Integrante de uma equipe de operações cibernéticas defensivas e depois líder de equipe de seis pessoas.",
+          "highlights": [
+            "Caçei atividade adversária em redes em operação em 12 rotações de missão; documentei os achados em 40 relatórios pós-ação",
+            "Montei um kit de captura de pacotes e sensor Zeek hoje adotado como padrão da brigada",
+            "Treinei 30 soldados em forense de hosts e análise de logs como instrutor do curso de cibernética do batalhão"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Especialista em Tecnologia da Informação (25B), Sergeant",
+          "company_name": "U.S. Army, 1st Signal Brigade",
+          "location": "Camp Humphreys, Republic of Korea",
+          "start_date": "2013-01",
+          "end_date": "2015-12",
+          "description": "Mais de 40 horas semanais, serviço ativo. Administrador de redes e sistemas do quartel-general de uma brigada com 1.200 usuários.",
+          "highlights": [
+            "Administrei Active Directory, Exchange e SharePoint em redes classificadas e não classificadas com 99,8% de disponibilidade",
+            "Liderei a transição da brigada para o Windows 10 Secure Host Baseline, gerando imagens de 900 estações de trabalho em seis semanas",
+            "Obtive o Security+ e a designação IAT Nível II no primeiro ano de serviço"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "University of Maryland Global Campus",
+          "degree_name": "Mestrado em Ciências",
+          "field_of_study": "Gestão e Política de Cibersegurança",
+          "start_date": "2019-08",
+          "end_date": "2021-12",
+          "gpa": "GPA 3.9",
+          "description": "Projeto final: roteiro de migração para zero trust de uma agência civil federal."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "University of Maryland Global Campus",
+          "degree_name": "Bacharelado em Ciências",
+          "field_of_study": "Redes de Computadores e Cibersegurança",
+          "start_date": "2016-09",
+          "end_date": "2019-05",
+          "gpa": "GPA 3.7",
+          "description": "Concluído durante o serviço ativo, com auxílio-mensalidade."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Piloto de Zero Trust",
+          "role": "Líder técnico",
+          "start_date": "2024-02",
+          "end_date": "2025-01",
+          "description": "Piloto de acesso baseado em identidade para 800 usuários, seguindo a DoD Zero Trust Reference Architecture.",
+          "technologies_used": [
+            "Zscaler Private Access",
+            "Okta",
+            "Microsoft Intune",
+            "Splunk"
+          ],
+          "highlights": [
+            "Desativei dois concentradores VPN legados; o modelo foi adotado na próxima fase do enclave"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "id": "s-1",
+            "category_name": "Operações de segurança",
+            "skill_list": [
+              "Resposta a incidentes",
+              "Threat hunting",
+              "Engenharia de SIEM",
+              "Forense digital",
+              "MITRE ATT&CK"
+            ]
+          },
+          {
+            "id": "s-2",
+            "category_name": "Risco e conformidade",
+            "skill_list": [
+              "RMF",
+              "NIST SP 800-53",
+              "FISMA",
+              "DISA STIGs",
+              "eMASS",
+              "Gestão de POA&M"
+            ]
+          },
+          {
+            "id": "s-3",
+            "category_name": "Ferramentas",
+            "skill_list": [
+              "Splunk",
+              "Tenable",
+              "CrowdStrike Falcon",
+              "Zeek",
+              "Wireshark",
+              "Ansible"
+            ]
+          },
+          {
+            "id": "s-4",
+            "category_name": "Plataformas",
+            "skill_list": [
+              "Windows Server",
+              "RHEL",
+              "AWS GovCloud",
+              "Active Directory"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "c-1",
+          "name": "Certified Information Systems Security Professional (CISSP)",
+          "issuing_organization": "ISC2",
+          "credential_id": "ID 784512",
+          "date_obtained": "2021-09",
+          "expiration_date": "2027-09"
+        },
+        {
+          "id": "c-2",
+          "name": "CompTIA Cybersecurity Analyst (CySA+)",
+          "issuing_organization": "CompTIA",
+          "credential_id": "COMP001021845",
+          "date_obtained": "2019-04",
+          "expiration_date": "2028-04"
+        },
+        {
+          "id": "c-3",
+          "name": "Credencial de segurança Top Secret/SCI, ativa",
+          "issuing_organization": "Department of Defense",
+          "date_obtained": "2016-05"
+        }
+      ],
+      "awards": [
+        {
+          "id": "a-1",
+          "name": "DISA Team Excellence Award",
+          "awarding_body": "Defense Information Systems Agency",
+          "date_awarded": "2024-10",
+          "description": "Equipe de resposta a incidentes do ano."
+        }
+      ],
+      "publications": [
+        {
+          "id": "p-1",
+          "title": "Ajustando um SIEM para um SOC Federal Pequeno",
+          "publisher_or_conference": "AFCEA TechNet Cyber",
+          "publication_date": "2025-05",
+          "url": "https://example.org/technet-siem-tuning"
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "v-1",
+          "organization_name": "CyberPatriot",
+          "role": "Mentor Técnico",
+          "cause": "Educação STEM",
+          "start_date": "2021-09",
+          "end_date": "present",
+          "description": "Treina uma equipe de ensino médio em Arlington em hardening de Windows e Linux; a equipe chegou às semifinais nacionais em 2024."
+        }
+      ],
+      "languages": [
+        {
+          "id": "l-1",
+          "language_name": "Inglês",
+          "proficiency": "Nativo"
+        },
+        {
+          "id": "l-2",
+          "language_name": "Polonês",
+          "proficiency": "Proficiência Profissional"
+        }
+      ]
+    }
+  }
+}

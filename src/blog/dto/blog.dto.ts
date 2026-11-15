@@ -5,6 +5,7 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsNotIn,
@@ -16,6 +17,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { SITE_LANGUAGES, type SiteLanguage } from '../../users/site-languages';
 import { BoundedValidationPipe } from '../../common/pipes/bounded-validation.pipe';
 
 export const BLOG_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -165,6 +167,45 @@ export class BlogPostListQueryDto {
     },
   )
   q?: string;
+
+  @ApiPropertyOptional({ enum: SITE_LANGUAGES, default: 'en' })
+  @IsOptional()
+  @IsIn(SITE_LANGUAGES)
+  language?: SiteLanguage;
+}
+
+/** Query string of `GET /blog/posts/:slug`. */
+export class BlogPostQueryDto {
+  @ApiPropertyOptional({ enum: SITE_LANGUAGES, default: 'en' })
+  @IsOptional()
+  @IsIn(SITE_LANGUAGES)
+  language?: SiteLanguage;
+}
+
+/**
+ * Body of `PUT /blog/posts/:slug/translations/:language`. Images are the
+ * original's, referenced as `images/<file>` or `/blog/images/<slug>/<file>`.
+ */
+export class PutBlogTranslationDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(BLOG_TITLE_MAX_LENGTH)
+  title: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(BLOG_DESCRIPTION_MAX_LENGTH)
+  description: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(BLOG_EXCERPT_MAX_LENGTH)
+  excerpt: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(BLOG_BODY_MAX_LENGTH)
+  body_markdown: string;
 }
 
 /** The words of a list query's `q`, or none when it has no search. */
@@ -218,6 +259,8 @@ export interface BlogPostSummary {
   coverImageAlt: string | null;
   publishedAt: string;
   updatedAt: string;
+  /** The languages the slug exists in, `en` first. */
+  languages: SiteLanguage[];
 }
 
 export interface BlogPostList {
@@ -225,6 +268,8 @@ export interface BlogPostList {
   page: number;
   pageSize: number;
   total: number;
+  /** The site languages with at least one post. */
+  languagesWithPosts: SiteLanguage[];
 }
 
 export interface BlogImageView {
@@ -302,4 +347,17 @@ export interface PublishedBlogPost {
   slug: string;
   /** `/blog/<slug>` */
   url: string;
+}
+
+export interface PublishedBlogTranslation {
+  slug: string;
+  language: SiteLanguage;
+  /** `https://curri-ai.com/<language>/blog/<slug>` */
+  url: string;
+}
+
+/** An English post and the languages it has no translation in. */
+export interface MissingBlogTranslations {
+  slug: string;
+  missing: SiteLanguage[];
 }

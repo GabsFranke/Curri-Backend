@@ -3,7 +3,9 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import {
   BlogPostListQueryDto,
+  BlogPostQueryDto,
   CreateBlogPostDto,
+  PutBlogTranslationDto,
   blogSearchWords,
   parseBlogPostField,
 } from './blog.dto';
@@ -210,6 +212,13 @@ describe('BlogPostListQueryDto', () => {
     expect(await errors({ q: words(11) })).toEqual(['q']);
   });
 
+  it('takes a site language, and refuses any other', async () => {
+    expect(await errors({ language: 'es' })).toEqual([]);
+    expect(await errors({ language: 'en' })).toEqual([]);
+    expect(await errors({ language: 'xx' })).toEqual(['language']);
+    expect(await errors({ language: 'ES' })).toEqual(['language']);
+  });
+
   it('names the word limit in its message', async () => {
     const [error] = await validate(
       plainToInstance(BlogPostListQueryDto, { q: 'a b c d e f g h i j k' }),
@@ -229,5 +238,48 @@ describe('blogSearchWords', () => {
       'tips',
     ]);
     expect(blogSearchWords(undefined)).toEqual([]);
+  });
+});
+
+describe('BlogPostQueryDto', () => {
+  const errors = async (query: Record<string, string>) =>
+    (await validate(plainToInstance(BlogPostQueryDto, query))).map(
+      (error) => error.property,
+    );
+
+  it('takes a site language, and refuses any other', async () => {
+    expect(await errors({})).toEqual([]);
+    expect(await errors({ language: 'fr' })).toEqual([]);
+    expect(await errors({ language: 'xx' })).toEqual(['language']);
+  });
+});
+
+describe('PutBlogTranslationDto', () => {
+  const valid = {
+    title: 'Como adaptar un CV',
+    description: 'Adapta un CV a una oferta.',
+    excerpt: 'Una guia corta.',
+    body_markdown: 'Elige primero el empleo.',
+  };
+  const errors = async (overrides: Record<string, unknown>) =>
+    (
+      await validate(
+        plainToInstance(PutBlogTranslationDto, { ...valid, ...overrides }),
+      )
+    ).map((error) => error.property);
+
+  it('takes the four fields with the original post limits', async () => {
+    expect(await errors({})).toEqual([]);
+    expect(await errors({ title: 't'.repeat(120) })).toEqual([]);
+    expect(await errors({ title: 't'.repeat(121) })).toEqual(['title']);
+    expect(await errors({ description: 'd'.repeat(301) })).toEqual([
+      'description',
+    ]);
+    expect(await errors({ excerpt: 'e'.repeat(501) })).toEqual(['excerpt']);
+    expect(await errors({ body_markdown: '' })).toEqual(['body_markdown']);
+    expect(await errors({ body_markdown: 'b'.repeat(100_001) })).toEqual([
+      'body_markdown',
+    ]);
+    expect(await errors({ title: '' })).toEqual(['title']);
   });
 });

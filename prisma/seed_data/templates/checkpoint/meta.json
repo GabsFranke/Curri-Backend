@@ -1,0 +1,10 @@
+{
+  "name": "Checkpoint",
+  "description": "A dark-page CV for game developers, artists and designers: your name on a deep header band with your portfolio and showreel links lit up right under it, your work and shipped titles in a wide column, and your engines, tools and languages in a lighter column on the right.",
+  "styleIds": [
+    "modern",
+    "creative",
+    "dark",
+    "tech"
+  ]
+}

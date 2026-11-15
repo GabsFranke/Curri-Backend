@@ -1,0 +1,13 @@
+<section class="band education-band">
+  <h2 class="band-title">{{section_metadata.education.title}}</h2>
+  {{#each education as |edu|}}
+  <div class="education-item item">
+    <div class="item-head">
+      <h3 class="item-title"><span>{{edu.degree_name}}</span>{{#if edu.field_of_study}}<span class="field">{{edu.field_of_study}}</span>{{/if}}</h3>
+      <p class="item-dates"><span>{{formatDate edu.start_date}}</span>{{#if edu.end_date}}<span class="date-sep">–</span><span>{{formatDate edu.end_date}}</span>{{/if}}</p>
+    </div>
+    <p class="item-subtitle"><span class="org">{{edu.institution_name}}</span>{{#if edu.gpa}}<span class="place">{{edu.gpa}}</span>{{/if}}</p>
+    {{#if edu.description}}<p class="item-description">{{edu.description}}</p>{{/if}}
+  </div>
+  {{/each}}
+</section>

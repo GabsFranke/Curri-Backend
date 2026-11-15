@@ -1,0 +1,198 @@
+.titre {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-spacing-paragraph);
+  color: var(--colors-text-body);
+  background: var(--colors-background-page);
+}
+
+:where(.cv-container) :where(h1, h2, h3, h4, p, ul, ol) { margin: 0; padding: 0; }
+
+.titre a { color: inherit; text-decoration: none; }
+
+.titre .cv-section,
+.titre section {
+  margin-bottom: var(--layout-spacing-between-sections);
+}
+
+/* Header: a quiet identity block beside the photo, then the job title as the page's headline */
+.titre .entete { margin-bottom: var(--layout-header-below-header); }
+
+.titre .entete-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--layout-header-gap-to-photo);
+  padding-bottom: var(--layout-header-above-titre);
+  border-bottom: var(--layout-header-rule-width) solid var(--colors-theme-rule-strong);
+}
+
+.titre .ident { flex: 1 1 auto; min-width: 0; }
+
+.titre .nom {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-name);
+  font-weight: var(--typography-font-weight-name);
+  letter-spacing: var(--typography-letter-spacing-name);
+  line-height: var(--typography-line-spacing-headings);
+  text-transform: uppercase;
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-margins-below-name);
+}
+
+.titre .coord {
+  list-style: none;
+  font-size: var(--typography-font-size-contact);
+  color: var(--colors-text-subtle);
+}
+.titre .coord-item + .coord-item { margin-top: var(--layout-spacing-contact-info-gap); }
+.titre .coord-key {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-body);
+  margin-right: var(--layout-spacing-inline-separator-gap);
+}
+
+.titre .portrait {
+  flex: 0 0 auto;
+  display: block;
+  width: var(--layout-photo-width);
+  height: var(--layout-photo-height);
+  object-fit: cover;
+  border-radius: var(--layout-photo-corner);
+}
+
+.titre .titre-poste {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-titre);
+  font-weight: var(--typography-font-weight-titre);
+  line-height: var(--typography-line-spacing-titre);
+  color: var(--colors-text-titre);
+  margin-top: var(--layout-header-above-titre);
+  padding-bottom: var(--layout-header-below-titre);
+}
+
+/* The accroche: the summary reads as the headline's standfirst, with no title of its own */
+.titre .accroche-text {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-accroche);
+  line-height: var(--typography-line-spacing-paragraph);
+  color: var(--colors-text-body);
+  padding-left: var(--layout-padding-highlights-list-left);
+  border-left: var(--layout-header-rule-width) solid var(--colors-theme-accent);
+}
+
+/* Section titles: serif, on a hairline */
+.titre .rubrique {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-theme-accent);
+  padding-top: var(--layout-padding-section-title-top);
+  border-top: 1px solid var(--colors-theme-divider);
+  margin-bottom: var(--layout-margins-below-section-title);
+}
+
+/* Heavy items: title with dates flush right, organisation under it */
+.titre .entry + .entry { margin-top: var(--layout-margins-between-items); }
+
+.titre .entry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--layout-columns-label-gap);
+}
+
+.titre .entry-title {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+}
+.titre .entry-title .field::before { content: ", "; }
+.titre .entry-title .degree:empty + .field::before,
+.titre .entry-title .field:first-child::before { content: none; }
+
+.titre .entry-when,
+.titre .row-date {
+  font-size: var(--typography-font-size-item-meta);
+  color: var(--colors-text-subtle);
+  white-space: nowrap;
+}
+.titre .entry-when { flex: 0 0 auto; }
+.titre .from + .until::before { content: " \2013  "; }
+
+.titre .entry-sub {
+  font-size: var(--typography-font-size-item-meta);
+  margin-top: var(--layout-margins-below-item-title);
+  color: var(--colors-text-subtle);
+}
+.titre .entry-sub:empty { display: none; }
+.titre .org {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-theme-accent);
+}
+.titre .entry-sub > span + span::before,
+.titre .row-meta > span + span::before { content: " \00B7  "; color: var(--colors-text-subtle); font-weight: var(--typography-font-weight-body); }
+
+.titre .entry-text,
+.titre .entry-list,
+.titre .entry-tags,
+.titre .entry-links { margin-top: var(--layout-margins-item-description-top); }
+
+/* French tirets for bullet points */
+.titre .entry-list {
+  list-style: none;
+  padding-left: var(--layout-padding-highlights-list-left);
+}
+.titre .entry-list li { position: relative; }
+.titre .entry-list li + li { margin-top: var(--layout-margins-highlight-item-bottom); }
+.titre .entry-list li::before {
+  content: "\2013";
+  position: absolute;
+  left: calc(-1 * var(--layout-padding-highlights-list-left));
+  color: var(--colors-theme-accent);
+}
+
+.titre .entry-tags,
+.titre .entry-links { font-size: var(--typography-font-size-item-meta); color: var(--colors-text-subtle); }
+.titre .tag + .tag::before { content: ", "; }
+.titre .entry-links a { display: block; }
+
+/* Light sections: a fixed label column, like the rows of a fiche */
+.titre .row {
+  display: grid;
+  grid-template-columns: var(--layout-columns-label-width) 1fr;
+  column-gap: var(--layout-columns-label-gap);
+  align-items: baseline;
+}
+.titre .row + .row { margin-top: var(--layout-margins-between-rows); }
+
+.titre .row-label {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-emphasis);
+  line-height: var(--typography-line-spacing-paragraph);
+  color: var(--colors-text-headings);
+}
+.titre .row-label.row-date { font-weight: var(--typography-font-weight-body); color: var(--colors-text-subtle); white-space: normal; }
+
+.titre .row-title {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-emphasis);
+  line-height: var(--typography-line-spacing-paragraph);
+  color: var(--colors-text-headings);
+}
+.titre .row-meta,
+.titre .row-link { font-size: var(--typography-font-size-item-meta); color: var(--colors-text-subtle); }
+.titre .row-text { margin-top: var(--layout-margins-below-item-title); }
+
+.titre .skill + .skill::before { content: ", "; }
+.titre .skills-summary { margin-bottom: var(--layout-margins-below-section-title); }
+
+/* In the label column a date range stacks: start, then the end on its own line */
+.titre .row-date .until { display: block; }
+.titre .row-date .from + .until::before { content: "\2013  "; }

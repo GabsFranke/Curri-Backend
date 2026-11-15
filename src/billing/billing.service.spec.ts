@@ -1478,6 +1478,7 @@ describe('BillingService', () => {
       expect(exception.getStatus()).toBe(402); // PAYMENT_REQUIRED
       expect(response.message).toBe('Insufficient funds');
       expect(response.error).toBe('InsufficientFunds');
+      expect(response.code).toBe('INSUFFICIENT_FUNDS');
       expect(response.details).toEqual({
         requiredCents,
         availableCents,

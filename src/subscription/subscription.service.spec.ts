@@ -255,6 +255,7 @@ describe('SubscriptionService', () => {
           status: {
             in: ['ACTIVE', 'TRIALING', 'PASTDUE'],
           },
+          refunded_at: null,
         },
         orderBy: {
           created_at: 'desc',

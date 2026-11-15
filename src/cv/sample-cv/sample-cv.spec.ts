@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import { CvPreviewContentSchema } from '../../agent/schemas/cv-preview-content.schema';
 import { PLACEHOLDER_PHOTO } from '../constants/placeholder-photo';
 import { CV_SECTION_KEYS } from '../cv-fields';
+import { defaultSectionTitles } from '../cv-language';
 import {
   SAMPLE_PERSONAS,
   SAMPLE_SECTION_VISIBILITY,
@@ -117,6 +118,26 @@ describe('buildSampleCv', () => {
     });
 
     expect(cv.section_order).toEqual(['skills', 'experience']);
+  });
+
+  it('is in English by default: the preview titles and cv_language en', () => {
+    for (const cv of [
+      buildSampleCv(persona),
+      buildSampleCv(persona, { locale: 'en' }),
+    ]) {
+      expect(cv.cv_language).toBe('en');
+      expect(
+        (cv.section_metadata as Record<string, { title: string }>).summary
+          .title,
+      ).toBe('Professional Summary');
+    }
+  });
+
+  it("prints the locale's default section titles and sets cv_language", () => {
+    const cv = buildSampleCv(persona, { locale: 'es' });
+
+    expect(cv.cv_language).toBe('es');
+    expect(cv.section_metadata).toEqual(defaultSectionTitles('es'));
   });
 
   it("never changes the persona's own data", () => {

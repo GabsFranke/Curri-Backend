@@ -1,0 +1,315 @@
+/* Footprint: a one-column CV for electronics hardware engineers. A small 3D IC sits
+   beside the name like a part placed on its footprint; every section title starts
+   with its own 3D surface-mount part (from one picture of ten parts) and runs out
+   along a copper trace that ends in a via. */
+
+:where(.cv-container) :where(h1, h2, h3, h4, p, ul, ol, li) {
+    margin: 0;
+    padding: 0;
+}
+
+.cv-container {
+    --marker-w: calc(var(--layout-grid-marker-height) * 5 / 3);
+    position: relative;
+    background-color: var(--colors-background-page);
+    color: var(--colors-text-body);
+    font-family: var(--typography-font-family-body);
+    font-size: var(--typography-font-size-body);
+    font-weight: var(--typography-font-weight-body);
+    line-height: var(--typography-line-spacing-paragraph);
+}
+
+.cv-container a {
+    color: inherit;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+/* Header: the chip, then the name block beside it */
+.masthead {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--layout-spacing-chip-gap);
+    margin-bottom: var(--layout-spacing-header-bottom);
+}
+
+.chip {
+    position: relative;
+    z-index: 0;
+    flex: none;
+    width: var(--layout-grid-chip-size);
+    height: var(--layout-grid-chip-size);
+    pointer-events: none;
+}
+
+.masthead-text {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.applicant-name {
+    color: var(--colors-text-headings);
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-page-title);
+    font-weight: var(--typography-font-weight-page-title);
+    line-height: var(--typography-line-spacing-headings);
+    letter-spacing: -0.005em;
+}
+
+.applicant-role {
+    margin-top: var(--layout-spacing-name-to-job-title);
+    color: var(--colors-text-role);
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-job-title);
+    font-weight: var(--typography-font-weight-job-title);
+    line-height: var(--typography-line-spacing-headings);
+}
+
+.contact-list {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--layout-spacing-contact-gap);
+    list-style: none;
+    margin-top: var(--layout-spacing-contact-top);
+    color: var(--colors-text-subtle);
+    font-size: var(--typography-font-size-meta);
+}
+
+.link-key {
+    color: var(--colors-text-headings);
+    font-weight: var(--typography-font-weight-emphasis);
+}
+
+/* The sections. The parts picture arrives as --scene on this wrapper and every title
+   inherits it; each section shows its own cell of the picture. */
+.board {
+    --scene: none;
+    position: relative;
+    z-index: 1;
+}
+
+.part {
+    --cell: 0;
+    margin-bottom: var(--layout-spacing-between-sections);
+}
+
+.part-summary { --cell: 0; }
+.part-skills { --cell: 1; }
+.part-experience { --cell: 2; }
+.part-projects { --cell: 3; }
+.part-education { --cell: 4; }
+.part-certifications { --cell: 5; }
+.part-awards { --cell: 6; }
+.part-publications { --cell: 7; }
+.part-volunteer { --cell: 8; }
+.part-languages { --cell: 9; }
+
+.part-title {
+    display: flex;
+    align-items: center;
+    margin-bottom: var(--layout-margins-below-section-title);
+    color: var(--colors-text-headings);
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-section-header);
+    font-weight: var(--typography-font-weight-headings);
+    line-height: var(--typography-line-spacing-headings);
+    letter-spacing: 0.01em;
+    break-inside: avoid;
+    break-after: avoid;
+}
+
+.part-title::before {
+    content: "";
+    flex: none;
+    width: var(--marker-w);
+    height: var(--layout-grid-marker-height);
+    margin-right: var(--layout-spacing-marker-gap);
+    background-image: var(--scene);
+    background-repeat: no-repeat;
+    background-size: calc(var(--marker-w) * 10) var(--layout-grid-marker-height);
+    background-position: calc(var(--marker-w) * var(--cell) * -1) 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.part-name {
+    flex: 0 1 auto;
+}
+
+/* The copper trace runs to the margin and ends in a via */
+.part-title::after {
+    content: "";
+    order: 2;
+    flex: none;
+    width: var(--layout-lines-via-size);
+    height: var(--layout-lines-via-size);
+    box-sizing: border-box;
+    border: var(--layout-lines-trace-width) solid var(--colors-theme-trace);
+    border-radius: 50%;
+}
+
+.via {
+    order: 1;
+    flex: 1 1 0;
+    min-width: var(--layout-spacing-trace-gap);
+    margin-left: var(--layout-spacing-trace-gap);
+    border-top: var(--layout-lines-trace-width) solid var(--colors-theme-trace);
+}
+
+/* Items */
+.entry + .entry,
+.line-item + .line-item {
+    margin-top: var(--layout-margins-between-items);
+}
+
+.entry-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--layout-spacing-contact-gap);
+}
+
+.entry-title,
+.line-title {
+    color: var(--colors-text-headings);
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-item-title);
+    font-weight: var(--typography-font-weight-item-title);
+    line-height: var(--typography-line-spacing-headings);
+}
+
+.line-title {
+    font-size: var(--typography-font-size-body);
+}
+
+.entry-field::before {
+    content: ", ";
+}
+
+.entry-dates {
+    flex: none;
+    color: var(--colors-theme-accent);
+    font-size: var(--typography-font-size-meta);
+    font-weight: var(--typography-font-weight-emphasis);
+    white-space: nowrap;
+}
+
+.date-sep::before {
+    content: "\2013";
+    margin: 0 0.3em;
+}
+
+.entry-meta {
+    margin-top: var(--layout-margins-below-item-title);
+    color: var(--colors-text-subtle);
+    font-size: var(--typography-font-size-meta);
+}
+
+.entry-meta > * + *::before {
+    content: "\00B7";
+    display: inline-block;
+    margin: 0 var(--layout-spacing-separator-gap);
+    color: var(--colors-text-subtle);
+}
+
+.entry-org {
+    color: var(--colors-text-body);
+    font-weight: var(--typography-font-weight-emphasis);
+}
+
+.entry-text {
+    margin-top: var(--layout-margins-item-description-top);
+}
+
+.entry-points {
+    margin-top: var(--layout-margins-item-description-top);
+    padding-left: var(--layout-padding-highlights-list-left);
+    list-style: none;
+}
+
+.entry-points li {
+    position: relative;
+    margin-bottom: var(--layout-margins-highlight-item-bottom);
+}
+
+/* A small solder pad as the bullet */
+.entry-points li::before {
+    content: "";
+    position: absolute;
+    left: calc(var(--layout-padding-highlights-list-left) * -1 + 3px);
+    top: 0.55em;
+    width: 6px;
+    height: 4px;
+    border-radius: 1px;
+    background-color: var(--colors-theme-trace);
+}
+
+.tech-list {
+    margin-top: var(--layout-margins-item-description-top);
+    color: var(--colors-text-subtle);
+    font-size: var(--typography-font-size-meta);
+}
+
+.tech-item + .tech-item::before {
+    content: "/";
+    margin: 0 var(--layout-spacing-separator-gap);
+    color: var(--colors-theme-trace);
+}
+
+.summary-text,
+.skills-summary {
+    max-width: 100%;
+}
+
+/* Skills: label in a fixed left cell, the list beside it */
+.skills-summary {
+    margin-bottom: var(--layout-margins-below-section-title);
+}
+
+.skill-category {
+    display: flex;
+    gap: var(--layout-spacing-contact-gap);
+    margin-bottom: var(--layout-margins-skill-category-bottom);
+}
+
+.category-label {
+    flex: 0 0 var(--layout-grid-skill-label-width);
+    color: var(--colors-text-headings);
+    font-family: var(--typography-font-family-headings);
+    font-size: var(--typography-font-size-category-title);
+    font-weight: var(--typography-font-weight-item-title);
+    line-height: var(--typography-line-spacing-paragraph);
+}
+
+.skill-list {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.skill-item + .skill-item::before {
+    content: ",";
+    margin-right: 0.3em;
+}
+
+/* Languages: one wrapping line */
+.language-list {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: calc(var(--layout-spacing-contact-gap) * 1.5);
+    row-gap: var(--layout-margins-highlight-item-bottom);
+    list-style: none;
+}
+
+.language-name {
+    color: var(--colors-text-headings);
+    font-weight: var(--typography-font-weight-emphasis);
+}
+
+.language-level {
+    margin-left: var(--layout-spacing-separator-gap);
+    color: var(--colors-text-subtle);
+}

@@ -1,0 +1,263 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Thandiwe Mokoena",
+      "target_job_title": "Financial Manager, CA(SA)",
+      "email": "thandiwe.mokoena@email.com",
+      "phone": "+27 82 555 0147",
+      "address": "Sandton, Johannesburg",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/thandiwe-mokoena-casa"
+        }
+      ]
+    },
+    "summary": "Chartered accountant (CA(SA)) with nine years in audit and commercial finance, the last five in listed retail and mining services. Runs month-end and year-end reporting under IFRS for a group with R4.2bn in turnover, leads a team of eleven, and is the finance lead on the group's SAP S/4HANA move. Known for clean audit files, honest forecasts and building junior accountants into reviewers.",
+    "experience": [
+      {
+        "job_title": "Financial Manager",
+        "company_name": "Karoo Lane Retail Holdings",
+        "location": "Johannesburg",
+        "start_date": "2022-04",
+        "end_date": "present",
+        "description": "Own group financial reporting, budgeting and controls for a JSE-listed homeware and apparel retailer with 186 stores in South Africa, Namibia and Botswana; team of 11.",
+        "highlights": [
+          "Cut month-end close from 9 to 5 working days by moving reconciliations to a shared calendar and automating the intercompany match.",
+          "Delivered three unqualified audit opinions with no repeat management letter points, down from seven points in 2021.",
+          "Rebuilt the rolling forecast so store-level variances reach regional managers within 48 hours of close.",
+          "Led the IFRS 16 lease remeasurement for 140 store leases after the 2023 rent renegotiations.",
+          "Presented quarterly results packs to the audit and risk committee and answered JSE reviewer queries on the 2023 annual report.",
+          "Coached two accountants through SAICA articles to qualification, both passing the APC on the first attempt."
+        ]
+      },
+      {
+        "job_title": "Senior Financial Accountant",
+        "company_name": "Highveld Drilling Services",
+        "location": "Midrand",
+        "start_date": "2019-08",
+        "end_date": "2022-03",
+        "description": "Prepared statutory and management accounts for the South African and Zambian subsidiaries of a mining contractor; reported to the Group Financial Controller.",
+        "highlights": [
+          "Prepared IFRS annual financial statements for four entities and managed the external audit relationship.",
+          "Set up fixed-asset tagging and impairment reviews for a R1.1bn drilling fleet, closing a recurring audit finding.",
+          "Reduced VAT refund turnaround with SARS from 14 weeks to 5 by fixing input tax documentation.",
+          "Built a monthly cash forecast for the Zambian subsidiary that held within 4% of actuals over 18 months.",
+          "Documented the group's revenue recognition policy for drilling contracts under IFRS 15."
+        ]
+      },
+      {
+        "job_title": "Audit Senior",
+        "company_name": "Mabena Nkosi Inc.",
+        "location": "Johannesburg",
+        "start_date": "2017-01",
+        "end_date": "2019-07",
+        "description": "Ran audit fieldwork for listed and private clients in retail, manufacturing and property after completing SAICA articles at the firm.",
+        "highlights": [
+          "Managed teams of up to six trainees on engagements with fees of up to R3.5m.",
+          "Reviewed working papers for revenue, inventory and lease cycles and drafted management letters for client audit committees.",
+          "Led the first-year audit of a property fund with 42 buildings, including valuation testing with the firm's specialists.",
+          "Ran trainee induction sessions on Caseware and the firm's sampling approach."
+        ]
+      },
+      {
+        "job_title": "Trainee Accountant (SAICA Articles)",
+        "company_name": "Mabena Nkosi Inc.",
+        "location": "Johannesburg",
+        "start_date": "2014-01",
+        "end_date": "2016-12",
+        "description": "Completed a three-year SAICA training contract in external audit, rotating through retail, property and public sector clients.",
+        "highlights": [
+          "Rated top trainee of the 2016 intake for technical quality of working papers.",
+          "Tested inventory counts and cut-off at 30 retail and distribution sites."
+        ]
+      },
+      {
+        "job_title": "Financial Accounting Tutor",
+        "company_name": "University of Pretoria",
+        "location": "Pretoria",
+        "start_date": "2011-02",
+        "end_date": "2012-11",
+        "description": "Tutored second-year Financial Accounting groups of 25 students each week during undergraduate studies.",
+        "highlights": [
+          "Ran exam revision workshops attended by over 200 students each semester."
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "University of Johannesburg",
+        "degree_name": "Postgraduate Diploma in Accountancy (CTA)",
+        "field_of_study": "Accounting",
+        "start_date": "2013-01",
+        "end_date": "2013-11",
+        "gpa": "Passed with distinction in Taxation",
+        "description": "SAICA-accredited programme in financial reporting, auditing, taxation and management accounting, preparing for the Initial Test of Competence."
+      },
+      {
+        "institution_name": "University of Pretoria",
+        "degree_name": "BCom",
+        "field_of_study": "Accounting Sciences",
+        "start_date": "2010",
+        "end_date": "2012",
+        "gpa": "Cum laude",
+        "description": "Majors in Financial Accounting, Auditing and Taxation."
+      },
+      {
+        "institution_name": "Pretoria High School for Girls",
+        "degree_name": "National Senior Certificate",
+        "field_of_study": "Mathematics, Accounting, Physical Sciences",
+        "start_date": "2005",
+        "end_date": "2009",
+        "gpa": "Six distinctions",
+        "description": ""
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "SAP S/4HANA finance migration",
+        "role": "Finance lead",
+        "start_date": "2024-02",
+        "end_date": "present",
+        "description": "Finance lead on moving the group ledger, fixed assets and consolidation from SAP ECC to S/4HANA.",
+        "technologies_used": [
+          "SAP S/4HANA",
+          "SAP Group Reporting",
+          "Power BI"
+        ],
+        "highlights": [
+          "Wrote the new chart of accounts mapping and signed off three trial migrations with no unreconciled balances."
+        ]
+      },
+      {
+        "project_name": "Working capital review",
+        "role": "Project owner",
+        "start_date": "2021-02",
+        "end_date": "2021-09",
+        "description": "Reviewed debtor terms and stock holding across the drilling fleet's spares stores.",
+        "technologies_used": [
+          "Excel",
+          "Caseware"
+        ],
+        "highlights": [
+          "Released R68m of cash by cutting slow-moving spares and tightening customer payment terms."
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "IFRS reporting, audit liaison and finance team leadership in listed environments.",
+      "categorized": [
+        {
+          "category_name": "Reporting",
+          "skill_list": [
+            "IFRS",
+            "IFRS 16 leases",
+            "Consolidations",
+            "JSE reporting",
+            "Budgeting and forecasting"
+          ]
+        },
+        {
+          "category_name": "Control and tax",
+          "skill_list": [
+            "Internal controls",
+            "External audit liaison",
+            "VAT and SARS submissions",
+            "King IV governance"
+          ]
+        },
+        {
+          "category_name": "Systems",
+          "skill_list": [
+            "SAP S/4HANA",
+            "Sage 300",
+            "Caseware",
+            "Power BI",
+            "Advanced Excel"
+          ]
+        },
+        {
+          "category_name": "Leadership",
+          "skill_list": [
+            "Team of 11",
+            "Trainee coaching",
+            "Audit committee reporting",
+            "Stakeholder management"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "Chartered Accountant CA(SA)",
+        "issuing_organization": "SAICA",
+        "credential_id": "Membership no. 20175541",
+        "credential_url": "",
+        "date_obtained": "2017-03"
+      },
+      {
+        "name": "Assessment of Professional Competence (APC)",
+        "issuing_organization": "SAICA",
+        "date_obtained": "2016-11"
+      },
+      {
+        "name": "Initial Test of Competence (ITC), first attempt",
+        "issuing_organization": "SAICA",
+        "date_obtained": "2014-06"
+      }
+    ],
+    "awards": [
+      {
+        "name": "Finance Team of the Year",
+        "awarding_body": "Karoo Lane Retail Holdings",
+        "date_awarded": "2024",
+        "description": "Group award for the faster close and the clean 2024 audit."
+      },
+      {
+        "name": "Top Trainee, 2016 intake",
+        "awarding_body": "Mabena Nkosi Inc.",
+        "date_awarded": "2016"
+      }
+    ],
+    "publications": [
+      {
+        "title": "IFRS 16 after the rent reset: notes from a retail finance team",
+        "publisher_or_conference": "SAICA Gauteng Commerce and Industry Forum",
+        "publication_date": "2024-08",
+        "description": "Talk on remeasuring a large store lease book after renegotiations."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Thuthuka Bursary Fund",
+        "role": "Mentor",
+        "cause": "Education",
+        "start_date": "2018",
+        "end_date": "present",
+        "description": "Mentor two first-year accounting students each year through their studies and articles applications.",
+        "highlights": [
+          "Five mentees have since signed SAICA training contracts."
+        ]
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Fluent"
+      },
+      {
+        "language_name": "isiZulu",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Sesotho",
+        "proficiency": "Fluent"
+      },
+      {
+        "language_name": "Afrikaans",
+        "proficiency": "Conversational"
+      }
+    ]
+  },
+  "photo": "aisha-bello"
+}

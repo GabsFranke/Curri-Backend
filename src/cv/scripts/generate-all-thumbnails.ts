@@ -5,11 +5,14 @@ import { DatabaseModule } from '../../database/database.module';
 import { PrismaService } from '../../database/prisma.service';
 import { LoggerModule } from '../../logger/logger.module';
 import { StorageModule } from '../../storage/storage.module';
+import { SITE_LANGUAGES } from '../../users/site-languages';
 import { BrowserPoolService } from '../browser-pool.service';
 import { CvService } from '../cv.service';
 import { HandlebarsService } from '../handlebars.service';
 import { PdfGenerationService } from '../pdf-generation.service';
 import { TemplateRepository } from '../repositories/template.repository';
+import { localizedPreviewOf } from '../template-thumbnail.store';
+import { translationOf } from '../template-locale';
 import { SceneBakeService } from '../scene-bake.service';
 import { StyleGenerationService } from '../style-generation.service';
 import { TemplateCompositionService } from '../template-composition.service';
@@ -60,11 +63,16 @@ export class ThumbnailScriptModule {}
  * Script to generate thumbnails for all existing templates
  *
  * Usage:
- *   npm run generate:thumbnails              # Generate only for templates without a card image or page images
- *   npm run regenerate:thumbnails            # Regenerate all thumbnails (force)
+ *   npm run generate:thumbnails              # Only what is missing: a template's card and page images in English,
+ *                                            # and in each site language it has a translation in (a
+ *                                            # description or a persona) but no images in yet
+ *   npm run regenerate:thumbnails            # Redraw every template's images, in every language (force)
  *   npm run regenerate:cv-thumbnails         # Regenerate the thumbnail of every CV
  *   npm run regenerate:cv-thumbnails -- --template-seed-key <key>
  *                                            # Only the CVs made on that seeded template
+ *   npm run generate:thumbnails -- --locales es,de
+ *                                            # Only those of the translated languages (all five
+ *                                            # without the flag); English is drawn either way
  *
  * CVs keep their own thumbnail, so run the --cvs mode after redesigning templates.
  * It changes nothing else on a CV, updated_at included.
@@ -154,6 +162,58 @@ async function regenerateAllCvThumbnails(): Promise<number> {
   }
 }
 
+/**
+ * The languages `--locales a,b` names: site languages other than English
+ * (all of them without the flag). Anything else throws, so a typo does not
+ * pass for "no languages".
+ */
+export function parseLocalesArg(argv: string[]): string[] {
+  const allowed = SITE_LANGUAGES.filter((language) => language !== 'en');
+  const index = argv.indexOf('--locales');
+  if (index === -1) return [...allowed];
+  const value = argv[index + 1];
+  if (!value || value.startsWith('--')) {
+    throw new Error('--locales needs languages, for example es,pt,fr,de,it');
+  }
+  const locales = [...new Set(value.split(',').map((l) => l.trim()))];
+  const unknown = locales.filter(
+    (locale) => !(allowed as readonly string[]).includes(locale),
+  );
+  if (unknown.length > 0) {
+    throw new Error(
+      `--locales: ${unknown.join(', ')} is not one of ${allowed.join(', ')}`,
+    );
+  }
+  return locales;
+}
+
+/**
+ * Which of the asked locales to draw for a template: those it has a
+ * translation in (a description or a persona) and, unless forcing, no card
+ * and page images yet.
+ */
+export function localesToRender(
+  template: {
+    description_translations: unknown;
+    sample_persona_translations: unknown;
+    localized_previews: unknown;
+  },
+  locales: string[],
+  force: boolean,
+): string[] {
+  return locales.filter((locale) => {
+    const translated =
+      translationOf(template.description_translations, locale) !== undefined ||
+      translationOf(template.sample_persona_translations, locale) !== undefined;
+    if (!translated) return false;
+    const { card, pages } = localizedPreviewOf(
+      template.localized_previews,
+      locale,
+    );
+    return force || !card || pages.length === 0;
+  });
+}
+
 /** Returns how many templates failed. */
 async function generateAllThumbnails(): Promise<number> {
   const app = await NestFactory.createApplicationContext(
@@ -166,6 +226,7 @@ async function generateAllThumbnails(): Promise<number> {
 
   // Check for --force flag
   const forceRegenerate = process.argv.includes('--force');
+  const locales = parseLocalesArg(process.argv);
 
   try {
     if (forceRegenerate) {
@@ -185,6 +246,9 @@ async function generateAllThumbnails(): Promise<number> {
         name: true,
         preview_image_url: true,
         preview_pages: true,
+        description_translations: true,
+        sample_persona_translations: true,
+        localized_previews: true,
       },
       orderBy: {
         created_at: 'asc',
@@ -199,30 +263,44 @@ async function generateAllThumbnails(): Promise<number> {
 
     for (const template of templates) {
       try {
+        const draw = localesToRender(template, locales, forceRegenerate);
         // Skip a template that has its card image and its page images (unless forcing).
         // One with a card but no page images is generated again.
-        if (
+        const hasEnglish =
           template.preview_image_url &&
           template.preview_pages !== null &&
-          !forceRegenerate
-        ) {
+          !forceRegenerate;
+        if (hasEnglish && draw.length === 0) {
           skippedCount++;
           continue;
         }
 
-        const action = template.preview_image_url
-          ? 'Regenerating'
-          : 'Generating';
-        log.info(
-          `🔄 ${action} thumbnail for: ${template.name} (${template.id})`,
-        );
+        if (!hasEnglish) {
+          const action = template.preview_image_url
+            ? 'Regenerating'
+            : 'Generating';
+          log.info(
+            `🔄 ${action} thumbnail for: ${template.name} (${template.id})`,
+          );
 
-        await templatesService.generateAndUploadThumbnail(template.id);
-        await templatePreviewService.generateAndStorePageImages(template.id);
+          await templatesService.generateAndUploadThumbnail(template.id);
+          await templatePreviewService.generateAndStorePageImages(template.id);
 
-        log.info(
-          `✅ Successfully ${action.toLowerCase()}d thumbnail for: ${template.name}`,
-        );
+          log.info(
+            `✅ Successfully ${action.toLowerCase()}d thumbnail for: ${template.name}`,
+          );
+        }
+        for (const locale of draw) {
+          log.info(`🔄 Drawing ${locale} images for: ${template.name}`);
+          await templatesService.generateAndUploadThumbnail(
+            template.id,
+            locale,
+          );
+          await templatePreviewService.generateAndStorePageImages(
+            template.id,
+            locale,
+          );
+        }
         successCount++;
 
         // Add a small delay to avoid overwhelming the system

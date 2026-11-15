@@ -188,6 +188,65 @@ describe('Users Integration Tests', () => {
       expect(result.preferences).toEqual(expectedMergedPreferences);
     });
 
+    it('keeps the language next to the tutorial state when it is saved', async () => {
+      const userWithTutorial: AppUser = {
+        ...baseUserMock,
+        preferences: { tutorial: { currentStep: 'needs_import' } },
+      };
+      const merged = {
+        tutorial: { currentStep: 'needs_import' },
+        language: 'es',
+      };
+      prisma.appUser.findUnique.mockResolvedValue(userWithTutorial);
+      prisma.appUser.update.mockResolvedValue({
+        ...userWithTutorial,
+        preferences: merged,
+      });
+
+      const result = await service.updatePreferences(auth0UserId, {
+        language: 'es',
+      });
+
+      expect(prisma.appUser.update).toHaveBeenCalledWith({
+        where: { auth0_user_id: auth0UserId },
+        data: { preferences: merged },
+      });
+      expect(result.preferences).toEqual(merged);
+    });
+
+    it('replaces a saved language and keeps the other preferences', async () => {
+      const saved: AppUser = {
+        ...baseUserMock,
+        preferences: { language: 'es', otherSetting: 'value' },
+      };
+      prisma.appUser.findUnique.mockResolvedValue(saved);
+      prisma.appUser.update.mockImplementation(
+        ({ data }: { data: { preferences: Prisma.JsonValue } }) =>
+          Promise.resolve({ ...saved, preferences: data.preferences }),
+      );
+
+      const result = await service.updatePreferences(auth0UserId, {
+        language: 'de',
+      });
+
+      expect(result.preferences).toEqual({
+        language: 'de',
+        otherSetting: 'value',
+      });
+    });
+
+    it('returns the saved language from the current user', async () => {
+      prisma.appUser.findUnique.mockResolvedValue({
+        ...baseUserMock,
+        preferences: { language: 'fr' },
+      });
+      mockBillingService.getBalance.mockResolvedValue(0);
+
+      const result = await service.getCurrentUserWithBalance(auth0UserId);
+
+      expect(result.preferences).toEqual({ language: 'fr' });
+    });
+
     it('should throw NotFoundException if user does not exist', async () => {
       const updateDto: UpdatePreferencesDto = {
         tutorial: {

@@ -1,0 +1,9 @@
+.language-item:not(:last-child)::after {
+  content: "|";
+  color: var(--colors-theme-frame);
+  margin: 0 calc(var(--layout-spacing-contact-info-gap) / 2 - 0.28em) 0 calc(var(--layout-spacing-contact-info-gap) / 2);
+}
+.language-name { font-weight: var(--typography-font-weight-emphasis); color: var(--colors-text-headings); }
+.proficiency { color: var(--colors-text-subtle); }
+.language-item { white-space: nowrap; }
+.language-list { line-height: 1.7; }

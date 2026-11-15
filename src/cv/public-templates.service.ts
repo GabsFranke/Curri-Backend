@@ -6,22 +6,28 @@ import {
   STORAGE_SERVICE,
   type StorageService,
 } from '../storage/storage.service.interface';
+import type { SiteLanguage } from '../users/site-languages';
 import {
   PUBLIC_TEMPLATE_IMAGE_PREFIX,
   PUBLIC_TEMPLATES_MAX_LIMIT,
   type PublicTemplateDto,
   type PublicTemplatesResponseDto,
 } from './dto/public-template.dto';
+import { localizedDescription, siteLocale } from './template-locale';
 import {
+  localizedPreviewOf,
   pageKeysOf,
   TEMPLATE_PAGE_IMAGE_COUNT,
 } from './template-thumbnail.store';
 import { TemplatesService } from './templates.service';
 
-/** The files the public image route serves, per template. */
-const CARD_FILE = 'card.webp';
-const PAGE_FILE = new RegExp(
-  `^page-([1-${TEMPLATE_PAGE_IMAGE_COUNT}])\\.webp$`,
+/**
+ * The files the public image route serves, per template: `card.webp`,
+ * `page-1.webp`, and the same with a locale before the extension
+ * (`card.es.webp`) for the images of another language.
+ */
+const IMAGE_FILE = new RegExp(
+  `^(card|page-([1-${TEMPLATE_PAGE_IMAGE_COUNT}]))(?:\\.([a-z]{2}))?\\.webp$`,
 );
 
 /** Templates a visitor may see: Curri's own (a seed key), public, with a card image. */
@@ -40,8 +46,10 @@ const PUBLIC_TEMPLATE_SELECT = {
   seed_key: true,
   name: true,
   description: true,
+  description_translations: true,
   has_photo_spot: true,
   preview_pages: true,
+  localized_previews: true,
   styleRelations: {
     select: { style: { select: { name: true } } },
     orderBy: [{ style: { sort_order: 'asc' } }, { style: { name: 'asc' } }],
@@ -52,25 +60,44 @@ type PublicTemplateRow = Prisma.TemplateGetPayload<{
   select: typeof PUBLIC_TEMPLATE_SELECT;
 }>;
 
-/** A row as the DTO, or nothing for a row without a seed key. Images get stable paths. */
-function toPublicTemplate(row: PublicTemplateRow): PublicTemplateDto[] {
+/**
+ * A row as the DTO, or nothing for a row without a seed key. Images get stable
+ * paths. In a locale other than English the description is the translated one
+ * and the card and the pages are that locale's images, each the English one
+ * where the locale has none.
+ */
+function toPublicTemplate(
+  row: PublicTemplateRow,
+  locale: SiteLanguage,
+): PublicTemplateDto[] {
   if (!row.seed_key) {
     return [];
   }
   const path = (file: string) =>
     `${PUBLIC_TEMPLATE_IMAGE_PREFIX}/${row.seed_key}/${file}`;
+  const own =
+    locale === 'en'
+      ? { card: null, pages: [] }
+      : localizedPreviewOf(row.localized_previews, locale);
+  const pages =
+    own.pages.length > 0 ? own.pages : pageKeysOf(row.preview_pages);
+  const suffix = own.pages.length > 0 ? `.${locale}` : '';
   return [
     {
       id: row.id,
       key: row.seed_key,
       name: row.name,
-      description: row.description,
+      description: localizedDescription(
+        row.description,
+        row.description_translations,
+        locale,
+      ),
       styles: row.styleRelations.map((r) => r.style.name),
       has_photo_spot: row.has_photo_spot,
-      card: path(CARD_FILE),
-      pages: pageKeysOf(row.preview_pages)
+      card: path(own.card ? `card.${locale}.webp` : 'card.webp'),
+      pages: pages
         .slice(0, TEMPLATE_PAGE_IMAGE_COUNT)
-        .map((_, index) => path(`page-${index + 1}.webp`)),
+        .map((_, index) => path(`page-${index + 1}${suffix}.webp`)),
     },
   ];
 }
@@ -90,11 +117,14 @@ export class PublicTemplatesService {
 
   /**
    * The newest public templates, `limit` of them (24 at most) after skipping
-   * `offset`, and how many qualify in all. The order is total, so pages are stable.
+   * `offset`, and how many qualify in all. The order is total, so pages are
+   * stable. With a site `locale`, the descriptions and images of that
+   * language (English where a template has none).
    */
   async list(
     limit?: number,
     offset?: number,
+    locale?: string,
   ): Promise<PublicTemplatesResponseDto> {
     const take = Math.min(
       Math.max(limit ?? PUBLIC_TEMPLATES_MAX_LIMIT, 1),
@@ -111,7 +141,11 @@ export class PublicTemplatesService {
       this.prisma.template.count({ where: PUBLIC_TEMPLATE_WHERE }),
     ]);
 
-    return { data: rows.flatMap(toPublicTemplate), total };
+    const language = siteLocale(locale);
+    return {
+      data: rows.flatMap((row) => toPublicTemplate(row, language)),
+      total,
+    };
   }
 
   /**
@@ -119,7 +153,7 @@ export class PublicTemplatesService {
    * of another shape (without reading the database) or a template that is
    * not public with a seed key and a card image.
    */
-  async findOne(key: string): Promise<PublicTemplateDto> {
+  async findOne(key: string, locale?: string): Promise<PublicTemplateDto> {
     if (!SEED_KEY.test(key)) {
       throw new NotFoundException('No such template');
     }
@@ -127,7 +161,7 @@ export class PublicTemplatesService {
       where: { ...PUBLIC_TEMPLATE_WHERE, seed_key: key },
       select: PUBLIC_TEMPLATE_SELECT,
     });
-    const [template] = row ? toPublicTemplate(row) : [];
+    const [template] = row ? toPublicTemplate(row, siteLocale(locale)) : [];
     if (!template) {
       throw new NotFoundException('No such template');
     }
@@ -138,13 +172,22 @@ export class PublicTemplatesService {
    * Where a public template's image is: the stored file's cacheable URL (a
    * `/static/...` one is put under `BACKEND_URL`). Throws NotFoundException
    * for another file name, a template that is not public with a seed key, a
-   * page it has not got, or a stored key that is not the template's own file.
+   * page (or a locale's image) it has not got, or a stored key that is not
+   * the template's own file.
    */
   async imageLocation(key: string, file: string): Promise<string> {
-    const pageNumber = PAGE_FILE.exec(file)?.[1];
-    if (file !== CARD_FILE && pageNumber === undefined) {
+    const match = IMAGE_FILE.exec(file);
+    const locale = match?.[3];
+    // A locale is a site language other than English, never any two letters
+    if (
+      !match ||
+      (locale !== undefined &&
+        (locale === 'en' || siteLocale(locale) !== locale))
+    ) {
       throw new NotFoundException('No such template image');
     }
+    const isCard = match[1] === 'card';
+    const pageIndex = isCard ? 0 : Number(match[2]) - 1;
     const template = await this.prisma.template.findFirst({
       where: { ...PUBLIC_TEMPLATE_WHERE, seed_key: key },
       select: {
@@ -152,12 +195,20 @@ export class PublicTemplatesService {
         auth0_user_id: true,
         preview_image_url: true,
         preview_pages: true,
+        localized_previews: true,
       },
     });
-    const storageKey =
-      file === CARD_FILE
+    const own = localizedPreviewOf(
+      template?.localized_previews,
+      locale ?? 'en',
+    );
+    const storageKey = locale
+      ? isCard
+        ? own.card
+        : own.pages[pageIndex]
+      : isCard
         ? template?.preview_image_url
-        : pageKeysOf(template?.preview_pages)[Number(pageNumber) - 1];
+        : pageKeysOf(template?.preview_pages)[pageIndex];
     if (
       !template ||
       !storageKey ||

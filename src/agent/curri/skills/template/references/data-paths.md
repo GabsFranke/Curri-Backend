@@ -32,7 +32,8 @@ Every one of these (the photo and the section titles aside) must show on the pag
 Blocks and syntax: `{{#each list as |item|}}`, `{{#each list as |item i|}}` (the second name is the index), `{{#if x}}...{{else}}...{{/if}}`, `{{#unless x}}`, `{{#with about_me}}`, `this`, `@index`, `@first`, `@last`, `../` for the outer context. `{{#each}}` over an empty or missing list prints nothing.
 
 Helpers HandlebarsService provides, which are the only ones a call with arguments may use:
-- `formatDate date` prints one date: `2023` gives `2023`, `2023-06` gives `June 2023`, `present` gives `Present`. Print each date in its own expression: `{{formatDate job.start_date}} to {{formatDate job.end_date}}`. A second argument makes a range (`January 2020 - Present`), but then neither date can be edited, so the check reports both.
+- `formatDate date` prints one date in the CV's language: `2023` gives `2023`, and `2023-06` gives `June 2023` in English and `junio de 2023` in Spanish. `present` gives the CV language's word (`Present`, `Actualidad`, `Heute`). Print each date in its own expression: `{{formatDate job.start_date}} {{cvText "to"}} {{formatDate job.end_date}}`. A second argument makes a range (`January 2020 - Present`), but then neither date can be edited, so the check reports both.
+- `cvText "key"` prints one fixed word in the CV's language. The keys are `"to"` (between two dates), `"present"` and `"contact"`. Use it instead of writing those words in the markup. Any other word belongs in a section title or in the CV's data, not in the template.
 - `eq a b`, `and a b`, `or a b`, `not a`: used as sub-expressions, `{{#if (or email phone)}}`. Do not use `||` or `&&`.
 - `toLowerCase str` prints the value in lower case. It is editable.
 - `ifHasTechnicalSkills skills.categorized`: a block that runs when some category other than "soft skills" has skills.
@@ -82,7 +83,7 @@ This is the content of `sections/about_me.hbs` (or it can sit in the layout). Le
     <div class="experience-item">
       <h4 class="item-title">{{job.job_title}}</h4>
       <div class="item-subtitle">{{job.company_name}}{{#if job.location}}, {{job.location}}{{/if}}</div>
-      <div class="item-dates">{{formatDate job.start_date}} to {{formatDate job.end_date}}</div>
+      <div class="item-dates">{{formatDate job.start_date}} {{cvText "to"}} {{formatDate job.end_date}}</div>
       {{#if job.description}}<p class="item-description">{{job.description}}</p>{{/if}}
       {{#if job.highlights}}
         <ul class="highlights-list">

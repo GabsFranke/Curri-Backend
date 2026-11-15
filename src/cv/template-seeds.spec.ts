@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { loadSeedTranslations } from '../../prisma/seed_data/load-seed-folder';
 import { SAMPLE_PERSONAS } from './sample-cv/sample-cv';
 import {
   checkPersonaPhoto,
@@ -67,6 +68,17 @@ describe('seed folders', () => {
     it('has a valid sample persona, or none', () => {
       if (seed.sample_persona == null) return;
       expect(parseStoredPersona(seed.sample_persona)).not.toBeNull();
+    });
+
+    // The seed reads i18n/ only when it runs, and leaves out a template whose translations throw
+    it('has translations the seed can read, or none', () => {
+      const persona =
+        seed.sample_persona == null
+          ? null
+          : parseStoredPersona(seed.sample_persona);
+      expect(() =>
+        loadSeedTranslations(path.join(templatesDir, key), persona),
+      ).not.toThrow();
     });
 
     it('names only built-in personas', () => {

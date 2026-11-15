@@ -24,7 +24,10 @@ export class StreamTicketGuard implements CanActivate {
     if (
       !(await this.taskManagementService.acceptsStreamTicket(taskId, ticket))
     ) {
-      throw new NotFoundException('Task not found.');
+      throw new NotFoundException({
+        message: 'Task not found',
+        code: 'TASK_NOT_FOUND',
+      });
     }
     return true;
   }

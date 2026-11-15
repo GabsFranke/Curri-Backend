@@ -1,0 +1,238 @@
+{
+  "description": "Un CV de deux pages simple et compatible ATS pour les postes de la fonction publique fédérale américaine et des prestataires de l'État, surtout en informatique et en cybersécurité : une seule colonne, un nom en serif au-dessus d'un filet bleu marine, et chaque poste ouvert sur une ligne avec ses dates en mois et année, comme les spécialistes RH vérifient l'expérience.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Daniel Kowalski",
+        "target_job_title": "Spécialiste informatique (INFOSEC), GS-2210-13",
+        "email": "daniel.kowalski@email.com",
+        "phone": "(571) 555-0147",
+        "address": "Arlington, VA 22204",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/daniel-kowalski-cyber"
+          }
+        ]
+      },
+      "summary": "Spécialiste en sécurité de l'information avec douze ans d'expérience dans l'informatique fédérale et les cyberopérations : cinq comme civil GS-2210 et sept dans l'armée américaine. Dirige la surveillance continue, la réponse aux incidents et l'autorisation RMF de systèmes de mission. Habilitation Top Secret/SCI active ; citoyen américain ; éligible à la priorité d'emploi des anciens combattants.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Spécialiste informatique (INFOSEC), GS-2210-12",
+          "company_name": "Defense Information Systems Agency",
+          "location": "Fort Meade, MD",
+          "start_date": "2022-06",
+          "end_date": "present",
+          "description": "40 heures par semaine. Évaluateur des mesures de sécurité et responsable des incidents d'une enclave de 14 000 postes qui soutient des partenaires de mission interarmées.",
+          "highlights": [
+            "Direction de 31 réponses à incident, de la détection à la clôture, en 2025, avec un délai moyen de confinement ramené de 19 à 6 heures",
+            "Rédaction de la stratégie de surveillance continue de l'enclave selon la NIST SP 800-137 ; ATO maintenue à jour sur deux réautorisations",
+            "Création de recherches de corrélation Splunk alignées sur MITRE ATT&CK, qui ont fait passer les alertes de vrais positifs de 22 % à 61 %",
+            "Accompagnement de quatre analystes GS-9 et GS-11 vers Security+ et CySA+ pour la conformité DoD 8140",
+            "Présentation mensuelle à l'autorité d'homologation de l'enclave sur la posture de risque, les POA&M ouverts et le risque résiduel"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Spécialiste informatique (SYSADMIN/INFOSEC), GS-2210-11",
+          "company_name": "U.S. Department of Veterans Affairs, Office of Information and Technology",
+          "location": "Washington, DC",
+          "start_date": "2020-03",
+          "end_date": "2022-05",
+          "description": "40 heures par semaine. Gestion des vulnérabilités et durcissement des systèmes d'un centre médical régional.",
+          "highlights": [
+            "Analyses Tenable hebdomadaires sur 9 000 actifs, avec des constats critiques ramenés de 1 400 à moins de 120 en 11 mois",
+            "Application des DISA STIG à 600 hôtes Windows Server et RHEL à l'aide de référentiels Ansible",
+            "Rédaction de dossiers eMASS, de POA&M et de plans de sécurité système pour trois systèmes FISMA de niveau modéré",
+            "Cycle de correctifs des systèmes exposés à Internet ramené de 45 à 14 jours en déplaçant les validations dans un comité de changement hebdomadaire"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Spécialiste en cyberopérations (17C), sergent d'état-major",
+          "company_name": "U.S. Army, 780th Military Intelligence Brigade",
+          "location": "Fort Meade, MD",
+          "start_date": "2016-01",
+          "end_date": "2020-02",
+          "description": "Plus de 40 heures par semaine, service actif. Membre d'une équipe de cyberdéfense, puis chef d'équipe de six personnes.",
+          "highlights": [
+            "Détection d'activités adverses sur des réseaux déployés lors de 12 rotations de mission ; constats consignés dans 40 rapports de retour d'expérience",
+            "Mise en place d'un kit de capture de paquets et de sondes Zeek, devenu la norme de la brigade",
+            "Formation de 30 soldats à l'investigation numérique des hôtes et à l'analyse de journaux comme instructeur du cours de cyber du bataillon"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Spécialiste en technologies de l'information (25B), sergent",
+          "company_name": "U.S. Army, 1st Signal Brigade",
+          "location": "Camp Humphreys, Republic of Korea",
+          "start_date": "2013-01",
+          "end_date": "2015-12",
+          "description": "Plus de 40 heures par semaine, service actif. Administrateur réseau et systèmes d'un état-major de brigade de 1 200 utilisateurs.",
+          "highlights": [
+            "Administration d'Active Directory, d'Exchange et de SharePoint sur des réseaux classifiés et non classifiés, avec 99,8 % de disponibilité",
+            "Pilotage de la transition de la brigade vers le Secure Host Baseline Windows 10, avec 900 postes de travail déployés en six semaines",
+            "Obtention de Security+ et de la désignation IAT Level II dès la première année de service"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "University of Maryland Global Campus",
+          "degree_name": "Master of Science",
+          "field_of_study": "Gestion et politique de la cybersécurité",
+          "start_date": "2019-08",
+          "end_date": "2021-12",
+          "gpa": "GPA 3.9",
+          "description": "Projet de fin d'études : feuille de route de migration vers le zero trust pour une agence civile fédérale."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "University of Maryland Global Campus",
+          "degree_name": "Bachelor of Science",
+          "field_of_study": "Réseaux informatiques et cybersécurité",
+          "start_date": "2016-09",
+          "end_date": "2019-05",
+          "gpa": "GPA 3.7",
+          "description": "Obtenu pendant le service actif, grâce à une aide aux frais de scolarité."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Projet pilote zero trust",
+          "role": "Responsable technique",
+          "start_date": "2024-02",
+          "end_date": "2025-01",
+          "description": "Projet pilote d'accès fondé sur l'identité pour 800 utilisateurs, selon l'architecture de référence zero trust du DoD.",
+          "technologies_used": [
+            "Zscaler Private Access",
+            "Okta",
+            "Microsoft Intune",
+            "Splunk"
+          ],
+          "highlights": [
+            "Mise hors service de deux concentrateurs VPN anciens ; le modèle a été retenu pour la phase suivante de l'enclave"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "id": "s-1",
+            "category_name": "Opérations de sécurité",
+            "skill_list": [
+              "Réponse aux incidents",
+              "Chasse aux menaces",
+              "Ingénierie SIEM",
+              "Investigation numérique",
+              "MITRE ATT&CK"
+            ]
+          },
+          {
+            "id": "s-2",
+            "category_name": "Risques et conformité",
+            "skill_list": [
+              "RMF",
+              "NIST SP 800-53",
+              "FISMA",
+              "DISA STIG",
+              "eMASS",
+              "Gestion des POA&M"
+            ]
+          },
+          {
+            "id": "s-3",
+            "category_name": "Outils",
+            "skill_list": [
+              "Splunk",
+              "Tenable",
+              "CrowdStrike Falcon",
+              "Zeek",
+              "Wireshark",
+              "Ansible"
+            ]
+          },
+          {
+            "id": "s-4",
+            "category_name": "Plateformes",
+            "skill_list": [
+              "Windows Server",
+              "RHEL",
+              "AWS GovCloud",
+              "Active Directory"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "c-1",
+          "name": "Certified Information Systems Security Professional (CISSP)",
+          "issuing_organization": "ISC2",
+          "credential_id": "ID 784512",
+          "date_obtained": "2021-09",
+          "expiration_date": "2027-09"
+        },
+        {
+          "id": "c-2",
+          "name": "CompTIA Cybersecurity Analyst (CySA+)",
+          "issuing_organization": "CompTIA",
+          "credential_id": "COMP001021845",
+          "date_obtained": "2019-04",
+          "expiration_date": "2028-04"
+        },
+        {
+          "id": "c-3",
+          "name": "Habilitation de sécurité Top Secret/SCI, active",
+          "issuing_organization": "Department of Defense",
+          "date_obtained": "2016-05"
+        }
+      ],
+      "awards": [
+        {
+          "id": "a-1",
+          "name": "Prix d'excellence d'équipe de la DISA",
+          "awarding_body": "Defense Information Systems Agency",
+          "date_awarded": "2024-10",
+          "description": "Équipe de réponse aux incidents de l'année."
+        }
+      ],
+      "publications": [
+        {
+          "id": "p-1",
+          "title": "Régler un SIEM pour un petit SOC fédéral",
+          "publisher_or_conference": "AFCEA TechNet Cyber",
+          "publication_date": "2025-05",
+          "url": "https://example.org/technet-siem-tuning"
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "v-1",
+          "organization_name": "CyberPatriot",
+          "role": "Mentor technique",
+          "cause": "Éducation aux STEM",
+          "start_date": "2021-09",
+          "end_date": "present",
+          "description": "Encadrement d'une équipe de lycée à Arlington sur le durcissement de Windows et de Linux ; l'équipe a atteint les demi-finales nationales en 2024."
+        }
+      ],
+      "languages": [
+        {
+          "id": "l-1",
+          "language_name": "Anglais",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "id": "l-2",
+          "language_name": "Polonais",
+          "proficiency": "Maîtrise professionnelle"
+        }
+      ]
+    }
+  }
+}

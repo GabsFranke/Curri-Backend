@@ -40,6 +40,7 @@
     "calculate:costs": "ts-node -r tsconfig-paths/register scripts/calculate-model-costs.ts",
     "convert:pricing": "ts-node scripts/convert-pricing.ts",
     "add:balance": "ts-node scripts/add-balance.ts",
+    "refund": "ts-node scripts/refund.ts",
     "test:agent": "ts-node -r tsconfig-paths/register scripts/run-tests.ts",
     "delete:user": "ts-node prisma/scripts/delete-user.ts",
     "users:count": "ts-node prisma/scripts/export-users.ts count",

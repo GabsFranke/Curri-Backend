@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { DEFAULT_PLACEHOLDER_DATA } from '../constants/placeholder-data';
 import { PLACEHOLDER_PHOTO } from '../constants/placeholder-photo';
 import { CV_SECTION_KEYS } from '../cv-fields';
+import { defaultSectionTitles } from '../cv-language';
 import type { SamplePersona } from './sample-persona';
 import { PERSONAS_A } from './personas/batch-a';
 import { PERSONAS_B } from './personas/batch-b';
@@ -55,6 +56,8 @@ export interface SampleOptions {
   section_visibility?: Record<string, boolean>;
   /** The CV's section order, as ordered_sections reads it. */
   section_order?: string[];
+  /** A site language: the sample is in it (its section titles, dates and words, and the persona's translated cv). English by default. */
+  locale?: string;
 }
 
 /** Where the portraits are: copied next to the build like the fonts (nest-cli.json assets). */
@@ -113,7 +116,12 @@ export type SamplePerson = Pick<SamplePersona, 'id' | 'cv'> & {
   photo?: string;
 };
 
-/** The render data of a person's CV: their portrait in the photo spot, the default titles, the asked sections in the asked order. */
+/**
+ * The render data of a person's CV: their portrait in the photo spot, the
+ * default titles (in the locale's language; English keeps the preview
+ * titles), the asked sections in the asked order. The person's cv is already
+ * in the locale: see localizedPerson.
+ */
 export function buildSampleCv(
   persona: SamplePerson,
   options: Omit<SampleOptions, 'persona'> = {},
@@ -130,7 +138,11 @@ export function buildSampleCv(
       ...persona.cv.about_me,
       photo: persona.photo ?? portraitOf(persona.id),
     },
-    section_metadata: DEFAULT_PLACEHOLDER_DATA.section_metadata,
+    section_metadata:
+      options.locale && options.locale !== 'en'
+        ? defaultSectionTitles(options.locale)
+        : DEFAULT_PLACEHOLDER_DATA.section_metadata,
+    cv_language: options.locale ?? 'en',
     section_visibility: {
       ...SAMPLE_SECTION_VISIBILITY,
       ...Object.fromEntries(asked),

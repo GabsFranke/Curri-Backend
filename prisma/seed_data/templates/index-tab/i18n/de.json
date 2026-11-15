@@ -1,0 +1,248 @@
+{
+  "description": "Für Büroleitungen, Assistenzen der Geschäftsführung und Koordinatorinnen und Koordinatoren in Spanien, Frankreich, Italien und Lateinamerika. Eine klare Spalte mit Porträtfoto, und jeder Abschnittstitel ist ein pflaumenfarbener Registerreiter, der bis zum rechten Seitenrand läuft, wie in einem gut geführten Ordner.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Marta Beltrán Ríos",
+        "target_job_title": "Assistentin des CEO",
+        "email": "marta.beltran@email.com",
+        "phone": "+34 655 018 342",
+        "address": "Madrid, Spain",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/marta-beltran-rios-7d2a"
+          }
+        ]
+      },
+      "summary": "Assistentin der Geschäftsführung und Office Managerin mit 14 Jahren Erfahrung in der Unterstützung von Führungskräften aus Ingenieurwesen, Recht und Gastgewerbe in Madrid. Derzeit rechte Hand des CEO einer Ingenieurgruppe mit 1.100 Beschäftigten. Ich halte Kalender, Reisen und Vorstandsunterlagen unauffällig am Laufen, arbeite sicher auf Spanisch, Englisch und Französisch und behebe gern kleine Prozessprobleme, bevor sie zu großen werden.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Assistentin des CEO",
+          "company_name": "Grupo Cimbra",
+          "location": "Madrid, Spain",
+          "start_date": "2021-03-01",
+          "end_date": "Present",
+          "description": "Unterstütze den CEO und das fünfköpfige Führungsgremium einer Ingenieurgruppe mit 1.100 Beschäftigten in Madrid, Lissabon und Bogotá.",
+          "highlights": [
+            "Führe Kalender und Reisen des CEO über drei Zeitzonen und organisiere rund 90 Reisen im Jahr",
+            "Bereite die monatlichen Vorstandsunterlagen und die Quartalssitzungen vor; die Unterlagen gehen heute fünf Tage statt zwei Tage vorher raus",
+            "Verträge, Spesen und Freigaben der Führungsebene in einem gemeinsamen Tracker zusammengeführt und damit sechs Stunden pro Woche gespart",
+            "Den Umzug der Zentrale für 220 Beschäftigte koordiniert, termingerecht und 8 % unter Budget abgeschlossen"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Office Managerin",
+          "company_name": "Bufete Álvarez & Roca",
+          "location": "Madrid, Spain",
+          "start_date": "2016-09-05",
+          "end_date": "2021-02-26",
+          "description": "Leitete den Büroalltag und unterstützte die drei Managing Partner einer Wirtschaftskanzlei mit 35 Beschäftigten.",
+          "highlights": [
+            "Die Verträge für Reinigung, IT und Büromaterial neu verhandelt und damit 42.000 € im Jahr gespart",
+            "600 Papier-Mandantenakten durch ein digitales Ablagesystem ersetzt, sodass das Wiederfinden nur noch Minuten dauert",
+            "Zu Beginn des Lockdowns 2020 in neun Tagen Homeoffice für die ganze Kanzlei eingerichtet"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Persönliche Assistentin des Regionaldirektors",
+          "company_name": "Mediterránea Hoteles",
+          "location": "Madrid, Spain",
+          "start_date": "2012-09-03",
+          "end_date": "2016-08-31",
+          "description": "Unterstützte den Regionaldirektor einer Hotelgruppe mit 14 Hotels in Spanien und Frankreich.",
+          "highlights": [
+            "Zweisprachige Berichte und Korrespondenz auf Spanisch und Französisch für die französischen Eigentümer der Gruppe verfasst",
+            "Die jährliche Führungskräftetagung für 120 Personen in Sevilla organisiert, zweimal"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Universidad Complutense de Madrid",
+          "degree_name": "Bachelor",
+          "field_of_study": "Übersetzen und Dolmetschen (Englisch und Französisch)",
+          "start_date": "2008-09-22",
+          "end_date": "2012-06-22",
+          "description": "Erasmus-Jahr an der Université Paul-Valéry in Montpellier; Abschlussarbeit über juristisches Übersetzen."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "ESIC Business & Marketing School",
+          "degree_name": "Postgraduales Diplom",
+          "field_of_study": "Management-Assistenz und Büroorganisation",
+          "start_date": "2013-10-07",
+          "end_date": "2014-06-27"
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Umzug der Zentrale",
+          "role": "Projektleiterin",
+          "start_date": "2023-01-09",
+          "end_date": "2023-10-27",
+          "description": "Plante den Umzug von 220 Beschäftigten aus zwei älteren Etagen in Chamartín auf eine offene, moderne Etage, ohne einen einzigen verlorenen Arbeitstag.",
+          "technologies_used": [
+            "Microsoft Planner",
+            "Flächenplanung",
+            "Ausschreibung von Dienstleistern",
+            "Umzugscheckliste"
+          ],
+          "highlights": [
+            "Drei Umzugs- und Ausbaufirmen ausgeschrieben und die gewählt, deren Angebot 11 % unter dem Budget lag",
+            "Alle Teams an zwei Wochenenden umgezogen, mit fertigen Arbeitsplätzen und Systemen bis Montagmorgen"
+          ]
+        },
+        {
+          "id": "proj-2",
+          "project_name": "Papierlose Spesen und Freigaben",
+          "role": "Verantwortliche",
+          "start_date": "2022-04-04",
+          "end_date": "2022-11-18",
+          "description": "E-Mail-Ketten und gedruckte Formulare durch einen einzigen Freigabeprozess für Spesen und Verträge der Führungsebene ersetzt.",
+          "technologies_used": [
+            "Microsoft Power Automate",
+            "SharePoint",
+            "Excel",
+            "Concur"
+          ],
+          "highlights": [
+            "Die durchschnittliche Freigabezeit von sechs Tagen auf unter zwei gesenkt",
+            "Von den Teams für Finanzen und Recht übernommen, ohne dass sie ihre eigenen Systeme ändern mussten"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Ruhige, gut organisierte Assistentin, die Führungskräfte vorbereitet hält und Büros reibungslos am Laufen hält, in drei Sprachen.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Management-Assistenz",
+            "skill_list": [
+              "Kalendermanagement",
+              "Komplexe Reiseplanung",
+              "Vorbereitung von Vorstandssitzungen",
+              "Protokollführung",
+              "Vertrauliche Korrespondenz"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Büroorganisation",
+            "skill_list": [
+              "Lieferantenverhandlungen",
+              "Budgetverfolgung",
+              "Veranstaltungsplanung",
+              "Facility Management",
+              "Onboarding neuer Beschäftigter"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Tools",
+            "skill_list": [
+              "Microsoft 365",
+              "Outlook",
+              "SharePoint",
+              "Power Automate",
+              "Concur"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Kommunikation",
+            "skill_list": [
+              "Zweisprachige Korrespondenz",
+              "Dolmetschen",
+              "Abstimmung mit Stakeholdern",
+              "Diskretion"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "C1 Advanced (CAE)",
+          "issuing_organization": "Cambridge Assessment English",
+          "date_obtained": "2015-12-09"
+        },
+        {
+          "id": "cert-2",
+          "name": "DELF B2",
+          "issuing_organization": "France Éducation international",
+          "date_obtained": "2012-06-15"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Mitarbeiterin des Jahres",
+          "awarding_body": "Grupo Cimbra",
+          "date_awarded": "2023-12-12",
+          "description": "Von den Kolleginnen und Kollegen in Madrid, Lissabon und Bogotá gewählt, weil sie die Führungsetage durch den Umzug hindurch am Laufen hielt."
+        },
+        {
+          "id": "award-2",
+          "name": "Assistentin des Jahres, Finalistin",
+          "awarding_body": "Madrid Executive Assistants Network",
+          "date_awarded": "2024-05-16",
+          "description": "Aus 140 Nominierungen in ganz Madrid in die engere Auswahl gekommen."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Der ruhige Kalender: die Zeit eines CEO schützen",
+          "publisher_or_conference": "Madrid Office Professionals Forum 2024",
+          "publication_date": "2024-03-14",
+          "description": "Vortrag darüber, höflich Nein zu sagen, Zeit zum Nachdenken einzuplanen und einen Terminkalender der Führungsebene ehrlich zu halten."
+        },
+        {
+          "id": "pub-2",
+          "title": "Ein papierloses Büro für die Führungsebene betreiben",
+          "publisher_or_conference": "Revista Gestión de Oficina",
+          "publication_date": "2023-02-20",
+          "description": "Artikel darüber, Freigaben und Reisebuchungen online abzuwickeln, ohne die persönliche Note zu verlieren."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Fundación Lengua Viva",
+          "role": "Ehrenamtliche Sprachlehrerin",
+          "cause": "Sprachzugang für Neuangekommene",
+          "start_date": "2018-02-03",
+          "end_date": "Present",
+          "description": "Unterrichtet neu angekommene Familien in einem Gemeindezentrum in Lavapiés in Spanisch und Grundlagen des Französischen.",
+          "highlights": [
+            "40 Erwachsene in kleinen Wochenendgruppen unterrichtet, 12 davon haben die DELE-Prüfung A2 bestanden",
+            "Ein gemeinsames Sprachheft für Schul- und Arzttermine erstellt, das heute alle Lehrenden nutzen"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Spanisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Englisch",
+          "proficiency": "Fließend (C1)"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Französisch",
+          "proficiency": "Gute Kenntnisse (B2)"
+        }
+      ]
+    }
+  }
+}

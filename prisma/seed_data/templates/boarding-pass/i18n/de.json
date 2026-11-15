@@ -1,0 +1,243 @@
+{
+  "description": "Für Flugbegleiterinnen, Flugbegleiter und Servicekräfte von Airlines, die sich bei Fluggesellschaften bewerben, die ein Foto verlangen: Der Kopf ist ein Ticket mit deinem Foto auf einem perforierten Abschnitt und deinen Sprachen auf der Bordkarte, der Rest liest sich in einer klaren Spalte.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Inês Carvalho",
+        "target_job_title": "Senior Flugbegleiterin",
+        "email": "ines.carvalho@email.com",
+        "phone": "+351 912 604 118",
+        "address": "Lisbon, Portugal",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/ines-carvalho-crew"
+          }
+        ]
+      },
+      "summary": "Senior Flugbegleiterin mit sieben Jahren Erfahrung auf Kurz- und Langstreckenflügen ab Lissabon, die letzten drei Jahre als Kabinenleiterin in den Premiumkabinen. Ruhig bei Störungen, sorgfältig bei der Sicherheit und herzlich zu Fluggästen in vier Sprachen. Ich möchte zu einer Langstrecken-Airline mit Basis am Golf wechseln und mich weiter in Richtung Purser entwickeln.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Senior Flugbegleiterin, Business Class",
+          "company_name": "Atlântica Airways",
+          "location": "Lisbon, Portugal",
+          "start_date": "2022-04",
+          "end_date": "Present",
+          "description": "Leite die Business-Kabine und ein Team von drei Crewmitgliedern auf A330neo-Flügen nach Brasilien, Nordamerika und Afrika.",
+          "highlights": [
+            "Führe die Briefings vor dem Flug für die Premiumkabine durch und serviere bis zu 34 Business-Fluggästen ein Menü in zwei Gängen",
+            "Die Zufriedenheit der Fluggäste in der Premiumkabine auf meinen regulären Umläufen 2024 von 82 % auf 91 % gesteigert",
+            "Drei medizinische Zwischenfälle an Bord gemeinsam mit dem Kapitän und Ärzten am Boden gemeistert, darunter ein Flug mit Umleitung nach Recife",
+            "Betreue als Line Trainer neu qualifizierte Crewmitglieder auf ihren ersten Langstreckenflügen",
+            "Führe die Sicherheits- und Securitychecks der Kabine durch und melde Mängel an den Purser und die Techniker"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Flugbegleiterin",
+          "company_name": "Atlântica Airways",
+          "location": "Lisbon, Portugal",
+          "start_date": "2019-03",
+          "end_date": "2022-03",
+          "description": "Arbeitete in der Economy- und Premium-Economy-Kabine auf A320- und A321-Flügen in Europa und Nordafrika.",
+          "highlights": [
+            "Bis zu vier Flüge am Tag mit Bodenzeiten von 35 Minuten geflogen und dabei Sicherheitschecks und Boarding pünktlich gehalten",
+            "Den Bordverkauf auf meinen Flügen übernommen und 2021 118 % des Verkaufsziels erreicht",
+            "Für die Unterstützung des Kabinenteams bei den Rückholflügen im Frühjahr 2020 ausgewählt"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Passagierservice-Mitarbeiterin",
+          "company_name": "Tejo Ground Handling",
+          "location": "Lisbon Airport, Portugal",
+          "start_date": "2017-11",
+          "end_date": "2019-02",
+          "description": "Check-in, Gate und Transferschalter für sechs Partner-Airlines im Haupt-Terminal von Lissabon.",
+          "highlights": [
+            "Flüge mit bis zu 280 Fluggästen nach dem Pünktlichkeitsstandard der Airline abgefertigt",
+            "Fluggäste bei Störungen umgebucht und allein reisende Kinder sowie Fluggäste mit eingeschränkter Mobilität betreut",
+            "Dreimal die Auszeichnung Above and Beyond der Station für den Umgang mit Beschwerden erhalten"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Rezeptionistin",
+          "company_name": "Hotel Miradouro Alfama",
+          "location": "Lisbon, Portugal",
+          "start_date": "2016-06",
+          "end_date": "2017-10",
+          "description": "Rezeption eines Vier-Sterne-Hotels mit 120 Zimmern und Gästen aus über 60 Ländern.",
+          "highlights": [
+            "Bis zu 90 Gäste am Tag eingecheckt und Beschwerden gelöst, bevor sie die Leitung vom Dienst erreichten",
+            "Vier neue Mitarbeitende im Hotelsystem und in den Servicestandards des Hauses eingearbeitet",
+            "Den Flughafentransfer-Schalter des Hotels für späte Ankünfte und verpasste Anschlüsse betreut"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-0",
+          "institution_name": "Atlântica Airways Training Centre",
+          "degree_name": "Grundausbildung zur Flugbegleiterin",
+          "field_of_study": "Kabinensicherheit und Erste Hilfe",
+          "start_date": "2019-01",
+          "end_date": "2019-02",
+          "description": "Siebenwöchiger Kurs mit schriftlichen und praktischen Prüfungen: Feuer, Rauch, Notwasserung, Evakuierung, Luftfahrtmedizin und Typenschulung für die A320."
+        },
+        {
+          "id": "edu-1",
+          "institution_name": "Escola Superior de Hotelaria e Turismo do Estoril",
+          "degree_name": "Bachelor",
+          "field_of_study": "Tourismusmanagement",
+          "start_date": "2013-09",
+          "end_date": "2016-07",
+          "gpa": "15/20",
+          "description": "Abschlussprojekt zur Wiedergutmachung bei Servicefehlern in den Kundenreisen von Airlines und Hotels."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Programm Calm Flyers",
+          "role": "Freiwillige Crewmitglieder und Mitgestalterin",
+          "project_url": "https://calmflyers.pt",
+          "start_date": "2023-05",
+          "end_date": "2024-06",
+          "description": "Kurze Sitzungen vor dem Flug am Flughafen Lissabon für Fluggäste mit Flugangst und für Familien mit autistischen Kindern.",
+          "technologies_used": [
+            "Passagiererlebnis",
+            "Barrierefreiheit",
+            "Schulung"
+          ],
+          "highlights": [
+            "Das Crewskript und den bebilderten Boarding-Leitfaden geschrieben, die auf 40 Flügen im Einsatz waren",
+            "Sechs Sitzungen mit einer Psychologin durchgeführt, insgesamt mit 70 Fluggästen"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Sicherheit",
+            "skill_list": [
+              "Notfallverfahren",
+              "Evakuierungs- und Notwasserungsübungen",
+              "Brandbekämpfung",
+              "Luftsicherheit (Aviation Security)",
+              "Gefahrgut-Sensibilisierung"
+            ]
+          },
+          {
+            "category_name": "Service",
+            "skill_list": [
+              "Service in der Premiumkabine",
+              "Wein- und Speisenservice",
+              "Wiedergutmachung bei Servicefehlern",
+              "Bordverkauf",
+              "Fluggäste mit eingeschränkter Mobilität"
+            ]
+          },
+          {
+            "category_name": "Führung",
+            "skill_list": [
+              "Kabinenleitung",
+              "Briefings",
+              "Line Training",
+              "Crew Resource Management"
+            ]
+          },
+          {
+            "category_name": "Systeme",
+            "skill_list": [
+              "Tablets für den Bordverkauf",
+              "Apps für die Crewplanung",
+              "Departure-Control-Systeme",
+              "Microsoft Office"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Nachweis für Flugbegleiter (EASA Part-CC)",
+          "issuing_organization": "ANAC Portugal",
+          "credential_id": "PT.CC.21907",
+          "credential_url": "",
+          "date_obtained": "2019-02",
+          "expiration_date": ""
+        },
+        {
+          "id": "cert-2",
+          "name": "Erste Hilfe in der Luftfahrt, Auffrischung",
+          "issuing_organization": "Atlântica Airways Training Centre",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2025-10",
+          "expiration_date": "2026-10"
+        },
+        {
+          "id": "cert-3",
+          "name": "WSET Level 2 Award in Wines",
+          "issuing_organization": "Wine & Spirit Education Trust",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2023-03",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Crewmitglied des Jahres, Langstrecke",
+          "awarding_body": "Atlântica Airways",
+          "date_awarded": "2024-12",
+          "description": "Gewählt von Pursern und Fluggästen für den Service auf den Strecken nach São Paulo und Toronto."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Zehn Minuten vor dem Boarding: nervösen Fluggästen helfen",
+          "publisher_or_conference": "Crew Notes, Mitarbeitermagazin von Atlântica Airways",
+          "publication_date": "2024-03",
+          "url": "",
+          "description": "Ein kurzer Leitfaden für die Crew, wie sie ängstliche Fluggäste an der Tür erkennt und beruhigt."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Portuguese Red Cross",
+          "role": "Freiwillige Ersthelferin",
+          "cause": "Gesundheit",
+          "start_date": "2017-05",
+          "end_date": "Present",
+          "description": "Erste-Hilfe-Dienst bei Konzerten, Marathonläufen und Stadtfesten in Lissabon, etwa zehn Veranstaltungen im Jahr.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Portugiesisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Englisch",
+          "proficiency": "Fließend (C1)"
+        },
+        {
+          "language_name": "Spanisch",
+          "proficiency": "Gute Kenntnisse (B2)"
+        },
+        {
+          "language_name": "Französisch",
+          "proficiency": "Mittelstufe (B1)"
+        }
+      ]
+    }
+  }
+}

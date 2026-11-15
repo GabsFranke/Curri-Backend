@@ -1,0 +1,9 @@
+<header class="masthead">
+  {{#with about_me}}
+  <h1 class="name">{{full_name}}</h1>
+  {{#if target_job_title}}<p class="role">{{target_job_title}}</p>{{/if}}
+  {{#if (or email phone address links)}}
+  <p class="contact">{{#if email}}<span class="contact-item"><a href="mailto:{{email}}">{{email}}</a></span>{{/if}} {{#if phone}}<span class="contact-item">{{phone}}</span>{{/if}} {{#if address}}<span class="contact-item">{{address}}</span>{{/if}} {{#each links}}<span class="contact-item link-item">{{#if key}}<span class="link-key">{{key}}</span> {{/if}}<a href="{{value}}">{{value}}</a></span> {{/each}}</p>
+  {{/if}}
+  {{/with}}
+</header>

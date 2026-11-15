@@ -5,7 +5,10 @@ import sharp from 'sharp';
 import { PLACEHOLDER_PHOTO } from '../constants/placeholder-photo';
 import { SAMPLE_PERSONAS } from '../sample-cv/sample-cv';
 import { toStoredPersona } from '../sample-cv/template-persona';
-import { loadSeedFolder } from '../../../prisma/seed_data/load-seed-folder';
+import {
+  loadSeedFolder,
+  loadSeedTranslations,
+} from '../../../prisma/seed_data/load-seed-folder';
 import {
   clearPngs,
   formatTryResult,
@@ -482,6 +485,58 @@ describe('files', () => {
       expect(Object.keys(file).sort()).toEqual(['cv', 'photo_source']);
       expect(fs.readFileSync(path.join(seed, 'persona.webp'))).toEqual(photo);
       expect(loadSeedFolder(seed).sample_persona).toEqual(stored);
+    });
+
+    it('writes the translations as i18n/<lang>.json, which the seed reads back', () => {
+      const seed = path.join(dir, 'translated');
+      const stored = { cv: written.cv, photo: written.id };
+      const spanish = { ...stored, cv: { ...written.cv, summary: 'Resumen.' } };
+      writeSeedFolderFiles(seed, {
+        ...seedInput,
+        samplePersona: stored,
+        translations: {
+          description_translations: { es: 'Descripción', de: 'Beschreibung' },
+          sample_persona_translations: { es: spanish },
+        },
+      });
+
+      expect(fs.readdirSync(path.join(seed, 'i18n')).sort()).toEqual([
+        'de.json',
+        'es.json',
+      ]);
+      // Only the cv of a translated persona: its photo is the English one's
+      expect(
+        JSON.parse(
+          fs.readFileSync(path.join(seed, 'i18n', 'es.json'), 'utf-8'),
+        ),
+      ).toEqual({ description: 'Descripción', persona: { cv: spanish.cv } });
+      expect(
+        JSON.parse(
+          fs.readFileSync(path.join(seed, 'i18n', 'de.json'), 'utf-8'),
+        ),
+      ).toEqual({ description: 'Beschreibung' });
+      const read = loadSeedTranslations(seed, stored);
+      expect(read.description_translations).toEqual({
+        es: 'Descripción',
+        de: 'Beschreibung',
+      });
+      expect(read.sample_persona_translations?.es).toMatchObject({
+        photo: written.id,
+        cv: { summary: 'Resumen.' },
+      });
+    });
+
+    it('writes no i18n folder without translations', () => {
+      const seed = path.join(dir, 'untranslated');
+      writeSeedFolderFiles(seed, {
+        ...seedInput,
+        samplePersona: null,
+        translations: {
+          description_translations: null,
+          sample_persona_translations: null,
+        },
+      });
+      expect(fs.existsSync(path.join(seed, 'i18n'))).toBe(false);
     });
   });
 

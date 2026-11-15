@@ -1,0 +1,3 @@
+{
+  "description": "Un CV simple, compatible ATS. Page blanche, texte presque noir, une seule colonne dans l'ordre où un logiciel de lecture automatique la parcourt : nom, coordonnées, résumé, expérience, formation, compétences, puis le reste. Ni images, ni filets, ni séparateurs, ni icônes : les dates s'écrivent en toutes lettres, le lieu suit l'entreprise après une virgule, et les listes utilisent de simples puces. Convient à tout poste où le CV doit passer un logiciel de lecture automatique."
+}

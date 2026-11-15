@@ -1,0 +1,14 @@
+<section class="band publications-band">
+  <h2 class="band-title">{{section_metadata.publications.title}}</h2>
+  {{#each publications as |pub|}}
+  <div class="publication-item row">
+    <div class="item-head">
+      <h3 class="item-title">{{pub.title}}</h3>
+      <p class="item-dates"><span>{{formatDate pub.publication_date}}</span></p>
+    </div>
+    {{#if pub.publisher_or_conference}}<p class="item-subtitle"><span class="org">{{pub.publisher_or_conference}}</span></p>{{/if}}
+    {{#if pub.description}}<p class="item-description">{{pub.description}}</p>{{/if}}
+    {{#if pub.url}}<p class="item-links"><a class="url" href="{{pub.url}}">{{pub.url}}</a></p>{{/if}}
+  </div>
+  {{/each}}
+</section>

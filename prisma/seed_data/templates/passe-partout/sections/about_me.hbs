@@ -1,0 +1,5 @@
+<header class="cv-section masthead">
+  <h1 class="name">{{about_me.full_name}}</h1>
+  {{#if about_me.target_job_title}}<p class="role">{{about_me.target_job_title}}</p>{{/if}}
+  <p class="contacts">{{#if about_me.email}}<span class="contact"><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></span>{{/if}}{{#if about_me.phone}}<span class="contact">{{about_me.phone}}</span>{{/if}}{{#if about_me.address}}<span class="contact">{{about_me.address}}</span>{{/if}}{{#each about_me.links as |link|}}<span class="contact link"><span class="link-key">{{link.key}}</span><a href="{{link.value}}">{{link.value}}</a></span>{{/each}}</p>
+</header>

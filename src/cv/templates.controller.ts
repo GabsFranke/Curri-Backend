@@ -138,6 +138,14 @@ export class TemplatesController {
     type: Boolean,
     description: 'true lists only templates with a photo spot',
   })
+  @ApiQuery({
+    name: 'locale',
+    required: false,
+    type: String,
+    enum: ['en', 'es', 'pt', 'fr', 'de', 'it'],
+    description:
+      'A site language: the descriptions and the card and page images in it where a template has them (English elsewhere). Default en',
+  })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Returns paginated list of templates.',
@@ -157,6 +165,7 @@ export class TemplatesController {
     @Query('q') q?: string,
     @Query('sort') sort?: string,
     @Query('photo') photo?: string,
+    @Query('locale') locale?: string,
   ): Promise<PaginatedTemplatesDto> {
     const auth0UserId = req.user.auth0_user_id;
     this.logger.log(`Request to get templates, page: ${page}, limit: ${limit}`);
@@ -175,7 +184,7 @@ export class TemplatesController {
       normalizedStyleIds,
       group || undefined,
       q,
-      { sort: sort || undefined, photo: photo === 'true' },
+      { sort: sort || undefined, photo: photo === 'true', locale },
     );
   }
 
@@ -209,6 +218,14 @@ export class TemplatesController {
     description: 'Templates to return, 1 to 24 (default 6)',
     example: 6,
   })
+  @ApiQuery({
+    name: 'locale',
+    required: false,
+    type: String,
+    enum: ['en', 'es', 'pt', 'fr', 'de', 'it'],
+    description:
+      'A site language: the descriptions and the card and page images in it where a template has them (English elsewhere). Default en',
+  })
   @ApiResponse({
     status: HttpStatus.OK,
     description:
@@ -222,10 +239,12 @@ export class TemplatesController {
   getMostUsedTemplates(
     @Req() req: AuthenticatedRequest,
     @Query('limit', new DefaultValuePipe(6), ParseIntPipe) limit: number,
+    @Query('locale') locale?: string,
   ): Promise<MostUsedTemplateDto[]> {
     return this.templatesService.getMostUsedTemplates(
       req.user.auth0_user_id,
       limit,
+      locale,
     );
   }
 
@@ -285,6 +304,14 @@ export class TemplatesController {
     description:
       'Narrow to these styles (repeatable): only their rows, or only templates with any of them',
   })
+  @ApiQuery({
+    name: 'locale',
+    required: false,
+    type: String,
+    enum: ['en', 'es', 'pt', 'fr', 'de', 'it'],
+    description:
+      'A site language: the descriptions and the card and page images in it where a template has them (English elsewhere). Default en',
+  })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Returns the batch of rows and the templates they show.',
@@ -306,6 +333,7 @@ export class TemplatesController {
     @Query('sort') sort?: string,
     @Query('photo') photo?: string,
     @Query('styleId') styleIds?: string | string[],
+    @Query('locale') locale?: string,
   ): Promise<TemplateRowsDto> {
     const normalizedStyleIds = Array.isArray(styleIds)
       ? styleIds
@@ -319,6 +347,7 @@ export class TemplatesController {
       sort: sort || undefined,
       photo: photo === 'true',
       styleIds: normalizedStyleIds,
+      locale,
     });
   }
 
@@ -328,6 +357,14 @@ export class TemplatesController {
     name: 'templateId',
     description: 'Unique identifier of the template (UUID)',
     type: 'string',
+  })
+  @ApiQuery({
+    name: 'locale',
+    required: false,
+    type: String,
+    enum: ['en', 'es', 'pt', 'fr', 'de', 'it'],
+    description:
+      'A site language: the descriptions and the card and page images in it where a template has them (English elsewhere). Default en',
   })
   @ApiResponse({
     status: HttpStatus.OK,
@@ -349,13 +386,14 @@ export class TemplatesController {
   async getTemplateById(
     @Param('templateId', ParseUUIDPipe) templateId: string,
     @Req() req: AuthenticatedRequest,
+    @Query('locale') locale?: string,
   ): Promise<DetailedTemplateDto> {
     this.logger.log(`Request to get template by ID: ${templateId}`);
     await this.templatesService.assertCanReadTemplate(
       templateId,
       req.user.auth0_user_id,
     );
-    return this.templatesService.getTemplateById(templateId);
+    return this.templatesService.getTemplateById(templateId, locale);
   }
 
   @Patch(':templateId')

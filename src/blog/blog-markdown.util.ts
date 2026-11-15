@@ -8,6 +8,11 @@ export function blogPostUrl(slug: string): string {
   return `/blog/${slug}`;
 }
 
+/** A translation's page on the site, in the language's prefix. */
+export function blogTranslationUrl(slug: string, language: string): string {
+  return `https://curri-ai.com/${language}/blog/${slug}`;
+}
+
 const IMAGE_FILE = '[a-z0-9][a-z0-9._-]*\\.(?:png|jpe?g|webp)';
 
 /** A fenced block or a code span: matched first, so code is left as written. */
@@ -75,4 +80,34 @@ export function rewriteBlogImageRefs(
     (match) => match[2] ?? match[3] ?? [],
   );
   return { markdown: rewritten, files: [...files], unresolved };
+}
+
+/**
+ * Code, then the target of a link, image or reference definition that
+ * points at `/blog/images/<slug>/<file>`.
+ */
+const CODE_OR_SERVED_IMAGE_TARGET = new RegExp(
+  [
+    CODE,
+    '\\]\\(\\s*<?/blog/images/([^/\\s)>]+)/([^\\s)>]*)',
+    '^ {0,3}\\[[^\\]\\n]+\\]:[ \\t]*<?/blog/images/([^/\\s>]+)/([^\\s>]*)',
+  ].join('|'),
+  'gm',
+);
+
+/**
+ * The `/blog/images/<slug>/<file>` targets of a post's links and images
+ * (not those in code), so a translation's body can be checked against the
+ * images of the post it translates.
+ */
+export function servedBlogImageRefs(
+  markdown: string,
+): { slug: string; file: string }[] {
+  return [...markdown.matchAll(CODE_OR_SERVED_IMAGE_TARGET)].flatMap(
+    (match) => {
+      const slug = match[2] ?? match[4];
+      const file = match[3] ?? match[5];
+      return slug === undefined || file === undefined ? [] : [{ slug, file }];
+    },
+  );
 }

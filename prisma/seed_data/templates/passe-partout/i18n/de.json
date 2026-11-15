@@ -1,0 +1,220 @@
+{
+  "description": "Für Kuratorinnen, Kuratoren und Mitarbeitende in Sammlungen und Ausstellungen von Museen, Galerien und Kulturerbe. Jede Seite ist von einem steinfarbenen Passepartout mit feiner Schrägkante gerahmt, und jede Stelle liest sich wie ein Wandtext in einer Galerie, in einer ruhigen Spalte.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Nadia Rahman",
+        "target_job_title": "Sachbearbeiterin für Sammlungen und Ausstellungen",
+        "email": "nadia.rahman@email.co.uk",
+        "phone": "07700 900 418",
+        "address": "London, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/nadia-rahman-heritage"
+          }
+        ]
+      },
+      "summary": "Sachbearbeiterin für Sammlungen und Ausstellungen mit sechs Jahren Erfahrung in kommunalen und unabhängigen Museen. Ich betreue ein- und ausgehende Leihgaben, plane und baue temporäre Ausstellungen auf und halte Sammlungsdaten korrekt und auffindbar. Ich arbeite gern mit Partnern aus der Gemeinde zusammen, um Depotobjekte wieder sichtbar zu machen, und suche eine Stelle als Assistant Curator in einer Sammlung für Sozialgeschichte oder angewandte Kunst.",
+      "experience": [
+        {
+          "job_title": "Sachbearbeiterin für Sammlungen und Ausstellungen",
+          "company_name": "Thameside Museum and Archive",
+          "location": "London",
+          "start_date": "2022-04",
+          "end_date": "present",
+          "description": "Verantwortlich für Leihverkehr, Ausstellungslogistik und Sammlungsdokumentation in einem Bezirksmuseum mit 38.000 Objekten.",
+          "highlights": [
+            "46 ein- und ausgehende Leihgaben betreut, darunter zwei an nationale Museen, mit Zustandsberichten, Kurieren und Unterlagen zur Staatshaftung",
+            "Drei temporäre Ausstellungen im Jahr von der Objektliste bis zum Aufbau umgesetzt, mit Budgets von bis zu 35.000 £",
+            "Den Dokumentationsrückstau im Sammlungsverwaltungssystem durch ein ehrenamtliches Katalogisierungsprogramm um 4.200 Datensätze abgebaut",
+            "Die Gemeinschaftsausstellung Made on the River über Handwerksberufe am Fluss mitkuratiert, die 21.000 Besucherinnen und Besucher anzog",
+            "Die erste Leihverkehrsrichtlinie des Museums und einen Leitfaden für Leihgeber geschrieben, von den Trustees 2023 verabschiedet"
+          ]
+        },
+        {
+          "job_title": "Assistant Registrar",
+          "company_name": "Holloway House Gallery",
+          "location": "London",
+          "start_date": "2020-01",
+          "end_date": "2022-03",
+          "description": "Unterstützte den Registrar einer unabhängigen Galerie mit einem dichten Programm zeitgenössischer Ausstellungen.",
+          "highlights": [
+            "Zeitpläne für Verpackung, Transport und Aufbau von 12 Ausstellungen mit Kunstspediteuren und Leihgebern koordiniert",
+            "Die Aufzeichnungen zu Klimamonitoring und Schädlingsbekämpfung für zwei Galerien und das Depot geführt",
+            "Zugangs- und Abgangsformulare für Objekte nach den Spectrum-Verfahren vorbereitet",
+            "Den Notfallplan und die Prioritätenliste für die Bergung gemeinsam mit dem Facility-Team aktualisiert"
+          ]
+        },
+        {
+          "job_title": "Sammlungsassistentin (befristet)",
+          "company_name": "Ashcombe Heritage Trust",
+          "location": "Kent",
+          "start_date": "2018-09",
+          "end_date": "2019-12",
+          "description": "Wechselte in ein 18-monatiges Projekt, in dem die Textil- und Kostümsammlung in ein neues Depot umgelagert wurde.",
+          "highlights": [
+            "Mit Restauratorinnen und Restauratoren über 1.100 Textilien verpackt und bewegt, darunter flache Textilien durch gepolstertes Aufrollen",
+            "Jedes Objekt fotografiert und erfasst und dem Online-Katalog 900 Bilder hinzugefügt"
+          ]
+        },
+        {
+          "job_title": "Mitarbeiterin für Besucherservice und Vermittlung",
+          "company_name": "Riverside Mill Museum",
+          "location": "Gravesend",
+          "start_date": "2017-06",
+          "end_date": "2018-08",
+          "description": "Teilzeitstelle im Empfangsbereich und in der Schulvermittlung neben meinem MA.",
+          "highlights": [
+            "Pro Trimester rund 40 Schulgruppen in Sitzungen zum Anfassen von Objekten angeleitet, passend zum Geschichtslehrplan von Key Stage 2",
+            "Öffentliche Führungen durch die Mühle gegeben und sechs neue ehrenamtliche Guides geschult",
+            "An Wochenendschichten die Kasse des Museumsshops und die Gift-Aid-Eintritte betreut"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Leicester",
+          "degree_name": "MA",
+          "field_of_study": "Museumswissenschaft",
+          "start_date": "2017-09",
+          "end_date": "2018-09",
+          "gpa": "Distinction",
+          "description": "Abschlussarbeit über Koproduktion mit Gemeindegruppen in kommunalen Museen. Praktikum im Dokumentationsteam eines Museumsdienstes auf Kreisebene."
+        },
+        {
+          "institution_name": "University of York",
+          "degree_name": "BA (Hons)",
+          "field_of_study": "Kunstgeschichte",
+          "start_date": "2014-09",
+          "end_date": "2017-06",
+          "gpa": "First Class",
+          "description": "Abschlussarbeit über Silberschmiedinnen im York des 18. Jahrhunderts, anhand der gestempelten Sammlung des Yorkshire Museum."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Made on the River",
+          "role": "Co-Kuratorin",
+          "project_url": "https://thamesidemuseum.org.uk/made-on-the-river",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-10",
+          "description": "Gemeinschaftsausstellung mit ehemaligen Hafenarbeitern, Bootsbauern und ihren Familien, zusammengestellt aus der Sammlung zum Arbeitsleben des Museums und aus Leihgaben von Anwohnerinnen und Anwohnern.",
+          "technologies_used": [
+            "Oral History",
+            "Koproduktion",
+            "Vermittlung",
+            "Barrierefreiheit"
+          ],
+          "highlights": [
+            "Acht Sitzungen mit Anfassen von Objekten und Oral History geleitet, die Beschriftungen und Themen prägten",
+            "Gemeinsam mit dem Beirat für Barrierefreiheit die Vermittlungstexte und einen Leitfaden in Großdruck geschrieben"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Sammlungen",
+            "skill_list": [
+              "Spectrum 5.1",
+              "Leihverkehr und Staatshaftung",
+              "Zustandsberichte",
+              "Umgang mit Objekten",
+              "Präventive Konservierung"
+            ]
+          },
+          {
+            "category_name": "Systeme",
+            "skill_list": [
+              "Axiell Collections",
+              "Modes",
+              "eMuseum",
+              "Hanwell-Datenlogger"
+            ]
+          },
+          {
+            "category_name": "Ausstellungen",
+            "skill_list": [
+              "Projektplanung",
+              "Budgets",
+              "Beschriftungstexte schreiben",
+              "Auf- und Abbau"
+            ]
+          },
+          {
+            "category_name": "Vermittlung und Beteiligung",
+            "skill_list": [
+              "Koproduktion",
+              "Oral History",
+              "Schulprogramme",
+              "Ehrenamtskoordination"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Associateship of the Museums Association (AMA)",
+          "issuing_organization": "Museums Association",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-03",
+          "expiration_date": ""
+        },
+        {
+          "name": "Kurierschulung für Museumsleihgaben",
+          "issuing_organization": "UK Registrars Group",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2021-05",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Community Engagement Award, Shortlist",
+          "awarding_body": "London Museum Development",
+          "date_awarded": "2023-11",
+          "description": "Für Made on the River, ausgezeichnet für die Arbeit mit ehemaligen Arbeiterinnen und Arbeitern am Fluss."
+        }
+      ],
+      "publications": [
+        {
+          "title": "An die Nachbarn verleihen: kleine Museen und Leihgaben aus der Gemeinde",
+          "publisher_or_conference": "Museum Practice",
+          "publication_date": "2024-06",
+          "url": "",
+          "description": "Kurzer Artikel über vereinfachte Leihverträge für Leihgeber aus der Gemeinde."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Brick Lane Oral History Project",
+          "role": "Ehrenamtliche Interviewerin",
+          "cause": "Gemeindeerbe",
+          "start_date": "2019-03",
+          "end_date": "2021-12",
+          "description": "Hat 30 Lebensgeschichten-Interviews mit bengalischsprachigen Älteren für ein Gemeindearchiv aufgenommen und zusammengefasst.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Bengalisch",
+          "proficiency": "Fließend"
+        },
+        {
+          "language_name": "Französisch",
+          "proficiency": "Mittelstufe"
+        }
+      ]
+    }
+  }
+}

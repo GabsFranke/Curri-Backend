@@ -182,7 +182,11 @@ export class ProfileVersionController {
 
     // Validate section type
     if (!Object.values(SectionType).includes(sectionType as SectionType)) {
-      throw new BadRequestException(`Invalid section type: ${sectionType}`);
+      throw new BadRequestException({
+        message: `Invalid section type: ${sectionType}`,
+        code: 'INVALID_SECTION_TYPE',
+        params: { sectionType },
+      });
     }
 
     this.logger.log(
@@ -357,7 +361,11 @@ export class ProfileVersionController {
       sectionType &&
       !Object.values(SectionType).includes(sectionType as SectionType)
     ) {
-      throw new BadRequestException(`Invalid section type: ${sectionType}`);
+      throw new BadRequestException({
+        message: `Invalid section type: ${sectionType}`,
+        code: 'INVALID_SECTION_TYPE',
+        params: { sectionType },
+      });
     }
 
     this.logger.log(
@@ -404,14 +412,19 @@ export class ProfileVersionController {
 
     // Validate section type
     if (!Object.values(SectionType).includes(sectionType as SectionType)) {
-      throw new BadRequestException(`Invalid section type: ${sectionType}`);
+      throw new BadRequestException({
+        message: `Invalid section type: ${sectionType}`,
+        code: 'INVALID_SECTION_TYPE',
+        params: { sectionType },
+      });
     }
 
     // Ensure sectionType in DTO matches path parameter
     if (createItemDto.sectionType !== sectionType) {
-      throw new BadRequestException(
-        'Section type in body must match path parameter',
-      );
+      throw new BadRequestException({
+        message: 'Section type in body must match path parameter',
+        code: 'SECTION_TYPE_MISMATCH',
+      });
     }
 
     this.logger.log(`POST /profile/${sectionType}`);
@@ -475,14 +488,19 @@ export class ProfileVersionController {
 
     // Validate section type
     if (!Object.values(SectionType).includes(sectionType as SectionType)) {
-      throw new BadRequestException(`Invalid section type: ${sectionType}`);
+      throw new BadRequestException({
+        message: `Invalid section type: ${sectionType}`,
+        code: 'INVALID_SECTION_TYPE',
+        params: { sectionType },
+      });
     }
 
     // Ensure sectionType in DTO matches path parameter
     if (createDraftDto.sectionType !== sectionType) {
-      throw new BadRequestException(
-        'Section type in body must match path parameter',
-      );
+      throw new BadRequestException({
+        message: 'Section type in body must match path parameter',
+        code: 'SECTION_TYPE_MISMATCH',
+      });
     }
 
     this.logger.log(`POST /profile/${sectionType}/draft`);
@@ -544,11 +562,17 @@ export class ProfileVersionController {
     );
 
     if (!version) {
-      throw new NotFoundException('Version not found');
+      throw new NotFoundException({
+        message: 'Version not found',
+        code: 'VERSION_NOT_FOUND',
+      });
     }
 
     if (version.status !== 'DRAFT') {
-      throw new BadRequestException('Can only update draft versions');
+      throw new BadRequestException({
+        message: 'Can only update draft versions',
+        code: 'VERSION_NOT_DRAFT',
+      });
     }
 
     // Update the draft data in-place
@@ -674,7 +698,10 @@ export class ProfileVersionController {
     );
 
     if (!version) {
-      throw new NotFoundException('Version not found');
+      throw new NotFoundException({
+        message: 'Version not found',
+        code: 'VERSION_NOT_FOUND',
+      });
     }
 
     await this.profileVersionService.deleteDraft(auth0UserId, versionId);
@@ -894,7 +921,10 @@ export class ProfileVersionController {
     );
 
     if (!version) {
-      throw new NotFoundException('Version not found');
+      throw new NotFoundException({
+        message: 'Version not found',
+        code: 'VERSION_NOT_FOUND',
+      });
     }
 
     const result = await this.profileVersionService.promoteDraftToActive({
@@ -947,7 +977,10 @@ export class ProfileVersionController {
     );
 
     if (!version) {
-      throw new NotFoundException('Version not found');
+      throw new NotFoundException({
+        message: 'Version not found',
+        code: 'VERSION_NOT_FOUND',
+      });
     }
 
     const result = await this.profileVersionService.revertToVersion({

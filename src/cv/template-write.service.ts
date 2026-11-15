@@ -2,7 +2,6 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
-  NotFoundException,
   Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -11,6 +10,7 @@ import { PrismaService } from '../database/prisma.service';
 import { LoggerService } from '../logger/logger.service';
 import { getErrorMessage } from '../common/utils/error.utils';
 import { CV_SECTION_KEYS } from './cv-fields';
+import { publicTemplateReadOnly, templateNotFound } from './cv-errors';
 import { CssValidationService } from './css-validation.service';
 import { LayoutValidationService } from './layout-validation.service';
 import type {
@@ -471,23 +471,22 @@ Fix these issues and try again.`,
   ): asserts template is T {
     if (!template) {
       this.logger.warn(`Template with ID "${templateId}" not found`);
-      throw new NotFoundException(`Template with ID "${templateId}" not found`);
+      throw templateNotFound(templateId);
     }
     if (template.auth0_user_id !== userId) {
       this.logger.warn(
         `User ${userId} attempted to modify template ${templateId} owned by ${template.auth0_user_id}`,
       );
-      throw new ForbiddenException(
-        'You do not have permission to modify this template',
-      );
+      throw new ForbiddenException({
+        message: 'You do not have permission to modify this template',
+        code: 'TEMPLATE_MODIFY_FORBIDDEN',
+      });
     }
     if (template.is_public) {
       this.logger.warn(
         `User ${userId} attempted to modify public template ${templateId}`,
       );
-      throw new ForbiddenException(
-        'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
-      );
+      throw publicTemplateReadOnly();
     }
   }
 

@@ -4,6 +4,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiQuery,
   ApiTags,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
@@ -58,6 +59,7 @@ export class PublicTemplatesController {
     const templates = await this.publicTemplates.list(
       query.limit,
       query.offset,
+      query.locale,
     );
     res.setHeader('Cache-Control', PUBLIC_TEMPLATES_CACHE_CONTROL);
     return templates;
@@ -67,6 +69,14 @@ export class PublicTemplatesController {
   @Throttle(PUBLIC_JOBS_THROTTLE)
   @SkipThrottleForSsr()
   @ApiOperation({ summary: 'One public template by its seed key' })
+  @ApiQuery({
+    name: 'locale',
+    required: false,
+    type: String,
+    enum: ['en', 'es', 'pt', 'fr', 'de', 'it'],
+    description:
+      'A site language: the description and the image paths in it where the template has them (English elsewhere). Default en',
+  })
   @ApiOkResponse({ type: PublicTemplateDto })
   @ApiNotFoundResponse({
     description: 'Not a public template with a seed key and a card image',
@@ -75,8 +85,9 @@ export class PublicTemplatesController {
   async findOne(
     @Param('key') key: string,
     @Res({ passthrough: true }) res: Response,
+    @Query('locale') locale?: string,
   ): Promise<PublicTemplateDto> {
-    const template = await this.publicTemplates.findOne(key);
+    const template = await this.publicTemplates.findOne(key, locale);
     res.setHeader('Cache-Control', PUBLIC_TEMPLATES_CACHE_CONTROL);
     return template;
   }
@@ -92,7 +103,7 @@ export class PublicTemplatesController {
   @ApiFoundResponse({ description: 'Location: the stored file' })
   @ApiNotFoundResponse({
     description:
-      'Not card.webp, page-1.webp or page-2.webp of a public template',
+      'Not card.webp, page-1.webp or page-2.webp (or the same with a locale, card.es.webp) of a public template',
   })
   async image(
     @Param('key') key: string,

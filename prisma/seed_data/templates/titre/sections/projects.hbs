@@ -1,0 +1,16 @@
+<section class="cv-section projects">
+  <h2 class="rubrique">{{section_metadata.projects.title}}</h2>
+  {{#each projects as |proj|}}
+  <div class="entry project-item">
+    <div class="entry-head">
+      <h3 class="entry-title">{{proj.project_name}}</h3>
+      <p class="entry-when">{{#if proj.start_date}}<span class="from">{{formatDate proj.start_date}}</span>{{/if}}{{#if proj.end_date}}<span class="until">{{formatDate proj.end_date}}</span>{{/if}}</p>
+    </div>
+    {{#if proj.role}}<p class="entry-sub"><span class="org">{{proj.role}}</span></p>{{/if}}
+    {{#if proj.description}}<div class="entry-text">{{{proj.description}}}</div>{{/if}}
+    {{#if proj.highlights}}<ul class="entry-list">{{#each proj.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+    {{#if proj.technologies_used}}<p class="entry-tags">{{#each proj.technologies_used}}<span class="tag">{{this}}</span>{{/each}}</p>{{/if}}
+    {{#if (or proj.project_url proj.repository_url)}}<p class="entry-links">{{#if proj.project_url}}<a href="{{proj.project_url}}">{{proj.project_url}}</a>{{/if}}{{#if proj.repository_url}}<a href="{{proj.repository_url}}">{{proj.repository_url}}</a>{{/if}}</p>{{/if}}
+  </div>
+  {{/each}}
+</section>

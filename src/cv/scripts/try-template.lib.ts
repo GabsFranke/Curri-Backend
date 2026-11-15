@@ -1,6 +1,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { SECTION_KEY_PATTERN } from '../../../prisma/seed_data/load-seed-folder';
+import {
+  SECTION_KEY_PATTERN,
+  type SeedTranslations,
+} from '../../../prisma/seed_data/load-seed-folder';
 import { PLACEHOLDER_PHOTO } from '../constants/placeholder-photo';
 import {
   toPersonaFile,
@@ -373,13 +376,16 @@ export interface SeedFolderInput {
   sceneJs?: string | null;
   /** The template's sample persona; written as persona.json (and persona.webp for its own photo). */
   samplePersona?: TemplatePersona | null;
+  /** The description and written persona in other languages; written as i18n/<lang>.json. */
+  translations?: SeedTranslations;
 }
 
 /**
  * Writes a design as a seed folder of plain files, creating dir when missing:
  * meta.json, layout.hbs, styles.css, style-variables.json,
- * sections/<key>.hbs|.css and, for a 3D template, scene.js and, for a template
- * with a sample persona, persona.json (and persona.webp). The seed only
+ * sections/<key>.hbs|.css and, for a 3D template, scene.js, for a template
+ * with a sample persona, persona.json (and persona.webp) and, for a translated
+ * one, i18n/<lang>.json (`{ description, persona?: { cv } }`). The seed only
  * reads them (scene.js runs in the server's bake, never in the seed), and the
  * owner's machine writes the only index.ts, so a design can travel as data.
  */
@@ -436,5 +442,31 @@ export function writeSeedFolderFiles(
         Buffer.from(persona.photo_data.replace(/^data:[^,]*,/, ''), 'base64'),
       );
     }
+  }
+  const descriptions = input.translations?.description_translations ?? {};
+  const personas = input.translations?.sample_persona_translations ?? {};
+  const locales = [
+    ...new Set([...Object.keys(descriptions), ...Object.keys(personas)]),
+  ].sort();
+  if (locales.length > 0) {
+    fs.mkdirSync(path.join(dir, 'i18n'), { recursive: true });
+  }
+  for (const locale of locales) {
+    const translated = personas[locale];
+    write(
+      `i18n/${locale}.json`,
+      JSON.stringify(
+        {
+          ...(descriptions[locale] === undefined
+            ? {}
+            : { description: descriptions[locale] }),
+          ...(translated && 'cv' in translated
+            ? { persona: { cv: translated.cv } }
+            : {}),
+        },
+        null,
+        2,
+      ),
+    );
   }
 }

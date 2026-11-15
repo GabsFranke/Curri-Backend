@@ -1,0 +1,238 @@
+{
+  "description": "Ein schlichter, ATS-sicherer zweiseitiger Lebenslauf für Stellen in der US-Bundesverwaltung und bei Auftragnehmern der Regierung, besonders in IT und Cybersicherheit: eine Spalte, ein Name in Serifenschrift über einer marineblauen Linie und jede Stelle beginnt mit einer Zeile mit Monat und Jahr, so wie Personalfachleute Erfahrung prüfen.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Daniel Kowalski",
+        "target_job_title": "IT Specialist (INFOSEC), GS-2210-13",
+        "email": "daniel.kowalski@email.com",
+        "phone": "(571) 555-0147",
+        "address": "Arlington, VA 22204",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/daniel-kowalski-cyber"
+          }
+        ]
+      },
+      "summary": "Spezialist für Informationssicherheit mit zwölf Jahren Erfahrung in der IT und Cyber-Operationen der US-Bundesverwaltung: fünf Jahre als ziviler GS-2210-Mitarbeiter und sieben Jahre bei der U.S. Army. Leitet Continuous Monitoring, Incident Response und die RMF-Autorisierung für Missionssysteme. Aktive Top-Secret/SCI-Sicherheitsfreigabe; US-Staatsbürger; Anspruch auf Veteranenvorrang.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "IT Specialist (INFOSEC), GS-2210-12",
+          "company_name": "Defense Information Systems Agency",
+          "location": "Fort Meade, MD",
+          "start_date": "2022-06",
+          "end_date": "present",
+          "description": "40 Stunden pro Woche. Security Control Assessor und Incident Lead für ein Enklavennetz mit 14.000 Endpunkten, das gemeinsame Missionspartner unterstützt.",
+          "highlights": [
+            "2025 31 Incident Responses von der Erkennung bis zum Abschluss geleitet und die mittlere Zeit bis zur Eindämmung von 19 auf 6 Stunden gesenkt",
+            "Die Continuous-Monitoring-Strategie der Enklave nach NIST SP 800-137 verfasst; die ATO über zwei Reautorisierungen hinweg aktuell gehalten",
+            "Splunk-Korrelationssuchen nach MITRE ATT&CK gebaut, die den Anteil echter Alarme von 22 % auf 61 % steigerten",
+            "Vier Analystinnen und Analysten der Stufen GS-9 und GS-11 über Security+ und CySA+ zur Erfüllung von DoD 8140 begleitet",
+            "Den Authorizing Official der Enklave monatlich zu Risikolage, offenen POA&Ms und Restrisiko informiert"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "IT Specialist (SYSADMIN/INFOSEC), GS-2210-11",
+          "company_name": "U.S. Department of Veterans Affairs, Office of Information and Technology",
+          "location": "Washington, DC",
+          "start_date": "2020-03",
+          "end_date": "2022-05",
+          "description": "40 Stunden pro Woche. Schwachstellenmanagement und Härtung für Systeme eines regionalen Medizinzentrums.",
+          "highlights": [
+            "Wöchentliche Tenable-Scans über 9.000 Assets durchgeführt und kritische Befunde in 11 Monaten von 1.400 auf unter 120 gesenkt",
+            "DISA STIGs mit Ansible-Baselines auf 600 Windows-Server- und RHEL-Hosts angewendet",
+            "eMASS-Pakete, POA&Ms und Systemsicherheitspläne für drei FISMA-Moderate-Systeme geschrieben",
+            "Den Patch-Zyklus für aus dem Internet erreichbare Systeme von 45 auf 14 Tage verkürzt, indem Freigaben in ein wöchentliches Change Board verlegt wurden"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Spezialist für Cyber-Operationen (17C), Staff Sergeant",
+          "company_name": "U.S. Army, 780th Military Intelligence Brigade",
+          "location": "Fort Meade, MD",
+          "start_date": "2016-01",
+          "end_date": "2020-02",
+          "description": "Über 40 Stunden pro Woche, aktiver Dienst. Mitglied eines Teams für defensive Cyber-Operationen, danach Teamleiter von sechs Personen.",
+          "highlights": [
+            "In 12 Einsatzrotationen gegnerische Aktivitäten in verlegten Netzen aufgespürt; Ergebnisse in 40 Nachbereitungsberichten dokumentiert",
+            "Ein Kit mit Paketmitschnitt und Zeek-Sensor aufgebaut, das heute Standard der Brigade ist",
+            "Als Ausbilder des Cyber-Kurses des Bataillons 30 Soldaten in Host-Forensik und Log-Analyse geschult"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "IT-Spezialist (25B), Sergeant",
+          "company_name": "U.S. Army, 1st Signal Brigade",
+          "location": "Camp Humphreys, Republic of Korea",
+          "start_date": "2013-01",
+          "end_date": "2015-12",
+          "description": "Über 40 Stunden pro Woche, aktiver Dienst. Netzwerk- und Systemadministrator für ein Brigadehauptquartier mit 1.200 Nutzenden.",
+          "highlights": [
+            "Active Directory, Exchange und SharePoint in eingestuften und nicht eingestuften Netzen mit 99,8 % Verfügbarkeit betrieben",
+            "Den Wechsel der Brigade auf die Windows 10 Secure Host Baseline geleitet und 900 Arbeitsplätze in sechs Wochen neu aufgesetzt",
+            "Im ersten Dienstjahr Security+ und die Einstufung IAT Level II erreicht"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "University of Maryland Global Campus",
+          "degree_name": "Master of Science",
+          "field_of_study": "Cybersicherheitsmanagement und -politik",
+          "start_date": "2019-08",
+          "end_date": "2021-12",
+          "gpa": "GPA 3.9",
+          "description": "Abschlussprojekt: Fahrplan zur Zero-Trust-Migration für eine zivile Bundesbehörde."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "University of Maryland Global Campus",
+          "degree_name": "Bachelor of Science",
+          "field_of_study": "Computernetzwerke und Cybersicherheit",
+          "start_date": "2016-09",
+          "end_date": "2019-05",
+          "gpa": "GPA 3.7",
+          "description": "Während des aktiven Dienstes mit Studienförderung abgeschlossen."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Zero-Trust-Pilot",
+          "role": "Technischer Leiter",
+          "start_date": "2024-02",
+          "end_date": "2025-01",
+          "description": "Pilotprojekt für identitätsbasierten Zugriff für 800 Nutzende nach der DoD Zero Trust Reference Architecture.",
+          "technologies_used": [
+            "Zscaler Private Access",
+            "Okta",
+            "Microsoft Intune",
+            "Splunk"
+          ],
+          "highlights": [
+            "Zwei alte VPN-Konzentratoren abgelöst; das Muster wurde für die nächste Phase der Enklave übernommen"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "id": "s-1",
+            "category_name": "Security Operations",
+            "skill_list": [
+              "Incident Response",
+              "Threat Hunting",
+              "SIEM-Engineering",
+              "Digitale Forensik",
+              "MITRE ATT&CK"
+            ]
+          },
+          {
+            "id": "s-2",
+            "category_name": "Risiko und Compliance",
+            "skill_list": [
+              "RMF",
+              "NIST SP 800-53",
+              "FISMA",
+              "DISA STIGs",
+              "eMASS",
+              "POA&M-Management"
+            ]
+          },
+          {
+            "id": "s-3",
+            "category_name": "Tools",
+            "skill_list": [
+              "Splunk",
+              "Tenable",
+              "CrowdStrike Falcon",
+              "Zeek",
+              "Wireshark",
+              "Ansible"
+            ]
+          },
+          {
+            "id": "s-4",
+            "category_name": "Plattformen",
+            "skill_list": [
+              "Windows Server",
+              "RHEL",
+              "AWS GovCloud",
+              "Active Directory"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "c-1",
+          "name": "Certified Information Systems Security Professional (CISSP)",
+          "issuing_organization": "ISC2",
+          "credential_id": "ID 784512",
+          "date_obtained": "2021-09",
+          "expiration_date": "2027-09"
+        },
+        {
+          "id": "c-2",
+          "name": "CompTIA Cybersecurity Analyst (CySA+)",
+          "issuing_organization": "CompTIA",
+          "credential_id": "COMP001021845",
+          "date_obtained": "2019-04",
+          "expiration_date": "2028-04"
+        },
+        {
+          "id": "c-3",
+          "name": "Top-Secret/SCI-Sicherheitsfreigabe, aktiv",
+          "issuing_organization": "Department of Defense",
+          "date_obtained": "2016-05"
+        }
+      ],
+      "awards": [
+        {
+          "id": "a-1",
+          "name": "DISA Team Excellence Award",
+          "awarding_body": "Defense Information Systems Agency",
+          "date_awarded": "2024-10",
+          "description": "Incident-Response-Team des Jahres."
+        }
+      ],
+      "publications": [
+        {
+          "id": "p-1",
+          "title": "Ein SIEM für ein kleines Bundes-SOC abstimmen",
+          "publisher_or_conference": "AFCEA TechNet Cyber",
+          "publication_date": "2025-05",
+          "url": "https://example.org/technet-siem-tuning"
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "v-1",
+          "organization_name": "CyberPatriot",
+          "role": "Technischer Mentor",
+          "cause": "MINT-Bildung",
+          "start_date": "2021-09",
+          "end_date": "present",
+          "description": "Betreut ein Highschool-Team in Arlington bei der Härtung von Windows und Linux; das Team erreichte 2024 das nationale Halbfinale."
+        }
+      ],
+      "languages": [
+        {
+          "id": "l-1",
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "id": "l-2",
+          "language_name": "Polnisch",
+          "proficiency": "Verhandlungssicher im Beruf"
+        }
+      ]
+    }
+  }
+}

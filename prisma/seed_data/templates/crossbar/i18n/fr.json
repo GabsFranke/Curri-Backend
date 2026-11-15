@@ -1,0 +1,293 @@
+{
+  "description": "Un CV simple et compatible ATS pour les ingénieurs logiciel en Inde qui postulent via des portails d'emploi et des recrutements sur campus : chaque section s'ouvre sur une barre ombrée pleine largeur, et vos notes et vos dates sont alignées à droite, là où un recruteur les cherche.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Rohan Kulkarni",
+        "target_job_title": "Ingénieur logiciel II, plateforme de données",
+        "email": "rohan.kulkarni@email.com",
+        "phone": "+91 99086 42173",
+        "address": "Hyderabad, Telangana",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/rohan-kulkarni-dp"
+          },
+          {
+            "key": "GitHub",
+            "value": "https://github.com/rohank-dev"
+          }
+        ]
+      },
+      "summary": "Ingénieur logiciel avec six ans d'expérience dans la construction de pipelines de données et de services backend en Java, Scala et Python. Dans un centre de compétences mondial à Hyderabad, je suis responsable de la couche d'ingestion en streaming qui alimente 40 équipes d'analyse. À l'aise de la conception de schémas jusqu'aux astreintes, je cherche un poste senior dans une équipe d'infrastructure de données.",
+      "experience": [
+        {
+          "job_title": "Ingénieur logiciel II, plateforme de données",
+          "company_name": "Northbridge Retail Technology Centre",
+          "location": "Hyderabad, Telangana",
+          "start_date": "2022-06",
+          "end_date": "present",
+          "description": "Responsable de la couche d'ingestion en streaming de la plateforme de données du groupe, utilisée par des équipes d'analyse en Inde, au Royaume-Uni et aux États-Unis.",
+          "highlights": [
+            "Migration de 120 flux batch nocturnes vers des flux Kafka et Flink, qui a ramené les données de ventes des magasins de 18 heures de retard à moins de 5 minutes",
+            "Création d'un workflow de registre de schémas qui a empêché les changements cassants d'atteindre la production ; les incidents de données ont reculé de 60 %",
+            "Coût des clusters Spark réduit de 35 % (environ 1,2 crore de roupies par an) grâce au réglage du partitionnement et au passage des tâches sur des nœuds spot",
+            "Mentorat de trois ingénieurs et animation de la revue de conception hebdomadaire de l'équipe",
+            "Rédaction des runbooks d'astreinte et direction de 9 revues d'incident ; le temps moyen de rétablissement est passé de 70 à 25 minutes"
+          ]
+        },
+        {
+          "job_title": "Ingénieur logiciel, plateforme de données",
+          "company_name": "Northbridge Retail Technology Centre",
+          "location": "Hyderabad, Telangana",
+          "start_date": "2021-08",
+          "end_date": "2022-05",
+          "description": "Intégration de la première équipe plateforme de données du centre, composée de six ingénieurs.",
+          "highlights": [
+            "Mise en place du cluster Kafka Connect qui transporte aujourd'hui 2 milliards d'événements par jour depuis 3 000 magasins",
+            "Création de la CI/CD de 80 jobs Spark sur Jenkins et Kubernetes ; le délai de mise en production est passé d'une journée à 30 minutes",
+            "Rédaction des standards de code Scala de l'équipe et du guide d'intégration utilisé par 25 nouveaux arrivants"
+          ]
+        },
+        {
+          "job_title": "Ingénieur logiciel",
+          "company_name": "Finlytics Solutions",
+          "location": "Pune, Maharashtra",
+          "start_date": "2020-01",
+          "end_date": "2021-07",
+          "description": "Services backend et de données pour un produit d'analyse de crédit utilisé par 25 NBFC.",
+          "highlights": [
+            "Écriture des jobs Spark qui évaluent chaque mois le risque de crédit de 4 millions de demandes de prêt",
+            "Création d'API REST en Spring Boot pour le tableau de bord de souscription, avec une latence p95 inférieure à 150 ms",
+            "Introduction d'Airflow en remplacement des scripts cron, avec alertes et reprises pour 70 jobs quotidiens",
+            "Migration du pipeline de scoring de Hadoop sur site vers AWS EMR sans aucune exécution quotidienne manquée"
+          ]
+        },
+        {
+          "job_title": "Ingénieur logiciel associé",
+          "company_name": "Infocrest Technologies",
+          "location": "Bengaluru, Karnataka",
+          "start_date": "2018-07",
+          "end_date": "2019-12",
+          "description": "Développeur Java sur un système de traitement des sinistres pour un client du secteur de l'assurance.",
+          "highlights": [
+            "Livraison dans les délais de 14 demandes de changement sur deux trains de livraison",
+            "Couverture de tests unitaires du module sinistres passée de 40 % à 78 %",
+            "Automatisation de la suite de non-régression mensuelle avec Selenium, soit 3 jours de testeur économisés par version"
+          ]
+        },
+        {
+          "job_title": "Stagiaire d'été en développement logiciel",
+          "company_name": "Persistent Labs",
+          "location": "Pune, Maharashtra",
+          "start_date": "2017-05",
+          "end_date": "2017-07",
+          "description": "Stage de huit semaines dans le groupe des outils d'analyse.",
+          "highlights": [
+            "Création d'un prototype de recherche de logs sur Elasticsearch, adopté par le groupe pour les tickets d'assistance",
+            "Proposition d'embauche anticipée reçue à la fin du stage"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "College of Engineering Pune (COEP)",
+          "degree_name": "Bachelor of Technology",
+          "field_of_study": "Informatique et ingénierie",
+          "start_date": "2014-08",
+          "end_date": "2018-05",
+          "gpa": "8.42/10 CGPA",
+          "description": "Projet de dernière année sur l'analyse distribuée de logs avec Hadoop, noté A."
+        },
+        {
+          "institution_name": "Fergusson College, Pune",
+          "degree_name": "Class XII (HSC, équivalent du baccalauréat)",
+          "field_of_study": "Sciences",
+          "start_date": "2012-06",
+          "end_date": "2014-03",
+          "gpa": "91.2%",
+          "description": "Physique, chimie, mathématiques et informatique."
+        },
+        {
+          "institution_name": "Jnana Prabodhini Prashala, Pune",
+          "degree_name": "Class X (SSC, équivalent du brevet)",
+          "start_date": "2011-06",
+          "end_date": "2012-03",
+          "gpa": "94.6%"
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Streamcheck",
+          "role": "Créateur",
+          "repository_url": "https://github.com/rohank-dev/streamcheck",
+          "start_date": "2023-03",
+          "end_date": "present",
+          "description": "Bibliothèque open source qui applique des règles de qualité de données aux topics Kafka avant que les enregistrements n'atteignent le data lake.",
+          "technologies_used": [
+            "Scala",
+            "Kafka Streams",
+            "Docker"
+          ],
+          "highlights": [
+            "Plus de 600 étoiles sur GitHub, utilisée en production par deux fintechs indiennes"
+          ]
+        },
+        {
+          "project_name": "Prévision de la fréquentation des magasins",
+          "role": "Ingénieur de données",
+          "start_date": "2021-04",
+          "end_date": "2021-10",
+          "description": "Projet de hackathon interne devenu produit : prévisions horaires de fréquentation pour 300 magasins.",
+          "technologies_used": [
+            "Python",
+            "PySpark",
+            "Prophet",
+            "Azure Data Factory"
+          ],
+          "highlights": [
+            "Première place parmi 48 équipes ; désormais utilisé pour la planification des équipes"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Ingénierie de plateformes de données et de backend pour des systèmes à fort volume et quasi temps réel.",
+        "categorized": [
+          {
+            "category_name": "Langages",
+            "skill_list": [
+              "Java",
+              "Scala",
+              "Python",
+              "SQL",
+              "Bash"
+            ]
+          },
+          {
+            "category_name": "Données",
+            "skill_list": [
+              "Apache Spark",
+              "Kafka",
+              "Flink",
+              "Airflow",
+              "Delta Lake",
+              "Snowflake",
+              "PostgreSQL"
+            ]
+          },
+          {
+            "category_name": "Cloud et DevOps",
+            "skill_list": [
+              "Azure",
+              "AWS",
+              "Kubernetes",
+              "Docker",
+              "Terraform",
+              "Jenkins"
+            ]
+          },
+          {
+            "category_name": "Backend",
+            "skill_list": [
+              "Spring Boot",
+              "REST",
+              "gRPC",
+              "Redis",
+              "Microservices"
+            ]
+          },
+          {
+            "category_name": "Pratiques",
+            "skill_list": [
+              "Modélisation des données",
+              "Traitement de flux",
+              "Conception de systèmes",
+              "Relecture de code",
+              "Agile Scrum"
+            ]
+          },
+          {
+            "category_name": "Outils",
+            "skill_list": [
+              "Git",
+              "JIRA",
+              "Grafana",
+              "Prometheus",
+              "Great Expectations",
+              "dbt"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Databricks Certified Data Engineer Professional",
+          "issuing_organization": "Databricks",
+          "credential_id": "DB-77341920",
+          "credential_url": "https://credentials.databricks.com/77341920",
+          "date_obtained": "2024-08",
+          "expiration_date": "2026-08"
+        },
+        {
+          "name": "Microsoft Certified: Azure Data Engineer Associate",
+          "issuing_organization": "Microsoft",
+          "credential_id": "DP203-5F21C9",
+          "date_obtained": "2023-02"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Prix d'excellence en ingénierie",
+          "awarding_body": "Northbridge Retail Technology Centre",
+          "date_awarded": "2024-03",
+          "description": "Décerné à cinq ingénieurs par an dans tout le centre, pour la migration vers le streaming."
+        },
+        {
+          "name": "GATE Computer Science, rang national 612",
+          "awarding_body": "IIT Bombay",
+          "date_awarded": "2018-03"
+        }
+      ],
+      "publications": [
+        {
+          "title": "L'évolution de schéma sans douleur : enseignements tirés de 120 topics Kafka",
+          "publisher_or_conference": "Fifth Elephant 2024, Bengaluru",
+          "publication_date": "2024-07",
+          "url": "https://hasgeek.com/fifthelephant/2024/schema-evolution",
+          "description": "Intervention en conférence sur les tests de contrat pour les données en streaming."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Code for Hyderabad",
+          "role": "Mentor de code",
+          "cause": "Éducation",
+          "start_date": "2022-09",
+          "end_date": "present",
+          "description": "Sessions de Python et de SQL le week-end pour des étudiants d'écoles d'ingénieurs publiques.",
+          "highlights": [
+            "40 étudiants accompagnés ; 11 ont décroché un poste en développement logiciel en 2025"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Anglais",
+          "proficiency": "Maîtrise professionnelle complète"
+        },
+        {
+          "language_name": "Marathi",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Hindi",
+          "proficiency": "Courant"
+        },
+        {
+          "language_name": "Telugu",
+          "proficiency": "Notions"
+        }
+      ]
+    }
+  }
+}

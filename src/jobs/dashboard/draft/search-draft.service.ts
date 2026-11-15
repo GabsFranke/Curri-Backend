@@ -407,6 +407,8 @@ export class SearchDraftService {
             'MATCH_IN_PROGRESS',
             HttpStatus.CONFLICT,
             'A query suggestion or build is already running for this account. Wait for it to finish.',
+            undefined,
+            { variant: 'build' },
           );
         }
         // Not a draft change, so updated_at is kept.
@@ -458,9 +460,10 @@ export class SearchDraftService {
         `Building queries failed for user ${userId}: ${(error as Error).message}`,
         (error as Error).stack,
       );
-      throw new ServiceUnavailableException(
-        'Could not build searches from your profile. Try again later.',
-      );
+      throw new ServiceUnavailableException({
+        message: 'Could not build searches from your profile. Try again later.',
+        code: 'SEARCH_BUILD_UNAVAILABLE',
+      });
     }
 
     const built = toBuiltList(result.suggestions);
@@ -613,6 +616,8 @@ export class SearchDraftService {
             'MATCH_IN_PROGRESS',
             HttpStatus.CONFLICT,
             'A query suggestion is already running for this account. Wait for it to finish.',
+            undefined,
+            { variant: 'suggest' },
           );
         }
 
@@ -667,6 +672,8 @@ export class SearchDraftService {
         'PROFILE_EMPTY',
         HttpStatus.UNPROCESSABLE_ENTITY,
         'Describe what you are looking for, or add your experience to your profile first.',
+        undefined,
+        { variant: 'suggest' },
       );
     }
     await this.assertCanPay(
@@ -695,9 +702,11 @@ export class SearchDraftService {
         `Query suggestions failed for user ${userId}: ${(error as Error).message}`,
         (error as Error).stack,
       );
-      throw new ServiceUnavailableException(
-        'Query suggestions are temporarily unavailable. Try again later.',
-      );
+      throw new ServiceUnavailableException({
+        message:
+          'Query suggestions are temporarily unavailable. Try again later.',
+        code: 'QUERY_SUGGESTIONS_UNAVAILABLE',
+      });
     }
 
     // The draft may have changed during the model call: append to the

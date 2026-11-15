@@ -7,6 +7,7 @@ import { getErrorMessage } from '../../../../common/utils/error.utils';
 import { LoggerService } from 'src/logger/logger.service';
 import { VALID_SECTION_KEYS_TUPLE } from '../../../schemas/section-visibility.schema';
 import { InvokeAgentContextDto } from 'src/agent/dto/invoke-agent-context.dto';
+import { CV_LANGUAGE_PATTERN } from '../../../../cv/cv-language';
 import {
   setResourceArtifact,
   isValidResourceId,
@@ -45,6 +46,12 @@ const CreateCvMetadataToolSchema = z.object({
     .string()
     .describe(
       'A descriptive name for the new CV, inferred from the user request (e.g., "Software Engineer CV").',
+    ),
+  language: z
+    .string()
+    .regex(CV_LANGUAGE_PATTERN)
+    .describe(
+      'The language the CV content is written in, as a lowercase two-letter ISO 639-1 code (en, es, pt, fr, de, it, ...). Dates, the word for present and the default section titles print in it. With cv_id, a different code switches the CV to that language. For a language other than en, es, pt, fr, de or it, also pass section_metadata with the titles in that language.',
     ),
   sections_to_include: z
     .array(z.enum(VALID_SECTION_KEYS_TUPLE))
@@ -207,6 +214,7 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
                 job_title: jobTitle,
                 company_name: companyName,
                 job_post_url: jobPostUrl,
+                language: args.language,
               },
             );
 
@@ -264,6 +272,8 @@ export class CreateCvMetadataTool extends DynamicStructuredTool {
               this.chat_session_id,
               args.sections_to_include ?? undefined,
               sectionMetadataRecord,
+              undefined, // role_category
+              args.language,
             );
 
             if (!result.success) {

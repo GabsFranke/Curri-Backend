@@ -1,0 +1,243 @@
+{
+  "description": "Pour le personnel navigant de cabine et du service client des compagnies aériennes qui demandent une photo : l'en-tête est un billet avec votre photo sur un talon perforé et vos langues imprimées sur la carte d'embarquement, et le reste se lit sur une seule colonne claire.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Inês Carvalho",
+        "target_job_title": "Hôtesse de l'air senior",
+        "email": "ines.carvalho@email.com",
+        "phone": "+351 912 604 118",
+        "address": "Lisbon, Portugal",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/ines-carvalho-crew"
+          }
+        ]
+      },
+      "summary": "Hôtesse de l'air senior avec sept ans d'expérience sur des vols courts et long-courriers au départ de Lisbonne, dont les trois derniers comme chef de cabine en cabines premium. Calme en cas de perturbation, rigoureuse sur la sécurité et chaleureuse avec les passagers en quatre langues. Je souhaite rejoindre une compagnie long-courrier basée dans le Golfe et continuer à progresser vers le poste de chef de cabine principal.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Hôtesse de l'air senior, classe affaires",
+          "company_name": "Atlântica Airways",
+          "location": "Lisbon, Portugal",
+          "start_date": "2022-04",
+          "end_date": "Present",
+          "description": "Responsable de la cabine affaires et d'une équipe de trois membres d'équipage sur des vols en A330neo vers le Brésil, l'Amérique du Nord et l'Afrique.",
+          "highlights": [
+            "Animation du briefing avant vol pour la cabine premium et service d'un menu en deux temps pour jusqu'à 34 passagers en classe affaires",
+            "Score de satisfaction des passagers de la cabine premium passé de 82 % à 91 % sur mes rotations régulières en 2024",
+            "Gestion de trois urgences médicales en vol avec le commandant de bord et des médecins au sol, dont un vol dérouté vers Recife",
+            "Accompagnement des équipages nouvellement qualifiés lors de leurs premières étapes long-courriers en tant qu'instructrice de ligne",
+            "Réalisation des contrôles de sûreté et de sécurité de la cabine et signalement des défauts au chef de cabine principal et aux ingénieurs"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Hôtesse de l'air",
+          "company_name": "Atlântica Airways",
+          "location": "Lisbon, Portugal",
+          "start_date": "2019-03",
+          "end_date": "2022-03",
+          "description": "Service dans les cabines économie et premium économie sur des vols en A320 et A321 en Europe et en Afrique du Nord.",
+          "highlights": [
+            "Jusqu'à quatre étapes par jour avec des rotations de 35 minutes, en tenant les contrôles de sécurité et l'embarquement à l'heure",
+            "Vente à bord sur mes étapes, avec 118 % de l'objectif de ventes atteint en 2021",
+            "Choisie pour renforcer l'équipe de cabine lors des vols de rapatriement du printemps 2020"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Agente de services aux passagers",
+          "company_name": "Tejo Ground Handling",
+          "location": "Lisbon Airport, Portugal",
+          "start_date": "2017-11",
+          "end_date": "2019-02",
+          "description": "Enregistrement, porte d'embarquement et comptoir de transfert pour six compagnies partenaires dans le terminal principal de Lisbonne.",
+          "highlights": [
+            "Embarquement de vols pouvant atteindre 280 passagers, dans le respect de la norme de ponctualité de la compagnie",
+            "Réacheminement des passagers en cas de perturbation et accompagnement des mineurs non accompagnés et des passagers à mobilité réduite",
+            "Mention « Above and Beyond » de l'escale obtenue trois fois pour la gestion des réclamations"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Agente d'accueil",
+          "company_name": "Hotel Miradouro Alfama",
+          "location": "Lisbon, Portugal",
+          "start_date": "2016-06",
+          "end_date": "2017-10",
+          "description": "Réception d'un hôtel quatre étoiles de 120 chambres, avec des clients de plus de 60 pays.",
+          "highlights": [
+            "Enregistrement de jusqu'à 90 clients par jour et résolution des réclamations avant qu'elles n'atteignent le responsable de permanence",
+            "Formation de quatre nouveaux agents au système de gestion de l'établissement et aux standards de service de l'hôtel",
+            "Tenue du comptoir de transferts aéroport de l'hôtel pour les arrivées tardives et les correspondances manquées"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-0",
+          "institution_name": "Atlântica Airways Training Centre",
+          "degree_name": "Formation initiale du personnel navigant de cabine",
+          "field_of_study": "Sécurité en cabine et premiers secours",
+          "start_date": "2019-01",
+          "end_date": "2019-02",
+          "description": "Cours de sept semaines avec examens écrits et pratiques : incendie, fumée, amerrissage, évacuation, médecine aéronautique et qualification de type A320."
+        },
+        {
+          "id": "edu-1",
+          "institution_name": "Escola Superior de Hotelaria e Turismo do Estoril",
+          "degree_name": "Licence",
+          "field_of_study": "Gestion du tourisme",
+          "start_date": "2013-09",
+          "end_date": "2016-07",
+          "gpa": "15/20",
+          "description": "Projet de fin d'études sur la récupération de service dans les parcours clients des compagnies aériennes et des hôtels."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Programme Calm Flyers",
+          "role": "Bénévole de l'équipage et co-conceptrice",
+          "project_url": "https://calmflyers.pt",
+          "start_date": "2023-05",
+          "end_date": "2024-06",
+          "description": "Courtes séances avant le vol à l'aéroport de Lisbonne pour les passagers anxieux et les familles avec des enfants autistes.",
+          "technologies_used": [
+            "Expérience passager",
+            "Accessibilité",
+            "Formation"
+          ],
+          "highlights": [
+            "Rédaction du script d'équipage et du guide visuel d'embarquement utilisés sur 40 vols",
+            "Animation de six séances avec une psychologue, pour 70 passagers au total"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Sécurité",
+            "skill_list": [
+              "Procédures d'urgence",
+              "Exercices d'évacuation et d'amerrissage",
+              "Lutte contre l'incendie",
+              "Sûreté aérienne",
+              "Sensibilisation aux marchandises dangereuses"
+            ]
+          },
+          {
+            "category_name": "Service",
+            "skill_list": [
+              "Service en cabine premium",
+              "Service des vins et de la restauration",
+              "Récupération de service",
+              "Vente à bord",
+              "Passagers à mobilité réduite"
+            ]
+          },
+          {
+            "category_name": "Leadership",
+            "skill_list": [
+              "Supervision de cabine",
+              "Briefings",
+              "Formation en ligne",
+              "Gestion des ressources de l'équipage"
+            ]
+          },
+          {
+            "category_name": "Systèmes",
+            "skill_list": [
+              "Tablettes de vente à bord",
+              "Applications de planification des équipages",
+              "Systèmes de contrôle des départs",
+              "Microsoft Office"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Attestation de membre d'équipage de cabine (EASA Part-CC)",
+          "issuing_organization": "ANAC Portugal",
+          "credential_id": "PT.CC.21907",
+          "credential_url": "",
+          "date_obtained": "2019-02",
+          "expiration_date": ""
+        },
+        {
+          "id": "cert-2",
+          "name": "Premiers secours aéronautiques, recyclage",
+          "issuing_organization": "Atlântica Airways Training Centre",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2025-10",
+          "expiration_date": "2026-10"
+        },
+        {
+          "id": "cert-3",
+          "name": "WSET Level 2 Award in Wines",
+          "issuing_organization": "Wine & Spirit Education Trust",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2023-03",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Membre d'équipage de l'année, long-courrier",
+          "awarding_body": "Atlântica Airways",
+          "date_awarded": "2024-12",
+          "description": "Élue par les chefs de cabine principaux et les passagers pour son service sur les lignes São Paulo et Toronto."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Dix minutes avant l'embarquement : aider les passagers anxieux",
+          "publisher_or_conference": "Crew Notes, magazine du personnel d'Atlântica Airways",
+          "publication_date": "2024-03",
+          "url": "",
+          "description": "Un court guide pour l'équipage afin de repérer et d'apaiser les passagers anxieux à la porte."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Portuguese Red Cross",
+          "role": "Secouriste bénévole",
+          "cause": "Santé",
+          "start_date": "2017-05",
+          "end_date": "Present",
+          "description": "Dispositif de premiers secours lors de concerts, de marathons et de fêtes de la ville à Lisbonne, une dizaine d'événements par an.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Portugais",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Anglais",
+          "proficiency": "Courant (C1)"
+        },
+        {
+          "language_name": "Espagnol",
+          "proficiency": "Avancé (B2)"
+        },
+        {
+          "language_name": "Français",
+          "proficiency": "Intermédiaire (B1)"
+        }
+      ]
+    }
+  }
+}

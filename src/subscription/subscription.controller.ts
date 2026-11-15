@@ -101,9 +101,10 @@ Action Required: Monitor for repeated failures`,
     this.logger.log(`Creating subscription checkout with Lemon Squeezy`);
 
     if (await this.subscriptionService.getActiveSubscription(auth0UserId)) {
-      throw new ConflictException(
-        'You already have a subscription. Change your plan instead.',
-      );
+      throw new ConflictException({
+        message: 'You already have a subscription. Change your plan instead.',
+        code: 'SUBSCRIPTION_EXISTS',
+      });
     }
 
     return await this.lemonSqueezyService.createSubscriptionCheckout(
@@ -122,13 +123,17 @@ Action Required: Monitor for repeated failures`,
       await this.subscriptionService.getActiveSubscription(auth0UserId);
 
     if (!subscription) {
-      throw new NotFoundException('No active subscription found');
+      throw new NotFoundException({
+        message: 'No active subscription found',
+        code: 'NO_ACTIVE_SUBSCRIPTION',
+      });
     }
 
     if (subscription.cancel_at_period_end) {
-      throw new BadRequestException(
-        'Subscription is already scheduled for cancellation',
-      );
+      throw new BadRequestException({
+        message: 'Subscription is already scheduled for cancellation',
+        code: 'ALREADY_CANCELLING',
+      });
     }
 
     // Handle Lemon Squeezy subscriptions
@@ -167,9 +172,10 @@ Action Required: Monitor for repeated failures`,
       };
     }
 
-    throw new BadRequestException(
-      'No valid subscription found for cancellation',
-    );
+    throw new BadRequestException({
+      message: 'No valid subscription found for cancellation',
+      code: 'NO_SUBSCRIPTION_TO_CANCEL',
+    });
   }
 
   @Post('reactivate')
@@ -185,13 +191,15 @@ Action Required: Monitor for repeated failures`,
       (sub) =>
         sub.cancel_at_period_end &&
         sub.status === 'ACTIVE' &&
+        sub.refunded_at === null &&
         sub.subscription_id !== null,
     );
 
     if (!canceledSubscription) {
-      throw new NotFoundException(
-        'No subscription scheduled for cancellation found',
-      );
+      throw new NotFoundException({
+        message: 'No subscription scheduled for cancellation found',
+        code: 'NO_CANCELLING_SUBSCRIPTION',
+      });
     }
 
     // Handle Lemon Squeezy subscriptions
@@ -228,9 +236,10 @@ Action Required: Monitor for repeated failures`,
       };
     }
 
-    throw new BadRequestException(
-      'No valid subscription found for reactivation',
-    );
+    throw new BadRequestException({
+      message: 'No valid subscription found for reactivation',
+      code: 'NO_SUBSCRIPTION_TO_REACTIVATE',
+    });
   }
 
   @Post('update-plan')
@@ -245,13 +254,18 @@ Action Required: Monitor for repeated failures`,
       await this.subscriptionService.getActiveSubscription(auth0UserId);
 
     if (!subscription) {
-      throw new NotFoundException('No active subscription found');
+      throw new NotFoundException({
+        message: 'No active subscription found',
+        code: 'NO_ACTIVE_SUBSCRIPTION',
+      });
     }
 
     if (!subscription.subscription_id) {
-      throw new BadRequestException(
-        'This subscription type does not support plan updates through this endpoint',
-      );
+      throw new BadRequestException({
+        message:
+          'This subscription type does not support plan updates through this endpoint',
+        code: 'PLAN_UPDATE_UNSUPPORTED',
+      });
     }
 
     // Get the tier for the new variant ID
@@ -261,7 +275,10 @@ Action Required: Monitor for repeated failures`,
     );
 
     if (!newTierConfig) {
-      throw new BadRequestException('Invalid variant ID');
+      throw new BadRequestException({
+        message: 'Invalid variant ID',
+        code: 'INVALID_VARIANT',
+      });
     }
 
     // Only a higher plan is accepted: a lower one is reached by cancelling and
@@ -270,12 +287,17 @@ Action Required: Monitor for repeated failures`,
     const currentRank = TIER_ORDER.indexOf(subscription.tier);
 
     if (targetRank === currentRank) {
-      throw new BadRequestException('You are already on this plan');
+      throw new BadRequestException({
+        message: 'You are already on this plan',
+        code: 'ALREADY_ON_PLAN',
+      });
     }
     if (targetRank < currentRank) {
-      throw new BadRequestException(
-        'To move to a lower plan, cancel your current plan. It stays active until the end of the period; then subscribe to the new plan.',
-      );
+      throw new BadRequestException({
+        message:
+          'To move to a lower plan, cancel your current plan. It stays active until the end of the period; then subscribe to the new plan.',
+        code: 'LOWER_PLAN_NEEDS_CANCEL',
+      });
     }
 
     // A change of billing interval starts a new period now; the webhook then
@@ -293,9 +315,10 @@ Action Required: Monitor for repeated failures`,
       dto.newVariantId,
     );
     if (updated.attributes.variant_id.toString() !== dto.newVariantId) {
-      throw new ConflictException(
-        'Lemon Squeezy did not change the plan. Please try again.',
-      );
+      throw new ConflictException({
+        message: 'Lemon Squeezy did not change the plan. Please try again.',
+        code: 'PLAN_NOT_CHANGED',
+      });
     }
 
     // Update local DB immediately (don't wait for webhook). The credits arrive
@@ -342,7 +365,10 @@ Action Required: Monitor for repeated failures`,
       await this.subscriptionService.getActiveSubscription(auth0UserId);
 
     if (!subscription) {
-      throw new NotFoundException('No active subscription found');
+      throw new NotFoundException({
+        message: 'No active subscription found',
+        code: 'NO_ACTIVE_SUBSCRIPTION',
+      });
     }
 
     let managementUrl: string;
@@ -354,9 +380,10 @@ Action Required: Monitor for repeated failures`,
           subscription.subscription_id,
         );
     } else {
-      throw new BadRequestException(
-        'Management URL not available for this subscription type',
-      );
+      throw new BadRequestException({
+        message: 'Management URL not available for this subscription type',
+        code: 'MANAGEMENT_URL_UNAVAILABLE',
+      });
     }
 
     return {

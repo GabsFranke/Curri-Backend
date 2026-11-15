@@ -1,0 +1,269 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Chiara Lombardi",
+      "target_job_title": "Brand & Communications Manager",
+      "email": "chiara.lombardi@email.com",
+      "phone": "+39 347 512 0896",
+      "address": "Milan, Italy",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/chiara-lombardi-mkt"
+        },
+        {
+          "key": "Portfolio",
+          "value": "https://chiaralombardi.it"
+        }
+      ]
+    },
+    "summary": "Brand and communications manager with 11 years in food, design and consumer brands in Milan. I lead campaigns from the brief to the shelf, run agency and press relationships, and measure what each euro of media actually does. Fluent in Italian and English, at ease with French, and happiest when a strong idea also moves the sales line.",
+    "experience": [
+      {
+        "id": "exp-1",
+        "job_title": "Brand & Communications Manager",
+        "company_name": "Pastificio Valtorta",
+        "location": "Milan, Italy",
+        "start_date": "2021-04-01",
+        "end_date": "Present",
+        "description": "Lead brand, PR and digital for a family-owned pasta and sauces brand sold in 22 countries, with a team of four and two agencies.",
+        "highlights": [
+          "Relaunched the brand identity and packaging across 140 products, lifting Italian market share from 6.1% to 7.4% in two years",
+          "Built an always-on social and influencer plan that took Instagram from 38,000 to 210,000 followers",
+          "Moved 30% of the media budget from print to measured digital, cutting the cost per sale by a fifth",
+          "Won national TV and press coverage for the brand's centenary, worth an estimated €1.2 million in media value"
+        ]
+      },
+      {
+        "id": "exp-2",
+        "job_title": "Senior Marketing Specialist",
+        "company_name": "Luce Nova Design",
+        "location": "Milan, Italy",
+        "start_date": "2017-02-06",
+        "end_date": "2021-03-26",
+        "description": "Ran trade and consumer marketing for a lighting design company selling to architects, showrooms and online.",
+        "highlights": [
+          "Planned the company's Salone del Mobile presence for four years, bringing 3,800 qualified leads in 2019",
+          "Launched the e-commerce shop with the digital team, reaching €2.4 million in sales in its second year",
+          "Wrote and produced the yearly catalogue in four languages with 60 photo shoots"
+        ]
+      },
+      {
+        "id": "exp-3",
+        "job_title": "Account Executive",
+        "company_name": "Studio Ricci Comunicazione",
+        "location": "Milan, Italy",
+        "start_date": "2014-09-15",
+        "end_date": "2017-01-27",
+        "description": "Managed day-to-day work for six consumer and retail clients at a 40-person communications agency.",
+        "highlights": [
+          "Coordinated press launches and events for clients in food, beauty and home",
+          "Kept a client portfolio worth €900,000 a year, with every client renewing",
+          "Pitched and won two new retail accounts, together worth €260,000 a year"
+        ]
+      },
+      {
+        "id": "exp-4",
+        "job_title": "Marketing Intern",
+        "company_name": "Bottega Fiorentina Home",
+        "location": "Florence, Italy",
+        "start_date": "2013-03-04",
+        "end_date": "2013-08-30",
+        "description": "Six-month curricular internship in the marketing team of a homeware brand with 30 shops.",
+        "highlights": [
+          "Ran the brand's first newsletter, growing it to 12,000 subscribers",
+          "Researched shop visitors' habits for the new loyalty card, interviewing 200 customers"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "id": "edu-0",
+        "institution_name": "SDA Bocconi School of Management",
+        "degree_name": "Executive Programme",
+        "field_of_study": "Digital Marketing and Data Analytics",
+        "start_date": "2020-10-05",
+        "end_date": "2021-03-19",
+        "description": "Part-time course on attribution, marketing mix modelling and first-party data."
+      },
+      {
+        "id": "edu-1",
+        "institution_name": "Università Bocconi",
+        "degree_name": "Laurea Magistrale (MSc)",
+        "field_of_study": "Marketing Management",
+        "start_date": "2012-09-17",
+        "end_date": "2014-07-15",
+        "gpa": "110/110 cum laude",
+        "description": "Thesis on how heritage food brands speak to younger buyers online."
+      },
+      {
+        "id": "edu-2",
+        "institution_name": "Università degli Studi di Bologna",
+        "degree_name": "Laurea Triennale (BA)",
+        "field_of_study": "Communication Sciences",
+        "start_date": "2009-09-21",
+        "end_date": "2012-07-13",
+        "gpa": "108/110"
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-1",
+        "project_name": "Cento Anni a Tavola",
+        "role": "Campaign Lead",
+        "project_url": "https://chiaralombardi.it/cento-anni",
+        "start_date": "2023-01-09",
+        "end_date": "2023-11-30",
+        "description": "Centenary campaign for Pastificio Valtorta: a short film, a recipe book with twelve chefs and a touring pop-up kitchen in five cities.",
+        "technologies_used": [
+          "Integrated Campaign",
+          "Press Office",
+          "Events",
+          "Meta Ads"
+        ],
+        "highlights": [
+          "Reached 9 million people in Italy and drew 26,000 visitors to the pop-up kitchens",
+          "Shortlisted at the NC Awards for best integrated campaign"
+        ]
+      },
+      {
+        "id": "proj-2",
+        "project_name": "Showroom Stories",
+        "role": "Producer",
+        "start_date": "2019-03-04",
+        "end_date": "2019-09-27",
+        "description": "Video series with eight architects filmed in their own projects, used for trade fairs, social and sales.",
+        "technologies_used": [
+          "Video Production",
+          "YouTube",
+          "LinkedIn"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Brand builder who pairs creative judgement with clear numbers, in Italian and English.",
+      "categorized": [
+        {
+          "id": "skill-cat-1",
+          "category_name": "Brand & Campaigns",
+          "skill_list": [
+            "Brand Positioning",
+            "Integrated Campaigns",
+            "Packaging Briefs",
+            "Agency Management",
+            "Budget Planning"
+          ]
+        },
+        {
+          "id": "skill-cat-2",
+          "category_name": "PR & Content",
+          "skill_list": [
+            "Press Office",
+            "Influencer Relations",
+            "Copywriting",
+            "Events and Trade Fairs"
+          ]
+        },
+        {
+          "id": "skill-cat-3",
+          "category_name": "Digital & Data",
+          "skill_list": [
+            "Meta Ads",
+            "Google Ads",
+            "GA4",
+            "HubSpot",
+            "Looker Studio",
+            "Shopify"
+          ]
+        },
+        {
+          "id": "skill-cat-4",
+          "category_name": "Leadership",
+          "skill_list": [
+            "Team Management",
+            "Supplier Negotiation",
+            "Cross-functional Projects",
+            "Mentoring"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "id": "cert-1",
+        "name": "Google Ads Search Certification",
+        "issuing_organization": "Google",
+        "date_obtained": "2024-02-12",
+        "expiration_date": "2025-02-12"
+      },
+      {
+        "id": "cert-2",
+        "name": "C2 Proficiency (CPE)",
+        "issuing_organization": "Cambridge Assessment English",
+        "date_obtained": "2013-12-10"
+      }
+    ],
+    "awards": [
+      {
+        "id": "award-1",
+        "name": "Best Food Brand Relaunch, Finalist",
+        "awarding_body": "Mediastars Awards",
+        "date_awarded": "2023-06-22",
+        "description": "Shortlisted for the Valtorta identity and packaging relaunch."
+      },
+      {
+        "id": "award-2",
+        "name": "Under 30 Marketer of the Year",
+        "awarding_body": "Milan Marketing Club",
+        "date_awarded": "2016-11-18"
+      }
+    ],
+    "publications": [
+      {
+        "id": "pub-1",
+        "title": "Heritage Without Dust: Telling an Old Brand's Story to New Buyers",
+        "publisher_or_conference": "Food Marketing Forum, Parma 2024",
+        "publication_date": "2024-05-09",
+        "description": "Talk on keeping a family brand's voice while changing almost everything around it."
+      },
+      {
+        "id": "pub-2",
+        "title": "What a Trade Fair Lead Is Really Worth",
+        "publisher_or_conference": "Pubblicità Italia",
+        "publication_date": "2020-01-27"
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "id": "vol-1",
+        "organization_name": "Banco Alimentare Lombardia",
+        "role": "Volunteer Communications Lead",
+        "cause": "Food poverty",
+        "start_date": "2019-10-05",
+        "end_date": "Present",
+        "description": "Plan the regional food collection day's posters, social posts and press releases with a team of volunteers.",
+        "highlights": [
+          "Helped raise collections in Milan supermarkets by 18% over three years"
+        ]
+      }
+    ],
+    "languages": [
+      {
+        "id": "lang-1",
+        "language_name": "Italian",
+        "proficiency": "Native"
+      },
+      {
+        "id": "lang-2",
+        "language_name": "English",
+        "proficiency": "Proficient (C2)"
+      },
+      {
+        "id": "lang-3",
+        "language_name": "French",
+        "proficiency": "Intermediate (B1)"
+      }
+    ]
+  },
+  "photo": "isabella-rossi"
+}

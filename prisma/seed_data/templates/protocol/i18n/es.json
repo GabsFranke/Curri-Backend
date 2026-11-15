@@ -1,0 +1,247 @@
+{
+  "description": "Un CV sencillo y compatible con ATS, de dos páginas, para ingenieros de calidad, validación y CQV en farmacéutica, biotecnología y tecnología médica en Irlanda: una columna, y cada sección enmarcada por un filete fino con su título insertado en el borde superior, como los bloques de un documento controlado. Primero van el perfil y las habilidades clave.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Ciarán Doyle",
+        "target_job_title": "Ingeniero de Validación Sénior (CQV)",
+        "email": "ciaran.doyle@email.ie",
+        "phone": "+353 87 555 0142",
+        "address": "Ringaskiddy, Co. Cork",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "linkedin.com/in/ciaran-doyle-cqv"
+          }
+        ]
+      },
+      "summary": "Ingeniero de validación con nueve años de experiencia en plantas biofarmacéuticas GMP y de llenado y acabado estéril en Cork y Dublín. Dirijo la puesta en servicio, cualificación y validación de equipos de proceso, aisladores y servicios limpios, desde los requisitos de usuario hasta la PQ, conforme al Anexo 1 y al Anexo 15 de las GMP de la UE, al 21 CFR Parte 11 de la FDA y a ASTM E2500. Protocolos listos para inspección y cierre rápido de desviaciones.",
+      "experience": [
+        {
+          "job_title": "Ingeniero de Validación Sénior",
+          "company_name": "Lismore Biologics Ireland",
+          "location": "Ringaskiddy, Co. Cork",
+          "start_date": "2021-03",
+          "end_date": "present",
+          "description": "Responsable de validación de una nueva suite de llenado y acabado aséptico con dos líneas de llenado en aisladores.",
+          "highlights": [
+            "Dirigí a un equipo de seis ingenieros en la C&Q de la suite, con la aprobación de 180 protocolos e informes y la entrega a operaciones tres semanas antes de la presentación de la licencia",
+            "Redacté el plan maestro de validación y los datos de entrada de la estrategia de control de la contaminación para cumplir el Anexo 1 (2022) en toda la planta",
+            "Dirigí el desarrollo y la validación del ciclo de peróxido de hidrógeno vaporizado de ambos aisladores, con una reducción de 6 log y un ciclo un 25% más corto",
+            "Presenté las sesiones de validación en las inspecciones previas a la aprobación de la HPRA y la FDA, que se cerraron sin observaciones de validación",
+            "Puse en marcha el programa de revisión periódica de 60 sistemas cualificados, programando la recualificación según el riesgo y eliminando un atraso de 22 revisiones vencidas en seis meses"
+          ]
+        },
+        {
+          "job_title": "Ingeniero de Validación",
+          "company_name": "Corrib Pharma Services",
+          "location": "Swords, Co. Dublin",
+          "start_date": "2018-01",
+          "end_date": "2021-02",
+          "description": "Ingeniero CQV en proyectos de clientes en plantas de principio activo biotecnológico en Dublín y Kildare.",
+          "highlights": [
+            "Ejecuté IQ/OQ de biorreactores de un solo uso de 2000 L, skids de cromatografía y sistemas CIP para una planta de anticuerpos monoclonales",
+            "Redacté los protocolos de validación de limpieza de un tren multiproducto, con la matriz de peor caso de producto y estudios de recuperación por hisopo",
+            "Reduje el tiempo medio de cierre de desviaciones del proyecto de 28 a 12 días con un triaje en una reunión diaria con QA"
+          ]
+        },
+        {
+          "job_title": "Ingeniero de Procesos",
+          "company_name": "Shannonside Medical Devices",
+          "location": "Limerick",
+          "start_date": "2015-09",
+          "end_date": "2017-12",
+          "description": "Ingeniero de procesos en una línea de ensamblaje de catéteres regulada por ISO 13485 y el 21 CFR 820 de la FDA.",
+          "highlights": [
+            "Validé dos procesos de soldadura ultrasónica y una configuración de carga para esterilización con óxido de etileno",
+            "Redacté los protocolos de validación de proceso (IQ, OQ, PQ) y los informes finales de una nueva celda de conformado y unión de puntas, liberada sin ninguna no conformidad",
+            "Subí el rendimiento de la línea del 91 al 96% con un diseño de experimentos sobre los tiempos de curado de la unión"
+          ]
+        },
+        {
+          "job_title": "Ingeniero Graduado, Calidad",
+          "company_name": "Barrow Valley Pharmaceuticals",
+          "location": "Carlow",
+          "start_date": "2014-06",
+          "end_date": "2015-08",
+          "description": "Rotación de doce meses para graduados en garantía de calidad e ingeniería en una planta de formas sólidas orales.",
+          "highlights": [
+            "Apoyé las revisiones anuales de calidad de producto de ocho productos y analicé la tendencia de las desviaciones por causa raíz",
+            "Ejecuté, bajo supervisión, la OQ de una compresora de comprimidos y de dos líneas de envasado en blíster"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University College Cork",
+          "degree_name": "Máster de Ingeniería (MEng)",
+          "field_of_study": "Ingeniería de Procesos y Química",
+          "start_date": "2010-09",
+          "end_date": "2015-06",
+          "gpa": "First Class Honours",
+          "description": "Tesis sobre la optimización de ciclos CIP para biorreactores de acero inoxidable, con una planta biofarmacéutica de Ringaskiddy. Asignaturas de ingeniería de bioprocesos, control de procesos y regulación farmacéutica."
+        },
+        {
+          "institution_name": "Technological University Dublin",
+          "degree_name": "Certificado",
+          "field_of_study": "Validación Biofarmacéutica (Nivel 8, Springboard)",
+          "start_date": "2019-09",
+          "end_date": "2020-05",
+          "gpa": "Distinction",
+          "description": "Programa a tiempo parcial sobre validación de equipos, servicios, limpieza y sistemas informatizados, con un protocolo final para un circuito de WFI."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Rediseño del ciclo VHP de los aisladores",
+          "role": "Responsable de validación",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2022-02",
+          "end_date": "2022-09",
+          "description": "Rediseñé los ciclos de descontaminación de dos aisladores de llenado tras una evaluación de brechas respecto al Anexo 1.",
+          "technologies_used": [
+            "Indicadores biológicos",
+            "Indicadores químicos",
+            "Kaye ValProbe RT"
+          ],
+          "highlights": [
+            "Mapeé 64 puntos por aislador y cualifiqué el nuevo ciclo en tres ejecuciones consecutivas"
+          ]
+        },
+        {
+          "project_name": "Despliegue de validación sin papel",
+          "role": "Superusuario de la planta",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-05",
+          "end_date": "2024-01",
+          "description": "Pasé la ejecución de protocolos de la planta del papel a Kneat Gx, con plantillas para C&Q, limpieza y revisión periódica.",
+          "technologies_used": [
+            "Kneat Gx",
+            "Veeva Vault"
+          ],
+          "highlights": [
+            "Formé a 35 ingenieros y reduje en torno a un 40% el tiempo de revisión de protocolos"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Validación",
+            "skill_list": [
+              "IQ/OQ/PQ",
+              "Puesta en servicio y cualificación (C&Q)",
+              "Validación de limpieza",
+              "Validación de esterilización y SIP",
+              "Mapeo térmico (Kaye ValProbe)",
+              "Revisión periódica y recualificación"
+            ]
+          },
+          {
+            "category_name": "Sistemas de calidad",
+            "skill_list": [
+              "Control de cambios",
+              "Desviaciones y CAPA",
+              "Evaluación de riesgos (FMEA, ICH Q9)",
+              "Integridad de datos (ALCOA+)",
+              "TrackWise",
+              "Veeva Vault QMS"
+            ]
+          },
+          {
+            "category_name": "Equipos y servicios",
+            "skill_list": [
+              "Aisladores y RABS",
+              "Líneas de llenado de viales y jeringas",
+              "Autoclaves",
+              "Liofilizadores",
+              "WFI y vapor limpio",
+              "Biorreactores y skids de CIP"
+            ]
+          },
+          {
+            "category_name": "Normativa",
+            "skill_list": [
+              "Anexos 1 y 15 de las GMP de la UE",
+              "21 CFR Partes 11 y 211 de la FDA",
+              "GAMP 5",
+              "ASTM E2500",
+              "Inspecciones de la HPRA y la FDA"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Certified Quality Engineer (CQE)",
+          "issuing_organization": "ASQ",
+          "credential_id": "CQE 77412",
+          "credential_url": "",
+          "date_obtained": "2022-06",
+          "expiration_date": "2025-06"
+        },
+        {
+          "name": "Lean Six Sigma Green Belt",
+          "issuing_organization": "University of Limerick",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2017-04",
+          "expiration_date": ""
+        },
+        {
+          "name": "Validación de Sistemas Informatizados GAMP 5",
+          "issuing_organization": "ISPE",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2020-11",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Premio de Calidad de la Planta",
+          "awarding_body": "Lismore Biologics Ireland",
+          "date_awarded": "2023-12",
+          "description": "Por el paquete de validación listo para inspección de la suite de llenado y acabado."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Un enfoque basado en el riesgo para la descontaminación de aisladores bajo el Anexo 1 revisado",
+          "publisher_or_conference": "ISPE Ireland Annual Conference, Cork",
+          "publication_date": "2023-10",
+          "url": "",
+          "description": "Charla sobre los datos de desarrollo del ciclo y cómo alimentaron la estrategia de control de la contaminación de la planta."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Engineers Ireland, Cork Region",
+          "role": "Embajador STEM",
+          "cause": "Educación",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Visita institutos de Cork para hablar de las carreras de ingeniería en la industria de las ciencias de la vida.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglés",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Irlandés",
+          "proficiency": "Fluido"
+        },
+        {
+          "language_name": "Francés",
+          "proficiency": "Intermedio (B1)"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Tickmark",
+  "description": "A plain, ATS-safe CV for chartered accountants, auditors and finance staff in South Africa: one column in Fira Sans, qualifications straight after the profile, each section opening on a file tab, and achievements ticked off with a small red audit tick.",
+  "styleIds": [
+    "ats",
+    "professional",
+    "corporate",
+    "clean"
+  ]
+}

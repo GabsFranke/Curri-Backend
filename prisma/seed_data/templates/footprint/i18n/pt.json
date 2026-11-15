@@ -1,0 +1,266 @@
+{
+  "description": "Para engenheiros de eletrônica e hardware: uma coluna clara com um pequeno chip 3D ao lado do seu nome, e cada título de seção começando com um componente SMD 3D sobre ilhas de cobre, que depois segue por uma trilha de cobre até uma via.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Tunde Adeyemi",
+        "target_job_title": "Engenheiro de Hardware Eletrônico Sênior",
+        "email": "tunde.adeyemi@example.com",
+        "phone": "+44 7700 900627",
+        "address": "Bristol, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "linkedin.com/in/tundeadeyemi-hw"
+          },
+          {
+            "key": "GitHub",
+            "value": "github.com/tadeyemi"
+          }
+        ]
+      },
+      "summary": "Engenheiro de hardware eletrônico com nove anos projetando placas de sinal misto e de potência para sensoriamento industrial e dispositivos médicos, do esquemático à liberação para produção. Sou responsável pelos projetos de ponta a ponta: requisitos, seleção de componentes, esquemático e layout no Altium, bring-up, verificação de projeto e entrega aos fabricantes contratados. Conhecido por placas que passam em EMC de primeira, revisões de projeto claras e mentoria paciente de engenheiros recém-formados. Em andamento rumo ao CEng pelo IET.",
+      "experience": [
+        {
+          "job_title": "Engenheiro de Hardware Eletrônico Sênior",
+          "company_name": "Halcyon Medical Devices",
+          "location": "Bristol",
+          "start_date": "2021-04",
+          "end_date": "present",
+          "description": "Líder de hardware de um monitor vestível de pacientes Classe IIa, em uma equipe de seis engenheiros de hardware e firmware.",
+          "highlights": [
+            "Projetei a placa principal de 8 camadas (nRF52840, front ends de ECG e SpO2, carregamento sem fio) do conceito à liberação para produção de 12.000 unidades por ano",
+            "Reduzi em 18% o custo da placa com uma revisão de componentes de segunda fonte e a passagem de 10 para 8 camadas, sem perder margem de integridade de sinal",
+            "Liderei os testes de pré-conformidade que levaram o dispositivo a passar em EMC pela IEC 60601-1-2 na primeira tentativa formal",
+            "Escrevi o arquivo de histórico de projeto do hardware e os insumos da análise de riscos para a auditoria do organismo notificado",
+            "Introduzi checklists de revisão por pares de esquemático e de layout, hoje usados em todas as placas da equipe de hardware",
+            "Oriento dois engenheiros recém-formados em seu Desenvolvimento Profissional Inicial (IPD) no IET"
+          ]
+        },
+        {
+          "job_title": "Engenheiro de Projetos Eletrônicos",
+          "company_name": "Severn Instruments",
+          "location": "Gloucester",
+          "start_date": "2018-02",
+          "end_date": "2021-03",
+          "description": "Produtos de sensoriamento de gás e pressão industriais para concessionárias de petróleo, gás e água.",
+          "highlights": [
+            "Projetei uma interface de sensor de 24 bits e uma placa de transmissor 4-20 mA alimentado pelo laço para uma faixa de pressão em área classificada",
+            "Construí uma bancada de testes em Python e PyVISA que reduziu o tempo de teste de fim de linha de 14 para 4 minutos",
+            "Apoiei a produção em dois fabricantes contratados, resolvendo problemas de rendimento com mudanças de DFM em footprints e stencils",
+            "Levei uma placa analógica legada por um redesenho por obsolescência de componentes sem necessidade de recertificação",
+            "Escrevi, com a equipe de conformidade, as seções de hardware dos dossiês de certificação ATEX e IECEx",
+            "Especifiquei e qualifiquei uma nova família de ADCs em toda a faixa de temperatura, reduzindo pela metade a deriva de calibração"
+          ]
+        },
+        {
+          "job_title": "Engenheiro Eletrônico Trainee",
+          "company_name": "Westbrook Defence Systems",
+          "location": "Bristol",
+          "start_date": "2016-09",
+          "end_date": "2018-01",
+          "description": "Programa de trainees de dois anos em engenharia de potência, RF e testes.",
+          "highlights": [
+            "Projetei uma placa de fonte de 28 V para 5 V e 3,3 V para uma unidade de display veicular, qualificada pela DEF STAN 61-5",
+            "Escrevi testes de aceitação automatizados para módulos de RF em um sistema PXI da National Instruments",
+            "Passei pelo laboratório de RF, caracterizando filtros e amplificadores com um analisador de redes vetorial",
+            "Revisei os primeiros artigos dos fornecedores e escrevi os relatórios de inspeção para a equipe de qualidade"
+          ]
+        },
+        {
+          "job_title": "Engenheiro Estagiário de Ano na Indústria",
+          "company_name": "Avonside Power Electronics",
+          "location": "Bath",
+          "start_date": "2014-07",
+          "end_date": "2015-08",
+          "description": "Ano na indústria em um fabricante de acionamentos de motores e inversores.",
+          "highlights": [
+            "Projetei e construí um dispositivo de teste de drivers de gate usado na linha de produção",
+            "Executei testes térmicos em protótipos de inversores e escrevi os relatórios de teste",
+            "Atualizei esquemáticos e listas de materiais para três notificações de mudança de engenharia"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Southampton",
+          "degree_name": "Mestrado Integrado (MEng)",
+          "field_of_study": "Engenharia Eletrônica",
+          "start_date": "2012-09",
+          "end_date": "2016-06",
+          "gpa": "First Class Honours",
+          "description": "Acreditado pelo IET. Disciplinas de eletrônica analógica e de potência, processamento digital de sinais e projeto de RF. Projeto do último ano: um nó sensor sem fio de baixo consumo com captação de energia, premiado como melhor projeto em grupo da turma."
+        },
+        {
+          "institution_name": "Clifton Sixth Form College",
+          "degree_name": "A-Levels",
+          "field_of_study": "Matemática, Matemática Avançada, Física",
+          "start_date": "2010-09",
+          "end_date": "2012-06",
+          "gpa": "A*, A, A",
+          "description": "Projeto Estendido sobre a construção e o teste de um amplificador de áudio classe D."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Fonte de bancada aberta de baixo ruído",
+          "role": "Projeto pessoal",
+          "project_url": "",
+          "repository_url": "github.com/tadeyemi/lnps",
+          "start_date": "2023-01",
+          "end_date": "2023-09",
+          "description": "Fonte de bancada linear de dois canais com pré-regulador chaveado e controle por USB, publicada como hardware aberto.",
+          "technologies_used": [
+            "KiCad",
+            "LTspice",
+            "STM32",
+            "Python"
+          ],
+          "highlights": [
+            "Ruído de saída abaixo de 50 uV RMS, medido e documentado com todos os dados de teste",
+            "Construída e usada por mais de 200 pessoas a partir dos arquivos KiCad publicados"
+          ]
+        },
+        {
+          "project_name": "Gerenciamento de bateria para uma bicicleta de carga elétrica",
+          "role": "Líder de hardware voluntário",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2020-03",
+          "end_date": "2020-11",
+          "description": "Projetei uma placa BMS de 13 células com balanceamento e relatório via CAN para um programa comunitário de bicicletas de carga de Bristol.",
+          "technologies_used": [
+            "Altium Designer",
+            "BQ76952",
+            "CAN"
+          ],
+          "highlights": []
+        }
+      ],
+      "skills": {
+        "summary_text": "Projeto em nível de placa dos requisitos à produção, com a maior parte do meu trabalho em analógico de baixo ruído, conversão de potência e produtos médicos regulamentados.",
+        "categorized": [
+          {
+            "category_name": "Ferramentas de projeto",
+            "skill_list": [
+              "Altium Designer",
+              "KiCad",
+              "LTspice",
+              "Ansys SIwave",
+              "Altium 365",
+              "Jira"
+            ]
+          },
+          {
+            "category_name": "Projeto de circuitos",
+            "skill_list": [
+              "Front ends de sinal misto",
+              "Fontes chaveadas",
+              "Gerenciamento de bateria",
+              "Layout de alta velocidade DDR e USB",
+              "Projeto de baixo consumo"
+            ]
+          },
+          {
+            "category_name": "Embarcado e testes",
+            "skill_list": [
+              "Bring-up de STM32 e nRF52",
+              "C",
+              "Automação de testes em Python",
+              "JTAG e SWD"
+            ]
+          },
+          {
+            "category_name": "Laboratório e medição",
+            "skill_list": [
+              "Osciloscópios",
+              "Analisadores de espectro e de redes",
+              "Sondas de campo próximo para EMC",
+              "Imagem térmica",
+              "Analisadores de potência"
+            ]
+          },
+          {
+            "category_name": "Normas",
+            "skill_list": [
+              "IEC 60601-1",
+              "IEC 61010-1",
+              "EN 61326 EMC",
+              "IPC-2221 e IPC-A-610",
+              "Controles de projeto ISO 13485"
+            ]
+          },
+          {
+            "category_name": "Manufatura",
+            "skill_list": [
+              "Revisões de DFM e DFT",
+              "Entrega ao fabricante contratado",
+              "Inspeção de primeiro artigo",
+              "Análise de causa raiz (8D)"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "IPC-A-610 Certified IPC Specialist",
+          "issuing_organization": "IPC",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-05",
+          "expiration_date": "2026-05"
+        },
+        {
+          "name": "Membro do IET (MIET)",
+          "issuing_organization": "Institution of Engineering and Technology",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-03",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Prêmio de Excelência em Engenharia",
+          "awarding_body": "Halcyon Medical Devices",
+          "date_awarded": "2023-12",
+          "description": "Pela aprovação de primeira em EMC do monitor vestível."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Projetando para conformidade EMC de primeira em dispositivos médicos vestíveis a bateria",
+          "publisher_or_conference": "IET Electronics Letters",
+          "publication_date": "2024-06",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "UK Electronics Skills Foundation",
+          "role": "Embaixador STEM",
+          "cause": "Educação",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Conduzo oficinas de solda e de circuitos para escolas de ensino médio do Sudoeste da Inglaterra, cerca de seis por ano.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglês",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Iorubá",
+          "proficiency": "Fluente"
+        },
+        {
+          "language_name": "Francês",
+          "proficiency": "Intermediário (B1)"
+        }
+      ]
+    }
+  }
+}

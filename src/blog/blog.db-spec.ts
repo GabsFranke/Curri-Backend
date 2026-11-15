@@ -6,7 +6,8 @@
  * slug (one 409, its files deleted, the winner's kept), an update replacing
  * a post's fields and images but keeping its publish date and report, two
  * updates of one post at once (only the last one's files kept) and a delete
- * taking the image rows with it (cascade).
+ * taking the image rows and its translations with it (cascade), and a
+ * translation shown in its language with the original's cover and images.
  *
  * Not part of the default suite (the file name does not end in
  * `.spec.ts`). Run it against the throwaway database only:
@@ -75,6 +76,11 @@ const file = (name: string, content = name): Express.Multer.File =>
     size: Buffer.byteLength(content),
     buffer: Buffer.from(content),
   }) as Express.Multer.File;
+
+/** The unique key of a post's English original. */
+const english = (slug: string) => ({
+  slug_language: { slug, language: 'en' },
+});
 
 const post = (slug: string, title = `Post ${slug}`): CreateBlogPostDto => ({
   slug,
@@ -204,7 +210,7 @@ describe('Blog on a real database (5899)', () => {
     // database holds.
     for (const [index, slug] of slugs.entries()) {
       await prisma.blogPost.update({
-        where: { slug },
+        where: english(slug),
         data: { published_at: new Date(Date.UTC(2100, 0, 1 + index)) },
       });
     }
@@ -240,7 +246,7 @@ describe('Blog on a real database (5899)', () => {
       [],
     );
     await prisma.blogPost.update({
-      where: { slug },
+      where: english(slug),
       data: { published_at: at },
     });
   };
@@ -352,7 +358,7 @@ describe('Blog on a real database (5899)', () => {
     expect(rejected[0].reason).toBeInstanceOf(ConflictException);
 
     const winner = await prisma.blogPost.findUniqueOrThrow({
-      where: { slug },
+      where: english(slug),
       select: { title: true, images: { select: { storage_key: true } } },
     });
     const added = [...storage.files.keys()].filter(
@@ -372,7 +378,7 @@ describe('Blog on a real database (5899)', () => {
   /** A post's id, dates, report and image rows, as stored. */
   const stored = (slug: string) =>
     prisma.blogPost.findUniqueOrThrow({
-      where: { slug },
+      where: english(slug),
       select: {
         id: true,
         title: true,
@@ -513,13 +519,15 @@ describe('Blog on a real database (5899)', () => {
     const slug = `${SLUG_PREFIX}-delete`;
     await service.create(post(slug), [file('cover.png'), file('shot.png')]);
     const { id, images } = await prisma.blogPost.findUniqueOrThrow({
-      where: { slug },
+      where: english(slug),
       select: { id: true, images: { select: { storage_key: true } } },
     });
 
     await service.remove(slug);
 
-    expect(await prisma.blogPost.findUnique({ where: { slug } })).toBeNull();
+    expect(
+      await prisma.blogPost.findUnique({ where: english(slug) }),
+    ).toBeNull();
     expect(await prisma.blogImage.count({ where: { post_id: id } })).toBe(0);
     for (const image of images) {
       expect(storage.files.has(storage.getPathFromUrl(image.storage_key))).toBe(
@@ -527,6 +535,136 @@ describe('Blog on a real database (5899)', () => {
       );
     }
     await expect(service.remove(slug)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('keeps translations with their original: shown in their language, the cover and images of the original, deleted with it', async () => {
+    const slug = `${SLUG_PREFIX}-translated`;
+    await service.create(post(slug), [file('cover.png'), file('shot.png')]);
+    const original = await prisma.blogPost.findUniqueOrThrow({
+      where: english(slug),
+      select: { id: true, published_at: true },
+    });
+
+    await expect(
+      service.putTranslation(slug, 'es', {
+        title: 'Titulo',
+        description: 'Descripcion',
+        excerpt: 'Extracto',
+        body_markdown: `Intro
+
+![Captura](images/shot.png)
+
+![Portada](/blog/images/${slug}/cover.png)`,
+      }),
+    ).resolves.toEqual({
+      slug,
+      language: 'es',
+      url: `https://curri-ai.com/es/blog/${slug}`,
+    });
+    await service.putTranslation(slug, 'es', {
+      title: 'Titulo nuevo',
+      description: 'Descripcion',
+      excerpt: 'Extracto',
+      body_markdown: 'Texto',
+    });
+    await service.putTranslation(slug, 'fr', {
+      title: 'Titre',
+      description: 'Description',
+      excerpt: 'Extrait',
+      body_markdown: 'Texte',
+    });
+
+    // One row per language, replaced in place and linked to the original.
+    const rows = await prisma.blogPost.findMany({
+      where: { slug },
+      select: { language: true, original_id: true, published_at: true },
+      orderBy: { language: 'asc' },
+    });
+    expect(rows.map((row) => row.language)).toEqual(['en', 'es', 'fr']);
+    expect(
+      rows.filter((row) => row.language !== 'en').map((row) => row.original_id),
+    ).toEqual([original.id, original.id]);
+    expect(rows[1].published_at).toEqual(original.published_at);
+
+    const es = await service.get(slug, 'es');
+    expect(es).toMatchObject({
+      title: 'Titulo nuevo',
+      coverImageUrl: `/blog/images/${slug}/cover.png`,
+      coverImageAlt: 'The cover',
+      languages: ['en', 'es', 'fr'],
+      images: [
+        { url: `/blog/images/${slug}/cover.png` },
+        { url: `/blog/images/${slug}/shot.png` },
+      ],
+    });
+    await expect(service.get(slug, 'pt')).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(service.get(slug)).resolves.toMatchObject({
+      title: `Post ${slug}`,
+      languages: ['en', 'es', 'fr'],
+    });
+
+    // The list of a language holds only its posts; English holds the original.
+    const spanish = await service.list(1, 50, [], 'es');
+    expect(spanish.items.map((item) => item.slug)).toContain(slug);
+    expect(spanish.languagesWithPosts).toEqual(
+      expect.arrayContaining(['en', 'es', 'fr']),
+    );
+    const englishTitles = (await service.list(1, 50)).items
+      .filter((item) => item.slug === slug)
+      .map((item) => item.title);
+    expect(englishTitles).toEqual([`Post ${slug}`]);
+
+    // The original's images, whatever language links them.
+    await expect(service.imageLocation(slug, 'shot.png')).resolves.toContain(
+      `/static/blog/${slug}/`,
+    );
+
+    // Missing: pt, de and it are still to do.
+    const missing = (await service.missingTranslations()).find(
+      (entry) => entry.slug === slug,
+    );
+    expect(missing?.missing).toEqual(['pt', 'de', 'it']);
+
+    await service.removeTranslation(slug, 'fr');
+    expect(await service.get(slug)).toMatchObject({ languages: ['en', 'es'] });
+    await expect(service.removeTranslation(slug, 'fr')).rejects.toMatchObject({
+      status: 404,
+    });
+
+    // A report goes to the original.
+    await reports.send(slug, '# Report');
+    expect(
+      (await reports.list(50)).items.filter((item) => item.slug === slug),
+    ).toHaveLength(1);
+
+    // Deleting the original deletes its translations and its files.
+    await service.remove(slug);
+    expect(await prisma.blogPost.count({ where: { slug } })).toBe(0);
+  });
+
+  it('refuses a translation whose body links to an image the original does not have', async () => {
+    const slug = `${SLUG_PREFIX}-translated-bad`;
+    await service.create(post(slug), [file('cover.png'), file('shot.png')]);
+
+    await expect(
+      service.putTranslation(slug, 'es', {
+        title: 'Titulo',
+        description: 'Descripcion',
+        excerpt: 'Extracto',
+        body_markdown: `![x](/blog/images/${slug}/other.png)`,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      service.putTranslation(`${slug}-none`, 'es', {
+        title: 'Titulo',
+        description: 'Descripcion',
+        excerpt: 'Extracto',
+        body_markdown: 'Texto',
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(await prisma.blogPost.count({ where: { slug } })).toBe(1);
   });
 
   it('keeps each report with its post and lists them newest first, a resent one replacing the old', async () => {

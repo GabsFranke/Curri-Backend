@@ -1,0 +1,243 @@
+{
+  "description": "Para tripulantes de cabina y personal de atención al cliente de aerolíneas que se presenta a compañías que piden foto: la cabecera es un billete con tu foto en una matriz perforada y tus idiomas impresos en la tarjeta de embarque, y el resto se lee en una columna clara.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Inês Carvalho",
+        "target_job_title": "Tripulante de Cabina Sénior",
+        "email": "ines.carvalho@email.com",
+        "phone": "+351 912 604 118",
+        "address": "Lisbon, Portugal",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/ines-carvalho-crew"
+          }
+        ]
+      },
+      "summary": "Tripulante de cabina sénior con siete años de experiencia en vuelos de corto y largo radio desde Lisboa, los últimos tres como supervisora de cabina en cabinas premium. Serena ante las incidencias, rigurosa con la seguridad y cercana con los pasajeros en cuatro idiomas. Busco incorporarme a una aerolínea de largo radio con base en el Golfo y seguir creciendo hacia jefa de cabina.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Tripulante de Cabina Sénior, Clase Business",
+          "company_name": "Atlântica Airways",
+          "location": "Lisbon, Portugal",
+          "start_date": "2022-04",
+          "end_date": "Present",
+          "description": "Superviso la cabina business y un equipo de tres tripulantes en vuelos en A330neo a Brasil, Norteamérica y África.",
+          "highlights": [
+            "Dirijo las reuniones previas al vuelo de la cabina premium y sirvo un menú de dos servicios a hasta 34 pasajeros de business",
+            "Subí la puntuación de satisfacción de los pasajeros de la cabina premium del 82% al 91% en mis rotaciones habituales de 2024",
+            "Gestioné tres incidencias médicas en vuelo con el comandante y médicos en tierra, entre ellas un vuelo desviado a Recife",
+            "Acompaño como instructora de línea a tripulantes recién titulados en sus primeros tramos de largo radio",
+            "Realizo las comprobaciones de seguridad de la cabina y comunico los defectos a la jefa de cabina y a los ingenieros"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Tripulante de Cabina",
+          "company_name": "Atlântica Airways",
+          "location": "Lisbon, Portugal",
+          "start_date": "2019-03",
+          "end_date": "2022-03",
+          "description": "Trabajé en cabinas de turista y turista premium en vuelos de A320 y A321 por Europa y el norte de África.",
+          "highlights": [
+            "Volé hasta cuatro tramos al día con escalas de 35 minutos, cumpliendo las comprobaciones de seguridad y el embarque a tiempo",
+            "Gestioné la venta a bordo en mis tramos y alcancé el 118% del objetivo de ventas en 2021",
+            "Fui elegida para apoyar al equipo de cabina en los vuelos de repatriación de la primavera de 2020"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Agente de Servicios al Pasajero",
+          "company_name": "Tejo Ground Handling",
+          "location": "Lisbon Airport, Portugal",
+          "start_date": "2017-11",
+          "end_date": "2019-02",
+          "description": "Mostrador de facturación, puerta de embarque y tránsitos para seis aerolíneas asociadas en la terminal principal de Lisboa.",
+          "highlights": [
+            "Embarqué vuelos de hasta 280 pasajeros cumpliendo el estándar de puntualidad de la aerolínea",
+            "Reubiqué a pasajeros durante las incidencias y atendí a menores no acompañados y a pasajeros con movilidad reducida",
+            "Obtuve tres veces la mención «Más allá del deber» de la estación por la gestión de reclamaciones"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Agente de Recepción",
+          "company_name": "Hotel Miradouro Alfama",
+          "location": "Lisbon, Portugal",
+          "start_date": "2016-06",
+          "end_date": "2017-10",
+          "description": "Recepción de un hotel de cuatro estrellas de 120 habitaciones con huéspedes de más de 60 países.",
+          "highlights": [
+            "Registré hasta 90 huéspedes al día y resolví reclamaciones antes de que llegaran al jefe de turno",
+            "Formé a cuatro agentes nuevos en el sistema del hotel y en sus estándares de servicio",
+            "Gestioné el mostrador de traslados al aeropuerto del hotel para llegadas tardías y conexiones perdidas"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-0",
+          "institution_name": "Atlântica Airways Training Centre",
+          "degree_name": "Formación Inicial de Tripulante de Cabina",
+          "field_of_study": "Seguridad en Cabina y Primeros Auxilios",
+          "start_date": "2019-01",
+          "end_date": "2019-02",
+          "description": "Curso de siete semanas con exámenes teóricos y prácticos: fuego, humo, amerizaje, evacuación, medicina aeronáutica y formación de tipo en A320."
+        },
+        {
+          "id": "edu-1",
+          "institution_name": "Escola Superior de Hotelaria e Turismo do Estoril",
+          "degree_name": "Grado",
+          "field_of_study": "Gestión Turística",
+          "start_date": "2013-09",
+          "end_date": "2016-07",
+          "gpa": "15/20",
+          "description": "Proyecto final sobre la recuperación del servicio en los recorridos de cliente de aerolíneas y hoteles."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Programa Calm Flyers",
+          "role": "Voluntaria de tripulación y codiseñadora",
+          "project_url": "https://calmflyers.pt",
+          "start_date": "2023-05",
+          "end_date": "2024-06",
+          "description": "Breves sesiones previas al vuelo en el aeropuerto de Lisboa para pasajeros nerviosos y familias con niños autistas.",
+          "technologies_used": [
+            "Experiencia del pasajero",
+            "Accesibilidad",
+            "Formación"
+          ],
+          "highlights": [
+            "Redacté el guion para la tripulación y la guía visual de embarque utilizados en 40 vuelos",
+            "Organicé seis sesiones con una psicóloga, con 70 pasajeros en total"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Seguridad",
+            "skill_list": [
+              "Procedimientos de emergencia",
+              "Simulacros de evacuación y amerizaje",
+              "Lucha contra incendios",
+              "Seguridad de la aviación",
+              "Conocimiento de mercancías peligrosas"
+            ]
+          },
+          {
+            "category_name": "Servicio",
+            "skill_list": [
+              "Servicio en cabina premium",
+              "Servicio de vinos y comidas",
+              "Recuperación del servicio",
+              "Venta a bordo",
+              "Pasajeros con movilidad reducida"
+            ]
+          },
+          {
+            "category_name": "Liderazgo",
+            "skill_list": [
+              "Supervisión de cabina",
+              "Reuniones previas al vuelo",
+              "Formación en línea",
+              "Gestión de recursos de la tripulación"
+            ]
+          },
+          {
+            "category_name": "Sistemas",
+            "skill_list": [
+              "Tablets de venta a bordo",
+              "Apps de planificación de tripulaciones",
+              "Sistemas de control de salidas",
+              "Microsoft Office"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Certificado de Tripulante de Cabina (EASA Part-CC)",
+          "issuing_organization": "ANAC Portugal",
+          "credential_id": "PT.CC.21907",
+          "credential_url": "",
+          "date_obtained": "2019-02",
+          "expiration_date": ""
+        },
+        {
+          "id": "cert-2",
+          "name": "Primeros Auxilios en Aviación, reciclaje",
+          "issuing_organization": "Atlântica Airways Training Centre",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2025-10",
+          "expiration_date": "2026-10"
+        },
+        {
+          "id": "cert-3",
+          "name": "Curso de Vinos WSET Nivel 2",
+          "issuing_organization": "Wine & Spirit Education Trust",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2023-03",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Tripulante del Año, Largo Radio",
+          "awarding_body": "Atlântica Airways",
+          "date_awarded": "2024-12",
+          "description": "Elegida por jefes de cabina y pasajeros por su servicio en las rutas de São Paulo y Toronto."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Diez minutos antes del embarque: cómo ayudar a pasajeros nerviosos",
+          "publisher_or_conference": "Crew Notes, revista del personal de Atlântica Airways",
+          "publication_date": "2024-03",
+          "url": "",
+          "description": "Una breve guía para que la tripulación detecte y tranquilice a pasajeros ansiosos en la puerta."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Portuguese Red Cross",
+          "role": "Voluntaria de Primeros Auxilios",
+          "cause": "Salud",
+          "start_date": "2017-05",
+          "end_date": "Present",
+          "description": "Cobertura de primeros auxilios en conciertos, maratones y fiestas de la ciudad de Lisboa, unos diez eventos al año.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Portugués",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Inglés",
+          "proficiency": "Fluido (C1)"
+        },
+        {
+          "language_name": "Español",
+          "proficiency": "Avanzado (B2)"
+        },
+        {
+          "language_name": "Francés",
+          "proficiency": "Intermedio (B1)"
+        }
+      ]
+    }
+  }
+}

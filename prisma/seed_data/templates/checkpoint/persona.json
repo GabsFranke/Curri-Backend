@@ -1,0 +1,258 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Rhiannon Price",
+      "target_job_title": "Senior Gameplay Programmer",
+      "email": "rhiannon.price@email.com",
+      "phone": "+44 7700 900418",
+      "address": "Leamington Spa, UK",
+      "links": [
+        {
+          "key": "Portfolio",
+          "value": "https://rhiannonprice.dev"
+        },
+        {
+          "key": "GitHub",
+          "value": "https://github.com/rhiprice"
+        },
+        {
+          "key": "itch.io",
+          "value": "https://rhiprice.itch.io"
+        }
+      ]
+    },
+    "summary": "Gameplay programmer with eight years in console and PC development and three shipped titles, most recently a third-person action game on PlayStation 5, Xbox Series X|S and PC. I build player-facing systems (combat, traversal, AI behaviour) in C++ and Unreal Engine, and I like working shoulder to shoulder with designers and animators until a mechanic feels right. Open to senior gameplay roles in the Midlands or remote within the UK.",
+    "experience": [
+      {
+        "job_title": "Senior Gameplay Programmer",
+        "company_name": "Hollowbrook Studios",
+        "location": "Leamington Spa, UK",
+        "start_date": "2021-04",
+        "end_date": "present",
+        "description": "Gameplay lead for melee combat and enemy AI on a 120-person team shipping a third-person action title on Unreal Engine 5.",
+        "highlights": [
+          "Owned the melee combat system from prototype to ship: hit detection, combo graphs and animation-driven root motion",
+          "Rebuilt enemy AI on Behavior Trees and EQS, cutting AI frame cost on PS5 from 3.1 ms to 1.4 ms",
+          "Mentored four programmers and ran the gameplay code review rota",
+          "Worked with QA on a crash triage process that took the shipping build to a 99.6% crash-free session rate"
+        ]
+      },
+      {
+        "job_title": "Gameplay Programmer",
+        "company_name": "Saltmarsh Games",
+        "location": "Guildford, UK",
+        "start_date": "2018-02",
+        "end_date": "2021-03",
+        "description": "Gameplay and tools programmer on a co-op racing game for PC, PlayStation 4 and Nintendo Switch, built in Unity.",
+        "highlights": [
+          "Wrote the vehicle handling model and its designer tuning tools",
+          "Ported the split-screen mode to Nintendo Switch at a stable 30 fps",
+          "Built an in-editor replay tool that designers used to review 400+ playtest sessions"
+        ]
+      },
+      {
+        "job_title": "Junior Programmer",
+        "company_name": "Pebbledash Interactive",
+        "location": "Brighton, UK",
+        "start_date": "2016-07",
+        "end_date": "2018-01",
+        "description": "First role after university on a small team making mobile puzzle games in Unity and C#.",
+        "highlights": [
+          "Implemented level scripting and in-app purchase flows for two iOS and Android releases",
+          "Automated nightly builds with Jenkins, saving the team about four hours a week"
+        ]
+      },
+      {
+        "job_title": "QA Technician (summer placement)",
+        "company_name": "Ironbridge Interactive",
+        "location": "Dundee, UK",
+        "start_date": "2015-06",
+        "end_date": "2015-09",
+        "description": "Functional and compliance testing on a PlayStation 4 and Xbox One open-world title in its final months before release.",
+        "highlights": [
+          "Logged 600+ bugs in Jira with clear repro steps, 40 of them A-class crashes",
+          "Wrote a Python script that parsed crash dumps and grouped duplicates for the QA leads"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "University of Abertay Dundee",
+        "degree_name": "BSc (Hons)",
+        "field_of_study": "Computer Games Technology",
+        "start_date": "2012-09",
+        "end_date": "2016-06",
+        "gpa": "First Class",
+        "description": "Final-year project: a navigation mesh generator for destructible environments, written in C++ with DirectX 11."
+      },
+      {
+        "institution_name": "Coleg Gwent Sixth Form",
+        "degree_name": "A levels",
+        "field_of_study": "Mathematics (A*), Physics (A), Computer Science (A)",
+        "start_date": "2010-09",
+        "end_date": "2012-06",
+        "gpa": "",
+        "description": "Built a small 2D platformer in C# and XNA for the Computer Science coursework project."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Lanternfall",
+        "role": "Solo developer",
+        "project_url": "https://rhiprice.itch.io/lanternfall",
+        "repository_url": "",
+        "start_date": "2023-10",
+        "end_date": "2024-03",
+        "description": "A short atmospheric puzzle-platformer made in evenings and weekends, released free on itch.io.",
+        "technologies_used": [
+          "Godot 4",
+          "GDScript",
+          "Aseprite"
+        ],
+        "highlights": [
+          "Downloaded 18,000 times and featured on the itch.io front page",
+          "Selected for the EGX 2024 Leftfield Collection"
+        ]
+      },
+      {
+        "project_name": "Global Game Jam 2025: Undertow",
+        "role": "Programmer, team of four",
+        "project_url": "https://globalgamejam.org/games/2025/undertow",
+        "repository_url": "https://github.com/rhiprice/undertow",
+        "start_date": "2025-01",
+        "end_date": "2025-01",
+        "description": "A two-player tide-pulling game built in 48 hours; programmed the physics-driven water and local co-op input.",
+        "technologies_used": [
+          "Unity",
+          "C#"
+        ],
+        "highlights": []
+      }
+    ],
+    "skills": {
+      "summary_text": "Gameplay, AI and tools programming for console and PC, from first prototype to certification.",
+      "categorized": [
+        {
+          "category_name": "Languages",
+          "skill_list": [
+            "C++",
+            "C#",
+            "Python",
+            "HLSL",
+            "Lua"
+          ]
+        },
+        {
+          "category_name": "Engines",
+          "skill_list": [
+            "Unreal Engine 5",
+            "Unity",
+            "Godot"
+          ]
+        },
+        {
+          "category_name": "Gameplay",
+          "skill_list": [
+            "Combat systems",
+            "AI behaviour trees",
+            "Animation systems",
+            "Character movement",
+            "Networking basics"
+          ]
+        },
+        {
+          "category_name": "Tools",
+          "skill_list": [
+            "Perforce",
+            "Git",
+            "Visual Studio",
+            "Rider",
+            "Unreal Insights",
+            "PIX",
+            "Jira"
+          ]
+        },
+        {
+          "category_name": "Platforms",
+          "skill_list": [
+            "PlayStation 5",
+            "Xbox Series X|S",
+            "Nintendo Switch",
+            "PC"
+          ]
+        },
+        {
+          "category_name": "Ways of working",
+          "skill_list": [
+            "Agile and Scrum",
+            "Code review",
+            "Mentoring",
+            "Profiling and optimisation",
+            "Cert and TRC compliance"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "Unreal Engine 5 C++ Developer",
+        "issuing_organization": "Epic Games (Unreal Online Learning)",
+        "credential_id": "UE5-CPP-48211",
+        "credential_url": "",
+        "date_obtained": "2022-05",
+        "expiration_date": ""
+      },
+      {
+        "name": "Unity Certified Professional: Programmer",
+        "issuing_organization": "Unity Technologies",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2019-09",
+        "expiration_date": "2022-09"
+      }
+    ],
+    "awards": [
+      {
+        "name": "Best Gameplay (team award)",
+        "awarding_body": "TIGA Games Industry Awards",
+        "date_awarded": "2020-11",
+        "description": "For the co-op racing game shipped at Saltmarsh Games."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Cheap Enemies: AI on a 1.5 ms Budget",
+        "publisher_or_conference": "Develop:Brighton",
+        "publication_date": "2024-07",
+        "url": "",
+        "description": "Talk on profiling and trimming behaviour tree costs on current consoles."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Into Games",
+        "role": "Industry Mentor",
+        "cause": "Access to the games industry",
+        "start_date": "2022-01",
+        "end_date": "present",
+        "description": "Mentor students and career changers from under-represented backgrounds through portfolio reviews and mock technical interviews.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Welsh",
+        "proficiency": "Fluent"
+      },
+      {
+        "language_name": "Japanese",
+        "proficiency": "Basic (JLPT N4)"
+      }
+    ]
+  },
+  "photo": "zara-ahmed"
+}

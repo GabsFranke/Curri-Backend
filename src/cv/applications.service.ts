@@ -274,9 +274,11 @@ export class ApplicationsService {
             `
           : [];
         if (postingId && !posting) {
-          throw new NotFoundException(
-            `Job posting with ID "${postingId}" not found.`,
-          );
+          throw new NotFoundException({
+            message: `Job posting with ID "${postingId}" not found.`,
+            code: 'JOB_POSTING_ID_NOT_FOUND',
+            params: { postingId },
+          });
         }
         // A posting may have an empty company, title or url ('' when not
         // http(s)): no company is "Unknown company", the others null.
@@ -284,9 +286,10 @@ export class ApplicationsService {
           fields.company_name ??
           (posting && (posting.company || UNKNOWN_COMPANY));
         if (!companyName) {
-          throw new BadRequestException(
-            'company_name is required without posting_id.',
-          );
+          throw new BadRequestException({
+            message: 'company_name is required without posting_id.',
+            code: 'COMPANY_NAME_REQUIRED',
+          });
         }
         if (cvId) {
           await this.addToCvCount(tx, auth0UserId, cvId, 1);
@@ -677,15 +680,19 @@ export class ApplicationsService {
   }
 
   private cvNotFound(cvId: string): NotFoundException {
-    return new NotFoundException(
-      `CV with ID "${cvId}" not found or you do not have access to it.`,
-    );
+    return new NotFoundException({
+      message: `CV with ID "${cvId}" not found or you do not have access to it.`,
+      code: 'CV_ID_NOT_ACCESSIBLE',
+      params: { cvId },
+    });
   }
 
   private applicationNotFound(applicationId: string): NotFoundException {
-    return new NotFoundException(
-      `Application with ID "${applicationId}" not found or you do not have access to it.`,
-    );
+    return new NotFoundException({
+      message: `Application with ID "${applicationId}" not found or you do not have access to it.`,
+      code: 'APPLICATION_ID_NOT_FOUND',
+      params: { applicationId },
+    });
   }
 
   /**

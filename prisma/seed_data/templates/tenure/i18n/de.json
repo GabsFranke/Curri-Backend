@@ -1,0 +1,234 @@
+{
+  "description": "Für Geschäftsführende, die C-Suite und Kandidatinnen und Kandidaten für Aufsichtsräte: ein ruhiger Serifen-Lebenslauf, dessen erste Seite dein Profil und deine Kernkompetenzen neben ein getöntes Verzeichnis aller Rollen stellt, die du innehattest, sodass man deine gesamte Laufbahn auf einen Blick sieht, bevor die Details folgen.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Helen Marsh",
+        "target_job_title": "Chief Operating Officer (COO)",
+        "email": "helen.marsh@email.com",
+        "phone": "+44 7700 900418",
+        "address": "Manchester, United Kingdom",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/helen-marsh-coo"
+          }
+        ]
+      },
+      "summary": "Chief Operating Officer mit 24 Jahren Erfahrung in Verkehr und Versorgung, die derzeit den Betrieb einer im FTSE 250 gelisteten regionalen Bahn- und Busgruppe mit 6.800 Beschäftigten leitet. Ich habe zwei Sanierungen, eine Fusionsintegration und eine Flottenerneuerung über 410 Mio. £ geführt und sitze im Vorstand einer Wohnungsbaugenossenschaft. Bekannt für klare Zahlen, stabile Teams und Vorstände, die nie überrascht werden.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Chief Operating Officer (COO)",
+          "company_name": "Northway Transport Group plc",
+          "location": "Manchester",
+          "start_date": "2020-03-02",
+          "end_date": "Present",
+          "description": "Bahn- und Busbetreiber im FTSE 250, 1,3 Mrd. £ Umsatz, 6.800 Beschäftigte in Nordwestengland und Yorkshire. Berichtet an den CEO; Mitglied des Executive Committee.",
+          "highlights": [
+            "Die Pünktlichkeit in drei Jahren von 84 % auf 91 % gesteigert, durch neu aufgebaute Fahrpläne und Depotdienstpläne",
+            "Die Erneuerung der Elektrobusflotte über 410 Mio. £ termingerecht und 18 Mio. £ unter Budget geleitet",
+            "Die Fehltage durch Krankheit mit einem neuen betriebsärztlichen Dienst um ein Drittel gesenkt",
+            "Stelle dem Vorstand und seinem Sicherheitsausschuss jedes Quartal den Bericht zu Betrieb und Sicherheit vor"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Geschäftsführerin, Bussparte",
+          "company_name": "Northway Transport Group plc",
+          "location": "Leeds",
+          "start_date": "2016-01-04",
+          "end_date": "2020-02-28",
+          "description": "Sparte mit 520 Mio. £ Umsatz und 3.900 Beschäftigten, geführt als eigenes Profitcenter.",
+          "highlights": [
+            "Die Sparte innerhalb von 18 Monaten zurück in die Gewinnzone geführt, von 14 Mio. £ Verlust zu 22 Mio. £ operativem Gewinn",
+            "Zwei übernommene Betreiber integriert und vier Depots geschlossen, ohne einen einzigen Streiktag",
+            "Die erste Ausbildungsakademie der Gruppe eröffnet, in der heute jährlich 120 Fahrerinnen, Fahrer und Techniker ausgebildet werden",
+            "Elf ausgeschriebene Verträge mit lokalen Behörden neu verhandelt und die Marge um 9 Mio. £ pro Jahr gesteigert"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Betriebsdirektorin",
+          "company_name": "Pennine Water Services",
+          "location": "Bradford",
+          "start_date": "2010-06-01",
+          "end_date": "2015-12-18",
+          "description": "Regionales Wasser- und Abwasserunternehmen mit 1,9 Millionen Kunden.",
+          "highlights": [
+            "Den Außenbetrieb mit 1.200 Beschäftigten und einem Jahresbudget von 160 Mio. £ geleitet",
+            "Die Leckageverluste auf den niedrigsten Stand der Geschichte gebracht und fünf Jahre lang alle Vorgaben des Regulierers Ofwat erfüllt",
+            "400 Außendienstbeschäftigte auf mobile Einsatzplanung umgestellt und die Aufträge pro Schicht um 22 % gesteigert",
+            "Das Krisenreaktionsteam bei den Calder-Überschwemmungen 2014 geleitet und die Versorgung aller Krankenhäuser gesichert",
+            "Die Kundenbeschwerden in vier Jahren vom schlechtesten Viertel der Branche in das beste gebracht"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Leiterin Netzleistung",
+          "company_name": "Pennine Water Services",
+          "location": "Bradford",
+          "start_date": "2005-09-05",
+          "end_date": "2010-05-28",
+          "description": "Netzbetrieb für 7.000 km Hauptleitungen in West Yorkshire.",
+          "highlights": [
+            "Die erste Netzleitstelle des Unternehmens aufgebaut und die Reaktionszeiten bei Rohrbrüchen um 40 % gesenkt",
+            "Druckmanagement in 60 Zonen eingeführt und damit 18 Millionen Liter pro Tag gespart",
+            "Das Leckageteam von 12 auf 45 Personen aufgebaut und seine ersten Netzanalystinnen und -analysten ausgebildet"
+          ]
+        },
+        {
+          "id": "exp-5",
+          "job_title": "Vom Trainee-Ingenieurwesen zur Gebietsleiterin",
+          "company_name": "Midland Power Networks",
+          "location": "Nottingham",
+          "start_date": "2001-09-03",
+          "end_date": "2005-08-26",
+          "description": "Regionales Stromverteilnetz, Trainee-Programm.",
+          "highlights": [
+            "In vier Jahren von der Ingenieurin im Trainee-Programm zur Gebietsleiterin für 240.000 Kunden aufgestiegen",
+            "Als Projektingenieurin ein Programm zum Ausbau von Umspannwerken über 12 Mio. £ umgesetzt",
+            "Den Einsatz des Gebiets bei den Wintersturmschäden 2004 geleitet und 30.000 Haushalte innerhalb von 48 Stunden wieder versorgt"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Manchester Business School",
+          "degree_name": "Executive MBA",
+          "field_of_study": "Strategie und Führung",
+          "start_date": "2012-09-01",
+          "end_date": "2014-07-01",
+          "gpa": "Distinction",
+          "description": "Abschlussarbeit darüber, sicherheitskritische Dienste durch organisatorischen Wandel zu führen."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "University of Sheffield",
+          "degree_name": "Master of Engineering (MEng)",
+          "field_of_study": "Bauingenieurwesen",
+          "start_date": "1997-09-01",
+          "end_date": "2001-06-01",
+          "gpa": "First Class Honours",
+          "description": "Ein Jahr in der Industrie bei einem regionalen Wasserunternehmen; Preis für das beste Entwurfsprojekt des Abschlussjahres."
+        },
+        {
+          "id": "edu-3",
+          "institution_name": "Institute of Directors",
+          "degree_name": "Diploma in Company Direction",
+          "field_of_study": "Unternehmensführung im Vorstand",
+          "start_date": "2021-01-11",
+          "end_date": "2022-06-30",
+          "description": "Vorstandsstrategie, Finanzen für Direktorinnen und Direktoren und die Rolle der oder des Vorsitzenden; führte zum Status Chartered Director."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Programm für emissionsfreie Flotten",
+          "role": "Executive Sponsor",
+          "start_date": "2021-01-04",
+          "end_date": "2024-06-28",
+          "description": "Ersatz von 640 Dieselbussen durch Elektrofahrzeuge und Umbau von neun Depots, teilweise vom Verkehrsministerium gefördert.",
+          "technologies_used": [
+            "Batterieelektrische Busse",
+            "Laden im Depot",
+            "Netzanschluss"
+          ],
+          "highlights": [
+            "Mit der Combined Authority 96 Mio. £ staatliche Fördermittel gesichert"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Führungskraft für Betrieb und Transformation in regulierten, anlagenintensiven Unternehmen.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Führung",
+            "skill_list": [
+              "Ergebnisverantwortung (GuV)",
+              "Sanierung",
+              "M&A-Integration",
+              "Beziehungen zu den Gewerkschaften"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Governance",
+            "skill_list": [
+              "Berichterstattung an den Vorstand",
+              "Sicherheitsassurance",
+              "Beziehungen zu Regulierern",
+              "Risiko"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Betrieb",
+            "skill_list": [
+              "Investitionsprogramme",
+              "Flotte und Anlagen",
+              "Personalplanung"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Chartered Director",
+          "issuing_organization": "Institute of Directors",
+          "credential_id": "CDir 20417",
+          "date_obtained": "2022-11-15"
+        },
+        {
+          "id": "cert-2",
+          "name": "Chartered Engineer (CEng)",
+          "issuing_organization": "Institution of Civil Engineers",
+          "date_obtained": "2006-04-10"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Führungskraft des Jahres im Verkehr",
+          "awarding_body": "UK Bus Awards",
+          "date_awarded": "2023-11-21"
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Was Vorstände zur Sicherheitskultur fragen sollten",
+          "publisher_or_conference": "Director magazine",
+          "publication_date": "2024-03-01"
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Irwell Valley Homes",
+          "role": "Nicht geschäftsführende Direktorin und Vorsitzende des Prüfungs- und Risikoausschusses",
+          "cause": "Sozialer Wohnungsbau",
+          "start_date": "2021-07-01",
+          "end_date": "Present",
+          "description": "Vorstand einer Wohnungsbaugenossenschaft mit 9.000 Wohnungen; seit 2023 Vorsitzende des Prüfungs- und Risikoausschusses."
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Französisch",
+          "proficiency": "Verhandlungssicher im Beruf"
+        }
+      ]
+    }
+  }
+}

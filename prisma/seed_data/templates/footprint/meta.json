@@ -1,0 +1,11 @@
+{
+  "name": "Footprint",
+  "description": "For electronics and hardware engineers: one clear column with a small 3D chip beside your name, and every section title starting with its own 3D surface-mount part on copper pads, then running out along a copper trace to a via.",
+  "styleIds": [
+    "modern",
+    "3d",
+    "tech",
+    "professional",
+    "clean"
+  ]
+}

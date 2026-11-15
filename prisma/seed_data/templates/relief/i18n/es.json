@@ -1,0 +1,3 @@
+{
+  "description": "Un CV sencillo y compatible con ATS. Página blanca, texto casi negro y una sola columna en el orden en que lo lee un analizador: nombre, datos de contacto, resumen, experiencia, formación, habilidades y después el resto. Sin imágenes, sin filetes, sin separadores, sin iconos: las fechas se leen como palabras, el lugar sigue a la empresa tras una coma y las listas usan viñetas sencillas. Encaja con cualquier puesto en el que el CV tenga que superar un analizador."
+}

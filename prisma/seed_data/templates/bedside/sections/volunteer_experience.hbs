@@ -4,7 +4,7 @@
   <div class="volunteer-item bs-item">
     <div class="bs-head">
       <h3 class="bs-item-title">{{vol.role}}</h3>
-      {{#if (or vol.start_date vol.end_date)}}<span class="bs-dates">{{#if vol.start_date}}<span>{{formatDate vol.start_date}}</span>{{/if}}{{#if (and vol.start_date vol.end_date)}} to {{/if}}{{#if vol.end_date}}<span>{{formatDate vol.end_date}}</span>{{/if}}</span>{{/if}}
+      {{#if (or vol.start_date vol.end_date)}}<span class="bs-dates">{{#if vol.start_date}}<span>{{formatDate vol.start_date}}</span>{{/if}}{{#if (and vol.start_date vol.end_date)}} {{cvText "to"}} {{/if}}{{#if vol.end_date}}<span>{{formatDate vol.end_date}}</span>{{/if}}</span>{{/if}}
     </div>
     {{#if (or vol.organization_name vol.cause)}}<p class="bs-sub">{{#if vol.organization_name}}<span class="bs-org">{{vol.organization_name}}</span>{{/if}}{{#if vol.cause}}<span class="bs-sep">{{vol.cause}}</span>{{/if}}</p>{{/if}}
     {{#if vol.description}}<div class="bs-text bs-desc">{{{vol.description}}}</div>{{/if}}

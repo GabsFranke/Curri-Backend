@@ -9,12 +9,17 @@ const OLD_JPG = url(`${FOLDER}/template-t1.jpg`);
 const CARD = url(`${FOLDER}/template-t1-abc12345.webp`);
 const PAGE_1 = url(`${FOLDER}/template-t1-abc12345-p1.webp`);
 const PAGE_2 = url(`${FOLDER}/template-t1-abc12345-p2.webp`);
+const CARD_ES = url(`${FOLDER}/template-t1-abc12345-es.webp`);
+const PAGE_1_ES = url(`${FOLDER}/template-t1-abc12345-es-p1.webp`);
+const PAGE_2_ES = url(`${FOLDER}/template-t1-abc12345-es-p2.webp`);
 const FOREIGN = url('thumbnails/public/templates/template-other-abc12345.webp');
 
 const row = (overrides: Record<string, unknown> = {}) => ({
   id: 't1',
   name: 'Mine',
   description: null,
+  description_translations: null,
+  localized_previews: null,
   preview_image_url: CARD,
   preview_pages: [PAGE_1, PAGE_2],
   created_at: new Date('2026-01-01T00:00:00Z'),
@@ -404,6 +409,196 @@ describe('TemplatesService images', () => {
 
       expect(storage.delete).toHaveBeenCalledTimes(1);
       expect(prisma.$executeRaw).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('in a locale', () => {
+    const translated = () =>
+      row({
+        description: 'Clean',
+        description_translations: { es: 'Limpio' },
+        localized_previews: {
+          es: { card: CARD_ES, pages: [PAGE_1_ES, PAGE_2_ES] },
+        },
+      });
+
+    it('lists the description and the image URLs of the locale', async () => {
+      const { service, repository } = build();
+      repository.findTemplatesForUser.mockResolvedValue({
+        templates: [translated()],
+        total: 1,
+      });
+
+      const { data } = await service.getTemplatesForUser(
+        USER,
+        1,
+        10,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { locale: 'es' },
+      );
+
+      expect(data[0].description).toBe('Limpio');
+      expect(data[0].thumbnailUrl).toBe(`cached ${CARD_ES}`);
+      expect(data[0].previewPageUrls).toEqual([
+        `cached ${PAGE_1_ES}`,
+        `cached ${PAGE_2_ES}`,
+      ]);
+    });
+
+    it('lists the English description and images without a locale, and for a locale the template has none in', async () => {
+      const { service, repository } = build();
+      repository.findTemplatesForUser.mockResolvedValue({
+        templates: [translated()],
+        total: 1,
+      });
+
+      for (const options of [{}, { locale: 'fr' }, { locale: 'xx' }]) {
+        const { data } = await service.getTemplatesForUser(
+          USER,
+          1,
+          10,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          options,
+        );
+        expect(data[0].description).toBe('Clean');
+        expect(data[0].thumbnailUrl).toBe(`cached ${CARD}`);
+        expect(data[0].previewPageUrls).toEqual([
+          `cached ${PAGE_1}`,
+          `cached ${PAGE_2}`,
+        ]);
+      }
+    });
+
+    it('serves the page images of the locale only for a key that is the template own file', async () => {
+      const { service, repository } = build();
+      repository.findTemplatesForUser.mockResolvedValue({
+        templates: [
+          row({
+            localized_previews: { es: { card: FOREIGN, pages: [FOREIGN] } },
+          }),
+        ],
+        total: 1,
+      });
+
+      const { data } = await service.getTemplatesForUser(
+        USER,
+        1,
+        10,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { locale: 'es' },
+      );
+
+      expect(data[0].thumbnailUrl).toBeUndefined();
+      expect(data[0].previewPageUrls).toEqual([]);
+    });
+
+    it('answers the most used templates in the locale', async () => {
+      const { service, repository } = build();
+      (repository as Record<string, unknown>).findMostUsedTemplates = jest
+        .fn()
+        .mockResolvedValue([{ template: translated(), cv_count: 3 }]);
+
+      const [item] = await service.getMostUsedTemplates(USER, 6, 'es');
+      const [english] = await service.getMostUsedTemplates(USER, 6);
+
+      expect(item).toMatchObject({
+        description: 'Limpio',
+        thumbnailUrl: `cached ${CARD_ES}`,
+        cv_count: 3,
+      });
+      expect(english.description).toBe('Clean');
+      expect(english.thumbnailUrl).toBe(`cached ${CARD}`);
+    });
+
+    it('answers one template in the locale', async () => {
+      const { service, prisma } = build();
+      prisma.template.findUnique.mockResolvedValue({
+        ...translated(),
+        style_variables: {},
+      });
+
+      const dto = await service.getTemplateById('t1', 'es');
+
+      expect(dto.description).toBe('Limpio');
+      expect(dto.thumbnailUrl).toBe(`cached ${CARD_ES}`);
+    });
+
+    it('draws the card of a locale at a path with the locale, saves it over the locale card it read and deletes that file', async () => {
+      const { service, prisma, storage } = build();
+      prisma.template.findUnique.mockResolvedValue(translated());
+
+      await service.generateAndUploadThumbnail('t1', 'es');
+
+      expect(storage.upload.mock.calls[0][1]).toMatch(
+        /^thumbnails\/auth0_user-1\/templates\/template-t1-[0-9a-z]+-es\.webp$/,
+      );
+      const [, ...values] = prisma.$executeRaw.mock
+        .calls[0] as unknown as unknown[];
+      expect(values).toEqual(expect.arrayContaining(['es', CARD_ES]));
+      // The English card is not the one replaced
+      expect(storage.delete.mock.calls).toEqual([
+        [`${FOLDER}/template-t1-abc12345-es.webp`],
+      ]);
+    });
+
+    it('draws English for English and for a locale the site is not in', async () => {
+      for (const locale of ['en', 'xx', undefined]) {
+        const { service, prisma, storage } = build();
+        prisma.template.findUnique.mockResolvedValue(translated());
+
+        await service.generateAndUploadThumbnail('t1', locale);
+
+        expect(storage.upload.mock.calls[0][1]).toMatch(
+          /template-t1-[0-9a-z]+\.webp$/,
+        );
+        expect(storage.delete.mock.calls).toEqual([
+          [`${FOLDER}/template-t1-abc12345.webp`],
+        ]);
+      }
+    });
+
+    it('stores the page images of a locale at paths with the locale and deletes the previous ones of that locale', async () => {
+      const { service, prisma, storage } = build();
+      prisma.template.findUnique.mockResolvedValue(translated());
+
+      await service.storePageImages(
+        't1',
+        [Buffer.from('1'), Buffer.from('2')],
+        [PAGE_1_ES, PAGE_2_ES],
+        'es',
+      );
+
+      const paths = storage.upload.mock.calls.map((call) => call[1]);
+      expect(paths[0]).toMatch(/template-t1-[0-9a-z]+-es-p1\.webp$/);
+      expect(paths[1]).toMatch(/template-t1-[0-9a-z]+-es-p2\.webp$/);
+      expect(storage.delete.mock.calls).toEqual([
+        [`${FOLDER}/template-t1-abc12345-es-p1.webp`],
+        [`${FOLDER}/template-t1-abc12345-es-p2.webp`],
+      ]);
+    });
+
+    it('reads the page keys of the locale, or none', async () => {
+      const { service, prisma } = build();
+      prisma.template.findUnique.mockResolvedValue(translated());
+
+      await expect(service.readPageImageKeys('t1', 'es')).resolves.toEqual([
+        PAGE_1_ES,
+        PAGE_2_ES,
+      ]);
+      await expect(service.readPageImageKeys('t1', 'fr')).resolves.toBeNull();
+      await expect(service.readPageImageKeys('t1')).resolves.toEqual([
+        PAGE_1,
+        PAGE_2,
+      ]);
     });
   });
 

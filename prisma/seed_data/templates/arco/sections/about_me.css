@@ -1,0 +1,28 @@
+.arco .about {
+  padding-top: var(--layout-header-text-top);
+  margin-bottom: var(--layout-header-below-header);
+}
+.arco .about-name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-page-title);
+  line-height: var(--typography-line-spacing-headings);
+  letter-spacing: var(--typography-letter-spacing-page-title);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-margins-below-name);
+}
+.arco .about-role {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-target-title);
+  font-weight: var(--typography-font-weight-body);
+  color: var(--colors-theme-accent);
+  margin-bottom: var(--layout-margins-below-role);
+}
+.arco .about-contact {
+  list-style: none;
+  font-size: var(--typography-font-size-contact);
+  color: var(--colors-text-subtle);
+  overflow-wrap: anywhere;
+}
+.arco .contact-item + .contact-item { margin-top: var(--layout-spacing-contact-info-gap); }
+.arco .contact-key { font-weight: var(--typography-font-weight-emphasis); color: var(--colors-text-body); }

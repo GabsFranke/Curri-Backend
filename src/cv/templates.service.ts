@@ -12,6 +12,11 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import {
+  publicTemplateReadOnly,
+  templateAccessDenied,
+  templateNotFound,
+} from './cv-errors';
+import {
   DetailedTemplateDto,
   CreateTemplateInput,
   UpdateTemplateDto,
@@ -42,11 +47,15 @@ import {
   TEMPLATE_IMAGE_QUEUE,
   type TemplateImageQueue,
   isTemplateImageSuffix,
+  localizedPreviewOf,
   pageKeysOf,
+  saveLocalizedCardKey,
+  saveLocalizedPageKeys,
   saveTemplateCardKey,
   saveTemplatePageKeys,
   templateImagePath,
 } from './template-thumbnail.store';
+import { siteLocale, translationOf, withLocale } from './template-locale';
 import { StyleGenerationService } from './style-generation.service';
 import type { StyleVariables } from 'src/cv/style-generation.service';
 import { ThumbnailGenerationService } from './thumbnail-generation.service';
@@ -75,6 +84,7 @@ import {
   parseStoredPersona,
   personOfStored,
 } from './sample-cv/template-persona';
+import { localizedPerson } from './sample-cv/persona-i18n';
 import { sanitizeUserIdForStorage } from '../common/utils/path-sanitization.utils';
 import {
   TemplateCompositionService,
@@ -86,9 +96,14 @@ import { MAX_TEMPLATE_BYTES } from './template-safety';
 function assertStyleVariablesSize(styleVariables: unknown): void {
   const size = Buffer.byteLength(JSON.stringify(styleVariables) ?? '');
   if (size > MAX_TEMPLATE_BYTES) {
-    throw new BadRequestException(
-      `The style variables are ${Math.ceil(size / 1024)} KB, over the ${MAX_TEMPLATE_BYTES / 1024} KB limit. Remove variables you do not use.`,
-    );
+    throw new BadRequestException({
+      message: `The style variables are ${Math.ceil(size / 1024)} KB, over the ${MAX_TEMPLATE_BYTES / 1024} KB limit. Remove variables you do not use.`,
+      code: 'STYLE_VARIABLES_TOO_LARGE',
+      params: {
+        sizeKb: Math.ceil(size / 1024),
+        limitKb: MAX_TEMPLATE_BYTES / 1024,
+      },
+    });
   }
 }
 
@@ -120,6 +135,12 @@ type TemplateWithRelations = Prisma.TemplateGetPayload<{
 
 // Define a base template type that can be extended
 type BaseTemplate = Prisma.TemplateGetPayload<null>;
+
+/** The locale of a localized image: a site language other than English; undefined for English or anything else. */
+function otherLocale(locale?: string): string | undefined {
+  const language = siteLocale(locale);
+  return language === 'en' ? undefined : language;
+}
 
 /** The templates a Curri tool lists at once; the rest is reached by narrowing. */
 export const AGENT_TEMPLATE_LIST_LIMIT = 30;
@@ -171,7 +192,11 @@ export class TemplatesService {
     @Optional() private readonly sceneBake?: SceneBakeService,
   ) {}
 
-  async getTemplateById(templateId: string): Promise<DetailedTemplateDto> {
+  /** One template; with a site `locale` its description and images in that language (English where it has none). */
+  async getTemplateById(
+    templateId: string,
+    locale?: string,
+  ): Promise<DetailedTemplateDto> {
     this.logger.log(`Fetching template with ID: ${templateId}`);
     const template: TemplateWithRelations | null =
       await this.prisma.template.findUnique({
@@ -187,12 +212,13 @@ export class TemplatesService {
 
     if (!template) {
       this.logger.warn(`Template with ID "${templateId}" not found`);
-      throw new NotFoundException(`Template with ID "${templateId}" not found`);
+      throw templateNotFound(templateId);
     }
 
     this.logger.log(`Found template: ${template.name}`);
-    const dto = this.mapTemplateToDto(template);
-    await this.attachImageUrls(dto, template);
+    const view = withLocale(template, locale);
+    const dto = this.mapTemplateToDto(view);
+    await this.attachImageUrls(dto, view);
     return dto;
   }
 
@@ -215,6 +241,7 @@ export class TemplatesService {
       sort?: string;
       photo?: boolean;
       styleIds?: string[];
+      locale?: string;
     } = {},
   ): Promise<TemplateRowsDto> {
     if (by !== 'style' && by !== 'photo') {
@@ -246,8 +273,9 @@ export class TemplatesService {
 
     const items = await Promise.all(
       templates.map(async (template) => {
-        const dto = this.mapListItem(template);
-        await this.attachImageUrls(dto, template);
+        const view = withLocale(template, options.locale);
+        const dto = this.mapListItem(view);
+        await this.attachImageUrls(dto, view);
         return dto;
       }),
     );
@@ -294,7 +322,7 @@ export class TemplatesService {
       select: { auth0_user_id: true, is_public: true },
     });
     if (!template) {
-      throw new NotFoundException(`Template with ID "${templateId}" not found`);
+      throw templateNotFound(templateId);
     }
     if (template.is_public || template.auth0_user_id === auth0_user_id) {
       return;
@@ -306,7 +334,7 @@ export class TemplatesService {
       });
       if (cv) return;
     }
-    throw new ForbiddenException('Template not found or access denied');
+    throw templateAccessDenied();
   }
 
   /**
@@ -429,7 +457,10 @@ export class TemplatesService {
         createTemplateDto.style_variables,
       )
     ) {
-      throw new BadRequestException('Invalid style variables structure');
+      throw new BadRequestException({
+        message: 'Invalid style variables structure',
+        code: 'INVALID_STYLE_VARIABLES',
+      });
     }
 
     // Check if template name is unique for this user
@@ -441,7 +472,10 @@ export class TemplatesService {
     });
 
     if (existingTemplate) {
-      throw new BadRequestException('Template name must be unique');
+      throw new BadRequestException({
+        message: 'Template name must be unique',
+        code: 'TEMPLATE_NAME_NOT_UNIQUE',
+      });
     }
 
     // Validate styles if provided
@@ -450,7 +484,11 @@ export class TemplatesService {
         const style =
           await this.templateRepository.findTemplateStyleById(styleId);
         if (!style) {
-          throw new NotFoundException(`Style with ID ${styleId} not found`);
+          throw new NotFoundException({
+            message: `Style with ID ${styleId} not found`,
+            code: 'STYLE_ID_NOT_FOUND',
+            params: { styleId },
+          });
         }
       }
     }
@@ -481,7 +519,7 @@ export class TemplatesService {
     styleIds?: string[],
     group?: string,
     q?: string,
-    options: { sort?: string; photo?: boolean } = {},
+    options: { sort?: string; photo?: boolean; locale?: string } = {},
   ): Promise<PaginatedTemplatesDto> {
     if (group !== undefined && !isTemplateGroup(group)) {
       throw new BadRequestException(`Unknown template group "${group}"`);
@@ -516,8 +554,9 @@ export class TemplatesService {
       // Generate image URLs for all templates in parallel
       const data = await Promise.all(
         templates.map(async (template) => {
-          const dto = this.mapListItem(template);
-          await this.attachImageUrls(dto, template);
+          const view = withLocale(template, options.locale);
+          const dto = this.mapListItem(view);
+          await this.attachImageUrls(dto, view);
           return dto;
         }),
       );
@@ -545,6 +584,7 @@ export class TemplatesService {
   async getMostUsedTemplates(
     auth0_user_id: string,
     limit: number = 6,
+    locale?: string,
   ): Promise<MostUsedTemplateDto[]> {
     const take = Math.min(Math.max(Math.floor(limit) || 1, 1), 24);
     const used = await this.templateRepository.findMostUsedTemplates(
@@ -553,8 +593,9 @@ export class TemplatesService {
     );
     return Promise.all(
       used.map(async ({ template, cv_count }) => {
-        const dto = { ...this.mapListItem(template), cv_count };
-        await this.attachImageUrls(dto, template);
+        const view = withLocale(template, locale);
+        const dto = { ...this.mapListItem(view), cv_count };
+        await this.attachImageUrls(dto, view);
         return dto;
       }),
     );
@@ -587,7 +628,10 @@ export class TemplatesService {
         this.logger.error(
           `Invalid structure: ${JSON.stringify(updateTemplateDto.style_variables, null, 2)}`,
         );
-        throw new BadRequestException('Invalid style variables structure');
+        throw new BadRequestException({
+          message: 'Invalid style variables structure',
+          code: 'INVALID_STYLE_VARIABLES',
+        });
       }
 
       this.logger.debug(
@@ -606,7 +650,10 @@ export class TemplatesService {
       });
 
       if (existingTemplate) {
-        throw new BadRequestException('Template name must be unique');
+        throw new BadRequestException({
+          message: 'Template name must be unique',
+          code: 'TEMPLATE_NAME_NOT_UNIQUE',
+        });
       }
     }
 
@@ -616,7 +663,11 @@ export class TemplatesService {
         const style =
           await this.templateRepository.findTemplateStyleById(styleId);
         if (!style) {
-          throw new NotFoundException(`Style with ID ${styleId} not found`);
+          throw new NotFoundException({
+            message: `Style with ID ${styleId} not found`,
+            code: 'STYLE_ID_NOT_FOUND',
+            params: { styleId },
+          });
         }
       }
     }
@@ -637,7 +688,10 @@ export class TemplatesService {
       return this.mapTemplateToDto(template);
     } catch (error) {
       if (error instanceof Error && error.message.includes('access denied')) {
-        throw new ForbiddenException('You can only update your own templates');
+        throw new ForbiddenException({
+          message: 'You can only update your own templates',
+          code: 'TEMPLATE_UPDATE_FORBIDDEN',
+        });
       }
       if (error instanceof HttpException) throw error;
       this.logger.error(`Error updating template: ${(error as Error).message}`);
@@ -680,15 +734,19 @@ export class TemplatesService {
       }
     } catch (error) {
       if (error instanceof Error && error.message.includes('access denied')) {
-        throw new ForbiddenException('You can only delete your own templates');
+        throw new ForbiddenException({
+          message: 'You can only delete your own templates',
+          code: 'TEMPLATE_DELETE_FORBIDDEN',
+        });
       }
       if (
         error instanceof Error &&
         error.message.includes('being used by CVs')
       ) {
-        throw new BadRequestException(
-          'Cannot delete template that is being used by CVs',
-        );
+        throw new BadRequestException({
+          message: 'Cannot delete template that is being used by CVs',
+          code: 'TEMPLATE_IN_USE',
+        });
       }
       if (error instanceof HttpException) throw error;
       this.logger.error(`Error deleting template: ${(error as Error).message}`);
@@ -712,7 +770,7 @@ export class TemplatesService {
       });
 
       if (!originalTemplate) {
-        throw new NotFoundException(`Template with ID ${templateId} not found`);
+        throw templateNotFound(templateId);
       }
 
       // Check for access rights before proceeding
@@ -721,7 +779,7 @@ export class TemplatesService {
       const isPublic = originalTemplate.is_public;
 
       if (!isOwner && !isPublic) {
-        throw new ForbiddenException('Template not found or access denied');
+        throw templateAccessDenied();
       }
 
       const newTemplate = await this.templateRepository.duplicateTemplate(
@@ -783,7 +841,7 @@ export class TemplatesService {
     } catch (error) {
       if (error instanceof HttpException) throw error;
       if (error instanceof Error && error.message.includes('access denied')) {
-        throw new ForbiddenException('Template not found or access denied');
+        throw templateAccessDenied();
       }
       this.logger.error(
         `Error duplicating template: ${(error as Error).message}`,
@@ -866,20 +924,19 @@ export class TemplatesService {
       });
 
       if (!template) {
-        throw new NotFoundException(`Template with ID ${templateId} not found`);
+        throw templateNotFound(templateId);
       }
 
       if (template.auth0_user_id !== auth0_user_id) {
-        throw new ForbiddenException(
-          'You can only modify styles for your own templates',
-        );
+        throw new ForbiddenException({
+          message: 'You can only modify styles for your own templates',
+          code: 'TEMPLATE_STYLES_FORBIDDEN',
+        });
       }
 
       // Prevent editing public templates
       if (template.is_public) {
-        throw new ForbiddenException(
-          'Cannot modify public templates. Please duplicate the template first to create your own editable copy.',
-        );
+        throw publicTemplateReadOnly();
       }
 
       if (!styleNames || styleNames.length === 0) {
@@ -905,9 +962,11 @@ export class TemplatesService {
         const foundNames = styles.map((s) => s.name);
         const missingNames = styleNames.filter((n) => !foundNames.includes(n));
         this.logger.warn(`Some styles not found: ${missingNames.join(', ')}`);
-        throw new NotFoundException(
-          `The following styles were not found: ${missingNames.join(', ')}`,
-        );
+        throw new NotFoundException({
+          message: `The following styles were not found: ${missingNames.join(', ')}`,
+          code: 'STYLES_NOT_FOUND',
+          params: { names: missingNames.join(', ') },
+        });
       }
 
       // Delete existing style relations for this template
@@ -942,7 +1001,11 @@ export class TemplatesService {
       const style =
         await this.templateRepository.findTemplateStyleById(styleId);
       if (!style) {
-        throw new NotFoundException(`Style with ID ${styleId} not found`);
+        throw new NotFoundException({
+          message: `Style with ID ${styleId} not found`,
+          code: 'STYLE_ID_NOT_FOUND',
+          params: { styleId },
+        });
       }
       return this.mapStyleToDto(style);
     } catch (error) {
@@ -961,22 +1024,26 @@ export class TemplatesService {
     });
 
     if (!template) {
-      throw new NotFoundException(`Template with ID ${templateId} not found`);
+      throw templateNotFound(templateId);
     }
 
     if (!template.preview_image_url) {
-      throw new NotFoundException(
-        `Template ${templateId} does not have a thumbnail`,
-      );
+      throw new NotFoundException({
+        message: `Template ${templateId} does not have a thumbnail`,
+        code: 'TEMPLATE_THUMBNAIL_MISSING',
+        params: { templateId },
+      });
     }
 
     if (!this.isOwnThumbnailKey(template, template.preview_image_url)) {
       this.logger.warn(
         `Not signing the preview of template ${templateId}: not one of its thumbnail files`,
       );
-      throw new NotFoundException(
-        `Template ${templateId} does not have a thumbnail`,
-      );
+      throw new NotFoundException({
+        message: `Template ${templateId} does not have a thumbnail`,
+        code: 'TEMPLATE_THUMBNAIL_MISSING',
+        params: { templateId },
+      });
     }
 
     // The same URL all hour, so the browser keeps the image
@@ -1095,14 +1162,25 @@ export class TemplatesService {
     }
   }
 
-  /** The page image keys saved on a template (the ones a new set replaces); null when it has none. */
-  async readPageImageKeys(templateId: string): Promise<string[] | null> {
+  /**
+   * The page image keys saved on a template (the ones a new set replaces);
+   * null when it has none. With a non-English `locale`, that locale's.
+   */
+  async readPageImageKeys(
+    templateId: string,
+    locale?: string,
+  ): Promise<string[] | null> {
     const template = await this.prisma.template.findUnique({
       where: { id: templateId },
-      select: { preview_pages: true },
+      select: { preview_pages: true, localized_previews: true },
     });
     if (!template) {
-      throw new NotFoundException(`Template with ID ${templateId} not found`);
+      throw templateNotFound(templateId);
+    }
+    const other = otherLocale(locale);
+    if (other) {
+      const { pages } = localizedPreviewOf(template.localized_previews, other);
+      return pages.length > 0 ? pages : null;
     }
     return template.preview_pages === null
       ? null
@@ -1113,19 +1191,23 @@ export class TemplatesService {
    * Uploads a template's page images at new paths and saves their keys over
    * `previousKeys`, the ones read when the render started (when two renders
    * overlap, the first to save wins and the other's files are dropped). The
-   * previous files are deleted once the new keys are saved.
+   * previous files are deleted once the new keys are saved. With a
+   * non-English `locale` they are that locale's page images
+   * (`localized_previews`).
    */
   async storePageImages(
     templateId: string,
     images: Buffer[],
     previousKeys: string[] | null,
+    locale?: string,
   ): Promise<void> {
+    const other = otherLocale(locale);
     const template = await this.prisma.template.findUnique({
       where: { id: templateId },
       select: { id: true, auth0_user_id: true },
     });
     if (!template) {
-      throw new NotFoundException(`Template with ID ${templateId} not found`);
+      throw templateNotFound(templateId);
     }
     const folderUser = template.auth0_user_id
       ? sanitizeUserIdForStorage(template.auth0_user_id)
@@ -1137,7 +1219,11 @@ export class TemplatesService {
       for (const [index, image] of images.entries()) {
         const result = await this.storageService.upload(
           image,
-          templateImagePath(folderUser, templateId, { now, page: index + 1 }),
+          templateImagePath(folderUser, templateId, {
+            now,
+            page: index + 1,
+            locale: other,
+          }),
           TEMPLATE_IMAGE_CONTENT_TYPE,
           { cacheControl: TEMPLATE_IMAGE_CACHE_CONTROL },
         );
@@ -1148,12 +1234,20 @@ export class TemplatesService {
       throw error;
     }
 
-    const saved = await saveTemplatePageKeys(
-      this.prisma,
-      templateId,
-      uploaded,
-      previousKeys,
-    );
+    const saved = other
+      ? await saveLocalizedPageKeys(
+          this.prisma,
+          templateId,
+          other,
+          uploaded,
+          previousKeys,
+        )
+      : await saveTemplatePageKeys(
+          this.prisma,
+          templateId,
+          uploaded,
+          previousKeys,
+        );
     if (saved !== 'saved') {
       // Deleted meanwhile, or another render saved first: drop this set
       for (const key of uploaded) await this.deleteImageFile(template, key);
@@ -1260,17 +1354,37 @@ export class TemplatesService {
    * persona of their own (ties in the creation time broken by id), into the
    * built-in personas the others were not given, so the gallery's templates
    * show different people; removing one is followed by regenerating the
-   * images.
+   * images. In a locale other than English the person's cv is the translated
+   * one when there is one (the template's `sample_persona_translations`, or
+   * the built-in persona's translation), else the English.
    */
-  private async defaultSamplePerson(templateId: string): Promise<SamplePerson> {
+  private async defaultSamplePerson(
+    templateId: string,
+    locale: string = 'en',
+  ): Promise<SamplePerson> {
     const template = await this.prisma.template.findUnique({
       where: { id: templateId },
-      select: { auth0_user_id: true, created_at: true, sample_persona: true },
+      select: {
+        auth0_user_id: true,
+        created_at: true,
+        sample_persona: true,
+        sample_persona_translations: true,
+      },
     });
-    if (!template) return SAMPLE_PERSONAS[0];
+    if (!template) return localizedPerson(SAMPLE_PERSONAS[0], locale);
     const stored = parseStoredPersona(template.sample_persona);
-    if (stored) return personOfStored(stored);
-    if (template.auth0_user_id) return personaForId(templateId);
+    if (stored) {
+      const translated =
+        locale !== 'en' && 'cv' in stored
+          ? parseStoredPersona(
+              translationOf(template.sample_persona_translations, locale),
+            )
+          : null;
+      return localizedPerson(personOfStored(translated ?? stored), locale);
+    }
+    if (template.auth0_user_id) {
+      return localizedPerson(personaForId(templateId), locale);
+    }
     const [before, assigned] = await Promise.all([
       this.prisma.template.count({
         where: {
@@ -1286,7 +1400,7 @@ export class TemplatesService {
     ]);
     const free = SAMPLE_PERSONAS.filter((persona) => !assigned.has(persona.id));
     const pool = free.length > 0 ? free : SAMPLE_PERSONAS;
-    return pool[before % pool.length];
+    return localizedPerson(pool[before % pool.length], locale);
   }
 
   /** The built-in personas Curri's templates were given (as `persona` or borrowed as `photo`); no photo data is read. */
@@ -1336,17 +1450,20 @@ export class TemplatesService {
    * The sample CV a template's previews show: the asked persona (the
    * template's own when none or an unknown one is asked; `own` is its written
    * persona), with the asked sections in the asked order
-   * (SAMPLE_SECTION_VISIBILITY by default).
+   * (SAMPLE_SECTION_VISIBILITY by default), in the asked site `locale`
+   * (English by default or for any other value).
    */
   async sampleCv(
     templateId: string,
     options?: SampleOptions | null,
   ): Promise<Record<string, unknown>> {
     const asked = options ?? {};
-    const person =
-      findPersona(asked.persona) ??
-      (await this.defaultSamplePerson(templateId));
-    return buildSampleCv(person, asked);
+    const locale = siteLocale(asked.locale);
+    const builtIn = findPersona(asked.persona);
+    const person = builtIn
+      ? localizedPerson(builtIn, locale)
+      : await this.defaultSamplePerson(templateId, locale);
+    return buildSampleCv(person, { ...asked, locale });
   }
 
   /**
@@ -1395,9 +1512,14 @@ export class TemplatesService {
     if (styleVariables !== undefined) {
       const size = Buffer.byteLength(JSON.stringify(styleVariables) ?? '');
       if (size > VIEW_STYLE_VARIABLES_MAX_BYTES) {
-        throw new BadRequestException(
-          `style_variables is ${Math.ceil(size / 1024)} KB, over the ${VIEW_STYLE_VARIABLES_MAX_BYTES / 1024} KB limit.`,
-        );
+        throw new BadRequestException({
+          message: `style_variables is ${Math.ceil(size / 1024)} KB, over the ${VIEW_STYLE_VARIABLES_MAX_BYTES / 1024} KB limit.`,
+          code: 'VIEW_STYLE_VARIABLES_TOO_LARGE',
+          params: {
+            sizeKb: Math.ceil(size / 1024),
+            limitKb: VIEW_STYLE_VARIABLES_MAX_BYTES / 1024,
+          },
+        });
       }
     }
     const composed = await this.composeTemplate(templateId, {
@@ -1513,8 +1635,19 @@ export class TemplatesService {
     }
   }
 
-  async generateAndUploadThumbnail(templateId: string): Promise<void> {
-    this.logger.log(`Generating thumbnail for template ${templateId}`);
+  /**
+   * Draws and stores the card image of a template; with a non-English site
+   * `locale`, the card of its sample in that language, kept in
+   * `localized_previews`.
+   */
+  async generateAndUploadThumbnail(
+    templateId: string,
+    locale?: string,
+  ): Promise<void> {
+    const other = otherLocale(locale);
+    this.logger.log(
+      `Generating thumbnail for template ${templateId}${other ? ` (${other})` : ''}`,
+    );
 
     try {
       // Fetch the template
@@ -1523,10 +1656,12 @@ export class TemplatesService {
       });
 
       if (!template) {
-        throw new NotFoundException(`Template with ID ${templateId} not found`);
+        throw templateNotFound(templateId);
       }
 
-      const previousKey = template.preview_image_url;
+      const previousKey = other
+        ? localizedPreviewOf(template.localized_previews, other).card
+        : template.preview_image_url;
 
       // Determine which HTML and CSS to use based on template structure
       // Use composition for new structure
@@ -1541,7 +1676,7 @@ export class TemplatesService {
       // Compile the template HTML with the template's sample CV
       const compiledHtml = this.handlebarsService.compile(
         templateHtml,
-        await this.sampleCv(templateId),
+        await this.sampleCv(templateId, { locale: other }),
       );
 
       this.logger.log(`Compiled template HTML for ${templateId}`);
@@ -1577,6 +1712,7 @@ export class TemplatesService {
           ? sanitizeUserIdForStorage(template.auth0_user_id)
           : null,
         template.id,
+        { locale: other },
       );
 
       // Upload to storage
@@ -1592,12 +1728,20 @@ export class TemplatesService {
       );
 
       // Only over the key read above, so two renders cannot overwrite each other
-      const saved = await saveTemplateCardKey(
-        this.prisma,
-        templateId,
-        uploadResult.url,
-        previousKey,
-      );
+      const saved = other
+        ? await saveLocalizedCardKey(
+            this.prisma,
+            templateId,
+            other,
+            uploadResult.url,
+            previousKey,
+          )
+        : await saveTemplateCardKey(
+            this.prisma,
+            templateId,
+            uploadResult.url,
+            previousKey,
+          );
       if (saved !== 'saved') {
         // Deleted meanwhile, or another render saved first: drop this file
         await this.deleteImageFile(template, uploadResult.url);

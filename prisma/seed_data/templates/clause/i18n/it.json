@@ -1,0 +1,234 @@
+{
+  "description": "Per solicitor, barrister e professionisti legali nel Regno Unito: un CV serif tradizionale composto come un contratto, con ogni sezione come clausola numerata, ogni ruolo come sottoclausola e i risultati come paragrafi con lettere.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Harriet Ashworth",
+        "target_job_title": "Senior Associate, contenzioso commerciale (10 PQE)",
+        "email": "harriet.ashworth@email.com",
+        "phone": "+44 7700 900418",
+        "address": "London, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/harriet-ashworth"
+          }
+        ]
+      },
+      "summary": "Solicitor di Inghilterra e Galles (abilitata nel 2016) specializzata in controversie commerciali e bancarie di alto valore davanti alla High Court e negli arbitrati LCIA e ICC. Gestisco le cause giorno per giorno dalla fase precontenziosa al dibattimento, coordino team fino a sei associate e praticanti e sono il primo punto di contatto per istituti finanziari e clienti aziendali.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Senior Associate, contenzioso commerciale",
+          "company_name": "Fenwick Hale LLP",
+          "location": "London",
+          "start_date": "2021-09",
+          "end_date": "present",
+          "description": "Team di contenzioso commerciale di 40 avvocati in uno studio tra i primi 30 del Regno Unito, che assiste soprattutto banche, assicurazioni e società quotate.",
+          "highlights": [
+            "Ho condotto una causa da 120 milioni di sterline davanti alla Commercial Court per un finanziatore contro i garanti di un ex debitore, dalla disclosure alle perizie fino a un dibattimento di sei settimane; sentenza interamente a favore del cliente, confermata in appello",
+            "Ho guidato la difesa in un arbitrato LCIA su un earn-out da 45 milioni di sterline in un'acquisizione di quote, chiuso con una transazione dopo l'udienza istruttoria a meno di un terzo della somma richiesta",
+            "Ho assistito una banca retail sull'esposizione a un gruppo di 300 reclami per vendita scorretta e progettato il processo di triage oggi usato su tutto il portafoglio",
+            "Supervisiono tre associate e due praticanti; tengo la formazione del team su disclosure ed e-disclosure per i nuovi arrivati"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Associate, risoluzione delle controversie",
+          "company_name": "Pemberton Clarke",
+          "location": "Manchester",
+          "start_date": "2016-09",
+          "end_date": "2021-08",
+          "description": "Associate di contenzioso in uno studio nazionale, con cause contrattuali, di responsabilità professionale e di frode da 1 a 30 milioni di sterline.",
+          "highlights": [
+            "Ho ottenuto in 48 ore un worldwide freezing order e un search order per un cliente manifatturiero truffato per 6,2 milioni di sterline da un ex amministratore",
+            "Ho gestito 25 cause di responsabilità professionale contro periti e commercialisti per un assicuratore della responsabilità civile professionale",
+            "Ho redatto atti di causa, dichiarazioni dei testimoni e skeleton argument per le udienze nelle Business and Property Courts"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Praticante solicitor",
+          "company_name": "Pemberton Clarke",
+          "location": "Manchester",
+          "start_date": "2014-09",
+          "end_date": "2016-08",
+          "description": "Periodi in contenzioso commerciale, banking e finance, diritto immobiliare e diritto del lavoro, incluso un distacco di tre mesi presso una building society regionale cliente.",
+          "highlights": [
+            "Periodo in contenzioso commerciale: ho preparato i fascicoli per il dibattimento e partecipato a un processo di dieci giorni alla Technology and Construction Court",
+            "Periodo in banking: ho esaminato i documenti di finanziamento e di garanzia per un rifinanziamento da 40 milioni di sterline",
+            "Periodo in diritto del lavoro: ho seguito sotto supervisione due cause davanti all'Employment Tribunal fino all'udienza finale"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Paralegal di contenzioso",
+          "company_name": "Bracewell Stone Solicitors",
+          "location": "Leeds",
+          "start_date": "2013-06",
+          "end_date": "2014-08",
+          "description": "Paralegal in un team di contenzioso commerciale di sei avvocati, mentre frequentavo il Legal Practice Course.",
+          "highlights": [
+            "Ho gestito la disclosure di una controversia tra soci da 3 milioni di sterline, esaminando e codificando 18.000 documenti",
+            "Ho redatto le prime versioni di lettere di diffida, cronologie ed elenchi di documenti"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "The University of Law, Manchester",
+          "degree_name": "Legal Practice Course",
+          "field_of_study": "",
+          "start_date": "2013-09",
+          "end_date": "2014-06",
+          "gpa": "Distinction",
+          "description": "Corsi opzionali in contenzioso commerciale avanzato, banking e acquisizioni private."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "University of Leeds",
+          "degree_name": "LLB",
+          "field_of_study": "Giurisprudenza",
+          "start_date": "2010-09",
+          "end_date": "2013-06",
+          "gpa": "First Class Honours",
+          "description": "Tesi sui rimedi per la violazione del dovere fiduciario da parte degli amministratori di società. Capitana della società di mooting."
+        },
+        {
+          "id": "edu-3",
+          "institution_name": "King Edward VII School, Sheffield",
+          "degree_name": "A-levels",
+          "field_of_study": "Storia, Letteratura inglese, Economia",
+          "start_date": "2008-09",
+          "end_date": "2010-06",
+          "gpa": "A*, A, A",
+          "description": ""
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Progetto pilota di finanziamento del contenzioso",
+          "role": "Associate responsabile",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-03",
+          "end_date": "2024-02",
+          "description": "Ho creato il primo panel di finanziatori terzi del contenzioso dello studio e un processo standard per valutare quali cause dei clienti potessero essere finanziate.",
+          "technologies_used": [
+            "Relativity",
+            "Practical Law",
+            "Lexis+"
+          ],
+          "highlights": [
+            "Ho negoziato condizioni quadro con quattro finanziatori",
+            "Tre cause finanziate avviate nel primo anno"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Pratica contenziosa nelle Business and Property Courts e nell'arbitrato internazionale, con attenzione a clienti finanziatori, assicuratori e società quotate.",
+        "categorized": [
+          {
+            "category_name": "Aree di pratica",
+            "skill_list": [
+              "Contenzioso davanti alla Commercial Court e alla Chancery",
+              "Controversie bancarie e finanziarie",
+              "Arbitrato internazionale (LCIA, ICC)",
+              "Frode civile e recupero dei beni"
+            ]
+          },
+          {
+            "category_name": "Procedura",
+            "skill_list": [
+              "Provvedimenti cautelari provvisori",
+              "Disclosure ed e-disclosure",
+              "Perizie",
+              "Budget dei costi legali"
+            ]
+          },
+          {
+            "category_name": "Clienti e team",
+            "skill_list": [
+              "Gestione dei rapporti con i clienti chiave",
+              "Budget e preventivi di parcella",
+              "Supervisione di associate e praticanti",
+              "Sviluppo del business"
+            ]
+          },
+          {
+            "category_name": "Sistemi",
+            "skill_list": [
+              "Relativity",
+              "iManage",
+              "Practical Law",
+              "Westlaw UK"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Abilitata come Solicitor di Inghilterra e Galles",
+          "issuing_organization": "Solicitors Regulation Authority",
+          "credential_id": "SRA 612487",
+          "credential_url": "",
+          "date_obtained": "2016-09",
+          "expiration_date": ""
+        },
+        {
+          "id": "cert-2",
+          "name": "Higher Rights of Audience (procedimenti civili)",
+          "issuing_organization": "Solicitors Regulation Authority",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2020-05",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Rising Star, contenzioso commerciale",
+          "awarding_body": "The Legal 500 UK",
+          "date_awarded": "2024-10",
+          "description": "Citata per l'attività di contenzioso bancario a Londra."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "I freezing order dopo le ultime indicazioni della Court of Appeal",
+          "publisher_or_conference": "New Law Journal",
+          "publication_date": "2023-06",
+          "url": "",
+          "description": "Nota pratica sulla cross-undertaking in damages e sul dovere di piena e franca disclosure."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Islington Law Centre",
+          "role": "Consulente volontaria",
+          "cause": "Accesso alla giustizia",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Sportello serale mensile che offre consulenza gratuita su cause per casa e debiti dei consumatori.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglese",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "language_name": "Francese",
+          "proficiency": "Competenza professionale"
+        }
+      ]
+    }
+  }
+}

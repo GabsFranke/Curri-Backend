@@ -97,7 +97,7 @@ async function publish(
   // Never edited since: a post page shows "Updated" when the dates differ.
   const publishedAt = new Date(Date.now() - post.daysAgo * 24 * 60 * 60 * 1000);
   await prisma.blogPost.update({
-    where: { slug: post.slug },
+    where: { slug_language: { slug: post.slug, language: 'en' } },
     data: { published_at: publishedAt, updated_at: publishedAt },
   });
 }
@@ -128,7 +128,7 @@ async function main() {
     let published = 0;
     for (const post of posts) {
       const existing = await prisma.blogPost.findUnique({
-        where: { slug: post.slug },
+        where: { slug_language: { slug: post.slug, language: 'en' } },
         select: { id: true },
       });
       if (existing) {

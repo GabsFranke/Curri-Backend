@@ -1,0 +1,233 @@
+{
+  "description": "Um currículo conservador, seguro para ATS, para funções de finanças, bancos e contabilidade nos EUA: um nome serifado centralizado sobre um filete, cada cargo em duas linhas, com empresa e local, cargo e datas fixados em margens opostas, e habilidades e idiomas fechando em linhas curtas com rótulo.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Natalie Brennan",
+        "target_job_title": "Vice-Presidente, Banco de Investimento em Saúde",
+        "email": "natalie.brennan@email.com",
+        "phone": "+1 (646) 555-0182",
+        "address": "New York, NY",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/natalie-brennan-cfa"
+          }
+        ]
+      },
+      "summary": "Banqueira de investimento em saúde com nove anos de experiência em fusões e aquisições e mercado de capitais, incluindo $14 bilhões em transações concluídas em tecnologia médica, serviços de saúde e ferramentas de ciências da vida. Conduzo a execução do dia a dia de mandatos de venda e de compra, lidero equipes de quatro a seis associados e analistas e sou responsável pelo modelo e pelo relacionamento com o cliente do primeiro pitch ao fechamento.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Vice-Presidente, Banco de Investimento em Saúde",
+          "company_name": "Halverson Kline & Co.",
+          "location": "New York, NY",
+          "start_date": "2022-07",
+          "end_date": "present",
+          "description": "Líder de execução em mandatos de venda, compra e financiamento para clientes de tecnologia médica e serviços de saúde com valor empresarial de $300 milhões a $4 bilhões.",
+          "highlights": [
+            "Liderei a execução da venda de $2,1 bilhões de uma fabricante de dispositivos ortopédicos controlada por um fundo a um comprador estratégico; conduzi um leilão em duas rodadas com 14 proponentes e alcancei 17,5x o EBITDA, 2,0 turns acima da faixa inicial",
+            "Assessorei um grupo médico regional em sua recapitalização de $640 milhões com um fundo de growth equity; estruturei o rollover e o earn-out e negociei o term sheet junto com os advogados",
+            "Criei o modelo de triagem de aquisições complementares do grupo para fundos de serviços de saúde, hoje usado em todos os pitches e creditado por três novos mandatos em 2024",
+            "Gerencio e reviso o trabalho de duas associadas e quatro analistas; conduzo o treinamento de analistas do grupo em modelagem de LBO e de acréscimo/diluição"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Associada, Banco de Investimento em Saúde",
+          "company_name": "Halverson Kline & Co.",
+          "location": "New York, NY",
+          "start_date": "2019-07",
+          "end_date": "2022-06",
+          "description": "Associada em nove transações concluídas, totalizando $8,4 bilhões, cobrindo fusões e aquisições, IPOs e financiamento alavancado.",
+          "highlights": [
+            "Conduzi o modelo e o processo de diligência da abertura de capital fechada de $3,2 bilhões (take-private) de uma rede de diagnóstico por imagem; coordenei as diligências de qualidade dos resultados, jurídica e comercial em cinco frentes",
+            "Redigi o CIM, a apresentação da gestão e a lista de compradores da venda de $780 milhões de uma organização de apoio odontológico, assinada em 11 semanas",
+            "Apoiei o IPO de $450 milhões de uma empresa de robótica cirúrgica; construí a avaliação e as comparáveis usadas na precificação e no roadshow",
+            "Coordenei o financiamento com term loan B de $1,2 bilhão e linha rotativa para a aquisição de uma plataforma de saúde comportamental, com quatro credores"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Analista de Banco de Investimento, Fusões e Aquisições",
+          "company_name": "Pemberton Hart Partners",
+          "location": "Boston, MA",
+          "start_date": "2016-07",
+          "end_date": "2019-06",
+          "description": "Analista generalista de fusões e aquisições e, depois, de cobertura de saúde a partir de 2018.",
+          "highlights": [
+            "Construí modelos operacionais, de DCF, de LBO e de fusão para mais de 20 pitches e seis negócios concluídos, com valor combinado de $3,6 bilhões",
+            "Preparei análises de fairness opinion para os conselhos de duas companhias abertas, incluindo uma fusão por troca de ações de $900 milhões entre duas redes de farmácias de especialidades",
+            "Fiquei em primeiro lugar entre 18 analistas na avaliação da turma de 2018; promovida a associada um ano antes do previsto"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Analista de Verão, Finanças Corporativas",
+          "company_name": "Ardent Medical Systems",
+          "location": "Marlborough, MA",
+          "start_date": "2015-06",
+          "end_date": "2015-08",
+          "description": "Estágio de dez semanas na equipe de desenvolvimento corporativo e FP&A de uma companhia aberta de dispositivos médicos.",
+          "highlights": [
+            "Modelei as sinergias de receita de uma aquisição complementar de $120 milhões de uma fabricante de cateteres, apresentada ao CFO",
+            "Reconstruí o controle mensal de investimentos de capital de 12 plantas, reduzindo o fechamento em dois dias"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Columbia Business School",
+          "degree_name": "Master of Business Administration (MBA)",
+          "field_of_study": "Finanças",
+          "start_date": "2017-09",
+          "end_date": "2019-05",
+          "gpa": "3.8 / 4.0",
+          "description": "Dean's List; Vice-Presidente do Healthcare Investment Club."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Boston College",
+          "degree_name": "Bacharelado em Ciências",
+          "field_of_study": "Finanças e Economia",
+          "start_date": "2012-09",
+          "end_date": "2016-05",
+          "gpa": "3.7 / 4.0",
+          "description": "Magna cum laude; gestora de portfólio do fundo de ações administrado por estudantes."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Modelo de Triagem de Fundos de Serviços de Saúde",
+          "role": "Criadora e mantenedora",
+          "start_date": "2023-02",
+          "end_date": "2024-01",
+          "description": "Modelo em Excel e Python que classifica alvos de aquisições complementares para empresas de portfólio de fundos por porte, mix de pagadores, geografia e perfil de margem.",
+          "technologies_used": [
+            "Excel",
+            "Python",
+            "PitchBook API",
+            "Capital IQ"
+          ],
+          "highlights": [
+            "Adotado em todo o grupo; reduziu de quatro dias para um o preparo dos pitches da primeira rodada"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Banqueira de fusões e aquisições em saúde que é dona do modelo, do processo e da conversa com o cliente.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Modelagem Financeira",
+            "skill_list": [
+              "LBO",
+              "DCF",
+              "Fusão e acréscimo/diluição",
+              "Soma das partes",
+              "Transações comparáveis"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Execução",
+            "skill_list": [
+              "Leilões de venda",
+              "Diligência de compra",
+              "Negociação de term sheet",
+              "Fairness opinions",
+              "Preparação para IPO"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Setores",
+            "skill_list": [
+              "Dispositivos médicos",
+              "Gestão de consultórios médicos",
+              "Saúde comportamental",
+              "Diagnóstico e imagem",
+              "Ferramentas de ciências da vida"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Ferramentas",
+            "skill_list": [
+              "Excel",
+              "PowerPoint",
+              "FactSet",
+              "Capital IQ",
+              "PitchBook",
+              "Bloomberg",
+              "Python"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Chartered Financial Analyst (CFA)",
+          "issuing_organization": "CFA Institute",
+          "credential_id": "Charter 218734",
+          "date_obtained": "2021-08"
+        },
+        {
+          "id": "cert-2",
+          "name": "Series 79 e Series 63",
+          "issuing_organization": "FINRA",
+          "date_obtained": "2016-09"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Negócio de Saúde do Ano, Mid-Market",
+          "awarding_body": "The M&A Advisor",
+          "date_awarded": "2024-11",
+          "description": "Pela venda de $2,1 bilhões de uma fabricante de dispositivos ortopédicos."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Gestão de Consultórios Médicos: para Onde Vai a Próxima Onda de Consolidação",
+          "publisher_or_conference": "Halverson Kline Healthcare Outlook",
+          "publication_date": "2024-03",
+          "description": "Coautora do relatório setorial anual do grupo, enviado a 1.200 clientes."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Girls Who Invest",
+          "role": "Mentora e Instrutora de Modelagem",
+          "cause": "Mulheres nas finanças",
+          "start_date": "2020-06",
+          "end_date": "present",
+          "description": "Ensino modelagem financeira a bolsistas de graduação no curso intensivo de verão e oriento duas bolsistas por ano."
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Inglês",
+          "proficiency": "Nativo"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Espanhol",
+          "proficiency": "Proficiência Profissional"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Português",
+          "proficiency": "Conversação"
+        }
+      ]
+    }
+  }
+}

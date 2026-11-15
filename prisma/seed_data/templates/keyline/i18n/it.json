@@ -1,0 +1,236 @@
+{
+  "description": "Un curriculum semplice e sicuro per gli ATS nel formato combinato canadese, per commercialisti e altri professionisti che si candidano tramite portali online: riepilogo e competenze chiave stanno in un pannello tinto sotto il tuo nome, e ogni riga della pagina parte dallo stesso bordo sinistro.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Joaquin Dela Cruz, CPA",
+        "target_job_title": "Senior Accountant, reporting finanziario",
+        "email": "joaquin.delacruz@email.com",
+        "phone": "+1 403 555 0186",
+        "address": "Calgary, AB",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/joaquin-delacruz-cpa"
+          }
+        ]
+      },
+      "summary": "CPA con nove anni di reporting finanziario e revisione, tre dei quali in Canada. Guida la chiusura di fine mese e il reporting IFRS di un gruppo medio di servizi energetici e porta la formazione di revisione di una Big Four presso una member firm estera. Noto per accorciare i cicli di chiusura, mettere ordine nelle riconciliazioni e spiegare i numeri con chiarezza ai responsabili operativi.",
+      "experience": [
+        {
+          "job_title": "Senior Accountant, reporting finanziario",
+          "company_name": "Ridgeback Energy Services Ltd.",
+          "location": "Calgary, AB",
+          "start_date": "2023-04",
+          "end_date": "present",
+          "description": "Responsabile della chiusura di fine mese e del reporting IFRS trimestrale di quattro entità operative con ricavi complessivi di 310 milioni di dollari.",
+          "highlights": [
+            "Ho ridotto la chiusura di fine mese da 9 a 6 giorni lavorativi ricostruendo il calendario di chiusura e automatizzando 40 scritture ricorrenti",
+            "Ho preparato il bilancio consolidato e le note per la revisione annuale, chiudendo senza rettifiche per due anni consecutivi",
+            "Ho guidato la revisione dell'IFRS 16 su 120 leasing di attrezzature e immobili",
+            "Ho costruito il commento trimestrale sugli scostamenti che il CFO ora presenta al consiglio",
+            "Ho introdotto le revisioni delle riconciliazioni di stato patrimoniale in BlackLine, portando le approvazioni in tempo dal 70% al 98%",
+            "Faccio da coach a due contabili nei loro moduli del CPA PEP"
+          ]
+        },
+        {
+          "job_title": "Contabile",
+          "company_name": "Prairie Ag Cooperative",
+          "location": "Red Deer, AB",
+          "start_date": "2021-09",
+          "end_date": "2023-03",
+          "description": "Primo ruolo in Canada: contabilità generale, riconciliazioni e dichiarazioni GST per una cooperativa di forniture agricole.",
+          "highlights": [
+            "Ho smaltito un arretrato di 14 mesi di saldi intercompany non riconciliati per 2,1 milioni di dollari",
+            "Ho presentato le dichiarazioni mensili GST/HST e supportato la prima verifica dell'agenzia delle entrate canadese (CRA) senza rettifiche",
+            "Ho costruito un modello di costo delle scorte in Excel e Power Query adottato da tutte e sei le filiali",
+            "Ho preparato le carte di lavoro di fine anno per i revisori esterni, dimezzando le loro richieste",
+            "Ho formato i direttori di filiale sulle regole di codifica di ordini d'acquisto e spese"
+          ]
+        },
+        {
+          "job_title": "Audit Senior (equivalente a Senior Associate, Assurance)",
+          "company_name": "Overseas member firm of a Big Four network",
+          "location": "Manila, Philippines",
+          "start_date": "2019-01",
+          "end_date": "2021-06",
+          "description": "Revisioni legali e di reporting di gruppo secondo gli IFRS per clienti manifatturieri, della distribuzione e dell'energia.",
+          "highlights": [
+            "Ho condotto il lavoro sul campo per team di revisione fino a sei persone su clienti con ricavi fino a 800 milioni di dollari",
+            "Ho testato i controlli interni su ricavi e scorte di due controllate quotate negli Stati Uniti (SOX 404)",
+            "Ho guidato la revisione del primo anno di un cliente energetico regionale, inclusa la verifica dei saldi di apertura",
+            "Ho redatto management letter che hanno portato tre clienti a riprogettare le procedure di inventario fisico",
+            "Ho rivisto il lavoro degli associate e formato i nuovi assunti sul software di revisione dello studio"
+          ]
+        },
+        {
+          "job_title": "Audit Associate (equivalente a Staff Accountant, Assurance)",
+          "company_name": "Overseas member firm of a Big Four network",
+          "location": "Manila, Philippines",
+          "start_date": "2016-06",
+          "end_date": "2018-12",
+          "description": "Test di validità e carte di lavoro per le revisioni di fine anno di società private e quotate.",
+          "highlights": [
+            "Ho testato ricavi, crediti e immobilizzazioni per clienti dei beni di consumo e dei servizi di pubblica utilità",
+            "Ho preparato conferme di banche, debiti e crediti per un massimo di 30 entità in ogni periodo di punta",
+            "Ho documentato le verifiche di processo dei cicli ricavi e paghe",
+            "Promosso a senior con un anno di anticipo rispetto al percorso consueto"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "CPA Western School of Business",
+          "degree_name": "Chartered Professional Accountant (CPA)",
+          "field_of_study": "Professional Education Program (PEP)",
+          "start_date": "2021-09",
+          "end_date": "2023-11",
+          "gpa": "",
+          "description": "Moduli obbligatori e opzionali di reporting finanziario e assurance, poi la Common Final Examination. Ammesso a CPA Alberta nel 2024 dopo la valutazione delle credenziali di formazione ed esperienza all'estero."
+        },
+        {
+          "institution_name": "Bow Valley College",
+          "degree_name": "Certificato",
+          "field_of_study": "Contabilità e paghe canadesi per professionisti formati all'estero",
+          "start_date": "2021-01",
+          "end_date": "2021-08",
+          "gpa": "",
+          "description": "Programma ponte su fisco canadese, paghe, ASPE e pratica professionale, con un tirocinio di dieci settimane in uno studio di libera professione."
+        },
+        {
+          "institution_name": "University of Santo Tomas",
+          "degree_name": "Laurea Triennale",
+          "field_of_study": "Contabilità",
+          "start_date": "2011-06",
+          "end_date": "2015-04",
+          "gpa": "",
+          "description": "Valutata da World Education Services come equivalente a una laurea triennale canadese di quattro anni."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Automazione della chiusura in Excel e Power BI",
+          "role": "Responsabile di progetto",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2024-01",
+          "end_date": "2024-06",
+          "description": "Ho sostituito i prospetti manuali di ratei e risconti con cartelle di lavoro collegate e una dashboard di chiusura in Power BI.",
+          "technologies_used": [
+            "Excel",
+            "Power Query",
+            "Power BI",
+            "Sage Intacct"
+          ],
+          "highlights": [
+            "Risparmiate circa 30 ore di lavoro manuale al mese"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Forte nel reporting IFRS e nei processi di chiusura, con esperienza diretta di revisione da entrambi i lati del tavolo.",
+        "categorized": [
+          {
+            "category_name": "Reporting e principi contabili",
+            "skill_list": [
+              "IFRS",
+              "ASPE",
+              "Consolidamento",
+              "Chiusura di fine mese",
+              "Riconciliazioni dei conti",
+              "Supporto alla revisione"
+            ]
+          },
+          {
+            "category_name": "Fisco e conformità",
+            "skill_list": [
+              "Dichiarazioni GST/HST",
+              "Supporto al T2",
+              "Controlli interni",
+              "Test SOX 404"
+            ]
+          },
+          {
+            "category_name": "Sistemi",
+            "skill_list": [
+              "Sage Intacct",
+              "SAP S/4HANA",
+              "Excel (Power Query, XLOOKUP)",
+              "Power BI",
+              "CaseWare"
+            ]
+          },
+          {
+            "category_name": "Analisi",
+            "skill_list": [
+              "Analisi degli scostamenti",
+              "Supporto a budget e previsioni",
+              "Modellazione dei flussi di cassa",
+              "Reporting direzionale"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Chartered Professional Accountant (CPA)",
+          "issuing_organization": "CPA Alberta",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-02",
+          "expiration_date": ""
+        },
+        {
+          "name": "Certified Public Accountant (Filippine)",
+          "issuing_organization": "Professional Regulation Commission",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2015-10",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Premio per il team finanza",
+          "awarding_body": "Ridgeback Energy Services Ltd.",
+          "date_awarded": "2024-12",
+          "description": "Per la chiusura più rapida e una prima revisione senza rilievi."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Cosa devono sapere i contabili appena arrivati sulla loro prima chiusura canadese",
+          "publisher_or_conference": "Blog dei soci di CPA Alberta",
+          "publication_date": "2025-03",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Community Volunteer Income Tax Program",
+          "role": "Preparatore volontario di dichiarazioni fiscali",
+          "cause": "Educazione finanziaria",
+          "start_date": "2022-02",
+          "end_date": "present",
+          "description": "Prepara ogni primavera dichiarazioni dei redditi gratuite per famiglie di nuovi arrivati e a basso reddito, circa 40 a stagione.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglese",
+          "proficiency": "Fluente"
+        },
+        {
+          "language_name": "Filippino (tagalog)",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "language_name": "Francese",
+          "proficiency": "Base"
+        }
+      ]
+    }
+  }
+}

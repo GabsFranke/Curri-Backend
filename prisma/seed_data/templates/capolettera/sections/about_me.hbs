@@ -1,0 +1,17 @@
+<header class="masthead">
+  <div class="masthead-text">
+    <h1 class="name initial">{{about_me.full_name}}</h1>
+    {{#if about_me.target_job_title}}<p class="role">{{about_me.target_job_title}}</p>{{/if}}
+    <ul class="contact">
+      {{#if about_me.email}}<li><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></li>{{/if}}
+      {{#if about_me.phone}}<li>{{about_me.phone}}</li>{{/if}}
+      {{#if about_me.address}}<li>{{about_me.address}}</li>{{/if}}
+    </ul>
+    {{#if about_me.links}}
+    <ul class="contact links">
+      {{#each about_me.links as |link|}}<li><span class="link-key">{{link.key}}</span> <a href="{{link.value}}">{{link.value}}</a></li>{{/each}}
+    </ul>
+    {{/if}}
+  </div>
+  <img class="portrait" src="{{about_me.photo}}" alt="">
+</header>

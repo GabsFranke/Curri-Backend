@@ -1,0 +1,248 @@
+{
+  "description": "Per office manager, assistenti di direzione e coordinatori in Spagna, Francia, Italia e America Latina. Un'unica colonna chiara con una foto ritratto, e ogni titolo di sezione è una linguetta separatrice color prugna che corre fino al bordo destro della pagina, come in un raccoglitore ben tenuto.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Marta Beltrán Ríos",
+        "target_job_title": "Assistente di direzione dell'amministratore delegato",
+        "email": "marta.beltran@email.com",
+        "phone": "+34 655 018 342",
+        "address": "Madrid, Spain",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/marta-beltran-rios-7d2a"
+          }
+        ]
+      },
+      "summary": "Assistente di direzione e office manager con 14 anni di esperienza al fianco di dirigenti senior in ingegneria, diritto e ospitalità a Madrid. Oggi braccio destro dell'amministratore delegato di un gruppo di ingegneria con 1.100 dipendenti. Faccio funzionare con discrezione agende, viaggi e documenti del consiglio, lavoro con naturalezza in spagnolo, inglese e francese e mi piace sistemare i piccoli processi prima che diventino problemi.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Assistente di direzione dell'amministratore delegato",
+          "company_name": "Grupo Cimbra",
+          "location": "Madrid, Spain",
+          "start_date": "2021-03-01",
+          "end_date": "Present",
+          "description": "Supporto l'amministratore delegato e il comitato esecutivo di cinque persone di un gruppo di ingegneria con 1.100 dipendenti a Madrid, Lisbona e Bogotá.",
+          "highlights": [
+            "Gestisco l'agenda e i viaggi dell'amministratore delegato su tre fusi orari, organizzando circa 90 trasferte l'anno",
+            "Preparo il fascicolo mensile per il consiglio e le riunioni trimestrali, con i documenti ora inviati cinque giorni prima, non due",
+            "Ho riunito contratti, spese e approvazioni dei dirigenti in un unico tracker condiviso, risparmiando sei ore a settimana",
+            "Ho coordinato il trasferimento della sede centrale per 220 persone, concluso in tempo e con l'8% in meno del budget"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Office Manager",
+          "company_name": "Bufete Álvarez & Roca",
+          "location": "Madrid, Spain",
+          "start_date": "2016-09-05",
+          "end_date": "2021-02-26",
+          "description": "Ho gestito le attività quotidiane e supportato i tre soci amministratori di uno studio di diritto commerciale di 35 persone.",
+          "highlights": [
+            "Ho rinegoziato i contratti di pulizie, IT e cancelleria, risparmiando 42.000 € l'anno",
+            "Ho sostituito 600 cartelle cliente cartacee con un archivio digitale, riducendo a pochi minuti il tempo di ricerca",
+            "Ho avviato il lavoro da remoto per tutto lo studio in nove giorni all'inizio del lockdown del 2020"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Assistente personale del direttore regionale",
+          "company_name": "Mediterránea Hoteles",
+          "location": "Madrid, Spain",
+          "start_date": "2012-09-03",
+          "end_date": "2016-08-31",
+          "description": "Ho affiancato il direttore regionale di un gruppo alberghiero con 14 hotel in Spagna e Francia.",
+          "highlights": [
+            "Ho scritto report e corrispondenza bilingue in spagnolo e francese per i proprietari francesi del gruppo",
+            "Ho organizzato a Siviglia, per due volte, la convention annuale dei direttori per 120 persone"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Universidad Complutense de Madrid",
+          "degree_name": "Laurea Triennale",
+          "field_of_study": "Traduzione e interpretariato (inglese e francese)",
+          "start_date": "2008-09-22",
+          "end_date": "2012-06-22",
+          "description": "Anno Erasmus all'Université Paul-Valéry di Montpellier; tesi sulla traduzione giuridica."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "ESIC Business & Marketing School",
+          "degree_name": "Diploma di perfezionamento",
+          "field_of_study": "Assistenza di direzione e gestione dell'ufficio",
+          "start_date": "2013-10-07",
+          "end_date": "2014-06-27"
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Trasferimento della sede centrale",
+          "role": "Responsabile di progetto",
+          "start_date": "2023-01-09",
+          "end_date": "2023-10-27",
+          "description": "Ho pianificato il trasferimento di 220 persone da due vecchi piani di Chamartín a un unico piano moderno e open space, senza un solo giorno di lavoro perso.",
+          "technologies_used": [
+            "Microsoft Planner",
+            "Pianificazione degli spazi",
+            "Gare tra fornitori",
+            "Checklist di trasloco"
+          ],
+          "highlights": [
+            "Ho indetto la gara tra tre fornitori di trasloco e allestimento e scelto quello che è arrivato all'11% sotto il budget",
+            "Ho spostato ogni team in due fine settimana, con tutte le scrivanie e i sistemi pronti entro il lunedì mattina"
+          ]
+        },
+        {
+          "id": "proj-2",
+          "project_name": "Spese e approvazioni senza carta",
+          "role": "Responsabile",
+          "start_date": "2022-04-04",
+          "end_date": "2022-11-18",
+          "description": "Ho sostituito le catene di email e i moduli stampati con un unico flusso di approvazioni per spese e contratti dei dirigenti.",
+          "technologies_used": [
+            "Microsoft Power Automate",
+            "SharePoint",
+            "Excel",
+            "Concur"
+          ],
+          "highlights": [
+            "Ho ridotto il tempo medio di approvazione da sei giorni a meno di due",
+            "Adottato dai team finanza e legale senza alcuna modifica ai loro sistemi"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Assistente calma e ben organizzata che tiene preparati i dirigenti senior e gli uffici in perfetto funzionamento, in tre lingue.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Supporto alla direzione",
+            "skill_list": [
+              "Gestione dell'agenda",
+              "Pianificazione di viaggi complessi",
+              "Preparazione delle riunioni del consiglio",
+              "Verbalizzazione",
+              "Corrispondenza riservata"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Operazioni d'ufficio",
+            "skill_list": [
+              "Negoziazione con i fornitori",
+              "Monitoraggio del budget",
+              "Organizzazione di eventi",
+              "Gestione degli spazi",
+              "Inserimento dei nuovi dipendenti"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Strumenti",
+            "skill_list": [
+              "Microsoft 365",
+              "Outlook",
+              "SharePoint",
+              "Power Automate",
+              "Concur"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Comunicazione",
+            "skill_list": [
+              "Corrispondenza bilingue",
+              "Interpretariato",
+              "Rapporti con gli stakeholder",
+              "Riservatezza"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "C1 Advanced (CAE)",
+          "issuing_organization": "Cambridge Assessment English",
+          "date_obtained": "2015-12-09"
+        },
+        {
+          "id": "cert-2",
+          "name": "DELF B2",
+          "issuing_organization": "France Éducation international",
+          "date_obtained": "2012-06-15"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Dipendente dell'anno",
+          "awarding_body": "Grupo Cimbra",
+          "date_awarded": "2023-12-12",
+          "description": "Votata dai colleghi di Madrid, Lisbona e Bogotá per aver mantenuto operativo il piano direzionale durante il trasferimento."
+        },
+        {
+          "id": "award-2",
+          "name": "Assistente dell'anno, finalista",
+          "awarding_body": "Madrid Executive Assistants Network",
+          "date_awarded": "2024-05-16",
+          "description": "Selezionata tra 140 candidature a Madrid."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "L'agenda serena: proteggere il tempo di un amministratore delegato",
+          "publisher_or_conference": "Forum dei professionisti d'ufficio di Madrid 2024",
+          "publication_date": "2024-03-14",
+          "description": "Intervento su come dire di no con garbo, ritagliare tempo per pensare e tenere onesta l'agenda di un dirigente."
+        },
+        {
+          "id": "pub-2",
+          "title": "Gestire un ufficio direzionale senza carta",
+          "publisher_or_conference": "Revista Gestión de Oficina",
+          "publication_date": "2023-02-20",
+          "description": "Articolo su come spostare online approvazioni e prenotazioni di viaggio senza perdere il tocco personale."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Fundación Lengua Viva",
+          "role": "Insegnante volontaria di lingue",
+          "cause": "Accesso alla lingua per i nuovi arrivati",
+          "start_date": "2018-02-03",
+          "end_date": "Present",
+          "description": "Insegno spagnolo e francese di base a famiglie appena arrivate in un centro comunitario di Lavapiés.",
+          "highlights": [
+            "Ho insegnato a 40 adulti in piccoli gruppi nel fine settimana, 12 dei quali hanno superato l'esame DELE A2",
+            "Ho costruito un frasario condiviso per appuntamenti scolastici e medici, oggi usato da tutti gli insegnanti"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Spagnolo",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Inglese",
+          "proficiency": "Fluente (C1)"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Francese",
+          "proficiency": "Intermedio avanzato (B2)"
+        }
+      ]
+    }
+  }
+}

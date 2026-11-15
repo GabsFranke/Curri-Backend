@@ -1,0 +1,243 @@
+{
+  "description": "Per assistenti di volo e addetti al servizio clienti delle compagnie aeree che si candidano a vettori che chiedono la foto: l'intestazione è un biglietto con la tua foto su una matrice perforata e le tue lingue stampate sulla carta d'imbarco, e il resto si legge in un'unica colonna chiara.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Inês Carvalho",
+        "target_job_title": "Assistente di volo senior",
+        "email": "ines.carvalho@email.com",
+        "phone": "+351 912 604 118",
+        "address": "Lisbon, Portugal",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/ines-carvalho-crew"
+          }
+        ]
+      },
+      "summary": "Assistente di volo senior con sette anni di voli di corto e lungo raggio da Lisbona, gli ultimi tre come supervisore di cabina nelle cabine premium. Calma nelle emergenze, attenta alla sicurezza e cordiale con i passeggeri in quattro lingue. Cerco di entrare in una compagnia di lungo raggio con base nel Golfo e di continuare a crescere verso il ruolo di purser.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Assistente di volo senior, Business Class",
+          "company_name": "Atlântica Airways",
+          "location": "Lisbon, Portugal",
+          "start_date": "2022-04",
+          "end_date": "Present",
+          "description": "Supervisiono la cabina business e un team di tre assistenti sui voli A330neo verso Brasile, Nord America e Africa.",
+          "highlights": [
+            "Conduco i briefing pre-volo per la cabina premium e servo un menu a due portate a un massimo di 34 passeggeri business",
+            "Ho portato il punteggio di soddisfazione dei passeggeri della cabina premium dall'82% al 91% nelle mie rotazioni abituali nel 2024",
+            "Ho gestito tre emergenze mediche in volo con il comandante e i medici a terra, tra cui un volo dirottato a Recife",
+            "Seguo gli assistenti appena qualificati nelle loro prime tratte di lungo raggio come istruttrice di linea",
+            "Eseguo i controlli di sicurezza e security della cabina e segnalo i difetti al purser e ai tecnici"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Assistente di volo",
+          "company_name": "Atlântica Airways",
+          "location": "Lisbon, Portugal",
+          "start_date": "2019-03",
+          "end_date": "2022-03",
+          "description": "Ho lavorato nelle cabine economy e premium economy sui voli A320 e A321 in Europa e Nord Africa.",
+          "highlights": [
+            "Ho volato fino a quattro tratte al giorno con soste di 35 minuti, rispettando controlli di sicurezza e imbarco in orario",
+            "Ho gestito la vendita a bordo sulle mie tratte, raggiungendo il 118% dell'obiettivo di vendita nel 2021",
+            "Scelta per supportare l'equipaggio di cabina durante i voli di rimpatrio della primavera 2020"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Addetta ai servizi ai passeggeri",
+          "company_name": "Tejo Ground Handling",
+          "location": "Lisbon Airport, Portugal",
+          "start_date": "2017-11",
+          "end_date": "2019-02",
+          "description": "Check-in, gate e banco transiti per sei compagnie aeree partner nel terminal principale di Lisbona.",
+          "highlights": [
+            "Ho imbarcato voli fino a 280 passeggeri secondo lo standard di puntualità della compagnia",
+            "Ho riprenotato i passeggeri durante i disservizi e mi sono occupata di minori non accompagnati e passeggeri a mobilità ridotta",
+            "Ho ottenuto tre volte la menzione 'Above and Beyond' dello scalo per la gestione dei reclami"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Addetta alla reception",
+          "company_name": "Hotel Miradouro Alfama",
+          "location": "Lisbon, Portugal",
+          "start_date": "2016-06",
+          "end_date": "2017-10",
+          "description": "Reception di un hotel quattro stelle da 120 camere con ospiti di oltre 60 paesi.",
+          "highlights": [
+            "Ho registrato fino a 90 ospiti al giorno e risolto i reclami prima che arrivassero al responsabile di turno",
+            "Ho formato quattro nuovi addetti sul sistema gestionale della struttura e sugli standard di servizio dell'hotel",
+            "Ho gestito il banco dei trasferimenti aeroportuali dell'hotel per gli arrivi in ritardo e le coincidenze perse"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-0",
+          "institution_name": "Atlântica Airways Training Centre",
+          "degree_name": "Formazione iniziale per assistenti di volo",
+          "field_of_study": "Sicurezza in cabina e primo soccorso",
+          "start_date": "2019-01",
+          "end_date": "2019-02",
+          "description": "Corso di sette settimane con esami scritti e pratici: incendio, fumo, ammaraggio, evacuazione, medicina aeronautica e addestramento sul tipo A320."
+        },
+        {
+          "id": "edu-1",
+          "institution_name": "Escola Superior de Hotelaria e Turismo do Estoril",
+          "degree_name": "Laurea Triennale",
+          "field_of_study": "Gestione del turismo",
+          "start_date": "2013-09",
+          "end_date": "2016-07",
+          "gpa": "15/20",
+          "description": "Tesi finale sul recupero del servizio nei percorsi dei clienti di compagnie aeree e hotel."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Programma Calm Flyers",
+          "role": "Volontaria di equipaggio e co-progettista",
+          "project_url": "https://calmflyers.pt",
+          "start_date": "2023-05",
+          "end_date": "2024-06",
+          "description": "Brevi sessioni pre-volo all'aeroporto di Lisbona per passeggeri con paura di volare e famiglie con bambini autistici.",
+          "technologies_used": [
+            "Esperienza del passeggero",
+            "Accessibilità",
+            "Formazione"
+          ],
+          "highlights": [
+            "Ho scritto il copione per l'equipaggio e la guida visiva all'imbarco usati su 40 voli",
+            "Ho condotto sei sessioni con una psicologa, per 70 passeggeri in tutto"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Sicurezza",
+            "skill_list": [
+              "Procedure di emergenza",
+              "Esercitazioni di evacuazione e ammaraggio",
+              "Antincendio",
+              "Sicurezza aeronautica (security)",
+              "Conoscenza delle merci pericolose"
+            ]
+          },
+          {
+            "category_name": "Servizio",
+            "skill_list": [
+              "Servizio in cabina premium",
+              "Servizio di vini e cibo",
+              "Recupero del servizio",
+              "Vendita a bordo",
+              "Passeggeri a mobilità ridotta"
+            ]
+          },
+          {
+            "category_name": "Leadership",
+            "skill_list": [
+              "Supervisione di cabina",
+              "Briefing",
+              "Addestramento di linea",
+              "Crew resource management"
+            ]
+          },
+          {
+            "category_name": "Sistemi",
+            "skill_list": [
+              "Tablet di vendita a bordo",
+              "App per la turnazione dell'equipaggio",
+              "Sistemi di controllo delle partenze",
+              "Microsoft Office"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Attestato di assistente di volo (EASA Part-CC)",
+          "issuing_organization": "ANAC Portugal",
+          "credential_id": "PT.CC.21907",
+          "credential_url": "",
+          "date_obtained": "2019-02",
+          "expiration_date": ""
+        },
+        {
+          "id": "cert-2",
+          "name": "Primo soccorso aeronautico, aggiornamento",
+          "issuing_organization": "Atlântica Airways Training Centre",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2025-10",
+          "expiration_date": "2026-10"
+        },
+        {
+          "id": "cert-3",
+          "name": "WSET Level 2 Award in Wines",
+          "issuing_organization": "Wine & Spirit Education Trust",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2023-03",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Assistente di volo dell'anno, lungo raggio",
+          "awarding_body": "Atlântica Airways",
+          "date_awarded": "2024-12",
+          "description": "Votata da purser e passeggeri per il servizio sulle rotte San Paolo e Toronto."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Dieci minuti prima dell'imbarco: aiutare chi ha paura di volare",
+          "publisher_or_conference": "Crew Notes, rivista del personale di Atlântica Airways",
+          "publication_date": "2024-03",
+          "url": "",
+          "description": "Una breve guida per l'equipaggio su come riconoscere e calmare i passeggeri ansiosi alla porta."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Portuguese Red Cross",
+          "role": "Volontaria di primo soccorso",
+          "cause": "Salute",
+          "start_date": "2017-05",
+          "end_date": "Present",
+          "description": "Servizio di primo soccorso a concerti, maratone e feste cittadine a Lisbona, circa dieci eventi l'anno.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Portoghese",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "language_name": "Inglese",
+          "proficiency": "Fluente (C1)"
+        },
+        {
+          "language_name": "Spagnolo",
+          "proficiency": "Avanzato (B2)"
+        },
+        {
+          "language_name": "Francese",
+          "proficiency": "Intermedio (B1)"
+        }
+      ]
+    }
+  }
+}

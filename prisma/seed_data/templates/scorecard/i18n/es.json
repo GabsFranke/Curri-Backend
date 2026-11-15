@@ -1,0 +1,209 @@
+{
+  "description": "Para vendedores (ejecutivos de cuentas, desarrollo de negocio y gestores de cuentas, responsables de ventas) a quienes se juzga por los números. Cada puesto se divide en dos: para qué te contrataron a la izquierda y, a la derecha, una columna tintada de resultados con tus logros.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Tobi Adeyemi",
+        "target_job_title": "Director de Cuentas Enterprise",
+        "email": "tobi.adeyemi@email.com",
+        "phone": "+44 7700 900418",
+        "address": "London, UK",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/tobi-adeyemi-sales"
+          }
+        ]
+      },
+      "summary": "Director de cuentas enterprise con once años de experiencia en ventas de software B2B, desde la prospección en frío como BDR hasta el cierre de acuerdos de siete cifras con equipos de finanzas y RR. HH. de empresas del FTSE 250. Por encima del 100% del objetivo en nueve de los últimos diez años, con el hábito de convertir cuentas paradas en renovaciones plurianuales. Busco un puesto de nuevo negocio con acuerdos grandes y un ciclo de venta que premie la paciencia.",
+      "experience": [
+        {
+          "job_title": "Director de Cuentas Enterprise",
+          "company_name": "Ledgerwise",
+          "location": "London",
+          "start_date": "2022-04",
+          "end_date": "present",
+          "description": "Responsable del nuevo negocio y de la expansión en 30 cuentas nominadas del FTSE 250 y participadas por fondos de capital riesgo, para una plataforma de gestión del gasto que se vende a directores financieros y a operaciones financieras.",
+          "highlights": [
+            "Cerré 4,1 millones de libras de nuevo ARR en el ejercicio 2024, el 138% de un objetivo de 3 millones, primero de 18 en EMEA",
+            "Gané el mayor acuerdo de la empresa en el Reino Unido, un contrato de tres años por 1,2 millones de libras con una cadena minorista nacional",
+            "Generé 11 millones de libras de pipeline cualificado con eventos para directivos y venta conjunta con socios",
+            "Reduje el ciclo de venta medio de 9 a 6 meses con planes de acción conjuntos firmados en la segunda etapa",
+            "Renové y amplié dos cuentas en riesgo por valor de 640.000 libras al año, ambas con contratos de tres años"
+          ]
+        },
+        {
+          "job_title": "Ejecutivo de Cuentas Sénior",
+          "company_name": "Peoplecraft",
+          "location": "London",
+          "start_date": "2019-01",
+          "end_date": "2022-03",
+          "description": "Vendí software de RR. HH. y nóminas a empresas británicas de entre 500 y 5000 empleados, con el ciclo completo desde la primera reunión hasta el contrato.",
+          "highlights": [
+            "El 124% del objetivo en 2021 y el 117% en 2020, y en ambos años en el President's Club",
+            "Abrí 14 nuevos clientes en el sector público y de vivienda, un mercado al que la empresa no había vendido",
+            "Mentoricé a cuatro nuevos ejecutivos de cuentas, tres de los cuales alcanzaron el objetivo en su primer año completo",
+            "Hice crecer la recomendación de socios con dos gestorías de nóminas hasta el 20% de mis ventas personales"
+          ]
+        },
+        {
+          "job_title": "Ejecutivo de Cuentas, Mid-Market",
+          "company_name": "Fieldbase",
+          "location": "Manchester",
+          "start_date": "2016-06",
+          "end_date": "2018-12",
+          "description": "Cerré acuerdos de software de gestión de servicios de campo con empresas de mantenimiento de instalaciones y construcción en el norte de Inglaterra.",
+          "highlights": [
+            "Promedié el 112% de la cuota durante diez trimestres, sin bajar nunca del 95%",
+            "El tamaño medio de los acuerdos pasó de 28.000 a 46.000 libras al vender implantaciones en varias sedes",
+            "Escribí la guía de llamadas de descubrimiento que adoptó todo el equipo de mid-market del Reino Unido",
+            "Me ascendieron a ejecutivo de cuentas sénior tras el mejor primer año completo del equipo británico"
+          ]
+        },
+        {
+          "job_title": "Representante de Desarrollo de Negocio",
+          "company_name": "Fieldbase",
+          "location": "Manchester",
+          "start_date": "2015-02",
+          "end_date": "2016-05",
+          "description": "Prospección saliente a directores de instalaciones por teléfono, correo y LinkedIn para dos ejecutivos de cuentas.",
+          "highlights": [
+            "Conseguí el 168% del objetivo de reuniones durante cinco trimestres",
+            "Generé 1,9 millones de libras de pipeline, el más alto de un equipo de nueve",
+            "Me ascendieron a ejecutivo de cuentas a los 15 meses, antes de los dos años habituales"
+          ]
+        },
+        {
+          "job_title": "Dependiente",
+          "company_name": "Currys",
+          "location": "Leeds",
+          "start_date": "2012-09",
+          "end_date": "2015-01",
+          "description": "Venta de informática y tecnología para el hogar en la tienda mientras estudiaba un grado en Administración de Empresas.",
+          "highlights": [
+            "Mejor vendedor de garantías ampliadas de la tienda durante seis meses consecutivos",
+            "Formé a nuevas incorporaciones en el sistema de caja y en el mostrador de cuentas de empresa de la tienda"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Leeds",
+          "degree_name": "Grado con honores",
+          "field_of_study": "Administración de Empresas",
+          "start_date": "2011-09",
+          "end_date": "2014-06",
+          "gpa": "Upper Second Class (2:1)",
+          "description": "Trabajo final sobre cómo usan los compradores B2B las reseñas de otros usuarios en las decisiones de compra de software."
+        },
+        {
+          "institution_name": "Leeds City College",
+          "degree_name": "A levels",
+          "field_of_study": "Estudios Empresariales (A), Economía (B), Matemáticas (B)",
+          "start_date": "2009-09",
+          "end_date": "2011-06"
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Programa de Venta Conjunta con Socios en EMEA",
+          "role": "Responsable de ventas",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Puse en marcha una planificación conjunta de cuentas con tres consultoras contables para llegar a los equipos financieros antes de un concurso.",
+          "technologies_used": [
+            "Salesforce",
+            "Crossbeam",
+            "Planes de cuenta conjuntos"
+          ],
+          "highlights": [
+            "El pipeline generado por socios alcanzó los 3,4 millones de libras en los primeros nueve meses"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Vendedor enterprise de ciclo completo, especialmente sólido en acuerdos con múltiples decisores de compras de finanzas y RR. HH.",
+        "categorized": [
+          {
+            "category_name": "Ventas",
+            "skill_list": [
+              "MEDDPICC",
+              "Venta por valor",
+              "Negociación",
+              "Presentaciones a directivos",
+              "Planificación de cuentas",
+              "Previsión de ventas"
+            ]
+          },
+          {
+            "category_name": "Herramientas",
+            "skill_list": [
+              "Salesforce",
+              "Gong",
+              "Outreach",
+              "LinkedIn Sales Navigator",
+              "Clari",
+              "HubSpot"
+            ]
+          },
+          {
+            "category_name": "Mercados",
+            "skill_list": [
+              "Finanzas y oficina del director financiero",
+              "RR. HH. y nóminas",
+              "Comercio minorista",
+              "Vivienda y sector público",
+              "Gestión de instalaciones"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Masterclass de MEDDPICC",
+          "issuing_organization": "MEDDICC Academy",
+          "date_obtained": "2023-05"
+        }
+      ],
+      "awards": [
+        {
+          "name": "President's Club",
+          "awarding_body": "Peoplecraft",
+          "date_awarded": "2021-12",
+          "description": "Entre el 10% mejor del equipo de ventas global por cumplimiento."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Planes de acción conjuntos que los compradores sí firman",
+          "publisher_or_conference": "Blog de Sales Confidence UK",
+          "publication_date": "2024-03",
+          "description": "Breve guía para acordar con el comprador un plan de cierre al inicio del ciclo."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Young Enterprise",
+          "role": "Asesor Empresarial",
+          "cause": "Educación",
+          "start_date": "2019-09",
+          "end_date": "present",
+          "description": "Acompaño a un equipo de sixth form en el Company Programme de todo el año.",
+          "highlights": [
+            "El equipo llegó a la final regional de Londres en 2023"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglés",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Yoruba",
+          "proficiency": "Conversacional"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "Protocol",
+  "description": "A plain, ATS-safe two-page CV for quality, validation and CQV engineers in pharma, biotech and medtech in Ireland: one column, and every section framed by a fine rule with its title set into the top edge, like the blocks of a controlled document. Profile and key skills come first.",
+  "styleIds": [
+    "ats",
+    "modern",
+    "professional",
+    "clean",
+    "frame",
+    "minimal"
+  ]
+}

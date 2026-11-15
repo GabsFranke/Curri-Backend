@@ -1,0 +1,238 @@
+{
+  "description": "Un CV sur une seule colonne, compatible ATS, pour les infirmiers diplômés et autres soignants titulaires d'une licence aux États-Unis : votre nom figure dans un bandeau plein, et vos licences et certifications sont épinglées dans une bande juste en dessous, pour qu'un recruteur ou un portail les trouve avant tout le reste.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Daniel Reyes, BSN, RN, CEN",
+        "target_job_title": "Infirmier référent des urgences",
+        "email": "daniel.reyes.rn@email.com",
+        "phone": "(602) 555-0187",
+        "address": "Phoenix, AZ",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/danielreyes-rn"
+          }
+        ]
+      },
+      "summary": "Infirmier d'urgence avec neuf ans d'expérience dans des services d'urgences de niveau I et de proximité, dont les quatre derniers comme infirmier référent dans un service d'urgences adultes et pédiatriques de 64 lits qui accueille 95 000 passages par an. Titulaire de la certification Certified Emergency Nurse, avec une expérience du traumatisme, de l'AVC et du sepsis, à l'aise pour diriger le tri, la réanimation et la circulation des patients pendant les gardes les plus chargées. Bilingue anglais-espagnol, reconnu pour la qualité de ses transmissions, l'équité de ses affectations et son accompagnement des nouveaux arrivants lors de leurs premières activations traumatologie.",
+      "experience": [
+        {
+          "job_title": "Infirmier référent, service des urgences",
+          "company_name": "Desert Valley Regional Medical Center",
+          "location": "Phoenix, AZ",
+          "start_date": "2022-01",
+          "end_date": "present",
+          "description": "Infirmier référent d'un service d'urgences adultes et pédiatriques de 64 lits dans un centre de traumatologie de niveau I, à la tête d'équipes pouvant atteindre 22 infirmiers, techniciens et secrétaires de service par garde.",
+          "highlights": [
+            "Coordination de l'attribution des lits, des décisions de déroutage des ambulances et des effectifs pour 250 à 300 patients par jour",
+            "Délai médian entre l'arrivée et la prise en charge par un médecin ramené de 34 à 19 minutes grâce à un modèle de médecin au tri lancé avec le médecin-chef des urgences",
+            "Infirmier référent des activations traumatologie et AVC ; arrivée au scanner en moins de 20 minutes pour 92 % des alertes AVC en 2024",
+            "Tutorat de 18 infirmiers nouvellement diplômés ou en mutation dans le cadre de la résidence des urgences, avec un taux de fidélisation à un an de 94 %",
+            "Présidence du comité du service sur la violence au travail ; mise en place de points de désescalade et d'une équipe de réponse aux urgences comportementales"
+          ]
+        },
+        {
+          "job_title": "Infirmier, service des urgences",
+          "company_name": "Desert Valley Regional Medical Center",
+          "location": "Phoenix, AZ",
+          "start_date": "2019-04",
+          "end_date": "2021-12",
+          "description": "Infirmier au chevet des patients sur le tri, la réanimation, la filière courte et les zones pédiatriques, en charge de quatre à cinq patients par garde.",
+          "highlights": [
+            "Tri de jusqu'à 60 patients par garde avec l'Emergency Severity Index (ESI)",
+            "Intégration de l'équipe de renfort COVID-19 en 2020 : oxygène à haut débit, décubitus ventral et assistance à l'intubation en séquence rapide",
+            "Devenu super-utilisateur d'Epic ASAP et formation de 40 collègues à la nouvelle alerte de bonne pratique sur le sepsis"
+          ]
+        },
+        {
+          "job_title": "Infirmier diplômé d'État, service des urgences",
+          "company_name": "Saguaro Community Hospital",
+          "location": "Mesa, AZ",
+          "start_date": "2017-06",
+          "end_date": "2019-03",
+          "description": "Infirmier dans un service d'urgences de proximité de 28 lits avec une unité d'observation, qui accueille 38 000 passages par an.",
+          "highlights": [
+            "Prise en charge de patients en STEMI, en sepsis ou après une overdose, de l'arrivée jusqu'au transfert vers un centre de soins tertiaires",
+            "Contribution à faire passer la conformité au bundle SEP-1 de 61 % à 84 % en repensant le protocole de dosage du lactate au tri",
+            "Infirmier référent pour l'espagnol : éducation à la sortie et informations aux familles"
+          ]
+        },
+        {
+          "job_title": "Infirmier diplômé d'État, service de médecine-chirurgie",
+          "company_name": "Saguaro Community Hospital",
+          "location": "Mesa, AZ",
+          "start_date": "2016-07",
+          "end_date": "2017-05",
+          "description": "Infirmier nouvellement diplômé dans un service adulte de médecine-chirurgie de 30 lits, en charge de cinq à six patients postopératoires et de médecine par garde.",
+          "highlights": [
+            "Programme de résidence infirmière de 12 mois et formation hospitalière à la réponse rapide menés à terme",
+            "Nomination au DAISY Award pour la communication avec les patients et leurs familles"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Arizona State University, Edson College of Nursing",
+          "degree_name": "Licence en sciences infirmières (BSN)",
+          "field_of_study": "Sciences infirmières",
+          "start_date": "2012-08",
+          "end_date": "2016-05",
+          "gpa": "GPA 3.6",
+          "description": "Stage clinique aux urgences d'un centre de traumatologie de niveau I de Phoenix ; réussite du NCLEX-RN du premier coup en juin 2016."
+        },
+        {
+          "institution_name": "Phoenix College",
+          "degree_name": "Diplôme universitaire de premier cycle (Associate of Arts)",
+          "field_of_study": "Études générales",
+          "start_date": "2010-08",
+          "end_date": "2012-05",
+          "gpa": "",
+          "description": "Prérequis en anatomie, physiologie, microbiologie et statistiques, en parallèle d'un emploi d'aide-soignant."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Projet pilote de médecin au tri",
+          "role": "Responsable infirmier",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Une refonte de l'accueil qui place un médecin et un infirmier ensemble au tri pendant les heures de pointe.",
+          "technologies_used": [
+            "Cartographie des processus Lean",
+            "Epic ASAP",
+            "Tableau"
+          ],
+          "highlights": [
+            "Taux de départs sans avoir été vus passé de 4,8 % à 1,9 %",
+            "Modèle adopté par deux hôpitaux partenaires en 2024"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Soins infirmiers d'urgence et de traumatologie, avec une expérience de coordination, de tri et d'amélioration de la qualité auprès de patients adultes et pédiatriques.",
+        "categorized": [
+          {
+            "category_name": "Urgences et traumatologie",
+            "skill_list": [
+              "Tri ESI",
+              "Réanimation en traumatologie",
+              "Alertes AVC et STEMI",
+              "Bundles sepsis",
+              "Assistance à l'intubation en séquence rapide",
+              "Urgences pédiatriques",
+              "Sédation consciente"
+            ]
+          },
+          {
+            "category_name": "Gestes cliniques",
+            "skill_list": [
+              "Accès IV et intraosseux",
+              "Pose de voie IV sous échographie",
+              "Gaz du sang artériel",
+              "Monitorage cardiaque et ECG 12 dérivations",
+              "Administration de produits sanguins",
+              "Pose d'attelles"
+            ]
+          },
+          {
+            "category_name": "Leadership",
+            "skill_list": [
+              "Coordination infirmière",
+              "Circulation et débit des patients",
+              "Tutorat",
+              "Désescalade",
+              "Exercices de catastrophe et d'afflux massif de victimes"
+            ]
+          },
+          {
+            "category_name": "Systèmes",
+            "skill_list": [
+              "Epic ASAP",
+              "Pyxis MedStation",
+              "Pompes à perfusion Alaris",
+              "Vocera",
+              "Tableau"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Licence d'infirmier diplômé d'État (multi-États, NLC)",
+          "issuing_organization": "Arizona State Board of Nursing",
+          "credential_id": "RN-284716",
+          "credential_url": "",
+          "date_obtained": "2016-07",
+          "expiration_date": "2028-07"
+        },
+        {
+          "name": "Certified Emergency Nurse (CEN)",
+          "issuing_organization": "Board of Certification for Emergency Nursing",
+          "credential_id": "CEN-0519732",
+          "credential_url": "",
+          "date_obtained": "2020-03",
+          "expiration_date": "2028-03"
+        },
+        {
+          "name": "Advanced Cardiovascular Life Support (ACLS)",
+          "issuing_organization": "American Heart Association",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2025-02",
+          "expiration_date": "2027-02"
+        },
+        {
+          "name": "Trauma Nursing Core Course (TNCC)",
+          "issuing_organization": "Emergency Nurses Association",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-09",
+          "expiration_date": "2028-09"
+        }
+      ],
+      "awards": [
+        {
+          "name": "DAISY Award for Extraordinary Nurses",
+          "awarding_body": "Desert Valley Regional Medical Center",
+          "date_awarded": "2023-05",
+          "description": "Nominé par la famille d'un patient pour sa prise en charge lors d'une activation traumatologie pédiatrique."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Un médecin au tri : les résultats de débit d'un service d'urgences",
+          "publisher_or_conference": "Arizona Emergency Nurses Association Annual Conference",
+          "publication_date": "2024-04",
+          "url": "",
+          "description": "Présentation d'un poster sur le projet pilote de médecin au tri et son effet sur le taux de départs sans avoir été vus."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Phoenix Community Health Fair",
+          "role": "Infirmier bénévole",
+          "cause": "Santé communautaire",
+          "start_date": "2018-01",
+          "end_date": "present",
+          "description": "Dépistage de la tension artérielle et de la glycémie, avec éducation à la santé en espagnol, lors de salons de la santé gratuits trimestriels.",
+          "highlights": [
+            "Dépistage de plus de 1 200 adultes et orientation de 140 d'entre eux vers un suivi"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Anglais",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Espagnol",
+          "proficiency": "Courant (espagnol médical)"
+        }
+      ]
+    }
+  }
+}

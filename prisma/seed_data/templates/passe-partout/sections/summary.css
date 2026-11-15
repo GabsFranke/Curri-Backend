@@ -1,0 +1,2 @@
+.summary-text p { margin: 0; }
+.summary-text p + p { margin-top: var(--layout-margins-item-description-top); }

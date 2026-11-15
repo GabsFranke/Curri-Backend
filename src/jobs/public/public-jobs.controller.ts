@@ -106,6 +106,8 @@ export class PublicJobsController {
         'UNKNOWN_SOURCE',
         HttpStatus.BAD_REQUEST,
         `Unknown job source: ${source}`,
+        undefined,
+        { source },
       );
     }
 

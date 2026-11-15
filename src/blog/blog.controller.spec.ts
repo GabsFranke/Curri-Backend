@@ -46,6 +46,9 @@ type BlogServiceMock = {
   create: jest.Mock;
   update: jest.Mock;
   remove: jest.Mock;
+  putTranslation: jest.Mock;
+  removeTranslation: jest.Mock;
+  missingTranslations: jest.Mock;
 };
 
 /** Same pipeline as `main.ts` (pipe options, filter, prefix) plus the global throttler guard. */
@@ -118,6 +121,13 @@ describe('BlogController (HTTP)', () => {
         .fn()
         .mockResolvedValue({ slug: 'tailor-a-cv', url: '/blog/tailor-a-cv' }),
       remove: jest.fn().mockResolvedValue(undefined),
+      putTranslation: jest.fn().mockResolvedValue({
+        slug: 'tailor-a-cv',
+        language: 'es',
+        url: 'https://curri-ai.com/es/blog/tailor-a-cv',
+      }),
+      removeTranslation: jest.fn().mockResolvedValue(undefined),
+      missingTranslations: jest.fn().mockResolvedValue([]),
     };
     reportService = {
       send: jest.fn().mockResolvedValue({ sent: true }),
@@ -152,14 +162,14 @@ describe('BlogController (HTTP)', () => {
       const res = await request(server()).get('/api/v1/blog/posts').expect(200);
 
       expect(res.body).toEqual({ items: [], page: 1, pageSize: 12, total: 0 });
-      expect(blogService.list).toHaveBeenCalledWith(1, 12, []);
+      expect(blogService.list).toHaveBeenCalledWith(1, 12, [], undefined);
     });
 
     it('takes page and pageSize, and refuses a pageSize over 50', async () => {
       await request(server())
         .get('/api/v1/blog/posts?page=2&pageSize=50')
         .expect(200);
-      expect(blogService.list).toHaveBeenCalledWith(2, 50, []);
+      expect(blogService.list).toHaveBeenCalledWith(2, 50, [], undefined);
 
       await request(server()).get('/api/v1/blog/posts?pageSize=51').expect(400);
       await request(server()).get('/api/v1/blog/posts?page=0').expect(400);
@@ -170,16 +180,28 @@ describe('BlogController (HTTP)', () => {
         .get('/api/v1/blog/posts')
         .query({ q: '  ATS  resume ', page: 2 })
         .expect(200);
-      expect(blogService.list).toHaveBeenLastCalledWith(2, 12, [
-        'ATS',
-        'resume',
-      ]);
+      expect(blogService.list).toHaveBeenLastCalledWith(
+        2,
+        12,
+        ['ATS', 'resume'],
+        undefined,
+      );
 
       await request(server())
         .get('/api/v1/blog/posts')
         .query({ q: '   ' })
         .expect(200);
-      expect(blogService.list).toHaveBeenLastCalledWith(1, 12, []);
+      expect(blogService.list).toHaveBeenLastCalledWith(1, 12, [], undefined);
+    });
+
+    it('lists the posts of ?language, and refuses a language that is not a site language', async () => {
+      await request(server())
+        .get('/api/v1/blog/posts?language=es&page=2')
+        .expect(200);
+      expect(blogService.list).toHaveBeenLastCalledWith(2, 12, [], 'es');
+
+      await request(server()).get('/api/v1/blog/posts?language=xx').expect(400);
+      await request(server()).get('/api/v1/blog/posts?language=').expect(400);
     });
 
     it('answers 400 for a q over 200 characters or 10 words', async () => {
@@ -209,7 +231,20 @@ describe('BlogController (HTTP)', () => {
         .expect(200);
 
       expect(res.body).toEqual({ slug: 'tailor-a-cv' });
-      expect(blogService.get).toHaveBeenCalledWith('tailor-a-cv');
+      expect(blogService.get).toHaveBeenCalledWith('tailor-a-cv', undefined);
+    });
+
+    it('gets the version in ?language, and refuses a language that is not a site language', async () => {
+      blogService.get.mockResolvedValue({ slug: 'tailor-a-cv' });
+
+      await request(server())
+        .get('/api/v1/blog/posts/tailor-a-cv?language=pt')
+        .expect(200);
+      expect(blogService.get).toHaveBeenCalledWith('tailor-a-cv', 'pt');
+
+      await request(server())
+        .get('/api/v1/blog/posts/tailor-a-cv?language=klingon')
+        .expect(400);
     });
 
     it('answers 404 for an unknown slug', async () => {
@@ -571,6 +606,96 @@ describe('BlogController (HTTP)', () => {
         .delete('/api/v1/blog/posts/missing')
         .set('Authorization', `Bearer ${KEY}`)
         .expect(404);
+    });
+  });
+
+  describe('translations', () => {
+    const TRANSLATION = {
+      title: 'Como adaptar un CV',
+      description: 'Adapta un CV a una oferta.',
+      excerpt: 'Una guia corta.',
+      body_markdown: 'Elige primero el empleo.',
+    };
+    const put = (language = 'es', body: unknown = TRANSLATION, auth = KEY) =>
+      request(server())
+        .put(`/api/v1/blog/posts/tailor-a-cv/translations/${language}`)
+        .set('Authorization', `Bearer ${auth}`)
+        .send(body as object);
+
+    it('PUT passes the language and the body to the service and returns its answer', async () => {
+      const res = await put().expect(200);
+
+      expect(res.body).toEqual({
+        slug: 'tailor-a-cv',
+        language: 'es',
+        url: 'https://curri-ai.com/es/blog/tailor-a-cv',
+      });
+      expect(blogService.putTranslation).toHaveBeenCalledWith(
+        'tailor-a-cv',
+        'es',
+        TRANSLATION,
+      );
+    });
+
+    it('PUT answers 401 without the key and 400 for an invalid body', async () => {
+      await request(server())
+        .put('/api/v1/blog/posts/tailor-a-cv/translations/es')
+        .send(TRANSLATION)
+        .expect(401);
+      await put('es', { ...TRANSLATION, title: '' }).expect(400);
+      await put('es', { ...TRANSLATION, extra: 1 }).expect(400);
+      const { body_markdown, ...noBody } = TRANSLATION;
+      await put('es', noBody).expect(400);
+      expect(blogService.putTranslation).not.toHaveBeenCalled();
+    });
+
+    it('PUT answers the service errors: 400 for a bad language, 404 without the original', async () => {
+      blogService.putTranslation.mockRejectedValueOnce(
+        new BadRequestException(),
+      );
+      await put('en').expect(400);
+      blogService.putTranslation.mockRejectedValueOnce(new NotFoundException());
+      await put().expect(404);
+    });
+
+    it('DELETE removes the translation with the key', async () => {
+      await request(server())
+        .delete('/api/v1/blog/posts/tailor-a-cv/translations/es')
+        .expect(401);
+      await request(server())
+        .delete('/api/v1/blog/posts/tailor-a-cv/translations/es')
+        .set('Authorization', `Bearer ${KEY}`)
+        .expect(204);
+
+      expect(blogService.removeTranslation).toHaveBeenCalledTimes(1);
+      expect(blogService.removeTranslation).toHaveBeenCalledWith(
+        'tailor-a-cv',
+        'es',
+      );
+
+      blogService.removeTranslation.mockRejectedValue(new NotFoundException());
+      await request(server())
+        .delete('/api/v1/blog/posts/tailor-a-cv/translations/fr')
+        .set('Authorization', `Bearer ${KEY}`)
+        .expect(404);
+    });
+
+    it('GET /blog/translations/missing needs the key and returns the service list', async () => {
+      blogService.missingTranslations.mockResolvedValue([
+        { slug: 'tailor-a-cv', missing: ['es', 'pt'] },
+      ]);
+
+      await request(server())
+        .get('/api/v1/blog/translations/missing')
+        .expect(401);
+      const res = await request(server())
+        .get('/api/v1/blog/translations/missing')
+        .set('Authorization', `Bearer ${KEY}`)
+        .expect(200);
+
+      expect(res.body).toEqual([
+        { slug: 'tailor-a-cv', missing: ['es', 'pt'] },
+      ]);
     });
   });
 

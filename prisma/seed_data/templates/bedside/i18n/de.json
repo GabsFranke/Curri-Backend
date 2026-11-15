@@ -1,0 +1,238 @@
+{
+  "description": "Ein ATS-sicherer einspaltiger Lebenslauf für Pflegefachkräfte und andere Klinikerinnen und Kliniker mit Berufserlaubnis in den USA: Dein Name steht in einem vollflächigen Kopfband, und deine Lizenzen und Zertifizierungen stehen in einem Streifen direkt darunter, sodass Recruiter oder Bewerberportale sie vor allem anderen finden.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Daniel Reyes, BSN, RN, CEN",
+        "target_job_title": "Pflegerische Schichtleitung (Charge Nurse), Notaufnahme",
+        "email": "daniel.reyes.rn@email.com",
+        "phone": "(602) 555-0187",
+        "address": "Phoenix, AZ",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/danielreyes-rn"
+          }
+        ]
+      },
+      "summary": "Notfallpfleger mit neun Jahren Erfahrung in Notaufnahmen der Maximalversorgung (Level I) und in Gemeindekrankenhäusern, die letzten vier Jahre als Schichtleiter in einer Notaufnahme für Erwachsene und Kinder mit 64 Betten und 95.000 Besuchen im Jahr. Zertifizierter Notfallpfleger (CEN) mit Erfahrung in Trauma, Schlaganfall und Sepsis, der Triage, Reanimation und Patientenfluss auch in den hektischsten Schichten sicher steuert. Zweisprachig in Englisch und Spanisch, bekannt für ruhige Übergaben, faire Einteilung und die Begleitung neuer Kolleginnen und Kollegen durch ihre ersten Traumaalarme.",
+      "experience": [
+        {
+          "job_title": "Schichtleitung (Charge Nurse), Notaufnahme",
+          "company_name": "Desert Valley Regional Medical Center",
+          "location": "Phoenix, AZ",
+          "start_date": "2022-01",
+          "end_date": "present",
+          "description": "Schichtleiter einer Notaufnahme für Erwachsene und Kinder mit 64 Betten in einem Level-I-Traumazentrum, mit Teams von bis zu 22 Pflegekräften, Assistenzkräften und Stationssekretärinnen und -sekretären pro Schicht.",
+          "highlights": [
+            "Koordiniere Bettenvergabe, Entscheidungen zur Abmeldung vom Rettungsdienst und Personaleinsatz für 250 bis 300 Patientinnen und Patienten pro Tag",
+            "Die mediane Zeit von der Ankunft bis zum Arztkontakt von 34 auf 19 Minuten gesenkt, indem ich gemeinsam mit dem ärztlichen Leiter der Notaufnahme ein Modell mit Ärztin oder Arzt in der Triage eingeführt habe",
+            "Leitende Pflegekraft bei Trauma- und Schlaganfallalarmen; 2024 lag die Zeit von der Ankunft bis zum CT bei 92 % der Schlaganfallalarme unter 20 Minuten",
+            "18 Absolventinnen, Absolventen und Quereinsteigende über das Einarbeitungsprogramm der Notaufnahme angeleitet, bei einer Verbleibquote von 94 % nach einem Jahr",
+            "Leite den Ausschuss der Station gegen Gewalt am Arbeitsplatz; Deeskalationsbesprechungen und ein Einsatzteam für Verhaltensnotfälle eingeführt"
+          ]
+        },
+        {
+          "job_title": "Pflegefachmann, Notaufnahme",
+          "company_name": "Desert Valley Regional Medical Center",
+          "location": "Phoenix, AZ",
+          "start_date": "2019-04",
+          "end_date": "2021-12",
+          "description": "Pflege am Krankenbett in Triage, Reanimationsraum, Fast Track und Kinderbereich, mit vier bis fünf Patientinnen und Patienten pro Schicht.",
+          "highlights": [
+            "Bis zu 60 Patientinnen und Patienten pro Schicht mit dem Emergency Severity Index (ESI) triagiert",
+            "2020 im COVID-19-Einsatzteam mitgearbeitet: High-Flow-Sauerstoff, Bauchlagerung und Assistenz bei der Rapid Sequence Intubation",
+            "Super-User für Epic ASAP geworden und 40 Kolleginnen und Kollegen auf den neuen Sepsis-Best-Practice-Alert geschult"
+          ]
+        },
+        {
+          "job_title": "Gesundheits- und Krankenpfleger, Notaufnahme",
+          "company_name": "Saguaro Community Hospital",
+          "location": "Mesa, AZ",
+          "start_date": "2017-06",
+          "end_date": "2019-03",
+          "description": "Pflegekraft in einer Notaufnahme mit 28 Betten und angeschlossener Beobachtungsstation in einem Gemeindekrankenhaus, mit 38.000 Besuchen im Jahr.",
+          "highlights": [
+            "Patientinnen und Patienten mit STEMI, Sepsis und Überdosierung von der Aufnahme bis zur Verlegung in die Maximalversorgung betreut",
+            "Die Einhaltung des SEP-1-Bündels von 61 % auf 84 % gesteigert, indem ich das Laktat-Protokoll in der Triage neu gestaltet habe",
+            "War die spanischsprachige Ansprechperson in der Pflege für Entlassungsberatung und Angehörigeninformation"
+          ]
+        },
+        {
+          "job_title": "Gesundheits- und Krankenpfleger, Station für Innere Medizin und Chirurgie",
+          "company_name": "Saguaro Community Hospital",
+          "location": "Mesa, AZ",
+          "start_date": "2016-07",
+          "end_date": "2017-05",
+          "description": "Berufsanfänger auf einer Station für Innere Medizin und Chirurgie mit 30 Betten, mit fünf bis sechs postoperativen und internistischen Patientinnen und Patienten pro Schicht.",
+          "highlights": [
+            "Ein zwölfmonatiges Einarbeitungsprogramm für Pflegeabsolventen und den Kurs des Krankenhauses zum Rapid-Response-Team abgeschlossen",
+            "Für die Kommunikation mit Patientinnen, Patienten und Angehörigen für einen DAISY Award nominiert"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Arizona State University, Edson College of Nursing",
+          "degree_name": "Bachelor of Science in Pflege (BSN)",
+          "field_of_study": "Pflege",
+          "start_date": "2012-08",
+          "end_date": "2016-05",
+          "gpa": "GPA 3.6",
+          "description": "Klinisches Praktikum in der Notaufnahme eines Level-I-Traumazentrums in Phoenix; die NCLEX-RN-Prüfung im Juni 2016 im ersten Anlauf bestanden."
+        },
+        {
+          "institution_name": "Phoenix College",
+          "degree_name": "Associate of Arts",
+          "field_of_study": "Allgemeine Studien",
+          "start_date": "2010-08",
+          "end_date": "2012-05",
+          "gpa": "",
+          "description": "Voraussetzungsfächer in Anatomie, Physiologie, Mikrobiologie und Statistik, neben der Arbeit als Patient Care Technician."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Pilotprojekt Arzt in der Triage",
+          "role": "Pflegerische Leitung",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Eine Neugestaltung des Aufnahmebereichs, bei der in Stoßzeiten eine Ärztin oder ein Arzt und eine Pflegekraft gemeinsam in der Triage arbeiten.",
+          "technologies_used": [
+            "Lean-Prozessmapping",
+            "Epic ASAP",
+            "Tableau"
+          ],
+          "highlights": [
+            "Die Rate der Patientinnen und Patienten, die gehen, ohne gesehen worden zu sein, sank von 4,8 % auf 1,9 %",
+            "Das Modell wurde 2024 von zwei Schwesterkrankenhäusern übernommen"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Notfall- und Traumapflege mit Erfahrung in Schichtleitung, Triage und Qualitätsverbesserung bei erwachsenen und pädiatrischen Patientinnen und Patienten.",
+        "categorized": [
+          {
+            "category_name": "Notfall und Trauma",
+            "skill_list": [
+              "ESI-Triage",
+              "Trauma-Reanimation",
+              "Schlaganfall- und STEMI-Alarme",
+              "Sepsis-Bündel",
+              "Assistenz bei der Rapid Sequence Intubation",
+              "Pädiatrische Notfälle",
+              "Analgosedierung"
+            ]
+          },
+          {
+            "category_name": "Klinische Verfahren",
+            "skill_list": [
+              "IV- und IO-Zugänge",
+              "Ultraschallgesteuerte IV-Zugänge",
+              "Arterielle Blutgasanalysen",
+              "Herzmonitoring und 12-Kanal-EKG",
+              "Gabe von Blutprodukten",
+              "Schienung"
+            ]
+          },
+          {
+            "category_name": "Führung",
+            "skill_list": [
+              "Schichtleitung",
+              "Patientenfluss und Durchsatz",
+              "Anleitung neuer Kolleginnen und Kollegen",
+              "Deeskalation",
+              "Katastrophen- und MANV-Übungen"
+            ]
+          },
+          {
+            "category_name": "Systeme",
+            "skill_list": [
+              "Epic ASAP",
+              "Pyxis MedStation",
+              "Alaris infusion pumps",
+              "Vocera",
+              "Tableau"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Pflegeerlaubnis (Registered Nurse, Multistate, NLC)",
+          "issuing_organization": "Arizona State Board of Nursing",
+          "credential_id": "RN-284716",
+          "credential_url": "",
+          "date_obtained": "2016-07",
+          "expiration_date": "2028-07"
+        },
+        {
+          "name": "Certified Emergency Nurse (CEN)",
+          "issuing_organization": "Board of Certification for Emergency Nursing",
+          "credential_id": "CEN-0519732",
+          "credential_url": "",
+          "date_obtained": "2020-03",
+          "expiration_date": "2028-03"
+        },
+        {
+          "name": "Advanced Cardiovascular Life Support (ACLS)",
+          "issuing_organization": "American Heart Association",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2025-02",
+          "expiration_date": "2027-02"
+        },
+        {
+          "name": "Trauma Nursing Core Course (TNCC)",
+          "issuing_organization": "Emergency Nurses Association",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-09",
+          "expiration_date": "2028-09"
+        }
+      ],
+      "awards": [
+        {
+          "name": "DAISY Award für außergewöhnliche Pflegekräfte",
+          "awarding_body": "Desert Valley Regional Medical Center",
+          "date_awarded": "2023-05",
+          "description": "Von der Familie einer Patientin nominiert für die Versorgung bei einem pädiatrischen Traumaalarm."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Einen Arzt in die Triage setzen: die Durchsatzergebnisse einer Notaufnahme",
+          "publisher_or_conference": "Jahreskonferenz der Arizona Emergency Nurses Association",
+          "publication_date": "2024-04",
+          "url": "",
+          "description": "Posterpräsentation zum Pilotprojekt mit Arzt in der Triage und seiner Wirkung auf die Rate der Patienten, die ohne Behandlung gehen."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Phoenix Community Health Fair",
+          "role": "Ehrenamtlicher Pfleger",
+          "cause": "Gesundheit in der Gemeinde",
+          "start_date": "2018-01",
+          "end_date": "present",
+          "description": "Blutdruck- und Blutzuckermessung mit Gesundheitsberatung auf Spanisch bei vierteljährlichen kostenlosen Gesundheitstagen.",
+          "highlights": [
+            "Mehr als 1.200 Erwachsene untersucht und 140 an die Weiterversorgung verwiesen"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Spanisch",
+          "proficiency": "Fließend (medizinisches Spanisch)"
+        }
+      ]
+    }
+  }
+}

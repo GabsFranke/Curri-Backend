@@ -1,0 +1,248 @@
+{
+  "description": "Pour les office managers, assistantes de direction et coordinateurs en Espagne, en France, en Italie et en Amérique latine. Une seule colonne claire avec une photo de portrait, et chaque titre de section est un intercalaire prune qui court jusqu'au bord droit de la page, comme un classeur bien tenu.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Marta Beltrán Ríos",
+        "target_job_title": "Assistante de direction du PDG",
+        "email": "marta.beltran@email.com",
+        "phone": "+34 655 018 342",
+        "address": "Madrid, Spain",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/marta-beltran-rios-7d2a"
+          }
+        ]
+      },
+      "summary": "Assistante de direction et office manager avec 14 ans d'expérience auprès de dirigeants de l'ingénierie, du droit et de l'hôtellerie à Madrid. Actuellement bras droit du PDG d'un groupe d'ingénierie de 1 100 salariés. Je fais tourner discrètement agendas, déplacements et dossiers de conseil d'administration, je travaille à l'aise en espagnol, en anglais et en français, et j'aime corriger les petits processus avant qu'ils ne deviennent des problèmes.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Assistante de direction du PDG",
+          "company_name": "Grupo Cimbra",
+          "location": "Madrid, Spain",
+          "start_date": "2021-03-01",
+          "end_date": "Present",
+          "description": "Soutien du PDG et du comité exécutif de cinq personnes d'un groupe d'ingénierie de 1 100 salariés à Madrid, Lisbonne et Bogotá.",
+          "highlights": [
+            "Gestion de l'agenda et des déplacements du PDG sur trois fuseaux horaires, avec environ 90 voyages organisés par an",
+            "Préparation du dossier mensuel du conseil d'administration et des réunions trimestrielles, avec des documents désormais envoyés cinq jours à l'avance, contre deux auparavant",
+            "Regroupement des contrats, des notes de frais et des validations de la direction dans un seul tableau de suivi partagé, soit six heures économisées par semaine",
+            "Coordination du déménagement du siège pour 220 collaborateurs, achevé dans les délais et 8 % sous le budget"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Office manager",
+          "company_name": "Bufete Álvarez & Roca",
+          "location": "Madrid, Spain",
+          "start_date": "2016-09-05",
+          "end_date": "2021-02-26",
+          "description": "Gestion des opérations quotidiennes et appui aux trois associés gérants d'un cabinet d'avocats d'affaires de 35 personnes.",
+          "highlights": [
+            "Renégociation des contrats de nettoyage, d'informatique et de papeterie, soit 42 000 € économisés par an",
+            "Remplacement de 600 dossiers clients papier par un système d'archivage numérique, qui ramène la recherche à quelques minutes",
+            "Mise en place du télétravail pour tout le cabinet en neuf jours au début du confinement de 2020"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Assistante personnelle du directeur régional",
+          "company_name": "Mediterránea Hoteles",
+          "location": "Madrid, Spain",
+          "start_date": "2012-09-03",
+          "end_date": "2016-08-31",
+          "description": "Assistance du directeur régional d'un groupe hôtelier de 14 hôtels en Espagne et en France.",
+          "highlights": [
+            "Rédaction de rapports et de courriers bilingues espagnol et français pour les propriétaires français du groupe",
+            "Organisation, à deux reprises, de la convention annuelle des managers pour 120 personnes à Séville"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Universidad Complutense de Madrid",
+          "degree_name": "Licence",
+          "field_of_study": "Traduction et interprétation (anglais et français)",
+          "start_date": "2008-09-22",
+          "end_date": "2012-06-22",
+          "description": "Année Erasmus à l'Université Paul-Valéry de Montpellier ; mémoire sur la traduction juridique."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "ESIC Business & Marketing School",
+          "degree_name": "Diplôme de troisième cycle",
+          "field_of_study": "Assistance de direction et gestion de bureau",
+          "start_date": "2013-10-07",
+          "end_date": "2014-06-27"
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Déménagement du siège",
+          "role": "Cheffe de projet",
+          "start_date": "2023-01-09",
+          "end_date": "2023-10-27",
+          "description": "Planification du transfert de 220 collaborateurs de deux étages anciens à Chamartín vers un seul étage ouvert et moderne, sans une seule journée de travail perdue.",
+          "technologies_used": [
+            "Microsoft Planner",
+            "Plan d'étage",
+            "Appel d'offres fournisseurs",
+            "Listes de contrôle du déménagement"
+          ],
+          "highlights": [
+            "Appel d'offres auprès de trois prestataires de déménagement et d'aménagement, avec le choix de celui qui était 11 % sous le budget",
+            "Déménagement de toutes les équipes en deux week-ends, avec tous les bureaux et systèmes prêts le lundi matin"
+          ]
+        },
+        {
+          "id": "proj-2",
+          "project_name": "Notes de frais et validations sans papier",
+          "role": "Responsable",
+          "start_date": "2022-04-04",
+          "end_date": "2022-11-18",
+          "description": "Remplacement des échanges d'e-mails et des formulaires imprimés par un seul circuit de validation des notes de frais et des contrats de la direction.",
+          "technologies_used": [
+            "Microsoft Power Automate",
+            "SharePoint",
+            "Excel",
+            "Concur"
+          ],
+          "highlights": [
+            "Délai moyen de validation ramené de six jours à moins de deux",
+            "Adopté par les équipes finance et juridique sans aucun changement de leurs propres systèmes"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Assistante calme et bien organisée, qui garde les dirigeants préparés et les bureaux en bon ordre de marche, en trois langues.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Assistance de direction",
+            "skill_list": [
+              "Gestion d'agenda",
+              "Organisation de déplacements complexes",
+              "Préparation des conseils d'administration",
+              "Rédaction de comptes rendus",
+              "Correspondance confidentielle"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Opérations de bureau",
+            "skill_list": [
+              "Négociation avec les fournisseurs",
+              "Suivi budgétaire",
+              "Organisation d'événements",
+              "Gestion des services généraux",
+              "Intégration des nouveaux collaborateurs"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Outils",
+            "skill_list": [
+              "Microsoft 365",
+              "Outlook",
+              "SharePoint",
+              "Power Automate",
+              "Concur"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Communication",
+            "skill_list": [
+              "Correspondance bilingue",
+              "Interprétation",
+              "Relations avec les parties prenantes",
+              "Discrétion"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "C1 Advanced (CAE)",
+          "issuing_organization": "Cambridge Assessment English",
+          "date_obtained": "2015-12-09"
+        },
+        {
+          "id": "cert-2",
+          "name": "DELF B2",
+          "issuing_organization": "France Éducation international",
+          "date_obtained": "2012-06-15"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Employée de l'année",
+          "awarding_body": "Grupo Cimbra",
+          "date_awarded": "2023-12-12",
+          "description": "Élue par ses collègues de Madrid, de Lisbonne et de Bogotá pour avoir maintenu l'étage de la direction en marche pendant le déménagement."
+        },
+        {
+          "id": "award-2",
+          "name": "Assistante de l'année, finaliste",
+          "awarding_body": "Madrid Executive Assistants Network",
+          "date_awarded": "2024-05-16",
+          "description": "Présélectionnée parmi 140 candidatures à Madrid."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Le calendrier serein : protéger le temps d'un PDG",
+          "publisher_or_conference": "Madrid Office Professionals Forum 2024",
+          "publication_date": "2024-03-14",
+          "description": "Intervention sur l'art de dire non avec courtoisie, de prévoir du temps de réflexion et de garder un agenda de direction honnête."
+        },
+        {
+          "id": "pub-2",
+          "title": "Gérer un bureau de direction sans papier",
+          "publisher_or_conference": "Revista Gestión de Oficina",
+          "publication_date": "2023-02-20",
+          "description": "Article sur le passage en ligne des validations et des réservations de voyage sans perdre le contact personnel."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Fundación Lengua Viva",
+          "role": "Professeure de langues bénévole",
+          "cause": "Accès à la langue pour les nouveaux arrivants",
+          "start_date": "2018-02-03",
+          "end_date": "Present",
+          "description": "Enseignement de l'espagnol et du français de base à des familles nouvellement arrivées dans un centre communautaire de Lavapiés.",
+          "highlights": [
+            "40 adultes formés en petits groupes le week-end, dont 12 ont réussi l'examen DELE A2",
+            "Création d'un guide de conversation partagé pour les rendez-vous scolaires et médicaux, désormais utilisé par tous les tuteurs"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Espagnol",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Anglais",
+          "proficiency": "Courant (C1)"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Français",
+          "proficiency": "Intermédiaire supérieur (B2)"
+        }
+      ]
+    }
+  }
+}

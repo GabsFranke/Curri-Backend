@@ -3,7 +3,6 @@ import {
   ConflictException,
   Inject,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -16,6 +15,7 @@ import type { StorageService } from '../storage/storage.service.interface';
 import { STORAGE_SERVICE } from '../storage/storage.service.interface';
 import { PLACEHOLDER_PHOTO } from './constants/placeholder-photo';
 import { isOwnCvThumbnailPath } from './cv-thumbnail.store';
+import { cvNotFound } from './cv-errors';
 
 const NOT_AN_IMAGE = 'The photo must be a JPEG, PNG or WebP image';
 const ACCEPTED_FORMATS = new Set(['jpeg', 'png', 'webp']);
@@ -185,7 +185,10 @@ async function normalize(input: Buffer): Promise<Buffer> {
       await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).metadata()
     ).format;
     if (!format || !ACCEPTED_FORMATS.has(format)) {
-      throw new BadRequestException(NOT_AN_IMAGE);
+      throw new BadRequestException({
+        message: NOT_AN_IMAGE,
+        code: 'PHOTO_NOT_AN_IMAGE',
+      });
     }
     let out = Buffer.alloc(0);
     for (const quality of QUALITIES) {
@@ -205,7 +208,10 @@ async function normalize(input: Buffer): Promise<Buffer> {
     return out;
   } catch (error) {
     if (error instanceof BadRequestException) throw error;
-    throw new BadRequestException(NOT_AN_IMAGE);
+    throw new BadRequestException({
+      message: NOT_AN_IMAGE,
+      code: 'PHOTO_NOT_AN_IMAGE',
+    });
   }
 }
 
@@ -321,7 +327,10 @@ export class UserPhotoService {
    */
   async setFocus(userId: string, focus: PhotoFocus): Promise<void> {
     if (!(await this.currentKey(userId))) {
-      throw new BadRequestException(NO_PHOTO_TO_FRAME);
+      throw new BadRequestException({
+        message: NO_PHOTO_TO_FRAME,
+        code: 'NO_PHOTO_TO_FRAME',
+      });
     }
     await this.prisma.appUser.update({
       where: { auth0_user_id: userId },
@@ -382,7 +391,11 @@ export class UserPhotoService {
   ): Promise<void> {
     const cv = await this.ownedCv(userId, cvId);
     const key = cv.photo_storage_key ?? (await this.currentKey(userId));
-    if (!key) throw new BadRequestException(NO_PHOTO_TO_FRAME);
+    if (!key)
+      throw new BadRequestException({
+        message: NO_PHOTO_TO_FRAME,
+        code: 'NO_PHOTO_TO_FRAME',
+      });
     await this.writeCvPhoto(
       userId,
       cvId,
@@ -560,9 +573,7 @@ export class UserPhotoService {
       select: { photo_storage_key: true, updated_at: true },
     });
     if (!cv) {
-      throw new NotFoundException(
-        `CV with ID ${cvId} not found for this user.`,
-      );
+      throw cvNotFound(cvId);
     }
     return cv;
   }
@@ -655,7 +666,10 @@ export class UserPhotoService {
       also,
     );
     if (!written) {
-      throw new ConflictException('The CV changed meanwhile. Try again.');
+      throw new ConflictException({
+        message: 'The CV changed meanwhile. Try again.',
+        code: 'CV_CHANGED_MEANWHILE',
+      });
     }
   }
 

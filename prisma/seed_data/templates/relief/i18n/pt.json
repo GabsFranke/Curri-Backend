@@ -1,0 +1,3 @@
+{
+  "description": "Um CV simples, compatível com ATS. Página branca, texto quase preto, uma única coluna na ordem em que um leitor automático lê: nome, dados de contato, resumo, experiência, formação, habilidades e depois o restante. Sem imagens, sem filetes, sem separadores, sem ícones: as datas são escritas em palavras, o local vem depois da empresa, depois de uma vírgula, e as listas usam marcadores simples. Combina com qualquer função em que o CV precise passar por um leitor automático."
+}

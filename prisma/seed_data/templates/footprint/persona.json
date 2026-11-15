@@ -1,0 +1,264 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Tunde Adeyemi",
+      "target_job_title": "Senior Electronics Hardware Engineer",
+      "email": "tunde.adeyemi@example.com",
+      "phone": "+44 7700 900627",
+      "address": "Bristol, UK",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "linkedin.com/in/tundeadeyemi-hw"
+        },
+        {
+          "key": "GitHub",
+          "value": "github.com/tadeyemi"
+        }
+      ]
+    },
+    "summary": "Electronics hardware engineer with nine years designing mixed-signal and power boards for industrial sensing and medical devices, from schematic to production release. I own designs end to end: requirements, component selection, schematic and layout in Altium, bring-up, design verification and the hand-over to contract manufacturers. Known for boards that pass EMC first time, clear design reviews and patient mentoring of graduate engineers. Working towards CEng with the IET.",
+    "experience": [
+      {
+        "job_title": "Senior Electronics Hardware Engineer",
+        "company_name": "Halcyon Medical Devices",
+        "location": "Bristol",
+        "start_date": "2021-04",
+        "end_date": "present",
+        "description": "Hardware lead for a Class IIa wearable patient monitor, in a team of six hardware and firmware engineers.",
+        "highlights": [
+          "Designed the 8-layer main board (nRF52840, ECG and SpO2 front ends, wireless charging) from concept to production release of 12,000 units a year",
+          "Cut board cost by 18% through a second-source component review and a move from 10 to 8 layers without losing signal integrity margin",
+          "Led pre-compliance testing that took the device through IEC 60601-1-2 EMC at the first formal attempt",
+          "Wrote the hardware design history file and risk analysis inputs for the notified body audit",
+          "Introduced schematic and layout peer review checklists now used on every board in the hardware team",
+          "Mentor two graduate engineers through their IET Initial Professional Development"
+        ]
+      },
+      {
+        "job_title": "Electronics Design Engineer",
+        "company_name": "Severn Instruments",
+        "location": "Gloucester",
+        "start_date": "2018-02",
+        "end_date": "2021-03",
+        "description": "Industrial gas and pressure sensing products for oil, gas and water utilities.",
+        "highlights": [
+          "Designed a 24-bit sensor interface and 4-20 mA loop-powered transmitter board for a hazardous-area pressure range",
+          "Built a Python and PyVISA test rig that cut end-of-line test time from 14 to 4 minutes",
+          "Supported production at two contract manufacturers, solving yield issues with DFM changes to footprints and stencils",
+          "Took a legacy analogue board through a component obsolescence redesign without re-certification",
+          "Wrote the hardware sections of ATEX and IECEx certification files with the compliance team",
+          "Specified and qualified a new ADC family across temperature, cutting calibration drift by half"
+        ]
+      },
+      {
+        "job_title": "Graduate Electronics Engineer",
+        "company_name": "Westbrook Defence Systems",
+        "location": "Bristol",
+        "start_date": "2016-09",
+        "end_date": "2018-01",
+        "description": "Two-year graduate scheme across power, RF and test engineering.",
+        "highlights": [
+          "Designed a 28 V to 5 V and 3.3 V power supply card for a vehicle display unit, qualified to DEF STAN 61-5",
+          "Wrote automated acceptance tests for RF modules on a National Instruments PXI system",
+          "Rotated through the RF lab, characterising filters and amplifiers with a vector network analyser",
+          "Reviewed supplier first articles and wrote the inspection reports for the quality team"
+        ]
+      },
+      {
+        "job_title": "Industrial Placement Engineer",
+        "company_name": "Avonside Power Electronics",
+        "location": "Bath",
+        "start_date": "2014-07",
+        "end_date": "2015-08",
+        "description": "Year in industry with a maker of motor drives and inverters.",
+        "highlights": [
+          "Designed and built a gate driver test fixture used on the production line",
+          "Ran thermal tests on inverter prototypes and wrote the test reports",
+          "Updated schematics and bills of materials for three engineering change notices"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "University of Southampton",
+        "degree_name": "MEng",
+        "field_of_study": "Electronic Engineering",
+        "start_date": "2012-09",
+        "end_date": "2016-06",
+        "gpa": "First Class Honours",
+        "description": "IET-accredited. Modules in analogue and power electronics, digital signal processing and RF design. Final-year project: a low-power energy-harvesting wireless sensor node, awarded best group project in the cohort."
+      },
+      {
+        "institution_name": "Clifton Sixth Form College",
+        "degree_name": "A levels",
+        "field_of_study": "Mathematics, Further Mathematics, Physics",
+        "start_date": "2010-09",
+        "end_date": "2012-06",
+        "gpa": "A*, A, A",
+        "description": "Extended Project on building and testing a class D audio amplifier."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Open low-noise lab power supply",
+        "role": "Personal project",
+        "project_url": "",
+        "repository_url": "github.com/tadeyemi/lnps",
+        "start_date": "2023-01",
+        "end_date": "2023-09",
+        "description": "Dual-channel linear bench supply with a switching pre-regulator and USB control, published as open hardware.",
+        "technologies_used": [
+          "KiCad",
+          "LTspice",
+          "STM32",
+          "Python"
+        ],
+        "highlights": [
+          "Under 50 uV RMS output noise, measured and written up with full test data",
+          "Built and used by over 200 people from the published KiCad files"
+        ]
+      },
+      {
+        "project_name": "Battery management for an electric cargo bike",
+        "role": "Volunteer hardware lead",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2020-03",
+        "end_date": "2020-11",
+        "description": "Designed a 13-cell BMS board with cell balancing and CAN reporting for a Bristol community cargo bike scheme.",
+        "technologies_used": [
+          "Altium Designer",
+          "BQ76952",
+          "CAN"
+        ],
+        "highlights": []
+      }
+    ],
+    "skills": {
+      "summary_text": "Board-level design from requirements to production, with most of my work in low-noise analogue, power conversion and regulated medical products.",
+      "categorized": [
+        {
+          "category_name": "Design tools",
+          "skill_list": [
+            "Altium Designer",
+            "KiCad",
+            "LTspice",
+            "Ansys SIwave",
+            "Altium 365",
+            "Jira"
+          ]
+        },
+        {
+          "category_name": "Circuit design",
+          "skill_list": [
+            "Mixed-signal front ends",
+            "Switch-mode power supplies",
+            "Battery management",
+            "High-speed DDR and USB layout",
+            "Low-power design"
+          ]
+        },
+        {
+          "category_name": "Embedded and test",
+          "skill_list": [
+            "STM32 and nRF52 bring-up",
+            "C",
+            "Python test automation",
+            "JTAG and SWD"
+          ]
+        },
+        {
+          "category_name": "Lab and measurement",
+          "skill_list": [
+            "Oscilloscopes",
+            "Spectrum and network analysers",
+            "Near-field EMC probes",
+            "Thermal imaging",
+            "Power analysers"
+          ]
+        },
+        {
+          "category_name": "Standards",
+          "skill_list": [
+            "IEC 60601-1",
+            "IEC 61010-1",
+            "EN 61326 EMC",
+            "IPC-2221 and IPC-A-610",
+            "ISO 13485 design controls"
+          ]
+        },
+        {
+          "category_name": "Manufacturing",
+          "skill_list": [
+            "DFM and DFT reviews",
+            "Contract manufacturer hand-over",
+            "First article inspection",
+            "Root cause analysis (8D)"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "IPC-A-610 Certified IPC Specialist",
+        "issuing_organization": "IPC",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2022-05",
+        "expiration_date": "2026-05"
+      },
+      {
+        "name": "Member of the IET (MIET)",
+        "issuing_organization": "Institution of Engineering and Technology",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2019-03",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "name": "Engineering Excellence Award",
+        "awarding_body": "Halcyon Medical Devices",
+        "date_awarded": "2023-12",
+        "description": "For the first-time EMC pass of the wearable monitor."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Designing for first-time EMC compliance in battery-powered medical wearables",
+        "publisher_or_conference": "IET Electronics Letters",
+        "publication_date": "2024-06",
+        "url": "",
+        "description": ""
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "UK Electronics Skills Foundation",
+        "role": "STEM Ambassador",
+        "cause": "Education",
+        "start_date": "2019-01",
+        "end_date": "present",
+        "description": "Run soldering and circuit workshops for secondary schools in the South West, about six a year.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Yoruba",
+        "proficiency": "Fluent"
+      },
+      {
+        "language_name": "French",
+        "proficiency": "Intermediate (B1)"
+      }
+    ]
+  },
+  "photo": "daniel-okafor"
+}

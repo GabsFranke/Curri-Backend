@@ -1,0 +1,2 @@
+.education-item .item-title > span + span::before { content: ", "; }
+.education-item .grade { font-weight: var(--typography-font-weight-emphasis); }

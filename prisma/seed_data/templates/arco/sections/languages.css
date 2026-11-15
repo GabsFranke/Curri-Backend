@@ -1,0 +1,8 @@
+.arco .lang-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 26px;
+}
+.arco .language-item { padding-left: 10px; border-left: 2px solid var(--colors-theme-divider); }
+.arco .lang-name { font-weight: var(--typography-font-weight-emphasis); color: var(--colors-text-headings); }
+.arco .lang-level { color: var(--colors-text-subtle); }

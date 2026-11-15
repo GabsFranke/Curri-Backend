@@ -1,0 +1,249 @@
+{
+  "description": "Für Immobilienmaklerinnen, Makler und Immobilienberatende in Dubai und am Golf: ein gerahmtes Porträt neben einer Serifenüberschrift, deine Sprachen als Streifen mit Kernfakten und deine Lizenz, Skills und Auszeichnungen in einem eingerückten Detailkasten, den der Werdegang umfließt.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Leila Haddad",
+        "target_job_title": "Senior Immobilienberaterin, Wiederverkauf",
+        "email": "leila.haddad@email.com",
+        "phone": "+971 50 555 0142",
+        "address": "Dubai Marina, Dubai, UAE",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/leilahaddad"
+          },
+          {
+            "key": "DLD broker register",
+            "value": "https://dubailand.gov.ae/en/brokers"
+          }
+        ]
+      },
+      "summary": "Immobilienberaterin mit RERA-Lizenz und neun Jahren Erfahrung im Wohnimmobilienverkauf in Dubai, die letzten sechs Jahre in Wohnanlagen am Wasser und Villenvierteln. In den vergangenen fünf Jahren habe ich Wiederverkäufe im Wert von 412 Mio. AED abgeschlossen, meist für Stammkunden und auf Empfehlung aus Europa, dem GCC und der Levante. Bekannt für ehrliche Preisberatung, schnelle Abwicklung über Trakheesi und Oqood und Kunden, die wiederkommen. Ich suche ab Anfang 2027 eine Senior- oder Teamleitungsrolle bei einem Premium-Maklerhaus.",
+      "experience": [
+        {
+          "job_title": "Senior Immobilienberaterin",
+          "company_name": "Marsa Crest Real Estate",
+          "location": "Dubai Marina, Dubai",
+          "start_date": "2021-03",
+          "end_date": "present",
+          "description": "Wiederverkauf von Apartments und Penthäusern in Dubai Marina, JBR und Bluewaters für ein Maklerhaus mit 85 Maklerinnen und Maklern; durchschnittlicher Verkaufspreis 3,8 Mio. AED.",
+          "highlights": [
+            "Seit 2021 96 Abschlüsse im Wert von 298 Mio. AED erzielt, vier Jahre in Folge unter den drei besten Maklerinnen und Maklern des Hauses",
+            "Eine Käuferdatenbank mit 1.400 qualifizierten Kontakten aufgebaut; 62 % der Abschlüsse 2025 kamen von Stammkunden oder Empfehlungen",
+            "14 Penthäuser über 10 Mio. AED inseriert und verkauft, darunter ein Rekordverkauf über 31 Mio. AED in Bluewaters",
+            "Betreue vier junge Maklerinnen und Makler im ersten Jahr und bei der RERA-Prüfung"
+          ]
+        },
+        {
+          "job_title": "Immobilienberaterin",
+          "company_name": "Palmgate Properties",
+          "location": "Palm Jumeirah, Dubai",
+          "start_date": "2018-01",
+          "end_date": "2021-02",
+          "description": "Verkauf und Vermietung von Villen und Apartments auf Palm Jumeirah und in Emirates Hills für einheimische und ausländische Eigentümer.",
+          "highlights": [
+            "In drei Jahren Verkäufe über 114 Mio. AED und 70 Jahresmietverträge abgeschlossen",
+            "Während der Vorbereitungen auf die Expo 2020 den französisch- und arabischsprachigen Kundenschalter des Maklerhauses geleitet",
+            "Bei allen Abschlüssen eine Pünktlichkeitsquote von 98 % bei den Unterlagen für Form F und NOC gehalten"
+          ]
+        },
+        {
+          "job_title": "Vermietungsmaklerin",
+          "company_name": "Corniche Homes Real Estate",
+          "location": "Business Bay, Dubai",
+          "start_date": "2016-09",
+          "end_date": "2017-12",
+          "description": "Wohnungsvermietung in Business Bay und Downtown Dubai, von der Besichtigung bis zur Ejari-Registrierung.",
+          "highlights": [
+            "In 16 Monaten 140 Einheiten vermietet, dreimal Maklerin des Quartals",
+            "Die Einzugscheckliste des Maklerhauses für Mieter geschrieben, die bis heute genutzt wird",
+            "Die durchschnittliche Vermarktungsdauer von 34 auf 19 Tage gesenkt, mit Preisen auf Basis von Live-Portaldaten",
+            "Über 300 Besichtigungen im Jahr für Vermieter im Ausland betreut, bei Bedarf per Video"
+          ]
+        },
+        {
+          "job_title": "Kundenbetreuerin",
+          "company_name": "Banque Libano-Gulf",
+          "location": "Beirut, Lebanon",
+          "start_date": "2014-07",
+          "end_date": "2016-07",
+          "description": "Kundenservice im Private Banking für ein Portfolio von 220 vermögenden Kundinnen und Kunden, auf Arabisch, Französisch und Englisch.",
+          "highlights": [
+            "Die Kundenzufriedenheit zwei Jahre lang über 94 % gehalten",
+            "40 Kundinnen und Kunden von der Filiale ins Private Banking überführt und damit 18 Mio. USD an Einlagen gewonnen",
+            "In KYC- und Geldwäscheprüfungen geschult, die ich heute bei jedem Immobilienverkauf anwende"
+          ]
+        },
+        {
+          "job_title": "Praktikantin im Vertrieb",
+          "company_name": "Cedar Coast Developments",
+          "location": "Beirut, Lebanon",
+          "start_date": "2013-06",
+          "end_date": "2013-09",
+          "description": "Unterstützte das Vertriebsbüro eines Wohnprojekts am Meer mit 120 Einheiten beim Verkaufsstart: Musterwohnungsführungen, Käuferakten und Wochenberichte.",
+          "highlights": [
+            "200 Käuferakten und Zahlungspläne für das Launch-Wochenende vorbereitet"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Saint Joseph University of Beirut",
+          "degree_name": "Bachelor of Business Administration",
+          "field_of_study": "Marketing",
+          "start_date": "2010-09",
+          "end_date": "2014-06",
+          "gpa": "Graduated with distinction",
+          "description": "Abschlussprojekt dazu, wie Käufer aus dem Golfraum Immobilien in Beirut vor Baubeginn auswählen."
+        },
+        {
+          "institution_name": "Dubai Real Estate Institute",
+          "degree_name": "Zertifikat Immobilienmaklerwesen",
+          "field_of_study": "Immobilienrecht und Maklerpraxis in Dubai",
+          "start_date": "2016-06",
+          "end_date": "2016-07",
+          "gpa": "",
+          "description": "Kurs zu Immobilienrecht in Dubai, Maklerverträgen, Treuhandkonten und dem Transaktionsprozess des DLD, vor der Maklerprüfung."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Bluewaters Resale Price Index",
+          "role": "Gründerin und Herausgeberin",
+          "project_url": "https://leilahaddad.ae/bluewaters-index",
+          "start_date": "2023-01",
+          "end_date": "present",
+          "description": "Ein vierteljährlicher Ein-Seiten-Index der Wiederverkaufspreise pro Quadratfuß in Bluewaters und JBR, erstellt aus Transaktionsdaten des DLD und an 900 Eigentümer und Investoren verschickt.",
+          "technologies_used": [
+            "Offene Daten des DLD",
+            "Excel",
+            "Canva"
+          ]
+        },
+        {
+          "project_name": "Marina Penthouse Launch Event",
+          "role": "Leitende Maklerin",
+          "start_date": "2024-10",
+          "end_date": "2024-11",
+          "description": "Ein privates Besichtigungswochenende für acht Penthäuser im Wiederverkauf gemeinsam mit dem Team des Bauträgers geplant; fünf davon waren innerhalb von sechs Wochen verkauft.",
+          "technologies_used": [
+            "Property Finder",
+            "Bayut",
+            "Matterport-Rundgänge"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Vertrieb",
+            "skill_list": [
+              "Wiederverkauf und Verkauf vor Baubeginn",
+              "Preis- und Wertberatung",
+              "Verhandlung",
+              "Luxus- und Penthouse-Objekte"
+            ]
+          },
+          {
+            "category_name": "Abwicklung",
+            "skill_list": [
+              "Form A, B, F und NOC",
+              "Trakheesi-Genehmigungen",
+              "Oqood und Ejari",
+              "Koordination von Hypotheken"
+            ]
+          },
+          {
+            "category_name": "Märkte",
+            "skill_list": [
+              "Dubai Marina and JBR",
+              "Bluewaters",
+              "Palm Jumeirah",
+              "Emirates Hills",
+              "Business Bay"
+            ]
+          },
+          {
+            "category_name": "Tools",
+            "skill_list": [
+              "Salesforce",
+              "Property Finder Pro",
+              "Bayut Pro",
+              "DLD- und REST-Apps"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "RERA-Maklerausweis",
+          "issuing_organization": "Dubai Land Department",
+          "credential_id": "BRN 48213",
+          "date_obtained": "2016-08",
+          "expiration_date": "2027-08"
+        },
+        {
+          "name": "Zertifizierte Schulung für das Immobilienmaklerwesen",
+          "issuing_organization": "Dubai Real Estate Institute",
+          "date_obtained": "2016-07"
+        },
+        {
+          "name": "Certified International Property Specialist",
+          "issuing_organization": "National Association of Realtors",
+          "date_obtained": "2022-04"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Beste Maklerin im Wiederverkauf, Marina",
+          "awarding_body": "Marsa Crest Real Estate",
+          "date_awarded": "2025-01",
+          "description": "Höchster Wiederverkaufswert im Maklerhaus, 2024."
+        },
+        {
+          "name": "Auszeichnung für Qualitätsinserate",
+          "awarding_body": "Property listing portal",
+          "date_awarded": "2023-06"
+        }
+      ],
+      "publications": [
+        {
+          "title": "Was Eigentümer in Bluewaters vor einem Wiederverkauf wissen sollten",
+          "publisher_or_conference": "Gulf Property Review",
+          "publication_date": "2024-03",
+          "description": "Ein kurzer Leitfaden zu Nebenkosten, NOCs und Preisen für Erstverkäufer."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Dubai Marina Community Clean-up",
+          "role": "Ehrenamtliche Koordinatorin",
+          "cause": "Umwelt",
+          "start_date": "2022-02",
+          "end_date": "present",
+          "description": "Organisiere zwei Aufräumaktionen pro Jahr an Strand und Yachthafen mit 60 bis 80 Anwohnerinnen, Anwohnern und Maklern."
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Arabisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Englisch",
+          "proficiency": "Fließend"
+        },
+        {
+          "language_name": "Französisch",
+          "proficiency": "Fließend"
+        },
+        {
+          "language_name": "Russisch",
+          "proficiency": "Gesprächskenntnisse"
+        }
+      ]
+    }
+  }
+}

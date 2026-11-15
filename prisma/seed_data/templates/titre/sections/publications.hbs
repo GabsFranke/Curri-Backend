@@ -1,0 +1,14 @@
+<section class="cv-section publications">
+  <h2 class="rubrique">{{section_metadata.publications.title}}</h2>
+  {{#each publications as |pub|}}
+  <div class="row publication-item">
+    <p class="row-label row-date">{{#if pub.publication_date}}<span class="from">{{formatDate pub.publication_date}}</span>{{/if}}</p>
+    <div class="row-value">
+      <h3 class="row-title">{{pub.title}}</h3>
+      {{#if pub.publisher_or_conference}}<p class="row-meta"><span class="org">{{pub.publisher_or_conference}}</span></p>{{/if}}
+      {{#if pub.description}}<div class="row-text">{{{pub.description}}}</div>{{/if}}
+      {{#if pub.url}}<p class="row-link"><a href="{{pub.url}}">{{pub.url}}</a></p>{{/if}}
+    </div>
+  </div>
+  {{/each}}
+</section>

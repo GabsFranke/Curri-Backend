@@ -44,6 +44,7 @@ import {
   BLOG_MAX_IMAGES,
   BLOG_REPORTS_DEFAULT_LIMIT,
   BlogPostListQueryDto,
+  BlogPostQueryDto,
   blogSearchWords,
   parseBlogPostField,
   type BlogPostDetail,
@@ -51,7 +52,10 @@ import {
   BlogReportDto,
   BlogReportListQueryDto,
   type BlogReportList,
+  type MissingBlogTranslations,
   type PublishedBlogPost,
+  type PublishedBlogTranslation,
+  PutBlogTranslationDto,
   type SentBlogReport,
 } from './dto/blog.dto';
 
@@ -103,12 +107,16 @@ export class BlogController {
   @ApiOperation({
     summary: 'List blog posts, newest first, optionally those matching q',
   })
-  @ApiOkResponse({ description: '{ items, page, pageSize, total }' })
+  @ApiOkResponse({
+    description:
+      '{ items (each with languages), page, pageSize, total, languagesWithPosts }, the posts of ?language (default en)',
+  })
   list(@Query() query: BlogPostListQueryDto): Promise<BlogPostList> {
     return this.blogService.list(
       query.page ?? 1,
       query.pageSize ?? BLOG_DEFAULT_PAGE_SIZE,
       blogSearchWords(query.q),
+      query.language,
     );
   }
 
@@ -116,9 +124,14 @@ export class BlogController {
   @Throttle(BLOG_PUBLIC_THROTTLE)
   @SkipThrottleForSsr()
   @ApiOperation({ summary: 'Get one blog post with its markdown' })
-  @ApiNotFoundResponse({ description: 'No post with that slug' })
-  get(@Param('slug') slug: string): Promise<BlogPostDetail> {
-    return this.blogService.get(slug);
+  @ApiNotFoundResponse({
+    description: 'No post with that slug in ?language (default en)',
+  })
+  get(
+    @Param('slug') slug: string,
+    @Query() query: BlogPostQueryDto,
+  ): Promise<BlogPostDetail> {
+    return this.blogService.get(slug, query.language);
   }
 
   /**
@@ -232,6 +245,60 @@ export class BlogController {
     return this.blogReportService.list(
       query.limit ?? BLOG_REPORTS_DEFAULT_LIMIT,
     );
+  }
+
+  /**
+   * Creates or replaces the `language` version of an English post. Images
+   * are the original's, so the body is JSON, not multipart.
+   */
+  @Put('posts/:slug/translations/:language')
+  @UseGuards(BlogPublishKeyGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Create or replace the translation of a blog post',
+  })
+  @ApiOkResponse({ description: '{ slug, language, url }' })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid translation, a language that is not a site language other than en, or an image not in the original',
+  })
+  @ApiUnauthorizedResponse({ description: 'Missing or wrong key' })
+  @ApiNotFoundResponse({ description: 'No English post with that slug' })
+  putTranslation(
+    @Param('slug') slug: string,
+    @Param('language') language: string,
+    @Body() body: PutBlogTranslationDto,
+  ): Promise<PublishedBlogTranslation> {
+    return this.blogService.putTranslation(slug, language, body);
+  }
+
+  @Delete('posts/:slug/translations/:language')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(BlogPublishKeyGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Delete the translation of a blog post' })
+  @ApiNoContentResponse({ description: 'Deleted' })
+  @ApiBadRequestResponse({ description: 'Not a language to translate into' })
+  @ApiUnauthorizedResponse({ description: 'Missing or wrong key' })
+  @ApiNotFoundResponse({ description: 'No such translation' })
+  async removeTranslation(
+    @Param('slug') slug: string,
+    @Param('language') language: string,
+  ): Promise<void> {
+    await this.blogService.removeTranslation(slug, language);
+  }
+
+  /** For the agent: the translations still to write. */
+  @Get('translations/missing')
+  @UseGuards(BlogPublishKeyGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'English posts missing a translation, newest first',
+  })
+  @ApiOkResponse({ description: '[{ slug, missing: ["es", ...] }]' })
+  @ApiUnauthorizedResponse({ description: 'Missing or wrong key' })
+  missingTranslations(): Promise<MissingBlogTranslations[]> {
+    return this.blogService.missingTranslations();
   }
 
   @Delete('posts/:slug')

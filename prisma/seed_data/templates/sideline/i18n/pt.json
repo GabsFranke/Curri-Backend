@@ -1,0 +1,252 @@
+{
+  "description": "Um CV enérgico de coluna única para treinadores, personal trainers e equipes de fitness ou esporte: o nome fica em um painel escuro inclinado, cada título de seção é uma etiqueta laranja inclinada e as datas aparecem em chips inclinados ao lado de cada cargo.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Bartosz Wrona",
+        "target_job_title": "Preparador Físico",
+        "email": "bartosz.wrona@email.com",
+        "phone": "+48 502 118 463",
+        "address": "Warsaw, Poland",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/bartosz-wrona-4c1a"
+          },
+          {
+            "key": "Instagram",
+            "value": "https://instagram.com/coachwrona"
+          }
+        ]
+      },
+      "summary": "Preparador físico com nove anos em vôlei, futebol e musculação, atualmente à frente da preparação física de um clube profissional de vôlei em Varsóvia. Construo programas simples e progressivos, acompanho o que os atletas realmente fazem e me importo, acima de tudo, em manter os jogadores em forma, rápidos e saudáveis durante uma temporada inteira.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Chefe de Preparação Física",
+          "company_name": "Stolica Volleyball Club",
+          "location": "Warsaw, Poland",
+          "start_date": "2022-07-01",
+          "end_date": "Present",
+          "description": "Lidero a preparação física de um grupo de 32 jogadores da equipe principal e da base na principal liga polonesa de vôlei.",
+          "highlights": [
+            "Reduzi em 38% as lesões sem contato em duas temporadas com um sistema de monitoramento de carga baseado em testes de salto e escores de bem-estar",
+            "Aumentei em 6 cm o salto vertical médio da equipe principal com um bloco de potência de 12 semanas",
+            "Conduzo sessões diárias na academia e na quadra e superviso dois preparadores assistentes e uma fisioterapeuta",
+            "Planejo os programas de pré-temporada e de retorno de lesão de todos os jogadores do elenco"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Preparador Físico",
+          "company_name": "Mokotów Athletic Academy",
+          "location": "Warsaw, Poland",
+          "start_date": "2019-08-05",
+          "end_date": "2022-06-24",
+          "description": "Treinei força, velocidade e movimento de 160 jogadores de 10 a 19 anos em uma academia de base de futebol.",
+          "highlights": [
+            "Desenhei um currículo de desenvolvimento atlético por faixa etária, hoje usado pelas 12 equipes da academia",
+            "Reduzi pela metade as lesões de isquiotibiais no sub-17 com um programa de força excêntrica",
+            "Conduzi um dia mensal de testes com avaliações de velocidade, salto e mobilidade para todos os jogadores"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Personal Trainer",
+          "company_name": "FormaLab Fitness Club",
+          "location": "Warsaw, Poland",
+          "start_date": "2017-09-04",
+          "end_date": "2019-07-31",
+          "description": "Atendi clientes regulares individuais e em pequenos grupos em uma academia movimentada do centro da cidade.",
+          "highlights": [
+            "Fiz minha carteira de clientes crescer de 8 para 30 em um ano, quase só por indicação",
+            "Lancei uma aula de força aos sábados para iniciantes, com média de 18 alunos por sessão"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Józef Piłsudski University of Physical Education in Warsaw",
+          "degree_name": "Mestrado",
+          "field_of_study": "Treinamento Esportivo",
+          "start_date": "2015-10-01",
+          "end_date": "2017-06-30",
+          "description": "Dissertação sobre treinamento de salto e risco de lesão em jogadores jovens de vôlei."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Józef Piłsudski University of Physical Education in Warsaw",
+          "degree_name": "Bacharelado",
+          "field_of_study": "Educação Física",
+          "start_date": "2012-10-01",
+          "end_date": "2015-06-26"
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Painel de Carga da Temporada",
+          "role": "Criador",
+          "start_date": "2023-08-01",
+          "end_date": "2024-01-31",
+          "description": "Um painel simples que combina testes de salto, carga de treino e escores de bem-estar para que a comissão técnica identifique jogadores cansados antes das partidas.",
+          "technologies_used": [
+            "Google Sheets",
+            "Looker Studio",
+            "Apps Script",
+            "Testes em Tapete de Salto"
+          ],
+          "highlights": [
+            "Usado por todos os treinadores e pela fisioterapeuta em cada sessão de treino",
+            "Sinalizou 14 semanas de alto risco que foram ajustadas a tempo, sem lesões de partes moles em nenhuma delas"
+          ]
+        },
+        {
+          "id": "proj-2",
+          "project_name": "Camp de Velocidade de Verão",
+          "role": "Fundador e Treinador Principal",
+          "start_date": "2021-07-05",
+          "end_date": "Present",
+          "description": "Um camp de cinco dias de velocidade e agilidade para atletas adolescentes de clubes da região, realizado todo mês de julho.",
+          "technologies_used": [
+            "Mecânica de Corrida",
+            "Exercícios de Agilidade",
+            "Análise de Vídeo",
+            "Oficinas para Pais"
+          ],
+          "highlights": [
+            "Cresceu de 18 atletas em 2021 para 90 em 2025, com lista de espera todos os anos",
+            "O tempo médio nos 20 m de corrida melhorou 0,12 segundo ao longo da semana"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Treinador prático que transforma dados de testes em planos de treino simples e bem progressivos, que os jogadores seguem e apreciam.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Programação",
+            "skill_list": [
+              "Programação de Força",
+              "Desenvolvimento de Potência e Velocidade",
+              "Periodização",
+              "Retorno ao Jogo",
+              "Prevenção de Lesões"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Monitoramento de Atletas",
+            "skill_list": [
+              "Testes de Salto e de Velocidade",
+              "Monitoramento de Carga por GPS",
+              "Questionários de Bem-estar",
+              "Avaliação de Movimento",
+              "Relatórios de Dados"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Ferramentas",
+            "skill_list": [
+              "Catapult",
+              "Hudl Technique",
+              "TeamBuildr",
+              "Google Sheets",
+              "Looker Studio"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Treinamento",
+            "skill_list": [
+              "Sessões de Equipe",
+              "Treino Individual",
+              "Liderança de Equipe",
+              "Educação de Atletas"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Certified Strength and Conditioning Specialist (CSCS)",
+          "issuing_organization": "National Strength and Conditioning Association",
+          "date_obtained": "2018-03-14"
+        },
+        {
+          "id": "cert-2",
+          "name": "Functional Movement Screen, Level 2",
+          "issuing_organization": "Functional Movement Systems",
+          "date_obtained": "2020-10-02"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Melhor Comissão de Apoio da Temporada",
+          "awarding_body": "Stolica Volleyball Club",
+          "date_awarded": "2024-05-18",
+          "description": "Escolhido por jogadores e treinadores após a temporada com menos partidas perdidas por lesão da história do clube."
+        },
+        {
+          "id": "award-2",
+          "name": "Treinador de Base do Ano",
+          "awarding_body": "Warsaw Youth Football Awards",
+          "date_awarded": "2021-11-27",
+          "description": "Reconhecido pelo currículo de desenvolvimento atlético em todas as categorias de base."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Monitoramento sem Gadgets: Controle Simples de Carga para Treinadores de Clube",
+          "publisher_or_conference": "Polish Strength and Conditioning Conference 2025",
+          "publication_date": "2025-04-12",
+          "description": "Palestra sobre o que um tapete de salto, um caderno e um questionário de cinco perguntas podem dizer a uma equipe sobre a fadiga."
+        },
+        {
+          "id": "pub-2",
+          "title": "Por Que Jogadores Jovens Precisam de Menos Partidas e Mais Força",
+          "publisher_or_conference": "Revista Trener Siatkówki",
+          "publication_date": "2023-10-05",
+          "description": "Artigo sobre equilibrar competição e trabalho de força para jogadores sub-17."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Fundacja Ruch na Pradze",
+          "role": "Treinador Voluntário de Jovens",
+          "cause": "Acesso ao esporte para crianças",
+          "start_date": "2018-09-08",
+          "end_date": "Present",
+          "description": "Treino gratuitamente sessões semanais de movimento e atletismo para crianças em um ginásio comunitário em Praga.",
+          "highlights": [
+            "Treino 45 crianças de 8 a 14 anos em três grupos semanais",
+            "Treinei seis voluntários adolescentes para conduzir aquecimentos e comandar suas próprias sessões"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Polonês",
+          "proficiency": "Nativo"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Inglês",
+          "proficiency": "Fluente (C1)"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Alemão",
+          "proficiency": "Elementar (A2)"
+        }
+      ]
+    }
+  }
+}

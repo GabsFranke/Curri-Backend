@@ -4,7 +4,7 @@
   <div class="experience-item bs-item">
     <div class="bs-head">
       <h3 class="bs-item-title">{{job.job_title}}</h3>
-      {{#if (or job.start_date job.end_date)}}<span class="bs-dates">{{#if job.start_date}}<span>{{formatDate job.start_date}}</span>{{/if}}{{#if (and job.start_date job.end_date)}} to {{/if}}{{#if job.end_date}}<span>{{formatDate job.end_date}}</span>{{/if}}</span>{{/if}}
+      {{#if (or job.start_date job.end_date)}}<span class="bs-dates">{{#if job.start_date}}<span>{{formatDate job.start_date}}</span>{{/if}}{{#if (and job.start_date job.end_date)}} {{cvText "to"}} {{/if}}{{#if job.end_date}}<span>{{formatDate job.end_date}}</span>{{/if}}</span>{{/if}}
     </div>
     {{#if (or job.company_name job.location)}}<p class="bs-sub">{{#if job.company_name}}<span class="bs-org">{{job.company_name}}</span>{{/if}}{{#if job.location}}<span class="bs-sep">{{job.location}}</span>{{/if}}</p>{{/if}}
     {{#if job.description}}<div class="bs-text bs-desc">{{{job.description}}}</div>{{/if}}

@@ -30,28 +30,36 @@ export function templateImageFolder(sanitizedUserId: string | null): string {
 
 /**
  * A new storage path for each generation (the template id and a timestamp): a
- * new image gets a new URL, so a browser never shows a cached older one. Page
- * images add `-p<n>` (1 based) to the card's name.
+ * new image gets a new URL, so a browser never shows a cached older one. Images
+ * of another locale add `-<locale>` and page images `-p<n>` (1 based) to the
+ * card's name.
  */
 export function templateImagePath(
   sanitizedUserId: string | null,
   templateId: string,
-  options: { now?: number; extension?: string; page?: number } = {},
+  options: {
+    now?: number;
+    extension?: string;
+    page?: number;
+    locale?: string;
+  } = {},
 ): string {
-  const { now = Date.now(), extension = '.webp', page } = options;
+  const { now = Date.now(), extension = '.webp', page, locale } = options;
+  const localeSuffix = locale === undefined ? '' : `-${locale}`;
   const pageSuffix = page === undefined ? '' : `-p${page}`;
-  return `${templateImageFolder(sanitizedUserId)}/template-${templateId}-${now.toString(36)}${pageSuffix}${extension}`;
+  return `${templateImageFolder(sanitizedUserId)}/template-${templateId}-${now.toString(36)}${localeSuffix}${pageSuffix}${extension}`;
 }
 
 /**
  * True when the rest of a file name, after `template-<id>`, is one this code
  * writes or wrote: `.jpg`, `-<time>.jpg` (before the WebP cards) or `-<base36>.jpg` (a copy of an old card), or
- * `-<base36>.webp` and `-<base36>-p<n>.webp` (card and page images).
+ * `-<base36>.webp`, `-<base36>-p<n>.webp` (card and page images) and the same
+ * with `-<locale>` before the page (another locale's).
  */
 export function isTemplateImageSuffix(rest: string): boolean {
   return (
     /^(-[0-9a-z]+)?\.jpg$/.test(rest) ||
-    /^-[0-9a-z]+(-p[1-9])?\.webp$/.test(rest)
+    /^-[0-9a-z]+(-[a-z]{2})?(-p[1-9])?\.webp$/.test(rest)
   );
 }
 
@@ -64,7 +72,7 @@ export function templateImageGeneratedAt(
   fileNameOrUrl: string,
   now: number = Date.now(),
 ): number | null {
-  const match = /\/template-.+-([0-9a-z]{8})(-p[1-9])?\.webp$/.exec(
+  const match = /\/template-.+-([0-9a-z]{8})(-[a-z]{2})?(-p[1-9])?\.webp$/.exec(
     fileNameOrUrl,
   );
   if (!match) {
@@ -117,6 +125,55 @@ export async function saveTemplatePageKeys(
   return updated > 0 ? 'saved' : await foundOrMissing(prisma, templateId);
 }
 
+/**
+ * The same for the card of another locale (`localized_previews[locale].card`):
+ * saved only if it is still `previousKey`.
+ */
+export async function saveLocalizedCardKey(
+  prisma: Pick<PrismaService, '$executeRaw' | '$queryRaw'>,
+  templateId: string,
+  locale: string,
+  storageKey: string,
+  previousKey: string | null,
+): Promise<TemplateImageSave> {
+  const updated = await prisma.$executeRaw`
+    UPDATE "user_content"."templates"
+    SET "localized_previews" = jsonb_set(
+      COALESCE("localized_previews", '{}'::jsonb),
+      ARRAY[${locale}::text],
+      COALESCE("localized_previews" -> ${locale}::text, '{}'::jsonb)
+        || jsonb_build_object('card', ${storageKey}::text)
+    )
+    WHERE "id" = ${templateId}
+      AND ("localized_previews" -> ${locale}::text ->> 'card') IS NOT DISTINCT FROM ${previousKey}::text
+  `;
+  return updated > 0 ? 'saved' : await foundOrMissing(prisma, templateId);
+}
+
+/** The same for the page keys of another locale (`localized_previews[locale].pages`). */
+export async function saveLocalizedPageKeys(
+  prisma: Pick<PrismaService, '$executeRaw' | '$queryRaw'>,
+  templateId: string,
+  locale: string,
+  keys: string[],
+  previousKeys: string[] | null,
+): Promise<TemplateImageSave> {
+  const next = JSON.stringify(keys);
+  const previous = previousKeys === null ? null : JSON.stringify(previousKeys);
+  const updated = await prisma.$executeRaw`
+    UPDATE "user_content"."templates"
+    SET "localized_previews" = jsonb_set(
+      COALESCE("localized_previews", '{}'::jsonb),
+      ARRAY[${locale}::text],
+      COALESCE("localized_previews" -> ${locale}::text, '{}'::jsonb)
+        || jsonb_build_object('pages', ${next}::jsonb)
+    )
+    WHERE "id" = ${templateId}
+      AND ("localized_previews" -> ${locale}::text -> 'pages') IS NOT DISTINCT FROM ${previous}::jsonb
+  `;
+  return updated > 0 ? 'saved' : await foundOrMissing(prisma, templateId);
+}
+
 async function foundOrMissing(
   prisma: Pick<PrismaService, '$queryRaw'>,
   templateId: string,
@@ -132,4 +189,43 @@ export function pageKeysOf(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((key): key is string => typeof key === 'string')
     : [];
+}
+
+/** The card and page images of one locale (`localized_previews[locale]`); either may be missing. */
+export interface LocalizedPreview {
+  card: string | null;
+  pages: string[];
+}
+
+/** One locale's images of a `localized_previews` value; nothing for a locale that has none. */
+export function localizedPreviewOf(
+  value: unknown,
+  locale: string,
+): LocalizedPreview {
+  const entry =
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.hasOwn(value, locale)
+      ? (value as Record<string, unknown>)[locale]
+      : undefined;
+  const record =
+    entry !== null && typeof entry === 'object' && !Array.isArray(entry)
+      ? (entry as Record<string, unknown>)
+      : {};
+  return {
+    card: typeof record.card === 'string' ? record.card : null,
+    pages: pageKeysOf(record.pages),
+  };
+}
+
+/** Every image key of a `localized_previews` value, for the ones in use. */
+export function localizedKeysOf(value: unknown): string[] {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return [];
+  }
+  return Object.keys(value).flatMap((locale) => {
+    const { card, pages } = localizedPreviewOf(value, locale);
+    return card ? [card, ...pages] : pages;
+  });
 }

@@ -130,9 +130,10 @@ export class UsersService {
             this.logger.warn(
               `Refused Auth0 ID ${auth0UserId}: its email matches an existing account and is not verified`,
             );
-            throw new UnauthorizedException(
-              'Verify your email address, then sign in again.',
-            );
+            throw new UnauthorizedException({
+              message: 'Verify your email address, then sign in again.',
+              code: 'EMAIL_NOT_VERIFIED',
+            });
           }
           // Email already exists - user is trying to login with a different auth method
           this.logger.warn(

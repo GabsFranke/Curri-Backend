@@ -1,6 +1,7 @@
 import {
   IsBoolean,
   IsDateString,
+  IsIn,
   IsObject,
   IsOptional,
   IsString,
@@ -9,6 +10,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
+import { SITE_LANGUAGES, type SiteLanguage } from '../site-languages';
 
 export class TutorialPreferencesDto {
   @ApiProperty({
@@ -69,4 +71,14 @@ export class UpdatePreferencesDto {
   @ValidateNested()
   @Type(() => TutorialPreferencesDto)
   tutorial?: TutorialPreferencesDto;
+
+  @ApiProperty({
+    description: 'Site language of the user',
+    enum: SITE_LANGUAGES,
+    example: 'es',
+    required: false,
+  })
+  @IsOptional()
+  @IsIn(SITE_LANGUAGES)
+  language?: SiteLanguage;
 }

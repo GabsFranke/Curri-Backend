@@ -1,0 +1,249 @@
+{
+  "description": "Pour les courtiers immobiliers et les consultants en immobilier de Dubaï et du Golfe : un portrait encadré à côté d'un titre en serif, vos langues en bandeau de chiffres clés, et votre licence, vos compétences et vos distinctions dans un encadré que le parcours professionnel contourne.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Leila Haddad",
+        "target_job_title": "Conseillère immobilière senior, ventes de seconde main",
+        "email": "leila.haddad@email.com",
+        "phone": "+971 50 555 0142",
+        "address": "Dubai Marina, Dubai, UAE",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/leilahaddad"
+          },
+          {
+            "key": "Registre des courtiers DLD",
+            "value": "https://dubailand.gov.ae/en/brokers"
+          }
+        ]
+      },
+      "summary": "Conseillère immobilière titulaire d'une licence RERA, avec neuf ans d'expérience dans la vente résidentielle à Dubaï, dont les six derniers dans des quartiers en bord de mer et de villas. J'ai conclu 412 millions d'AED de ventes de seconde main ces cinq dernières années, surtout pour des clients fidèles et sur recommandation depuis l'Europe, les pays du CCG et le Levant. Reconnue pour mes conseils de prix honnêtes, la rapidité des formalités via Trakheesi et Oqood et des clients qui reviennent. Je cherche un poste senior ou de responsable d'équipe dans une agence de premier plan à partir de début 2027.",
+      "experience": [
+        {
+          "job_title": "Conseillère immobilière senior",
+          "company_name": "Marsa Crest Real Estate",
+          "location": "Dubai Marina, Dubai",
+          "start_date": "2021-03",
+          "end_date": "present",
+          "description": "Ventes de seconde main d'appartements et de penthouses à Dubai Marina, JBR et Bluewaters pour une agence de 85 agents ; ticket moyen de 3,8 millions d'AED.",
+          "highlights": [
+            "96 transactions conclues depuis 2021 pour 298 millions d'AED, dans le trio de tête des agents de l'agence quatre années de suite",
+            "Constitution d'une base d'acheteurs de 1 400 contacts qualifiés ; 62 % des ventes de 2025 viennent de clients fidèles ou de recommandations",
+            "14 penthouses de plus de 10 millions d'AED mis en vente et vendus, dont une vente record de 31 millions d'AED à Bluewaters",
+            "Accompagnement de quatre agents juniors durant leur première année et l'examen RERA"
+          ]
+        },
+        {
+          "job_title": "Conseillère immobilière",
+          "company_name": "Palmgate Properties",
+          "location": "Palm Jumeirah, Dubai",
+          "start_date": "2018-01",
+          "end_date": "2021-02",
+          "description": "Vente et location de villas et d'appartements à Palm Jumeirah et Emirates Hills pour des propriétaires locaux et étrangers.",
+          "highlights": [
+            "114 millions d'AED de ventes et 70 baux annuels conclus en trois ans",
+            "Animation du bureau clients francophones et arabophones de l'agence pendant la préparation d'Expo 2020",
+            "Taux de ponctualité de 98 % maintenu sur les formalités Form F et NOC pour l'ensemble des ventes"
+          ]
+        },
+        {
+          "job_title": "Agente de location",
+          "company_name": "Corniche Homes Real Estate",
+          "location": "Business Bay, Dubai",
+          "start_date": "2016-09",
+          "end_date": "2017-12",
+          "description": "Location résidentielle à Business Bay et Downtown Dubai, de la visite jusqu'à l'enregistrement Ejari.",
+          "highlights": [
+            "140 logements loués en 16 mois, agente du trimestre à trois reprises",
+            "Rédaction de la liste de contrôle d'emménagement des locataires de l'agence, toujours utilisée",
+            "Délai moyen de location ramené de 34 à 19 jours grâce à une fixation des prix fondée sur les données en direct des portails",
+            "Plus de 300 visites par an pour des propriétaires vivant à l'étranger, en visioconférence si besoin"
+          ]
+        },
+        {
+          "job_title": "Chargée de relation client",
+          "company_name": "Banque Libano-Gulf",
+          "location": "Beirut, Lebanon",
+          "start_date": "2014-07",
+          "end_date": "2016-07",
+          "description": "Service client en banque privée pour un portefeuille de 220 clients fortunés, en arabe, en français et en anglais.",
+          "highlights": [
+            "Score de satisfaction client maintenu au-dessus de 94 % pendant deux ans",
+            "Passage de 40 clients de l'agence à la banque privée, avec 18 millions de dollars US de dépôts supplémentaires",
+            "Formation aux contrôles KYC et anti-blanchiment, désormais appliqués à chaque vente immobilière"
+          ]
+        },
+        {
+          "job_title": "Stagiaire commerciale",
+          "company_name": "Cedar Coast Developments",
+          "location": "Beirut, Lebanon",
+          "start_date": "2013-06",
+          "end_date": "2013-09",
+          "description": "Appui au bureau de vente d'un lancement résidentiel de 120 logements en bord de mer : visites de l'appartement témoin, dossiers d'acheteurs et rapports hebdomadaires.",
+          "highlights": [
+            "Préparation de 200 dossiers d'acheteurs et plans de paiement pour le week-end de lancement"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Saint Joseph University of Beirut",
+          "degree_name": "Bachelor of Business Administration",
+          "field_of_study": "Marketing",
+          "start_date": "2010-09",
+          "end_date": "2014-06",
+          "gpa": "Graduated with distinction",
+          "description": "Projet de fin d'études sur la façon dont les acheteurs du Golfe choisissent un bien sur plan à Beyrouth."
+        },
+        {
+          "institution_name": "Dubai Real Estate Institute",
+          "degree_name": "Certificat en courtage immobilier",
+          "field_of_study": "Droit et pratique de l'immobilier à Dubaï",
+          "start_date": "2016-06",
+          "end_date": "2016-07",
+          "gpa": "",
+          "description": "Cours sur le droit immobilier de Dubaï, les contrats de courtage, le séquestre et la procédure de transaction du DLD, avant l'examen de courtier."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Indice des prix de revente de Bluewaters",
+          "role": "Créatrice et rédactrice",
+          "project_url": "https://leilahaddad.ae/bluewaters-index",
+          "start_date": "2023-01",
+          "end_date": "present",
+          "description": "Un indice trimestriel d'une page des prix de revente au pied carré à Bluewaters et JBR, établi à partir des données de transactions du DLD et envoyé à 900 propriétaires et investisseurs.",
+          "technologies_used": [
+            "Données ouvertes du DLD",
+            "Excel",
+            "Canva"
+          ]
+        },
+        {
+          "project_name": "Événement de lancement des penthouses de la Marina",
+          "role": "Agente principale",
+          "start_date": "2024-10",
+          "end_date": "2024-11",
+          "description": "Organisation d'un week-end de visites privées pour huit penthouses en revente avec l'équipe du promoteur, dont cinq ont été vendus en six semaines.",
+          "technologies_used": [
+            "Property Finder",
+            "Bayut",
+            "Visites Matterport"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Vente",
+            "skill_list": [
+              "Ventes de seconde main et sur plan",
+              "Conseils de prix et d'évaluation",
+              "Négociation",
+              "Annonces de luxe et de penthouses"
+            ]
+          },
+          {
+            "category_name": "Transactions",
+            "skill_list": [
+              "Formulaires A, B, F et NOC",
+              "Permis Trakheesi",
+              "Oqood et Ejari",
+              "Coordination des prêts immobiliers"
+            ]
+          },
+          {
+            "category_name": "Marchés",
+            "skill_list": [
+              "Dubai Marina et JBR",
+              "Bluewaters",
+              "Palm Jumeirah",
+              "Emirates Hills",
+              "Business Bay"
+            ]
+          },
+          {
+            "category_name": "Outils",
+            "skill_list": [
+              "Salesforce",
+              "Property Finder Pro",
+              "Bayut Pro",
+              "Applications DLD et REST"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Carte de courtier RERA",
+          "issuing_organization": "Dubai Land Department",
+          "credential_id": "BRN 48213",
+          "date_obtained": "2016-08",
+          "expiration_date": "2027-08"
+        },
+        {
+          "name": "Formation certifiée au courtage immobilier",
+          "issuing_organization": "Dubai Real Estate Institute",
+          "date_obtained": "2016-07"
+        },
+        {
+          "name": "Certified International Property Specialist",
+          "issuing_organization": "National Association of Realtors",
+          "date_obtained": "2022-04"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Meilleure agente de ventes de seconde main, Marina",
+          "awarding_body": "Marsa Crest Real Estate",
+          "date_awarded": "2025-01",
+          "description": "Plus forte valeur de ventes de seconde main de l'agence, 2024."
+        },
+        {
+          "name": "Prix de l'annonce de qualité",
+          "awarding_body": "Property listing portal",
+          "date_awarded": "2023-06"
+        }
+      ],
+      "publications": [
+        {
+          "title": "Ce que les propriétaires de Bluewaters doivent savoir avant de revendre",
+          "publisher_or_conference": "Gulf Property Review",
+          "publication_date": "2024-03",
+          "description": "Un court guide sur les charges de service, les NOC et la fixation du prix pour les vendeurs débutants."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Dubai Marina Community Clean-up",
+          "role": "Coordinatrice bénévole",
+          "cause": "Environnement",
+          "start_date": "2022-02",
+          "end_date": "present",
+          "description": "Organisation de deux opérations de nettoyage de plage et de marina par an avec 60 à 80 résidents et agents."
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Arabe",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Anglais",
+          "proficiency": "Courant"
+        },
+        {
+          "language_name": "Français",
+          "proficiency": "Courant"
+        },
+        {
+          "language_name": "Russe",
+          "proficiency": "Conversation courante"
+        }
+      ]
+    }
+  }
+}

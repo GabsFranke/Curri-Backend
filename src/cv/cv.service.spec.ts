@@ -551,6 +551,64 @@ describe('CvService - Advanced CV Management', () => {
         role_category: 'data',
       });
     });
+
+    describe('language', () => {
+      const createIn = (
+        language?: string,
+        sectionMetadata?: Record<string, { title: string }>,
+      ) =>
+        service.createCvDraft(
+          'user123',
+          'template1',
+          'My CV',
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          sectionMetadata,
+          undefined,
+          language,
+        );
+
+      it('stores no language and the English titles when none is given', async () => {
+        await createIn();
+
+        expect(createdData()).toMatchObject({
+          language: null,
+          section_metadata: {
+            about_me: { title: 'About Me' },
+            volunteer_experience: { title: 'Volunteer Experience' },
+          },
+        });
+      });
+
+      it('stores the language and its default titles', async () => {
+        await createIn('es');
+
+        expect(createdData()).toMatchObject({
+          language: 'es',
+          section_metadata: {
+            about_me: { title: 'Sobre mí' },
+            experience: { title: 'Experiencia' },
+            languages: { title: 'Idiomas' },
+          },
+        });
+      });
+
+      it('keeps a title that is passed over the default of the language', async () => {
+        await createIn('de', { experience: { title: 'Laufbahn' } });
+
+        expect(createdData()).toMatchObject({
+          section_metadata: {
+            experience: { title: 'Laufbahn' },
+            education: { title: 'Ausbildung' },
+          },
+        });
+      });
+    });
   });
 
   describe('generateCvThumbnail', () => {
@@ -809,6 +867,19 @@ describe('CvService - Advanced CV Management', () => {
       });
     });
 
+    it('copies the language', async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue(
+        source({ language: 'fr' }),
+      );
+      mockPrismaService.cvMetadata.create.mockResolvedValue({ id: 'cv2' });
+
+      await service.duplicateCv('user123', 'cv1');
+
+      expect(mockPrismaService.cvMetadata.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ language: 'fr' }) as unknown,
+      });
+    });
+
     it('copies seniority and role_category', async () => {
       mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
         id: 'cv1',
@@ -951,6 +1022,34 @@ describe('CvService - Advanced CV Management', () => {
       expect(mockHandlebarsService.compile).toHaveBeenCalledWith(
         '<p>CV</p>',
         expect.objectContaining({ section_order: ['experience', 'summary'] }),
+      );
+    });
+
+    it('gives the template the language of the CV when the thumbnail renders', async () => {
+      mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+        ...cv,
+        language: 'es',
+      });
+      mockTemplatesService.composeTemplate.mockResolvedValue({
+        html: '<p>CV</p>',
+        css: '',
+        variables: {},
+      });
+      mockHandlebarsService.compile.mockReturnValue('<p>CV</p>');
+      mockThumbnailGenerationService.generateThumbnail.mockResolvedValue(
+        Buffer.from('webp'),
+      );
+      mockStorageService.upload.mockResolvedValue({
+        path: 'p',
+        url: `${BUCKET}p`,
+      });
+      mockPrismaService.$executeRaw.mockResolvedValue(1);
+
+      await service.generateCvThumbnail('user123', 'cv1');
+
+      expect(mockHandlebarsService.compile).toHaveBeenCalledWith(
+        '<p>CV</p>',
+        expect.objectContaining({ cv_language: 'es' }),
       );
     });
   });
@@ -1690,6 +1789,84 @@ describe('CvService - Advanced CV Management', () => {
         data: expect.objectContaining({
           last_downloaded_at: expect.any(Date),
         }),
+      });
+    });
+
+    describe('language', () => {
+      const patchedData = (): Record<string, unknown> =>
+        (
+          mockPrismaService.cvMetadata.update.mock.calls[0] as [
+            { data: Record<string, unknown> },
+          ]
+        )[0].data;
+
+      const stored = (
+        language: string | null,
+        section_metadata: Record<string, { title: string }>,
+      ) => {
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+          id: cvId,
+          language,
+          section_metadata,
+        });
+        mockPrismaService.cvMetadata.update.mockResolvedValue({ id: cvId });
+      };
+
+      it('swaps the default titles for the new language, keeps a changed one and goes back to a draft', async () => {
+        stored(null, {
+          about_me: { title: 'About Me' },
+          experience: { title: 'Career' },
+          education: { title: 'Education' },
+        });
+
+        await service.patchCvMetadata(auth0UserId, cvId, { language: 'es' });
+
+        expect(patchedData()).toEqual({
+          language: 'es',
+          status: 'DRAFT',
+          section_metadata: {
+            about_me: { title: 'Sobre mí' },
+            experience: { title: 'Career' },
+            education: { title: 'Formación' },
+          },
+        });
+      });
+
+      it('reads the defaults of the stored language as the old ones', async () => {
+        stored('es', {
+          experience: { title: 'Experiencia' },
+          skills: { title: 'Mis herramientas' },
+        });
+
+        await service.patchCvMetadata(auth0UserId, cvId, { language: 'en' });
+
+        expect(patchedData()).toEqual({
+          language: 'en',
+          status: 'DRAFT',
+          section_metadata: {
+            experience: { title: 'Experience' },
+            skills: { title: 'Mis herramientas' },
+          },
+        });
+      });
+
+      it('changes nothing when the language is the stored one', async () => {
+        stored('es', { experience: { title: 'Experiencia' } });
+
+        await service.patchCvMetadata(auth0UserId, cvId, {
+          language: 'es',
+          cv_name: 'Renamed',
+        });
+
+        expect(patchedData()).toEqual({ cv_name: 'Renamed' });
+      });
+
+      it('treats English as the stored language of a CV with none', async () => {
+        stored(null, { experience: { title: 'Experience' } });
+
+        await service.patchCvMetadata(auth0UserId, cvId, { language: 'en' });
+
+        expect(patchedData()).toEqual({});
       });
     });
 

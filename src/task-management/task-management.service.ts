@@ -162,9 +162,11 @@ export class TaskManagementService
   getTask(taskId: string): AgentTask {
     const task = this.activeTasks.get(taskId);
     if (!task) {
-      throw new NotFoundException(
-        `Task with ID ${taskId} not found or is not active.`,
-      );
+      throw new NotFoundException({
+        message: `Task with ID ${taskId} not found or is not active.`,
+        code: 'TASK_ID_NOT_ACTIVE',
+        params: { taskId },
+      });
     }
     return task;
   }
@@ -258,7 +260,11 @@ export class TaskManagementService
       select: { auth0_user_id: true, status: true },
     });
     if (!row || row.auth0_user_id !== userId) {
-      throw new NotFoundException(`Task with ID ${taskId} not found.`);
+      throw new NotFoundException({
+        message: `Task with ID ${taskId} not found.`,
+        code: 'TASK_ID_NOT_FOUND',
+        params: { taskId },
+      });
     }
 
     if (!isActive(row.status)) {
@@ -535,7 +541,11 @@ export class TaskManagementService
       select: { auth0_user_id: true },
     });
     if (!row || row.auth0_user_id !== userId) {
-      throw new NotFoundException(`Task with ID ${taskId} not found.`);
+      throw new NotFoundException({
+        message: `Task with ID ${taskId} not found.`,
+        code: 'TASK_ID_NOT_FOUND',
+        params: { taskId },
+      });
     }
     const ticket = randomBytes(32).toString('base64url');
     await this.prisma.agentTask.update({

@@ -1,0 +1,242 @@
+{
+  "description": "Für erfahrene Fachkräfte und Führungskräfte, die sich in Frankreich bewerben: Der Job, den du willst, ist die Überschrift der Seite, groß in einer Serifenschrift gesetzt unter einem kleinen Namensblock mit Foto, danach folgt deine Kurzvorstellung (Accroche) und eine klare einspaltige Seite.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Camille Laurent",
+        "target_job_title": "Leiterin Finanzcontrolling",
+        "email": "camille.laurent@email.com",
+        "phone": "+33 6 42 18 73 05",
+        "address": "Lyon, France",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/camille-laurent-fc"
+          }
+        ]
+      },
+      "summary": "Controllerin mit 13 Jahren Erfahrung in Industriekonzernen im Raum Lyon, aktuell verantwortlich für das Management-Controlling eines Herstellers mit 2.400 Mitarbeitenden und acht Werken. Ich baue Budgets, mit denen die Verantwortlichen im Betrieb wirklich arbeiten, schließe den Monat in vier Tagen ab und übersetze Kostentreiber in Entscheidungen für Werks- und Geschäftsleitungsrunden.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Konzern-Controllerin",
+          "company_name": "Valtera Industries",
+          "location": "Lyon, France",
+          "start_date": "2020-09",
+          "end_date": "Present",
+          "description": "Leite ein Team von sieben Controllerinnen und Controllern für acht Werke in Frankreich, Spanien und Polen mit 610 Millionen Euro Umsatz. Berichte an den Konzern-CFO und sitze im Lenkungsausschuss Operations.",
+          "highlights": [
+            "Den Monatsabschluss von neun auf vier Arbeitstage verkürzt, indem ich den Berichtskalender und die Werksabstimmungen neu aufgebaut habe",
+            "Den jährlichen Budget- und Dreijahresplanungsprozess neu aufgesetzt, der mit einem gemeinsamen Treibermodell jetzt bei den Werksleitungen liegt",
+            "Die Cost-to-serve-Analyse geleitet, mit der 140 Schlüsselkunden neu bepreist wurden und die Bruttomarge um 1,8 Punkte stieg",
+            "Rollierende Forecasts für das Working Capital eingeführt, die im ersten Jahr 18 Millionen Euro Liquidität freisetzten",
+            "Stelle der Geschäftsleitung und dem Prüfungsausschuss monatlich Performance und Prognosen vor"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Werks-Controllerin",
+          "company_name": "Valtera Industries",
+          "location": "Villefranche-sur-Saône, France",
+          "start_date": "2017-03",
+          "end_date": "2020-08",
+          "description": "Finanzpartnerin des Leiters des größten Werks der Gruppe mit 520 Beschäftigten und 160 Millionen Euro Produktionswert.",
+          "highlights": [
+            "Standardkostenrechnung nach Produktfamilien und wöchentliches Ausschussreporting eingeführt und damit in zwei Jahren 2,3 Millionen Euro gespart",
+            "Den Business Case für eine Pressenlinie über 14 Millionen Euro erstellt, die genehmigt und im Budgetrahmen umgesetzt wurde",
+            "Die jährliche Inventur des Werks verantwortet und auf permanente Stichtagsinventur umgestellt, womit der zweitägige Produktionsstopp entfiel",
+            "Zwei junge Controller angeleitet, die heute die Werksfinanzen an anderen Standorten führen"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Management-Controllerin",
+          "company_name": "Lumen Pharma Services",
+          "location": "Lyon, France",
+          "start_date": "2014-01",
+          "end_date": "2017-02",
+          "description": "Controllerin für den Bereich Lohnfertigung eines pharmazeutischen Dienstleistungskonzerns.",
+          "highlights": [
+            "Monatliches Reporting, Forecasts und Abweichungsanalysen für drei Produktionseinheiten verantwortet",
+            "Eine Projektkalkulation für Kundenchargen aufgebaut, die vier verlustbringende Verträge aufdeckte, die neu verhandelt wurden",
+            "Das erste Power-BI-Margen-Dashboard des Bereichs gebaut, das Vertrieb und Operations wöchentlich nutzen",
+            "Das monatliche Reportingpaket des Bereichs für den Konzern auf Englisch erstellt"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Senior-Prüferin",
+          "company_name": "Mazelier & Associés",
+          "location": "Lyon, France",
+          "start_date": "2011-09",
+          "end_date": "2013-12",
+          "description": "Gesetzliche Abschlussprüfungen bei Industrie- und Handelskunden nach französischem GAAP und IFRS.",
+          "highlights": [
+            "Prüfungsteams von drei bis fünf Personen bei Konzernen mit bis zu 400 Millionen Euro Umsatz geleitet",
+            "Bewertung der Vorräte und Umsatzrealisierung bei Fertigungskunden geprüft"
+          ]
+        },
+        {
+          "id": "exp-5",
+          "job_title": "Prüfungsassistentin (Praktikum)",
+          "company_name": "Mazelier & Associés",
+          "location": "Lyon, France",
+          "start_date": "2011-01",
+          "end_date": "2011-06",
+          "description": "Abschlusspraktikum im Industrie-Prüfungsteam, das in ein unbefristetes Angebot mündete.",
+          "highlights": [
+            "Bei sechs Prüfungen mittelständischer Hersteller die Zyklen Vorräte und Anlagevermögen getestet"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "emlyon business school",
+          "degree_name": "Master in Management (Grande École)",
+          "field_of_study": "Finanzen und Controlling",
+          "start_date": "2008-09",
+          "end_date": "2011-06",
+          "description": "Schwerpunkt Unternehmensfinanzierung und Management-Controlling. Austauschsemester an der Universität Mannheim. Abschlussarbeit zur Prozesskostenrechnung in der Lohnfertigung."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Lycée du Parc",
+          "degree_name": "Classe préparatoire ECS",
+          "field_of_study": "Wirtschaft und Mathematik",
+          "start_date": "2006-09",
+          "end_date": "2008-06",
+          "description": "Zweijähriger Vorbereitungskurs auf die Aufnahmeprüfungen der Wirtschaftshochschulen."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Konzernweiter SAP-S/4HANA-Rollout im Finanzbereich",
+          "role": "Finanzleiterin, Teilprojekt Controlling",
+          "start_date": "2022-01",
+          "end_date": "2023-06",
+          "description": "Das Controlling-Modell, die Kostenstellenstruktur und die Produktkalkulation für acht Werke entworfen, die auf eine einzige SAP-Instanz wechselten.",
+          "technologies_used": [
+            "SAP S/4HANA CO",
+            "Power BI"
+          ],
+          "highlights": [
+            "In zwei Wellen live gegangen, ohne Verzögerung beim Monatsabschluss"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Controllerin, die nah an den Werken arbeitet: Ich mag ein Kostenmodell, das die Leute in der Produktion als wahr erkennen.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Controlling und Planung",
+            "skill_list": [
+              "Budgetierung und Forecasting",
+              "Standard- und Produktkalkulation",
+              "Cost-to-serve-Analyse",
+              "Business Cases für Investitionen",
+              "IFRS und französisches GAAP"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Tools",
+            "skill_list": [
+              "SAP S/4HANA (CO, FI)",
+              "Power BI",
+              "Excel und VBA",
+              "Anaplan"
+            ]
+          },
+          {
+            "id": "skill-cat-5",
+            "category_name": "Branchen",
+            "skill_list": [
+              "Automobil- und Industriefertigung",
+              "Pharmazeutische Lohnfertigung",
+              "Konzerne mit mehreren Standorten (Frankreich, Spanien, Polen)"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Führung",
+            "skill_list": [
+              "Teamführung (7)",
+              "Reporting an die Geschäftsleitung",
+              "Change-Management"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Sonstiges",
+            "skill_list": [
+              "Führerschein (B)"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Diplôme Supérieur de Comptabilité et de Gestion (DSCG)",
+          "issuing_organization": "Ministère de l'Enseignement supérieur",
+          "date_obtained": "2014"
+        },
+        {
+          "id": "cert-2",
+          "name": "Lean Six Sigma Green Belt",
+          "issuing_organization": "AFNOR Compétences",
+          "date_obtained": "2018"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Group Finance Excellence Award",
+          "awarding_body": "Valtera Industries",
+          "date_awarded": "2023",
+          "description": "Für den SAP-Rollout im Finanzbereich und den schnelleren Monatsabschluss."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Budgets, die Werksleitungen zu ihren eigenen machen",
+          "publisher_or_conference": "DFCG-Konferenz Rhône-Alpes",
+          "publication_date": "2024",
+          "description": "Vortrag über treiberbasierte Budgetierung in der Fertigung mit mehreren Standorten."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Banque Alimentaire du Rhône",
+          "role": "Ehrenamtliche Schatzmeisterin",
+          "cause": "Lebensmittelhilfe",
+          "start_date": "2019-01",
+          "end_date": "Present",
+          "description": "Führe die Buchhaltung und erstelle das Jahresbudget einer Tafel, die 120 Partnerorganisationen versorgt."
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Französisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Englisch",
+          "proficiency": "Fließend (C1), tägliche Arbeitssprache"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Deutsch",
+          "proficiency": "Mittelstufe (B1)"
+        }
+      ]
+    }
+  }
+}

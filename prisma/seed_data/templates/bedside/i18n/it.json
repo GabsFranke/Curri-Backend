@@ -1,0 +1,238 @@
+{
+  "description": "Un curriculum a colonna singola, sicuro per gli ATS, per infermieri abilitati e altri clinici con licenza negli Stati Uniti: il tuo nome sta in una fascia piena in testata, e licenze e certificazioni sono fissate in una striscia subito sotto, così un recruiter o un portale le trova prima di tutto il resto.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Daniel Reyes, BSN, RN, CEN",
+        "target_job_title": "Infermiere caposala di turno, pronto soccorso",
+        "email": "daniel.reyes.rn@email.com",
+        "phone": "(602) 555-0187",
+        "address": "Phoenix, AZ",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/danielreyes-rn"
+          }
+        ]
+      },
+      "summary": "Infermiere di pronto soccorso con nove anni in pronto soccorso di livello I e di comunità, gli ultimi quattro come caposala di turno in un PS adulti e pediatrico da 64 posti letto che gestisce 95.000 accessi l'anno. Certified Emergency Nurse con esperienza in trauma, ictus e sepsi, a proprio agio nel gestire triage, rianimazione e flusso dei pazienti nei turni più intensi. Bilingue in inglese e spagnolo, noto per passaggi di consegne tranquilli, assegnazioni eque e per aver accompagnato i nuovi colleghi nelle loro prime attivazioni trauma.",
+      "experience": [
+        {
+          "job_title": "Infermiere caposala di turno, pronto soccorso",
+          "company_name": "Desert Valley Regional Medical Center",
+          "location": "Phoenix, AZ",
+          "start_date": "2022-01",
+          "end_date": "present",
+          "description": "Caposala di turno di un PS adulti e pediatrico da 64 posti letto in un trauma center di livello I, alla guida di squadre fino a 22 tra infermieri, tecnici e segretari di reparto per turno.",
+          "highlights": [
+            "Coordino l'assegnazione dei posti letto, le decisioni sul dirottamento delle ambulanze e il personale per 250-300 pazienti al giorno",
+            "Ho ridotto da 34 a 19 minuti il tempo mediano porta-medico avviando con il direttore medico del PS un modello con medico in triage",
+            "Infermiere di riferimento per le attivazioni trauma e ictus; porta-TC sotto i 20 minuti per il 92% delle allerte ictus nel 2024",
+            "Ho fatto da tutor a 18 infermieri neolaureati e in trasferimento nel programma di residenza del PS, con un tasso di permanenza a un anno del 94%",
+            "Presiedo il comitato del reparto sulla violenza sul lavoro; ho introdotto briefing di de-escalation e un team di risposta alle emergenze comportamentali"
+          ]
+        },
+        {
+          "job_title": "Infermiere di reparto, pronto soccorso",
+          "company_name": "Desert Valley Regional Medical Center",
+          "location": "Phoenix, AZ",
+          "start_date": "2019-04",
+          "end_date": "2021-12",
+          "description": "Infermiere al letto del paziente tra triage, rianimazione, percorso rapido e aree pediatriche, con quattro o cinque pazienti per turno.",
+          "highlights": [
+            "Ho fatto il triage di fino a 60 pazienti per turno con l'Emergency Severity Index (ESI)",
+            "Nel 2020 sono entrato nel team di picco COVID-19, gestendo ossigeno ad alto flusso, pronazione e supporto all'intubazione a sequenza rapida",
+            "Sono diventato super-user di Epic ASAP e ho formato 40 colleghi sul nuovo allarme di buona pratica per la sepsi"
+          ]
+        },
+        {
+          "job_title": "Infermiere registrato, pronto soccorso",
+          "company_name": "Saguaro Community Hospital",
+          "location": "Mesa, AZ",
+          "start_date": "2017-06",
+          "end_date": "2019-03",
+          "description": "Infermiere in un PS di comunità da 28 posti letto con un'unità di osservazione annessa, che gestisce 38.000 accessi l'anno.",
+          "highlights": [
+            "Ho gestito pazienti con STEMI, sepsi e overdose dall'arrivo al trasferimento in un centro di terzo livello",
+            "Ho contribuito a portare la conformità al bundle SEP-1 dal 61% all'84% riprogettando il protocollo del lattato in triage",
+            "Ho fatto da infermiere di riferimento per lo spagnolo nell'educazione alle dimissioni e negli aggiornamenti ai familiari"
+          ]
+        },
+        {
+          "job_title": "Infermiere registrato, reparto di medicina e chirurgia",
+          "company_name": "Saguaro Community Hospital",
+          "location": "Mesa, AZ",
+          "start_date": "2016-07",
+          "end_date": "2017-05",
+          "description": "Infermiere neolaureato in un reparto adulti di medicina e chirurgia da 30 posti letto, con cinque o sei pazienti post-operatori e medici per turno.",
+          "highlights": [
+            "Ho completato un programma di residenza infermieristica di 12 mesi e il corso di risposta rapida dell'ospedale",
+            "Ho ricevuto una nomination al DAISY Award per la comunicazione con pazienti e familiari"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Arizona State University, Edson College of Nursing",
+          "degree_name": "Laurea in Scienze infermieristiche (BSN)",
+          "field_of_study": "Infermieristica",
+          "start_date": "2012-08",
+          "end_date": "2016-05",
+          "gpa": "GPA 3.6",
+          "description": "Tirocinio clinico nel pronto soccorso di un trauma center di livello I di Phoenix; ho superato l'NCLEX-RN al primo tentativo a giugno 2016."
+        },
+        {
+          "institution_name": "Phoenix College",
+          "degree_name": "Associate of Arts",
+          "field_of_study": "Studi generali",
+          "start_date": "2010-08",
+          "end_date": "2012-05",
+          "gpa": "",
+          "description": "Corsi propedeutici in anatomia, fisiologia, microbiologia e statistica mentre lavoravo come tecnico di assistenza al paziente."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Progetto pilota del medico in triage",
+          "role": "Responsabile infermieristico",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Una riprogettazione dell'accoglienza che ha messo insieme un medico e un infermiere in triage nelle ore di punta.",
+          "technologies_used": [
+            "Mappatura dei processi Lean",
+            "Epic ASAP",
+            "Tableau"
+          ],
+          "highlights": [
+            "Il tasso di pazienti che se ne vanno senza essere visitati è sceso dal 4,8% all'1,9%",
+            "Modello adottato da due ospedali gemelli nel 2024"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Infermieristica di emergenza e trauma con esperienza di coordinamento, triage e miglioramento della qualità su pazienti adulti e pediatrici.",
+        "categorized": [
+          {
+            "category_name": "Emergenza e trauma",
+            "skill_list": [
+              "Triage ESI",
+              "Rianimazione del trauma",
+              "Allerte ictus e STEMI",
+              "Bundle per la sepsi",
+              "Supporto all'intubazione a sequenza rapida",
+              "Emergenze pediatriche",
+              "Sedazione cosciente"
+            ]
+          },
+          {
+            "category_name": "Procedure cliniche",
+            "skill_list": [
+              "Accesso IV e IO",
+              "Accesso IV ecoguidato",
+              "Emogasanalisi arteriosa",
+              "Monitoraggio cardiaco ed ECG a 12 derivazioni",
+              "Somministrazione di emoderivati",
+              "Immobilizzazione con steccature"
+            ]
+          },
+          {
+            "category_name": "Leadership",
+            "skill_list": [
+              "Coordinamento infermieristico di turno",
+              "Flusso e produttività dei pazienti",
+              "Tutoraggio",
+              "De-escalation",
+              "Esercitazioni per disastri e incidenti con molte vittime"
+            ]
+          },
+          {
+            "category_name": "Sistemi",
+            "skill_list": [
+              "Epic ASAP",
+              "Pyxis MedStation",
+              "Pompe infusionali Alaris",
+              "Vocera",
+              "Tableau"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Licenza di infermiere registrato (multistato, NLC)",
+          "issuing_organization": "Arizona State Board of Nursing",
+          "credential_id": "RN-284716",
+          "credential_url": "",
+          "date_obtained": "2016-07",
+          "expiration_date": "2028-07"
+        },
+        {
+          "name": "Certified Emergency Nurse (CEN)",
+          "issuing_organization": "Board of Certification for Emergency Nursing",
+          "credential_id": "CEN-0519732",
+          "credential_url": "",
+          "date_obtained": "2020-03",
+          "expiration_date": "2028-03"
+        },
+        {
+          "name": "Advanced Cardiovascular Life Support (ACLS)",
+          "issuing_organization": "American Heart Association",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2025-02",
+          "expiration_date": "2027-02"
+        },
+        {
+          "name": "Trauma Nursing Core Course (TNCC)",
+          "issuing_organization": "Emergency Nurses Association",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2024-09",
+          "expiration_date": "2028-09"
+        }
+      ],
+      "awards": [
+        {
+          "name": "DAISY Award for Extraordinary Nurses",
+          "awarding_body": "Desert Valley Regional Medical Center",
+          "date_awarded": "2023-05",
+          "description": "Candidato dalla famiglia di un paziente per l'assistenza durante un'attivazione trauma pediatrica."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Un medico in triage: i risultati di produttività di un pronto soccorso",
+          "publisher_or_conference": "Conferenza annuale dell'Arizona Emergency Nurses Association",
+          "publication_date": "2024-04",
+          "url": "",
+          "description": "Presentazione di un poster sul progetto pilota del medico in triage e sui suoi effetti sul tasso di pazienti che se ne vanno senza essere visitati."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Phoenix Community Health Fair",
+          "role": "Infermiere volontario",
+          "cause": "Salute della comunità",
+          "start_date": "2018-01",
+          "end_date": "present",
+          "description": "Screening di pressione e glicemia, con educazione sanitaria in spagnolo, nelle fiere della salute gratuite trimestrali.",
+          "highlights": [
+            "Ho visitato più di 1.200 adulti e ne ho indirizzati 140 a cure di follow-up"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglese",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "language_name": "Spagnolo",
+          "proficiency": "Fluente (spagnolo medico)"
+        }
+      ]
+    }
+  }
+}

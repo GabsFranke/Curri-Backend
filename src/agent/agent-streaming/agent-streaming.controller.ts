@@ -99,7 +99,11 @@ export class AgentStreamingController {
     const files = [...(uploaded?.file ?? []), ...(uploaded?.files ?? [])];
     if (files.length > MAX_FILES_PER_MESSAGE) {
       throw new HttpException(
-        `At most ${MAX_FILES_PER_MESSAGE} files are allowed per message`,
+        {
+          message: `At most ${MAX_FILES_PER_MESSAGE} files are allowed per message`,
+          code: 'TOO_MANY_FILES',
+          params: { max: MAX_FILES_PER_MESSAGE },
+        },
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -112,7 +116,7 @@ export class AgentStreamingController {
       // Validate file size
       if (file.size > CHAT_FILE_MAX_BYTES) {
         throw new HttpException(
-          'File size exceeds 5MB limit',
+          { message: 'File size exceeds 5MB limit', code: 'FILE_TOO_LARGE' },
           HttpStatus.BAD_REQUEST,
         );
       }
@@ -132,7 +136,11 @@ export class AgentStreamingController {
           `Invalid file type: "${file.mimetype}". Allowed types: ${allowedMimeTypes.join(', ')}`,
         );
         throw new HttpException(
-          `Invalid file type: ${file.mimetype}. Only PDF and image files are allowed.`,
+          {
+            message: `Invalid file type: ${file.mimetype}. Only PDF and image files are allowed.`,
+            code: 'INVALID_FILE_TYPE',
+            params: { mimetype: file.mimetype },
+          },
           HttpStatus.BAD_REQUEST,
         );
       }
@@ -195,7 +203,10 @@ export class AgentStreamingController {
       this.logger.warn(
         `Session ${invokeDto.session_id} does not belong to user ${auth0UserId}`,
       );
-      throw new HttpException('Session not found', HttpStatus.NOT_FOUND);
+      throw new HttpException(
+        { message: 'Session not found', code: 'SESSION_NOT_FOUND' },
+        HttpStatus.NOT_FOUND,
+      );
     }
 
     let contextChanged: boolean;
@@ -219,7 +230,10 @@ export class AgentStreamingController {
         this.logger.warn(
           `Session ${invokeDto.session_id} has a saved conversation but no session row; not creating it for user ${auth0UserId}`,
         );
-        throw new HttpException('Session not found', HttpStatus.NOT_FOUND);
+        throw new HttpException(
+          { message: 'Session not found', code: 'SESSION_NOT_FOUND' },
+          HttpStatus.NOT_FOUND,
+        );
       }
 
       // New session - create with active context
@@ -744,7 +758,10 @@ export class AgentStreamingController {
         `User ${auth0UserId} attempted to access attachment they don't own: ${normalizedStorageKey}`,
       );
       throw new HttpException(
-        'Access denied to this attachment',
+        {
+          message: 'Access denied to this attachment',
+          code: 'ATTACHMENT_ACCESS_DENIED',
+        },
         HttpStatus.FORBIDDEN,
       );
     }
@@ -832,7 +849,10 @@ export class AgentStreamingController {
     );
 
     if (!taskInfo) {
-      throw new HttpException('Task not found', HttpStatus.NOT_FOUND);
+      throw new HttpException(
+        { message: 'Task not found', code: 'TASK_NOT_FOUND' },
+        HttpStatus.NOT_FOUND,
+      );
     }
 
     return taskInfo;

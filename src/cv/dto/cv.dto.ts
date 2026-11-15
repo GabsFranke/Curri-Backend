@@ -22,11 +22,13 @@ import {
   ArrayUnique,
   IsDefined,
   Length,
+  Matches,
   MaxLength,
   ValidateBy,
   ValidateIf,
 } from 'class-validator';
 import { findUnsafeStyleValues } from '../template-safety';
+import { CV_LANGUAGE_PATTERN } from '../cv-language';
 import { Transform, Type } from 'class-transformer';
 import {
   CvStatus,
@@ -114,6 +116,17 @@ export class CvMetadataDto {
   @IsOptional()
   @IsString()
   job_post_url?: string | null;
+
+  @ApiProperty({
+    example: 'es',
+    required: false,
+    nullable: true,
+    description:
+      'Two-letter ISO 639-1 code the CV is written in; null means English',
+  })
+  @IsOptional()
+  @IsString()
+  language?: string | null;
 
   @ApiProperty({
     type: Object, // Changed from 'object' to Object
@@ -289,6 +302,16 @@ export class UpdateCvMetadataDto extends PartialType(
   @IsOptional()
   @IsBoolean()
   is_favorite?: boolean;
+
+  @ApiProperty({
+    example: 'es',
+    required: false,
+    description:
+      'Language the CV is written in, as a two-letter ISO 639-1 code. Dates and default section titles print in it',
+  })
+  @IsOptional()
+  @Matches(CV_LANGUAGE_PATTERN)
+  language?: string;
 
   @ApiProperty({
     example: 'new_template_id_uuid',

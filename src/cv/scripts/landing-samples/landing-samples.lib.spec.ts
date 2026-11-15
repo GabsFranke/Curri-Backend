@@ -1,10 +1,16 @@
-import { SAMPLE_SECTION_VISIBILITY } from '../../sample-cv/sample-cv';
+import {
+  SAMPLE_SECTION_VISIBILITY,
+  findPersona,
+} from '../../sample-cv/sample-cv';
+import { defaultSectionTitles } from '../../cv-language';
 import {
   landingChatRows,
   landingFinalCv,
   landingFrames,
   landingPhoto,
+  landingWrites,
 } from './landing-samples.lib';
+import { LANDING_LOCALE_TEXT } from './locales';
 import { LANDING_SAMPLES } from './samples';
 
 const LIST_SECTIONS = [
@@ -204,3 +210,126 @@ describe.each(LANDING_SAMPLES)('landing sample $persona', (sample) => {
     );
   });
 });
+
+describe('English tailoring', () => {
+  it('keeps the wording it had', () => {
+    const [arjun, amara] = LANDING_SAMPLES.map((sample) =>
+      landingFinalCv(sample),
+    );
+    expect(arjun.about_me.target_job_title).toBe(
+      'Senior Backend Engineer, Payments',
+    );
+    expect(arjun.experience[0].highlights?.[1]).toBe(
+      'Led the move from a shared PostgreSQL instance to per-service databases with zero downtime',
+    );
+    expect(arjun.skills.categorized?.[2].skill_list).toEqual([
+      'Kubernetes',
+      'AWS',
+      'Docker',
+      'Terraform',
+      'Prometheus',
+      'Grafana',
+    ]);
+    expect(
+      amara.skills.categorized?.map((category) => category.category_name),
+    ).toEqual([
+      'Critical Care',
+      'Monitoring & Devices',
+      'Leadership',
+      'Systems & Documentation',
+    ]);
+    expect(amara.skills.categorized?.[0].skill_list[0]).toBe(
+      'Post-cardiac surgery care',
+    );
+  });
+});
+
+describe.each(Object.keys(LANDING_LOCALE_TEXT))(
+  'landing samples in %s',
+  (locale) => {
+    describe.each(LANDING_SAMPLES)('$persona', (sample) => {
+      const text = LANDING_LOCALE_TEXT[locale][sample.persona];
+      const english = landingFinalCv(sample);
+      const final = landingFinalCv(sample, locale);
+      const persona = findPersona(sample.persona)!;
+
+      it('has a text, and a chat row text for every write', () => {
+        expect(text).toBeDefined();
+        expect(text.labels).toHaveLength(sample.writes.length);
+        expect(new Set(text.labels).size).toBe(text.labels.length);
+        expect(landingWrites(sample, locale).map((w) => w.part)).toEqual(
+          sample.writes.map((w) => w.part),
+        );
+      });
+
+      it('is the persona in the language, tailored in the same shape as the English', () => {
+        const render = final as unknown as Record<string, unknown>;
+        expect(render.cv_language).toBe(locale);
+        expect(render.section_metadata).toEqual(defaultSectionTitles(locale));
+        expect(final.about_me.full_name).toBe(persona.cv.about_me.full_name);
+        expect(final.about_me.target_job_title).toBe(text.target_job_title);
+        expect(final.summary).toBe(text.summary);
+        expect(final.summary).not.toBe(english.summary);
+        expect(final.section_visibility).toEqual(english.section_visibility);
+        expect(final.experience.map((role) => role.id)).toEqual(
+          english.experience.map((role) => role.id),
+        );
+        expect(final.experience.map((role) => role.company_name)).toEqual(
+          english.experience.map((role) => role.company_name),
+        );
+        expect(final.experience.map((role) => role.highlights?.length)).toEqual(
+          english.experience.map((role) => role.highlights?.length),
+        );
+        expect(final.education.map((item) => item.id)).toEqual(
+          english.education.map((item) => item.id),
+        );
+        expect(final.certifications.map((item) => item.id)).toEqual(
+          english.certifications.map((item) => item.id),
+        );
+      });
+
+      it('reorders the own skills of the persona like the English', () => {
+        expect(final.skills.categorized?.map((c) => c.id)).toEqual(
+          english.skills.categorized?.map((c) => c.id),
+        );
+        expect(
+          final.skills.categorized?.map((c) => c.skill_list.length),
+        ).toEqual(english.skills.categorized?.map((c) => c.skill_list.length));
+        // Technical names are the same in every language
+        final.skills.categorized?.forEach((category, index) => {
+          const names = english.skills.categorized![index].skill_list;
+          if (category.skill_list.every((skill) => names.includes(skill))) {
+            expect(category.skill_list).toEqual(names);
+          }
+        });
+      });
+
+      it('renders every frame in the language, with a chat row in the written text', () => {
+        const frames = landingFrames(sample, locale) as unknown as {
+          cv_language: string;
+        }[];
+        expect(frames).toHaveLength(sample.writes.length + 1);
+        expect(frames.every((frame) => frame.cv_language === locale)).toBe(
+          true,
+        );
+        const rows = landingChatRows(sample, locale);
+        expect(rows.map((row) => row.label)).toEqual(text.labels);
+        expect(rows.map((row) => row.tool)).toEqual(
+          landingChatRows(sample).map((row) => row.tool),
+        );
+        expect(
+          rows.every((row) => row.input.user_facing_msg === row.label),
+        ).toBe(true);
+      });
+
+      it('has no em dash', () => {
+        expect(JSON.stringify(text)).not.toContain(String.fromCharCode(8212));
+      });
+    });
+
+    it('is refused for a language with no text', () => {
+      expect(() => landingFinalCv(LANDING_SAMPLES[0], 'xx')).toThrow();
+      expect(() => landingWrites(LANDING_SAMPLES[0], 'xx')).toThrow();
+    });
+  },
+);

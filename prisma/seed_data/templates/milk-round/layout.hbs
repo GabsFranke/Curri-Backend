@@ -1,0 +1,20 @@
+<div class="cv-container milk-round">
+  {{#> section "about_me"}}{{/section}}
+  {{#if education}}
+  {{#each education as |edu|}}{{#if @first}}
+  <p class="qualification"><span class="q-main">{{#if edu.degree_name}}<strong class="q-degree">{{edu.degree_name}}</strong>{{/if}}{{#if edu.field_of_study}}<strong class="q-field">{{edu.field_of_study}}</strong>{{/if}}{{#if edu.institution_name}}<span class="q-part q-school">{{edu.institution_name}}</span>{{/if}}</span>{{#if (or edu.gpa edu.end_date)}}<span class="q-result">{{#if edu.gpa}}<span class="q-part q-grade">{{edu.gpa}}</span>{{/if}}{{#if edu.end_date}}<span class="q-part q-year">{{formatDate edu.end_date}}</span>{{/if}}</span>{{/if}}</p>
+  {{/if}}{{/each}}
+  {{/if}}
+  <main class="record">
+    {{#> section "summary"}}{{/section}}
+    {{#> section "education"}}{{/section}}
+    {{#> section "experience"}}{{/section}}
+    {{#> section "projects"}}{{/section}}
+    {{#> section "skills"}}{{/section}}
+    {{#> section "certifications"}}{{/section}}
+    {{#> section "awards"}}{{/section}}
+    {{#> section "volunteer_experience"}}{{/section}}
+    {{#> section "publications"}}{{/section}}
+    {{#> section "languages"}}{{/section}}
+  </main>
+</div>

@@ -212,6 +212,100 @@ describe('planTemplate', () => {
     },
   );
 
+  describe('translations', () => {
+    const descriptions = { es: 'Un acento verde' };
+    const personas = { es: { persona: 'maya-chen' } } as never;
+
+    it('are written on create, null as DB null', () => {
+      const created = planTemplate(
+        {
+          ...seed,
+          description_translations: descriptions,
+          sample_persona_translations: personas,
+        },
+        undefined,
+        known,
+      );
+      expect(created.create).toMatchObject({
+        description_translations: descriptions,
+        sample_persona_translations: personas,
+      });
+
+      expect(planTemplate(seed, undefined, known).create).toMatchObject({
+        description_translations: Prisma.DbNull,
+        sample_persona_translations: Prisma.DbNull,
+      });
+    });
+
+    it('treat a changed description as an other change: no new images, no emptied ones', () => {
+      const plan = planTemplate(
+        { ...seed, description_translations: descriptions },
+        rowOf(),
+        known,
+      );
+
+      expect(plan.action).toBe('update');
+      expect(plan.designChanged).toBe(false);
+      expect(plan.changed).toEqual(['description_translations']);
+      expect(plan.update).toEqual({ description_translations: descriptions });
+    });
+
+    it('treat a changed persona translation as a reason to redraw the other locales only', () => {
+      const plan = planTemplate(
+        { ...seed, sample_persona_translations: personas },
+        rowOf(),
+        known,
+      );
+
+      expect(plan.designChanged).toBe(false);
+      expect(plan.changed).toEqual(['sample_persona_translations']);
+      expect(plan.update).toEqual({
+        sample_persona_translations: personas,
+        localized_previews: Prisma.DbNull,
+      });
+    });
+
+    it('empty the other locales images with a design change too', () => {
+      const plan = planTemplate(
+        { ...seed, global_css: 'body { color: blue; }' },
+        rowOf(),
+        known,
+      );
+
+      expect(plan.update).toMatchObject({
+        preview_pages: Prisma.DbNull,
+        localized_previews: Prisma.DbNull,
+      });
+    });
+
+    it('are unchanged when the row holds the same, however jsonb orders the keys', () => {
+      const plan = planTemplate(
+        {
+          ...seed,
+          description_translations: { es: 'a', fr: 'b' },
+          sample_persona_translations: personas,
+        },
+        rowOf({
+          description_translations: { fr: 'b', es: 'a' },
+          sample_persona_translations: personas,
+        }),
+        known,
+      );
+
+      expect(plan.action).toBe('unchanged');
+    });
+
+    it('are removed by writing DB null when the seed no longer has them', () => {
+      const plan = planTemplate(
+        seed,
+        rowOf({ description_translations: descriptions }),
+        known,
+      );
+
+      expect(plan.update).toEqual({ description_translations: Prisma.DbNull });
+    });
+  });
+
   describe('sample_persona', () => {
     const persona = { persona: 'maya-chen' };
 
@@ -416,6 +510,7 @@ describe('the seed against a fake database', () => {
         preview_pages: Prisma.DbNull,
         check_report: Prisma.DbNull,
         checked_at: null,
+        localized_previews: Prisma.DbNull,
       },
     });
     expect(relationCreateMany).not.toHaveBeenCalled();
