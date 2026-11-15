@@ -1640,6 +1640,76 @@ export class TemplatesService {
    * `locale`, the card of its sample in that language, kept in
    * `localized_previews`.
    */
+  /**
+   * Stores an English card image made elsewhere (a copy of another site's), as
+   * a render's would be: a new path, saved only over the key there was, the old
+   * file removed.
+   */
+  async storeCardImage(templateId: string, image: Buffer): Promise<void> {
+    const template = await this.prisma.template.findUnique({
+      where: { id: templateId },
+      select: { id: true, auth0_user_id: true, preview_image_url: true },
+    });
+    if (!template) {
+      throw templateNotFound(templateId);
+    }
+    await this.storeCard(template, image, template.preview_image_url);
+  }
+
+  /** Uploads a card image under a new path and saves its key over `previousKey` (the locale's card for `other`). */
+  private async storeCard(
+    template: { id: string; auth0_user_id: string | null },
+    image: Buffer,
+    previousKey: string | null,
+    other?: string,
+  ): Promise<void> {
+    const templateId = template.id;
+    // A new path per generation, so a cached older image is never shown
+    const storagePath = templateImagePath(
+      template.auth0_user_id
+        ? sanitizeUserIdForStorage(template.auth0_user_id)
+        : null,
+      template.id,
+      { locale: other },
+    );
+    const uploadResult = await this.storageService.upload(
+      image,
+      storagePath,
+      TEMPLATE_IMAGE_CONTENT_TYPE,
+      { cacheControl: TEMPLATE_IMAGE_CACHE_CONTROL },
+    );
+    this.logger.log(
+      `Uploaded thumbnail for ${templateId} to ${uploadResult.path}`,
+    );
+    // Only over the key read before, so two renders cannot overwrite each other
+    const saved = other
+      ? await saveLocalizedCardKey(
+          this.prisma,
+          templateId,
+          other,
+          uploadResult.url,
+          previousKey,
+        )
+      : await saveTemplateCardKey(
+          this.prisma,
+          templateId,
+          uploadResult.url,
+          previousKey,
+        );
+    if (saved !== 'saved') {
+      // Deleted meanwhile, or another render saved first: drop this file
+      await this.deleteImageFile(template, uploadResult.url);
+      return;
+    }
+    this.logger.log(
+      `Successfully updated template ${templateId} with thumbnail URL`,
+    );
+    // The previous card is no longer referenced
+    if (previousKey && previousKey !== uploadResult.url) {
+      await this.deleteImageFile(template, previousKey);
+    }
+  }
+
   async generateAndUploadThumbnail(
     templateId: string,
     locale?: string,
@@ -1706,56 +1776,7 @@ export class TemplatesService {
 
       this.logger.log(`Generated thumbnail image for ${templateId}`);
 
-      // A new path per generation, so a cached older image is never shown
-      const storagePath = templateImagePath(
-        template.auth0_user_id
-          ? sanitizeUserIdForStorage(template.auth0_user_id)
-          : null,
-        template.id,
-        { locale: other },
-      );
-
-      // Upload to storage
-      const uploadResult = await this.storageService.upload(
-        thumbnailBuffer,
-        storagePath,
-        TEMPLATE_IMAGE_CONTENT_TYPE,
-        { cacheControl: TEMPLATE_IMAGE_CACHE_CONTROL },
-      );
-
-      this.logger.log(
-        `Uploaded thumbnail for ${templateId} to ${uploadResult.path}`,
-      );
-
-      // Only over the key read above, so two renders cannot overwrite each other
-      const saved = other
-        ? await saveLocalizedCardKey(
-            this.prisma,
-            templateId,
-            other,
-            uploadResult.url,
-            previousKey,
-          )
-        : await saveTemplateCardKey(
-            this.prisma,
-            templateId,
-            uploadResult.url,
-            previousKey,
-          );
-      if (saved !== 'saved') {
-        // Deleted meanwhile, or another render saved first: drop this file
-        await this.deleteImageFile(template, uploadResult.url);
-        return;
-      }
-
-      this.logger.log(
-        `Successfully updated template ${templateId} with thumbnail URL`,
-      );
-
-      // The previous card is no longer referenced
-      if (previousKey && previousKey !== uploadResult.url) {
-        await this.deleteImageFile(template, previousKey);
-      }
+      await this.storeCard(template, thumbnailBuffer, previousKey, other);
     } catch (error) {
       const errorMessage = `Failed to generate and upload thumbnail for template ${templateId}`;
       let errorStack: string | undefined = undefined;

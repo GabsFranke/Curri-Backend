@@ -12,7 +12,9 @@ import { TEMPLATE_IMAGE_QUEUE } from '../template-thumbnail.store';
 import { TemplatesService } from '../templates.service';
 import { ThumbnailDebounceService } from '../thumbnail-debounce.service';
 import {
+  fetchSiteImages,
   localesToRender,
+  parseCopyFromArg,
   parseLocalesArg,
   runThumbnailScript,
   ThumbnailScriptModule,
@@ -225,6 +227,81 @@ describe('runThumbnailScript', () => {
     expect(console.warn).toHaveBeenCalledWith(
       expect.stringContaining('seed key "typo"'),
     );
+  });
+});
+
+describe('parseCopyFromArg', () => {
+  it('is null without the flag, and the site without a trailing slash with it', () => {
+    expect(parseCopyFromArg(['--locales', 'en'])).toBeNull();
+    expect(parseCopyFromArg(['--copy-from', 'https://curri-ai.com/'])).toBe(
+      'https://curri-ai.com',
+    );
+  });
+
+  it.each([
+    [['--copy-from']],
+    [['--copy-from', '--force']],
+    [['--copy-from', 'curri-ai.com']],
+  ])('throws on %j', (argv) => {
+    expect(() => parseCopyFromArg(argv)).toThrow(/--copy-from/);
+  });
+});
+
+describe('fetchSiteImages', () => {
+  const webp = (fill: number) =>
+    Buffer.concat([
+      Buffer.from('RIFF'),
+      Buffer.alloc(4),
+      Buffer.from('WEBP'),
+      Buffer.alloc(16, fill),
+    ]);
+  /** A site that serves the given files of the template's public image folder, 404 for the rest. */
+  const site = (files: Record<string, Buffer>) => {
+    const asked: string[] = [];
+    const fetchImpl = async (url: string) => {
+      asked.push(url);
+      const file = url.split('/').pop() as string;
+      return files[file]
+        ? new Response(new Uint8Array(files[file]), { status: 200 })
+        : new Response('', { status: 404 });
+    };
+    return { asked, fetchImpl };
+  };
+
+  it('takes the card and the pages there are, from the public image path', async () => {
+    const { asked, fetchImpl } = site({
+      'card.webp': webp(1),
+      'page-1.webp': webp(2),
+    });
+
+    const images = await fetchSiteImages(
+      'https://curri-ai.com',
+      'titre',
+      fetchImpl,
+    );
+
+    expect(images).toEqual({ card: webp(1), pages: [webp(2)] });
+    expect(asked[0]).toBe(
+      'https://curri-ai.com/features/professional-templates/images/titre/card.webp',
+    );
+  });
+
+  it('is null without a card or a page, for a file that is no WebP, and when the site cannot be reached', async () => {
+    const noCard = site({ 'page-1.webp': webp(2) }).fetchImpl;
+    const noPage = site({ 'card.webp': webp(1) }).fetchImpl;
+    const html = site({
+      'card.webp': Buffer.from('<html>not an image</html>'),
+      'page-1.webp': webp(2),
+    }).fetchImpl;
+    const down = (async () => {
+      throw new Error('offline');
+    }) as unknown as typeof fetch;
+
+    for (const fetchImpl of [noCard, noPage, html, down]) {
+      await expect(
+        fetchSiteImages('https://curri-ai.com', 'titre', fetchImpl),
+      ).resolves.toBeNull();
+    }
   });
 });
 

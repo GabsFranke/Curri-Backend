@@ -11,7 +11,10 @@ import { CvService } from '../cv.service';
 import { HandlebarsService } from '../handlebars.service';
 import { PdfGenerationService } from '../pdf-generation.service';
 import { TemplateRepository } from '../repositories/template.repository';
-import { localizedPreviewOf } from '../template-thumbnail.store';
+import {
+  localizedPreviewOf,
+  TEMPLATE_PAGE_IMAGE_COUNT,
+} from '../template-thumbnail.store';
 import { translationOf } from '../template-locale';
 import { SceneBakeService } from '../scene-bake.service';
 import { StyleGenerationService } from '../style-generation.service';
@@ -74,7 +77,11 @@ export class ThumbnailScriptModule {}
  *                                            # Only those of the translated languages (all five
  *                                            # without the flag); English is drawn either way
  *   npm run generate:thumbnails -- --locales en
- *                                            # English only (the agents' sandboxes)
+ *                                            # English only
+ *   npm run generate:thumbnails -- --locales en --copy-from https://curri-ai.com
+ *                                            # A seeded template's missing English images are
+ *                                            # copied from that site's public template pages when
+ *                                            # it has them, and drawn otherwise (the agents' sandboxes)
  *
  * CVs keep their own thumbnail, so run the --cvs mode after redesigning templates.
  * It changes nothing else on a CV, updated_at included.
@@ -190,6 +197,63 @@ export function parseLocalesArg(argv: string[]): string[] {
   return locales.filter((locale) => locale !== 'en');
 }
 
+/** The site `--copy-from <url>` names (http or https, no trailing slash), or null without the flag. */
+export function parseCopyFromArg(argv: string[]): string | null {
+  const index = argv.indexOf('--copy-from');
+  if (index === -1) return null;
+  const value = argv[index + 1];
+  if (!value || !/^https?:\/\/[^/\s]+/.test(value)) {
+    throw new Error(
+      '--copy-from needs a site, for example https://curri-ai.com',
+    );
+  }
+  return value.replace(/\/+$/, '');
+}
+
+const MAX_COPIED_IMAGE_BYTES = 2 * 1024 * 1024;
+const isWebp = (bytes: Buffer) =>
+  bytes.length > 12 &&
+  bytes.subarray(0, 4).toString('latin1') === 'RIFF' &&
+  bytes.subarray(8, 12).toString('latin1') === 'WEBP';
+
+/**
+ * A seeded template's English card and page images as `site` serves them on its
+ * public template pages (`/features/professional-templates/images/<key>/card.webp`,
+ * `page-1.webp`, ...), or null when the site has no card for that key. Only WebP
+ * files of a sane size count.
+ */
+export async function fetchSiteImages(
+  site: string,
+  seedKey: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ card: Buffer; pages: Buffer[] } | null> {
+  const base = `${site}/features/professional-templates/images/${encodeURIComponent(seedKey)}`;
+  const get = async (file: string): Promise<Buffer | null> => {
+    try {
+      const res = await fetchImpl(`${base}/${file}`);
+      if (!res.ok) return null;
+      const bytes = Buffer.from(await res.arrayBuffer());
+      return bytes.length <= MAX_COPIED_IMAGE_BYTES && isWebp(bytes)
+        ? bytes
+        : null;
+    } catch {
+      return null;
+    }
+  };
+  // All at once: each goes through the site and a redirect to storage
+  const [card, ...found] = await Promise.all([
+    get('card.webp'),
+    ...Array.from({ length: TEMPLATE_PAGE_IMAGE_COUNT }, (_, i) =>
+      get(`page-${i + 1}.webp`),
+    ),
+  ]);
+  if (!card) return null;
+  // The pages up to the first one missing
+  const missing = found.indexOf(null);
+  const pages = (missing === -1 ? found : found.slice(0, missing)) as Buffer[];
+  return pages.length > 0 ? { card, pages } : null;
+}
+
 /**
  * Which of the asked locales to draw for a template: those it has a
  * translation in (a description or a persona) and, unless forcing, no card
@@ -230,6 +294,7 @@ async function generateAllThumbnails(): Promise<number> {
   // Check for --force flag
   const forceRegenerate = process.argv.includes('--force');
   const locales = parseLocalesArg(process.argv);
+  const copyFrom = parseCopyFromArg(process.argv);
 
   try {
     if (forceRegenerate) {
@@ -247,6 +312,7 @@ async function generateAllThumbnails(): Promise<number> {
       select: {
         id: true,
         name: true,
+        seed_key: true,
         preview_image_url: true,
         preview_pages: true,
         description_translations: true,
@@ -278,7 +344,20 @@ async function generateAllThumbnails(): Promise<number> {
           continue;
         }
 
-        if (!hasEnglish) {
+        // A seeded template's English images copied from the site that already has them
+        const copied =
+          !hasEnglish && copyFrom && template.seed_key
+            ? await fetchSiteImages(copyFrom, template.seed_key)
+            : null;
+        if (copied) {
+          await templatesService.storeCardImage(template.id, copied.card);
+          await templatesService.storePageImages(
+            template.id,
+            copied.pages,
+            await templatesService.readPageImageKeys(template.id),
+          );
+          log.info(`📥 Copied the images of ${template.name} from ${copyFrom}`);
+        } else if (!hasEnglish) {
           const action = template.preview_image_url
             ? 'Regenerating'
             : 'Generating';
@@ -306,8 +385,8 @@ async function generateAllThumbnails(): Promise<number> {
         }
         successCount++;
 
-        // Add a small delay to avoid overwhelming the system
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        // A small delay after drawing, to avoid overwhelming the system; a copy draws nothing
+        if (!copied) await new Promise((resolve) => setTimeout(resolve, 1000));
       } catch (error) {
         log.error(
           `❌ Failed to generate thumbnail for ${template.name} (${template.id}): ${error instanceof Error ? error.message : 'Unknown error'}`,
