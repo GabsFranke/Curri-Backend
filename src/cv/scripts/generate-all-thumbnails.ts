@@ -73,6 +73,8 @@ export class ThumbnailScriptModule {}
  *   npm run generate:thumbnails -- --locales es,de
  *                                            # Only those of the translated languages (all five
  *                                            # without the flag); English is drawn either way
+ *   npm run generate:thumbnails -- --locales en
+ *                                            # English only (the agents' sandboxes)
  *
  * CVs keep their own thumbnail, so run the --cvs mode after redesigning templates.
  * It changes nothing else on a CV, updated_at included.
@@ -163,28 +165,29 @@ async function regenerateAllCvThumbnails(): Promise<number> {
 }
 
 /**
- * The languages `--locales a,b` names: site languages other than English
- * (all of them without the flag). Anything else throws, so a typo does not
- * pass for "no languages".
+ * The translated languages to draw: those `--locales a,b` names (all of them
+ * without the flag). English is always drawn, so `--locales en` is English
+ * only. Anything but site languages throws, so a typo does not pass for "no
+ * languages".
  */
 export function parseLocalesArg(argv: string[]): string[] {
-  const allowed = SITE_LANGUAGES.filter((language) => language !== 'en');
+  const translated = SITE_LANGUAGES.filter((language) => language !== 'en');
   const index = argv.indexOf('--locales');
-  if (index === -1) return [...allowed];
+  if (index === -1) return [...translated];
   const value = argv[index + 1];
   if (!value || value.startsWith('--')) {
     throw new Error('--locales needs languages, for example es,pt,fr,de,it');
   }
   const locales = [...new Set(value.split(',').map((l) => l.trim()))];
   const unknown = locales.filter(
-    (locale) => !(allowed as readonly string[]).includes(locale),
+    (locale) => !(SITE_LANGUAGES as readonly string[]).includes(locale),
   );
   if (unknown.length > 0) {
     throw new Error(
-      `--locales: ${unknown.join(', ')} is not one of ${allowed.join(', ')}`,
+      `--locales: ${unknown.join(', ')} is not one of ${SITE_LANGUAGES.join(', ')}`,
     );
   }
-  return locales;
+  return locales.filter((locale) => locale !== 'en');
 }
 
 /**

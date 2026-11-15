@@ -248,10 +248,14 @@ describe('parseLocalesArg', () => {
     expect(parseLocalesArg(['--force', '--locales', 'it'])).toEqual(['it']);
   });
 
+  it('draws English only for en, which it always draws', () => {
+    expect(parseLocalesArg(['--locales', 'en'])).toEqual([]);
+    expect(parseLocalesArg(['--locales', 'en,de'])).toEqual(['de']);
+  });
+
   it.each([
     [['--locales']],
     [['--locales', '--force']],
-    [['--locales', 'en']],
     [['--locales', 'es,xx']],
     [['--locales', 'ES']],
     [['--locales', '']],
