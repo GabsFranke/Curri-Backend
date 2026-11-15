@@ -63,16 +63,16 @@ export class ThumbnailScriptModule {}
  * Script to generate thumbnails for all existing templates
  *
  * Usage:
- *   npm run generate:thumbnails              # Generate only for templates without a card image or page images
- *   npm run regenerate:thumbnails            # Regenerate all thumbnails (force)
+ *   npm run generate:thumbnails              # Only what is missing: a template's card and page images in English,
+ *                                            # and in each site language it has a translation in (a
+ *                                            # description or a persona) but no images in yet
+ *   npm run regenerate:thumbnails            # Redraw every template's images, in every language (force)
  *   npm run regenerate:cv-thumbnails         # Regenerate the thumbnail of every CV
  *   npm run regenerate:cv-thumbnails -- --template-seed-key <key>
  *                                            # Only the CVs made on that seeded template
- *   npm run generate:thumbnails -- --locales es,pt,fr,de,it
- *                                            # Also the card and page images in those languages,
- *                                            # for the templates that have a translation (a
- *                                            # description or a persona) in them; with --force
- *                                            # redraws the ones that exist too
+ *   npm run generate:thumbnails -- --locales es,de
+ *                                            # Only those of the translated languages (all five
+ *                                            # without the flag); English is drawn either way
  *
  * CVs keep their own thumbnail, so run the --cvs mode after redesigning templates.
  * It changes nothing else on a CV, updated_at included.
@@ -164,18 +164,18 @@ async function regenerateAllCvThumbnails(): Promise<number> {
 
 /**
  * The languages `--locales a,b` names: site languages other than English
- * (nothing without the flag). Anything else throws, so a typo does not pass
- * for "no languages".
+ * (all of them without the flag). Anything else throws, so a typo does not
+ * pass for "no languages".
  */
 export function parseLocalesArg(argv: string[]): string[] {
+  const allowed = SITE_LANGUAGES.filter((language) => language !== 'en');
   const index = argv.indexOf('--locales');
-  if (index === -1) return [];
+  if (index === -1) return [...allowed];
   const value = argv[index + 1];
   if (!value || value.startsWith('--')) {
     throw new Error('--locales needs languages, for example es,pt,fr,de,it');
   }
   const locales = [...new Set(value.split(',').map((l) => l.trim()))];
-  const allowed = SITE_LANGUAGES.filter((language) => language !== 'en');
   const unknown = locales.filter(
     (locale) => !(allowed as readonly string[]).includes(locale),
   );

@@ -229,8 +229,14 @@ describe('runThumbnailScript', () => {
 });
 
 describe('parseLocalesArg', () => {
-  it('is none without the flag', () => {
-    expect(parseLocalesArg(['--force'])).toEqual([]);
+  it('is every site language but English without the flag', () => {
+    expect(parseLocalesArg(['--force'])).toEqual([
+      'es',
+      'pt',
+      'fr',
+      'de',
+      'it',
+    ]);
   });
 
   it('reads the comma separated site languages, once each', () => {
