@@ -1,0 +1,265 @@
+{
+  "description": "Um currículo simples e seguro para ATS para contadores públicos, auditores e profissionais de finanças na África do Sul: uma coluna em Fira Sans, formação logo depois do perfil, cada seção abrindo em uma aba de pasta de arquivo e as conquistas marcadas com um pequeno visto vermelho de auditoria.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Thandiwe Mokoena",
+        "target_job_title": "Gerente Financeira, CA(SA)",
+        "email": "thandiwe.mokoena@email.com",
+        "phone": "+27 82 555 0147",
+        "address": "Sandton, Johannesburg",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/thandiwe-mokoena-casa"
+          }
+        ]
+      },
+      "summary": "Contadora pública certificada (CA(SA)) com nove anos em auditoria e finanças corporativas, os últimos cinco em varejo listado em bolsa e serviços de mineração. Conduz o reporte mensal e anual conforme as IFRS de um grupo com faturamento de R4,2 bi, lidera uma equipe de onze pessoas e é a líder de finanças na migração do grupo para o SAP S/4HANA. Conhecida por dossiês de auditoria limpos, projeções honestas e por formar contadores juniores até que se tornem revisores.",
+      "experience": [
+        {
+          "job_title": "Gerente Financeira",
+          "company_name": "Karoo Lane Retail Holdings",
+          "location": "Johannesburg",
+          "start_date": "2022-04",
+          "end_date": "present",
+          "description": "Responsável pelo reporte financeiro, pelo orçamento e pelos controles do grupo, uma varejista de artigos para o lar e vestuário listada na JSE, com 186 lojas na África do Sul, na Namíbia e em Botsuana; equipe de 11 pessoas.",
+          "highlights": [
+            "Reduziu o fechamento mensal de 9 para 5 dias úteis ao levar as conciliações para um calendário compartilhado e automatizar o batimento entre empresas do grupo.",
+            "Obteve três pareceres de auditoria sem ressalvas e sem pontos repetidos na carta de recomendações, contra sete pontos em 2021.",
+            "Reconstruiu a projeção contínua para que as variações por loja cheguem aos gerentes regionais até 48 horas após o fechamento.",
+            "Liderou a remensuração de arrendamentos pela IFRS 16 de 140 contratos de lojas após as renegociações de aluguel de 2023.",
+            "Apresentou os pacotes trimestrais de resultados ao comitê de auditoria e riscos e respondeu aos questionamentos dos revisores da JSE sobre o relatório anual de 2023.",
+            "Orientou duas contadoras durante o estágio supervisionado da SAICA até a qualificação, ambas aprovadas no APC na primeira tentativa."
+          ]
+        },
+        {
+          "job_title": "Contadora Financeira Sênior",
+          "company_name": "Highveld Drilling Services",
+          "location": "Midrand",
+          "start_date": "2019-08",
+          "end_date": "2022-03",
+          "description": "Preparou as demonstrações societárias e gerenciais das subsidiárias sul-africana e zambiana de uma empreiteira de mineração; reportava ao Controller Financeiro do Grupo.",
+          "highlights": [
+            "Preparou as demonstrações financeiras anuais em IFRS de quatro entidades e geriu o relacionamento com a auditoria externa.",
+            "Implantou a etiquetagem do ativo imobilizado e as revisões de impairment de uma frota de perfuração de R1,1 bi, encerrando um apontamento recorrente da auditoria.",
+            "Reduziu o prazo de restituição do IVA junto à SARS de 14 para 5 semanas ao corrigir a documentação de créditos de imposto.",
+            "Criou uma projeção mensal de caixa da subsidiária zambiana que ficou dentro de 4% do realizado ao longo de 18 meses.",
+            "Documentou a política de reconhecimento de receita do grupo para contratos de perfuração conforme a IFRS 15."
+          ]
+        },
+        {
+          "job_title": "Auditora Sênior",
+          "company_name": "Mabena Nkosi Inc.",
+          "location": "Johannesburg",
+          "start_date": "2017-01",
+          "end_date": "2019-07",
+          "description": "Conduziu o trabalho de campo de auditoria de clientes listados e privados dos setores de varejo, indústria e imobiliário, após concluir o estágio supervisionado da SAICA na firma.",
+          "highlights": [
+            "Gerenciou equipes de até seis trainees em trabalhos com honorários de até R3,5 mi.",
+            "Revisou papéis de trabalho dos ciclos de receita, estoques e arrendamentos e redigiu cartas de recomendações para os comitês de auditoria dos clientes.",
+            "Liderou a auditoria do primeiro ano de um fundo imobiliário com 42 edifícios, incluindo testes de avaliação com os especialistas da firma.",
+            "Conduziu as sessões de integração dos trainees sobre o Caseware e a abordagem de amostragem da firma."
+          ]
+        },
+        {
+          "job_title": "Contadora Trainee (Estágio Supervisionado SAICA)",
+          "company_name": "Mabena Nkosi Inc.",
+          "location": "Johannesburg",
+          "start_date": "2014-01",
+          "end_date": "2016-12",
+          "description": "Concluiu um contrato de formação de três anos da SAICA em auditoria externa, passando por clientes de varejo, imobiliário e setor público.",
+          "highlights": [
+            "Eleita a melhor trainee da turma de 2016 pela qualidade técnica dos papéis de trabalho.",
+            "Testou contagens de estoque e corte de operações em 30 unidades de varejo e distribuição."
+          ]
+        },
+        {
+          "job_title": "Monitora de Contabilidade Financeira",
+          "company_name": "University of Pretoria",
+          "location": "Pretoria",
+          "start_date": "2011-02",
+          "end_date": "2012-11",
+          "description": "Deu monitoria semanal a turmas de 25 alunos do segundo ano de Contabilidade Financeira durante a graduação.",
+          "highlights": [
+            "Conduziu oficinas de revisão para provas com mais de 200 alunos a cada semestre."
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of Johannesburg",
+          "degree_name": "Diploma de Pós-graduação em Contabilidade (CTA)",
+          "field_of_study": "Contabilidade",
+          "start_date": "2013-01",
+          "end_date": "2013-11",
+          "gpa": "Aprovada com distinção em Tributação",
+          "description": "Programa credenciado pela SAICA em reporte financeiro, auditoria, tributação e contabilidade gerencial, de preparação para o Initial Test of Competence."
+        },
+        {
+          "institution_name": "University of Pretoria",
+          "degree_name": "Bacharelado em Comércio (BCom)",
+          "field_of_study": "Ciências Contábeis",
+          "start_date": "2010",
+          "end_date": "2012",
+          "gpa": "Cum laude",
+          "description": "Ênfases em Contabilidade Financeira, Auditoria e Tributação."
+        },
+        {
+          "institution_name": "Pretoria High School for Girls",
+          "degree_name": "National Senior Certificate (ensino médio)",
+          "field_of_study": "Matemática, Contabilidade, Ciências Físicas",
+          "start_date": "2005",
+          "end_date": "2009",
+          "gpa": "Seis distinções",
+          "description": ""
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Migração financeira para o SAP S/4HANA",
+          "role": "Líder de finanças",
+          "start_date": "2024-02",
+          "end_date": "present",
+          "description": "Líder de finanças na migração do razão geral, do ativo imobilizado e da consolidação do grupo do SAP ECC para o S/4HANA.",
+          "technologies_used": [
+            "SAP S/4HANA",
+            "SAP Group Reporting",
+            "Power BI"
+          ],
+          "highlights": [
+            "Escreveu o mapeamento do novo plano de contas e aprovou três migrações de teste sem saldos não conciliados."
+          ]
+        },
+        {
+          "project_name": "Revisão do capital de giro",
+          "role": "Responsável pelo projeto",
+          "start_date": "2021-02",
+          "end_date": "2021-09",
+          "description": "Revisou os prazos de recebimento e os estoques dos almoxarifados de peças da frota de perfuração.",
+          "technologies_used": [
+            "Excel",
+            "Caseware"
+          ],
+          "highlights": [
+            "Liberou R68 mi em caixa ao reduzir peças de baixo giro e apertar os prazos de pagamento dos clientes."
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Reporte em IFRS, interlocução com a auditoria e liderança de equipes de finanças em empresas listadas.",
+        "categorized": [
+          {
+            "category_name": "Reporte",
+            "skill_list": [
+              "IFRS",
+              "Arrendamentos IFRS 16",
+              "Consolidações",
+              "Reporte à JSE",
+              "Orçamento e projeções"
+            ]
+          },
+          {
+            "category_name": "Controles e tributos",
+            "skill_list": [
+              "Controles internos",
+              "Interlocução com a auditoria externa",
+              "IVA e declarações à SARS",
+              "Governança King IV"
+            ]
+          },
+          {
+            "category_name": "Sistemas",
+            "skill_list": [
+              "SAP S/4HANA",
+              "Sage 300",
+              "Caseware",
+              "Power BI",
+              "Excel avançado"
+            ]
+          },
+          {
+            "category_name": "Liderança",
+            "skill_list": [
+              "Equipe de 11",
+              "Orientação de trainees",
+              "Reporte ao comitê de auditoria",
+              "Gestão de stakeholders"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Contadora Pública Certificada CA(SA)",
+          "issuing_organization": "SAICA",
+          "credential_id": "Nº de membro 20175541",
+          "credential_url": "",
+          "date_obtained": "2017-03"
+        },
+        {
+          "name": "Assessment of Professional Competence (APC)",
+          "issuing_organization": "SAICA",
+          "date_obtained": "2016-11"
+        },
+        {
+          "name": "Initial Test of Competence (ITC), primeira tentativa",
+          "issuing_organization": "SAICA",
+          "date_obtained": "2014-06"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Equipe de Finanças do Ano",
+          "awarding_body": "Karoo Lane Retail Holdings",
+          "date_awarded": "2024",
+          "description": "Prêmio do grupo pelo fechamento mais rápido e pela auditoria limpa de 2024."
+        },
+        {
+          "name": "Melhor Trainee, turma de 2016",
+          "awarding_body": "Mabena Nkosi Inc.",
+          "date_awarded": "2016"
+        }
+      ],
+      "publications": [
+        {
+          "title": "IFRS 16 após a renegociação dos aluguéis: notas de uma equipe de finanças do varejo",
+          "publisher_or_conference": "Fórum de Comércio e Indústria da SAICA Gauteng",
+          "publication_date": "2024-08",
+          "description": "Palestra sobre a remensuração de uma grande carteira de arrendamentos de lojas após renegociações."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Thuthuka Bursary Fund",
+          "role": "Mentora",
+          "cause": "Educação",
+          "start_date": "2018",
+          "end_date": "present",
+          "description": "Oriento duas estudantes de contabilidade do primeiro ano por ano ao longo dos estudos e das candidaturas ao estágio supervisionado.",
+          "highlights": [
+            "Cinco mentoradas já assinaram contratos de formação da SAICA."
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglês",
+          "proficiency": "Fluente"
+        },
+        {
+          "language_name": "isiZulu",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Sesotho",
+          "proficiency": "Fluente"
+        },
+        {
+          "language_name": "Africâner",
+          "proficiency": "Conversação"
+        }
+      ]
+    }
+  }
+}

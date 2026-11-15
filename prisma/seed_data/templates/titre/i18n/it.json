@@ -1,0 +1,242 @@
+{
+  "description": "Per professionisti con esperienza e manager che si candidano in Francia. Il lavoro che vuoi è il titolo della pagina, in grande con un serif, sotto un piccolo blocco con nome e foto, seguito dalla tua accroche (la breve presentazione all'uso francese) e da una chiara colonna unica.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Camille Laurent",
+        "target_job_title": "Responsabile del controllo finanziario",
+        "email": "camille.laurent@email.com",
+        "phone": "+33 6 42 18 73 05",
+        "address": "Lyon, France",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/camille-laurent-fc"
+          }
+        ]
+      },
+      "summary": "Controller finanziario con 13 anni nei gruppi industriali attorno a Lione, oggi alla guida del controllo di gestione di un produttore da 2.400 persone con otto stabilimenti. Costruisco budget che i responsabili di produzione usano davvero, chiudo il mese in quattro giorni e traduco i fattori di costo in decisioni per i comitati di stabilimento e di direzione.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Controller finanziario di gruppo",
+          "company_name": "Valtera Industries",
+          "location": "Lyon, France",
+          "start_date": "2020-09",
+          "end_date": "Present",
+          "description": "Guido un team di sette controller che copre otto stabilimenti in Francia, Spagna e Polonia, con un fatturato di 610 milioni di euro. Rispondo al CFO di gruppo e siedo nel comitato di indirizzo delle operations.",
+          "highlights": [
+            "Ho ridotto la chiusura mensile da nove giorni lavorativi a quattro riprogettando il calendario dei report e le riconciliazioni degli stabilimenti",
+            "Ho ricostruito il processo di budget annuale e di piano triennale, oggi gestito dai direttori di stabilimento con un modello condiviso dei fattori di costo",
+            "Ho guidato lo studio del cost-to-serve che ha rivisto i prezzi di 140 clienti chiave e alzato il margine lordo di 1,8 punti",
+            "Ho introdotto previsioni a rotazione per il capitale circolante, liberando 18 milioni di euro di liquidità nel primo anno",
+            "Presento ogni mese risultati e previsioni al comitato esecutivo e al comitato di audit"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Controller di stabilimento",
+          "company_name": "Valtera Industries",
+          "location": "Villefranche-sur-Saône, France",
+          "start_date": "2017-03",
+          "end_date": "2020-08",
+          "description": "Partner finanziario del direttore dello stabilimento più grande del gruppo: 520 dipendenti e 160 milioni di euro di produzione.",
+          "highlights": [
+            "Ho introdotto i costi standard per famiglia di prodotto e un report settimanale sugli scarti, con un risparmio di 2,3 milioni di euro in due anni",
+            "Ho costruito il business case per una linea di presse da 14 milioni di euro, approvata e realizzata nel budget",
+            "Ho gestito l'inventario annuale dello stabilimento e l'ho trasformato in inventario ciclico, eliminando due giorni di fermo produzione",
+            "Ho fatto da coach a due controller junior che oggi guidano la finanza di altri siti"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Controller di gestione",
+          "company_name": "Lumen Pharma Services",
+          "location": "Lyon, France",
+          "start_date": "2014-01",
+          "end_date": "2017-02",
+          "description": "Controller della divisione di produzione conto terzi di un gruppo di servizi farmaceutici.",
+          "highlights": [
+            "Responsabile di report mensili, previsioni e analisi degli scostamenti per tre unità produttive",
+            "Ho impostato il controllo per commessa dei lotti dei clienti, che ha fatto emergere quattro contratti in perdita poi rinegoziati",
+            "Ho costruito la prima dashboard dei margini in Power BI della divisione, usata ogni settimana da vendite e operations",
+            "Ho preparato in inglese il pacchetto di report mensile della divisione per il gruppo"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Revisore senior",
+          "company_name": "Mazelier & Associés",
+          "location": "Lyon, France",
+          "start_date": "2011-09",
+          "end_date": "2013-12",
+          "description": "Revisioni legali di clienti industriali e della distribuzione secondo i principi contabili francesi e gli IFRS.",
+          "highlights": [
+            "Ho guidato squadre sul campo da tre a cinque persone in revisioni di gruppi con ricavi fino a 400 milioni di euro",
+            "Ho verificato la valutazione delle rimanenze e il riconoscimento dei ricavi per clienti manifatturieri"
+          ]
+        },
+        {
+          "id": "exp-5",
+          "job_title": "Assistente revisore (stage)",
+          "company_name": "Mazelier & Associés",
+          "location": "Lyon, France",
+          "start_date": "2011-01",
+          "end_date": "2011-06",
+          "description": "Stage dell'ultimo anno nel team di revisione industriale, trasformato in un'offerta a tempo indeterminato.",
+          "highlights": [
+            "Ho testato i cicli di magazzino e immobilizzazioni in sei revisioni di aziende manifatturiere di medie dimensioni"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "emlyon business school",
+          "degree_name": "Master in Management (Grande École)",
+          "field_of_study": "Finanza e controllo",
+          "start_date": "2008-09",
+          "end_date": "2011-06",
+          "description": "Indirizzo in finanza aziendale e controllo di gestione. Semestre di scambio all'Università di Mannheim. Tesi sull'activity-based costing nella produzione conto terzi."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Lycée du Parc",
+          "degree_name": "Classe préparatoire ECS",
+          "field_of_study": "Economia e matematica",
+          "start_date": "2006-09",
+          "end_date": "2008-06",
+          "description": "Corso preparatorio biennale per i concorsi di ammissione alle scuole di commercio."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Introduzione di SAP S/4HANA Finance nel gruppo",
+          "role": "Responsabile finanza, area controlling",
+          "start_date": "2022-01",
+          "end_date": "2023-06",
+          "description": "Ho progettato il modello di controlling, la struttura dei centri di costo e il costo di prodotto per otto stabilimenti che passavano a un'unica istanza SAP.",
+          "technologies_used": [
+            "SAP S/4HANA CO",
+            "Power BI"
+          ],
+          "highlights": [
+            "Go-live in due fasi senza ritardi nella chiusura di fine mese"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Controller che lavora vicino agli stabilimenti: mi piace un modello di costo che chi lavora in reparto riconosce come vero.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Controllo e pianificazione",
+            "skill_list": [
+              "Budget e previsioni",
+              "Costi standard e di prodotto",
+              "Analisi del cost-to-serve",
+              "Business case per investimenti",
+              "IFRS e principi contabili francesi"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Strumenti",
+            "skill_list": [
+              "SAP S/4HANA (CO, FI)",
+              "Power BI",
+              "Excel e VBA",
+              "Anaplan"
+            ]
+          },
+          {
+            "id": "skill-cat-5",
+            "category_name": "Settori",
+            "skill_list": [
+              "Industria automobilistica e manifatturiera",
+              "Produzione farmaceutica conto terzi",
+              "Gruppi multisito (Francia, Spagna, Polonia)"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Leadership",
+            "skill_list": [
+              "Gestione del team (7)",
+              "Report per la direzione",
+              "Gestione del cambiamento"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Altro",
+            "skill_list": [
+              "Patente B"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Diplôme Supérieur de Comptabilité et de Gestion (DSCG)",
+          "issuing_organization": "Ministère de l'Enseignement supérieur",
+          "date_obtained": "2014"
+        },
+        {
+          "id": "cert-2",
+          "name": "Lean Six Sigma Green Belt",
+          "issuing_organization": "AFNOR Compétences",
+          "date_obtained": "2018"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Premio all'eccellenza finanziaria di gruppo",
+          "awarding_body": "Valtera Industries",
+          "date_awarded": "2023",
+          "description": "Per l'introduzione di SAP nella finanza e la chiusura mensile più rapida."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Budget che i direttori di stabilimento sentono propri",
+          "publisher_or_conference": "Convegno DFCG Rhône-Alpes",
+          "publication_date": "2024",
+          "description": "Intervento sul budget basato sui fattori di costo nella produzione multisito."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Banque Alimentaire du Rhône",
+          "role": "Tesoriere volontario",
+          "cause": "Aiuti alimentari",
+          "start_date": "2019-01",
+          "end_date": "Present",
+          "description": "Tengo la contabilità e preparo il budget annuale di un banco alimentare che serve 120 associazioni partner."
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Francese",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Inglese",
+          "proficiency": "Fluente (C1), lingua di lavoro quotidiana"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Tedesco",
+          "proficiency": "Intermedio (B1)"
+        }
+      ]
+    }
+  }
+}

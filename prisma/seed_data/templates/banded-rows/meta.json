@@ -1,0 +1,11 @@
+{
+  "name": "Banded Rows",
+  "description": "For finance, accounting and operations specialists in Poland's shared services and business centres: one column of full-width sections that alternate pale green and white like a spreadsheet's banded rows, with a photo beside the name and languages close to the top.",
+  "styleIds": [
+    "modern",
+    "corporate",
+    "professional",
+    "photo",
+    "clean"
+  ]
+}

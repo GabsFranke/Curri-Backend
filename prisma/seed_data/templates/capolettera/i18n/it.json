@@ -1,0 +1,271 @@
+{
+  "description": "Per professionisti del marketing e della comunicazione in Italia. Una pagina calma a colonna singola con un piccolo ritratto, dove il nome e ogni titolo di sezione si aprono con una grande iniziale serif color terracotta che sporge nel margine sinistro.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Chiara Lombardi",
+        "target_job_title": "Responsabile Brand e Comunicazione",
+        "email": "chiara.lombardi@email.com",
+        "phone": "+39 347 512 0896",
+        "address": "Milan, Italy",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/chiara-lombardi-mkt"
+          },
+          {
+            "key": "Portfolio",
+            "value": "https://chiaralombardi.it"
+          }
+        ]
+      },
+      "summary": "Responsabile brand e comunicazione con 11 anni in marchi alimentari, di design e di largo consumo a Milano. Guido le campagne dal brief allo scaffale, gestisco i rapporti con agenzie e stampa e misuro che cosa ottiene davvero ogni euro di media. Fluente in italiano e inglese, a mio agio con il francese, e più felice quando una buona idea fa muovere anche la linea delle vendite.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Responsabile Brand e Comunicazione",
+          "company_name": "Pastificio Valtorta",
+          "location": "Milan, Italy",
+          "start_date": "2021-04-01",
+          "end_date": "Present",
+          "description": "Guido brand, PR e digitale di un marchio familiare di pasta e sughi venduto in 22 paesi, con un team di quattro persone e due agenzie.",
+          "highlights": [
+            "Ho rilanciato identità e packaging su 140 prodotti, portando la quota di mercato italiana dal 6,1% al 7,4% in due anni",
+            "Ho costruito un piano always-on di social e influencer che ha portato Instagram da 38.000 a 210.000 follower",
+            "Ho spostato il 30% del budget media dalla carta stampata al digitale misurato, riducendo di un quinto il costo per vendita",
+            "Ho ottenuto copertura nazionale in TV e stampa per il centenario del marchio, per un valore stimato di 1,2 milioni di euro in media value"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Specialista Marketing Senior",
+          "company_name": "Luce Nova Design",
+          "location": "Milan, Italy",
+          "start_date": "2017-02-06",
+          "end_date": "2021-03-26",
+          "description": "Ho gestito il marketing trade e consumer di un'azienda di lighting design che vende ad architetti, showroom e online.",
+          "highlights": [
+            "Ho pianificato per quattro anni la presenza dell'azienda al Salone del Mobile, con 3.800 contatti qualificati nel 2019",
+            "Ho lanciato l'e-commerce con il team digitale, raggiungendo 2,4 milioni di euro di vendite nel secondo anno",
+            "Ho scritto e prodotto il catalogo annuale in quattro lingue con 60 servizi fotografici"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Account Executive",
+          "company_name": "Studio Ricci Comunicazione",
+          "location": "Milan, Italy",
+          "start_date": "2014-09-15",
+          "end_date": "2017-01-27",
+          "description": "Ho seguito il lavoro quotidiano di sei clienti consumer e retail in un'agenzia di comunicazione da 40 persone.",
+          "highlights": [
+            "Ho coordinato lanci stampa ed eventi per clienti di food, beauty e casa",
+            "Ho mantenuto un portafoglio clienti da 900.000 € l'anno, con tutti i clienti rinnovati",
+            "Ho presentato e vinto due nuovi clienti retail, che insieme valgono 260.000 € l'anno"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Stagista Marketing",
+          "company_name": "Bottega Fiorentina Home",
+          "location": "Florence, Italy",
+          "start_date": "2013-03-04",
+          "end_date": "2013-08-30",
+          "description": "Stage curricolare di sei mesi nel team marketing di un marchio di articoli per la casa con 30 negozi.",
+          "highlights": [
+            "Ho gestito la prima newsletter del marchio, portandola a 12.000 iscritti",
+            "Ho studiato le abitudini dei visitatori dei negozi per la nuova carta fedeltà, intervistando 200 clienti"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-0",
+          "institution_name": "SDA Bocconi School of Management",
+          "degree_name": "Executive Programme",
+          "field_of_study": "Marketing digitale e data analytics",
+          "start_date": "2020-10-05",
+          "end_date": "2021-03-19",
+          "description": "Corso part-time su attribution, marketing mix modelling e dati di prima parte."
+        },
+        {
+          "id": "edu-1",
+          "institution_name": "Università Bocconi",
+          "degree_name": "Laurea Magistrale (MSc)",
+          "field_of_study": "Marketing Management",
+          "start_date": "2012-09-17",
+          "end_date": "2014-07-15",
+          "gpa": "110/110 cum laude",
+          "description": "Tesi su come i marchi alimentari storici parlano ai compratori più giovani online."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Università degli Studi di Bologna",
+          "degree_name": "Laurea Triennale (BA)",
+          "field_of_study": "Scienze della comunicazione",
+          "start_date": "2009-09-21",
+          "end_date": "2012-07-13",
+          "gpa": "108/110"
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Cento Anni a Tavola",
+          "role": "Responsabile di campagna",
+          "project_url": "https://chiaralombardi.it/cento-anni",
+          "start_date": "2023-01-09",
+          "end_date": "2023-11-30",
+          "description": "Campagna per il centenario di Pastificio Valtorta: un cortometraggio, un libro di ricette con dodici chef e una cucina pop-up itinerante in cinque città.",
+          "technologies_used": [
+            "Campagne integrate",
+            "Ufficio stampa",
+            "Eventi",
+            "Meta Ads"
+          ],
+          "highlights": [
+            "Ha raggiunto 9 milioni di persone in Italia e portato 26.000 visitatori alle cucine pop-up",
+            "Finalista agli NC Awards come migliore campagna integrata"
+          ]
+        },
+        {
+          "id": "proj-2",
+          "project_name": "Showroom Stories",
+          "role": "Producer",
+          "start_date": "2019-03-04",
+          "end_date": "2019-09-27",
+          "description": "Serie video con otto architetti ripresi nei loro stessi progetti, usata per fiere, social e vendite.",
+          "technologies_used": [
+            "Produzione video",
+            "YouTube",
+            "LinkedIn"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Costruttrice di brand che unisce giudizio creativo e numeri chiari, in italiano e inglese.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Brand e campagne",
+            "skill_list": [
+              "Posizionamento del brand",
+              "Campagne integrate",
+              "Brief di packaging",
+              "Gestione delle agenzie",
+              "Pianificazione del budget"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "PR e contenuti",
+            "skill_list": [
+              "Ufficio stampa",
+              "Relazioni con gli influencer",
+              "Copywriting",
+              "Eventi e fiere"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Digitale e dati",
+            "skill_list": [
+              "Meta Ads",
+              "Google Ads",
+              "GA4",
+              "HubSpot",
+              "Looker Studio",
+              "Shopify"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Leadership",
+            "skill_list": [
+              "Gestione del team",
+              "Negoziazione con i fornitori",
+              "Progetti trasversali",
+              "Mentoring"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Google Ads Search Certification",
+          "issuing_organization": "Google",
+          "date_obtained": "2024-02-12",
+          "expiration_date": "2025-02-12"
+        },
+        {
+          "id": "cert-2",
+          "name": "C2 Proficiency (CPE)",
+          "issuing_organization": "Cambridge Assessment English",
+          "date_obtained": "2013-12-10"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Miglior rilancio di un marchio food, finalista",
+          "awarding_body": "Mediastars Awards",
+          "date_awarded": "2023-06-22",
+          "description": "Selezionata tra i finalisti per il rilancio di identità e packaging di Valtorta."
+        },
+        {
+          "id": "award-2",
+          "name": "Marketer Under 30 dell'anno",
+          "awarding_body": "Milan Marketing Club",
+          "date_awarded": "2016-11-18"
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Heritage senza polvere: raccontare la storia di un marchio storico ai nuovi compratori",
+          "publisher_or_conference": "Food Marketing Forum, Parma 2024",
+          "publication_date": "2024-05-09",
+          "description": "Intervento su come mantenere la voce di un marchio familiare cambiando quasi tutto il resto."
+        },
+        {
+          "id": "pub-2",
+          "title": "Quanto vale davvero un lead da fiera",
+          "publisher_or_conference": "Pubblicità Italia",
+          "publication_date": "2020-01-27"
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Banco Alimentare Lombardia",
+          "role": "Responsabile comunicazione volontaria",
+          "cause": "Povertà alimentare",
+          "start_date": "2019-10-05",
+          "end_date": "Present",
+          "description": "Pianifico manifesti, post social e comunicati stampa della giornata regionale della colletta alimentare con un team di volontari.",
+          "highlights": [
+            "Ho contribuito ad aumentare del 18% le raccolte nei supermercati di Milano in tre anni"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Italiano",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Inglese",
+          "proficiency": "Avanzato (C2)"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Francese",
+          "proficiency": "Intermedio (B1)"
+        }
+      ]
+    }
+  }
+}

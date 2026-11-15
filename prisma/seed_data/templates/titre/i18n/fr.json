@@ -1,0 +1,242 @@
+{
+  "description": "Pour les professionnels expérimentés et les managers qui candidatent en France. Le poste visé fait le titre de la page, en grand dans une police à empattements sous un petit bloc nom et photo, suivi de votre accroche, puis d'une colonne unique et claire.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Camille Laurent",
+        "target_job_title": "Responsable du contrôle financier",
+        "email": "camille.laurent@email.com",
+        "phone": "+33 6 42 18 73 05",
+        "address": "Lyon, France",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/camille-laurent-fc"
+          }
+        ]
+      },
+      "summary": "Contrôleuse financière avec 13 ans d'expérience dans des groupes industriels de la région lyonnaise, actuellement à la tête du contrôle de gestion d'un industriel de 2 400 salariés et huit usines. Je construis des budgets que les responsables d'exploitation utilisent vraiment, je clôture le mois en quatre jours et je traduis les leviers de coûts en décisions pour les comités d'usine et de direction.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Contrôleuse financière groupe",
+          "company_name": "Valtera Industries",
+          "location": "Lyon, France",
+          "start_date": "2020-09",
+          "end_date": "Present",
+          "description": "Je dirige une équipe de sept contrôleurs couvrant huit usines en France, en Espagne et en Pologne, pour un chiffre d'affaires de 610 millions d'euros. Je suis rattachée au directeur financier du groupe et je siège au comité de pilotage des opérations.",
+          "highlights": [
+            "Clôture mensuelle ramenée de neuf jours ouvrés à quatre grâce à la refonte du calendrier de reporting et des rapprochements d'usine",
+            "Refonte du processus de budget annuel et de plan à trois ans, désormais piloté par les directeurs d'usine autour d'un modèle de leviers commun",
+            "Pilotage de l'étude de coût de service qui a conduit à revoir les prix de 140 comptes clés et gagné 1,8 point de marge brute",
+            "Mise en place de prévisions glissantes du besoin en fonds de roulement, qui ont libéré 18 millions d'euros de trésorerie dès la première année",
+            "Présentation mensuelle de la performance et des prévisions au comité exécutif et au comité d'audit"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Contrôleuse de gestion d'usine",
+          "company_name": "Valtera Industries",
+          "location": "Villefranche-sur-Saône, France",
+          "start_date": "2017-03",
+          "end_date": "2020-08",
+          "description": "Partenaire financier du directeur du plus grand site du groupe : 520 salariés et 160 millions d'euros de production.",
+          "highlights": [
+            "Mise en place de coûts standards par famille de produits et d'un suivi hebdomadaire des rebuts, soit 2,3 millions d'euros économisés en deux ans",
+            "Construction du business case d'une ligne de presses de 14 millions d'euros, approuvé puis livré dans le budget",
+            "Pilotage de l'inventaire annuel de l'usine, passé à l'inventaire tournant, ce qui a mis fin à un arrêt de production de deux jours",
+            "Accompagnement de deux jeunes contrôleurs qui dirigent aujourd'hui la finance d'autres sites"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Contrôleuse de gestion",
+          "company_name": "Lumen Pharma Services",
+          "location": "Lyon, France",
+          "start_date": "2014-01",
+          "end_date": "2017-02",
+          "description": "Contrôle de gestion de la division sous-traitance industrielle d'un groupe de services pharmaceutiques.",
+          "highlights": [
+            "Responsable du reporting mensuel, des prévisions et de l'analyse des écarts pour trois unités de production",
+            "Mise en place du calcul de coûts par projet pour les lots clients, qui a révélé quatre contrats déficitaires ensuite renégociés",
+            "Création du premier tableau de bord de marge sous Power BI de la division, utilisé chaque semaine par les ventes et la production",
+            "Préparation en anglais du dossier de reporting mensuel de la division pour le groupe"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Auditrice senior",
+          "company_name": "Mazelier & Associés",
+          "location": "Lyon, France",
+          "start_date": "2011-09",
+          "end_date": "2013-12",
+          "description": "Audits légaux de clients de l'industrie et de la distribution selon les normes comptables françaises et IFRS.",
+          "highlights": [
+            "Direction d'équipes de trois à cinq personnes sur le terrain pour des audits de groupes jusqu'à 400 millions d'euros de chiffre d'affaires",
+            "Revue de la valorisation des stocks et de la reconnaissance du chiffre d'affaires chez des clients industriels"
+          ]
+        },
+        {
+          "id": "exp-5",
+          "job_title": "Assistante d'audit (stage)",
+          "company_name": "Mazelier & Associés",
+          "location": "Lyon, France",
+          "start_date": "2011-01",
+          "end_date": "2011-06",
+          "description": "Stage de fin d'études dans l'équipe d'audit industriel, transformé en proposition d'embauche en CDI.",
+          "highlights": [
+            "Tests des cycles stocks et immobilisations sur six audits d'industriels de taille moyenne"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "emlyon business school",
+          "degree_name": "Master en management (Grande École)",
+          "field_of_study": "Finance et contrôle",
+          "start_date": "2008-09",
+          "end_date": "2011-06",
+          "description": "Majeure en finance d'entreprise et contrôle de gestion. Semestre d'échange à l'université de Mannheim. Mémoire sur la méthode ABC dans la sous-traitance industrielle."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Lycée du Parc",
+          "degree_name": "Classe préparatoire ECS",
+          "field_of_study": "Économie et mathématiques",
+          "start_date": "2006-09",
+          "end_date": "2008-06",
+          "description": "Deux années de préparation aux concours des écoles de commerce."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Déploiement de SAP S/4HANA Finance dans le groupe",
+          "role": "Responsable finance, volet contrôle de gestion",
+          "start_date": "2022-01",
+          "end_date": "2023-06",
+          "description": "Conception du modèle de contrôle de gestion, de la structure des centres de coûts et du calcul des coûts produits pour huit usines migrant vers une instance SAP unique.",
+          "technologies_used": [
+            "SAP S/4HANA CO",
+            "Power BI"
+          ],
+          "highlights": [
+            "Mise en production en deux vagues sans retard sur la clôture mensuelle"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Contrôleuse proche des usines : j'aime un modèle de coûts que les équipes de production reconnaissent comme juste.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Contrôle et pilotage",
+            "skill_list": [
+              "Budget et prévisions",
+              "Coûts standards et coûts produits",
+              "Analyse du coût de service",
+              "Business cases d'investissement",
+              "IFRS et normes comptables françaises"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Outils",
+            "skill_list": [
+              "SAP S/4HANA (CO, FI)",
+              "Power BI",
+              "Excel et VBA",
+              "Anaplan"
+            ]
+          },
+          {
+            "id": "skill-cat-5",
+            "category_name": "Secteurs",
+            "skill_list": [
+              "Automobile et industrie manufacturière",
+              "Sous-traitance pharmaceutique",
+              "Groupes multi-sites (France, Espagne, Pologne)"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Management",
+            "skill_list": [
+              "Management d'équipe (7)",
+              "Reporting à la direction",
+              "Conduite du changement"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Autres",
+            "skill_list": [
+              "Permis de conduire (B)"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Diplôme Supérieur de Comptabilité et de Gestion (DSCG)",
+          "issuing_organization": "Ministère de l'Enseignement supérieur",
+          "date_obtained": "2014"
+        },
+        {
+          "id": "cert-2",
+          "name": "Lean Six Sigma Green Belt",
+          "issuing_organization": "AFNOR Compétences",
+          "date_obtained": "2018"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Prix d'excellence finance du groupe",
+          "awarding_body": "Valtera Industries",
+          "date_awarded": "2023",
+          "description": "Pour le déploiement SAP côté finance et l'accélération de la clôture mensuelle."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Des budgets que les directeurs d'usine s'approprient",
+          "publisher_or_conference": "Conférence DFCG Rhône-Alpes",
+          "publication_date": "2024",
+          "description": "Intervention sur le budget piloté par les leviers dans l'industrie multi-sites."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Banque Alimentaire du Rhône",
+          "role": "Trésorière bénévole",
+          "cause": "Aide alimentaire",
+          "start_date": "2019-01",
+          "end_date": "Present",
+          "description": "Je tiens la comptabilité et prépare le budget annuel d'une banque alimentaire qui fournit 120 associations partenaires."
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Français",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Anglais",
+          "proficiency": "Courant (C1), langue de travail quotidienne"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Allemand",
+          "proficiency": "Intermédiaire (B1)"
+        }
+      ]
+    }
+  }
+}

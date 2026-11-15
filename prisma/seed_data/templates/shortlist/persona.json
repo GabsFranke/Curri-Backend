@@ -1,0 +1,235 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Serene Tan Hui Min",
+      "target_job_title": "Vice President, Financial Crime Compliance",
+      "email": "serene.tan.hm@email.com",
+      "phone": "+65 9123 4567",
+      "address": "Singapore (Singapore Citizen)",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/serene-tan-fcc"
+        }
+      ]
+    },
+    "summary": "Financial crime compliance specialist with eighteen years in Singapore banks, covering AML/CFT advisory, sanctions screening and transaction monitoring. Leads a team of eleven reviewing high-risk relationships for an Asia-Pacific private and corporate bank, and has taken two monitoring platforms from tuning to MAS inspection. Known for turning MAS Notice 626 requirements into procedures that front-office teams actually follow. Notice period: two months.",
+    "experience": [
+      {
+        "job_title": "Vice President, Financial Crime Compliance",
+        "company_name": "Straits Meridian Bank Limited",
+        "location": "Singapore",
+        "start_date": "2021-03",
+        "end_date": "present",
+        "description": "Heads the enhanced due diligence and AML advisory team for corporate and private banking clients across Singapore, Hong Kong and Malaysia.",
+        "highlights": [
+          "Leads 11 analysts reviewing about 1,400 high-risk relationships a year, with zero overdue periodic reviews since 2022",
+          "Rewrote the group EDD standard against MAS Notice 626 and the 2024 guidance on proliferation financing, adopted by three booking centres",
+          "Steered the bank through a MAS thematic inspection on source of wealth with no adverse findings on the team's files",
+          "Cut false positives in name screening by 38% with the data science team, recalibrating fuzzy matching thresholds and good-guy lists",
+          "Chairs the monthly risk acceptance committee for politically exposed persons and high-risk jurisdictions"
+        ]
+      },
+      {
+        "job_title": "Assistant Vice President, Transaction Monitoring",
+        "company_name": "Pacific Harbour Banking Corporation",
+        "location": "Singapore",
+        "start_date": "2016-07",
+        "end_date": "2021-02",
+        "description": "Ran alert investigation and suspicious transaction reporting for retail and SME banking.",
+        "highlights": [
+          "Managed a team of 8 investigators handling 6,000 alerts a month, keeping the backlog under five days",
+          "Filed and quality-checked suspicious transaction reports to STRO, raising first-time acceptance to 97%",
+          "Led user acceptance testing for the migration to a new monitoring platform, signing off 140 detection scenarios",
+          "Built the scenario tuning pack that cut low-value alerts by a quarter without losing confirmed cases"
+        ]
+      },
+      {
+        "job_title": "Senior Associate, KYC and Client Onboarding",
+        "company_name": "Pacific Harbour Banking Corporation",
+        "location": "Singapore",
+        "start_date": "2012-04",
+        "end_date": "2016-06",
+        "description": "Reviewed onboarding files for corporate clients, trusts and funds.",
+        "highlights": [
+          "Approved about 600 complex corporate onboardings a year, including multi-layered trust structures",
+          "Wrote the desk guide on beneficial ownership that is still used for analyst training",
+          "Cleared a remediation backlog of 2,300 legacy files four months ahead of plan",
+          "Coached four analysts to promotion as senior associates"
+        ]
+      },
+      {
+        "job_title": "Compliance Analyst",
+        "company_name": "Lion City Securities Pte Ltd",
+        "location": "Singapore",
+        "start_date": "2008-01",
+        "end_date": "2012-03",
+        "description": "Surveillance and regulatory compliance for a securities broker.",
+        "highlights": [
+          "Monitored trading for market manipulation and insider dealing under the Securities and Futures Act",
+          "Prepared regulatory returns and supported two MAS inspections",
+          "Reviewed account opening for corporate clients of the broking desk against MAS Notice SFA04-N02",
+          "Trained 30 dealers a year on market conduct and record keeping"
+        ]
+      },
+      {
+        "job_title": "Management Associate, Operations",
+        "company_name": "Pacific Harbour Banking Corporation",
+        "location": "Singapore",
+        "start_date": "2007-07",
+        "end_date": "2007-12",
+        "description": "Graduate rotation through payments operations, trade finance and branch compliance.",
+        "highlights": [
+          "Mapped the cheque clearing exceptions process and cut manual handoffs from six to three",
+          "Chosen for the compliance rotation that led to a permanent offer in surveillance"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "Singapore Management University",
+        "degree_name": "Master of Science",
+        "field_of_study": "Wealth Management",
+        "start_date": "2014-08",
+        "end_date": "2016-01",
+        "gpa": "",
+        "description": "Part-time, sponsored by employer. Capstone on source-of-wealth corroboration for family offices."
+      },
+      {
+        "institution_name": "National University of Singapore",
+        "degree_name": "Bachelor of Business Administration (Honours)",
+        "field_of_study": "Finance",
+        "start_date": "2003-08",
+        "end_date": "2007-05",
+        "gpa": "Second Class Upper",
+        "description": "Final-year project on trade-based money laundering in Southeast Asian ports."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Name screening recalibration",
+        "role": "Business lead",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2023-02",
+        "end_date": "2023-11",
+        "description": "Joint project with group data science to cut false positives in customer and payment name screening.",
+        "technologies_used": [
+          "Fircosoft",
+          "Python",
+          "Tableau"
+        ],
+        "highlights": [
+          "Cut false positives by 38% while keeping every true hit in the back-test set",
+          "Documented the model governance pack accepted by internal audit"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "",
+      "categorized": [
+        {
+          "category_name": "Financial crime",
+          "skill_list": [
+            "AML/CFT",
+            "Enhanced due diligence (EDD)",
+            "Sanctions screening",
+            "Transaction monitoring",
+            "Suspicious transaction reporting",
+            "Source of wealth",
+            "PEP reviews"
+          ]
+        },
+        {
+          "category_name": "Regulation",
+          "skill_list": [
+            "MAS Notice 626",
+            "Securities and Futures Act",
+            "FATF Recommendations",
+            "Regulatory inspections"
+          ]
+        },
+        {
+          "category_name": "Systems",
+          "skill_list": [
+            "Actimize",
+            "Fircosoft",
+            "World-Check",
+            "Tableau",
+            "SQL basics"
+          ]
+        },
+        {
+          "category_name": "Leadership",
+          "skill_list": [
+            "Team management",
+            "Stakeholder engagement",
+            "Policy writing",
+            "Training design"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "Certified Anti-Money Laundering Specialist (CAMS)",
+        "issuing_organization": "ACAMS",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2015-06",
+        "expiration_date": ""
+      },
+      {
+        "name": "IBF Advanced: Compliance (AML/CFT)",
+        "issuing_organization": "Institute of Banking and Finance Singapore",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2019-10",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "name": "Group Compliance Excellence Award",
+        "awarding_body": "Straits Meridian Bank Limited",
+        "date_awarded": "2023-12",
+        "description": "For the name screening recalibration."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Source of wealth for family offices: what good looks like",
+        "publisher_or_conference": "ACAMS Asia-Pacific Conference, Singapore",
+        "publication_date": "2024-09",
+        "url": "",
+        "description": ""
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Credit Counselling Singapore",
+        "role": "Volunteer Counsellor",
+        "cause": "Financial literacy",
+        "start_date": "2018-01",
+        "end_date": "present",
+        "description": "Helps two families a month draw up debt repayment plans.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Mandarin",
+        "proficiency": "Fluent"
+      },
+      {
+        "language_name": "Malay",
+        "proficiency": "Conversational"
+      }
+    ]
+  },
+  "photo": "mei-lin-wong"
+}

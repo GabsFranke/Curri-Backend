@@ -1,0 +1,247 @@
+{
+  "description": "Für Spezialistinnen und Spezialisten in Finanzen, Buchhaltung und Operations in Shared-Service- und Business-Centern in Polen: eine Spalte mit ganzbreiten Abschnitten, die wie die Bänderung einer Tabellenkalkulation zwischen hellem Grün und Weiß wechseln, mit einem Foto neben dem Namen und den Sprachen weit oben.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Magdalena Kowalczyk",
+        "target_job_title": "Teamleiterin Record to Report",
+        "email": "magdalena.kowalczyk@email.com",
+        "phone": "+48 512 345 678",
+        "address": "Kraków, Poland",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/mkowalczyk"
+          }
+        ]
+      },
+      "summary": "Record-to-Report-Fachfrau mit acht Jahren Erfahrung in Shared-Service-Centern in Krakau, die letzten drei Jahre als Leiterin eines Hauptbuchteams mit neun Personen für nordische und DACH-Gesellschaften. Ich verantworte den Monatsabschluss für 14 Buchungskreise in SAP S/4HANA, habe den Abschluss von Arbeitstag 6 auf Arbeitstag 4 verkürzt und bei Übergaben aus Deutschland und Schweden zwei neue Teams eingearbeitet. ACCA Affiliate. Ich suche eine Rolle als Senior-Teamleiterin oder Prozessverantwortliche im R2R.",
+      "experience": [
+        {
+          "job_title": "Teamleiterin Hauptbuchhaltung",
+          "company_name": "Nordhavn Business Services",
+          "location": "Kraków",
+          "start_date": "2022-04",
+          "end_date": "present",
+          "description": "Leite neun Buchhalterinnen und Buchhalter, die die Bücher von 14 Gesellschaften in Schweden, Norwegen, Deutschland und Österreich für einen Industrieausrüster abschließen; berichte an den R2R-Prozessverantwortlichen.",
+          "highlights": [
+            "Den Monatsabschluss von AT6 auf AT4 vorgezogen, indem ich den Abschlusskalender neu gebaut und 40 wiederkehrende Rückstellungen in SAP automatisiert habe.",
+            "Die Saldenbestätigungen der Bilanz 18 Monate in Folge zu 100 % termingerecht erreicht, ohne Prüfungsfeststellungen in 2023 und 2024.",
+            "2023 die österreichischen Gesellschaften vom Wiener Finanzbüro übernommen: Wissenstransfer, Arbeitsanweisungen und Stabilisierung in 10 Wochen.",
+            "Fünf Buchhalterinnen und Buchhalter eingestellt und eingearbeitet; zwei davon innerhalb von zwei Jahren zu Senior befördert.",
+            "Führe wöchentliche SLA- und KPI-Reviews mit den Finance Controllern in Stockholm und München; die termingerechte Freigabe von Buchungen stieg von 88 % auf 98 %.",
+            "Die IFRS-16-Leasingpläne und Prüfungsakten für alle 14 Gesellschaften beim Jahresabschluss 2024 erstellt."
+          ]
+        },
+        {
+          "job_title": "Senior-Buchhalterin, Record to Report",
+          "company_name": "Nordhavn Business Services",
+          "location": "Kraków",
+          "start_date": "2019-09",
+          "end_date": "2022-03",
+          "description": "Verantwortete Hauptbuch und Intercompany der schwedischen Gesellschaften; Fachexpertin für Anlagenbuchhaltung.",
+          "highlights": [
+            "Einen Rückstand von 1.200 offenen Intercompany-Posten im Wert von 38 Millionen SEK in sechs Monaten abgebaut.",
+            "22 Arbeitsanweisungen auf Englisch und Schwedisch geschrieben, die der gesamte R2R-Bereich nutzt.",
+            "Key-Userin bei der SAP-S/4HANA-Migration der schwedischen Hauptbücher, einschließlich Tests und Cutover.",
+            "Schwedische Prüfungsakten für den Jahresabschluss erstellt und bei drei Abschlussprüfungen die Fragen der Prüfer beantwortet."
+          ]
+        },
+        {
+          "job_title": "Buchhalterin, Kreditorenbuchhaltung und Hauptbuch",
+          "company_name": "Vistula Shared Services",
+          "location": "Kraków",
+          "start_date": "2016-07",
+          "end_date": "2019-08",
+          "description": "Über das Trainee-Programm eingestiegen; Rechnungsbearbeitung für deutsche Kunden, danach Buchungen und Abstimmungen im Hauptbuch.",
+          "highlights": [
+            "Rund 2.500 deutsche Rechnungen im Monat mit einer Genauigkeit von 99,6 % bearbeitet.",
+            "Nach 14 Monaten ins Hauptbuchteam gewechselt; Pläne für Vorauszahlungen und Rückstellungen für drei Gesellschaften geführt.",
+            "In der Spitzenzeit 2018 die deutsche Kreditoren-Hotline auf Deutsch für Lieferantenanfragen abgedeckt."
+          ]
+        },
+        {
+          "job_title": "Finanzpraktikantin, Controlling",
+          "company_name": "Bank Wiślański Usługi",
+          "location": "Kraków",
+          "start_date": "2015-07",
+          "end_date": "2016-06",
+          "description": "Teilzeitpraktikum während des Masterstudiums zur Unterstützung des Teams für das monatliche Kostenreporting.",
+          "highlights": [
+            "Den Excel-Kostenstellenbericht gebaut, der in den monatlichen Besprechungen mit den Abteilungsleitungen verwendet wird.",
+            "Jeden Monat die Reise- und Spesenbuchungen von 300 Beschäftigten abgestimmt.",
+            "Die englischen Abweichungskommentare für das monatliche Kostenpaket an die Muttergesellschaft geschrieben."
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Uniwersytet Ekonomiczny w Krakowie",
+          "degree_name": "Masterstudium",
+          "field_of_study": "Finanzen und Rechnungswesen",
+          "start_date": "2014-10",
+          "end_date": "2016-06",
+          "gpa": "Note: sehr gut (5,0)",
+          "description": "Abschlussarbeit zur Leasingbilanzierung nach IFRS 16 in Shared-Service-Centern, bewertet mit sehr gut. Mitglied der studentischen Finanzgesellschaft und 2015 ihre Schatzmeisterin."
+        },
+        {
+          "institution_name": "Uniwersytet Ekonomiczny w Krakowie",
+          "degree_name": "Bachelorstudium",
+          "field_of_study": "Volkswirtschaft",
+          "start_date": "2011-10",
+          "end_date": "2014-07",
+          "description": "Erasmus-Semester an der Universität Stockholm 2013, wo ich begonnen habe, Schwedisch zu lernen. Abschlussprojekt zu Verrechnungspreisen in polnischen Tochtergesellschaften."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Abschlussautomatisierung mit SAP und Power Automate",
+          "role": "Projektleiterin",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Wiederkehrende Rückstellungen, Buchungsuploads und Erinnerungen an Abstimmungen für den Hauptbuchbereich automatisiert.",
+          "technologies_used": [
+            "SAP S/4HANA",
+            "Power Automate",
+            "Excel"
+          ],
+          "highlights": [
+            "Rund 160 Stunden manuelle Arbeit im Monat über drei Teams hinweg eingespart."
+          ]
+        },
+        {
+          "project_name": "Übergang der österreichischen Gesellschaften",
+          "role": "Transition Lead, R2R",
+          "start_date": "2023-03",
+          "end_date": "2023-06",
+          "description": "Die Hauptbucharbeit für vier österreichische Gesellschaften von Wien nach Krakau verlagert, ohne einen verpassten Abschluss.",
+          "technologies_used": [
+            "SAP",
+            "BlackLine"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Abschluss und Berichterstattung für Konzerne in mehreren Ländern in SAP, mit Teamführung durch zwei Übergaben aus europäischen Finanzbüros.",
+        "categorized": [
+          {
+            "category_name": "Buchhaltung",
+            "skill_list": [
+              "Monatsabschluss",
+              "Intercompany",
+              "Anlagenbuchhaltung",
+              "Rückstellungen",
+              "Saldenabstimmung der Bilanz",
+              "IFRS",
+              "Grundlagen des polnischen GAAP"
+            ]
+          },
+          {
+            "category_name": "Systeme",
+            "skill_list": [
+              "SAP S/4HANA (FI)",
+              "BlackLine",
+              "Excel (Power Query, Pivot-Tabellen)",
+              "Power BI",
+              "ServiceNow"
+            ]
+          },
+          {
+            "category_name": "Führung",
+            "skill_list": [
+              "Team von 9",
+              "Übergaben (Transitions)",
+              "KPI- und SLA-Reporting",
+              "Schulung",
+              "Unterstützung bei Prüfungen"
+            ]
+          },
+          {
+            "category_name": "Prozessverbesserung",
+            "skill_list": [
+              "Lean Six Sigma Yellow Belt",
+              "Arbeitsanweisungen",
+              "Power Automate"
+            ]
+          },
+          {
+            "category_name": "Berichterstattung",
+            "skill_list": [
+              "Monatsberichte",
+              "Abweichungsanalyse",
+              "Power-BI-Dashboards",
+              "Konzernreporting (HFM-Grundlagen)"
+            ]
+          },
+          {
+            "category_name": "Kontrollen und Prüfung",
+            "skill_list": [
+              "SOX-Kontrollen",
+              "Test interner Kontrollen",
+              "Prüfungsanfragen der Big Four",
+              "Review von Arbeitsanweisungen"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "ACCA Affiliate",
+          "issuing_organization": "ACCA",
+          "credential_id": "2841577",
+          "credential_url": "https://www.accaglobal.com/verify",
+          "date_obtained": "2021-08"
+        },
+        {
+          "name": "Lean Six Sigma Yellow Belt",
+          "issuing_organization": "ABSL Academy",
+          "date_obtained": "2020-05"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Finanzteam des Jahres, R2R Krakau",
+          "awarding_body": "Nordhavn Business Services",
+          "date_awarded": "2024-01",
+          "description": "Für den Abschluss an AT4 und den Übergang der österreichischen Gesellschaften."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Den Abschluss auf Arbeitstag vier bringen: Was wir verändert haben",
+          "publisher_or_conference": "ABSL Finance Forum, Kraków",
+          "publication_date": "2024-05",
+          "description": "Vortrag über Abschlusskalender und die Automatisierung von Rückstellungen für Finanzteams in Shared Services."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Fundacja Pomocy Matematykom",
+          "role": "Ehrenamtliche Nachhilfelehrerin",
+          "cause": "Bildung",
+          "start_date": "2018-09",
+          "end_date": "present",
+          "description": "Wöchentlicher Unterricht in Mathematik und persönlichen Finanzen für Schülerinnen und Schüler weiterführender Schulen in Nowa Huta."
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Polnisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Englisch",
+          "proficiency": "C1, tägliche Arbeitssprache"
+        },
+        {
+          "language_name": "Schwedisch",
+          "proficiency": "B2"
+        },
+        {
+          "language_name": "Deutsch",
+          "proficiency": "B1"
+        }
+      ]
+    }
+  }
+}

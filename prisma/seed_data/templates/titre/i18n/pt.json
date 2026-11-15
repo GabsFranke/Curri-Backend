@@ -1,0 +1,242 @@
+{
+  "description": "Para profissionais experientes e gestores que se candidatam na França. O cargo que você busca é o título da página, em tamanho grande e com serifa, abaixo de um pequeno bloco com nome e foto, seguido da sua accroche (frase de apresentação) e de uma coluna única e clara.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Camille Laurent",
+        "target_job_title": "Head de Controladoria Financeira",
+        "email": "camille.laurent@email.com",
+        "phone": "+33 6 42 18 73 05",
+        "address": "Lyon, France",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/camille-laurent-fc"
+          }
+        ]
+      },
+      "summary": "Controller financeira com 13 anos em grupos industriais da região de Lyon, hoje responsável pela controladoria de uma fabricante de 2.400 funcionários com oito fábricas. Construo orçamentos que os gestores de operações realmente usam, fecho o mês em quatro dias e traduzo os direcionadores de custo em decisões para os comitês das fábricas e da diretoria.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Controller Financeira do Grupo",
+          "company_name": "Valtera Industries",
+          "location": "Lyon, France",
+          "start_date": "2020-09",
+          "end_date": "Present",
+          "description": "Lidero uma equipe de sete controllers que cobre oito fábricas na França, na Espanha e na Polônia, com receita de 610 milhões de euros. Reporto ao CFO do grupo e participo do comitê gestor de operações.",
+          "highlights": [
+            "Reduzi o fechamento mensal de nove dias úteis para quatro ao redesenhar o calendário de reportes e as conciliações das fábricas",
+            "Reconstruí o processo de orçamento anual e de plano trienal, hoje conduzido pelos gerentes das fábricas com um modelo de direcionadores compartilhado",
+            "Liderei o estudo de custo de atendimento que reprecificou 140 contas-chave e elevou a margem bruta em 1,8 ponto",
+            "Implantei projeções contínuas (rolling forecasts) de capital de giro, liberando 18 milhões de euros em caixa no primeiro ano",
+            "Apresento mensalmente o desempenho e as projeções ao comitê executivo e ao comitê de auditoria"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Controller de Unidade Fabril",
+          "company_name": "Valtera Industries",
+          "location": "Villefranche-sur-Saône, France",
+          "start_date": "2017-03",
+          "end_date": "2020-08",
+          "description": "Parceira financeira do diretor da maior fábrica do grupo, com 520 funcionários e 160 milhões de euros em produção.",
+          "highlights": [
+            "Implantei custeio padrão por família de produtos e relatório semanal de refugo, com economia de 2,3 milhões de euros em dois anos",
+            "Elaborei o business case de uma linha de prensas de 14 milhões de euros, aprovado e entregue dentro do orçamento",
+            "Conduzi o inventário anual da fábrica e migrei para a contagem cíclica, eliminando uma parada de produção de dois dias",
+            "Orientei dois controllers juniores que hoje cuidam das finanças de outras fábricas"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Controller Gerencial",
+          "company_name": "Lumen Pharma Services",
+          "location": "Lyon, France",
+          "start_date": "2014-01",
+          "end_date": "2017-02",
+          "description": "Controller da divisão de manufatura por contrato de um grupo de serviços farmacêuticos.",
+          "highlights": [
+            "Responsável pelo reporte mensal, pelas projeções e pela análise de variações de três unidades de produção",
+            "Estruturei o custeio por projeto dos lotes dos clientes, que revelou quatro contratos deficitários, depois renegociados",
+            "Criei o primeiro painel de margem da divisão em Power BI, usado toda semana por vendas e operações",
+            "Preparei em inglês o pacote mensal de reporte da divisão para o grupo"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Auditora Sênior",
+          "company_name": "Mazelier & Associés",
+          "location": "Lyon, France",
+          "start_date": "2011-09",
+          "end_date": "2013-12",
+          "description": "Auditorias legais de clientes industriais e de distribuição segundo as normas contábeis francesas (French GAAP) e as IFRS.",
+          "highlights": [
+            "Liderei equipes de campo de três a cinco pessoas em auditorias de grupos com receita de até 400 milhões de euros",
+            "Revisei a avaliação de estoques e o reconhecimento de receita de clientes industriais"
+          ]
+        },
+        {
+          "id": "exp-5",
+          "job_title": "Assistente de Auditoria (estágio)",
+          "company_name": "Mazelier & Associés",
+          "location": "Lyon, France",
+          "start_date": "2011-01",
+          "end_date": "2011-06",
+          "description": "Estágio do último ano na equipe de auditoria industrial, convertido em proposta de contratação efetiva.",
+          "highlights": [
+            "Testei os ciclos de estoques e de ativo imobilizado em seis auditorias de fabricantes de médio porte"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "emlyon business school",
+          "degree_name": "Mestrado em Gestão (Grande École)",
+          "field_of_study": "Finanças e Controladoria",
+          "start_date": "2008-09",
+          "end_date": "2011-06",
+          "description": "Ênfase em finanças corporativas e controladoria. Semestre de intercâmbio na Universidade de Mannheim. Trabalho de conclusão sobre custeio baseado em atividades na manufatura por contrato."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Lycée du Parc",
+          "degree_name": "Classe préparatoire ECS (curso preparatório)",
+          "field_of_study": "Economia e Matemática",
+          "start_date": "2006-09",
+          "end_date": "2008-06",
+          "description": "Curso preparatório de dois anos para os vestibulares das escolas de negócios."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Implantação financeira do SAP S/4HANA no grupo",
+          "role": "Líder de finanças, frente de controladoria",
+          "start_date": "2022-01",
+          "end_date": "2023-06",
+          "description": "Desenhei o modelo de controladoria, a estrutura de centros de custo e o custeio de produtos de oito fábricas que migraram para uma única instância SAP.",
+          "technologies_used": [
+            "SAP S/4HANA CO",
+            "Power BI"
+          ],
+          "highlights": [
+            "Entrada em produção em duas ondas, sem atraso no fechamento mensal"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Controller que trabalha perto das fábricas: gosto de um modelo de custos que o pessoal do chão de fábrica reconheça como verdadeiro.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Controladoria e planejamento",
+            "skill_list": [
+              "Orçamento e projeções",
+              "Custeio padrão e de produtos",
+              "Análise de custo de atendimento",
+              "Business cases de capex",
+              "IFRS e French GAAP"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Ferramentas",
+            "skill_list": [
+              "SAP S/4HANA (CO, FI)",
+              "Power BI",
+              "Excel e VBA",
+              "Anaplan"
+            ]
+          },
+          {
+            "id": "skill-cat-5",
+            "category_name": "Setores",
+            "skill_list": [
+              "Indústria automotiva e manufatura industrial",
+              "Manufatura farmacêutica por contrato",
+              "Grupos multiunidade (França, Espanha, Polônia)"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Liderança",
+            "skill_list": [
+              "Gestão de equipe (7)",
+              "Reporte executivo",
+              "Gestão de mudanças"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Outros",
+            "skill_list": [
+              "Carteira de motorista (categoria B)"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Diplôme Supérieur de Comptabilité et de Gestion (DSCG)",
+          "issuing_organization": "Ministère de l'Enseignement supérieur",
+          "date_obtained": "2014"
+        },
+        {
+          "id": "cert-2",
+          "name": "Lean Six Sigma Green Belt",
+          "issuing_organization": "AFNOR Compétences",
+          "date_obtained": "2018"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Prêmio de Excelência em Finanças do Grupo",
+          "awarding_body": "Valtera Industries",
+          "date_awarded": "2023",
+          "description": "Pela implantação financeira do SAP e pelo fechamento mensal mais rápido."
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Orçamentos que os gerentes de fábrica assumem como seus",
+          "publisher_or_conference": "Conferência DFCG Rhône-Alpes",
+          "publication_date": "2024",
+          "description": "Palestra sobre orçamento baseado em direcionadores na manufatura multiunidade."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Banque Alimentaire du Rhône",
+          "role": "Tesoureira voluntária",
+          "cause": "Ajuda alimentar",
+          "start_date": "2019-01",
+          "end_date": "Present",
+          "description": "Cuido da contabilidade e preparo o orçamento anual de um banco de alimentos que atende 120 entidades parceiras."
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Francês",
+          "proficiency": "Nativo"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Inglês",
+          "proficiency": "Fluente (C1), idioma de trabalho no dia a dia"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Alemão",
+          "proficiency": "Intermediário (B1)"
+        }
+      ]
+    }
+  }
+}

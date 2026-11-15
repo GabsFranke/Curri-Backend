@@ -1,0 +1,14 @@
+<section class="cv-section volunteer">
+  <h2 class="rubrique">{{section_metadata.volunteer_experience.title}}</h2>
+  {{#each volunteer_experience as |vol|}}
+  <div class="entry volunteer-item">
+    <div class="entry-head">
+      <h3 class="entry-title">{{vol.role}}</h3>
+      <p class="entry-when">{{#if vol.start_date}}<span class="from">{{formatDate vol.start_date}}</span>{{/if}}{{#if vol.end_date}}<span class="until">{{formatDate vol.end_date}}</span>{{/if}}</p>
+    </div>
+    <p class="entry-sub">{{#if vol.organization_name}}<span class="org">{{vol.organization_name}}</span>{{/if}}{{#if vol.cause}}<span class="place">{{vol.cause}}</span>{{/if}}</p>
+    {{#if vol.description}}<div class="entry-text">{{{vol.description}}}</div>{{/if}}
+    {{#if vol.highlights}}<ul class="entry-list">{{#each vol.highlights}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+  </div>
+  {{/each}}
+</section>

@@ -1,0 +1,13 @@
+<section class="band awards-band">
+  <h2 class="band-title">{{section_metadata.awards.title}}</h2>
+  {{#each awards as |award|}}
+  <div class="award-item row">
+    <div class="item-head">
+      <h3 class="item-title">{{award.name}}</h3>
+      <p class="item-dates"><span>{{formatDate award.date_awarded}}</span></p>
+    </div>
+    {{#if award.awarding_body}}<p class="item-subtitle"><span class="org">{{award.awarding_body}}</span></p>{{/if}}
+    {{#if award.description}}<p class="item-description">{{award.description}}</p>{{/if}}
+  </div>
+  {{/each}}
+</section>

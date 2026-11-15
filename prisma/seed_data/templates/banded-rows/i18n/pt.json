@@ -1,0 +1,247 @@
+{
+  "description": "Para especialistas em finanças, contabilidade e operações dos centros de serviços compartilhados e de negócios da Polônia: uma coluna de seções de largura total que alternam verde claro e branco, como as linhas intercaladas de uma planilha, com foto ao lado do nome e idiomas perto do topo.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Magdalena Kowalczyk",
+        "target_job_title": "Líder de Equipe, Record to Report",
+        "email": "magdalena.kowalczyk@email.com",
+        "phone": "+48 512 345 678",
+        "address": "Kraków, Poland",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/mkowalczyk"
+          }
+        ]
+      },
+      "summary": "Profissional de Record to Report com oito anos em centros de serviços compartilhados de Cracóvia, os últimos três liderando uma equipe de contabilidade geral de nove pessoas para entidades nórdicas e da região DACH. Conduzo o fechamento mensal de 14 empresas (company codes) no SAP S/4HANA, reduzi o fechamento do dia útil 6 para o dia útil 4 e treinei duas novas equipes em transições vindas da Alemanha e da Suécia. Affiliate da ACCA. Busco uma posição de líder de equipe sênior ou de dona de processo em R2R.",
+      "experience": [
+        {
+          "job_title": "Líder de Equipe, Contabilidade Geral",
+          "company_name": "Nordhavn Business Services",
+          "location": "Kraków",
+          "start_date": "2022-04",
+          "end_date": "present",
+          "description": "Lidero nove contadores que fecham os livros de 14 entidades na Suécia, na Noruega, na Alemanha e na Áustria para um grupo de equipamentos industriais; reporto ao dono do processo de R2R.",
+          "highlights": [
+            "Antecipei o fechamento mensal do DU6 para o DU4 ao reconstruir o calendário de fechamento e automatizar 40 provisões recorrentes no SAP.",
+            "Levei as conciliações do balanço a 100% no prazo por 18 meses seguidos, sem apontamentos de auditoria em 2023 nem em 2024.",
+            "Assumi as entidades austríacas do escritório de finanças de Viena em 2023: transferência de conhecimento, procedimentos de mesa e estabilização em 10 semanas.",
+            "Contratei e integrei cinco contadores; dois foram promovidos a sênior em dois anos.",
+            "Conduzo revisões semanais de SLA e KPIs com os controllers de finanças em Estocolmo e Munique; a aprovação de lançamentos no prazo passou de 88% para 98%.",
+            "Preparei os cronogramas de arrendamento da IFRS 16 e os dossiês de auditoria das 14 entidades no fechamento anual de 2024."
+          ]
+        },
+        {
+          "job_title": "Contadora Sênior, Record to Report",
+          "company_name": "Nordhavn Business Services",
+          "location": "Kraków",
+          "start_date": "2019-09",
+          "end_date": "2022-03",
+          "description": "Responsável pela contabilidade geral e pelas operações entre empresas do grupo das entidades suecas; especialista no assunto em ativo imobilizado.",
+          "highlights": [
+            "Zerei um backlog de 1.200 itens intercompany em aberto, no valor de SEK 38 milhões, em seis meses.",
+            "Escrevi 22 procedimentos de mesa em inglês e sueco, usados por toda a torre de R2R.",
+            "Key user na migração dos razões suecos para o SAP S/4HANA, incluindo testes e cutover.",
+            "Preparei os dossiês da auditoria legal sueca e respondi aos questionamentos dos auditores em três encerramentos anuais."
+          ]
+        },
+        {
+          "job_title": "Contadora, Contas a Pagar e Contabilidade Geral",
+          "company_name": "Vistula Shared Services",
+          "location": "Kraków",
+          "start_date": "2016-07",
+          "end_date": "2019-08",
+          "description": "Entrei pelo programa de recém-formados; processamento de faturas de clientes alemães e, depois, lançamentos e conciliações da contabilidade geral.",
+          "highlights": [
+            "Processei cerca de 2.500 faturas alemãs por mês, com 99,6% de precisão.",
+            "Passei para a equipe de contabilidade geral após 14 meses; conduzi os cronogramas de despesas antecipadas e provisões de três entidades.",
+            "Atendi em alemão a linha direta de contas a pagar para dúvidas de fornecedores durante o pico de 2018."
+          ]
+        },
+        {
+          "job_title": "Estagiária de Finanças, Controladoria",
+          "company_name": "Bank Wiślański Usługi",
+          "location": "Kraków",
+          "start_date": "2015-07",
+          "end_date": "2016-06",
+          "description": "Estágio de meio período durante o mestrado, apoiando a equipe de reporte mensal de custos.",
+          "highlights": [
+            "Criei o relatório de centros de custo em Excel usado nas revisões mensais com os chefes de departamento.",
+            "Conciliei todo mês os lançamentos de viagens e despesas de 300 funcionários.",
+            "Redigi em inglês os comentários de variações do pacote mensal de custos enviado ao banco controlador."
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Uniwersytet Ekonomiczny w Krakowie",
+          "degree_name": "Mestrado",
+          "field_of_study": "Finanças e Contabilidade",
+          "start_date": "2014-10",
+          "end_date": "2016-06",
+          "gpa": "Nota: muito bom (5,0)",
+          "description": "Dissertação sobre a contabilização de arrendamentos pela IFRS 16 em centros de serviços compartilhados, avaliada com nota muito boa. Membro da associação estudantil de finanças e sua tesoureira em 2015."
+        },
+        {
+          "institution_name": "Uniwersytet Ekonomiczny w Krakowie",
+          "degree_name": "Bacharelado",
+          "field_of_study": "Economia",
+          "start_date": "2011-10",
+          "end_date": "2014-07",
+          "description": "Semestre Erasmus na Universidade de Estocolmo, em 2013, onde comecei a aprender sueco. Trabalho de conclusão sobre preços de transferência em subsidiárias polonesas."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Automação do fechamento com SAP e Power Automate",
+          "role": "Líder do projeto",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Automatizei provisões recorrentes, cargas de lançamentos e lembretes de conciliação para a torre de contabilidade geral.",
+          "technologies_used": [
+            "SAP S/4HANA",
+            "Power Automate",
+            "Excel"
+          ],
+          "highlights": [
+            "Economizei cerca de 160 horas de trabalho manual por mês em três equipes."
+          ]
+        },
+        {
+          "project_name": "Transição das entidades austríacas",
+          "role": "Líder de transição, R2R",
+          "start_date": "2023-03",
+          "end_date": "2023-06",
+          "description": "Transferi a contabilidade geral de quatro empresas austríacas de Viena para Cracóvia sem perder nenhum fechamento.",
+          "technologies_used": [
+            "SAP",
+            "BlackLine"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Fechamento e reporte de grupos multipaís no SAP, com liderança de equipe em duas transições vindas de escritórios de finanças europeus.",
+        "categorized": [
+          {
+            "category_name": "Contabilidade",
+            "skill_list": [
+              "Fechamento mensal",
+              "Intercompany",
+              "Ativo imobilizado",
+              "Provisões",
+              "Conciliações do balanço",
+              "IFRS",
+              "Noções de Polish GAAP"
+            ]
+          },
+          {
+            "category_name": "Sistemas",
+            "skill_list": [
+              "SAP S/4HANA (FI)",
+              "BlackLine",
+              "Excel (Power Query, tabelas dinâmicas)",
+              "Power BI",
+              "ServiceNow"
+            ]
+          },
+          {
+            "category_name": "Liderança",
+            "skill_list": [
+              "Equipe de 9",
+              "Transições",
+              "Reporte de KPIs e SLAs",
+              "Treinamento",
+              "Suporte a auditorias"
+            ]
+          },
+          {
+            "category_name": "Melhoria de processos",
+            "skill_list": [
+              "Lean Six Sigma Yellow Belt",
+              "Procedimentos de mesa",
+              "Power Automate"
+            ]
+          },
+          {
+            "category_name": "Reporte",
+            "skill_list": [
+              "Pacotes de fechamento mensal",
+              "Análise de variações",
+              "Painéis em Power BI",
+              "Reporte de grupo (noções de HFM)"
+            ]
+          },
+          {
+            "category_name": "Controles e auditoria",
+            "skill_list": [
+              "Controles SOX",
+              "Testes de controles internos",
+              "Solicitações de auditoria das Big Four",
+              "Revisões de procedimentos de mesa"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "ACCA Affiliate",
+          "issuing_organization": "ACCA",
+          "credential_id": "2841577",
+          "credential_url": "https://www.accaglobal.com/verify",
+          "date_obtained": "2021-08"
+        },
+        {
+          "name": "Lean Six Sigma Yellow Belt",
+          "issuing_organization": "ABSL Academy",
+          "date_obtained": "2020-05"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Equipe de Finanças do Ano, R2R Cracóvia",
+          "awarding_body": "Nordhavn Business Services",
+          "date_awarded": "2024-01",
+          "description": "Pelo fechamento no DU4 e pela transição das entidades austríacas."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Antecipando o fechamento para o dia útil quatro: o que mudamos",
+          "publisher_or_conference": "ABSL Finance Forum, Cracóvia",
+          "publication_date": "2024-05",
+          "description": "Palestra sobre calendários de fechamento e automação de provisões para equipes de finanças de serviços compartilhados."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Fundacja Pomocy Matematykom",
+          "role": "Professora voluntária",
+          "cause": "Educação",
+          "start_date": "2018-09",
+          "end_date": "present",
+          "description": "Aulas semanais de matemática e finanças pessoais para alunos do ensino médio em Nowa Huta."
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Polonês",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Inglês",
+          "proficiency": "C1, idioma de trabalho no dia a dia"
+        },
+        {
+          "language_name": "Sueco",
+          "proficiency": "B2"
+        },
+        {
+          "language_name": "Alemão",
+          "proficiency": "B1"
+        }
+      ]
+    }
+  }
+}

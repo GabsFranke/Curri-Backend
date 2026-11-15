@@ -1,0 +1,237 @@
+{
+  "description": "Ein einspaltiger, ATS-sicherer Lebenslauf für Fachkräfte in Banking, Finanzwesen und Compliance in Singapur: Deine Zielposition, die Abschnittstitel und die Jobtitel tragen einen hellen Textmarkerstrich, damit die Begriffe, nach denen Screening-Software und Recruiter zuerst suchen, zuerst auffallen.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Serene Tan Hui Min",
+        "target_job_title": "Vice President, Financial Crime Compliance",
+        "email": "serene.tan.hm@email.com",
+        "phone": "+65 9123 4567",
+        "address": "Singapore (Singapore Citizen)",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/serene-tan-fcc"
+          }
+        ]
+      },
+      "summary": "Spezialistin für Financial-Crime-Compliance mit 18 Jahren Erfahrung in Banken in Singapur, mit den Schwerpunkten AML/CFT-Beratung, Sanktionsscreening und Transaktionsüberwachung. Leitet ein Team von elf Personen, das Hochrisikobeziehungen einer Privat- und Firmenkundenbank im asiatisch-pazifischen Raum prüft, und hat zwei Überwachungsplattformen vom Tuning bis zur MAS-Inspektion begleitet. Bekannt dafür, die Anforderungen der MAS Notice 626 in Verfahren zu übersetzen, denen die Front-Office-Teams tatsächlich folgen. Kündigungsfrist: zwei Monate.",
+      "experience": [
+        {
+          "job_title": "Vice President, Financial Crime Compliance",
+          "company_name": "Straits Meridian Bank Limited",
+          "location": "Singapore",
+          "start_date": "2021-03",
+          "end_date": "present",
+          "description": "Leitet das Team für erweiterte Sorgfaltspflichten (EDD) und AML-Beratung für Firmen- und Privatkunden in Singapur, Hongkong und Malaysia.",
+          "highlights": [
+            "Führt 11 Analystinnen und Analysten, die jährlich rund 1.400 Hochrisikobeziehungen prüfen, seit 2022 ohne eine einzige überfällige periodische Überprüfung",
+            "Den Konzernstandard für EDD an der MAS Notice 626 und der Leitlinie von 2024 zur Proliferationsfinanzierung neu geschrieben, übernommen von drei Booking Centres",
+            "Die Bank durch eine thematische MAS-Inspektion zur Herkunft des Vermögens gesteuert, ohne negative Feststellungen zu den Akten des Teams",
+            "Die Falschtreffer im Namensscreening gemeinsam mit dem Data-Science-Team um 38 % gesenkt, durch neu kalibrierte Schwellenwerte für Fuzzy Matching und Good-Guy-Listen",
+            "Leitet den monatlichen Risikoausschuss für politisch exponierte Personen und Hochrisikoländer"
+          ]
+        },
+        {
+          "job_title": "Assistant Vice President, Transaction Monitoring",
+          "company_name": "Pacific Harbour Banking Corporation",
+          "location": "Singapore",
+          "start_date": "2016-07",
+          "end_date": "2021-02",
+          "description": "Verantwortete die Untersuchung von Alerts und die Meldung verdächtiger Transaktionen für das Retail- und KMU-Geschäft.",
+          "highlights": [
+            "Ein Team von 8 Ermittlerinnen und Ermittlern geführt, das 6.000 Alerts im Monat bearbeitete, mit einem Rückstand von unter fünf Tagen",
+            "Meldungen verdächtiger Transaktionen an die STRO erstellt und qualitätsgesichert und die Quote der Erstakzeptanz auf 97 % erhöht",
+            "Die Abnahmetests für den Wechsel auf eine neue Überwachungsplattform geleitet und 140 Erkennungsszenarien freigegeben",
+            "Das Paket zur Szenario-Feinabstimmung gebaut, das Alerts mit geringem Wert um ein Viertel senkte, ohne bestätigte Fälle zu verlieren"
+          ]
+        },
+        {
+          "job_title": "Senior Associate, KYC und Kundenonboarding",
+          "company_name": "Pacific Harbour Banking Corporation",
+          "location": "Singapore",
+          "start_date": "2012-04",
+          "end_date": "2016-06",
+          "description": "Prüfte Onboarding-Akten von Firmenkunden, Trusts und Fonds.",
+          "highlights": [
+            "Jährlich rund 600 komplexe Firmenkunden-Onboardings freigegeben, auch mit mehrstufigen Trust-Strukturen",
+            "Den Leitfaden zu wirtschaftlich Berechtigten geschrieben, der bis heute in der Analystenschulung verwendet wird",
+            "Einen Remediation-Rückstand von 2.300 Altakten vier Monate vor Plan abgebaut",
+            "Vier Analystinnen und Analysten bis zur Beförderung zu Senior Associates begleitet"
+          ]
+        },
+        {
+          "job_title": "Compliance-Analystin",
+          "company_name": "Lion City Securities Pte Ltd",
+          "location": "Singapore",
+          "start_date": "2008-01",
+          "end_date": "2012-03",
+          "description": "Marktüberwachung und regulatorische Compliance für einen Wertpapierhändler.",
+          "highlights": [
+            "Den Handel auf Marktmanipulation und Insiderhandel nach dem Securities and Futures Act überwacht",
+            "Regulatorische Meldungen erstellt und zwei MAS-Inspektionen begleitet",
+            "Kontoeröffnungen für Firmenkunden des Brokerage-Desks anhand der MAS Notice SFA04-N02 geprüft",
+            "Jährlich 30 Händlerinnen und Händler zu Marktverhalten und Aufzeichnungspflichten geschult"
+          ]
+        },
+        {
+          "job_title": "Management Associate, Operations",
+          "company_name": "Pacific Harbour Banking Corporation",
+          "location": "Singapore",
+          "start_date": "2007-07",
+          "end_date": "2007-12",
+          "description": "Trainee-Rotation durch Zahlungsverkehr, Handelsfinanzierung und Filial-Compliance.",
+          "highlights": [
+            "Den Prozess für Ausnahmen bei der Scheckabwicklung aufgenommen und die manuellen Übergaben von sechs auf drei reduziert",
+            "Für die Compliance-Rotation ausgewählt, die zu einem unbefristeten Angebot in der Marktüberwachung führte"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Singapore Management University",
+          "degree_name": "Master of Science",
+          "field_of_study": "Wealth Management",
+          "start_date": "2014-08",
+          "end_date": "2016-01",
+          "gpa": "",
+          "description": "Berufsbegleitend, vom Arbeitgeber gefördert. Abschlussprojekt zur Plausibilisierung der Vermögensherkunft bei Family Offices."
+        },
+        {
+          "institution_name": "National University of Singapore",
+          "degree_name": "Bachelor of Business Administration (Honours)",
+          "field_of_study": "Finanzwesen",
+          "start_date": "2003-08",
+          "end_date": "2007-05",
+          "gpa": "Second Class Upper",
+          "description": "Abschlussprojekt zur handelsbasierten Geldwäsche in südostasiatischen Häfen."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Neukalibrierung des Namensscreenings",
+          "role": "Fachliche Projektleiterin",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Gemeinsames Projekt mit Data Science des Konzerns, um die Falschtreffer beim Namensscreening von Kunden und Zahlungen zu senken.",
+          "technologies_used": [
+            "Fircosoft",
+            "Python",
+            "Tableau"
+          ],
+          "highlights": [
+            "Die Falschtreffer um 38 % gesenkt und dabei jeden echten Treffer im Backtest-Set behalten",
+            "Das Model-Governance-Paket dokumentiert, das die interne Revision akzeptierte"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Wirtschaftskriminalität",
+            "skill_list": [
+              "AML/CFT",
+              "Erweiterte Sorgfaltspflichten (EDD)",
+              "Sanktionsscreening",
+              "Transaktionsüberwachung",
+              "Meldung verdächtiger Transaktionen",
+              "Herkunft des Vermögens",
+              "PEP-Prüfungen"
+            ]
+          },
+          {
+            "category_name": "Regulierung",
+            "skill_list": [
+              "MAS Notice 626",
+              "Securities and Futures Act",
+              "FATF-Empfehlungen",
+              "Regulatorische Inspektionen"
+            ]
+          },
+          {
+            "category_name": "Systeme",
+            "skill_list": [
+              "Actimize",
+              "Fircosoft",
+              "World-Check",
+              "Tableau",
+              "SQL-Grundlagen"
+            ]
+          },
+          {
+            "category_name": "Führung",
+            "skill_list": [
+              "Teamführung",
+              "Stakeholder-Management",
+              "Richtlinien verfassen",
+              "Schulungskonzeption"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Certified Anti-Money Laundering Specialist (CAMS)",
+          "issuing_organization": "ACAMS",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2015-06",
+          "expiration_date": ""
+        },
+        {
+          "name": "IBF Advanced: Compliance (AML/CFT)",
+          "issuing_organization": "Institute of Banking and Finance Singapore",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-10",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Group Compliance Excellence Award",
+          "awarding_body": "Straits Meridian Bank Limited",
+          "date_awarded": "2023-12",
+          "description": "Für die Neukalibrierung des Namensscreenings."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Herkunft des Vermögens bei Family Offices: Wie gute Praxis aussieht",
+          "publisher_or_conference": "ACAMS Asia-Pacific Conference, Singapore",
+          "publication_date": "2024-09",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Credit Counselling Singapore",
+          "role": "Ehrenamtliche Beraterin",
+          "cause": "Finanzielle Bildung",
+          "start_date": "2018-01",
+          "end_date": "present",
+          "description": "Hilft zwei Familien im Monat, Schuldenrückzahlungspläne aufzustellen.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Mandarin",
+          "proficiency": "Fließend"
+        },
+        {
+          "language_name": "Malaiisch",
+          "proficiency": "Gesprächssicher"
+        }
+      ]
+    }
+  }
+}

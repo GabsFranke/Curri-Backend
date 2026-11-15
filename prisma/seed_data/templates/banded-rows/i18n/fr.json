@@ -1,0 +1,247 @@
+{
+  "description": "Pour les spécialistes de la finance, de la comptabilité et des opérations des centres de services partagés et d'affaires en Pologne : une seule colonne de sections pleine largeur qui alternent vert pâle et blanc, comme les lignes en alternance d'un tableur, avec une photo à côté du nom et les langues près du haut de la page.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Magdalena Kowalczyk",
+        "target_job_title": "Responsable d'équipe, Record to Report",
+        "email": "magdalena.kowalczyk@email.com",
+        "phone": "+48 512 345 678",
+        "address": "Kraków, Poland",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/mkowalczyk"
+          }
+        ]
+      },
+      "summary": "Professionnelle du Record to Report avec huit ans d'expérience dans des centres de services partagés de Cracovie, dont les trois derniers à la tête d'une équipe de neuf personnes en comptabilité générale pour des entités nordiques et DACH. Je pilote la clôture mensuelle de 14 sociétés dans SAP S/4HANA, j'ai ramené la clôture du sixième au quatrième jour ouvré et formé deux nouvelles équipes lors de transferts depuis l'Allemagne et la Suède. Membre affiliée de l'ACCA. Je recherche un poste de responsable d'équipe senior ou de propriétaire de processus en R2R.",
+      "experience": [
+        {
+          "job_title": "Responsable d'équipe, comptabilité générale",
+          "company_name": "Nordhavn Business Services",
+          "location": "Kraków",
+          "start_date": "2022-04",
+          "end_date": "present",
+          "description": "Je dirige neuf comptables qui clôturent les comptes de 14 entités en Suède, en Norvège, en Allemagne et en Autriche pour un groupe d'équipements industriels ; je suis rattachée au propriétaire du processus R2R.",
+          "highlights": [
+            "Clôture mensuelle ramenée du sixième au quatrième jour ouvré grâce à la refonte du calendrier de clôture et à l'automatisation de 40 provisions récurrentes dans SAP.",
+            "Rapprochements de bilan réalisés dans les délais à 100 % pendant 18 mois d'affilée, sans aucune observation d'audit en 2023 ni en 2024.",
+            "Reprise en 2023 des entités autrichiennes depuis le bureau financier de Vienne : transfert de connaissances, procédures de poste et stabilisation en 10 semaines.",
+            "Recrutement et intégration de cinq comptables, dont deux promues senior en moins de deux ans.",
+            "Revues hebdomadaires des SLA et des indicateurs avec les contrôleurs financiers de Stockholm et de Munich ; la validation des écritures dans les délais est passée de 88 % à 98 %.",
+            "Préparation des échéanciers IFRS 16 et des dossiers d'audit des 14 entités pour la clôture annuelle 2024."
+          ]
+        },
+        {
+          "job_title": "Comptable senior, Record to Report",
+          "company_name": "Nordhavn Business Services",
+          "location": "Kraków",
+          "start_date": "2019-09",
+          "end_date": "2022-03",
+          "description": "Responsable de la comptabilité générale et des opérations intragroupe des entités suédoises ; référente sur les immobilisations.",
+          "highlights": [
+            "Résorption en six mois d'un retard de 1 200 écritures intragroupe ouvertes, pour 38 millions de SEK.",
+            "Rédaction de 22 procédures de poste en anglais et en suédois, utilisées par toute l'équipe R2R.",
+            "Utilisatrice clé de la migration des grands livres suédois vers SAP S/4HANA, tests et bascule compris.",
+            "Préparation des dossiers d'audit légal suédois et réponses aux questions des auditeurs pour trois clôtures annuelles."
+          ]
+        },
+        {
+          "job_title": "Comptable, comptabilité fournisseurs et générale",
+          "company_name": "Vistula Shared Services",
+          "location": "Kraków",
+          "start_date": "2016-07",
+          "end_date": "2019-08",
+          "description": "Entrée par le programme jeunes diplômés : traitement de factures pour des clients allemands, puis écritures et rapprochements de comptabilité générale.",
+          "highlights": [
+            "Traitement d'environ 2 500 factures allemandes par mois avec 99,6 % d'exactitude.",
+            "Passage à l'équipe de comptabilité générale au bout de 14 mois ; gestion des échéanciers de charges constatées d'avance et de provisions pour trois entités.",
+            "Prise en charge en allemand de la hotline fournisseurs allemande pour les demandes de fournisseurs lors du pic de 2018."
+          ]
+        },
+        {
+          "job_title": "Stagiaire en finance, contrôle de gestion",
+          "company_name": "Bank Wiślański Usługi",
+          "location": "Kraków",
+          "start_date": "2015-07",
+          "end_date": "2016-06",
+          "description": "Stage à temps partiel pendant mon master, en soutien de l'équipe du reporting mensuel des coûts.",
+          "highlights": [
+            "Création du rapport Excel par centre de coûts utilisé pour les revues mensuelles avec les chefs de service.",
+            "Rapprochement chaque mois des écritures de déplacements et de frais de 300 salariés.",
+            "Rédaction en anglais des commentaires d'écarts du dossier mensuel des coûts envoyé à la banque mère."
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Uniwersytet Ekonomiczny w Krakowie",
+          "degree_name": "Master",
+          "field_of_study": "Finance et comptabilité",
+          "start_date": "2014-10",
+          "end_date": "2016-06",
+          "gpa": "Note : très bien (5,0)",
+          "description": "Mémoire sur la comptabilisation des contrats de location IFRS 16 dans les centres de services partagés, mention très bien. Membre de l'association étudiante de finance, dont j'ai été trésorière en 2015."
+        },
+        {
+          "institution_name": "Uniwersytet Ekonomiczny w Krakowie",
+          "degree_name": "Licence",
+          "field_of_study": "Économie",
+          "start_date": "2011-10",
+          "end_date": "2014-07",
+          "description": "Semestre Erasmus à l'université de Stockholm en 2013, où j'ai commencé à apprendre le suédois. Projet de fin d'études sur les prix de transfert dans les filiales polonaises."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Automatisation de la clôture avec SAP et Power Automate",
+          "role": "Cheffe de projet",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Automatisation des provisions récurrentes, des imports d'écritures et des rappels de rapprochement pour l'équipe de comptabilité générale.",
+          "technologies_used": [
+            "SAP S/4HANA",
+            "Power Automate",
+            "Excel"
+          ],
+          "highlights": [
+            "Environ 160 heures de travail manuel économisées par mois dans trois équipes."
+          ]
+        },
+        {
+          "project_name": "Transfert des entités autrichiennes",
+          "role": "Responsable du transfert, R2R",
+          "start_date": "2023-03",
+          "end_date": "2023-06",
+          "description": "Transfert de la comptabilité générale de quatre sociétés autrichiennes de Vienne à Cracovie sans aucune clôture manquée.",
+          "technologies_used": [
+            "SAP",
+            "BlackLine"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Clôture et reporting de groupes multi-pays dans SAP, avec encadrement d'équipes à travers deux transferts depuis des bureaux financiers européens.",
+        "categorized": [
+          {
+            "category_name": "Comptabilité",
+            "skill_list": [
+              "Clôture mensuelle",
+              "Opérations intragroupe",
+              "Immobilisations",
+              "Charges à payer et provisions",
+              "Rapprochements de bilan",
+              "IFRS",
+              "Bases des normes comptables polonaises"
+            ]
+          },
+          {
+            "category_name": "Systèmes",
+            "skill_list": [
+              "SAP S/4HANA (FI)",
+              "BlackLine",
+              "Excel (Power Query, tableaux croisés dynamiques)",
+              "Power BI",
+              "ServiceNow"
+            ]
+          },
+          {
+            "category_name": "Management",
+            "skill_list": [
+              "Équipe de 9 personnes",
+              "Transferts d'activité",
+              "Reporting des indicateurs et des SLA",
+              "Formation",
+              "Soutien aux audits"
+            ]
+          },
+          {
+            "category_name": "Amélioration des processus",
+            "skill_list": [
+              "Lean Six Sigma Yellow Belt",
+              "Procédures de poste",
+              "Power Automate"
+            ]
+          },
+          {
+            "category_name": "Reporting",
+            "skill_list": [
+              "Dossiers de clôture mensuels",
+              "Analyse des écarts",
+              "Tableaux de bord Power BI",
+              "Reporting de groupe (bases de HFM)"
+            ]
+          },
+          {
+            "category_name": "Contrôles et audit",
+            "skill_list": [
+              "Contrôles SOX",
+              "Tests de contrôle interne",
+              "Demandes des auditeurs Big Four",
+              "Revues de procédures de poste"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "ACCA Affiliate",
+          "issuing_organization": "ACCA",
+          "credential_id": "2841577",
+          "credential_url": "https://www.accaglobal.com/verify",
+          "date_obtained": "2021-08"
+        },
+        {
+          "name": "Lean Six Sigma Yellow Belt",
+          "issuing_organization": "ABSL Academy",
+          "date_obtained": "2020-05"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Équipe finance de l'année, R2R Cracovie",
+          "awarding_body": "Nordhavn Business Services",
+          "date_awarded": "2024-01",
+          "description": "Pour la clôture au quatrième jour ouvré et le transfert des entités autrichiennes."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Ramener la clôture au quatrième jour ouvré : ce que nous avons changé",
+          "publisher_or_conference": "ABSL Finance Forum, Cracovie",
+          "publication_date": "2024-05",
+          "description": "Intervention sur les calendriers de clôture et l'automatisation des provisions pour les équipes finance des services partagés."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Fundacja Pomocy Matematykom",
+          "role": "Tutrice bénévole",
+          "cause": "Éducation",
+          "start_date": "2018-09",
+          "end_date": "present",
+          "description": "Cours hebdomadaires de mathématiques et de finances personnelles pour des lycéens de Nowa Huta."
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Polonais",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Anglais",
+          "proficiency": "C1, langue de travail quotidienne"
+        },
+        {
+          "language_name": "Suédois",
+          "proficiency": "B2"
+        },
+        {
+          "language_name": "Allemand",
+          "proficiency": "B1"
+        }
+      ]
+    }
+  }
+}

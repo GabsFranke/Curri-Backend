@@ -1,0 +1,11 @@
+{
+  "name": "Shortlist",
+  "description": "A one-column, ATS-safe resume for banking, finance and compliance professionals in Singapore. Your target role, section titles and job titles carry a pale highlighter swipe, so the words screening software and recruiters match first are seen first.",
+  "styleIds": [
+    "ats",
+    "modern",
+    "professional",
+    "clean",
+    "corporate"
+  ]
+}

@@ -1,0 +1,249 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Magdalena Kowalczyk",
+      "target_job_title": "Team Leader, Record to Report",
+      "email": "magdalena.kowalczyk@email.com",
+      "phone": "+48 512 345 678",
+      "address": "Kraków, Poland",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/mkowalczyk"
+        }
+      ]
+    },
+    "summary": "Record to Report professional with eight years in Kraków shared services centres, the last three leading a general ledger team of nine for Nordic and DACH entities. I run month-end close for 14 company codes in SAP S/4HANA, cut close from working day 6 to working day 4, and trained two new teams during transitions from Germany and Sweden. ACCA affiliate. Looking for a senior team leader or process owner role in R2R.",
+    "experience": [
+      {
+        "job_title": "Team Leader, General Ledger",
+        "company_name": "Nordhavn Business Services",
+        "location": "Kraków",
+        "start_date": "2022-04",
+        "end_date": "present",
+        "description": "Lead nine accountants closing the books of 14 entities in Sweden, Norway, Germany and Austria for an industrial equipment group; report to the R2R process owner.",
+        "highlights": [
+          "Moved month-end close from WD6 to WD4 by rebuilding the close calendar and automating 40 recurring accruals in SAP.",
+          "Brought balance sheet reconciliations to 100% on time for 18 months running, with no audit findings in 2023 or 2024.",
+          "Took over the Austrian entities from the Vienna finance office in 2023: knowledge transfer, desk procedures and stabilisation in 10 weeks.",
+          "Hired and onboarded five accountants; two promoted to senior within two years.",
+          "Run weekly SLA and KPI reviews with finance controllers in Stockholm and Munich; on-time journal approval went from 88% to 98%.",
+          "Prepared the IFRS 16 lease schedules and audit files for all 14 entities during the 2024 year-end."
+        ]
+      },
+      {
+        "job_title": "Senior Accountant, Record to Report",
+        "company_name": "Nordhavn Business Services",
+        "location": "Kraków",
+        "start_date": "2019-09",
+        "end_date": "2022-03",
+        "description": "Owned the general ledger and intercompany for the Swedish entities; subject matter expert for fixed assets.",
+        "highlights": [
+          "Cleared a backlog of 1,200 open intercompany items worth SEK 38 million in six months.",
+          "Wrote 22 desk procedures in English and Swedish used by the whole R2R tower.",
+          "Key user for the SAP S/4HANA migration of the Swedish ledgers, including testing and cutover.",
+          "Prepared Swedish statutory audit files and answered auditor queries for three year-end audits."
+        ]
+      },
+      {
+        "job_title": "Accountant, Accounts Payable and General Ledger",
+        "company_name": "Vistula Shared Services",
+        "location": "Kraków",
+        "start_date": "2016-07",
+        "end_date": "2019-08",
+        "description": "Joined on the graduate programme; invoice processing for German clients, then general ledger postings and reconciliations.",
+        "highlights": [
+          "Processed around 2,500 German invoices a month at 99.6% accuracy.",
+          "Moved to the general ledger team after 14 months; ran prepayment and accrual schedules for three entities.",
+          "Covered the German AP hotline in German for supplier queries during the 2018 peak."
+        ]
+      },
+      {
+        "job_title": "Finance Intern, Controlling",
+        "company_name": "Bank Wiślański Usługi",
+        "location": "Kraków",
+        "start_date": "2015-07",
+        "end_date": "2016-06",
+        "description": "Part-time internship during my master's studies, supporting the monthly cost reporting team.",
+        "highlights": [
+          "Built the Excel cost-centre report used for monthly reviews with department heads.",
+          "Reconciled travel and expense postings for 300 employees each month.",
+          "Wrote the English variance commentary for the monthly cost pack sent to the parent bank."
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "Uniwersytet Ekonomiczny w Krakowie",
+        "degree_name": "Master's degree",
+        "field_of_study": "Finance and Accounting",
+        "start_date": "2014-10",
+        "end_date": "2016-06",
+        "gpa": "Grade: very good (5.0)",
+        "description": "Thesis on IFRS 16 lease accounting in shared services centres, graded very good. Member of the student finance society and its treasurer in 2015."
+      },
+      {
+        "institution_name": "Uniwersytet Ekonomiczny w Krakowie",
+        "degree_name": "Bachelor's degree",
+        "field_of_study": "Economics",
+        "start_date": "2011-10",
+        "end_date": "2014-07",
+        "description": "Erasmus semester at Stockholm University, 2013, where I started learning Swedish. Final project on transfer pricing in Polish subsidiaries."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Close automation with SAP and Power Automate",
+        "role": "Project lead",
+        "start_date": "2023-02",
+        "end_date": "2023-11",
+        "description": "Automated recurring accruals, journal uploads and reconciliation reminders for the GL tower.",
+        "technologies_used": [
+          "SAP S/4HANA",
+          "Power Automate",
+          "Excel"
+        ],
+        "highlights": [
+          "Saved about 160 hours of manual work a month across three teams."
+        ]
+      },
+      {
+        "project_name": "Austrian entities transition",
+        "role": "Transition lead, R2R",
+        "start_date": "2023-03",
+        "end_date": "2023-06",
+        "description": "Moved general ledger work for four Austrian companies from Vienna to Kraków with no missed close.",
+        "technologies_used": [
+          "SAP",
+          "BlackLine"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Close and reporting for multi-country groups in SAP, with team leadership through two transitions from European finance offices.",
+      "categorized": [
+        {
+          "category_name": "Accounting",
+          "skill_list": [
+            "Month-end close",
+            "Intercompany",
+            "Fixed assets",
+            "Accruals",
+            "Balance sheet reconciliations",
+            "IFRS",
+            "Polish GAAP basics"
+          ]
+        },
+        {
+          "category_name": "Systems",
+          "skill_list": [
+            "SAP S/4HANA (FI)",
+            "BlackLine",
+            "Excel (Power Query, pivots)",
+            "Power BI",
+            "ServiceNow"
+          ]
+        },
+        {
+          "category_name": "Leadership",
+          "skill_list": [
+            "Team of 9",
+            "Transitions",
+            "KPI and SLA reporting",
+            "Training",
+            "Audit support"
+          ]
+        },
+        {
+          "category_name": "Process improvement",
+          "skill_list": [
+            "Lean Six Sigma Yellow Belt",
+            "Desk procedures",
+            "Power Automate"
+          ]
+        },
+        {
+          "category_name": "Reporting",
+          "skill_list": [
+            "Month-end packs",
+            "Variance analysis",
+            "Power BI dashboards",
+            "Group reporting (HFM basics)"
+          ]
+        },
+        {
+          "category_name": "Controls and audit",
+          "skill_list": [
+            "SOX controls",
+            "Internal control testing",
+            "Big Four audit requests",
+            "Desk procedure reviews"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "ACCA Affiliate",
+        "issuing_organization": "ACCA",
+        "credential_id": "2841577",
+        "credential_url": "https://www.accaglobal.com/verify",
+        "date_obtained": "2021-08"
+      },
+      {
+        "name": "Lean Six Sigma Yellow Belt",
+        "issuing_organization": "ABSL Academy",
+        "date_obtained": "2020-05"
+      }
+    ],
+    "awards": [
+      {
+        "name": "Finance Team of the Year, R2R Kraków",
+        "awarding_body": "Nordhavn Business Services",
+        "date_awarded": "2024-01",
+        "description": "For the WD4 close and the Austrian transition."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Moving a close to working day four: what we changed",
+        "publisher_or_conference": "ABSL Finance Forum, Kraków",
+        "publication_date": "2024-05",
+        "description": "Talk on close calendars and accrual automation for shared services finance teams."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Fundacja Pomocy Matematykom",
+        "role": "Volunteer tutor",
+        "cause": "Education",
+        "start_date": "2018-09",
+        "end_date": "present",
+        "description": "Weekly maths and personal finance lessons for secondary school pupils in Nowa Huta."
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "Polish",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "English",
+        "proficiency": "C1, daily working language"
+      },
+      {
+        "language_name": "Swedish",
+        "proficiency": "B2"
+      },
+      {
+        "language_name": "German",
+        "proficiency": "B1"
+      }
+    ]
+  },
+  "photo_source": {
+    "page": "https://unsplash.com/photos/a-professional-woman-in-a-suit-smiling-confidently-LlcpQWSWPUo",
+    "image": "https://images.unsplash.com/photo-1758518727888-ffa196002e59?fm=jpg&q=60&w=3000&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D",
+    "photographer": "Vitaly Gariev"
+  }
+}

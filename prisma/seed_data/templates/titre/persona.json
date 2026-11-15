@@ -1,0 +1,240 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Camille Laurent",
+      "target_job_title": "Head of Financial Control",
+      "email": "camille.laurent@email.com",
+      "phone": "+33 6 42 18 73 05",
+      "address": "Lyon, France",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/camille-laurent-fc"
+        }
+      ]
+    },
+    "summary": "Financial controller with 13 years in industrial groups around Lyon, currently running management control for a 2,400-person manufacturer with eight plants. I build budgets operations managers actually use, close the month in four days, and translate cost drivers into decisions for plant and executive committees.",
+    "experience": [
+      {
+        "id": "exp-1",
+        "job_title": "Group Financial Controller",
+        "company_name": "Valtera Industries",
+        "location": "Lyon, France",
+        "start_date": "2020-09",
+        "end_date": "Present",
+        "description": "Lead a team of seven controllers covering eight plants in France, Spain and Poland, with revenue of 610 million euros. Report to the group CFO and sit on the operations steering committee.",
+        "highlights": [
+          "Cut the monthly close from nine working days to four by redesigning the reporting calendar and plant reconciliations",
+          "Rebuilt the annual budget and three-year plan process, now owned by plant managers with a shared driver model",
+          "Led the cost-to-serve study that repriced 140 key accounts and lifted gross margin by 1.8 points",
+          "Introduced rolling forecasts for working capital, freeing 18 million euros of cash in the first year",
+          "Present monthly performance and forecasts to the executive committee and the audit committee"
+        ]
+      },
+      {
+        "id": "exp-2",
+        "job_title": "Plant Controller",
+        "company_name": "Valtera Industries",
+        "location": "Villefranche-sur-Saône, France",
+        "start_date": "2017-03",
+        "end_date": "2020-08",
+        "description": "Finance partner to the director of the group's largest plant, 520 staff and 160 million euros of output.",
+        "highlights": [
+          "Introduced standard costing by product family and weekly scrap reporting, saving 2.3 million euros in two years",
+          "Built the business case for a 14 million euro press line, approved and delivered on budget",
+          "Ran the plant's annual inventory count and moved it to cycle counting, ending a two-day production stop",
+          "Coached two junior controllers who now run plant finance at other sites"
+        ]
+      },
+      {
+        "id": "exp-3",
+        "job_title": "Management Controller",
+        "company_name": "Lumen Pharma Services",
+        "location": "Lyon, France",
+        "start_date": "2014-01",
+        "end_date": "2017-02",
+        "description": "Controller for the contract manufacturing division of a pharmaceutical services group.",
+        "highlights": [
+          "Owned monthly reporting, forecasts and variance analysis for three production units",
+          "Set up project costing for client batches, which revealed four loss-making contracts that were renegotiated",
+          "Built the division's first Power BI margin dashboard, used weekly by sales and operations",
+          "Prepared the division's monthly reporting package for the group in English"
+        ]
+      },
+      {
+        "id": "exp-4",
+        "job_title": "Senior Auditor",
+        "company_name": "Mazelier & Associés",
+        "location": "Lyon, France",
+        "start_date": "2011-09",
+        "end_date": "2013-12",
+        "description": "Statutory audits of industrial and distribution clients under French GAAP and IFRS.",
+        "highlights": [
+          "Led field teams of three to five on audits of groups with revenue up to 400 million euros",
+          "Reviewed inventory valuation and revenue recognition for manufacturing clients"
+        ]
+      },
+      {
+        "id": "exp-5",
+        "job_title": "Audit Assistant (internship)",
+        "company_name": "Mazelier & Associés",
+        "location": "Lyon, France",
+        "start_date": "2011-01",
+        "end_date": "2011-06",
+        "description": "Final-year internship in the industrial audit team, converted into a permanent offer.",
+        "highlights": [
+          "Tested stock and fixed asset cycles on six audits of mid-sized manufacturers"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "id": "edu-1",
+        "institution_name": "emlyon business school",
+        "degree_name": "Master in Management (Grande École)",
+        "field_of_study": "Finance and Control",
+        "start_date": "2008-09",
+        "end_date": "2011-06",
+        "description": "Major in corporate finance and management control. Exchange semester at the University of Mannheim. Thesis on activity-based costing in contract manufacturing."
+      },
+      {
+        "id": "edu-2",
+        "institution_name": "Lycée du Parc",
+        "degree_name": "Classe préparatoire ECS",
+        "field_of_study": "Economics and Mathematics",
+        "start_date": "2006-09",
+        "end_date": "2008-06",
+        "description": "Two-year preparatory course for the business school entrance exams."
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-1",
+        "project_name": "Group SAP S/4HANA finance rollout",
+        "role": "Finance lead, controlling stream",
+        "start_date": "2022-01",
+        "end_date": "2023-06",
+        "description": "Designed the controlling model, cost centre structure and product costing for eight plants moving to one SAP instance.",
+        "technologies_used": [
+          "SAP S/4HANA CO",
+          "Power BI"
+        ],
+        "highlights": [
+          "Went live in two waves with no delay to the month-end close"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Controller who works close to the plants: I like a cost model that people on the shop floor recognise as true.",
+      "categorized": [
+        {
+          "id": "skill-cat-1",
+          "category_name": "Control and planning",
+          "skill_list": [
+            "Budgeting and forecasting",
+            "Standard and product costing",
+            "Cost-to-serve analysis",
+            "Capex business cases",
+            "IFRS and French GAAP"
+          ]
+        },
+        {
+          "id": "skill-cat-2",
+          "category_name": "Tools",
+          "skill_list": [
+            "SAP S/4HANA (CO, FI)",
+            "Power BI",
+            "Excel and VBA",
+            "Anaplan"
+          ]
+        },
+        {
+          "id": "skill-cat-5",
+          "category_name": "Industry",
+          "skill_list": [
+            "Automotive and industrial manufacturing",
+            "Pharmaceutical contract manufacturing",
+            "Multi-site groups (France, Spain, Poland)"
+          ]
+        },
+        {
+          "id": "skill-cat-3",
+          "category_name": "Leadership",
+          "skill_list": [
+            "Team management (7)",
+            "Executive reporting",
+            "Change management"
+          ]
+        },
+        {
+          "id": "skill-cat-4",
+          "category_name": "Other",
+          "skill_list": [
+            "Driving licence (B)"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "id": "cert-1",
+        "name": "Diplôme Supérieur de Comptabilité et de Gestion (DSCG)",
+        "issuing_organization": "Ministère de l'Enseignement supérieur",
+        "date_obtained": "2014"
+      },
+      {
+        "id": "cert-2",
+        "name": "Lean Six Sigma Green Belt",
+        "issuing_organization": "AFNOR Compétences",
+        "date_obtained": "2018"
+      }
+    ],
+    "awards": [
+      {
+        "id": "award-1",
+        "name": "Group Finance Excellence Award",
+        "awarding_body": "Valtera Industries",
+        "date_awarded": "2023",
+        "description": "For the SAP finance rollout and the faster monthly close."
+      }
+    ],
+    "publications": [
+      {
+        "id": "pub-1",
+        "title": "Making budgets plant managers own",
+        "publisher_or_conference": "DFCG Rhône-Alpes conference",
+        "publication_date": "2024",
+        "description": "Talk on driver-based budgeting in multi-site manufacturing."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "id": "vol-1",
+        "organization_name": "Banque Alimentaire du Rhône",
+        "role": "Volunteer treasurer",
+        "cause": "Food aid",
+        "start_date": "2019-01",
+        "end_date": "Present",
+        "description": "Keep the accounts and prepare the annual budget for a food bank serving 120 partner charities."
+      }
+    ],
+    "languages": [
+      {
+        "id": "lang-1",
+        "language_name": "French",
+        "proficiency": "Native"
+      },
+      {
+        "id": "lang-2",
+        "language_name": "English",
+        "proficiency": "Fluent (C1), daily working language"
+      },
+      {
+        "id": "lang-3",
+        "language_name": "German",
+        "proficiency": "Intermediate (B1)"
+      }
+    ]
+  },
+  "photo": "sofia-martinez"
+}

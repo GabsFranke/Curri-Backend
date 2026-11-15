@@ -1,0 +1,271 @@
+{
+  "description": "Para profissionais de marketing e comunicação na Itália. Uma página calma de coluna única com um pequeno retrato, em que o nome e cada título de seção abrem com uma grande inicial serifada cor de terracota, que avança sobre a margem esquerda.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Chiara Lombardi",
+        "target_job_title": "Gerente de Marca e Comunicação",
+        "email": "chiara.lombardi@email.com",
+        "phone": "+39 347 512 0896",
+        "address": "Milan, Italy",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/chiara-lombardi-mkt"
+          },
+          {
+            "key": "Portfólio",
+            "value": "https://chiaralombardi.it"
+          }
+        ]
+      },
+      "summary": "Gerente de marca e comunicação com 11 anos em marcas de alimentos, design e consumo em Milão. Conduzo campanhas do briefing até a prateleira, cuido do relacionamento com agências e imprensa e meço o que cada euro de mídia realmente entrega. Fluente em italiano e inglês, à vontade em francês, e mais feliz quando uma grande ideia também faz a linha de vendas subir.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Gerente de Marca e Comunicação",
+          "company_name": "Pastificio Valtorta",
+          "location": "Milan, Italy",
+          "start_date": "2021-04-01",
+          "end_date": "Present",
+          "description": "Lidero marca, assessoria de imprensa e digital de uma marca familiar de massas e molhos vendida em 22 países, com uma equipe de quatro pessoas e duas agências.",
+          "highlights": [
+            "Relancei a identidade da marca e as embalagens de 140 produtos, elevando a participação de mercado na Itália de 6,1% para 7,4% em dois anos",
+            "Criei um plano contínuo de redes sociais e influenciadores que levou o Instagram de 38.000 para 210.000 seguidores",
+            "Transferi 30% do orçamento de mídia do impresso para o digital mensurável, reduzindo o custo por venda em um quinto",
+            "Conquistei cobertura nacional na TV e na imprensa para o centenário da marca, estimada em € 1,2 milhão em valor de mídia"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Especialista Sênior de Marketing",
+          "company_name": "Luce Nova Design",
+          "location": "Milan, Italy",
+          "start_date": "2017-02-06",
+          "end_date": "2021-03-26",
+          "description": "Conduzi o marketing de canal e de consumo de uma empresa de design de iluminação que vendia para arquitetos, showrooms e online.",
+          "highlights": [
+            "Planejei por quatro anos a presença da empresa no Salone del Mobile, que trouxe 3.800 leads qualificados em 2019",
+            "Lancei a loja de e-commerce com a equipe digital, chegando a € 2,4 milhões em vendas no segundo ano",
+            "Escrevi e produzi o catálogo anual em quatro idiomas, com 60 sessões de fotos"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Executiva de Contas",
+          "company_name": "Studio Ricci Comunicazione",
+          "location": "Milan, Italy",
+          "start_date": "2014-09-15",
+          "end_date": "2017-01-27",
+          "description": "Cuidei do dia a dia de seis clientes de consumo e varejo em uma agência de comunicação com 40 pessoas.",
+          "highlights": [
+            "Coordenei lançamentos para a imprensa e eventos de clientes de alimentos, beleza e casa",
+            "Mantive uma carteira de clientes de € 900.000 por ano, com renovação de todos os clientes",
+            "Apresentei propostas e conquistei duas novas contas de varejo, que somam € 260.000 por ano"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Estagiária de Marketing",
+          "company_name": "Bottega Fiorentina Home",
+          "location": "Florence, Italy",
+          "start_date": "2013-03-04",
+          "end_date": "2013-08-30",
+          "description": "Estágio curricular de seis meses na equipe de marketing de uma marca de artigos para o lar com 30 lojas.",
+          "highlights": [
+            "Conduzi a primeira newsletter da marca, que chegou a 12.000 assinantes",
+            "Pesquisei os hábitos dos visitantes das lojas para o novo cartão de fidelidade, entrevistando 200 clientes"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-0",
+          "institution_name": "SDA Bocconi School of Management",
+          "degree_name": "Programa Executivo",
+          "field_of_study": "Marketing Digital e Análise de Dados",
+          "start_date": "2020-10-05",
+          "end_date": "2021-03-19",
+          "description": "Curso de meio período sobre atribuição, modelagem de mix de marketing e dados próprios (first-party data)."
+        },
+        {
+          "id": "edu-1",
+          "institution_name": "Università Bocconi",
+          "degree_name": "Laurea Magistrale (Mestrado)",
+          "field_of_study": "Gestão de Marketing",
+          "start_date": "2012-09-17",
+          "end_date": "2014-07-15",
+          "gpa": "110/110 cum laude",
+          "description": "Dissertação sobre como marcas tradicionais de alimentos falam com compradores mais jovens online."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "Università degli Studi di Bologna",
+          "degree_name": "Laurea Triennale (Bacharelado)",
+          "field_of_study": "Ciências da Comunicação",
+          "start_date": "2009-09-21",
+          "end_date": "2012-07-13",
+          "gpa": "108/110"
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Cento Anni a Tavola",
+          "role": "Líder de Campanha",
+          "project_url": "https://chiaralombardi.it/cento-anni",
+          "start_date": "2023-01-09",
+          "end_date": "2023-11-30",
+          "description": "Campanha do centenário do Pastificio Valtorta: um curta-metragem, um livro de receitas com doze chefs e uma cozinha pop-up itinerante em cinco cidades.",
+          "technologies_used": [
+            "Campanha Integrada",
+            "Assessoria de Imprensa",
+            "Eventos",
+            "Meta Ads"
+          ],
+          "highlights": [
+            "Alcançou 9 milhões de pessoas na Itália e atraiu 26.000 visitantes às cozinhas pop-up",
+            "Finalista nos NC Awards de melhor campanha integrada"
+          ]
+        },
+        {
+          "id": "proj-2",
+          "project_name": "Showroom Stories",
+          "role": "Produtora",
+          "start_date": "2019-03-04",
+          "end_date": "2019-09-27",
+          "description": "Série de vídeos com oito arquitetos filmados em seus próprios projetos, usada em feiras, redes sociais e vendas.",
+          "technologies_used": [
+            "Produção de Vídeo",
+            "YouTube",
+            "LinkedIn"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Construtora de marcas que une critério criativo e números claros, em italiano e inglês.",
+        "categorized": [
+          {
+            "id": "skill-cat-1",
+            "category_name": "Marca e Campanhas",
+            "skill_list": [
+              "Posicionamento de Marca",
+              "Campanhas Integradas",
+              "Briefings de Embalagem",
+              "Gestão de Agências",
+              "Planejamento de Orçamento"
+            ]
+          },
+          {
+            "id": "skill-cat-2",
+            "category_name": "Assessoria de Imprensa e Conteúdo",
+            "skill_list": [
+              "Assessoria de Imprensa",
+              "Relacionamento com Influenciadores",
+              "Copywriting",
+              "Eventos e Feiras"
+            ]
+          },
+          {
+            "id": "skill-cat-3",
+            "category_name": "Digital e Dados",
+            "skill_list": [
+              "Meta Ads",
+              "Google Ads",
+              "GA4",
+              "HubSpot",
+              "Looker Studio",
+              "Shopify"
+            ]
+          },
+          {
+            "id": "skill-cat-4",
+            "category_name": "Liderança",
+            "skill_list": [
+              "Gestão de Equipes",
+              "Negociação com Fornecedores",
+              "Projetos Multifuncionais",
+              "Mentoria"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "Google Ads Search Certification",
+          "issuing_organization": "Google",
+          "date_obtained": "2024-02-12",
+          "expiration_date": "2025-02-12"
+        },
+        {
+          "id": "cert-2",
+          "name": "C2 Proficiency (CPE)",
+          "issuing_organization": "Cambridge Assessment English",
+          "date_obtained": "2013-12-10"
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Melhor Relançamento de Marca de Alimentos, Finalista",
+          "awarding_body": "Mediastars Awards",
+          "date_awarded": "2023-06-22",
+          "description": "Finalista pelo relançamento da identidade e das embalagens da Valtorta."
+        },
+        {
+          "id": "award-2",
+          "name": "Profissional de Marketing do Ano com menos de 30 anos",
+          "awarding_body": "Milan Marketing Club",
+          "date_awarded": "2016-11-18"
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Tradição sem poeira: contando a história de uma marca antiga a novos compradores",
+          "publisher_or_conference": "Food Marketing Forum, Parma 2024",
+          "publication_date": "2024-05-09",
+          "description": "Palestra sobre como manter a voz de uma marca familiar mudando quase tudo ao redor dela."
+        },
+        {
+          "id": "pub-2",
+          "title": "Quanto vale de verdade um lead de feira",
+          "publisher_or_conference": "Pubblicità Italia",
+          "publication_date": "2020-01-27"
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Banco Alimentare Lombardia",
+          "role": "Líder Voluntária de Comunicação",
+          "cause": "Pobreza alimentar",
+          "start_date": "2019-10-05",
+          "end_date": "Present",
+          "description": "Planejo, com uma equipe de voluntários, os cartazes, as publicações em redes sociais e os comunicados à imprensa do dia regional de coleta de alimentos.",
+          "highlights": [
+            "Ajudei a aumentar em 18% as arrecadações nos supermercados de Milão ao longo de três anos"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Italiano",
+          "proficiency": "Nativo"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Inglês",
+          "proficiency": "Proficiência (C2)"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Francês",
+          "proficiency": "Intermediário (B1)"
+        }
+      ]
+    }
+  }
+}

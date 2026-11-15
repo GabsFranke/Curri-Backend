@@ -1,0 +1,11 @@
+<section class="band languages-band">
+  <h2 class="band-title">{{section_metadata.languages.title}}</h2>
+  <div class="grid three">
+    {{#each languages as |lang|}}
+    <div class="language-item">
+      <h3 class="language-name">{{lang.language_name}}</h3>
+      {{#if lang.proficiency}}<p class="language-level">{{lang.proficiency}}</p>{{/if}}
+    </div>
+    {{/each}}
+  </div>
+</section>

@@ -1,0 +1,10 @@
+{
+  "name": "Titre",
+  "description": "For experienced professionals and managers applying in France. The job you want is the headline of the page, set large in a serif under a small name block and photo, followed by your accroche, then a clear single column.",
+  "styleIds": [
+    "classic",
+    "photo",
+    "professional",
+    "elegant"
+  ]
+}

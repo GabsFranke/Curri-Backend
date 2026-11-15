@@ -1,0 +1,13 @@
+<section class="band certifications-band">
+  <h2 class="band-title">{{section_metadata.certifications.title}}</h2>
+  {{#each certifications as |cert|}}
+  <div class="certification-item row">
+    <div class="item-head">
+      <h3 class="item-title">{{cert.name}}</h3>
+      <p class="item-dates"><span>{{formatDate cert.date_obtained}}</span>{{#if cert.expiration_date}}<span class="date-sep">–</span><span>{{formatDate cert.expiration_date}}</span>{{/if}}</p>
+    </div>
+    <p class="item-subtitle"><span class="org">{{cert.issuing_organization}}</span>{{#if cert.credential_id}}<span class="place">{{cert.credential_id}}</span>{{/if}}</p>
+    {{#if cert.credential_url}}<p class="item-links"><a class="url" href="{{cert.credential_url}}">{{cert.credential_url}}</a></p>{{/if}}
+  </div>
+  {{/each}}
+</section>
