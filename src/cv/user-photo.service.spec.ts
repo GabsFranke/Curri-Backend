@@ -1104,6 +1104,7 @@ describe('UserPhotoService', () => {
       expect(storage.read).toHaveBeenCalledTimes(2);
     });
 
+    // It frames 66 real photos one at a time (about 1.5 s here, past Jest's 5 s default on a loaded CI runner)
     it('evicts the oldest entry past 64 entries', async () => {
       const { service, prisma, storage } = setup();
       const pointAt = (key: string) =>
@@ -1124,7 +1125,7 @@ describe('UserPhotoService', () => {
       pointAt(`${KEY_PREFIX}0.jpg`);
       await service.dataUriFor(USER);
       expect(storage.read).toHaveBeenCalledTimes(66);
-    });
+    }, 30_000);
 
     it('throws when the read fails and caches nothing', async () => {
       const { service, storage } = setup(`${KEY_PREFIX}a.jpg`);
